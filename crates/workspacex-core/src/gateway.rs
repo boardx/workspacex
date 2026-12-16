@@ -1406,15 +1406,17 @@ async fn core_models_chat(
                     } else {
                         format!("{trimmed_ep}/v1/chat/completions")
                     };
+                    let chat_body = crate::runtime_v2::build_openai_compat_chat_body(
+                        trimmed_ep,
+                        &cloud_model,
+                        &json!(messages),
+                        &json!({}),
+                    );
                     let mut req = state
                         .client
                         .post(&chat_url)
-                        .timeout(Duration::from_secs(120))
-                        .json(&json!({
-                            "model": cloud_model,
-                            "messages": messages,
-                            "stream": false,
-                        }));
+                        .timeout(Duration::from_secs(210))
+                        .json(&chat_body);
                     if let Some(k) = api_key.as_deref().filter(|s| !s.trim().is_empty()) {
                         req = req.bearer_auth(k);
                     }
@@ -2023,6 +2025,23 @@ async fn v1_runtime_policy_post(
     }
 }
 
+fn is_policy_or_security_gate_rejection(res: &Value) -> bool {
+    res.get("ok").and_then(|v| v.as_bool()) == Some(false)
+        && matches!(
+            res.get("errorCode").and_then(|v| v.as_str()),
+            Some(
+                "SILENT_FALLBACK_FORBIDDEN"
+                    | "LOCAL_ONLY_CLOUD_BLOCKED"
+                    | "CLOUD_AUTHORIZATION_REQUIRED"
+                    | "PRIVACY_LOCK_CLOUD_BLOCKED"
+                    | "MONTHLY_TOKEN_BUDGET_EXCEEDED"
+                    | "ISOLATED_CLOUD_BLOCKED"
+                    | "ISOLATED_UPSTREAM_BLOCKED"
+                    | "ISOLATED_SUBPROCESS_BLOCKED"
+            )
+        )
+}
+
 async fn v1_capabilities_invoke(
     State(state): State<Arc<GatewayState>>,
     Json(mut payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
@@ -2073,6 +2092,9 @@ async fn v1_capabilities_invoke(
             payload,
         )
         .await;
+        if is_policy_or_security_gate_rejection(&res) {
+            return (StatusCode::FORBIDDEN, Json(res)).into_response();
+        }
         return Json(res).into_response();
     }
 
@@ -2086,6 +2108,9 @@ async fn v1_capabilities_invoke(
         payload,
     )
     .await;
+    if is_policy_or_security_gate_rejection(&res) {
+        return (StatusCode::FORBIDDEN, Json(res)).into_response();
+    }
     Json(res).into_response()
 }
 

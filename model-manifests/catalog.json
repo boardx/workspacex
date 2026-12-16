@@ -182,6 +182,35 @@
     },
     {
       "identity": {
+        "id": "u2netp",
+        "displayName": "U²-NetP（一键抠图与前景分割）",
+        "version": "u2netp",
+        "source": "ort://u2netp",
+        "quantization": "FP32",
+        "sha256": "pending-verification",
+        "sizeMb": 5
+      },
+      "capabilities": ["vision.segment"],
+      "backends": {
+        "preferred": "ort",
+        "fallbacks": ["candle"],
+        "minRamGb": 8,
+        "supportedTiers": ["lite-8gb", "standard-16gb", "pro-32gb", "studio-64gb"]
+      },
+      "execution": {
+        "memoryBudgetMb": 180,
+        "loadPolicy": "on-demand",
+        "allowNetwork": false
+      },
+      "validation": {
+        "license": "Apache-2.0",
+        "lgplFree": true,
+        "macosTested": true,
+        "windowsTested": false
+      }
+    },
+    {
+      "identity": {
         "id": "sam-2.1-tiny",
         "displayName": "SAM 2.1 Tiny（点击分割与白板抠图）",
         "version": "2.1-tiny",
@@ -243,27 +272,27 @@
         "id": "qwen3-tts:0.6b",
         "displayName": "Qwen3-TTS 0.6B CustomVoice（中文原型与数字人配音）",
         "version": "0.6b",
-        "source": "hf://Qwen/Qwen3-TTS-0.6B",
-        "quantization": "FP16",
+        "source": "hf://sakasegawa/Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
+        "quantization": "Q5_K",
         "sha256": "pending-verification",
-        "sizeMb": 1200
+        "sizeMb": 881
       },
       "capabilities": ["audio.synthesize"],
       "backends": {
         "preferred": "dedicated-adapter",
-        "fallbacks": ["candle"],
-        "minRamGb": 32,
-        "supportedTiers": ["pro-32gb", "studio-64gb"]
+        "fallbacks": ["speech.cpp", "candle"],
+        "minRamGb": 8,
+        "supportedTiers": ["lite-8gb", "standard-16gb", "pro-32gb", "studio-64gb"]
       },
       "execution": {
-        "memoryBudgetMb": 1800,
+        "memoryBudgetMb": 950,
         "loadPolicy": "on-demand",
         "allowNetwork": false
       },
       "validation": {
         "license": "Apache-2.0",
         "lgplFree": true,
-        "macosTested": false,
+        "macosTested": true,
         "windowsTested": false
       }
     },

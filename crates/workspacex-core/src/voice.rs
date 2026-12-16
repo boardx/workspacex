@@ -848,27 +848,111 @@ pub fn clean_tts_text(text: &str, max_chars: usize) -> String {
     }
 }
 
-pub fn synthesize_local_speech(
+fn normalize_tts_language<'a>(override_lang: Option<&'a str>, clean_text: &str) -> &'static str {
+    if let Some(raw) = override_lang.map(str::trim).filter(|s| !s.is_empty()) {
+        match raw.to_ascii_lowercase().as_str() {
+            "zh" | "zh-cn" | "zh-tw" | "chinese" => return "zh",
+            "en" | "en-us" | "en-gb" | "english" => return "en",
+            "ja" | "ja-jp" | "japanese" => return "ja",
+            "ko" | "ko-kr" | "korean" => return "ko",
+            _ => {}
+        }
+    }
+    if is_predominantly_english(clean_text) {
+        "en"
+    } else {
+        "zh"
+    }
+}
+
+fn build_qwen_tts_command(
+    dir: &Path,
+    bin: &Path,
+    qwen_speaker: &str,
+    language: &str,
+    wav: &Path,
+    clean: &str,
+) -> Command {
+    let mut cmd = Command::new(bin);
+    cmd.arg("tts")
+        .arg(dir.join("model.gguf"))
+        .args(["--voice", qwen_speaker, "--language", language, "--seed", "42", "-o"])
+        .arg(wav)
+        .args(["--", clean])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = vec![dir.display().to_string()];
+        if let Some(bin_dir) = bin.parent() {
+            let bd = bin_dir.display().to_string();
+            if !paths.contains(&bd) {
+                paths.push(bd);
+            }
+        }
+        if dir.join("lib").is_dir() {
+            let dl = dir.join("lib").display().to_string();
+            if !paths.contains(&dl) {
+                paths.push(dl);
+            }
+        }
+        cmd.env("DYLD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut paths = vec![dir.display().to_string()];
+        if let Some(bin_dir) = bin.parent() {
+            let bd = bin_dir.display().to_string();
+            if !paths.contains(&bd) {
+                paths.push(bd);
+            }
+        }
+        if dir.join("lib").is_dir() {
+            let dl = dir.join("lib").display().to_string();
+            if !paths.contains(&dl) {
+                paths.push(dl);
+            }
+        }
+        cmd.env("LD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    cmd
+}
+
+pub fn synthesize_local_speech_with_options(
     root_dir: &Path,
     models_dir: &Path,
     text: &str,
     speaker: &str,
+    language_override: Option<&str>,
+    isolated: bool,
 ) -> Result<String, VoiceError> {
     let clean: String = clean_tts_text(text, 280);
     if clean.trim().is_empty() {
         return Err(VoiceError::bad_input("EMPTY_TEXT", "朗读文本为空"));
     }
 
-    let key = format!("{speaker}|{clean}");
+    let language = normalize_tts_language(language_override, &clean);
+    let key = format!("{speaker}|{language}|{clean}");
     let cache = TTS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(hit) = cache.lock().ok().and_then(|g| g.get(&key).cloned()) {
         return Ok(hit);
     }
 
-    let language = if is_predominantly_english(&clean) { "en" } else { "zh" };
     let wav = std::env::temp_dir().join(format!("wsx-tts-{}.wav", Uuid::new_v4()));
 
-    let (dir, bin) = find_qwen_runtime(root_dir, models_dir).ok_or_else(|| {
+    let (dir, bin) = find_qwen_runtime_inner(root_dir, models_dir, isolated).ok_or_else(|| {
         VoiceError::unavailable(
             "QWEN_TTS_NOT_INSTALLED",
             "尚未下载离线语音播报引擎 Qwen3-TTS 0.6B CustomVoice，请先在「模型管理」中下载 qwen3-tts-0.6b-customvoice。",
@@ -888,15 +972,9 @@ pub fn synthesize_local_speech(
         _ => "vivian",
     };
 
-    let bytes_result: Result<Vec<u8>, VoiceError> = Command::new(bin)
-        .arg("tts")
-        .arg(dir.join("model.gguf"))
-        .args(["--voice", qwen_speaker, "--language", language, "--seed", "42", "-o"])
-        .arg(&wav)
-        .args(["--", &clean])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+    let mut cmd = build_qwen_tts_command(&dir, &bin, qwen_speaker, language, &wav, &clean);
+
+    let bytes_result: Result<Vec<u8>, VoiceError> = cmd
         .output()
         .map_err(|e| VoiceError::execution("QWEN_TTS_EXEC_FAILED", e.to_string()))
         .and_then(|out| {
@@ -919,6 +997,22 @@ pub fn synthesize_local_speech(
         g.insert(key, encoded.clone());
     }
     Ok(encoded)
+}
+
+pub fn synthesize_local_speech(
+    root_dir: &Path,
+    models_dir: &Path,
+    text: &str,
+    speaker: &str,
+) -> Result<String, VoiceError> {
+    synthesize_local_speech_with_options(
+        root_dir,
+        models_dir,
+        text,
+        speaker,
+        None,
+        is_isolated_mode(),
+    )
 }
 
 pub fn synthesize_qwen_tts(
@@ -1297,6 +1391,89 @@ mod tests {
         assert!(captured.contains("--qwen3-asr-tokenizer="));
         assert!(!captured.contains("--sense-voice-model"));
         assert!(!captured.contains("--tokens="));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn synthesize_local_speech_exports_library_path_to_speech_runtime() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = std::env::temp_dir().join(format!("wsx-tts-libpath-{}", Uuid::new_v4().simple()));
+        let root_dir = base.join("root");
+        let models_dir = base.join("models");
+        let tts_dir = models_dir.join("qwen3-tts-0.6b-customvoice");
+        fs::create_dir_all(&tts_dir).unwrap();
+        fs::create_dir_all(&root_dir).unwrap();
+
+        let gguf = fs::File::create(tts_dir.join("model.gguf")).unwrap();
+        gguf.set_len(MIN_QWEN_TTS_GGUF_BYTES).unwrap();
+
+        let sample_wav = wrap_pcm16_16k_mono(&vec![0x08u8; 3200]);
+        let sample_path = tts_dir.join("sample.wav");
+        fs::write(&sample_path, &sample_wav).unwrap();
+
+        let captured_args = base.join("captured_args.txt");
+        let speech_bin = tts_dir.join("speech");
+        fs::write(
+            &speech_bin,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{}\"\nout=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then out=\"$2\"; shift 2; continue; fi\n  shift\ndone\ncp \"{}\" \"$out\"\n",
+                captured_args.display(),
+                sample_path.display()
+            ),
+        )
+        .unwrap();
+        let mut perms = fs::metadata(&speech_bin).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&speech_bin, perms).unwrap();
+
+        // Verify Command env directly via std::process::Command::get_envs()
+        // (Note: macOS SIP strips DYLD_* when execing /bin/sh scripts, while non-SIP Mach-O `speech` receives it)
+        fs::create_dir_all(tts_dir.join("lib")).unwrap();
+        let cmd = build_qwen_tts_command(
+            &tts_dir,
+            &speech_bin,
+            "vivian",
+            "zh",
+            Path::new("/tmp/out.wav"),
+            "测试",
+        );
+        let expected_var = if cfg!(target_os = "macos") {
+            "DYLD_LIBRARY_PATH"
+        } else {
+            "LD_LIBRARY_PATH"
+        };
+        let lib_env = cmd
+            .get_envs()
+            .find(|(k, _)| k.to_str() == Some(expected_var))
+            .and_then(|(_, v)| v)
+            .and_then(|v| v.to_str())
+            .expect("library path env var must be set on speech Command");
+        assert!(
+            lib_env.contains(&tts_dir.display().to_string()),
+            "expected runtime_dir in {expected_var}, got: {lib_env}"
+        );
+        assert!(
+            lib_env.contains(&tts_dir.join("lib").display().to_string()),
+            "expected runtime_dir/lib in {expected_var}, got: {lib_env}"
+        );
+
+        let b64 = synthesize_local_speech_with_options(
+            &root_dir,
+            &models_dir,
+            "Round 18 动态库路径自检文本",
+            "vivian",
+            Some("zh"),
+            true,
+        )
+        .expect("TTS synthesis should succeed");
+        assert!(!b64.is_empty());
+
+        let args_dump = fs::read_to_string(&captured_args).expect("captured args");
+        assert!(args_dump.contains("--voice\nvivian"));
+        assert!(args_dump.contains("--language\nzh"));
 
         let _ = fs::remove_dir_all(&base);
     }

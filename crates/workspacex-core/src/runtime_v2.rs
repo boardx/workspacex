@@ -5,6 +5,7 @@
 //! - Security Policy gate (`local-only` never silently falls back to cloud; zero `silent-fallback`)
 //! - Unified Execution Router (`POST /v1/runtime/execute`, `POST /v1/capabilities/invoke`, `GET /v1/runtime/policy`)
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -417,6 +418,7 @@ async fn invoke_local_capability(
     client: &reqwest::Client,
     ollama_base: &str,
     memory: &crate::memory_manager::MemoryManager,
+    config: &CoreConfig,
     payload: &CapabilityInvokePayload,
     started: Instant,
 ) -> Result<Value, LocalExecFailure> {
@@ -572,14 +574,100 @@ async fn invoke_local_capability(
                 "memory": lease,
                 "latencyMs": started.elapsed().as_millis(),
             })),
-            Err(err) => Err(LocalExecFailure {
-                error_code: err.error_code,
-                error_message: err.error_message,
-                model_id: model.identity.id.clone(),
-                model_version: model.identity.version.clone(),
-                backend: err.backend,
-                memory: lease_json,
-            }),
+            Err(err) => {
+                if adapter_kind == LocalAdapterKind::Tts
+                    && err.error_code == "ADAPTER_UNAVAILABLE"
+                    && request_override.is_none()
+                    && (!config.isolated_mode || config.models_dir.is_some())
+                {
+                    let tts_text = payload
+                        .input
+                        .get("text")
+                        .or_else(|| payload.input.get("input"))
+                        .or_else(|| payload.input.get("prompt"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let speaker = payload
+                        .input
+                        .get("voice")
+                        .or_else(|| payload.input.get("speaker"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("vivian")
+                        .to_string();
+                    let language = payload
+                        .input
+                        .get("language")
+                        .or_else(|| payload.input.get("lang"))
+                        .and_then(|v| v.as_str())
+                        .map(String::from);
+                    let models_dir = crate::config::resolve_models_dir(config.models_dir.as_deref());
+                    let root_dir = crate::config::resolve_workspacex_root_dir(&models_dir);
+                    let isolated = config.isolated_mode || crate::voice::is_isolated_mode();
+
+                    if let Ok(inproc_res) = tokio::task::spawn_blocking(move || {
+                        crate::voice::synthesize_local_speech_with_options(
+                            &root_dir,
+                            &models_dir,
+                            &tts_text,
+                            &speaker,
+                            language.as_deref(),
+                            isolated,
+                        )
+                    })
+                    .await
+                    {
+                        match inproc_res {
+                            Ok(audio_b64) => {
+                                let raw_bytes_len = base64::engine::general_purpose::STANDARD
+                                    .decode(&audio_b64)
+                                    .map(|b| b.len())
+                                    .unwrap_or(0);
+                                return Ok(json!({
+                                    "ok": true,
+                                    "capability": payload.capability,
+                                    "output": {
+                                        "audioBase64": audio_b64,
+                                        "mimeType": "audio/wav",
+                                        "bytes": raw_bytes_len,
+                                    },
+                                    "provenance": build_provenance(
+                                        &payload.execution_mode,
+                                        "local",
+                                        false,
+                                        payload.cloud_authorized,
+                                        crate::voice::QWEN3_TTS_CUSTOMVOICE_ID,
+                                        &model.identity.version,
+                                        "speech.cpp",
+                                    ),
+                                    "memory": lease,
+                                    "latencyMs": started.elapsed().as_millis(),
+                                }));
+                            }
+                            Err(voice_err) if !voice_err.is_unavailable => {
+                                return Err(LocalExecFailure {
+                                    error_code: voice_err.code,
+                                    error_message: voice_err.message,
+                                    model_id: crate::voice::QWEN3_TTS_CUSTOMVOICE_ID.to_string(),
+                                    model_version: model.identity.version.clone(),
+                                    backend: "speech.cpp".to_string(),
+                                    memory: lease_json,
+                                });
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                }
+
+                Err(LocalExecFailure {
+                    error_code: err.error_code,
+                    error_message: err.error_message,
+                    model_id: model.identity.id.clone(),
+                    model_version: model.identity.version.clone(),
+                    backend: err.backend,
+                    memory: lease_json,
+                })
+            }
         };
     }
 
@@ -663,7 +751,8 @@ async fn invoke_local_capability(
             let mut req_body = json!({
                 "model": ollama_model,
                 "prompt": prompt,
-                "stream": false
+                "stream": false,
+                "think": false
             });
             if payload.capability == "vision.analyze" {
                 if let Some(images) = payload.input.get("images").and_then(|v| v.as_array()) {
@@ -870,6 +959,33 @@ fn endpoint_with_v1_path(base: &str, v1_suffix: &str) -> String {
     }
 }
 
+pub fn is_aliyun_dashscope_endpoint(endpoint_base: &str) -> bool {
+    let lower = endpoint_base.trim().to_ascii_lowercase();
+    lower.contains("aliyuncs.com") || lower.contains("dashscope")
+}
+
+pub fn build_openai_compat_chat_body(
+    endpoint_base: &str,
+    model_name: &str,
+    messages: &Value,
+    input: &Value,
+) -> Value {
+    let mut body = json!({
+        "model": model_name,
+        "messages": messages,
+        "stream": false,
+    });
+    let explicit_enable_thinking = input
+        .get("enableThinking")
+        .or_else(|| input.get("enable_thinking"))
+        .and_then(|v| v.as_bool())
+        == Some(true);
+    if is_aliyun_dashscope_endpoint(endpoint_base) && !explicit_enable_thinking {
+        body["enable_thinking"] = json!(false);
+    }
+    body
+}
+
 pub fn is_anthropic_provider(provider: Option<&str>, model_name: &str) -> bool {
     provider
         .map(|p| p.trim().eq_ignore_ascii_case("anthropic"))
@@ -961,7 +1077,7 @@ pub async fn invoke_remote_anthropic(
 
     let mut req = client
         .post(&url)
-        .timeout(Duration::from_secs(120))
+        .timeout(Duration::from_secs(210))
         .header("anthropic-version", "2023-06-01")
         .header("content-type", "application/json")
         .json(&req_body);
@@ -1205,14 +1321,12 @@ async fn invoke_remote_cloud(
     }
 
     let url = endpoint_with_v1_path(endpoint_base, "chat/completions");
+    let chat_req_body =
+        build_openai_compat_chat_body(endpoint_base, model_name, &messages, &payload.input);
     let mut req = client
         .post(&url)
-        .timeout(Duration::from_secs(120))
-        .json(&json!({
-            "model": model_name,
-            "messages": messages,
-            "stream": false,
-        }));
+        .timeout(Duration::from_secs(210))
+        .json(&chat_req_body);
     if let Some(key) = non_empty_trimmed(api_key) {
         req = req.bearer_auth(key);
     }
@@ -1501,20 +1615,47 @@ pub async fn invoke_capability_with_policy(
         );
     }
 
+    let is_explicit_user_cloud_only =
+        requested_mode == "cloud-only" && selection_mode == Some("explicit-user");
+
     if privacy_locked {
+        if is_explicit_user_cloud_only {
+            return build_policy_rejection(
+                &payload.capability,
+                "cloud-only",
+                "blocked",
+                false,
+                "policy-gate",
+                "PRIVACY_LOCK_CLOUD_BLOCKED",
+                "Privacy lock blocks explicit cloud invocation when sensitive documents or local attachments are present",
+                policy_opt.as_ref(),
+                &slot_id,
+                "free",
+                true,
+                started,
+            );
+        }
         payload.execution_mode = "local-only".to_string();
         payload.cloud_authorized = false;
-        let mut resp =
-            match invoke_local_capability(client, ollama_base, memory, &payload, started).await {
-                Ok(ok_resp) => ok_resp,
-                Err(failure) => format_local_failure(
-                    &payload,
-                    "local-only",
-                    "PRIVACY_LOCK_CLOUD_BLOCKED",
-                    failure,
-                    started,
-                ),
-            };
+        let mut resp = match invoke_local_capability(
+            client,
+            ollama_base,
+            memory,
+            config,
+            &payload,
+            started,
+        )
+        .await
+        {
+            Ok(ok_resp) => ok_resp,
+            Err(failure) => format_local_failure(
+                &payload,
+                "local-only",
+                "PRIVACY_LOCK_CLOUD_BLOCKED",
+                failure,
+                started,
+            ),
+        };
         if let Some(ref p) = policy_opt {
             annotate_policy_provenance(&mut resp, p, &slot_id, "free", false, true);
         } else if let Some(prov) = resp.get_mut("provenance").and_then(|v| v.as_object_mut()) {
@@ -1625,31 +1766,109 @@ pub async fn invoke_capability_with_policy(
             .and_then(|p| non_empty_trimmed(p.byok.api_key.as_deref()))
             .is_some();
     let verified_cloud_auth = requested_cloud_authorized || has_configured_byok_key;
-    let explicit_preset_a_cloud_override = policy_opt
+    let is_preset_a = policy_opt
         .as_ref()
         .map(|p| p.preset == "local-only")
-        .unwrap_or(false)
-        && requested_mode != "local-only"
+        .unwrap_or(false);
+    let slot_cost_tier = slot_cfg_opt
+        .as_ref()
+        .map(|s| s.cost_tier.as_str())
+        .unwrap_or("free");
+
+    if is_explicit_user_cloud_only {
+        if payload.explicit_user_cloud_consent != Some(true) {
+            let (code, mode_label, target_label, msg) = if is_preset_a {
+                (
+                    "LOCAL_ONLY_CLOUD_BLOCKED",
+                    "local-only",
+                    "local",
+                    "Preset A (local-only) blocks cloud invocation without explicitUserCloudConsent=true and selectionMode=explicit-user",
+                )
+            } else {
+                (
+                    "CLOUD_AUTHORIZATION_REQUIRED",
+                    "cloud-only",
+                    "cloud",
+                    "Explicit user cloud-only invocation requires explicitUserCloudConsent=true",
+                )
+            };
+            return build_policy_rejection(
+                &payload.capability,
+                mode_label,
+                target_label,
+                false,
+                "policy-gate",
+                code,
+                msg,
+                policy_opt.as_ref(),
+                &slot_id,
+                if is_preset_a { "free" } else { slot_cost_tier },
+                false,
+                started,
+            );
+        }
+        if !verified_cloud_auth {
+            return build_policy_rejection(
+                &payload.capability,
+                "cloud-only",
+                "cloud",
+                false,
+                "policy-gate",
+                "CLOUD_AUTHORIZATION_REQUIRED",
+                "Explicit user cloud-only invocation requires cloudAuthorized=true or configured BYOK credentials",
+                policy_opt.as_ref(),
+                &slot_id,
+                slot_cost_tier,
+                false,
+                started,
+            );
+        }
+        if budget_exhausted {
+            return build_policy_rejection(
+                &payload.capability,
+                "cloud-only",
+                "cloud",
+                true,
+                "cloud-openai-compat",
+                "MONTHLY_TOKEN_BUDGET_EXCEEDED",
+                "Monthly token budget exceeded for explicit user cloud invocation",
+                policy_opt.as_ref(),
+                &slot_id,
+                slot_cost_tier,
+                false,
+                started,
+            );
+        }
+    }
+
+    let has_explicit_cloud_model = non_empty_trimmed(payload.cloud_model.as_deref()).is_some()
+        || non_empty_trimmed(payload.preferred_model_id.as_deref())
+            .map(is_cloud_model_id)
+            .unwrap_or(false);
+    let explicit_user_cloud_override = requested_mode != "local-only"
         && selection_mode == Some("explicit-user")
         && payload.explicit_user_cloud_consent == Some(true)
         && verified_cloud_auth
-        && !privacy_locked;
+        && !privacy_locked
+        && !budget_exhausted
+        && (is_explicit_user_cloud_only || is_preset_a || has_explicit_cloud_model);
+    let explicit_preset_a_cloud_override = is_preset_a && explicit_user_cloud_override;
 
     // Enforce the persisted 4-preset routing policy as a non-bypassable security boundary:
-    // - `local-only` (Preset A) can never be widened by per-request executionMode/cloudAuthorized
-    //   unless explicit-user selection + explicitUserCloudConsent=true + verified cloud auth + !privacy_locked.
+    // - Explicit user cloud selection (`executionMode="cloud-only"`, `selectionMode="explicit-user"`,
+    //   `explicitUserCloudConsent=true`, `verified_cloud_auth`, `!privacy_locked`, `!budget_exhausted`)
+    //   executes on cloud across ALL 4 presets (A/B/C/D) even when the default slot target is `"local"`.
+    // - `local-only` (Preset A) can never be widened without explicit user consent + verified auth.
     // - Local slots with `fallbackToCloud=false` or `onLocalUnavailable="fail"` fail closed locally.
     // - Private overrides on local/cloud slots and cloud overrides on private slots cannot escalate.
     let (effective_mode, effective_cloud_authorized): (String, bool) =
         if requested_mode == "local-only" {
             ("local-only".to_string(), false)
+        } else if explicit_user_cloud_override {
+            ("cloud-only".to_string(), true)
         } else if let Some(ref policy) = policy_opt {
             if policy.preset == "local-only" {
-                if explicit_preset_a_cloud_override {
-                    ("cloud-only".to_string(), true)
-                } else {
-                    ("local-only".to_string(), false)
-                }
+                ("local-only".to_string(), false)
             } else if let Some(ref slot_cfg) = slot_cfg_opt {
                 let policy_implicit_auth = policy_grant_applies
                     && (policy.byok.enabled || !policy.fallback_rules.require_cloud_authorization);
@@ -1714,7 +1933,7 @@ pub async fn invoke_capability_with_policy(
     };
     payload.execution_mode = provenance_mode_label;
 
-    if is_auto_mode && !explicit_preset_a_cloud_override {
+    if is_auto_mode && !explicit_user_cloud_override {
         if let Some(ref slot_cfg) = slot_cfg_opt {
             if slot_cfg.target == "local" && payload.preferred_model_id.is_none() {
                 let candidate =
@@ -1743,7 +1962,11 @@ pub async fn invoke_capability_with_policy(
                 payload.cloud_model = byok_model.or_else(|| Some(slot_cfg.model_id.clone()));
             }
         }
-    } else if byok_enabled && byok_endpoint_matches && payload.cloud_model.is_none() {
+    } else if byok_enabled
+        && byok_endpoint_matches
+        && payload.cloud_model.is_none()
+        && non_empty_trimmed(payload.preferred_model_id.as_deref()).is_none()
+    {
         if let Some(m) = policy_opt
             .as_ref()
             .and_then(|p| non_empty_trimmed(p.byok.model.as_deref()).map(String::from))
@@ -1754,11 +1977,6 @@ pub async fn invoke_capability_with_policy(
 
     payload.cloud_authorized = effective_cloud_authorized;
 
-    let slot_cost_tier = slot_cfg_opt
-        .as_ref()
-        .map(|s| s.cost_tier.as_str())
-        .unwrap_or("free");
-
     match effective_mode.as_str() {
         "private-ai" => {
             if budget_exhausted {
@@ -1767,6 +1985,7 @@ pub async fn invoke_capability_with_policy(
                         client,
                         ollama_base,
                         memory,
+                        config,
                         &payload,
                         started,
                     )
@@ -1861,6 +2080,7 @@ pub async fn invoke_capability_with_policy(
                         client,
                         ollama_base,
                         memory,
+                        config,
                         &payload,
                         started,
                     )
@@ -1898,8 +2118,15 @@ pub async fn invoke_capability_with_policy(
 
             if !effective_cloud_authorized {
                 if effective_mode == "policy-cloud-with-local-fallback" {
-                    if let Ok(mut ok_resp) =
-                        invoke_local_capability(client, ollama_base, memory, &payload, started).await
+                    if let Ok(mut ok_resp) = invoke_local_capability(
+                        client,
+                        ollama_base,
+                        memory,
+                        config,
+                        &payload,
+                        started,
+                    )
+                    .await
                     {
                         if let Some(ref p) = policy_opt {
                             annotate_policy_provenance(&mut ok_resp, p, &slot_id, "free", false, false);
@@ -1925,8 +2152,15 @@ pub async fn invoke_capability_with_policy(
 
             let Some(ref endpoint) = cloud_endpoint else {
                 if effective_mode == "policy-cloud-with-local-fallback" {
-                    if let Ok(mut ok_resp) =
-                        invoke_local_capability(client, ollama_base, memory, &payload, started).await
+                    if let Ok(mut ok_resp) = invoke_local_capability(
+                        client,
+                        ollama_base,
+                        memory,
+                        config,
+                        &payload,
+                        started,
+                    )
+                    .await
                     {
                         if let Some(ref p) = policy_opt {
                             annotate_policy_provenance(&mut ok_resp, p, &slot_id, "free", false, false);
@@ -1975,8 +2209,15 @@ pub async fn invoke_capability_with_policy(
             }
 
             if effective_mode == "policy-cloud-with-local-fallback" {
-                if let Ok(mut local_ok) =
-                    invoke_local_capability(client, ollama_base, memory, &payload, started).await
+                if let Ok(mut local_ok) = invoke_local_capability(
+                    client,
+                    ollama_base,
+                    memory,
+                    config,
+                    &payload,
+                    started,
+                )
+                .await
                 {
                     if let Some(prov) = local_ok.get_mut("provenance").and_then(|v| v.as_object_mut())
                     {
@@ -2020,8 +2261,15 @@ pub async fn invoke_capability_with_policy(
                     started,
                 );
             }
-            let mut out =
-                match invoke_local_capability(client, ollama_base, memory, &payload, started).await
+            let mut out = match invoke_local_capability(
+                client,
+                ollama_base,
+                memory,
+                config,
+                &payload,
+                started,
+            )
+            .await
                 {
                     Ok(resp) => resp,
                     Err(failure) => {
@@ -2040,7 +2288,9 @@ pub async fn invoke_capability_with_policy(
         }
 
         "hybrid-ai" => {
-            match invoke_local_capability(client, ollama_base, memory, &payload, started).await {
+            match invoke_local_capability(client, ollama_base, memory, config, &payload, started)
+                .await
+            {
                 Ok(mut resp) => {
                     if let Some(ref p) = policy_opt {
                         annotate_policy_provenance(&mut resp, p, &slot_id, "free", false, false);
@@ -2325,5 +2575,85 @@ mod tests {
         assert!(is_anthropic_provider(Some("anthropic"), "custom-model"));
         assert!(is_anthropic_provider(None, "claude-sonnet-4"));
         assert!(!is_anthropic_provider(Some("openai"), "gpt-4o"));
+    }
+
+    #[test]
+    fn aliyun_dashscope_chat_body_injects_enable_thinking_false_and_omits_for_openai() {
+        let msgs = json!([{ "role": "user", "content": "generate 6-chapter workshop report" }]);
+
+        // 1. Aliyun Bailian / DashScope compatible-mode defaults to enable_thinking: false
+        for aliyun_ep in [
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+            "https://bailian.aliyuncs.com/v1",
+        ] {
+            let body = build_openai_compat_chat_body(aliyun_ep, "qwen3.8-max", &msgs, &json!({}));
+            assert_eq!(body["model"], "qwen3.8-max");
+            assert_eq!(body["stream"], false);
+            assert_eq!(
+                body["enable_thinking"],
+                json!(false),
+                "expected enable_thinking=false for {aliyun_ep}: {body}"
+            );
+        }
+
+        // 2. Explicit input.enableThinking=true suppresses forced enable_thinking=false
+        let opted_in = build_openai_compat_chat_body(
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen3.8-max",
+            &msgs,
+            &json!({ "enableThinking": true }),
+        );
+        assert!(
+            opted_in.get("enable_thinking").is_none(),
+            "explicit enableThinking=true must not force enable_thinking=false: {opted_in}"
+        );
+
+        // 3. Non-Aliyun / non-DashScope OpenAI-compatible endpoints NEVER receive enable_thinking
+        for strict_ep in [
+            "https://api.openai.com/v1",
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            "http://127.0.0.1:8080",
+        ] {
+            let body = build_openai_compat_chat_body(strict_ep, "gpt-5.4", &msgs, &json!({}));
+            assert!(
+                body.get("enable_thinking").is_none(),
+                "non-DashScope endpoint {strict_ep} must never receive enable_thinking: {body}"
+            );
+        }
+    }
+
+    #[test]
+    fn qwen3_tts_and_u2netp_support_16gb_and_8gb_tiers_in_embedded_catalog() {
+        let catalog = load_embedded_catalog().expect("embedded catalog parses");
+
+        let tts = catalog
+            .models
+            .iter()
+            .find(|m| canonical_local_model_id(&m.identity.id) == "qwen3-tts-0.6b-customvoice")
+            .expect("qwen3-tts entry present");
+        assert_eq!(tts.backends.min_ram_gb, 8);
+        assert!(tts.backends.supported_tiers.contains(&"lite-8gb".to_string()));
+        assert!(tts
+            .backends
+            .supported_tiers
+            .contains(&"standard-16gb".to_string()));
+        assert!(
+            tts.execution.memory_budget_mb <= 1024,
+            "speech.cpp Q5_K TTS budget should fit comfortably on 8GB/16GB Macs"
+        );
+
+        let selected_16 =
+            select_model_for_capability(&catalog, "audio.synthesize", "standard-16gb", None)
+                .expect("16GB Mac TTS model");
+        assert_eq!(
+            canonical_local_model_id(&selected_16.identity.id),
+            "qwen3-tts-0.6b-customvoice"
+        );
+
+        let selected_u2 =
+            select_model_for_capability(&catalog, "vision.segment", "standard-16gb", None)
+                .expect("16GB Mac segmentation model");
+        assert_eq!(selected_u2.identity.id, "u2netp");
     }
 }

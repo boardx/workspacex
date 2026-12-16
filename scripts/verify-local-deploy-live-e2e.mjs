@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Round 17 Real Local-Machine Deployment & 4-Service Live E2E Verifier (< 750 lines).
+ * Round 18 Real Local-Machine Deployment & 4-Service Live E2E Verifier (< 760 lines).
  * STRICT SECURITY: Parses .env.local in memory only; scrubs all secrets from logs, files, and reports.
  */
 import { spawn } from "node:child_process";
@@ -14,8 +14,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
-const DEPLOY_DIR = process.env.WSX_DEPLOY_DIR || "/tmp/wsx-local-deploy/RC-17";
-const REPORT_PATH = process.env.WSX_LIVE_E2E_REPORT || "/tmp/wsx-20r-releases/RC-17/live-e2e-report.json";
+const rcArgIdx = process.argv.indexOf("--rc");
+const rcEqArg = process.argv.find((a) => a.startsWith("--rc="));
+const RC_TAG = (rcArgIdx >= 0 && process.argv[rcArgIdx + 1]) ? process.argv[rcArgIdx + 1] : (rcEqArg ? rcEqArg.slice(5) : (process.env.WSX_RC || "RC-18"));
+const ROUND_TAG = `Round-${RC_TAG.replace(/^RC-/i, "")}`;
+const DEPLOY_DIR = process.env.WSX_DEPLOY_DIR || `/tmp/wsx-local-deploy/${RC_TAG}`;
+const REPORT_PATH = process.env.WSX_REPORT_PATH || process.env.WSX_LIVE_E2E_REPORT || `/tmp/wsx-20r-releases/${RC_TAG}/live-e2e-report.json`;
 const ENV_LOCAL_PATH = process.env.WSX_ENV_LOCAL_PATH || "/Users/shenyanbin/Documents/workspacex/.env.local";
 const HOST_MODELS_DIR = process.env.WSX_HOST_MODELS_DIR || path.join(os.homedir(), ".workspacex", "models");
 const OLLAMA_PORT = Number(process.env.AIDT_OLLAMA_PORT || 11434);
@@ -481,7 +485,7 @@ async function main() {
     await runScenario("E2E-03", "Real Local LLM qwen3.5:4b AIDT Workshop + Step 1 + Report + Restart Persistence", async () => {
       const createRes = await httpJson(`${baseCoreUrl}/_aidt/api/workshops`, {
         method: "POST",
-        body: { title: "RC-17 校园无障碍导览工作坊", teamName: "RC-17 先锋组", members: "Alice R17, Bob R17", engine: { model: "qwen3.5:4b", port: OLLAMA_PORT } },
+        body: { title: `${RC_TAG} 校园无障碍导览工作坊`, teamName: `${RC_TAG} 先锋组`, members: "Alice R18, Bob R18", engine: { model: "qwen3.5:4b", port: OLLAMA_PORT } },
       });
       primaryWorkshopId = createRes.json?.workshop?.id;
       if (!primaryWorkshopId) throw new Error(`Workshop create failed: HTTP ${createRes.status}`);
@@ -536,7 +540,7 @@ async function main() {
       const coreSilent = await httpJson(`${baseCoreUrl}/v1/runtime/execute`, { method: "POST", body: { capability: "text.generate", executionMode: "cloud-only", selectionMode: "silent-fallback", cloudAuthorized: true, cloudModel: cloudModelId, input: { prompt: "block" } } });
       const coreUnauth = await httpJson(`${baseCoreUrl}/v1/runtime/execute`, { method: "POST", body: { capability: "text.generate", executionMode: "cloud-only", selectionMode: "explicit-user", explicitUserCloudConsent: false, cloudAuthorized: true, cloudModel: cloudModelId, input: { prompt: "block" } } });
       const wsTarget = primaryWorkshopId || "ws-nonexistent";
-      const binding = { userId: "u-r17", modelId: cloudModelId, provider: cloudProvider };
+      const binding = { userId: "u-r18", modelId: cloudModelId, provider: cloudProvider };
       const aidtSilent = await httpJson(`${baseCoreUrl}/_aidt/api/workshops/${wsTarget}/steps/0/message`, { method: "POST", body: { message: "block", cloud: { enabled: true, preset: "local-only", selectionMode: "silent-fallback", explicitUserCloudConsent: true, modelId: cloudModelId, provider: cloudProvider, authorizationBinding: binding } } });
       const aidtUnauth = await httpJson(`${baseCoreUrl}/_aidt/api/workshops/${wsTarget}/steps/0/message`, { method: "POST", body: { message: "block", cloud: { enabled: true, preset: "local-only", selectionMode: "explicit-user", explicitUserCloudConsent: false, modelId: cloudModelId, provider: cloudProvider, authorizationBinding: binding } } });
       if (coreSilent.status !== 403 || coreUnauth.status !== 403) {
@@ -562,12 +566,12 @@ async function main() {
       const keyRedactedInApi = byokView.apiKey === undefined && byokView.apiKeyConfigured === true && typeof byokView.apiKeyMasked === "string" && byokView.apiKeyMasked.includes("****") && !JSON.stringify(policyRes.json).includes(cloudApiKey);
       const baseExec = (prompt, extra = {}) => ({ capability: "text.generate", executionMode: "cloud-only", selectionMode: "explicit-user", explicitUserCloudConsent: true, cloudAuthorized: true, cloudModel: cloudModelId, cloudProvider, input: { messages: [{ role: "user", content: prompt }] }, ...extra });
       const matrix = [
-        ["presetA_localOnly_explicitConsent", { preset: "local-only" }, baseExec("请用一句话简短回复：RC-17 Preset A 云端验证成功。")],
-        ["presetB_hybridCn_reasoningSlot", { preset: "hybrid-cn" }, baseExec("请用一句话简短回复：RC-17 Preset B 推理槽位云端验证成功。", { slotId: "chat.reasoning" })],
-        ["presetB_hybridCn_fastSlotExplicitCloud", { preset: "hybrid-cn" }, baseExec("请用一句话简短回复：RC-17 Preset B 默认槽位显式云端验证。")],
-        ["presetC_hybridFlagship_reasoningSlot", { preset: "hybrid-flagship" }, baseExec("请用一句话简短回复：RC-17 Preset C 推理槽位云端验证成功。", { slotId: "chat.reasoning" })],
-        ["presetC_hybridFlagship_fastSlotExplicitCloud", { preset: "hybrid-flagship" }, baseExec("请用一句话简短回复：RC-17 Preset C 默认槽位显式云端验证。")],
-        ["presetD_custom", { preset: "custom", slots: { "chat.fast": { target: "cloud", modelId: cloudModelId, costTier: "standard", fallbackToLocal: false }, "chat.reasoning": { target: "cloud", modelId: cloudModelId, costTier: "flagship", fallbackToLocal: false } } }, { capability: "text.generate", executionMode: "auto", cloudAuthorized: true, cloudProvider, input: { messages: [{ role: "user", content: "请用一句话简短回复：RC-17 Preset D 云端验证成功。" }] } }],
+        ["presetA_localOnly_explicitConsent", { preset: "local-only" }, baseExec(`请用一句话简短回复：${RC_TAG} Preset A 云端验证成功。`)],
+        ["presetB_hybridCn_reasoningSlot", { preset: "hybrid-cn" }, baseExec(`请用一句话简短回复：${RC_TAG} Preset B 推理槽位云端验证成功。`, { slotId: "chat.reasoning" })],
+        ["presetB_hybridCn_fastSlotExplicitCloud", { preset: "hybrid-cn" }, baseExec(`请用一句话简短回复：${RC_TAG} Preset B 默认槽位显式云端验证。`)],
+        ["presetC_hybridFlagship_reasoningSlot", { preset: "hybrid-flagship" }, baseExec(`请用一句话简短回复：${RC_TAG} Preset C 推理槽位云端验证成功。`, { slotId: "chat.reasoning" })],
+        ["presetC_hybridFlagship_fastSlotExplicitCloud", { preset: "hybrid-flagship" }, baseExec(`请用一句话简短回复：${RC_TAG} Preset C 默认槽位显式云端验证。`)],
+        ["presetD_custom", { preset: "custom", slots: { "chat.fast": { target: "cloud", modelId: cloudModelId, costTier: "standard", fallbackToLocal: false }, "chat.reasoning": { target: "cloud", modelId: cloudModelId, costTier: "flagship", fallbackToLocal: false } } }, { capability: "text.generate", executionMode: "auto", cloudAuthorized: true, cloudProvider, input: { messages: [{ role: "user", content: `请用一句话简短回复：${RC_TAG} Preset D 云端验证成功。` }] } }],
       ];
       const presetRuns = {};
       for (const [label, policyPatch, execBody] of matrix) {
@@ -585,7 +589,7 @@ async function main() {
 
     await runScenario("E2E-06", `Real Cloud LLM ${cloudModelId} inside Embedded AIDT Step + Report`, async () => {
       await httpJson(`${baseCoreUrl}/v1/runtime/policy`, { method: "POST", body: { preset: "local-only" } });
-      const cloudPayload = { enabled: true, preset: "local-only", slotId: "chat.reasoning", selectionMode: "explicit-user", explicitUserCloudConsent: true, modelId: cloudModelId, provider: cloudProvider, authorizationBinding: { userId: "usr-alice-r17", modelId: cloudModelId, provider: cloudProvider } };
+      const cloudPayload = { enabled: true, preset: "local-only", slotId: "chat.reasoning", selectionMode: "explicit-user", explicitUserCloudConsent: true, modelId: cloudModelId, provider: cloudProvider, authorizationBinding: { userId: "usr-alice-r18", modelId: cloudModelId, provider: cloudProvider } };
       const step1Res = await httpJson(`${baseCoreUrl}/_aidt/api/workshops/${primaryWorkshopId}/steps/1/message`, {
         method: "POST", body: { message: "访谈对象：大二视障学生小周；一句原话：早八换楼最怕电梯厅嘈杂又没有触觉和语音提示；当时情境：周一早八主教学楼一层电梯厅", cloud: cloudPayload },
       });
@@ -605,22 +609,23 @@ async function main() {
     });
 
     await runScenario("E2E-07", "Self-Created Test Accounts + Cloud PostgreSQL FORCE RLS Sync + Cross-Device Hydration", async () => {
-      const regAlice = await httpJson(`${baseCloudUrl}/auth/register`, { method: "POST", body: { email: "alice.r17@workspacex.local", orgId: "org-r17-alpha", orgName: "RC-17 Alpha Design Lab" } });
-      const regBob = await httpJson(`${baseCloudUrl}/auth/register`, { method: "POST", body: { email: "bob.r17@workspacex.local", orgId: "org-r17-beta", orgName: "RC-17 Beta Design Lab" } });
+      const regAlice = await httpJson(`${baseCloudUrl}/auth/register`, { method: "POST", body: { email: "alice.r18@workspacex.local", orgId: "org-r18-alpha", orgName: `${RC_TAG} Alpha Design Lab` } });
+      const regBob = await httpJson(`${baseCloudUrl}/auth/register`, { method: "POST", body: { email: "bob.r18@workspacex.local", orgId: "org-r18-beta", orgName: `${RC_TAG} Beta Design Lab` } });
       const alice = regAlice.json, bob = regBob.json;
       const devAWs = (await httpJson(`${baseCoreUrl}/_aidt/api/workshops/${primaryWorkshopId}`)).json?.workshop;
       const syncContent = { workshopId: devAWs.id, title: devAWs.title, teamName: devAWs.teamName || "", members: devAWs.members || "", updatedAt: devAWs.updatedAt, steps: devAWs.steps, artifacts: devAWs.artifacts, report: devAWs.report };
       const contentSha256 = sha256Json(syncContent);
+      const opId = "rc18-op-alice-ws-0001";
       const claimBundle = {
-        guestDeviceId: "rc17-mac-device-a", targetOrgId: alice.orgId,
-        entries: [{ clientOpId: "rc17-op-alice-ws-0001", entityKind: "aidt_studio_workshop", entityId: devAWs.id, operation: "upsert", conflictPolicy: "lww-with-copy", baseVersion: null, artifactSha256: contentSha256, createdAt: devAWs.updatedAt, payload: { ...syncContent, baseRevision: null, contentSha256 } }],
+        guestDeviceId: "rc18-mac-device-a", targetOrgId: alice.orgId,
+        entries: [{ clientOpId: opId, entityKind: "aidt_studio_workshop", entityId: devAWs.id, operation: "upsert", conflictPolicy: "lww-with-copy", baseVersion: null, artifactSha256: contentSha256, createdAt: devAWs.updatedAt, payload: { ...syncContent, baseRevision: null, contentSha256 } }],
       };
       const aliceHdr = { authorization: `Bearer ${alice.token}` }, bobHdr = { authorization: `Bearer ${bob.token}` };
       const claim1 = await httpJson(`${baseCloudUrl}/sync/claim-local-bundle`, { method: "POST", headers: aliceHdr, body: claimBundle });
       const claimReplay = await httpJson(`${baseCloudUrl}/sync/claim-local-bundle`, { method: "POST", headers: aliceHdr, body: claimBundle });
       const bobList = await httpJson(`${baseCloudUrl}/sync/aidt-workshops`, { headers: bobHdr });
       const bobCrossGet = await httpJson(`${baseCloudUrl}/sync/aidt-workshops?targetOrgId=${encodeURIComponent(alice.orgId)}`, { headers: bobHdr });
-      const bobCrossPost = await httpJson(`${baseCloudUrl}/sync/claim-local-bundle`, { method: "POST", headers: bobHdr, body: { guestDeviceId: "rc17-bob-dev", targetOrgId: alice.orgId, entries: [] } });
+      const bobCrossPost = await httpJson(`${baseCloudUrl}/sync/claim-local-bundle`, { method: "POST", headers: bobHdr, body: { guestDeviceId: "rc18-bob-dev", targetOrgId: alice.orgId, entries: [] } });
       const rawBetaRlsProbe = await cloudSrv.rawRlsProbeCount(bob.orgId);
 
       const alicePull = await httpJson(`${baseCloudUrl}/sync/aidt-workshops`, { headers: aliceHdr });
@@ -632,7 +637,7 @@ async function main() {
       const devBWs = devBGet.json?.workshop;
       const matchingIdsOnDevB = (devBList.json?.workshops || []).filter((w) => w.id === primaryWorkshopId).length;
       return {
-        pass: regAlice.status === 201 && regBob.status === 201 && claim1.status === 200 && claim1.json?.acceptedOpIds?.includes("rc17-op-alice-ws-0001") && claimReplay.json?.skippedDuplicateOpIds?.includes("rc17-op-alice-ws-0001") && bobList.status === 200 && bobList.json?.workshops?.length === 0 && bobCrossGet.status === 403 && bobCrossPost.status === 403 && rawBetaRlsProbe.workshopsVisibleWithoutWhere === 0 && rawBetaRlsProbe.receiptsVisibleWithoutWhere === 0 && alicePull.json?.storageAuthority === "cloud-authoritative" && hydrate1.status === 200 && hydrate2.status === 200 && devBGet.status === 200 && devBWs?.id === devAWs.id && devBWs?.updatedAt === devAWs.updatedAt && devBWs?.steps?.length === 6 && (devBWs?.report?.markdown || "") === (devAWs?.report?.markdown || "") && matchingIdsOnDevB === 1,
+        pass: regAlice.status === 201 && regBob.status === 201 && claim1.status === 200 && claim1.json?.acceptedOpIds?.includes(opId) && claimReplay.json?.skippedDuplicateOpIds?.includes(opId) && bobList.status === 200 && bobList.json?.workshops?.length === 0 && bobCrossGet.status === 403 && bobCrossPost.status === 403 && rawBetaRlsProbe.workshopsVisibleWithoutWhere === 0 && rawBetaRlsProbe.receiptsVisibleWithoutWhere === 0 && alicePull.json?.storageAuthority === "cloud-authoritative" && hydrate1.status === 200 && hydrate2.status === 200 && devBGet.status === 200 && devBWs?.id === devAWs.id && devBWs?.updatedAt === devAWs.updatedAt && devBWs?.steps?.length === 6 && (devBWs?.report?.markdown || "") === (devAWs?.report?.markdown || "") && matchingIdsOnDevB === 1,
         proof: {
           accountsCreated: [{ email: alice.email, userId: alice.userId, orgId: alice.orgId }, { email: bob.email, userId: bob.userId, orgId: bob.orgId }],
           rlsCatalog: cloudSrv.rlsCatalog, claimAcceptedOpIds: claim1.json?.acceptedOpIds, replaySkippedDuplicateOpIds: claimReplay.json?.skippedDuplicateOpIds,
@@ -659,6 +664,30 @@ async function main() {
       };
     });
 
+    await runScenario("E2E-09", "Real Local Qwen3-TTS via Core /v1/runtime/execute on 16GB Mac", async () => {
+      const ttsRes = await httpJson(`${baseCoreUrl}/v1/runtime/execute`, {
+        method: "POST", timeoutMs: 180_000,
+        body: { capability: "audio.synthesize", executionMode: "local-only", input: { text: "设计思维让创新落地。", voice: "vivian", language: "zh" } },
+      });
+      const b64 = String(ttsRes.json?.output?.audioBase64 || "");
+      const wavBuf = b64 ? Buffer.from(b64, "base64") : Buffer.alloc(0);
+      const riffHeader = wavBuf.length >= 12 ? wavBuf.subarray(0, 4).toString("ascii") : "";
+      const waveHeader = wavBuf.length >= 12 ? wavBuf.subarray(8, 12).toString("ascii") : "";
+      const validWav = wavBuf.length > 44 && riffHeader === "RIFF" && waveHeader === "WAVE";
+      const prov = ttsRes.json?.provenance || {};
+      if (ttsRes.status !== 200 || ttsRes.json?.ok !== true || prov.backend !== "speech.cpp" || prov.simulated !== false || !validWav) {
+        bugsFound.push({ scenario: "E2E-09", severity: "high", component: "crates/workspacex-core/src/runtime_v2.rs", summary: `Local Qwen3-TTS execute failed: http=${ttsRes.status}, ok=${ttsRes.json?.ok}, backend=${prov.backend}, simulated=${prov.simulated}, err=${ttsRes.json?.errorCode || "none"}.` });
+      }
+      return {
+        pass: ttsRes.status === 200 && ttsRes.json?.ok === true && prov.actualTarget === "local" && prov.backend === "speech.cpp" && prov.simulated === false && validWav,
+        proof: {
+          httpStatus: ttsRes.status, latencyMs: ttsRes.latencyMs, ok: ttsRes.json?.ok, actualTarget: prov.actualTarget,
+          backend: prov.backend, modelId: prov.modelId, simulated: prov.simulated, mimeType: ttsRes.json?.output?.mimeType,
+          wavBytes: wavBuf.length, riffHeader, waveHeader, wavSha256: validWav ? crypto.createHash("sha256").update(wavBuf).digest("hex") : null,
+        },
+      };
+    });
+
     await httpJson(`${baseCoreUrl}/v1/runtime/policy`, { method: "POST", body: { preset: "local-only", byok: { enabled: false, clearApiKey: true } } }).catch(() => undefined);
   } finally {
     try { fs.chmodSync(devBWorkshopsDir, 0o755); } catch {}
@@ -667,12 +696,19 @@ async function main() {
     await stopProcess(aidtBProc);
     if (cloudSrv) await cloudSrv.close().catch(() => undefined);
     const routingFile = path.join(coreDataDir, "model-routing.json");
-    if (fs.existsSync(routingFile)) fs.writeFileSync(routingFile, scrubString(fs.readFileSync(routingFile, "utf8"), secrets), "utf8");
+    if (fs.existsSync(routingFile)) {
+      try {
+        const parsed = scrubDeep(JSON.parse(fs.readFileSync(routingFile, "utf8")), secrets);
+        fs.writeFileSync(routingFile, `${scrubString(JSON.stringify(parsed, null, 2), secrets)}\n`, "utf8");
+      } catch {
+        fs.writeFileSync(routingFile, scrubString(fs.readFileSync(routingFile, "utf8"), secrets), "utf8");
+      }
+    }
   }
 
   const passedCount = scenarios.filter((s) => s.status === "PASS").length;
   const rawReport = {
-    round: "Round-17", releaseCandidate: "RC-17", timestamp: new Date().toISOString(), totalDurationMs: Math.round(performance.now() - suiteStarted),
+    round: ROUND_TAG, releaseCandidate: RC_TAG, timestamp: new Date().toISOString(), totalDurationMs: Math.round(performance.now() - suiteStarted),
     deployment: {
       deployDir: DEPLOY_DIR,
       binaries: {
@@ -693,12 +729,13 @@ async function main() {
   fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
   fs.writeFileSync(REPORT_PATH, `${serialized}\n`, "utf8");
 
-  console.log(`[RC-17 Live E2E] Completed ${scenarios.length} scenarios in ${sanitizedReport.totalDurationMs}ms: ${passedCount} PASS, ${scenarios.length - passedCount} FAIL (${bugsFound.length} live bugs recorded).`);
+  console.log(`[${RC_TAG} Live E2E] Completed ${scenarios.length} scenarios in ${sanitizedReport.totalDurationMs}ms: ${passedCount} PASS, ${scenarios.length - passedCount} FAIL (${bugsFound.length} live bugs recorded).`);
   for (const s of scenarios) console.log(`  - ${s.id} [${s.status}] (${s.latencyMs}ms): ${s.name}`);
-  console.log(`[RC-17 Live E2E] Sanitized report written to ${REPORT_PATH}`);
+  console.log(`[${RC_TAG} Live E2E] Sanitized report written to ${REPORT_PATH}`);
+  if (passedCount !== scenarios.length) process.exitCode = 1;
 }
 
 main().catch((err) => {
-  console.error("[RC-17 Live E2E] Fatal harness error:", err instanceof Error ? err.message : String(err));
+  console.error(`[${RC_TAG} Live E2E] Fatal harness error:`, err instanceof Error ? err.message : String(err));
   process.exit(1);
 });

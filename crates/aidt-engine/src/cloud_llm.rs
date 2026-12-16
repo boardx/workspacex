@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const CORE_GATEWAY_HEADER: &str = "x-workspacex-core-gateway";
+pub const CORE_GATEWAY_EXECUTE_TIMEOUT_SECS: u64 = 240;
 const VALID_PRESETS: &[&str] = &["local-only", "hybrid-cn", "hybrid-flagship", "custom"];
 const VALID_SLOTS: &[&str] = &[
     "chat.fast", "chat.reasoning", "audio.asr", "embedding", "vision.ocr", "image.generate",
@@ -231,7 +232,7 @@ async fn execute_via_core_gateway(
     let client = Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(90))
+        .timeout(Duration::from_secs(CORE_GATEWAY_EXECUTE_TIMEOUT_SECS))
         .build()
         .map_err(|e| fail(format!("cloud_execution_blocked: client_init_failed: {e}")))?;
     let resp = client
@@ -416,5 +417,77 @@ mod tests {
         }
         assert_eq!(ollama_hits.load(Ordering::SeqCst), 0);
         trap_task.abort();
+    }
+
+    #[tokio::test]
+    async fn test_7_api_models_route_alias_and_cloud_backchannel_timeout_at_least_240s() {
+        assert!(CORE_GATEWAY_EXECUTE_TIMEOUT_SECS >= 240);
+        assert_eq!(CORE_GATEWAY_EXECUTE_TIMEOUT_SECS, 240);
+
+        let root_dir = std::env::temp_dir().join(format!(
+            "aidt-r18-models-alias-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = crate::store::Store::with_dirs(
+            root_dir.clone(),
+            root_dir.join("data"),
+            root_dir.join("output"),
+            root_dir.join("models"),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let state = Arc::new(crate::AppState {
+            store,
+            models: crate::models::ModelManager::new(),
+            port,
+            started_at: std::time::Instant::now(),
+        });
+        let app = crate::build_app_router(state);
+        let srv_task = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = Client::builder().no_proxy().build().unwrap();
+        let alias_resp = client
+            .get(format!("http://127.0.0.1:{port}/api/models?port=1"))
+            .send()
+            .await
+            .unwrap();
+        let catalog_resp = client
+            .get(format!("http://127.0.0.1:{port}/api/models/catalog?port=1"))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(alias_resp.status(), StatusCode::OK);
+        assert_eq!(catalog_resp.status(), StatusCode::OK);
+        let alias_ct = alias_resp
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        assert!(
+            alias_ct.contains("application/json"),
+            "expected application/json on /api/models, got: {alias_ct}"
+        );
+
+        let alias_body: Value = alias_resp.json().await.unwrap();
+        let catalog_body: Value = catalog_resp.json().await.unwrap();
+        assert_eq!(alias_body.get("ok"), Some(&Value::Bool(true)));
+        let alias_models = alias_body
+            .get("models")
+            .and_then(|v| v.as_array())
+            .expect("/api/models response must contain models array");
+        assert!(!alias_models.is_empty());
+        assert_eq!(alias_body.get("models"), catalog_body.get("models"));
+        assert!(alias_body.get("hardware").is_some_and(|v| v.is_object()));
+
+        srv_task.abort();
+        let _ = std::fs::remove_dir_all(&root_dir);
     }
 }

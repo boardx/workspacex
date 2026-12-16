@@ -748,7 +748,96 @@ pub fn ollama_model_matches(installed_name: &str, item: &CatalogItem) -> bool {
     if !target.is_empty() && inst == target {
         return true;
     }
+    if item.id == "qwen3.5:4b" && inst == "qwen3.5:4b-mlx" {
+        return true;
+    }
     item.id == "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M" && inst == "qwen3.5:9b"
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PpOcrv5ResolvedFiles {
+    pub det_onnx: PathBuf,
+    pub rec_onnx: PathBuf,
+    pub dict_txt: PathBuf,
+}
+
+pub fn resolve_pp_ocrv5_model_files(dir: &Path) -> Option<PpOcrv5ResolvedFiles> {
+    if !dir.is_dir() {
+        return None;
+    }
+    // 1. Check flat layout (`det.onnx`, `rec.onnx`, `dict.txt`) first.
+    let flat_det = dir.join("det.onnx");
+    let flat_rec = dir.join("rec.onnx");
+    let flat_dict = dir.join("dict.txt");
+    if flat_det.is_file() && flat_rec.is_file() && flat_dict.is_file() {
+        return Some(PpOcrv5ResolvedFiles {
+            det_onnx: flat_det,
+            rec_onnx: flat_rec,
+            dict_txt: flat_dict,
+        });
+    }
+
+    // 2. Check nested `monkt/paddleocr-onnx` layout (`detection/v5/det.onnx` or `detection/v3/det.onnx`
+    //    + `languages/chinese/{rec.onnx,dict.txt}`), falling back to mixed flat/nested candidates.
+    let det_onnx = [
+        flat_det,
+        dir.join("detection").join("v5").join("det.onnx"),
+        dir.join("detection").join("v3").join("det.onnx"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())?;
+    let rec_onnx = [
+        flat_rec,
+        dir.join("languages").join("chinese").join("rec.onnx"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())?;
+    let dict_txt = [
+        flat_dict,
+        dir.join("languages").join("chinese").join("dict.txt"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())?;
+
+    Some(PpOcrv5ResolvedFiles {
+        det_onnx,
+        rec_onnx,
+        dict_txt,
+    })
+}
+
+fn dir_has_non_empty_onnx_file(dir: &Path) -> bool {
+    fn walk(p: &Path) -> bool {
+        let Ok(entries) = fs::read_dir(p) else {
+            return false;
+        };
+        for e in entries.flatten() {
+            let ep = e.path();
+            let Ok(meta) = fs::symlink_metadata(&ep) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                if walk(&ep) {
+                    return true;
+                }
+            } else if meta.is_file()
+                && meta.len() > 0
+                && ep
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("onnx"))
+            {
+                return true;
+            }
+        }
+        false
+    }
+    fs::symlink_metadata(dir)
+        .map(|m| !m.file_type().is_symlink() && m.is_dir() && walk(dir))
+        .unwrap_or(false)
 }
 
 fn has_qwen3_asr_weights(dir: &Path) -> bool {
@@ -789,6 +878,10 @@ pub fn is_model_dir_ready(item: &CatalogItem, dir: &Path) -> bool {
             has_bin
                 && model.is_file()
                 && fs::metadata(&model).map(|m| m.len()).unwrap_or(0) >= 100 * 1024 * 1024
+        }
+        "pp-ocrv5-mobile" => {
+            resolve_pp_ocrv5_model_files(dir).is_some()
+                || (complete && dir_has_non_empty_onnx_file(dir))
         }
         _ => complete && bytes > 0,
     }
@@ -2667,5 +2760,85 @@ mod tests {
         assert_eq!(dv["requiredBytes"], 5_000);
         assert_eq!(dv["shortfallBytes"], 4_000);
         assert_eq!(dv["shortfallDiskBytes"], 4_000);
+    }
+
+    #[test]
+    fn pp_ocrv5_dual_layout_resolver_and_qwen35_4b_mlx_matching() {
+        let base = std::env::temp_dir().join(format!(
+            "wsx-pp-ocrv5-dual-layout-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let ocr_item = find_catalog_item("pp-ocrv5-mobile").expect("pp-ocrv5-mobile item");
+
+        // 1. Empty dir with ONLY .complete.json (zero .onnx files) must NOT be ready!
+        let empty_marker_dir = base.join("empty-marker");
+        fs::create_dir_all(&empty_marker_dir).unwrap();
+        fs::write(empty_marker_dir.join(".complete.json"), br#"{"completed":true}"#).unwrap();
+        assert!(resolve_pp_ocrv5_model_files(&empty_marker_dir).is_none());
+        assert!(
+            !is_model_dir_ready(ocr_item, &empty_marker_dir),
+            ".complete.json-only directory with 0 .onnx files must be rejected"
+        );
+
+        // 2. Synthetic backward-compatible test dir (`det.onnx + .complete.json`) stays ready
+        let synth_dir = base.join("synthetic");
+        fs::create_dir_all(&synth_dir).unwrap();
+        fs::write(synth_dir.join("det.onnx"), b"synthetic-det").unwrap();
+        fs::write(synth_dir.join(".complete.json"), br#"{"completed":true}"#).unwrap();
+        assert!(is_model_dir_ready(ocr_item, &synth_dir));
+
+        // 3. Nested `monkt/paddleocr-onnx` layout (`detection/v5/det.onnx` + `languages/chinese/{rec.onnx,dict.txt}`)
+        let nested_dir = base.join("nested-paddleocr");
+        fs::create_dir_all(nested_dir.join("detection").join("v5")).unwrap();
+        fs::create_dir_all(nested_dir.join("languages").join("chinese")).unwrap();
+        fs::write(
+            nested_dir.join("detection").join("v5").join("det.onnx"),
+            b"v5-det",
+        )
+        .unwrap();
+        fs::write(
+            nested_dir.join("languages").join("chinese").join("rec.onnx"),
+            b"zh-rec",
+        )
+        .unwrap();
+        fs::write(
+            nested_dir.join("languages").join("chinese").join("dict.txt"),
+            b"a\nb\n",
+        )
+        .unwrap();
+        let resolved_nested =
+            resolve_pp_ocrv5_model_files(&nested_dir).expect("resolve nested pp-ocrv5");
+        assert_eq!(
+            resolved_nested.det_onnx,
+            nested_dir.join("detection").join("v5").join("det.onnx")
+        );
+        assert_eq!(
+            resolved_nested.rec_onnx,
+            nested_dir.join("languages").join("chinese").join("rec.onnx")
+        );
+        assert_eq!(
+            resolved_nested.dict_txt,
+            nested_dir.join("languages").join("chinese").join("dict.txt")
+        );
+        assert!(is_model_dir_ready(ocr_item, &nested_dir));
+
+        // 4. Flat layout (`det.onnx`, `rec.onnx`, `dict.txt`) takes precedence over nested files
+        fs::write(nested_dir.join("det.onnx"), b"flat-det").unwrap();
+        fs::write(nested_dir.join("rec.onnx"), b"flat-rec").unwrap();
+        fs::write(nested_dir.join("dict.txt"), b"flat-dict").unwrap();
+        let resolved_flat =
+            resolve_pp_ocrv5_model_files(&nested_dir).expect("resolve flat pp-ocrv5 first");
+        assert_eq!(resolved_flat.det_onnx, nested_dir.join("det.onnx"));
+        assert_eq!(resolved_flat.rec_onnx, nested_dir.join("rec.onnx"));
+        assert_eq!(resolved_flat.dict_txt, nested_dir.join("dict.txt"));
+
+        // 5. Apple Silicon MLX `qwen3.5:4b-mlx` matches catalog `qwen3.5:4b`
+        let llm_item = find_catalog_item("qwen3.5:4b").expect("qwen3.5:4b item");
+        assert!(ollama_model_matches("qwen3.5:4b", llm_item));
+        assert!(ollama_model_matches("qwen3.5:4b-mlx", llm_item));
+        assert!(ollama_model_matches("qwen3.5:4b-mlx:latest", llm_item));
+        assert!(!ollama_model_matches("qwen3.5:2b-mlx", llm_item));
+
+        let _ = fs::remove_dir_all(&base);
     }
 }
