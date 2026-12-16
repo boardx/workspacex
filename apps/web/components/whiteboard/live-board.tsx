@@ -90,6 +90,8 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
     return()=>{clearInterval(timer);controller.abort();};
   },[boardId,isGuestMode,roomId]);
   useEffect(()=>{let active=true;if(isGuestMode||!deviceId){setRoomReconnectToken(null);return;}const key=`board-room:${boardId}:${roomId}:${deviceId}`,reconnectToken=sessionStorage.getItem(key)??undefined;void joinBoardRoom(boardId,{roomId,deviceId,deviceKind:'meeting-display',...(reconnectToken?{reconnectToken}:{})}).then(identity=>{if(!active)return;sessionStorage.setItem(key,identity.reconnectToken);setRoomActorId(identity.actorId);setRoomReconnectToken(identity.reconnectToken)}).catch(()=>{if(active){setRoomActorId(null);setRoomReconnectToken(null)}});return()=>{active=false};},[boardId,isGuestMode,roomId,deviceId]);
+  const tRef = useRef(t);
+  tRef.current = t;
   useEffect(() => {
     let active = true; const document = createWhiteboardDocument(); let provider: WhiteboardProvider | undefined;
     setOrganizeFitRequest(null); setDoc(null); setBoard(null); setFailed(false); setState(initial); setAIUndo(isGuestMode ? null : readBoardUndoReceipt(boardId)); setSelectedIds([]); setProposal(null); setProposalError('');setImportOpen(false);setFollowSuppressed(false);
@@ -98,7 +100,7 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
       if (existing?.ydocUpdateBase64) {
         applyYDocUpdateBase64(document, existing.ydocUpdateBase64);
       }
-      const saved = existing ?? saveGuestWhiteboardYDoc(window.localStorage, boardId, document, t("wb.live.guestBoardDefaultName"));
+      const saved = existing ?? saveGuestWhiteboardYDoc(window.localStorage, boardId, document, tRef.current("wb.live.guestBoardDefaultName"));
       setBoard(toGuestBoardSummary(saved));
       setDoc(document);
       setState({

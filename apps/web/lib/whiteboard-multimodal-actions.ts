@@ -6,7 +6,7 @@
  * - 返回规范化的白板对象描述（供 Yjs/Fabric canonical projection 写入，不绕过白板状态源）。
  */
 import type { localAiRuntime } from "@repo/contracts";
-import { DEFAULT_LOCAL_RUNTIME_BASE_URL } from "./chat-capability-router";
+import { resolveDefaultLocalRuntimeBaseUrl } from "./chat-capability-router";
 
 export interface GeneratedStickyDraft {
   readonly id: string;
@@ -30,7 +30,7 @@ export async function extractStickyNotesFromBoardSnapshot(input: {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }): Promise<readonly GeneratedStickyDraft[]> {
-  const baseUrl = (input.baseUrl ?? DEFAULT_LOCAL_RUNTIME_BASE_URL).replace(/\/$/, "");
+  const baseUrl = (input.baseUrl ?? resolveDefaultLocalRuntimeBaseUrl()).replace(/\/$/, "");
   const fetchFn = input.fetchImpl ?? globalThis.fetch;
 
   const resp = await fetchFn(`${baseUrl}/v1/capabilities/invoke`, {
@@ -86,7 +86,7 @@ export async function generateMoodboardImageWithFlux2(input: {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }): Promise<GeneratedBoardImageDraft> {
-  const baseUrl = (input.baseUrl ?? DEFAULT_LOCAL_RUNTIME_BASE_URL).replace(/\/$/, "");
+  const baseUrl = (input.baseUrl ?? resolveDefaultLocalRuntimeBaseUrl()).replace(/\/$/, "");
   const fetchFn = input.fetchImpl ?? globalThis.fetch;
 
   const resp = await fetchFn(`${baseUrl}/v1/capabilities/invoke`, {
