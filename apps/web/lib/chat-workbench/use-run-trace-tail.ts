@@ -82,8 +82,22 @@ export function useRunTraceTail({ threadId, bearer, events, append, onSettled, o
             } else nextAt.set(runId, Date.now() + delay);
           } catch (error) {
             if (controller.signal.aborted) return;
-            if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404)) nextAt.set(runId, Infinity);
-            else {
+            if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404)) {
+              nextAt.set(runId, Infinity);
+              watched.current.delete(runId);
+              const prior = latest.current.events[runId] ?? [];
+              const lastStatus = [...prior].reverse().find((item) => item.kind === "status");
+              if (lastStatus?.kind === "status" && lastStatus.status === "running") {
+                const nextSeq = prior.reduce((max, item) => Math.max(max, item.seq), -1) + 1;
+                latest.current.append([{
+                  kind: "status",
+                  status: "failed",
+                  runId,
+                  seq: nextSeq,
+                  emittedAt: new Date().toISOString(),
+                }]);
+              }
+            } else {
               const count = (failures.get(runId) ?? 0) + 1;
               failures.set(runId, count);
               nextAt.set(runId, Date.now() + (executionTailDelay([], count) ?? 30_000));

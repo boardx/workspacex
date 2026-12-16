@@ -84,7 +84,6 @@ export function useHostKind(): HostKindValue {
 
 /** 动态连接态：响应在线/离线与登录态，支持桌面端成为浏览器端 100% 超集。 */
 export function useConnectionMode(authenticated: boolean): ConnectionModeValue {
-  const edition = useEdition();
   const [online, setOnline] = React.useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -101,7 +100,7 @@ export function useConnectionMode(authenticated: boolean): ConnectionModeValue {
 
   if (!authenticated) return "guest-offline";
   if (!online) return "cloud-offline";
-  return edition === "cloud" ? "cloud-online" : "cloud-offline";
+  return "cloud-online";
 }
 
 export function useIsDesktopSuperset(authenticated: boolean): boolean {

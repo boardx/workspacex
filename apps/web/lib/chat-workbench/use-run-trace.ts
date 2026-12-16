@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import type { AbstractAgent } from "@ag-ui/client";
+import { dispositionOf } from "@repo/contracts/agui-run-error";
 import { AGUI_EXECUTION_EVENT_NAME, parseExecutionEvent } from "@repo/contracts/execution-journal";
 import { ApiError } from "@/lib/api-client";
 import type { ExecutionEvent } from "@repo/contracts/execution-journal";
@@ -128,6 +129,40 @@ export function useRunTrace(agent: AbstractAgent, threadId: string | null) {
         bind(event.toolCallId);
       },
       onTextMessageStartEvent: ({ event }) => { bind(event.messageId); },
+      onRunErrorEvent: ({ event }) => {
+        if (dispositionOf(event.code) !== "settled") return;
+        const settledEvents: ExecutionEvent[] = [];
+        const emittedAt = new Date().toISOString();
+        const candidateRunIds = new Set<string>();
+        if (currentRun.current) candidateRunIds.add(currentRun.current);
+        for (const [runId, runEvents] of Object.entries(storeRef.current)) {
+          const lastStatus = [...runEvents].reverse().find((item) => item.kind === "status");
+          if (lastStatus?.kind === "status" && lastStatus.status === "running") {
+            candidateRunIds.add(runId);
+          }
+        }
+        for (const runId of candidateRunIds) {
+          const prior = storeRef.current[runId] ?? [];
+          const lastStatus = [...prior].reverse().find((item) => item.kind === "status");
+          if (lastStatus?.kind === "status" && lastStatus.status !== "running") continue;
+          const nextSeq = prior.reduce((max, item) => Math.max(max, item.seq), -1) + 1;
+          const terminal: Extract<ExecutionEvent, { kind: "status" }> = {
+            kind: "status",
+            status: "failed",
+            runId,
+            seq: nextSeq,
+            emittedAt,
+          };
+          settledEvents.push(terminal);
+          if (currentRun.current === runId) {
+            liveStatus.current = terminal;
+          }
+        }
+        if (settledEvents.length > 0) {
+          ingest(settledEvents);
+          refreshLiveIdentity();
+        }
+      },
     });
     return unsubscribe;
   }, [agent, bind, ingest]);

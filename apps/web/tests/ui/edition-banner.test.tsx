@@ -18,17 +18,27 @@ it("renders nothing in the cloud edition", () => {
   expect(screen.queryByTestId("edition-banner")).toBeNull();
 });
 
-it("opens the installed desktop's model manager from the local banner", () => {
-  const openLocalModels = vi.fn().mockResolvedValue(true);
-  vi.stubGlobal("workspaceXDesktop", { openLocalModels });
+it("opens and closes the in-page model manager dialog with current routing preset badge", () => {
   render(<EditionProvider edition="local"><EditionBanner /></EditionProvider>);
-  fireEvent.click(screen.getByRole("button", { name: "本机模型" }));
-  expect(openLocalModels).toHaveBeenCalledOnce();
+  const btn = screen.getByRole("button", { name: "模型管理 · A" });
+  expect(btn).toBeTruthy();
+  fireEvent.click(btn);
+  const dialog = screen.getByRole("dialog", { name: "本地与云端模型配置管理" });
+  expect(dialog).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "关闭模型管理" }));
+  expect(screen.queryByRole("dialog", { name: "本地与云端模型配置管理" })).toBeNull();
 });
 
-it("leaves the native-only action out of a normal local browser session", () => {
+it("keeps model management accessible while hiding desktop upgrade pill in a normal local browser session", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
   render(<EditionProvider edition="local"><EditionBanner /></EditionProvider>);
-  expect(screen.queryByRole("button", { name: "本机模型" })).toBeNull();
+  expect(screen.getByRole("button", { name: "模型管理 · A" })).toBeTruthy();
+  expect(screen.queryByTestId("topbar-version-badge")).toBeNull();
+  const updateCalls = fetchMock.mock.calls.filter(([u]) =>
+    String(u).includes("/_core/update-") || String(u).includes("latest.json"),
+  );
+  expect(updateCalls).toHaveLength(0);
 });
 
 it("is always present in the local edition, with no responsive hiding", () => {

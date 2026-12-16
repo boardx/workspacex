@@ -40,7 +40,7 @@ import type { FeedbackTarget } from "@/lib/live-feedback";
 import { ApiError } from "@/lib/api-client";
 import type { AsrDraftStreamHandlers } from "@/lib/live-asr-draft";
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 function openDialogFor(target: FeedbackTarget, label: string | null = null) {
   render(
@@ -786,5 +786,98 @@ describe("explicit inbox submit intent", () => {
     await fillAndSubmit("默认入口的正文");
     expect(await screen.findByTestId("feedback-just-submitted")).toBeVisible();
     expect(routerPush).not.toHaveBeenCalled();
+  });
+});
+
+describe("未提交关闭时的本地草稿自动保留与显式清空", () => {
+  it("AI 整理途中关闭弹层不会自动发送，重开恢复原文并展示「草稿已自动保留」与清空操作", async () => {
+    let resolveStructure: ((v: { kind: string; title: string; detail: string; structured: null }) => void) | null = null;
+    apiRequest.mockImplementation((path: string) => {
+      if (path === "/feedback/structure-draft") {
+        return new Promise((resolve) => { resolveStructure = resolve; });
+      }
+      return Promise.resolve({ items: [] });
+    });
+
+    openDialogFor({ kind: "product" });
+    fireEvent.change(screen.getByTestId("feedback-detail-input"), {
+      target: { value: "整理中关窗不能丢的反馈草稿" },
+    });
+    fireEvent.click(screen.getByTestId("feedback-proceed-review"));
+    expect(await screen.findByTestId("feedback-voice-stopping")).toHaveTextContent("AI 整理中");
+
+    // 整理仍在进行中时直接关闭弹层
+    fireEvent.click(screen.getByTestId("feedback-dialog-close"));
+    expect(screen.queryByTestId("feedback-dialog")).toBeNull();
+    expect(apiRequest.mock.calls.filter(([p, o]) => p === "/feedback" && o?.method === "POST")).toHaveLength(0);
+    expect(apiRequest.mock.calls.filter(([p, o]) => p === "/feedback/drafts" && o?.method === "POST")).toHaveLength(0);
+
+    // 即便后台未完成的整理请求随后返回，也不得误触发提交或篡改已保存的原文
+    await act(async () => {
+      resolveStructure?.({ kind: "缺陷", title: "迟到标题", detail: "迟到正文", structured: null });
+    });
+    expect(apiRequest.mock.calls.filter(([p, o]) => p === "/feedback" && o?.method === "POST")).toHaveLength(0);
+
+    // 重新打开同一入口：原文仍在，明确提示草稿已自动保留且未发送，并提供显式清空按钮
+    fireEvent.click(screen.getByTestId("open-feedback"));
+    expect(screen.getByTestId("feedback-detail-input")).toHaveValue("整理中关窗不能丢的反馈草稿");
+    const preserved = screen.getByTestId("feedback-draft-preserved");
+    expect(preserved).toBeVisible();
+    expect(preserved).toHaveTextContent("草稿已自动保留");
+    expect(screen.getByTestId("feedback-draft-discard")).toBeVisible();
+  });
+
+  it("点击「清空草稿」立即清除已保留草稿，再次关闭重开保持空白且不跨目标串草稿", () => {
+    render(
+      <FeedbackProvider>
+        <FeedbackButton target={{ kind: "product" }} targetLabel={null} testid="open-product-fb" />
+        <FeedbackButton target={{ kind: "skill", skillId: "skill-9" }} targetLabel="纪要技能" testid="open-skill-fb" />
+      </FeedbackProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("open-product-fb"));
+    fireEvent.change(screen.getByTestId("feedback-detail-input"), { target: { value: "待丢弃的产品草稿" } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("feedback-dialog")).toBeNull();
+
+    // 不同目标（skill-9）不串用产品级草稿
+    fireEvent.click(screen.getByTestId("open-skill-fb"));
+    expect(screen.getByTestId("feedback-detail-input")).toHaveValue("");
+    expect(screen.queryByTestId("feedback-draft-preserved")).toBeNull();
+    fireEvent.click(screen.getByTestId("feedback-dialog-close"));
+
+    // 重开产品级反馈可见草稿，点「清空草稿」后立刻置空并移除提示
+    fireEvent.click(screen.getByTestId("open-product-fb"));
+    expect(screen.getByTestId("feedback-detail-input")).toHaveValue("待丢弃的产品草稿");
+    fireEvent.click(screen.getByTestId("feedback-draft-discard"));
+    expect(screen.getByTestId("feedback-detail-input")).toHaveValue("");
+    expect(screen.queryByTestId("feedback-draft-preserved")).toBeNull();
+
+    // 再次关闭重开仍为空
+    fireEvent.click(screen.getByTestId("feedback-dialog-close"));
+    fireEvent.click(screen.getByTestId("open-product-fb"));
+    expect(screen.getByTestId("feedback-detail-input")).toHaveValue("");
+    expect(screen.queryByTestId("feedback-draft-preserved")).toBeNull();
+  });
+
+  it("成功提交后清除已保留草稿，后续重新打开不再残留旧草稿", async () => {
+    mockSubmitThenList(mineItem);
+    openDialogFor({ kind: "product" });
+    fireEvent.change(screen.getByTestId("feedback-detail-input"), { target: { value: "提交成功后应清空的草稿" } });
+    fireEvent.click(screen.getByTestId("feedback-dialog-close"));
+
+    // 重开看到保留的草稿，随后走完提交流程
+    fireEvent.click(screen.getByTestId("open-feedback"));
+    expect(screen.getByTestId("feedback-detail-input")).toHaveValue("提交成功后应清空的草稿");
+    expect(screen.getByTestId("feedback-draft-preserved")).toBeVisible();
+    await proceedToReview();
+    fireEvent.click(screen.getByTestId("feedback-submit"));
+    await screen.findByTestId("feedback-just-submitted");
+
+    // 关掉弹层再重开：表单已干净清空，不带草稿提示
+    fireEvent.click(screen.getByTestId("feedback-dialog-close"));
+    fireEvent.click(screen.getByTestId("open-feedback"));
+    expect(screen.getByTestId("feedback-detail-input")).toHaveValue("");
+    expect(screen.queryByTestId("feedback-draft-preserved")).toBeNull();
   });
 });

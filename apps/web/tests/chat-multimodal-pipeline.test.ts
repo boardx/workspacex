@@ -18,7 +18,7 @@ describe("chat-multimodal-pipeline (RT2-104)", () => {
       json: async () => ({
         ok: true,
         output: { text: "Whiteboard sticky note: Launch v0.3.17" },
-        provenance: { modelId: "qwen3.5:4b", backend: "ollama" },
+        provenance: { modelId: "qwen3.5:4b", backend: "ollama", simulated: false },
       }),
     })) as unknown as typeof fetch;
 

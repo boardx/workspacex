@@ -59,10 +59,23 @@ import { apiBaseUrl } from "@/lib/api-client";
 import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-header";
 import { buildAguiAgentQuery } from "@/lib/copilotkit-v2-agent-query";
 import { buildAguiUrl } from "@/lib/copilotkit-v2-agui-url";
+import { buildGuestMcpTurn } from "@/lib/guest-mcp-turn";
 
 const BASE_PATH = "/api/copilotkit";
 const GUEST_BEARER = "Bearer guest-local-offline";
 const DEFAULT_LOCAL_CORE_URL = "http://127.0.0.1:17420";
+const VALID_EXECUTION_MODES = new Set([
+  "local-only",
+  "hybrid-ai",
+  "private-ai",
+  "cloud-only",
+]);
+const VALID_POLICY_PRESETS = new Set([
+  "local-only",
+  "hybrid-cn",
+  "hybrid-flagship",
+  "custom",
+]);
 
 function stripThinkingBlocks(raw: string): string {
   return raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
@@ -106,6 +119,25 @@ function extractTextFromCorePayload(payload: Record<string, unknown>): string {
     (typeof payload.response === "string" && payload.response) ||
     "";
   return stripThinkingBlocks(raw);
+}
+
+function guestEventStream(events: Record<string, unknown>[]): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const ev of events) {
+        controller.enqueue(encodeSseEvent(ev));
+      }
+      controller.close();
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+    },
+  });
 }
 
 function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetchFn {
@@ -153,6 +185,7 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
 
     const assistantMessageId = `msg-${crypto.randomUUID()}`;
     let skillSummary: string | null = null;
+    let mcpTurn: ReturnType<typeof buildGuestMcpTurn> | undefined;
 
     // 1. Local Skills / MCP tool invocation (explicit forwardedProps.skillInvoke or `/skill <name>`)
     const explicitSkill =
@@ -223,13 +256,18 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
           body: JSON.stringify({
             toolName: toolToInvoke.name,
             arguments: toolToInvoke.args,
+            securityMode: "local-only",
           }),
           signal: init.signal,
         });
         const invokePayload = (await invokeResp.json()) as Record<string, unknown>;
-        const resultContent = JSON.stringify(
-          invokePayload.result ?? invokePayload.output ?? invokePayload,
-        );
+        const result = invokePayload.result ?? invokePayload.output;
+        if (!invokeResp.ok || invokePayload.ok === false || result == null ||
+            (invokePayload.egressScope != null && invokePayload.egressScope !== "local")) {
+          throw new Error("本地工具未返回可用结果");
+        }
+        const resultContent = JSON.stringify(result);
+        mcpTurn = buildGuestMcpTurn(llmMessages, lastUserMessage, toolToInvoke.name, result);
         events.push({
           type: EventType.TOOL_CALL_RESULT,
           messageId: `tool-msg-${crypto.randomUUID()}`,
@@ -247,15 +285,51 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
           content: JSON.stringify({ ok: false, error: errorText }),
           role: "tool",
         });
+        events.push({ type: EventType.RUN_ERROR, code: "MCP_INVOKE_FAILED", message: errorText });
+        return guestEventStream(events);
       }
     }
 
     // 2. Call workspacex-core (/v1/runtime/execute -> fallback /_core/models/chat) with think: false
     let assistantText = "";
     let runtimeError: { message: string; code: string } | null = null;
-    const promptMessages = skillSummary
-      ? [...llmMessages, { role: "system", content: skillSummary }]
-      : llmMessages;
+    const forwardedPolicyPreset =
+      typeof forwardedProps.policyPreset === "string" &&
+      VALID_POLICY_PRESETS.has(forwardedProps.policyPreset)
+        ? forwardedProps.policyPreset
+        : undefined;
+    const forwardedExecutionMode =
+      typeof forwardedProps.executionMode === "string" &&
+      VALID_EXECUTION_MODES.has(forwardedProps.executionMode)
+        ? forwardedProps.executionMode
+        : forwardedPolicyPreset === "local-only"
+          ? "local-only"
+          : undefined;
+    const forwardedCloudAuthorized =
+      typeof forwardedProps.cloudAuthorized === "boolean"
+        ? forwardedProps.cloudAuthorized
+        : forwardedPolicyPreset !== undefined
+          ? false
+          : undefined;
+    const explicitZeroSilentFallback =
+      Boolean(mcpTurn) ||
+      forwardedExecutionMode !== undefined ||
+      forwardedPolicyPreset !== undefined ||
+      forwardedCloudAuthorized === false;
+    const runtimePolicyFields: Record<string, unknown> = mcpTurn
+      ? {
+          executionMode: mcpTurn.executionMode,
+          cloudAuthorized: mcpTurn.cloudAuthorized,
+        }
+      : {
+          ...(forwardedExecutionMode !== undefined && { executionMode: forwardedExecutionMode }),
+          ...(forwardedCloudAuthorized !== undefined && {
+            cloudAuthorized: forwardedCloudAuthorized,
+          }),
+          ...(typeof forwardedProps.sensitive === "boolean" && {
+            sensitive: forwardedProps.sensitive,
+          }),
+        };
 
     try {
       const execResp = await fetch(`${coreUrl}/v1/runtime/execute`, {
@@ -266,9 +340,10 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
           slotId: typeof forwardedProps.slotId === "string" ? forwardedProps.slotId : "chat.fast",
           preferredModelId: selectedModel ?? undefined,
           hasLocalAttachment: Boolean(forwardedProps.hasLocalAttachment),
+          ...runtimePolicyFields,
           input: {
-            messages: promptMessages,
-            prompt: lastUserMessage,
+            messages: mcpTurn?.input.messages ?? llmMessages,
+            prompt: mcpTurn?.input.prompt ?? lastUserMessage,
             think: false,
             model: selectedModel ?? undefined,
           },
@@ -289,19 +364,60 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
         } else {
           assistantText = extractTextFromCorePayload(execData);
         }
+      } else if (execResp.status !== 404 && execResp.status !== 405 && execResp.status !== 501) {
+        const errPayload = (await execResp.json().catch(() => null)) as Record<
+          string,
+          unknown
+        > | null;
+        if (
+          errPayload &&
+          (errPayload.ok === false ||
+            typeof errPayload.errorCode === "string" ||
+            typeof errPayload.errorMessage === "string")
+        ) {
+          runtimeError = {
+            code:
+              typeof errPayload.errorCode === "string"
+                ? errPayload.errorCode
+                : "LOCAL_RUNTIME_ERROR",
+            message:
+              typeof errPayload.errorMessage === "string"
+                ? errPayload.errorMessage
+                : `本地运行时策略拒绝（HTTP ${execResp.status}）`,
+          };
+        } else if (explicitZeroSilentFallback && !skillSummary) {
+          runtimeError = {
+            code: "LOCAL_RUNTIME_UNAVAILABLE",
+            message: `本地运行时不可用（HTTP ${execResp.status}），已按零静默回退策略阻断外发。`,
+          };
+        }
+      } else if (explicitZeroSilentFallback && !skillSummary) {
+        runtimeError = {
+          code: "LOCAL_RUNTIME_UNAVAILABLE",
+          message: `本地运行时端点不可用（HTTP ${execResp.status}），已按零静默回退策略阻断外发。`,
+        };
       }
-    } catch {
-      /* fallback to /_core/models/chat */
+    } catch (execErr) {
+      if (explicitZeroSilentFallback && !skillSummary) {
+        runtimeError = {
+          code: "LOCAL_RUNTIME_UNAVAILABLE",
+          message:
+            execErr instanceof Error
+              ? `无法连接本地 AI 运行时（${execErr.message}），已按零静默回退策略阻断外发，请检查模型管理状态。`
+              : "无法连接本地 AI 运行时，已按零静默回退策略阻断外发，请检查模型管理状态。",
+        };
+      }
     }
 
-    if (!assistantText && !runtimeError) {
+    // The legacy chat endpoint reselects a target. Keep local tool data and Preset A/B/C/D zero-silent-fallback turns fail-closed.
+    if (!assistantText && !runtimeError && !explicitZeroSilentFallback) {
       try {
         const chatResp = await fetch(`${coreUrl}/_core/models/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             model: selectedModel ?? "qwen3.5:4b",
-            messages: promptMessages,
+            messages: llmMessages,
             think: false,
             stream: false,
           }),
@@ -364,22 +480,7 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
       );
     }
 
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        for (const ev of events) {
-          controller.enqueue(encodeSseEvent(ev));
-        }
-        controller.close();
-      },
-    });
-
-    return new Response(stream, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-      },
-    });
+    return guestEventStream(events);
   };
 }
 
