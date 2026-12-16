@@ -224,7 +224,9 @@ describe("guided research reference layout", () => {
     expect(screen.queryByTestId("guided-research-source-chapters")).not.toBeInTheDocument();
     expect(screen.queryByText("未启用章节")).not.toBeInTheDocument();
     expect(screen.queryByText(/个任务|已完成|检索失败/)).not.toBeInTheDocument();
-    expect(within(screen.getByTestId("guided-research-source-evidence")).getAllByRole("link")).toHaveLength(1);
+    const links = within(screen.getByTestId("guided-research-source-evidence")).getAllByRole("link");
+    // The description and the direct-open arrow point to the same source.
+    expect(links.map(link => link.getAttribute("href"))).toEqual([state.sources[0]!.url, state.sources[0]!.url]);
     expect(screen.getByRole("list", { name: "已获取的研究资料" })).toHaveAttribute("aria-live", "polite");
     expect(screen.queryByRole("button", { name: "查看完整描述" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "实时动态" })).not.toBeInTheDocument();
@@ -247,7 +249,7 @@ describe("guided research reference layout", () => {
     const source = screen.getByTestId("research-source-description-source1");
     expect(screen.queryByText("检索得到的政策说明全文")).not.toBeInTheDocument();
     expect(source).toHaveAttribute("title", "检索得到的政策说明全文");
-    expect(screen.getByRole("link", { name: /政策说明/ })).toHaveAttribute("href", "https://example.org/policy");
+    expect(screen.getByRole("link", { name: "政策说明" })).toHaveAttribute("href", "https://example.org/policy");
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     fireEvent.click(source);
     expect(open).not.toHaveBeenCalled();

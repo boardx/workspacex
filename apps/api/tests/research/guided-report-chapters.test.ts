@@ -1063,6 +1063,32 @@ describe("chapter-based report generation", () => {
     expect(f.state.reportTimeline?.find((item) => item.id === "chapter:b")?.status).toBe("completed");
     expect(f.state.reportTimeline?.some((item) => ["running", "retrying"].includes(item.status))).toBe(false);
   });
+  it.each(["active", "newer", "committed"] as const)("only releases the failed report writer's own active checkpoint (%s)", async mode => {
+    const f = fixture();
+    f.state.executionGoal = "report";
+    const saved = structuredClone(f.state);
+    saved.reportCheckpoint = {basis:"checkpoint",chapters:[]};
+    const releases: ResearchRuntime[] = [];
+    let failed = false;
+    const store: GuidedRuntimeStore = {
+      read: async () => saved,
+      claim: async () => ({ state: f.state, replay: false }),
+      write: async (_actor, _request, state, done) => {
+        if (!done) return;
+        if (failed) { releases.push(state); return; }
+        failed = true;
+        if (mode === "newer") saved.version++;
+        if (mode === "committed") saved.busy = false;
+        throw new Error("final write failed");
+      },
+    };
+    const model: ModelCallPort = { complete: async input => ({ text: JSON.stringify(answer(JSON.parse(input.user))) }) };
+    const service = new GuidedRuntimeService(store, model, { search: async () => [] }, config);
+    const actor = { sessionId: "s", userId: "u", orgId: "org" } as RuntimeActor;
+    const session = C.GuidedResearchSession.parse({sessionId:"s",title:"Policy",brief:f.state.brief,stage:"report",resumeStage:"report",status:"active",progress:80,sourceCount:2,reportId:null,createdAt:"now",updatedAt:"now"});
+    await expect(service.execute(actor, session, {sessionId:"s",requestId:"req",node:"report",action:"generate",expectedVersion:4})).rejects.toThrow("final write failed");
+    expect(releases).toEqual(mode === "active" ? [{...saved,busy:false,leaseUntil:null,errorCode:"RESEARCH_EXECUTION_INTERRUPTED"}] : []);
+  });
   it("only commits final validation with the durable service result", async () => {
     for (const failFinal of [false, true]) {
       const f = fixture(); const snapshots: ResearchRuntime[] = []; const events: RuntimeStreamEvent[] = [];

@@ -1,20 +1,11 @@
 /** Strip export-only exclusions from a clone; never mutate the reader's evidence. */
 export function cloneResearchExportDocument(root: HTMLElement): HTMLElement {
   const clone = root.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('[data-report-ui], [data-testid="research-report-references"]').forEach((node) => node.remove());
-  clone.querySelectorAll('a[href$="research-report-references"]').forEach((node) => {
-    if (node.closest("nav")) (node.closest("li") ?? node).remove();
-  });
-  clone.querySelectorAll('a[href*="#research-reference-"]').forEach((node) => {
-    const marker = node.closest("sup");
-    if (marker) marker.remove();
-    else node.remove();
-  });
-  clone.querySelectorAll('[data-testid="research-inline-citation"]').forEach((node) => (node.closest("sup") ?? node).remove());
+  clone.querySelectorAll("[data-report-ui]").forEach(node => node.remove());
   return clone;
 }
 
-/** Export report content, without workflow notices, references or citation markers. */
+/** Export report content, with citations and references, excluding workflow controls. */
 export async function buildResearchWord(root: HTMLElement): Promise<Blob> {
   const { Document, Packer, Paragraph, TextRun, ExternalHyperlink, HeadingLevel, Table, TableRow, TableCell, Footer, PageNumber, AlignmentType, WidthType, TableLayoutType } = await import("docx");
   type Inline = InstanceType<typeof TextRun> | InstanceType<typeof ExternalHyperlink>;
@@ -108,7 +99,7 @@ export async function printResearchPdf(root: HTMLElement, title?: string, option
   const frame = document.createElement("iframe"); frame.title = "研究报告 PDF"; frame.style.cssText = "position:fixed;width:0;height:0;border:0"; document.body.append(frame);
   const target = frame.contentDocument; const view = frame.contentWindow;
   if (!target || !view) { frame.remove(); throw new Error("Print unavailable"); }
-  const style = target.createElement("style"); style.textContent = "@page{size:A4;margin:20mm}body{font:11pt/1.8 sans-serif;color:#111}h2{font-size:22pt}h3{font-size:16pt}h4{font-size:13pt}h2,h3,h4,h5{break-after:avoid}p{orphans:3;widows:3}a{color:inherit;overflow-wrap:anywhere}sup{font-size:8pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6pt}nav{break-inside:avoid}li{margin-bottom:6pt}section{margin-top:18pt}";
+  const style = target.createElement("style"); style.textContent = "@page{size:A4;margin:20mm}body{font:11pt/1.6 sans-serif;color:#111}h2{font-size:22pt}h3{font-size:16pt}h4{font-size:13pt}h2,h3,h4,h5{break-after:avoid}p{orphans:3;widows:3}a{color:inherit;overflow-wrap:anywhere}sup{font-size:8pt;line-height:0}sup a,li a{color:#174ea6}tr,figure,li{break-inside:avoid}thead{display:table-header-group}th{background:#f1f4f8;text-align:left}td,th,p{overflow-wrap:anywhere}img{max-width:100%}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6pt}nav{break-inside:avoid}li{margin-bottom:6pt}section{margin-top:18pt}";
   const report = target.importNode(cloneResearchExportDocument(root), true);
   const images = Array.from(report.querySelectorAll("img"));
   // A hidden print frame must not defer lazy images until it enters the viewport.

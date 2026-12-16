@@ -1,7 +1,9 @@
 "use client";
 import { researchRequirementText } from "@/lib/research-requirement-text";
 import { DEFAULT_RESEARCH_NAME } from "@/lib/guided-research-heading";
+import { ResearchMethod } from "./guided-research-review";
 import * as React from "react";
+import { ResearchMaterials } from "./research-materials";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { research as researchContract } from "@repo/contracts";
@@ -63,9 +65,10 @@ function pendingCreateIdempotencyKey(intent: GuidedResearchCreateDraft & { brief
   return { key: generated, storageKey };
 }
 
-export function ResearchIntake({ sessionId, session, workflow, onSession, onWorkflow, onNavigate, onPending, initialBrief = EMPTY_BRIEF, onClear, onCreated, onDirtyChange, onConfirmBrief }: {
+export function ResearchIntake({ projectId, sessionId, session, workflow, onSession, onWorkflow, onNavigate, onPending, initialBrief = EMPTY_BRIEF, onClear, onCreated, onDirtyChange, onConfirmBrief }: {
   /** An embedding may own submission; the default remains the persisted workflow. */
   onConfirmBrief?: (brief: Brief) => void;
+  projectId?: string | null;
   onDirtyChange?: (dirty: boolean) => void;
   initialBrief?: Brief;
   /** 新会话创建成功、拿到 id 之后立刻调用（项目中枢用它把会话挂回项目）；抛错由调用方自行吞掉。 */
@@ -86,7 +89,8 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     .filter((key) => brief[key].trim().length > briefShape[key].maxLength!);
   const optionalErrorKey = optionalErrors.join(",");
   React.useEffect(() => { if (optionalErrorKey) setDetailsOpen(true); }, [optionalErrorKey]);
-  const briefValid = researchContract.GuidedResearchBrief.safeParse({ ...brief, topic: brief.topic.trim() || DEFAULT_RESEARCH_NAME }).success;
+  const [selected, setSelected] = React.useState<string[] | null>(null);
+  const briefValid = selected?.length !== 0 && researchContract.GuidedResearchBrief.safeParse({ ...brief, topic: brief.topic.trim() || DEFAULT_RESEARCH_NAME }).success;
   const missingTopic = Boolean(sessionId && !brief.topic.trim());
   const fieldConstraints = (key: keyof typeof optionalBriefLabels) => ({
     maxLength: Math.max(briefShape[key].maxLength!, brief[key].length),
@@ -134,7 +138,7 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
     finally { refocusImport.current = true; setImportBusy(false); }
   }
   const baseline = session?.brief ?? initialBrief;
-  React.useEffect(() => { onDirtyChange?.(voiceBusy || importBusy || Boolean(voicePreview) || JSON.stringify(brief) !== JSON.stringify(baseline)); }, [brief, baseline, voiceBusy, importBusy, voicePreview, onDirtyChange]);
+  React.useEffect(() => { onDirtyChange?.(selected !== null || voiceBusy || importBusy || Boolean(voicePreview) || JSON.stringify(brief) !== JSON.stringify(baseline)); }, [selected, brief, baseline, voiceBusy, importBusy, voicePreview, onDirtyChange]);
   const pendingIntent = React.useRef<{ fingerprint: string; key: string; storageKey?: string } | null>(null);
   const active = React.useRef(true);
   React.useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
@@ -196,7 +200,7 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
         onNavigate("outline", sessionId);
         return;
       }
-      const intent = { ...createDraft, brief: confirmedBrief, sourceMode: "open" };
+      const intent = { ...createDraft, brief: confirmedBrief, sourceMode: "open", ...(selected ? { selected } : {}) };
       const fingerprint = JSON.stringify(intent);
       if (pendingIntent.current?.fingerprint !== fingerprint) {
         try {
@@ -225,14 +229,16 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
       }
       if (!active.current) return;
       if (!runtime) throw new Error("RESEARCH_WORKFLOW_UNAVAILABLE");
-      if (!(runtime.version > 0 && runtime.sourcePolicy?.mode === "open")) {
+      const matchesSelection = (ids?: readonly string[]) => !selected ||
+        (ids?.length === selected.length && selected.every(id => ids.includes(id)));
+      if (!(runtime.version > 0 && runtime.sourcePolicy?.mode === "open" && matchesSelection(runtime.sourcePolicy.internalSourceIds))) {
         const policyRequest = `source-policy-${createdSession.sessionId}-${runtime.version}-open`;
         runtime = await executeResearchRuntime({ sessionId: createdSession.sessionId, node: runtime.currentNode,
           action: "refine_source_policy", requestId: policyRequest, expectedVersion: runtime.version,
           expectedRevision: runtime.planRevision ?? 0, idempotencyKey: policyRequest,
-          sourcePolicy: { mode: "open", domains: runtime.sourcePolicy?.domains ?? [], internalSourceIds: runtime.sourcePolicy?.internalSourceIds ?? [], revision: (runtime.sourcePolicy?.revision ?? 0) + 1 } });
+          sourcePolicy: { mode: "open", domains: runtime.sourcePolicy?.domains ?? [], internalSourceIds: selected ?? runtime.sourcePolicy?.internalSourceIds ?? [], revision: (runtime.sourcePolicy?.revision ?? 0) + 1 } });
         if (!active.current) return;
-        if (runtime.errorCode || runtime.sourcePolicy?.mode !== "open") throw new Error("RESEARCH_SOURCE_POLICY_INVALID");
+        if (runtime.errorCode || runtime.sourcePolicy?.mode !== "open" || !matchesSelection(runtime.sourcePolicy.internalSourceIds)) throw new Error("RESEARCH_SOURCE_POLICY_INVALID");
       }
       try { if (pending.storageKey) window.localStorage.removeItem(pending.storageKey); } catch { /* Storage can be disabled after submission. */ }
       try { window.sessionStorage.removeItem(CREATE_DRAFT_KEY); } catch { /* The server has already accepted the session. */ }
@@ -257,7 +263,9 @@ export function ResearchIntake({ sessionId, session, workflow, onSession, onWork
       <div className="min-w-0">
         <Card className="flex rounded-xl"><CardContent className="flex w-full flex-col gap-3 p-4 sm:p-5">
           <h2 className="text-xl font-bold">{t("research.intake.heading")}</h2>
+          <ResearchMethod goal={brief.goal} limit={goalLimit} disabled={submitting || voiceBusy || importBusy} change={goal => patch("goal", goal)} />
           {!sessionId && <p className="text-sm text-muted-foreground">{t("research.intake.onlineRequired")}</p>}
+          {projectId && !sessionId && !onConfirmBrief && <ResearchMaterials projectId={projectId} ids={selected} change={setSelected} />}
           <div className="flex min-h-56 flex-1 flex-col rounded-lg border border-border p-4">
             <Textarea ref={goalInput} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-48 flex-1 resize-y border-0 p-0 text-sm leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
             <div className="mt-3 flex flex-wrap items-center gap-2">

@@ -14,7 +14,7 @@
  * `application/canvas/list-templates.ts` 用 `decideCapabilityVisibility` 做——同
  * capability listing 的通道，因为契约声明 `TemplateVisibility` 与 `identity.VisibilityScope`
  * 是同一套语义。`guard()` 的 ref 用 `kind: "capability"` 不是将就：`capability_listings.kind`
- * 的闭集里逐字有 `'canvas-template'`，模板库就是组织配置的一部分。
+ * 的闭集里逐字有 `'canvas-template'`。
  *
  * ## `usageCount` 是 `COUNT(*)`，库里没有可写的计数列
  *
@@ -133,14 +133,11 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
                 t.title, t.footer, t.prompt_text, t.recommend_after, t.layout_source, t.size,
                 t.grid_cols, t.grid_rows,
                 t.created_at, t.updated_at,
-                (SELECT count(*) FROM canvas_template_bindings b
-                  WHERE b.org_id = t.org_id
-                    AND b.template_key = t.key
-                    AND b.template_version = t.version)::text AS usage_count
+                canvas_template_usage(t.org_id, t.key, t.version)::text AS usage_count
            FROM canvas_templates t
-          WHERE (t.org_id = $1 OR t.org_id = $3) AND t.status = ANY($2::text[])
+          WHERE t.org_id = $1 AND t.status = ANY($2::text[])
           ORDER BY t.key, t.version`,
-        [query.orgId, [...query.statuses], PLATFORM_ORG_ID],
+        [query.ownerOrgId ?? PLATFORM_ORG_ID, [...query.statuses]],
       );
       return r.rows.map((row) => this.toGuarded(row));
     });
@@ -171,8 +168,6 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
   async create(cmd: {
     /** Authenticated application actor; omitted only by trusted host/bootstrap callers. */
     readonly actorId?: string;
-    readonly auditAction?: "create" | "adopt";
-    readonly adoptedChrome?: Pick<CanvasTemplateListing, "title" | "footer">;
     readonly orgId: OrgId;
     readonly key: string;
     readonly displayName: string;
@@ -186,7 +181,7 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
     readonly gridRows: GridRows;
   }): Promise<CreateTemplateOutcome> {
     return this.db.withTenant(cmd.orgId, async (s) => {
-      if (cmd.actorId) await s.query("SELECT set_config('app.canvas_template_actor', $1, true), set_config('app.canvas_template_action', $2, true)", [cmd.actorId, cmd.auditAction ?? "create"]);
+      if (cmd.actorId) await s.query("SELECT set_config('app.canvas_template_actor', $1, true), set_config('app.canvas_template_action', $2, true)", [cmd.actorId, "create"]);
       const r = await s.query<{
         key: string;
         version: number;
@@ -205,9 +200,9 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
         `INSERT INTO canvas_templates
            (org_id, key, version, display_name, status, archived_from, builtin,
             visibility, owner_team_id, underlying_type, sections, tags, layout_source, size,
-            grid_cols, grid_rows, title, footer)
+            grid_cols, grid_rows)
          SELECT $1, $2, 1, $3, 'draft', NULL, false, $4, $5, $6, $7::jsonb, $8::text[], 'builtin-derived', $9,
-                $10, $11, $12, $13
+                $10, $11
           WHERE NOT EXISTS (
             SELECT 1 FROM canvas_templates WHERE org_id = $1 AND key = $2
           )
@@ -226,8 +221,6 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
           cmd.size,
           cmd.gridCols,
           cmd.gridRows,
-          cmd.adoptedChrome?.title ?? "",
-          cmd.adoptedChrome?.footer ?? "",
         ],
       );
       const row = r.rows[0];
@@ -417,9 +410,9 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
                 )
               : row.prompt_text,
           // ⚠ 与上面 `promptText` 完全同一条兜底纪律（issue #2825）：内置模板从未被
-          //   组织配置过推荐关系时（该列仍是 `{}`），回落到 `BUILTIN_RECOMMEND_AFTER`
+          //   平台管理员配置过推荐关系时（该列仍是 `{}`），回落到 `BUILTIN_RECOMMEND_AFTER`
           //   这份唯一默认表，让 chat 的模板推荐开箱可用，而不用等谁跑一次回填脚本。
-          //   组织一旦在 template-admin 里存过（哪怕存成空数组"我就是不要推荐"），
+          //   平台管理员一旦在 template-admin 里存过（哪怕存成空数组"我就是不要推荐"），
           //   库里的值就不再是默认那份 `{}`……
           //   ⚠ 这里有一个已知且刻意接受的局限：`text[]` 分不出"没配过"与"配成了空"，
           //   所以内置模板被显式清空后，读回来仍是默认表。清空一个内置模板的推荐关系
@@ -438,9 +431,7 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
           gridRows: row.grid_rows,
           createdAt: row.created_at.toISOString(),
           updatedAt: row.updated_at.toISOString(),
-          // ⚠ 判据是**这一行落在哪个 org**，不是 `builtin`：组织 fork 走一份之后它仍然
-          //   是 builtin key，却已经是自己的行了。两者合成一个字段，「已加入我的组织的
-          //   用户画像」与「还没加入的平台用户画像」在响应体上就完全同形。
+          // 自建平台模板也属于平台库，不能用 builtin 判断归属。
           platform: isPlatformOwned(row.org_id),
         },
       ),
@@ -451,6 +442,7 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
     orgId: OrgId,
     key: string,
     version: number,
+    templateOrgId: OrgId = orgId,
   ): Promise<CanvasTemplateVersionFacts | null> {
     return this.db.withTenant(orgId, async (s) => {
       const r = await s.query<{
@@ -463,7 +455,7 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
         `SELECT key, version, status, archived_from, builtin
            FROM canvas_templates
           WHERE org_id = $1 AND key = $2 AND version = $3`,
-        [orgId, key, version],
+        [templateOrgId, key, version],
       );
       const row = r.rows[0];
       if (row === undefined) return null;
@@ -691,25 +683,13 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
     });
   }
 
-  /**
-   * ⚠ `DISTINCT`，不是裸 SELECT：契约问的是「有 N 个**议程环节**仍绑定此模板」。
-   *   一个环节最多绑两个模板（I-6），所以去不去重今天恰好同值；不去重的那天，
-   *   一个环节的两条绑定会被数成两个环节。
-   */
-  async listBoundSegmentIds(
-    orgId: OrgId,
-    key: string,
-    version: number,
-  ): Promise<readonly string[]> {
+  async countBoundSegments(orgId: OrgId, key: string, version: number): Promise<number> {
     return this.db.withTenant(orgId, async (s) => {
-      const r = await s.query<{ agenda_segment_id: string }>(
-        `SELECT DISTINCT agenda_segment_id
-           FROM canvas_template_bindings
-          WHERE org_id = $1 AND template_key = $2 AND template_version = $3
-          ORDER BY agenda_segment_id`,
+      const r = await s.query<{ usage_count: string }>(
+        `SELECT canvas_template_usage($1, $2, $3)::text AS usage_count`,
         [orgId, key, version],
       );
-      return r.rows.map((row) => row.agenda_segment_id);
+      return Number(r.rows[0]!.usage_count);
     });
   }
 
@@ -730,8 +710,8 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
     agendaSegmentId: string,
   ): Promise<readonly SegmentBindingRow[]> {
     return this.db.withTenant(orgId, async (s) => {
-      const r = await s.query<{ id: string; template_key: string; template_version: number }>(
-        `SELECT id, template_key, template_version
+      const r = await s.query<{ id: string; template_org_id: string; template_key: string; template_version: number }>(
+        `SELECT id, template_org_id, template_key, template_version
            FROM canvas_template_bindings
           WHERE org_id = $1 AND agenda_segment_id = $2
           ORDER BY template_key`,
@@ -740,6 +720,7 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
       return r.rows.map((row) => ({
         bindingId: row.id,
         agendaSegmentId,
+        templateOrgId: toOrgId(row.template_org_id),
         templateKey: row.template_key,
         boundTemplateVersion: row.template_version,
       }));
@@ -763,20 +744,30 @@ export class PgCanvasTemplateRepository implements CanvasTemplateRepository {
     readonly workshopId: string;
     readonly templateKey: string;
     readonly templateVersion: number;
-  }): Promise<"inserted" | "conflict"> {
+  }): Promise<"inserted" | "conflict" | "unpublished"> {
     return this.db.withTenant(cmd.orgId, async (s) => {
-      const r = await s.query<{ id: string }>(
-        `INSERT INTO canvas_template_bindings
-           (id, org_id, agenda_segment_id, workshop_id, template_key, template_version)
-         VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT ON CONSTRAINT canvas_template_bindings_segment_key_uniq DO NOTHING
-         RETURNING id`,
+      // 状态可能在领域判定后发生变化。与写入同一个快照复核发布态，区分归档和重绑。
+      const r = await s.query<{ inserted: boolean; published: boolean }>(
+        `WITH candidate AS (
+           SELECT org_id, key, version FROM canvas_templates
+            WHERE org_id = $7 AND key = $5 AND version = $6
+              AND status = 'published' AND visibility = 'org-wide'
+         ), inserted AS (
+           INSERT INTO canvas_template_bindings
+             (id, org_id, agenda_segment_id, workshop_id, template_org_id, template_key, template_version)
+           SELECT $1, $2, $3, $4, org_id, key, version FROM candidate
+           ON CONFLICT ON CONSTRAINT canvas_template_bindings_segment_key_uniq DO NOTHING
+           RETURNING id
+         )
+         SELECT EXISTS (SELECT 1 FROM inserted) AS inserted,
+                EXISTS (SELECT 1 FROM candidate) AS published`,
         [
           cmd.bindingId, cmd.orgId, cmd.agendaSegmentId, cmd.workshopId,
-          cmd.templateKey, cmd.templateVersion,
+          cmd.templateKey, cmd.templateVersion, PLATFORM_ORG_ID,
         ],
       );
-      return r.rows.length === 1 ? "inserted" : "conflict";
+      if (!r.rows[0]!.published) return "unpublished";
+      return r.rows[0]!.inserted ? "inserted" : "conflict";
     });
   }
 }

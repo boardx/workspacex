@@ -39,12 +39,19 @@ describe("research report stream UI", () => {
     expect(screen.getByTestId("research-report-preview-text")).not.toHaveTextContent("private-question-binding");
     expect(screen.queryByTestId("research-report")).not.toBeInTheDocument();
   });
-  it("renders the execution timeline before the live report area before text arrives", async () => {
+  it("keeps notes and live report ahead of supplementary progress before text arrives", async () => {
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...streaming(), reportTimeline: [{ id: "evidence", stage: "evidence", status: "running", attempts: 1 }] });
     render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
     const previewStatus = await screen.findByText("正在组织报告内容，正文返回后将实时显示。");
     const timeline = screen.getByTestId("research-execution-timeline");
-    expect(timeline.compareDocumentPosition(previewStatus) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("research-live-notes")).toHaveTextContent("研究问题与来源");
+    const toggle = screen.getByRole("button", { name: "研究动态" });
+    fireEvent.click(toggle);
+    expect(timeline).not.toBeVisible();
+    expect(previewStatus).toBeVisible();
+    fireEvent.click(toggle);
+    expect(timeline).toBeVisible();
+    expect(previewStatus.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it.each(["research", "report"] as const)("opens the saved report directly from the %s node", async initialNode => {
     vi.mocked(getResearchRuntime).mockResolvedValue({
@@ -397,4 +404,32 @@ describe("terminal stream recovery", () => {
     expect(screen.getByTestId("research-recovery")).toHaveTextContent("尚未确认");
     expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
+});
+
+it("observes a renewed lease after opening an expired search without issuing another command", async () => {
+  vi.useFakeTimers();
+  const expired = {...initial, busy:true, leaseUntil:"2000-01-01T00:00:00Z"};
+  vi.mocked(getResearchRuntime).mockResolvedValue(expired);
+  vi.mocked(getResearchRuntimeProgress).mockResolvedValue(progressOf({...expired, revision:expired.revision+1, leaseUntil:"2099-01-01T00:00:00Z"}));
+  await act(async () => { render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />); });
+  expect(screen.getByText(/上次执行已中断/)).toBeInTheDocument();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10001); });
+  expect(screen.queryByText(/上次执行已中断/)).toBeNull();
+  expect(executeResearchRuntime).not.toHaveBeenCalled();
+});
+
+it("releases a hanging POST after a fresh read confirms the same expired report attempt", async () => {
+  vi.useFakeTimers();
+  const active = {...streaming(), reportStream:undefined, leaseUntil:new Date(Date.now()+5000).toISOString()};
+  vi.mocked(getResearchRuntime).mockResolvedValueOnce(idleReport).mockResolvedValue(active);
+  vi.mocked(getResearchRuntimeProgress).mockRejectedValue(new Error("offline"));
+  vi.mocked(executeResearchRuntime).mockImplementation(async (_, callback) => {
+    callback?.({type:"snapshot",state:active});
+    return new Promise<Runtime>(() => {});
+  });
+  await act(async () => { render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />); });
+  fireEvent.click(screen.getByRole("button",{name:"生成报告"}));
+  await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
+  expect(screen.getByTestId("research-report-primary-action")).toBeEnabled();
+  expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
 });

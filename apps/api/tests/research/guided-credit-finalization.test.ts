@@ -143,3 +143,17 @@ it('source-screening Credit refusal stops the pipeline instead of entering recov
  expect(search.search).toHaveBeenCalledTimes(1);
  expect(f.stored().tasks[0]?.status).toBe('failed');
 });
+
+it("retries aborted final writes without rerunning the model or losing the refusal", async () => {
+  const f = fixture();
+  const write = f.store.write;
+  let attempts = 0;
+  f.store.write = async (...args) => {
+    if (args[3] && ++attempts <= 2) throw Object.assign(new Error("transaction aborted"), {code: attempts === 1 ? "40001" : "40P01"});
+    return write(...args);
+  };
+  await expect(f.service.execute(f.actor, f.session, f.command)).rejects.toBe(f.error);
+  expect(attempts).toBe(3);
+  expect(f.model.complete).toHaveBeenCalledTimes(1);
+  expect(f.stored()).toMatchObject({busy:false, leaseUntil:null, errorCode:"CREDIT_REQUIRED"});
+});

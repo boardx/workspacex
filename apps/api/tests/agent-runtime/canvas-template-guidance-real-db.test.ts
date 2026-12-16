@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  addOrgMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg,
+  addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg,
 } from "../support/db";
 import { addChatThread, addChatMessage } from "../support/chat-db";
 import { PgDatabase } from "../../src/infrastructure/db/pg-database";
@@ -26,7 +26,8 @@ import { createCanvasTemplateGuidancePort } from "../../src/application/agent-ru
 import { writeBackPendingRuns } from "../../src/application/agent-run/writeback";
 import { executeQueuedRuns, type ExecuteAgentRunDeps } from "../../src/application/agent-run/execute-run";
 import type { ModelCallInput } from "../../src/application/agent-run/ports";
-import { toOrgId } from "../../src/domain/org-id";
+import { backfillPlatformOrg } from "../../scripts/backfill-platform-org";
+import { PLATFORM_ORG_ID, toOrgId } from "../../src/domain/org-id";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
 process.env.KERNEL_QUIET = "1";
@@ -47,6 +48,7 @@ let agentVersionId: string;
 async function seedAgent(): Promise<void> {
   const instructions = "You are a helpful assistant for #1493 canvas guidance testing.";
   await asApp(ORG, async (c) => {
+    await c.query("SELECT set_config('app.current_user_id', $1, true)", [ACTOR]);
     await c.query(
       `INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at)
        VALUES ($1,$2,$3,$4,'enabled',$5,now(),now())`,
@@ -61,6 +63,7 @@ async function seedAgent(): Promise<void> {
       [agentVersionId, ORG, AGENT_ID, createHash("sha256").update(instructions).digest("hex"),
         instructions, MODEL_PROVIDER, MODEL_ID, ACTOR],
     );
+    await c.query("UPDATE agents SET published_version_id = $1 WHERE id = $2 AND org_id = $3", [agentVersionId, AGENT_ID, ORG]);
   });
 }
 
@@ -72,27 +75,28 @@ async function seedTemplate(t: {
   readonly sections: readonly { sectionId: string; name: string; order: number; required: boolean; capacity: number | null }[];
   readonly archivedFrom?: "draft" | "trial" | "published" | null;
 }): Promise<void> {
-  await asApp(ORG, (c) =>
+  await asApp(PLATFORM_ORG_ID, (c) =>
     c.query(
       `INSERT INTO canvas_templates
          (org_id, key, version, display_name, status, archived_from, builtin, visibility,
           underlying_type, sections)
        VALUES ($1,$2,$3,$4,$5,$6,false,'org-wide','canvas',$7::jsonb)`,
-      [ORG, t.key, t.version, t.displayName, t.status, t.archivedFrom ?? null, JSON.stringify(t.sections)],
+      [PLATFORM_ORG_ID, t.key, t.version, t.displayName, t.status, t.archivedFrom ?? null, JSON.stringify(t.sections)],
     ),
   );
 }
 
 async function enqueueRun(threadId: string, inputMessageId: string, runId: string): Promise<void> {
-  await asApp(ORG, (c) =>
-    c.query(
+  await asApp(ORG, async c => {
+    await c.query("SELECT set_config('app.current_user_id', $1, true)", [ACTOR]);
+    await c.query(
       `INSERT INTO agent_runs
          (id, org_id, thread_id, input_message_id, agent_id, agent_version_id,
           skill_version_ids, model_provider, model_id, status)
        VALUES ($1,$2,$3,$4,$5,$6,'[]'::jsonb,$7,$8,'queued')`,
       [runId, ORG, threadId, inputMessageId, AGENT_ID, agentVersionId, MODEL_PROVIDER, MODEL_ID],
-    ),
-  );
+    );
+  });
 }
 
 let clock = 0;
@@ -136,11 +140,16 @@ async function askAndRun(
 beforeAll(async () => {
   ensureDatabase();
   await migrateOnce();
+  await backfillPlatformOrg();
   db = new PgDatabase(appConfig());
   repo = new PgAgentRunRepository(db);
 });
 
+// @global-scope-fixture platform-org-write: clear platform templates between tests and on teardown.
+const clearTemplates = () => asOwner(c => c.query("DELETE FROM canvas_templates WHERE org_id = $1", [PLATFORM_ORG_ID]));
+
 beforeEach(async () => {
+  await clearTemplates();
   await resetOrgs(ORG);
   await seedOrg({ orgId: ORG, projectId: PROJECT });
   await addOrgMember(ORG, ACTOR, "consultant", null);
@@ -154,6 +163,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  await clearTemplates();
   await db.close();
 });
 
@@ -182,7 +192,7 @@ describe("issue #1493 canvas 模板指引真栈进 system prompt", () => {
     expect(system.indexOf("## 可视化（mermaid 图）")).toBeLessThan(system.indexOf("## 工作坊协作画布"));
   });
 
-  it("组织新发布一个模板 → 下一次 run 的 prompt 立刻反映，证明不是缓存的（每次 run 现查）", async () => {
+  it("平台新发布一个模板 → 下一次 run 的 prompt 立刻反映，证明不是缓存的（每次 run 现查）", async () => {
     await seedTemplate({
       key: "persona", version: 1, status: "published", displayName: "用户画像",
       sections: [{ sectionId: "s1", name: "用户描述", order: 0, required: true, capacity: null }],
@@ -191,7 +201,7 @@ describe("issue #1493 canvas 模板指引真栈进 system prompt", () => {
     expect(before.system).toContain("persona");
     expect(before.system).not.toContain("swot");
 
-    // 组织新发布第二个模板——生产语义上等价于「后台点了发布」，不经过任何缓存失效动作。
+    // 平台新发布第二个模板——生产语义上等价于「后台点了发布」，不经过任何缓存失效动作。
     await seedTemplate({
       key: "swot", version: 1, status: "published", displayName: "SWOT 分析",
       sections: [

@@ -43,7 +43,8 @@ describe("human confirmation in the durable model-backed workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "确认保存" }));
     await waitFor(() => expect(vi.mocked(executeResearchRuntime).mock.calls.map(([input]) => input)).toContainEqual(expect.objectContaining({ node: "outline", action: "save", draft: { node: "outline", value: [expect.objectContaining({ title: "人工编辑章节" })] } })));
     await waitFor(() => expect(screen.getByRole("button", { name: "生成报告" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "生成报告" }));
+    expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText("确认计划，开始研究"));
     await waitFor(() => expect(vi.mocked(executeResearchRuntime).mock.calls.map(([input]) => input)).toContainEqual(expect.objectContaining({ node: "outline", action: "generate_report", draft: { node: "outline", value: [expect.objectContaining({ title: "人工编辑章节" })] } })));
     expect(await screen.findByRole("button", { name: "生成报告" })).toBeInTheDocument();
   });

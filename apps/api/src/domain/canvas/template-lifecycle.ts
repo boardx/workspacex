@@ -163,8 +163,8 @@ export function canInstantiateExistingBinding(_status: TemplateStatus): true {
  * confirmation dialog is required to show it, and "returns 0" and "doesn't return it" are
  * different responses (a template with no bindings left vs. one nobody counted).
  */
-export function previewArchiveImpact(boundAgendaSegmentIds: readonly string[]): {
+export function previewArchiveImpact(stillBoundSegmentCount: number): {
   readonly stillBoundSegmentCount: number;
 } {
-  return { stillBoundSegmentCount: boundAgendaSegmentIds.length };
+  return { stillBoundSegmentCount };
 }

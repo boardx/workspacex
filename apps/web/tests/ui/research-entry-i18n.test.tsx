@@ -60,12 +60,12 @@ describe("research entry locale is presentation-only", () => {
     const card = await screen.findByTestId("research-history-research-language");
     expect(card).toHaveTextContent(rawTitle); expect(card).toHaveTextContent(rawTag);
     expect(card).toHaveTextContent("Research plan"); expect(card).toHaveTextContent("1 source");
-    expect(within(card).getByRole("button", { name: "View research plan" })).toBeVisible();
+    expect(within(card).getByRole("link", { name: "View research plan" })).toHaveAttribute("href", "/research/research-language/plan");
     fireEvent.change(screen.getByTestId("research-history-search"), { target: { value: rawTitle } });
     fireEvent.click(screen.getByTestId(`research-history-tag-${rawTag}`));
     fireEvent.click(screen.getByTestId("research-history-sort"));
     changeLanguage("zh-CN");
-    expect(screen.getByRole("heading", { name: "研究列表" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "研究" })).toBeVisible();
     expect(screen.getByTestId("research-history-search")).toHaveValue(rawTitle);
     expect(screen.getByTestId(`research-history-tag-${rawTag}`)).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("research-history-sort")).toHaveTextContent("最早更新");

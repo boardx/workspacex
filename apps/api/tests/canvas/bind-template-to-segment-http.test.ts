@@ -34,15 +34,14 @@
  * rather than trusted from the response body: a response can echo the caller's own request
  * and be indistinguishable from a write that never happened.
  *
- * ## Where template rows come from
- *
- * ⚠ Seeded through SQL, for the reason `template-lifecycle-http.test.ts` states at length:
- * the signed contract has **no operation that creates a template**. That gap stays visible
- * rather than being papered over by an endpoint nobody reviewed.
+ * #8345: use platform releases directly. Legacy tenant references stay local
+ * even when a platform release has an identical key and version.
  */
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canvas as C } from "@repo/contracts";
+import { PLATFORM_ORG_ID } from "../../src/domain/org-id";
+import { setupCanvasPlatform, cleanupCanvasPlatform } from "../support/canvas-platform";
 import {
   addOrgMember,
   addProjectMember,
@@ -74,6 +73,7 @@ const OUTSIDER = "u-493-outsider";
 
 let BASE: string;
 let app: NestExpressApplication;
+let groupId: string;
 
 const authFor = (userId: string, orgId = ORG) => ({
   "x-kernel-test-principal": `${userId}:${orgId}`,
@@ -91,19 +91,20 @@ const SECTIONS = [
 
 async function seedTemplate(t: {
   readonly orgId?: string;
+  readonly sections?: typeof SECTIONS;
   readonly key: string;
   readonly version: number;
   readonly status: "draft" | "trial" | "published" | "archived";
   readonly archivedFrom?: "draft" | "trial" | "published" | null;
 }): Promise<void> {
-  const orgId = t.orgId ?? ORG;
+  const orgId = t.orgId ?? PLATFORM_ORG_ID;
   await asApp(orgId, (c) =>
     c.query(
       `INSERT INTO canvas_templates
          (org_id, key, version, display_name, status, archived_from, builtin, visibility,
           underlying_type, sections)
        VALUES ($1,$2,$3,$4,$5,$6,false,'org-wide','canvas',$7::jsonb)`,
-      [orgId, t.key, t.version, t.key, t.status, t.archivedFrom ?? null, JSON.stringify(SECTIONS)],
+      [orgId, t.key, t.version, t.key, t.status, t.archivedFrom ?? null, JSON.stringify(t.sections ?? SECTIONS)],
     ),
   );
 }
@@ -141,8 +142,10 @@ const bind = (
     body: JSON.stringify(body),
   });
 
-const usageCountOf = async (key: string, userId = ADMIN): Promise<number> => {
-  const res = await fetch(`${BASE}/canvas/templates?orgId=${ORG}`, { headers: authFor(userId) });
+const usageCountOf = async (key: string, management = false): Promise<number> => {
+  const res = await fetch(`${BASE}/canvas/templates?orgId=${ORG}&management=${management}`, {
+    headers: authFor(management ? ADMIN : FACILITATOR),
+  });
   const parsed = C.operations.listTemplates.out.parse(await res.json());
   return parsed.templates.find((t) => t.key === key)!.usageCount;
 };
@@ -160,12 +163,17 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   await resetOrgs(ORG, OTHER_ORG);
+  await cleanupCanvasPlatform(ADMIN);
 });
 
 beforeEach(async () => {
   await resetOrgs(ORG, OTHER_ORG);
+  await setupCanvasPlatform(ADMIN);
   const fixture = await seedOrg({ orgId: ORG, projectId: WORKSHOP });
+  groupId = fixture.groups.g1!;
   await seedOrg({ orgId: OTHER_ORG, projectId: OTHER_WORKSHOP });
+  await addOrgMember(OTHER_ORG, FACILITATOR, "consultant", null);
+  await addProjectMember(OTHER_ORG, OTHER_WORKSHOP, FACILITATOR, "facilitator", null, true);
   await addOrgMember(ORG, ADMIN, "admin", fixture.teams.energy!);
   await addOrgMember(ORG, FACILITATOR, "consultant", fixture.teams.energy!);
   await addOrgMember(ORG, GROUP_LEAD, "consultant", fixture.teams.energy!);
@@ -227,9 +235,18 @@ describe("#493 · 绑定把模板真的写进库，usageCount 随之从 0 变 1"
    * `archiveTemplate.out.stillBoundSegmentCount` 与 `usageCount` 数的是同一批行。
    * 契约逐字：「返回 0 与不返回是两回事」。绑定接上之前，它只可能是 0。
    */
-  it("stillBoundSegmentCount 跟着绑定动 —— 归档预检看得见影响面", async () => {
+  it("平台管理统计跨组织总数，项目成员只能看到本组织的使用量", async () => {
     await seedTemplate({ key: "swot", version: 1, status: "published" });
     await bind(SEGMENT_A, { agendaSegmentId: SEGMENT_A, templateKey: "swot", templateVersion: 1 });
+
+    const other = await bind(OTHER_SEGMENT, {
+      agendaSegmentId: OTHER_SEGMENT, templateKey: "swot", templateVersion: 1,
+    }, FACILITATOR, OTHER_ORG);
+    expect(other.status).toBe(200);
+    expect(await usageCountOf("swot")).toBe(1);
+    expect(await usageCountOf("swot", true)).toBe(2);
+    expect(await readBindings(OTHER_SEGMENT)).toEqual([]);
+    expect(await readBindings(SEGMENT_A, PLATFORM_ORG_ID)).toEqual([]);
 
     const res = await fetch(`${BASE}/canvas/templates/swot/archive`, {
       method: "POST",
@@ -237,7 +254,7 @@ describe("#493 · 绑定把模板真的写进库，usageCount 随之从 0 变 1"
       body: JSON.stringify({ key: "swot", version: 1, confirmed: false }),
     });
     const parsed = C.operations.archiveTemplate.out.parse(await res.json());
-    expect(parsed.stillBoundSegmentCount).toBe(1);
+    expect(parsed.stillBoundSegmentCount).toBe(2);
   });
 });
 
@@ -266,6 +283,62 @@ describe("#493 · 绑定当时的版本被冻结，此后模板怎么变都不�
   });
 });
 
+describe("#8345 · 模板归属冻结", () => {
+  it("同名同版本的旧组织绑定和新平台绑定分别实例化，发布后归档不影响渲染", async () => {
+    const localSections = [{ ...SECTIONS[0]!, name: "旧组织分区" }];
+    await seedTemplate({ orgId: ORG, key: "swot", version: 1, status: "published", sections: localSections });
+    const template = { templateKey: "swot", templateVersion: 1 };
+    expect((await bind(SEGMENT_A, { agendaSegmentId: SEGMENT_A, ...template })).status).toBe(404);
+    // An old writer did not provide template_org_id. Its reference belongs to this tenant.
+    await asApp(ORG, (c) => c.query(
+      `INSERT INTO canvas_template_bindings (id,org_id,agenda_segment_id,workshop_id,template_key,template_version)
+       VALUES ('legacy-493', $1, $2, $3, 'swot', 1)`, [ORG, SEGMENT_A, WORKSHOP],
+    ));
+    await seedTemplate({ key: "swot", version: 1, status: "published" });
+    expect((await bind(SEGMENT_B, { agendaSegmentId: SEGMENT_B, ...template })).status).toBe(200);
+    expect(await usageCountOf("swot", true)).toBe(1);
+    const archive = await fetch(`${BASE}/canvas/templates/swot/archive`, {
+      method: "POST", headers: authFor(ADMIN),
+      body: JSON.stringify({ key: "swot", version: 1, confirmed: true }),
+    });
+    expect(archive.status).toBe(200);
+    const retry = await bind(SEGMENT_A, { agendaSegmentId: SEGMENT_A, ...template });
+    expect(await reasonCodeOf(retry)).toBe("TEMPLATE_ARCHIVED");
+    expect((await bind(OTHER_SEGMENT, { agendaSegmentId: OTHER_SEGMENT, ...template },
+      FACILITATOR, OTHER_ORG)).status).toBe(404);
+    for (const [segment, owner, sections] of [
+      [SEGMENT_A, ORG, localSections],
+      [SEGMENT_B, PLATFORM_ORG_ID, SECTIONS],
+    ] as const) {
+      const res = await fetch(`${BASE}/canvas/agenda-segments/${segment}/instances`, {
+        method: "POST", headers: authFor(FACILITATOR),
+        body: JSON.stringify({ agendaSegmentId: segment, groupIds: [groupId], idempotencyKey: "frozen" }),
+      });
+      expect(res.status).toBe(200);
+      const { instances } = C.operations.instantiateForSegment.out.parse(await res.json());
+      const id = instances[0]!.instanceId;
+      const stored = await asApp(ORG, (c) => c.query(
+        `SELECT i.template_org_id, v.markdown FROM canvas_instances i
+           JOIN canvas_instance_versions v ON v.instance_id = i.id WHERE i.id = $1`, [id],
+      ));
+      expect(stored.rows[0].template_org_id).toBe(owner);
+      expect(stored.rows[0].markdown).toContain(`## ${sections[0]!.name}`);
+      const rendered = await fetch(`${BASE}/canvas/instances/${id}/render`, { headers: authFor(FACILITATOR) });
+      expect(rendered.status).toBe(200);
+      expect(C.operations.renderCanvas.out.parse(await rendered.json()).sections).toEqual(sections);
+    }
+  });
+
+  it("复合外键不能指向另一个普通组织的模板", async () => {
+    await seedTemplate({ orgId: OTHER_ORG, key: "swot", version: 1, status: "published" });
+    await expect(asApp(ORG, (c) => c.query(
+      `INSERT INTO canvas_template_bindings
+        (id,org_id,agenda_segment_id,workshop_id,template_org_id,template_key,template_version)
+       VALUES ('foreign-493', $1, $2, $3, $4, 'swot', 1)`, [ORG, SEGMENT_A, WORKSHOP, OTHER_ORG],
+    ))).rejects.toMatchObject({ code: "23514", constraint: "canvas_template_bindings_template_owner" });
+  });
+});
+
 describe("#493 · 拒绝面：每个码都来自 bindTemplateToSegment.err，没有一个是编的", () => {
   it("模板不存在 ⇒ 404 TEMPLATE_NOT_FOUND", async () => {
     const res = await bind(SEGMENT_A, {
@@ -277,11 +350,11 @@ describe("#493 · 拒绝面：每个码都来自 bindTemplateToSegment.err，没
   });
 
   /**
-   * I-5 绑定半条：`canCreateNewBinding` 只放行 `published`。draft / trial / archived
-   * 三种状态**都**走这个码 —— 逐个测，而不是只测 archived 一个然后相信另外两个。
+   * RLS hides unpublished versions, including archived versions this tenant never used.
+   * A previously bound release is still readable but cannot be newly bound (tested below).
    */
   it.each(["draft", "trial", "archived"] as const)(
-    "%s 状态的模板不能被新绑 ⇒ 403 TEMPLATE_ARCHIVED",
+    "%s 状态的未使用模板对组织不可见 ⇒ 404 TEMPLATE_NOT_FOUND",
     async (status) => {
       await seedTemplate({
         key: "swot", version: 1, status,
@@ -290,8 +363,12 @@ describe("#493 · 拒绝面：每个码都来自 bindTemplateToSegment.err，没
       const res = await bind(SEGMENT_A, {
         agendaSegmentId: SEGMENT_A, templateKey: "swot", templateVersion: 1,
       });
-      expect(res.status).toBe(403);
-      expect(await reasonCodeOf(res)).toBe("TEMPLATE_ARCHIVED");
+      expect(res.status).toBe(404);
+      expect(await reasonCodeOf(res)).toBe("TEMPLATE_NOT_FOUND");
+      const hidden = await asApp(ORG, (c) => c.query(
+        "SELECT 1 FROM canvas_templates WHERE org_id=$1 AND key='swot'", [PLATFORM_ORG_ID],
+      ));
+      expect(hidden.rows).toHaveLength(0);
       expect(await readBindings(SEGMENT_A)).toHaveLength(0);
     },
   );

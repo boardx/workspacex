@@ -1,3 +1,4 @@
+// @global-scope-fixture platform-org-write: setupCanvasPlatform resets the catalog before each test and cleanupCanvasPlatform clears it after the suite.
 /**
  * 2026-08-25（R2）—— `POST /canvas/templates/:key/:version/metadata`：原地改写
  * `displayName`/`tags`，**任意状态均可**，端到端。**待人类补签**（同 #496/#988/
@@ -17,6 +18,8 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canvas as C } from "@repo/contracts";
+import { PLATFORM_ORG_ID } from "../../src/domain/org-id";
+import { cleanupCanvasPlatform, setupCanvasPlatform } from "../support/canvas-platform";
 import { addOrgMember, asApp, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
@@ -24,6 +27,7 @@ process.env.KERNEL_QUIET = "1";
 
 const ORG = "org-r2-update-metadata";
 const ADMIN = "u-r2-meta-admin";
+const ORG_ADMIN = `${ADMIN}-org-only`;
 const MEMBER = "u-r2-meta-member";
 
 let BASE: string;
@@ -54,12 +58,12 @@ interface StoredTemplate {
 }
 
 async function readRow(key: string, version: number): Promise<StoredTemplate | undefined> {
-  return asApp(ORG, async (c) => {
+  return asApp(PLATFORM_ORG_ID, async (c) => {
     const r = await c.query<StoredTemplate>(
       `SELECT key, version, display_name, status, visibility, sections, tags, title, footer,
               prompt_text, recommend_after
          FROM canvas_templates WHERE org_id = $1 AND key = $2 AND version = $3`,
-      [ORG, key, version],
+      [PLATFORM_ORG_ID, key, version],
     );
     return r.rows[0];
   });
@@ -68,13 +72,13 @@ async function readRow(key: string, version: number): Promise<StoredTemplate | u
 async function seedTemplate(t: {
   key: string; version: number; status: "draft" | "published" | "archived"; tags?: string[];
 }): Promise<void> {
-  await asApp(ORG, (c) =>
+  await asApp(PLATFORM_ORG_ID, (c) =>
     c.query(
       `INSERT INTO canvas_templates
          (org_id, key, version, display_name, status, archived_from, builtin, visibility,
           underlying_type, sections, tags)
        VALUES ($1,$2,$3,$4,$5,$6,false,'org-wide','canvas',$7::jsonb,$8::text[])`,
-      [ORG, t.key, t.version, `${t.key} 原名`, t.status,
+      [PLATFORM_ORG_ID, t.key, t.version, `${t.key} 原名`, t.status,
         t.status === "archived" ? "published" : null, JSON.stringify(SECTIONS), t.tags ?? []],
     ),
   );
@@ -114,12 +118,15 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   await resetOrgs(ORG);
+  await cleanupCanvasPlatform(ADMIN);
 });
 
 beforeEach(async () => {
   await resetOrgs(ORG);
+  await setupCanvasPlatform(ADMIN);
   const fixture = await seedOrg({ orgId: ORG, projectId: `${ORG}-workshop` });
   await addOrgMember(ORG, ADMIN, "admin", fixture.teams.energy ?? null);
+  await addOrgMember(ORG, ORG_ADMIN, "admin", null);
   await addOrgMember(ORG, MEMBER, "consultant", fixture.teams.energy ?? null);
   await seedTemplate({ key: "tpl-draft", version: 1, status: "draft" });
   await seedTemplate({ key: "tpl-published", version: 1, status: "published", tags: ["旧标签"] });
@@ -303,9 +310,9 @@ describe("2026-08-25 R2 · POST /canvas/templates/:key/:version/metadata", () =>
     expect(await reasonCodeOf(res)).toBe("TEMPLATE_NOT_FOUND");
   });
 
-  it("⑤ 非管理员被拒（ROLE_INSUFFICIENT），且什么都不变", async () => {
+  it.each([MEMBER, ORG_ADMIN])("⑤ 非平台管理员 %s 不能修改模板", async (userId) => {
     const before = await readRow("tpl-draft", 1);
-    const res = await updateMetadata(metaBody(), MEMBER);
+    const res = await updateMetadata(metaBody(), userId);
     expect(res.status).toBe(403);
     expect(await reasonCodeOf(res)).toBe("ROLE_INSUFFICIENT");
     expect(await readRow("tpl-draft", 1)).toEqual(before);
@@ -326,7 +333,7 @@ describe("2026-08-25 R2 · POST /canvas/templates/:key/:version/metadata", () =>
   it("⑦ 刷新后仍在——listTemplates 读回来的就是新名字与新标签", async () => {
     await updateMetadata(metaBody());
     const out = await C.operations.listTemplates.out.parseAsync(
-      await fetch(`${BASE}/canvas/templates?orgId=${ORG}&filter=all`, { headers: authFor(ADMIN) })
+      await fetch(`${BASE}/canvas/templates?orgId=${ORG}&management=true&filter=all`, { headers: authFor(ADMIN) })
         .then((r) => r.json()),
     );
     const row = out.templates.find((t) => t.key === "tpl-draft" && t.version === 1);

@@ -29,7 +29,7 @@ const ADMIN = "u-2221-admin";
 
 let db: PgDatabase;
 let deps: {
-  identity: PgIdentityRepository;
+  backfill: PgIdentityRepository;
   templates: PgCanvasTemplateRepository;
 };
 
@@ -52,7 +52,7 @@ beforeAll(async () => {
   await migrateOnce();
   db = new PgDatabase(appConfig());
   deps = {
-    identity: new PgIdentityRepository(db),
+    backfill: new PgIdentityRepository(db),
     templates: new PgCanvasTemplateRepository(db),
   };
 });
@@ -183,7 +183,7 @@ describe("#2221 · listTemplates.out 逐字带 layoutSource（chat resolver 读�
     });
     const { listTemplates } = await import("../../src/application/canvas/list-templates");
     const { templates } = await listTemplates(
-      { ...deps, ids: { next: () => "d-2221" } },
+      { ...deps, identity: deps.backfill, management: deps, ids: { next: () => "d-2221" } },
       { userId: ADMIN, orgId: toOrgId(ORG), filter: "all" },
     );
     const row = templates.find((t) => t.key === "retro-2221-e" && t.version === minted.version);

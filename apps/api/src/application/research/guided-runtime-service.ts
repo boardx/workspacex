@@ -216,9 +216,21 @@ export class GuidedRuntimeService {
     const { state, replay } = await this.store.claim(actor, command, fingerprint(command));
     const observe: RuntimeObserver = (event) => { try { observer?.(event); } catch (creditError) { rethrowCreditConsumption(creditError); /* A disconnected observer cannot cancel durable work. */ } };
     if (replay) { observe({ type: "snapshot", state: structuredClone(state) }); observe({ type: "result", state: structuredClone(state) }); return state; }
+    // Retry only the fenced database write. Never replay provider work or a
+    // credit decision. PostgreSQL aborts the transaction on either SQLSTATE.
+    const saveSnapshot = async (done: boolean) => {
+      for (let attempt = 0; ; attempt++) {
+        try { return await this.store.write(actor, command.requestId, state, done); }
+        catch (error) {
+          const code = (error as { code?: string } | null)?.code;
+          if (attempt >= 2 || (code !== "40001" && code !== "40P01")) throw error;
+          await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+    };
     const persist: RuntimePersistence = Object.assign(async () => {
       state.leaseUntil = new Date(Date.now() + 600000).toISOString();
-      const written = await this.store.write(actor, command.requestId, state, false);
+      const written = await saveSnapshot(false);
       if (written && written.controlStatus === "paused" && state.controlStatus !== "paused") {
         Object.assign(state, written);
         throw new ResearchRuntimeError("RESEARCH_WORKFLOW_PAUSED");
@@ -250,10 +262,28 @@ export class GuidedRuntimeService {
     const validation = state.reportTimeline?.find((item) => item.stage === "validation");
     const committingReport = validation?.status === "running" && Boolean(state.report || state.reportDraft) && !state.errorCode;
     if (committingReport) updateReportTimeline(state, "validation", state.reportDraft ? "warning" : "completed", state.reportDraft ? { reasonCode: "RESEARCH_REPORT_QUALITY_INSUFFICIENT" } : {});
-    Object.assign(state, projectResearchTrust(state));
     diagnostic.phase = "final_persistence";
-    try { await this.store.write(actor, command.requestId, state, true); }
+    try {
+      Object.assign(state, projectResearchTrust(state));
+      await saveSnapshot(true);
+    }
     catch (error) { rethrowCreditConsumption(error);
+      // If the final payload cannot be persisted, release only our own still
+      // active attempt from the last valid checkpoint. Never overwrite a
+      // successful commit with a lost acknowledgement, or a newer claim.
+      if (!creditError && !(error instanceof ResearchRuntimeError) && state.executionGoal === "report") {
+        try {
+          const saved = await this.store.read(actor, current);
+          if (saved.busy && saved.version === state.version && saved.controlStatus !== "paused") {
+            await this.store.write(actor, command.requestId, {
+              ...saved, busy: false, leaseUntil: null, errorCode: "RESEARCH_EXECUTION_INTERRUPTED",
+            }, true);
+          }
+        } catch (releaseError) {
+          rethrowCreditConsumption(releaseError);
+          recordResearchFailure(this.debugTrace, diagnostic, actor, command, releaseError);
+        }
+      }
       if (committingReport) {
         updateReportTimeline(state, "validation", "failed", { reasonCode: "RESEARCH_WORKFLOW_UNAVAILABLE" });
         state.report = null; state.reportDraft = null; state.completed = false;
@@ -579,7 +609,8 @@ export class GuidedRuntimeService {
     internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = [], compositeContinuation = false, earlyChapter?: EarlyReportChapter) {
     const { node, action } = command;
     if (!compositeContinuation && (["prepare_plan", "generate_report"].includes(action) || (action === "retry" && state.executionGoal))) {
-      const preparation = action === "generate_report" ? new EarlyReportChapter(this.reportModel, this.modelConfig) : undefined;
+      const resumeSearch = action === "retry" && state.executionGoal === "report" && state.currentNode === "research" && !state.reportCheckpoint;
+      const preparation = action === "generate_report" || resumeSearch ? new EarlyReportChapter(this.reportModel, this.modelConfig) : undefined;
       await executeComposite(state, command, persist, {
         save: draft => this.perform(state, { ...command, node: draft.node, action: "save", draft }, persist, internalSources),
         generate: (target, resume) => this.generate(state, target, persist, undefined, resume, preparation),

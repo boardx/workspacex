@@ -11,6 +11,7 @@ import {
   publishCanvasTemplate,
   updateCanvasTemplateMetadata,
   TEMPLATE_STATUS_LABEL,
+  PLATFORM_TEMPLATE_VISIBILITY,
   type CanvasTemplate,
 } from "@/lib/live-canvas";
 import { TemplateCanvasGrid } from "./template-canvas-grid";
@@ -31,7 +32,7 @@ import { canvas } from "@repo/contracts";
 /**
  * 模板编辑器（R3-R5，2026-08-26）——`Design.pdf` §4「界面二：拖拽式画布编辑器」。
  *
- * 顶栏：面包屑「模板库 / {模板名} · 模板编辑」+ A1 规格徽章 + 三步指示器 + 「发布模板」。
+ * 顶栏：面包屑「模板库 / {模板名} · 模板编辑」+ A1 规格徽章 + 三步指示器 + 「发布到全平台」。
  * 三栏布局固定 **290 / 自适应 / 276**（§4 原话）。
  *
  * ## 本组件只认识 `lib/live-canvas.ts` 的客户端包装，不认识端点
@@ -87,7 +88,7 @@ export function TemplateEditorPanel({
   readonly onTrial: () => void;
   readonly onMintVersion: () => void;
   /**
-   * issue #2825——「接着推荐哪几个模板」那一栏的候选项：本组织模板库里**除自己以外**
+   * issue #2825——「接着推荐哪几个模板」那一栏的候选项：平台模板库里**除自己以外**
    * 的行（由 `template-admin.tsx` 把它已经拉到的那份列表传进来，不在这里再查一次接口）。
    * 缺省空数组 ⇒ 那一栏渲染成一句"没有其它模板可推荐"，不是崩溃——本面板在测试里
    * 被单独挂载过，不能要求每个挂载点都给这个 prop。
@@ -471,7 +472,7 @@ export function TemplateEditorPanel({
           version: row.version,
           displayName: displayName.trim(),
           sections: contractSections,
-          visibility: row.visibility,
+          visibility: PLATFORM_TEMPLATE_VISIBILITY,
           tags: [...(row.tags ?? [])],
           size: paperSize,
           gridCols,
@@ -480,15 +481,12 @@ export function TemplateEditorPanel({
         await saveChrome();
         await onSaved(
           `已保存「${out.displayName}」的改动`,
-          // ⚠ `platform: false` 是写死的字面量，不是从响应里读来的：这个面板打开的
-          //   永远是本组织自己的行（`listTemplates` 用 `platform` 区分平台母版与
-          //   组织自有行，平台母版对本组件不可编辑，走不到这条保存路径）。
           // `createdAt: row.createdAt` —— 改草稿不是新造一行，创建时间不变（还是打开
           //   这个面板时那份 `listTemplates` 行带来的值）；`updatedAt` 才是这次写入
           //   真的改变的那一栏。`updateTemplateDraft.out` 契约没有这两栏（DB 有 `updated_at`
           //   但 RETURNING 没取），同 `usageCount`/`title` 等字段一样，是本地按"刚发生了
           //   什么"合理推出来的，不是瞎猜。
-          { ...out, usageCount: 0, title, footer, promptText, recommendAfter: [...recommendAfter], platform: false, createdAt: row.createdAt, updatedAt: new Date().toISOString() },
+          { ...out, usageCount: 0, title, footer, promptText, recommendAfter: [...recommendAfter], platform: row.platform, createdAt: row.createdAt, updatedAt: new Date().toISOString() },
         );
         return;
       }
@@ -498,7 +496,7 @@ export function TemplateEditorPanel({
         displayName: displayName.trim(),
         underlyingType: row.underlyingType,
         sections: contractSections,
-        visibility: row.visibility,
+        visibility: PLATFORM_TEMPLATE_VISIBILITY,
         tags: [...(row.tags ?? [])],
         size: paperSize,
         gridCols,
@@ -532,13 +530,13 @@ export function TemplateEditorPanel({
        *   而不是自动发布一份有溢出/未放置字段的东西。
        */
       if (health.publishClean) {
-        await publishCanvasTemplate({ key: minted.key, version: minted.version, visibility: row.visibility });
+        await publishCanvasTemplate({ key: minted.key, version: minted.version, visibility: PLATFORM_TEMPLATE_VISIBILITY });
         await onSaved(
           `已保存并发布为 v${minted.version}——v${row.version} 已自动归档` +
           `（不可变快照，用它开过的画布不受影响）。`,
           // 铸新版本是新造一行——`createdAt`/`updatedAt` 都是"此刻"，同上一处
           // `updateTemplateDraft` 分支的理由对称（那边是改行，这里是新行）。
-          { ...minted, status: "published", usageCount: 0, title, footer, promptText, recommendAfter: [...recommendAfter], platform: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+          { ...minted, status: "published", usageCount: 0, title, footer, promptText, recommendAfter: [...recommendAfter], platform: row.platform, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
         );
       } else {
         const reasons = [
@@ -547,9 +545,9 @@ export function TemplateEditorPanel({
         ];
         await onSaved(
           `已铸出 v${minted.version} 草稿并保存改动，但「未发布」——` +
-          `${reasons.join("；")}。修好后再点「发布模板」，v${row.version} 保持原样。`,
+          `${reasons.join("；")}。修好后再点「发布到全平台」，v${row.version} 保持原样。`,
           // 同上——铸新版本是新造一行。
-          { ...minted, usageCount: 0, title, footer, promptText, recommendAfter: [...recommendAfter], platform: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+          { ...minted, usageCount: 0, title, footer, promptText, recommendAfter: [...recommendAfter], platform: row.platform, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
         );
       }
     } catch (e) {
@@ -636,7 +634,7 @@ export function TemplateEditorPanel({
             </Button>
           )}
           {!readOnly && (row.status === "draft" || row.status === "trial") && (
-            <Button size="sm" variant="primary" disabled={saving} onClick={requestPublish} data-testid="tpladmin-editor-publish">发布模板</Button>
+            <Button size="sm" variant="primary" disabled={saving} onClick={requestPublish} data-testid="tpladmin-editor-publish">发布到全平台</Button>
           )}
           {!readOnly && row.status === "draft" && (
             <Button size="sm" variant="outline" onClick={onTrial} data-testid="tpladmin-editor-trial">试跑</Button>
@@ -666,8 +664,7 @@ export function TemplateEditorPanel({
         <p className="flex-none border-b border-warning/40 bg-warning/5 px-5 py-1.5 text-11 text-muted-foreground" data-testid="tpladmin-editor-immutable-note">
           {row.status === "archived"
             ? "已归档版本只能预览。要改先「恢复」，那是个显式动作。"
-            : `v${row.version} 已发布。你在这里的改动保存时会自动铸成 v${row.version + 1} ` +
-              `并立即发布（旧版内容作为不可变快照自动归档，已经用它开过的画布不受影响）。`}
+            : `保存时将创建新版 v${row.version + 1}。通过检查后会自动发布到全平台，已有画布不受影响。`}
         </p>
       )}
 
@@ -1240,7 +1237,7 @@ export function TemplateEditorPanel({
       {publishBlockers && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-background/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" data-testid="tpladmin-editor-publish-confirm">
           <div className="flex w-full max-w-md flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-lg">
-            <h2 className="text-14 font-bold">这个模板还有问题，确定要发布吗？</h2>
+            <h2 className="text-14 font-bold">这个模板还有问题，确定要发布到全平台吗？</h2>
             <div className="flex flex-col gap-1.5 rounded-md border border-warning/40 bg-warning/5 px-3 py-2.5 text-11 leading-relaxed">
               {publishBlockers.unplaced.length > 0 && (
                 <span data-testid="tpladmin-editor-publish-blocker-unplaced">
@@ -1270,7 +1267,7 @@ export function TemplateEditorPanel({
               )}
             </div>
             <p className="text-11 text-muted-foreground">
-              发布之后这一版的内容就是不可变快照了，要改只能「基于此开新版」。
+              发布后，所有组织均可使用这个版本。若要更改内容，可以创建新版。
             </p>
             <div className="flex items-center justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => setPublishBlockers(null)} data-testid="tpladmin-editor-publish-cancel">

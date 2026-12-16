@@ -179,7 +179,7 @@ export async function renderCanvas(
   if (version === null) throw new CanvasError("INSTANCE_NOT_FOUND");
 
   const content = await deps.instances.findTemplateContent(
-    input.orgId, instance.templateKey, instance.templateVersion,
+    input.orgId, instance.templateOrgId, instance.templateKey, instance.templateVersion,
   );
   // 实例行带 FK 指向模板版本行（迁移 20260818090000），查不到只能是表级事故——如实炸
   // （instantiate-canvases-for-segment.ts ④ 的同型处置）。

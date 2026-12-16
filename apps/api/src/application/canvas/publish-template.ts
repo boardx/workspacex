@@ -14,24 +14,21 @@
  * 加上它会让契约里一个未定的问题被一次实现悄悄裁定，而裁定它的应该是签核人。
  */
 import { transition } from "../../domain/canvas/template-lifecycle";
-import type { VisibilityScope } from "../../domain/identity/roles";
 import type { OrgId } from "../../domain/org-id";
-import type { IdentityRepository } from "../identity/ports";
 import { CanvasError, CanvasIllegalTransitionError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
-import type { CanvasTemplateRepository, PublishOutcome } from "./template-ports";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
+import type { CanvasTemplateRepository, PlatformTemplateVisibility, PublishOutcome } from "./template-ports";
 
-export interface PublishTemplateDeps {
-  readonly identity: IdentityRepository;
+export type PublishTemplateDeps = CanvasTemplateAdminDeps & {
   readonly templates: CanvasTemplateRepository;
-}
+};
 
 export interface PublishTemplateInput {
   readonly userId: string;
   readonly orgId: OrgId;
   readonly key: string;
   readonly version: number;
-  readonly visibility: VisibilityScope;
+  readonly visibility: PlatformTemplateVisibility;
 }
 
 export async function publishTemplate(
@@ -43,7 +40,7 @@ export async function publishTemplate(
   readonly status: "published";
   readonly archivedVersions: PublishOutcome["archivedVersions"];
 }> {
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const current = await deps.templates.findVersion(input.orgId, input.key, input.version);
   // ⚠ 权限在前、存在性在后，且顺序不能反：先查存在性，一个没有权限的调用方就能用

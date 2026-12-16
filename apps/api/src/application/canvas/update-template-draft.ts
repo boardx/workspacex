@@ -6,13 +6,12 @@
  * `displayName`/`sections`/`visibility` 三栏——不做 patch，理由见契约文件头。
  */
 import type { OrgId } from "../../domain/org-id";
-import type { VisibilityScope } from "../../domain/identity/roles";
-import type { IdentityRepository } from "../identity/ports";
 import { canvas } from "@repo/contracts";
 import { CanvasError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 import type {
   CanvasTemplateRepository,
+  PlatformTemplateVisibility,
   CreatedCanvasTemplate,
   PaperSize,
   GridCols,
@@ -20,10 +19,9 @@ import type {
   UpdatedCanvasTemplateDraft,
 } from "./template-ports";
 
-export interface UpdateTemplateDraftDeps {
-  readonly identity: IdentityRepository;
+export type UpdateTemplateDraftDeps = CanvasTemplateAdminDeps & {
   readonly templates: CanvasTemplateRepository;
-}
+};
 
 export interface UpdateTemplateDraftInput {
   readonly userId: string;
@@ -32,7 +30,7 @@ export interface UpdateTemplateDraftInput {
   readonly version: number;
   readonly displayName: string;
   readonly sections: CreatedCanvasTemplate["sections"];
-  readonly visibility: VisibilityScope;
+  readonly visibility: PlatformTemplateVisibility;
   readonly tags?: readonly string[];
   /** 省略在契约层归一成 `"A1"`，全量替换（同 sections/displayName 的既有语义）。 */
   readonly size?: PaperSize;
@@ -49,7 +47,7 @@ export async function updateTemplateDraft(
   input: UpdateTemplateDraftInput,
 ): Promise<UpdatedCanvasTemplateDraft> {
   // 与其余 canvas 模板写操作同一个判定函数——见 `template-admin.ts` 文件头。
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const outcome = await deps.templates.updateDraft({
     actorId: input.userId,

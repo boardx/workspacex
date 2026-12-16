@@ -42,9 +42,9 @@ import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 const API = "/__fullstack_api";
 const CREATE_PATH = `${API}/canvas/templates`;
 
-async function loginAsAdmin(page: Page) {
+async function loginAsCanvasAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByTestId("login-email").fill(FULLSTACK_E2E.adminEmail);
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.canvasAdminEmail);
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.adminPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
@@ -150,12 +150,18 @@ test("admin creates a canvas template in the browser; PostgreSQL keeps it across
 
   const { canvasTemplateName: NAME } = FULLSTACK_E2E;
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openTemplateAdmin(page);
 
-  // 种子刻意没有预置任何模板行——空态是这条链路的真实起点，
-  // 也是「后面看到的那一行确实是这次建出来的」的前提。
-  await expect(page.getByTestId("tpladmin-empty")).toBeVisible();
+  // The seeded published master is editable without adopting it into the current organization.
+  const seed = page.getByTestId(`tpladmin-card-${FULLSTACK_E2E.boundTemplateKey}-1`);
+  await expect(seed).toContainText(FULLSTACK_E2E.boundTemplateName);
+  await expect(seed.getByText("采用到组织")).toHaveCount(0);
+  await expect(page.getByTestId(`tpladmin-edit-${FULLSTACK_E2E.boundTemplateKey}-1`)).toBeVisible();
+  await page.getByTestId("tpladmin-search").fill(NAME);
+  await expect(page.getByTestId("tpladmin-search-empty")).toBeVisible();
+  await page.getByTestId("tpladmin-search").clear();
+  await expect(seed).toBeVisible();
 
   // ── ① 新建（只填名字）+ 在编辑面板里加分区、保存 ────────────────────────────
   const KEY = await fillCreateForm(page, NAME);
@@ -269,7 +275,7 @@ test("counterproof: with the create request stubbed out in the browser, the row 
     });
   });
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openTemplateAdmin(page);
 
   await page.getByTestId("tpladmin-create").click();
@@ -308,13 +314,7 @@ test("counterproof: with the create request stubbed out in the browser, the row 
  * 「v2 写进了 PostgreSQL」。这条把最后一节补上：Chromium → Next 同源代理 → NestJS
  * `POST /canvas/templates/:key/versions` → `mintTemplateVersion` 用例 → PostgreSQL。
  *
- * ## 为什么来源模板现场建，而不是用种子里 #493 那条 published 模板
- *
- * `boundTemplateKey` 是 **team-only（归 fullstack 团队）**，本条用组织管理员登录，
- * 管理员不属于任何团队 ⇒ 那一行对他不可见（上面第一条 test 的空态断言正建立在
- * 这件事上）。往种子里塞一条 org-wide published 模板则会把那条反空转断言当场打红。
- * ⇒ 现场走 #496 已门控的「新建 → 发布」把来源造出来，再对它开新版——多走的两步
- * 都是本文件上面已经单独验过的路径，失败时归因不混。
+ * 来源模板通过界面新建和发布，不修改 #493 绑定用的已发布平台模板。
  *
  * ## 断言清单
  * ① 草稿行**没有**「基于此开新版」按钮（签核裁决：仅非 draft 挂）——这是常驻反证；
@@ -327,7 +327,7 @@ test("counterproof: with the create request stubbed out in the browser, the row 
 test("admin mints a new draft version from a published template; the v2 draft survives a reload and draft rows expose no mint entry", async ({ page }) => {
   const { mintSourceName: SOURCE, mintedDisplayName: MINTED } = FULLSTACK_E2E;
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await openTemplateAdmin(page);
 
   // ── 前置：现场建出来源 v1 并发布（#496 已门控的两步，这里只当脚手架用）────────

@@ -38,10 +38,10 @@ async function logout(page: Page): Promise<void> {
   await page.evaluate(() => window.localStorage.clear()).catch(() => {});
 }
 
-async function loginAsAdmin(page: Page): Promise<void> {
+async function loginAsCanvasAdmin(page: Page): Promise<void> {
   await logout(page);
   await page.goto("/login");
-  await page.getByTestId("login-email").fill(FULLSTACK_E2E.adminEmail);
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.canvasAdminEmail);
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.adminPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
@@ -56,13 +56,13 @@ async function loginAsFacilitator(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/home$/);
 }
 
-test("旅程④：管理员新建画布模板 → 加字段（测试）→ 发布 → 引导师在项目里真正绑定使用 → 该项目的 chat 可达", async ({ page }) => {
+test("旅程④：平台管理员新建画布模板 → 加字段（测试）→ 发布 → 另一组织的引导师在项目中绑定使用 → 该项目的 chat 可达", async ({ page }) => {
   test.setTimeout(120_000);
   const unique = Date.now();
   const name = `旅程④模板-${unique}`;
 
   /* ── ① 新建：只填名字（#1916 简化版流程），建完自动打开编辑面板 ── */
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await page.goto("/canvas/template-admin?view=list");
   await expect(page.getByTestId("tpladmin-root")).toBeVisible();
 
@@ -144,6 +144,9 @@ test("旅程④：管理员新建画布模板 → 加字段（测试）→ 发�
   await expect(page.getByTestId("tpladmin-root")).toBeVisible();
   const usage = page.getByTestId(`canvas-template-usage-${key}-1`);
   await expect(usage).toHaveText("0");
+  await expect(page.getByTestId("tpladmin-create")).toHaveCount(0);
+  await expect(page.getByTestId(`tpladmin-edit-${key}-1`)).toHaveCount(0);
+  await expect(page.getByText("采用到组织")).toHaveCount(0);
 
   await page.getByTestId(`canvas-template-use-${key}-1`).click();
   await page.getByTestId("canvas-template-apply-project").selectOption(FULLSTACK_E2E.projectId);

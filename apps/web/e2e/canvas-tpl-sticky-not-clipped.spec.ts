@@ -46,9 +46,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
-async function loginAsAdmin(page: Page): Promise<void> {
+async function loginAsCanvasAdmin(page: Page): Promise<void> {
   await page.goto("/login");
-  await page.getByTestId("login-email").fill(FULLSTACK_E2E.adminEmail);
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.canvasAdminEmail);
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.adminPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
@@ -99,7 +99,7 @@ for (const paperSize of ["A1", "A3", "A4"] as const) {
     const failures: string[] = [];
     page.on("pageerror", (e) => failures.push(`page error: ${e.message}`));
 
-    await loginAsAdmin(page);
+    await loginAsCanvasAdmin(page);
     await page.goto("/canvas/template-admin");
     await expect(page.getByTestId("tpladmin-root")).toBeVisible();
 

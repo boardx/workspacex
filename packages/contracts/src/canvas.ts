@@ -30,6 +30,8 @@ export const TemplateStatus = z.enum(["draft", "trial", "published", "archived"]
 
 /** 模板可见性。⚠ 与 `identity.VisibilityScope` 是**同一套语义**（编译期断言见文件末尾） */
 export const TemplateVisibility = z.enum(["org-wide", "team-only"]);
+/** A published platform template is available in every organization. */
+export const PlatformTemplateVisibility = z.literal(TemplateVisibility.enum["org-wide"]);
 
 /**
  * 纸张尺寸——2026-08-27，**设计增量、待人类补签**（同 #496/#988 系列先例）。
@@ -265,14 +267,6 @@ export const CanvasError = z.enum([
   "ROLE_INSUFFICIENT",
   "TEMPLATE_NOT_FOUND",
   "TEMPLATE_KEY_CONFLICT",
-  /**
-   * `mintTemplateVersion`：`visibility: "team-only"` 却解析不出归属团队（#988）。
-   * ⚠ 判定点在**应用层**（`mint-template-version.ts`），不是契约边界的 `.refine`——
-   *   本操作没有前端团队选择器，`in.ownerTeamId` 几乎总是省略，真正的值取自调用者
-   *   自己的团队成员关系，而契约层看不见 principal，判不出「解析后」的结果。
-   *   见 `mintTemplateVersion` 操作文件头「不在契约边界判」。
-   */
-  "TEAM_REQUIRED_FOR_TEAM_ONLY",
   /** ⚠ O-10：**只挡新增绑定，不挡存量实例化** */
   "TEMPLATE_ARCHIVED",
   "BUILTIN_TEMPLATE_UNDELETABLE",
@@ -569,12 +563,7 @@ export const operations = {
    * `listTemplates` 的 `orgId` 在 query 上是读路径的既有形状，两者不对齐是既有事实，
    * 不在本操作里顺手改别人的入参。
    *
-   * ## `ownerTeamId` 的缺口（C_CANVAS_8）
-   *
-   * `visibility: "team-only"` 需要「归哪个团队」，而契约里**没有**这一栏——与
-   * `listTemplates.out` / `publishTemplate.in` 的同一处缺口逐字同型。实现取创建者自己的
-   * 团队；创建者无团队时该行对**所有人**不可见（fail-closed，见迁移文件头）。
-   * 这是缺口的**后果**，如实登记在 `KNOWN_CONTRACT_GAPS.C_CANVAS_8`，不发明一个字段。
+   * 平台管理员在平台库中创建模板。`org-wide` 对平台模板表示全平台可用。
    */
   createTemplate: {
     method: "POST", path: "/canvas/templates",
@@ -583,7 +572,7 @@ export const operations = {
       displayName: z.string().min(1),
       underlyingType: z.string().min(1),
       sections: z.array(SectionDef),
-      visibility: TemplateVisibility,
+      visibility: PlatformTemplateVisibility,
       /**
        * 2026-08-25，**设计增量、待人类补签**——自由标签，用于模板库筛选（`Design.pdf`
        * §2 数据模型：「自由标签，无固定枚举」）。`.optional()` 不是 `.default([])`：
@@ -662,7 +651,7 @@ export const operations = {
       version: z.number().int().positive(),
       displayName: z.string().min(1),
       sections: z.array(SectionDef),
-      visibility: TemplateVisibility,
+      visibility: PlatformTemplateVisibility,
       /** 同 `createTemplate.in.tags`——全量替换（同本操作 displayName/sections 的既有语义）。 */
       tags: z.array(z.string()).optional(),
       /** 同 `createTemplate.in.size`——`.optional()` 省略时应用层落库前归一成 `"A1"`。 */
@@ -791,42 +780,7 @@ export const operations = {
     err: ["TEMPLATE_NOT_FOUND", "ROLE_INSUFFICIENT", "DEPENDENCY_UNAVAILABLE"] as const,
   },
 
-  /**
-   * adoptTemplate —— 把**平台模板库**里的一份母版复制成本组织自己的模板（B2 的「用时 fork」）。
-   *
-   * ## 🟡 本操作**尚未经人类签核**（design-delta，登记待补签）
-   *
-   * 人类 2026-08-26 裁决「新建的模板是给所有的组织使用的」，并在 B1（库里一份大家共享）
-   * 与 B2（全局母版 + 用时 fork）之间选定 **B2**。人类同时同意「等实现做完、连真实界面
-   * 一起签」，所以本操作与 `listTemplates.out.platform` 一并待签。
-   *
-   * ## 为什么必须是复制，而不是直接用母版
-   *
-   * `canvas_template_bindings` 对模板的引用是**复合外键，引用列含 `org_id`**：
-   *
-   *     FOREIGN KEY (org_id, template_key, template_version)
-   *       REFERENCES canvas_templates (org_id, key, version)
-   *
-   * 绑定行的 `org_id` 是**使用它的那个真实组织**。母版落在平台组织下，两边 `org_id`
-   * 不相等 ⇒ 这条外键指不到目标行 ⇒ **绑定根本插不进去**。B1 因此必须把 `org_id` 从
-   * 外键里拆掉，等于把「绑定指向一个真实存在的模板版本」从数据库保证降级成应用层承诺。
-   *
-   * B2 下绑定永远指向 fork 出来的组织自有行，**那条外键一个字都不用改**。
-   *
-   * ## 它不是第 N 个写入口，是 create + publish 的编排
-   *
-   * 实现走**已有的** `createTemplate` → `publishTemplate` 两个用例，与
-   * `backfill-canvas-builtin-templates.ts` 完全同一条路径。⚠ 不新增仓储方法：
-   * 「把一行抄成另一行」若下沉成 SQL，就绕开了 key 占用判定、发布前置校验与鉴权，
-   * 而那三样正是它必须照走一遍的东西。
-   *
-   * ## 错误码
-   *
-   * · `TEMPLATE_NOT_FOUND` —— 平台库里没有这个 key 的**已发布**母版。
-   * · `TEMPLATE_KEY_CONFLICT` —— 本组织已经有这个 key 了（已经加过，或自建同名）。
-   *   ⚠ 这一条是**幂等的正确形状**，不是失败：再点一次「加入我的组织」得到它，
-   *   前端据此提示「已在你的库里」而不是报错弹窗。
-   */
+  /** @deprecated Platform releases are directly usable. Old clients receive ROLE_INSUFFICIENT. */
   adoptTemplate: {
     method: "POST", path: "/canvas/templates/:key/adopt",
     in: z.object({
@@ -842,12 +796,7 @@ export const operations = {
       /** 复制出来的行**永远属于调用者的组织**，所以恒为 false。 */
       platform: z.literal(false),
     }).strict(),
-    err: [
-      "TEMPLATE_NOT_FOUND",
-      "TEMPLATE_KEY_CONFLICT",
-      "ROLE_INSUFFICIENT",
-      "DEPENDENCY_UNAVAILABLE",
-    ] as const,
+    err: ["ROLE_INSUFFICIENT"] as const,
   },
 
   /**
@@ -973,26 +922,7 @@ export const operations = {
    * 由仓储在写入时算 `max(version) + 1`（同 key 下），并发下用同 `create()` 一样的
    * 「判定与写入同一条语句」纪律，不先查后写。
    *
-   * ## `ownerTeamId`（C_CANVAS_8①，签核已定「显式拒绝」）——**不在契约边界判**
-   *
-   * 与 `createTemplate` 一样，这个字段今天**没有前端选择器**：调用方不选团队，
-   * 服务端取调用者自己的团队（`requireTemplateAdmin` 返回的 `membership.teamId`）。
-   * 正因为如此，「团队缺失」这件事在契约边界是**判不出来**的——`in.ownerTeamId` 几乎
-   * 总是 `undefined`（前端不填它），若在这里照抄 `identity.CapabilityAddPayload` 的
-   * `.refine` 校验*这个字段本身*，会让**所有** `team-only` 的开新版请求当场 400，
-   * 不管调用者其实有没有团队。
-   *
-   * ⚠ 这与 5.2 节草案的字面写法不同，是本实现基于「没有团队选择器」这个既有 UX
-   *   事实做出的必要修正：`.refine` 判的应该是**解析后**（client 传入优先，否则取
-   *   调用者自己团队）的结果，而解析动作在契约层做不到（契约看不见 principal）。
-   *   「显式拒绝」因此落在应用层 `mint-template-version.ts`：解析出最终 `ownerTeamId`
-   *   后，`team-only` 且解析结果为空 ⇒ 抛 `TEAM_REQUIRED_FOR_TEAM_ONLY`——语义与
-   *   `CapabilityAddPayload` 的 `.refine` 完全一致（同一个失败条件），只是判定的
-   *   位置从「契约边界」挪到「应用层，解析之后」，因为本操作没有 identity 束那样的
-   *   团队选择器可以在契约边界之前把值填齐。
-   *
-   * `createTemplate` 本身**不**跟着改——它的「隐性不可见」现状是签核①明确保留的既有
-   * 行为，只有本操作（新引入的能力）升级为显式拒绝。
+   * 平台模板无归属团队。旧客户端可省略 ownerTeamId 或传 null。
    */
   mintTemplateVersion: {
     method: "POST", path: "/canvas/templates/:key/versions",
@@ -1002,13 +932,8 @@ export const operations = {
       displayName: z.string().min(1),
       underlyingType: z.string().min(1),
       sections: z.array(SectionDef),
-      visibility: TemplateVisibility,
-      /**
-       * 可选覆盖值；今天没有前端选择器会填它，留空时应用层取调用者自己的团队。
-       * `team-only` 且**解析后**仍为空 ⇒ `TEAM_REQUIRED_FOR_TEAM_ONLY`（应用层判定，
-       * 见上方「不在契约边界判」）。
-       */
-      ownerTeamId: z.string().nullable().optional(),
+      visibility: PlatformTemplateVisibility,
+      ownerTeamId: z.null().optional(),
       /** 同 `createTemplate.in.tags`——开新版时可带上一版的标签，或改一份新的。 */
       tags: z.array(z.string()).optional(),
       /**
@@ -1050,7 +975,6 @@ export const operations = {
     }).strict(),
     err: [
       "TEMPLATE_NOT_FOUND", "ROLE_INSUFFICIENT", "DEPENDENCY_UNAVAILABLE",
-      "TEAM_REQUIRED_FOR_TEAM_ONLY",
     ] as const,
   },
 
@@ -1066,6 +990,8 @@ export const operations = {
       orgId: z.string(),
       filter: z.enum(["all", "published", "draft", "archived"]).optional(),
       forBinding: z.boolean().optional(),
+      /** Only platform operators may request drafts, trials and archives. */
+      management: z.boolean().optional(),
     }).strict(),
     out: z.object({
       templates: z.array(z.object({
@@ -1095,18 +1021,7 @@ export const operations = {
         /** 出门永远是真实数字（落库时已经把省略归一成 12/8），不是可选。 */
         gridCols: GridCols,
         gridRows: GridRows,
-        /**
-         * 这一条来自**平台模板库**（B2 全局母版），不是本组织自己的行。
-         *
-         * ⚠ 与 `builtin` **不是**同一件事，两者都要留着：`builtin` 说的是「这个 key 在
-         *   `BUILTIN_CANVAS_TEMPLATES` 里」，而组织把它加进自己的库之后，它**仍然**是
-         *   builtin key、却已经是组织自有行了。合成一个字段会让「已加入我的组织的
-         *   用户画像」与「还没加入的平台用户画像」在响应体上完全同形。
-         *
-         * `platform: true` 的行对本组织**只读**——那是 RLS 策略层面的事实
-         * （`canvas_templates_platform_read` 只放 SELECT），不是前端的一句 if。
-         * 要改它得先 `adoptTemplate` 复制成自己的一份。
-         */
+        /** 平台库以发布版本供所有组织直接使用，历史组织副本不再展示。 */
         platform: z.boolean(),
         /**
          * #2221：chat 围栏渲染据此判断「这一行算不算组织真的自定义过」。
@@ -1119,7 +1034,7 @@ export const operations = {
         updatedAt: z.string(),
       }).strict()),
     }).strict(),
-    err: ["NO_PROJECT_ROLE", "DEPENDENCY_UNAVAILABLE"] as const,
+    err: ["NO_PROJECT_ROLE", "ROLE_INSUFFICIENT", "DEPENDENCY_UNAVAILABLE"] as const,
   },
 
   /** publishTemplate —— 三段发布流程的第三段。发布新版本时旧版自动归档；**已建实例不被改动**（I-4） */
@@ -1128,7 +1043,7 @@ export const operations = {
     in: z.object({
       key: z.string(),
       version: z.number().int().positive(),
-      visibility: TemplateVisibility,
+      visibility: PlatformTemplateVisibility,
     }).strict(),
     out: z.object({
       key: z.string(),
@@ -1833,27 +1748,6 @@ export const KNOWN_CONTRACT_GAPS = {
    */
   C_CANVAS_7: "mid-flight authorization revocation is named AUTHORIZATION_REVOKED here but PERMISSION_REVOKED_MIDWAY in context-pack/recording; same meaning, two names, no compile-time tie",
 
-  /**
-   * ✅ **`createTemplate` 已由人类补签（#496 → #988，`design-signoff.md` `status:
-   *    confirmed`，`confirmed_at: 2026-08-17`）。** 两个次级缺口分别裁决如下：
-   *
-   * ① **`createTemplate` 本身仍然没有 `ownerTeamId`。** 这是签核时**明确保留**的现状
-   *    （`design-signoff.md`「人类决定」①：「按现状签…第二、三节的扩展作为后续独立
-   *    feature 迭代，不绑定在同一次实现里」），不是遗漏。`listTemplates.out` /
-   *    `publishTemplate.in` / `createTemplate.in` 三处仍然没有这一栏，实现仍取创建者
-   *    自己的团队；创建者无团队时该行对所有人不可见（fail-closed，见 canvas 模板注册表
-   *    迁移的文件头）。这条缺口**依然存在**，只是产品已经看过并选择暂不动 `createTemplate`
-   *    本身——`ownerTeamId` 的显式拒绝语义（下方②）只用在新引入的 `mintTemplateVersion`。
-   *
-   * ② **「基于既有模板开新版」已由 `mintTemplateVersion` 补上**（#988）。
-   *    `createTemplate.out.version` 仍然是 `z.literal(1)`（「加一段不替一段」，本操作
-   *    只铸 v1 这条不变量不受影响），v2 及以后由 `mintTemplateVersion` 产生，`ownerTeamId`
-   *    在这个新操作里采用「显式拒绝」（`TEAM_REQUIRED_FOR_TEAM_ONLY`），不是静默
-   *    fail-closed——两种颗粒度并存于同一个束，是签核材料明确允许的（「人类可以逐件
-   *    独立勾选签核」）。
-   *
-   * mermaid 图模板类型扩展（签核材料第二节，`MermaidDiagramType` / `diagramSkeleton`）
-   * **未落地**，人类签核时裁定其为「后续独立 feature」，不在本次范围。
-   */
-  C_CANVAS_8: "createTemplate is signed off (#496 -> #988, confirmed 2026-08-17); sub-gap 1 (createTemplate itself has no ownerTeamId, stays fail-closed) is intentionally kept as-is per signoff; sub-gap 2 (minting a version beyond v1) is resolved by mintTemplateVersion, which uses explicit-reject ownerTeamId semantics instead. The mermaid diagram type extension from the same signoff package is deferred to a future feature.",
+  /** #8345 replaces team-scoped authoring with a platform-wide library. */
+  C_CANVAS_8: "createTemplate creates v1 and mintTemplateVersion creates later versions (#988). Platform templates have no owner team. The Mermaid diagram type extension remains deferred.",
 } as const;

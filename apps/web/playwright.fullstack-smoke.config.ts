@@ -165,6 +165,9 @@ const fixtureEnv = {
   FULLSTACK_E2E_ADMIN_EMAIL: FULLSTACK_E2E.adminEmail,
   FULLSTACK_E2E_ADMIN_PASSWORD: FULLSTACK_E2E.adminPassword,
   FULLSTACK_E2E_ADMIN_USER_ID: FULLSTACK_E2E.adminUserId,
+  FULLSTACK_E2E_CANVAS_ADMIN_EMAIL: FULLSTACK_E2E.canvasAdminEmail,
+  FULLSTACK_E2E_CANVAS_ADMIN_USER_ID: FULLSTACK_E2E.canvasAdminUserId,
+  FULLSTACK_E2E_CANVAS_ADMIN_ORG_ID: FULLSTACK_E2E.canvasAdminOrgId,
   FULLSTACK_E2E_FEEDBACK_ADMIN_EMAIL: FULLSTACK_E2E.feedbackAdminEmail,
   FULLSTACK_E2E_FEEDBACK_ADMIN_PASSWORD: FULLSTACK_E2E.feedbackAdminPassword,
   FULLSTACK_E2E_FEEDBACK_ADMIN_USER_ID: FULLSTACK_E2E.feedbackAdminUserId,
@@ -356,7 +359,7 @@ export default defineConfig({
   //   反证复现：`CORE_LOOP_COUNTERPROOF=1 pnpm run verify:fullstack-smoke`（步骤 1 必红）。
   //
   // ⚠ #496 的 `canvas-template-create-smoke.spec.ts` 必须排在 **`seeded`** 里：它要用
-  //   种子里的组织管理员登录。排进 `core-loop-empty-db` 会跑在 `core-loop-reset` 清过的
+  //   种子里的平台管理员登录。排进 `core-loop-empty-db` 会跑在 `core-loop-reset` 清过的
   //   库上，那时连账号都没有 —— 它会红，但**不是因为对的原因**。
   projects: partitionSmokeProjects([
     // #633（人类裁决 2026-08-06）：`core-loop.spec.ts` 是唯一接入发布门（backend-gates.yml
@@ -424,11 +427,11 @@ export default defineConfig({
         "rewrite-coverage-live-smoke.spec.ts",
         "capability-mutate-smoke.spec.ts",
         "canvas-template-create-smoke.spec.ts",
-        // ⚠ R2（画布模板重设计）同理排在 `seeded`：它同样用种子里的组织管理员登录，
+        // ⚠ R2（画布模板重设计）同理排在 `seeded`：它同样用种子里的平台管理员登录，
         //   验的是模板库屏对照 `Design.pdf` §3/§7 的实现完成度（卡片网格/A1 缩略图/
         //   真实标签筛选/改名换标签），与上一行那个验契约行为的 spec 分工不同。
         "canvas-template-library-design.spec.ts",
-        // ⚠ 2026-09-01（#2469）同理排在 `seeded`：它同样用种子里的组织管理员登录。
+        // ⚠ 2026-09-01（#2469）同理排在 `seeded`：它同样用种子里的平台管理员登录。
         //   验的是「贴纸整体有没有被贴纸网格外层 overflow-hidden 腰斩」——跟上一行
         //   验「贴纸内文字有没有被裁切」是两层不同的断言，理由见文件头注。
         "canvas-tpl-sticky-not-clipped.spec.ts",
@@ -584,9 +587,7 @@ export default defineConfig({
        * ⚠ 核心旅程③（`core-journey-03-skill-lifecycle-chat.spec.ts`）同理排在这里：
        *   它同样会真实导入一个 GitHub skill 并留在目录里。核心旅程④
        *   （`core-journey-04-canvas-template-lifecycle-chat.spec.ts`）也排在这里，
-       *   理由是同一类问题的镜像版：`canvas-template-create-smoke.spec.ts` 断言
-       *   `tpladmin-empty` 在**任何模板创建之前**必须可见（模板目录的反空转起点），
-       *   旅程④会真实建一个持久模板留在目录里，混进 `seeded` 会同样打红那条断言。
+       *   平台管理员发布新模板后，由另一组织的引导师实际绑定。
        */
       name: "seeded-github-import",
       testMatch: [
