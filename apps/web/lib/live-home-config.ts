@@ -26,8 +26,50 @@ export const HOME_BANNER_ACCEPT = "image/png,image/jpeg,image/webp";
 const UPLOAD_HOME_BANNER_TIMEOUT_MS = 60_000;
 export type UpdateHomeConfigIn = z.infer<typeof homeConfig.operations.updateHomeConfig.in>;
 
+const DEFAULT_QUICK_ACTION_KEYS: readonly QuickActionKey[] = [
+  "chat",
+  "projects",
+  "board",
+  "brain",
+  "research",
+  "interview",
+  "survey",
+  "recording",
+  "design",
+];
+
+function buildGuestDefaultHomeConfig(orgId: string): HomeConfig {
+  return {
+    orgId,
+    title: "WorkspaceX",
+    tagline: null,
+    bannerHeadline: "WorkspaceX",
+    bannerTagline: "Local AI Workspace",
+    themeColors: null,
+    bannerPreset: "ocean",
+    bannerColor: null,
+    bannerImageUrl: null,
+    quickActions: DEFAULT_QUICK_ACTION_KEYS.map((key, order) => ({
+      key,
+      enabled: true,
+      order,
+    })),
+    recommendedCapabilities: [],
+    recommendedAgents: [],
+    sections: {
+      recentWork: true,
+      currentTasks: true,
+    },
+    updatedAt: new Date(0).toISOString(),
+    updatedBy: null,
+  };
+}
+
 /** 任意组织成员可读。 */
 export async function getHomeConfig(orgId: string): Promise<HomeConfig> {
+  if (orgId === "guest-local-org" || getStoredSessionToken() === "guest-local-offline") {
+    return buildGuestDefaultHomeConfig(orgId);
+  }
   return apiRequest<HomeConfig>(path(homeConfig.operations.getHomeConfig.path, { orgId }), { method: "GET" });
 }
 

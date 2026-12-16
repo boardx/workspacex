@@ -728,6 +728,12 @@ fn build_runtime_progress(runtime: &Value) -> Value {
     if let Some(act) = runtime.get("activity") {
         obj["activity"] = act.clone();
     }
+    if let Some(sp) = runtime.get("sourcePolicy") {
+        obj["sourcePolicy"] = sp.clone();
+    }
+    if let Some(pr) = runtime.get("planRevision") {
+        obj["planRevision"] = pr.clone();
+    }
     obj
 }
 
@@ -768,6 +774,15 @@ async fn apply_research_runtime_command(
             }
             _ => {}
         }
+    }
+
+    if let Some(policy) = cmd.get("sourcePolicy").filter(|p| p.is_object()) {
+        runtime["sourcePolicy"] = policy.clone();
+    }
+    if let Some(intent) = cmd.get("intent").filter(|i| i.is_object()) {
+        runtime["intent"] = intent.clone();
+        let next_plan_rev = runtime.get("planRevision").and_then(|v| v.as_u64()).unwrap_or(0) + 1;
+        runtime["planRevision"] = json!(next_plan_rev);
     }
 
     let is_plan_action = action == "prepare_plan" || (action == "generate" && matches!(node, "brief" | "directions" | "outline"));
@@ -1463,7 +1478,36 @@ pub(crate) async fn handle_local_api_request(
             return (StatusCode::CREATED, Json(workflow)).into_response();
         }
     }
-    if segs.len() == 3 && segs[0] == "interviews" && segs[1] == "digital" && segs[2] != "experts" && segs[2] != "quick" {
+    if path == "/interviews/digital/expert-library" {
+        if method == Method::GET {
+            let items = state
+                .local_workspace
+                .get_kv("itv_custom_experts")
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default();
+            return Json(json!({ "items": items })).into_response();
+        }
+        if method == Method::POST {
+            let body = match read_json_body(req).await { Ok(b) => b, Err(r) => return r };
+            let fields = body.get("fields").cloned().unwrap_or_else(|| json!({}));
+            let now = now_iso8601();
+            let item = json!({
+                "expertId": format!("cust-exp-{}", Uuid::new_v4().simple()),
+                "fields": fields,
+                "createdAt": now,
+                "updatedAt": now
+            });
+            let mut items = state
+                .local_workspace
+                .get_kv("itv_custom_experts")
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default();
+            items.push(item.clone());
+            let _ = state.local_workspace.set_kv("itv_custom_experts", &Value::Array(items));
+            return (StatusCode::CREATED, Json(item)).into_response();
+        }
+    }
+    if segs.len() == 3 && segs[0] == "interviews" && segs[1] == "digital" && segs[2] != "experts" && segs[2] != "quick" && segs[2] != "expert-library" {
         let interview_id = segs[2];
         if method == Method::GET {
             return match state.local_workspace.query_json_one("SELECT workflow_json FROM local_digital_interviews WHERE interview_id = ?1 AND archived = 0", interview_id) {
@@ -1522,8 +1566,10 @@ pub(crate) async fn handle_local_api_request(
                 "reportId": null, "createdAt": now, "updatedAt": now
             });
             let runtime = json!({
-                "sessionId": session_id, "version": 0, "revision": 1, "currentNode": "brief", "availableNodes": ["brief"],
+                "sessionId": session_id, "version": 0, "revision": 1, "planRevision": 0,
+                "currentNode": "brief", "availableNodes": ["brief"],
                 "brief": session["brief"], "directions": [], "outline": [], "tasks": [], "sources": [], "report": null,
+                "sourcePolicy": { "mode": "open", "domains": [], "internalSourceIds": [], "revision": 0 },
                 "completed": false, "busy": false, "leaseUntil": null, "errorCode": null,
                 "generatedNodes": ["brief"], "messages": [], "proposal": null, "modelCalls": []
             });
@@ -1658,7 +1704,11 @@ pub(crate) async fn handle_local_api_request(
         return Json(json!({ "suggestions": suggestions })).into_response();
     }
     if method == Method::GET && path == "/chat/threads" {
-        return Json(json!({ "groups": [], "capabilities": ["create-thread"], "nextCursor": null })).into_response();
+        return Json(json!({ "groups": [], "capabilities": ["thread.mutate", "composer.send"], "nextCursor": null })).into_response();
+    }
+    if method == Method::POST && path == "/system/client-error-reports" {
+        let _ = read_json_body(req).await;
+        return Json(json!({ "ok": true })).into_response();
     }
     // Chat session briefing endpoints (`KgSessionBriefing` strict contract) for local guest chat
     if method == Method::GET && path == "/knowledge-graph/briefing" {

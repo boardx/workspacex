@@ -72,14 +72,14 @@ function toThreadCard(record: GuestChatThreadRecord): ThreadCard {
   return {
     id: record.id,
     title: record.title,
+    subtitle: lastMsg ? lastMsg.content.slice(0, 80) : "",
+    badges: [],
     status: record.messages.length > 0 ? "done" : "not-started",
-    unread: false,
-    pinned: record.pinned,
+    artifactCount: 0,
     lastActivityAt: record.updatedAt,
-    snippet: lastMsg ? lastMsg.content.slice(0, 80) : "",
     visibilityScope: "private",
-    projectId: null,
-  } as unknown as ThreadCard;
+    pinned: Boolean(record.pinned),
+  };
 }
 
 export function listGuestThreads(
