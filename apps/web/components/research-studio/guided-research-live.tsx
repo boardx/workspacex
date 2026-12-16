@@ -633,7 +633,7 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
         {reportVisible && !(publishedReport && !waiting) && <>
           {resumeReport && !waiting && !readingReport && (!state.reportDraft || node === "research") && reportActions}
           <div className="flex items-center gap-3">
-            <button type="button" className="inline-flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-medium hover:bg-accent" aria-expanded={activityOpen} aria-controls="research-activity" onClick={() => setActivityOpen(open => !open)}>
+            <button type="button" className="inline-flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-medium transition-colors hover:bg-accent" aria-expanded={activityOpen} aria-controls="research-activity" onClick={() => setActivityOpen(open => !open)}>
               <PanelLeft aria-hidden className="size-4" />{t("research.notes.activity")}
             </button>
             {waiting && viewedNode === "research" && state.currentNode === "research" && <p role="status" data-testid="research-step-loading" aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />{t("research.loading.research.title")}</p>}

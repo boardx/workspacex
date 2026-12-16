@@ -21,7 +21,7 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
         <h3 className="flex gap-3 break-words text-lg font-medium"><span className="text-muted-foreground">{String(index+1).padStart(2,"0")}</span>{section.title}</h3>
         <ul className="space-y-1 break-words text-sm leading-6 text-muted-foreground">{section.questions.map((question,i) => <li key={i}>{question}</li>)}</ul>
         {records.length > 0 && <details className="group space-y-3">
-          <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-muted px-4 py-2 text-xs font-medium hover:bg-accent">
+          <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-muted px-4 py-2 text-xs font-medium transition-colors hover:bg-accent">
             <BookOpen aria-hidden className="size-4 shrink-0" />{t("research.notes.sources")} · {records.length}
             <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180" />
           </summary>
