@@ -140,7 +140,248 @@ function guestEventStream(events: Record<string, unknown>[]): Response {
   });
 }
 
-function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetchFn {
+const LOCAL_METADATA_TIMEOUT_MS = 1_500;
+
+interface ResolvedDigitalExpertPersona {
+  readonly agentId: string;
+  readonly name: string;
+  readonly roleLabel: string;
+  readonly duty: string;
+  readonly instructions: string;
+  readonly mountedSkillIds: readonly string[];
+  readonly systemPrompt: string;
+}
+
+interface ResolvedMountedSkill {
+  readonly id: string;
+  readonly name: string;
+  readonly duty: string;
+  readonly promptTemplate: string;
+}
+
+async function fetchLocalCoreJsonWithTimeout(
+  url: string,
+  timeoutMs: number,
+  parentSignal?: AbortSignal | null,
+): Promise<Record<string, unknown> | null> {
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  if (parentSignal) {
+    if (parentSignal.aborted) return null;
+    parentSignal.addEventListener("abort", onParentAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as unknown;
+    return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    parentSignal?.removeEventListener("abort", onParentAbort);
+  }
+}
+
+function readLocalizedProfileField(record: Record<string, unknown>, field: string): string {
+  const direct = record[field];
+  if (typeof direct === "string" && direct.trim().length > 0) {
+    return direct.trim();
+  }
+  const display =
+    typeof record.display === "object" && record.display !== null
+      ? (record.display as Record<string, unknown>)
+      : null;
+  if (!display) return "";
+  if (typeof display[field] === "string" && String(display[field]).trim().length > 0) {
+    return String(display[field]).trim();
+  }
+  const fields =
+    typeof display.fields === "object" && display.fields !== null
+      ? (display.fields as Record<string, unknown>)
+      : null;
+  const entry =
+    fields && typeof fields[field] === "object" && fields[field] !== null
+      ? (fields[field] as Record<string, unknown>)
+      : null;
+  if (entry && typeof entry.text === "string" && entry.text.trim().length > 0) {
+    return entry.text.trim();
+  }
+  return "";
+}
+
+function buildDigitalExpertPersona(
+  agentId: string,
+  profile: Record<string, unknown> | null,
+  forwardedProps: Record<string, unknown>,
+): ResolvedDigitalExpertPersona | null {
+  if (!profile) return null;
+  const name =
+    readLocalizedProfileField(profile, "name") ||
+    (typeof forwardedProps.agentName === "string" ? forwardedProps.agentName.trim() : "") ||
+    agentId;
+  const roleLabel =
+    readLocalizedProfileField(profile, "roleLabel") ||
+    (typeof forwardedProps.roleLabel === "string" ? forwardedProps.roleLabel.trim() : "");
+  const duty =
+    readLocalizedProfileField(profile, "duty") ||
+    (typeof forwardedProps.duty === "string" ? forwardedProps.duty.trim() : "");
+  const summaryRaw =
+    (typeof profile.instructionsSummary === "string" && profile.instructionsSummary.trim()) ||
+    (typeof profile.systemPrompt === "string" && profile.systemPrompt.trim()) ||
+    (typeof profile.instructions === "string" && profile.instructions.trim()) ||
+    "";
+  const respRaw = profile.responsibilities;
+  const responsibilities = Array.isArray(respRaw)
+    ? respRaw
+        .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        .map((item) => item.trim())
+        .join("; ")
+    : typeof respRaw === "string"
+      ? respRaw.trim()
+      : "";
+  const instructions = [summaryRaw, responsibilities && responsibilities !== summaryRaw ? responsibilities : ""]
+    .filter((part) => part.length > 0)
+    .join(" ");
+  const mountedSkillIds = Array.isArray(profile.mountedSkillIds)
+    ? profile.mountedSkillIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+    : [];
+
+  const lead = roleLabel ? `You are ${name} (${roleLabel}).` : `You are ${name}.`;
+  const segments = [lead];
+  if (duty) segments.push(`Duty: ${duty}`);
+  if (instructions) segments.push(`Responsibilities: ${instructions}`);
+
+  return {
+    agentId,
+    name,
+    roleLabel,
+    duty,
+    instructions,
+    mountedSkillIds,
+    systemPrompt: segments.join(" "),
+  };
+}
+
+function extractSkillEntry(raw: unknown): ResolvedMountedSkill | null {
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    const trimmed = raw.trim();
+    return { id: trimmed, name: trimmed, duty: "", promptTemplate: "" };
+  }
+  if (typeof raw !== "object" || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  const id =
+    (typeof obj.skillId === "string" && obj.skillId.trim()) ||
+    (typeof obj.id === "string" && obj.id.trim()) ||
+    (typeof obj.name === "string" && obj.name.trim()) ||
+    "";
+  if (!id) return null;
+  const name =
+    (typeof obj.name === "string" && obj.name.trim()) ||
+    (typeof obj.displayName === "string" && obj.displayName.trim()) ||
+    (typeof obj.title === "string" && obj.title.trim()) ||
+    id;
+  const duty =
+    (typeof obj.duty === "string" && obj.duty.trim()) ||
+    (typeof obj.description === "string" && obj.description.trim()) ||
+    (typeof obj.summary === "string" && obj.summary.trim()) ||
+    "";
+  const promptTemplate =
+    (typeof obj.promptTemplate === "string" && obj.promptTemplate.trim()) ||
+    (typeof obj.instructions === "string" && obj.instructions.trim()) ||
+    (typeof obj.systemPrompt === "string" && obj.systemPrompt.trim()) ||
+    (typeof obj.content === "string" && obj.content.trim()) ||
+    "";
+  return { id, name, duty, promptTemplate };
+}
+
+function resolveMountedSkills(
+  payload: Record<string, unknown> | null,
+  forwardedProps: Record<string, unknown>,
+  personaSkillIds: readonly string[],
+): ResolvedMountedSkill[] {
+  const catalogById = new Map<string, ResolvedMountedSkill>();
+  const registerPool = (list: unknown) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      const parsed = extractSkillEntry(item);
+      if (!parsed) continue;
+      const prev = catalogById.get(parsed.id);
+      catalogById.set(parsed.id, {
+        id: parsed.id,
+        name: parsed.name !== parsed.id || !prev ? parsed.name : prev.name,
+        duty: parsed.duty || prev?.duty || "",
+        promptTemplate: parsed.promptTemplate || prev?.promptTemplate || "",
+      });
+    }
+  };
+
+  if (payload) {
+    registerPool(payload.mountable);
+    registerPool(payload.skills);
+    registerPool(payload.items);
+    registerPool(payload.boundBySegment);
+    registerPool(payload.mounted);
+    registerPool(payload.mounts);
+    registerPool(payload.activeMounts);
+    registerPool(payload.temporary);
+  }
+  registerPool(forwardedProps.mountedSkills);
+
+  const selectedIds = new Set<string>(personaSkillIds);
+  if (Array.isArray(forwardedProps.mountedSkillIds)) {
+    for (const id of forwardedProps.mountedSkillIds) {
+      if (typeof id === "string" && id.trim().length > 0) selectedIds.add(id.trim());
+    }
+  }
+  if (Array.isArray(forwardedProps.mountedSkills)) {
+    for (const item of forwardedProps.mountedSkills) {
+      const parsed = extractSkillEntry(item);
+      if (parsed) selectedIds.add(parsed.id);
+    }
+  }
+  if (payload) {
+    for (const key of ["mounted", "mounts", "activeMounts", "temporary", "boundBySegment"] as const) {
+      const arr = payload[key];
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (typeof item === "object" && item !== null && "removedAt" in item && (item as { removedAt?: unknown }).removedAt) {
+          continue;
+        }
+        const parsed = extractSkillEntry(item);
+        if (parsed) selectedIds.add(parsed.id);
+      }
+    }
+    for (const key of ["mountable", "skills", "items"] as const) {
+      const arr = payload[key];
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (typeof item !== "object" || item === null) continue;
+        const rec = item as Record<string, unknown>;
+        if (rec.mounted === true || rec.isMounted === true || rec.active === true) {
+          const parsed = extractSkillEntry(rec);
+          if (parsed) selectedIds.add(parsed.id);
+        }
+      }
+    }
+  }
+
+  const resolved: ResolvedMountedSkill[] = [];
+  for (const id of selectedIds) {
+    resolved.push(catalogById.get(id) ?? { id, name: id, duty: "", promptTemplate: "" });
+  }
+  return resolved;
+}
+
+function createGuestLocalAguiFetch(
+  selectedModel: string | null,
+  selectedAgentId: string | null = null,
+): HttpAgentFetchFn {
   return async (_url, init) => {
     const coreUrl = resolveLocalCoreUrl() ?? DEFAULT_LOCAL_CORE_URL;
     let body: Record<string, unknown> = {};
@@ -162,10 +403,19 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
       typeof body.forwardedProps === "object" && body.forwardedProps !== null
         ? (body.forwardedProps as Record<string, unknown>)
         : {};
-    const chatThreadId =
-      typeof forwardedProps.chatThreadId === "string" && forwardedProps.chatThreadId.length > 0
-        ? forwardedProps.chatThreadId
-        : threadId;
+    const explicitChatThreadId =
+      typeof forwardedProps.chatThreadId === "string" && forwardedProps.chatThreadId.trim().length > 0
+        ? forwardedProps.chatThreadId.trim()
+        : null;
+    const chatThreadId = explicitChatThreadId ?? threadId;
+
+    const forwardedAgentId =
+      typeof forwardedProps.agentId === "string" && forwardedProps.agentId.trim().length > 0
+        ? forwardedProps.agentId.trim()
+        : null;
+    const candidateAgentId = selectedAgentId ?? forwardedAgentId;
+    const effectiveAgentId =
+      candidateAgentId && candidateAgentId !== "default" ? candidateAgentId : null;
 
     const rawMessages = Array.isArray(body.messages) ? body.messages : [];
     const llmMessages = rawMessages
@@ -182,6 +432,78 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
       { type: EventType.RUN_STARTED, threadId, runId },
       { type: EventType.CUSTOM, name: "chat_thread_id", value: chatThreadId },
     ];
+
+    const hasForwardedSkillHints =
+      (Array.isArray(forwardedProps.mountedSkillIds) && forwardedProps.mountedSkillIds.length > 0) ||
+      (Array.isArray(forwardedProps.mountedSkills) && forwardedProps.mountedSkills.length > 0);
+    const shouldFetchMountableSkills =
+      explicitChatThreadId !== null || effectiveAgentId !== null || hasForwardedSkillHints;
+
+    const [agentProfilePayload, mountableSkillsPayload] = await Promise.all([
+      effectiveAgentId
+        ? fetchLocalCoreJsonWithTimeout(
+            `${coreUrl}/api/agents/directory/${encodeURIComponent(effectiveAgentId)}/profile`,
+            LOCAL_METADATA_TIMEOUT_MS,
+            init.signal,
+          )
+        : Promise.resolve(null),
+      shouldFetchMountableSkills
+        ? fetchLocalCoreJsonWithTimeout(
+            `${coreUrl}/api/threads/${encodeURIComponent(chatThreadId)}/mountable-skills`,
+            LOCAL_METADATA_TIMEOUT_MS,
+            init.signal,
+          )
+        : Promise.resolve(null),
+    ]);
+
+    const persona = effectiveAgentId
+      ? buildDigitalExpertPersona(effectiveAgentId, agentProfilePayload, forwardedProps)
+      : null;
+    const mountedSkills = resolveMountedSkills(
+      mountableSkillsPayload,
+      forwardedProps,
+      persona?.mountedSkillIds ?? [],
+    );
+
+    const systemSections: string[] = [];
+    if (persona) {
+      systemSections.push(persona.systemPrompt);
+      events.push({
+        type: EventType.CUSTOM,
+        name: "active_digital_expert",
+        value: {
+          agentId: persona.agentId,
+          name: persona.name,
+          ...(persona.roleLabel ? { roleLabel: persona.roleLabel } : {}),
+        },
+      });
+    }
+    if (mountedSkills.length > 0) {
+      const skillLines = mountedSkills.map((sk) => {
+        const parts = [`- ${sk.name}`];
+        if (sk.duty) parts.push(`Duty: ${sk.duty}`);
+        if (sk.promptTemplate) parts.push(`Template: ${sk.promptTemplate}`);
+        return parts.join(" | ");
+      });
+      systemSections.push(`Mounted Skills:\n${skillLines.join("\n")}`);
+      events.push({
+        type: EventType.CUSTOM,
+        name: "mounted_skills",
+        value: mountedSkills.map((sk) => ({
+          skillId: sk.id,
+          name: sk.name,
+          ...(sk.duty ? { duty: sk.duty } : {}),
+        })),
+      });
+    }
+
+    const injectedSystemPrompt = systemSections.join("\n\n");
+    if (injectedSystemPrompt.length > 0) {
+      llmMessages.unshift({
+        role: "system",
+        content: injectedSystemPrompt,
+      });
+    }
 
     const assistantMessageId = `msg-${crypto.randomUUID()}`;
     let skillSummary: string | null = null;
@@ -331,6 +653,10 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
           }),
         };
 
+    const basePrompt = mcpTurn?.input.prompt ?? lastUserMessage;
+    const effectivePrompt =
+      injectedSystemPrompt.length > 0 ? `${injectedSystemPrompt}\n\n${basePrompt}` : basePrompt;
+
     try {
       const execResp = await fetch(`${coreUrl}/v1/runtime/execute`, {
         method: "POST",
@@ -343,7 +669,7 @@ function createGuestLocalAguiFetch(selectedModel: string | null): HttpAgentFetch
           ...runtimePolicyFields,
           input: {
             messages: mcpTurn?.input.messages ?? llmMessages,
-            prompt: mcpTurn?.input.prompt ?? lastUserMessage,
+            prompt: effectivePrompt,
             think: false,
             model: selectedModel ?? undefined,
           },
@@ -558,11 +884,18 @@ function resolveAgentQuery(request: Request): string {
  */
 const agents: AgentsFactory = ({ request }) => {
   if (isGuestLocalRequest(request)) {
-    const selectedModel = request.headers.get(COPILOTKIT_V2_SELECTED_AGENT_HEADER);
+    const rawSelectedHeader = request.headers.get(COPILOTKIT_V2_SELECTED_AGENT_HEADER)?.trim() || null;
+    const explicitModelHeader =
+      request.headers.get("x-workspacex-selected-model")?.trim() ||
+      request.headers.get("x-workspacex-model")?.trim() ||
+      null;
+    const isModelTag = rawSelectedHeader !== null && rawSelectedHeader.includes(":");
+    const selectedModel = explicitModelHeader ?? (isModelTag ? rawSelectedHeader : null);
+    const selectedAgentId = isModelTag ? null : rawSelectedHeader;
     return {
       default: new HttpAgent({
         url: "http://127.0.0.1/guest-agui",
-        fetch: createGuestLocalAguiFetch(selectedModel),
+        fetch: createGuestLocalAguiFetch(selectedModel, selectedAgentId),
       }),
     };
   }
