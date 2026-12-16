@@ -421,6 +421,27 @@ export const chatSkillsAgentsBilingualZhCN = {
   "bilingualR13R14.agentScreen.officialDigitalHumans": "官方数字人",
   "bilingualR13R14.agentScreen.newOrImport": "新建 / 导入 Agent",
   "bilingualR13R14.agentScreen.modalSubtitle": "两条路径：从零新建／从 URL 导入",
+
+  // E03-E04: Guest Skills & Digital Experts, Catalog Fork, Interactive Trial Run
+  "bilingualR13R14.skill.live.guestLocalBadge": "本地访客模式",
+  "bilingualR13R14.skill.live.guestOrgName": "本地工作区",
+  "bilingualR13R14.skill.live.modeTemplateFork": "从目录模板复制为草稿",
+  "bilingualR13R14.skill.live.modalSubtitleV2": "两条路径：从 GitHub 导入／从目录模板复制为草稿",
+  "bilingualR13R14.skill.live.forkHeading": "从内置专业目录选择模板",
+  "bilingualR13R14.skill.live.forkHint": "选择任意内置专业 Skill 模板，自定义名称与提示词后立即保存为可编辑草稿。",
+  "bilingualR13R14.skill.live.forkTemplateLabel": "基础模板",
+  "bilingualR13R14.skill.live.forkNameLabel": "草稿名称",
+  "bilingualR13R14.skill.live.forkNamePlaceholder": "输入新 Skill 草稿名称",
+  "bilingualR13R14.skill.live.forkPromptLabel": "提示词模板",
+  "bilingualR13R14.skill.live.forkPromptPlaceholder": "自定义该 Skill 的系统提示词与输出结构…",
+  "bilingualR13R14.skill.live.forkSaveAction": "保存为可编辑草稿",
+  "bilingualR13R14.skill.live.forkSavedNotice": "已从模板创建草稿「{name}」，可在列表中查看并试运行。",
+  "bilingualR13R14.skill.live.trialRunTitle": "试运行",
+  "bilingualR13R14.skill.live.trialRunPlaceholder": "输入一段测试文本，验证该 Skill 的提示词与输出…",
+  "bilingualR13R14.skill.live.trialRunSubmit": "试运行",
+  "bilingualR13R14.skill.live.trialRunRunning": "试运行中…",
+  "bilingualR13R14.skill.live.trialRunInputRequired": "请先输入试运行样本内容。",
+  "bilingualR13R14.skill.live.trialRunLocalNote": "当前为本地离线试运行预览结果。",
 } as const;
 
 export const chatSkillsAgentsBilingualEn: Record<keyof typeof chatSkillsAgentsBilingualZhCN, string> = {
@@ -843,4 +864,25 @@ export const chatSkillsAgentsBilingualEn: Record<keyof typeof chatSkillsAgentsBi
   "bilingualR13R14.agentScreen.officialDigitalHumans": "Official Digital Experts",
   "bilingualR13R14.agentScreen.newOrImport": "New / Import Agent",
   "bilingualR13R14.agentScreen.modalSubtitle": "Two paths: Create from scratch / Import from URL",
+
+  // E03-E04: Guest Skills & Digital Experts, Catalog Fork, Interactive Trial Run
+  "bilingualR13R14.skill.live.guestLocalBadge": "Local Guest Mode",
+  "bilingualR13R14.skill.live.guestOrgName": "Local Workspace",
+  "bilingualR13R14.skill.live.modeTemplateFork": "Clone from Catalog Template",
+  "bilingualR13R14.skill.live.modalSubtitleV2": "Two paths: Import from GitHub / Clone from Catalog Template",
+  "bilingualR13R14.skill.live.forkHeading": "Pick a Built-In Professional Template",
+  "bilingualR13R14.skill.live.forkHint": "Select any built-in professional skill template, customize its name and prompt, and save immediately as an editable draft.",
+  "bilingualR13R14.skill.live.forkTemplateLabel": "Base Template",
+  "bilingualR13R14.skill.live.forkNameLabel": "Draft Name",
+  "bilingualR13R14.skill.live.forkNamePlaceholder": "Enter new skill draft name",
+  "bilingualR13R14.skill.live.forkPromptLabel": "Prompt Template",
+  "bilingualR13R14.skill.live.forkPromptPlaceholder": "Customize the system prompt and output format for this skill…",
+  "bilingualR13R14.skill.live.forkSaveAction": "Save as Editable Draft",
+  "bilingualR13R14.skill.live.forkSavedNotice": "Created draft \"{name}\" from template. You can inspect and trial-run it in the catalog.",
+  "bilingualR13R14.skill.live.trialRunTitle": "Trial Run",
+  "bilingualR13R14.skill.live.trialRunPlaceholder": "Enter a sample input to test this skill's prompt and output…",
+  "bilingualR13R14.skill.live.trialRunSubmit": "Trial Run",
+  "bilingualR13R14.skill.live.trialRunRunning": "Running…",
+  "bilingualR13R14.skill.live.trialRunInputRequired": "Please enter a sample input before running.",
+  "bilingualR13R14.skill.live.trialRunLocalNote": "Showing local offline trial-run preview.",
 };

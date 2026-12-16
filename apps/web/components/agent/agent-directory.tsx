@@ -27,6 +27,7 @@ import {
   type AgentDirectoryCard,
   type AgentRoleCategory,
 } from "@/lib/agent-directory";
+import { isGuestModeActive, listGuestOfficialDigitalExperts } from "@/lib/guest-skills-agents-store";
 
 /**
  * AG04（契约束 agent-role UC-4，ui.md）—— 成员 Agent 目录：`/agent` 路由的客户端组件。
@@ -203,7 +204,17 @@ export function AgentDirectory({ fetchDirectory = listAgentDirectory, onStartCha
       (cards) => { if (requestId.current === id) setState({ kind: "ready", cards }); },
       (error: unknown) => {
         if (requestId.current !== id) return;
-        if (error instanceof ApiError && error.status === 401) { setState({ kind: "denied" }); return; }
+        if (error instanceof ApiError && error.status === 401) {
+          if (isGuestModeActive()) {
+            setState({
+              kind: "ready",
+              cards: listGuestOfficialDigitalExperts({ ...filters, locale }),
+            });
+            return;
+          }
+          setState({ kind: "denied" });
+          return;
+        }
         // 不把 reasonCode / error.message 端上屏（曾显示「AGENT_NOT_FOUND」）：只说人话。
         setState({
           kind: "error",

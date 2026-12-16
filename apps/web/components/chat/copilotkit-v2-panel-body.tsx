@@ -87,18 +87,18 @@ import { detectComposerMention, type ComposerMention } from "@/lib/composer-ment
 
 import { useChatAttachments, type ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
 import { Button } from "@/components/ui/button";
-import { Mic, Square, Volume2, Wrench } from "lucide-react";
+import { Mic, Square, Volume2 } from "lucide-react";
 import {
   encodePcm16Wav16k,
-  fetchLocalMcpTools,
   getGuestThreadRecord,
-  invokeLocalMcpTool,
   isGuestLocalSession,
   speakWithDigitalHuman,
   syncGuestThreadMessages,
   transcribeLocalAudioWav,
-  type GuestMcpTool,
 } from "@/lib/guest-chat-store";
+import {
+  getGuestThreadMountedSkillIds,
+} from "@/lib/guest-skills-agents-store";
 
 // issue #2767 -- 接入 F08 的 ToolPermissionCard，退役 `copilotkit-v2-approval-dialog.tsx`
 // 的 `SendEmailApprovalDialog`（该组件的非交互分支曾经对"根本没停下来等人"的调用也弹
@@ -363,6 +363,9 @@ function useCopilotKitV2PanelController({
    */
   const [skillOpenRequest, setSkillOpenRequest] = React.useState(0);
   const [skillTrigger, setSkillTrigger] = React.useState({ canOpen: false, mountedCount: 0, loading: true });
+  const [mountedSkillIds, setMountedSkillIds] = React.useState<readonly string[]>([]);
+  const mountedSkillIdsRef = React.useRef<readonly string[]>([]);
+  mountedSkillIdsRef.current = mountedSkillIds;
   const onSkillMentionMounted = React.useCallback(() => {
     if (skillMention === null) return;
     setInputDraft((current) => current.slice(0, skillMention.start) + current.slice(skillMention.start + 1 + skillMention.query.length));
@@ -1388,11 +1391,21 @@ function useCopilotKitV2PanelController({
         // callback's own `opts` doc + `lastSentRef`'s head comment for why).
         const forwardedProps: {
           chatThreadId?: string; attachmentIds?: readonly string[]; clientMessageId: string;
+          mountedSkillIds?: readonly string[];
           realtimeContext?: { readonly boardId: string; readonly selectedObjectIds: readonly string[] };
         } = { ...hostAttempt.forwardedProps, clientMessageId };
         if (chatThreadId !== null) forwardedProps.chatThreadId = chatThreadId;
         if (attachmentIds.length > 0) forwardedProps.attachmentIds = attachmentIds;
         if (realtimeContext) forwardedProps.realtimeContext = realtimeContext;
+        const activeMountedSkillIds =
+          mountedSkillIdsRef.current.length > 0
+            ? mountedSkillIdsRef.current
+            : isGuestLocal
+              ? getGuestThreadMountedSkillIds(chatThreadId ?? initialChatThreadId ?? threadId)
+              : [];
+        if (activeMountedSkillIds.length > 0) {
+          forwardedProps.mountedSkillIds = activeMountedSkillIds;
+        }
         if(hostAttempt.context && chatThreadId && draftSession?.userId && draftSession.sessionToken) {
           hostAttempt.context.started(clientMessageId, text, sentAttachments.map(file => file.mime));
           prepareHostAcceptance({attempt:hostAttempt,threadId:chatThreadId,clientMessageId,actorId:draftSession.userId,text,sessionToken:draftSession.sessionToken});
@@ -1751,6 +1764,8 @@ function useCopilotKitV2PanelController({
     messagesContainerRef,
     messagesContentRef,
     mountedSkillsCount,
+    mountedSkillIds,
+    setMountedSkillIds,
     notice,
     onComposerScroll,
     onSelectAgent,
@@ -1835,12 +1850,10 @@ function GuestLocalSkillsAndDigitalHumanBar({
   readonly view: CopilotKitV2PanelViewProps;
 }): JSX.Element | null {
   const { t } = useI18n();
-  const [tools, setTools] = React.useState<GuestMcpTool[]>([]);
   const [autoSpeak, setAutoSpeak] = React.useState(false);
   const [recording, setRecording] = React.useState(false);
   const [voiceNotice, setVoiceNotice] = React.useState<ChatOwnedMessage | null>(null);
   const [speaking, setSpeaking] = React.useState(false);
-  const [invokingSkill, setInvokingSkill] = React.useState<string | null>(null);
   const lastSpokenIdRef = React.useRef<string | null>(null);
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const captureRef = React.useRef<{
@@ -1851,17 +1864,6 @@ function GuestLocalSkillsAndDigitalHumanBar({
     timer: number;
     baseText: string;
   } | null>(null);
-
-  React.useEffect(() => {
-    if (!view.isGuestLocal) return;
-    let cancelled = false;
-    void fetchLocalMcpTools().then((list) => {
-      if (!cancelled) setTools(list);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [view.isGuestLocal]);
 
   const playAssistantReply = React.useCallback(async (text: string) => {
     if (!text.trim()) return;
@@ -1976,32 +1978,6 @@ function GuestLocalSkillsAndDigitalHumanBar({
     };
   }, []);
 
-  const handleRunSkill = async (tool: GuestMcpTool) => {
-    setInvokingSkill(tool.name);
-    setVoiceNotice({ key: "bilingualR13R14.chat.guest.runningSkill", params: { name: tool.name } });
-    try {
-      const promptInput = view.inputDraft.trim();
-      const res = await invokeLocalMcpTool(
-        tool.name,
-        promptInput ? { query: promptInput, input: promptInput } : {},
-      );
-      if (res.ok) {
-        const preview = JSON.stringify(res.output ?? {});
-        view.agent.addMessage({
-          id: `skill-${crypto.randomUUID()}`,
-          role: "assistant",
-          content: `${t("bilingualR13R14.chat.guest.skillExecutionHeader", { name: tool.name })}\n\`\`\`json\n${preview}\n\`\`\``,
-        });
-        setVoiceNotice({ key: "bilingualR13R14.chat.guest.skillCompleted", params: { name: tool.name } });
-      } else {
-        view.setInputDraft(`/skill ${tool.name} `);
-        setVoiceNotice({ key: "bilingualR13R14.chat.guest.skillCommandInserted", params: { name: tool.name } });
-      }
-    } finally {
-      setInvokingSkill(null);
-    }
-  };
-
   if (!view.isGuestLocal) return null;
   const latestReply = [...view.projectedMessages]
     .reverse()
@@ -2012,11 +1988,6 @@ function GuestLocalSkillsAndDigitalHumanBar({
       data-testid="guest-skills-digital-human-bar"
       className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card px-3 py-2 text-11"
     >
-      <span className="inline-flex items-center gap-1 font-semibold text-foreground">
-        <Wrench aria-hidden className="h-3.5 w-3.5 text-primary" />
-        {t("bilingualR13R14.chat.guest.barTitle")}
-      </span>
-
       <Button
         type="button"
         size="xs"
@@ -2052,21 +2023,6 @@ function GuestLocalSkillsAndDigitalHumanBar({
           {speaking ? t("bilingualR13R14.chat.guest.speaking") : t("bilingualR13R14.chat.guest.readReply")}
         </Button>
       )}
-
-      {tools.slice(0, 4).map((tool) => (
-        <Button
-          key={tool.name}
-          type="button"
-          size="xs"
-          variant="ghost"
-          data-testid={`guest-skill-chip-${tool.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-          disabled={invokingSkill !== null}
-          title={tool.description}
-          onClick={() => void handleRunSkill(tool)}
-        >
-          /{tool.name}
-        </Button>
-      ))}
 
       {voiceNotice && (
         <span role="status" data-testid="guest-voice-status" className="ml-auto text-11 text-muted-foreground">
