@@ -1091,6 +1091,12 @@ where
     if !has_override("WORKSPACEX_EDITION") {
         web_env.push(("WORKSPACEX_EDITION".to_string(), "local".to_string()));
     }
+    if isolated_profile.is_none() && !has_override("WORKSPACEX_CLOUD_URL") {
+        web_env.push((
+            "WORKSPACEX_CLOUD_URL".to_string(),
+            "https://app.workspacex.cn".to_string(),
+        ));
+    }
     if isolated_profile.is_some() || !has_override("NEXT_PUBLIC_API_WS_URL") {
         web_env.push(("NEXT_PUBLIC_API_WS_URL".to_string(), gateway_url.to_string()));
     }
@@ -2564,6 +2570,38 @@ mod tests {
         assert_eq!(
             env_map.get("WORKSPACEX_AUTO_START_STACK").map(String::as_str),
             Some("0")
+        );
+        assert!(
+            !env_map.contains_key("WORKSPACEX_CLOUD_URL"),
+            "isolated profile must not inject default WORKSPACEX_CLOUD_URL"
+        );
+
+        let normal_env_map: std::collections::HashMap<String, String> = build_web_standalone_env(
+            3100,
+            "http://127.0.0.1:19836",
+            None,
+            None,
+            |_| None,
+        )
+        .into_iter()
+        .collect();
+        assert_eq!(
+            normal_env_map.get("WORKSPACEX_CLOUD_URL").map(String::as_str),
+            Some("https://app.workspacex.cn")
+        );
+
+        let override_env_map: std::collections::HashMap<String, String> = build_web_standalone_env(
+            3100,
+            "http://127.0.0.1:19836",
+            None,
+            None,
+            |k| (k == "WORKSPACEX_CLOUD_URL").then(|| "https://app.workspacex.us".to_string()),
+        )
+        .into_iter()
+        .collect();
+        assert!(
+            !override_env_map.contains_key("WORKSPACEX_CLOUD_URL"),
+            "explicit WORKSPACEX_CLOUD_URL override in parent env must not be clobbered"
         );
     }
 

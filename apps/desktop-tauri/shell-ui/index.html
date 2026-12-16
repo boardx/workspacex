@@ -1279,7 +1279,13 @@
         openWorkspaceRoute("/aidt?guest=1", "AIDT 创新工作台", true);
       };
       $("open-cloud-dh-btn").onclick = () => openWorkspaceRoute("/workspace/messages?view=3d&guest=1", "3D 会议数字人", true);
-      $("open-cloud-skills-btn").onclick = () => openWorkspaceRoute("/skill", "技能市场", true);
+      $("open-cloud-skills-btn").onclick = () => {
+        if (!isFailClosedState() && localWebReady) {
+          openLocalAppRoute("/skill?guest=1", "技能市场");
+          return;
+        }
+        openWorkspaceRoute("/skill", "技能市场", true);
+      };
       $("login-btn").onclick = () => {
         if (isFailClosedState()) {
           showLocalWebNotice(failClosedReason("外部云端登录跳转"));
@@ -1341,9 +1347,29 @@
         $("topbar-title").textContent = lang === "en" ? pair[1] : pair[0];
       };
 
+      const syncLocaleCookie = () => {
+        try {
+          const localeValue = lang === "en" ? "en" : "zh-CN";
+          document.cookie = "workspacex-locale=" + localeValue + "; Path=/; SameSite=Lax; Max-Age=31536000";
+        } catch {}
+      };
+
+      const readSearchParams = () => {
+        try {
+          if (typeof URLSearchParams === "function" && typeof window.location?.search === "string") {
+            return new URLSearchParams(window.location.search);
+          }
+          if (typeof window.location?.href === "string" && window.location.href) {
+            return new URL(window.location.href, "http://127.0.0.1").searchParams;
+          }
+        } catch {}
+        return { get: () => null };
+      };
+
       $("lang-btn").onclick = () => {
         lang = lang === "zh" ? "en" : "zh";
         setStore("wsx_shell_lang", lang);
+        if (!isFailClosedState()) syncLocaleCookie();
         syncRegionAndLang();
         renderUpdate(false);
         renderModels();
@@ -1352,6 +1378,13 @@
         cloudRegion = cloudRegion === "cn" ? "us" : cloudRegion === "us" ? "devapp" : "cn";
         setStore("wsx_cloud_region", cloudRegion);
         syncRegionAndLang();
+        if (!isFailClosedState() && isLoopbackUrl(gatewayUrl)) {
+          fetch(`${gatewayUrl}/_core/mode`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cloud_region: cloudRegion }),
+          }).catch(() => {});
+        }
       };
 
       // --- Tauri Desktop Info + Core Health Cross-Verification (fail-closed) ---
@@ -3461,6 +3494,36 @@
           localWebReady = false;
         }
         syncRegionAndLang();
+        if (
+          identityKnown === true &&
+          identityState === "normal" &&
+          isolatedMode === false &&
+          !isFailClosedState() &&
+          localWebReady === true
+        ) {
+          const params = readSearchParams();
+          const viewParam = params.get("view");
+          if (viewParam && Object.prototype.hasOwnProperty.call(VIEW_TITLES, viewParam) && activeView !== viewParam) {
+            switchView(viewParam);
+          }
+          const stayLauncher = params.get("stay_launcher") === "1";
+          const explicitView = viewParam !== null && String(viewParam).trim() !== "";
+          const autoEnterDisabled = window.__WSX_DISABLE_AUTO_ENTER__ === true;
+          if (!stayLauncher && !explicitView && !autoEnterDisabled) {
+            const rawSessionToken = getStore("wsx.sessionToken", "");
+            const hasSessionToken = typeof rawSessionToken === "string" && rawSessionToken.trim().length > 0;
+            const targetUrl = hasSessionToken ? `${gatewayUrl}/chat` : `${gatewayUrl}/chat?guest=1`;
+            if (isLoopbackUrl(targetUrl)) {
+              syncLocaleCookie();
+              if (typeof window.location.replace === "function") {
+                window.location.replace(targetUrl);
+              } else {
+                window.location.href = targetUrl;
+              }
+              return true;
+            }
+          }
+        }
         if (!isFailClosedState() && !localWebReady && localWebPollCount < 6) {
           localWebPollCount += 1;
           localWebPollTimer = setTimeout(() => {
@@ -3484,6 +3547,12 @@
       }
 
       renderChat();
+      if (!isFailClosedState()) {
+        const initViewParam = readSearchParams().get("view");
+        if (initViewParam && Object.prototype.hasOwnProperty.call(VIEW_TITLES, initViewParam)) {
+          switchView(initViewParam);
+        }
+      }
       syncRegionAndLang();
       if (identityState === "unknown" || identityState === "conflict" || !identityKnown) {
         // Fail-closed: skip all startup probes when desktop identity cannot be confirmed or conflicts.
