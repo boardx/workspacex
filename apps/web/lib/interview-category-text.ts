@@ -22,7 +22,7 @@ const categoryKeys: Readonly<Record<string, MessageKey>> = {
 };
 
 /** Display labels only: callers keep the canonical category as the filter value. */
-export function interviewCategoryText(category: string, locale: Locale): string {
+export function interviewCategoryText(category: string, locale: Locale = "zh-CN"): string {
   const key = Object.hasOwn(categoryKeys, category) ? categoryKeys[category] : undefined;
   return key ? translate(locale, key) : category;
 }

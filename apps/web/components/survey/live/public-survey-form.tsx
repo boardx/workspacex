@@ -118,7 +118,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
         ),
         { method: "POST", body },
       );
-      if (!response.ok) throw new Error("上传失败");
+      if (!response.ok) throw new Error(t("studioSuite.survey.uploadFailed"));
       const result = (await response.json()) as {
         attachmentId: string;
         name: string;

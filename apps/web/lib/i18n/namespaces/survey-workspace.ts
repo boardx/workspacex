@@ -1,5 +1,7 @@
 import { SURVEY_PUBLISH_RECOMMENDATIONS } from "@/lib/survey/publish-readiness";
+import { studioSuiteBilingualEn, studioSuiteBilingualZhCN } from "./studio-suite-bilingual";
 export const surveyWorkspaceZhCN = {
+  ...studioSuiteBilingualZhCN,
   "survey.workspace.newReportDefault": "问卷分析报告",
   "survey.workspace.newFeedbackDefault": "请填写您的意见",
   "survey.workspace.backProject": "← 返回项目",
@@ -179,6 +181,7 @@ export const surveyWorkspaceZhCN = {
 } as const;
 
 export const surveyWorkspaceEn: Record<keyof typeof surveyWorkspaceZhCN, string> = {
+  ...studioSuiteBilingualEn,
   "survey.workspace.newReportDefault": "Survey analysis report",
   "survey.workspace.newFeedbackDefault": "Please share your feedback",
   "survey.workspace.backProject": "← Back to project",

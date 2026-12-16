@@ -2,7 +2,7 @@
 import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { interviewCategoryText } from "@/lib/interview-category-text";
 import { useI18n } from "@/lib/i18n/provider";
-import { INTERVIEW_STATUS_LABEL } from "@/lib/interview-status-copy";
+import { interviewStatusLabel } from "@/lib/interview-status-copy";
 
 import * as React from "react";
 import Link from "next/link";
@@ -229,7 +229,7 @@ function mockDraftHistoryRow(draft: MockDigitalInterviewDraft): DigitalInterview
     kind: "batch",
     name: draft.name,
     tags: [...draft.tags],
-    topic: draft.topic || "尚未确认访谈主题",
+    topic: draft.topic,
     status: statusByStep[draft.currentStep],
     expertCount: draft.selectedExpertIds.length,
     completedExpertCount: draft.currentStep === 5 ? draft.selectedExpertIds.length : 0,
@@ -291,7 +291,7 @@ function HistoryCard({ item, onChanged, projectId }: { projectId: string | null;
   const action = historyPrimaryAction(item, t);
   const completion = item.expertCount > 0 ? Math.min(100, Math.round(item.completedExpertCount / item.expertCount * 100)) : null;
   return <StudioHistoryCard testId={`itv-history-card-${item.interviewId}`} title={item.name}
-    status={<Badge tone="neutral">{t(INTERVIEW_STATUS_LABEL[item.status])}</Badge>} description={item.topic} tags={item.tags}
+    status={<Badge tone="neutral">{interviewStatusLabel(item.status, locale)}</Badge>} description={item.topic || t("studioSuite.itv.home.unconfirmedTopic")} tags={item.tags}
     metadata={<><span className="inline-flex items-center gap-1.5"><Users className="size-4" aria-hidden />{item.expertCount > 0 ? t("itv.experts.completed", { completed: item.completedExpertCount, total: item.expertCount }) : t("itv.experts.noneSelected")}</span><time dateTime={item.updatedAt} className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" aria-hidden />{new Date(item.updatedAt).toLocaleDateString(locale)}</time></>}
     primaryAction={<ActionButton asChild variant="primary"><Link href={withProjectId(action.href, projectId)}>{action.label}<ArrowRight className="size-4" aria-hidden /></Link></ActionButton>}
     management={<InterviewHistoryCardActions item={item} onChanged={onChanged} />}>

@@ -39,7 +39,8 @@ import { linkProjectResource } from "@/lib/live-project-resources";
 
 import { useI18n } from "@/lib/i18n/provider";
 import { ApiError } from "@/lib/api-client";
-import type { MessageKey } from "@/lib/i18n/messages";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
+import { translate, type MessageKey } from "@/lib/i18n/messages";
 
 type ActiveTag = string | undefined;
 
@@ -63,6 +64,8 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   uiState: UiState; projectId?: string | null; initialCreateOpen?: boolean; initialSessionId?: string | null;
 }) {
   const { t, locale } = useI18n();
+  const localeRef = React.useRef(locale);
+  localeRef.current = locale;
   const [micPermission, setMicPermission] = React.useState<"granted" | "denied" | "prompt" | "unknown">("unknown");
   React.useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.permissions?.query) return;
@@ -191,7 +194,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       .then((result) => {
         if (!active || listEpoch.current !== epoch) return;
         loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
-        setItems(result.items.map(toHistoryItem));
+        setItems(result.items.map((entry) => toHistoryItem(entry, localeRef.current)));
         setPartialList(result.partial);
       })
       .catch((error: unknown) => {
@@ -247,7 +250,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
     const updated = await updatePersonalTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] }, sessionToken);
-    setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated) : entry));
+    setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry));
     setOperationError(null);
     setNotice({ key: "rec.notice.updated", name: updated.name });
     setListRevision((current) => current + 1);
@@ -269,7 +272,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     setOperationError(null);
     try {
       const updated = await stopPersonalTranscription(item.id, sessionToken);
-      setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated) : entry)
+      setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry)
         .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
       setNotice({ key: "rec.notice.stopped", name: item.title });
     } catch (error) {
@@ -538,20 +541,14 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
             <Mic aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span>
               {micPermission === "denied"
-                ? (locale === "zh-CN"
-                    ? "麦克风权限已被拒绝，请在浏览器地址栏或系统设置中开启麦克风权限后再开始实时转写。"
-                    : "Microphone permission is blocked. Allow microphone access in browser or system settings to start realtime transcription.")
+                ? t("studioSuite.rec.micBlocked")
                 : micDevices.devices.some((d) => d.label.trim().length > 0)
-                  ? (locale === "zh-CN"
-                      ? `本地/实时转写已就绪 · 已检测到 ${micDevices.devices.length} 个可用麦克风输入设备`
-                      : `Realtime transcription ready · ${micDevices.devices.length} microphone input device(s) detected`)
-                  : (locale === "zh-CN"
-                      ? "本地/实时语音转写已就绪 · 开始录音前请确认已连接麦克风并允许浏览器访问权限"
-                      : "Realtime transcription ready · Connect a microphone and allow browser access before recording")}
+                  ? t("studioSuite.rec.micReadyCount", { count: micDevices.devices.length })
+                  : t("studioSuite.rec.micReadyConnect")}
             </span>
           </span>
           <Button type="button" size="xs" variant="ghost" onClick={micDevices.refresh} data-testid="rec-mic-refresh">
-            {locale === "zh-CN" ? "检测麦克风" : "Check mic"}
+            {t("studioSuite.rec.checkMic")}
           </Button>
         </div>
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
@@ -674,6 +671,8 @@ function HistoryCard({
   onDelete: (item: TranscriptionHistoryItem) => void;
 }) {
   const { t, locale } = useI18n();
+  const localeRef = React.useRef(locale);
+  localeRef.current = locale;
   return (
     <StudioHistoryCard testId={`rec-history-card-${item.id}`} title={item.title}
       status={<Badge tone={item.status === "recording" ? "warning" : item.status === "failed" ? "danger" : "neutral"}>{item.status === "recording" ? t("rec.history.recording") : item.status === "failed" ? t("rec.history.failed") : (item.durationMs === undefined ? item.duration === "00:00" : item.durationMs === 0) ? t("rec.history.pending") : t("rec.history.resume")}</Badge>}
@@ -694,7 +693,7 @@ function HistoryCard({
   );
 }
 
-function toHistoryItem(item: PersonalTranscriptionSummary): TranscriptionHistoryItem {
+export function toHistoryItem(item: PersonalTranscriptionSummary, locale: Locale = DEFAULT_LOCALE): TranscriptionHistoryItem {
   const durationSeconds = Math.floor(item.durationMs / 1_000);
   const hours = Math.floor(durationSeconds / 3_600);
   const minutes = Math.floor(durationSeconds / 60) % 60;
@@ -703,10 +702,10 @@ function toHistoryItem(item: PersonalTranscriptionSummary): TranscriptionHistory
   return {
     id: item.sessionId,
     title: item.name,
-    project: "个人转录",
-    owner: "我",
-    ownerInitial: "我",
-    summary: item.durationMs > 0 ? "内容已保存，可随时进入并继续追加转录。" : "等待麦克风音频输入。",
+    project: translate(locale, "studioSuite.rec.personalProject"),
+    owner: translate(locale, "studioSuite.rec.ownerMe"),
+    ownerInitial: translate(locale, "studioSuite.rec.ownerInitialMe"),
+    summary: translate(locale, item.durationMs > 0 ? "studioSuite.rec.summarySaved" : "studioSuite.rec.summaryWaiting"),
     tags: item.tags,
     durationMs: item.durationMs,
     duration: parts.map((part) => String(part).padStart(2, "0")).join(":"),
