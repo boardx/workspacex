@@ -645,6 +645,11 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
         {reportVisible && !state.report && !state.reportDraft && (state.reportStream || (!state.report && state.reportCheckpoint)) && <GuidedResearchReportPreview state={state} interrupted={expired || state.controlStatus === "paused"} moreActions={showReportRecoveryActions ? undefined : reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
             </div>
             <aside id="research-activity" hidden={!activityOpen} className="order-first min-w-0 space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
+              <p className="ml-auto w-fit max-w-full break-words rounded-3xl bg-muted px-5 py-3 text-sm">{state.brief.topic}</p>
+              <details className="rounded-3xl bg-muted/50 p-5 text-sm">
+                <summary className="cursor-pointer font-medium">{t("research.stage.plan")}</summary>
+                <ol className="mt-4 list-decimal space-y-2 break-words border-l pl-6 leading-6">{state.outline.filter(item => item.enabled).map(item => <li key={item.id}>{item.title}</li>)}</ol>
+              </details>
               <GuidedResearchExecutionTimeline state={state} interrupted={expired || state.errorCode === "RESEARCH_EXECUTION_INTERRUPTED"} compact />
               <ResearchReview key={state.sessionId} state={state} />
             </aside>
