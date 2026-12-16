@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -61,7 +61,30 @@ struct RuntimeModeState {
 #[derive(Debug, Deserialize)]
 struct UpdateModeRequest {
     mode: Option<String>,
+    #[serde(default, alias = "cloudRegion")]
     cloud_region: Option<String>,
+    #[serde(default, alias = "cloudOrigin")]
+    cloud_origin: Option<String>,
+}
+
+fn load_persisted_runtime_mode(data_root_dir: &std::path::Path) -> Option<RuntimeModeState> {
+    let path = data_root_dir.join("runtime-mode.json");
+    let raw = std::fs::read_to_string(path).ok()?;
+    let parsed: RuntimeModeState = serde_json::from_str(&raw).ok()?;
+    if parsed.mode.trim().is_empty() || parsed.cloud_origin.trim().is_empty() {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn save_persisted_runtime_mode(data_root_dir: &std::path::Path, state: &RuntimeModeState) {
+    if let Err(e) = std::fs::create_dir_all(data_root_dir) {
+        let _ = e;
+        return;
+    }
+    if let Ok(serialized) = serde_json::to_string_pretty(state) {
+        let _ = std::fs::write(data_root_dir.join("runtime-mode.json"), serialized);
+    }
 }
 
 fn now_ms() -> u64 {
@@ -71,21 +94,26 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-struct GatewayState {
-    config: CoreConfig,
-    client: reqwest::Client,
+pub(crate) struct GatewayState {
+    pub(crate) config: CoreConfig,
+    pub(crate) client: reqwest::Client,
     updater_client: reqwest::Client,
     started_at: Instant,
+    pub(crate) started_at_iso: String,
     gateway_url: String,
     runtime_mode: RwLock<RuntimeModeState>,
-    knowledge: Arc<LocalKnowledgeStore>,
-    memory: Arc<MemoryManager>,
-    policy: Arc<PolicyStore>,
+    pub(crate) knowledge: Arc<LocalKnowledgeStore>,
+    pub(crate) memory: Arc<MemoryManager>,
+    pub(crate) policy: Arc<PolicyStore>,
+    pub(crate) local_workspace: Arc<crate::local_api::LocalWorkspaceStore>,
     models_dir: PathBuf,
     data_root_dir: PathBuf,
+    persist_runtime_mode: bool,
     updater: Arc<UpdateManager>,
     templates: Arc<dyn CanvasTemplateReadPort>,
     isolated_mode: Arc<AtomicBool>,
+    default_api_probe_at_ms: AtomicU64,
+    default_api_probe_ok: AtomicBool,
     model_pulls: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
     model_pull_tasks: Arc<StdMutex<HashMap<String, tokio::task::JoinHandle<()>>>>,
 }
@@ -97,7 +125,7 @@ impl GatewayState {
             || voice::is_isolated_mode()
     }
 
-    fn resolve_ollama_base_url(&self) -> Result<String, &'static str> {
+    pub(crate) fn resolve_ollama_base_url(&self) -> Result<String, &'static str> {
         if self.is_isolated() {
             return self
                 .config
@@ -105,6 +133,24 @@ impl GatewayState {
                 .map(|url| url.trim_end_matches('/').to_string());
         }
         Ok(ollama_base_url_for(&self.config))
+    }
+
+    async fn is_default_local_api_3200_listening(&self) -> bool {
+        let now = now_ms();
+        let last = self.default_api_probe_at_ms.load(AtomicOrdering::Relaxed);
+        if last > 0 && now.saturating_sub(last) < 3_000 {
+            return self.default_api_probe_ok.load(AtomicOrdering::Relaxed);
+        }
+        let ok = tokio::time::timeout(
+            Duration::from_millis(80),
+            tokio::net::TcpStream::connect("127.0.0.1:3200"),
+        )
+        .await
+        .map(|res| res.is_ok())
+        .unwrap_or(false);
+        self.default_api_probe_ok.store(ok, AtomicOrdering::Relaxed);
+        self.default_api_probe_at_ms.store(now.max(1), AtomicOrdering::Relaxed);
+        ok
     }
 }
 
@@ -2276,11 +2322,22 @@ async fn core_set_mode(
             guard.cloud_origin = "https://app.workspacex.cn".to_string();
         }
     }
+    if let Some(origin) = body.cloud_origin {
+        let trimmed = origin.trim().trim_end_matches('/');
+        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+            guard.cloud_origin = trimmed.to_string();
+        }
+    }
+    let snapshot = guard.clone();
+    drop(guard);
+    if !state.is_isolated() && state.persist_runtime_mode {
+        save_persisted_runtime_mode(&state.data_root_dir, &snapshot);
+    }
     Json(json!({
         "ok": true,
-        "mode": guard.mode,
-        "cloud_region": guard.cloud_region,
-        "cloud_origin": guard.cloud_origin,
+        "mode": snapshot.mode,
+        "cloud_region": snapshot.cloud_region,
+        "cloud_origin": snapshot.cloud_origin,
     }))
 }
 
@@ -2421,6 +2478,125 @@ async fn v1_mcp_invoke(
     ))
 }
 
+fn normalize_logical_api_subpath(path: &str) -> &str {
+    if path == "/api" {
+        "/"
+    } else if let Some(rest) = path.strip_prefix("/api/") {
+        // Keep leading slash by slicing from index 4 ("/api".len())
+        let _ = rest;
+        &path[4..]
+    } else {
+        path
+    }
+}
+
+fn has_real_cloud_bearer_token(headers: &axum::http::HeaderMap) -> bool {
+    let Some(raw) = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let trimmed = raw.trim();
+    let Some(tok) = trimmed
+        .strip_prefix("Bearer ")
+        .or_else(|| trimmed.strip_prefix("bearer "))
+        .map(str::trim)
+    else {
+        return false;
+    };
+    !tok.is_empty() && tok != "guest-local-offline" && !tok.starts_with("local-")
+}
+
+fn is_cloud_auth_or_sync_subpath(api_subpath: &str) -> bool {
+    api_subpath == "/auth"
+        || api_subpath.starts_with("/auth/")
+        || api_subpath.starts_with("/sync/")
+        || api_subpath.starts_with("/org-invites")
+        || api_subpath.starts_with("/project-invites")
+        || api_subpath.starts_with("/project-invitations")
+}
+
+async fn proxy_cloud_api_request(
+    client: &reqwest::Client,
+    cloud_origin: &str,
+    req: Request,
+    api_subpath: &str,
+    api_subpath_with_query: &str,
+) -> Response {
+    let method = req.method().clone();
+    let target_url = format!("{}/api{}", cloud_origin.trim_end_matches('/'), api_subpath_with_query);
+
+    let mut builder = client.request(
+        reqwest::Method::from_bytes(method.as_str().as_bytes()).unwrap_or(reqwest::Method::GET),
+        &target_url,
+    );
+    for (name, value) in req.headers() {
+        if !is_hop_by_hop(name.as_str()) {
+            builder = builder.header(name.as_str(), value.as_bytes());
+        }
+    }
+
+    let body_bytes = match req.into_body().collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "REQUEST_BODY_UNREADABLE", "traceId": "local-core" })),
+            )
+                .into_response();
+        }
+    };
+    if !body_bytes.is_empty() {
+        builder = builder.body(body_bytes);
+    }
+
+    let upstream_resp = match builder.send().await {
+        Ok(resp) => resp,
+        Err(_) => {
+            if method == axum::http::Method::GET && api_subpath.starts_with("/sync/") {
+                return Json(json!({
+                    "ok": true,
+                    "orgId": "guest-local-org",
+                    "storageAuthority": "offline-recovery-staging",
+                    "workshops": [],
+                    "claimedCount": 0,
+                    "deviceCount": 0,
+                    "syncedAt": null,
+                    "lastSyncedAt": null
+                }))
+                .into_response();
+            }
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({
+                    "error": "CLOUD_UPSTREAM_UNAVAILABLE",
+                    "reasonCode": "DEPENDENCY_UNAVAILABLE",
+                    "traceId": "local-core"
+                })),
+            )
+                .into_response();
+        }
+    };
+
+    let status =
+        StatusCode::from_u16(upstream_resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let headers = upstream_resp.headers().clone();
+    let mut out = Response::builder().status(status);
+    for (name, value) in headers.iter() {
+        if !is_hop_by_hop(name.as_str()) {
+            if let (Ok(hn), Ok(hv)) = (
+                HeaderName::from_bytes(name.as_str().as_bytes()),
+                HeaderValue::from_bytes(value.as_bytes()),
+            ) {
+                out = out.header(hn, hv);
+            }
+        }
+    }
+    let stream = upstream_resp.bytes_stream();
+    out.body(Body::from_stream(stream))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
 fn strip_api_prefix_pq(path_and_query: &str) -> String {
     if path_and_query == "/api" {
         return "/".to_string();
@@ -2745,40 +2921,79 @@ async fn dispatch_fallback(
     }
 
     if is_api_path(&path) {
-        if state.config.api_upstream.trim().is_empty() {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({
-                    "ok": false,
-                    "error": "API_UPSTREAM_NOT_CONFIGURED",
-                    "isolated_mode": isolated,
-                })),
-            )
-                .into_response();
-        }
-        let validated_api = match state
-            .config
-            .validated_isolated_upstream_for_mode(isolated, &state.config.api_upstream, "api")
-        {
-            Ok(valid) => valid.to_string(),
-            Err(reason) => {
+        if isolated {
+            if state.config.api_upstream.trim().is_empty() {
                 return (
                     StatusCode::SERVICE_UNAVAILABLE,
                     Json(json!({
                         "ok": false,
-                        "error": reason,
-                        "errorCode": reason,
-                        "isolated_mode": isolated,
+                        "error": "API_UPSTREAM_NOT_CONFIGURED",
+                        "isolated_mode": true,
                     })),
                 )
                     .into_response();
             }
-        };
-        if state.config.strip_api_prefix {
-            let stripped = strip_api_prefix_pq(&path_and_query);
-            return proxy_request_with_path(&state.client, &validated_api, req, &stripped).await;
+            let validated_api = match state
+                .config
+                .validated_isolated_upstream_for_mode(true, &state.config.api_upstream, "api")
+            {
+                Ok(valid) => valid.to_string(),
+                Err(reason) => {
+                    return (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        Json(json!({
+                            "ok": false,
+                            "error": reason,
+                            "errorCode": reason,
+                            "isolated_mode": true,
+                        })),
+                    )
+                        .into_response();
+                }
+            };
+            if state.config.strip_api_prefix {
+                let stripped = strip_api_prefix_pq(&path_and_query);
+                return proxy_request_with_path(&state.client, &validated_api, req, &stripped).await;
+            }
+            return proxy_request(&state.client, &validated_api, req).await;
         }
-        return proxy_request(&state.client, &validated_api, req).await;
+
+        let trimmed_api = state.config.api_upstream.trim().trim_end_matches('/');
+        let should_proxy_local_api = if trimmed_api.is_empty() {
+            false
+        } else if trimmed_api == "http://127.0.0.1:3200" {
+            state.is_default_local_api_3200_listening().await
+        } else {
+            true
+        };
+
+        if should_proxy_local_api {
+            let upstream = state.config.api_upstream.trim().to_string();
+            if state.config.strip_api_prefix {
+                let stripped = strip_api_prefix_pq(&path_and_query);
+                return proxy_request_with_path(&state.client, &upstream, req, &stripped).await;
+            }
+            return proxy_request(&state.client, &upstream, req).await;
+        }
+
+        let api_subpath = normalize_logical_api_subpath(&path).to_string();
+        let api_subpath_with_query = strip_api_prefix_pq(&path_and_query);
+        let has_real_cloud_token = has_real_cloud_bearer_token(req.headers());
+        let is_cloud_route = is_cloud_auth_or_sync_subpath(&api_subpath);
+        let mode_snapshot = state.runtime_mode.read().await.clone();
+
+        if (has_real_cloud_token || is_cloud_route) && mode_snapshot.mode != "local-only" {
+            return proxy_cloud_api_request(
+                &state.updater_client,
+                &mode_snapshot.cloud_origin,
+                req,
+                &api_subpath,
+                &api_subpath_with_query,
+            )
+            .await;
+        }
+
+        return crate::local_api::handle_local_api_request(&state, req, &api_subpath).await;
     }
 
     if let Some(dir) = &state.config.static_web_dir {
@@ -2888,39 +3103,69 @@ pub async fn start_gateway_with_template_store(
     let policy = Arc::new(PolicyStore::open(policy_path).map_err(|err| {
         io::Error::other(format!("failed to initialize model-routing policy store: {err}"))
     })?);
-    let initial_policy = policy.get_policy().await;
-    let initial_runtime_mode = if initial_policy.preset == "local-only" {
-        "local-only".to_string()
-    } else {
-        "cloud-online".to_string()
-    };
 
     let models_dir = resolve_models_dir(config.models_dir.as_deref());
     let data_root_dir = resolve_workspacex_root_dir(&models_dir);
 
-    let isolated_mode = Arc::new(AtomicBool::new(
-        config.isolated_mode || voice::is_isolated_mode(),
-    ));
+    let is_isolated_boot = config.isolated_mode || voice::is_isolated_mode();
+    let isolated_mode = Arc::new(AtomicBool::new(is_isolated_boot));
+
+    let use_in_memory_workspace = is_isolated_boot
+        || (config.models_dir.is_none()
+            && configured_knowledge_path.as_deref() == Some(std::path::Path::new(":memory:")));
+    let workspace_db_path = (!use_in_memory_workspace)
+        .then(|| data_root_dir.join("local_workspace.sqlite"));
+    let local_workspace = Arc::new(
+        crate::local_api::LocalWorkspaceStore::open(workspace_db_path.as_deref()).map_err(
+            |err| io::Error::other(format!("failed to initialize local workspace sqlite store: {err}")),
+        )?,
+    );
+
+    let default_cloud_origin = std::env::var("WORKSPACEX_CLOUD_URL")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .unwrap_or_else(|| "https://app.workspacex.cn".to_string());
+
+    let initial_mode_state = if is_isolated_boot {
+        RuntimeModeState {
+            mode: "local-only".to_string(),
+            cloud_region: "cn".to_string(),
+            cloud_origin: "https://app.workspacex.cn".to_string(),
+        }
+    } else if let Some(persisted) = (!use_in_memory_workspace)
+        .then(|| load_persisted_runtime_mode(&data_root_dir))
+        .flatten()
+    {
+        persisted
+    } else {
+        RuntimeModeState {
+            mode: "cloud-online".to_string(),
+            cloud_region: "cn".to_string(),
+            cloud_origin: default_cloud_origin,
+        }
+    };
 
     let state = Arc::new(GatewayState {
         config,
         client,
         updater_client,
         started_at: Instant::now(),
+        started_at_iso: crate::local_api::now_iso8601(),
         gateway_url: gateway_url.clone(),
-        runtime_mode: RwLock::new(RuntimeModeState {
-            mode: initial_runtime_mode,
-            cloud_region: "cn".to_string(),
-            cloud_origin: "https://app.workspacex.cn".to_string(),
-        }),
+        runtime_mode: RwLock::new(initial_mode_state),
         knowledge,
         memory,
         policy,
+        local_workspace,
         models_dir,
         data_root_dir,
+        persist_runtime_mode: !use_in_memory_workspace,
         updater: Arc::clone(&updater),
         templates,
         isolated_mode: Arc::clone(&isolated_mode),
+        default_api_probe_at_ms: AtomicU64::new(0),
+        default_api_probe_ok: AtomicBool::new(false),
         model_pulls: Arc::new(StdMutex::new(HashMap::new())),
         model_pull_tasks: Arc::new(StdMutex::new(HashMap::new())),
     });

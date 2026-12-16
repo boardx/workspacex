@@ -3,6 +3,7 @@ pub mod config;
 pub mod gateway;
 pub mod health;
 pub mod knowledge_store;
+pub mod local_api;
 pub mod local_mcp;
 pub mod memory_manager;
 pub mod model_archive_guard;

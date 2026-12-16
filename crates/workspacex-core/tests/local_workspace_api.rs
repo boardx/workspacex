@@ -1,0 +1,902 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::{json, Value};
+use tokio::net::TcpListener;
+use uuid::Uuid;
+use workspacex_core::{start_gateway, CoreConfig};
+
+struct TempWorkspace {
+    root: PathBuf,
+}
+
+impl TempWorkspace {
+    fn new(tag: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "wsx-local-api-{tag}-{}",
+            Uuid::new_v4().simple()
+        ));
+        fs::create_dir_all(root.join("models")).expect("create temp workspace models dir");
+        Self { root }
+    }
+
+    fn base_config(&self, ollama_url: Option<String>) -> CoreConfig {
+        CoreConfig {
+            bind_host: "127.0.0.1".to_string(),
+            bind_port: 0,
+            // Empty api_upstream in non-isolated mode deterministically activates built-in hybrid
+            // routing even if a developer happens to have 127.0.0.1:3200 running on the host.
+            api_upstream: String::new(),
+            web_upstream: None,
+            static_web_dir: None,
+            models_dir: Some(self.root.join("models")),
+            knowledge_db_path: Some(self.root.join("knowledge.sqlite")),
+            policy_path: Some(self.root.join("model-routing.json")),
+            ollama_base_url: ollama_url,
+            ..CoreConfig::default()
+        }
+    }
+}
+
+impl Drop for TempWorkspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn assert_exact_keys(obj: &Value, expected: &[&str], label: &str) {
+    let map = obj
+        .as_object()
+        .unwrap_or_else(|| panic!("{label} must be a JSON object, got: {obj}"));
+    let actual: BTreeSet<&str> = map.keys().map(String::as_str).collect();
+    let want: BTreeSet<&str> = expected.iter().copied().collect();
+    assert_eq!(actual, want, "{label} strict key mismatch");
+}
+
+#[tokio::test]
+async fn local_skills_persistence_trial_run_and_thread_mounts_work_end_to_end() {
+    // Mock local Ollama server verifying `think: false`
+    let seen_think_flags: Arc<Mutex<Vec<Option<bool>>>> = Arc::new(Mutex::new(Vec::new()));
+    let flags_clone = Arc::clone(&seen_think_flags);
+    let ollama_router = Router::new().route(
+        "/api/chat",
+        post(move |Json(body): Json<Value>| {
+            let flags = Arc::clone(&flags_clone);
+            async move {
+                flags
+                    .lock()
+                    .unwrap()
+                    .push(body.get("think").and_then(|v| v.as_bool()));
+                Json(json!({
+                    "model": "qwen3.5:4b",
+                    "message": {
+                        "role": "assistant",
+                        "content": "1. 核心可判定问题：企业私有知识库检索准确率；2. 三条假设；3. 优先证据清单。"
+                    }
+                }))
+            }
+        }),
+    );
+    let ollama_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ollama_url = format!("http://127.0.0.1:{}", ollama_listener.local_addr().unwrap().port());
+    let ollama_task = tokio::spawn(async move {
+        let _ = axum::serve(ollama_listener, ollama_router).await;
+    });
+
+    let ws = TempWorkspace::new("skills");
+    let gw = start_gateway(ws.base_config(Some(ollama_url.clone())))
+        .await
+        .expect("start gateway");
+    let client = reqwest::Client::new();
+
+    // 1. Seeded bilingual skills (>= 10, exact strict schema keys)
+    let zh_list: Value = client
+        .get(format!("{}/api/skills?orgId=guest-local-org&locale=zh-CN", gw.url))
+        .header("Authorization", "Bearer guest-local-offline")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&zh_list, &["items", "total"], "listSkills.out");
+    let zh_items = zh_list["items"].as_array().unwrap();
+    assert!(zh_items.len() >= 10, "expected >= 10 seeded skills, got {}", zh_items.len());
+    assert!(zh_items.iter().any(|s| s["skillId"] == "skill-s003" && s["name"] == "行业研究框架构建"));
+
+    let en_list: Value = client
+        .get(format!("{}/api/skills?orgId=guest-local-org&locale=en", gw.url))
+        .header("Authorization", "Bearer guest-local-offline")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let en_items = en_list["items"].as_array().unwrap();
+    assert!(en_items.iter().any(|s| s["skillId"] == "skill-s003" && s["name"] == "Industry Research Framing"));
+
+    // 2. POST /api/skills creates custom skill and persists in SQLite across gateway restart
+    let create_resp = client
+        .post(format!("{}/api/skills", gw.url))
+        .header("Authorization", "Bearer guest-local-offline")
+        .json(&json!({
+            "orgId": "guest-local-org",
+            "name": "本地合同风险审阅",
+            "duty": "逐条核查商务合同赔偿上限与知识产权归属条款",
+            "visibility": "org-wide",
+            "modelRef": "qwen3.5:4b",
+            "tags": ["法务", "合同"]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(create_resp.status(), StatusCode::CREATED);
+    let created: Value = create_resp.json().await.unwrap();
+    assert_exact_keys(&created, &["skillId", "versionId", "source", "status"], "createSkillDraft.out");
+    let custom_skill_id = created["skillId"].as_str().unwrap().to_string();
+    let custom_ver_id = created["versionId"].as_str().unwrap().to_string();
+
+    // Restart gateway on same SQLite directory to prove real disk persistence
+    gw.shutdown().await;
+    let gw = start_gateway(ws.base_config(Some(ollama_url)))
+        .await
+        .expect("restart gateway");
+
+    // 3. Trial run executes on real mock Ollama with think: false & updates GET /api/skills/:id
+    let trial_out: Value = client
+        .post(format!("{}/api/skill-versions/{custom_ver_id}/trial-run", gw.url))
+        .header("Authorization", "Bearer guest-local-offline")
+        .json(&json!({ "sampleInput": "甲方要求无限连带赔偿责任且乙方放弃衍生著作权" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&trial_out, &["trialRun", "asyncTaskId"], "runTrialRun.out");
+    assert!(trial_out["trialRun"]["output"].as_str().unwrap().contains("核心可判定问题"));
+    assert_eq!(seen_think_flags.lock().unwrap().as_slice(), &[Some(false)]);
+
+    let async_id = trial_out["asyncTaskId"].as_str().unwrap();
+    let polled_trial: Value = client
+        .get(format!("{}/api/skill-trial-runs/{async_id}", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(polled_trial["status"], "succeeded");
+    assert_eq!(polled_trial["trialRun"]["trialRunId"], async_id);
+
+    let detail: Value = client
+        .get(format!("{}/api/skills/{custom_skill_id}", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(
+        &detail,
+        &[
+            "skill",
+            "currentVersionId",
+            "contract",
+            "latestTrialRun",
+            "gateResults",
+            "satisfaction",
+            "promotionKnowledgeItemId",
+        ],
+        "getSkillDetail.out",
+    );
+    assert_eq!(detail["skill"]["name"], "本地合同风险审阅");
+    assert_eq!(detail["latestTrialRun"]["trialRunId"], async_id);
+
+    // 4. Thread mountable skills, mount, deviations, and soft-delete unmount
+    let mountable: Value = client
+        .get(format!("{}/api/threads/thr-local-1/mountable-skills", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&mountable, &["boundBySegment", "mountable"], "listMountableSkills.out");
+    assert!(mountable["mountable"].as_array().unwrap().iter().any(|m| m["skillId"] == custom_skill_id));
+
+    let mounted: Value = client
+        .post(format!("{}/api/threads/thr-local-1/skill-mounts", gw.url))
+        .json(&json!({
+            "threadId": "thr-local-1",
+            "skillIds": ["skill-s003", custom_skill_id],
+            "expectedVersion": "v1"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let mounts_arr = mounted["mounts"].as_array().unwrap();
+    assert_eq!(mounts_arr.len(), 2);
+    let first_mount_id = mounts_arr[0]["mountId"].as_str().unwrap().to_string();
+
+    let dev_before: Value = client
+        .get(format!("{}/api/threads/thr-local-1/skill-deviations", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&dev_before, &["temporary", "addedVsBinding", "removedVsBinding", "version"], "listThreadDeviations.out");
+    assert_eq!(dev_before["addedVsBinding"].as_array().unwrap().len(), 2);
+    assert_eq!(dev_before["version"], "v2");
+
+    let unmounted: Value = client
+        .delete(format!("{}/api/threads/thr-local-1/skill-mounts/{first_mount_id}", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&unmounted, &["mountId", "removedAt"], "unmountSkillFromThread.out");
+    assert!(unmounted["removedAt"].as_str().is_some());
+
+    let dev_after: Value = client
+        .get(format!("{}/api/threads/thr-local-1/skill-deviations", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(dev_after["addedVsBinding"].as_array().unwrap().len(), 1);
+    assert_eq!(dev_after["version"], "v3");
+
+    gw.shutdown().await;
+    ollama_task.abort();
+}
+
+#[tokio::test]
+async fn local_digital_experts_identity_shell_and_projects_match_strict_contracts() {
+    let ws = TempWorkspace::new("experts");
+    let gw = start_gateway(ws.base_config(None)).await.expect("start gateway");
+    let client = reqwest::Client::new();
+
+    // 1. /api/identity/me unauthenticated -> 401; guest bearer -> 200 strict getIdentityMe.out
+    let unauth = client
+        .get(format!("{}/api/identity/me", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+    let unauth_body: Value = unauth.json().await.unwrap();
+    assert_eq!(unauth_body["reasonCode"], "SESSION_REQUIRED");
+
+    let me: Value = client
+        .get(format!("{}/api/identity/me?includeSessionOrg=true", gw.url))
+        .header("Authorization", "Bearer guest-local-offline")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(
+        &me,
+        &[
+            "org",
+            "orgRole",
+            "teamId",
+            "projectRole",
+            "groupId",
+            "displayName",
+            "avatarUrl",
+            "sessionOrgId",
+        ],
+        "getIdentityMe.out",
+    );
+    assert_eq!(me["orgRole"], "admin");
+    assert_eq!(me["org"]["id"], "guest-local-org");
+
+    // 2. Global shell endpoints match strict schemas
+    let access: Value = client
+        .get(format!("{}/api/platform/access", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(
+        &access,
+        &["platformSuperuser", "platformAdmin", "platformOperator"],
+        "platform/access",
+    );
+    assert_eq!(access["platformAdmin"], false);
+
+    let notifs: Value = client
+        .get(format!("{}/api/notifications", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&notifs, &["notifications", "unreadCount"], "notifications");
+
+    let sched: Value = client
+        .get(format!("{}/api/schedule-notifications", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&sched, &["notifications"], "schedule-notifications");
+
+    let ledger: Value = client
+        .get(format!("{}/api/identity/local-org/egress-ledger", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&ledger, &["edition", "since", "counts", "recent"], "egress-ledger");
+    assert_eq!(ledger["edition"], "local");
+
+    // 3. All 7 Official Digital Experts in /api/capabilities, /api/agents/directory, /profile, and /interviews/digital/experts
+    let expected_ids = [
+        "agent-d001",
+        "agent-d002",
+        "agent-d003",
+        "agent-d005",
+        "agent-d006",
+        "agent-d007",
+        "agent-d011",
+    ];
+
+    let caps: Value = client
+        .get(format!("{}/api/capabilities?orgId=guest-local-org&kind=agent", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let caps_arr = caps.as_array().unwrap();
+    assert_eq!(caps_arr.len(), 7);
+    for id in expected_ids {
+        assert!(caps_arr.iter().any(|c| c["id"] == id && c["enabled"] == true && c["agentAvailable"] == true));
+    }
+
+    let dir_en: Value = client
+        .get(format!("{}/api/agents/directory?locale=en", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let dir_items = dir_en["items"].as_array().unwrap();
+    assert_eq!(dir_items.len(), 7);
+    let d002_en = dir_items.iter().find(|c| c["agentId"] == "agent-d002").unwrap();
+    assert_eq!(d002_en["name"], "Research & Knowledge Analyst");
+    assert_eq!(d002_en["avatar"]["key"], "dh-02-research-knowledge-analyst");
+
+    let profile: Value = client
+        .get(format!("{}/api/agents/directory/agent-d002/profile?locale=zh-CN", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(
+        &profile,
+        &[
+            "display",
+            "agentId",
+            "skillScope",
+            "duty",
+            "mountedSkillIds",
+            "pinnedSkillVersionIds",
+            "pinnedSkills",
+            "pendingSkillBindings",
+            "delegationTargets",
+            "requireApprovalForHandoff",
+        ],
+        "AgentDirectoryProfile",
+    );
+    assert_eq!(profile["agentId"], "agent-d002");
+    assert!(!profile["pinnedSkills"].as_array().unwrap().is_empty());
+    assert!(!profile["delegationTargets"].as_array().unwrap().is_empty());
+
+    let itv_experts: Value = client
+        .get(format!("{}/api/interviews/digital/experts", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(itv_experts["items"].as_array().unwrap().len(), 7);
+
+    // 4. Local Projects create -> list -> overview
+    let created_proj: Value = client
+        .post(format!("{}/api/projects", gw.url))
+        .json(&json!({
+            "orgId": "guest-local-org",
+            "name": "2026 本地创新工作空间",
+            "kind": "workshop",
+            "blueprintVersionId": null
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(&created_proj, &["id", "kind", "status", "provenanceEventId"], "createProject.out");
+    let proj_id = created_proj["id"].as_str().unwrap();
+
+    let proj_list: Value = client
+        .get(format!("{}/api/projects?orgId=guest-local-org", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(proj_list.as_array().unwrap().len(), 1);
+
+    let overview: Value = client
+        .get(format!("{}/api/projects/{proj_id}/overview", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(
+        &overview,
+        &[
+            "projectId",
+            "name",
+            "kind",
+            "status",
+            "currentAgendaSegment",
+            "roleCounts",
+            "backflow",
+            "blueprint",
+        ],
+        "getProjectOverview.out",
+    );
+    assert_eq!(overview["name"], "2026 本地创新工作空间");
+    assert_eq!(overview["roleCounts"]["facilitator"], 1);
+
+    gw.shutdown().await;
+}
+
+#[tokio::test]
+async fn local_deep_research_plan_and_report_work_for_both_json_commands_and_sse_stream() {
+    let ollama_calls = Arc::new(AtomicUsize::new(0));
+    let calls_clone = Arc::clone(&ollama_calls);
+    let ollama_router = Router::new().route(
+        "/api/chat",
+        post(move |Json(body): Json<Value>| {
+            let calls = Arc::clone(&calls_clone);
+            async move {
+                assert_eq!(body.get("think").and_then(|v| v.as_bool()), Some(false));
+                let n = calls.fetch_add(1, Ordering::SeqCst);
+                let reply = if n == 0 {
+                    json!({
+                        "directions": [
+                            { "title": "边缘端混合推理架构趋势", "description": "评估本机 Ollama 与云端协同架构的延迟和总成本。" },
+                            { "title": "企业数据主权与合规防线", "description": "核查机密文档不出本机的门控设计。" },
+                            { "title": "30-60-90 天商业化落地路径", "description": "规划从个人访客空间到团队版升级转化。" }
+                        ],
+                        "outline": [
+                            { "title": "课题界定与核心指标", "objective": "确立评估基准", "question": "混合架构的核心衡量指标是什么？" },
+                            { "title": "技术路径与竞品对比", "objective": "拆解架构差异", "question": "纯云端与本地优先架构有何优劣？" },
+                            { "title": "本地知识库实证交叉核验", "objective": "验证真实证据", "question": "实测证据如何支撑数据主权承诺？" },
+                            { "title": "分阶段实施路线与风险护栏", "objective": "给出行动计划", "question": "未来 90 天如何分步落地？" }
+                        ]
+                    })
+                    .to_string()
+                } else {
+                    json!({
+                        "summary": "基于本机知识库与实证对比，本地优先混合架构在保障零静默泄漏的同时显著降低高频推理成本。",
+                        "introduction": "本报告聚焦 AI 原生桌面工作台的混合架构演进。",
+                        "sections": [
+                            { "sectionId": "sec-1", "body": "第一章节详细界定了响应时延、TCO 与合规边界三项核心指标。" },
+                            { "sectionId": "sec-2", "body": "第二章节系统对比了纯云端 SaaS 与本地 Rust 混合网关的差异。" },
+                            { "sectionId": "sec-3", "body": "第三章节结合已入库本地知识证据核验了 fail-closed 隔离防线。" },
+                            { "sectionId": "sec-4", "body": "第四章节制定了 30-60-90 天分阶段上线与量化验收里程碑。" }
+                        ],
+                        "conclusion": "建议优先固化本地高频闭环，按需接入云端账号协同。"
+                    })
+                    .to_string()
+                };
+                Json(json!({
+                    "model": "qwen3.5:4b",
+                    "message": { "role": "assistant", "content": reply }
+                }))
+            }
+        }),
+    );
+    let ollama_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ollama_url = format!("http://127.0.0.1:{}", ollama_listener.local_addr().unwrap().port());
+    let ollama_task = tokio::spawn(async move {
+        let _ = axum::serve(ollama_listener, ollama_router).await;
+    });
+
+    let ws = TempWorkspace::new("research");
+    let gw = start_gateway(ws.base_config(Some(ollama_url)))
+        .await
+        .expect("start gateway");
+    let client = reqwest::Client::new();
+
+    // Seed LocalKnowledgeStore with a real evidence document
+    let ingest_res: Value = client
+        .post(format!("{}/v1/knowledge/ingest", gw.url))
+        .json(&json!({
+            "id": "ev-hybrid-001",
+            "sourceId": "arch-benchmark-2026",
+            "modality": "text",
+            "content": "WorkspaceX Rust 混合网关实测表明：本机 SQLite + Qwen3.5 4B 可将高频技能预演与研究规划的云端 Token 消耗降低 78%。"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(ingest_res["ok"], true);
+
+    // 1. Create Guided Research session
+    let create_resp = client
+        .post(format!("{}/api/research/guided-sessions", gw.url))
+        .json(&json!({
+            "title": "混合网关架构研究",
+            "tags": ["架构", "本地AI"],
+            "idempotencyKey": "idem-res-001",
+            "brief": {
+                "topic": "WorkspaceX 混合网关架构演进",
+                "goal": "评估本地优先 + 云端协同架构的投入产出与安全边界",
+                "timeRange": "2025-2026",
+                "region": "中国与全球",
+                "focus": "数据主权、推理成本与端到端体验"
+            }
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(create_resp.status(), StatusCode::CREATED);
+    let session: Value = create_resp.json().await.unwrap();
+    let session_id = session["sessionId"].as_str().unwrap().to_string();
+    assert_eq!(session["stage"], "brief");
+
+    // 2. Execute `prepare_plan` via JSON `/runtime/commands`
+    let plan_rt: Value = client
+        .post(format!("{}/api/research/guided-sessions/{session_id}/runtime/commands", gw.url))
+        .json(&json!({
+            "sessionId": session_id,
+            "node": "brief",
+            "action": "prepare_plan",
+            "requestId": "req-plan-1",
+            "expectedVersion": 0
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(plan_rt["version"], 1);
+    assert_eq!(plan_rt["currentNode"], "outline");
+    assert_eq!(plan_rt["availableNodes"], json!(["brief", "directions", "outline"]));
+    assert_eq!(plan_rt["directions"].as_array().unwrap().len(), 3);
+    assert_eq!(plan_rt["outline"].as_array().unwrap().len(), 4);
+    assert_eq!(plan_rt["directions"][0]["title"], "边缘端混合推理架构趋势");
+
+    let mid_session: Value = client
+        .get(format!("{}/api/research/guided-sessions/{session_id}", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(mid_session["stage"], "outline");
+    assert_eq!(mid_session["progress"], 45);
+
+    // 3. Execute `generate_report` via SSE `/runtime/commands/stream`
+    let stream_resp = client
+        .post(format!(
+            "{}/api/research/guided-sessions/{session_id}/runtime/commands/stream",
+            gw.url
+        ))
+        .json(&json!({
+            "sessionId": session_id,
+            "node": "outline",
+            "action": "generate_report",
+            "requestId": "req-rep-1",
+            "expectedVersion": 1
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(stream_resp.status(), StatusCode::OK);
+    let ct = stream_resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(ct.contains("text/event-stream"), "unexpected content-type: {ct}");
+
+    let raw_sse = stream_resp.text().await.unwrap();
+    let events: Vec<Value> = raw_sse
+        .split("\n\n")
+        .filter_map(|frame| frame.strip_prefix("data: "))
+        .map(|data| serde_json::from_str::<Value>(data).expect("valid SSE JSON event"))
+        .collect();
+    assert!(events.iter().any(|e| e["type"] == "progress" && e["state"]["stream"].is_null()));
+    assert!(events.iter().any(|e| e["type"] == "report_delta"));
+    let result_ev = events
+        .iter()
+        .find(|e| e["type"] == "result")
+        .expect("SSE stream must emit result event");
+    let final_rt = &result_ev["state"];
+    assert_eq!(final_rt["completed"], true);
+    assert_eq!(final_rt["busy"], false);
+    assert_eq!(final_rt["currentNode"], "report");
+    assert_eq!(
+        final_rt["availableNodes"],
+        json!(["brief", "directions", "outline", "research", "report"])
+    );
+    let sources = final_rt["sources"].as_array().unwrap();
+    assert!(sources.len() >= 4);
+    assert!(
+        sources.iter().any(|s| s["id"] == "src-kb-1"),
+        "report sources must include grounded LocalKnowledgeStore hit"
+    );
+    let report_sections = final_rt["report"]["sections"].as_array().unwrap();
+    assert_eq!(report_sections.len(), 4);
+    for sec in report_sections {
+        assert!(!sec["body"].as_str().unwrap().trim().is_empty());
+        assert!(!sec["sourceIds"].as_array().unwrap().is_empty());
+    }
+
+    // 4. Also verify non-streaming `/commands` `generate_report` works cleanly even when Ollama is offline
+    ollama_task.abort();
+    let s2: Value = client
+        .post(format!("{}/api/research/guided-sessions", gw.url))
+        .json(&json!({
+            "title": "离线回退验证",
+            "tags": [],
+            "idempotencyKey": "idem-res-002",
+            "brief": {
+                "topic": "离线桌面端可用性验证",
+                "goal": "确保无 Ollama 时结构化研究流程仍 100% 跑通",
+                "timeRange": "2026",
+                "region": "本机",
+                "focus": "鲁棒性"
+            }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let s2_id = s2["sessionId"].as_str().unwrap();
+    let s2_done: Value = client
+        .post(format!("{}/api/research/guided-sessions/{s2_id}/runtime/commands", gw.url))
+        .json(&json!({
+            "sessionId": s2_id,
+            "node": "outline",
+            "action": "generate_report",
+            "requestId": "req-offline-1",
+            "expectedVersion": 0
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(s2_done["completed"], true);
+    assert_eq!(s2_done["report"]["sections"].as_array().unwrap().len(), 4);
+
+    gw.shutdown().await;
+}
+
+#[tokio::test]
+async fn cloud_proxy_routing_and_runtime_mode_persistence_work_and_respect_local_only() {
+    let cloud_hits = Arc::new(AtomicUsize::new(0));
+    let hits_login = Arc::clone(&cloud_hits);
+    let hits_skills = Arc::clone(&cloud_hits);
+    let cloud_router = Router::new()
+        .route(
+            "/api/auth/login",
+            post(move |Json(body): Json<Value>| {
+                let h = Arc::clone(&hits_login);
+                async move {
+                    h.fetch_add(1, Ordering::SeqCst);
+                    Json(json!({
+                        "sessionToken": "real-cloud-token-xyz",
+                        "email": body.get("email").cloned().unwrap_or(json!(""))
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/api/skills",
+            get(move |headers: HeaderMap| {
+                let h = Arc::clone(&hits_skills);
+                async move {
+                    h.fetch_add(1, Ordering::SeqCst);
+                    let auth = headers
+                        .get("authorization")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("")
+                        .to_string();
+                    Json(json!({
+                        "items": [{ "skillId": "cloud-skill-1", "auth": auth }],
+                        "total": 1
+                    }))
+                }
+            }),
+        );
+    let cloud_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cloud_origin = format!("http://127.0.0.1:{}", cloud_listener.local_addr().unwrap().port());
+    let cloud_task = tokio::spawn(async move {
+        let _ = axum::serve(cloud_listener, cloud_router).await;
+    });
+
+    let ws = TempWorkspace::new("cloud-proxy");
+    let gw = start_gateway(ws.base_config(None)).await.expect("start gateway");
+    let client = reqwest::Client::new();
+
+    // 1. Set cloud_region + custom mock cloud_origin and verify runtime-mode.json persistence
+    let set_mode: Value = client
+        .post(format!("{}/_core/mode", gw.url))
+        .json(&json!({
+            "mode": "cloud-online",
+            "cloud_region": "us",
+            "cloud_origin": cloud_origin
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(set_mode["ok"], true);
+    assert_eq!(set_mode["cloud_region"], "us");
+    assert_eq!(set_mode["cloud_origin"], cloud_origin);
+    assert!(ws.root.join("runtime-mode.json").is_file(), "runtime-mode.json must be persisted");
+
+    // Restart gateway and confirm persisted RuntimeModeState is reloaded automatically
+    gw.shutdown().await;
+    let gw = start_gateway(ws.base_config(None)).await.expect("restart gateway");
+    let loaded_mode: Value = client
+        .get(format!("{}/_core/mode", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(loaded_mode["cloud_region"], "us");
+    assert_eq!(loaded_mode["cloud_origin"], cloud_origin);
+
+    // 2. Guest request stays 100% local (0 cloud hits)
+    let guest_skills: Value = client
+        .get(format!("{}/api/skills?orgId=guest-local-org", gw.url))
+        .header("Authorization", "Bearer guest-local-offline")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(guest_skills["total"].as_u64().unwrap() >= 10);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // 3. `/api/auth/login` proxies to cloud_origin/api/auth/login
+    let login_res: Value = client
+        .post(format!("{}/api/auth/login", gw.url))
+        .json(&json!({ "email": "alice@workspacex.cn", "password": "secret" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(login_res["sessionToken"], "real-cloud-token-xyz");
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 1);
+
+    // 4. Real cloud Bearer token routes `/api/skills` to cloud upstream
+    let cloud_skills: Value = client
+        .get(format!("{}/api/skills", gw.url))
+        .header("Authorization", "Bearer real-cloud-token-xyz")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(cloud_skills["items"][0]["skillId"], "cloud-skill-1");
+    assert_eq!(cloud_skills["items"][0]["auth"], "Bearer real-cloud-token-xyz");
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 2);
+
+    // 5. Switching mode to `local-only` disables cloud proxy even with a real cloud token
+    client
+        .post(format!("{}/_core/mode", gw.url))
+        .json(&json!({ "mode": "local-only" }))
+        .send()
+        .await
+        .unwrap();
+    let local_forced: Value = client
+        .get(format!("{}/api/skills", gw.url))
+        .header("Authorization", "Bearer real-cloud-token-xyz")
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(local_forced["total"].as_u64().unwrap() >= 10);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 2, "local-only mode must emit 0 cloud proxy calls");
+
+    gw.shutdown().await;
+    cloud_task.abort();
+}
+
+#[tokio::test]
+async fn isolated_mode_still_fails_closed_503_without_hitting_local_api_or_cloud() {
+    let ws = TempWorkspace::new("isolated-failclosed");
+    let mut cfg = ws.base_config(None);
+    cfg.isolated_mode = true;
+    cfg.api_upstream = String::new();
+
+    let gw = start_gateway(cfg).await.expect("start isolated gateway");
+    let client = reqwest::Client::new();
+
+    for path in [
+        "/api/skills",
+        "/api/agents/directory",
+        "/api/research/guided-sessions",
+        "/api/auth/login",
+    ] {
+        let resp = client
+            .get(format!("{}{path}", gw.url))
+            .header("Authorization", "Bearer guest-local-offline")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "isolated_mode=true must fail closed with 503 on {path}"
+        );
+        let body: Value = resp.json().await.unwrap();
+        assert_eq!(body["error"], "API_UPSTREAM_NOT_CONFIGURED");
+        assert_eq!(body["isolated_mode"], true);
+    }
+
+    gw.shutdown().await;
+}
