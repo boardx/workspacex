@@ -849,6 +849,10 @@ for (const badArgs of [
 test("assemble-isolated-macos-preview binds version 0.3.24 and renders isolated-preview.sb.tmpl with canonical realpaths", async () => {
   const mod = await import("./assemble-isolated-macos-preview.mjs");
   assert.equal(mod.PREVIEW_VERSION, "0.3.24");
+  if (process.platform === "win32") {
+    // Darwin Seatbelt (.sb.tmpl) forbids Windows backslash drive paths by design.
+    return;
+  }
 
   const rawTmp = makeTempDir("wsx-preview-sbpl-test-");
   try {
