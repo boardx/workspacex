@@ -175,6 +175,8 @@ async function reset(): Promise<void> {
     // 顺序无关紧要（两张表之间没有外键），但都得清：
     // 只清 credentials 而留着标记，门依然是关的 —— 那会让步骤 1 红得毫无信息量。
     await client.query("DELETE FROM auth_bootstrap_state");
+    // The isolated canvas operator grant references credentials without a cascade.
+    await client.query("DELETE FROM platform_admins");
     // ON DELETE CASCADE 带走 sessions / devices 等挂在 credentials 上的行。
     await client.query("DELETE FROM credentials");
     // 组织不挂在 credentials 上，得单独清；CASCADE 带走 teams / projects / memberships。

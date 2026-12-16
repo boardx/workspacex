@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { invalidatePlatformAccess } from "@/lib/live-platform-access";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { ADMIN_NAV, type AdminModuleKey } from "@/lib/mock/admin";
 import { ROOT } from "../session/import-closure";
@@ -52,7 +53,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/components/session/session-provider", () => ({
   useSession: () => ({
-    session: { currentOrgId: sessionState.currentOrgId },
+    session: { currentOrgId: sessionState.currentOrgId, userId: "canvas-user" },
     identity: {
       org: { id: sessionState.currentOrgId, name: "真实组织" },
       orgRole: sessionState.orgRole,
@@ -64,7 +65,7 @@ vi.mock("@/components/session/session-provider", () => ({
   // 不是上面 `useSession` 那份只给 `TemplateAdmin` 用的精简版。
   useOptionalSession: () => ({
     status: "authenticated",
-    session: { currentOrgId: sessionState.currentOrgId },
+    session: { currentOrgId: sessionState.currentOrgId, userId: "canvas-user" },
     identity: {
       displayName: "测试用户",
       avatarUrl: null,
@@ -86,8 +87,13 @@ vi.mock("@/components/session/session-provider", () => ({
   }),
 }));
 
-import { TemplateAdmin } from "@/components/canvas/template-admin";
+import { TemplateAdmin as TemplateLibrary } from "@/components/canvas/template-admin";
 import { CanvasHub } from "@/components/canvas/canvas-hub";
+
+/** 直接挂载管理视图的用例。真实授权与普通成员入口由下方 CanvasHub 用例覆盖。 */
+function TemplateAdmin(props: Omit<React.ComponentProps<typeof TemplateLibrary>, "canManage">) {
+  return <TemplateLibrary canManage {...props} />;
+}
 
 function adminItem(key: AdminModuleKey) {
   const item = ADMIN_NAV.flatMap((g) => g.items).find((i) => i.key === key);
@@ -171,7 +177,7 @@ function template(overrides: Partial<TemplateRow> = {}): TemplateRow {
     underlyingType: "canvas",
     sections: [{ sectionId: "s1", name: "基本信息", order: 0, required: true, capacity: null }],
     usageCount: 41,
-    title: "", footer: "", promptText: "", platform: false, size: "A1",
+    title: "", footer: "", promptText: "", platform: true, size: "A1",
     gridCols: 12, gridRows: 8,
     createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
@@ -200,11 +206,12 @@ describe("#464 画布模板库（/canvas/template-admin）只画真实响应", (
     vi.unstubAllGlobals();
   });
 
-  it("按当前组织 GET /canvas/templates，并只渲染响应里的行", async () => {
+  it("在当前会话请求平台管理视图，并只渲染响应里的行", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(typeof input === "string" ? input : input.toString());
       expect(url.pathname).toBe("/canvas/templates");
       expect(url.searchParams.get("orgId")).toBe("org-464");
+      expect(url.searchParams.get("management")).toBe("true");
       expect(init?.method).toBe("GET");
       expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer tok-464");
       return jsonResponse({ templates: [template(), template({ key: "swot", displayName: "SWOT 分析", version: 2, usageCount: 30 })] });
@@ -327,57 +334,35 @@ describe("#464 画布模板库（/canvas/template-admin）只画真实响应", (
     await waitFor(() => expect(listCalls).toBe(2));
   });
 
-  it("采用平台母版后只展示可编辑的组织版本，阻止重复采用", async () => {
-    const master = template({ platform: true, builtin: false, version: 1 });
-    const posts: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  it("已发布的平台模板可直接使用和编辑，无需采用到组织", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ templates: [template()] })));
+    renderApp(<TemplateAdmin previewRole="facilitator" />);
+    const card = await screen.findByTestId("tpladmin-card-persona-3");
+    expect(screen.getByTestId("tpladmin-root")).toHaveTextContent("所有组织均可直接使用");
+    expect(screen.getByTestId("tpladmin-root")).not.toHaveTextContent(sessionState.currentOrgId);
+    expect(screen.queryByText("采用到组织")).toBeNull();
+    expect(within(card).getByTestId("canvas-template-use-persona-3")).toBeVisible();
+    expect(within(card).getByTestId("tpladmin-rename-persona-3")).toBeVisible();
+    fireEvent.click(within(card).getByTestId("tpladmin-edit-persona-3"));
+    expect(screen.getByTestId("tpladmin-editor-save")).toBeVisible();
+    expect(screen.getByTestId("tpladmin-editor-immutable-note")).toHaveTextContent("发布到全平台");
+  });
+
+  it("改名不会清空平台模板的标题、页脚、提示词和推荐关系", async () => {
+    const chrome = { title: "标题", footer: "页脚", promptText: "生成画像", recommendAfter: ["swot"] };
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") {
-        posts.push(new URL(String(input)).pathname);
-        expect(JSON.parse(String(init.body))).toEqual({ key: "persona" });
-        return jsonResponse({ key: "persona", version: 1, displayName: master.displayName, status: "published", platform: false });
+        posts.push(JSON.parse(String(init.body)));
+        return jsonResponse({ displayName: "画像新版" });
       }
-      return jsonResponse({ templates: posts.length ? [master, { ...master, platform: false }] : [master] });
+      return jsonResponse({ templates: [template(chrome)] });
     }));
     renderApp(<TemplateAdmin previewRole="facilitator" />);
-    fireEvent.click(await screen.findByTestId("tpladmin-card-persona-1"));
-    expect(screen.queryByTestId("tpladmin-editor-save")).toBeNull();
-    fireEvent.click(screen.getByTestId("tpladmin-editor-close"));
-    expect(screen.queryByTestId("canvas-template-use-persona-1")).toBeNull();
-    const adopt = screen.getByTestId("tpladmin-adopt-persona");
-    fireEvent.click(adopt);
-    fireEvent.click(adopt);
-    await screen.findByTestId("canvas-template-use-persona-1");
-    expect(posts).toEqual(["/canvas/templates/persona/adopt"]);
-    expect(screen.queryByTestId("tpladmin-adopt-persona")).toBeNull();
-    expect(screen.getAllByTestId("tpladmin-card-persona-1")).toHaveLength(1);
-    fireEvent.click(screen.getByTestId("tpladmin-card-persona-1"));
-    expect(screen.getByTestId("tpladmin-editor-save")).toBeVisible();
-  });
-
-  it("重复采用返回组织已有版本的提示，即使现有版本不在本筛选中", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
-      init?.method === "POST" ? jsonResponse({ reasonCode: "TEMPLATE_KEY_CONFLICT" }, 409)
-        : jsonResponse({ templates: [template({ platform: true })] })));
-    renderApp(<TemplateAdmin previewRole="facilitator" initialFilter="published" />);
-    fireEvent.click(await screen.findByTestId("tpladmin-adopt-persona"));
-    expect(await screen.findByTestId("tpladmin-notice")).toHaveTextContent("组织已采用");
-    expect(await screen.findByTestId("tpladmin-adopt-persona")).toBeDisabled();
-    expect(screen.queryByTestId("tpladmin-action-error")).toBeNull();
-  });
-
-  it("普通成员可查看平台母版并使用已发布的组织模板，组织管理操作只给管理员", async () => {
-    sessionState.orgRole = "consultant";
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
-      templates: [template({ platform: true }), template({ key: "team", builtin: false })],
-    })));
-    renderApp(<TemplateAdmin previewRole="facilitator" />);
-    fireEvent.click(await screen.findByTestId("tpladmin-card-persona-3"));
-    expect(screen.queryByTestId("tpladmin-editor-save")).toBeNull();
-    fireEvent.click(screen.getByTestId("tpladmin-editor-close"));
-    expect(screen.queryByTestId("tpladmin-adopt-persona")).toBeNull();
-    expect(screen.queryByTestId("canvas-template-use-persona-3")).toBeNull();
-    expect(screen.getByTestId("canvas-template-use-team-3")).toBeVisible();
-    expect(screen.queryByTestId("tpladmin-rename-team-3")).toBeNull();
+    fireEvent.click(await screen.findByTestId("tpladmin-rename-persona-3"));
+    fireEvent.change(screen.getByTestId("tpladmin-create-name"), { target: { value: "画像新版" } });
+    fireEvent.click(screen.getByTestId("tpladmin-create-submit"));
+    await waitFor(() => expect(posts[0]).toMatchObject({ ...chrome, displayName: "画像新版" }));
   });
 
   it("观察者视角不挂写入口——降噪；真正的拒绝仍在服务端", async () => {
@@ -592,7 +577,7 @@ describe("#496 画布模板发布/状态机（已签核契约面的既有行为�
     vi.unstubAllGlobals();
   });
 
-  it("发布用的是那一行自己的 visibility，不在界面上让人再挑一次", async () => {
+  it("发布范围固定为全平台，不沿用历史团队限制", async () => {
     const posts: { path: string; body: Record<string, unknown> }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(typeof input === "string" ? input : input.toString());
@@ -615,7 +600,7 @@ describe("#496 画布模板发布/状态机（已签核契约面的既有行为�
 
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]!.path).toBe("/canvas/templates/swot/publish");
-    expect(posts[0]!.body).toEqual({ key: "swot", version: 1, visibility: "team-only" });
+    expect(posts[0]!.body).toEqual({ key: "swot", version: 1, visibility: "org-wide" });
   });
 
   it("已发布的行没有发布按钮 —— 状态机不由界面重述一遍", async () => {
@@ -661,6 +646,7 @@ describe("#988 「基于此开新版」——本束「编辑」的真实入口",
     fireEvent.click(screen.getByTestId("tpladmin-mint-version-persona-3"));
 
     const dialog = await screen.findByTestId("tpladmin-mint-dialog");
+    expect(within(dialog).queryByTestId("tpladmin-create-visibility")).toBeNull();
     const keyInput = within(dialog).getByTestId("tpladmin-create-key") as HTMLInputElement;
     expect(keyInput.value).toBe("persona");
     expect(keyInput).toBeDisabled();
@@ -710,6 +696,7 @@ describe("#988 「基于此开新版」——本束「编辑」的真实入口",
     // key 就是来源版本的 key（对话框里被锁定，不受用户输入影响）。
     expect(posts[0]!.body["key"]).toBe("persona");
     expect(posts[0]!.body["displayName"]).toBe("用户画像 v4");
+    expect(posts[0]!.body["visibility"]).toBe("org-wide");
 
     // 重新拉了表，且新版本以草稿出现在列表里，不是本地拼出来的。
     await waitFor(() => expect(screen.getByTestId("tpladmin-card-persona-4")).toBeInTheDocument());
@@ -729,6 +716,10 @@ describe("#988 「基于此开新版」——本束「编辑」的真实入口",
    * 调用点**传了什么。所以钉在这里——组件级。
    */
   it("「基于此开新版」把来源版本的纸张尺寸与网格密度带进请求体，不被归一成默认值", async () => {
+    const section = {
+      sectionId: "stable", key: "description", name: "描述", order: 1, required: true, capacity: 3,
+      layout: { col: 1, row: 1, w: 3, h: 4, cols: 2, max: 3, tone: 0, overflow: "缩小字号" as const },
+    };
     const posts: Record<string, unknown>[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(typeof input === "string" ? input : input.toString());
@@ -743,7 +734,9 @@ describe("#988 「基于此开新版」——本束「编辑」的真实入口",
       }
       void url;
       // 来源版本：A3 纸、6 列网格——两个都不是默认值。
-      return jsonResponse({ templates: [template({ size: "A3", gridCols: 6, gridRows: 8 })] });
+      return jsonResponse({ templates: [template({
+        size: "A3", gridCols: 6, gridRows: 8, sections: [...template().sections, section], recommendAfter: ["swot"],
+      })] });
     }));
 
     renderApp(<TemplateAdmin previewRole="facilitator" />);
@@ -751,18 +744,22 @@ describe("#988 「基于此开新版」——本束「编辑」的真实入口",
     fireEvent.click(screen.getByTestId("tpladmin-mint-version-persona-3"));
     const dialog = await screen.findByTestId("tpladmin-mint-dialog");
     fireEvent.change(within(dialog).getByTestId("tpladmin-create-name"), { target: { value: "用户画像 v4" } });
+    fireEvent.click(within(dialog).getByTestId("tpladmin-create-section-0-remove"));
+    fireEvent.change(within(dialog).getByTestId("tpladmin-create-section-0"), { target: { value: "用户描述" } });
     fireEvent.click(within(dialog).getByTestId("tpladmin-mint-submit"));
 
-    await waitFor(() => expect(posts.length).toBeGreaterThan(0));
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[0]!["sections"]).toEqual([{ ...section, order: 0, name: "用户描述" }]);
+    expect(posts[1]!["recommendAfter"]).toEqual(["swot"]);
     // 改动前这三栏根本不在 body 里，服务端于是归一成 A1 / 12 / 8。
     expect(posts[0]!["size"]).toBe("A3");
     expect(posts[0]!["gridCols"]).toBe(6);
     expect(posts[0]!["gridRows"]).toBe(8);
   });
 
-  it("TEAM_REQUIRED_FOR_TEAM_ONLY 原样回显，不是「保存失败」", async () => {
+  it("平台管理权限被撤销后，开新版时回显服务端的拒绝原因", async () => {
     vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST") return jsonResponse({ reasonCode: "TEAM_REQUIRED_FOR_TEAM_ONLY" }, 400);
+      if (init?.method === "POST") return jsonResponse({ reasonCode: "ROLE_INSUFFICIENT" }, 403);
       return jsonResponse({ templates: [template()] });
     }));
 
@@ -773,7 +770,7 @@ describe("#988 「基于此开新版」——本束「编辑」的真实入口",
     fireEvent.click(within(dialog).getByTestId("tpladmin-mint-submit"));
 
     const error = await screen.findByTestId("tpladmin-create-error");
-    expect(error.textContent).toContain("TEAM_REQUIRED_FOR_TEAM_ONLY");
+    expect(error.textContent).toContain("ROLE_INSUFFICIENT");
   });
 });
 
@@ -786,18 +783,63 @@ describe("#988 「基于此开新版」——本束「编辑」的真实入口",
  */
 describe("D-43 已推翻：template-admin 屏重新挂上后台侧栏 AdminNav", () => {
   beforeEach(() => {
+    invalidatePlatformAccess();
     sessionState.currentOrgId = "org-d43";
     sessionState.orgRole = "admin";
     window.localStorage.clear();
     window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "tok-d43");
-    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ templates: [] })));
   });
 
   afterEach(() => {
+    invalidatePlatformAccess();
     vi.unstubAllGlobals();
   });
 
-  it("screen=template-admin 时，AdminNav 真的渲染了，且「画布模板」项高亮为当前项", async () => {
+  function mockAccess(platformOperator: boolean) {
+    const urls: URL[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      urls.push(url);
+      if (url.pathname === "/platform/access") {
+        return jsonResponse({ platformOperator, platformAdmin: platformOperator, platformSuperuser: false });
+      }
+      return jsonResponse({ templates: [template()] });
+    }));
+    return urls;
+  }
+
+  it("仅有组织管理权限无法通过深链进入模板编辑器", async () => {
+    const urls = mockAccess(false);
+    renderApp(<CanvasHub previewRole="facilitator" uiState="default" screen="template-editor" initialConflict={false} />);
+    await waitFor(() => expect(urls.some(url => url.pathname === "/platform/access")).toBe(true));
+    expect(screen.getByTestId("tpladmin-restricted")).toHaveTextContent("仅平台管理员");
+    expect(screen.queryByTestId("canvas-template-editor")).toBeNull();
+    expect(urls.some(url => url.pathname === "/canvas/templates")).toBe(false);
+  });
+
+  it.each(["admin", "consultant"])("非平台管理员（组织角色 %s）只可浏览和使用已发布模板", async (orgRole) => {
+    sessionState.orgRole = orgRole;
+    const urls = mockAccess(false);
+    renderApp(<CanvasHub previewRole="facilitator" uiState="default" screen="template-admin" initialConflict={false} tplFilter="draft" />);
+    const card = await screen.findByTestId("tpladmin-card-persona-3");
+    const requests = urls.filter(url => url.pathname === "/canvas/templates");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.searchParams.get("filter")).toBe("published");
+    expect(requests[0]!.searchParams.get("forBinding")).toBe("true");
+    expect(requests[0]!.searchParams.has("management")).toBe(false);
+    expect(screen.queryByTestId("admin-nav")).toBeNull();
+    expect(screen.queryByTestId("tpladmin-filter-draft")).toBeNull();
+    expect(screen.queryByTestId("tpladmin-create")).toBeNull();
+    expect(within(card).queryByTestId("tpladmin-rename-persona-3")).toBeNull();
+    expect(within(card).queryByTestId("tpladmin-edit-persona-3")).toBeNull();
+    expect(within(card).getByTestId("canvas-template-use-persona-3")).toBeVisible();
+    fireEvent.click(card);
+    expect(screen.queryByTestId("tpladmin-editor-panel")).toBeNull();
+  });
+
+  it("平台管理员不需要组织管理权限即可打开画布模板库并新建模板", async () => {
+    sessionState.orgRole = "consultant";
+    mockAccess(true);
     renderApp(
       <CanvasHub previewRole="facilitator" uiState="default" screen="template-admin" initialConflict={false} />,
     );
@@ -806,10 +848,11 @@ describe("D-43 已推翻：template-admin 屏重新挂上后台侧栏 AdminNav",
     // 高亮的是「画布模板」这一项，不是随便某一项——`active="canvasadmin"` 真的传下去了。
     expect(within(nav).getByTestId("admin-nav-canvasadmin")).toHaveAttribute("aria-current", "page");
     // 模板库屏本身照常渲染，不是被 AdminNav 顶替掉了。
-    await waitFor(() => expect(screen.getByTestId("tpladmin-root")).toBeInTheDocument());
+    expect(await screen.findByTestId("tpladmin-create")).toBeVisible();
   });
 
   it("其它屏（如 editor）不挂 AdminNav——只有 template-admin 这一屏需要它", () => {
+    mockAccess(false);
     renderApp(
       <CanvasHub previewRole="facilitator" uiState="default" screen="editor" initialConflict={false} />,
     );

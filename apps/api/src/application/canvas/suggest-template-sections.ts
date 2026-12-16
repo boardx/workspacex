@@ -19,20 +19,18 @@ import type { z } from "zod";
 import type { OrgId } from "../../domain/org-id";
 import type { ModelCallPort } from "../agent-run/ports";
 import { ModelCallError } from "../agent-run/ports";
-import type { IdentityRepository } from "../identity/ports";
 import { extractJson } from "../research/guided-structured-json";
 import { canvasTemplateModelConfig } from "./canvas-template-model-config";
 import { CanvasError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 
 
 type ModelResponse = z.infer<typeof canvas.TemplateSectionSuggestionModelResponse>;
 
-export interface SuggestTemplateSectionsDeps {
-  readonly identity: IdentityRepository;
+export type SuggestTemplateSectionsDeps = CanvasTemplateAdminDeps & {
   readonly model: ModelCallPort;
   readonly modelProvider?: string;
-}
+};
 
 export interface SuggestTemplateSectionsInput {
   readonly userId: string;
@@ -56,7 +54,7 @@ export async function suggestTemplateSections(
   input: SuggestTemplateSectionsInput,
 ): Promise<SuggestedTemplateSections> {
   // 与其余五个 canvas 模板写操作同一个判定函数——见 `template-admin.ts` 文件头。
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const { provider: modelProvider, id: modelId } = canvasTemplateModelConfig(deps.modelProvider);
 

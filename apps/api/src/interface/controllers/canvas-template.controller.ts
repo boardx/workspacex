@@ -77,7 +77,8 @@ import {
 } from "../../application/canvas/errors";
 import { listTemplates } from "../../application/canvas/list-templates";
 import { publishTemplate } from "../../application/canvas/publish-template";
-import { adoptTemplate } from "../../application/canvas/adopt-template";
+import { CREDENTIAL_REPOSITORY, type CredentialRepository } from "../../application/auth/ports";
+import { PLATFORM_ADMIN_REPOSITORY, type PlatformAdminRepository } from "../../application/system/platform-admin-ports";
 import { restoreTemplate } from "../../application/canvas/restore-template";
 import { suggestTemplateSections } from "../../application/canvas/suggest-template-sections";
 import { simulateTemplateRun } from "../../application/canvas/simulate-template-run";
@@ -95,7 +96,7 @@ import {
   type DecisionIdFactory,
   type IdentityRepository,
 } from "../../application/identity/ports";
-import { toOrgId } from "../../domain/org-id";
+import { PLATFORM_ORG_ID, toOrgId } from "../../domain/org-id";
 import type { Principal } from "../../domain/principal";
 import { assertPrincipal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
@@ -144,8 +145,14 @@ export class CanvasTemplateController {
     @Inject(IDENTITY_REPOSITORY) private readonly identity: IdentityRepository,
     @Inject(DECISION_ID_FACTORY) private readonly decisions: DecisionIdFactory,
     @Inject(ID_FACTORY) private readonly ids: IdFactory,
+    @Inject(CREDENTIAL_REPOSITORY) private readonly credentials: CredentialRepository,
+    @Inject(PLATFORM_ADMIN_REPOSITORY) private readonly platformAdmins: PlatformAdminRepository,
     @Inject(MODEL_CALL_PORT) private readonly model: ModelCallPort,
   ) {}
+
+  private get operator() {
+    return { credentials: this.credentials, platformAdmins: this.platformAdmins };
+  }
 
   /**
    * 🟡 #496，**待人类补签**。
@@ -156,7 +163,7 @@ export class CanvasTemplateController {
    *   不加 `@HttpCode`）。一条真的造出资源的路由回 200，等于把「新建」与「改状态」在协议层
    *   抹平，而调用方**看得见**这个差别。
    *
-   * ⚠ 组织取自会话主体，**不从请求体读**——契约 `createTemplate.in` 里没有 `orgId`，
+   * ⚠ 目标固定为平台库，**不从请求体读**——契约 `createTemplate.in` 里没有 `orgId`，
    *   且它是 `.strict()`，所以塞一个进来是 400 而不是被悄悄用上。
    */
   @Post("/canvas/templates")
@@ -170,10 +177,10 @@ export class CanvasTemplateController {
       // 而所有门控保持绿色（`contract-response.test.ts` 存在的原因）。
       C.operations.createTemplate.out.parse(
         await createTemplate(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             displayName: body.displayName,
             underlyingType: body.underlyingType,
@@ -203,8 +210,8 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.suggestTemplateSections.out.parse(
         await suggestTemplateSections(
-          { identity: this.identity, model: this.model },
-          { userId: principal.userId, orgId: principal.orgId, prompt: body.prompt },
+          { operator: this.operator, model: this.model },
+          { userId: principal.userId, orgId: toOrgId(PLATFORM_ORG_ID), prompt: body.prompt },
         ),
       ),
     );
@@ -227,10 +234,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.simulateTemplateRun.out.parse(
         await simulateTemplateRun(
-          { identity: this.identity, model: this.model },
+          { operator: this.operator, model: this.model },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             prompt: body.prompt,
             sections: body.sections,
@@ -256,10 +263,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.updateTemplateDraft.out.parse(
         await updateTemplateDraft(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             version: body.version,
             displayName: body.displayName,
@@ -297,10 +304,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.updateTemplateMetadata.out.parse(
         await updateTemplateMetadata(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             version: body.version,
             displayName: body.displayName,
@@ -322,10 +329,7 @@ export class CanvasTemplateController {
    * 「基于既有模板开新版」（#988，本束「编辑」的语义）。**201**，同 `create()` 的理由：
    * 这条真的造出一行新纪录（一个新 `draft` 版本），不是状态转移。
    *
-   * ⚠ `ownerTeamId` 的「team-only 需要归属团队」判定**不在**这层，也不在 `ZodBodyPipe`：
-   *   请求体几乎总不带这个字段（没有前端团队选择器），真正的值要等 `mintTemplateVersion`
-   *   用例里解出调用者自己的团队后才知道。`run()` 把用例抛出的
-   *   `TEAM_REQUIRED_FOR_TEAM_ONLY` 映射成 400（见下方）。
+   * 平台模板没有归属团队。
    */
   @Post("/canvas/templates/:key/versions")
   async mintVersion(
@@ -338,10 +342,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.mintTemplateVersion.out.parse(
         await mintTemplateVersion(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             displayName: body.displayName,
             underlyingType: body.underlyingType,
@@ -362,6 +366,7 @@ export class CanvasTemplateController {
   async list(
     @Query("orgId") orgId: string | undefined,
     @Query("filter") filter: string | undefined,
+    @Query("management") management: string | undefined,
     @Query("forBinding") forBinding: string | undefined,
     @CurrentPrincipal() principal: Principal,
   ) {
@@ -369,15 +374,19 @@ export class CanvasTemplateController {
     const input = new ZodBodyPipe(LIST_CANVAS_TEMPLATES_SCHEMA).transform({
       orgId,
       ...(filter === undefined ? {} : { filter }),
+      ...(management === undefined ? {} : { management: queryBoolean(management) }),
       ...(forBinding === undefined ? {} : { forBinding: queryBoolean(forBinding) }),
     }) as z.infer<typeof C.operations.listTemplates.in>;
 
     return this.run(async () => {
       const out = await listTemplates(
-        { identity: this.identity, templates: this.templates, ids: this.decisions },
+        {
+          identity: this.identity, templates: this.templates, ids: this.decisions,
+          ...(input.management && { management: { operator: this.operator } }),
+        },
         {
           userId: principal.userId,
-          orgId: toOrgId(input.orgId),
+          orgId: toOrgId(input.management ? PLATFORM_ORG_ID : input.orgId),
           ...(input.filter === undefined ? {} : { filter: input.filter }),
           ...(input.forBinding === undefined ? {} : { forBinding: input.forBinding }),
         },
@@ -389,34 +398,16 @@ export class CanvasTemplateController {
     });
   }
 
-  /**
-   * 「加入我的组织」——把平台母版复制成本组织自己的模板（B2 用时 fork）。
-   *
-   * ⚠ **201，不是上面那几条的 200**：这一条与它们不同型——它**真的创建了一行**
-   *   （本组织多出一份自己的模板）。跟着上面写 200，会让调用方以为什么都没新建，
-   *   而那正是上面那段注释想避免的误读的反面。
-   */
+  /** Legacy clients cannot create organization copies, including when run by a platform operator. */
   @Post("/canvas/templates/:key/adopt")
-  async adopt(
+  adopt(
     @Param("key") key: string,
     @Body(new ZodBodyPipe(ADOPT_CANVAS_TEMPLATE_SCHEMA)) body: AdoptBody,
     @CurrentPrincipal() principal: Principal,
-  ) {
+  ): never {
     assertPrincipal(principal);
     this.assertKeyMatches(key, body.key);
-    return this.run(async () =>
-      C.operations.adoptTemplate.out.parse(
-        await adoptTemplate(
-          { identity: this.identity, templates: this.templates, ids: this.decisions },
-          {
-            userId: principal.userId,
-            orgId: principal.orgId,
-            key: body.key,
-            displayName: body.displayName,
-          },
-        ),
-      ),
-    );
+    throw new ForbiddenException({ reasonCode: "ROLE_INSUFFICIENT" });
   }
 
   // ⚠ 200，不是 Nest 对 POST 的缺省 201。这四条都是**状态转移**，没有任何资源被创建——
@@ -434,10 +425,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.publishTemplate.out.parse(
         await publishTemplate(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             version: body.version,
             visibility: body.visibility,
@@ -462,10 +453,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.trialTemplate.out.parse(
         await trialTemplate(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             version: body.version,
             projectId: body.projectId,
@@ -490,10 +481,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.archiveTemplate.out.parse(
         await archiveTemplate(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             version: body.version,
             confirmed: body.confirmed,
@@ -518,10 +509,10 @@ export class CanvasTemplateController {
     return this.run(async () =>
       C.operations.restoreTemplate.out.parse(
         await restoreTemplate(
-          { identity: this.identity, templates: this.templates },
+          { operator: this.operator, templates: this.templates },
           {
             userId: principal.userId,
-            orgId: principal.orgId,
+            orgId: toOrgId(PLATFORM_ORG_ID),
             key: body.key,
             version: body.version,
           },
@@ -612,11 +603,6 @@ export class CanvasTemplateController {
           // 409 而不是 403：目标版本已发布/已归档，这是状态冲突，不是权限裁定——
           // 同 `TEMPLATE_KEY_CONFLICT` 用 409 的理由同型。
           throw new ConflictException({ reasonCode: e.reasonCode });
-        }
-        if (e.reasonCode === "TEAM_REQUIRED_FOR_TEAM_ONLY") {
-          // 400 而不是 403：这是请求本身缺了一个必要条件（归属团队），不是权限裁定——
-          // 与 `TEMPLATE_KEY_CONFLICT` 用 409 而不是 403 的理由同型（见 `errors.ts`）。
-          throw new BadRequestException({ reasonCode: e.reasonCode });
         }
         throw new ForbiddenException({ reasonCode: e.reasonCode });
       }

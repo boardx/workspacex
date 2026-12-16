@@ -18,15 +18,13 @@
  */
 import { previewArchiveImpact, transition } from "../../domain/canvas/template-lifecycle";
 import type { OrgId } from "../../domain/org-id";
-import type { IdentityRepository } from "../identity/ports";
 import { CanvasError, CanvasIllegalTransitionError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 import type { CanvasTemplateRepository } from "./template-ports";
 
-export interface ArchiveTemplateDeps {
-  readonly identity: IdentityRepository;
+export type ArchiveTemplateDeps = CanvasTemplateAdminDeps & {
   readonly templates: CanvasTemplateRepository;
-}
+};
 
 export interface ArchiveTemplateInput {
   readonly userId: string;
@@ -41,7 +39,7 @@ export async function archiveTemplate(
   deps: ArchiveTemplateDeps,
   input: ArchiveTemplateInput,
 ): Promise<{ readonly status: "archived"; readonly stillBoundSegmentCount: number }> {
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const current = await deps.templates.findVersion(input.orgId, input.key, input.version);
   if (current === null) throw new CanvasError("TEMPLATE_NOT_FOUND");
@@ -55,14 +53,9 @@ export async function archiveTemplate(
   const next = transition(current.state, "archive");
   if (!next.ok) throw new CanvasIllegalTransitionError(next.reason);
 
-  const boundSegmentIds = await deps.templates.listBoundSegmentIds(
-    input.orgId,
-    input.key,
-    input.version,
+  const impact = previewArchiveImpact(
+    await deps.templates.countBoundSegments(input.orgId, input.key, input.version),
   );
-  // 过 domain 而不是直接 `boundSegmentIds.length`：这个字段叫什么、可不可缺省，由那个
-  // 函数单点决定，绕过去就是把它声明在第二处。
-  const impact = previewArchiveImpact(boundSegmentIds);
 
   if (input.confirmed) {
     await deps.templates.setState(input.orgId, input.key, input.version, next.next, input.userId);

@@ -30,6 +30,7 @@ export interface CanvasInstanceRow {
  * 仍然只是路由事实，不含内容（`instance-repo-guard.test.ts` 断言 findInstance 无 markdown）。
  */
 export interface CanvasInstanceFacts {
+  readonly templateOrgId: OrgId;
   readonly instanceId: string;
   readonly workshopId: string;
   readonly groupId: string;
@@ -66,6 +67,7 @@ export interface TemplateContentFacts {
 }
 
 export interface CreateInstanceCmd {
+  readonly templateOrgId: OrgId;
   readonly instanceId: string;
   readonly groupId: string;
   readonly templateKey: string;
@@ -130,6 +132,7 @@ export interface CanvasInstanceRepository {
   /** 模板展示名 + 分区（初始 markdown 的原料）。`null` = 模板版本不存在。 */
   findTemplateContent(
     orgId: OrgId,
+    templateOrgId: OrgId,
     key: string,
     version: number,
   ): Promise<TemplateContentFacts | null>;

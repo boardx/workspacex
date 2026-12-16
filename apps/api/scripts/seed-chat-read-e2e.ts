@@ -23,17 +23,14 @@ import {
 import { addChatMessage, addChatThread } from "../tests/support/chat-db";
 import { addCapability } from "../tests/support/db";
 import { createChatWave2FixtureSchema } from "../tests/support/chat-wave2-fixture-schema";
-/**
- * 5 点迭代要求第②条的画布模板种子——与 `backfill-canvas-builtin-templates.ts` 同一条
- * 纪律（该脚本文件头「走的是真实 create/publish 用例，不是裸 INSERT」）：写入必须走
- * `PgDatabase` + 真实 application 用例，逐条模拟「组织 admin 在后台点了一次新建、点了
- * 一次发布」，鉴权（`requireTemplateAdmin` = org admin）与状态机全部照走一遍，不给
- * `canvas_templates` 这张不变量复杂的表另开一条裸写路径。
- */
+/** 通过平台服务账号调用创建、发布用例，使用与内置模板回填一致的校验。 */
 import { appConfig } from "../src/infrastructure/db/pg-config";
 import { PgDatabase } from "../src/infrastructure/db/pg-database";
 import { PgIdentityRepository } from "../src/infrastructure/identity/pg-identity-repository";
 import { PgCanvasTemplateRepository } from "../src/infrastructure/canvas/pg-canvas-template-repository";
+import { backfillPlatformOrg } from "./backfill-platform-org";
+import { SERVICE_ACTOR_ID } from "../src/infrastructure/skill/ensure-platform-skill-catalog";
+import { PLATFORM_ORG_ID } from "../src/domain/org-id";
 import { createTemplate } from "../src/application/canvas/create-template";
 import { publishTemplate } from "../src/application/canvas/publish-template";
 import { backfillCanvasBuiltinTemplates } from "./backfill-canvas-builtin-templates";
@@ -792,20 +789,6 @@ for (let index = 1; index <= 30; index += 1) {
   });
 }
 
-/**
- * 5 点迭代要求第②条 —— 真实生产 chat「基于上下文生成可视化」的前置条件：本组织
- * 需要有一个**真实、已发布**的画布模板，`buildCanvasTemplateGuidance` 才有东西可注入。
- *
- * ## 为什么用一个**独立**的 actor，不复用 `USER_ID`
- *
- * `requireTemplateAdmin` 只放行 org admin（`canMutateCapabilities`），而 `USER_ID` 在本
- * 夹具里恒是 `addOrgMember(..., "admin", null)`——改它的角色会动到本文件其余全部用例的
- * RBAC 前提（谁能不能挂 skill/发消息全部现由 "admin" 这个角色跑），影响面远超「加一个
- * 模板」这一件事。所以另开一个**只用于本次种子写入、从不参与登录/断言**的专属 admin，
- * 与 `backfill-canvas-builtin-templates.ts` 「找不到 admin 就抛错」不同的是——这里既然
- * 是从零建组织，直接现造一个即可，不必去库里现查。
- */
-
 await asOwner(async (client) => {
   await client.query(
     `INSERT INTO credentials (user_id, email, display_name, password_hash, email_verified_at)
@@ -820,9 +803,9 @@ await asOwner(async (client) => {
   try {
     const identity = new PgIdentityRepository(db);
     const templates = new PgCanvasTemplateRepository(db);
-    const org = toOrgId(ORG_ID);
-    const deps = { identity, templates };
-    const actor = { userId: CANVAS_TEMPLATE_ADMIN_ID, orgId: org };
+    await backfillPlatformOrg();
+    const deps = { backfill: identity, templates };
+    const actor = { userId: SERVICE_ACTOR_ID, orgId: toOrgId(PLATFORM_ORG_ID) };
 
     const created = await createTemplate(deps, {
       ...actor,
@@ -875,7 +858,7 @@ await asOwner(async (client) => {
  * 把本组织每一次 run 的 system prompt（`buildCanvasTemplateGuidance` 列全部已发布模板）
  * 撑大，影响同车道其余用例的模型输入。
  */
-await backfillCanvasBuiltinTemplates(ORG_ID, ["persona"]);
+await backfillCanvasBuiltinTemplates(PLATFORM_ORG_ID, ["persona"]);
 
 /*
  * issue #4260 —— 第一个价值时刻引用闭环（`first-value-citation-loop.spec.ts`）的前置：

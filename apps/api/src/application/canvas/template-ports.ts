@@ -55,6 +55,8 @@ export type PaperSize = z.infer<typeof canvas.PaperSize>;
 export type GridCols = z.infer<typeof canvas.GridCols>;
 export type GridRows = z.infer<typeof canvas.GridRows>;
 
+export type PlatformTemplateVisibility = z.infer<typeof canvas.PlatformTemplateVisibility>;
+
 /** 判定所需，永不披露。 */
 export interface CanvasTemplateScopeFacts {
   readonly key: string;
@@ -83,7 +85,10 @@ export interface CanvasTemplateVersionFacts {
 }
 
 export interface ListCanvasTemplatesQuery {
+  /** Tenant performing this read, also scopes usage counts. */
   readonly orgId: OrgId;
+  /** Defaults to the platform library. Only offline backfills read a tenant's legacy rows. */
+  readonly ownerOrgId?: OrgId;
   /**
    * 要哪些状态。**由用例算好传进来**，仓储不自己解释 `filter` / `forBinding`——
    * 那两个参数怎么映射到状态集合是一条业务判断（I-5 的过滤规则），两处各写一遍
@@ -181,18 +186,13 @@ export interface CanvasTemplateRepository {
   create(cmd: {
     /** Authenticated application actor; omitted only by trusted host/bootstrap callers. */
     readonly actorId?: string;
-    readonly auditAction?: "create" | "adopt";
-    readonly adoptedChrome?: Pick<CanvasTemplateListing, "title" | "footer">;
     readonly orgId: OrgId;
     readonly key: string;
     readonly displayName: string;
     readonly underlyingType: string;
     readonly sections: CreatedCanvasTemplate["sections"];
     readonly visibility: VisibilityScope;
-    /**
-     * `team-only` 归哪个团队。契约的 `createTemplate.in` **没有**这一栏（C_CANVAS_8 ①），
-     * 由用例填创建者自己的团队；创建者无团队时为 null，那一行对所有人不可见（fail-closed）。
-     */
+    /** 平台模板无归属团队。 */
     readonly ownerTeamId: string | null;
     /** 落库前已由用例把 `in.tags` 的省略/`undefined` 归一成 `[]`——仓储永远收到真数组。 */
     readonly tags: readonly string[];
@@ -221,7 +221,7 @@ export interface CanvasTemplateRepository {
     readonly underlyingType: string;
     readonly sections: CreatedCanvasTemplate["sections"];
     readonly visibility: VisibilityScope;
-    /** `team-only` 时非空——契约层 `.refine` 已经挡过一次，这里是第二道防线。 */
+    /** 平台模板无归属团队。 */
     readonly ownerTeamId: string | null;
     /** 同 `create()` 的 `tags`——用例已归一成真数组。 */
     readonly tags: readonly string[];
@@ -246,6 +246,7 @@ export interface CanvasTemplateRepository {
     orgId: OrgId,
     key: string,
     version: number,
+    templateOrgId?: OrgId,
   ): Promise<CanvasTemplateVersionFacts | null>;
 
   /**
@@ -324,16 +325,8 @@ export interface CanvasTemplateRepository {
     actorId?: string,
   ): Promise<void>;
 
-  /**
-   * 仍绑定着这个版本的议程环节 **id 列表**。契约要求 `stillBoundSegmentCount` 是真实计数，
-   * 返回 0 与不返回是两回事。
-   *
-   * ⚠ 返回 id 而不是一个数：数它的是 `domain/canvas/template-lifecycle.ts` 的
-   *   `previewArchiveImpact(boundAgendaSegmentIds)`，它收的就是 id 列表。端口若只回一个数，
-   *   用例就得**造一个等长的假数组**去喂那个函数——一段除了满足签名之外不表示任何东西的
-   *   数据，而它长得和真数据一模一样。让端口回真东西，假数据就没有存在的位置。
-   */
-  listBoundSegmentIds(orgId: OrgId, key: string, version: number): Promise<readonly string[]>;
+  /** 归档预检与列表使用同一条统计查询。跨组织只返回计数，不披露其他组织的环节。 */
+  countBoundSegments(orgId: OrgId, key: string, version: number): Promise<number>;
 
   /* ─────────────────── #493：`bindTemplateToSegment` 的写入面 ─────────────────── */
 
@@ -367,11 +360,12 @@ export interface CanvasTemplateRepository {
     readonly workshopId: string;
     readonly templateKey: string;
     readonly templateVersion: number;
-  }): Promise<"inserted" | "conflict">;
+  }): Promise<"inserted" | "conflict" | "unpublished">;
 }
 
 /** 一行绑定。字段名对齐 `domain/canvas/segment-binding.ts` 的 `SegmentTemplateBinding`。 */
 export interface SegmentBindingRow {
+  readonly templateOrgId: OrgId;
   readonly bindingId: string;
   readonly agendaSegmentId: string;
   readonly templateKey: string;

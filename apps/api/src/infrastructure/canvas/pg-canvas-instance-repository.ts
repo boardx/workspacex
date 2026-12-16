@@ -30,13 +30,14 @@ import type {
   StickyRevisionRow,
   TemplateContentFacts,
 } from "../../application/canvas/instance-ports";
-import type { OrgId } from "../../domain/org-id";
+import { toOrgId, type OrgId } from "../../domain/org-id";
 
 export class PgCanvasInstanceRepository implements CanvasInstanceRepository {
   constructor(private readonly db: DatabasePort) {}
 
   async findTemplateContent(
     orgId: OrgId,
+    templateOrgId: OrgId,
     key: string,
     version: number,
   ): Promise<TemplateContentFacts | null> {
@@ -44,7 +45,7 @@ export class PgCanvasInstanceRepository implements CanvasInstanceRepository {
       const r = await s.query<{ display_name: string; sections: unknown }>(
         `SELECT display_name, sections FROM canvas_templates
           WHERE org_id = $1 AND key = $2 AND version = $3`,
-        [orgId, key, version],
+        [templateOrgId, key, version],
       );
       const row = r.rows[0];
       if (row === undefined) return null;
@@ -114,13 +115,13 @@ export class PgCanvasInstanceRepository implements CanvasInstanceRepository {
         const head = await s.query<{ id: string }>(
           `INSERT INTO canvas_instances
              (id, org_id, agenda_segment_id, workshop_id, group_id,
-              template_key, template_version, idempotency_key, head_version, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,1,$9)
+              template_org_id, template_key, template_version, idempotency_key, head_version, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1,$10)
            ON CONFLICT ON CONSTRAINT canvas_instances_idempotency_uniq DO NOTHING
            RETURNING id`,
           [
             inst.instanceId, cmd.orgId, cmd.agendaSegmentId, cmd.workshopId, inst.groupId,
-            inst.templateKey, inst.templateVersion, cmd.idempotencyKey, cmd.createdBy,
+            inst.templateOrgId, inst.templateKey, inst.templateVersion, cmd.idempotencyKey, cmd.createdBy,
           ],
         );
         if (head.rows.length === 0) {
@@ -152,12 +153,13 @@ export class PgCanvasInstanceRepository implements CanvasInstanceRepository {
         workshop_id: string;
         group_id: string;
         head_version: number;
+        template_org_id: string;
         template_key: string;
         template_version: number;
       }>(
-        // template_key/template_version 是冻结的模板身份（路由事实，不是内容）——
+        // template_org_id/template_key/template_version 是冻结的模板身份（路由事实，不是内容）——
         // render/export 用它取分区定义与几何；本 SELECT 仍然不含 markdown（豁免前提 c）。
-        `SELECT id, workshop_id, group_id, head_version, template_key, template_version
+        `SELECT id, workshop_id, group_id, head_version, template_org_id, template_key, template_version
            FROM canvas_instances WHERE org_id = $1 AND id = $2`,
         [orgId, instanceId],
       );
@@ -168,6 +170,7 @@ export class PgCanvasInstanceRepository implements CanvasInstanceRepository {
         workshopId: row.workshop_id,
         groupId: row.group_id,
         headVersion: row.head_version,
+        templateOrgId: toOrgId(row.template_org_id),
         templateKey: row.template_key,
         templateVersion: row.template_version,
       };

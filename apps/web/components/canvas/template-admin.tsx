@@ -15,7 +15,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import {
-  adoptCanvasTemplate,
+  PLATFORM_TEMPLATE_VISIBILITY,
   archiveCanvasTemplate,
   createCanvasTemplate,
   listCanvasTemplates,
@@ -25,13 +25,10 @@ import {
   updateCanvasTemplateMetadata,
   TEMPLATE_FILTERS,
   TEMPLATE_STATUS_LABEL,
-  TEMPLATE_VISIBILITY_LABEL,
-  TEMPLATE_VISIBILITY_OPTIONS,
   type CanvasTemplate,
   type ListTemplatesFilter,
   type TemplateSection,
   type TemplateStatus,
-  type TemplateVisibility,
 } from "@/lib/live-canvas";
 import { TemplateApplyDialog } from "./template-apply-dialog";
 import { TemplateTrialDialog } from "./template-trial-dialog";
@@ -70,9 +67,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
  *   （**待人类补签**，见 `lib/live-canvas.ts` 与契约的文件头），于是这个按钮打的是真实端点。
  *   ⚠ 建出来的是**草稿**，界面上必须显示成草稿——把「建完」画成「能用了」，
  *     就是在前端把已签核的三段发布流程抹掉一段。
- * · **「发布」**：`publishTemplate.in` 要的 `visibility` 现在有真实来源了——
- *   **就是那一行自己的 `visibility`**（`listTemplates.out` 里逐字有这一栏）。
- *   #464 说它「没有真实来源」，那时属实：屏上一行草稿都不可能存在，因为没人建得出来。
+ * · **「发布」**：统一发布到全平台。模板归属由服务端决定，当前组织仅用于会话校验和项目操作。
  *   ⚠ 仍然**不做**「新建即发布」的复合按钮：服务端是两步，界面就是两步。
  *
  * ## 🟢 #493 补上的第三个入口：「使用」
@@ -102,7 +97,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
  * 可以，需要发布的生命周期的管理，所有的内容进入编辑的界面来管理」。`MinimalCreateDialog`
  * 只问显示名，`key` 由 `createMinimal` 从显示名 slugify（撞了自动换后缀重试），
  * `sections: []`、`visibility: "org-wide"` 都是默认——建完立刻打开 `TemplateEditorPanel`，
- * 分区/可见范围/生命周期动作都在那一个面板里管理。`updateTemplateDraft`（design-delta，
+ * 分区和生命周期动作都在那一个面板里管理。`updateTemplateDraft`（design-delta，
  * 待人类补签，见契约文件头）是这个面板唯一的内容写入口，只对仍是 `draft` 的行生效——
  * 已发布/已归档版本的不可变快照那条不变量**原样保留**，没有被这条新入口推翻。
  *
@@ -121,15 +116,11 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
  *     只是全仓零 UI 调用；`TemplateTrialDialog` 复用 `TemplateApplyDialog` 已验证过的
  *     「工作坊来源 = `listProjects`」模式补上这个入口。
  *  ⑧ **新建时的显示名重名提示**——契约只保证 key 唯一，显示名不唯一在服务端是合法状态；
- *     这里只是**软提示**（不阻断提交），且明确只扫得到当前已加载的行，不假装是全组织扫描。
+ *     这里只是**软提示**（不阻断提交），且明确只扫得到当前已加载的行，不假装是全库扫描。
  *  ⑨ **筛选 / 视图 / 搜索词写进 URL**——同这一屏已有的 `?screen=` 路由习惯一致，
  *     刷新、分享链接、浏览器前进后退都保留当前在看什么。
  *  ⑩ **分区 / 类型·可见性列不再在窄屏彻底消失**——原先 `lg:`/`md:` 断点下这两列整列隐藏、
  *     信息只是没了；现在窄屏下把它们收进「模板」列名字下方的一行小字，信息还在，只是换了位置。
- *
- * 另外两项（③「被 N 场」下钻到具体绑定列表、⑦ team-only 显示归属团队名）需要新增一个
- * 读接口 / 一个契约字段，不是纯前端能闭环的改动——按本仓契约先行的纪律，
- * 这两项**故意没有在这一轮做**，缺口已随实施 PR 报出，不在这里发明一个假读接口垫上。
  */
 
 const STATUS_TONE: Record<TemplateStatus, "primary" | "neutral" | "warning" | "outline"> = {
@@ -206,8 +197,9 @@ export function compareTemplates(a: CanvasTemplate, b: CanvasTemplate, sortBy: S
   return a.version - b.version;
 }
 export function TemplateAdmin({
-  previewRole, initialFilter, initialQuery, initialSort,
+  canManage, previewRole, initialFilter, initialQuery, initialSort,
 }: {
+  canManage: boolean;
   previewRole: ProjectRole | null;
   /** #9：`/canvas/template-admin?filter=...&view=...&q=...` 的初值，见 `canvas/[screen]/page.tsx`。 */
   initialFilter?: string;
@@ -215,12 +207,13 @@ export function TemplateAdmin({
   /** 排序档位的 URL 初值——同上。 */
   initialSort?: string;
 }) {
-  const { session, identity } = useSession();
+  const { session } = useSession();
   if (!session) throw new Error("TemplateAdmin requires an authenticated session");
   const orgId = session.currentOrgId;
   const router = useRouter();
 
-  const [filter, setFilterState] = React.useState<ListTemplatesFilter>(() => parseInitialFilter(initialFilter));
+  const [activeFilter, setFilterState] = React.useState<ListTemplatesFilter>(() => parseInitialFilter(initialFilter));
+  const filter = canManage ? activeFilter : "published";
   const [query, setQueryState] = React.useState(initialQuery ?? "");
   /** #2：默认展示每个 key 的**全部**版本（既有行为，e2e 依赖它）；开着才折叠成每 key 一行。 */
   const [latestOnly, setLatestOnly] = React.useState(false);
@@ -262,7 +255,7 @@ export function TemplateAdmin({
     syncUrl({ sort: s });
   }, [syncUrl]);
 
-  const sourceKey = `${orgId}:${filter}`;
+  const sourceKey = `${orgId}:${canManage}:${filter}`;
   const generation = React.useRef(0);
   const currentSourceKey = React.useRef(sourceKey);
   currentSourceKey.current = sourceKey;
@@ -294,8 +287,6 @@ export function TemplateAdmin({
    */
   const [tagFilter, setTagFilter] = React.useState("");
   const [actionError, setActionError] = React.useState<string | null>(null);
-  // Scope pending/conflicting keys by organization so a switch cannot hide another org's actions.
-  const [adoptions, setAdoptions] = React.useState<ReadonlyMap<string, "正在采用…" | "组织已采用">>(new Map());
   const [notice, setNotice] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
@@ -303,7 +294,9 @@ export function TemplateAdmin({
     const request = ++generation.current;
     setState({ sourceKey, status: "loading" });
     try {
-      const out = await listCanvasTemplates({ orgId, filter });
+      const out = await listCanvasTemplates(canManage
+        ? { orgId, filter, management: true }
+        : { orgId, filter, forBinding: true });
       if (request !== generation.current || currentSourceKey.current !== sourceKey) return;
       setState({ sourceKey, status: "ready", rows: out.templates });
     } catch (error) {
@@ -311,7 +304,7 @@ export function TemplateAdmin({
       // 失败**不得**退化成空列表：那会把「读不到」画成「一个模板都没有」。
       setState({ sourceKey, status: "error", message: describeError(error) });
     }
-  }, [filter, orgId, sourceKey]);
+  }, [canManage, filter, orgId, sourceKey]);
 
   React.useEffect(() => {
     setArchiving(null);
@@ -340,16 +333,12 @@ export function TemplateAdmin({
   //   `status !== "ready"` 分支每次渲染都会产出一个**新的空数组**，让那个 memo
   //   永远失效（eslint react-hooks/exhaustive-deps 正是报的这个）。
   const allRows = React.useMemo(
-    () => {
-      if (visibleState.status !== "ready") return [];
-      // A platform master and its adopted v1 share a key and version. The org copy owns all local actions.
-      const ownedKeys = new Set(visibleState.rows.filter(row => !row.platform).map(row => row.key));
-      return visibleState.rows.filter(row => !row.platform || !ownedKeys.has(row.key));
-    },
+    () => visibleState.status === "ready" ? visibleState.rows : [],
     [visibleState],
   );
+  // CanvasHub 已验证平台权限。角色预览只能隐藏操作，不能授予权限。
   const observer = previewRole === "observer";
-  const readOnly = observer || identity?.org.id !== orgId || identity?.orgRole !== "admin";
+  const readOnly = !canManage || observer;
 
   // #1：搜索按名字/key，纯前端在当前状态筛选结果内再过滤一层——不额外发请求，
   // 服务端的 `filter` 仍是唯一的状态筛选真相源，这里只加一层文本匹配。
@@ -403,32 +392,6 @@ export function TemplateAdmin({
     [rows, sortBy],
   );
 
-  async function adopt(row: CanvasTemplate) {
-    const scopedKey = `${orgId}:${row.key}`;
-    if (readOnly || !row.platform || adoptions.has(scopedKey)) return;
-    setAdoptions(previous => new Map(previous).set(scopedKey, "正在采用…"));
-    setActionError(null);
-    setNotice(null);
-    try {
-      await adoptCanvasTemplate({ key: row.key });
-      if (currentSourceKey.current === sourceKey) setNotice(`已采用「${row.displayName}」，可以编辑组织版本。`);
-    } catch (error) {
-      if (error instanceof ApiError && error.reasonCode === "TEMPLATE_KEY_CONFLICT") {
-        if (currentSourceKey.current === sourceKey) setNotice("组织已采用此模板，可在全部或已归档版本中查看。");
-      } else {
-        setAdoptions(previous => {
-          const remaining = new Map(previous);
-          remaining.delete(scopedKey);
-          return remaining;
-        });
-        if (currentSourceKey.current === sourceKey) setActionError(describeError(error));
-        return;
-      }
-    }
-    setAdoptions(previous => new Map(previous).set(scopedKey, "组织已采用"));
-    await load();
-  }
-
   async function openArchive(row: CanvasTemplate) {
     setActionError(null);
     setNotice(null);
@@ -481,7 +444,7 @@ export function TemplateAdmin({
           displayName: trimmed,
           underlyingType: "canvas",
           sections: [],
-          visibility: "org-wide",
+          visibility: PLATFORM_TEMPLATE_VISIBILITY,
           tags: [...tags],
         });
         setCreating(false);
@@ -489,13 +452,13 @@ export function TemplateAdmin({
         await load();
         // 立刻打开编辑面板——`usageCount` 恒为 0（刚造出来的行不可能已被绑定），
         // `title`/`footer`/`promptText` 恒为空串（`createTemplate` 不收装帧，新模板
-        // 还没起标题/写过提示词），`platform` 恒为 false（刚造出来的必然是本组织自有行）。
+        // 还没起标题/写过提示词）。新草稿由平台持有。
         // `createdAt`/`updatedAt` 恒为"此刻"——`createTemplate.out` 契约没有这两栏
         // （同 `template-editor-panel.tsx` 铸新版本那两处一样的理由），但这一行确实
         // 就是这一刻刚 INSERT 出来的，不是猜的。
         setEditing({
           ...out, usageCount: 0, title: "", footer: "", promptText: "", recommendAfter: [],
-          platform: false,
+          platform: true,
           createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
         });
         return;
@@ -523,6 +486,7 @@ export function TemplateAdmin({
       version: row.version,
       displayName: displayName.trim(),
       tags: [...tags],
+      ...retainedMetadata(row),
     });
     setRenaming(null);
     setNotice(`已更新「${out.displayName}」的名称与标签`);
@@ -592,7 +556,7 @@ export function TemplateAdmin({
       displayName: draft.displayName.trim(),
       underlyingType: draft.underlyingType.trim(),
       sections: draft.sections,
-      visibility: draft.visibility,
+      visibility: PLATFORM_TEMPLATE_VISIBILITY,
       tags: [...(source.tags ?? [])],
       size: source.size,
       gridCols: source.gridCols,
@@ -606,19 +570,13 @@ export function TemplateAdmin({
       version: out.version,
       displayName: out.displayName,
       tags: [...(source.tags ?? [])],
-      title: source.title,
-      footer: source.footer,
-      promptText: source.promptText,
+      ...retainedMetadata(source),
     });
     setMinting(null);
     setNotice(`已基于 v${source.version} 新建草稿 ${out.displayName} v${out.version} —— 还需发布才能被环节使用`);
     await load();
   }
 
-  /**
-   * 🟡 #496。`visibility` 取**那一行自己的**，不是界面上另挑一个：
-   * 让用户在发布时二选一，等于给同一个事实开了第二个入口，而那一栏本来就在行上。
-   */
   async function publish(row: CanvasTemplate) {
     setActionError(null);
     setNotice(null);
@@ -626,7 +584,7 @@ export function TemplateAdmin({
       const out = await publishCanvasTemplate({
         key: row.key,
         version: row.version,
-        visibility: row.visibility,
+        visibility: PLATFORM_TEMPLATE_VISIBILITY,
       });
       const archived = out.archivedVersions.length;
       setNotice(
@@ -680,7 +638,7 @@ export function TemplateAdmin({
         <div className="flex flex-col gap-0.5">
           <h1 className="text-14 font-semibold tracking-tight">画布模板库</h1>
           <p className="text-11 text-muted-foreground">
-            组织 {orgId}
+            模板发布后，所有组织均可直接使用
             {visibleState.status === "ready" && (
               trimmedQuery === "" && !latestOnly
                 ? ` · 当前筛选下 ${rows.length} 个`
@@ -693,9 +651,11 @@ export function TemplateAdmin({
             是「归档」，且归档是可逆置位（O-10，见 `ArchiveDialog`），不是删除。
             这句话放在页头、对全部模板都成立，不重复放进每一行。
           */}
-          <p className="text-9 text-muted-foreground">
-            没有任何画布模板支持永久删除——「归档」是可逆置位，随时可「恢复」。
-          </p>
+          {canManage && (
+            <p className="text-9 text-muted-foreground">
+              没有任何画布模板支持永久删除——「归档」是可逆置位，随时可「恢复」。
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {!readOnly && (
@@ -731,21 +691,23 @@ export function TemplateAdmin({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-panel px-4 py-2">
-        <div className="flex items-center gap-1" role="tablist" aria-label="按状态筛选">
-          {TEMPLATE_FILTERS.map((f) => (
-            <Button
-              key={f}
-              size="xs"
-              variant={filter === f ? "primary" : "ghost"}
-              role="tab"
-              aria-selected={filter === f}
-              onClick={() => setFilter(f)}
-              data-testid={`tpladmin-filter-${f}`}
-            >
-              {FILTER_LABEL[f]}
-            </Button>
-          ))}
-        </div>
+        {canManage && (
+          <div className="flex items-center gap-1" role="tablist" aria-label="按状态筛选">
+            {TEMPLATE_FILTERS.map((f) => (
+              <Button
+                key={f}
+                size="xs"
+                variant={filter === f ? "primary" : "ghost"}
+                role="tab"
+                aria-selected={filter === f}
+                onClick={() => setFilter(f)}
+                data-testid={`tpladmin-filter-${f}`}
+              >
+                {FILTER_LABEL[f]}
+              </Button>
+            ))}
+          </div>
+        )}
         <div className="flex flex-1 items-center justify-end gap-2">
           {/* #1：按名字/key 搜索——纯前端过滤，见 rows 派生处的注释。 */}
           <label className="relative flex min-w-0 max-w-64 flex-1 items-center">
@@ -783,16 +745,18 @@ export function TemplateAdmin({
             </select>
           </label>
           {/* #2：默认关闭——关闭时展示的行集合与本次改动之前完全一致。 */}
-          <Button
-            size="xs"
-            variant={latestOnly ? "primary" : "outline"}
-            aria-pressed={latestOnly}
-            onClick={() => setLatestOnly((v) => !v)}
-            data-testid="tpladmin-latest-only-toggle"
-            title="每个 key 只显示一个最有代表性的版本（优先已发布），其余版本仍在库里、随时切回来看"
-          >
-            只看每个模板的当前版本
-          </Button>
+          {canManage && (
+            <Button
+              size="xs"
+              variant={latestOnly ? "primary" : "outline"}
+              aria-pressed={latestOnly}
+              onClick={() => setLatestOnly((v) => !v)}
+              data-testid="tpladmin-latest-only-toggle"
+              title="每个 key 只显示一个最有代表性的版本（优先已发布），其余版本仍在库里、随时切回来看"
+            >
+              只看每个模板的当前版本
+            </Button>
+          )}
         </div>
       </div>
       {latestOnly && hiddenVersionCount > 0 && (
@@ -820,7 +784,7 @@ export function TemplateAdmin({
       )}
       {tagFilter !== "" && rows.length === 0 && allRows.length > 0 && (
         <p className="border-b border-border-subtle bg-panel px-4 py-1 text-10 text-muted-foreground" data-testid="tpladmin-tag-filter-empty">
-          这个标签下还没有模板 —— 换个标签，或新建一个。
+          这个标签下暂无匹配的模板，请切换标签。
         </p>
       )}
 
@@ -842,7 +806,7 @@ export function TemplateAdmin({
         )}
 
         {visibleState.status === "ready" && rows.length === 0 && allRows.length > 0 && (
-          // #1：搜不到 ≠ 组织里没有模板——用不同的空态文案，别让用户以为要去新建一个。
+          // #1：搜不到 ≠ 模板库为空——用不同的空态文案，别让用户以为要去新建一个。
           <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border p-6" data-testid="tpladmin-search-empty">
             <p className="text-13 font-medium">没有名字或 key 匹配「{query.trim()}」的模板</p>
             <p className="text-11 text-muted-foreground">
@@ -855,8 +819,7 @@ export function TemplateAdmin({
           <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border p-6" data-testid="tpladmin-empty">
             <p className="text-13 font-medium">当前筛选下没有画布模板</p>
             <p className="text-11 text-muted-foreground">
-              这是本组织在服务端的真实结果 —— 这里不会出现任何示例模板。
-              用右上角的「新建模板」建一个草稿，再发布它。
+              {readOnly ? "暂无已发布的画布模板。" : "可以切换筛选条件，或点击「新建模板」创建平台草稿。"}
             </p>
           </div>
         )}
@@ -874,7 +837,7 @@ export function TemplateAdmin({
                 <ResourceCard
                   key={`${t.key}-${t.version}`}
                   testId={`tpladmin-card-${t.key}-${t.version}`}
-                  onClick={() => { setEditing(t); setActionError(null); setNotice(null); }}
+                  onClick={canManage ? () => { setEditing(t); setActionError(null); setNotice(null); } : undefined}
                   ariaLabel={`打开模板「${t.displayName}」`}
                   media={<TemplateA1Thumbnail template={t} />}
                   title={t.displayName}
@@ -904,23 +867,17 @@ export function TemplateAdmin({
                         */}
                         <span data-testid={`canvas-template-usage-${t.key}-${t.version}`}>{t.usageCount}</span>
                         {" 场使用"}
-                                          </span>
+                    </span>
                   }
                   actions={
                     <div className="flex flex-wrap items-center gap-1.5" data-card-stop>
-                        {t.platform && !readOnly && t.status === "published" && (
-                          <Button size="xs" variant="primary" disabled={adoptions.has(`${orgId}:${t.key}`)}
-                            onClick={() => void adopt(t)} data-testid={`tpladmin-adopt-${t.key}`}>
-                            {adoptions.get(`${orgId}:${t.key}`) ?? "采用到组织"}
-                          </Button>
-                        )}
-                        {!t.platform && !observer && t.status === "published" && (
+                        {!observer && t.status === "published" && (
                           <Button size="xs" variant="primary" data-testid={`canvas-template-use-${t.key}-${t.version}`}
                             onClick={() => { setApplying(t); setActionError(null); setNotice(null); }}>
                             <Play aria-hidden className="h-3 w-3" /> 使用
                           </Button>
                         )}
-                        {!t.platform && !readOnly && (
+                        {!readOnly && (
                           <Button size="xs" variant="outline" onClick={() => { setRenaming(t); setActionError(null); setNotice(null); }} data-testid={`tpladmin-rename-${t.key}-${t.version}`}>
                             改名 / 标签
                           </Button>
@@ -939,7 +896,7 @@ export function TemplateAdmin({
                             必须来自真实预检。这里的就地确认只给 draft/trial：
                             它们不可能已被绑定（绑定只接受 published）。
                         */}
-                        {!t.platform && !readOnly && (t.status === "draft" || t.status === "trial") && (
+                        {!readOnly && (t.status === "draft" || t.status === "trial") && (
                           confirmingArchive === `${t.key}-${t.version}` ? (
                             <span className="flex items-center gap-1.5" data-testid={`tpladmin-archive-confirm-${t.key}-${t.version}`}>
                               <span className="text-10 text-destructive">归档？</span>
@@ -956,8 +913,19 @@ export function TemplateAdmin({
                             </Button>
                           )
                         )}
-                        <RowActions row={t} readOnly={readOnly || t.platform} onArchive={() => void openArchive(t)} onRestore={() => void restore(t)} onPublish={() => void publish(t)} onMintVersion={() => { setMinting(t); setActionError(null); setNotice(null); }} onTrial={() => { setTrialing(t); setActionError(null); setNotice(null); }} onEdit={() => { setEditing(t); setActionError(null); setNotice(null); }} />
-                                          </div>
+                        {canManage && (
+                          <RowActions
+                            row={t}
+                            readOnly={readOnly}
+                            onArchive={() => void openArchive(t)}
+                            onRestore={() => void restore(t)}
+                            onPublish={() => void publish(t)}
+                            onMintVersion={() => { setMinting(t); setActionError(null); setNotice(null); }}
+                            onTrial={() => { setTrialing(t); setActionError(null); setNotice(null); }}
+                            onEdit={() => { setEditing(t); setActionError(null); setNotice(null); }}
+                          />
+                        )}
+                    </div>
                   }
                 />
               ))}
@@ -1010,7 +978,7 @@ export function TemplateAdmin({
       {editing && (
         <TemplateEditorPanel
           row={editing}
-          readOnly={readOnly || editing.platform}
+          readOnly={readOnly}
           /* issue #2825——「用完之后推荐」那一栏的候选项。用**本屏已经拉到的**这份列表，
              不在面板里再查一次接口；排除自己（一个模板推荐它自己没有意义）。
              ⚠ 它跟着当前 `filter` 走：筛到「草稿」时候选里就只有草稿。这是刻意的——
@@ -1067,18 +1035,12 @@ function RowActions({
   if (readOnly) return <span className="text-10 text-muted-foreground">只读</span>;
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {/*
-        2026-08-23：「所有的内容进入编辑的界面来管理」——draft 的「编辑」打开可写的
-        `TemplateEditorPanel`；非 draft 内容不可变，同一个入口开成只读预览
-        （`TemplateEditorPanel` 自己按 `row.status` 决定要不要禁用表单）。
-      */}
       <Button size="xs" variant="outline" onClick={onEdit} data-testid={`tpladmin-edit-${row.key}-${row.version}`}>
-        <Pencil aria-hidden className="h-3 w-3" /> {row.status === "draft" ? "编辑" : "查看"}
+        <Pencil aria-hidden className="h-3 w-3" /> {row.status === "archived" ? "查看" : "编辑"}
       </Button>
       {(row.status === "draft" || row.status === "trial") && (
-        // 🟡 #496：`visibility` 取这一行自己的那一栏，不在这里让用户再挑一次。
         <Button size="xs" variant="primary" data-testid={`tpladmin-publish-${row.key}-${row.version}`} onClick={onPublish}>
-          <Rocket aria-hidden className="h-3 w-3" /> 发布（{TEMPLATE_VISIBILITY_LABEL[row.visibility]}）
+          <Rocket aria-hidden className="h-3 w-3" /> 发布到全平台
         </Button>
       )}
       {row.status === "published" && (
@@ -1115,16 +1077,21 @@ interface NewTemplateDraft {
   readonly key: string;
   readonly displayName: string;
   readonly underlyingType: string;
-  readonly visibility: TemplateVisibility;
   /** 契约 `createTemplate.in.sections` 是可变数组，端到端保持同一个类型，不在这里收紧。 */
   readonly sections: TemplateSection[];
+}
+
+function blankSection(sections: readonly TemplateSection[]): TemplateSection {
+  let next = sections.length + 1;
+  while (sections.some(section => section.sectionId === `s${next}`)) next++;
+  return { sectionId: `s${next}`, name: "", order: sections.length, required: false, capacity: null };
 }
 
 /**
  * 2026-08-23——「新建」不再是这个组件的职责（人类原话「新建画布……只需要一个名字就
  * 可以……所有的内容进入编辑的界面来管理」，见 `MinimalCreateDialog` 与
  * `TemplateEditorPanel`）。本组件收窄成**只做「基于此开新版」**——`key` 恒锁定为来源
- * 版本的 key，`displayName`/`sections`/`visibility` 预填自来源版本、可编辑，提交调
+ * 版本的 key，`displayName`/`sections` 预填自来源版本、可编辑，提交调
  * `mintCanvasTemplateVersion` 产出下一个版本的草稿。
  *
  * ## 分区在这里预填，不是「只能在这里定」
@@ -1132,11 +1099,6 @@ interface NewTemplateDraft {
  * 旧版本这条注释说「分区结构只能在这里定」——不再成立：产出的新草稿之后还能在
  * `TemplateEditorPanel` 里继续改（`updateTemplateDraft`，2026-08-23 补上）。这里预填
  * 来源版本的分区只是给一个合理起点，不是「过了这一步就锁死」。
- *
- * ## 失败原样回显
- *
- * `TEAM_REQUIRED_FOR_TEAM_ONLY` 等码走 `describeCreateError`，与 `MinimalCreateDialog`
- * 共用同一段回显逻辑（同一份判据不写两遍）。
  */
 function CreateDialog({
   mintFrom, onClose, onSubmit, existingNames = [],
@@ -1147,15 +1109,15 @@ function CreateDialog({
   /**
    * #8：已加载行里其它模板的显示名——契约只保证 `key` 唯一（`TEMPLATE_KEY_CONFLICT`），
    * 显示名重复在服务端是合法状态，所以这里只是**软提示**，不阻断 `canSubmit`。
-   * ⚠ 只扫得到调用方**当前已加载**的行（受当前状态筛选影响），不是全组织的真扫描——
+   * ⚠ 只扫得到调用方**当前已加载**的行（受当前状态筛选影响），
    *   提示文案如实说「当前列表里」，不冒充一个后端没做过的全局唯一性检查。
    */
   existingNames?: readonly string[];
 }) {
   const [displayName, setDisplayName] = React.useState(mintFrom.displayName);
-  const [visibility, setVisibility] = React.useState<TemplateVisibility>(mintFrom.visibility);
-  const [sectionNames, setSectionNames] = React.useState<readonly string[]>(
-    mintFrom.sections.length > 0 ? mintFrom.sections.map((s) => s.name) : [""],
+  // 保留完整字段和版式。分区改名或删除后，剩余字段仍须指向原有 key 和布局。
+  const [sections, setSections] = React.useState<readonly TemplateSection[]>(() =>
+    mintFrom.sections.length > 0 ? mintFrom.sections : [blankSection([])],
   );
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -1183,20 +1145,10 @@ function CreateDialog({
         key: mintFrom.key,
         displayName,
         underlyingType: mintFrom.underlyingType,
-        visibility,
         // 空名字的分区不提交：它不是一个分区，是一行没填的输入框。
-        sections: sectionNames
-          .map((name, i) => ({ name: name.trim(), order: i }))
-          .filter((s) => s.name.length > 0)
-          .map((s, i) => ({
-            sectionId: `s${i + 1}`,
-            name: s.name,
-            order: i,
-            required: false,
-            // 契约的 `capacity` 可空，且「留白规则对 null 容量断言不出来」是已登记的
-            // 待定项（D-a）。这里如实传 null，而不是替它挑一个上限。
-            capacity: null,
-          })),
+        sections: sections
+          .filter(section => section.name.trim().length > 0)
+          .map((section, order) => ({ ...section, name: section.name.trim(), order })),
       });
     } catch (e) {
       setError(describeCreateError(e));
@@ -1225,7 +1177,7 @@ function CreateDialog({
         <p className="rounded-md border border-warning/40 bg-warning/5 px-2.5 py-1.5 text-11 text-muted-foreground" data-testid="tpladmin-create-draft-note">
           产出的是同一个 key 下的<strong className="text-background-foreground">下一个版本（草稿）</strong>，
           来源版本 v{mintFrom.version} <strong className="text-background-foreground">不受影响</strong>，
-          要被议程环节使用还得再点一次「发布」。分区之后还能回到编辑界面继续改。
+          发布后，所有组织均可使用新版。分区可以在编辑界面继续修改。
         </p>
 
         <label className="flex flex-col gap-1 text-11">
@@ -1259,43 +1211,22 @@ function CreateDialog({
           )}
         </label>
 
-        <label className="flex flex-col gap-1 text-11">
-          <span className="text-muted-foreground">可见范围</span>
-          <select
-            className="rounded-md border border-border bg-background px-2 py-1.5 text-12"
-            value={visibility}
-            onChange={(e) => setVisibility(e.target.value as TemplateVisibility)}
-            data-testid="tpladmin-create-visibility"
-          >
-            {TEMPLATE_VISIBILITY_OPTIONS.map((v) => (
-              <option key={v} value={v}>{TEMPLATE_VISIBILITY_LABEL[v]}</option>
-            ))}
-          </select>
-          {visibility === "team-only" && (
-            // C_CANVAS_8 ①：契约没有 `ownerTeamId`，服务端取创建者自己的团队。
-            // 后果如实说，不在这里挑一个团队替用户决定。
-            <span className="text-10 text-warning" data-testid="tpladmin-create-teamonly-note">
-              归属团队取你自己的团队（契约里没有这一栏）。你若不属于任何团队，这个模板将对所有人不可见。
-            </span>
-          )}
-        </label>
-
         <div className="flex flex-col gap-1" data-testid="tpladmin-create-sections">
           <span className="text-11 text-muted-foreground">分区（导出为 ## 段落；留空即零分区，之后仍可在编辑界面改）</span>
-          {sectionNames.map((name, i) => (
-            <div key={i} className="flex items-center gap-1">
+          {sections.map((section, i) => (
+            <div key={section.sectionId} className="flex items-center gap-1">
               <Input
                 className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-12"
                 placeholder={`分区 ${i + 1}`}
-                value={name}
-                onChange={(e) => setSectionNames(sectionNames.map((n, j) => (j === i ? e.target.value : n)))}
+                value={section.name}
+                onChange={(e) => setSections(sections.map((s, j) => j === i ? { ...s, name: e.target.value } : s))}
                 data-testid={`tpladmin-create-section-${i}`}
               />
               <Button
                 size="icon"
                 variant="ghost"
                 aria-label={`删除分区 ${i + 1}`}
-                onClick={() => setSectionNames(sectionNames.filter((_, j) => j !== i))}
+                onClick={() => setSections(sections.filter((_, j) => j !== i))}
                 data-testid={`tpladmin-create-section-${i}-remove`}
               >
                 <X aria-hidden className="h-3 w-3" />
@@ -1306,7 +1237,7 @@ function CreateDialog({
             size="xs"
             variant="outline"
             className="self-start"
-            onClick={() => setSectionNames([...sectionNames, ""])}
+            onClick={() => setSections([...sections, blankSection(sections)])}
             data-testid="tpladmin-create-add-section"
           >
             <Plus aria-hidden className="h-3 w-3" /> 加一个分区
@@ -1340,7 +1271,7 @@ function CreateDialog({
  * 2026-08-23——「新建画布，的时候，不要在这里放分区设计，也不要放key，只需要一个
  * 名字就可以」（人类原话）。这个对话框**只问显示名**：`key` 由 `createMinimal`
  * 从显示名派生，`sections: []`、`visibility: "org-wide"` 都是空/默认——
- * 内容与可见范围之后在 `TemplateEditorPanel` 里定。
+ * 内容在 `TemplateEditorPanel` 编辑，发布后所有组织均可使用。
  */
 function MinimalCreateDialog({ onClose, onSubmit, knownTags, renaming }: {
   onClose: () => void;
@@ -1398,7 +1329,7 @@ function MinimalCreateDialog({ onClose, onSubmit, knownTags, renaming }: {
             字段与画布内容<strong className="text-background-foreground">不受影响</strong>。</>
           ) : (
             <>建出来的是 <strong className="text-background-foreground">空白草稿</strong>，
-            分区、可见范围都留到下一步的<strong className="text-background-foreground">编辑界面</strong>里定。</>
+            下一步可以设置分区和版式。发布后，所有组织均可使用。</>
           )}
         </p>
 
@@ -1465,9 +1396,8 @@ function ArchiveDialog({
           <div className="flex flex-col gap-1">
             <h2 id="archive-title" className="text-14 font-semibold">归档「{row.displayName} v{row.version}」？</h2>
             <p className="text-12 text-muted-foreground">
-              归档后它<strong className="text-background-foreground">从绑定选择器消失、不能再新增绑定</strong>；
-              但<strong className="text-background-foreground">已建实例不被改动</strong>，
-              已绑定该模板的议程环节现场触发时仍能成功实例化（O-10）。
+              归档后，<strong className="text-background-foreground">所有组织都不能再绑定此模板</strong>。
+              已有画布和已绑定的议程环节不受影响。
             </p>
           </div>
         </div>
@@ -1518,6 +1448,16 @@ function tagsOf(t: CanvasTemplate): readonly string[] {
   return t.tags ?? [];
 }
 
+/** 改名和开新版都走全量元数据写入，须保留平台模板的装帧、提示词和推荐关系。 */
+function retainedMetadata(row: CanvasTemplate) {
+  return {
+    title: row.title,
+    footer: row.footer,
+    promptText: row.promptText,
+    recommendAfter: row.recommendAfter,
+  };
+}
+
 function describeSections(t: CanvasTemplate): string {
   if (t.sections.length === 0) return "无分区";
   return `${t.sections.length} 分区 · ${t.sections.map((s) => s.name).join(" / ")}`;
@@ -1532,7 +1472,7 @@ function describeSections(t: CanvasTemplate): string {
  */
 function describeCreateError(error: unknown): string {
   if (error instanceof ApiError && error.reasonCode === "TEMPLATE_KEY_CONFLICT") {
-    return "这个 key 在本组织已被占用，换一个（服务端 TEMPLATE_KEY_CONFLICT · HTTP 409）";
+    return "这个 key 在平台模板库中已被占用，换一个（服务端 TEMPLATE_KEY_CONFLICT · HTTP 409）";
   }
   return describeError(error);
 }

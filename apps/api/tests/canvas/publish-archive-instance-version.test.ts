@@ -229,12 +229,12 @@ describe("F101 · 模板发布状态机（草稿/试跑/发布/归档）", () =>
 
   describe("previewArchiveImpact —— 归档确认框的「有 N 个议程环节仍绑定此模板」", () => {
     it("stillBoundSegmentCount 是真实计数，返回 0 与不返回是两回事", () => {
-      expect(previewArchiveImpact([]).stillBoundSegmentCount).toBe(0);
-      expect(previewArchiveImpact(["seg-1", "seg-2", "seg-3"]).stillBoundSegmentCount).toBe(3);
+      expect(previewArchiveImpact(0).stillBoundSegmentCount).toBe(0);
+      expect(previewArchiveImpact(3).stillBoundSegmentCount).toBe(3);
     });
 
     it("返回对象里一定带有 stillBoundSegmentCount 这个字段（不是 undefined）", () => {
-      const result = previewArchiveImpact(["seg-1"]);
+      const result = previewArchiveImpact(1);
       expect(result.stillBoundSegmentCount).not.toBeUndefined();
       expect(typeof result.stillBoundSegmentCount).toBe("number");
     });

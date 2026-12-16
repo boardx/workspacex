@@ -29,36 +29,30 @@
  * 不会走到这里；这段注释说的是**即便走到了，这里也不读它们**。
  */
 import type { OrgId } from "../../domain/org-id";
-import type { VisibilityScope } from "../../domain/identity/roles";
-import type { IdentityRepository } from "../identity/ports";
 import { canvas } from "@repo/contracts";
 import { CanvasError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 import type {
-  CanvasTemplateListing,
   CanvasTemplateRepository,
+  PlatformTemplateVisibility,
   CreatedCanvasTemplate,
   PaperSize,
   GridCols,
   GridRows,
 } from "./template-ports";
 
-export interface CreateTemplateDeps {
-  readonly identity: IdentityRepository;
+export type CreateTemplateDeps = CanvasTemplateAdminDeps & {
   readonly templates: CanvasTemplateRepository;
-}
+};
 
 export interface CreateTemplateInput {
-  /** Internal adoption provenance; never read from the public request body. */
-  readonly auditAction?: "create" | "adopt";
-  readonly adoptedChrome?: Pick<CanvasTemplateListing, "title" | "footer">;
   readonly userId: string;
   readonly orgId: OrgId;
   readonly key: string;
   readonly displayName: string;
   readonly underlyingType: string;
   readonly sections: CreatedCanvasTemplate["sections"];
-  readonly visibility: VisibilityScope;
+  readonly visibility: PlatformTemplateVisibility;
   /** `undefined`（省略）与显式 `[]` 在契约层同义——这里统一归一，仓储只收真数组。 */
   readonly tags?: readonly string[];
   /** `undefined`（省略）在契约层归一成 `"A1"`——这里统一归一，仓储只收真枚举值。 */
@@ -76,23 +70,18 @@ export async function createTemplate(
   input: CreateTemplateInput,
 ): Promise<CreatedCanvasTemplate> {
   // 与其余四个写操作**同一个**判定函数：不变量写五遍，漏掉的那一遍不会有任何东西报警。
-  const membership = await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const outcome = await deps.templates.create({
     actorId: input.userId,
-    auditAction: input.auditAction,
-    ...(input.adoptedChrome && { adoptedChrome: input.adoptedChrome }),
     orgId: input.orgId,
     key: input.key,
     displayName: input.displayName,
     underlyingType: input.underlyingType,
     sections: input.sections,
     visibility: input.visibility,
-    // C_CANVAS_8 ①：契约没有 `ownerTeamId`，取创建者自己的团队。他没有团队时是 null，
-    // 而 `team-only` + null owner 对**所有人**不可见（fail-closed，见迁移文件头）。
-    // ⚠ 不要在这里给它编一个默认团队去「修好」这个后果：那会把一个契约缺口变成一条
-    //   没人评审过的可见性规则，而缺口本身就此看不见了。后果如实留着，等人类补签时裁。
-    ownerTeamId: membership.teamId,
+    // Platform operators have no owner team. Offline backfills may retain their original team.
+    ownerTeamId: null,
     tags: input.tags ?? [],
     size: input.size ?? "A1",
     gridCols: input.gridCols ?? canvas.DEFAULT_GRID_COLS,

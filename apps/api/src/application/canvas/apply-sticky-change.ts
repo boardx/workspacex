@@ -214,7 +214,7 @@ export async function applyStickyChange(
 
   // sectionId 映射需要冻结分区名（与 render/export 同一条解析规则）。
   const content = await deps.instances.findTemplateContent(
-    input.orgId, instance.templateKey, instance.templateVersion,
+    input.orgId, instance.templateOrgId, instance.templateKey, instance.templateVersion,
   );
   if (content === null) {
     throw new Error(

@@ -127,7 +127,7 @@ async function setChrome(
   sectionsForPrompt: readonly { readonly name: string; readonly type: "便利贴列表" | "短文本" }[],
 ): Promise<void> {
   await updateTemplateMetadata(
-    { identity, templates },
+    { backfill: identity, templates },
     {
       userId: actorId, orgId: org, key: spec.key, version,
       displayName, tags: [...tags],
@@ -249,7 +249,7 @@ export async function backfillCanvasBuiltinTemplates(
     //   `Guarded<>`（可见性尚未拆封），裸取字段拿不到；而拆封需要一次可见性判定，
     //   那正是这个用例在做的事。同文件头那条纪律——写路径走真实用例，读路径没有理由例外。
     const { templates: existing } = await listOrgTemplates(
-      { identity, templates, ids: { next: () => `backfill-${orgId}` } },
+      { identity, management: { backfill: identity }, templates, ids: { next: () => `backfill-${orgId}` } },
       { userId: actorId, orgId: org, filter: "all" },
     );
     const latestByKey = pickCurrentRowByKey(existing);
@@ -334,7 +334,7 @@ export async function backfillCanvasBuiltinTemplates(
           continue;
         }
         const minted = await mintTemplateVersion(
-          { identity, templates },
+          { backfill: identity, templates },
           {
             userId: actorId, orgId: org, key: spec.key, displayName,
             underlyingType: "canvas", sections: [...sections], visibility: "org-wide",
@@ -344,7 +344,7 @@ export async function backfillCanvasBuiltinTemplates(
           { fromBackfill: true },
         );
         await publishTemplate(
-          { identity, templates },
+          { backfill: identity, templates },
           { userId: actorId, orgId: org, key: spec.key, version: minted.version, visibility: "org-wide" },
         );
         // 装帧走 `updateTemplateMetadata`（对任何状态生效，物理上碰不到 sections），
@@ -361,7 +361,7 @@ export async function backfillCanvasBuiltinTemplates(
       let outcome;
       try {
         outcome = await createTemplate(
-          { identity, templates },
+          { backfill: identity, templates },
           {
             userId: actorId,
             orgId: org,
@@ -385,7 +385,7 @@ export async function backfillCanvasBuiltinTemplates(
       }
 
       await publishTemplate(
-        { identity, templates },
+        { backfill: identity, templates },
         { userId: actorId, orgId: org, key: spec.key, version: outcome.version, visibility: "org-wide" },
       );
       await setChrome(identity, templates, org, actorId, spec, outcome.version, displayName, [], "", sections);

@@ -205,7 +205,7 @@ export async function exportCanvasSource(
   const version = await deps.instances.findVersion(input.orgId, input.instanceId, undefined);
   if (version === null) throw new CanvasError("INSTANCE_NOT_FOUND");
   const content = await deps.instances.findTemplateContent(
-    input.orgId, instance.templateKey, instance.templateVersion,
+    input.orgId, instance.templateOrgId, instance.templateKey, instance.templateVersion,
   );
   if (content === null) {
     throw new Error(

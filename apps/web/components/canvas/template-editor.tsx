@@ -60,7 +60,7 @@ export function TemplateEditor({
             <Badge tone="warning" data-testid="tpled-has-unpublished">有未发布改动 · {head.draftVersion} 草稿</Badge>
           )}
         </div>
-        <span className="text-10 text-muted-foreground">可见范围 · {head.visibility}</span>
+        <span className="text-10 text-muted-foreground">可见范围 · 全平台</span>
         <Button size="xs" variant="outline" disabled={readOnly} data-testid="tpled-tryrun">在项目里试跑</Button>
         <Button
           size="xs" variant="primary" disabled={readOnly} data-testid="tpled-publish"
@@ -80,7 +80,7 @@ export function TemplateEditor({
             "zone-max": "便签上限必须 ≥ 1",
           }}
           depFailure={{ what: "设计对话的 AI（Ava）暂不可用，可继续手工编辑分区结构与 Markdown" }}
-          denial={{ layer: "organization", reason: "画布模板属组织后台，仅组织管理员 / 模板作者可编辑；你是观察者，只能预览结构" }}
+          denial={{ layer: "organization", reason: "只有平台管理员可以编辑画布模板。观察者只能预览结构。" }}
           successMessage={`${head.draftVersion} 已发布 · 11 个项目将用新版`}
         >
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
@@ -317,7 +317,7 @@ export function TemplateEditor({
           {readOnly && (
             <p className="mt-3 flex items-center gap-1.5 rounded-md border border-border-subtle bg-panel px-3 py-2 text-11 text-muted-foreground" data-testid="tpled-readonly-note">
               <Lock aria-hidden className="h-3.5 w-3.5" />
-              {previewRole === "observer" ? "观察者" : "组员"}视角：仅预览模板结构，发布 / 回滚 / 编辑均不可用（写权限在组织后台）。
+              {previewRole === "observer" ? "观察者" : "组员"}视角：仅预览模板结构，发布 / 回滚 / 编辑均不可用（仅平台管理员可操作）。
             </p>
           )}
         </StateShell>

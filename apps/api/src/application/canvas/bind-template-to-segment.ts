@@ -20,14 +20,10 @@
  *
  * ## 两个权限判据，两个不同的答案，都不是新发明的
  *
- * · 改模板注册表（publish / trial / archive / restore）判 **org admin**
- *   （`template-admin.ts` 的 `requireTemplateAdmin` → `canMutateCapabilities`）。
+ * · 改平台模板注册表需要平台管理权限。
  * · **用**一个模板判**工作坊里的引导师** —— `usecases.md` 的 `pre:` 逐字只有「引导师」。
  *   ⇒ 走 `authorize()` 与 `PROJECT_ROLE_MATRIX` 的 `agendaSegment.bindTemplate`，
  *   与 `advanceAgendaSegment` 同一条路径、同一张矩阵。
- *
- * 「谁能配置这个组织有哪些模板」与「谁能在现场把模板用起来」本来就是两件事；把它们并成
- * 一个判据，要么组织管理员在现场绑不了，要么引导师能改全组织的模板库。
  *
  * ## `VERSION_CHANGED` 没有被实现，这一点是说出来的
  *
@@ -41,7 +37,7 @@
  * 逐字同型（一个存在于 err 联合、却没有可达路径的码）。
  */
 import { canBindTemplateToSegment } from "../../domain/canvas/segment-binding";
-import type { OrgId } from "../../domain/org-id";
+import { PLATFORM_ORG_ID, toOrgId, type OrgId } from "../../domain/org-id";
 import { authorize, type AuthorizeDeps } from "../identity/authorize";
 import { CanvasError } from "./errors";
 import {
@@ -101,7 +97,10 @@ export async function bindTemplateToSegment(
   if (!decision.allowed) throw new CanvasError("ROLE_INSUFFICIENT");
 
   // ③ 模板当前状态 + 该环节已有的绑定 —— 判定所需的两个事实。
-  const version = await deps.templates.findVersion(input.orgId, input.templateKey, input.templateVersion);
+  // 项目和 RLS 都保留在本组织。新绑定只指向平台版本，同 key 的旧组织副本不参与。
+  const version = await deps.templates.findVersion(
+    input.orgId, input.templateKey, input.templateVersion, toOrgId(PLATFORM_ORG_ID),
+  );
   const existing = await deps.templates.listSegmentBindings(input.orgId, input.agendaSegmentId);
 
   // ④ 判定整段来自 domain，本文件一条 `if` 都不复述。
@@ -126,6 +125,7 @@ export async function bindTemplateToSegment(
     templateKey: input.templateKey,
     templateVersion: input.templateVersion,
   });
+  if (wrote === "unpublished") throw new CanvasError("TEMPLATE_ARCHIVED");
   if (wrote === "conflict") throw new CanvasSegmentBindingExistsError(input.templateKey);
 
   // ⚠ `boundTemplateVersion` 回的是**请求里那个版本**，不是「模板现在是哪个版本」。

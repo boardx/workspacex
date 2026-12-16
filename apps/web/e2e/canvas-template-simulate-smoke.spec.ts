@@ -34,9 +34,9 @@ import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
 const API = "/__fullstack_api";
 
-async function loginAsAdmin(page: Page) {
+async function loginAsCanvasAdmin(page: Page) {
   await page.goto("/login");
-  await page.getByTestId("login-email").fill(FULLSTACK_E2E.adminEmail);
+  await page.getByTestId("login-email").fill(FULLSTACK_E2E.canvasAdminEmail);
   await page.getByTestId("login-password").fill(FULLSTACK_E2E.adminPassword);
   await page.getByTestId("login-submit").click();
   await expect(page).toHaveURL(/\/home$/);
@@ -45,7 +45,7 @@ async function loginAsAdmin(page: Page) {
 test("admin types a prompt into chat 模拟, gets a real model round trip back, and it renders on the canvas grid", async ({ page }) => {
   const { canvasSimulateName: NAME } = FULLSTACK_E2E;
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await page.goto("/canvas/template-admin?view=list");
   await expect(page.getByTestId("tpladmin-root")).toBeVisible();
 
@@ -189,7 +189,7 @@ test("admin types a prompt into chat 模拟, gets a real model round trip back, 
 test("counterproof: the rendered result reflects the network response body, not the typed prompt verbatim", async ({ page }) => {
   const { canvasSimulateCounterproofName: NAME } = FULLSTACK_E2E;
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await page.goto("/canvas/template-admin?view=list");
   await expect(page.getByTestId("tpladmin-root")).toBeVisible();
 
@@ -253,7 +253,7 @@ test("counterproof: the rendered result reflects the network response body, not 
 test("R2：结果画布真的可以编辑——点「＋便签」工具落一张便签，画布状态真的变了", async ({ page }) => {
   const { canvasSimulateEditName: NAME } = FULLSTACK_E2E;
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await page.goto("/canvas/template-admin?view=list");
   await expect(page.getByTestId("tpladmin-root")).toBeVisible();
 
@@ -332,7 +332,7 @@ test("R2：结果画布真的可以编辑——点「＋便签」工具落一张
 test("R2：模型调不通时，浏览器里看到的是诚实的错误提示，不是卡死或假成功", async ({ page }) => {
   const { canvasSimulateErrorName: NAME } = FULLSTACK_E2E;
 
-  await loginAsAdmin(page);
+  await loginAsCanvasAdmin(page);
   await page.goto("/canvas/template-admin?view=list");
   await expect(page.getByTestId("tpladmin-root")).toBeVisible();
 

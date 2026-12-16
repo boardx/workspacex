@@ -1,3 +1,4 @@
+// @global-scope-fixture platform-org-write: setupCanvasPlatform resets the catalog before each test and cleanupCanvasPlatform clears it after the suite.
 // @global-scope-fixture table:credit_wallets: funds and clears the dedicated suggestion test payer.
 /**
  * 2026-08-23 —— `POST /canvas/templates/suggestions`：真实浏览器/HTTP → controller →
@@ -8,8 +9,7 @@
  *    表在调用前后行数不变（见用例文件头「为什么不直接写库」）。
  * ② 模型返回解析不出来的东西 / 调用失败，两种失败都映射到同一个
  *    reasonCode（`TEMPLATE_SUGGESTION_UNAVAILABLE`），503。
- * ③ 非管理员被拒（`ROLE_INSUFFICIENT`），与 `createTemplate` 同一个判定函数
- *    （`requireTemplateAdmin`），这里只补一条整合测试，不重复其单测。
+ * ③ 平台管理员以外的请求返回 ROLE_INSUFFICIENT，模型调用次数保持为零。
  *
  * 起一个真实本地 HTTP 服务器扮演模型 provider，是 `guided-workflow-command.test.ts`
  * 已经用过的做法——让真实的 `ConfiguredModelProvider` 代码路径原样跑一遍，不在应用图里
@@ -19,6 +19,8 @@ import { createServer, type Server } from "node:http";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { canvas as C } from "@repo/contracts";
+import { PLATFORM_ORG_ID } from "../../src/domain/org-id";
+import { cleanupCanvasPlatform, setupCanvasPlatform } from "../support/canvas-platform";
 import { addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
@@ -26,6 +28,7 @@ process.env.KERNEL_QUIET = "1";
 
 const ORG = "org-1798-suggest-sections";
 const ADMIN = "u-1798-admin";
+const ORG_ADMIN = `${ADMIN}-org-only`;
 const MEMBER = "u-1798-member";
 
 let app: NestExpressApplication;
@@ -104,6 +107,7 @@ afterAll(async () => {
   await app?.close();
   await clearSuggestionCredit();
   await resetOrgs(ORG);
+  await cleanupCanvasPlatform(ADMIN);
   await new Promise<void>((resolve, reject) => modelServer.close((error) => (error ? reject(error) : resolve())));
 });
 
@@ -112,8 +116,10 @@ beforeEach(async () => {
   modelCalls = 0;
   await clearSuggestionCredit();
   await resetOrgs(ORG);
+  await setupCanvasPlatform(ADMIN);
   const fixture = await seedOrg({ orgId: ORG, projectId: "proj-1798" });
-  await addOrgMember(ORG, ADMIN, "admin", fixture.teams.energy ?? null);
+  await addOrgMember(ORG, ADMIN, "consultant", fixture.teams.energy ?? null);
+  await addOrgMember(ORG, ORG_ADMIN, "admin", fixture.teams.energy ?? null);
   await asOwner((session) => session.query(
     "INSERT INTO credit_wallets(owner_type, owner_id, balance) VALUES ('user', $1, 20000000)",
     [ADMIN],
@@ -138,10 +144,10 @@ const suggest = (prompt: string, userId = ADMIN) =>
   });
 
 async function templateRowCount(): Promise<number> {
-  return asApp(ORG, async (c) => {
+  return asApp(PLATFORM_ORG_ID, async (c) => {
     const r = await c.query<{ count: string }>(
       "SELECT COUNT(*)::text AS count FROM canvas_templates WHERE org_id = $1",
-      [ORG],
+      [PLATFORM_ORG_ID],
     );
     return Number(r.rows[0]!.count);
   });
@@ -181,8 +187,8 @@ describe("2026-08-23 · POST /canvas/templates/suggestions", () => {
     expect(body.reasonCode).toBe("TEMPLATE_SUGGESTION_UNAVAILABLE");
   });
 
-  it("③ 非管理员被拒——与 createTemplate 同一个判定函数（ROLE_INSUFFICIENT），且模型没被调用", async () => {
-    const res = await suggest("商业模式画布", MEMBER);
+  it.each([MEMBER, ORG_ADMIN])("③ 非平台管理员 %s 被拒，模型没有被调用", async (userId) => {
+    const res = await suggest("商业模式画布", userId);
     expect(res.status).toBe(403);
     const body = await res.json() as { reasonCode?: unknown };
     expect(body.reasonCode).toBe("ROLE_INSUFFICIENT");

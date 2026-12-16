@@ -26,17 +26,15 @@ import {rethrowCreditConsumption} from "../billing/credit-consumption";
 import type { OrgId } from "../../domain/org-id";
 import type { ModelCallPort } from "../agent-run/ports";
 import { ModelCallError } from "../agent-run/ports";
-import type { IdentityRepository } from "../identity/ports";
 import { buildCanvasTemplateGuidance, type CanvasTemplateGuidanceInfo } from "../agent-run/canvas-template-guidance";
 import { canvasTemplateModelConfig } from "./canvas-template-model-config";
 import { CanvasError } from "./errors";
-import { requireTemplateAdmin } from "./template-admin";
+import { requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 
-export interface SimulateTemplateRunDeps {
-  readonly identity: IdentityRepository;
+export type SimulateTemplateRunDeps = CanvasTemplateAdminDeps & {
   readonly model: ModelCallPort;
   readonly modelProvider?: string;
-}
+};
 
 export interface SimulateTemplateRunInput {
   readonly userId: string;
@@ -60,7 +58,7 @@ export async function simulateTemplateRun(
   input: SimulateTemplateRunInput,
 ): Promise<SimulatedTemplateRun> {
   // 与其余六个 canvas 模板操作同一个判定函数——见 `template-admin.ts` 文件头。
-  await requireTemplateAdmin({ identity: deps.identity }, input);
+  await requireTemplateAdmin(deps, input);
 
   const guidanceInfo: CanvasTemplateGuidanceInfo = {
     key: input.key,

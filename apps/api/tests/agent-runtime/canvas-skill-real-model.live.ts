@@ -61,7 +61,7 @@ async function seed(scope: typeof org, id: string) {
   await seedAgendaSegment(scope,project,`segment-${scope}`);
   await asApp(scope,c=>c.query("INSERT INTO canvas_templates(org_id,key,version,display_name,status,builtin,visibility,underlying_type,sections) VALUES($1,'swot',1,'SWOT','published',false,'org-wide','canvas','[]')",[scope]));
   const markdown='# Synthetic workflow\n\n```mermaid\ngraph TD\n A[Start]-->B[Review]\n```\n';
-  await new PgCanvasInstanceRepository(db).createInstances({orgId:scope,agendaSegmentId:`segment-${scope}`,workshopId:project,idempotencyKey:'fixture',createdBy:'actor',instances:[{instanceId:`canvas-${scope}`,groupId:seeded.groups.g1!,templateKey:'swot',templateVersion:1,initialVersionId:`cv-${scope}`,initialMarkdown:markdown,contentHash:createHash('sha256').update(markdown).digest('hex')}]});
+  await new PgCanvasInstanceRepository(db).createInstances({orgId:scope,agendaSegmentId:`segment-${scope}`,workshopId:project,idempotencyKey:'fixture',createdBy:'actor',instances:[{instanceId:`canvas-${scope}`,groupId:seeded.groups.g1!,templateOrgId:scope,templateKey:'swot',templateVersion:1,initialVersionId:`cv-${scope}`,initialMarkdown:markdown,contentHash:createHash('sha256').update(markdown).digest('hex')}]});
   await asApp(scope,c=>c.query("UPDATE projects SET name='Cedar' WHERE org_id=$1 AND id=$2",[scope,project]));
   await addOrgMember(scope,"intruder","consultant",null);
   await addChatThread({ orgId: scope, id: thread, projectId: null, visibilityScope: "private", createdBy: "actor" });

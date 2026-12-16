@@ -98,10 +98,10 @@ export async function instantiateCanvasesForSegment(
 
   // ④ 逐条绑定 × 逐个分组，冻结语义整段来自 domain 纯函数。
   const bindings = await deps.templates.listSegmentBindings(input.orgId, input.agendaSegmentId);
-  const planned: Array<GroupInstance & { initialMarkdown: string }> = [];
+  const planned: Array<GroupInstance & { templateOrgId: OrgId; initialMarkdown: string }> = [];
   for (const binding of bindings) {
     const content = await deps.instances.findTemplateContent(
-      input.orgId, binding.templateKey, binding.boundTemplateVersion,
+      input.orgId, binding.templateOrgId, binding.templateKey, binding.boundTemplateVersion,
     );
     // 绑定行有 FK 指向模板行，这里查不到只能是并发删表级事故——如实炸，不静默跳过。
     if (content === null) {
@@ -119,7 +119,9 @@ export async function instantiateCanvasesForSegment(
       existingByIdempotencyKey: new Map(),
       makeInstanceId: () => deps.newId("cvinst"),
     });
-    for (const inst of created) planned.push({ ...inst, initialMarkdown: markdown });
+    for (const inst of created) {
+      planned.push({ ...inst, templateOrgId: binding.templateOrgId, initialMarkdown: markdown });
+    }
   }
   if (planned.length === 0) return { instances: [] };
 
@@ -133,6 +135,7 @@ export async function instantiateCanvasesForSegment(
     instances: planned.map((p) => ({
       instanceId: p.instanceId,
       groupId: p.groupId,
+      templateOrgId: p.templateOrgId,
       templateKey: p.templateKey,
       templateVersion: p.templateVersion,
       initialVersionId: deps.newId("cvver"),

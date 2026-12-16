@@ -248,7 +248,7 @@ test.describe("核心闭环八步", () => {
   test("步骤 4：新增 canvas 模板 → 刷新仍在（#496 / PR #508 交付；#1897 UX 简化后于 #1916 跟进）", async ({ page }) => {
     const name = "闭环验收模板";
 
-    await loginAsAdmin(page);
+    await loginAs(page, FULLSTACK_E2E.canvasAdminEmail, FULLSTACK_E2E.adminPassword);
     await page.goto("/canvas/template-admin?view=list");
     await expect(page.getByTestId("tpladmin-root")).toBeVisible();
 
@@ -852,7 +852,7 @@ test.describe("核心闭环八步", () => {
    *
    * ## 为什么登录的是引导师而不是管理员
    *
-   * 「谁能改这个组织有哪些模板」判 org admin，「谁能**用**一个模板」判工作坊里的引导师
+   * 「谁能维护模板库」判平台管理员，「谁能**用**一个模板」判工作坊里的引导师
    * ——两个判据，`application/canvas/bind-template-to-segment.ts` 的文件头逐字写了为什么。
    * 种子里 `FULLSTACK_E2E.email` 是 sentinel 工作坊的 facilitator，admin 不是它的成员，
    * 用 admin 跑这一步会拿到 403 `ROLE_INSUFFICIENT` —— 红，但不是因为对的原因。

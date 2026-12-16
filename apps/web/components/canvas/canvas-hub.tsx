@@ -1,5 +1,7 @@
 "use client";
 import * as React from "react";
+import { useOptionalSession } from "@/components/session/session-provider";
+import { usePlatformAccess } from "@/lib/live-platform-access";
 import { AppShell } from "@/components/shell/app-shell";
 import type { ProjectRole } from "@/lib/identity";
 import { PROJECT_ROLE_LABEL, PROJECT_ROLES } from "@/lib/identity";
@@ -35,10 +37,7 @@ import { CanvasRightPanel } from "./canvas-right-panel";
  * 其余五屏不挂，理由与当年 `isEditor` 判断同型：不同屏各自的导航需求不同，
  * 不该共用同一份「有没有左栏」的开关。
  */
-export function CanvasHub({
-  previewRole, uiState, screen, initialConflict,
-  tplFilter, tplQuery, tplSort,
-}: {
+interface CanvasHubProps {
   previewRole: ProjectRole | null;
   uiState: UiState;
   screen: CanvasScreen;
@@ -48,29 +47,44 @@ export function CanvasHub({
   tplQuery?: string;
   /** 排序档位的 URL 初值——同上，见 `template-admin.tsx` 的 `SortBy`。 */
   tplSort?: string;
-}) {
+}
+
+export function CanvasHub(props: CanvasHubProps) {
+  const session = useOptionalSession();
+  if (props.screen === "template-admin" || props.screen === "template-editor") {
+    const userId = session?.session?.userId ?? null;
+    // 按账号重新校验，避免换号时复用前一位管理员的授权或编辑草稿。
+    return <PlatformTemplateHub key={userId} userId={userId} {...props} />;
+  }
+  return <CanvasScreenContent {...props} />;
+}
+
+function PlatformTemplateHub({ userId, ...props }: CanvasHubProps & { userId: string | null }) {
+  const access = usePlatformAccess(userId);
+  if (props.screen === "template-editor" && !access?.platformOperator) {
+    return (
+      <AppShell previewRole={props.previewRole} hideTopBar>
+        <p className="p-6 text-13 text-muted-foreground" role="status" data-testid="tpladmin-restricted">
+          仅平台管理员可以管理画布模板。
+        </p>
+      </AppShell>
+    );
+  }
+  return <CanvasScreenContent {...props} canManageTemplates={access?.platformOperator === true} />;
+}
+
+function CanvasScreenContent({
+  previewRole, uiState, screen, initialConflict,
+  tplFilter, tplQuery, tplSort, canManageTemplates = false,
+}: CanvasHubProps & { canManageTemplates?: boolean }) {
   // 编辑器屏用画布三区左右栏；模板库屏用后台通用侧栏；其余屏是全宽单栏（各自内部布局）
   const isEditor = screen === "editor";
-  const isTemplateAdmin = screen === "template-admin";
+  const isTemplateAdmin = screen === "template-admin" && canManageTemplates;
 
   return (
     <AppShell
       previewRole={previewRole}
-      /*
-        人类 2026-08-26 截图实测：「后台的 admin 的界面，去掉上面的 header，多余的」。
-
-        `template-admin` 屏挂的是 `AdminNav`——它就是组织后台，与 `/admin/*` 是同一个面，
-        只是因为历史原因路由在 `/canvas` 下。顶栏在这里逐项都是重复的：组织名与角色
-        左栏已经写着（`组织后台 · 当前组织的 AI 能力与成员管理面`），组织 id 页头还写了一遍，
-        而「不在具体项目里」那句提示本就已经在 `/admin/*` 上被判为噪音隐藏掉了
-        （`top-bar.tsx` 的 F1971）——只是那条判定看 `pathname`，而本屏的 pathname
-        是 `/canvas`，于是同一个后台的同一句提示，换个路由就又冒出来了。
-
-        ⚠ 不去给 `top-bar.tsx` 的路由清单再加一条 `/canvas`：那会让"哪些屏算后台"
-          这件事在「两个地方」各写一份（pathname 清单 与 这里的 `isTemplateAdmin`），
-          而本项目已五次因同一事实声明在两处而漂移。这里用既有的 `hideTopBar`
-          （`/admin/skill/[id]` 的沉浸式工作台先例），判据只有 `isTemplateAdmin` 一处。
-      */
+      // 模板管理沿用平台后台侧栏，不显示当前组织的顶栏。
       hideTopBar={isTemplateAdmin}
       left={
         isEditor ? <CanvasLeftPanel />
@@ -83,7 +97,14 @@ export function CanvasHub({
         <PreviewControlBar screen={screen} state={uiState} role={previewRole} />
         <div className="min-h-0 flex-1">
           {screen === "template-admin" && (
-            <TemplateAdmin previewRole={previewRole} initialFilter={tplFilter} initialQuery={tplQuery} initialSort={tplSort} />
+            <TemplateAdmin
+              key={canManageTemplates ? "management" : "published"}
+              canManage={canManageTemplates}
+              previewRole={previewRole}
+              initialFilter={tplFilter}
+              initialQuery={tplQuery}
+              initialSort={tplSort}
+            />
           )}
           {screen === "template-editor" && <TemplateEditor state={uiState} previewRole={previewRole} />}
           {screen === "segment-binding" && <SegmentBinding state={uiState} previewRole={previewRole} />}

@@ -25,10 +25,10 @@
  */
 import { canCreateNewBinding, type TemplateStatus } from "../../domain/canvas/template-lifecycle";
 import { decideCapabilityVisibility } from "../../domain/identity/capability-listing";
-import type { OrgId } from "../../domain/org-id";
+import { isPlatformOwned, type OrgId } from "../../domain/org-id";
 import type { DecisionIdFactory, IdentityRepository } from "../identity/ports";
 import { discloseDecided, isDisclosed } from "../security/permission-filter";
-import { requireOrgMember } from "./template-admin";
+import { requireOrgMember, requireTemplateAdmin, type CanvasTemplateAdminDeps } from "./template-admin";
 import type {
   CanvasTemplateListing,
   CanvasTemplateRepository,
@@ -38,6 +38,8 @@ export interface ListTemplatesDeps {
   readonly identity: IdentityRepository;
   readonly templates: CanvasTemplateRepository;
   readonly ids: DecisionIdFactory;
+  /** Only injected by the management endpoint or an offline backfill. */
+  readonly management?: CanvasTemplateAdminDeps;
 }
 
 export type TemplateFilter = "all" | "published" | "draft" | "archived";
@@ -77,11 +79,14 @@ export async function listTemplates(
   deps: ListTemplatesDeps,
   input: ListTemplatesInput,
 ): Promise<{ readonly templates: readonly CanvasTemplateListing[] }> {
-  const membership = await requireOrgMember({ identity: deps.identity }, input);
+  const membership = deps.management
+    ? await requireTemplateAdmin(deps.management, input)
+    : await requireOrgMember(deps, input);
 
   const rows = await deps.templates.list({
     orgId: input.orgId,
-    statuses: statusesFor(input),
+    ...(deps.management && "backfill" in deps.management && { ownerOrgId: input.orgId }),
+    statuses: statusesFor(deps.management ? input : { ...input, forBinding: true }),
   });
 
   const visible: CanvasTemplateListing[] = [];
@@ -97,7 +102,14 @@ export async function listTemplates(
     });
     // payload 除了这一句拿不出来——忘了判定是**类型错误**，不是一个疏漏。
     const disclosed = discloseDecided(row.listing, decision);
-    if (isDisclosed(disclosed)) visible.push(disclosed.payload);
+    if (!isDisclosed(disclosed)) continue;
+    const rowData = disclosed.payload;
+    // Legacy organization rows are retained for historic references only.
+    if (deps.management && "backfill" in deps.management) {
+      if (rowData.platform === isPlatformOwned(input.orgId)) visible.push(rowData);
+    } else if (rowData.platform && rowData.visibility === "org-wide") {
+      visible.push(rowData);
+    }
   }
 
   return { templates: visible };
