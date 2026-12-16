@@ -2,9 +2,11 @@
 
 import * as React from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   Cpu,
   Download,
+  Image as ImageIcon,
   KeyRound,
   Lock,
   Mic,
@@ -14,28 +16,36 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Volume2,
-  Image as ImageIcon,
+  XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey, MessageParams } from "@/lib/i18n/messages";
 import {
-  MODEL_CAPABILITY_SLOT_META,
   MODEL_COST_TIER_BADGES,
   MODEL_POLICY_PRESETS,
   MULTIMODAL_MODEL_CATALOG,
   applyPolicyUpdateLocally,
+  cancelCoreModelPull,
   createDefaultPolicyForPreset,
+  deleteCoreModel,
   fetchCoreModelsStatus,
   fetchCorePullStatus,
+  formatCatalogModelReason,
+  formatCatalogModelTierLabel,
   loadModelRoutingPolicy,
   normalizeCorePullProgress,
+  parseDiskSpaceWarning,
   pauseCoreModelPull,
   pullCoreModel,
   readCachedModelRoutingPolicy,
   saveModelRoutingPolicy,
   type CoreModelPullProgress,
   type CoreModelsStatusPayload,
+  type DiskSpaceWarning,
   type ModelCapabilitySlotId,
   type ModelCostTier,
   type ModelPolicyPreset,
@@ -61,6 +71,62 @@ const SLOT_MODEL_SUGGESTIONS: Readonly<Record<ModelCapabilitySlotId, readonly st
   "image.generate": ["flux2-klein-4b", "qwen-image-3.0-pro", "gpt-image-2.6", "nano-banana-3"],
 };
 
+const COST_TIER_KEYS: Readonly<Record<ModelCostTier, MessageKey>> = {
+  free: "shell.modelPolicy.costTier.free",
+  standard: "shell.modelPolicy.costTier.standard",
+  flagship: "shell.modelPolicy.costTier.flagship",
+};
+
+const PRESET_TITLE_KEYS: Readonly<Record<ModelPolicyPreset, MessageKey>> = {
+  "local-only": "shell.modelPolicy.preset.local-only.title",
+  "hybrid-cn": "shell.modelPolicy.preset.hybrid-cn.title",
+  "hybrid-flagship": "shell.modelPolicy.preset.hybrid-flagship.title",
+  custom: "shell.modelPolicy.preset.custom.title",
+};
+
+const PRESET_SUBTITLE_KEYS: Readonly<Record<ModelPolicyPreset, MessageKey>> = {
+  "local-only": "shell.modelPolicy.preset.local-only.subtitle",
+  "hybrid-cn": "shell.modelPolicy.preset.hybrid-cn.subtitle",
+  "hybrid-flagship": "shell.modelPolicy.preset.hybrid-flagship.subtitle",
+  custom: "shell.modelPolicy.preset.custom.subtitle",
+};
+
+const SLOT_LABEL_KEYS: Readonly<Record<ModelCapabilitySlotId, MessageKey>> = {
+  "chat.fast": "shell.modelPolicy.slot.chat.fast.label",
+  "chat.reasoning": "shell.modelPolicy.slot.chat.reasoning.label",
+  "audio.asr": "shell.modelPolicy.slot.audio.asr.label",
+  embedding: "shell.modelPolicy.slot.embedding.label",
+  "vision.ocr": "shell.modelPolicy.slot.vision.ocr.label",
+  "image.generate": "shell.modelPolicy.slot.image.generate.label",
+};
+
+const SLOT_DESC_KEYS: Readonly<Record<ModelCapabilitySlotId, MessageKey>> = {
+  "chat.fast": "shell.modelPolicy.slot.chat.fast.desc",
+  "chat.reasoning": "shell.modelPolicy.slot.chat.reasoning.desc",
+  "audio.asr": "shell.modelPolicy.slot.audio.asr.desc",
+  embedding: "shell.modelPolicy.slot.embedding.desc",
+  "vision.ocr": "shell.modelPolicy.slot.vision.ocr.desc",
+  "image.generate": "shell.modelPolicy.slot.image.generate.desc",
+};
+
+type LocalizedNotice = {
+  readonly key: MessageKey;
+  readonly params?: MessageParams;
+  readonly fallbackKeyParam?: { readonly param: string; readonly key: MessageKey };
+};
+
+function renderLocalizedNotice(
+  notice: LocalizedNotice | null,
+  t: (key: MessageKey, params?: MessageParams) => string,
+): string | null {
+  if (!notice) return null;
+  const resolvedParams: MessageParams = { ...(notice.params ?? {}) };
+  if (notice.fallbackKeyParam) {
+    resolvedParams[notice.fallbackKeyParam.param] = t(notice.fallbackKeyParam.key);
+  }
+  return t(notice.key, resolvedParams);
+}
+
 function costBadgeClass(tier: ModelCostTier): string {
   if (tier === "free") {
     return "bg-success-tint text-success-tint-foreground border-success-tint-foreground/20";
@@ -71,7 +137,11 @@ function costBadgeClass(tier: ModelCostTier): string {
   return "bg-warning-tint text-warning-tint-foreground border-warning-tint-foreground/20";
 }
 
-function inferCostTier(target: "local" | "cloud" | "private", modelId: string, preset: ModelPolicyPreset): ModelCostTier {
+function inferCostTier(
+  target: "local" | "cloud" | "private",
+  modelId: string,
+  preset: ModelPolicyPreset,
+): ModelCostTier {
   if (target === "local") return "free";
   const lower = modelId.toLowerCase();
   if (
@@ -106,13 +176,14 @@ export function ModelRoutingPolicyPanel({
   initialTab = "policy",
   onPolicySaved,
 }: ModelRoutingPolicyPanelProps): React.ReactElement {
+  const { t, locale } = useI18n();
   const [activeTab, setActiveTab] = React.useState<"policy" | "models">(initialTab);
   const [policy, setPolicy] = React.useState<ModelRoutingPolicy>(() =>
     readCachedModelRoutingPolicy(),
   );
   const [loadingPolicy, setLoadingPolicy] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
-  const [saveNotice, setSaveNotice] = React.useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = React.useState<LocalizedNotice | null>(null);
 
   // BYOK plaintext key is held strictly in transient component state while typing, never pre-populated from storage/GET.
   const [byokApiKeyInput, setByokApiKeyInput] = React.useState("");
@@ -122,9 +193,11 @@ export function ModelRoutingPolicyPanel({
   const [catalogCategory, setCatalogCategory] = React.useState<"all" | MultimodalCategory>("all");
   const [modelsStatus, setModelsStatus] = React.useState<CoreModelsStatusPayload | null>(null);
   const [pullProgress, setPullProgress] = React.useState<Record<string, CoreModelPullProgress>>({});
+  const [deletedOverrides, setDeletedOverrides] = React.useState<Record<string, boolean>>({});
+  const [actionDiskWarning, setActionDiskWarning] = React.useState<DiskSpaceWarning | null>(null);
   const [loadingModels, setLoadingModels] = React.useState(false);
   const [startingOllama, setStartingOllama] = React.useState(false);
-  const [modelNotice, setModelNotice] = React.useState<string | null>(null);
+  const [modelNotice, setModelNotice] = React.useState<LocalizedNotice | null>(null);
 
   const refreshPolicy = React.useCallback(async () => {
     setLoadingPolicy(true);
@@ -247,11 +320,11 @@ export function ModelRoutingPolicyPanel({
       setByokApiKeyInput("");
       setClearByokKey(false);
       onPolicySaved?.(res.policy);
-      setSaveNotice(
-        res.persistedRemotely
-          ? "路由策略已保存并持久化至本机策略文件（model-routing.json）。"
-          : "路由策略已保存在本地浏览器缓存；连接本地桌面引擎后将自动同步。",
-      );
+      setSaveNotice({
+        key: res.persistedRemotely
+          ? "shell.modelPolicy.notice.savedRemote"
+          : "shell.modelPolicy.notice.savedLocal",
+      });
     } finally {
       setSaving(false);
     }
@@ -269,18 +342,32 @@ export function ModelRoutingPolicyPanel({
         byok: { enabled: false, clearApiKey: true },
         budget: { limitTokens: null, autoDowngradeToLocal: true },
         privacyLock: { lockLocalAttachments: true, blockCloudForSensitiveDocs: true },
-        fallbackRules: { onLocalUnavailable: "fail", onCloudUnavailable: "fallback-local", requireCloudAuthorization: true },
+        fallbackRules: {
+          onLocalUnavailable: "fail",
+          onCloudUnavailable: "fallback-local",
+          requireCloudAuthorization: true,
+        },
       },
       { baseUrl },
     );
     setPolicy(res.policy);
     setClearByokKey(false);
     onPolicySaved?.(res.policy);
-    setSaveNotice("已恢复默认「A · 纯本地零成本」策略。");
+    setSaveNotice({ key: "shell.modelPolicy.notice.resetLocal" });
   };
 
   const handlePullModel = async (modelId: string) => {
-    setModelNotice(`正在拉取 ${modelId}（支持断点续传）…`);
+    setActionDiskWarning(null);
+    setDeletedOverrides((prev) => {
+      if (!prev[modelId]) return prev;
+      const next = { ...prev };
+      delete next[modelId];
+      return next;
+    });
+    setModelNotice({
+      key: "shell.modelPolicy.modelNotice.pulling",
+      params: { model: modelId },
+    });
     setPullProgress((prev) => ({
       ...prev,
       [modelId]: {
@@ -291,8 +378,14 @@ export function ModelRoutingPolicyPanel({
       },
     }));
     const res = await pullCoreModel(modelId, { baseUrl });
+    if (res.diskSpaceWarning) {
+      setActionDiskWarning(res.diskSpaceWarning);
+    }
     if (res.ok) {
-      setModelNotice(`已触发 ${modelId} 下载任务。`);
+      setModelNotice({
+        key: "shell.modelPolicy.modelNotice.pullStarted",
+        params: { model: modelId },
+      });
       await refreshModels();
     } else {
       setPullProgress((prev) => ({
@@ -302,9 +395,24 @@ export function ModelRoutingPolicyPanel({
           status: "error",
           resumable: true,
           error: res.error ?? "CORE_UNAVAILABLE",
+          ...(res.errorCode ? { errorCode: res.errorCode } : {}),
         },
       }));
-      setModelNotice(`拉取 ${modelId} 未完成（${res.error ?? "本地核心服务未连接"}），支持稍后断点续传。`);
+      if (res.error) {
+        setModelNotice({
+          key: "shell.modelPolicy.modelNotice.pullFailed",
+          params: { model: modelId, error: res.error },
+        });
+      } else {
+        setModelNotice({
+          key: "shell.modelPolicy.modelNotice.pullFailed",
+          params: { model: modelId },
+          fallbackKeyParam: {
+            param: "error",
+            key: "shell.modelPolicy.modelNotice.coreDisconnected",
+          },
+        });
+      }
     }
   };
 
@@ -320,22 +428,78 @@ export function ModelRoutingPolicyPanel({
           resumable: true,
         },
       }));
-      setModelNotice(`已暂停 ${modelId} 下载（进度已保留，可随时续传）。`);
+      setModelNotice({
+        key: "shell.modelPolicy.modelNotice.paused",
+        params: { model: modelId },
+      });
     } else {
-      setModelNotice(`暂停 ${modelId} 失败，请检查本地运行时连接。`);
+      setModelNotice({
+        key: "shell.modelPolicy.modelNotice.pauseFailed",
+        params: { model: modelId },
+      });
+    }
+  };
+
+  const handleCancelModel = async (modelId: string) => {
+    const res = await cancelCoreModelPull(modelId, { baseUrl });
+    if (res.ok) {
+      setPullProgress((prev) => ({
+        ...prev,
+        [modelId]: {
+          model: modelId,
+          status: "cancelled",
+          percent: 0,
+          resumable: true,
+        },
+      }));
+      setModelNotice({
+        key: "shell.modelPolicy.modelNotice.cancelled",
+        params: { model: modelId },
+      });
+      await refreshModels();
+    } else {
+      setModelNotice({
+        key: "shell.modelPolicy.modelNotice.cancelFailed",
+        params: { model: modelId, error: res.error ?? "CANCEL_FAILED" },
+      });
+    }
+  };
+
+  const handleDeleteModel = async (modelId: string) => {
+    const res = await deleteCoreModel(modelId, { baseUrl });
+    if (res.ok) {
+      setDeletedOverrides((prev) => ({ ...prev, [modelId]: true }));
+      setPullProgress((prev) => {
+        const next = { ...prev };
+        delete next[modelId];
+        return next;
+      });
+      setModelNotice({
+        key: "shell.modelPolicy.modelNotice.deleted",
+        params: { model: modelId },
+      });
+      await refreshModels();
+    } else {
+      setModelNotice({
+        key: "shell.modelPolicy.modelNotice.deleteFailed",
+        params: { model: modelId, error: res.error ?? "DELETE_FAILED" },
+      });
     }
   };
 
   const handleStartOllama = async () => {
     setStartingOllama(true);
-    setModelNotice("正在启动本地 Ollama…");
+    setModelNotice({ key: "shell.modelPolicy.modelNotice.ollamaStarting" });
     const base = baseUrl ? baseUrl.replace(/\/+$/, "") : "";
     try {
       const resp = await fetch(`${base}/_core/models/start-ollama`, {
         method: "POST",
       });
       if (!resp.ok) {
-        setModelNotice(`启动本地 Ollama 失败（HTTP_${resp.status}），请确认已安装 Ollama 或本地核心服务可用。`);
+        setModelNotice({
+          key: "shell.modelPolicy.modelNotice.ollamaFailedHttp",
+          params: { status: resp.status },
+        });
         return;
       }
       const data = (await resp.json().catch(() => ({}))) as {
@@ -344,14 +508,29 @@ export function ModelRoutingPolicyPanel({
         error?: string;
       };
       if (!data.ollama_running && data.error) {
-        setModelNotice(`启动本地 Ollama 失败：${data.error}`);
+        setModelNotice({
+          key: "shell.modelPolicy.modelNotice.ollamaFailedDetail",
+          params: { error: data.error },
+        });
       } else {
-        setModelNotice("已触发本地 Ollama 启动，正在刷新状态…");
+        setModelNotice({ key: "shell.modelPolicy.modelNotice.ollamaTriggered" });
       }
       await refreshModels();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "本地核心服务不可达";
-      setModelNotice(`启动本地 Ollama 失败（${msg}），请检查本地 WorkSpaceX Core 连接。`);
+      if (err instanceof Error && err.message) {
+        setModelNotice({
+          key: "shell.modelPolicy.modelNotice.ollamaUnreachable",
+          params: { error: err.message },
+        });
+      } else {
+        setModelNotice({
+          key: "shell.modelPolicy.modelNotice.ollamaUnreachable",
+          fallbackKeyParam: {
+            param: "error",
+            key: "shell.modelPolicy.modelNotice.coreUnreachable",
+          },
+        });
+      }
     } finally {
       setStartingOllama(false);
     }
@@ -369,11 +548,30 @@ export function ModelRoutingPolicyPanel({
       ...Object.values(pullProgress)
         .filter((p) => p.status === "installed" || p.status === "completed")
         .map((p) => p.model),
-    ];
-    if (modelsStatus?.voice?.sttReady) list.push("sensevoice-small-int8");
-    if (modelsStatus?.voice?.ttsReady) list.push("qwen3-tts-q5-k");
+    ].filter((id) => !deletedOverrides[id]);
+    if (modelsStatus?.voice?.sttReady && !deletedOverrides["sensevoice-small-int8"]) {
+      list.push("sensevoice-small-int8");
+    }
+    if (modelsStatus?.voice?.ttsReady && !deletedOverrides["qwen3-tts-q5-k"]) {
+      list.push("qwen3-tts-q5-k");
+    }
     return Array.from(new Set(list));
-  }, [modelsStatus, pullProgress]);
+  }, [deletedOverrides, modelsStatus, pullProgress]);
+
+  const activeDiskWarning = React.useMemo<DiskSpaceWarning | null>(() => {
+    if (actionDiskWarning) return actionDiskWarning;
+    const topWarning = parseDiskSpaceWarning(modelsStatus);
+    if (topWarning) return topWarning;
+    for (const entry of modelsStatus?.catalog ?? []) {
+      const w = parseDiskSpaceWarning(entry);
+      if (w) return w;
+    }
+    for (const pull of Object.values(pullProgress)) {
+      const w = parseDiskSpaceWarning(pull);
+      if (w) return w;
+    }
+    return null;
+  }, [actionDiskWarning, modelsStatus, pullProgress]);
 
   const recommendedSet = React.useMemo(
     () => new Set((modelsStatus?.hardware?.recommended_models ?? []).map((m) => m.id)),
@@ -396,6 +594,9 @@ export function ModelRoutingPolicyPanel({
       : 0;
   const budgetExceeded = budgetLimit !== null && budgetUsed >= budgetLimit;
 
+  const renderedSaveNotice = renderLocalizedNotice(saveNotice, t);
+  const renderedModelNotice = renderLocalizedNotice(modelNotice, t);
+
   return (
     <div data-testid="model-policy-panel" className="flex flex-col gap-4 text-foreground">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -408,7 +609,7 @@ export function ModelRoutingPolicyPanel({
             onClick={() => setActiveTab("policy")}
           >
             <SlidersHorizontal aria-hidden className="mr-1.5 h-3.5 w-3.5" />
-            路由策略与护栏 (A/B/C/D)
+            {t("shell.modelPolicy.tabRouting")}
           </Button>
           <Button
             type="button"
@@ -418,12 +619,16 @@ export function ModelRoutingPolicyPanel({
             onClick={() => setActiveTab("models")}
           >
             <Download aria-hidden className="mr-1.5 h-3.5 w-3.5" />
-            多模态本地模型管理
+            {t("shell.modelPolicy.tabModels")}
           </Button>
         </div>
 
         <div className="flex items-center gap-2 text-11 text-muted-foreground">
-          {loadingPolicy ? <span>正在同步策略…</span> : <span>当前预设：{policy.preset}</span>}
+          {loadingPolicy ? (
+            <span>{t("shell.modelPolicy.syncing")}</span>
+          ) : (
+            <span>{t("shell.modelPolicy.currentPreset", { preset: policy.preset })}</span>
+          )}
           <Button
             type="button"
             size="xs"
@@ -434,7 +639,7 @@ export function ModelRoutingPolicyPanel({
             }}
           >
             <RefreshCw aria-hidden className="mr-1 h-3 w-3" />
-            刷新
+            {t("shell.modelPolicy.refresh")}
           </Button>
         </div>
       </div>
@@ -442,10 +647,14 @@ export function ModelRoutingPolicyPanel({
       {activeTab === "policy" ? (
         <div className="space-y-5">
           {/* 1. 4 Strategy Presets */}
-          <section aria-label="策略预设" className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h3 className="text-13 font-semibold text-foreground">1. 选择模型路由策略预设</h3>
-              <span className="text-11 text-muted-foreground">未登录默认 A · 纯本地零成本</span>
+          <section aria-label={t("shell.modelPolicy.presetsAria")} className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <h3 className="text-13 font-semibold text-foreground">
+                {t("shell.modelPolicy.presetsHeading")}
+              </h3>
+              <span className="text-11 text-muted-foreground">
+                {t("shell.modelPolicy.presetsDefaultHint")}
+              </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {MODEL_POLICY_PRESETS.map((preset) => {
@@ -464,14 +673,18 @@ export function ModelRoutingPolicyPanel({
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
-                      <span className="text-13 font-semibold">{preset.title}</span>
+                      <span className="text-13 font-semibold">
+                        {t(PRESET_TITLE_KEYS[preset.id])}
+                      </span>
                       <span
                         className={`rounded-full border px-2 py-0.5 text-10 font-medium ${costBadgeClass(preset.defaultCostTier)}`}
                       >
-                        {MODEL_COST_TIER_BADGES[preset.defaultCostTier]}
+                        {t(COST_TIER_KEYS[preset.defaultCostTier])}
                       </span>
                     </div>
-                    <p className="text-11 text-muted-foreground">{preset.subtitle}</p>
+                    <p className="text-11 text-muted-foreground">
+                      {t(PRESET_SUBTITLE_KEYS[preset.id])}
+                    </p>
                   </button>
                 );
               })}
@@ -479,13 +692,19 @@ export function ModelRoutingPolicyPanel({
           </section>
 
           {/* 2. 6 Capability Slots */}
-          <section aria-label="能力槽位配置" className="space-y-2">
-            <h3 className="text-13 font-semibold text-foreground">2. 六大能力槽位与费用倍率</h3>
+          <section aria-label={t("shell.modelPolicy.slotsAria")} className="space-y-2">
+            <h3 className="text-13 font-semibold text-foreground">
+              {t("shell.modelPolicy.slotsHeading")}
+            </h3>
             <div className="space-y-2">
               {SLOT_IDS.map((slotId) => {
-                const meta = MODEL_CAPABILITY_SLOT_META[slotId];
                 const slot = policy.slots[slotId];
-                const badge = slot.costBadge ?? MODEL_COST_TIER_BADGES[slot.costTier];
+                const slotLabel = t(SLOT_LABEL_KEYS[slotId]);
+                const slotDesc = t(SLOT_DESC_KEYS[slotId]);
+                const badge =
+                  locale === "en"
+                    ? t(COST_TIER_KEYS[slot.costTier])
+                    : (slot.costBadge ?? t(COST_TIER_KEYS[slot.costTier]));
                 const testSuffix = slotTestIdSuffix(slotId);
                 const suggestions = SLOT_MODEL_SUGGESTIONS[slotId];
                 return (
@@ -496,7 +715,7 @@ export function ModelRoutingPolicyPanel({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-12 font-semibold text-foreground">{meta.label}</span>
+                        <span className="text-12 font-semibold text-foreground">{slotLabel}</span>
                         <span className="text-10 text-muted-foreground">{slotId}</span>
                         <span
                           data-testid={`policy-slot-badge-${testSuffix}`}
@@ -505,12 +724,12 @@ export function ModelRoutingPolicyPanel({
                           {badge}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-11 text-muted-foreground">{meta.description}</p>
+                      <p className="mt-0.5 text-11 text-muted-foreground">{slotDesc}</p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                       <select
-                        aria-label={`${meta.label} 路由目标`}
+                        aria-label={t("shell.modelPolicy.targetAria", { label: slotLabel })}
                         data-testid={`policy-slot-target-${testSuffix}`}
                         value={slot.target}
                         onChange={(e) =>
@@ -520,13 +739,13 @@ export function ModelRoutingPolicyPanel({
                         }
                         className="h-8 rounded-control border border-border bg-card px-2 text-12 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground"
                       >
-                        <option value="local">本机执行</option>
-                        <option value="cloud">云端模型</option>
-                        <option value="private">企业私有云</option>
+                        <option value="local">{t("shell.modelPolicy.target.local")}</option>
+                        <option value="cloud">{t("shell.modelPolicy.target.cloud")}</option>
+                        <option value="private">{t("shell.modelPolicy.target.private")}</option>
                       </select>
 
                       <select
-                        aria-label={`${meta.label} 模型选择`}
+                        aria-label={t("shell.modelPolicy.modelAria", { label: slotLabel })}
                         data-testid={`policy-slot-model-${testSuffix}`}
                         value={suggestions.includes(slot.modelId) ? slot.modelId : "__custom__"}
                         onChange={(e) => {
@@ -553,13 +772,13 @@ export function ModelRoutingPolicyPanel({
           </section>
 
           {/* 3. Guardrails: BYOK, Monthly Budget, Privacy Lock & Fallback */}
-          <section aria-label="安全护栏与预算" className="grid gap-3 sm:grid-cols-2">
+          <section aria-label={t("shell.modelPolicy.guardrailsAria")} className="grid gap-3 sm:grid-cols-2">
             {/* BYOK Card */}
             <div className="space-y-2.5 rounded-card border border-border bg-card p-3">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-12 font-semibold">
                   <KeyRound aria-hidden className="h-3.5 w-3.5 text-primary" />
-                  自带密钥 (BYOK)
+                  {t("shell.modelPolicy.byok.heading")}
                 </span>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 text-11">
                   <input
@@ -574,13 +793,13 @@ export function ModelRoutingPolicyPanel({
                       )
                     }
                   />
-                  启用 BYOK
+                  {t("shell.modelPolicy.byok.enable")}
                 </label>
               </div>
 
               <div className="grid gap-2">
                 <select
-                  aria-label="BYOK 服务商"
+                  aria-label={t("shell.modelPolicy.byok.providerAria")}
                   data-testid="byok-provider-select"
                   value={policy.byok.provider}
                   onChange={(e) =>
@@ -592,16 +811,16 @@ export function ModelRoutingPolicyPanel({
                   }
                   className="h-8 rounded-control border border-border bg-background px-2 text-12 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="openai">OpenAI / 兼容协议</option>
-                  <option value="qwen">通义千问 (DashScope)</option>
-                  <option value="deepseek">DeepSeek</option>
-                  <option value="anthropic">Anthropic (Claude)</option>
-                  <option value="gemini">Google Gemini</option>
-                  <option value="custom">自定义兼容端点</option>
+                  <option value="openai">{t("shell.modelPolicy.byok.provider.openai")}</option>
+                  <option value="qwen">{t("shell.modelPolicy.byok.provider.qwen")}</option>
+                  <option value="deepseek">{t("shell.modelPolicy.byok.provider.deepseek")}</option>
+                  <option value="anthropic">{t("shell.modelPolicy.byok.provider.anthropic")}</option>
+                  <option value="gemini">{t("shell.modelPolicy.byok.provider.gemini")}</option>
+                  <option value="custom">{t("shell.modelPolicy.byok.provider.custom")}</option>
                 </select>
 
                 <Input
-                  aria-label="BYOK 接口地址"
+                  aria-label={t("shell.modelPolicy.byok.endpointAria")}
                   data-testid="byok-endpoint-input"
                   placeholder="https://api.openai.com"
                   value={policy.byok.endpoint ?? ""}
@@ -615,9 +834,9 @@ export function ModelRoutingPolicyPanel({
                 />
 
                 <Input
-                  aria-label="BYOK 默认模型"
+                  aria-label={t("shell.modelPolicy.byok.modelAria")}
                   data-testid="byok-model-input"
-                  placeholder="例如 claude-opus-5-5 / gpt-6.3-astra / qwen4-max"
+                  placeholder={t("shell.modelPolicy.byok.modelPlaceholder")}
                   value={policy.byok.model ?? ""}
                   onChange={(e) =>
                     setPolicy((prev) =>
@@ -632,12 +851,14 @@ export function ModelRoutingPolicyPanel({
                   <Input
                     type="password"
                     autoComplete="off"
-                    aria-label="BYOK API Key"
+                    aria-label={t("shell.modelPolicy.byok.apiKeyAria")}
                     data-testid="byok-apikey-input"
                     placeholder={
                       policy.byok.apiKeyConfigured
-                        ? `已配置 (${policy.byok.apiKeyMasked ?? "****"})，输入新密钥可覆盖`
-                        : "输入 API Key（保存后永不回显明文）"
+                        ? t("shell.modelPolicy.byok.apiKeyConfiguredPlaceholder", {
+                            masked: policy.byok.apiKeyMasked ?? "****",
+                          })
+                        : t("shell.modelPolicy.byok.apiKeyEmptyPlaceholder")
                     }
                     value={byokApiKeyInput}
                     onChange={(e) => {
@@ -661,7 +882,7 @@ export function ModelRoutingPolicyPanel({
                         );
                       }}
                     >
-                      清除
+                      {t("shell.modelPolicy.byok.clear")}
                     </Button>
                   )}
                 </div>
@@ -674,19 +895,19 @@ export function ModelRoutingPolicyPanel({
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-12 font-semibold">
                     <ShieldCheck aria-hidden className="h-3.5 w-3.5 text-primary" />
-                    月度 Token 预算上限
+                    {t("shell.modelPolicy.budget.heading")}
                   </span>
                   <span className="text-10 text-muted-foreground">
-                    周期：{policy.budget.resetMonth}
+                    {t("shell.modelPolicy.budget.period", { month: policy.budget.resetMonth })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Input
                     type="number"
                     min={0}
-                    aria-label="月度 Token 上限"
+                    aria-label={t("shell.modelPolicy.budget.limitAria")}
                     data-testid="budget-limit-input"
-                    placeholder="留空表示不限"
+                    placeholder={t("shell.modelPolicy.budget.limitPlaceholder")}
                     value={policy.budget.limitTokens ?? ""}
                     onChange={(e) => {
                       const raw = e.target.value.trim();
@@ -708,8 +929,17 @@ export function ModelRoutingPolicyPanel({
                       />
                     </div>
                     <p data-testid="budget-usage-label" className="text-11 text-muted-foreground">
-                      已用 {budgetUsed.toLocaleString()} / {budgetLimit.toLocaleString()} Tokens ({budgetPercent}%)
-                      {budgetExceeded ? " · 已触及上限" : ""}
+                      {budgetExceeded
+                        ? t("shell.modelPolicy.budget.usageExceeded", {
+                            used: budgetUsed.toLocaleString(locale),
+                            limit: budgetLimit.toLocaleString(locale),
+                            percent: budgetPercent,
+                          })
+                        : t("shell.modelPolicy.budget.usage", {
+                            used: budgetUsed.toLocaleString(locale),
+                            limit: budgetLimit.toLocaleString(locale),
+                            percent: budgetPercent,
+                          })}
                     </p>
                   </div>
                 )}
@@ -726,14 +956,14 @@ export function ModelRoutingPolicyPanel({
                       )
                     }
                   />
-                  超额时自动降级回本地模型（0 费用继续运行）
+                  {t("shell.modelPolicy.budget.autoDowngrade")}
                 </label>
               </div>
 
               <div className="space-y-1.5 border-t border-border pt-2">
                 <span className="inline-flex items-center gap-1.5 text-12 font-semibold">
                   <Lock aria-hidden className="h-3.5 w-3.5 text-primary" />
-                  本地隐私锁与回退规则
+                  {t("shell.modelPolicy.privacy.heading")}
                 </span>
                 <label className="flex cursor-pointer items-center gap-1.5 text-11">
                   <input
@@ -748,12 +978,12 @@ export function ModelRoutingPolicyPanel({
                       )
                     }
                   />
-                  本地附件隐私锁：含本地附件/敏感文档强制本机处理，禁止外发云端
+                  {t("shell.modelPolicy.privacy.lockAttachments")}
                 </label>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <select
-                    aria-label="本地不可用时"
+                    aria-label={t("shell.modelPolicy.fallback.localAria")}
                     data-testid="fallback-local-unavailable-select"
                     disabled={policy.preset === "local-only"}
                     value={policy.fallbackRules.onLocalUnavailable}
@@ -768,12 +998,12 @@ export function ModelRoutingPolicyPanel({
                     }
                     className="h-8 rounded-control border border-border bg-background px-2 text-11 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground"
                   >
-                    <option value="fail">本地不可用时：严格阻断</option>
-                    <option value="fallback-cloud">本地不可用时：回退云端</option>
+                    <option value="fail">{t("shell.modelPolicy.fallback.localFail")}</option>
+                    <option value="fallback-cloud">{t("shell.modelPolicy.fallback.localCloud")}</option>
                   </select>
 
                   <select
-                    aria-label="云端不可用时"
+                    aria-label={t("shell.modelPolicy.fallback.cloudAria")}
                     data-testid="fallback-cloud-unavailable-select"
                     value={policy.fallbackRules.onCloudUnavailable}
                     onChange={(e) =>
@@ -787,8 +1017,8 @@ export function ModelRoutingPolicyPanel({
                     }
                     className="h-8 rounded-control border border-border bg-background px-2 text-11 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <option value="fallback-local">云端不可用时：回退本机</option>
-                    <option value="fail">云端不可用时：直接报错</option>
+                    <option value="fallback-local">{t("shell.modelPolicy.fallback.cloudLocal")}</option>
+                    <option value="fail">{t("shell.modelPolicy.fallback.cloudFail")}</option>
                   </select>
                 </div>
               </div>
@@ -803,12 +1033,12 @@ export function ModelRoutingPolicyPanel({
               data-testid="policy-reset-local-btn"
               onClick={() => void handleResetLocal()}
             >
-              恢复纯本地默认
+              {t("shell.modelPolicy.resetLocal")}
             </Button>
             <div className="flex items-center gap-2">
-              {saveNotice && (
+              {renderedSaveNotice && (
                 <span data-testid="policy-save-status" role="status" className="text-11 text-muted-foreground">
-                  {saveNotice}
+                  {renderedSaveNotice}
                 </span>
               )}
               <Button
@@ -819,7 +1049,7 @@ export function ModelRoutingPolicyPanel({
                 disabled={saving}
                 onClick={() => void handleSavePolicy()}
               >
-                {saving ? "保存中…" : "保存策略"}
+                {saving ? t("shell.modelPolicy.saving") : t("shell.modelPolicy.save")}
               </Button>
             </div>
           </div>
@@ -830,8 +1060,12 @@ export function ModelRoutingPolicyPanel({
             <span data-testid="core-models-hardware-banner" className="inline-flex items-center gap-1.5 font-medium text-foreground">
               <Cpu aria-hidden className="h-4 w-4 text-primary" />
               {modelsStatus?.hardware
-                ? `本机配置：${modelsStatus.hardware.chip} · ${modelsStatus.hardware.ram_gb} GB 内存（${modelsStatus.hardware.tier}）`
-                : "连接本地 WorkSpaceX Core 后自动识别芯片与内存；支持断点续传下载全部四类模型"}
+                ? t("shell.modelPolicy.hardware.detected", {
+                    chip: modelsStatus.hardware.chip,
+                    ram: modelsStatus.hardware.ram_gb,
+                    tier: modelsStatus.hardware.tier,
+                  })
+                : t("shell.modelPolicy.hardware.disconnected")}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {!ollamaRunning && (
@@ -843,7 +1077,9 @@ export function ModelRoutingPolicyPanel({
                   disabled={startingOllama}
                   onClick={() => void handleStartOllama()}
                 >
-                  {startingOllama ? "正在启动 Ollama…" : "▶ 一键启动本地 Ollama"}
+                  {startingOllama
+                    ? t("shell.modelPolicy.ollama.starting")
+                    : t("shell.modelPolicy.ollama.start")}
                 </Button>
               )}
               <Button
@@ -854,22 +1090,43 @@ export function ModelRoutingPolicyPanel({
                 onClick={() => void refreshModels()}
               >
                 <RefreshCw aria-hidden className={loadingModels ? "mr-1 h-3 w-3 animate-spin" : "mr-1 h-3 w-3"} />
-                刷新状态
+                {t("shell.modelPolicy.refreshStatus")}
               </Button>
             </div>
           </div>
 
+          {activeDiskWarning && (
+            <div
+              role="alert"
+              data-testid="catalog-disk-space-warning"
+              className="flex items-start gap-2 rounded-card border border-warning-tint-foreground/30 bg-warning-tint px-3 py-2 text-11 text-warning-tint-foreground"
+            >
+              <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                {activeDiskWarning.availableLabel &&
+                activeDiskWarning.requiredLabel &&
+                activeDiskWarning.shortfallLabel
+                  ? t("shell.modelPolicy.diskWarning.detailed", {
+                      available: activeDiskWarning.availableLabel,
+                      required: activeDiskWarning.requiredLabel,
+                      shortfall: activeDiskWarning.shortfallLabel,
+                    })
+                  : t("shell.modelPolicy.diskWarning.generic")}
+              </span>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: "all", label: "全部 8 个模型", icon: Sparkles },
-                { id: "llm", label: "对话 (LLM)", icon: Sparkles },
-                { id: "embedding", label: "向量 (Embedding)", icon: Cpu },
-                { id: "stt", label: "录后复转 (ASR)", icon: Mic },
-                { id: "ocr", label: "OCR 入库", icon: Sparkles },
-                { id: "vision", label: "抠图/深度", icon: ImageIcon },
-                { id: "tts", label: "配音 (TTS)", icon: Volume2 },
-                { id: "image", label: "分镜生图 (FLUX.2)", icon: ImageIcon },
+                { id: "all", key: "shell.modelPolicy.filter.all", icon: Sparkles },
+                { id: "llm", key: "shell.modelPolicy.filter.llm", icon: Sparkles },
+                { id: "embedding", key: "shell.modelPolicy.filter.embedding", icon: Cpu },
+                { id: "stt", key: "shell.modelPolicy.filter.stt", icon: Mic },
+                { id: "ocr", key: "shell.modelPolicy.filter.ocr", icon: Sparkles },
+                { id: "vision", key: "shell.modelPolicy.filter.vision", icon: ImageIcon },
+                { id: "tts", key: "shell.modelPolicy.filter.tts", icon: Volume2 },
+                { id: "image", key: "shell.modelPolicy.filter.image", icon: ImageIcon },
               ] as const
             ).map((cat) => {
               const Icon = cat.icon;
@@ -883,7 +1140,7 @@ export function ModelRoutingPolicyPanel({
                   onClick={() => setCatalogCategory(cat.id)}
                 >
                   <Icon aria-hidden className="mr-1 h-3 w-3" />
-                  {cat.label}
+                  {t(cat.key)}
                 </Button>
               );
             })}
@@ -899,6 +1156,8 @@ export function ModelRoutingPolicyPanel({
               const isRec = recommendedSet.has(item.id);
               const isDownloading = !isInstalled && progress?.status === "downloading";
               const isPaused = !isInstalled && progress?.status === "paused";
+              const isCancelled = !isInstalled && progress?.status === "cancelled";
+              const isError = !isInstalled && progress?.status === "error";
               const completedBytes = progress?.downloaded_bytes ?? progress?.completedBytes;
               const totalBytes = progress?.total_bytes ?? progress?.totalBytes;
               const speedBps = progress?.speed_bps ?? progress?.speedBps;
@@ -922,30 +1181,38 @@ export function ModelRoutingPolicyPanel({
                       <span className="text-13 font-semibold text-foreground">{item.displayName}</span>
                       <span className="text-11 text-muted-foreground">{item.id}</span>
                       <span className="text-11 text-muted-foreground">({item.sizeLabel})</span>
+                      <span className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-10 text-muted-foreground">
+                        {formatCatalogModelTierLabel(item, locale)}
+                      </span>
                       {isRec && (
                         <span className="rounded-full bg-primary/15 px-2 py-0.5 text-10 font-semibold text-primary">
-                          本机推荐
+                          {t("shell.modelPolicy.card.recommended")}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-11 text-muted-foreground">{item.reasonZh}</p>
-                    {(isDownloading || isPaused) && typeof progressPercent === "number" && (
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full bg-primary"
-                            style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
-                          />
+                    <p className="mt-0.5 text-11 text-muted-foreground">
+                      {formatCatalogModelReason(item, locale)}
+                    </p>
+                    {(isDownloading || isPaused || isCancelled || isError) &&
+                      typeof progressPercent === "number" && (
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={isError ? "h-full bg-destructive" : "h-full bg-primary"}
+                              style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
+                            />
+                          </div>
+                          <span className="text-10 text-muted-foreground">
+                            {progressPercent}%
+                            {typeof speedBps === "number" && speedBps > 0 && isDownloading
+                              ? ` · ${(speedBps / (1024 * 1024)).toFixed(1)} MB/s`
+                              : ""}
+                            {isPaused ? t("shell.modelPolicy.card.pausedSuffix") : ""}
+                            {isCancelled ? t("shell.modelPolicy.card.cancelledSuffix") : ""}
+                            {isError ? t("shell.modelPolicy.card.errorSuffix") : ""}
+                          </span>
                         </div>
-                        <span className="text-10 text-muted-foreground">
-                          {progressPercent}%
-                          {typeof speedBps === "number" && speedBps > 0 && isDownloading
-                            ? ` · ${(speedBps / (1024 * 1024)).toFixed(1)} MB/s`
-                            : ""}
-                          {isPaused ? " (已暂停)" : ""}
-                        </span>
-                      </div>
-                    )}
+                      )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -953,7 +1220,7 @@ export function ModelRoutingPolicyPanel({
                       <>
                         <span className="inline-flex items-center gap-1 text-11 font-semibold text-primary">
                           <CheckCircle2 aria-hidden className="h-3.5 w-3.5" />
-                          已就绪
+                          {t("shell.modelPolicy.card.ready")}
                         </span>
                         <Button
                           type="button"
@@ -961,34 +1228,73 @@ export function ModelRoutingPolicyPanel({
                           variant={isAssigned ? "primary" : "outline"}
                           onClick={() => {
                             handleUpdateSlot(item.slotId, { target: "local", modelId: item.id });
-                            setModelNotice(`已将 ${item.slotId} 槽位设为 ${item.id}（请点击保存策略生效）。`);
+                            setModelNotice({
+                              key: "shell.modelPolicy.modelNotice.slotAssigned",
+                              params: { slot: item.slotId, model: item.id },
+                            });
                           }}
                         >
-                          {isAssigned ? "当前槽位模型" : "设为默认"}
+                          {isAssigned
+                            ? t("shell.modelPolicy.card.assignedSlot")
+                            : t("shell.modelPolicy.card.setAsDefault")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          data-testid={`catalog-delete-${testSuffix}`}
+                          onClick={() => void handleDeleteModel(item.id)}
+                        >
+                          <Trash2 aria-hidden className="mr-1 h-3 w-3" />
+                          {t("shell.modelPolicy.card.delete")}
                         </Button>
                       </>
                     ) : isDownloading ? (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        data-testid={`catalog-pause-${testSuffix}`}
-                        onClick={() => void handlePauseModel(item.id)}
-                      >
-                        <Pause aria-hidden className="mr-1 h-3 w-3" />
-                        暂停
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          data-testid={`catalog-pause-${testSuffix}`}
+                          onClick={() => void handlePauseModel(item.id)}
+                        >
+                          <Pause aria-hidden className="mr-1 h-3 w-3" />
+                          {t("shell.modelPolicy.card.pause")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          data-testid={`catalog-cancel-${testSuffix}`}
+                          onClick={() => void handleCancelModel(item.id)}
+                        >
+                          <XCircle aria-hidden className="mr-1 h-3 w-3" />
+                          {t("shell.modelPolicy.card.cancel")}
+                        </Button>
+                      </>
                     ) : isPaused ? (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="primary"
-                        data-testid={`catalog-resume-${testSuffix}`}
-                        onClick={() => void handlePullModel(item.id)}
-                      >
-                        <Play aria-hidden className="mr-1 h-3 w-3" />
-                        继续下载
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="primary"
+                          data-testid={`catalog-resume-${testSuffix}`}
+                          onClick={() => void handlePullModel(item.id)}
+                        >
+                          <Play aria-hidden className="mr-1 h-3 w-3" />
+                          {t("shell.modelPolicy.card.resume")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          data-testid={`catalog-cancel-${testSuffix}`}
+                          onClick={() => void handleCancelModel(item.id)}
+                        >
+                          <XCircle aria-hidden className="mr-1 h-3 w-3" />
+                          {t("shell.modelPolicy.card.cancel")}
+                        </Button>
+                      </>
                     ) : (
                       <Button
                         type="button"
@@ -998,7 +1304,7 @@ export function ModelRoutingPolicyPanel({
                         onClick={() => void handlePullModel(item.id)}
                       >
                         <Download aria-hidden className="mr-1 h-3 w-3" />
-                        下载（断点续传）
+                        {t("shell.modelPolicy.card.download")}
                       </Button>
                     )}
                   </div>
@@ -1007,9 +1313,9 @@ export function ModelRoutingPolicyPanel({
             })}
           </div>
 
-          {modelNotice && (
+          {renderedModelNotice && (
             <p role="status" data-testid="catalog-notice" className="text-11 text-muted-foreground">
-              {modelNotice}
+              {renderedModelNotice}
             </p>
           )}
         </div>

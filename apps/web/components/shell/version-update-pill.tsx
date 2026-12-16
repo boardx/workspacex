@@ -21,7 +21,6 @@ import {
   formatBytesPair,
   formatPlatformArchLabel,
   installDesktopUpdate,
-  isLocalCoreGatewayHost,
   normalizeExpectedSha256,
   pollDesktopUpdateStatus,
   readCurrentVersionInfo,
@@ -33,6 +32,9 @@ import {
   type NativeUpdateExecutionMode,
   type UpdateDownloadState,
 } from "@/lib/desktop-update";
+import type { Locale } from "@/lib/i18n/locale";
+import { translate, type MessageKey, type MessageParams } from "@/lib/i18n/messages";
+import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 
 const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -41,6 +43,11 @@ const MAX_CONSECUTIVE_POLL_ERRORS = 3;
 
 type ComponentRuntimePhase = "probing" | DesktopUpdateRuntimeMode;
 
+type ActionNoticeState = {
+  readonly key: MessageKey;
+  readonly params?: MessageParams;
+};
+
 function computeInitialRuntimePhase(): ComponentRuntimePhase {
   if (typeof window === "undefined") return "browser";
   return detectDesktopBridgeModeSync() ?? "browser";
@@ -48,7 +55,8 @@ function computeInitialRuntimePhase(): ComponentRuntimePhase {
 
 function sanitizeDownloadState(
   nextState: UpdateDownloadState,
-  expectedSha256?: string | null,
+  expectedSha256: string | null | undefined,
+  locale: Locale,
 ): UpdateDownloadState {
   if (nextState.status !== "ready") return nextState;
   const actualSha = normalizeExpectedSha256(nextState.sha256);
@@ -63,8 +71,8 @@ function sanitizeDownloadState(
       verified: false,
       percent: 0,
       error: !digestMatches
-        ? "安装包 SHA-256 校验摘要不匹配，已阻止安装"
-        : "安装包未通过 SHA-256 校验，已阻止安装",
+        ? translate(locale, "shell.updater.shaMismatchBlocked")
+        : translate(locale, "shell.updater.shaUnverifiedBlocked"),
     };
   }
   return nextState;
@@ -75,13 +83,14 @@ function isNativeMode(mode: ComponentRuntimePhase): mode is NativeUpdateExecutio
 }
 
 /**
- * 桌面客户端专属版本提示按钮与一键直接升级弹层：
- * - 普通浏览器环境：直接返回 `null`，不渲染任何升级 UI，也不发起更新检查或定时器；
- * - 桌面客户端环境（Tauri / Electron / Rust Core Gateway）：
- *   自动按当前平台与 CPU 架构选取唯一匹配构件，点击即可走真实下载 → SHA-256 校验 → 安装重启流程，
- *   不再出现 Mac / Windows 平台选择项；并清晰处理「已是最新」「检查失败」「无适配构件」「下载/安装失败」状态。
+ * Desktop client version indicator and 1-click upgrade popover.
+ * Returns null in normal web browsers without probing local update endpoints.
  */
 export function VersionUpdatePill({ className }: { className?: string }): React.ReactElement | null {
+  const { t, locale } = useI18n();
+  const localeRef = React.useRef<Locale>(locale);
+  localeRef.current = locale;
+
   const [runtimePhase, setRuntimePhase] = React.useState<ComponentRuntimePhase>(computeInitialRuntimePhase);
   const [open, setOpen] = React.useState(false);
   const [checking, setChecking] = React.useState(false);
@@ -93,7 +102,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
   });
   const [downloadState, setDownloadState] = React.useState<UpdateDownloadState | null>(null);
   const [startingAction, setStartingAction] = React.useState(false);
-  const [actionNotice, setActionNotice] = React.useState<string | null>(null);
+  const [actionNotice, setActionNotice] = React.useState<ActionNoticeState | null>(null);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const pollTimerRef = React.useRef<number | null>(null);
   const pollInFlightRef = React.useRef(false);
@@ -125,7 +134,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
             if (!mountedRef.current || pollGenerationRef.current !== generation) return;
             pollErrorCountRef.current = 0;
             if (!nextState) return;
-            const sanitized = sanitizeDownloadState(nextState, targetShaRef.current);
+            const sanitized = sanitizeDownloadState(nextState, targetShaRef.current, localeRef.current);
             setDownloadState(sanitized);
             if (sanitized.status !== "downloading" && sanitized.status !== "verifying") {
               stopPolling();
@@ -136,6 +145,10 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
             pollErrorCountRef.current += 1;
             if (pollErrorCountRef.current >= MAX_CONSECUTIVE_POLL_ERRORS) {
               stopPolling();
+              const errMsg =
+                err instanceof Error
+                  ? translate(localeRef.current, "shell.updater.pollFailedDetail", { error: err.message })
+                  : translate(localeRef.current, "shell.updater.pollFailedGeneric");
               setDownloadState((prev) => ({
                 status: "error",
                 version: prev?.version ?? null,
@@ -143,7 +156,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                 total_bytes: prev?.total_bytes ?? 0,
                 percent: prev?.percent ?? 0,
                 filename: prev?.filename ?? null,
-                error: err instanceof Error ? `更新状态查询失败：${err.message}` : "更新状态查询失败，请重试",
+                error: errMsg,
               }));
             }
           })
@@ -162,7 +175,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
       setVersionLabel(next.versionLabel || next.currentVersion);
       setState(next);
       if (next.downloadState && next.downloadState.status !== "idle") {
-        const sanitized = sanitizeDownloadState(next.downloadState, next.sha256);
+        const sanitized = sanitizeDownloadState(next.downloadState, next.sha256, localeRef.current);
         setDownloadState(sanitized);
         if (isNativeMode(mode)) {
           setExecMode(mode);
@@ -182,7 +195,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
       if (!targetMode || targetMode === "browser") return;
       setChecking(true);
       try {
-        const next = await checkWorkspaceXUpdate(targetMode);
+        const next = await checkWorkspaceXUpdate(targetMode, localeRef.current);
         if (!mountedRef.current) return;
         applyCheckResult(next, targetMode);
       } finally {
@@ -276,7 +289,9 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
         total_bytes: 0,
         percent: 0,
         filename: targetFilename || null,
-        error: checkError || `当前平台/架构 (${platform}-${arch}) 暂无可用更新安装包`,
+        error:
+          checkError ||
+          translate(localeRef.current, "shell.updater.noPackageForHost", { platform, arch }),
       });
       return;
     }
@@ -289,6 +304,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
         filename: targetFilename || undefined,
         expectedSha256: targetSha256 || undefined,
         runtimeMode: runtimePhase,
+        locale: localeRef.current,
       });
       if (!mountedRef.current) return;
 
@@ -302,7 +318,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
           percent: 0,
           filename: targetFilename || null,
         };
-        const nextState = sanitizeDownloadState(rawNextState, targetSha256);
+        const nextState = sanitizeDownloadState(rawNextState, targetSha256, localeRef.current);
         setDownloadState(nextState);
         if (nextState.status === "downloading" || nextState.status === "verifying") {
           startPolling(result.mode);
@@ -310,7 +326,10 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
           stopPolling();
         }
       } else {
-        setActionNotice(`已通过桌面端打开安装包下载：${targetFilename || targetVersion}`);
+        setActionNotice({
+          key: "shell.updater.openedViaDesktop",
+          params: { target: targetFilename || targetVersion },
+        });
       }
     } catch (err) {
       if (!mountedRef.current) return;
@@ -368,9 +387,9 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
   const handleInstall = React.useCallback(async () => {
     if (!execMode || startingAction) return;
     const isVerifiedReady =
-      downloadState?.status === "ready"
-      && downloadState?.verified !== false
-      && Boolean(normalizeExpectedSha256(downloadState?.sha256));
+      downloadState?.status === "ready" &&
+      downloadState?.verified !== false &&
+      Boolean(normalizeExpectedSha256(downloadState?.sha256));
     if (!isVerifiedReady) {
       setDownloadState((prev) => ({
         status: "error",
@@ -382,7 +401,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
         filename: prev?.filename ?? (targetFilename || null),
         sha256: null,
         verified: false,
-        error: "安装包未通过 SHA-256 校验，已拒绝安装",
+        error: translate(localeRef.current, "shell.updater.shaUnverifiedRejected"),
       }));
       return;
     }
@@ -410,12 +429,12 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
           percent: 0,
           file_path: prev?.file_path ?? null,
           filename: prev?.filename ?? (targetFilename || null),
-          error: res.error || "安装启动失败，请重试",
+          error: res.error || translate(localeRef.current, "shell.updater.installStartFailed"),
         }));
       } else if (
-        res.auto_install === false
-        || res.dry_run === true
-        || (execMode === "electron" && res.auto_install !== true)
+        res.auto_install === false ||
+        res.dry_run === true ||
+        (execMode === "electron" && res.auto_install !== true)
       ) {
         setDownloadState((prev) => ({
           status: "ready",
@@ -428,7 +447,10 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
           sha256: prev?.sha256 ?? null,
           verified: true,
         }));
-        setActionNotice(`已打开安装包 ${targetFilename || targetVersion}，请按系统提示完成更新`);
+        setActionNotice({
+          key: "shell.updater.openedInstaller",
+          params: { target: targetFilename || targetVersion },
+        });
       }
     } catch (err) {
       if (!mountedRef.current) return;
@@ -458,7 +480,6 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
     targetVersion,
   ]);
 
-  // 浏览器环境彻底不渲染客户端升级入口
   if (!isDesktopClient) {
     return null;
   }
@@ -472,46 +493,56 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
 
   const primaryButtonLabel = (() => {
     if (status === "downloading") {
-      return isIndeterminate ? "正在下载…" : `下载中 ${percent}%`;
+      return isIndeterminate
+        ? t("shell.updater.btn.downloadingIndeterminate")
+        : t("shell.updater.btn.downloadingPercent", { percent });
     }
     if (status === "verifying") {
-      return "校验 SHA-256…";
+      return t("shell.updater.btn.verifying");
     }
     if (status === "ready") {
-      return execMode === "electron" ? "打开安装包" : "立即安装并重启";
+      return execMode === "electron"
+        ? t("shell.updater.btn.openInstaller")
+        : t("shell.updater.btn.installRestart");
     }
     if (status === "installing") {
-      return execMode === "electron" ? "正在打开安装包…" : "正在自动替换并重启…";
+      return execMode === "electron"
+        ? t("shell.updater.btn.openingInstaller")
+        : t("shell.updater.btn.replacingRestarting");
     }
     if (status === "error") {
-      return `重试升级到 v${targetVersion}`;
+      return t("shell.updater.btn.retryVersion", { version: targetVersion });
     }
-    return `立即更新到 v${targetVersion}`;
+    return t("shell.updater.btn.updateNowVersion", { version: targetVersion });
   })();
 
   const progressText = (() => {
     if (status === "downloading") {
       const pair = formatBytesPair(downloadState?.downloaded_bytes ?? 0, downloadState?.total_bytes ?? 0);
       if (isIndeterminate) {
-        return downloadState?.downloaded_bytes ? `下载中 · ${pair}` : "正在连接下载服务器…";
+        return downloadState?.downloaded_bytes
+          ? t("shell.updater.progress.downloadingBytes", { pair })
+          : t("shell.updater.progress.connecting");
       }
       return downloadState?.total_bytes || downloadState?.downloaded_bytes
-        ? `下载中 ${percent}% · ${pair}`
-        : `下载中 ${percent}%…`;
+        ? t("shell.updater.progress.downloadingPercentBytes", { percent, pair })
+        : t("shell.updater.progress.downloadingPercentOnly", { percent });
     }
     if (status === "verifying") {
-      return "校验 SHA-256…";
+      return t("shell.updater.progress.verifying");
     }
     if (status === "ready") {
       const pair = formatBytesPair(downloadState?.downloaded_bytes ?? 0, downloadState?.total_bytes ?? 0);
       const hasVerifiedDigest =
         downloadState?.verified !== false && Boolean(normalizeExpectedSha256(downloadState?.sha256));
-      return hasVerifiedDigest ? `校验通过 · ${pair}` : `等待校验 · ${pair}`;
+      return hasVerifiedDigest
+        ? t("shell.updater.progress.verifiedBytes", { pair })
+        : t("shell.updater.progress.waitingVerifyBytes", { pair });
     }
     if (status === "installing") {
       return execMode === "electron"
-        ? "正在打开安装包，请稍候…"
-        : "正在自动替换并重启，请稍候 3–10 秒…";
+        ? t("shell.updater.progress.openingInstallerWait")
+        : t("shell.updater.progress.replacingWait");
     }
     return null;
   })();
@@ -545,10 +576,13 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
             <ArrowUpCircle aria-hidden className="h-3.5 w-3.5 shrink-0" />
             <span>
               {status === "downloading"
-                ? `正在升级 v${targetVersion} (${percent}%)`
+                ? t("shell.updater.badge.downloading", { version: targetVersion, percent })
                 : status === "ready"
-                  ? `v${targetVersion} 已就绪 · 点击安装`
-                  : `v${shortVersion} · 发现新版本 v${targetVersion}`}
+                  ? t("shell.updater.badge.ready", { version: targetVersion })
+                  : t("shell.updater.badge.available", {
+                      current: shortVersion,
+                      latest: targetVersion,
+                    })}
             </span>
           </>
         ) : (
@@ -562,7 +596,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
       {open && (
         <div
           role="dialog"
-          aria-label="WorkspaceX 客户端版本与自动更新"
+          aria-label={t("shell.updater.dialogAria")}
           data-testid="version-update-popover"
           className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-lg"
         >
@@ -576,15 +610,17 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
               </p>
               <p className="mt-0.5 text-11 text-muted-foreground">
                 {hasUpdate
-                  ? `检测到新版本 v${state?.latestVersion}，可直接一键升级`
+                  ? t("shell.updater.subtitleAvailable", {
+                      version: state?.latestVersion ?? targetVersion,
+                    })
                   : checkError
-                    ? "更新检查失败，请检查网络或稍后重试"
-                    : "当前已是最新版本（自动检测已开启）"}
+                    ? t("shell.updater.subtitleError")
+                    : t("shell.updater.subtitleUpToDate")}
               </p>
             </div>
             <button
               type="button"
-              aria-label="关闭版本面板"
+              aria-label={t("shell.updater.closeAria")}
               onClick={() => setOpen(false)}
               className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -601,7 +637,9 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
           <div className="mt-3 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 text-11 text-muted-foreground">
               <CheckCircle2 aria-hidden className="h-3.5 w-3.5 text-primary" />
-              {checkError ? "未获取到最新版本" : `最新 v${targetVersion}`}
+              {checkError
+                ? t("shell.updater.latestUnavailable")
+                : t("shell.updater.latestVersion", { version: targetVersion })}
             </span>
             <button
               type="button"
@@ -613,7 +651,11 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
               className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-11 font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-foreground"
             >
               <RefreshCw aria-hidden className={cn("h-3 w-3", checking && "animate-spin")} />
-              {checking ? "检测中…" : checkError ? "重新检查更新" : "检查更新"}
+              {checking
+                ? t("shell.updater.checking")
+                : checkError
+                  ? t("shell.updater.recheck")
+                  : t("shell.updater.check")}
             </button>
           </div>
 
@@ -626,7 +668,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                     className="mb-2 truncate text-11 text-muted-foreground"
                     title={targetFilename}
                   >
-                    已匹配本机构件：{targetFilename}
+                    {t("shell.updater.matchedArtifact", { filename: targetFilename })}
                   </p>
                 )}
                 <button
@@ -670,7 +712,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                 className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-muted/40 px-2.5 py-2 text-11 text-muted-foreground"
               >
                 <CheckCircle2 aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span>当前客户端已是最新版本 v{shortVersion}，无需升级</span>
+                <span>{t("shell.updater.upToDateNotice", { version: shortVersion })}</span>
               </p>
             )}
 
@@ -705,7 +747,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                       }}
                       className="shrink-0 text-11 text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      取消
+                      {t("shell.updater.cancel")}
                     </button>
                   )}
                 </div>
@@ -730,7 +772,7 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
                 className="mt-2 flex items-center gap-1.5 rounded-md border border-border-subtle bg-muted/40 px-2 py-1.5 text-11 text-foreground"
               >
                 <CheckCircle2 aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span>{actionNotice}</span>
+                <span>{t(actionNotice.key, actionNotice.params)}</span>
               </p>
             )}
           </div>

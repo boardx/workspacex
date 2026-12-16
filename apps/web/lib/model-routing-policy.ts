@@ -297,6 +297,7 @@ export interface MultimodalCatalogModel {
   readonly sizeLabel: string;
   readonly installTier: "default" | "recommended" | "optional";
   readonly installTierLabel: string;
+  readonly installTierLabelEn: string;
   readonly resumable: boolean;
   readonly sourceKind: "ollama" | "huggingface";
   readonly repo?: string;
@@ -316,6 +317,7 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "3.39 GB",
     installTier: "default",
     installTierLabel: "基础包（提示安装）",
+    installTierLabelEn: "Base Pack (Prompted)",
     resumable: true,
     sourceKind: "ollama",
     reasonZh: "基础包，沿用 Ollama 实测构建。兼容的视觉构建也可用于读图（安装包不内置）",
@@ -330,6 +332,7 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "639.15 MB",
     installTier: "default",
     installTierLabel: "基础包（提示安装）",
+    installTierLabelEn: "Base Pack (Prompted)",
     resumable: true,
     sourceKind: "ollama",
     reasonZh: "基础包，语义与关键词联合召回（安装包不内置）",
@@ -344,11 +347,12 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "969.98 MB",
     installTier: "recommended",
     installTierLabel: "中文增强",
+    installTierLabelEn: "Bilingual Speech Pack",
     resumable: true,
     sourceKind: "huggingface",
     repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
     reasonZh: "中文增强，sherpa-onnx 压缩包。复转结果与原音可对照",
-    reasonEn: "Chinese enhancement: offline sherpa-onnx post-recording transcription",
+    reasonEn: "Bilingual enhancement: offline sherpa-onnx post-recording transcription",
     runtimeId: "sherpa-onnx",
   },
   {
@@ -359,11 +363,12 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "21.58 MB",
     installTier: "recommended",
     installTierLabel: "中文增强",
+    installTierLabelEn: "Document OCR Pack",
     resumable: true,
     sourceKind: "huggingface",
     repo: "PaddlePaddle/PP-OCRv5_mobile_det_onnx",
     reasonZh: "中文增强，包含检测、识别及配置。保留页码和文字位置",
-    reasonEn: "Chinese enhancement: scan & sticky-note OCR with layout coordinates",
+    reasonEn: "Multilingual OCR: scan & sticky-note detection with layout coordinates",
     runtimeId: "onnxruntime",
   },
   {
@@ -374,6 +379,7 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "4.58 MB",
     installTier: "recommended",
     installTierLabel: "图像增强",
+    installTierLabelEn: "Vision Enhancement",
     resumable: true,
     sourceKind: "huggingface",
     repo: "BritishWerewolf/U-2-Netp",
@@ -389,6 +395,7 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "5.06 GB",
     installTier: "optional",
     installTierLabel: "按设备选装",
+    installTierLabelEn: "Optional by Device",
     resumable: true,
     sourceKind: "huggingface",
     repo: "unsloth/FLUX.2-klein-4B-GGUF",
@@ -404,11 +411,12 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "880.69 MB",
     installTier: "optional",
     installTierLabel: "按需下载",
+    installTierLabelEn: "On-Demand Download",
     resumable: true,
     sourceKind: "huggingface",
     repo: "sakasegawa/Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
     reasonZh: "按需下载，中文朗读与原型配音（含主模型和语音 tokenizer）",
-    reasonEn: "On-demand: Chinese voiceover & prototype narration",
+    reasonEn: "On-demand: natural voiceover & prototype narration",
     runtimeId: "qwen3-tts-cpp",
   },
   {
@@ -419,6 +427,7 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     sizeLabel: "99.06 MB",
     installTier: "optional",
     installTierLabel: "按需下载",
+    installTierLabelEn: "On-Demand Download",
     resumable: true,
     sourceKind: "huggingface",
     repo: "onnx-community/depth-anything-v2-small",
@@ -427,6 +436,20 @@ export const MULTIMODAL_MODEL_CATALOG: readonly MultimodalCatalogModel[] = [
     runtimeId: "onnxruntime",
   },
 ];
+
+export function formatCatalogModelReason(
+  model: MultimodalCatalogModel,
+  locale: "zh-CN" | "en",
+): string {
+  return locale === "en" ? model.reasonEn : model.reasonZh;
+}
+
+export function formatCatalogModelTierLabel(
+  model: MultimodalCatalogModel,
+  locale: "zh-CN" | "en",
+): string {
+  return locale === "en" ? model.installTierLabelEn : model.installTierLabel;
+}
 
 export interface CoreHardwareRecommendation {
   readonly id: string;

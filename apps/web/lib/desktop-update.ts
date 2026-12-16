@@ -9,6 +9,8 @@
  * - 按当前平台与 CPU 架构（`macos-arm64` / `macos-x64` / `windows-x64` / `windows-arm64`）自动选取唯一匹配构件，
  *   无适配构件或检查/下载/校验/安装失败时均显式报错，绝不静默伪造错误架构或回落到无效链接。
  */
+import type { Locale } from "@/lib/i18n/locale";
+import { translate } from "@/lib/i18n/messages";
 
 export const WORKSPACEX_FILES_BASE_URL = "https://files.workspacex.cn/workspacex";
 export const WORKSPACEX_UPDATE_MANIFEST_URL = `${WORKSPACEX_FILES_BASE_URL}/latest.json`;
@@ -235,9 +237,6 @@ export function isLocalCoreGatewayHost(): boolean {
   return host === "127.0.0.1" || host === "localhost" || host === "::1";
 }
 
-/**
- * 同步识别确定性的桌面壳桥接形态；不含仅凭 hostname 猜测的 `localhost` 浏览器标签页。
- */
 export function detectDesktopBridgeModeSync(): "tauri" | "electron" | "electron-bridge" | null {
   if (hasTauriInvoke()) return "tauri";
   if (hasElectronNativeUpdater()) return "electron";
@@ -291,8 +290,6 @@ export function detectClientArch(platform: DesktopPlatform = detectClientPlatfor
   if (ua.includes("arm64") || ua.includes("aarch64")) return "arm64";
   if (platform === "windows") return "x64";
   if (platform === "linux") return "x64";
-  // Safari/WKWebView on Apple Silicon reports "MacIntel" in navigator.platform;
-  // authoritative arch comes from Tauri/Core/Electron bridges when available.
   return "arm64";
 }
 
@@ -361,17 +358,27 @@ function validateManifestAssetForHost(
   platform: DesktopPlatform,
   arch: DesktopArch,
   matchedViaExactKey: boolean,
+  locale: Locale,
 ): { ok: true } | { ok: false; error: string } {
   if (platform !== "macos" && platform !== "windows") {
-    return { ok: false, error: `当前平台/架构 (${platform}-${arch}) 暂不支持客户端自动更新` };
+    return {
+      ok: false,
+      error: translate(locale, "shell.updater.err.unsupportedPlatform", { platform, arch }),
+    };
   }
   if (arch !== "arm64" && arch !== "x64") {
-    return { ok: false, error: `无法识别当前 CPU 架构 (${String(arch)})，已拒绝更新` };
+    return {
+      ok: false,
+      error: translate(locale, "shell.updater.err.unknownHostArchReject", { arch: String(arch) }),
+    };
   }
 
   const rawUrl = (asset.url ?? "").trim();
   if (!rawUrl) {
-    return { ok: false, error: `当前平台/架构 (${platform}-${arch}) 缺少更新包下载地址` };
+    return {
+      ok: false,
+      error: translate(locale, "shell.updater.err.missingUrl", { platform, arch }),
+    };
   }
   const urlFilename = extractFilenameFromUrl(rawUrl, "");
   const explicitFilename = (asset.filename ?? "").trim();
@@ -379,42 +386,57 @@ function validateManifestAssetForHost(
   if (!effectiveFilename || !isValidInstallerExtensionForPlatform(platform, effectiveFilename)) {
     return {
       ok: false,
-      error: `安装包格式与当前平台 (${platform}) 不匹配：${effectiveFilename || rawUrl}`,
+      error: translate(locale, "shell.updater.err.installerExtMismatch", {
+        platform,
+        target: effectiveFilename || rawUrl,
+      }),
     };
   }
   if (explicitFilename && urlFilename && !isValidInstallerExtensionForPlatform(platform, urlFilename)) {
     return {
       ok: false,
-      error: `更新包下载链接格式与当前平台 (${platform}) 不匹配：${urlFilename}`,
+      error: translate(locale, "shell.updater.err.urlExtMismatch", {
+        platform,
+        filename: urlFilename,
+      }),
     };
   }
 
-  // Validate declared arch field (reject unknown or conflicting arch values).
   const rawDeclaredArch = (asset.arch ?? "").trim().toLowerCase();
   let declaredArch: DesktopArch | "universal" | null = null;
   if (rawDeclaredArch) {
     if (rawDeclaredArch === "universal" || rawDeclaredArch === "universal2") {
       if (platform !== "macos") {
-        return { ok: false, error: `平台 ${platform} 不支持 universal 安装包` };
+        return {
+          ok: false,
+          error: translate(locale, "shell.updater.err.universalUnsupported", { platform }),
+        };
       }
       declaredArch = "universal";
     } else {
       const normalized = normalizeArch(rawDeclaredArch);
       if (!normalized) {
-        return { ok: false, error: `更新清单包含不支持的未知架构声明：${asset.arch}` };
+        return {
+          ok: false,
+          error: translate(locale, "shell.updater.err.unknownDeclaredArch", {
+            arch: String(asset.arch),
+          }),
+        };
       }
       declaredArch = normalized;
       if (declaredArch !== arch) {
         return {
           ok: false,
-          error: `当前平台/架构 (${platform}-${arch}) 与安装包声明架构 (${declaredArch}) 冲突`,
+          error: translate(locale, "shell.updater.err.declaredArchConflict", {
+            platform,
+            arch,
+            declared: declaredArch,
+          }),
         };
       }
     }
   }
 
-  // Inspect explicit filename and URL filename SEPARATELY so conflicting clues
-  // (e.g., filename="...arm64.dmg" with url=".../x64.dmg") never merge into "universal" or null.
   const inspectArchClue = (
     label: string,
     rawText: string,
@@ -422,19 +444,40 @@ function validateManifestAssetForHost(
     const text = rawText.trim().toLowerCase();
     if (!text) return { ok: true, arch: null };
     if (UNSUPPORTED_ARCH_TOKEN_RE.test(text)) {
-      return { ok: false, error: `安装包${label}包含不支持的 CPU 架构：${rawText}` };
+      return {
+        ok: false,
+        error: translate(locale, "shell.updater.err.clueUnsupportedArch", {
+          label,
+          raw: rawText,
+        }),
+      };
     }
     const hasUniversal = UNIVERSAL_TOKEN_RE.test(text);
     const hasArm = ARM64_TOKEN_RE.test(text);
     const hasX64 = X64_TOKEN_RE.test(text);
     if (hasUniversal && platform !== "macos") {
-      return { ok: false, error: `平台 ${platform} 不支持 universal 安装包` };
+      return {
+        ok: false,
+        error: translate(locale, "shell.updater.err.universalUnsupported", { platform }),
+      };
     }
     if (hasUniversal && (hasArm || hasX64)) {
-      return { ok: false, error: `安装包${label}同时包含冲突的架构标识：${rawText}` };
+      return {
+        ok: false,
+        error: translate(locale, "shell.updater.err.clueConflictUniversal", {
+          label,
+          raw: rawText,
+        }),
+      };
     }
     if (hasArm && hasX64) {
-      return { ok: false, error: `安装包${label}同时包含冲突的架构标识 (arm64/x64)：${rawText}` };
+      return {
+        ok: false,
+        error: translate(locale, "shell.updater.err.clueConflictArmX64", {
+          label,
+          raw: rawText,
+        }),
+      };
     }
     if (hasUniversal) return { ok: true, arch: "universal" };
     if (hasArm) return { ok: true, arch: "arm64" };
@@ -442,22 +485,31 @@ function validateManifestAssetForHost(
     return { ok: true, arch: null };
   };
 
-  const explicitArchRes = inspectArchClue("文件名", explicitFilename);
+  const labelFilename = translate(locale, "shell.updater.err.clueLabelFilename");
+  const labelUrl = translate(locale, "shell.updater.err.clueLabelUrl");
+  const labelDeclared = translate(locale, "shell.updater.err.clueLabelDeclared");
+
+  const explicitArchRes = inspectArchClue(labelFilename, explicitFilename);
   if (!explicitArchRes.ok) return explicitArchRes;
   const urlPathname = extractPathnameFromUrl(rawUrl);
-  const urlArchRes = inspectArchClue("下载链接", urlPathname || urlFilename);
+  const urlArchRes = inspectArchClue(labelUrl, urlPathname || urlFilename);
   if (!urlArchRes.ok) return urlArchRes;
 
   const archClues: Array<{ source: string; value: DesktopArch | "universal" }> = [];
-  if (declaredArch) archClues.push({ source: "声明架构", value: declaredArch });
-  if (explicitArchRes.arch) archClues.push({ source: "文件名", value: explicitArchRes.arch });
-  if (urlArchRes.arch) archClues.push({ source: "下载链接", value: urlArchRes.arch });
+  if (declaredArch) archClues.push({ source: labelDeclared, value: declaredArch });
+  if (explicitArchRes.arch) archClues.push({ source: labelFilename, value: explicitArchRes.arch });
+  if (urlArchRes.arch) archClues.push({ source: labelUrl, value: urlArchRes.arch });
 
   for (const clue of archClues) {
     if (clue.value !== "universal" && clue.value !== arch) {
       return {
         ok: false,
-        error: `当前平台/架构 (${platform}-${arch}) 与安装包${clue.source}架构 (${clue.value}) 冲突`,
+        error: translate(locale, "shell.updater.err.clueHostConflict", {
+          platform,
+          arch,
+          source: clue.source,
+          clue: clue.value,
+        }),
       };
     }
   }
@@ -466,7 +518,12 @@ function validateManifestAssetForHost(
       if (archClues[i]!.value !== archClues[j]!.value) {
         return {
           ok: false,
-          error: `安装包${archClues[i]!.source} (${archClues[i]!.value}) 与${archClues[j]!.source} (${archClues[j]!.value}) 架构矛盾`,
+          error: translate(locale, "shell.updater.err.clueCrossConflict", {
+            sourceA: archClues[i]!.source,
+            valA: archClues[i]!.value,
+            sourceB: archClues[j]!.source,
+            valB: archClues[j]!.value,
+          }),
         };
       }
     }
@@ -474,26 +531,23 @@ function validateManifestAssetForHost(
   if (!matchedViaExactKey && archClues.length === 0) {
     return {
       ok: false,
-      error: `当前平台/架构 (${platform}-${arch}) 无法确认通用更新包的适用架构，已拒绝匹配`,
+      error: translate(locale, "shell.updater.err.genericArchUnconfirmed", {
+        platform,
+        arch,
+      }),
     };
   }
 
-  // Require valid 64-hex SHA-256 digest before declaring an update available.
   if (!normalizeExpectedSha256(asset.sha256)) {
     return {
       ok: false,
-      error: `当前平台/架构 (${platform}-${arch}) 更新清单缺少或包含无效的 SHA-256 校验摘要`,
+      error: translate(locale, "shell.updater.err.invalidManifestSha", { platform, arch }),
     };
   }
 
   return { ok: true };
 }
 
-/**
- * 按当前操作系统与 CPU 架构从更新清单中严格匹配并校验安装包。
- * 统一验证：平台支持、文件扩展名（macOS=.dmg/.pkg，Windows=.exe/.msi）、
- * 精确/通用键与实际构件架构无冲突且非未知架构、以及 64 位 SHA-256 摘要完整性。
- */
 export function selectManifestAssetForHost(
   manifest: {
     version?: string;
@@ -503,17 +557,27 @@ export function selectManifestAssetForHost(
   },
   platform: DesktopPlatform,
   arch: DesktopArch,
+  locale: Locale = "zh-CN",
 ): { asset: PlatformDownloadInfo | null; error?: string } {
   if (platform !== "macos" && platform !== "windows") {
-    return { asset: null, error: `当前平台/架构 (${platform}-${arch}) 暂不支持客户端自动更新` };
+    return {
+      asset: null,
+      error: translate(locale, "shell.updater.err.unsupportedPlatform", { platform, arch }),
+    };
   }
   if (arch !== "arm64" && arch !== "x64") {
-    return { asset: null, error: `无法识别当前 CPU 架构 (${String(arch)})，暂无适配更新包` };
+    return {
+      asset: null,
+      error: translate(locale, "shell.updater.err.unknownHostArchNone", { arch: String(arch) }),
+    };
   }
 
   const platformsMap = manifest.platforms as Record<string, PlatformDownloadInfo | undefined> | undefined;
   if (!platformsMap || typeof platformsMap !== "object") {
-    return { asset: null, error: `更新清单缺少平台配置（${platform}-${arch}）` };
+    return {
+      asset: null,
+      error: translate(locale, "shell.updater.err.missingPlatformsConfig", { platform, arch }),
+    };
   }
 
   const aliases =
@@ -529,7 +593,7 @@ export function selectManifestAssetForHost(
   for (const alias of aliases) {
     const matched = entries.find(([k]) => k.trim().toLowerCase() === alias)?.[1];
     if (matched) {
-      const check = validateManifestAssetForHost(matched, platform, arch, true);
+      const check = validateManifestAssetForHost(matched, platform, arch, true, locale);
       if (!check.ok) {
         return { asset: null, error: check.error };
       }
@@ -539,10 +603,13 @@ export function selectManifestAssetForHost(
 
   const generic = platformsMap[platform];
   if (!generic) {
-    return { asset: null, error: `当前平台/架构 (${platform}-${arch}) 暂无可用更新包` };
+    return {
+      asset: null,
+      error: translate(locale, "shell.updater.err.noAssetForHost", { platform, arch }),
+    };
   }
 
-  const genericCheck = validateManifestAssetForHost(generic, platform, arch, false);
+  const genericCheck = validateManifestAssetForHost(generic, platform, arch, false, locale);
   if (!genericCheck.ok) {
     return { asset: null, error: genericCheck.error };
   }
@@ -550,7 +617,7 @@ export function selectManifestAssetForHost(
   return { asset: generic };
 }
 
-function getDesktopBridge(): WorkspaceXDesktopBridge | null {
+function getDesktopBridge(locale: Locale = "zh-CN"): WorkspaceXDesktopBridge | null {
   const w = getWindowWithBridges();
   if (!w) return null;
   if (w.workspaceXDesktop) return w.workspaceXDesktop;
@@ -591,14 +658,17 @@ function getDesktopBridge(): WorkspaceXDesktopBridge | null {
         sha256: r.sha256 ?? "",
         filename,
         size: r.size ?? undefined,
-        error: r.error ?? (r.ok === false ? "更新检查失败" : undefined),
+        error: r.error ?? (r.ok === false ? translate(locale, "shell.updater.err.checkFailed") : undefined),
         downloadState: r.download_state ?? null,
       };
     },
   };
 }
 
-function mapCoreResponseToCheckState(r: CoreUpdateCheckResponse): DesktopUpdateCheckState {
+function mapCoreResponseToCheckState(
+  r: CoreUpdateCheckResponse,
+  locale: Locale = "zh-CN",
+): DesktopUpdateCheckState {
   const currentVersion = r.current_version || WORKSPACEX_CURRENT_VERSION;
   const platform = normalizePlatform(r.platform);
   const arch = normalizeArch(r.arch) ?? detectClientArch(platform);
@@ -609,9 +679,9 @@ function mapCoreResponseToCheckState(r: CoreUpdateCheckResponse): DesktopUpdateC
   const error =
     r.error ||
     (r.ok === false
-      ? "暂时无法连接更新服务，请稍后重试"
+      ? translate(locale, "shell.updater.err.serviceUnreachable")
       : hasUpdate && !downloadUrl
-        ? `当前平台/架构 (${platform}-${arch}) 暂无可用更新安装包`
+        ? translate(locale, "shell.updater.noPackageForHost", { platform, arch })
         : undefined);
 
   return {
@@ -633,12 +703,9 @@ function mapCoreResponseToCheckState(r: CoreUpdateCheckResponse): DesktopUpdateC
   };
 }
 
-/**
- * 探测本地 Rust Core Gateway (`/_core/update-check`)。
- * 仅当运行在回环地址且服务端返回包含真实 `current_version` 的 JSON 时才判定为桌面 Core 运行时；
- * 普通本地开发浏览器（404 / 非 Core 响应）返回 `null`，绝不误判为客户端。
- */
-export async function probeLocalCoreUpdateGateway(): Promise<DesktopUpdateCheckState | null> {
+export async function probeLocalCoreUpdateGateway(
+  locale: Locale = "zh-CN",
+): Promise<DesktopUpdateCheckState | null> {
   if (!isLocalCoreGatewayHost()) return null;
   try {
     const res = await fetch(`/_core/update-check?t=${Date.now()}`, { cache: "no-store" });
@@ -647,7 +714,7 @@ export async function probeLocalCoreUpdateGateway(): Promise<DesktopUpdateCheckS
     if (!data || typeof data.current_version !== "string" || data.current_version.trim().length === 0) {
       return null;
     }
-    return mapCoreResponseToCheckState(data);
+    return mapCoreResponseToCheckState(data, locale);
   } catch {
     return null;
   }
@@ -657,9 +724,6 @@ export async function resolveDesktopUpdateRuntime(): Promise<{
   mode: DesktopUpdateRuntimeMode;
   initialCheck?: DesktopUpdateCheckState;
 }> {
-  // BL-017 (P1-01): Only verified desktop shell bridges (__TAURI__ / workspaceXDesktop)
-  // are treated as desktop clients. Normal browsers (including localhost / 127.0.0.1 / [::1])
-  // MUST NOT probe /_core/update-check or display a desktop upgrade badge.
   const bridgeMode = detectDesktopBridgeModeSync();
   if (bridgeMode) {
     return { mode: bridgeMode };
@@ -697,11 +761,11 @@ export async function readCurrentVersionInfo(): Promise<{
 
 export async function checkWorkspaceXUpdate(
   knownMode?: DesktopUpdateRuntimeMode,
+  locale: Locale = "zh-CN",
 ): Promise<DesktopUpdateCheckState> {
   const current = await readCurrentVersionInfo();
   const mode = knownMode ?? detectDesktopBridgeModeSync() ?? "browser";
 
-  // Browser environment never performs desktop client update checks.
   if (mode === "browser") {
     return {
       currentVersion: current.version,
@@ -720,7 +784,7 @@ export async function checkWorkspaceXUpdate(
   }
 
   // 1. Tauri 2 or Electron IPC bridge
-  const bridge = getDesktopBridge();
+  const bridge = getDesktopBridge(locale);
   if (bridge?.checkDesktopUpdate) {
     try {
       const res = await bridge.checkDesktopUpdate();
@@ -732,7 +796,7 @@ export async function checkWorkspaceXUpdate(
         const error =
           res.error ||
           (res.hasUpdate && !downloadUrl
-            ? `当前平台/架构 (${platform}-${arch}) 暂无可用更新安装包`
+            ? translate(locale, "shell.updater.noPackageForHost", { platform, arch })
             : undefined);
         return {
           currentVersion: res.currentVersion,
@@ -765,7 +829,7 @@ export async function checkWorkspaceXUpdate(
         sha256: "",
         filename: "",
         checkedAt: Date.now(),
-        error: "桌面端更新检查未返回有效结果，请稍后重试",
+        error: translate(locale, "shell.updater.err.bridgeEmptyResponse"),
       };
     } catch (err) {
       return {
@@ -788,7 +852,7 @@ export async function checkWorkspaceXUpdate(
 
   // 2. Verified Rust Core Gateway (`/_core/update-check`)
   if (mode === "core") {
-    const coreRes = await probeLocalCoreUpdateGateway();
+    const coreRes = await probeLocalCoreUpdateGateway(locale);
     if (coreRes) return coreRes;
     return {
       currentVersion: current.version,
@@ -803,7 +867,7 @@ export async function checkWorkspaceXUpdate(
       sha256: "",
       filename: "",
       checkedAt: Date.now(),
-      error: "无法连接本地更新服务（/_core/update-check），请重试",
+      error: translate(locale, "shell.updater.err.coreGatewayUnreachable"),
     };
   }
 
@@ -812,7 +876,7 @@ export async function checkWorkspaceXUpdate(
     const response = await fetch(`${WORKSPACEX_UPDATE_MANIFEST_URL}?t=${Date.now()}`, { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const manifest = (await response.json()) as Partial<WorkspaceXUpdateManifest>;
-    const selected = selectManifestAssetForHost(manifest, current.platform, current.arch);
+    const selected = selectManifestAssetForHost(manifest, current.platform, current.arch, locale);
     if (selected.error) {
       return {
         currentVersion: current.version,
@@ -848,7 +912,10 @@ export async function checkWorkspaceXUpdate(
         sha256: "",
         filename: "",
         checkedAt: Date.now(),
-        error: `当前平台/架构 (${current.platform}-${current.arch}) 暂无可用更新安装包`,
+        error: translate(locale, "shell.updater.noPackageForHost", {
+          platform: current.platform,
+          arch: current.arch,
+        }),
       };
     }
     const filename = platInfo?.filename || (downloadUrl ? extractFilenameFromUrl(downloadUrl, "") : "");
@@ -892,6 +959,7 @@ export interface StartUpdateDownloadParams {
   filename?: string;
   expectedSha256?: string;
   runtimeMode?: DesktopUpdateRuntimeMode;
+  locale?: Locale;
 }
 
 export interface StartUpdateDownloadResult {
@@ -899,21 +967,13 @@ export interface StartUpdateDownloadResult {
   downloadState?: UpdateDownloadState;
 }
 
-/**
- * 仅在桌面客户端环境执行真实升级下载链路：
- * 1. Tauri 2 (`window.__TAURI__.core.invoke`) → `download_update`
- * 2. Electron 原生升级桥 (`window.workspaceXDesktop.downloadDesktopUpdate`) → 流式下载 + SHA-256 校验
- * 3. Local Rust Core Gateway (`/_core/update-download`) → 后端流式下载 + SHA-256 校验
- * 4. 旧版 Electron 桥接 (`workspaceXDesktop.openExternalUrl`) → 打开受信任安装包链接
- *
- * 绝不在浏览器静默降级，也不在后端报错时偷偷改成 `<a download>`。
- */
 export async function startDesktopUpdateDownload(
   params: StartUpdateDownloadParams,
 ): Promise<StartUpdateDownloadResult> {
+  const locale: Locale = params.locale ?? "zh-CN";
   const url = params.url.trim();
   if (!url) {
-    throw new Error("未找到适配当前平台和架构的更新包下载地址");
+    throw new Error(translate(locale, "shell.updater.err.downloadUrlNotFound"));
   }
 
   const w = getWindowWithBridges();
@@ -922,16 +982,15 @@ export async function startDesktopUpdateDownload(
   const mode = params.runtimeMode ?? detectDesktopBridgeModeSync() ?? "browser";
 
   if (mode === "browser") {
-    throw new Error("当前为浏览器环境，无需执行客户端升级");
+    throw new Error(translate(locale, "shell.updater.err.browserNoUpgrade"));
   }
 
   const normalizedSha = normalizeExpectedSha256(params.expectedSha256);
   if ((mode === "tauri" || mode === "electron" || mode === "core") && !normalizedSha) {
-    throw new Error("缺少或无效的安装包 SHA-256 校验摘要，无法开始升级");
+    throw new Error(translate(locale, "shell.updater.err.missingDownloadSha"));
   }
 
   if (mode === "tauri" && typeof invoke === "function") {
-    // Tauri v2 #[tauri::command] maps Rust snake_case parameters to JS camelCase keys.
     const downloadState = await invoke<UpdateDownloadState>("download_update", {
       url,
       version: params.version,
@@ -950,7 +1009,7 @@ export async function startDesktopUpdateDownload(
       expected_sha256: normalizedSha ?? undefined,
     });
     if (!downloadState || typeof downloadState.status !== "string") {
-      throw new Error("桌面端下载器未返回有效状态");
+      throw new Error(translate(locale, "shell.updater.err.downloaderInvalidState"));
     }
     return { mode: "electron", downloadState };
   }
@@ -968,10 +1027,13 @@ export async function startDesktopUpdateDownload(
     });
     const data = (await res.json().catch(() => null)) as (Partial<UpdateDownloadState> & { ok?: boolean }) | null;
     if (!res.ok) {
-      throw new Error(data?.error || `启动更新下载失败（HTTP ${res.status}）`);
+      throw new Error(
+        data?.error ||
+          translate(locale, "shell.updater.err.startDownloadHttp", { status: res.status }),
+      );
     }
     if (!data || typeof data.status !== "string") {
-      throw new Error("本地更新服务返回了无效的下载状态");
+      throw new Error(translate(locale, "shell.updater.err.coreInvalidDownloadState"));
     }
     return {
       mode: "core",
@@ -993,12 +1055,12 @@ export async function startDesktopUpdateDownload(
   if (mode === "electron-bridge" && typeof w?.workspaceXDesktop?.openExternalUrl === "function") {
     const opened = await Promise.resolve(w.workspaceXDesktop.openExternalUrl(url));
     if (opened === false) {
-      throw new Error("安装包地址不受信任或无法打开外部下载器");
+      throw new Error(translate(locale, "shell.updater.err.untrustedExternalUrl"));
     }
     return { mode: "electron-bridge" };
   }
 
-  throw new Error("当前客户端未检测到可用的原生更新通道");
+  throw new Error(translate(locale, "shell.updater.err.noNativeChannel"));
 }
 
 export async function pollDesktopUpdateStatus(

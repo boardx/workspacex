@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ExternalLink, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/provider";
 import { ModelRoutingPolicyPanel } from "./model-routing-policy-panel";
 import {
   MODEL_POLICY_PRESETS,
@@ -21,6 +22,7 @@ export function LocalModelManagerButton({
   initialTab = "models",
   label,
 }: LocalModelManagerButtonProps = {}): React.ReactElement {
+  const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [policy, setPolicy] = React.useState<ModelRoutingPolicy>(() =>
     readCachedModelRoutingPolicy(),
@@ -32,7 +34,7 @@ export function LocalModelManagerButton({
   }, []);
 
   const activePresetMeta = MODEL_POLICY_PRESETS.find((p) => p.id === policy.preset);
-  const buttonLabel = label ?? `模型管理 · ${activePresetMeta?.code ?? "A"}`;
+  const buttonLabel = label ?? t("shell.modelManager.trigger", { code: activePresetMeta?.code ?? "A" });
 
   return (
     <>
@@ -49,7 +51,7 @@ export function LocalModelManagerButton({
       {open && (
         <div
           role="dialog"
-          aria-label="本地与云端模型配置管理"
+          aria-label={t("shell.modelManager.dialogAria")}
           data-testid="local-model-manager-dialog"
           className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
         >
@@ -57,22 +59,22 @@ export function LocalModelManagerButton({
             <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
               <div>
                 <h2 className="text-16 font-semibold text-foreground">
-                  WorkspaceX 模型管理与路由策略
+                  {t("shell.modelManager.heading")}
                 </h2>
                 <p className="mt-0.5 text-12 text-muted-foreground">
-                  覆盖文本 LLM、向量 Embedding、语音 STT/TTS、FLUX.2 生图断点续传下载，以及 A/B/C/D 策略路由、BYOK 与隐私锁护栏。
+                  {t("shell.modelManager.subtitle")}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <Button asChild size="xs" variant="outline">
                   <Link href="/settings/models" onClick={() => setOpen(false)}>
-                    完整策略页
+                    {t("shell.modelManager.fullPageLink")}
                     <ExternalLink aria-hidden className="ml-1 h-3 w-3" />
                   </Link>
                 </Button>
                 <button
                   type="button"
-                  aria-label="关闭模型管理"
+                  aria-label={t("shell.modelManager.closeAria")}
                   onClick={() => setOpen(false)}
                   className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >

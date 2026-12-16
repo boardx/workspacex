@@ -216,7 +216,7 @@ export function OrgMenu({
           </div>
           {local && (
             <p data-testid={`org-menu-local-note${testIdSuffix}`} className="mt-0.5 text-11 leading-snug text-muted-foreground">
-              {locale === "en" ? t("org.local") : <>本机工作区 · {LOCAL_ORG_GUARANTEES[0].statement}</>}
+              {locale === "en" ? t("org.local") : <>{t("shell.org.localWorkspacePrefix")} · {LOCAL_ORG_GUARANTEES[0].statement}</>}
             </p>
           )}
         </div>

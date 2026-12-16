@@ -58,9 +58,17 @@ import { projectWorkbenchEn } from "../namespaces/project-workbench";
 import type { zhCN } from "./zh-CN";
 import { accountEntryEn } from "../namespaces/account-entry";
 import { invitationEntryEn } from "../namespaces/invitation-entry";
+import { codeFenceEn } from "../namespaces/code-fence";
+import { chatShareEn } from "../namespaces/chat-share";
+import { studioResearchEn } from "../namespaces/studio-research";
+import { researchEn } from "../namespaces/research";
+import { interviewEn } from "../namespaces/interview";
+import { studioHistoryEn } from "../namespaces/studio-history";
+import { recordingEn } from "../namespaces/recording";
+import { audioInputEn } from "../namespaces/audio-input";
+import { shellRuntimeBilingualEn } from "../namespaces/shell-runtime-bilingual";
 export const en: Record<keyof typeof zhCN, string> = {
   ...blueprintFlowEn,
-  ...englishCleanupEn,
   ...englishCleanupEn,
   ...aiCatalogAdminEn,
   ...orgOverviewRedesignEn,
@@ -417,19 +425,5 @@ export const en: Record<keyof typeof zhCN, string> = {
   ...recordingProjectEn,
   ...audioInputEn,
   ...interviewEn,
+  ...shellRuntimeBilingualEn,
 };
-
-import { codeFenceEn } from "../namespaces/code-fence";
-import { chatShareEn } from "../namespaces/chat-share";
-
-import { studioResearchEn } from "../namespaces/studio-research";
-
-import { researchEn } from "../namespaces/research";
-
-import { interviewEn } from "../namespaces/interview";
-
-import { studioHistoryEn } from "../namespaces/studio-history";
-
-import { recordingEn } from "../namespaces/recording";
-
-import { audioInputEn } from "../namespaces/audio-input";
