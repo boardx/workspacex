@@ -139,20 +139,20 @@ export function GuidedResearchSixStepShell({
           {onBack && <WorkflowActionButton variant="outline" className={currentScreen === "report" ? "shrink-0" : "mb-4"} data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className={currentScreen === "report" ? "min-w-0 flex-1 truncate text-lg font-medium" : "min-w-0 break-words text-2xl font-bold tracking-tight"}>{researchName?.trim() || t("research.home.create")}</h1>
           <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper" className={currentScreen === "report" ? "min-w-0 basis-full lg:ml-auto lg:basis-1/2" : "mt-3 pb-3"}>
-          <ol className={workspace.timeline}>
+          <ol className={cn(workspace.timeline, currentScreen === "report" && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1 max-sm:[&>li]:min-w-0 max-sm:[&>li]:justify-center max-sm:[&>li>span[aria-hidden]]:hidden")}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {
               const unlocked = availableScreens.includes(step.id);
               const active = step.id === currentScreen;
               const executing = step.id === runningScreen;
               const completed = !executing && unlocked && (researchCompleted || (completedScreens ? completedScreens.includes(step.id) : index < furthestIndex));
-              const stepContent = <><span className={currentScreen === "report" ? "scale-75" : "contents"}><ResearchWorkspaceStepIndicator number={index + 1} active={active} completed={completed} running={executing} animateRunning={false} /></span><span className="min-w-0 whitespace-normal break-words">{t(step.id === "import" ? "research.stage.brief" : step.id === "plan" ? "research.stage.plan" : "research.stage.report")}</span></>;
+              const stepContent = <><span className={currentScreen === "report" ? "scale-75 max-sm:sr-only" : "contents"}><ResearchWorkspaceStepIndicator number={index + 1} active={active} completed={completed} running={executing} animateRunning={false} /></span><span className="min-w-0 whitespace-normal break-words">{t(step.id === "import" ? "research.stage.brief" : step.id === "plan" ? "research.stage.plan" : "research.stage.report")}</span></>;
               return <li key={step.id} className={workspace.step}>
                 {!unlocked ? <span data-testid={`research-step-${step.id}`} aria-current={active ? "step" : undefined} aria-disabled="true" className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-2 p-1 text-sm text-muted-foreground">{stepContent}</span> :
                 <Button
                   asChild={Boolean(sessionId && unlocked)}
                   variant="ghost"
                   size="sm"
-                  className={cn(workspace.command, "text-background-foreground", (active || executing) && "font-bold", currentScreen === "report" && "rounded-full aria-[current=step]:bg-muted")}
+                  className={cn(workspace.command, "text-background-foreground", (active || executing) && "font-bold", currentScreen === "report" && "rounded-full aria-[current=step]:bg-muted max-sm:text-xs")}
                   aria-busy={executing || undefined}
                   aria-current={active ? "step" : undefined}
                   onClick={(event) => {
@@ -182,7 +182,7 @@ export function GuidedResearchSixStepShell({
           leaveTrigger.current.focus();
         }
       }}><DialogTitle>{t("research.shell.unsaved")}</DialogTitle><DialogDescription>{t("research.shell.leaveDescription")}</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" onClick={() => setLeaveAction(null)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => { const action = leaveAction; leaveTrigger.current = null; setLeaveAction(null); action?.(); }}>{t("research.shell.discard")}</Button></div></DialogContent></Dialog>
-      {assistant && <ResearchFloatingAssistant open={assistantOpen} onOpenChange={setAssistantOpen}>{assistant}</ResearchFloatingAssistant>}
+      {assistant && <div className={currentScreen === "report" ? "max-md:flex max-md:justify-end max-md:px-4 max-md:pb-4 max-md:[&>div]:relative max-md:[&>div]:inset-auto" : "contents"}><ResearchFloatingAssistant open={assistantOpen} onOpenChange={setAssistantOpen}>{assistant}</ResearchFloatingAssistant></div>}
     </div>
   );
 }
