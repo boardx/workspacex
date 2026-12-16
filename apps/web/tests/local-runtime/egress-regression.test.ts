@@ -78,35 +78,23 @@ describe.each(["web", "browser", "desktop"] as const)("%s actual transport", kin
     }
   });
 
-  it("requires authorization before a fallback and keeps the desktop gateway authoritative", async () => {
+  it("enforces zero silent cloud fallback even when cloudAuthorized is true and keeps local gateway local-only", async () => {
     for (const cloudAuthorized of [false, true]) {
       const { executor, calls } = setup();
-      await executor.execute({ ...text, cloudAuthorized });
-      if (kind === "web") {
-        // B-06: zero silent cloud fallback on web executor even when cloudAuthorized is true
-        expect(calls.map(c => c.url)).toEqual([gateway]);
-        expect(calls[0]?.body).toMatchObject({ executionMode: "local-only", cloudAuthorized: false });
-      } else {
-        expect(calls.map(c => c.url)).toEqual(cloudAuthorized && kind !== "desktop" ? [gateway, remote] : [gateway]);
-        if (kind === "desktop" && cloudAuthorized) {
-          expect(calls[0]?.body).toMatchObject({ executionMode: "hybrid-ai", cloudAuthorized: true, cloudEndpoint: cloud });
-        } else {
-          expect(calls[0]?.body).toMatchObject({ executionMode: "local-only", cloudAuthorized: false });
-        }
-      }
+      const res = await executor.execute({ ...text, cloudAuthorized });
+      expect(res.ok).toBe(false);
+      expect(calls.map(c => c.url)).toEqual([gateway]);
+      expect(calls[0]?.body).toMatchObject({ executionMode: "local-only", cloudAuthorized: false });
+      expect(calls[0]?.body).not.toHaveProperty("cloudEndpoint");
     }
   });
 
-  it("only uses the configured fallback when a gateway is absent and authorization is present", async () => {
+  it("blocks silent cloud fallback when a gateway is absent even if cloudAuthorized is present", async () => {
     for (const cloudAuthorized of [false, true]) {
       const { executor, calls } = setup(undefined, false);
-      await executor.execute({ ...text, cloudAuthorized });
-      if (kind === "web") {
-        // B-06: zero silent cloud fallback when gateway is absent without explicit user selection
-        expect(calls).toHaveLength(0);
-      } else {
-        expect(calls.map(c => c.url)).toEqual(cloudAuthorized ? [remote] : []);
-      }
+      const res = await executor.execute({ ...text, cloudAuthorized });
+      expect(res.ok).toBe(false);
+      expect(calls).toHaveLength(0);
     }
   });
 
@@ -134,25 +122,42 @@ describe.each(["web", "browser", "desktop"] as const)("%s actual transport", kin
     expect(calls[0]?.body).toMatchObject({ executionMode: "local-only", cloudAuthorized: false });
   });
 
-  it("uses the configured cloud reasoning target once", async () => {
+  it("never silently routes reasoning slot to cloud without explicit cloudSelection, and routes once with explicit consent", async () => {
     const { executor, calls } = setup();
     await executor.execute({ ...text, slotId: "chat.reasoning" });
-    if (kind === "web") {
-      // B-06: local-first without explicit cloudSelection never silently routes to cloud
-      expect(calls.map(c => c.url)).toEqual([gateway]);
-    } else {
-      expect(calls.map(c => c.url)).toEqual([kind === "desktop" ? gateway : remote]);
-      if (kind === "desktop") expect(calls[0]?.body.executionMode).toBe("cloud-only");
-    }
+    expect(calls.map(c => c.url)).toEqual([gateway]);
+    expect(calls[0]?.body).toMatchObject({ executionMode: "local-only", cloudAuthorized: false });
+
+    const consented = setup();
+    const res = await consented.executor.execute({
+      ...text,
+      slotId: "chat.reasoning",
+      cloudSelection: {
+        selectionMode: "explicit-user",
+        requestedCloudModelId: "qwen4-max",
+        requestedCloudProvider: "dashscope",
+        requestedCloudEndpoint: cloud,
+        actorUserId: "u-egress-01",
+        authorizationBinding: {
+          userId: "u-egress-01",
+          modelId: "qwen4-max",
+          provider: "dashscope",
+          endpoint: cloud,
+        },
+        explicitUserCloudConsent: true,
+        hasLocalAttachment: false,
+        isSensitiveDoc: false,
+      },
+    });
+    expect(res.ok).toBe(true);
+    expect(consented.calls.map(c => c.url)).toEqual([remote]);
   });
 
   it("rejects an unauthorized cloud slot without a usable local fallback", async () => {
     const { executor, calls } = setup(undefined, false);
     const result = await executor.execute({ capability: "document.ocr" });
     expect(calls).toHaveLength(0);
-    expect(result.errorCode).toBe(
-      kind === "web" ? "SILENT_FALLBACK_FORBIDDEN" : "CLOUD_AUTHORIZATION_REQUIRED",
-    );
+    expect(result.errorCode).toBe("SILENT_FALLBACK_FORBIDDEN");
   });
 
   it("does not convert an unapproved private override into a cloud fallback", async () => {
@@ -232,5 +237,67 @@ it("does not infer a ready model from a missing id, a failed catalog or a failed
       String(url).endsWith("/status") ? new Response("", { status: 503 }) : Response.json(payload) });
     expect(probe.readyTextModelId).toBeNull();
     expect(probe.availableCapabilities).toEqual([]);
+  }
+});
+
+it("default UnifiedRuntimeExecutor blocks unconsented Preset B/C/D silent cloud fallback and unconfigured BYOK endpoint", async () => {
+  for (const preset of ["hybrid-cn", "hybrid-flagship", "custom"] as const) {
+    const policy = createDefaultPolicyForPreset(preset);
+    policy.fallbackRules.onLocalUnavailable = "fallback-cloud";
+    policy.fallbackRules.requireCloudAuthorization = false;
+    policy.byok.enabled = true;
+    policy.byok.endpoint = cloud;
+    policy.byok.apiKeyConfigured = false;
+
+    const remoteCalls: string[] = [];
+    const fetchImpl: typeof fetch = async (url) => {
+      const target = String(url);
+      if (target === gateway) throw new Error("ECONNREFUSED");
+      remoteCalls.push(target);
+      return Response.json({ choices: [{ message: { content: "forbidden" } }] });
+    };
+
+    for (const clientKind of ["browser", "desktop"] as const) {
+      const defaultExec = new UnifiedRuntimeExecutor({
+        clientKind,
+        localGatewayUrl: clientKind === "desktop" ? local : undefined,
+        cloudEndpoint: cloud,
+        policy: policy as never,
+        fetchImpl,
+      });
+      const unconsented = await defaultExec.execute({
+        capability: "text.generate",
+        executionMode: "hybrid-ai",
+        cloudAuthorized: true,
+        input: { prompt: "must not silently egress" },
+      });
+      expect(unconsented.ok).toBe(false);
+      expect(unconsented.errorCode).toBe("SILENT_FALLBACK_FORBIDDEN");
+
+      const unverifiedByok = await defaultExec.execute({
+        capability: "chat.reasoning",
+        cloudAuthorized: false,
+        input: { prompt: "must reject unconfigured BYOK key" },
+        cloudSelection: {
+          selectionMode: "explicit-user",
+          requestedCloudModelId: "qwen4-max",
+          requestedCloudProvider: "dashscope",
+          requestedCloudEndpoint: cloud,
+          actorUserId: "u-b02",
+          authorizationBinding: {
+            userId: "u-b02",
+            modelId: "qwen4-max",
+            provider: "dashscope",
+            endpoint: cloud,
+          },
+          explicitUserCloudConsent: true,
+          hasLocalAttachment: false,
+          isSensitiveDoc: false,
+        },
+      });
+      expect(unverifiedByok.ok).toBe(false);
+      expect(unverifiedByok.errorCode).toBe("CLOUD_AUTH_REQUIRED");
+    }
+    expect(remoteCalls).toHaveLength(0);
   }
 });

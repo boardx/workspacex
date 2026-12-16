@@ -1143,7 +1143,10 @@ async fn invoke_remote_cloud(
     started: Instant,
 ) -> (Value, u64) {
     let model_name = non_empty_trimmed(payload.cloud_model.as_deref())
-        .or_else(|| non_empty_trimmed(payload.preferred_model_id.as_deref()))
+        .or_else(|| {
+            non_empty_trimmed(payload.preferred_model_id.as_deref())
+                .filter(|m| !fallback_triggered || is_cloud_model_id(m))
+        })
         .unwrap_or(DEFAULT_CLOUD_MODEL);
 
     if matches!(payload.capability.as_str(), "embedding.encode" | "embedding") {
@@ -1870,8 +1873,11 @@ pub async fn invoke_capability_with_policy(
             if policy.preset == "local-only" {
                 ("local-only".to_string(), false)
             } else if let Some(ref slot_cfg) = slot_cfg_opt {
-                let policy_implicit_auth = policy_grant_applies
-                    && (policy.byok.enabled || !policy.fallback_rules.require_cloud_authorization);
+                // B-02: policy_implicit_auth MUST NOT grant authorization merely from
+                // policy.byok.enabled when !has_configured_byok_key, nor from
+                // !policy.fallback_rules.require_cloud_authorization without
+                // payload.cloud_authorized || has_configured_byok_key.
+                let policy_implicit_auth = policy_grant_applies && has_configured_byok_key;
                 let authorized = requested_cloud_authorized || policy_implicit_auth;
                 match slot_cfg.target.as_str() {
                     "cloud" => {
@@ -1911,11 +1917,9 @@ pub async fn invoke_capability_with_policy(
                 }
             } else if is_auto_mode {
                 let mode = policy.legacy_default_mode().to_string();
-                let auth = mode != "local-only"
-                    && (requested_cloud_authorized
-                        || (policy_grant_applies
-                            && (policy.byok.enabled
-                                || !policy.fallback_rules.require_cloud_authorization)));
+                let policy_implicit_auth = policy_grant_applies && has_configured_byok_key;
+                let auth =
+                    mode != "local-only" && (requested_cloud_authorized || policy_implicit_auth);
                 (mode, auth)
             } else {
                 (requested_mode.clone(), requested_cloud_authorized)
@@ -2332,6 +2336,32 @@ pub async fn invoke_capability_with_policy(
                         return out;
                     }
 
+                    // B-01: Under any active PolicyStore policy (Preset A/B/C/D), a local-slot
+                    // failure (slot_cfg.target == "local", e.g. chat.fast) MUST NOT silently
+                    // fall back to cloud unless explicit_user_cloud_consent == Some(true).
+                    let is_policy_local_slot = policy_opt.is_some()
+                        && slot_cfg_opt
+                            .as_ref()
+                            .map(|s| s.target == "local")
+                            .unwrap_or(true);
+                    let unconsented_policy_local_fallback =
+                        is_policy_local_slot && payload.explicit_user_cloud_consent != Some(true);
+
+                    if is_auto_mode && unconsented_policy_local_fallback {
+                        payload.cloud_authorized = false;
+                        let mut out = format_local_failure(
+                            &payload,
+                            "hybrid-ai",
+                            failure.error_code,
+                            failure,
+                            started,
+                        );
+                        if let Some(ref p) = policy_opt {
+                            annotate_policy_provenance(&mut out, p, &slot_id, "free", false, false);
+                        }
+                        return out;
+                    }
+
                     if !effective_cloud_authorized {
                         let mut out = format_local_failure(
                             &payload,
@@ -2350,6 +2380,30 @@ pub async fn invoke_capability_with_policy(
                             annotate_policy_provenance(&mut out, p, &slot_id, "free", false, false);
                         }
                         return out;
+                    }
+
+                    if unconsented_policy_local_fallback {
+                        payload.cloud_authorized = false;
+                        let mut out = format_local_failure(
+                            &payload,
+                            "hybrid-ai",
+                            failure.error_code,
+                            failure,
+                            started,
+                        );
+                        if let Some(ref p) = policy_opt {
+                            annotate_policy_provenance(&mut out, p, &slot_id, "free", false, false);
+                        }
+                        return out;
+                    }
+
+                    if payload.cloud_model.is_none() && byok_enabled && byok_endpoint_matches {
+                        if let Some(m) = policy_opt
+                            .as_ref()
+                            .and_then(|p| non_empty_trimmed(p.byok.model.as_deref()).map(String::from))
+                        {
+                            payload.cloud_model = Some(m);
+                        }
                     }
 
                     let Some(ref endpoint) = cloud_endpoint else {
@@ -2655,5 +2709,201 @@ mod tests {
             select_model_for_capability(&catalog, "vision.segment", "standard-16gb", None)
                 .expect("16GB Mac segmentation model");
         assert_eq!(selected_u2.identity.id, "u2netp");
+    }
+
+    #[tokio::test]
+    async fn preset_bc_policy_store_blocks_unconsented_cloud_fallback_and_enforces_verified_byok_key() {
+        use axum::http::StatusCode;
+        use axum::routing::post;
+        use axum::{Json, Router};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use tokio::net::TcpListener;
+
+        let broken_ollama = Router::new()
+            .route("/api/chat", post(|| async { StatusCode::SERVICE_UNAVAILABLE }))
+            .route("/api/generate", post(|| async { StatusCode::SERVICE_UNAVAILABLE }));
+        let ollama_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let ollama_url = format!(
+            "http://127.0.0.1:{}",
+            ollama_listener.local_addr().unwrap().port()
+        );
+        let ollama_task = tokio::spawn(async move {
+            let _ = axum::serve(ollama_listener, broken_ollama).await;
+        });
+
+        let cloud_hits = Arc::new(AtomicUsize::new(0));
+        let cloud_hits_c = Arc::clone(&cloud_hits);
+        let mock_cloud = Router::new().route(
+            "/v1/chat/completions",
+            post(move |Json(body): Json<Value>| {
+                let c = Arc::clone(&cloud_hits_c);
+                async move {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    Json(json!({
+                        "model": body["model"].as_str().unwrap_or("qwen4-max"),
+                        "choices": [{
+                            "message": { "role": "assistant", "content": "consented-cloud-fallback-ok" }
+                        }],
+                        "usage": { "total_tokens": 12 }
+                    }))
+                }
+            }),
+        );
+        let cloud_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cloud_url = format!(
+            "http://127.0.0.1:{}",
+            cloud_listener.local_addr().unwrap().port()
+        );
+        let cloud_task = tokio::spawn(async move {
+            let _ = axum::serve(cloud_listener, mock_cloud).await;
+        });
+
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "wsx-r20-4b-unit-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let policy_store = PolicyStore::open(tmp_dir.join("model-routing.json")).unwrap();
+        let memory = crate::memory_manager::MemoryManager::for_tier("standard-16gb");
+        let client = reqwest::Client::new();
+        let cfg = CoreConfig {
+            ollama_base_url: Some(ollama_url.clone()),
+            cloud_base_url: Some(cloud_url.clone()),
+            ..CoreConfig::default()
+        };
+
+        // 1. B-02: byok.enabled=true WITHOUT apiKey AND requireCloudAuthorization=false WITHOUT
+        //    cloudAuthorized/BYOK key MUST NOT grant policy_implicit_auth on cloud slot!
+        policy_store
+            .update_policy(serde_json::from_value(json!({
+                "preset": "hybrid-cn",
+                "slots": {
+                    "chat.reasoning": {
+                        "target": "cloud",
+                        "modelId": "qwen4-max",
+                        "fallbackToLocal": false
+                    }
+                },
+                "byok": {
+                    "enabled": true,
+                    "provider": "openai",
+                    "endpoint": cloud_url
+                },
+                "fallbackRules": {
+                    "onLocalUnavailable": "fallback-cloud",
+                    "onCloudUnavailable": "fail",
+                    "requireCloudAuthorization": false
+                }
+            })).unwrap())
+            .await
+            .unwrap();
+
+        let b02_payload: CapabilityInvokePayload = serde_json::from_value(json!({
+            "capability": "chat.reasoning",
+            "input": { "prompt": "unverified byok without key must fail closed" }
+        }))
+        .unwrap();
+        let b02_res = invoke_capability_with_policy(
+            &client,
+            &ollama_url,
+            &memory,
+            &cfg,
+            Some(&policy_store),
+            b02_payload,
+        )
+        .await;
+        assert_eq!(b02_res["ok"], false, "B-02 must block keyless BYOK: {b02_res}");
+        assert_eq!(b02_res["errorCode"], "CLOUD_AUTHORIZATION_REQUIRED");
+        assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+        // 2. B-01: Across Preset B (hybrid-cn) and Preset C (hybrid-flagship) EVEN WITH a configured
+        //    BYOK key and cloudAuthorized=true, local-slot failure on chat.fast MUST fail closed locally
+        //    with fallbackTriggered=false and 0 cloud hits unless explicitUserCloudConsent=true!
+        for preset in ["hybrid-cn", "hybrid-flagship"] {
+            policy_store
+                .update_policy(serde_json::from_value(json!({
+                    "preset": preset,
+                    "byok": {
+                        "enabled": true,
+                        "provider": "openai",
+                        "endpoint": cloud_url,
+                        "model": "qwen4-max",
+                        "apiKey": "sk-verified-byok-key-9999"
+                    },
+                    "fallbackRules": {
+                        "onLocalUnavailable": "fallback-cloud",
+                        "requireCloudAuthorization": false
+                    }
+                })).unwrap())
+                .await
+                .unwrap();
+
+            for req_body in [
+                json!({
+                    "capability": "chat.fast",
+                    "input": { "prompt": "auto mode without consent" }
+                }),
+                json!({
+                    "capability": "chat.fast",
+                    "executionMode": "hybrid-ai",
+                    "cloudAuthorized": true,
+                    "explicitUserCloudConsent": false,
+                    "input": { "prompt": "hybrid-ai with explicit false consent" }
+                }),
+                json!({
+                    "capability": "text.generate",
+                    "executionMode": "hybrid-ai",
+                    "cloudAuthorized": true,
+                    "input": { "prompt": "hybrid-ai with omitted consent" }
+                }),
+            ] {
+                let p: CapabilityInvokePayload = serde_json::from_value(req_body).unwrap();
+                let res = invoke_capability_with_policy(
+                    &client,
+                    &ollama_url,
+                    &memory,
+                    &cfg,
+                    Some(&policy_store),
+                    p,
+                )
+                .await;
+                assert_eq!(
+                    res["ok"], false,
+                    "B-01 must block unconsented cloud fallback on {preset}: {res}"
+                );
+                assert_eq!(res["provenance"]["actualTarget"], "local");
+                assert_eq!(res["provenance"]["fallbackTriggered"], false);
+                assert_eq!(res["provenance"]["cloudAuthorized"], false);
+                assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+            }
+        }
+
+        // 3. Consented fallback under Preset C WITH explicitUserCloudConsent=true succeeds
+        let consented: CapabilityInvokePayload = serde_json::from_value(json!({
+            "capability": "chat.fast",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "explicitUserCloudConsent": true,
+            "input": { "prompt": "user explicitly consented to fallback" }
+        }))
+        .unwrap();
+        let consented_res = invoke_capability_with_policy(
+            &client,
+            &ollama_url,
+            &memory,
+            &cfg,
+            Some(&policy_store),
+            consented,
+        )
+        .await;
+        assert_eq!(consented_res["ok"], true, "consented fallback failed: {consented_res}");
+        assert_eq!(consented_res["provenance"]["actualTarget"], "cloud");
+        assert_eq!(consented_res["provenance"]["fallbackTriggered"], true);
+        assert_eq!(cloud_hits.load(Ordering::SeqCst), 1);
+
+        ollama_task.abort();
+        cloud_task.abort();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

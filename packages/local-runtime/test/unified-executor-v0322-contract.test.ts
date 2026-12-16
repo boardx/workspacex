@@ -197,7 +197,6 @@ describe("Unified Desktop + Browser AI capability contract (Skills, MCP, Digital
           localGatewayUrl: clientKind === "desktop" ? LOCAL_GATEWAY : undefined,
           cloudEndpoint: CLOUD_ENDPOINT,
           policy,
-          strictZeroSilentFallback: true,
           fetchImpl: fetchMock,
         });
 
@@ -279,7 +278,6 @@ describe("Unified Desktop + Browser AI capability contract (Skills, MCP, Digital
           clientKind: "browser",
           cloudEndpoint: CLOUD_ENDPOINT,
           policy,
-          strictZeroSilentFallback: true,
           fetchImpl: fetchMock,
         });
 

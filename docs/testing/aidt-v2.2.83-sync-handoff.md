@@ -20,7 +20,7 @@
     - 签名：`codesign --verify --strict` 通过（ad-hoc）。
 
 ### 2. 独立 AIDT v2.2.83 上游权威基线（已独立复核）
-- 仓库：`/Users/shenyanbin/Documents/projects/aidt`
+- 仓库：`~/Documents/projects/aidt`
 - Branch：`main` · Tag：`v2.2.83` · Full SHA：`a6f8d9fe2dc6c5b7e6839994b596c8dd65c9365b`
 - 共同历史基线：`v2.2.79`（`85ef8c04902872fc3107d6c196f913ac7588d80d`）
 - 复核 Git Tree ID：
@@ -51,7 +51,7 @@
   - `apps/web/public/aidt/academy/`（旧学院 46 文件未删未改）
   - 升级提示切片与 Rust Core 策略切片改动
   - Codex 并行 8 个文件（`copilotkit/route.ts`、`chat-capability-router.ts`、`runtime-executor.ts`、`unified-executor.ts`、`guest-mcp-turn.ts`、`egress-regression.test.ts`、`guest-mcp-turn.test.ts`、`evidence/wsx-offline-validation-20261215.md`）
-  - `--no-checkout` 工作树 `/Users/shenyanbin/.codex/worktrees/aidt-studio-2283/workspacex` 与 24 条 stash。
+  - `--no-checkout` 工作树 `~/.codex/worktrees/aidt-studio-2283/workspacex` 与 24 条 stash。
 
 ### 4. 尚未合并的并行变更说明
 - 本工作树基于 `340b06c8e`（`0.3.19`），落后 `origin/develop @ a5b32ed45`（`0.3.22`）19 个提交；且 Codex 在 `340b06c8e` 上维护的 8 个未提交路由/隐私修复文件（修复了 `a5b32ed45` 上 32/61 项模拟回归）尚未合并。合入前需做三方集成审查与版本号齐升，避免回退路由修复或降级 `0.3.22`。

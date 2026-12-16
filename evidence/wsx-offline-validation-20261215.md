@@ -173,7 +173,7 @@ set -o pipefail; cd apps/web && COPILOTKIT_TELEMETRY_DISABLED=true NODE_DISABLE_
  ❯ tests/ui/edition-banner.test.tsx (7 tests | 1 failed) 115ms
    × opens the installed desktop's model manager from the local banner 76ms
  FAIL  tests/ui/copilotkit-v2-agent-identity.test.tsx [ tests/ui/copilotkit-v2-agent-identity.test.tsx ]
-TypeError: Unknown file extension ".css" for /Users/shenyanbin/Documents/workspacex/node_modules/.pnpm/@copilotkit+react-core@1.66.4_@types+mdast@4.0.4_@types+react-dom@18.3.7
+TypeError: Unknown file extension ".css" for <repo-root>/node_modules/.pnpm/@copilotkit+react-core@1.66.4_@types+mdast@4.0.4_@types+react-dom@18.3.7
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
  FAIL  tests/ui/edition-banner.test.tsx > opens the installed desktop's model manager from the local banner
 TestingLibraryElementError: Unable to find an accessible element with the role "button" and name "本机模型"
@@ -421,7 +421,7 @@ git --no-optional-locks -c core.fsmonitor=false status -sb; git --no-optional-lo
  M apps/web/app/api/copilotkit/[[...slug]]/route.ts
 ?? apps/web/lib/guest-mcp-turn.ts
 ?? apps/web/tests/local-runtime/guest-mcp-turn.test.ts
-/Users/shenyanbin/Documents/workspacex  340b06c8e [develop]
+<repo-root>  340b06c8e [develop]
 0	19
 feat/local-model-test-labs 8fa3ccb2d
 origin/develop a5b32ed45
@@ -611,7 +611,7 @@ node:internal/modules/esm/resolve:275
     throw new ERR_MODULE_NOT_FOUND(
           ^
 
-Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/Users/shenyanbin/Documents/workspacex/packages/contracts/src/wave2-runtime' imported from /Users/shenyanbin/Documents/workspacex/packages/contracts/src/deployment.ts
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<repo-root>/packages/contracts/src/wave2-runtime' imported from <repo-root>/packages/contracts/src/deployment.ts
     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
     at moduleResolve (node:internal/modules/esm/resolve:861:10)
     at defaultResolve (node:internal/modules/esm/resolve:985:11)
@@ -620,7 +620,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/Users/shenyanbin/Documents/wo
     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
   code: 'ERR_MODULE_NOT_FOUND',
-  url: 'file:///Users/shenyanbin/Documents/workspacex/packages/contracts/src/wave2-runtime'
+  url: 'file://<repo-root>/packages/contracts/src/wave2-runtime'
 }
 
 Node.js v22.23.1

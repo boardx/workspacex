@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Round 18 Real Local-Machine Deployment & 4-Service Live E2E Verifier (< 760 lines).
+ * Real Local-Machine Deployment & 4-Service Live E2E Verifier (< 760 lines, default RC-20).
  * STRICT SECURITY: Parses .env.local in memory only; scrubs all secrets from logs, files, and reports.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -14,13 +14,28 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
+function resolveMainWorktreeRoot() {
+  try {
+    const commonDir = execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "--git-common-dir"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (commonDir) return path.dirname(path.resolve(REPO_ROOT, commonDir));
+  } catch {}
+  return REPO_ROOT;
+}
+const MAIN_WORKTREE_ROOT = resolveMainWorktreeRoot();
 const rcArgIdx = process.argv.indexOf("--rc");
 const rcEqArg = process.argv.find((a) => a.startsWith("--rc="));
-const RC_TAG = (rcArgIdx >= 0 && process.argv[rcArgIdx + 1]) ? process.argv[rcArgIdx + 1] : (rcEqArg ? rcEqArg.slice(5) : (process.env.WSX_RC || "RC-18"));
+const RC_TAG = (rcArgIdx >= 0 && process.argv[rcArgIdx + 1]) ? process.argv[rcArgIdx + 1] : (rcEqArg ? rcEqArg.slice(5) : (process.env.WSX_RC_TAG || process.env.WSX_RC || "RC-20"));
 const ROUND_TAG = `Round-${RC_TAG.replace(/^RC-/i, "")}`;
 const DEPLOY_DIR = process.env.WSX_DEPLOY_DIR || `/tmp/wsx-local-deploy/${RC_TAG}`;
 const REPORT_PATH = process.env.WSX_REPORT_PATH || process.env.WSX_LIVE_E2E_REPORT || `/tmp/wsx-20r-releases/${RC_TAG}/live-e2e-report.json`;
-const ENV_LOCAL_PATH = process.env.WSX_ENV_LOCAL_PATH || "/Users/shenyanbin/Documents/workspacex/.env.local";
+const ENV_LOCAL_PATH =
+  process.env.WSX_ENV_LOCAL_PATH ||
+  (fs.existsSync(path.join(REPO_ROOT, ".env.local"))
+    ? path.join(REPO_ROOT, ".env.local")
+    : path.join(MAIN_WORKTREE_ROOT, ".env.local"));
 const HOST_MODELS_DIR = process.env.WSX_HOST_MODELS_DIR || path.join(os.homedir(), ".workspacex", "models");
 const OLLAMA_PORT = Number(process.env.AIDT_OLLAMA_PORT || 11434);
 
@@ -106,14 +121,16 @@ function getFreePort() {
 }
 
 async function loadPGlite() {
-  for (const c of [
-    path.join(REPO_ROOT, "node_modules/@electric-sql/pglite/dist/index.js"),
-    "/Users/shenyanbin/Documents/workspacex/node_modules/@electric-sql/pglite/dist/index.js",
-    "/Users/shenyanbin/Documents/workspacex/node_modules/.pnpm/node_modules/@electric-sql/pglite/dist/index.js",
-  ]) {
-    if (fs.existsSync(c)) {
-      const mod = await import(pathToFileURL(c).href);
-      if (mod?.PGlite) return mod.PGlite;
+  for (const root of [REPO_ROOT, MAIN_WORKTREE_ROOT]) {
+    for (const rel of [
+      "node_modules/@electric-sql/pglite/dist/index.js",
+      "node_modules/.pnpm/node_modules/@electric-sql/pglite/dist/index.js",
+    ]) {
+      const c = path.join(root, rel);
+      if (fs.existsSync(c)) {
+        const mod = await import(pathToFileURL(c).href);
+        if (mod?.PGlite) return mod.PGlite;
+      }
     }
   }
   return (await import("@electric-sql/pglite")).PGlite;

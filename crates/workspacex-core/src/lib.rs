@@ -5,6 +5,7 @@ pub mod health;
 pub mod knowledge_store;
 pub mod local_mcp;
 pub mod memory_manager;
+pub mod model_archive_guard;
 pub mod model_downloader;
 pub mod models;
 pub mod native_adapters;

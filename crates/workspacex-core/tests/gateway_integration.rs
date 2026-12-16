@@ -508,13 +508,36 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
     assert_eq!(res3["provenance"]["fallbackTriggered"], false);
     assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
 
-    // Case 4: hybrid-ai with broken local + cloudAuthorized=true -> falls back to mock cloud, cloud hits == 1!
+    // Case 3b: hybrid-ai with broken local + cloudAuthorized=true WITHOUT explicitUserCloudConsent=true
+    // under active hybrid-cn PolicyStore fails closed locally with 0 cloud hits (B-01)!
+    let res3b: Value = client
+        .post(format!("{}/v1/runtime/execute", gw_broken.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "cloudModel": "gpt-4o-mini",
+            "input": { "prompt": "unconsented fallback blocked" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res3b["ok"], false);
+    assert_eq!(res3b["provenance"]["actualTarget"], "local");
+    assert_eq!(res3b["provenance"]["fallbackTriggered"], false);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // Case 4: hybrid-ai with broken local + cloudAuthorized=true + explicitUserCloudConsent=true -> falls back to mock cloud, cloud hits == 1!
     let res4: Value = client
         .post(format!("{}/v1/runtime/execute", gw_broken.url))
         .json(&json!({
             "capability": "text.generate",
             "executionMode": "hybrid-ai",
             "cloudAuthorized": true,
+            "explicitUserCloudConsent": true,
             "cloudModel": "gpt-4o-mini",
             "input": { "prompt": "approved fallback" }
         }))

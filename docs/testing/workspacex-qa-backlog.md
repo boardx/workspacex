@@ -4,14 +4,14 @@
 > 1. 本列表是测试/验收提交任务、缺陷修复与复测证据的**持久化统一台账**；开发侧（Gemini）与独立验收侧（Codex）共同参照，但**开发侧自测/模拟测试绝不替代独立端到端验收**。
 > 2. 每条记录必须严格区分 **模拟/单测/离线编译证据** 与 **真机/真实模型/真实 E2E 验收证据**，严禁把旧安装包或 Mock 测试当成同步/修复后的真实验收通过。
 > 3. 状态流转：`open` → `investigating` → `fixed_offline_pending_real_e2e` → `verified_real_e2e`（或 `blocked` / `deferred_until_repro_on_new_build` / `wontfix`）。仅由独立真实 E2E 复测后才可转为 `verified_real_e2e`；旧版 `0.3.13` 观察项在最新隔离新构件复现前**一律暂停，不作为新版缺陷**。
-> 4. 最后更新：`2026-12-15`（当前工作树基线 `develop @ 340b06c8e` 未提交切片；对比基线 `origin/develop @ a5b32ed45`；独立 AIDT 参照 `/Users/shenyanbin/Documents/projects/aidt @ a6f8d9fe2dc6c5b7e6839994b596c8dd65c9365b (v2.2.83)`；隔离预览构件 `WorkspaceX-AIDT2283-Preview.app` 已切换为编译期独立标识 `com.workspacex.local.aidt2283preview` + Fail-Closed 隔离启动，完整交接见 `docs/testing/aidt-v2.2.83-sync-handoff.md`）。
+> 4. 最后更新：`2026-12-15`（当前工作树基线 `develop @ 340b06c8e` 未提交切片；对比基线 `origin/develop @ a5b32ed45`；独立 AIDT 参照 `~/Documents/projects/aidt @ a6f8d9fe2dc6c5b7e6839994b596c8dd65c9365b (v2.2.83)`；隔离预览构件 `WorkspaceX-AIDT2283-Preview.app` 已切换为编译期独立标识 `com.workspacex.local.aidt2283preview` + Fail-Closed 隔离启动，完整交接见 `docs/testing/aidt-v2.2.83-sync-handoff.md`）。
 
 ---
 
 ## 一、历史独立验收来源归档（严格区分模拟 vs 真实 E2E）
 
 ### 来源 1：Codex 独立验收报告 `Acceptance.md`（2026-12-15，判定：**暂缓通过**）
-- **原始路径**：`/Users/shenyanbin/.codex/visualizations/2026/12/15/01a278e2-7c1c-78b0-8d36-1188f98768c4/wsx-evals.FqG3zO/Acceptance.md`（配套原始日志 `evidence.txt`）
+- **原始路径**：`~/.codex/visualizations/2026/12/15/01a278e2-7c1c-78b0-8d36-1188f98768c4/wsx-evals.FqG3zO/Acceptance.md`（配套原始日志 `evidence.txt`）
 - **被测样本**：工作树 `develop 340b06c8e` + 未提交改动（`0.3.19`） vs `origin/develop a5b32ed45`（`0.3.22`） vs `feat/local-model-test-labs 8fa3ccb2d`（静态审计，单列于下表注释）
 
 | 分组 | 证据类型 | 工作树 (`340b06c8e`+dirty) | 快照 (`a5b32ed45` / 0.3.22) | 关键结论 |

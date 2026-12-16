@@ -19,7 +19,9 @@ EXPECTED_ACADEMY_272_SHA256="8509da5eabb45ce3802ff27083ce49d2cbfdf5676f2e6d85adb
 EXPECTED_AUDIO_70_SHA256="d1419d1340adec2107ab51c47fb5e208633b7e217e77f6a711111b1b4f9a7a30"
 EXPECTED_SAMPLES_4_SHA256="d45247dc6a232d9b96d703a8eab9d128155473f67a38353111fa2844b9183332"
 
-UPSTREAM_DIR="/Users/shenyanbin/Documents/projects/aidt"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+UPSTREAM_DIR="${AIDT_UPSTREAM_DIR:-$(cd "${REPO_ROOT}/.." && pwd)/aidt}"
 APPLY_MODE=0
 ALLOW_SHA=""
 
@@ -53,8 +55,6 @@ USAGE
   esac
 done
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 STUDIO_DIR="${REPO_ROOT}/apps/aidt-studio"
 ENGINE_DIR="${REPO_ROOT}/crates/aidt-engine"
 

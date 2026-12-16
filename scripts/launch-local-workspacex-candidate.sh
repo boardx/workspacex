@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WorkspaceX v0.3.22 + AIDT v2.2.83 Turn-Key Local Candidate Launcher (RC-19)
+# WorkspaceX v0.3.22 + AIDT v2.2.83 Turn-Key Local Candidate Launcher (RC-20)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,7 +7,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MODE="isolated"
 LAUNCH_GUI=0
 DRY_RUN=0
-DEPLOY_DIR="${WSX_DEPLOY_DIR:-/tmp/wsx-local-deploy/RC-19}"
+DEFAULT_DEPLOY_DIR="/tmp/wsx-local-deploy/RC-20"
+if [[ ! -d "$DEFAULT_DEPLOY_DIR" && -d "/tmp/wsx-local-deploy/RC-19" ]]; then
+  DEFAULT_DEPLOY_DIR="/tmp/wsx-local-deploy/RC-19"
+fi
+DEPLOY_DIR="${WSX_DEPLOY_DIR:-$DEFAULT_DEPLOY_DIR}"
 DATA_DIR=""
 CORE_PORT="${WSX_CORE_PORT:-43110}"
 AIDT_PORT="${WSX_AIDT_PORT:-43111}"
@@ -20,7 +24,7 @@ Usage: bash scripts/launch-local-workspacex-candidate.sh [options]
   --mode <isolated|local-full>  Execution profile (default: isolated)
   --gui                         Launch isolated desktop GUI (isolated) or open browser (local-full)
   --dry-run | --print-plan      Print resolved binaries, SHA-256s, ports & env plan without starting daemons
-  --deploy-dir <path>           Staged RC bundle root (default: /tmp/wsx-local-deploy/RC-19)
+  --deploy-dir <path>           Staged RC bundle root (default: /tmp/wsx-local-deploy/RC-20, fallback: /tmp/wsx-local-deploy/RC-19)
   --data-dir <path>             Writable runtime data root (default: /tmp/wsx-user-acceptance/<mode>-data)
   --core-port <port>            workspacex-core gateway port (default: 43110)
   --aidt-port <port>            aidt-engine sidecar port (default: 43111)

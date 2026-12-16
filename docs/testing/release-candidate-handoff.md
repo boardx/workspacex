@@ -12,7 +12,7 @@
 |---|---|---|
 | Commit SHA | `340b06c8e`（+ 86 项未提交变更） | `a5b32ed45`（领先 19 个提交 / 23 个变更文件） |
 | 桌面/Core 版本号 | `0.3.19` | `0.3.22`（本机已安装 `/Applications/WorkspaceX.app` = `0.3.22`） |
-| 独立 AIDT 同步源 | `/Users/shenyanbin/Documents/projects/aidt @ a6f8d9fe2dc6c5b7e6839994b596c8dd65c9365b`（`v2.2.83`，351 资产 4 组 SHA-256 全匹配） | 仍停留在 `v2.2.79`（缺 347 项教材资源） |
+| 独立 AIDT 同步源 | `~/Documents/projects/aidt @ a6f8d9fe2dc6c5b7e6839994b596c8dd65c9365b`（`v2.2.83`，351 资产 4 组 SHA-256 全匹配） | 仍停留在 `v2.2.79`（缺 347 项教材资源） |
 
 ### 1.1 上游 `340b06c8e..a5b32ed45` 必须保留的 6 个已合入 PR
 1. `#8336`（`0b071ded6`）：版本对齐 `v0.3.20`；

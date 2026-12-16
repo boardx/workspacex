@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   UnifiedRuntimeExecutor,
+  createDefaultPolicyForPreset,
   evaluateExecutionPolicy,
+  type ModelPolicyPreset,
 } from "../src/unified-executor";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -77,11 +79,54 @@ describe("UnifiedRuntimeExecutor", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("requires explicit cloudAuthorized in browser hybrid-ai mode when local is unavailable", async () => {
+  it("enforces zero silent cloud fallback by default across policy-free and Presets A/B/C/D even when cloudAuthorized is true", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const defaultExecutor = new UnifiedRuntimeExecutor({
+      clientKind: "browser",
+      cloudEndpoint: "https://cloud.example.com",
+      fetchImpl: fetchMock,
+    });
+
+    const policyFreeSilent = await defaultExecutor.execute({
+      capability: "text.generate",
+      executionMode: "hybrid-ai",
+      cloudAuthorized: true,
+      input: { prompt: "hello" },
+    });
+    expect(policyFreeSilent.ok).toBe(false);
+    expect(policyFreeSilent.errorCode).toBe("LOCAL_ONLY_SILENT_FALLBACK_FORBIDDEN");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const presets: readonly ModelPolicyPreset[] = ["local-only", "hybrid-cn", "hybrid-flagship", "custom"];
+    for (const preset of presets) {
+      const policy = createDefaultPolicyForPreset(preset);
+      const presetExecutor = new UnifiedRuntimeExecutor({
+        clientKind: "browser",
+        cloudEndpoint: "https://cloud.example.com",
+        policy,
+        fetchImpl: fetchMock,
+      });
+      const res = await presetExecutor.execute({
+        capability: "text.generate",
+        executionMode: "hybrid-ai",
+        cloudAuthorized: true,
+        input: { prompt: "unconsented hybrid turn" },
+      });
+      expect(res.ok).toBe(false);
+      expect(res.errorCode).toBe(
+        preset === "local-only" ? "LOCAL_ONLY_SILENT_FALLBACK_FORBIDDEN" : "SILENT_FALLBACK_FORBIDDEN",
+      );
+      expect(res.auditFlags?.silentFallbackUsed).toBe(false);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("requires explicit cloudAuthorized in legacy opt-out hybrid-ai adapter mode when local is unavailable", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     const executor = new UnifiedRuntimeExecutor({
       clientKind: "browser",
       cloudEndpoint: "https://cloud.example.com",
+      strictZeroSilentFallback: false,
       fetchImpl: fetchMock,
     });
 

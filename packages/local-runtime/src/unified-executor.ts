@@ -72,7 +72,7 @@ export interface ModelRoutingPolicy {
 
 export interface UnifiedCapabilityInvokeRequest {
   readonly capability: string; readonly executionMode?: ExecutionMode; readonly cloudAuthorized?: boolean;
-  readonly preferredModelId?: string; readonly cloudEndpoint?: string; readonly cloudModel?: string;
+  readonly preferredModelId?: string; readonly cloudEndpoint?: string; readonly cloudApiKey?: string; readonly cloudModel?: string;
   readonly slotId?: ModelCapabilitySlotId; readonly hasLocalAttachment?: boolean; readonly sensitive?: boolean;
   readonly input?: Record<string, unknown>; readonly traceId?: string; readonly cloudSelection?: UnifiedCloudSelectionContext;
 }
@@ -483,7 +483,7 @@ export class UnifiedRuntimeExecutor {
     this.privateAiEndpoint = trimUrl(options.privateAiEndpoint);
     this.clientKind = options.clientKind ?? (this.localGatewayUrl ? "desktop" : "browser");
     this.defaultExecutionMode = options.defaultExecutionMode ?? "local-only";
-    this.strictZeroSilentFallback = options.strictZeroSilentFallback === true;
+    this.strictZeroSilentFallback = options.strictZeroSilentFallback !== false;
     this.policy = options.policy;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
@@ -530,7 +530,10 @@ export class UnifiedRuntimeExecutor {
     }
 
     let executionMode: ExecutionMode = request.executionMode ?? this.defaultExecutionMode;
-    let cloudAuthorized = request.cloudAuthorized === true;
+    const explicitRequestAuth =
+      request.cloudAuthorized === true ||
+      (request.cloudAuthorized !== false && Boolean(request.cloudApiKey?.trim()));
+    let cloudAuthorized = explicitRequestAuth;
     let preferredModelId = request.preferredModelId;
     let cloudModel = request.cloudModel;
     const policyPreset = activePolicy?.preset;
@@ -542,7 +545,12 @@ export class UnifiedRuntimeExecutor {
     if (activePolicy) {
       const slot = activePolicy.slots[slotId];
       costTier = slot.costTier;
-      remoteEndpointFromPolicy = activePolicy.byok.enabled ? trimUrl(activePolicy.byok.endpoint ?? undefined) : undefined;
+      const verifiedPolicyByok =
+        activePolicy.byok.enabled === true && activePolicy.byok.apiKeyConfigured === true;
+      remoteEndpointFromPolicy =
+        activePolicy.byok.enabled && (activePolicy.byok.apiKeyConfigured || explicitRequestAuth)
+          ? trimUrl(activePolicy.byok.endpoint ?? undefined)
+          : undefined;
       const configured =
         slot.target === "private"
           ? this.privateAiEndpoint ?? remoteEndpointFromPolicy
@@ -593,24 +601,24 @@ export class UnifiedRuntimeExecutor {
           request.executionMode !== "private-ai" &&
           activePolicy.fallbackRules.onLocalUnavailable === "fallback-cloud" &&
           slot.fallbackToCloud;
+        // B-02: Never grant implicit cloudAuthorized merely from requireCloudAuthorization === false
+        // or an unverified BYOK endpoint without apiKeyConfigured === true.
         cloudAuthorized =
           canRetry &&
           Boolean(endpoint) &&
-          (cloudAuthorized ||
-            (policyGrantApplies &&
-              (Boolean(remoteEndpointFromPolicy) || activePolicy.fallbackRules.requireCloudAuthorization === false)));
+          (explicitRequestAuth ||
+            (request.cloudAuthorized !== false && policyGrantApplies && verifiedPolicyByok));
         executionMode = cloudAuthorized ? "hybrid-ai" : "local-only";
         preferredModelId = sanitizeLocalPreferredModel(preferredModelId, activePolicy, slotId);
       } else {
         const mode = slot.target === "private" ? "private-ai" : "cloud-only";
         const compatible = !request.executionMode || request.executionMode === "hybrid-ai" || request.executionMode === mode;
-        const policyAuthorized =
-          activePolicy.fallbackRules.requireCloudAuthorization === false ||
-          (activePolicy.byok.enabled && (activePolicy.byok.apiKeyConfigured || Boolean(remoteEndpointFromPolicy)));
-        cloudAuthorized = compatible && (cloudAuthorized || (policyGrantApplies && policyAuthorized));
+        const policyAuthorized = request.cloudAuthorized !== false && verifiedPolicyByok;
+        cloudAuthorized = compatible && (explicitRequestAuth || (policyGrantApplies && policyAuthorized));
         if (cloudAuthorized && endpoint) {
           executionMode = mode;
-          cloudModel ??= (activePolicy.byok.enabled && activePolicy.byok.model) || slot.modelId;
+          cloudModel ??=
+            (verifiedPolicyByok && activePolicy.byok.model) || slot.modelId;
         } else {
           if (!this.localGatewayUrl || !slot.fallbackToLocal || activePolicy.fallbackRules.onCloudUnavailable !== "fallback-local") {
             return {
@@ -759,16 +767,22 @@ export class UnifiedRuntimeExecutor {
     const effectivePolicy = activePolicy ?? createDefaultPolicyForPreset("local-only");
     const policyPreset = effectivePolicy.preset;
     const selection = request.cloudSelection;
-    const policyEndpoint = effectivePolicy.byok.enabled ? trimUrl(effectivePolicy.byok.endpoint ?? undefined) : undefined;
+    const policyEndpoint =
+      effectivePolicy.byok.enabled && effectivePolicy.byok.apiKeyConfigured
+        ? trimUrl(effectivePolicy.byok.endpoint ?? undefined)
+        : undefined;
     const detectedAttachment =
       request.hasLocalAttachment === true || nestedAttachment ? true : (selection?.hasLocalAttachment ?? request.hasLocalAttachment);
     const detectedSensitive =
       request.sensitive === true || nestedSensitive ? true : (selection?.isSensitiveDoc ?? request.sensitive);
+    const explicitRequestAuth =
+      request.cloudAuthorized === true ||
+      (request.cloudAuthorized !== false && Boolean(request.cloudApiKey?.trim()));
 
     if (selection) {
       const decision = evaluateExplicitCloudSelection(effectivePolicy, {
         slotId,
-        cloudAuthorized: request.cloudAuthorized === true,
+        cloudAuthorized: explicitRequestAuth,
         selection: {
           ...selection,
           requestedCloudModelId: selection.requestedCloudModelId ?? request.cloudModel,
@@ -818,12 +832,81 @@ export class UnifiedRuntimeExecutor {
       };
     }
 
-    const localModel = sanitizeLocalPreferredModel(request.preferredModelId, effectivePolicy, slotId) ?? DEFAULT_LOCAL_LLM_MODEL;
-    const localProv = makeProvenance("local-only", "local", false, localModel, "none", "local-gateway", {
-      policyPreset, slotId, costTier: "free",
-    });
+    const privacyTriggered = activePolicy
+      ? (hasLocalAttachment && activePolicy.privacyLock.lockLocalAttachments) ||
+        (sensitive && activePolicy.privacyLock.blockCloudForSensitiveDocs)
+      : hasLocalAttachment || sensitive;
 
-    if (this.clientKind === "browser" && !this.localGatewayUrl) {
+    if (!activePolicy && !privacyTriggered && (request.executionMode === "private-ai" || request.executionMode === "cloud-only")) {
+      const target: ExecutionTarget = request.executionMode === "private-ai" ? "private" : "cloud";
+      const backend = target === "private" ? "private-ai" : "cloud-openai-compat";
+      const remoteEndpoint = target === "private"
+        ? trimUrl(request.cloudEndpoint) ?? this.privateAiEndpoint
+        : trimUrl(request.cloudEndpoint) ?? this.cloudEndpoint;
+      const evalDecision = evaluateExecutionPolicy(request.executionMode, explicitRequestAuth, Boolean(remoteEndpoint));
+      if (!evalDecision.allowed || !remoteEndpoint) {
+        return failResponse(
+          request.capability, startedAt, evalDecision.reason, `Execution blocked by policy: ${evalDecision.reason}`,
+          makeProvenance(request.executionMode, target, explicitRequestAuth, "none", "none", backend),
+        );
+      }
+      return this.invokeRemoteOpenAiCompat({
+        endpoint: remoteEndpoint,
+        request: { ...request, executionMode: request.executionMode, cloudAuthorized: explicitRequestAuth, input },
+        slotId, policyPreset: undefined, actualTarget: target, backend, fallbackTriggered: false, startedAt,
+      });
+    }
+
+    const slot = activePolicy?.slots[slotId];
+    const effectiveUsed =
+      activePolicy && activePolicy.budget.resetMonth === currentUtcMonth() ? activePolicy.budget.usedTokens : 0;
+    const budgetExhausted =
+      activePolicy !== undefined && activePolicy.budget.limitTokens !== null && effectiveUsed >= activePolicy.budget.limitTokens;
+    const isRemoteSlot = slot !== undefined && (slot.target === "cloud" || slot.target === "private");
+    if (
+      activePolicy && !privacyTriggered && activePolicy.preset !== "local-only" &&
+      request.executionMode !== "local-only" && isRemoteSlot && budgetExhausted && !activePolicy.budget.autoDowngradeToLocal
+    ) {
+      const blockedMode: ExecutionMode = slot.target === "private" ? "private-ai" : "cloud-only";
+      return failResponse(
+        request.capability, startedAt, "MONTHLY_BUDGET_EXCEEDED",
+        "Monthly token budget exceeded and auto-downgrade is disabled",
+        makeProvenance(blockedMode, slot.target, false, slot.modelId, slot.target, "policy-guardrail", {
+          policyPreset, slotId, costTier: slot.costTier, budgetDowngraded: false, privacyLocked: false,
+        }),
+        "blocked-fail-closed", { ...NO_AUDIT_OVERRIDES },
+      );
+    }
+
+    const budgetDowngraded = Boolean(
+      activePolicy && !privacyTriggered && activePolicy.preset !== "local-only" &&
+      request.executionMode !== "local-only" && isRemoteSlot && budgetExhausted && activePolicy.budget.autoDowngradeToLocal,
+    );
+    const localModel =
+      (budgetDowngraded ? LOCAL_SLOT_FALLBACK_MODELS[slotId] : undefined) ??
+      sanitizeLocalPreferredModel(request.preferredModelId, effectivePolicy, slotId) ??
+      DEFAULT_LOCAL_LLM_MODEL;
+    const localMeta: Partial<ExecutionProvenance> = {
+      ...(activePolicy ? { policyPreset } : {}),
+      slotId,
+      costTier: "free",
+      ...(budgetDowngraded ? { budgetDowngraded: true } : {}),
+      ...(privacyTriggered ? { privacyLocked: true } : {}),
+    };
+    const localProv = makeProvenance("local-only", "local", false, localModel, "none", "local-gateway", localMeta);
+
+    if (!activePolicy && request.executionMode === "local-only" && !this.localGatewayUrl) {
+      const code = privacyTriggered
+        ? "PRIVACY_LOCK_CLOUD_BLOCKED"
+        : explicitRequestAuth ? "LOCAL_ONLY_CLOUD_BLOCKED" : "LOCAL_RUNTIME_UNAVAILABLE";
+      return failResponse(
+        request.capability, startedAt, code,
+        "Local runtime is unavailable and local-only mode strictly forbids cloud egress",
+        localProv, "blocked-fail-closed", { ...NO_AUDIT_OVERRIDES },
+      );
+    }
+
+    if (this.clientKind === "browser" && !this.localGatewayUrl && !privacyTriggered) {
       const code = request.executionMode === "local-only"
         ? "BROWSER_LOCAL_EXECUTION_UNSUPPORTED"
         : policyPreset === "local-only" ? "LOCAL_ONLY_SILENT_FALLBACK_FORBIDDEN" : "SILENT_FALLBACK_FORBIDDEN";
@@ -845,10 +928,18 @@ export class UnifiedRuntimeExecutor {
       if (localAttempt && (localAttempt.ok || localAttempt.errorCode !== "LOCAL_RUNTIME_UNAVAILABLE")) {
         return {
           ...localAttempt,
-          provenance: localAttempt.provenance ? { policyPreset, slotId, costTier: "free", ...localAttempt.provenance } : undefined,
+          provenance: localAttempt.provenance ? { ...localMeta, ...localAttempt.provenance } : undefined,
           modeBadge: "local-default", auditFlags: { ...NO_AUDIT_OVERRIDES },
         };
       }
+    }
+
+    if (privacyTriggered) {
+      return failResponse(
+        request.capability, startedAt, "PRIVACY_LOCK_CLOUD_BLOCKED",
+        "Local attachment privacy lock blocked cloud fallback and local runtime is unavailable",
+        localProv, "blocked-fail-closed", { ...NO_AUDIT_OVERRIDES },
+      );
     }
 
     const silentCode = policyPreset === "local-only" ? "LOCAL_ONLY_SILENT_FALLBACK_FORBIDDEN" : "SILENT_FALLBACK_FORBIDDEN";
@@ -922,7 +1013,8 @@ export class UnifiedRuntimeExecutor {
     const model = explicitCloudModel || nonLocalPreferred || presetDefaultCloudModel(policyPreset, slotId) || DEFAULT_CLOUD_MODEL;
 
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (this.cloudApiKey) headers.Authorization = `Bearer ${this.cloudApiKey}`;
+    const effectiveApiKey = request.cloudApiKey?.trim() || this.cloudApiKey;
+    if (effectiveApiKey) headers.Authorization = `Bearer ${effectiveApiKey}`;
     if (request.traceId) headers["x-trace-id"] = request.traceId;
 
     const isEmbedding = request.capability === "embedding.encode" || request.capability === "embedding";

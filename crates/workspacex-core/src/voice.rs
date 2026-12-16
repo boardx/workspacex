@@ -64,15 +64,6 @@ fn non_empty_env_path(var: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn home_dir() -> Option<PathBuf> {
-    std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-}
-
 fn parse_isolated_mode_flag(val: &str) -> bool {
     let s = val.trim().to_ascii_lowercase();
     !s.is_empty() && !matches!(s.as_str(), "0" | "false" | "no" | "off")
@@ -101,10 +92,11 @@ fn infer_tts_engine_id(runtime_dir: &Path) -> &'static str {
     }
 }
 
-fn find_qwen_runtime_inner(
+pub(crate) fn find_qwen_runtime_with_legacy_dirs(
     root_dir: &Path,
     models_dir: &Path,
     isolated: bool,
+    legacy_dirs: &[PathBuf],
 ) -> Option<(PathBuf, PathBuf)> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(env_dir) = non_empty_env_path("WORKSPACEX_SPEECH_RUNTIME") {
@@ -121,32 +113,36 @@ fn find_qwen_runtime_inner(
     }
 
     if !isolated {
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(exe_dir) = exe.parent() {
-                for id in TTS_CANDIDATE_IDS {
-                    dirs.push(exe_dir.join(id));
-                }
-                if let Some(parent) = exe_dir.parent() {
+        if !crate::config::is_temp_models_dir(models_dir) {
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(exe_dir) = exe.parent() {
                     for id in TTS_CANDIDATE_IDS {
-                        dirs.push(parent.join("Resources").join(id));
-                        dirs.push(parent.join("Resources").join("models").join(id));
+                        dirs.push(exe_dir.join(id));
                     }
+                    if let Some(parent) = exe_dir.parent() {
+                        for id in TTS_CANDIDATE_IDS {
+                            dirs.push(parent.join("Resources").join(id));
+                            dirs.push(parent.join("Resources").join("models").join(id));
+                        }
+                    }
+                }
+            }
+
+            // Read-only fallback to explicit AIDT env overrides when not running in a temp sandbox.
+            if let Some(env_dir) = non_empty_env_path("AIDT_SPEECH_RUNTIME") {
+                dirs.push(env_dir);
+            }
+            if let Some(aidt_models) = non_empty_env_path("AIDT_MODELS_DIR") {
+                for id in TTS_CANDIDATE_IDS {
+                    dirs.push(aidt_models.join(id));
                 }
             }
         }
 
-        // Read-only fallback to AIDT paths if installed on user's machine (never mutated)
-        if let Some(env_dir) = non_empty_env_path("AIDT_SPEECH_RUNTIME") {
-            dirs.push(env_dir);
-        }
-        if let Some(aidt_models) = non_empty_env_path("AIDT_MODELS_DIR") {
+        // Read-only fallback to persistent shared/legacy user model directories (never mutated).
+        for legacy_root in legacy_dirs {
             for id in TTS_CANDIDATE_IDS {
-                dirs.push(aidt_models.join(id));
-            }
-        }
-        if let Some(home) = home_dir() {
-            for id in TTS_CANDIDATE_IDS {
-                dirs.push(home.join(".aidt").join("models").join(id));
+                dirs.push(legacy_root.join(id));
             }
         }
     }
@@ -168,6 +164,19 @@ fn find_qwen_runtime_inner(
         }
     }
     None
+}
+
+fn find_qwen_runtime_inner(
+    root_dir: &Path,
+    models_dir: &Path,
+    isolated: bool,
+) -> Option<(PathBuf, PathBuf)> {
+    let legacy_dirs = if isolated {
+        Vec::new()
+    } else {
+        crate::config::legacy_models_search_dirs(models_dir)
+    };
+    find_qwen_runtime_with_legacy_dirs(root_dir, models_dir, isolated, &legacy_dirs)
 }
 
 pub fn find_qwen_runtime(root_dir: &Path, models_dir: &Path) -> Option<(PathBuf, PathBuf)> {
@@ -281,10 +290,11 @@ pub fn detect_stt_layout_in_dir(d: &Path) -> Option<(SttModelLayout, &'static st
     None
 }
 
-fn find_stt_runtime_inner(
+pub(crate) fn find_stt_runtime_with_legacy_dirs(
     root_dir: &Path,
     models_dir: &Path,
     isolated: bool,
+    legacy_dirs: &[PathBuf],
 ) -> Option<SttRuntime> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(env_dir) = non_empty_env_path("WORKSPACEX_STT_RUNTIME") {
@@ -302,40 +312,46 @@ fn find_stt_runtime_inner(
     }
 
     if !isolated {
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(exe_dir) = exe.parent() {
-                dirs.push(exe_dir.join("stt-runtime"));
-                for id in STT_CANDIDATE_IDS {
-                    dirs.push(exe_dir.join(id));
-                }
-                if let Some(parent) = exe_dir.parent() {
-                    dirs.push(parent.join("Resources").join("stt-runtime"));
+        if !crate::config::is_temp_models_dir(models_dir) {
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(exe_dir) = exe.parent() {
+                    dirs.push(exe_dir.join("stt-runtime"));
                     for id in STT_CANDIDATE_IDS {
-                        dirs.push(parent.join("Resources").join(id));
-                        dirs.push(parent.join("Resources").join("models").join(id));
+                        dirs.push(exe_dir.join(id));
                     }
-                    dirs.push(parent.join("stt-runtime"));
+                    if let Some(parent) = exe_dir.parent() {
+                        dirs.push(parent.join("Resources").join("stt-runtime"));
+                        for id in STT_CANDIDATE_IDS {
+                            dirs.push(parent.join("Resources").join(id));
+                            dirs.push(parent.join("Resources").join("models").join(id));
+                        }
+                        dirs.push(parent.join("stt-runtime"));
+                    }
+                }
+            }
+
+            // Read-only fallback to explicit AIDT env overrides when not running in a temp sandbox.
+            if let Some(env_dir) = non_empty_env_path("AIDT_STT_RUNTIME") {
+                dirs.push(env_dir);
+            }
+            if let Some(aidt_models) = non_empty_env_path("AIDT_MODELS_DIR") {
+                for id in STT_CANDIDATE_IDS {
+                    dirs.push(aidt_models.join(id));
                 }
             }
         }
 
-        // Read-only fallback to AIDT paths if installed on user's machine (never mutated)
-        if let Some(env_dir) = non_empty_env_path("AIDT_STT_RUNTIME") {
-            dirs.push(env_dir);
-        }
-        if let Some(aidt_models) = non_empty_env_path("AIDT_MODELS_DIR") {
+        // Read-only fallback to persistent shared/legacy user model directories (never mutated).
+        for legacy_root in legacy_dirs {
             for id in STT_CANDIDATE_IDS {
-                dirs.push(aidt_models.join(id));
+                dirs.push(legacy_root.join(id));
             }
-        }
-        if let Some(home) = home_dir() {
-            for id in STT_CANDIDATE_IDS {
-                dirs.push(home.join(".aidt").join("models").join(id));
+            if let Some(parent) = legacy_root.parent() {
+                dirs.push(parent.join("stt-runtime"));
             }
-            dirs.push(home.join(".aidt").join("stt-runtime"));
         }
         #[cfg(target_os = "macos")]
-        {
+        if !legacy_dirs.is_empty() {
             dirs.push(PathBuf::from(
                 "/Applications/AIDT.app/Contents/Resources/stt-runtime",
             ));
@@ -379,6 +395,19 @@ fn find_stt_runtime_inner(
     }
 
     None
+}
+
+fn find_stt_runtime_inner(
+    root_dir: &Path,
+    models_dir: &Path,
+    isolated: bool,
+) -> Option<SttRuntime> {
+    let legacy_dirs = if isolated {
+        Vec::new()
+    } else {
+        crate::config::legacy_models_search_dirs(models_dir)
+    };
+    find_stt_runtime_with_legacy_dirs(root_dir, models_dir, isolated, &legacy_dirs)
 }
 
 pub fn find_stt_runtime(root_dir: &Path, models_dir: &Path) -> Option<SttRuntime> {
@@ -1476,5 +1505,177 @@ mod tests {
         assert!(args_dump.contains("--language\nzh"));
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn tmp_models_dir_never_scans_home_while_home_models_dir_discovers_com_workspacex_local_runtimes() {
+        static VOICE_ENV_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = VOICE_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let prev_home = std::env::var("HOME").ok();
+        let prev_iso = std::env::var("WORKSPACEX_ISOLATED_MODE").ok();
+        let prev_speech_rt = std::env::var("WORKSPACEX_SPEECH_RUNTIME").ok();
+        let prev_stt_rt = std::env::var("WORKSPACEX_STT_RUNTIME").ok();
+
+        let sandbox = std::env::temp_dir().join(format!(
+            "wsx-voice-home-iso-{}",
+            Uuid::new_v4().simple()
+        ));
+        let fake_home = sandbox.join("fake-home");
+        let primary_home_models = fake_home.join(".workspacex").join("models");
+        let primary_home_root = fake_home.join(".workspacex");
+        let app_support_models = fake_home
+            .join("Library")
+            .join("Application Support")
+            .join("com.workspacex.local")
+            .join("models");
+        let dot_aidt_models = fake_home.join(".aidt").join("models");
+        let isolated_tmp_root = PathBuf::from(format!(
+            "/tmp/wsx-voice-tmp-iso-{}",
+            Uuid::new_v4().simple()
+        ));
+        let isolated_tmp_models = isolated_tmp_root.join("models");
+
+        fs::create_dir_all(&primary_home_models).unwrap();
+        fs::create_dir_all(&app_support_models).unwrap();
+        fs::create_dir_all(&dot_aidt_models).unwrap();
+        fs::create_dir_all(&isolated_tmp_models).unwrap();
+
+        let speech_bin_name = if cfg!(windows) { "speech.exe" } else { "speech" };
+        let sherpa_bin_name = sherpa_binary_name();
+
+        // Seed ready TTS + ASR runtimes inside ~/Library/Application Support/com.workspacex.local/models
+        // AND ~/.aidt/models while primary ~/.workspacex/models and /tmp/.../models are empty.
+        for target_models in [&app_support_models, &dot_aidt_models] {
+            let tts_dir = target_models.join("qwen3-tts-0.6b-customvoice");
+            fs::create_dir_all(&tts_dir).unwrap();
+            fs::write(tts_dir.join(speech_bin_name), b"mock-speech").unwrap();
+            let gguf = fs::File::create(tts_dir.join("model.gguf")).unwrap();
+            gguf.set_len(MIN_QWEN_TTS_GGUF_BYTES).unwrap();
+
+            let asr_dir = target_models.join("qwen3-asr-0.6b-int8");
+            fs::create_dir_all(asr_dir.join("tokenizer")).unwrap();
+            fs::write(asr_dir.join(sherpa_bin_name), b"mock-sherpa").unwrap();
+            fs::write(asr_dir.join("conv_frontend.onnx"), b"conv").unwrap();
+            fs::write(asr_dir.join("encoder.int8.onnx"), b"enc").unwrap();
+            fs::write(asr_dir.join("decoder.int8.onnx"), b"dec").unwrap();
+            fs::write(asr_dir.join("tokenizer").join("vocab.json"), b"{}").unwrap();
+            fs::write(asr_dir.join("tokenizer").join("merges.txt"), b"a b\n").unwrap();
+            fs::write(
+                asr_dir.join("tokenizer").join("tokenizer_config.json"),
+                b"{}",
+            )
+            .unwrap();
+        }
+
+        std::env::set_var("HOME", &fake_home);
+        std::env::remove_var("WORKSPACEX_ISOLATED_MODE");
+        std::env::remove_var("WORKSPACEX_SPEECH_RUNTIME");
+        std::env::remove_var("WORKSPACEX_STT_RUNTIME");
+
+        // 1. Even with WORKSPACEX_ISOLATED_MODE unset (isolated = false), a /tmp or /var/folders
+        //    models_dir MUST NEVER scan $HOME or /Applications!
+        assert!(
+            find_qwen_runtime_inner(&isolated_tmp_root, &isolated_tmp_models, false).is_none(),
+            "/tmp models_dir must never discover TTS in $HOME"
+        );
+        assert!(
+            find_stt_runtime_inner(&isolated_tmp_root, &isolated_tmp_models, false).is_none(),
+            "/tmp models_dir must never discover STT in $HOME or /Applications"
+        );
+        let var_folders_models = sandbox.join("ephemeral-models");
+        fs::create_dir_all(&var_folders_models).unwrap();
+        assert!(
+            find_qwen_runtime_inner(&sandbox, &var_folders_models, false).is_none(),
+            "temp_dir (/var/folders) models_dir must never discover TTS in $HOME"
+        );
+        assert!(
+            find_stt_runtime_inner(&sandbox, &var_folders_models, false).is_none(),
+            "temp_dir (/var/folders) models_dir must never discover STT in $HOME"
+        );
+
+        // 2. When running under $HOME, legacy_models_search_dirs discovers Application Support
+        //    com.workspacex.local/models BEFORE ~/.aidt/models, and BOTH models.rs and voice.rs find them!
+        let legacy_dirs = crate::config::legacy_models_search_dirs_for_env(
+            &primary_home_models,
+            false,
+            Some(&fake_home),
+            None,
+            None,
+            false,
+        );
+        assert_eq!(legacy_dirs, vec![app_support_models.clone(), dot_aidt_models]);
+
+        let (found_tts_dir, _) = find_qwen_runtime_with_legacy_dirs(
+            &primary_home_root,
+            &primary_home_models,
+            false,
+            &legacy_dirs,
+        )
+        .expect("voice.rs must find TTS in com.workspacex.local/models");
+        assert_eq!(
+            found_tts_dir,
+            app_support_models.join("qwen3-tts-0.6b-customvoice")
+        );
+
+        let found_stt = find_stt_runtime_with_legacy_dirs(
+            &primary_home_root,
+            &primary_home_models,
+            false,
+            &legacy_dirs,
+        )
+        .expect("voice.rs must find ASR in com.workspacex.local/models");
+        assert_eq!(found_stt.engine_id, "qwen3-asr-0.6b-int8");
+        assert_eq!(
+            found_stt.bin_path,
+            app_support_models
+                .join("qwen3-asr-0.6b-int8")
+                .join(sherpa_bin_name)
+        );
+
+        let mut pulls = HashMap::new();
+        crate::models::merge_disk_resumable_pulls_with_roots(
+            &mut pulls,
+            &primary_home_models,
+            &legacy_dirs,
+        );
+        let catalog = crate::models::build_catalog_status_with_roots(
+            &[],
+            &pulls,
+            &primary_home_root,
+            &primary_home_models,
+            &legacy_dirs,
+            &json!({}),
+        );
+        for model_id in ["qwen3-tts-0.6b-customvoice", "qwen3-asr-0.6b-int8"] {
+            let entry = catalog
+                .iter()
+                .find(|v| v["id"].as_str() == Some(model_id))
+                .unwrap();
+            assert_eq!(
+                entry["installed"],
+                json!(true),
+                "{model_id} in com.workspacex.local/models must be marked installed by models.rs"
+            );
+        }
+
+        match prev_home {
+            Some(v) => std::env::set_var("HOME", v),
+            None => std::env::remove_var("HOME"),
+        }
+        match prev_iso {
+            Some(v) => std::env::set_var("WORKSPACEX_ISOLATED_MODE", v),
+            None => std::env::remove_var("WORKSPACEX_ISOLATED_MODE"),
+        }
+        match prev_speech_rt {
+            Some(v) => std::env::set_var("WORKSPACEX_SPEECH_RUNTIME", v),
+            None => std::env::remove_var("WORKSPACEX_SPEECH_RUNTIME"),
+        }
+        match prev_stt_rt {
+            Some(v) => std::env::set_var("WORKSPACEX_STT_RUNTIME", v),
+            None => std::env::remove_var("WORKSPACEX_STT_RUNTIME"),
+        }
+        let _ = fs::remove_dir_all(&sandbox);
+        let _ = fs::remove_dir_all(&isolated_tmp_root);
     }
 }

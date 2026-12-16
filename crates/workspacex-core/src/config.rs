@@ -154,68 +154,67 @@ fn env_flag_enabled(var: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Returns persistent user-level model directories used by earlier WorkspaceX / AIDT versions
-/// so reinstalling or upgrading the app bundle never forces re-downloading already-present models.
-/// Returns an empty list in isolated mode or when `primary_models_dir` is under temp or outside `$HOME`.
-pub fn legacy_models_search_dirs(primary_models_dir: &std::path::Path) -> Vec<PathBuf> {
-    if env_flag_enabled("WORKSPACEX_ISOLATED_MODE") || env_flag_enabled("AIDT_ISOLATED_MODE") {
-        return Vec::new();
-    }
-    // Never scan host user directories when primary_models_dir is an isolated/temp override
-    // (e.g. unit tests or ephemeral temp sandboxes).
+pub const SHARED_MODEL_BUNDLE_IDS: &[&str] = &[
+    "com.workspacex.local",
+    "us.workspacex.desktop",
+    "us.boardx.workspacex",
+    "WorkspaceX",
+    "com.workspacex.aidt",
+    "AIDT",
+];
+
+pub fn is_temp_models_dir(path: &std::path::Path) -> bool {
     let temp_dir = std::env::temp_dir();
-    if primary_models_dir.starts_with(&temp_dir)
-        || primary_models_dir.starts_with("/tmp")
-        || primary_models_dir.starts_with("/private/tmp")
-    {
+    path.starts_with(&temp_dir)
+        || path.starts_with("/tmp")
+        || path.starts_with("/private/tmp")
+        || path.starts_with("/var/folders")
+        || path.starts_with("/private/var/folders")
+}
+
+pub fn legacy_models_search_dirs_for_env(
+    primary_models_dir: &std::path::Path,
+    isolated_env: bool,
+    home: Option<&std::path::Path>,
+    local_app_data: Option<&std::path::Path>,
+    app_data: Option<&std::path::Path>,
+    enforce_temp_short_circuit: bool,
+) -> Vec<PathBuf> {
+    if isolated_env || (enforce_temp_short_circuit && is_temp_models_dir(primary_models_dir)) {
         return Vec::new();
     }
-    let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from);
-    if let Some(ref h) = home {
-        if !primary_models_dir.starts_with(h) {
-            return Vec::new();
-        }
-    } else {
+    let Some(home) = home.filter(|h| primary_models_dir.starts_with(h)) else {
         return Vec::new();
-    }
+    };
 
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(home) = home {
-        candidates.push(home.join(".workspacex").join("models"));
-        candidates.push(
-            home.join("Library")
-                .join("Application Support")
-                .join("WorkspaceX")
-                .join("models"),
-        );
-        candidates.push(
-            home.join("Library")
-                .join("Application Support")
-                .join("us.boardx.workspacex")
-                .join("models"),
-        );
-        candidates.push(
-            home.join("Library")
-                .join("Application Support")
-                .join("AIDT")
-                .join("models"),
-        );
-        candidates.push(home.join(".aidt").join("models"));
+    candidates.push(home.join(".workspacex").join("models"));
+    let app_support = home.join("Library").join("Application Support");
+    for id in SHARED_MODEL_BUNDLE_IDS {
+        candidates.push(app_support.join(id).join("models"));
     }
-    if let Some(local_app_data) = non_empty_path_env("LOCALAPPDATA") {
-        candidates.push(local_app_data.join("WorkspaceX").join("models"));
-        candidates.push(local_app_data.join("us.boardx.workspacex").join("models"));
-        candidates.push(local_app_data.join("AIDT").join("models"));
+    candidates.push(home.join(".aidt").join("models"));
+
+    if let Some(lad) = local_app_data.filter(|p| !enforce_temp_short_circuit || !is_temp_models_dir(p)) {
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            candidates.push(lad.join(id).join("models"));
+        }
+    } else {
+        let win_local = home.join("AppData").join("Local");
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            candidates.push(win_local.join(id).join("models"));
+        }
     }
-    if let Some(app_data) = non_empty_path_env("APPDATA") {
-        candidates.push(app_data.join("WorkspaceX").join("models"));
-        candidates.push(app_data.join("us.boardx.workspacex").join("models"));
-        candidates.push(app_data.join("AIDT").join("models"));
+
+    if let Some(ad) = app_data.filter(|p| !enforce_temp_short_circuit || !is_temp_models_dir(p)) {
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            candidates.push(ad.join(id).join("models"));
+        }
+    } else {
+        let win_roaming = home.join("AppData").join("Roaming");
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            candidates.push(win_roaming.join(id).join("models"));
+        }
     }
 
     let mut out: Vec<PathBuf> = Vec::new();
@@ -228,6 +227,30 @@ pub fn legacy_models_search_dirs(primary_models_dir: &std::path::Path) -> Vec<Pa
         }
     }
     out
+}
+
+/// Returns persistent user-level model directories used by earlier WorkspaceX / AIDT versions
+/// so reinstalling or upgrading the app bundle never forces re-downloading already-present models.
+/// Returns an empty list in isolated mode or when `primary_models_dir` is under temp or outside `$HOME`.
+pub fn legacy_models_search_dirs(primary_models_dir: &std::path::Path) -> Vec<PathBuf> {
+    let isolated =
+        env_flag_enabled("WORKSPACEX_ISOLATED_MODE") || env_flag_enabled("AIDT_ISOLATED_MODE");
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let local_app_data = non_empty_path_env("LOCALAPPDATA");
+    let app_data = non_empty_path_env("APPDATA");
+    legacy_models_search_dirs_for_env(
+        primary_models_dir,
+        isolated,
+        home.as_deref(),
+        local_app_data.as_deref(),
+        app_data.as_deref(),
+        true,
+    )
 }
 
 impl Default for CoreConfig {
@@ -875,5 +898,63 @@ mod tests {
             cfg_with_allowlist.validated_isolated_upstream("http://127.0.0.1:49994", "aidt"),
             Ok("http://127.0.0.1:49994")
         );
+    }
+
+    #[test]
+    fn legacy_models_search_dirs_short_circuits_tmp_and_var_folders_and_discovers_com_workspacex_local() {
+        let _lock = CONFIG_ENV_LOCK.lock().unwrap();
+        let _restore = EnvRestore::capture(&["WORKSPACEX_ISOLATED_MODE", "AIDT_ISOLATED_MODE"]);
+        std::env::remove_var("WORKSPACEX_ISOLATED_MODE");
+        std::env::remove_var("AIDT_ISOLATED_MODE");
+
+        for temp_path in [
+            "/tmp/wsx-r20/models",
+            "/private/tmp/wsx-r20/models",
+            "/var/folders/ab/cd1234/T/wsx-r20/models",
+            "/private/var/folders/ab/cd1234/T/wsx-r20/models",
+        ] {
+            assert!(
+                is_temp_models_dir(std::path::Path::new(temp_path)),
+                "{temp_path} must be detected as a temp models dir"
+            );
+            assert!(
+                legacy_models_search_dirs(std::path::Path::new(temp_path)).is_empty(),
+                "{temp_path} must never scan $HOME even when WORKSPACEX_ISOLATED_MODE is unset"
+            );
+        }
+
+        let sandbox = std::env::temp_dir().join(format!(
+            "wsx-cfg-legacy-roots-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let fake_home = sandbox.join("home");
+        let primary = fake_home.join(".workspacex").join("models");
+        let tauri_local = fake_home
+            .join("Library")
+            .join("Application Support")
+            .join("com.workspacex.local")
+            .join("models");
+        let desktop_id = fake_home
+            .join("Library")
+            .join("Application Support")
+            .join("us.workspacex.desktop")
+            .join("models");
+        let dot_aidt = fake_home.join(".aidt").join("models");
+        std::fs::create_dir_all(&primary).unwrap();
+        std::fs::create_dir_all(&tauri_local).unwrap();
+        std::fs::create_dir_all(&desktop_id).unwrap();
+        std::fs::create_dir_all(&dot_aidt).unwrap();
+
+        let discovered = legacy_models_search_dirs_for_env(
+            &primary,
+            false,
+            Some(&fake_home),
+            None,
+            None,
+            false,
+        );
+        assert_eq!(discovered, vec![tauri_local, desktop_id, dot_aidt]);
+
+        let _ = std::fs::remove_dir_all(&sandbox);
     }
 }

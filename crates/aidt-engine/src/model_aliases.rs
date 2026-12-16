@@ -39,14 +39,25 @@ pub fn is_isolated_model_root(primary_models_dir: &Path) -> bool {
     home.is_none_or(|h| !primary_models_dir.starts_with(&h))
 }
 
-fn build_candidate_model_roots(
+pub const SHARED_MODEL_BUNDLE_IDS: &[&str] = &[
+    "com.workspacex.local",
+    "us.workspacex.desktop",
+    "us.boardx.workspacex",
+    "WorkspaceX",
+    "com.workspacex.aidt",
+    "AIDT",
+];
+
+fn build_candidate_model_roots_for_env(
     primary_models_dir: &Path,
     isolated_env: bool,
     home: Option<&Path>,
+    localappdata: Option<&Path>,
     appdata: Option<&Path>,
+    enforce_temp_short_circuit: bool,
 ) -> Vec<PathBuf> {
     let mut roots = vec![primary_models_dir.to_path_buf()];
-    if isolated_env || is_temp_model_path(primary_models_dir) {
+    if isolated_env || (enforce_temp_short_circuit && is_temp_model_path(primary_models_dir)) {
         return roots;
     }
     let Some(home_dir) = home.filter(|h| primary_models_dir.starts_with(h)) else {
@@ -54,19 +65,35 @@ fn build_candidate_model_roots(
     };
 
     let app_support = home_dir.join("Library").join("Application Support");
-    let mut shared = vec![
-        home_dir.join(".workspacex").join("models"),
-        app_support.join("us.workspacex.desktop").join("models"),
-        app_support.join("com.workspacex.aidt").join("models"),
-        app_support.join("AIDT").join("models"),
-    ];
-    if let Some(ad) = appdata.filter(|p| p.starts_with(home_dir)) {
-        shared.push(ad.join("us.workspacex.desktop").join("models"));
-        shared.push(ad.join("com.workspacex.aidt").join("models"));
-        shared.push(ad.join("AIDT").join("models"));
-    } else {
-        shared.push(home_dir.join("AppData").join("Roaming").join("us.workspacex.desktop").join("models"));
+    let mut shared = Vec::new();
+    shared.push(home_dir.join(".workspacex").join("models"));
+    for id in SHARED_MODEL_BUNDLE_IDS {
+        shared.push(app_support.join(id).join("models"));
     }
+    shared.push(home_dir.join(".aidt").join("models"));
+
+    if let Some(lad) = localappdata.filter(|p| !enforce_temp_short_circuit || !is_temp_model_path(p)) {
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            shared.push(lad.join(id).join("models"));
+        }
+    } else {
+        let win_local = home_dir.join("AppData").join("Local");
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            shared.push(win_local.join(id).join("models"));
+        }
+    }
+
+    if let Some(ad) = appdata.filter(|p| !enforce_temp_short_circuit || !is_temp_model_path(p)) {
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            shared.push(ad.join(id).join("models"));
+        }
+    } else {
+        let win_roaming = home_dir.join("AppData").join("Roaming");
+        for id in SHARED_MODEL_BUNDLE_IDS {
+            shared.push(win_roaming.join(id).join("models"));
+        }
+    }
+
     for cand in shared {
         if cand.is_dir() && !roots.contains(&cand) {
             roots.push(cand);
@@ -75,11 +102,28 @@ fn build_candidate_model_roots(
     roots
 }
 
+fn build_candidate_model_roots(
+    primary_models_dir: &Path,
+    isolated_env: bool,
+    home: Option<&Path>,
+    appdata: Option<&Path>,
+) -> Vec<PathBuf> {
+    build_candidate_model_roots_for_env(primary_models_dir, isolated_env, home, None, appdata, true)
+}
+
 pub fn candidate_model_roots(primary_models_dir: &Path) -> Vec<PathBuf> {
     let isolated = env_flag_truthy("AIDT_ISOLATED_MODE") || env_flag_truthy("WORKSPACEX_ISOLATED_MODE");
     let home = non_empty_env_path("HOME").or_else(|| non_empty_env_path("USERPROFILE"));
+    let localappdata = non_empty_env_path("LOCALAPPDATA");
     let appdata = non_empty_env_path("APPDATA");
-    build_candidate_model_roots(primary_models_dir, isolated, home.as_deref(), appdata.as_deref())
+    build_candidate_model_roots_for_env(
+        primary_models_dir,
+        isolated,
+        home.as_deref(),
+        localappdata.as_deref(),
+        appdata.as_deref(),
+        true,
+    )
 }
 
 pub fn resolve_ready_model_subdir_in_roots<F: Fn(&Path) -> bool>(
@@ -189,6 +233,45 @@ mod tests {
         let fake_home = Path::new("/Users/synthetic-iso-user");
         let inside_home = fake_home.join("AIDT").join("models");
         assert_eq!(build_candidate_model_roots(&inside_home, true, Some(fake_home), None), vec![inside_home]);
+        assert_eq!(
+            candidate_model_roots(Path::new("/var/folders/ab/cd/T/wsx/models")),
+            vec![PathBuf::from("/var/folders/ab/cd/T/wsx/models")]
+        );
+        assert_eq!(
+            candidate_model_roots(Path::new("/private/var/folders/ab/cd/T/wsx/models")),
+            vec![PathBuf::from("/private/var/folders/ab/cd/T/wsx/models")]
+        );
+
+        let sandbox_home = make_sandbox("shared-bundles").join("home");
+        let primary = sandbox_home.join(".workspacex").join("models");
+        let tauri_local = sandbox_home
+            .join("Library")
+            .join("Application Support")
+            .join("com.workspacex.local")
+            .join("models");
+        let boardx_id = sandbox_home
+            .join("Library")
+            .join("Application Support")
+            .join("us.boardx.workspacex")
+            .join("models");
+        let dot_aidt = sandbox_home.join(".aidt").join("models");
+        fs::create_dir_all(&primary).unwrap();
+        fs::create_dir_all(&tauri_local).unwrap();
+        fs::create_dir_all(&boardx_id).unwrap();
+        fs::create_dir_all(&dot_aidt).unwrap();
+
+        let roots = build_candidate_model_roots_for_env(
+            &primary,
+            false,
+            Some(&sandbox_home),
+            None,
+            None,
+            false,
+        );
+        assert_eq!(roots, vec![primary, tauri_local, boardx_id, dot_aidt]);
+        if let Some(p) = sandbox_home.parent() {
+            let _ = fs::remove_dir_all(p);
+        }
         if let Some(p) = tmp_primary.parent() {
             let _ = fs::remove_dir_all(p);
         }

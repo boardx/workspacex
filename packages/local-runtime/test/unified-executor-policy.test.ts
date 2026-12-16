@@ -205,7 +205,7 @@ describe("UnifiedRuntimeExecutor policy linkage", () => {
     expect(res.provenance?.costTier).toBe("free");
   });
 
-  it("routes flagship cloud slots via BYOK endpoint when within budget and not privacy locked", async () => {
+  it("routes flagship cloud slots via BYOK endpoint only with explicit user cloud consent and verified BYOK key", async () => {
     const policy = makeHybridFlagshipPolicy({ limitTokens: 100_000, usedTokens: 100 });
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
       expect(String(url)).toBe("https://byok.example.com/v1/chat/completions");
@@ -223,14 +223,110 @@ describe("UnifiedRuntimeExecutor policy linkage", () => {
       fetchImpl: fetchMock,
     });
 
+    const unconsented = await executor.execute({
+      capability: "chat.reasoning",
+      input: { prompt: "complex architecture" },
+    });
+    expect(unconsented.ok).toBe(false);
+    expect(unconsented.errorCode).toBe("SILENT_FALLBACK_FORBIDDEN");
+    expect(fetchMock).not.toHaveBeenCalled();
+
     const res = await executor.execute({
       capability: "chat.reasoning",
       input: { prompt: "complex architecture" },
+      cloudSelection: {
+        selectionMode: "explicit-user",
+        requestedCloudModelId: "claude-opus-5-5",
+        requestedCloudProvider: "anthropic",
+        actorUserId: "user-policy-01",
+        authorizationBinding: {
+          userId: "user-policy-01",
+          modelId: "claude-opus-5-5",
+          provider: "anthropic",
+        },
+        explicitUserCloudConsent: true,
+        hasLocalAttachment: false,
+        isSensitiveDoc: false,
+        monthlyBudgetLimitUsd: null,
+      },
     });
     expect(res.ok).toBe(true);
     expect(res.output?.text).toBe("flagship-ok");
     expect(res.provenance?.actualTarget).toBe("cloud");
     expect(res.provenance?.costTier).toBe("flagship");
     expect(res.provenance?.policyPreset).toBe("hybrid-flagship");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("never grants implicit cloudAuthorized when byok.apiKeyConfigured is false or requireCloudAuthorization is false (B-02)", async () => {
+    const base = makeHybridFlagshipPolicy({ limitTokens: 100_000, usedTokens: 100 });
+    const unverifiedByokPolicy: ModelRoutingPolicy = {
+      ...base,
+      byok: {
+        enabled: true,
+        provider: "anthropic",
+        endpoint: "https://byok.example.com",
+        model: "claude-opus-5-5",
+        apiKeyConfigured: false,
+        apiKeyMasked: null,
+      },
+      fallbackRules: {
+        onLocalUnavailable: "fallback-cloud",
+        onCloudUnavailable: "fail",
+        requireCloudAuthorization: false,
+      },
+    };
+    const fetchMock = vi.fn<typeof fetch>();
+
+    const defaultExec = new UnifiedRuntimeExecutor({
+      clientKind: "browser",
+      policy: unverifiedByokPolicy,
+      fetchImpl: fetchMock,
+    });
+    const strictBlocked = await defaultExec.execute({
+      capability: "chat.reasoning",
+      input: { prompt: "must block unconfigured byok" },
+      cloudSelection: {
+        selectionMode: "explicit-user",
+        requestedCloudModelId: "claude-opus-5-5",
+        requestedCloudProvider: "anthropic",
+        actorUserId: "user-policy-02",
+        authorizationBinding: {
+          userId: "user-policy-02",
+          modelId: "claude-opus-5-5",
+          provider: "anthropic",
+        },
+        explicitUserCloudConsent: true,
+        hasLocalAttachment: false,
+        isSensitiveDoc: false,
+        monthlyBudgetLimitUsd: null,
+      },
+    });
+    expect(strictBlocked.ok).toBe(false);
+    expect(strictBlocked.errorCode).toBe("CLOUD_AUTH_REQUIRED");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const legacyOptOutExec = new UnifiedRuntimeExecutor({
+      clientKind: "browser",
+      cloudEndpoint: "https://cloud.example.com",
+      policy: unverifiedByokPolicy,
+      strictZeroSilentFallback: false,
+      fetchImpl: fetchMock,
+    });
+    const optOutFastBlocked = await legacyOptOutExec.execute({
+      capability: "text.generate",
+      executionMode: "hybrid-ai",
+      input: { prompt: "local slot without verified key" },
+    });
+    expect(optOutFastBlocked.ok).toBe(false);
+    expect(optOutFastBlocked.errorCode).toBe("LOCAL_RUNTIME_UNAVAILABLE");
+
+    const optOutCloudSlotBlocked = await legacyOptOutExec.execute({
+      capability: "chat.reasoning",
+      input: { prompt: "cloud slot without verified key" },
+    });
+    expect(optOutCloudSlotBlocked.ok).toBe(false);
+    expect(optOutCloudSlotBlocked.errorCode).toBe("CLOUD_AUTHORIZATION_REQUIRED");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
