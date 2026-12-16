@@ -1,3 +1,4 @@
+import { ResearchComparison } from "./research-comparison";
 import { useI18n } from "@/lib/i18n/provider";
 import { research as C } from "@repo/contracts";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -45,7 +46,7 @@ export function ResearchReportMarkdown({ text, references, headingPrefix, anchor
         return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline transition-colors hover:decoration-primary">{children}</a> : <span>{children}</span>;
       },
       img: ({ alt }) => <span>{alt}</span>,
-      table: ({ children }) => <div className="my-5 max-w-full overflow-x-auto rounded-lg border border-border"><table>{children}</table></div>,
+      table: ResearchComparison,
     }}>{text}</ReactMarkdown>
   </div>;
 }
