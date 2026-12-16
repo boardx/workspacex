@@ -8,7 +8,7 @@ import {
   FlowNode,
 } from './vendor/fabric-markdown/index';
 import type { Workshop } from './types';
-import { isEn, t } from './i18n';
+import { isEn, t, tArtifactTitle, tField, tScamper } from './i18n';
 
 let templatesRegistered = false;
 
@@ -70,11 +70,27 @@ function ensureAidtTemplates() {
 
   // English templates
   const enFields: [string, string] = ['Project', 'Team'];
-  makeQuad('aidt-1-1-en', '1-1 Problem Direction Card', ['Target User', 'Specific Context', 'Core Problem', 'Chosen Proposition'], enFields);
+  makeQuad('aidt-1-1-en', `1-1 ${tArtifactTitle('问题方向卡') || 'Problem Direction Card'}`, ['Target User', 'Specific Context', 'Core Problem', 'Chosen Proposition'], enFields);
   makeTwoCol('aidt-2-1-en', '2-1 Interview Guide', ['Warm-Up & Background', 'Pain Points & Deep Probes'], enFields);
   makeQuad('aidt-2-2-en', '2-2 Participant Discovery Card', ['User Quote', 'Context', 'Key Findings', 'Core Needs'], enFields);
-  makeQuad('aidt-3-2-en', '3-2 HMW Definition Card', ['Target User & Context', 'Core Barriers', 'Desired Outcome', 'Selected HMW'], enFields);
-  makeQuad('aidt-4-1-en', '4-1 Idea Description Sheet', ['One-Line Idea', 'Step-by-Step Usage', 'What to Validate', 'SCAMPER & Top Votes'], enFields);
+  registerTemplate({
+    key: 'persona-en',
+    title: '3-1 User Persona',
+    fields: ['Name', 'Gender', 'Age', 'Region', 'Education', 'Role', 'Industry', 'Family', 'Income'],
+    headerRect: { x: 780, y: 105, w: 1440, h: 110 },
+    fieldsPerRow: 5,
+    titleNameFields: ['Title', 'Role'],
+    sections: [
+      { name: 'User Profile', x: 290, y: 360, w: 460, h: 320 },
+      { name: 'Goals & Needs', x: 780, y: 360, w: 460, h: 320 },
+      { name: 'Behaviors & Preferences', x: 1270, y: 360, w: 460, h: 320 },
+      { name: 'Pain Points & Challenges', x: 290, y: 720, w: 460, h: 320 },
+      { name: 'Motivations', x: 780, y: 720, w: 460, h: 320 },
+      { name: 'Influences', x: 1270, y: 720, w: 460, h: 320 },
+    ],
+  });
+  makeQuad('aidt-3-2-en', '3-2 HMW Question Card', ['Target User & Context', 'Core Barriers', 'Desired Outcome', 'Selected HMW'], enFields);
+  makeQuad('aidt-4-1-en', '4-1 Idea Concept Card', ['One-Line Idea', 'Step-by-Step Usage', 'What to Validate', 'SCAMPER & Top Votes'], enFields);
   registerTemplate({
     key: 'aidt-5-1-en',
     title: '5-1 Prototype Board',
@@ -87,8 +103,8 @@ function ensureAidtTemplates() {
       { name: 'Storyboard / Highlights', x: 560, y: 565, w: 1050, h: 290 },
     ],
   });
-  makeTwoCol('aidt-6-1-en', '6-1 Test Questions List', ['Test Goal & Participants', 'Field Test Questions'], enFields);
-  makeQuad('aidt-6-2-en', '6-2 Feedback Grid', ['+ What Worked', '- Needs Improvement', '? Questions', '* New Ideas'], enFields);
+  makeTwoCol('aidt-6-1-en', '6-1 Test Checklist', ['Test Goal & Participants', 'Field Test Questions'], enFields);
+  makeQuad('aidt-6-2-en', '6-2 Feedback Capture Grid', ['+ What Worked', '- Needs Improvement', '? Questions', '* New Ideas'], enFields);
   makeTwoCol('aidt-6-3-en', '6-3 Iteration Record Card', ['Key Test Findings', 'Priority Improvements'], enFields);
 }
 
@@ -117,10 +133,11 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
 
   const en = isEn();
   const tplKey = (base: string) => (en ? `${base}-en` : base);
+  const tplLine = (base: string) => (en ? `Template: ${tplKey(base)}` : `模板: ${tplKey(base)}`);
   const project = ws.title || t('AIDT 设计思维工作坊', 'AIDT Design Thinking Workshop');
   const group = (ws as unknown as { groupName?: string }).groupName || t('工作坊小组', 'Workshop Team');
-  const fProj = en ? `Project: ${project}` : `项目: ${project}`;
-  const fGroup = en ? `Team: ${group}` : `小组: ${group}`;
+  const fProj = `${t('项目', 'Project')}: ${project}`;
+  const fGroup = `${t('小组', 'Team')}: ${group}`;
 
   switch (cardIndex) {
     case 0: {
@@ -128,15 +145,15 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const topic = ws.steps[0]?.chosen || ws.steps[0]?.candidates?.[0] || t('待选定命题', 'Proposition TBD');
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-1-1')}`,
+        tplLine('aidt-1-1'),
         fProj,
         fGroup,
         '',
-        fmtSection(t('目标用户', 'Target User'), splitBullets(f['目标用户'], t('待补充目标用户', 'Add target user'))),
+        fmtSection(tField('目标用户'), splitBullets(f['目标用户'], t('待补充目标用户', 'Add target user'))),
         '',
-        fmtSection(t('具体场景', 'Specific Context'), splitBullets(f['具体场景'], t('待补充具体场景', 'Add specific context'))),
+        fmtSection(tField('具体场景'), splitBullets(f['具体场景'], t('待补充具体场景', 'Add specific context'))),
         '',
-        fmtSection(t('核心问题', 'Core Problem'), splitBullets(f['遇到的问题'], t('待补充核心问题', 'Add core problem'))),
+        fmtSection(tField('核心问题'), splitBullets(f['遇到的问题'], t('待补充核心问题', 'Add core problem'))),
         '',
         fmtSection(t('选定命题', 'Chosen Proposition'), [topic]),
         '```',
@@ -149,7 +166,7 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const deep = splitBullets(gd?.['扩展问题'], t('当时最让您困扰的瞬间是什么？', 'What was the most frustrating moment for you?'));
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-2-1')}`,
+        tplLine('aidt-2-1'),
         fProj,
         fGroup,
         '',
@@ -165,7 +182,7 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const quotes = st?.interviewQuotes?.length ? st.interviewQuotes : splitBullets(f['一句原话'], t('待补充访谈原话', 'Add user quote'));
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-2-2')}`,
+        tplLine('aidt-2-2'),
         fProj,
         fGroup,
         '',
@@ -175,7 +192,7 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
         '',
         fmtSection(t('关键发现', 'Key Findings'), splitBullets(f['发现'], t('待补充关键发现', 'Add key findings'))),
         '',
-        fmtSection(t('核心需求', 'Core Needs'), splitBullets(f['需求'], t('待补充用户需求', 'Add core needs'))),
+        fmtSection(tField('核心需求'), splitBullets(f['需求'], t('待补充用户需求', 'Add core needs'))),
         '```',
       ].join('\n');
     }
@@ -185,24 +202,27 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const p = (st?.personaDetails || {}) as Record<string, unknown>;
       const toArr = (v: unknown, fb: string) =>
         Array.isArray(v) && v.length ? v.map(String) : splitBullets(typeof v === 'string' ? v : '', fb);
+      const headerLines = en
+        ? ['```canvas', 'Template: persona-en']
+        : ['```persona'];
       return [
-        '```persona',
-        `${t('姓名', 'Name')}: ${String(p.name || f['目标用户'] || t('典型用户', 'Typical User'))}`,
-        `${t('年龄', 'Age')}: ${String(p.age || t('25-40岁', '25–40'))}`,
-        `${t('职业', 'Role')}: ${String(p.role || f['目标用户'] || t('目标人群', 'Target User'))}`,
-        `${t('场景', 'Context')}: ${String(f['具体场景'] || t('日常高频场景', 'Daily scenario'))}`,
+        ...headerLines,
+        `${t('姓名', 'Name')}: ${String(p['姓名'] || p.name || f['画像名称'] || f['目标用户'] || t('典型用户', 'Typical User'))}`,
+        `${t('年龄', 'Age')}: ${String(p['年龄'] || p.age || t('25-40岁', '25–40'))}`,
+        `${t('职位', 'Role')}: ${String(p['职位'] || p.role || f['目标用户'] || t('目标人群', 'Target User'))}`,
+        `${t('区域', 'Region')}: ${String(p['区域'] || f['具体场景'] || t('日常高频场景', 'Daily scenario'))}`,
         '',
-        fmtSection(t('用户描述', 'User Profile'), toArr(p.bio || p.profile, f['目标用户'] || t('待补充用户背景', 'Add user background'))),
+        fmtSection(t('用户描述', 'User Profile'), toArr(p['用户描述'] || p.bio || p.profile, f['目标用户'] || t('待补充用户背景', 'Add user background'))),
         '',
-        fmtSection(t('目标和需求', 'Goals & Needs'), toArr(p.goals || p.needs, f['期望结果'] || t('待补充核心目标', 'Add core goals'))),
+        fmtSection(t('目标和需求', 'Goals & Needs'), toArr(p['目标和需求'] || p.goals || p.needs, f['期望结果'] || t('待补充核心目标', 'Add core goals'))),
         '',
-        fmtSection(t('行为与偏好', 'Behaviors & Preferences'), toArr(p.behaviors || p.habits, f['具体场景'] || t('待补充使用习惯', 'Add habits'))),
+        fmtSection(t('行为与偏好', 'Behaviors & Preferences'), toArr(p['行为与偏好'] || p.behaviors || p.habits, f['具体场景'] || t('待补充使用习惯', 'Add habits'))),
         '',
-        fmtSection(t('痛点和挑战', 'Pain Points & Challenges'), toArr(p.pains || p.frustrations, f['核心阻碍'] || t('待补充核心痛点', 'Add pain points'))),
+        fmtSection(t('痛点和挑战', 'Pain Points & Challenges'), toArr(p['痛点和挑战'] || p.pains || p.frustrations, f['核心阻碍'] || t('待补充核心痛点', 'Add pain points'))),
         '',
-        fmtSection(t('动机', 'Motivations'), toArr(p.motivations, t('追求省心、高效与安心体验', 'Seek effortless, efficient, and reassuring experiences'))),
+        fmtSection(t('动机', 'Motivations'), toArr(p['动机'] || p.motivations, t('追求省心、高效与安心体验', 'Seek effortless, efficient, and reassuring experiences'))),
         '',
-        fmtSection(t('影响因素', 'Influences'), toArr(p.influences, t('时间成本、同伴口碑与易用性', 'Time cost, peer recommendations, and ease of use'))),
+        fmtSection(t('影响因素', 'Influences'), toArr(p['影响因素'] || p.influences, t('时间成本、同伴口碑与易用性', 'Time cost, peer recommendations, and ease of use'))),
         '```',
       ].join('\n');
     }
@@ -212,15 +232,15 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const hmw = st?.hmwChoice || st?.hmwOriginal || t('待选定 HMW 命题', 'HMW TBD');
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-3-2')}`,
+        tplLine('aidt-3-2'),
         fProj,
         fGroup,
         '',
-        fmtSection(t('目标用户与场景', 'Target User & Context'), [f['目标用户'] || t('目标用户', 'Target User'), f['具体场景'] || t('具体场景', 'Context')]),
+        fmtSection(t('目标用户与场景', 'Target User & Context'), [f['目标用户'] || tField('目标用户'), f['具体场景'] || t('具体场景', 'Context')]),
         '',
         fmtSection(t('核心阻碍', 'Core Barriers'), splitBullets(f['核心阻碍'], t('待补充核心阻碍', 'Add core barriers'))),
         '',
-        fmtSection(t('期望结果', 'Desired Outcome'), splitBullets(f['期望结果'], t('待补充期望结果', 'Add desired outcome'))),
+        fmtSection(tField('期望结果'), splitBullets(f['期望结果'], t('待补充期望结果', 'Add desired outcome'))),
         '',
         fmtSection(t('选定 HMW 命题', 'Selected HMW'), [hmw]),
         '```',
@@ -230,14 +250,14 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const st = ws.steps[3];
       const f = st?.fields || {};
       const rawScamper = ((st?.ideas as unknown as { scamper?: Array<{ method: string; detail: string }> })?.scamper) || [];
-      const scamper = rawScamper.map((s) => `${s.method}: ${s.detail}`);
+      const scamper = rawScamper.map((s) => `${tScamper(s.method)}: ${s.detail}`);
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-4-1')}`,
+        tplLine('aidt-4-1'),
         fProj,
         fGroup,
         '',
-        fmtSection(t('一句话点子', 'One-Line Idea'), splitBullets(f['一句话点子'] || (st?.ideas as unknown as { votedIdea?: string })?.votedIdea, t('待补充入选点子', 'Add selected idea'))),
+        fmtSection(tField('一句话点子'), splitBullets(f['一句话点子'] || (st?.ideas as unknown as { votedIdea?: string })?.votedIdea, t('待补充入选点子', 'Add selected idea'))),
         '',
         fmtSection(t('用户怎么一步步使用', 'Step-by-Step Usage'), splitBullets(f['使用过程'], t('待补充使用步骤', 'Add usage steps'))),
         '',
@@ -254,11 +274,11 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const frames = (st?.storyboardFrames || []).slice(0, 6).map((fr) => `${fr.title}: ${fr.desc}`);
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-5-1')}`,
+        tplLine('aidt-5-1'),
         fProj,
-        `${en ? 'Mode' : '原型模式'}: ${mode}`,
+        `${t('原型模式', 'Mode')}: ${mode}`,
         '',
-        fmtSection(t('原型用途', 'Prototype Purpose'), splitBullets(f['原型用途'], t('待补充原型用途', 'Add prototype purpose'))),
+        fmtSection(tField('原型用途'), splitBullets(f['原型用途'], t('待补充原型用途', 'Add prototype purpose'))),
         '',
         fmtSection(t('展示图与结构说明', 'Visual & Structure Notes'), splitBullets(f['展示图说明'], t('待补充展示图说明', 'Add visual/structure notes'))),
         '',
@@ -272,7 +292,7 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const qs = splitBullets(f['测试问题'], t('您能顺利完成核心任务吗？；哪一步最让您困惑？', 'Could you complete the core task?; Which step felt most confusing?'));
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-6-1')}`,
+        tplLine('aidt-6-1'),
         fProj,
         fGroup,
         '',
@@ -288,7 +308,7 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const g = ((st as unknown as { feedbackGrid?: { good?: string[]; improve?: string[]; questions?: string[]; ideas?: string[] } })?.feedbackGrid) || {};
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-6-2')}`,
+        tplLine('aidt-6-2'),
         fProj,
         fGroup,
         '',
@@ -309,7 +329,7 @@ export function workshopCardToFabricMarkdown(ws: Workshop, cardIndex: number): s
       const imp = g.improve || [];
       return [
         '```canvas',
-        `模板: ${tplKey('aidt-6-3')}`,
+        tplLine('aidt-6-3'),
         fProj,
         fGroup,
         '',
@@ -336,7 +356,8 @@ export async function mountFabricBoard(
   }
 ): Promise<FabricBoardHandle> {
   ensureAidtTemplates();
-  const tr = (zh: string, en: string) => (opts.isEn ? en : zh);
+  const useEn = opts.isEn ?? isEn();
+  const tr = (zh: string, en: string) => (useEn ? en : zh);
   let currentMarkdown = opts.markdown;
 
   container.innerHTML = '';

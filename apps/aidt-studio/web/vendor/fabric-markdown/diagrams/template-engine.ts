@@ -12,6 +12,7 @@
  * Markdown fences: ```canvas with a leading `模板: <key>` line selects the
  * spec; ```persona remains an alias for the persona template.
  */
+import { isEn, t } from '../../../i18n';
 import { registerDiagram } from './registry';
 import type { DiagramModel, DiagramNode } from '../model';
 import { LINE, PAPER, STICKY_FILL } from '../theme';
@@ -200,7 +201,7 @@ export function templateToModel(code: string, fenceKey?: string): DiagramModel {
   const spec = templates.get(key);
   if (!spec) {
     const known = [...templates.keys()].join(', ');
-    throw new Error(`未知画布模板 "${key}"（可用: ${known}）`);
+    throw new Error(t(`未知画布模板 "${key}"（可用: ${known}）`, `Unknown canvas template "${key}" (available: ${known})`));
   }
   return buildTemplateModel(spec, parsed);
 }
@@ -411,7 +412,9 @@ export function serializeTemplate(model: DiagramModel): string {
   const spec = templates.get(key);
   const lines: string[] = [];
   // ```persona fences imply their template; ```canvas blocks carry the key.
-  if (key && key !== 'persona') lines.push(`模板: ${key}`);
+  if (key && key !== 'persona') {
+    lines.push(key.endsWith('-en') || isEn() ? `Template: ${key}` : `模板: ${key}`);
+  }
 
   const fieldNodes = model.nodes.filter((n) => n.data?.role === 'field');
   // Editable title name → dedicated field (skip when it still equals its

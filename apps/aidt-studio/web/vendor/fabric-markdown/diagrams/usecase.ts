@@ -21,6 +21,7 @@
  * NOTE: node names containing parentheses are not escapable (soft doc
  * constraint, same spirit as mermaid labels).
  */
+import { isEn } from '../../../i18n';
 import { registerDiagram } from './registry';
 import type { DiagramModel, DiagramNode, DiagramEdge, DiagramKind } from '../model';
 import { INK, PAPER } from '../theme';
@@ -253,7 +254,7 @@ export function serializeUsecase(model: DiagramModel): string {
   const lines: string[] = [];
 
   const system = String(model.meta?.system ?? '').trim();
-  if (system) lines.push(`系统: ${system}`);
+  if (system) lines.push(isEn() ? `System: ${system}` : `系统: ${system}`);
 
   const nameOf = new Map<string, { name: string; role: string }>();
   for (const n of model.nodes) {

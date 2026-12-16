@@ -256,6 +256,7 @@ export interface Workshop {
   engine: {
     port: number;
     model: string;
+    lang?: string;
   };
   steps: StepState[];
   artifacts: {
