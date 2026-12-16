@@ -43,8 +43,8 @@ async function waitForTerminal(updater: ElectronDesktopUpdater, timeoutMs = 4000
 }
 
 describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
-  it("keeps fallback desktop version pinned to 0.3.22", async () => {
-    expect(WORKSPACEX_DESKTOP_FALLBACK_VERSION).toBe("0.3.22");
+  it("keeps fallback desktop version pinned to 0.3.24", async () => {
+    expect(WORKSPACEX_DESKTOP_FALLBACK_VERSION).toBe("0.3.24");
     const validSha = "a".repeat(64);
     const updater = new ElectronDesktopUpdater({
       downloadDir: makeTempDir(),
@@ -53,12 +53,12 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
       fetchImpl: vi.fn(async () =>
         new Response(
           JSON.stringify({
-            version: "0.3.22",
+            version: "0.3.24",
             platforms: {
               "macos-arm64": {
-                version: "0.3.22",
-                filename: "WorkspaceX-0.3.22-arm64.dmg",
-                url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.22-arm64.dmg",
+                version: "0.3.24",
+                filename: "WorkspaceX-0.3.24-arm64.dmg",
+                url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.24-arm64.dmg",
                 sha256: validSha,
               },
             },
@@ -69,14 +69,14 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
     });
 
     const check = await updater.checkForUpdates();
-    expect(check.currentVersion).toBe("0.3.22");
+    expect(check.currentVersion).toBe("0.3.24");
     expect(check.hasUpdate).toBe(false);
     expect(check.error).toBeUndefined();
   });
 
   it("enforces official update URL allowlist and rejects untrusted hosts", () => {
-    expect(parseTrustedUpdateUrl("https://files.workspacex.cn/workspacex/WorkspaceX-0.3.22-arm64.dmg")).toBe(
-      "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.22-arm64.dmg",
+    expect(parseTrustedUpdateUrl("https://files.workspacex.cn/workspacex/WorkspaceX-0.3.24-arm64.dmg")).toBe(
+      "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.24-arm64.dmg",
     );
     expect(parseTrustedUpdateUrl("http://files.workspacex.cn/workspacex/a.dmg")).toBeNull();
     expect(parseTrustedUpdateUrl("https://evil.example.com/payload.dmg")).toBeNull();
@@ -86,7 +86,7 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
   });
 
   it("streams download, verifies SHA-256, reuses verified file, and opens installer", async () => {
-    const payload = Buffer.from("WorkspaceX-v0.3.22-installer-binary-payload".repeat(64));
+    const payload = Buffer.from("WorkspaceX-v0.3.24-installer-binary-payload".repeat(64));
     const expectedSha = createHash("sha256").update(payload).digest("hex");
     let hits = 0;
 
@@ -108,8 +108,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
       });
 
       const started = updater.startDownload({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expected_sha256: expectedSha,
       });
       expect(started.status).toBe("downloading");
@@ -123,8 +123,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
 
       // Re-downloading same verified file reuses disk copy without hitting network.
       updater.startDownload({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expected_sha256: expectedSha,
       });
       const reused = await waitForTerminal(updater);
@@ -172,8 +172,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         allowLoopbackForTest: true,
       });
       updater.startDownload({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expected_sha256: "0".repeat(64),
       });
       const failed = await waitForTerminal(updater);
@@ -182,8 +182,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
       expect(failed.file_path).toBeNull();
       expect(failed.sha256).toBeNull();
       expect(failed.error).toContain("SHA-256");
-      expect(existsSync(join(dir, "WorkspaceX-0.3.23-arm64.dmg"))).toBe(false);
-      expect(existsSync(join(dir, "WorkspaceX-0.3.23-arm64.dmg.part"))).toBe(false);
+      expect(existsSync(join(dir, "WorkspaceX-0.3.25-arm64.dmg"))).toBe(false);
+      expect(existsSync(join(dir, "WorkspaceX-0.3.25-arm64.dmg.part"))).toBe(false);
     } finally {
       server.close();
     }
@@ -209,8 +209,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         openInstallerPath,
       });
       updater.startDownload({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: "f".repeat(64),
       });
       const failed = await waitForTerminal(updater);
@@ -249,8 +249,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           openInstallerPath,
         });
         const st = updater.startDownload({
-          url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-          version: "0.3.23",
+          url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+          version: "0.3.25",
           expected_sha256: badDigest,
         });
         expect(st.status).toBe("error");
@@ -289,8 +289,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         openInstallerPath,
       });
       updater.startDownload({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: expectedSha,
       });
       const ready = await waitForTerminal(updater);
@@ -328,15 +328,15 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
 
     try {
       const dir = makeTempDir();
-      writeFileSync(join(dir, "WorkspaceX-0.3.23-arm64.dmg"), "corrupted-stale-cached-bytes");
+      writeFileSync(join(dir, "WorkspaceX-0.3.25-arm64.dmg"), "corrupted-stale-cached-bytes");
 
       const updater = new ElectronDesktopUpdater({
         downloadDir: dir,
         allowLoopbackForTest: true,
       });
       updater.startDownload({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: expectedSha,
       });
       const ready = await waitForTerminal(updater);
@@ -375,48 +375,48 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "darwin",
           arch: "arm64",
           key: "macos-arm64",
-          filename: "WorkspaceX-0.3.23-arm64.dmg",
-          url: "https://files.workspacex.cn/workspacex/arm64/WorkspaceX-0.3.23-aarch64.dmg",
+          filename: "WorkspaceX-0.3.25-arm64.dmg",
+          url: "https://files.workspacex.cn/workspacex/arm64/WorkspaceX-0.3.25-aarch64.dmg",
           declaredArch: "arm64",
         },
         {
           platform: "darwin",
           arch: "arm64",
           key: "macos",
-          filename: "WorkspaceX-0.3.23-universal.dmg",
-          url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-universal.dmg",
+          filename: "WorkspaceX-0.3.25-universal.dmg",
+          url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-universal.dmg",
           declaredArch: "universal",
         },
         {
           platform: "darwin",
           arch: "x64",
           key: "darwin-x64",
-          filename: "WorkspaceX-0.3.23-x86-64.dmg",
-          url: "https://files.workspacex.cn/workspacex/x86_64/WorkspaceX-0.3.23-x64.dmg",
+          filename: "WorkspaceX-0.3.25-x86-64.dmg",
+          url: "https://files.workspacex.cn/workspacex/x86_64/WorkspaceX-0.3.25-x64.dmg",
           declaredArch: "x86-64",
         },
         {
           platform: "darwin",
           arch: "x64",
           key: "macos",
-          filename: "WorkspaceX-0.3.23-universal2.pkg",
-          url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-universal2.pkg",
+          filename: "WorkspaceX-0.3.25-universal2.pkg",
+          url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-universal2.pkg",
           declaredArch: "universal2",
         },
         {
           platform: "win32",
           arch: "x64",
           key: "win32-x64",
-          filename: "WorkspaceX-Setup-0.3.23-win64.exe",
-          url: "https://files.workspacex.cn/workspacex/amd64/WorkspaceX-Setup-0.3.23-x86-64.exe",
+          filename: "WorkspaceX-Setup-0.3.25-win64.exe",
+          url: "https://files.workspacex.cn/workspacex/amd64/WorkspaceX-Setup-0.3.25-x86-64.exe",
           declaredArch: "amd64",
         },
         {
           platform: "win32",
           arch: "arm64",
           key: "win32-arm64",
-          filename: "WorkspaceX-Setup-0.3.23-arm64.msi",
-          url: "https://files.workspacex.cn/workspacex/aarch64/WorkspaceX-Setup-0.3.23-arm64.msi",
+          filename: "WorkspaceX-Setup-0.3.25-arm64.msi",
+          url: "https://files.workspacex.cn/workspacex/aarch64/WorkspaceX-Setup-0.3.25-arm64.msi",
           declaredArch: "aarch64",
         },
       ];
@@ -425,7 +425,7 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         const res = resolveElectronPlatformAsset(
           {
             [vc.key]: {
-              version: "0.3.23",
+              version: "0.3.25",
               filename: vc.filename,
               url: vc.url,
               sha256: validSha,
@@ -455,8 +455,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "darwin",
           arch: "arm64",
           key: "macos-arm64",
-          filename: "WorkspaceX-0.3.23-arm64.dmg",
-          urlPath: "/workspacex/WorkspaceX-0.3.23-x64.dmg",
+          filename: "WorkspaceX-0.3.25-arm64.dmg",
+          urlPath: "/workspacex/WorkspaceX-0.3.25-x64.dmg",
           declaredArch: "arm64",
           reason: "darwin/arm64 filename arm64 vs URL x64",
         },
@@ -464,16 +464,16 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "darwin",
           arch: "arm64",
           key: "darwin-arm64",
-          filename: "WorkspaceX-0.3.23-aarch64.dmg",
-          urlPath: "/workspacex/x86-64/WorkspaceX-0.3.23.dmg",
+          filename: "WorkspaceX-0.3.25-aarch64.dmg",
+          urlPath: "/workspacex/x86-64/WorkspaceX-0.3.25.dmg",
           reason: "darwin/arm64 filename aarch64 vs URL directory x86-64",
         },
         {
           platform: "darwin",
           arch: "arm64",
           key: "macos-arm64",
-          filename: "WorkspaceX-0.3.23-arm64.dmg",
-          urlPath: "/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+          filename: "WorkspaceX-0.3.25-arm64.dmg",
+          urlPath: "/workspacex/WorkspaceX-0.3.25-arm64.dmg",
           declaredArch: "universal",
           reason: "darwin/arm64 declaredArch universal vs filename arm64",
         },
@@ -481,8 +481,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "darwin",
           arch: "arm64",
           key: "macos-arm64",
-          filename: "WorkspaceX-0.3.23-x86_64.dmg",
-          urlPath: "/workspacex/WorkspaceX-0.3.23-x86_64.dmg",
+          filename: "WorkspaceX-0.3.25-x86_64.dmg",
+          urlPath: "/workspacex/WorkspaceX-0.3.25-x86_64.dmg",
           reason: "darwin/arm64 pure x86_64 asset under macos-arm64 key",
         },
 
@@ -491,8 +491,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "darwin",
           arch: "x64",
           key: "macos-x64",
-          filename: "WorkspaceX-0.3.23-x64.dmg",
-          urlPath: "/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+          filename: "WorkspaceX-0.3.25-x64.dmg",
+          urlPath: "/workspacex/WorkspaceX-0.3.25-arm64.dmg",
           declaredArch: "x64",
           reason: "darwin/x64 filename x64 vs URL arm64",
         },
@@ -500,24 +500,24 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "darwin",
           arch: "x64",
           key: "darwin-x64",
-          filename: "WorkspaceX-0.3.23-x86-64.dmg",
-          urlPath: "/workspacex/aarch64/WorkspaceX-0.3.23.dmg",
+          filename: "WorkspaceX-0.3.25-x86-64.dmg",
+          urlPath: "/workspacex/aarch64/WorkspaceX-0.3.25.dmg",
           reason: "darwin/x64 filename x86-64 vs URL directory aarch64",
         },
         {
           platform: "darwin",
           arch: "x64",
           key: "macos-x64",
-          filename: "WorkspaceX-0.3.23-universal.dmg",
-          urlPath: "/workspacex/WorkspaceX-0.3.23-x64.dmg",
+          filename: "WorkspaceX-0.3.25-universal.dmg",
+          urlPath: "/workspacex/WorkspaceX-0.3.25-x64.dmg",
           reason: "darwin/x64 filename universal vs URL x64",
         },
         {
           platform: "darwin",
           arch: "x64",
           key: "macos-x64",
-          filename: "WorkspaceX-0.3.23-win64.dmg",
-          urlPath: "/workspacex/WorkspaceX-0.3.23-win64.dmg",
+          filename: "WorkspaceX-0.3.25-win64.dmg",
+          urlPath: "/workspacex/WorkspaceX-0.3.25-win64.dmg",
           declaredArch: "win64",
           reason: "darwin/x64 Windows-only win64 token on macOS",
         },
@@ -527,8 +527,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "win32",
           arch: "x64",
           key: "windows-x64",
-          filename: "WorkspaceX-Setup-0.3.23-x64.exe",
-          urlPath: "/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+          filename: "WorkspaceX-Setup-0.3.25-x64.exe",
+          urlPath: "/workspacex/WorkspaceX-Setup-0.3.25-arm64.exe",
           declaredArch: "x64",
           reason: "win32/x64 filename x64 vs URL arm64",
         },
@@ -536,16 +536,16 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "win32",
           arch: "x64",
           key: "win32-x64",
-          filename: "WorkspaceX-Setup-0.3.23-win64.exe",
-          urlPath: "/workspacex/aarch64/WorkspaceX-Setup-0.3.23.exe",
+          filename: "WorkspaceX-Setup-0.3.25-win64.exe",
+          urlPath: "/workspacex/aarch64/WorkspaceX-Setup-0.3.25.exe",
           reason: "win32/x64 filename win64 vs URL directory aarch64",
         },
         {
           platform: "win32",
           arch: "x64",
           key: "win32-x64",
-          filename: "WorkspaceX-Setup-0.3.23-universal.exe",
-          urlPath: "/workspacex/WorkspaceX-Setup-0.3.23-universal.exe",
+          filename: "WorkspaceX-Setup-0.3.25-universal.exe",
+          urlPath: "/workspacex/WorkspaceX-Setup-0.3.25-universal.exe",
           declaredArch: "universal",
           reason: "win32/x64 universal token forbidden on Windows",
         },
@@ -553,8 +553,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "win32",
           arch: "x64",
           key: "win32-x64",
-          filename: "WorkspaceX-Setup-0.3.23-ia32.exe",
-          urlPath: "/workspacex/WorkspaceX-Setup-0.3.23-ia32.exe",
+          filename: "WorkspaceX-Setup-0.3.25-ia32.exe",
+          urlPath: "/workspacex/WorkspaceX-Setup-0.3.25-ia32.exe",
           reason: "win32/x64 unsupported 32-bit ia32 token",
         },
 
@@ -563,8 +563,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "win32",
           arch: "arm64",
           key: "windows-arm64",
-          filename: "WorkspaceX-Setup-0.3.23-arm64.exe",
-          urlPath: "/workspacex/WorkspaceX-Setup-0.3.23-x86-64.exe",
+          filename: "WorkspaceX-Setup-0.3.25-arm64.exe",
+          urlPath: "/workspacex/WorkspaceX-Setup-0.3.25-x86-64.exe",
           declaredArch: "arm64",
           reason: "win32/arm64 filename arm64 vs URL x86-64",
         },
@@ -572,24 +572,24 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           platform: "win32",
           arch: "arm64",
           key: "win32-arm64",
-          filename: "WorkspaceX-Setup-0.3.23-win64.exe",
-          urlPath: "/workspacex/WorkspaceX-Setup-0.3.23-aarch64.exe",
+          filename: "WorkspaceX-Setup-0.3.25-win64.exe",
+          urlPath: "/workspacex/WorkspaceX-Setup-0.3.25-aarch64.exe",
           reason: "win32/arm64 filename win64 vs URL aarch64",
         },
         {
           platform: "win32",
           arch: "arm64",
           key: "win32-arm64",
-          filename: "WorkspaceX-Setup-0.3.23-arm64.exe",
-          urlPath: "/workspacex/amd64/WorkspaceX-Setup-0.3.23.exe",
+          filename: "WorkspaceX-Setup-0.3.25-arm64.exe",
+          urlPath: "/workspacex/amd64/WorkspaceX-Setup-0.3.25.exe",
           reason: "win32/arm64 filename arm64 vs URL directory amd64",
         },
         {
           platform: "win32",
           arch: "arm64",
           key: "win32-arm64",
-          filename: "WorkspaceX-Setup-0.3.23-universal.msi",
-          urlPath: "/workspacex/WorkspaceX-Setup-0.3.23-universal.msi",
+          filename: "WorkspaceX-Setup-0.3.25-universal.msi",
+          urlPath: "/workspacex/WorkspaceX-Setup-0.3.25-universal.msi",
           reason: "win32/arm64 universal token forbidden on Windows",
         },
       ];
@@ -600,7 +600,7 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
 
         const directErr = validateElectronPlatformAsset(
           {
-            version: "0.3.23",
+            version: "0.3.25",
             filename: rc.filename,
             url: httpsUrl,
             sha256: validSha,
@@ -615,7 +615,7 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         const resolved = resolveElectronPlatformAsset(
           {
             [rc.key]: {
-              version: "0.3.23",
+              version: "0.3.25",
               filename: rc.filename,
               url: httpsUrl,
               sha256: validSha,
@@ -637,7 +637,7 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         });
         const dlState = updater.downloadUpdate({
           url: loopbackUrl,
-          version: "0.3.23",
+          version: "0.3.25",
           filename: rc.filename,
           declaredArch: rc.declaredArch,
           expectedSha256: validSha,
@@ -679,8 +679,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         revealInFolder: revealA,
       });
       updaterA.downloadUpdate({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: expectedSha,
       });
       await waitForTerminal(updaterA);
@@ -721,8 +721,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         revealInFolder: revealB,
       });
       updaterB.startDownload({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: expectedSha,
       });
       await waitForTerminal(updaterB);
@@ -756,8 +756,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         revealInFolder: revealC,
       });
       updaterC.downloadUpdate({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: expectedSha,
       });
       await waitForTerminal(updaterC);
@@ -843,8 +843,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
         }) as unknown as typeof fetch,
       });
       updaterE.downloadUpdate({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: expectedSha,
       });
       for (let i = 0; i < 40 && !pushStreamChunk; i += 1) {
@@ -871,8 +871,8 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
           }),
       });
       updaterF.downloadUpdate({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.23-arm64.dmg`,
-        version: "0.3.23",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
+        version: "0.3.25",
         expectedSha256: expectedSha,
       });
       await waitForTerminal(updaterF);

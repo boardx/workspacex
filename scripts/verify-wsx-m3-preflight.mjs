@@ -10,13 +10,13 @@
  *   - `tier1_browser_synthetic`: Headless Chrome / Rust Core + synthetic mock ASR/LLM.
  *     NEVER promoted to desktop GUI or real 8-model E2E.
  *   - `tier2_isolated_desktop_candidate`: Real compiled desktop/core/aidt binary SHA-256
- *     bindings, `0.3.22` version parity across `package.json` / `Cargo.toml` /
+ *     bindings, `0.3.24` version parity across `package.json` / `Cargo.toml` /
  *     `tauri.conf.json` (rejecting stale `"0.3.19"`), non-empty AIDT embedded assets
  *     (`>= 351` files, `0` empty files, `0` symlinks), verified thin-client gate receipt,
  *     canonicalized (`fs.realpathSync`) isolated `data_dir` outside real `$HOME`, and
  *     Darwin `sandbox-exec` kernel Seatbelt sentinel proof JSON.
  *   - `tier3_real_full_8model_e2e`: Tier 2 READY + on-disk SHA-256 & byte-size verification
- *     of all 8 v0.3.22 local model weights (`>= 1 MiB` real floor each) + live PostgreSQL
+ *     of all 8 v0.3.24 local model weights (`>= 1 MiB` real floor each) + live PostgreSQL
  *     RLS proof + platform/Windows host runtime proofs.
  */
 
@@ -33,7 +33,7 @@ const DEFAULT_CANONICAL_REPO_ROOT = (() => {
   try { return fs.realpathSync(DEFAULT_REPO_ROOT); } catch { return DEFAULT_REPO_ROOT; }
 })();
 
-export const EXPECTED_DEFAULT_VERSION = '0.3.22';
+export const EXPECTED_DEFAULT_VERSION = '0.3.24';
 export const FORBIDDEN_STALE_VERSION = '0.3.19';
 export const MIN_REAL_MODEL_BYTES = 1024 * 1024;
 

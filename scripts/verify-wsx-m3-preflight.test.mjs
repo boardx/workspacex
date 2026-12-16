@@ -51,10 +51,10 @@ function sha256Hex(data) {
 }
 
 function writeCandidateRepoFixture(repoRoot, {
-  pkgVersion = '0.3.22',
-  tauriCargoVersion = '0.3.22',
-  tauriConfVersion = '0.3.22',
-  coreCargoVersion = '0.3.22',
+  pkgVersion = '0.3.24',
+  tauriCargoVersion = '0.3.24',
+  tauriConfVersion = '0.3.24',
+  coreCargoVersion = '0.3.24',
   academyAudio = 272,
   assetsAudio = 70,
   assetsSamples = 4,
@@ -218,14 +218,14 @@ function createFixture(t, {
 
   fs.writeFileSync(
     path.join(thinClientDir, 'bundle-manifest.json'),
-    JSON.stringify({ app: 'WorkspaceX', version: '0.3.22', bundledWeights: 0 }),
+    JSON.stringify({ app: 'WorkspaceX', version: '0.3.24', bundledWeights: 0 }),
   );
 
   const desktopBin = path.join(artifactsDir, 'workspacex-desktop-tauri');
   const coreBin = path.join(artifactsDir, 'workspacex-core');
   const aidtBin = path.join(artifactsDir, 'aidt-engine');
-  fs.writeFileSync(desktopBin, 'compiled-mach-o-desktop-0.3.22-binary\n');
-  fs.writeFileSync(coreBin, 'compiled-mach-o-core-0.3.22-binary\n');
+  fs.writeFileSync(desktopBin, 'compiled-mach-o-desktop-0.3.24-binary\n');
+  fs.writeFileSync(coreBin, 'compiled-mach-o-core-0.3.24-binary\n');
   fs.writeFileSync(aidtBin, 'compiled-mach-o-aidt-2.2.83-binary\n');
 
   const desktopSha256 = sha256Hex(fs.readFileSync(desktopBin));
@@ -297,7 +297,7 @@ function createFixture(t, {
       verdict: 'PROVEN',
       evidenceKind,
       osPlatform: 'win32',
-      artifactSha256: sha256Hex('WorkspaceX-Setup-0.3.22-x64.exe'),
+      artifactSha256: sha256Hex('WorkspaceX-Setup-0.3.24-x64.exe'),
     }),
   );
 
@@ -437,7 +437,7 @@ test('G-03 Tier 2 vs Tier 3: Tier 2 can be READY while Tier 3 and overall verdic
 
   assert.equal(report.tiers.tier2_isolated_desktop_candidate.status, 'READY');
   assert.equal(report.tiers.tier2_isolated_desktop_candidate.pass, true);
-  assert.equal(report.tiers.tier2_isolated_desktop_candidate.verified_version, '0.3.22');
+  assert.equal(report.tiers.tier2_isolated_desktop_candidate.verified_version, '0.3.24');
   assert.equal(report.tiers.tier2_isolated_desktop_candidate.aidt_assets_total, 351);
   assert.equal(report.tiers.tier2_isolated_desktop_candidate.seatbelt_kernel_proof_verified, true);
   assert.equal(
@@ -468,7 +468,7 @@ test('G-03 Version Parity: rejects stale hardcoded 0.3.19, dirty/preview tags, a
   assert.ok(staleRes.report.blockers.includes('BLOCKED_STALE_VERSION_0_3_19'));
   assert.ok(staleRes.report.blockers.includes('BLOCKED_VERSION_PARITY_MISMATCH'));
 
-  // 2. Single-manifest drift (tauri.conf.json = 0.3.21 vs 0.3.22 elsewhere)
+  // 2. Single-manifest drift (tauri.conf.json = 0.3.21 vs 0.3.24 elsewhere)
   const fxDrift = createFixture(t, {
     repoOptions: { tauriConfVersion: '0.3.21' },
   });
@@ -479,7 +479,7 @@ test('G-03 Version Parity: rejects stale hardcoded 0.3.19, dirty/preview tags, a
   // 3. Stale or dirty runtime --backend-version
   const fxDirty = createFixture(t);
   const dirtyRes = runPreflightCli([
-    ...fxDirty.buildArgs({ '--backend-version': '0.3.22-dirty' }),
+    ...fxDirty.buildArgs({ '--backend-version': '0.3.24-dirty' }),
     '--allow-synthetic-verdict',
   ]);
   assert.equal(dirtyRes.status, 2);

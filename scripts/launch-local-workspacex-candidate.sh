@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WorkspaceX v0.3.22 + AIDT v2.2.83 Turn-Key Local Candidate Launcher (RC-20)
+# WorkspaceX v0.3.24 + AIDT v2.2.83 Turn-Key Local Candidate Launcher (RC-20)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -111,7 +111,7 @@ if [[ "$MODE" == "local-full" && -f "$ENV_LOCAL_FILE" ]]; then
 fi
 CLOUD_STATE="unset"; [[ -n "$CLOUD_BASE_URL" && -n "$CLOUD_API_KEY" ]] && CLOUD_STATE="configured (secret redacted)"
 
-echo "=== WorkspaceX v0.3.22 + AIDT v2.2.83 Candidate Launch Plan ==="
+echo "=== WorkspaceX v0.3.24 + AIDT v2.2.83 Candidate Launch Plan ==="
 echo "  Mode              : $MODE (gui=$LAUNCH_GUI, dry_run=$DRY_RUN)"
 echo "  Deploy Root       : $DEPLOY_DIR"
 echo "  Desktop Binary    : $DESKTOP_BIN (sha256=$DESKTOP_SHA)"

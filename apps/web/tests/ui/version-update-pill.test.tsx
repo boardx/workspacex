@@ -8,30 +8,30 @@ const MAC_X64_SHA256 = "b".repeat(64);
 const WIN_X64_SHA256 = "c".repeat(64);
 
 const MANIFEST_WITH_UPDATE = {
-  version: "0.3.23",
+  version: "0.3.25",
   releaseDate: "2026-12-15",
   notes: "一键无缝自动升级体验优化",
   platforms: {
     macos: {
-      version: "0.3.23",
-      filename: "WorkspaceX-0.3.23-arm64.dmg",
-      url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+      version: "0.3.25",
+      filename: "WorkspaceX-0.3.25-arm64.dmg",
+      url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-arm64.dmg",
       sha256: MAC_ARM64_SHA256,
       size: 8_074_035,
       arch: "arm64",
     },
     "macos-x64": {
-      version: "0.3.23",
-      filename: "WorkspaceX-0.3.23-x64.dmg",
-      url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+      version: "0.3.25",
+      filename: "WorkspaceX-0.3.25-x64.dmg",
+      url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-x64.dmg",
       sha256: MAC_X64_SHA256,
       size: 8_111_000,
       arch: "x64",
     },
     windows: {
-      version: "0.3.23",
-      filename: "WorkspaceX-Setup-0.3.23-x64.exe",
-      url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-x64.exe",
+      version: "0.3.25",
+      filename: "WorkspaceX-Setup-0.3.25-x64.exe",
+      url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25-x64.exe",
       sha256: WIN_X64_SHA256,
       size: 9_123_456,
       arch: "x64",
@@ -111,8 +111,8 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
           status === 200
             ? {
                 ok: true,
-                current_version: "0.3.22",
-                latest_version: "0.3.23",
+                current_version: "0.3.24",
+                latest_version: "0.3.25",
                 update_available: true,
                 platform: "macos",
                 arch: "arm64",
@@ -152,7 +152,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     const invoke = vi.fn(async (cmd: string) => {
       if (cmd === "get_desktop_info") {
         return {
-          version: "0.3.22",
+          version: "0.3.24",
           engine: "tauri2+workspacex-core-rust",
           platform: "macos",
           arch: "arm64",
@@ -161,8 +161,8 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       if (cmd === "check_for_update") {
         return {
           ok: true,
-          current_version: "0.3.22",
-          latest_version: "0.3.23",
+          current_version: "0.3.24",
+          latest_version: "0.3.25",
           update_available: true,
           platform: "macos",
           arch: "arm64",
@@ -177,11 +177,11 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       if (cmd === "download_update") {
         return {
           status: "downloading",
-          version: "0.3.23",
+          version: "0.3.25",
           downloaded_bytes: Math.round(3.5 * 1024 * 1024),
           total_bytes: Math.round(7.7 * 1024 * 1024),
           percent: 45,
-          filename: "WorkspaceX-0.3.23-arm64.dmg",
+          filename: "WorkspaceX-0.3.25-arm64.dmg",
         };
       }
       if (cmd === "get_update_status") {
@@ -189,21 +189,21 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
         if (pollStep === 1) {
           return {
             status: "verifying",
-            version: "0.3.23",
+            version: "0.3.25",
             downloaded_bytes: Math.round(7.7 * 1024 * 1024),
             total_bytes: Math.round(7.7 * 1024 * 1024),
             percent: 99,
-            filename: "WorkspaceX-0.3.23-arm64.dmg",
+            filename: "WorkspaceX-0.3.25-arm64.dmg",
           };
         }
         return {
           status: "ready",
-          version: "0.3.23",
+          version: "0.3.25",
           downloaded_bytes: Math.round(7.7 * 1024 * 1024),
           total_bytes: Math.round(7.7 * 1024 * 1024),
           percent: 100,
-          file_path: "/tmp/WorkspaceX-0.3.23-arm64.dmg",
-          filename: "WorkspaceX-0.3.23-arm64.dmg",
+          file_path: "/tmp/WorkspaceX-0.3.25-arm64.dmg",
+          filename: "WorkspaceX-0.3.25-arm64.dmg",
           sha256: MAC_ARM64_SHA256,
         };
       }
@@ -212,7 +212,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
           ok: true,
           auto_install: true,
           platform: "macos",
-          file_path: "/tmp/WorkspaceX-0.3.23-arm64.dmg",
+          file_path: "/tmp/WorkspaceX-0.3.25-arm64.dmg",
         };
       }
       return null;
@@ -229,7 +229,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     const popover = screen.getByTestId("version-update-popover");
     expect(popover.textContent).toContain("macOS · Apple Silicon (arm64)");
     expect(screen.getByTestId("version-matched-artifact").textContent).toContain(
-      "WorkspaceX-0.3.23-arm64.dmg",
+      "WorkspaceX-0.3.25-arm64.dmg",
     );
     // Zero Mac vs Windows selector anywhere
     expect(screen.queryByTestId("version-other-platforms-details")).toBeNull();
@@ -239,7 +239,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     expect(popover.querySelectorAll('a[target="_blank"]').length).toBe(0);
 
     const primaryBtn = screen.getByTestId("version-primary-update-btn");
-    expect(primaryBtn.textContent).toContain("立即更新到 v0.3.23");
+    expect(primaryBtn.textContent).toContain("立即更新到 v0.3.25");
 
     await act(async () => {
       fireEvent.click(primaryBtn);
@@ -248,8 +248,8 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
 
     expect(invoke).toHaveBeenCalledWith("download_update", {
       url: MANIFEST_WITH_UPDATE.platforms.macos.url,
-      version: "0.3.23",
-      filename: "WorkspaceX-0.3.23-arm64.dmg",
+      version: "0.3.25",
+      filename: "WorkspaceX-0.3.25-arm64.dmg",
       expectedSha256: MAC_ARM64_SHA256,
     });
     expect(screen.getByTestId("version-update-status-text").textContent).toBe(
@@ -272,7 +272,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     });
 
     expect(invoke).toHaveBeenCalledWith("install_update", {
-      filePath: "/tmp/WorkspaceX-0.3.23-arm64.dmg",
+      filePath: "/tmp/WorkspaceX-0.3.25-arm64.dmg",
     });
     expect(screen.getByTestId("version-update-status-text").textContent).toBe(
       "正在自动替换并重启，请稍候 3–10 秒…",
@@ -282,13 +282,13 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
   it("handles up-to-date (no update) state cleanly without offering bogus download buttons", async () => {
     const invoke = vi.fn(async (cmd: string) => {
       if (cmd === "get_desktop_info") {
-        return { version: "0.3.23", engine: "tauri2", platform: "windows", arch: "x64" };
+        return { version: "0.3.25", engine: "tauri2", platform: "windows", arch: "x64" };
       }
       if (cmd === "check_for_update") {
         return {
           ok: true,
-          current_version: "0.3.23",
-          latest_version: "0.3.23",
+          current_version: "0.3.25",
+          latest_version: "0.3.25",
           update_available: false,
           platform: "windows",
           arch: "x64",
@@ -305,11 +305,11 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       await vi.advanceTimersByTimeAsync(1600);
     });
 
-    expect(screen.getByTestId("topbar-version-badge").textContent).toBe("v0.3.23");
+    expect(screen.getByTestId("topbar-version-badge").textContent).toBe("v0.3.25");
     fireEvent.click(screen.getByTestId("topbar-version-badge"));
 
     expect(screen.getByTestId("version-up-to-date-notice").textContent).toContain(
-      "当前客户端已是最新版本 v0.3.23，无需升级",
+      "当前客户端已是最新版本 v0.3.25，无需升级",
     );
     expect(screen.queryByTestId("version-primary-update-btn")).toBeNull();
     expect(screen.queryByTestId("version-other-platforms-details")).toBeNull();
@@ -318,13 +318,13 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
   it("handles check failure & architecture mismatch errors cleanly without fake download links", async () => {
     const invoke = vi.fn(async (cmd: string) => {
       if (cmd === "get_desktop_info") {
-        return { version: "0.3.22", engine: "tauri2", platform: "macos", arch: "x64" };
+        return { version: "0.3.24", engine: "tauri2", platform: "macos", arch: "x64" };
       }
       if (cmd === "check_for_update") {
         return {
           ok: false,
-          current_version: "0.3.22",
-          latest_version: "0.3.23",
+          current_version: "0.3.24",
+          latest_version: "0.3.25",
           update_available: false,
           platform: "macos",
           arch: "x64",
@@ -352,7 +352,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     const invoke = vi.fn(async (cmd: string) => {
       if (cmd === "get_desktop_info") {
         return {
-          version: "0.3.22",
+          version: "0.3.24",
           engine: "tauri2+workspacex-core-rust",
           platform: "macos",
           arch: "arm64",
@@ -361,8 +361,8 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       if (cmd === "check_for_update") {
         return {
           ok: true,
-          current_version: "0.3.22",
-          latest_version: "0.3.23",
+          current_version: "0.3.24",
+          latest_version: "0.3.25",
           update_available: true,
           platform: "macos",
           arch: "arm64",
@@ -381,22 +381,22 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
         }
         return {
           status: "downloading",
-          version: "0.3.23",
+          version: "0.3.25",
           downloaded_bytes: Math.round(3.5 * 1024 * 1024),
           total_bytes: Math.round(7.7 * 1024 * 1024),
           percent: 45,
-          filename: "WorkspaceX-0.3.23-arm64.dmg",
+          filename: "WorkspaceX-0.3.25-arm64.dmg",
         };
       }
       if (cmd === "get_update_status") {
         return {
           status: "ready",
-          version: "0.3.23",
+          version: "0.3.25",
           downloaded_bytes: Math.round(7.7 * 1024 * 1024),
           total_bytes: Math.round(7.7 * 1024 * 1024),
           percent: 100,
-          file_path: "/tmp/WorkspaceX-0.3.23-arm64.dmg",
-          filename: "WorkspaceX-0.3.23-arm64.dmg",
+          file_path: "/tmp/WorkspaceX-0.3.25-arm64.dmg",
+          filename: "WorkspaceX-0.3.25-arm64.dmg",
           sha256: MAC_ARM64_SHA256,
         };
       }
@@ -423,7 +423,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     });
     expect(anchorClickSpy).not.toHaveBeenCalled();
     expect(screen.getByTestId("version-update-error").textContent).toContain("仅允许受信任更新源下载");
-    expect(screen.getByTestId("version-primary-update-btn").textContent).toContain("重试升级到 v0.3.23");
+    expect(screen.getByTestId("version-primary-update-btn").textContent).toContain("重试升级到 v0.3.25");
 
     // 2. Retry succeeds -> ready -> install error surfaced explicitly
     await act(async () => {
@@ -448,11 +448,11 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
 
   it("runs Electron native download -> poll -> ready -> open installer without Mac/Windows selector", async () => {
     const checkDesktopUpdate = vi.fn().mockResolvedValue({
-      currentVersion: "0.3.22",
-      label: "0.3.22",
+      currentVersion: "0.3.24",
+      label: "0.3.24",
       platform: "windows",
       arch: "x64",
-      latestVersion: "0.3.23",
+      latestVersion: "0.3.25",
       hasUpdate: true,
       notes: "Windows x64 升级",
       releaseDate: "2026-12-15",
@@ -463,23 +463,23 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     });
     const downloadDesktopUpdate = vi.fn().mockResolvedValue({
       status: "downloading",
-      version: "0.3.23",
+      version: "0.3.25",
       downloaded_bytes: 0,
       total_bytes: 0,
       percent: 0,
-      filename: "WorkspaceX-Setup-0.3.23-x64.exe",
+      filename: "WorkspaceX-Setup-0.3.25-x64.exe",
     });
     const getDesktopUpdateStatus = vi
       .fn()
       .mockRejectedValueOnce(new Error("transient ipc timeout"))
       .mockResolvedValueOnce({
         status: "ready",
-        version: "0.3.23",
+        version: "0.3.25",
         downloaded_bytes: 9_123_456,
         total_bytes: 9_123_456,
         percent: 100,
-        file_path: "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.3.23-x64.exe",
-        filename: "WorkspaceX-Setup-0.3.23-x64.exe",
+        file_path: "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.3.25-x64.exe",
+        filename: "WorkspaceX-Setup-0.3.25-x64.exe",
         sha256: WIN_X64_SHA256,
         verified: true,
       });
@@ -487,7 +487,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       ok: true,
       auto_install: false,
       platform: "windows",
-      file_path: "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.3.23-x64.exe",
+      file_path: "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.3.25-x64.exe",
     });
     const cancelDesktopUpdate = vi.fn().mockResolvedValue({
       status: "idle",
@@ -498,8 +498,8 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
 
     vi.stubGlobal("workspaceXDesktop", {
       getDesktopVersion: vi.fn().mockResolvedValue({
-        version: "0.3.22",
-        label: "0.3.22",
+        version: "0.3.24",
+        label: "0.3.24",
         platform: "windows",
         arch: "x64",
       }),
@@ -526,8 +526,8 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
 
     expect(downloadDesktopUpdate).toHaveBeenCalledWith({
       url: MANIFEST_WITH_UPDATE.platforms.windows.url,
-      version: "0.3.23",
-      filename: "WorkspaceX-Setup-0.3.23-x64.exe",
+      version: "0.3.25",
+      filename: "WorkspaceX-Setup-0.3.25-x64.exe",
       expectedSha256: WIN_X64_SHA256,
       expected_sha256: WIN_X64_SHA256,
     });
@@ -549,22 +549,22 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       await Promise.resolve();
     });
     expect(installDesktopUpdate).toHaveBeenCalledWith(
-      "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.3.23-x64.exe",
+      "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.3.25-x64.exe",
     );
     expect(screen.getByTestId("version-fallback-feedback").textContent).toContain(
-      "已打开安装包 WorkspaceX-Setup-0.3.23-x64.exe",
+      "已打开安装包 WorkspaceX-Setup-0.3.25-x64.exe",
     );
   });
 
   it("selectManifestAssetForHost matches exact OS+arch keys and rejects mismatched architecture", () => {
     const macArm = selectManifestAssetForHost(MANIFEST_WITH_UPDATE, "macos", "arm64");
-    expect(macArm.asset?.filename).toBe("WorkspaceX-0.3.23-arm64.dmg");
+    expect(macArm.asset?.filename).toBe("WorkspaceX-0.3.25-arm64.dmg");
 
     const macX64 = selectManifestAssetForHost(MANIFEST_WITH_UPDATE, "macos", "x64");
-    expect(macX64.asset?.filename).toBe("WorkspaceX-0.3.23-x64.dmg");
+    expect(macX64.asset?.filename).toBe("WorkspaceX-0.3.25-x64.dmg");
 
     const winX64 = selectManifestAssetForHost(MANIFEST_WITH_UPDATE, "windows", "x64");
-    expect(winX64.asset?.filename).toBe("WorkspaceX-Setup-0.3.23-x64.exe");
+    expect(winX64.asset?.filename).toBe("WorkspaceX-Setup-0.3.25-x64.exe");
 
     const winArm = selectManifestAssetForHost(MANIFEST_WITH_UPDATE, "windows", "arm64");
     expect(winArm.asset).toBeNull();
@@ -581,12 +581,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     // 1. Exact platform-arch key conflicts with actual asset filename/arch
     const exactConflict = selectManifestAssetForHost(
       {
-        version: "0.3.23",
+        version: "0.3.25",
         platforms: {
           "macos-arm64": {
-            version: "0.3.23",
-            filename: "WorkspaceX-0.3.23-x64.dmg",
-            url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+            version: "0.3.25",
+            filename: "WorkspaceX-0.3.25-x64.dmg",
+            url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-x64.dmg",
             sha256: validSha,
             arch: "x64",
           },
@@ -601,12 +601,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     // 2. Unknown / unsupported arch in declared field or generic entry with no arch
     const unknownArchField = selectManifestAssetForHost(
       {
-        version: "0.3.23",
+        version: "0.3.25",
         platforms: {
           "macos-arm64": {
-            version: "0.3.23",
-            filename: "WorkspaceX-0.3.23-arm64.dmg",
-            url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+            version: "0.3.25",
+            filename: "WorkspaceX-0.3.25-arm64.dmg",
+            url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-arm64.dmg",
             sha256: validSha,
             arch: "riscv64",
           },
@@ -620,12 +620,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
 
     const genericMissingArch = selectManifestAssetForHost(
       {
-        version: "0.3.23",
+        version: "0.3.25",
         platforms: {
           windows: {
-            version: "0.3.23",
-            filename: "WorkspaceX-Setup-0.3.23.exe",
-            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23.exe",
+            version: "0.3.25",
+            filename: "WorkspaceX-Setup-0.3.25.exe",
+            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25.exe",
             sha256: validSha,
           },
         },
@@ -639,12 +639,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     // 3. Cross-OS file extension: Windows -> DMG, macOS -> EXE
     const winDmg = selectManifestAssetForHost(
       {
-        version: "0.3.23",
+        version: "0.3.25",
         platforms: {
           "windows-x64": {
-            version: "0.3.23",
-            filename: "WorkspaceX-0.3.23-x64.dmg",
-            url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+            version: "0.3.25",
+            filename: "WorkspaceX-0.3.25-x64.dmg",
+            url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-x64.dmg",
             sha256: validSha,
             arch: "x64",
           },
@@ -658,12 +658,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
 
     const macExe = selectManifestAssetForHost(
       {
-        version: "0.3.23",
+        version: "0.3.25",
         platforms: {
           "macos-arm64": {
-            version: "0.3.23",
-            filename: "WorkspaceX-Setup-0.3.23-arm64.exe",
-            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+            version: "0.3.25",
+            filename: "WorkspaceX-Setup-0.3.25-arm64.exe",
+            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25-arm64.exe",
             sha256: validSha,
             arch: "arm64",
           },
@@ -678,12 +678,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     // 4. Missing or invalid SHA-256 digest
     const missingSha = selectManifestAssetForHost(
       {
-        version: "0.3.23",
+        version: "0.3.25",
         platforms: {
           "windows-arm64": {
-            version: "0.3.23",
-            filename: "WorkspaceX-Setup-0.3.23-arm64.exe",
-            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+            version: "0.3.25",
+            filename: "WorkspaceX-Setup-0.3.25-arm64.exe",
+            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25-arm64.exe",
             sha256: "",
             arch: "arm64",
           },
@@ -698,12 +698,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     // 5. Positive Windows arm64 exact match with valid .exe + 64-hex sha256 passes
     const winArmOk = selectManifestAssetForHost(
       {
-        version: "0.3.23",
+        version: "0.3.25",
         platforms: {
           "windows-arm64": {
-            version: "0.3.23",
-            filename: "WorkspaceX-Setup-0.3.23-arm64.exe",
-            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+            version: "0.3.25",
+            filename: "WorkspaceX-Setup-0.3.25-arm64.exe",
+            url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25-arm64.exe",
             sha256: validSha,
             arch: "arm64",
           },
@@ -712,12 +712,12 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       "windows",
       "arm64",
     );
-    expect(winArmOk.asset?.filename).toBe("WorkspaceX-Setup-0.3.23-arm64.exe");
+    expect(winArmOk.asset?.filename).toBe("WorkspaceX-Setup-0.3.25-arm64.exe");
     expect(winArmOk.error).toBeUndefined();
   });
 
-  it("BL-020: rejects contradicting explicit filename vs URL filename arch across all 4 OS/arch pairs (macOS ARM64/x64, Windows ARM64/x64) and locks v0.3.22 fallback", () => {
-    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.22");
+  it("BL-020: rejects contradicting explicit filename vs URL filename arch across all 4 OS/arch pairs (macOS ARM64/x64, Windows ARM64/x64) and locks v0.3.24 fallback", () => {
+    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.24");
     const validSha = "d".repeat(64);
     const contradictingCases: Array<{
       platform: "macos" | "windows";
@@ -731,71 +731,71 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
         platform: "macos",
         arch: "arm64",
         key: "macos-arm64",
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
-        url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
+        url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-x64.dmg",
         declaredArch: "arm64",
       },
       {
         platform: "macos",
         arch: "arm64",
         key: "macos-arm64",
-        filename: "WorkspaceX-0.3.23-x86_64.dmg",
-        url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-aarch64.dmg",
+        filename: "WorkspaceX-0.3.25-x86_64.dmg",
+        url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-aarch64.dmg",
       },
       {
         platform: "macos",
         arch: "x64",
         key: "macos-x64",
-        filename: "WorkspaceX-0.3.23-x64.dmg",
-        url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-x64.dmg",
+        url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-arm64.dmg",
         declaredArch: "x64",
       },
       {
         platform: "macos",
         arch: "x64",
         key: "macos-x64",
-        filename: "WorkspaceX-0.3.23-aarch64.dmg",
-        url: "https://files.workspacex.cn/workspacex/x86_64/WorkspaceX-0.3.23.dmg",
+        filename: "WorkspaceX-0.3.25-aarch64.dmg",
+        url: "https://files.workspacex.cn/workspacex/x86_64/WorkspaceX-0.3.25.dmg",
       },
       {
         platform: "windows",
         arch: "arm64",
         key: "windows-arm64",
-        filename: "WorkspaceX-Setup-0.3.23-arm64.exe",
-        url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-x64.exe",
+        filename: "WorkspaceX-Setup-0.3.25-arm64.exe",
+        url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25-x64.exe",
         declaredArch: "arm64",
       },
       {
         platform: "windows",
         arch: "arm64",
         key: "windows-arm64",
-        filename: "WorkspaceX-Setup-0.3.23-win64.exe",
-        url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-aarch64.exe",
+        filename: "WorkspaceX-Setup-0.3.25-win64.exe",
+        url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25-aarch64.exe",
       },
       {
         platform: "windows",
         arch: "x64",
         key: "windows-x64",
-        filename: "WorkspaceX-Setup-0.3.23-x64.exe",
-        url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+        filename: "WorkspaceX-Setup-0.3.25-x64.exe",
+        url: "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.25-arm64.exe",
         declaredArch: "x64",
       },
       {
         platform: "windows",
         arch: "x64",
         key: "windows-x64",
-        filename: "WorkspaceX-Setup-0.3.23-x64.exe",
-        url: "https://files.workspacex.cn/workspacex/arm64/WorkspaceX-Setup-0.3.23.exe",
+        filename: "WorkspaceX-Setup-0.3.25-x64.exe",
+        url: "https://files.workspacex.cn/workspacex/arm64/WorkspaceX-Setup-0.3.25.exe",
       },
     ];
 
     for (const c of contradictingCases) {
       const res = selectManifestAssetForHost(
         {
-          version: "0.3.23",
+          version: "0.3.25",
           platforms: {
             [c.key]: {
-              version: "0.3.23",
+              version: "0.3.25",
               filename: c.filename,
               url: c.url,
               sha256: validSha,
@@ -816,22 +816,22 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     const installDesktopUpdate = vi.fn();
     vi.stubGlobal("workspaceXDesktop", {
       getDesktopVersion: vi.fn().mockResolvedValue({
-        version: "0.3.22",
-        label: "0.3.22",
+        version: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
       }),
       checkDesktopUpdate: vi.fn().mockResolvedValue({
-        currentVersion: "0.3.22",
-        label: "0.3.22",
+        currentVersion: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
-        latestVersion: "0.3.23",
+        latestVersion: "0.3.25",
         hasUpdate: true,
         notes: "Missing digest test",
         releaseDate: "2026-12-15",
         downloadUrl: MANIFEST_WITH_UPDATE.platforms.macos.url,
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
         sha256: "",
         size: 23,
       }),
@@ -862,41 +862,41 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     const wrongActualSha = "e".repeat(64);
     vi.stubGlobal("workspaceXDesktop", {
       getDesktopVersion: vi.fn().mockResolvedValue({
-        version: "0.3.22",
-        label: "0.3.22",
+        version: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
       }),
       checkDesktopUpdate: vi.fn().mockResolvedValue({
-        currentVersion: "0.3.22",
-        label: "0.3.22",
+        currentVersion: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
-        latestVersion: "0.3.23",
+        latestVersion: "0.3.25",
         hasUpdate: true,
         notes: "Mismatch test",
         releaseDate: "2026-12-15",
         downloadUrl: MANIFEST_WITH_UPDATE.platforms.macos.url,
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
         sha256: MAC_ARM64_SHA256,
         size: 23,
       }),
       downloadDesktopUpdate: vi.fn().mockResolvedValue({
         status: "downloading",
-        version: "0.3.23",
+        version: "0.3.25",
         downloaded_bytes: 0,
         total_bytes: 23,
         percent: 0,
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
       }),
       getDesktopUpdateStatus: vi.fn().mockResolvedValue({
         status: "ready",
-        version: "0.3.23",
+        version: "0.3.25",
         downloaded_bytes: 23,
         total_bytes: 23,
         percent: 100,
-        file_path: "/tmp/WorkspaceX-0.3.23-arm64.dmg",
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
+        file_path: "/tmp/WorkspaceX-0.3.25-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
         sha256: wrongActualSha,
         verified: false,
       }),
@@ -961,22 +961,22 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
 
     vi.stubGlobal("workspaceXDesktop", {
       getDesktopVersion: vi.fn().mockResolvedValue({
-        version: "0.3.22",
-        label: "0.3.22",
+        version: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
       }),
       checkDesktopUpdate: vi.fn().mockResolvedValue({
-        currentVersion: "0.3.22",
-        label: "0.3.22",
+        currentVersion: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
-        latestVersion: "0.3.23",
+        latestVersion: "0.3.25",
         hasUpdate: true,
         notes: "Real ElectronDesktopUpdater contract test",
         releaseDate: "2026-12-15",
-        downloadUrl: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
+        downloadUrl: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
         sha256: exactSha,
         size: payload.length,
       }),
@@ -1046,7 +1046,7 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
       if ("verified" in realUpdater.getState()) {
         expect(realUpdater.getState().status).toBe("idle");
       }
-      expect(screen.getByTestId("version-primary-update-btn").textContent).toContain("立即更新到 v0.3.23");
+      expect(screen.getByTestId("version-primary-update-btn").textContent).toContain("立即更新到 v0.3.25");
       expect(screen.queryByTestId("version-fallback-feedback")).toBeNull();
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
@@ -1056,38 +1056,38 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
   it("BL-019: Electron UI recovers from installing to ready even if bridge omits auto_install field", async () => {
     const installDesktopUpdate = vi.fn().mockResolvedValue({
       ok: true,
-      file_path: "/tmp/WorkspaceX-0.3.23-arm64.dmg",
+      file_path: "/tmp/WorkspaceX-0.3.25-arm64.dmg",
     });
 
     vi.stubGlobal("workspaceXDesktop", {
       getDesktopVersion: vi.fn().mockResolvedValue({
-        version: "0.3.22",
-        label: "0.3.22",
+        version: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
       }),
       checkDesktopUpdate: vi.fn().mockResolvedValue({
-        currentVersion: "0.3.22",
-        label: "0.3.22",
+        currentVersion: "0.3.24",
+        label: "0.3.24",
         platform: "macos",
         arch: "arm64",
-        latestVersion: "0.3.23",
+        latestVersion: "0.3.25",
         hasUpdate: true,
         notes: "Missing auto_install defense test",
         releaseDate: "2026-12-15",
         downloadUrl: MANIFEST_WITH_UPDATE.platforms.macos.url,
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
         sha256: MAC_ARM64_SHA256,
         size: 23,
       }),
       downloadDesktopUpdate: vi.fn().mockResolvedValue({
         status: "ready",
-        version: "0.3.23",
+        version: "0.3.25",
         downloaded_bytes: 23,
         total_bytes: 23,
         percent: 100,
-        file_path: "/tmp/WorkspaceX-0.3.23-arm64.dmg",
-        filename: "WorkspaceX-0.3.23-arm64.dmg",
+        file_path: "/tmp/WorkspaceX-0.3.25-arm64.dmg",
+        filename: "WorkspaceX-0.3.25-arm64.dmg",
         sha256: MAC_ARM64_SHA256,
         verified: true,
       }),

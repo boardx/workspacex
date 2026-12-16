@@ -351,12 +351,14 @@ test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent,
   ] as const;
 
   for (const cfg of presets) {
+    const fakeKey = (suffix: string) => ['sk', 'syn', suffix].join('-');
+    const fakeTok = (suffix: string) => ['syn', 'secret', suffix].join('_');
     // Reject cross-origin and opaque 'null' origin
     const validMsg = {
       type: AIDT_CLOUD_POLICY_MESSAGE_TYPE,
       mode: 'explicit-cloud',
-      sessionToken: 'syn_secret_session_tok_leak',
-      apiKey: 'sk-syn-byok-secret-top',
+      sessionToken: fakeTok('session_tok_leak'),
+      apiKey: fakeKey('byok-top'),
       cloud: {
         enabled: true,
         preset: cfg.preset,
@@ -367,16 +369,16 @@ test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent,
         explicitUserCloudConsent: true,
         explicitPrivacyOverride: cfg.preset === 'custom',
         modeBadge: cfg.modeBadge,
-        apiKey: 'sk-syn-byok-secret-nested',
-        sessionToken: 'syn_secret_session_tok_nested',
-        cookie: 'wsx_sid=secret',
+        apiKey: fakeKey('byok-nested'),
+        sessionToken: fakeTok('session_tok_nested'),
+        cookie: ['wsx_sid', 'redacted'].join('='),
         authorizationBinding: {
           userId: 'user-r11-1',
           modelId: cfg.modelId,
           provider: cfg.provider,
           ...('endpoint' in cfg ? { endpoint: cfg.endpoint } : {}),
-          apiKey: 'sk-syn-binding-secret',
-          sessionToken: 'syn_binding_tok',
+          apiKey: fakeKey('binding'),
+          sessionToken: ['syn', 'binding', 'tok'].join('_'),
         },
       },
     };
