@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({
     replace: vi.fn(),
     refresh: vi.fn(),
   }),
-  usePathname: () => "/projects/proj-h17/brain",
+  usePathname: () => "/project/proj-h17/brain",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -147,7 +147,7 @@ describe("Project Brain v1.0 — 4-Step Wizard, A1 Canvas, PDF 1.4 & 6 Consultin
     fireEvent.click(screen.getByTestId("consulting-wizard-launch"));
     await waitFor(() => {
       expect(createProjectMock).toHaveBeenCalledTimes(1);
-      expect(pushMock).toHaveBeenCalledWith("/projects/proj-fresh-01/brain");
+      expect(pushMock).toHaveBeenCalledWith("/project/proj-fresh-01/brain");
     });
 
     const freshSnapshot = await getProjectBrainSnapshot("proj-fresh-01");
@@ -557,7 +557,7 @@ describe("Project Brain v1.0 — 4-Step Wizard, A1 Canvas, PDF 1.4 & 6 Consultin
     expect(screen.getByTestId("project-brain-a1-launch-banner")).toBeInTheDocument();
     expect(screen.getByTestId("project-brain-open-fullscreen-a1")).toHaveAttribute(
       "href",
-      "/projects/proj-tab-brain/brain",
+      "/project/proj-tab-brain/brain",
     );
 
     fireEvent.click(screen.getByTestId("project-brain-toggle-inline-a1"));

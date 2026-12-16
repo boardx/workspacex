@@ -202,7 +202,7 @@ export function ConsultingEngagementWizard({
       );
 
       onLaunched?.(created.id);
-      router.push(`/projects/${encodeURIComponent(created.id)}/brain`);
+      router.push(`/project/${encodeURIComponent(created.id)}/brain`);
     } catch (err) {
       if (err instanceof ApiError && err.reasonCode) {
         const knownMsg =

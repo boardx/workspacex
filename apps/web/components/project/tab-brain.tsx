@@ -72,7 +72,7 @@ export function TabBrain({
 
             <Button asChild size="sm" variant="primary">
               <a
-                href={`/projects/${encodeURIComponent(projectId)}/brain`}
+                href={`/project/${encodeURIComponent(projectId)}/brain`}
                 data-testid="project-brain-open-fullscreen-a1"
               >
                 <span>
