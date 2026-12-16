@@ -93,6 +93,13 @@ import { PROJECT_MEMBER_CHAT_REPOSITORY } from "../application/project-member-ch
 import { PgProjectMemberChatRepository } from "../infrastructure/project-member-chat/pg-project-member-chat-repository";
 import { PROJECT_AI_SETTINGS_REPOSITORY } from "../application/project/project-ai-settings-ports";
 import { PgProjectAiSettingsRepository } from "../infrastructure/project/pg-project-ai-settings-repository";
+import {
+  PROJECT_BRAIN_REPOSITORY,
+  PROJECT_BRAIN_SERVICE,
+  ProjectBrainService,
+  type ProjectBrainRepositoryPort,
+} from "../application/project/project-brain-service";
+import { PgProjectBrainRepository } from "../infrastructure/project/pg-project-brain-repository";
 
 export const kernelProjectChatProviders: Provider[] = [
   {
@@ -385,5 +392,19 @@ export const kernelProjectChatProviders: Provider[] = [
       provide: MEMBER_SUBJECT_RESOLVER,
       useFactory: (db: DatabasePort) => new PgInviteTokenMemberResolver(db),
       inject: [DATABASE_PORT],
+    },
+    {
+      provide: PROJECT_BRAIN_REPOSITORY,
+      useFactory: (
+        db: DatabasePort,
+        repo: IdentityRepository,
+        ids: DecisionIdFactory,
+      ) => new PgProjectBrainRepository(db, { repo, ids }),
+      inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY],
+    },
+    {
+      provide: PROJECT_BRAIN_SERVICE,
+      useFactory: (repo: ProjectBrainRepositoryPort) => new ProjectBrainService(repo),
+      inject: [PROJECT_BRAIN_REPOSITORY],
     },
 ];
