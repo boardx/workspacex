@@ -62,12 +62,17 @@ export function BoardImportReport({ snapshot }: { snapshot: ImportReportSnapshot
   return <section data-testid="board-import-report" className="space-y-2 border-t pt-3 text-12">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">{t(snapshot.phase === 'preflight' ? 'englishCleanup.boardImportPreflightReport' : 'englishCleanup.boardImportFinalReport')}</h3>
-      <Button data-testid="board-import-report-download" size="sm" variant="outline" onClick={() => download(report, snapshot.phase)}>导出报告</Button>
+      <Button data-testid="board-import-report-download" size="sm" variant="outline" onClick={() => download(report, snapshot.phase)}>{t("wb.importReport.export")}</Button>
     </div>
     {snapshot.phase === 'result' && <Button data-testid="board-import-preflight-download" size="sm" variant="ghost" onClick={() => download(snapshot.preflight, 'preflight')}>
       {t('englishCleanup.boardImportDownloadPreflight')}
     </Button>}
-    <p>成功 {report.items.length - attention.length} · 降级 {report.items.filter(item => item.outcome === 'downgraded').length} · 跳过 {report.items.filter(item => item.outcome === 'skipped').length} · 失败 {report.items.filter(item => item.outcome === 'failed').length}</p>
+    <p>{t("wb.importReport.summary", {
+      succeeded: report.items.length - attention.length,
+      downgraded: report.items.filter(item => item.outcome === 'downgraded').length,
+      skipped: report.items.filter(item => item.outcome === 'skipped').length,
+      failed: report.items.filter(item => item.outcome === 'failed').length,
+    })}</p>
     {report.issues.length > 0 && <ImportReportPage rows={report.issues} label={t('englishCleanup.boardImportIssues')} testId="board-import-report-issues"
       renderRow={(issue, index) => <li key={`${issue.code}-${index}`}>{issue.detail}</li>} />}
     {report.items.length > 0 && <>

@@ -6,10 +6,12 @@ import { CreateProjectForm } from "@/components/project/create-project-form";
 import { useSession } from "@/components/session/session-provider";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { aidtHref, isAidtProject } from "@/features/aidt/lib/project-aidt";
+import { useI18n } from "@/lib/i18n/provider";
 import { createProject, findProject } from "@/lib/live-projects";
 
 /** Module-local profile orchestration; the shared form only owns native form controls. */
 export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: React.ReactNode; courseTags?: readonly string[] }) {
+  const { t } = useI18n();
   const [courseTag, setCourseTag] = React.useState("");
   const listId = React.useId();
   const { session, identity } = useSession();
@@ -37,12 +39,12 @@ export function AidtCreateProjectForm({ cancel, courseTags = [] }: { cancel: Rea
       throw error;
     }
   }, [scope, generation, savedProject, session, courseTag]);
-  if (!isAidtModuleEnabled()) return <section role="status" data-testid="aidt-create-disabled"><p>教学模块尚未启用。</p>{cancel}</section>;
-  if (!session?.userId || !session.currentOrgId || !session.sessionToken) return <section role="status" data-testid="aidt-create-identity-required"><p>请先登录并选择组织。</p>{cancel}</section>;
+  if (!isAidtModuleEnabled()) return <section role="status" data-testid="aidt-create-disabled"><p>{t("aidtHost.home.moduleDisabled")}</p>{cancel}</section>;
+  if (!session?.userId || !session.currentOrgId || !session.sessionToken) return <section role="status" data-testid="aidt-create-identity-required"><p>{t("aidtHost.home.loginRequired")}</p>{cancel}</section>;
   return <CreateProjectForm key={scope} className="flex flex-col gap-5 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-16 [&_button]:h-11 [&_button]:rounded-full [&_button]:px-5" additionalFields={(disabled) => <label className="flex flex-col gap-1.5">
-    <span className="text-12 text-muted-foreground">课程标签（可选）</span>
+    <span className="text-12 text-muted-foreground">{t("aidtHost.createForm.courseTagOptional")}</span>
     <Input list={listId} value={courseTag} onChange={event => setCourseTag(event.target.value)} maxLength={projectContract.AIDT_COURSE_TAG_MAX}
-      placeholder="选择或输入课程名称" disabled={disabled} />
+      placeholder={t("aidtHost.createForm.courseTagPlaceholder")} disabled={disabled} />
     <datalist id={listId}>{courseTags.map(tag => <option key={tag} value={tag} />)}</datalist>
-  </label>} cancel={cancel} createProjectAction={create} createdHref={aidtHref} nameLabel="小组名称" namePlaceholder="例如：第三组" nameLocked={savedProject !== null} submitLabel={savedProject ? "重试打开小组" : "创建小组"} failurePrefix={savedProject ? "已收到创建回执，小组资料尚未核实。重试不会重复创建。" : undefined} />;
+  </label>} cancel={cancel} createProjectAction={create} createdHref={aidtHref} nameLabel={t("aidtHost.createForm.groupName")} namePlaceholder={t("aidtHost.createForm.groupNamePlaceholder")} nameLocked={savedProject !== null} submitLabel={savedProject ? t("aidtHost.createForm.retryOpenGroup") : t("aidtHost.createForm.createGroup")} failurePrefix={savedProject ? t("aidtHost.createForm.receiptPrefix") : undefined} />;
 }

@@ -6,6 +6,9 @@
 import { projectInvitation } from "@repo/contracts";
 import type { z } from "zod";
 import { ApiError, apiRequest } from "./api-client";
+import type { Locale } from "./i18n/locale";
+import { translate, type MessageKey } from "./i18n/messages";
+import { whiteboardProjectBilingualZhCN } from "./i18n/namespaces/whiteboard-project-bilingual";
 
 const ops = projectInvitation.operations;
 
@@ -34,45 +37,60 @@ export const MAX_SENDS_PER_INVITATION = projectInvitation.PROJECT_INVITATION_LIM
 export const PROJECT_INVITATION_TOKEN_PARAM = "invite";
 
 export const INVITATION_STATUS_LABEL: Record<InvitationStatus, string> = {
-  pending: "待接受",
-  accepted: "已接受",
-  expired: "已过期",
-  revoked: "已撤销",
+  pending: whiteboardProjectBilingualZhCN["projBilingual.invitePending.status.pending"],
+  accepted: whiteboardProjectBilingualZhCN["projBilingual.invitePending.status.accepted"],
+  expired: whiteboardProjectBilingualZhCN["projBilingual.invitePending.status.expired"],
+  revoked: whiteboardProjectBilingualZhCN["projBilingual.invitePending.status.revoked"],
 };
 
 export const EMAIL_OUTCOME_LABEL: Record<EmailInvitationOutcome, string> = {
-  sent: "已发送",
-  send_failed: "发送失败",
-  already_pending: "已有待处理邀请",
-  already_member: "已在项目里",
-  invalid_email: "邮箱格式不对",
+  sent: whiteboardProjectBilingualZhCN["projBilingual.inviteEmail.outcome.sent"],
+  send_failed: whiteboardProjectBilingualZhCN["projBilingual.inviteEmail.outcome.send_failed"],
+  already_pending: whiteboardProjectBilingualZhCN["projBilingual.inviteEmail.outcome.already_pending"],
+  already_member: whiteboardProjectBilingualZhCN["projBilingual.inviteEmail.outcome.already_member"],
+  invalid_email: whiteboardProjectBilingualZhCN["projBilingual.inviteEmail.outcome.invalid_email"],
 };
 
-export function sendErrorText(code: InvitationSendError | null | undefined): string | null {
+export function sendErrorText(code: InvitationSendError | null | undefined, locale: Locale = "zh-CN"): string | null {
   if (!code) return null;
-  return projectInvitation.PROJECT_INVITATION_SEND_ERROR_TEXT[code] ?? "邮件没有发出去，请稍后重发。";
+  if (locale === "en") {
+    const key = `projBilingual.invSendErr.${code}` as MessageKey;
+    return translate(locale, key);
+  }
+  return projectInvitation.PROJECT_INVITATION_SEND_ERROR_TEXT[code] ?? translate(locale, "projBilingual.invitePending.noteSendFailed");
 }
 
-export function projectInvitationReasonText(code: keyof typeof projectInvitation.PROJECT_INVITATION_REASON_TEXT): string {
+export function projectInvitationReasonText(
+  code: keyof typeof projectInvitation.PROJECT_INVITATION_REASON_TEXT,
+  locale: Locale = "zh-CN",
+): string {
+  if (locale === "en") {
+    const key = `projBilingual.invReason.${code}` as MessageKey;
+    return translate(locale, key);
+  }
   return projectInvitation.PROJECT_INVITATION_REASON_TEXT[code];
 }
 
 /** 失败信封 → 人话。契约错误码走契约文案；其余按 HTTP 状态兜底。不回显原始码。 */
-export function describeInvitationFailure(e: unknown): string {
+export function describeInvitationFailure(e: unknown, locale: Locale = "zh-CN"): string {
   if (e instanceof ApiError) {
     const code = e.reasonCode;
     const table: Readonly<Record<string, string>> = projectInvitation.PROJECT_INVITATION_REASON_TEXT;
-    if (code && Object.prototype.hasOwnProperty.call(table, code)) return table[code] ?? "";
-    if (e.status === 401) return "登录已失效，请重新登录。";
+    if (code && Object.prototype.hasOwnProperty.call(table, code)) {
+      return projectInvitationReasonText(code as keyof typeof projectInvitation.PROJECT_INVITATION_REASON_TEXT, locale);
+    }
+    if (e.status === 401) return translate(locale, "projBilingual.collab.errSessionExpired");
     if (e.status === 429) {
       const raw = e.raw as { retryAfterSeconds?: unknown } | undefined;
       const s = raw && typeof raw.retryAfterSeconds === "number" ? raw.retryAfterSeconds : null;
-      return s !== null ? `操作太频繁了，请 ${s} 秒后再试。` : "操作太频繁了，请稍后再试。";
+      return s !== null
+        ? translate(locale, "projBilingual.invReason.rateLimitedSeconds", { seconds: s })
+        : translate(locale, "projBilingual.invReason.rateLimited");
     }
-    if (e.status >= 500) return "服务器出错了，请稍后再试一次。";
-    return "这次请求没成功，请稍后再试一次。";
+    if (e.status >= 500) return translate(locale, "projBilingual.invReason.serverError");
+    return translate(locale, "projBilingual.invReason.requestFailed");
   }
-  return "操作失败，请稍后再试。";
+  return translate(locale, "projBilingual.invReason.operationFailed");
 }
 
 function path(template: string, projectId: string, invitationId?: string): string {
@@ -117,10 +135,14 @@ export function acceptInvitation(token: string): Promise<AcceptInvitationOut> {
 }
 
 /** 到期时间的人话：「10月7日 14:30」。无效输入原样返回。 */
-export function formatInviteDeadline(iso: string): string {
+export function formatInviteDeadline(iso: string, locale: Locale = "zh-CN"): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const hhmm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (locale === "en") {
+    const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(d);
+    return `${monthDay}, ${hhmm}`;
+  }
   return `${d.getMonth() + 1}月${d.getDate()}日 ${hhmm}`;
 }
 

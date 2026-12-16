@@ -1,4 +1,5 @@
 import { PROJECT_ROLE_LABEL, ROLE_SCOPE_NOTE, SUB_NAV, tabLabelForKind, orgDisabledBanner } from "@/lib/project-workbench";
+import { whiteboardProjectBilingualEn, whiteboardProjectBilingualZhCN } from "./whiteboard-project-bilingual";
 /** Existing project configuration remains the source for Chinese labels and navigation. */
 export const projectWorkbenchZhCN = {
   "projectWorkbench.back": "全部项目",
@@ -83,6 +84,7 @@ export const projectWorkbenchZhCN = {
   "projectWorkbench.org.reason": orgDisabledBanner(null).reason,
   "projectWorkbench.org.hint": orgDisabledBanner(null).hint,
   "projectWorkbench.org.namedTitle": orgDisabledBanner("{name}").title,
+  ...whiteboardProjectBilingualZhCN,
 } as const;
 export const projectWorkbenchEn: Record<keyof typeof projectWorkbenchZhCN, string> = {
   "projectWorkbench.back": "All projects",
@@ -167,4 +169,5 @@ export const projectWorkbenchEn: Record<keyof typeof projectWorkbenchZhCN, strin
   "projectWorkbench.org.reason": "An organization administrator or the platform disabled this organization. Project content is preserved and temporarily read only. Access resumes automatically when the organization is restored.",
   "projectWorkbench.org.hint": "You can view existing outputs, audit records and history, but cannot edit, submit, publish, change stages or send invitations.",
   "projectWorkbench.org.namedTitle": "The organization “{name}” has been disabled",
+  ...whiteboardProjectBilingualEn,
 };

@@ -7,11 +7,13 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { QuickLanguageToggle } from "@/components/shell/language-switcher";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
+import { useI18n } from "@/lib/i18n/provider";
 import { aidtHref } from "../lib/project-aidt";
 import { aidtReportChatHref } from "../lib/aidt-report-task";
-import { WORKSHOP_TILES, WorkshopOverview, WorkshopStepTile } from "./aidt-workshop-overview";
+import { localizeAidtStepTitle, WORKSHOP_TILES, WorkshopOverview, WorkshopStepTile } from "./aidt-workshop-overview";
 import styles from "./aidt-workshop.module.css";
 import { loadAidtCourseGroups, type AidtCourseGroup } from "../lib/aidt-course-context";
 import { AidtCourseEntry } from "./aidt-course-entry";
@@ -25,6 +27,7 @@ function destinationHref(projectId: string, destination: Destination) {
 }
 
 export function AidtHome() {
+  const { locale, t } = useI18n();
   const context = useOptionalSession();
   const orgId = context?.session?.currentOrgId;
   const bearer = context?.session?.sessionToken;
@@ -69,51 +72,55 @@ export function AidtHome() {
   }, [key]);
   const current = load?.key === key ? load : null;
   const visibleGroups = current?.projects?.filter(group => matchesAidtGroup(group, groupQuery)) ?? [];
-  const courseTags = [...new Set((current?.projects ?? []).flatMap(group => project.readAidtCourseTags(group.project.tags)))].sort((a, b) => a.localeCompare(b, "zh-CN"));
+  const courseTags = [...new Set((current?.projects ?? []).flatMap(group => project.readAidtCourseTags(group.project.tags)))].sort((a, b) => a.localeCompare(b, locale));
+  const memberSeparator = locale === "en" ? ", " : "、";
   // Creation and course management retain their distinct server permissions.
   const canCreate = hasIdentity && (orgRole === "consultant" || orgRole === "lead" || orgRole === "admin");
   const canManageCourses = hasIdentity && (orgRole === "lead" || orgRole === "admin");
-  if (!enabled) return <section role="status" data-testid="aidt-home-disabled">教学模块尚未启用。</section>;
+  const destinationStep = typeof destination === "number" ? WORKSHOP_TILES.find(step => step.id === destination) : undefined;
+  const destinationStepTitle = destinationStep ? localizeAidtStepTitle(destinationStep.id, destinationStep.title, locale, t) : "";
+  if (!enabled) return <section role="status" data-testid="aidt-home-disabled">{t("aidtHost.home.moduleDisabled")}</section>;
   return <section className="min-h-0 flex-1 overflow-y-auto bg-card" data-testid="aidt-home">
     <header className={styles["stage-header"]}>
       <Link href="/home" className="inline-flex items-center gap-2 rounded-control text-13 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <ArrowLeft aria-hidden className="h-4 w-4" />返回 WorkspaceX
+        <ArrowLeft aria-hidden className="h-4 w-4" />{t("aidtHost.home.backToWsx")}
       </Link>
       <span className="border-l border-border-subtle pl-3 text-14 font-semibold sm:pl-5">AIDT</span>
       <AidtSheetBrand />
-      <nav aria-label="工作坊导航" className={styles.navigation}>
-        <a href="#aidt-groups" aria-current="page">小组大厅</a>
-        <button type="button" onClick={event => choose("overview", event.currentTarget)}>项目总览</button>
-        <button type="button" onClick={event => choose("review", event.currentTarget)}>成果回顾</button>
-        <Link href="/aidt/studio?view=academy">📚 学习中心</Link>
+      <nav aria-label={t("aidtHost.home.navAria")} className={styles.navigation}>
+        <a href="#aidt-groups" aria-current="page">{t("aidtHost.home.navLobby")}</a>
+        <button type="button" onClick={event => choose("overview", event.currentTarget)}>{t("aidtHost.home.navProjectOverview")}</button>
+        <button type="button" onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.home.navOutcomeReview")}</button>
+        <Link href="/aidt/studio?view=academy">{t("aidtHost.home.navAcademy")}</Link>
       </nav>
+      <QuickLanguageToggle testId="aidt-home-language-toggle" className="min-h-9 min-w-9 rounded-control px-2 text-12" />
     </header>
     <div className={`${styles.groups} space-y-6`} id="aidt-groups">
       <header className={styles["lobby-hero"]}>
-        <p className={styles.eyebrow}>AIDT · 七步工作坊</p>
-        <h1>小组与项目工作台</h1>
-        {current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>{current.partial ? "个小组已就绪，继续加载中…" : "可进入的小组"}</span>}
-        <p>选择学习小组，继续本组的设计任务、查看成果或整理项目报告。</p>
+        <p className={styles.eyebrow}>{t("aidtHost.home.eyebrow")}</p>
+        <h1>{t("aidtHost.home.heroTitle")}</h1>
+        {current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>{current.partial ? t("aidtHost.home.groupsPartial") : t("aidtHost.home.groupsAvailable")}</span>}
+        <p>{t("aidtHost.home.heroDesc")}</p>
         <div className="pt-2">
           <Button asChild variant="primary" data-testid="aidt-open-studio">
             <Link href="/aidt/studio">
-              打开完整 AIDT Studio
+              {t("aidtHost.home.openStudio")}
               <ArrowRight aria-hidden className="ml-1.5 h-4 w-4" />
             </Link>
           </Button>
         </div>
       </header>
-      <Link className={styles["academy-banner"]} href="/aidt/studio?view=academy"><strong>📚 设计思维学习中心</strong><span>开始学习 →</span></Link>
+      <Link className={styles["academy-banner"]} href="/aidt/studio?view=academy"><strong>{t("aidtHost.home.academyBannerTitle")}</strong><span>{t("aidtHost.home.academyBannerCta")}</span></Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-24 font-semibold tracking-tight">已有小组与项目</h2>
-        {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">新建小组空间</Button>}
+        <h2 className="text-24 font-semibold tracking-tight">{t("aidtHost.home.existingHeading")}</h2>
+        {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">{t("aidtHost.home.newGroupSpace")}</Button>}
       </div>
-    {!hasIdentity ? <p role="status">请先登录并选择组织。</p> : !current ? <p role="status" data-testid="aidt-home-loading">正在加载 AIDT 项目…</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>项目加载失败，不能确定当前项目列表。</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>重试</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">还没有可进入的小组空间。{canCreate ? "请为每个学习小组分别创建空间，再添加组员。" : "请老师或空间负责人将你加入相应小组；加入后会出现在这里。"}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
-    {hasIdentity && orgId && userId && bearer && <details className="border-t border-border pt-5 text-13" data-testid="aidt-course-disclosure"><summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">按课程查找{canManageCourses ? "与管理" : ""}</summary><div className="mt-4"><AidtCoursesPanel key={key} actor={{ orgId, userId, sessionToken: bearer }} canManage={canManageCourses} permissionKey={orgRole} availableGroups={current?.projects ?? []} /></div></details>}
-    <details open><summary className="cursor-pointer">浏览七步工作坊</summary>
-    <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>回顾成果<ArrowRight aria-hidden size={16} /></button>}>
+    {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
+    {hasIdentity && orgId && userId && bearer && <details className="border-t border-border pt-5 text-13" data-testid="aidt-course-disclosure"><summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{canManageCourses ? t("aidtHost.home.findAndManageByCourse") : t("aidtHost.home.findByCourse")}</summary><div className="mt-4"><AidtCoursesPanel key={key} actor={{ orgId, userId, sessionToken: bearer }} canManage={canManageCourses} permissionKey={orgRole} availableGroups={current?.projects ?? []} /></div></details>}
+    <details open><summary className="cursor-pointer">{t("aidtHost.home.browseSevenSteps")}</summary>
+    <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.overview.reviewCompleted")}<ArrowRight aria-hidden size={16} /></button>}>
       {WORKSHOP_TILES.map(step => <WorkshopStepTile key={step.id} step={step} onSelect={trigger => choose(step.id, trigger)}
-        status={step.id === 1 ? "选择小组后开始" : step.id === 7 ? "需确认前六步成果" : `需先确认第 ${String(step.id - 1).padStart(2, "0")} 步`} />)}
+        status={step.id === 1 ? t("aidtHost.home.tileStartAfterSelect") : step.id === 7 ? t("aidtHost.home.tileConfirmSixFirst") : t("aidtHost.home.tileConfirmPrevFirst", { prev: String(step.id - 1).padStart(2, "0") })} />)}
     </WorkshopOverview>
     </details>
     <Dialog open={destination !== null} onOpenChange={open => { if (!open) select(null); }}>
@@ -121,26 +128,26 @@ export function AidtHome() {
         event.preventDefault();
         if (creationScope !== key && selectionTrigger.current?.isConnected) selectionTrigger.current.focus();
       }}>
-        <DialogTitle>选择小组</DialogTitle>
-        <DialogDescription>{destination === "review" ? "查看小组已确认的成果。" : destination === "overview" ? "打开小组工作坊总览。" : `进入「${WORKSHOP_TILES.find(step => step.id === destination)?.title ?? ""}」，查看本组进度。`}</DialogDescription>
-        {!hasIdentity ? <p>请先登录并选择组织。</p> : !current ? <p role="status">正在加载小组…</p> : current.error
-          ? <div role="alert"><p>小组加载失败。</p><Button variant="outline" onClick={() => setRevision(n => n + 1)}>重试</Button></div>
+        <DialogTitle>{t("aidtHost.home.chooseGroupTitle")}</DialogTitle>
+        <DialogDescription>{destination === "review" ? t("aidtHost.home.chooseDescReview") : destination === "overview" ? t("aidtHost.home.chooseDescOverview") : t("aidtHost.home.chooseDescStep", { title: destinationStepTitle })}</DialogDescription>
+        {!hasIdentity ? <p>{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status">{t("aidtHost.home.loadingGroups")}</p> : current.error
+          ? <div role="alert"><p>{t("aidtHost.home.groupsLoadFailed")}</p><Button variant="outline" onClick={() => setRevision(n => n + 1)}>{t("aidtHost.home.retry")}</Button></div>
           : current.projects?.length ? <>
-            <input ref={groupSearch} type="search" aria-label="查找目标小组" placeholder="搜索小组、课程或成员" value={groupQuery} onChange={event => setGroupQuery(event.target.value)} className="w-full rounded-control border border-border bg-card px-3 py-2" />
-            <p role="status" className="text-13 text-muted-foreground">{visibleGroups.length ? `可选择 ${visibleGroups.length} / ${current.projects.length} 个小组` : "没有匹配的小组，请调整搜索内容。"}</p>
-            {groupQuery && <Button variant="ghost" size="sm" onClick={() => { setGroupQuery(""); groupSearch.current?.focus(); }}>清除搜索</Button>}
-            <ul aria-label="可进入的小组" className="space-y-2">{visibleGroups.map(({ project: item, members }) => <li key={item.id}>
+            <input ref={groupSearch} type="search" aria-label={t("aidtHost.home.findTargetGroupAria")} placeholder={t("aidtHost.home.searchGroupPlaceholder")} value={groupQuery} onChange={event => setGroupQuery(event.target.value)} className="w-full rounded-control border border-border bg-card px-3 py-2" />
+            <p role="status" className="text-13 text-muted-foreground">{visibleGroups.length ? t("aidtHost.home.selectableGroups", { visible: visibleGroups.length, total: current.projects.length }) : t("aidtHost.home.noMatchingGroups")}</p>
+            {groupQuery && <Button variant="ghost" size="sm" onClick={() => { setGroupQuery(""); groupSearch.current?.focus(); }}>{t("aidtHost.home.clearSearch")}</Button>}
+            <ul aria-label={t("aidtHost.home.groupsAvailable").trim()} className="space-y-2">{visibleGroups.map(({ project: item, members }) => <li key={item.id}>
             <a className="flex items-center justify-between rounded-control border border-border px-4 py-3 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               href={destinationHref(item.id, destination ?? "overview")}>
               <span className="min-w-0 break-words"><strong className="block">{item.name}</strong>
-                <span className="block text-12 text-muted-foreground">{[...project.readAidtCourseTags(item.tags), members.map(m => m.displayName).filter(Boolean).join("、")].filter(Boolean).join(" · ")}</span>
-                {(item.status === "archived" || item.readOnlyReason) && <span className="text-12 text-muted-foreground">只读</span>}
+                <span className="block text-12 text-muted-foreground">{[...project.readAidtCourseTags(item.tags), members.map(m => m.displayName).filter(Boolean).join(memberSeparator)].filter(Boolean).join(" · ")}</span>
+                {(item.status === "archived" || item.readOnlyReason) && <span className="text-12 text-muted-foreground">{t("aidtHost.home.readOnly")}</span>}
               </span><ArrowRight className="shrink-0" aria-hidden size={16} /></a>
-          </li>)}</ul></> : <p>还没有可进入的小组空间。</p>}
-        {canCreate && <Button variant="outline" onClick={() => { select(null); setCreationScope(key); }}>新建小组空间</Button>}
+          </li>)}</ul></> : <p>{t("aidtHost.home.emptyBase")}</p>}
+        {canCreate && <Button variant="outline" onClick={() => { select(null); setCreationScope(key); }}>{t("aidtHost.home.newGroupSpace")}</Button>}
       </DialogContent>
     </Dialog>
-    <Dialog open={canCreate && creationScope === key} onOpenChange={(open) => setCreationScope(open ? key : null)}><DialogContent className="gap-6 rounded-2xl p-6 sm:p-8"><div className="space-y-2"><DialogTitle className="text-24 tracking-tight">新建小组</DialogTitle><DialogDescription>先给小组起个名字，研究主题稍后一起讨论。</DialogDescription></div><AidtCreateProjectForm key={key} courseTags={courseTags} cancel={<Button variant="ghost" type="button" onClick={() => setCreationScope(null)}>取消</Button>} /></DialogContent></Dialog>
+    <Dialog open={canCreate && creationScope === key} onOpenChange={(open) => setCreationScope(open ? key : null)}><DialogContent className="gap-6 rounded-2xl p-6 sm:p-8"><div className="space-y-2"><DialogTitle className="text-24 tracking-tight">{t("aidtHost.home.newGroupTitle")}</DialogTitle><DialogDescription>{t("aidtHost.home.newGroupDesc")}</DialogDescription></div><AidtCreateProjectForm key={key} courseTags={courseTags} cancel={<Button variant="ghost" type="button" onClick={() => setCreationScope(null)}>{t("wb.library.cancel")}</Button>} /></DialogContent></Dialog>
     </div>
   </section>;
 }

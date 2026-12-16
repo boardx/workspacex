@@ -24,7 +24,7 @@ export function BoardCreateDialog({ open, tags, tagsUnavailable, onRetryTags, on
   const frozen = !!pending || !!created;
   const close = () => {
     if (inFlight.current) return;
-    onClose(created ? '白板已创建并保留，标签尚未保存。再次打开新建窗口可继续。' : pending ? '创建结果尚未确认，再次打开新建窗口可安全重试。' : '');
+    onClose(created ? t("wb.createDialog.createdTagsPending") : pending ? t("wb.createDialog.createPending") : '');
     if (!pending && !created && !pendingTag) { setName(null); setSelected([]); setSearch(''); setError(''); }
   };
   const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -32,16 +32,16 @@ export function BoardCreateDialog({ open, tags, tagsUnavailable, onRetryTags, on
   const addTag = async () => {
     if (inFlight.current || frozen) return;
     const input = pendingTag ?? { requestId: crypto.randomUUID(), name: search.trim() };
-    if (!C.BoardTagName.safeParse(input.name).success) { setError('请输入 1–40 字的标签名称。'); return; }
+    if (!C.BoardTagName.safeParse(input.name).success) { setError(t("wb.library.errTagNameLength")); return; }
     inFlight.current = true; setBusy(true); setError(''); setPendingTag(input);
     try { const tag = await api.createBoardTag(input); onTag(tag); setSelected(value => [...new Set([...value, tag.id])]); setPendingTag(null); setSearch(''); }
-    catch (cause) { if (definite(cause)) setPendingTag(null); setError('标签未能创建，请重试。重试不会重复创建标签。'); }
+    catch (cause) { if (definite(cause)) setPendingTag(null); setError(t("wb.createDialog.tagCreateFailed")); }
     finally { inFlight.current = false; setBusy(false); }
   };
   const submit = async () => {
     if (inFlight.current || pendingTag) return;
-    if (!frozen && search.trim()) { setError('标签输入尚未完成。请先选择或添加标签，或清空搜索后创建白板。'); return; }
-    if (!C.Board.shape.name.safeParse((name ?? t("englishCleanup.untitledBoard")).trim()).success) { setError('请输入 1–200 字的白板名称。'); return; }
+    if (!frozen && search.trim()) { setError(t("wb.createDialog.tagInputIncomplete")); return; }
+    if (!C.Board.shape.name.safeParse((name ?? t("englishCleanup.untitledBoard")).trim()).success) { setError(t("wb.library.errBoardNameLength")); return; }
     inFlight.current = true; setBusy(true); setError('');
     let board = created;
     try {
@@ -53,13 +53,13 @@ export function BoardCreateDialog({ open, tags, tagsUnavailable, onRetryTags, on
         // An earlier PATCH may have committed despite a lost response. Read before retrying.
         const current = await api.getBoard(board.id);
         if (!sameTags(current.tagIds, selected) && current.tagsRevision !== board.tagsRevision) {
-          setError('白板标签已由其他协作者更新。请返回列表查看，当前操作不会覆盖他们的修改。'); return;
+          setError(t("wb.createDialog.tagsConflict")); return;
         }
         board = current;
       }
       if (selected.length && !sameTags(board.tagIds, selected)) board = await api.updateBoard(board.id, { tagIds: selected, expectedTagsRevision: board.tagsRevision });
       onCreated(board);
-    } catch { setError(board ? '白板已创建，但标签尚未确认保存。重试只会继续保存标签，不会新建白板。' : '暂时无法确认创建结果，请重试。'); }
+    } catch { setError(board ? t("wb.createDialog.tagsSaveUnconfirmed") : t("wb.createDialog.createUnconfirmed")); }
     finally { inFlight.current = false; setBusy(false); }
   };
   return <Dialog open={open} onOpenChange={next => { if (!next) close(); }}><DialogContent data-testid="board-create-dialog" className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto motion-reduce:transition-none sm:max-w-lg" onOpenAutoFocus={event => { event.preventDefault(); if (frozen) confirmButton.current?.focus(); else { nameInput.current?.focus(); nameInput.current?.select(); } }} onCloseAutoFocus={event => { event.preventDefault(); onRestoreFocus(); }} onInteractOutside={event => { if (busy) event.preventDefault(); }}>
@@ -82,7 +82,7 @@ export function BoardCreateDialog({ open, tags, tagsUnavailable, onRetryTags, on
         {(!pendingTag && search.trim() && !matchingTag) && <Button type="button" variant="outline" className="min-h-11" disabled={busy || frozen || selected.length >= 20} onClick={() => void addTag()}><Plus className="mr-1 size-4" aria-hidden />{t("englishCleanup.addTag", { name: search.trim() })}</Button>}
         <p className="text-12 text-muted-foreground">{t("englishCleanup.selectedTags", { count: selected.length })}</p>
       </fieldset>
-      {pendingTag && <div className="space-y-2 rounded-control border border-border p-3 text-13"><p>标签“{pendingTag.name}”的创建结果尚未确认。可以重试确认，或不关联该标签继续；组织中可能已保留该标签。</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => void addTag()}>重试添加标签</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => { setPendingTag(null); setSearch(''); setError(''); }}>不关联此标签，继续</Button></div></div>}
+      {pendingTag && <div className="space-y-2 rounded-control border border-border p-3 text-13"><p>{t("wb.createDialog.pendingTagNotice", { name: pendingTag.name })}</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => void addTag()}>{t("wb.createDialog.retryAddTag")}</Button><Button type="button" variant="ghost" disabled={busy} onClick={() => { setPendingTag(null); setSearch(''); setError(''); }}>{t("wb.createDialog.skipTagContinue")}</Button></div></div>}
       {error && <p role="alert" data-testid="board-create-error" className="rounded-control border border-destructive p-3 text-13">{error}</p>}
       <DialogFooter><Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={close}>{created ? t("englishCleanup.keepBoard") : t("englishCleanup.cancel")}</Button><Button ref={confirmButton} type="submit" className="min-h-11" variant="primary" data-testid="board-create-confirm" disabled={busy || !!pendingTag}>{busy ? t("englishCleanup.saving") : created ? t("englishCleanup.retrySaveOpen") : pending ? t("englishCleanup.retryCreateOpen") : t("englishCleanup.createOpen")}</Button></DialogFooter>
     </form>

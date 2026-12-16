@@ -1,5 +1,6 @@
 "use client";
 import { ObserverNotice } from "./parts";
+import { useI18n } from "@/lib/i18n/provider";
 import { ROLE_STAGE_CONTROL, observerHidden, type ProjectRole } from "@/lib/project-workbench";
 import { ProjectInvitePanel } from "./project-invite-panel";
 import { ProjectMembersPanel } from "./project-members-panel";
@@ -30,6 +31,7 @@ import { ProjectAiSettingsPanel } from "./project-ai-settings-panel";
 export function TabSettings({ view, readOnly = false, projectId, projectKind = null }: {
   view: ProjectRole; readOnly?: boolean; projectId?: string; projectKind?: ProjectListItem["kind"] | null;
 }) {
+  const { t } = useI18n();
   const isObserver = observerHidden(view);
   const nonWorkshop = projectKind !== null && projectKind !== "workshop";
   const canConfigure = ROLE_STAGE_CONTROL[view] && !readOnly && !!projectId;
@@ -39,7 +41,7 @@ export function TabSettings({ view, readOnly = false, projectId, projectKind = n
       {isObserver && (
         <ObserverNotice
           testId="project-settings-observer-notice"
-          what="设置是项目配置区（工作流 / 参与者 / AI 权限 / 知识图谱 / 留存），不在观察者只读范围内。"
+          what={t("projBilingual.settings.observerNotice")}
         />
       )}
       {!isObserver && projectId && nonWorkshop && <ProjectCollaboratorsPanel projectId={projectId} />}

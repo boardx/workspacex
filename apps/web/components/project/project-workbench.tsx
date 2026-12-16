@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StateShell } from "@/components/state/state-shell";
 import { OrgDisabledBanner } from "./parts";
-import { UI_STATES, UI_STATE_LABEL, type UiState } from "@/lib/ui-state";
+import { UI_STATES, type UiState } from "@/lib/ui-state";
 import type { Identity } from "@/lib/identity";
 import {
   ROLE_CAN_WRITE, ROLE_STAGE_CONTROL,
@@ -101,6 +101,8 @@ export function ProjectWorkbench({
   projectId?: string;
 }) {
   const { locale, t } = useI18n();
+  const tRef = React.useRef(t);
+  tRef.current = t;
   const canWrite = ROLE_CAN_WRITE[view] && !orgDisabled;
   const stageControl = ROLE_STAGE_CONTROL[view] && !orgDisabled;
   const isObserver = view === "observer";
@@ -138,7 +140,7 @@ export function ProjectWorkbench({
       })
       .catch((e: unknown) => {
         if (!cancelled) {
-          setLiveError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : "未知错误");
+          setLiveError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : tRef.current("projBilingual.unknownError"));
         }
       })
       .finally(() => {
@@ -194,7 +196,7 @@ export function ProjectWorkbench({
       })
       .catch((e: unknown) => {
         if (!cancelled) {
-          setLiveOverviewError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : "未知错误");
+          setLiveOverviewError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : tRef.current("projBilingual.unknownError"));
         }
       })
       .finally(() => {
@@ -237,7 +239,7 @@ export function ProjectWorkbench({
   const consultingRoom = projectKind === "general" && (projectId === NINGYUE_CONSULTING_PROJECT || projectId === CHENGHAI_CONSULTING_PROJECT);
   const standardTabs = localizedProjectTabs(projectKind, locale);
   const tabDefs = consultingRoom
-    ? [{ key: "growth" as const, label: locale === "zh-CN" ? "咨询项目室" : "Consulting room" }, ...standardTabs.filter((item) => item.key !== "growth")]
+    ? [{ key: "growth" as const, label: t("projBilingual.consultingRoom") }, ...standardTabs.filter((item) => item.key !== "growth")]
     : standardTabs;
   const shownTab = resolveTabForKind(consultingRoom && defaultTab && !sub ? "growth" : tab, projectKind, sub);
   /** 种类未落定时不挂通用项目没有的 tab 内容（见 `overviewSettled` 注释）。 */
@@ -279,7 +281,7 @@ export function ProjectWorkbench({
     listAgendaSegments(projectId)
       .then((rows) => setLiveSegments(rows))
       .catch((e: unknown) => {
-        setLiveSegmentsError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : "未知错误");
+        setLiveSegmentsError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : tRef.current("projBilingual.unknownError"));
       })
       .finally(() => setLiveSegmentsLoading(false));
   }, [projectId]);
@@ -320,7 +322,7 @@ export function ProjectWorkbench({
     getProjectTopic(projectId)
       .then((row) => setLiveTopic(row))
       .catch((e: unknown) => {
-        setLiveTopicError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : "未知错误");
+        setLiveTopicError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : tRef.current("projBilingual.unknownError"));
       })
       .finally(() => setLiveTopicLoading(false));
   }, [projectId]);
@@ -337,7 +339,7 @@ export function ProjectWorkbench({
     getProjectGrouping(projectId)
       .then((row) => setLiveGrouping(row))
       .catch((e: unknown) => {
-        setLiveGroupingError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : "未知错误");
+        setLiveGroupingError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : tRef.current("projBilingual.unknownError"));
       })
       .finally(() => setLiveGroupingLoading(false));
   }, [projectId]);
@@ -397,7 +399,7 @@ export function ProjectWorkbench({
     getCheckinBoard(projectId)
       .then((row) => setLiveCheckin(row))
       .catch((e: unknown) => {
-        setLiveCheckinError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : "未知错误");
+        setLiveCheckinError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : tRef.current("projBilingual.unknownError"));
       })
       .finally(() => setLiveCheckinLoading(false));
   }, [projectId]);
@@ -448,7 +450,7 @@ export function ProjectWorkbench({
       })
       .catch((e: unknown) => {
         if (!cancelled) {
-          setLiveAuditError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : "未知错误");
+          setLiveAuditError(e instanceof ApiError ? e.reasonCode ?? `HTTP ${e.status}` : e instanceof Error ? e.message : tRef.current("projBilingual.unknownError"));
         }
       })
       .finally(() => {
@@ -865,6 +867,7 @@ function PreviewBar({
   orgDisabled: boolean;
   qs: { org?: string };
 }) {
+  const { t } = useI18n();
   if (process.env.NODE_ENV === "production") return null;
   // 组织停用开关：拼一个反转 orgState 的链接
   const toggleOrgHref = (() => {
@@ -879,22 +882,22 @@ function PreviewBar({
   })();
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle bg-panel-alt px-6 py-1.5" data-testid="project-preview-bar">
-      <span className="font-mono text-9 uppercase tracking-wider text-muted-foreground">七态</span>
+      <span className="font-mono text-9 uppercase tracking-wider text-muted-foreground">{t("projBilingual.preview.states")}</span>
       {UI_STATES.map((s) => (
         <Button key={s} asChild size="xs" variant={s === uiState ? "primary" : "ghost"} className="transition-colors" data-testid={`project-preview-state-${s}`}>
-          <a href={href({ state: s })}>{UI_STATE_LABEL[s]}</a>
+          <a href={href({ state: s })}>{t(`projBilingual.uiState.${s}`)}</a>
         </Button>
       ))}
-      <span className="ml-2 font-mono text-9 uppercase tracking-wider text-muted-foreground">屏</span>
-      {tabDefs.map((t) => (
-        <Button key={t.key} asChild size="xs" variant={t.key === tab ? "primary" : "ghost"} className="transition-colors" data-testid={`project-preview-tab-${t.key}`}>
-          <a href={href({ tab: t.key, sub: undefined })}>{t.label}</a>
+      <span className="ml-2 font-mono text-9 uppercase tracking-wider text-muted-foreground">{t("projBilingual.preview.screens")}</span>
+      {tabDefs.map((tabDef) => (
+        <Button key={tabDef.key} asChild size="xs" variant={tabDef.key === tab ? "primary" : "ghost"} className="transition-colors" data-testid={`project-preview-tab-${tabDef.key}`}>
+          <a href={href({ tab: tabDef.key, sub: undefined })}>{tabDef.label}</a>
         </Button>
       ))}
       <Button asChild size="xs" variant={orgDisabled ? "primary" : "ghost"} className="ml-2 transition-colors" data-testid="project-preview-orgdisabled">
-        <a href={toggleOrgHref}>组织停用</a>
+        <a href={toggleOrgHref}>{t("projBilingual.preview.orgDisabled")}</a>
       </Button>
-      <span className="font-mono text-9 text-muted-foreground">· 当前 {view}</span>
+      <span className="font-mono text-9 text-muted-foreground">{t("projBilingual.preview.currentRole", { view })}</span>
     </div>
   );
 }

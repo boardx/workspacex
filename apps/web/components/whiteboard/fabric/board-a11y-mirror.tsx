@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useI18n } from "@/lib/i18n/provider";
 import { Button } from "@/components/ui/button";
 import type { BoardFabricObject } from "./board-fabric-object";
 
@@ -11,43 +12,49 @@ export interface BoardA11yMirrorProps {
   readOnly: boolean;
 }
 
-const KIND_LABEL: Record<BoardFabricObject["kind"], string> = {
-  sticky: "便利贴",
-  text: "文字",
-  rectangle: "矩形",
-  ellipse: "椭圆",
-  shape: "形状",
-  drawing: "绘图",
-  image: "图片",
-  card: "结构化卡片",
-  panel: "区域",
-  group: "组合",
-  connector: "连接线",
-  placeholder: "暂不支持的对象",
+const KIND_LABEL_KEY: Record<BoardFabricObject["kind"], `wb.a11y.kind.${BoardFabricObject["kind"]}`> = {
+  sticky: "wb.a11y.kind.sticky",
+  text: "wb.a11y.kind.text",
+  rectangle: "wb.a11y.kind.rectangle",
+  ellipse: "wb.a11y.kind.ellipse",
+  shape: "wb.a11y.kind.shape",
+  drawing: "wb.a11y.kind.drawing",
+  image: "wb.a11y.kind.image",
+  card: "wb.a11y.kind.card",
+  panel: "wb.a11y.kind.panel",
+  group: "wb.a11y.kind.group",
+  connector: "wb.a11y.kind.connector",
+  placeholder: "wb.a11y.kind.placeholder",
 };
 
-function describeObject(object: BoardFabricObject): string {
-  if (object.kind !== "image" || object.boardContent?.type !== "image") return `对象类型：${KIND_LABEL[object.kind]}`;
+type TranslateFn = ReturnType<typeof useI18n>["t"];
+
+function describeObject(object: BoardFabricObject, t: TranslateFn): string {
+  const kindLabel = t(KIND_LABEL_KEY[object.kind]);
+  if (object.kind !== "image" || object.boardContent?.type !== "image") return t("wb.a11y.objectType", { kind: kindLabel });
   const imageState = object.boardContent.status === "failed"
-    ? "图片上传失败"
+    ? t("wb.a11y.imageFailed")
     : object.boardContent.status === "ready" && !object.imageAssetUrl
-      ? "图片需在当前会话重新验证"
+      ? t("wb.a11y.imageReverify")
       : object.boardContent.status === "ready"
-        ? "图片已验证"
-        : "图片上传中";
-  return `对象类型：${KIND_LABEL[object.kind]}；${imageState}`;
+        ? t("wb.a11y.imageVerified")
+        : t("wb.a11y.imageUploading");
+  return t("wb.a11y.objectTypeWithState", { kind: kindLabel, state: imageState });
 }
 
 export const BoardA11yMirror = React.memo(function BoardA11yMirror({ objects, selectedObjectIds, onSelect, readOnly }: BoardA11yMirrorProps) {
+  const { t } = useI18n();
   const selected = new Set(selectedObjectIds);
   const byId = new Map(objects.map((object) => [object.id, object]));
   const orderedObjects = [...objects].sort((left, right) => left.orderKey.localeCompare(right.orderKey));
   return (
-    <section className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:bottom-4 focus-within:right-4 focus-within:z-30 focus-within:max-h-28 focus-within:w-[min(11rem,calc(100vw-2rem))] focus-within:overflow-y-auto focus-within:rounded-xl focus-within:border focus-within:border-border/80 focus-within:bg-card focus-within:p-2 focus-within:shadow-lg" data-testid="board-a11y-mirror" aria-label="白板对象大纲">
-      <h2 className="text-12 font-semibold">白板对象</h2>
-      <p className="sr-only">{readOnly ? "只读模式；可浏览和选择对象。" : "使用 Tab 浏览对象，Enter 选择。"}</p>
-      <ul className="mt-1 space-y-0.5" aria-label="白板对象">
-        {orderedObjects.map((object) => (
+    <section className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:bottom-4 focus-within:right-4 focus-within:z-30 focus-within:max-h-28 focus-within:w-[min(11rem,calc(100vw-2rem))] focus-within:overflow-y-auto focus-within:rounded-xl focus-within:border focus-within:border-border/80 focus-within:bg-card focus-within:p-2 focus-within:shadow-lg" data-testid="board-a11y-mirror" aria-label={t("wb.a11y.outlineAria")}>
+      <h2 className="text-12 font-semibold">{t("wb.a11y.objectsTitle")}</h2>
+      <p className="sr-only">{readOnly ? t("wb.a11y.readOnlyHint") : t("wb.a11y.interactiveHint")}</p>
+      <ul className="mt-1 space-y-0.5" aria-label={t("wb.a11y.objectsTitle")}>
+        {orderedObjects.map((object) => {
+          const fallbackKind = t(KIND_LABEL_KEY[object.kind]);
+          return (
           <li             data-world-x={object.geometry.x}
             data-world-y={object.geometry.y}
             data-world-width={object.geometry.width}
@@ -63,20 +70,21 @@ export const BoardA11yMirror = React.memo(function BoardA11yMirror({ objects, se
               variant="ghost"
               size="sm"
               className="h-8 w-full justify-start truncate px-2 text-12 transition-colors"
-              aria-label={`图形：${object.content.text || KIND_LABEL[object.kind]}`}
-              aria-description={describeObject(object)}
+              aria-label={t("wb.a11y.graphicLabel", { label: object.content.text || fallbackKind })}
+              aria-description={describeObject(object, t)}
               aria-pressed={selected.has(object.id)}
               disabled={object.kind === "placeholder"}
               data-testid={`board-a11y-object-${object.id}`}
               onClick={() => onSelect(object.id)}
             >
-              {object.content.text || KIND_LABEL[object.kind]}
+              {object.content.text || fallbackKind}
             </Button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <p className="sr-only" aria-live="polite" data-testid="board-a11y-selection-announcement">
-        {selectedObjectIds.length === 0 ? "未选择对象" : `已选择 ${selectedObjectIds.length} 个对象`}
+        {selectedObjectIds.length === 0 ? t("wb.a11y.noneSelected") : t("wb.a11y.selectedCount", { count: selectedObjectIds.length })}
       </p>
     </section>
   );

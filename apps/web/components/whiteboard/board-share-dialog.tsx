@@ -6,7 +6,11 @@ import { useOptionalSession } from '@/components/session/session-provider';
 import { listOrgMembers, type ListOrgMembersOut } from '@/lib/live-org-admin';
 import { listBoardMembers, putBoardMember, type BoardMember } from '@/lib/live-whiteboard';
 
-const roleLabels = { viewer: '可查看', commenter: '可评论', editor: '可编辑' };
+const ROLE_LABEL_KEYS: Record<BoardMember['role'], "wb.share.roleViewer" | "wb.share.roleCommenter" | "wb.share.roleEditor"> = {
+  viewer: 'wb.share.roleViewer',
+  commenter: 'wb.share.roleCommenter',
+  editor: 'wb.share.roleEditor',
+};
 import { Link2, Users } from 'lucide-react';
 import { whiteboard as C } from '@repo/contracts';
 import { apiRequest } from '@/lib/api-client';
@@ -23,17 +27,18 @@ export function BoardShareDialog({ boardId, canManage }: { boardId: string; canM
 type ShareLink = { url: string; expiresAt: string };
 
 function ManagedBoardShareDialog({ boardId }: { boardId: string }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button data-testid="board-share-open" aria-label="分享白板" title="分享白板" className="min-h-11 min-w-11 shrink-0 gap-2 rounded-xl" variant="primary">
-      <Users className="h-4 w-4" /><span className="hidden md:inline">分享</span>
+    <DialogTrigger asChild><Button data-testid="board-share-open" aria-label={t("wb.share.openAria")} title={t("wb.share.openAria")} className="min-h-11 min-w-11 shrink-0 gap-2 rounded-xl" variant="primary">
+      <Users className="h-4 w-4" /><span className="hidden md:inline">{t("wb.share.openShort")}</span>
     </Button></DialogTrigger>
     <BoardShareContent boardId={boardId} open={open} />
   </Dialog>;
 }
 
 function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const session = useOptionalSession()?.session;
   const [link, setLink] = useState<ShareLink | null>(null);
   const pending = useRef(false);
@@ -92,7 +97,7 @@ function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }
         setClipboardFailed(true);
       }
     } catch {
-      setError('无法生成分享链接，请重试。');
+      setError(t("wb.share.generateFailed"));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -100,22 +105,22 @@ function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }
   }
 
   return <DialogContent data-testid="board-share-dialog">
-    <DialogTitle>分享白板</DialogTitle>
-    <DialogDescription>任何拿到链接的人都可以查看白板，无需登录。链接自生成起 {days} 天内有效。</DialogDescription>
-    {link && !expired && <label className="grid gap-1 text-13">只读链接
+    <DialogTitle>{t("wb.share.openAria")}</DialogTitle>
+    <DialogDescription>{t("wb.share.desc", { days })}</DialogDescription>
+    {link && !expired && <label className="grid gap-1 text-13">{t("wb.share.readOnlyLink")}
       <input ref={linkField} className="w-full rounded-md border border-border bg-background p-2" readOnly value={link.url} onFocus={event => event.currentTarget.select()} />
-      <span className="text-muted-foreground">到期时间：{new Date(link.expiresAt).toLocaleString()}</span>
+      <span className="text-muted-foreground">{t("wb.share.expiresAt", { time: new Date(link.expiresAt).toLocaleString(locale === "en" ? "en-US" : "zh-CN") })}</span>
     </label>}
     {expired && <p role="status">{t("englishCleanup.boardMenuShareExpired")}</p>}
     {error && (typeof error === "string" || !expired) && <p role="alert">{typeof error === "string" ? error : t("englishCleanup.boardMenuShareExpired")}</p>}
     {clipboardFailed && !expired && <p role="alert">{t("englishCleanup.boardMenuManualCopy")}</p>}
-    {copied && !expired && <p role="status">链接已复制</p>}
+    {copied && !expired && <p role="status">{t("wb.share.copied")}</p>}
     <Button data-testid="board-share-copy" disabled={busy || expired} onClick={() => void copyShareLink()}>
       <Link2 className="mr-2 h-4 w-4" />{busy ? t("englishCleanup.boardMenuShareBusy") : link ? t("englishCleanup.boardMenuCopyCurrent") : t("englishCleanup.boardMenuShareGenerate")}
     </Button>
     {link && <Button variant={expired ? "primary" : "outline"} disabled={busy} onClick={() => void copyShareLink(true)}>{t("englishCleanup.boardMenuCopyNew")}</Button>}
     {session && <details className="border-t border-border pt-3">
-      <summary className="cursor-pointer text-13">管理组织成员权限</summary>
+      <summary className="cursor-pointer text-13">{t("wb.share.manageOrgAccess")}</summary>
       <MemberAccess key={JSON.stringify([session.currentOrgId, session.userId])} boardId={boardId}
         orgId={session.currentOrgId} ownerId={session.userId} />
     </details>}
@@ -125,6 +130,7 @@ function BoardShareContent({ boardId, open }: { boardId: string; open: boolean }
 function MemberAccess({ boardId, orgId, ownerId }: {
   boardId: string; orgId?: string; ownerId?: string;
 }) {
+  const { t } = useI18n();
   const [members, setMembers] = useState<BoardMember[]>();
   const [directory, setDirectory] = useState<ListOrgMembersOut['members']>();
   const [loading, setLoading] = useState(true);
@@ -140,12 +146,12 @@ function MemberAccess({ boardId, orgId, ownerId }: {
     void listBoardMembers(boardId).then(items => {
       if (active) setMembers(items);
     }).catch(() => {
-      if (active) setLoadError('暂时无法读取成员权限。复制链接不会新增访问权限。');
+      if (active) setLoadError(t("wb.share.loadMembersError"));
     }).finally(() => {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [boardId]);
+  }, [boardId, t]);
 
   useEffect(() => {
     if (!orgId) return;
@@ -153,10 +159,10 @@ function MemberAccess({ boardId, orgId, ownerId }: {
     void listOrgMembers(orgId).then(({ members: items }) => {
       if (active) setDirectory(items.filter(member => member.userId !== ownerId && member.status === 'active'));
     }).catch(() => {
-      if (active) setLoadError('暂时无法读取组织成员，请重新打开分享窗口。');
+      if (active) setLoadError(t("wb.share.loadOrgError"));
     });
     return () => { active = false; };
-  }, [orgId, ownerId]);
+  }, [orgId, ownerId, t]);
 
   async function grant() {
     if (saving || !members || !directory?.some(member => member.userId === userId)) return;
@@ -167,9 +173,9 @@ function MemberAccess({ boardId, orgId, ownerId }: {
     try {
       await putBoardMember(boardId, member);
       setMembers(current => [...(current ?? []).filter(item => item.userId !== userId), member]);
-      setNotice('权限已保存，现在可以把白板链接发给对方。');
+      setNotice(t("wb.share.grantSaved"));
     } catch {
-      setError('授权失败，请确认对方仍是组织成员后重试。');
+      setError(t("wb.share.grantFailed"));
     } finally {
       setSaving(false);
     }
@@ -177,12 +183,12 @@ function MemberAccess({ boardId, orgId, ownerId }: {
 
   return (
     <div className="space-y-3">
-      {loading && <p role="status">正在读取成员权限…</p>}
+      {loading && <p role="status">{t("wb.share.loadingMembers")}</p>}
       {loadError && <p role="alert">{loadError}</p>}
-      {members && <p className="text-13 text-muted-foreground">已授权 {members.length} 位协作者（不含白板所有者）。</p>}
+      {members && <p className="text-13 text-muted-foreground">{t("wb.share.authorizedCount", { count: members.length })}</p>}
       {orgId && members && directory && (directory.length ? (
         <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void grant(); }}>
-          <label className="grid gap-1">组织成员
+          <label className="grid gap-1">{t("wb.share.orgMemberLabel")}
             <select className="h-10 rounded-md border border-border bg-background px-2" value={userId} disabled={saving} onChange={event => {
               const selectedId = event.target.value;
               setUserId(selectedId);
@@ -190,21 +196,21 @@ function MemberAccess({ boardId, orgId, ownerId }: {
               setNotice('');
               setError('');
             }}>
-              <option value="">选择成员</option>
+              <option value="">{t("wb.share.selectMember")}</option>
               {directory.map(member => <option key={member.userId} value={member.userId}>{member.displayName ? `${member.displayName} · ${member.email}` : member.email}</option>)}
             </select>
           </label>
-          <label className="grid gap-1">白板权限
+          <label className="grid gap-1">{t("wb.share.boardPermissionLabel")}
             <select className="h-10 rounded-md border border-border bg-background px-2" value={role} disabled={saving} onChange={event => {
               setRole(event.target.value as BoardMember['role']);
               setNotice('');
             }}>
-              {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {(Object.keys(ROLE_LABEL_KEYS) as Array<BoardMember['role']>).map(value => <option key={value} value={value}>{t(ROLE_LABEL_KEYS[value])}</option>)}
             </select>
           </label>
-          <Button variant="primary" type="submit" disabled={!userId || saving}>{saving ? '正在保存…' : '保存权限'}</Button>
+          <Button variant="primary" type="submit" disabled={!userId || saving}>{saving ? t("wb.share.saving") : t("wb.share.savePermission")}</Button>
         </form>
-      ) : <p className="text-13 text-muted-foreground">暂无可分享的组织成员。请先邀请对方加入组织。</p>)}
+      ) : <p className="text-13 text-muted-foreground">{t("wb.share.noOrgMembers")}</p>)}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
     </div>

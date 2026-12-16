@@ -8,6 +8,7 @@ import type { AidtSharedStage } from "@/features/aidt/lib/live-aidt-stages";
 import { aidtSharedDraftSignature } from "@/features/aidt/lib/use-aidt-shared-stages";
 import { aidtUiStageSummary, type AidtUiDrafts } from "@/features/aidt/lib/aidt-ui-drafts";
 import { AIDT_STEPS } from "@/features/aidt/lib/project-aidt";
+import { useI18n } from "@/lib/i18n/provider";
 import { savedGroupReport } from "../lib/aidt-report-task";
 
 
@@ -30,6 +31,7 @@ type DashboardProps = {
 };
 
 export function AidtDashboard({ projectName, href, drafts, shared, completed = null, unlocked, reviewHref, reportHref, reportUnlocked, reportConfirmed: confirmedReport }: DashboardProps) {
+  const { t } = useI18n();
   const progressReady = shared?.phase === "ready" && completed !== null;
   function hasChanges(stageId: number) {
     const saved = shared?.stages[stageId], local = drafts?.[stageId];
@@ -39,10 +41,21 @@ export function AidtDashboard({ projectName, href, drafts, shared, completed = n
     if (shared && shared.phase !== "ready") return null;
     const saved = shared?.stages[stageId], local = drafts?.[stageId];
     if (saved) {
-      if (progressReady && completed.has(stageId)) return hasChanges(stageId) ? `已确认 V${saved.revision} · 有修改待确认` : `已完成 · V${saved.revision}`;
-      return `已保存${progressReady ? "草稿" : ""} · V${saved.revision}${hasChanges(stageId) ? " · 有修改" : ""}`;
+      if (progressReady && completed.has(stageId)) {
+        return hasChanges(stageId)
+          ? t("aidtHost.dashboard.confirmedWithEdits", { rev: saved.revision })
+          : t("aidtHost.dashboard.completedRev", { rev: saved.revision });
+      }
+      if (progressReady) {
+        return hasChanges(stageId)
+          ? t("aidtHost.dashboard.savedDraftWithEdits", { rev: saved.revision })
+          : t("aidtHost.dashboard.savedDraftRev", { rev: saved.revision });
+      }
+      return hasChanges(stageId)
+        ? t("aidtHost.dashboard.savedWithEdits", { rev: saved.revision })
+        : t("aidtHost.dashboard.savedRev", { rev: saved.revision });
     }
-    return local && aidtUiStageSummary(stageId, local) ? "本页有未保存内容" : null;
+    return local && aidtUiStageSummary(stageId, local) ? t("aidtHost.dashboard.unsavedChanges") : null;
   }
   const firstStart = progressReady && Object.keys(shared.stages).length === 0 && !AIDT_STEPS.some((step) => drafts?.[step.id] && aidtUiStageSummary(step.id, drafts[step.id]!));
   const editedStage = AIDT_STEPS.find(({ id }) => {
@@ -65,31 +78,32 @@ export function AidtDashboard({ projectName, href, drafts, shared, completed = n
       return (!unlocked || unlocked.has(id)) ? href(id) : undefined;
     }}
     action={<div className="flex flex-wrap gap-2">
-      <Link className={styles.continue} href="/aidt">切换小组 / 项目</Link>
-      {nextTask && (!unlocked || unlocked.has(nextTask.id)) && <Link className={styles.continue} href={href(nextTask.id)}>{firstStart ? "开始" : "继续"}第 {String(nextTask.id).padStart(2, "0")} 步 →</Link>}
-      {allComplete && reportHref && (reportUnlocked ?? true) && <Link className={styles.continue} href={reportHref}>进入项目报告 →</Link>}
+      <Link className={styles.continue} href="/aidt">{t("aidtHost.dashboard.switchGroup")}</Link>
+      {nextTask && (!unlocked || unlocked.has(nextTask.id)) && <Link className={styles.continue} href={href(nextTask.id)}>{firstStart ? t("aidtHost.dashboard.startStep", { num: String(nextTask.id).padStart(2, "0") }) : t("aidtHost.dashboard.continueStep", { num: String(nextTask.id).padStart(2, "0") })}</Link>}
+      {allComplete && reportHref && (reportUnlocked ?? true) && <Link className={styles.continue} href={reportHref}>{t("aidtHost.dashboard.enterReport")}</Link>}
       {(reviewHref || allComplete) && <WorkshopReviewLink href={reviewHref ?? href(6)} />}
     </div>}
     feedback={<>
-    {shared?.phase === "loading" && <p role="status" className="text-13 text-muted-foreground" data-testid="aidt-dashboard-loading">正在读取小组成果…</p>}
-    {shared?.phase === "ready" && !progressReady && <p role="status" className="text-13 text-muted-foreground" data-testid="aidt-dashboard-confirmation-loading">正在核对完成状态…</p>}
-    {shared?.phase === "error" && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-4 text-13" data-testid="aidt-dashboard-error"><p>{shared.error || "小组成果读取失败，不能确定保存状态。"}</p>{shared.reload && <Button variant="outline" size="sm" onClick={shared.reload}>重新读取成果</Button>}</div>}
+    {shared?.phase === "loading" && <p role="status" className="text-13 text-muted-foreground" data-testid="aidt-dashboard-loading">{t("aidtHost.dashboard.loadingOutcomes")}</p>}
+    {shared?.phase === "ready" && !progressReady && <p role="status" className="text-13 text-muted-foreground" data-testid="aidt-dashboard-confirmation-loading">{t("aidtHost.dashboard.checkingCompletion")}</p>}
+    {shared?.phase === "error" && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-4 text-13" data-testid="aidt-dashboard-error"><p>{shared.error || t("aidtHost.dashboard.loadOutcomesFailed")}</p>{shared.reload && <Button variant="outline" size="sm" onClick={shared.reload}>{t("aidtHost.dashboard.reloadOutcomes")}</Button>}</div>}
     </>}>
     {WORKSHOP_TILES.map(step => {
       if (step.id === 7) {
         if (!reportHref) return null;
         const locked = !(reportUnlocked ?? allComplete);
-        const state = !progressReady ? null : locked ? `${report ? "已保存的报告待复核 · " : ""}待前六步全部确认后解锁` : reportConfirmed ? "✓ 已确认" : report ? "待确认" : "可生成报告";
-        return <WorkshopStepTile key={step.id} step={step} locked={locked} label="打开项目报告" href={reportHref} status={state} />;
+        const state = !progressReady ? null : locked ? (report ? t("aidtHost.dashboard.reportPendingUnlock") : t("aidtHost.dashboard.unlockAfterSix")) : reportConfirmed ? t("aidtHost.dashboard.confirmedCheck") : report ? t("aidtHost.dashboard.pendingConfirm") : t("aidtHost.dashboard.readyToGenerateReport");
+        return <WorkshopStepTile key={step.id} step={step} locked={locked} label={t("aidtHost.dashboard.openProjectReport")} href={reportHref} status={state} />;
       }
       const locked = unlocked !== undefined && !unlocked.has(step.id);
       const done = progressReady && Boolean(shared.stages[step.id]) && completed.has(step.id) && !hasChanges(step.id);
+      const prevNum = String(step.id - 1).padStart(2, "0");
       const status = locked && (progressReady || !shared)
-        ? `${shared?.stages[step.id]?.revision ? "已保存内容待复核 · " : ""}待第 ${String(step.id - 1).padStart(2, "0")} 步确认后解锁`
-        : stageState(step.id) ?? (progressReady ? (firstStart && step.id === 1 ? "可开始" : "待确认") : null);
+        ? (shared?.stages[step.id]?.revision ? t("aidtHost.dashboard.savedPendingUnlock", { prev: prevNum }) : t("aidtHost.dashboard.unlockAfterPrev", { prev: prevNum }))
+        : stageState(step.id) ?? (progressReady ? (firstStart && step.id === 1 ? t("aidtHost.dashboard.readyToStart") : t("aidtHost.dashboard.pendingConfirm")) : null);
       const next = nextTask?.id === step.id;
       return <WorkshopStepTile key={step.id} step={step} locked={locked} href={href(step.id)}
-        label={next ? (firstStart ? "从第1步开始" : `继续第${step.id}步`) : undefined}
+        label={next ? (firstStart ? t("aidtHost.dashboard.startFromStep1") : t("aidtHost.dashboard.continueStepAria", { num: step.id })) : undefined}
         actionId={next ? (firstStart ? "aidt-first-start" : "aidt-continue-task") : undefined}
         status={status && <span data-testid={`aidt-stage-save-${step.id}`} data-completed={done} className={done ? "inline-flex items-center gap-1 text-success" : undefined}>
           {done && <Check aria-hidden size={14} />}{status}
