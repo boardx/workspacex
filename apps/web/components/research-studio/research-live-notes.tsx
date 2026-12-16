@@ -9,10 +9,10 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
   const sections = state.outline.filter(section => section.enabled);
   const updates = state.activity?.filter(event => event.executionVersion === state.version && event.summary.trim()) ?? [];
   const pending = state.busy && !state.errorCode && state.controlStatus !== "paused" && Date.parse(state.leaseUntil ?? "") > Date.now() && !state.sources.length;
-  return <article className="min-w-0 rounded-3xl border bg-card p-6 sm:p-10" data-testid="research-live-notes">
+  return <article className="min-w-0 py-5" data-testid="research-live-notes">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-3 text-xl font-medium"><Telescope aria-hidden className="size-6" />{t("research.notes.heading")}</h2>
-      <span className="rounded-full bg-muted px-3 py-1 text-xs">{t("research.review.count")} {rows.filter(r => r.records.length).length}/{rows.length}</span>
+      <span className="rounded-full bg-[#eff4f9] text-slate-800 px-3 py-1 text-xs">{t("research.review.count")} {rows.filter(r => r.records.length).length}/{rows.length}</span>
     </header>
     <p className="mt-2 text-sm text-muted-foreground">{t("research.notes.scope")}</p>
     <div className="mt-8 flex items-start gap-3">
@@ -28,7 +28,7 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
     </details>}
     {pending && <div className="ml-2 mt-6 space-y-3 border-l pl-6 text-sm text-muted-foreground">
       {t("research.notes.pending")}
-      {["w-1/2","w-full","w-4/5"].map(width => <div key={width} aria-hidden className={`h-3 rounded-full bg-muted motion-safe:animate-pulse ${width}`} />)}
+      {["w-1/2","w-full","w-4/5"].map(width => <div key={width} aria-hidden className={`h-3 rounded-full bg-[#eff4f9] text-slate-800 motion-safe:animate-pulse ${width}`} />)}
     </div>}
     {sections.map((section,index) => {
       const tasks = rows.filter(r => r.task.sectionId === section.id);
@@ -48,13 +48,13 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
         {records.length > 0 && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {records.map(source => {
             const title = source.presentation?.title || source.title;
-            return <a key={source.id} href={source.url} title={title} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 rounded-full bg-muted px-3 py-2 text-xs transition-colors hover:bg-accent">
+            return <a key={source.id} href={source.url} title={title} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-2 rounded-full bg-[#eff4f9] text-slate-800 px-3 py-2 text-xs transition-colors hover:bg-accent">
               <Globe aria-hidden className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{title}</span>
             </a>;
           })}
         </div>}
         {records.length > 0 && <details className="group space-y-3">
-          <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-muted px-4 py-2 text-xs font-medium transition-colors hover:bg-accent">
+          <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-[#eff4f9] text-slate-800 px-4 py-2 text-xs font-medium transition-colors hover:bg-accent">
             <BookOpen aria-hidden className="size-4 shrink-0" />{t("research.notes.sources")} · {records.length}
             <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180" />
           </summary>

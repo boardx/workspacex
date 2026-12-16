@@ -8,6 +8,7 @@ describe("three visible research steps over durable legacy nodes", () => {
   it("renders only content, plan and report while old research execution marks the report running", () => {
     const navigate = vi.fn();
     render(<GuidedResearchSixStepShell current="research" running="research" available={["import", "topic", "plan", "research"]} completedStages={["import", "topic", "plan"]} onNavigate={navigate} main={<p>真实检索任务</p>} />);
+    fireEvent.click(screen.getByText("研究步骤"));
     const progress = within(screen.getByTestId("research-flow-progress"));
     expect(progress.getAllByRole("listitem")).toHaveLength(3);
     expect(progress.getByText("确认研究内容")).toBeVisible();

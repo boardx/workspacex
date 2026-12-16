@@ -45,13 +45,20 @@ describe("research report stream UI", () => {
     const previewStatus = await screen.findByText("正在组织报告内容，正文返回后将实时显示。");
     const timeline = screen.getByTestId("research-execution-timeline");
     expect(screen.getByTestId("research-live-notes")).toHaveTextContent("研究问题与来源");
-    const toggle = screen.getByRole("button", { name: "研究动态" });
-    fireEvent.click(toggle);
     expect(timeline).not.toBeVisible();
     expect(previewStatus).toBeVisible();
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", {name: "关闭研究面板"}));
+    expect(previewStatus).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", {name: /研究动态 ·/}));
+    expect(previewStatus).toBeVisible();
+    fireEvent.click(timeline.closest("details")!.querySelector("summary")!);
     expect(timeline).toBeVisible();
-    expect(previewStatus.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it("shows research in one panel while regenerating a previously saved report", async () => {
+    vi.mocked(getResearchRuntime).mockResolvedValue({...streaming(), report: {title:"旧报告", summary:"旧版摘要", sections:[]}});
+    render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
+    expect(await screen.findByTestId("research-live-notes")).toBeVisible();
+    expect(screen.queryByTestId("research-report-document")).toBeNull();
   });
   it.each(["research", "report"] as const)("opens the saved report directly from the %s node", async initialNode => {
     vi.mocked(getResearchRuntime).mockResolvedValue({

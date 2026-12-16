@@ -1,3 +1,4 @@
+import "./research-canvas.css";
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { withProjectId } from "@/components/project/project-links";
@@ -132,13 +133,13 @@ export function GuidedResearchSixStepShell({
   }, []);
   const main = <ResearchLeaveGuard.Provider value={requestLeave}>{content}</ResearchLeaveGuard.Provider>;
   return (
-    <div className="min-h-dvh min-w-0 bg-muted/20" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
+    <div data-canvas={currentScreen === "report" || undefined} className="min-h-dvh min-w-0 bg-muted/20" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
       <header ref={headerRef} className={currentScreen === "report" ? "border-b bg-card" : workspace.header} data-testid="research-workspace-header">
         <div className={cn(workspace.brandBar, currentScreen === "report" && "hidden")}><div className={cn(workspace.width, "flex items-center gap-3")}><Search className="size-9 rounded-lg bg-primary p-2 text-primary-foreground" /><span className="text-xl font-bold">Deep Research</span>{current !== "import" && <span className="hidden rounded bg-muted px-3 py-1 text-sm text-muted-foreground sm:block">{t("research.shell.platform")}</span>}</div></div>
         <div className={cn(workspace.heading, currentScreen === "report" && "flex flex-wrap items-center gap-x-5 gap-y-2 py-2")}>
           {onBack && <WorkflowActionButton variant="outline" className={currentScreen === "report" ? "shrink-0" : "mb-4"} data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className={currentScreen === "report" ? "min-w-0 flex-1 truncate text-lg font-medium" : "min-w-0 break-words text-2xl font-bold tracking-tight"}>{researchName?.trim() || t("research.home.create")}</h1>
-          <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper" className={currentScreen === "report" ? "min-w-0 basis-full lg:ml-auto lg:basis-1/2" : "mt-3 pb-3"}>
+          <details className={currentScreen === "report" ? "research-navigation" : "contents"} open={currentScreen !== "report"}><summary className={currentScreen === "report" ? "cursor-pointer text-sm" : "hidden"}>{t("research.shell.steps")}</summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper" className={currentScreen === "report" ? "min-w-0 basis-full lg:ml-auto lg:basis-1/2" : "mt-3 pb-3"}>
           <ol className={cn(workspace.timeline, currentScreen === "report" && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1 max-sm:[&>li]:min-w-0 max-sm:[&>li]:justify-center max-sm:[&>li>span[aria-hidden]]:hidden")}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {
               const unlocked = availableScreens.includes(step.id);
@@ -172,7 +173,7 @@ export function GuidedResearchSixStepShell({
               </li>;
             })}
           </ol>
-          </nav>
+          </nav></details>
         </div>
       </header>
       <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main">{main}</main>

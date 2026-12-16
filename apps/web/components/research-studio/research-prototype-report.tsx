@@ -48,7 +48,7 @@ export function ResearchPrototypeReport({ document, limitations, actions, fileAc
       section.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
     }}><DropdownMenuItem onSelect={() => { requestedReading.current = true; }}><Eye className="mr-2 size-4" />{t("research.report.online")}</DropdownMenuItem>{moreActions}{moreActions && <DropdownMenuSeparator />}<DropdownMenuItem disabled={disabled} onSelect={onRegenerate}>{t("research.report.regenerate")}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>{actions}{fileActions && <details ref={exportsPanel} className="group min-w-0">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"><Download className="size-4" aria-hidden />{t("research.report.exportMenu")}<ChevronDown className="size-4 group-open:rotate-180" aria-hidden /></summary>
-      <div className="absolute right-0 top-full z-20 mt-2 flex max-h-[60dvh] w-full flex-col gap-4 overflow-auto rounded-2xl border bg-card p-4 shadow-lg sm:max-w-md [&_button]:max-w-full [&_div]:flex-wrap">{fileActions}</div>
+      <div className="absolute right-0 top-full z-20 mt-2 flex max-h-[60dvh] w-full flex-col gap-1 overflow-auto rounded-2xl border bg-card p-2 shadow-lg sm:max-w-64 [&_button]:w-full [&_button]:justify-start [&_button]:border-0 [&_button]:shadow-none [&_div]:flex-col [&_div]:gap-1">{fileActions}</div>
     </details>}</WorkflowActionBar></div>
     <article data-print-research-report ref={root} className="min-w-0 space-y-7 break-words" data-testid="research-report-document">
       <header className="space-y-4 border-b pb-6">
