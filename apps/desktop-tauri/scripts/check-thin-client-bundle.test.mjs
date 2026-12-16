@@ -899,3 +899,53 @@ test("assemble-isolated-macos-preview binds version 0.3.24 and renders isolated-
     rmSync(rawTmp, { recursive: true, force: true });
   }
 });
+
+test("stage-web-standalone hoistPnpmVirtualStore hoists transitive .pnpm deps (styled-jsx, @swc/helpers) and version overrides without .pnpm paths", async () => {
+  const { hoistPnpmVirtualStore } = await import("./stage-web-standalone.mjs");
+  const rawTmp = makeTempDir("wsx-pnpm-hoist-test-");
+  try {
+    const standaloneDir = join(rawTmp, "standalone");
+    const destDir = join(rawTmp, "dest");
+    const nextVenv = join(standaloneDir, "node_modules", ".pnpm", "next@14.2.35", "node_modules");
+    const styledVenv = join(standaloneDir, "node_modules", ".pnpm", "styled-jsx@5.1.1", "node_modules");
+    const swcVenv = join(standaloneDir, "node_modules", ".pnpm", "@swc+helpers@0.5.5", "node_modules");
+    const semverV1 = join(standaloneDir, "node_modules", ".pnpm", "semver@6.3.1", "node_modules", "semver");
+    const semverV2 = join(standaloneDir, "node_modules", ".pnpm", "semver@7.6.0", "node_modules", "semver");
+    const legacyPkgVenv = join(standaloneDir, "node_modules", ".pnpm", "legacy-pkg@1.0.0", "node_modules");
+
+    mkdirSync(join(nextVenv, "next"), { recursive: true });
+    writeFileSync(join(nextVenv, "next", "index.js"), "module.exports = require('styled-jsx');\n");
+    mkdirSync(join(styledVenv, "styled-jsx"), { recursive: true });
+    writeFileSync(join(styledVenv, "styled-jsx", "package.json"), '{"name":"styled-jsx","version":"5.1.1"}\n');
+    writeFileSync(join(styledVenv, "styled-jsx", "index.js"), "module.exports = 'styled-jsx-ok';\n");
+    mkdirSync(join(swcVenv, "@swc", "helpers"), { recursive: true });
+    writeFileSync(join(swcVenv, "@swc", "helpers", "index.js"), "module.exports = 'swc-ok';\n");
+    mkdirSync(semverV1, { recursive: true });
+    writeFileSync(join(semverV1, "index.js"), "module.exports = '6.3.1';\n");
+    mkdirSync(semverV2, { recursive: true });
+    writeFileSync(join(semverV2, "index.js"), "module.exports = '7.6.0';\n");
+    mkdirSync(join(legacyPkgVenv, "legacy-pkg"), { recursive: true });
+    writeFileSync(join(legacyPkgVenv, "legacy-pkg", "index.js"), "module.exports = require('semver');\n");
+
+    if (process.platform !== "win32") {
+      symlinkSync(join(styledVenv, "styled-jsx"), join(nextVenv, "styled-jsx"));
+      symlinkSync(semverV2, join(nextVenv, "semver"));
+      symlinkSync(semverV1, join(legacyPkgVenv, "semver"));
+    }
+
+    const res = hoistPnpmVirtualStore(standaloneDir, destDir);
+    assert.ok(res.hoistedCount >= 5);
+    assert.equal(existsSync(join(destDir, "node_modules", ".pnpm")), false);
+    assert.equal(existsSync(join(destDir, "node_modules", "styled-jsx", "package.json")), true);
+    assert.equal(existsSync(join(destDir, "node_modules", "@swc", "helpers", "index.js")), true);
+    if (process.platform !== "win32") {
+      assert.equal(res.nestedOverrideCount, 1);
+      assert.equal(
+        existsSync(join(destDir, "node_modules", "legacy-pkg", "node_modules", "semver", "index.js")),
+        true,
+      );
+    }
+  } finally {
+    rmSync(rawTmp, { recursive: true, force: true });
+  }
+});
