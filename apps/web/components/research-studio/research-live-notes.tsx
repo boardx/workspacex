@@ -33,10 +33,18 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
     {sections.map((section,index) => {
       const tasks = rows.filter(r => r.task.sectionId === section.id);
       const records = Array.from(new Map(tasks.flatMap(r => r.records).map(source => [source.id, source])).values());
+      const searches = [...new Set(tasks.flatMap(({task}) => task.searchAttempts?.map(attempt => attempt.query.trim()).filter(Boolean) ?? []))];
       const missing = tasks.filter(row => !row.records.length);
       return <section key={section.id} className="ml-2 mt-8 space-y-3 border-l pl-6">
         <h3 className="flex gap-3 break-words text-lg font-medium"><span className="text-muted-foreground">{String(index+1).padStart(2,"0")}</span>{section.title}</h3>
         <ul className="space-y-1 break-words text-sm leading-6 text-muted-foreground">{section.questions.map((question,i) => <li key={i}>{question}</li>)}</ul>
+        {searches.length > 0 && <details className="text-sm text-muted-foreground">
+          <summary className="cursor-pointer">{t("research.notes.queries")} · {searches.length}</summary>
+          <ul className="mt-2 list-disc space-y-1 break-words pl-5">{searches.map(query => <li key={query}>{query}</li>)}</ul>
+        </details>}
+        {records.slice(0, 2).map(source => source.presentation?.summary?.trim() && <p key={source.id} className="break-words text-sm leading-7">
+          <span className="mr-2 font-medium">{source.presentation.title}</span>{source.presentation.summary}
+        </p>)}
         {records.length > 0 && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {records.map(source => {
             const title = source.presentation?.title || source.title;
