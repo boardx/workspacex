@@ -197,10 +197,10 @@ function formatVisibilityBadgeEn(
       return "Blocked (Fail-Closed)";
     case "explicit-cloud-overriding-preset-a":
       return "Explicit Cloud (Preset A Override)";
-    case "explicit-cloud":
-      return "Explicit Cloud";
-    case "explicit-private":
-      return "Explicit Private Cloud";
+    case "explicit-cloud-authorized":
+      return "Explicit Cloud (Authorized)";
+    case "explicit-private-authorized":
+      return "Explicit Private Cloud (Authorized)";
     default:
       return fallbackLabel;
   }

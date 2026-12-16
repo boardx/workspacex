@@ -13,7 +13,6 @@ import {
   MODEL_CAPABILITY_SLOT_META,
   type ModelCapabilitySlotId,
   type ModelRoutingPolicy,
-  type ModelRoutingPreset,
 } from "@repo/contracts/runtime-execution";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -142,7 +141,7 @@ const REASON_MESSAGES_EN: Readonly<
 };
 
 const PRESET_LABELS_EN: Readonly<
-  Record<ModelRoutingPreset, { readonly title: string; readonly subtitle: string }>
+  Record<ModelRoutingPolicy["preset"], { readonly title: string; readonly subtitle: string }>
 > = {
   "local-only": {
     title: "Preset A · Local Only (Zero Outbound)",
@@ -167,8 +166,8 @@ const VISIBILITY_LABELS_EN: Readonly<Record<AidtCloudVisibilityBadge, string>> =
     "local-default": "Local Default (Zero Outbound)",
     "blocked-fail-closed": "Blocked (Fail-Closed)",
     "explicit-cloud-overriding-preset-a": "Explicit Cloud (Preset A Override)",
-    "explicit-cloud": "Explicit Cloud",
-    "explicit-private": "Explicit Private Cloud",
+    "explicit-cloud-authorized": "Explicit Cloud (Authorized)",
+    "explicit-private-authorized": "Explicit Private Cloud (Authorized)",
   };
 
 function formatModelLabel(label: string, isEn: boolean): string {
