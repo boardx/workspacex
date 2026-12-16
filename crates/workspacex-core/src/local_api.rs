@@ -47,7 +47,7 @@ pub fn now_iso8601() -> String {
     format!("{year:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}.{millis:03}Z")
 }
 
-fn sha256_hex(input: &str) -> String {
+pub(crate) fn sha256_hex(input: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(input.as_bytes());
     hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
@@ -153,7 +153,7 @@ fn json_err(status: StatusCode, reason_code: &str, message: &str) -> Response {
         .into_response()
 }
 
-async fn read_json_body(req: Request) -> Result<Value, Response> {
+pub(crate) async fn read_json_body(req: Request) -> Result<Value, Response> {
     let bytes = req
         .into_body()
         .collect()
@@ -181,7 +181,7 @@ fn extract_json_object(raw: &str) -> Option<Value> {
         .filter(|v| v.is_object())
 }
 
-async fn invoke_local_llm(state: &GatewayState, system_prompt: &str, user_prompt: &str) -> Option<(String, String, u64)> {
+pub(crate) async fn invoke_local_llm(state: &GatewayState, system_prompt: &str, user_prompt: &str) -> Option<(String, String, u64)> {
     let ollama_base = state.resolve_ollama_base_url().ok()?;
     let started = Instant::now();
     let payload = CapabilityInvokePayload {
@@ -278,7 +278,7 @@ fn workflow_label(stable_id: &str, locale: &str) -> String {
 }
 
 pub struct LocalWorkspaceStore {
-    conn: Mutex<Connection>,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 #[derive(Clone)]
@@ -319,7 +319,8 @@ impl LocalWorkspaceStore {
              CREATE TABLE IF NOT EXISTS local_capabilities (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, scope TEXT NOT NULL, enabled INTEGER NOT NULL, endpoint TEXT, abbr TEXT, duty TEXT, work_skill_id TEXT, disabled_reason TEXT);
              CREATE TABLE IF NOT EXISTS local_digital_interviews (interview_id TEXT PRIMARY KEY, archived INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, history_json TEXT NOT NULL, workflow_json TEXT NOT NULL, updated_at TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS local_research_sessions (session_id TEXT PRIMARY KEY, idempotency_key TEXT, archived INTEGER NOT NULL DEFAULT 0, session_json TEXT NOT NULL, runtime_json TEXT NOT NULL, updated_at TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS local_projects (project_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, tags_json TEXT NOT NULL, allowed_sources_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS local_projects (project_id TEXT PRIMARY KEY, org_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, tags_json TEXT NOT NULL, allowed_sources_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS local_project_brain_state (project_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, events_json TEXT NOT NULL, updated_at TEXT NOT NULL);",
         )
         .map_err(|e| format!("init local_workspace schema failed: {e}"))?;
 
@@ -1659,6 +1660,25 @@ pub(crate) async fn handle_local_api_request(
     if method == Method::GET && path == "/chat/threads" {
         return Json(json!({ "groups": [], "capabilities": ["create-thread"], "nextCursor": null })).into_response();
     }
+    // Chat session briefing endpoints (`KgSessionBriefing` strict contract) for local guest chat
+    if method == Method::GET && path == "/knowledge-graph/briefing" {
+        let dismissed = state
+            .local_workspace
+            .get_kv("kg_briefing_dismissed")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        return Json(json!({ "dismissed": dismissed, "items": [] })).into_response();
+    }
+    if method == Method::PUT && path == "/knowledge-graph/briefing/preference" {
+        let body = match read_json_body(req).await { Ok(b) => b, Err(r) => return r };
+        let dismissed = body.get("dismissed").and_then(|v| v.as_bool()).unwrap_or(true);
+        let _ = state.local_workspace.set_kv("kg_briefing_dismissed", &json!(dismissed));
+        return Json(json!({ "dismissed": dismissed })).into_response();
+    }
+    if method == Method::POST && path == "/knowledge-graph/briefing/events" {
+        let _ = read_json_body(req).await;
+        return Json(json!({ "recorded": true })).into_response();
+    }
 
     if path == "/projects" {
         if method == Method::GET {
@@ -1710,6 +1730,13 @@ pub(crate) async fn handle_local_api_request(
             }
             return (StatusCode::CREATED, Json(json!({ "id": project_id, "kind": kind, "status": "active", "provenanceEventId": format!("prov-{}", Uuid::new_v4().simple()) }))).into_response();
         }
+    }
+
+    if crate::local_project_brain::is_project_brain_route(&method, &segs) {
+        return crate::local_project_brain::handle_project_brain_request(
+            state, &method, &segs, &query, locale, req,
+        )
+        .await;
     }
 
     if segs.len() == 3 && segs[0] == "projects" {

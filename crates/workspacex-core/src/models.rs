@@ -536,6 +536,135 @@ pub fn canonical_model_key(raw_id: &str) -> String {
     }
 }
 
+/// Returns `(name_en, category_label_en, description_en, install_tier_label_en)`
+/// for each of the 8 multimodal models in `CATALOG`.
+pub fn catalog_english_meta(
+    item_id: &str,
+) -> (&'static str, &'static str, &'static str, &'static str) {
+    let canonical = find_catalog_item(item_id).map(|c| c.id).unwrap_or(item_id);
+    match canonical {
+        "qwen3.5:4b" => (
+            "Qwen3.5 4B Q4",
+            "Chat, Meeting Notes & Design Q&A",
+            "Base pack powered by local Ollama; compatible vision builds also support image reading (not bundled in installer, prompted on first use).",
+            "Base Pack (Prompted)",
+        ),
+        "qwen3-embedding:0.6b" => (
+            "Qwen3-Embedding 0.6B Q8",
+            "Bilingual Semantic Search & Citations",
+            "Base pack for hybrid semantic and keyword retrieval (not bundled in installer, prompted on first use).",
+            "Base Pack (Prompted)",
+        ),
+        "qwen3-asr-0.6b-int8" => (
+            "Qwen3-ASR 0.6B INT8",
+            "Offline Speech-to-Text",
+            "Speech enhancement pack via sherpa-onnx with audio-aligned offline transcription.",
+            "Speech Enhancement",
+        ),
+        "pp-ocrv5-mobile" => (
+            "PP-OCRv5 mobile",
+            "Document & Sticky Note OCR",
+            "OCR enhancement pack with text detection, recognition, and page bounding boxes.",
+            "OCR Enhancement",
+        ),
+        "u2netp" => (
+            "U²-NetP",
+            "One-Click Background Removal",
+            "ONNX Runtime cutout model preserving original image and reversible mask.",
+            "Vision Enhancement",
+        ),
+        "flux2-klein-4b" => (
+            "FLUX.2 Klein 4B Q4",
+            "Storyboard Sketch & Image Editing",
+            "Optional by device capability; includes diffusion backbone, text encoder, and VAE decoder.",
+            "Optional by Device",
+        ),
+        "qwen3-tts-0.6b-customvoice" => (
+            "Qwen3-TTS 0.6B CustomVoice",
+            "Neural Speech Synthesis & Voiceover",
+            "On-demand neural TTS pack including backbone weights and speech tokenizer.",
+            "On-Demand",
+        ),
+        "depth-anything-v2-small" => (
+            "Depth Anything V2 Small",
+            "Single-Image Spatial Depth Layering",
+            "On-demand monocular relative depth estimation with user-adjustable spatial layers.",
+            "On-Demand",
+        ),
+        _ => (
+            "Local AI Model",
+            "Local Capability",
+            "On-device AI model pack.",
+            "Optional",
+        ),
+    }
+}
+
+pub fn localize_pull_status_message_en(msg: &str) -> Option<&'static str> {
+    match msg {
+        "已安装就绪" => Some("Installed & Ready"),
+        "已暂停 · 支持断点续传" => Some("Paused · Resumable"),
+        "已检测到已下载模型，免重复下载" => Some("Installed & Ready (detected on disk)"),
+        "已取消下载" => Some("Download cancelled"),
+        "无法连接本机 Ollama 服务" => Some("Cannot connect to local Ollama service"),
+        "下载连接中断，可点击断点续传继续" => {
+            Some("Download interrupted · Click Resume to continue")
+        }
+        _ => None,
+    }
+}
+
+/// Localizes `name`, `categoryLabel`, `description`, `installTierLabel`, and
+/// `currentFile` status text in-place when `is_en == true`, while leaving the
+/// slice completely unchanged when `is_en == false`.
+pub fn localize_catalog_status_for_locale(items: &mut [Value], is_en: bool) {
+    if !is_en {
+        return;
+    }
+    for item in items.iter_mut() {
+        let Some(obj) = item.as_object_mut() else {
+            continue;
+        };
+        let id = obj
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let (fb_name, fb_cat, fb_desc, fb_tier) = catalog_english_meta(&id);
+        let name_en = obj
+            .get("nameEn")
+            .and_then(|v| v.as_str())
+            .unwrap_or(fb_name)
+            .to_string();
+        let cat_en = obj
+            .get("categoryLabelEn")
+            .and_then(|v| v.as_str())
+            .unwrap_or(fb_cat)
+            .to_string();
+        let desc_en = obj
+            .get("descriptionEn")
+            .and_then(|v| v.as_str())
+            .unwrap_or(fb_desc)
+            .to_string();
+        let tier_en = obj
+            .get("installTierLabelEn")
+            .and_then(|v| v.as_str())
+            .unwrap_or(fb_tier)
+            .to_string();
+        obj.insert("name".to_string(), json!(name_en));
+        obj.insert("categoryLabel".to_string(), json!(cat_en));
+        obj.insert("description".to_string(), json!(desc_en));
+        obj.insert("installTierLabel".to_string(), json!(tier_en));
+        if let Some(cur_en) = obj
+            .get("currentFile")
+            .and_then(|v| v.as_str())
+            .and_then(localize_pull_status_message_en)
+        {
+            obj.insert("currentFile".to_string(), json!(cur_en));
+        }
+    }
+}
+
 pub fn detect_hardware_json() -> Value {
     let arch = std::env::consts::ARCH.to_string();
     let os = std::env::consts::OS.to_string();
@@ -1018,20 +1147,26 @@ pub fn build_catalog_status_with_roots(
                 percent_f64 = ((downloaded as f64 / total as f64) * 100.0).min(100.0);
             }
 
+            let (name_en, category_label_en, description_en, install_tier_label_en) =
+                catalog_english_meta(item.id);
             let mut item_json = json!({
                 "id": item.id,
                 "name": item.name,
+                "nameEn": name_en,
                 "category": item.category,
                 "categoryLabel": item.category_label,
+                "categoryLabelEn": category_label_en,
                 "provider": item.provider,
                 "ollamaModel": item.ollama_model,
                 "repo": item.repo,
                 "localSubdir": item.local_subdir,
                 "description": item.description,
+                "descriptionEn": description_en,
                 "sizeLabel": item.size_label,
                 "recommended": item.recommended,
                 "installTier": item.install_tier,
                 "installTierLabel": item.install_tier_label,
+                "installTierLabelEn": install_tier_label_en,
                 "hardwareRecommended": item.id == hw_rec_llm || item.id == hw_rec_voice || item.id == hw_rec_stt || item.id == hw_rec_img,
                 "installed": installed,
                 "status": status,
