@@ -424,6 +424,15 @@
     .status-pill.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
     .status-pill.err { background: var(--err-bg); color: var(--err-fg); border-color: transparent; }
     .status-pill.flagship { background: var(--flag-bg); color: var(--flag-fg); border-color: transparent; }
+    .disk-space-banner {
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: var(--err-bg);
+      border: 1px solid rgba(185, 28, 28, 0.45);
+      color: var(--err-fg);
+      font-size: 12px;
+      line-height: 1.5;
+    }
 
     /* Policy configuration UI */
     .preset-grid {
@@ -757,8 +766,8 @@
                 <div class="tile-desc">内置本地大模型与完整工作台对话（含 Skills 与数字人），断网也可使用。</div>
               </button>
               <button class="tile" type="button" data-jump="rec" data-testid="home-tile-rec">
-                <div class="tile-title"><span>🎙️ 实时录音转写</span><span class="tag">SenseVoice 离线</span></div>
-                <div class="tile-desc">16kHz PCM16 实时采集与离线 SenseVoice 转写，支持回放与导出逐字稿。</div>
+                <div class="tile-title"><span>🎙️ 实时录音转写</span><span class="tag">Qwen3-ASR / SenseVoice 离线</span></div>
+                <div class="tile-desc">16kHz PCM16 实时采集与离线 Qwen3-ASR / SenseVoice 转写，支持回放与导出逐字稿。</div>
               </button>
               <button class="tile" type="button" data-jump="models" data-testid="home-tile-models">
                 <div class="tile-title"><span>📦 模型与路由策略</span><span class="tag">A/B/C/D + 续传</span></div>
@@ -804,14 +813,14 @@
           </div>
         </section>
 
-        <!-- VIEW 3: 免登录实时录音转写（16kHz PCM16 WAV -> SenseVoice /_core/audio/transcribe） -->
+        <!-- VIEW 3: 免登录实时录音转写（16kHz PCM16 WAV -> Qwen3-ASR / SenseVoice /_core/audio/transcribe） -->
         <section id="view-rec" class="view">
           <div class="card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px;">
               <h2 style="margin:0;">🎙️ 实时录音与离线转写（免登录）</h2>
               <span id="rec-engine-pill" class="status-pill" data-testid="rec-engine-pill">检测离线语音引擎…</span>
             </div>
-            <p class="lead" style="margin-bottom:14px;">通过 16kHz PCM16 WAV 实时采集并分段发送至本地 SenseVoice 离线转写，macOS / Windows 无需依赖系统在线识别。</p>
+            <p class="lead" style="margin-bottom:14px;">通过 16kHz PCM16 WAV 实时采集并分段发送至本地 Qwen3-ASR / SenseVoice 离线转写，macOS / Windows 无需依赖系统在线识别。</p>
 
             <div class="rec-bar">
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
@@ -899,7 +908,7 @@
             <div class="preset-grid" id="policy-presets" data-testid="policy-presets">
               <button type="button" class="preset-card active" data-preset="local-only" data-testid="policy-preset-local-only">
                 <div class="preset-title"><span>A · 纯本地零成本</span><span class="status-pill ok">本机免费</span></div>
-                <div class="preset-desc">默认免登录：100% 本机 Ollama / SenseVoice / Qwen3-TTS / Embedding，0 Token 消耗、零外发。</div>
+                <div class="preset-desc">默认免登录：100% 本机 Ollama / Qwen3-ASR / SenseVoice / Qwen3-TTS / Embedding，0 Token 消耗、零外发。</div>
               </button>
               <button type="button" class="preset-card" data-preset="hybrid-cn" data-testid="policy-preset-hybrid-cn">
                 <div class="preset-title"><span>B · 国内均衡优选</span><span class="status-pill warn">标准计费 1x-2x</span></div>
@@ -1041,8 +1050,19 @@
       const tauri = window.__TAURI__;
       let gatewayUrl = window.location.origin;
       let currentVer = "0.3.22";
+      let identityState = "unknown"; // "unknown" | "isolated" | "conflict" | "normal"
+      let identityKnown = false;
+      let identityError = "";
+      let isolatedMode = true;
+      let isolatedModelsReady = false;
+      let nativeIsolatedValue = null;
+      let coreIsolatedValue = null;
       let localWebReady = false;
+      let aidtStudioBundled = false;
+      let aidtEngineRunning = false;
+      let aidtStudioUrl = null;
       let localWebPollCount = 0;
+      let localWebPollTimer = null;
       let lastModelStatus = null;
       let lastVoiceStatus = { sttReady: false, ttsReady: false };
       let currentPolicyResponse = null;
@@ -1052,6 +1072,7 @@
       let lastUpdate = null;
       let lastDownloadState = null;
       let updatePollTimer = null;
+      let periodicUpdateTimer = null;
       let updatePollInFlight = false;
       let updatePollErrorCount = 0;
       let modelPullPollTimer = null;
@@ -1079,11 +1100,53 @@
       };
 
       const isLocalOnlyPolicy = () => !policyDraft || policyDraft.preset === "local-only";
+      const isFailClosedState = () => identityState !== "normal" || !identityKnown || isolatedMode;
+      const isExternalNavigationOrUpdateBlocked = () => isFailClosedState();
+      const isLoopbackUrl = (rawUrl) => {
+        const trimmed = String(rawUrl || "").trim();
+        if (!trimmed) return false;
+        try {
+          const u = new URL(trimmed, window.location.href);
+          if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+          const host = (u.hostname || "").toLowerCase();
+          return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+        } catch {
+          return false;
+        }
+      };
+      const canRunLocalLoopbackCoreAction = () => {
+        if (identityState === "conflict" || identityState === "unknown" || !identityKnown) return false;
+        if (identityState === "isolated") return isLoopbackUrl(gatewayUrl);
+        return identityState === "normal" && !isolatedMode;
+      };
+      const canRunModelOrVoiceProbe = () => {
+        if (identityState === "conflict" || identityState === "unknown" || !identityKnown) return false;
+        if (identityState === "isolated") return isolatedModelsReady === true && isLoopbackUrl(gatewayUrl);
+        return identityState === "normal" && !isolatedMode;
+      };
+      const failClosedReason = (actionLabel) => {
+        if (identityState === "conflict") {
+          return `桌面运行身份冲突（Native 与 Core 状态不一致或响应异常），已安全阻止${actionLabel}。`;
+        }
+        if (identityState === "unknown" || !identityKnown) {
+          return `桌面运行身份未确认，已安全阻止${actionLabel}。`;
+        }
+        return `隔离预览模式已安全阻止${actionLabel}。`;
+      };
 
       // Chat (/chat?guest=1) & Board (/studio/board?guest=1) NEVER silently fall back to stale app.workspacex.cn
       const openLocalAppRoute = (route, featureLabel) => {
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason(`跳转至工作台（${featureLabel}）`));
+          return false;
+        }
         if (localWebReady) {
-          window.location.href = `${gatewayUrl}${route}`;
+          const target = `${gatewayUrl}${route}`;
+          if (!isLoopbackUrl(target)) {
+            showLocalWebNotice(`已阻止跳转至非本机地址（${featureLabel}）。`);
+            return false;
+          }
+          window.location.href = target;
           return true;
         }
         showLocalWebNotice(
@@ -1093,9 +1156,18 @@
       };
 
       const openWorkspaceRoute = (route, featureLabel, allowCloudFallback = false) => {
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason(`跳转至外部云端或工作台（${featureLabel}）`));
+          return false;
+        }
         if (localWebReady) {
-          window.location.href = `${gatewayUrl}${route}`;
-          return;
+          const target = `${gatewayUrl}${route}`;
+          if (!isLoopbackUrl(target)) {
+            showLocalWebNotice(`已阻止跳转至非本机地址（${featureLabel}）。`);
+            return false;
+          }
+          window.location.href = target;
+          return true;
         }
         if (!allowCloudFallback || isLocalOnlyPolicy()) {
           showLocalWebNotice(
@@ -1103,9 +1175,10 @@
               ? `当前为「A · 纯本地零成本 (local-only)」策略，已阻止跳往外部云端；且内置本地工作台（${featureLabel}）尚未就绪，请点击「重试检测本地工作台」。`
               : `内置本地工作台（${featureLabel}）尚未就绪，请先重试检测本地工作台。`,
           );
-          return;
+          return false;
         }
         window.location.href = `${cloudOrigin()}${route}`;
+        return true;
       };
 
       const formatBytes = (bytes) => {
@@ -1117,8 +1190,22 @@
       };
 
       const openExternalUrl = (url) => {
-        if (tauri?.core?.invoke) tauri.core.invoke("open_in_browser", { url }).catch(() => window.open(url, "_blank"));
-        else window.open(url, "_blank", "noopener");
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("打开外部链接"));
+          return Promise.resolve(false);
+        }
+        if (tauri?.core?.invoke) {
+          return Promise.resolve()
+            .then(() => tauri.core.invoke("open_in_browser", { url }))
+            .then(() => true)
+            .catch((err) => {
+              const reason = err instanceof Error ? err.message : String(err || "blocked");
+              showLocalWebNotice(`外部链接打开已被桌面安全策略拦截（${reason}），已阻止回退至浏览器新窗口。`);
+              return false;
+            });
+        }
+        window.open(url, "_blank", "noopener");
+        return Promise.resolve(true);
       };
 
       // --- Navigation ---
@@ -1141,7 +1228,7 @@
       };
 
       const openChatEntry = () => {
-        if (localWebReady) {
+        if (!isFailClosedState() && localWebReady) {
           openLocalAppRoute("/chat?guest=1", "AI 对话");
         } else {
           switchView("chat");
@@ -1165,16 +1252,44 @@
       $("open-full-web-chat-btn").onclick = () => openLocalAppRoute("/chat?guest=1", "AI 对话");
       $("open-cloud-board").onclick = () => openLocalAppRoute("/studio/board?guest=1", "无限白板");
       $("open-cloud-3d").onclick = () => openWorkspaceRoute("/workspace/messages?view=3d&guest=1", "3D 会议空间", true);
-      $("open-cloud-aidt").onclick = () => openWorkspaceRoute("/aidt?guest=1", "AIDT 创新工作台", true);
+      $("open-cloud-aidt").onclick = () => {
+        if (aidtStudioUrl && !isLoopbackUrl(aidtStudioUrl) && isFailClosedState()) {
+          showLocalWebNotice(
+            identityState === "conflict"
+              ? "桌面运行身份冲突，已阻止跳转至非本机 AIDT 地址。"
+              : !identityKnown
+                ? "桌面运行身份未确认，已阻止跳转至非本机 AIDT 地址。"
+                : "隔离预览模式已阻止跳转至非本机 AIDT 地址。",
+          );
+          return;
+        }
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("跳转至 AIDT 创新工作台"));
+          return;
+        }
+        if (aidtStudioUrl && aidtStudioBundled) {
+          window.location.href = aidtStudioUrl;
+          return;
+        }
+        openWorkspaceRoute("/aidt?guest=1", "AIDT 创新工作台", true);
+      };
       $("open-cloud-dh-btn").onclick = () => openWorkspaceRoute("/workspace/messages?view=3d&guest=1", "3D 会议数字人", true);
-      $("open-cloud-skills-btn").onclick = () => openWorkspaceRoute("/skills", "技能市场", true);
+      $("open-cloud-skills-btn").onclick = () => openWorkspaceRoute("/skill", "技能市场", true);
       $("login-btn").onclick = () => {
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("外部云端登录跳转"));
+          return;
+        }
         if (localWebReady) window.location.href = `${gatewayUrl}/login`;
         else window.location.href = `${cloudOrigin()}/login`;
       };
       $("local-web-dismiss-btn").onclick = hideLocalWebNotice;
       $("local-web-retry-btn").onclick = async () => {
-        await checkLocalWeb();
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("手动探测本地工作台"));
+          return;
+        }
+        await checkLocalWeb(true);
         if (localWebReady) {
           hideLocalWebNotice();
         } else {
@@ -1182,15 +1297,36 @@
         }
       };
 
+      if (typeof document.addEventListener === "function") {
+        document.addEventListener("click", (ev) => {
+          if (!isFailClosedState()) return;
+          const target = ev?.target;
+          const anchor = target?.closest ? target.closest("a[href]") : (target?.tagName === "A" ? target : null);
+          if (!anchor) return;
+          const href = String(anchor.getAttribute ? (anchor.getAttribute("href") || "") : (anchor.href || "")).trim();
+          if (!href || href.startsWith("blob:") || href.startsWith("#")) return;
+          if (typeof ev.preventDefault === "function") ev.preventDefault();
+          showLocalWebNotice(failClosedReason("外部链接跳转"));
+        });
+      }
+
       // --- Language & Region ---
       const syncRegionAndLang = () => {
         document.documentElement.lang = lang === "zh" ? "zh-Hans" : "en";
         $("lang-btn").textContent = lang === "zh" ? "EN" : "中文";
         $("region-btn").textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
-        $("runtime-hint").textContent = localWebReady
-          ? `● 本地 Rust 引擎与新版工作台已就绪（${gatewayUrl}）`
-          : `● 本地 Rust 引擎已就绪（${gatewayUrl}）· 策略：${policyDraft?.preset || "local-only"}`;
-        $("open-full-web-chat-btn").style.display = localWebReady ? "inline-flex" : "none";
+        if (identityState === "conflict") {
+          $("runtime-hint").textContent = "⚠️ 桌面运行身份冲突（Native/Core 不一致），已安全锁定为 fail-closed";
+        } else if (identityState === "unknown" || !identityKnown) {
+          $("runtime-hint").textContent = "⚠️ 桌面运行身份未确认，已安全锁定为 fail-closed";
+        } else if (identityState === "isolated") {
+          $("runtime-hint").textContent = `● 隔离预览模式已锁定（${gatewayUrl}）· 策略：${policyDraft?.preset || "local-only"}`;
+        } else {
+          $("runtime-hint").textContent = localWebReady
+            ? `● 本地 Rust 引擎与新版工作台已就绪（${gatewayUrl}）`
+            : `● 本地 Rust 引擎已就绪（${gatewayUrl}）· 策略：${policyDraft?.preset || "local-only"}`;
+        }
+        $("open-full-web-chat-btn").style.display = (!isFailClosedState() && localWebReady) ? "inline-flex" : "none";
         const pair = VIEW_TITLES[activeView] || VIEW_TITLES.home;
         $("topbar-title").textContent = lang === "en" ? pair[1] : pair[0];
       };
@@ -1208,20 +1344,267 @@
         syncRegionAndLang();
       };
 
-      // --- Tauri Desktop Info ---
+      // --- Tauri Desktop Info + Core Health Cross-Verification (fail-closed) ---
+      let buildId = "";
+      let aidtVersion = "";
+      const disableBlockedControl = (id, label) => {
+        const el = $(id);
+        if (!el) return;
+        el.disabled = true;
+        el.setAttribute("aria-disabled", "true");
+        if (label !== undefined) el.textContent = label;
+      };
+
+      const stopAllBackgroundTimers = () => {
+        if (updatePollTimer) { clearInterval(updatePollTimer); updatePollTimer = null; }
+        if (periodicUpdateTimer) { clearInterval(periodicUpdateTimer); periodicUpdateTimer = null; }
+        if (modelPullPollTimer) { clearInterval(modelPullPollTimer); modelPullPollTimer = null; }
+        if (localWebPollTimer) { clearTimeout(localWebPollTimer); localWebPollTimer = null; }
+        updatePollInFlight = false;
+      };
+
+      const syncIdentityDomAttr = () => {
+        const noticeEl = $("local-web-notice");
+        if (noticeEl?.setAttribute) noticeEl.setAttribute("data-identity-state", identityState);
+        if (document.documentElement?.setAttribute) {
+          document.documentElement.setAttribute("data-identity-state", identityState);
+        }
+      };
+
+      const enforceFailClosedControls = (noticeMessage = null) => {
+        stopAllBackgroundTimers();
+        localWebReady = false;
+        syncIdentityDomAttr();
+        const updateBtnLabel = identityState === "conflict"
+          ? "身份冲突 · 已禁更新"
+          : (!identityKnown ? "身份未确认 · 已禁更新" : "隔离预览已禁更新");
+        const verPillLabel = identityState === "conflict"
+          ? "身份冲突 · 已禁更新"
+          : (identityKnown && isolatedMode ? "隔离预览 · 已禁更新" : undefined);
+        disableBlockedControl("check-update-btn", updateBtnLabel);
+        disableBlockedControl("ver-pill", verPillLabel);
+        disableBlockedControl("login-btn");
+        disableBlockedControl("local-web-retry-btn");
+        disableBlockedControl("home-start-ollama-btn");
+        disableBlockedControl("models-start-ollama-btn");
+        disableBlockedControl("models-download-ollama-btn");
+        disableBlockedControl("install-all-default-btn");
+        if (!canRunModelOrVoiceProbe()) {
+          disableBlockedControl("hw-recheck-btn");
+        }
+        $("check-update-btn").onclick = () => {
+          showLocalWebNotice(failClosedReason("检查更新"));
+        };
+        $("ver-pill").onclick = () => {
+          showLocalWebNotice(failClosedReason("检查更新"));
+        };
+        const installDefEl = $("install-all-default-btn");
+        if (installDefEl) {
+          installDefEl.onclick = () => {
+            showLocalWebNotice(failClosedReason("安装本地基础包"));
+          };
+        }
+        if (lastModelStatus && typeof renderModels === "function") {
+          renderModels();
+        }
+        if (noticeMessage) showLocalWebNotice(noticeMessage);
+        syncRegionAndLang();
+      };
+
+      const enterConflictState = (reason) => {
+        identityState = "conflict";
+        identityKnown = false;
+        isolatedMode = true;
+        isolatedModelsReady = false;
+        identityError = reason || "Native 与 Core 运行身份冲突";
+        enforceFailClosedControls(
+          `桌面运行身份冲突（${identityError}），已强制锁定为 fail-closed 模式，禁用更新、云端跳转与主机探测。`,
+        );
+      };
+
+      const parseHealthPayload = (h, resOk) => {
+        if (!resOk) {
+          return { valid: false, malformed: true, isolated: null, error: "non-ok HTTP status" };
+        }
+        if (
+          h &&
+          typeof h === "object" &&
+          !Array.isArray(h) &&
+          h.ok === true &&
+          typeof h.isolated_mode === "boolean"
+        ) {
+          return { valid: true, malformed: false, isolated: h.isolated_mode, payload: h, error: "" };
+        }
+        return { valid: false, malformed: true, isolated: null, error: "/_core/health requires ok===true and boolean isolated_mode" };
+      };
+
+      const verifyLateCoreHealth = (h, resOk = true) => {
+        if (identityState === "conflict") return false;
+        const parsed = parseHealthPayload(h, resOk);
+        if (!parsed.valid) {
+          enterConflictState(parsed.error);
+          return false;
+        }
+        if (nativeIsolatedValue !== null && parsed.isolated !== nativeIsolatedValue) {
+          enterConflictState(`Native isolated_mode=${nativeIsolatedValue} 与 Core isolated_mode=${parsed.isolated} 不一致`);
+          return false;
+        }
+        if (coreIsolatedValue !== null && parsed.isolated !== coreIsolatedValue) {
+          enterConflictState(`Core isolated_mode 发生漂移 (${coreIsolatedValue} -> ${parsed.isolated})`);
+          return false;
+        }
+        coreIsolatedValue = parsed.isolated;
+        return true;
+      };
+
+      let nativeAttempted = false;
+      let nativeValid = false;
+      let nativeMalformed = false;
+      let nativeIsolated = null;
+
       if (tauri?.core?.invoke) {
+        nativeAttempted = true;
         try {
           const info = await tauri.core.invoke("get_desktop_info");
-          if (info?.gateway_url) gatewayUrl = info.gateway_url;
-          if (info?.version) currentVer = info.version;
-        } catch {}
+          if (info && typeof info === "object" && !Array.isArray(info) && typeof info.isolated_mode === "boolean") {
+            if (typeof info.gateway_url === "string" && info.gateway_url.trim()) {
+              if (!info.isolated_mode || isLoopbackUrl(info.gateway_url)) {
+                gatewayUrl = info.gateway_url;
+              }
+            }
+            if (info.version) currentVer = info.version;
+            if (info.build_id) buildId = info.build_id;
+            if (info.aidt_version) aidtVersion = info.aidt_version;
+            nativeIsolated = info.isolated_mode;
+            nativeIsolatedValue = info.isolated_mode;
+            isolatedModelsReady = info.isolated_models_ready === true;
+            aidtStudioBundled = Boolean(info.aidt_studio_bundled);
+            aidtEngineRunning = Boolean(info.aidt_engine_running);
+            if (typeof info.aidt_studio_url === "string" && info.aidt_studio_url.trim()) {
+              aidtStudioUrl = info.aidt_studio_url;
+            }
+            nativeValid = true;
+          } else {
+            nativeMalformed = true;
+            identityError = "get_desktop_info requires boolean isolated_mode";
+          }
+        } catch (err) {
+          identityError = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      let coreValid = false;
+      let coreMalformed = false;
+      let coreIsolated = null;
+
+      if (!isLoopbackUrl(gatewayUrl)) {
+        identityError = `${identityError ? `${identityError}; ` : ""}non-loopback gatewayUrl refused for /_core/health`;
       } else {
         try {
-          const h = await fetch(`${gatewayUrl}/_core/health`).then((r) => r.json());
-          if (h?.version) currentVer = h.version;
-        } catch {}
+          const res = await fetch(`${gatewayUrl}/_core/health`, { cache: "no-store" });
+          if (!res || res.ok !== true) {
+            coreMalformed = true;
+            identityError = `${identityError ? `${identityError}; ` : ""}/_core/health HTTP ${res?.status ?? "unknown"}`;
+          } else {
+            const h = await res.json();
+            const parsed = parseHealthPayload(h, true);
+            if (parsed.valid) {
+              coreValid = true;
+              coreIsolated = parsed.isolated;
+              coreIsolatedValue = parsed.isolated;
+              if (!nativeValid) {
+                if (typeof h.gateway_url === "string" && h.gateway_url.trim()) {
+                  if (!h.isolated_mode || isLoopbackUrl(h.gateway_url)) {
+                    gatewayUrl = h.gateway_url;
+                  }
+                }
+                if (h.version) currentVer = h.version;
+                if (h.build_id) buildId = h.build_id;
+                isolatedModelsReady = h.isolated_models_ready === true;
+              }
+            } else {
+              coreMalformed = true;
+              identityError = `${identityError ? `${identityError}; ` : ""}${parsed.error}`;
+            }
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          identityError = `${identityError ? `${identityError}; ` : ""}${msg}`;
+        }
       }
-      $("ver").textContent = `v${currentVer}`;
+
+      // Reconcile Native vs Core identity strictly (fail-closed on conflict, malformed, or unverified normal)
+      if (nativeValid && coreValid) {
+        if (nativeIsolated !== coreIsolated) {
+          enterConflictState(`Native isolated_mode=${nativeIsolated} 与 Core isolated_mode=${coreIsolated} 不一致`);
+        } else if (nativeIsolated === true) {
+          identityState = "isolated";
+          identityKnown = true;
+          isolatedMode = true;
+          syncIdentityDomAttr();
+        } else {
+          identityState = "normal";
+          identityKnown = true;
+          isolatedMode = false;
+          syncIdentityDomAttr();
+        }
+      } else if (nativeMalformed || coreMalformed) {
+        enterConflictState(identityError || "Native 或 Core 返回非布尔/畸形 isolated_mode");
+      } else if (nativeValid && !coreValid) {
+        if (nativeIsolated === true) {
+          identityState = "isolated";
+          identityKnown = true;
+          isolatedMode = true;
+          isolatedModelsReady = false;
+          syncIdentityDomAttr();
+        } else {
+          // Native claimed normal mode (isolated_mode=false), but Core /_core/health could not confirm -> fail-closed
+          identityState = "unknown";
+          identityKnown = false;
+          isolatedMode = true;
+          isolatedModelsReady = false;
+          enforceFailClosedControls(
+            "桌面运行身份未确认（Core /_core/health 校验失败，拒绝降级为普通模式），已安全禁用更新检查与外部云端跳转。",
+          );
+        }
+      } else if (!nativeValid && coreValid) {
+        if (coreIsolated === true) {
+          identityState = "isolated";
+          identityKnown = true;
+          isolatedMode = true;
+          syncIdentityDomAttr();
+        } else if (nativeAttempted) {
+          // Tauri IPC get_desktop_info failed while Core claimed normal -> fail-closed
+          identityState = "unknown";
+          identityKnown = false;
+          isolatedMode = true;
+          isolatedModelsReady = false;
+          enforceFailClosedControls(
+            "桌面运行身份未确认（get_desktop_info 失败，拒绝仅凭 Core 降级为普通模式），已安全禁用更新检查与外部云端跳转。",
+          );
+        } else {
+          identityState = "normal";
+          identityKnown = true;
+          isolatedMode = false;
+          syncIdentityDomAttr();
+        }
+      } else {
+        identityState = "unknown";
+        identityKnown = false;
+        isolatedMode = true;
+        isolatedModelsReady = false;
+        enforceFailClosedControls(
+          "桌面运行身份未确认（get_desktop_info 与 /_core/health 均失败），已安全禁用更新检查与外部云端跳转。",
+        );
+      }
+
+      $("ver").textContent = buildId ? `v${buildId}` : `v${currentVer}`;
+      if (aidtStudioBundled && aidtVersion) {
+        const aidtBtn = $("open-cloud-aidt");
+        if (aidtBtn) {
+          aidtBtn.innerHTML = `<span>✨ AIDT 创新工作台</span><span class="nav-badge">v${aidtVersion}</span>`;
+        }
+      }
 
       // --- Auto Updater ---
       const stopUpdatePoll = () => {
@@ -1231,6 +1614,7 @@
       };
 
       const fetchUpdateStatus = async () => {
+        if (isFailClosedState()) throw new Error(failClosedReason("获取更新状态"));
         if (tauri?.core?.invoke) return tauri.core.invoke("get_update_status");
         const res = await fetch(`${gatewayUrl}/_core/update-status`, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1238,6 +1622,7 @@
       };
 
       const pollUpdateStatus = async () => {
+        if (isFailClosedState()) { stopUpdatePoll(); return; }
         if (updatePollInFlight) return;
         updatePollInFlight = true;
         try {
@@ -1260,11 +1645,13 @@
 
       const startUpdatePoll = () => {
         stopUpdatePoll();
+        if (isFailClosedState()) return;
         updatePollTimer = setInterval(pollUpdateStatus, 350);
       };
 
       const cancelInAppDownload = async () => {
         stopUpdatePoll();
+        if (isFailClosedState()) return;
         try {
           if (tauri?.core?.invoke) lastDownloadState = await tauri.core.invoke("cancel_update");
           else {
@@ -1276,7 +1663,15 @@
       };
 
       const startInAppDownload = async (u) => {
-        if (!u.download_url) { openExternalUrl("https://workspacex.cn/#download"); return; }
+        if (isExternalNavigationOrUpdateBlocked()) return;
+        if (!u?.download_url) {
+          lastDownloadState = {
+            status: "error",
+            error: u?.error || "当前平台/架构暂无可用的更新安装包，请稍后重试",
+          };
+          renderUpdate(false);
+          return;
+        }
         const dlBtn = $("update-download-btn");
         dlBtn.disabled = true;
         dlBtn.textContent = "正在下载 0%…";
@@ -1286,7 +1681,7 @@
               url: u.download_url,
               version: u.latest_version,
               filename: u.filename || undefined,
-              expected_sha256: u.sha256 || undefined,
+              expectedSha256: u.sha256 || undefined,
             });
           } else {
             const res = await fetch(`${gatewayUrl}/_core/update-download`, {
@@ -1313,13 +1708,14 @@
       };
 
       const triggerInAppInstall = async () => {
+        if (isExternalNavigationOrUpdateBlocked()) return;
         const dlBtn = $("update-download-btn");
         dlBtn.disabled = true;
         dlBtn.textContent = "正在安装并重启…";
         try {
           let data;
           if (tauri?.core?.invoke) {
-            data = await tauri.core.invoke("install_update", { file_path: lastDownloadState?.file_path || undefined });
+            data = await tauri.core.invoke("install_update", { filePath: lastDownloadState?.file_path || undefined });
           } else {
             const res = await fetch(`${gatewayUrl}/_core/update-install`, {
               method: "POST",
@@ -1338,6 +1734,7 @@
       };
 
       const renderUpdate = (manual = false) => {
+        if (isExternalNavigationOrUpdateBlocked()) return;
         const u = lastUpdate;
         const pill = $("ver-pill");
         const banner = $("update-banner");
@@ -1420,13 +1817,47 @@
           banner.classList.remove("visible");
           $("ver").textContent = `v${u.current_version}`;
           btn.textContent = manual ? "已是最新 ✓" : "检查更新";
+        } else if (u && !u.ok) {
+          pill.classList.remove("has-update");
+          $("ver").textContent = `v${u.current_version || currentVer}`;
+          btn.textContent = "重试检查";
+          if (manual) {
+            const targetTag = u.platform && u.arch ? `（${u.platform}-${u.arch}）` : "";
+            $("update-banner-title").textContent = `⚠️ 检查更新失败${targetTag}`;
+            $("update-banner-notes").textContent = u.error || "暂时无法连接更新服务，请稍后重试";
+            banner.classList.add("visible");
+            dlBtn.disabled = false;
+            dlBtn.textContent = "重新检查更新";
+            dlBtn.onclick = () => checkUpdate(true);
+            cancelBtn.style.display = "none";
+            fallbackBtn.style.display = "none";
+            progWrap.classList.remove("visible");
+            shaBadge.style.display = "none";
+          }
         } else {
+          pill.classList.remove("has-update");
           $("ver").textContent = `v${currentVer}`;
-          btn.textContent = "检查更新";
+          btn.textContent = manual ? "检查失败 · 重试" : "检查更新";
+          if (manual) {
+            $("update-banner-title").textContent = "⚠️ 无法连接本地更新服务";
+            $("update-banner-notes").textContent = "请检查网络或稍后重试";
+            banner.classList.add("visible");
+            dlBtn.disabled = false;
+            dlBtn.textContent = "重新检查更新";
+            dlBtn.onclick = () => checkUpdate(true);
+            cancelBtn.style.display = "none";
+            fallbackBtn.style.display = "none";
+            progWrap.classList.remove("visible");
+            shaBadge.style.display = "none";
+          }
         }
       };
 
       const checkUpdate = async (manual = false) => {
+        if (isFailClosedState()) {
+          enforceFailClosedControls(manual ? failClosedReason("检查更新") : null);
+          return;
+        }
         if (manual) $("check-update-btn").textContent = "检测中…";
         try {
           lastUpdate = tauri?.core?.invoke
@@ -1451,7 +1882,7 @@
       const SLOT_META = [
         { id: "chat.fast", title: "快速对话", hint: "轻量文本回复与摘要" },
         { id: "chat.reasoning", title: "深度推理与 Agent", hint: "复杂推理、规划与 Skills 调用" },
-        { id: "audio.asr", title: "语音识别 & 播报", hint: "实时 STT（SenseVoice）+ TTS 音色" },
+        { id: "audio.asr", title: "语音识别 & 播报", hint: "实时 STT（Qwen3-ASR / SenseVoice）+ TTS 音色" },
         { id: "embedding", title: "知识库向量检索", hint: "本地文档与白板语义索引" },
         { id: "vision.ocr", title: "视觉理解与 OCR", hint: "图片与文档版面识别" },
         { id: "image.generate", title: "图像生成与草图", hint: "本地 FLUX.2 或云端生图" },
@@ -1494,7 +1925,7 @@
         },
         "audio.asr": {
           local: [
-            { id: "qwen3-asr-0.6b-int8", label: "Qwen3-ASR 0.6B INT8（中文增强 · 878.70 MB）" },
+            { id: "qwen3-asr-0.6b-int8", label: "Qwen3-ASR 0.6B INT8（中文增强 · 969.98 MB）" },
           ],
           cloud: [
             { id: "qwen3-asr-flash", label: "qwen3-asr-flash（通义千问 3 语音识别）" },
@@ -1513,10 +1944,10 @@
         },
         "vision.ocr": {
           local: [
-            { id: "pp-ocrv5-mobile", label: "PP-OCRv5 mobile（扫描件与便利贴 · 21.75 MB）" },
+            { id: "pp-ocrv5-mobile", label: "PP-OCRv5 mobile（扫描件与便利贴 · 21.58 MB）" },
             { id: "qwen3.5:4b", label: "Qwen3.5 4B Q4（视觉读图 · 3.39 GB）" },
-            { id: "u2netp", label: "U²-NetP（一键去背景 · 4.57 MB）" },
-            { id: "depth-anything-v2-small", label: "Depth Anything V2 Small（空间分层 · 99.17 MB）" },
+            { id: "u2netp", label: "U²-NetP（一键去背景 · 4.58 MB）" },
+            { id: "depth-anything-v2-small", label: "Depth Anything V2 Small（空间分层 · 99.06 MB）" },
           ],
           cloud: [
             { id: "gpt-6.1-terra", label: "gpt-6.1-terra（OpenAI 视觉推理与 Computer Use）" },
@@ -1527,7 +1958,7 @@
         },
         "image.generate": {
           local: [
-            { id: "flux2-klein-4b", label: "FLUX.2 Klein 4B Q4（按设备选装 · 5.21 GB）" },
+            { id: "flux2-klein-4b", label: "FLUX.2 Klein 4B Q4（按设备选装 · 5.06 GB）" },
           ],
           cloud: [
             { id: "gpt-image-2.6", label: "gpt-image-2.6（OpenAI Images 2.6 最新生图）" },
@@ -1539,7 +1970,16 @@
 
       const getSlotModelChoices = (slotId, target) => {
         const cfg = SLOT_MODEL_OPTIONS[slotId] || { local: [], cloud: [] };
-        return target === "local" ? cfg.local : cfg.cloud;
+        const base = target === "local" ? cfg.local : cfg.cloud;
+        if (target !== "local" || !Array.isArray(lastModelStatus?.catalog)) return base;
+        return base.map((choice) => {
+          const catEntry = lastModelStatus.catalog.find((c) => c.id === choice.id);
+          if (!catEntry?.sizeLabel) return choice;
+          return {
+            ...choice,
+            label: choice.label.replace(/·\s*[0-9.]+\s*[GMK]B/, `· ${catEntry.sizeLabel}`),
+          };
+        });
       };
 
       const defaultPolicyFallback = () => ({
@@ -1547,8 +1987,8 @@
         preset: "local-only",
         slots: {
           "chat.fast": { target: "local", modelId: "qwen3.5:4b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
-          "chat.reasoning": { target: "local", modelId: "qwen3.5:9b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
-          "audio.asr": { target: "local", modelId: "sensevoice-small-int8", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false, ttsModel: "qwen3-tts-q5-k" },
+          "chat.reasoning": { target: "local", modelId: "qwen3.5:4b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
+          "audio.asr": { target: "local", modelId: "qwen3-asr-0.6b-int8", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false, ttsModel: "qwen3-tts-0.6b-customvoice" },
           "embedding": { target: "local", modelId: "qwen3-embedding:0.6b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
           "vision.ocr": { target: "local", modelId: "qwen3.5:4b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
           "image.generate": { target: "local", modelId: "flux2-klein-4b", costTier: "free", costBadge: "本机免费", fallbackToLocal: true, fallbackToCloud: false },
@@ -1611,7 +2051,7 @@
                 ${optionsHtml}
               </select>
               <input class="input-ctrl full-span" type="text" value="${esc(s.modelId || "")}" data-slot-field="modelId" data-slot-id="${esc(meta.id)}" data-testid="slot-model-${esc(meta.id)}" placeholder="可从上方选择最新模型，或手动输入自定义模型 ID" />
-              ${meta.id === "audio.asr" ? `<input class="input-ctrl full-span" type="text" value="${esc(s.ttsModel || "qwen3-tts-q5-k")}" data-slot-field="ttsModel" data-slot-id="${esc(meta.id)}" placeholder="TTS 模型 (默认 qwen3-tts-q5-k)" />` : ""}
+              ${meta.id === "audio.asr" ? `<input class="input-ctrl full-span" type="text" value="${esc(s.ttsModel || "qwen3-tts-0.6b-customvoice")}" data-slot-field="ttsModel" data-slot-id="${esc(meta.id)}" placeholder="TTS 模型 (默认 qwen3-tts-0.6b-customvoice)" />` : ""}
             </div>
           `;
 
@@ -1692,6 +2132,13 @@
       };
 
       const fetchPolicy = async () => {
+        if (!canRunLocalLoopbackCoreAction()) {
+          policyDraft = policyDraft || defaultPolicyFallback();
+          $("policy-save-status").textContent = identityState === "conflict" ? "身份冲突 · 已锁定策略" : "身份未确认 · 已锁定策略";
+          $("policy-save-status").className = "status-pill warn";
+          renderPolicyUI();
+          return;
+        }
         try {
           const data = await fetch(`${gatewayUrl}/v1/runtime/policy`, { cache: "no-store" }).then((r) => r.json());
           currentPolicyResponse = data;
@@ -1713,6 +2160,12 @@
 
       const savePolicy = async (payloadOverride = null) => {
         const statusEl = $("policy-save-status");
+        if (!canRunLocalLoopbackCoreAction()) {
+          statusEl.textContent = identityState === "conflict" ? "身份冲突 · 已阻止保存" : "身份未确认 · 已阻止保存";
+          statusEl.className = "status-pill err";
+          showLocalWebNotice(failClosedReason("保存路由策略"));
+          return;
+        }
         statusEl.textContent = "保存中…";
         statusEl.className = "status-pill warn";
 
@@ -1803,8 +2256,10 @@
       };
 
       const startModelPullPoll = () => {
+        if (isFailClosedState()) { stopModelPullPoll(); return; }
         if (modelPullPollTimer) return;
         modelPullPollTimer = setInterval(async () => {
+          if (isFailClosedState()) { stopModelPullPoll(); return; }
           try {
             const data = await fetch(`${gatewayUrl}/_core/models/pull/status`, { cache: "no-store" }).then((r) => r.json());
             if (!lastModelStatus) return;
@@ -1823,6 +2278,10 @@
       };
 
       const startOrResumeModelPull = async (modelId) => {
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("下载本地模型"));
+          return;
+        }
         try {
           const res = await fetch(`${gatewayUrl}/_core/models/pull`, {
             method: "POST",
@@ -1834,12 +2293,31 @@
             lastModelStatus.pulls = lastModelStatus.pulls || {};
             lastModelStatus.pulls[modelId] = data.pull;
             renderModels();
-            startModelPullPoll();
+            if (res.ok && data?.ok !== false && data.pull.status === "downloading") {
+              startModelPullPoll();
+            }
+          } else if (lastModelStatus && (data?.errorCode || data?.error_code) === "INSUFFICIENT_DISK_SPACE") {
+            lastModelStatus.pulls = lastModelStatus.pulls || {};
+            lastModelStatus.pulls[modelId] = {
+              model: modelId,
+              status: "error",
+              errorCode: "INSUFFICIENT_DISK_SPACE",
+              error: data.error || "磁盘空间不足",
+              requiredBytes: data.requiredBytes ?? data.requiredDiskBytes ?? data.required_disk_bytes,
+              availableBytes: data.availableBytes ?? data.availableDiskBytes ?? data.available_disk_bytes,
+              shortfallBytes: data.shortfallBytes ?? data.shortfallDiskBytes ?? data.shortfall_bytes,
+              resumable: true,
+            };
+            renderModels();
           }
         } catch {}
       };
 
       const pauseModelPull = async (modelId) => {
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("操作模型下载"));
+          return;
+        }
         try {
           const res = await fetch(`${gatewayUrl}/_core/models/pull/pause`, {
             method: "POST",
@@ -1855,7 +2333,147 @@
         } catch {}
       };
 
+      const cancelModelPull = async (modelId) => {
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("取消本地模型下载"));
+          return false;
+        }
+        const trimmedId = String(modelId || "").trim();
+        if (!trimmedId) return false;
+        try {
+          const res = await fetch(`${gatewayUrl}/_core/models/pull/cancel`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ modelId: trimmedId, model: trimmedId }),
+          });
+          const data = await res.json().catch(() => null);
+          const receiptModelId = data?.modelId ?? data?.model_id ?? data?.model;
+          const rawStatus = typeof data?.status === "string" ? data.status.trim().toLowerCase() : "";
+          const receiptStatus = rawStatus || (data?.cancelled === true ? "cancelled" : "");
+          if (
+            res.ok &&
+            data?.ok === true &&
+            receiptModelId === trimmedId &&
+            (receiptStatus === "cancelled" || receiptStatus === "not_running")
+          ) {
+            if (lastModelStatus) {
+              if (lastModelStatus.pulls && lastModelStatus.pulls[trimmedId]) {
+                delete lastModelStatus.pulls[trimmedId];
+              }
+              if (Array.isArray(lastModelStatus.catalog)) {
+                lastModelStatus.catalog = lastModelStatus.catalog.map((c) =>
+                  c.id === trimmedId
+                    ? {
+                        ...c,
+                        status: "idle",
+                        resumable: false,
+                        downloadedBytes: 0,
+                        completedBytes: 0,
+                        percent: 0,
+                        speedBps: 0,
+                        error: null,
+                        errorCode: undefined,
+                        shortfallBytes: undefined,
+                        requiredBytes: undefined,
+                        availableBytes: undefined,
+                      }
+                    : c,
+                );
+              }
+              const anyActive = Object.values(lastModelStatus.pulls || {}).some((p) => p.status === "downloading");
+              if (!anyActive) stopModelPullPoll();
+              renderModels();
+            }
+            return true;
+          }
+          const errMsg = data?.error || (res.ok ? "取消回执校验未通过" : `HTTP ${res.status}`);
+          showLocalWebNotice(`取消模型下载失败（${trimmedId}）：${errMsg}`);
+          return false;
+        } catch (err) {
+          showLocalWebNotice(`取消模型下载请求异常（${trimmedId}）：${String(err)}`);
+          return false;
+        }
+      };
+
+      const deleteLocalModel = async (modelId) => {
+        if (isFailClosedState()) {
+          showLocalWebNotice(failClosedReason("删除本地模型"));
+          return false;
+        }
+        const trimmedId = String(modelId || "").trim();
+        if (!trimmedId) return false;
+        try {
+          const res = await fetch(`${gatewayUrl}/_core/models/delete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ modelId: trimmedId, model: trimmedId }),
+          });
+          const data = await res.json().catch(() => null);
+          const receiptModelId = data?.modelId ?? data?.model_id ?? data?.model;
+          const rawStatus = typeof data?.status === "string" ? data.status.trim().toLowerCase() : "";
+          const receiptStatus = rawStatus || (data?.deleted === true ? "deleted" : "");
+          if (
+            res.ok &&
+            data?.ok === true &&
+            receiptModelId === trimmedId &&
+            receiptStatus === "deleted"
+          ) {
+            if (lastModelStatus) {
+              if (lastModelStatus.pulls && lastModelStatus.pulls[trimmedId]) {
+                delete lastModelStatus.pulls[trimmedId];
+              }
+              if (Array.isArray(lastModelStatus.models)) {
+                lastModelStatus.models = lastModelStatus.models.filter((m) => m !== trimmedId);
+              }
+              if (Array.isArray(lastModelStatus.installed)) {
+                lastModelStatus.installed = lastModelStatus.installed.filter((m) => m !== trimmedId);
+              }
+              if (Array.isArray(lastModelStatus.catalog)) {
+                lastModelStatus.catalog = lastModelStatus.catalog.map((c) =>
+                  c.id === trimmedId
+                    ? {
+                        ...c,
+                        installed: false,
+                        ready: false,
+                        status: "idle",
+                        resumable: false,
+                        downloadedBytes: 0,
+                        completedBytes: 0,
+                        percent: 0,
+                        speedBps: 0,
+                        error: null,
+                        errorCode: undefined,
+                        shortfallBytes: undefined,
+                        requiredBytes: undefined,
+                        availableBytes: undefined,
+                      }
+                    : c,
+                );
+              }
+              renderModels();
+            }
+            return true;
+          }
+          const errMsg = data?.error || (res.ok ? "删除回执校验未通过" : `HTTP ${res.status}`);
+          showLocalWebNotice(`删除本地模型失败（${trimmedId}）：${errMsg}`);
+          return false;
+        } catch (err) {
+          showLocalWebNotice(`删除本地模型请求异常（${trimmedId}）：${String(err)}`);
+          return false;
+        }
+      };
+
       const tryStartOllama = async (btn) => {
+        if (isFailClosedState()) {
+          const reason = failClosedReason("启动宿主机 Ollama");
+          const b = $("models-ollama-banner");
+          if (b) {
+            b.style.display = "block";
+            b.textContent = reason;
+          }
+          showLocalWebNotice(reason);
+          return;
+        }
         if (btn) { btn.disabled = true; btn.textContent = "正在启动 Ollama…"; }
         try {
           const data = await fetch(`${gatewayUrl}/_core/models/start-ollama`, { method: "POST" }).then((r) => r.json());
@@ -1887,13 +2505,24 @@
         });
       });
 
+      const NON_OLLAMA_LOCAL_MODEL_IDS = new Set([
+        "qwen3-asr-0.6b-int8",
+        "sensevoice-small-int8",
+        "qwen3-tts-0.6b-customvoice",
+        "qwen3-tts-q5-k",
+        "flux2-klein-4b",
+        "pp-ocrv5-mobile",
+        "u2netp",
+        "depth-anything-v2-small",
+      ]);
+
       const normalizeCatalogList = (st) => {
         if (Array.isArray(st.catalog) && st.catalog.length > 0) return st.catalog;
         const installed = Array.isArray(st.models) ? st.models : [];
         const recs = Array.isArray(st.hardware?.recommended_models) ? st.hardware.recommended_models : [];
         const pulls = st.pulls || {};
         return recs.map((r) => {
-          const isOllama = !["sensevoice-small-int8", "qwen3-tts-q5-k", "flux2-klein-4b"].includes(r.id);
+          const isOllama = !NON_OLLAMA_LOCAL_MODEL_IDS.has(r.id);
           const cat = r.role === "chat" ? "llm" : (r.role || "llm");
           const pull = pulls[r.id];
           const hasIt = isOllama
@@ -1917,6 +2546,10 @@
             currentFile: pull?.message || "",
             resumable: Boolean(pull?.resumable),
             error: pull?.error || null,
+            errorCode: pull?.errorCode || pull?.error_code || undefined,
+            shortfallBytes: pull?.shortfallBytes ?? pull?.shortfallDiskBytes ?? pull?.shortfall_bytes,
+            requiredBytes: pull?.requiredBytes ?? pull?.requiredDiskBytes ?? pull?.required_disk_bytes,
+            availableBytes: pull?.availableBytes ?? pull?.availableDiskBytes ?? pull?.available_disk_bytes,
           };
         });
       };
@@ -1926,8 +2559,10 @@
         const status = pull?.status || item.status || (item.installed ? "installed" : "idle");
         const hasIt = Boolean(item.installed || status === "installed");
         const isDownloading = status === "downloading";
-        const isResumable = !hasIt && !isDownloading && (status === "paused" || item.resumable || (status === "error" && pull?.resumable));
-        const isOllama = item.provider === "ollama";
+        const isPaused = !hasIt && status === "paused";
+        const isResumable = !hasIt && !isDownloading && (isPaused || item.resumable || (status === "error" && pull?.resumable));
+        const isOllama = item.provider === "ollama" || (!item.provider && !NON_OLLAMA_LOCAL_MODEL_IDS.has(item.id));
+        const failClosed = isFailClosedState();
         const requiresOllamaDisabled = isOllama && !ollamaRunning;
 
         const row = document.createElement("div");
@@ -1959,37 +2594,112 @@
         const actions = document.createElement("div");
         actions.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;";
 
+        const appendDeleteBtn = () => {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-danger";
+          delBtn.dataset.testid = `model-delete-${item.id}`;
+          delBtn.setAttribute("data-testid", `model-delete-${item.id}`);
+          delBtn.textContent = "🗑 删除本地模型";
+          if (failClosed) {
+            delBtn.disabled = true;
+            delBtn.setAttribute("aria-disabled", "true");
+          }
+          delBtn.onclick = () => deleteLocalModel(item.id);
+          actions.appendChild(delBtn);
+        };
+
+        const appendCancelBtn = (labelText = "✕ 取消下载") => {
+          const cancelBtn = document.createElement("button");
+          cancelBtn.type = "button";
+          cancelBtn.className = "btn";
+          cancelBtn.dataset.testid = `model-cancel-${item.id}`;
+          cancelBtn.setAttribute("data-testid", `model-cancel-${item.id}`);
+          cancelBtn.textContent = labelText;
+          if (failClosed) {
+            cancelBtn.disabled = true;
+            cancelBtn.setAttribute("aria-disabled", "true");
+          }
+          cancelBtn.onclick = () => cancelModelPull(item.id);
+          actions.appendChild(cancelBtn);
+        };
+
         if (hasIt) {
           const pill = document.createElement("span");
           pill.className = "status-pill ok";
           pill.textContent = "✓ 已安装就绪";
           actions.appendChild(pill);
+          if (!isOllama) {
+            appendDeleteBtn();
+          }
         } else if (isDownloading) {
           const pauseBtn = document.createElement("button");
           pauseBtn.type = "button";
           pauseBtn.className = "btn";
+          pauseBtn.dataset.testid = `model-pause-${item.id}`;
+          pauseBtn.setAttribute("data-testid", `model-pause-${item.id}`);
           pauseBtn.textContent = "⏸ 暂停（保留断点）";
+          if (failClosed) {
+            pauseBtn.disabled = true;
+            pauseBtn.setAttribute("aria-disabled", "true");
+          }
           pauseBtn.onclick = () => pauseModelPull(item.id);
           actions.appendChild(pauseBtn);
+          appendCancelBtn("✕ 取消下载");
         } else if (isResumable) {
           const resumeBtn = document.createElement("button");
           resumeBtn.type = "button";
           resumeBtn.className = "btn btn-primary";
+          resumeBtn.dataset.testid = `model-resume-${item.id}`;
+          resumeBtn.setAttribute("data-testid", `model-resume-${item.id}`);
           resumeBtn.textContent = "▶ 断点续传";
-          resumeBtn.disabled = requiresOllamaDisabled;
+          resumeBtn.disabled = requiresOllamaDisabled || failClosed;
+          if (failClosed) resumeBtn.setAttribute("aria-disabled", "true");
           resumeBtn.onclick = () => startOrResumeModelPull(item.id);
           actions.appendChild(resumeBtn);
+          appendCancelBtn("✕ 取消下载");
+          if (!isOllama) {
+            appendDeleteBtn();
+          }
         } else {
           const dlBtn = document.createElement("button");
           dlBtn.type = "button";
           dlBtn.className = "btn btn-primary";
+          dlBtn.dataset.testid = `model-pull-${item.id}`;
+          dlBtn.setAttribute("data-testid", `model-pull-${item.id}`);
           dlBtn.textContent = `⬇ 下载 ${item.id}`;
-          dlBtn.disabled = requiresOllamaDisabled;
+          dlBtn.disabled = requiresOllamaDisabled || failClosed;
+          if (failClosed) dlBtn.setAttribute("aria-disabled", "true");
           dlBtn.onclick = () => startOrResumeModelPull(item.id);
           actions.appendChild(dlBtn);
         }
         top.appendChild(actions);
         row.appendChild(top);
+
+        const errCode = pull?.errorCode || pull?.error_code || item.errorCode || item.error_code || "";
+        if (errCode === "INSUFFICIENT_DISK_SPACE") {
+          const rawReq = pull?.requiredBytes ?? pull?.requiredDiskBytes ?? pull?.required_disk_bytes ?? item.requiredBytes ?? item.requiredDiskBytes ?? item.required_disk_bytes;
+          const rawAvail = pull?.availableBytes ?? pull?.availableDiskBytes ?? pull?.available_disk_bytes ?? item.availableBytes ?? item.availableDiskBytes ?? item.available_disk_bytes;
+          const rawShortfall = pull?.shortfallBytes ?? pull?.shortfallDiskBytes ?? pull?.shortfall_bytes ?? item.shortfallBytes ?? item.shortfallDiskBytes ?? item.shortfall_bytes;
+          const reqNum = rawReq !== undefined && rawReq !== null && Number.isFinite(Number(rawReq)) ? Number(rawReq) : null;
+          const availNum = rawAvail !== undefined && rawAvail !== null && Number.isFinite(Number(rawAvail)) ? Number(rawAvail) : null;
+          const shortNum = rawShortfall !== undefined && rawShortfall !== null && Number.isFinite(Number(rawShortfall))
+            ? Number(rawShortfall)
+            : (reqNum !== null && availNum !== null ? Math.max(0, reqNum - availNum) : null);
+
+          const diskBanner = document.createElement("div");
+          diskBanner.className = "disk-space-banner";
+          diskBanner.dataset.testid = `model-disk-warning-${item.id}`;
+          diskBanner.setAttribute("data-testid", `model-disk-warning-${item.id}`);
+          diskBanner.setAttribute("role", "alert");
+          const detailParts = [];
+          if (shortNum !== null) detailParts.push(`差额 ${formatBytes(shortNum)} (${shortNum} B)`);
+          if (reqNum !== null) detailParts.push(`所需 ${formatBytes(reqNum)} (${reqNum} B)`);
+          if (availNum !== null) detailParts.push(`可用 ${formatBytes(availNum)} (${availNum} B)`);
+          const detailSuffix = detailParts.length > 0 ? `：${detailParts.join(" · ")}` : "";
+          diskBanner.textContent = `⚠️ 磁盘空间不足 (INSUFFICIENT_DISK_SPACE)${detailSuffix}。请先删除不需要的本地模型或清理磁盘空间后重试。`;
+          row.appendChild(diskBanner);
+        }
 
         const dlBytes = Number(pull?.downloaded_bytes ?? item.downloadedBytes ?? 0);
         const totBytes = Number(pull?.total_bytes ?? item.totalBytes ?? 0);
@@ -2018,6 +2728,30 @@
         return row;
       };
 
+      const OVERVIEW_SHORT_NAMES = {
+        "qwen3.5:4b": "Qwen3.5 4B Q4",
+        "qwen3-embedding:0.6b": "Embedding 0.6B",
+        "qwen3-asr-0.6b-int8": "Qwen3-ASR / SenseVoice",
+        "sensevoice-small-int8": "Qwen3-ASR / SenseVoice",
+        "pp-ocrv5-mobile": "PP-OCRv5",
+        "u2netp": "U²-NetP",
+        "flux2-klein-4b": "FLUX.2",
+        "qwen3-tts-0.6b-customvoice": "Qwen3-TTS",
+        "qwen3-tts-q5-k": "Qwen3-TTS",
+        "depth-anything-v2-small": "Depth V2",
+      };
+
+      const formatOverviewTierItems = (items) => {
+        if (!Array.isArray(items) || items.length === 0) return "按目录动态加载";
+        return items
+          .map((c) => {
+            const label = OVERVIEW_SHORT_NAMES[c.id] || c.name || c.id;
+            const sz = c.sizeLabel ? ` (${c.sizeLabel})` : "";
+            return esc(`${label}${sz}`);
+          })
+          .join(" · ");
+      };
+
       const renderModels = () => {
         if (!lastModelStatus) return;
         const st = lastModelStatus;
@@ -2036,14 +2770,15 @@
 
         $("hw-summary").textContent = summaryText;
         $("models-hw-detail").textContent = summaryText;
-        $("home-start-ollama-btn").style.display = st.ollama_running ? "none" : "inline-flex";
-        $("models-start-ollama-btn").style.display = st.ollama_running ? "none" : "inline-flex";
-        $("models-download-ollama-btn").style.display = st.ollama_running ? "none" : "inline-flex";
+        const showOllamaActions = !st.ollama_running && !isFailClosedState();
+        $("home-start-ollama-btn").style.display = showOllamaActions ? "inline-flex" : "none";
+        $("models-start-ollama-btn").style.display = showOllamaActions ? "inline-flex" : "none";
+        $("models-download-ollama-btn").style.display = showOllamaActions ? "inline-flex" : "none";
 
         const banner = $("models-ollama-banner");
         if (!st.ollama_running) {
           banner.style.display = "block";
-          banner.textContent = "文本大模型与向量模型由本地 Ollama 驱动（点击「一键启动本地 Ollama」）；SenseVoice 语音识别、Qwen3-TTS 语音合成与 FLUX.2 图像模型可直接点击下载。";
+          banner.textContent = "文本大模型与向量模型由本地 Ollama 驱动（点击「一键启动本地 Ollama」）；Qwen3-ASR / SenseVoice 语音识别、Qwen3-TTS 语音合成与 FLUX.2 图像模型可直接点击下载。";
         } else {
           banner.style.display = "none";
         }
@@ -2058,6 +2793,7 @@
           const recReady = recItems.filter((c) => c.installed).length;
           const optReady = optItems.filter((c) => c.installed).length;
           const missingDefault = defaultItems.filter((c) => !c.installed && !(pulls[c.id]?.status === "downloading"));
+          const failClosed = isFailClosedState();
 
           overviewEl.innerHTML = `
             <div class="subpanel" style="gap:4px;">
@@ -2071,8 +2807,8 @@
                 <span class="status-pill flagship">基础包</span>
               </div>
               <div style="font-size:18px;font-weight:700;">${defaultReady} / ${defaultItems.length} 已就绪</div>
-              <div style="font-size:11.5px;color:var(--muted);">Qwen3.5 4B Q4 (3.39 GB) · Embedding 0.6B (639 MB)</div>
-              ${missingDefault.length > 0 ? `<button id="install-all-default-btn" type="button" class="btn btn-primary" style="margin-top:4px;padding:5px 10px;font-size:11.5px;">⬇ 提示安装基础包 (${missingDefault.length})</button>` : `<span style="font-size:11.5px;color:var(--ok-fg);">✓ 基础包 2 项已全部就绪</span>`}
+              <div style="font-size:11.5px;color:var(--muted);">${formatOverviewTierItems(defaultItems)}</div>
+              ${missingDefault.length > 0 ? `<button id="install-all-default-btn" type="button" class="btn btn-primary" ${failClosed ? 'disabled aria-disabled="true"' : ""} style="margin-top:4px;padding:5px 10px;font-size:11.5px;">⬇ 提示安装基础包 (${missingDefault.length})</button>` : `<span style="font-size:11.5px;color:var(--ok-fg);">✓ 基础包 ${defaultItems.length} 项已全部就绪</span>`}
             </div>
             <div class="subpanel" style="gap:4px;">
               <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -2080,7 +2816,7 @@
                 <span class="status-pill warn">建议下载</span>
               </div>
               <div style="font-size:18px;font-weight:700;">${recReady} / ${recItems.length} 已就绪</div>
-              <div style="font-size:11.5px;color:var(--muted);">Qwen3-ASR (878 MB) · PP-OCRv5 (22 MB) · U²-NetP (4.6 MB)</div>
+              <div style="font-size:11.5px;color:var(--muted);">${formatOverviewTierItems(recItems)}</div>
             </div>
             <div class="subpanel" style="gap:4px;">
               <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -2088,11 +2824,19 @@
                 <span class="status-pill">按需下载</span>
               </div>
               <div style="font-size:18px;font-weight:700;">${optReady} / ${optItems.length} 已就绪</div>
-              <div style="font-size:11.5px;color:var(--muted);">FLUX.2 (5.21 GB) · Qwen3-TTS (2.49 GB) · Depth V2 (99 MB)</div>
+              <div style="font-size:11.5px;color:var(--muted);">${formatOverviewTierItems(optItems)}</div>
             </div>`;
           const installDefBtn = $("install-all-default-btn");
           if (installDefBtn) {
+            installDefBtn.disabled = failClosed;
+            if (failClosed) {
+              installDefBtn.setAttribute("aria-disabled", "true");
+            }
             installDefBtn.onclick = async () => {
+              if (isFailClosedState()) {
+                showLocalWebNotice(failClosedReason("安装本地基础包"));
+                return;
+              }
               installDefBtn.disabled = true;
               for (const item of missingDefault) {
                 if (item.provider === "ollama" && !st.ollama_running) continue;
@@ -2137,20 +2881,37 @@
         if (prevVal && options.includes(prevVal)) sel.value = prevVal;
       };
 
-      const checkModels = async () => {
+      const checkModels = async (manual = false) => {
+        if (!canRunModelOrVoiceProbe()) {
+          const reason = failClosedReason("探测本机模型状态");
+          $("hw-summary").textContent = reason;
+          $("models-hw-detail").textContent = reason;
+          if (manual) showLocalWebNotice(reason);
+          return false;
+        }
         try {
           lastModelStatus = await fetch(`${gatewayUrl}/_core/models/status`, { cache: "no-store" }).then((r) => r.json());
           if (lastModelStatus?.voice) {
             lastVoiceStatus = lastModelStatus.voice;
           }
           renderModels();
-          if (Object.values(lastModelStatus?.pulls || {}).some((p) => p.status === "downloading")) {
+          if (!isFailClosedState() && Object.values(lastModelStatus?.pulls || {}).some((p) => p.status === "downloading")) {
             startModelPullPoll();
           }
         } catch {}
+        return true;
       };
 
-      const checkVoiceStatus = async () => {
+      const checkVoiceStatus = async (manual = false) => {
+        if (!canRunModelOrVoiceProbe()) {
+          const reason = failClosedReason("探测语音引擎状态");
+          $("rec-engine-pill").textContent = reason;
+          $("rec-engine-pill").className = "status-pill warn";
+          $("dh-voice-pill").textContent = reason;
+          $("dh-voice-pill").className = "status-pill warn";
+          if (manual) showLocalWebNotice(reason);
+          return false;
+        }
         try {
           const vs = await fetch(`${gatewayUrl}/_core/voice/status`, { cache: "no-store" }).then((r) => r.json());
           if (vs && typeof vs === "object") lastVoiceStatus = vs;
@@ -2159,10 +2920,10 @@
         }
         const recPill = $("rec-engine-pill");
         if (lastVoiceStatus.sttReady) {
-          recPill.textContent = `✓ ${lastVoiceStatus.sttEngine || "SenseVoice-Small INT8"} 已就绪`;
+          recPill.textContent = `✓ ${lastVoiceStatus.sttEngine || "Qwen3-ASR / SenseVoice"} 已就绪`;
           recPill.className = "status-pill ok";
         } else {
-          recPill.textContent = "SenseVoice 未安装（可在模型管理下载）";
+          recPill.textContent = "Qwen3-ASR / SenseVoice 未安装（可在模型管理下载）";
           recPill.className = "status-pill warn";
         }
         const dhPill = $("dh-voice-pill");
@@ -2173,6 +2934,7 @@
           dhPill.textContent = "系统语音回退（可下载 Qwen3-TTS）";
           dhPill.className = "status-pill";
         }
+        return true;
       };
 
       // --- Built-in Zero-Login Local AI Chat (compatibility fallback when web_upstream absent) ---
@@ -2196,6 +2958,10 @@
         const input = $("chat-input");
         const text = input.value.trim();
         if (!text) return;
+        if (!canRunLocalLoopbackCoreAction()) {
+          showLocalWebNotice(failClosedReason("发送本地 AI 对话请求"));
+          return;
+        }
         input.value = "";
         chatHistory.push({ role: "user", content: text });
         chatHistory.push({ role: "assistant", content: "正在调用本机模型思考中…" });
@@ -2244,7 +3010,7 @@
         renderChat();
       };
 
-      // --- Built-in Zero-Login Offline Recording & SenseVoice 16kHz PCM16 WAV Transcription ---
+      // --- Built-in Zero-Login Offline Recording & Qwen3-ASR / SenseVoice 16kHz PCM16 WAV Transcription ---
       function encodeWav16k(samples, sampleRate) {
         const targetRate = 16000;
         const ratio = sampleRate / targetRate;
@@ -2340,6 +3106,7 @@
       };
 
       const enqueueWavTranscribe = (floatSamples, sampleRate, isFinal) => {
+        if (!canRunModelOrVoiceProbe()) return;
         if (!floatSamples || floatSamples.length < sampleRate * 0.2) return;
         const wavBytes = encodeWav16k(floatSamples, sampleRate);
         const b64 = bytesToBase64(wavBytes);
@@ -2358,7 +3125,7 @@
             if (res.ok && tr?.ok && tr.text && tr.text.trim()) {
               const cur = $("rec-transcript").value.trim();
               $("rec-transcript").value = cur ? `${cur}\n${tr.text.trim()}` : tr.text.trim();
-              $("rec-status-text").textContent = isFinal ? "离线语音转写完成 ✓" : "正在录音并实时离线转写 (SenseVoice)…";
+              $("rec-status-text").textContent = isFinal ? "离线语音转写完成 ✓" : "正在录音并实时离线转写 (Qwen3-ASR / SenseVoice)…";
             } else if (tr?.error) {
               $("rec-status-text").textContent = tr.error;
             }
@@ -2445,8 +3212,8 @@
           $("rec-start-btn").disabled = true;
           $("rec-stop-btn").disabled = false;
           $("rec-status-text").textContent = lastVoiceStatus.sttReady
-            ? "正在录音并实时离线转写 (SenseVoice 16kHz WAV)…"
-            : "正在采集 16kHz PCM16 音频（可在模型管理下载 SenseVoice 离线转写）…";
+            ? "正在录音并实时离线转写 (Qwen3-ASR / SenseVoice 16kHz WAV)…"
+            : "正在采集 16kHz PCM16 音频（可在模型管理下载 Qwen3-ASR / SenseVoice 离线转写）…";
           recInterval = setInterval(() => {
             recSeconds += 1;
             $("rec-timer").textContent = formatClock(recSeconds);
@@ -2535,7 +3302,7 @@
         stopDigitalHumanSpeech();
         const clean = replyText.replace(/[#*`>_~✓•📌🎙📷✨⚠⏱]/g, "").trim();
         if (!clean) return;
-        if (lastVoiceStatus?.ttsReady) {
+        if (lastVoiceStatus?.ttsReady && canRunModelOrVoiceProbe()) {
           try {
             const res = await fetch(`${gatewayUrl}/_core/audio/tts`, {
               method: "POST",
@@ -2572,6 +3339,10 @@
         const input = $("dh-input");
         const q = input.value.trim();
         if (!q) return;
+        if (!canRunLocalLoopbackCoreAction()) {
+          showLocalWebNotice(failClosedReason("调用本地数字人模型"));
+          return;
+        }
         input.value = "";
         $("dh-ask-btn").disabled = true;
         $("dh-status").textContent = "数字人思考中…";
@@ -2608,10 +3379,16 @@
       };
 
       // --- Built-in Zero-Login Local Skills (MCP Tools) ---
-      const loadSkills = async () => {
+      const loadSkills = async (manual = false) => {
         const list = $("skills-list");
         const out = $("skills-output");
         list.innerHTML = "";
+        if (!canRunLocalLoopbackCoreAction()) {
+          const reason = failClosedReason("加载本地技能");
+          list.innerHTML = `<div class="model-sub">${esc(reason)}</div>`;
+          if (manual) showLocalWebNotice(reason);
+          return false;
+        }
         try {
           const data = await fetch(`${gatewayUrl}/v1/mcp/tools`, { cache: "no-store" }).then((r) => r.json());
           const tools = Array.isArray(data?.tools) ? data.tools : [];
@@ -2627,6 +3404,10 @@
                 <button type="button" class="btn btn-primary" data-run-skill="${esc(tool.name)}">运行技能</button>
               </div>`;
             row.querySelector("button").onclick = async () => {
+              if (!canRunLocalLoopbackCoreAction()) {
+                showLocalWebNotice(failClosedReason("运行本地技能"));
+                return;
+              }
               const args = tool.name === "wx_local_knowledge_search"
                 ? { query: "WorkspaceX", topK: 5 }
                 : tool.name === "wx_local_board_read"
@@ -2645,31 +3426,78 @@
         } catch (err) {
           list.innerHTML = `<div class="model-sub">加载本地技能失败：${esc(String(err))}</div>`;
         }
+        return true;
       };
-      $("skills-refresh-btn").onclick = loadSkills;
+      $("skills-refresh-btn").onclick = () => { void loadSkills(true); };
 
-      const checkLocalWeb = async () => {
+      const checkLocalWeb = async (manual = false) => {
+        if (isFailClosedState()) {
+          localWebReady = false;
+          if (localWebPollTimer) { clearTimeout(localWebPollTimer); localWebPollTimer = null; }
+          if (manual) showLocalWebNotice(failClosedReason("探测本地工作台"));
+          syncRegionAndLang();
+          return false;
+        }
         try {
           const st = await fetch(`${gatewayUrl}/_core/status`, { cache: "no-store" }).then((r) => r.json());
+          if (st && typeof st === "object" && "isolated_mode" in st) {
+            if (typeof st.isolated_mode !== "boolean" || (nativeIsolatedValue !== null && st.isolated_mode !== nativeIsolatedValue)) {
+              enterConflictState(`/_core/status isolated_mode=${String(st.isolated_mode)} 与 Native isolated_mode=${String(nativeIsolatedValue)} 冲突`);
+              return false;
+            }
+          }
           localWebReady = Boolean(st.web_mode === "upstream-proxy" && st.web_reachable === true);
         } catch {
           localWebReady = false;
         }
         syncRegionAndLang();
-        if (!localWebReady && localWebPollCount < 6) {
+        if (!isFailClosedState() && !localWebReady && localWebPollCount < 6) {
           localWebPollCount += 1;
-          setTimeout(() => { void checkLocalWeb(); }, 1500);
+          localWebPollTimer = setTimeout(() => {
+            if (isFailClosedState()) return;
+            void checkLocalWeb(false);
+          }, 1500);
         }
+        return localWebReady;
       };
 
-      $("hw-recheck-btn").onclick = () => { void checkModels(); void checkVoiceStatus(); };
-      $("check-update-btn").onclick = () => checkUpdate(true);
-      $("ver-pill").onclick = () => checkUpdate(true);
-      setInterval(() => checkUpdate(false), 30 * 60 * 1000);
+      $("hw-recheck-btn").onclick = () => { void checkModels(true); void checkVoiceStatus(true); };
+      if (!isFailClosedState()) {
+        $("check-update-btn").onclick = () => checkUpdate(true);
+        $("ver-pill").onclick = () => checkUpdate(true);
+        periodicUpdateTimer = setInterval(() => {
+          if (isFailClosedState()) { stopAllBackgroundTimers(); return; }
+          void checkUpdate(false);
+        }, 30 * 60 * 1000);
+      } else {
+        enforceFailClosedControls();
+      }
 
       renderChat();
       syncRegionAndLang();
-      await Promise.all([fetchPolicy(), checkModels(), checkVoiceStatus(), checkLocalWeb(), checkUpdate(false), loadSkills()]);
+      if (identityState === "unknown" || identityState === "conflict" || !identityKnown) {
+        // Fail-closed: skip all startup probes when desktop identity cannot be confirmed or conflicts.
+      } else if (identityState === "isolated") {
+        if (isLoopbackUrl(gatewayUrl)) {
+          const isolatedTasks = [
+            fetchPolicy(),
+            loadSkills(),
+          ];
+          if (isolatedModelsReady === true) {
+            isolatedTasks.push(checkModels(false), checkVoiceStatus(false));
+          }
+          await Promise.all(isolatedTasks);
+        }
+      } else {
+        await Promise.all([
+          fetchPolicy(),
+          checkModels(false),
+          checkVoiceStatus(false),
+          checkLocalWeb(false),
+          checkUpdate(false),
+          loadSkills(false),
+        ]);
+      }
     })();
   </script>
 </body>

@@ -1,14 +1,33 @@
 //! Multimodal Local Model Catalog & HTTP-Range Resumable Download Manager
 //!
 //! Ported from `crates/aidt-engine/src/models.rs` into WorkSpaceX with:
-//! - Text LLMs (Ollama): `hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M`, `qwen3.5:4b`, `qwen3.5:4b-mlx`, `qwen3.5:2b`
+//! - Text LLMs (Ollama): `qwen3.5:4b`
 //! - Embedding (Ollama): `qwen3-embedding:0.6b`
-//! - Speech Recognition (STT): `sensevoice-small-int8`
-//! - Speech Synthesis (TTS): `qwen3-tts-q5-k`
+//! - Speech Recognition (STT): `qwen3-asr-0.6b-int8` (with legacy `sensevoice-small-int8` compatibility)
+//! - OCR: `pp-ocrv5-mobile`
+//! - Vision: `u2netp`, `depth-anything-v2-small`
+//! - Speech Synthesis (TTS): `qwen3-tts-0.6b-customvoice`
 //! - Image Generation: `flux2-klein-4b`
 //!
 //! Hard R3 constraint: WorkSpaceX downloads strictly target `~/.workspacex/models/<subdir>/`
 //! (`WORKSPACEX_DATA_DIR/models/`) and NEVER write to `~/.aidt/` or reference `oss://cn-boardx/aidt/`.
+
+pub use crate::model_downloader as downloader;
+pub use crate::model_downloader::{
+    available_disk_bytes, bump_cancel_generation, cancel_pull, check_disk_space_preflight,
+    compute_file_sha256, current_cancel_generation, delete_local_model_pack, delete_model,
+    delete_model_with_state, download_file_resumable_hardened, inspect_tar_archive_entries,
+    inspect_zip_central_directory_entries, normalize_sha256_hex, parse_content_range,
+    require_trusted_sha256_from_env, required_bytes_with_margin, validate_archive_entry_paths,
+    validate_tar_archive_entries, validate_target_file_boundary, validate_zip_archive_entries,
+    write_complete_marker_safe, CancelPullResult, DeleteModelResult, DiskPreflightResult,
+    DownloadFileOptions, ModelDownloadError, ModelPullManager, ParsedContentRange,
+    VerifiedDownloadResult, ENV_REQUIRE_TRUSTED_MODEL_SHA256, ENV_TEST_FREE_BYTES, ERR_CANCELLED,
+    ERR_CLEANUP_FAILED, ERR_HTTP_STATUS, ERR_INSUFFICIENT_DISK_SPACE, ERR_INVALID_CONTENT_RANGE,
+    ERR_INVALID_MODEL_PATH, ERR_INVALID_SHA256_FORMAT, ERR_IO, ERR_MISSING_TRUSTED_SHA256,
+    ERR_NETWORK, ERR_OLLAMA_DELETE_UNSUPPORTED, ERR_SHA256_MISMATCH, ERR_SIZE_MISMATCH,
+    ERR_TASK_STOP_TIMEOUT, ERR_UNKNOWN_MODEL,
+};
 
 use crate::voice;
 use futures_util::StreamExt;
@@ -25,14 +44,16 @@ use tokio::io::AsyncWriteExt;
 use tokio::task::JoinHandle;
 
 pub const RECOMMENDED_LOCAL_MODEL: &str = "qwen3.5:4b";
+pub const DEFAULT_HF_MIRROR: &str = "https://hf-mirror.com";
+pub const UPSTREAM_HF_BASE: &str = "https://huggingface.co";
 
 #[derive(Clone, Debug)]
 pub struct CatalogItem {
     pub id: &'static str,
     pub name: &'static str,
-    pub category: &'static str,       // "llm" | "embedding" | "stt" | "tts" | "image"
+    pub category: &'static str,       // "llm" | "embedding" | "stt" | "ocr" | "vision" | "tts" | "image"
     pub category_label: &'static str,
-    pub provider: &'static str,       // "ollama" | "hf-repo" | "qwen3-tts-pack" | "flux2-klein-pack"
+    pub provider: &'static str,       // "ollama" | "hf-repo" | "sensevoice-pack" | "qwen3-tts-pack" | "flux2-klein-pack"
     pub ollama_model: &'static str,
     pub repo: &'static str,
     pub local_subdir: &'static str,
@@ -41,7 +62,219 @@ pub struct CatalogItem {
     pub estimated_bytes: u64,
     pub recommended: bool,
     pub install_tier: &'static str,       // "default" | "recommended" | "optional"
-    pub install_tier_label: &'static str, // "默认必装" | "建议下载" | "可选按需"
+    pub install_tier_label: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PackFileSpec {
+    pub repo: &'static str,
+    pub remote_path: &'static str,
+    pub local_rel_path: &'static str,
+    pub expected_size: u64,
+    pub fallback_url: Option<&'static str>,
+}
+
+pub const QWEN3_ASR_PACK_FILES: &[PackFileSpec] = &[
+    PackFileSpec {
+        repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        remote_path: "conv_frontend.onnx",
+        local_rel_path: "conv_frontend.onnx",
+        expected_size: 44_148_281,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        remote_path: "encoder.int8.onnx",
+        local_rel_path: "encoder.int8.onnx",
+        expected_size: 182_491_662,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        remote_path: "decoder.int8.onnx",
+        local_rel_path: "decoder.int8.onnx",
+        expected_size: 755_914_231,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        remote_path: "tokenizer/vocab.json",
+        local_rel_path: "tokenizer/vocab.json",
+        expected_size: 2_776_833,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        remote_path: "tokenizer/merges.txt",
+        local_rel_path: "tokenizer/merges.txt",
+        expected_size: 1_671_853,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        remote_path: "tokenizer/tokenizer_config.json",
+        local_rel_path: "tokenizer/tokenizer_config.json",
+        expected_size: 12_487,
+        fallback_url: None,
+    },
+];
+
+pub const PP_OCRV5_MOBILE_PACK_FILES: &[PackFileSpec] = &[
+    PackFileSpec {
+        repo: "PaddlePaddle/PP-OCRv5_mobile_det_onnx",
+        remote_path: "inference.onnx",
+        local_rel_path: "det.onnx",
+        expected_size: 4_826_518,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "PaddlePaddle/PP-OCRv5_mobile_det_onnx",
+        remote_path: "inference.yml",
+        local_rel_path: "det_config.yml",
+        expected_size: 903,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "PaddlePaddle/PP-OCRv5_mobile_rec_onnx",
+        remote_path: "inference.onnx",
+        local_rel_path: "rec.onnx",
+        expected_size: 16_534_782,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "PaddlePaddle/PP-OCRv5_mobile_rec_onnx",
+        remote_path: "inference.yml",
+        local_rel_path: "rec_config.yml",
+        expected_size: 148_345,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "monkt/paddleocr-onnx",
+        remote_path: "languages/chinese/dict.txt",
+        local_rel_path: "dict.txt",
+        expected_size: 74_012,
+        fallback_url: None,
+    },
+];
+
+pub const U2NETP_PACK_FILES: &[PackFileSpec] = &[
+    PackFileSpec {
+        repo: "BritishWerewolf/U-2-Netp",
+        remote_path: "onnx/model.onnx",
+        local_rel_path: "u2netp.onnx",
+        expected_size: 4_574_861,
+        fallback_url: Some(
+            "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+        ),
+    },
+    PackFileSpec {
+        repo: "BritishWerewolf/U-2-Netp",
+        remote_path: "config.json",
+        local_rel_path: "config.json",
+        expected_size: 388,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "BritishWerewolf/U-2-Netp",
+        remote_path: "preprocessor_config.json",
+        local_rel_path: "preprocessor_config.json",
+        expected_size: 438,
+        fallback_url: None,
+    },
+];
+
+pub const DEPTH_ANYTHING_V2_SMALL_PACK_FILES: &[PackFileSpec] = &[
+    PackFileSpec {
+        repo: "onnx-community/depth-anything-v2-small",
+        remote_path: "onnx/model.onnx",
+        local_rel_path: "onnx/model.onnx",
+        expected_size: 99_060_839,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "onnx-community/depth-anything-v2-small",
+        remote_path: "config.json",
+        local_rel_path: "config.json",
+        expected_size: 38,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "onnx-community/depth-anything-v2-small",
+        remote_path: "preprocessor_config.json",
+        local_rel_path: "preprocessor_config.json",
+        expected_size: 461,
+        fallback_url: None,
+    },
+];
+
+pub const FLUX2_KLEIN_4B_PACK_FILES: &[PackFileSpec] = &[
+    PackFileSpec {
+        repo: "unsloth/FLUX.2-klein-4B-GGUF",
+        remote_path: "flux-2-klein-4b-Q4_K_M.gguf",
+        local_rel_path: "flux-2-klein-4b-Q4_K_M.gguf",
+        expected_size: 2_604_311_104,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+        remote_path: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        local_rel_path: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        expected_size: 2_497_281_120,
+        fallback_url: None,
+    },
+    PackFileSpec {
+        repo: "Comfy-Org/flux2-dev",
+        remote_path: "split_files/vae/flux2-vae.safetensors",
+        local_rel_path: "flux2-vae.safetensors",
+        expected_size: 336_213_556,
+        fallback_url: None,
+    },
+];
+
+pub fn pinned_pack_files_for(item_id: &str) -> Option<&'static [PackFileSpec]> {
+    let canonical = find_catalog_item(item_id).map(|c| c.id).unwrap_or(item_id);
+    match canonical {
+        "qwen3-asr-0.6b-int8" => Some(QWEN3_ASR_PACK_FILES),
+        "pp-ocrv5-mobile" => Some(PP_OCRV5_MOBILE_PACK_FILES),
+        "u2netp" => Some(U2NETP_PACK_FILES),
+        "depth-anything-v2-small" => Some(DEPTH_ANYTHING_V2_SMALL_PACK_FILES),
+        "flux2-klein-4b" => Some(FLUX2_KLEIN_4B_PACK_FILES),
+        _ => None,
+    }
+}
+
+pub fn sherpa_stt_runtime_archive_spec() -> Result<(&'static str, u64), String> {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        return Ok(("sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts.tar.bz2", 30_081_908));
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        return Ok((
+            "sherpa-onnx-v2.0.4-osx-universal2-shared-no-tts.tar.bz2",
+            63_946_322,
+        ));
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        return Ok(("sherpa-onnx-v2.0.4-linux-x64-shared-no-tts.tar.bz2", 41_877_951));
+    }
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    {
+        return Ok((
+            "sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2",
+            32_427_158,
+        ));
+    }
+    #[cfg(not(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "windows", target_arch = "x86_64"),
+    )))]
+    {
+        Err("当前系统架构暂不支持预编译 sherpa-onnx 运行时".to_string())
+    }
 }
 
 pub const CATALOG: &[CatalogItem] = &[
@@ -84,11 +317,11 @@ pub const CATALOG: &[CatalogItem] = &[
         category_label: "录后复转",
         provider: "sensevoice-pack",
         ollama_model: "",
-        repo: "csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+        repo: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
         local_subdir: "qwen3-asr-0.6b-int8",
         description: "中文增强，sherpa-onnx 压缩包。复转结果与原音可对照",
-        size_label: "878.70 MB",
-        estimated_bytes: 921_380_000,
+        size_label: "969.98 MB",
+        estimated_bytes: 1_017_097_255,
         recommended: true,
         install_tier: "recommended",
         install_tier_label: "中文增强",
@@ -100,11 +333,11 @@ pub const CATALOG: &[CatalogItem] = &[
         category_label: "扫描件与便利贴入库",
         provider: "hf-repo",
         ollama_model: "",
-        repo: "monkt/paddleocr-onnx",
+        repo: "PaddlePaddle/PP-OCRv5_mobile_det_onnx",
         local_subdir: "pp-ocrv5-mobile",
         description: "中文增强，包含检测、识别及配置。保留页码和文字位置",
-        size_label: "21.75 MB",
-        estimated_bytes: 22_806_528,
+        size_label: "21.58 MB",
+        estimated_bytes: 21_584_560,
         recommended: true,
         install_tier: "recommended",
         install_tier_label: "中文增强",
@@ -116,11 +349,11 @@ pub const CATALOG: &[CatalogItem] = &[
         category_label: "一键去背景",
         provider: "hf-repo",
         ollama_model: "",
-        repo: "skytnt/u2netp-onnx",
+        repo: "BritishWerewolf/U-2-Netp",
         local_subdir: "u2netp",
         description: "ONNX Runtime，保留原图和可撤销掩膜",
-        size_label: "4.57 MB",
-        estimated_bytes: 4_791_992,
+        size_label: "4.58 MB",
+        estimated_bytes: 4_575_687,
         recommended: true,
         install_tier: "recommended",
         install_tier_label: "图像增强",
@@ -135,8 +368,8 @@ pub const CATALOG: &[CatalogItem] = &[
         repo: "unsloth/FLUX.2-klein-4B-GGUF",
         local_subdir: "flux2-klein-4b",
         description: "按设备选装，包含扩散模型、文本编码器和解码器",
-        size_label: "5.21 GB",
-        estimated_bytes: 5_594_194_903,
+        size_label: "5.06 GB",
+        estimated_bytes: 5_437_805_780,
         recommended: false,
         install_tier: "optional",
         install_tier_label: "按设备选装",
@@ -148,11 +381,11 @@ pub const CATALOG: &[CatalogItem] = &[
         category_label: "中文朗读与原型配音",
         provider: "qwen3-tts-pack",
         ollama_model: "",
-        repo: "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+        repo: "sakasegawa/Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF",
         local_subdir: "qwen3-tts-0.6b-customvoice",
         description: "按需下载，包含主模型和语音 tokenizer",
-        size_label: "2.49 GB",
-        estimated_bytes: 2_673_617_142,
+        size_label: "880.69 MB",
+        estimated_bytes: 880_686_079,
         recommended: false,
         install_tier: "optional",
         install_tier_label: "按需下载",
@@ -167,8 +400,8 @@ pub const CATALOG: &[CatalogItem] = &[
         repo: "onnx-community/depth-anything-v2-small",
         local_subdir: "depth-anything-v2-small",
         description: "按需下载，推断相对深度，分层结果由用户调整",
-        size_label: "99.17 MB",
-        estimated_bytes: 103_987_282,
+        size_label: "99.06 MB",
+        estimated_bytes: 99_061_338,
         recommended: false,
         install_tier: "optional",
         install_tier_label: "按需下载",
@@ -178,7 +411,7 @@ pub const CATALOG: &[CatalogItem] = &[
 #[derive(Debug, Clone, Deserialize)]
 pub struct ModelPullProgress {
     pub model: String,
-    pub status: String, // "idle" | "downloading" | "paused" | "installed" | "error"
+    pub status: String, // "idle" | "downloading" | "paused" | "installed" | "cancelled" | "not_running" | "error"
     pub message: String,
     pub downloaded_bytes: u64,
     pub total_bytes: u64,
@@ -186,7 +419,41 @@ pub struct ModelPullProgress {
     pub speed_bps: u64,
     pub resumable: bool,
     pub error: Option<String>,
+    #[serde(rename = "errorCode", default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    #[serde(
+        rename = "availableDiskBytes",
+        alias = "availableBytes",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub available_disk_bytes: Option<u64>,
+    #[serde(
+        rename = "requiredDiskBytes",
+        alias = "requiredBytes",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub required_disk_bytes: Option<u64>,
+    #[serde(
+        rename = "shortfallBytes",
+        alias = "shortfallDiskBytes",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub shortfall_bytes: Option<u64>,
     pub updated_at: u64,
+}
+
+impl ModelPullProgress {
+    pub fn effective_shortfall_bytes(&self) -> Option<u64> {
+        self.shortfall_bytes.or_else(|| {
+            match (self.required_disk_bytes, self.available_disk_bytes) {
+                (Some(req), Some(avail)) => Some(req.saturating_sub(avail)),
+                _ => None,
+            }
+        })
+    }
 }
 
 impl Serialize for ModelPullProgress {
@@ -195,7 +462,12 @@ impl Serialize for ModelPullProgress {
         S: serde::Serializer,
     {
         use serde::ser::SerializeStruct;
-        let mut s = serializer.serialize_struct("ModelPullProgress", 14)?;
+        let shortfall = self.effective_shortfall_bytes();
+        let extra = usize::from(self.error_code.is_some())
+            + if self.available_disk_bytes.is_some() { 2 } else { 0 }
+            + if self.required_disk_bytes.is_some() { 2 } else { 0 }
+            + if shortfall.is_some() { 2 } else { 0 };
+        let mut s = serializer.serialize_struct("ModelPullProgress", 14 + extra)?;
         s.serialize_field("model", &self.model)?;
         s.serialize_field("status", &self.status)?;
         s.serialize_field("message", &self.message)?;
@@ -209,6 +481,21 @@ impl Serialize for ModelPullProgress {
         s.serialize_field("speedBps", &self.speed_bps)?;
         s.serialize_field("resumable", &self.resumable)?;
         s.serialize_field("error", &self.error)?;
+        if let Some(ref code) = self.error_code {
+            s.serialize_field("errorCode", code)?;
+        }
+        if let Some(avail) = self.available_disk_bytes {
+            s.serialize_field("availableDiskBytes", &avail)?;
+            s.serialize_field("availableBytes", &avail)?;
+        }
+        if let Some(req) = self.required_disk_bytes {
+            s.serialize_field("requiredDiskBytes", &req)?;
+            s.serialize_field("requiredBytes", &req)?;
+        }
+        if let Some(sf) = shortfall {
+            s.serialize_field("shortfallBytes", &sf)?;
+            s.serialize_field("shortfallDiskBytes", &sf)?;
+        }
         s.serialize_field("updated_at", &self.updated_at)?;
         s.end()
     }
@@ -227,11 +514,26 @@ pub fn find_catalog_item(id: &str) -> Option<&'static CatalogItem> {
     let normalized = match stripped {
         "sensevoice-small-int8" | "qwen3-asr:0.6b" => "qwen3-asr-0.6b-int8",
         "qwen3-tts-q5-k" | "qwen3-tts:0.6b" => "qwen3-tts-0.6b-customvoice",
+        "flux-2-klein-4b" => "flux2-klein-4b",
         other => other,
     };
-    CATALOG
-        .iter()
-        .find(|c| c.id == trimmed || c.id == normalized || (!c.ollama_model.is_empty() && c.ollama_model == normalized))
+    CATALOG.iter().find(|c| {
+        c.id == trimmed
+            || c.id == normalized
+            || (!c.ollama_model.is_empty() && c.ollama_model == normalized)
+    })
+}
+
+/// Resolves `raw_id` to its canonical `CATALOG` `item.id` when known (handling
+/// leading/trailing whitespace, `ollama:` prefixes, and legacy catalog aliases);
+/// falls back to the trimmed identifier for custom/non-catalog Ollama models.
+pub fn canonical_model_key(raw_id: &str) -> String {
+    let trimmed = raw_id.trim();
+    if let Some(item) = find_catalog_item(trimmed) {
+        item.id.to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 pub fn detect_hardware_json() -> Value {
@@ -340,7 +642,7 @@ pub fn detect_hardware_json() -> Value {
                 "id": "qwen3-asr-0.6b-int8",
                 "role": "stt",
                 "required": false,
-                "size": "878.70 MB",
+                "size": "969.98 MB",
                 "reason_zh": "中文增强，sherpa-onnx 压缩包。复转结果与原音可对照",
                 "reason_en": "Chinese enhancement: Qwen3-ASR 0.6B INT8 via sherpa-onnx"
             },
@@ -348,7 +650,7 @@ pub fn detect_hardware_json() -> Value {
                 "id": "pp-ocrv5-mobile",
                 "role": "ocr",
                 "required": false,
-                "size": "21.75 MB",
+                "size": "21.58 MB",
                 "reason_zh": "中文增强，包含检测、识别及配置。保留页码和文字位置",
                 "reason_en": "Chinese enhancement: PP-OCRv5 mobile detection & recognition"
             },
@@ -356,7 +658,7 @@ pub fn detect_hardware_json() -> Value {
                 "id": "u2netp",
                 "role": "vision",
                 "required": false,
-                "size": "4.57 MB",
+                "size": "4.58 MB",
                 "reason_zh": "ONNX Runtime，保留原图和可撤销掩膜",
                 "reason_en": "One-click background removal via ONNX Runtime"
             },
@@ -364,7 +666,7 @@ pub fn detect_hardware_json() -> Value {
                 "id": "flux2-klein-4b",
                 "role": "image",
                 "required": false,
-                "size": "5.21 GB",
+                "size": "5.06 GB",
                 "reason_zh": "按设备选装，包含扩散模型、文本编码器和解码器",
                 "reason_en": "Optional by device: FLUX.2 Klein 4B Q4 storyboard & editing"
             },
@@ -372,7 +674,7 @@ pub fn detect_hardware_json() -> Value {
                 "id": "qwen3-tts-0.6b-customvoice",
                 "role": "tts",
                 "required": false,
-                "size": "2.49 GB",
+                "size": "880.69 MB",
                 "reason_zh": "按需下载，包含主模型和语音 tokenizer",
                 "reason_en": "On-demand: Qwen3-TTS 0.6B CustomVoice"
             },
@@ -380,7 +682,7 @@ pub fn detect_hardware_json() -> Value {
                 "id": "depth-anything-v2-small",
                 "role": "vision",
                 "required": false,
-                "size": "99.17 MB",
+                "size": "99.06 MB",
                 "reason_zh": "按需下载，推断相对深度，分层结果由用户调整",
                 "reason_en": "On-demand: Depth Anything V2 Small spatial layering"
             }
@@ -389,29 +691,129 @@ pub fn detect_hardware_json() -> Value {
 }
 
 /// Inspects a model pack directory on disk: returns `(total_bytes_on_disk, has_part_file, has_complete_marker)`.
+/// Uses `symlink_metadata` exclusively so symlinks are never followed during traversal.
 pub fn dir_bytes_and_parts(dir: &Path) -> (u64, bool, bool) {
     let mut total = 0u64;
     let mut has_part = false;
-    let complete = dir.join(".complete.json").is_file();
+    let complete = fs::symlink_metadata(dir.join(".complete.json"))
+        .map(|m| !m.file_type().is_symlink() && m.is_file())
+        .unwrap_or(false);
     fn walk(p: &Path, total: &mut u64, has_part: &mut bool) {
         if let Ok(entries) = fs::read_dir(p) {
             for e in entries.flatten() {
                 let ep = e.path();
-                if ep.is_dir() {
-                    walk(&ep, total, has_part);
-                } else if let Ok(meta) = e.metadata() {
-                    *total += meta.len();
-                    if ep.extension().and_then(|x| x.to_str()) == Some("part") {
-                        *has_part = true;
+                if let Ok(meta) = fs::symlink_metadata(&ep) {
+                    if meta.file_type().is_symlink() {
+                        continue;
+                    }
+                    if meta.is_dir() {
+                        walk(&ep, total, has_part);
+                    } else if meta.is_file() {
+                        *total += meta.len();
+                        if ep.extension().and_then(|x| x.to_str()) == Some("part") {
+                            *has_part = true;
+                        }
                     }
                 }
             }
         }
     }
-    if dir.is_dir() {
-        walk(dir, &mut total, &mut has_part);
+    if let Ok(meta) = fs::symlink_metadata(dir) {
+        if !meta.file_type().is_symlink() && meta.is_dir() {
+            walk(dir, &mut total, &mut has_part);
+        }
     }
     (total, has_part, complete)
+}
+
+pub fn legacy_subdirs_for(item_id: &str) -> &'static [&'static str] {
+    match item_id {
+        "qwen3-asr-0.6b-int8" | "sensevoice-small-int8" => &["sensevoice-small-int8", "stt-runtime"],
+        "qwen3-tts-0.6b-customvoice" | "qwen3-tts-q5-k" => &["qwen3-tts-q5-k"],
+        "pp-ocrv5-mobile" => &["pp-ocrv5", "paddleocr-onnx"],
+        "u2netp" => &["u2netp-onnx"],
+        "depth-anything-v2-small" => &["depth-anything-v2"],
+        "flux2-klein-4b" | "flux-2-klein-4b" => &["flux-2-klein-4b"],
+        _ => &[],
+    }
+}
+
+pub fn ollama_model_matches(installed_name: &str, item: &CatalogItem) -> bool {
+    let norm = |s: &str| {
+        let t = s.trim().to_ascii_lowercase();
+        t.strip_suffix(":latest").unwrap_or(&t).to_string()
+    };
+    let inst = norm(installed_name);
+    let target = norm(item.ollama_model);
+    if !target.is_empty() && inst == target {
+        return true;
+    }
+    item.id == "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M" && inst == "qwen3.5:9b"
+}
+
+fn has_qwen3_asr_weights(dir: &Path) -> bool {
+    [dir.to_path_buf(), dir.join("qwen3-asr")]
+        .iter()
+        .any(|base| {
+            base.join("conv_frontend.onnx").is_file()
+                && base.join("encoder.int8.onnx").is_file()
+                && base.join("decoder.int8.onnx").is_file()
+                && base.join("tokenizer").join("vocab.json").is_file()
+        })
+}
+
+fn has_legacy_sensevoice_weights(dir: &Path) -> bool {
+    (dir.join("model.int8.onnx").is_file() && dir.join("tokens.txt").is_file())
+        || (dir.join("sensevoice").join("model.int8.onnx").is_file()
+            && dir.join("sensevoice").join("tokens.txt").is_file())
+}
+
+pub fn is_model_dir_ready(item: &CatalogItem, dir: &Path) -> bool {
+    if !dir.is_dir() {
+        return false;
+    }
+    let (bytes, has_part, complete) = dir_bytes_and_parts(dir);
+    if has_part {
+        return false;
+    }
+    match item.id {
+        "qwen3-asr-0.6b-int8" | "sensevoice-small-int8" => {
+            voice::find_sensevoice_binary_in_dir(dir).is_some()
+                && (has_qwen3_asr_weights(dir) || has_legacy_sensevoice_weights(dir))
+        }
+        "qwen3-tts-0.6b-customvoice" | "qwen3-tts-q5-k" => {
+            let bin_name = if cfg!(windows) { "speech.exe" } else { "speech" };
+            let has_bin =
+                dir.join(bin_name).is_file() || dir.join("bin").join(bin_name).is_file();
+            let model = dir.join("model.gguf");
+            has_bin
+                && model.is_file()
+                && fs::metadata(&model).map(|m| m.len()).unwrap_or(0) >= 100 * 1024 * 1024
+        }
+        _ => complete && bytes > 0,
+    }
+}
+
+pub fn resolve_existing_model_dir_in_roots(
+    item: &CatalogItem,
+    primary_models_dir: &Path,
+    extra_roots: &[PathBuf],
+) -> Option<PathBuf> {
+    if item.provider == "ollama" || item.local_subdir.is_empty() {
+        return None;
+    }
+    let subdirs: Vec<&str> = std::iter::once(item.local_subdir)
+        .chain(legacy_subdirs_for(item.id).iter().copied())
+        .collect();
+    for root in std::iter::once(primary_models_dir).chain(extra_roots.iter().map(|p| p.as_path())) {
+        for sub in &subdirs {
+            let candidate = root.join(sub);
+            if is_model_dir_ready(item, &candidate) {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 pub fn build_catalog_status(
@@ -419,6 +821,18 @@ pub fn build_catalog_status(
     pulls: &HashMap<String, ModelPullProgress>,
     root_dir: &Path,
     models_dir: &Path,
+    hw: &Value,
+) -> Vec<Value> {
+    let extra_roots = crate::config::legacy_models_search_dirs(models_dir);
+    build_catalog_status_with_roots(installed_ollama, pulls, root_dir, models_dir, &extra_roots, hw)
+}
+
+pub fn build_catalog_status_with_roots(
+    installed_ollama: &[String],
+    pulls: &HashMap<String, ModelPullProgress>,
+    root_dir: &Path,
+    models_dir: &Path,
+    extra_roots: &[PathBuf],
     hw: &Value,
 ) -> Vec<Value> {
     let is_apple_silicon = cfg!(target_os = "macos") && std::env::consts::ARCH == "aarch64";
@@ -465,10 +879,7 @@ pub fn build_catalog_status(
             let mut percent_f64 = pull_opt.map(|p| p.percent as f64).unwrap_or(0.0);
 
             if item.provider == "ollama" {
-                installed = installed_ollama.iter().any(|n| {
-                    n == item.ollama_model
-                        || (item.id == "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M" && n == "qwen3.5:9b")
-                });
+                installed = installed_ollama.iter().any(|n| ollama_model_matches(n, item));
                 if installed && status != "downloading" {
                     status = "installed".to_string();
                     downloaded = total;
@@ -476,15 +887,18 @@ pub fn build_catalog_status(
                     resumable = false;
                 }
             } else {
-                let dir = models_dir.join(item.local_subdir);
-                local_path = dir.to_string_lossy().to_string();
-                let (disk_bytes, has_part, complete) = dir_bytes_and_parts(&dir);
+                let primary_dir = models_dir.join(item.local_subdir);
+                let discovered_dir = resolve_existing_model_dir_in_roots(item, models_dir, extra_roots);
+                let active_dir = discovered_dir.as_deref().unwrap_or(&primary_dir);
+                local_path = active_dir.to_string_lossy().to_string();
+                let (disk_bytes, has_part, _complete) = dir_bytes_and_parts(active_dir);
 
-                let is_item_installed = match item.id {
-                    "sensevoice-small-int8" => sensevoice_ready,
-                    "qwen3-tts-q5-k" => qwen_tts_ready,
-                    _ => complete,
-                };
+                let is_item_installed = discovered_dir.is_some()
+                    || match item.id {
+                        "qwen3-asr-0.6b-int8" | "sensevoice-small-int8" => sensevoice_ready,
+                        "qwen3-tts-0.6b-customvoice" | "qwen3-tts-q5-k" => qwen_tts_ready,
+                        _ => false,
+                    };
 
                 if is_item_installed {
                     installed = true;
@@ -511,7 +925,7 @@ pub fn build_catalog_status(
                 percent_f64 = ((downloaded as f64 / total as f64) * 100.0).min(100.0);
             }
 
-            json!({
+            let mut item_json = json!({
                 "id": item.id,
                 "name": item.name,
                 "category": item.category,
@@ -537,7 +951,25 @@ pub fn build_catalog_status(
                 "resumable": resumable || status == "paused",
                 "localPath": local_path,
                 "error": pull_opt.and_then(|p| p.error.clone()),
-            })
+            });
+            if let (Some(p), Some(obj)) = (pull_opt, item_json.as_object_mut()) {
+                if let Some(ref code) = p.error_code {
+                    obj.insert("errorCode".to_string(), json!(code));
+                }
+                if let Some(avail) = p.available_disk_bytes {
+                    obj.insert("availableDiskBytes".to_string(), json!(avail));
+                    obj.insert("availableBytes".to_string(), json!(avail));
+                }
+                if let Some(req) = p.required_disk_bytes {
+                    obj.insert("requiredDiskBytes".to_string(), json!(req));
+                    obj.insert("requiredBytes".to_string(), json!(req));
+                }
+                if let Some(sf) = p.effective_shortfall_bytes() {
+                    obj.insert("shortfallBytes".to_string(), json!(sf));
+                    obj.insert("shortfallDiskBytes".to_string(), json!(sf));
+                }
+            }
+            item_json
         })
         .collect()
 }
@@ -546,6 +978,15 @@ pub fn merge_disk_resumable_pulls(
     pulls: &mut HashMap<String, ModelPullProgress>,
     models_dir: &Path,
 ) {
+    let extra_roots = crate::config::legacy_models_search_dirs(models_dir);
+    merge_disk_resumable_pulls_with_roots(pulls, models_dir, &extra_roots);
+}
+
+pub fn merge_disk_resumable_pulls_with_roots(
+    pulls: &mut HashMap<String, ModelPullProgress>,
+    models_dir: &Path,
+    extra_roots: &[PathBuf],
+) {
     for item in CATALOG {
         if item.provider == "ollama" || item.local_subdir.is_empty() {
             continue;
@@ -553,25 +994,9 @@ pub fn merge_disk_resumable_pulls(
         if pulls.contains_key(item.id) {
             continue;
         }
-        let dir = models_dir.join(item.local_subdir);
-        let (bytes, has_part, complete) = dir_bytes_and_parts(&dir);
-        let pack_ready = match item.id {
-            "qwen3-asr-0.6b-int8" | "sensevoice-small-int8" => {
-                voice::find_sensevoice_binary_in_dir(&dir).is_some()
-                    && ((dir.join("model.int8.onnx").is_file() && dir.join("tokens.txt").is_file())
-                        || (dir.join("sensevoice").join("model.int8.onnx").is_file()
-                            && dir.join("sensevoice").join("tokens.txt").is_file()))
-            }
-            "qwen3-tts-0.6b-customvoice" | "qwen3-tts-q5-k" => {
-                let bin = dir.join(if cfg!(windows) { "speech.exe" } else { "speech" });
-                let model = dir.join("model.gguf");
-                bin.is_file()
-                    && model.is_file()
-                    && fs::metadata(&model).map(|m| m.len()).unwrap_or(0) >= 100 * 1024 * 1024
-            }
-            _ => complete,
-        };
-        if pack_ready {
+        if let Some(existing_dir) = resolve_existing_model_dir_in_roots(item, models_dir, extra_roots)
+        {
+            let (bytes, _, _) = dir_bytes_and_parts(&existing_dir);
             pulls.insert(
                 item.id.to_string(),
                 ModelPullProgress {
@@ -584,10 +1009,18 @@ pub fn merge_disk_resumable_pulls(
                     speed_bps: 0,
                     resumable: false,
                     error: None,
+                    error_code: None,
+                    available_disk_bytes: None,
+                    required_disk_bytes: None,
+                    shortfall_bytes: None,
                     updated_at: now_ms(),
                 },
             );
-        } else if has_part || bytes > 0 {
+            continue;
+        }
+        let dir = models_dir.join(item.local_subdir);
+        let (bytes, has_part, _complete) = dir_bytes_and_parts(&dir);
+        if has_part || bytes > 0 {
             let total = item.estimated_bytes.max(bytes);
             let pct = if total > 0 {
                 ((bytes * 100) / total).min(99)
@@ -606,6 +1039,10 @@ pub fn merge_disk_resumable_pulls(
                     speed_bps: 0,
                     resumable: true,
                     error: None,
+                    error_code: None,
+                    available_disk_bytes: None,
+                    required_disk_bytes: None,
+                    shortfall_bytes: None,
                     updated_at: now_ms(),
                 },
             );
@@ -622,11 +1059,36 @@ pub fn spawn_model_pull_task(
     pulls_map: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
 ) -> JoinHandle<()> {
     let clean_mirror = normalize_mirror(mirror.as_deref());
+    let model_id = canonical_model_key(&model_id);
     let catalog_opt = find_catalog_item(&model_id);
 
     tokio::spawn(async move {
         if let Some(item) = catalog_opt {
             if item.provider != "ollama" {
+                let extra_roots = crate::config::legacy_models_search_dirs(&models_dir);
+                if let Some(existing_dir) =
+                    resolve_existing_model_dir_in_roots(item, &models_dir, &extra_roots)
+                {
+                    let (bytes, _, _) = dir_bytes_and_parts(&existing_dir);
+                    let total_done = bytes.max(item.estimated_bytes);
+                    update_pull_progress(&pulls_map, &model_id, |st| {
+                        st.status = "installed".to_string();
+                        st.message = "已检测到已下载模型，免重复下载".to_string();
+                        st.downloaded_bytes = total_done;
+                        st.total_bytes = total_done;
+                        st.percent = 100;
+                        st.speed_bps = 0;
+                        st.resumable = false;
+                        st.error = None;
+                        st.error_code = None;
+                        st.available_disk_bytes = None;
+                        st.required_disk_bytes = None;
+                        st.shortfall_bytes = None;
+                        st.updated_at = now_ms();
+                    });
+                    return;
+                }
+                let require_trusted = require_trusted_sha256_from_env();
                 let res = match item.provider {
                     "sensevoice-pack" => {
                         download_sensevoice_pack_resumable(
@@ -636,6 +1098,7 @@ pub fn spawn_model_pull_task(
                             &clean_mirror,
                             &model_id,
                             &pulls_map,
+                            require_trusted,
                         )
                         .await
                     }
@@ -647,6 +1110,7 @@ pub fn spawn_model_pull_task(
                             &clean_mirror,
                             &model_id,
                             &pulls_map,
+                            require_trusted,
                         )
                         .await
                     }
@@ -658,6 +1122,7 @@ pub fn spawn_model_pull_task(
                             &clean_mirror,
                             &model_id,
                             &pulls_map,
+                            require_trusted,
                         )
                         .await
                     }
@@ -669,6 +1134,7 @@ pub fn spawn_model_pull_task(
                             &clean_mirror,
                             &model_id,
                             &pulls_map,
+                            require_trusted,
                         )
                         .await
                     }
@@ -676,6 +1142,9 @@ pub fn spawn_model_pull_task(
                 match res {
                     Ok(total_done) => {
                         update_pull_progress(&pulls_map, &model_id, |st| {
+                            if st.status == "cancelled" {
+                                return;
+                            }
                             st.status = "installed".to_string();
                             st.message = "已安装就绪".to_string();
                             st.downloaded_bytes = total_done.max(st.downloaded_bytes);
@@ -684,18 +1153,46 @@ pub fn spawn_model_pull_task(
                             st.speed_bps = 0;
                             st.resumable = false;
                             st.error = None;
+                            st.error_code = None;
+                            st.available_disk_bytes = None;
+                            st.required_disk_bytes = None;
+                            st.shortfall_bytes = None;
                             st.updated_at = now_ms();
                         });
                     }
                     Err(e) => {
-                        update_pull_progress(&pulls_map, &model_id, |st| {
-                            st.status = "error".to_string();
-                            st.message = e.clone();
-                            st.speed_bps = 0;
-                            st.resumable = true;
-                            st.error = Some(e);
-                            st.updated_at = now_ms();
-                        });
+                        if e.code == ERR_CANCELLED {
+                            update_pull_progress(&pulls_map, &model_id, |st| {
+                                st.status = "cancelled".to_string();
+                                st.message = "已取消下载".to_string();
+                                st.speed_bps = 0;
+                                st.resumable = false;
+                                st.error = None;
+                                st.error_code = None;
+                                st.available_disk_bytes = None;
+                                st.required_disk_bytes = None;
+                                st.shortfall_bytes = None;
+                                st.updated_at = now_ms();
+                            });
+                        } else {
+                            let err_str = e.to_string();
+                            let err_code = e.code;
+                            let avail_bytes = e.available_bytes;
+                            let req_bytes = e.required_bytes;
+                            let sf_bytes = e.shortfall_bytes;
+                            update_pull_progress(&pulls_map, &model_id, |st| {
+                                st.status = "error".to_string();
+                                st.message = err_str.clone();
+                                st.speed_bps = 0;
+                                st.resumable = true;
+                                st.error = Some(err_str);
+                                st.error_code = Some(err_code);
+                                st.available_disk_bytes = avail_bytes;
+                                st.required_disk_bytes = req_bytes;
+                                st.shortfall_bytes = sf_bytes;
+                                st.updated_at = now_ms();
+                            });
+                        }
                     }
                 }
                 return;
@@ -710,7 +1207,7 @@ pub fn spawn_model_pull_task(
     })
 }
 
-fn normalize_mirror(mirror: Option<&str>) -> String {
+pub fn normalize_mirror(mirror: Option<&str>) -> String {
     if let Some(m) = mirror.map(str::trim).filter(|s| !s.is_empty()) {
         return m.trim_end_matches('/').to_string();
     }
@@ -720,7 +1217,21 @@ fn normalize_mirror(mirror: Option<&str>) -> String {
             return t.to_string();
         }
     }
-    "https://hf-mirror.com".to_string()
+    DEFAULT_HF_MIRROR.to_string()
+}
+
+/// Computes the automatic per-file fallback URL on `https://huggingface.co` when using the
+/// default `https://hf-mirror.com` mirror (returns `None` when `WORKSPACEX_HF_MIRROR` is set
+/// to a non-default custom mirror or when `url` does not target `https://hf-mirror.com`).
+pub fn hf_mirror_fallback_url(url: &str) -> Option<String> {
+    if let Ok(env_m) = std::env::var("WORKSPACEX_HF_MIRROR") {
+        let trimmed = env_m.trim().trim_end_matches('/');
+        if !trimmed.is_empty() && trimmed != DEFAULT_HF_MIRROR {
+            return None;
+        }
+    }
+    url.strip_prefix("https://hf-mirror.com/")
+        .map(|rest| format!("{UPSTREAM_HF_BASE}/{rest}"))
 }
 
 fn update_pull_progress<F>(
@@ -741,6 +1252,10 @@ fn update_pull_progress<F>(
             speed_bps: 0,
             resumable: true,
             error: None,
+            error_code: None,
+            available_disk_bytes: None,
+            required_disk_bytes: None,
+            shortfall_bytes: None,
             updated_at: now_ms(),
         });
         f(entry);
@@ -895,33 +1410,280 @@ async fn pull_ollama_streaming(
     });
 }
 
+fn is_custom_mirror(mirror: &str) -> bool {
+    let trimmed = mirror.trim().trim_end_matches('/');
+    !trimmed.is_empty() && trimmed != DEFAULT_HF_MIRROR && trimmed != UPSTREAM_HF_BASE
+}
+
+fn is_loopback_mock_mirror(mirror: &str) -> bool {
+    let trimmed = mirror.trim();
+    trimmed.starts_with("http://127.0.0.1")
+        || trimmed.starts_with("http://localhost")
+        || trimmed.starts_with("http://[::1]")
+}
+
+fn is_fatal_local_or_security_error(code: &str) -> bool {
+    matches!(
+        code,
+        ERR_INSUFFICIENT_DISK_SPACE
+            | ERR_CANCELLED
+            | ERR_INVALID_MODEL_PATH
+            | ERR_MISSING_TRUSTED_SHA256
+            | ERR_INVALID_SHA256_FORMAT
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn download_hardened_with_auto_hf_fallback(
+    client: &Client,
+    url: &str,
+    final_path: &Path,
+    display_name: &str,
+    task_id: &str,
+    completed_prefix: u64,
+    total_all: u64,
+    pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
+    options: &DownloadFileOptions,
+) -> Result<VerifiedDownloadResult, ModelDownloadError> {
+    match download_file_resumable_hardened(
+        client,
+        url,
+        final_path,
+        display_name,
+        task_id,
+        completed_prefix,
+        total_all,
+        pulls_map,
+        options,
+    )
+    .await
+    {
+        Ok(v) => Ok(v),
+        Err(primary_err) => {
+            if is_fatal_local_or_security_error(&primary_err.code) {
+                return Err(primary_err);
+            }
+            if let Some(fb_url) = hf_mirror_fallback_url(url) {
+                download_file_resumable_hardened(
+                    client,
+                    &fb_url,
+                    final_path,
+                    display_name,
+                    task_id,
+                    completed_prefix,
+                    total_all,
+                    pulls_map,
+                    options,
+                )
+                .await
+            } else {
+                Err(primary_err)
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn download_pinned_pack_files_with_total(
+    client: &Client,
+    specs: &[PackFileSpec],
+    models_dir: &Path,
+    target_dir: &Path,
+    mirror: &str,
+    model_id: &str,
+    initial_completed_prefix: u64,
+    total_all: u64,
+    pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
+    enforce_trusted: bool,
+) -> Result<(u64, HashMap<String, String>), ModelDownloadError> {
+    if enforce_trusted {
+        return Err(ModelDownloadError::missing_trusted_sha256());
+    }
+    fs::create_dir_all(target_dir).map_err(|e| ModelDownloadError::io(e.to_string()))?;
+    update_pull_progress(pulls_map, model_id, |st| {
+        st.total_bytes = total_all;
+    });
+
+    let loopback_mock = is_loopback_mock_mirror(mirror);
+    let mut completed_prefix = initial_completed_prefix;
+    let mut sha256_map: HashMap<String, String> = HashMap::new();
+
+    for spec in specs {
+        let final_path = target_dir.join(spec.local_rel_path);
+        let part_path = PathBuf::from(format!("{}.part", final_path.display()));
+        validate_target_file_boundary(&final_path, &part_path, Some(models_dir))?;
+
+        if loopback_mock {
+            if let Ok(meta) = fs::symlink_metadata(&final_path) {
+                if !meta.file_type().is_symlink() && meta.is_file() && meta.len() > 0 {
+                    let sz = meta.len();
+                    let sha = compute_file_sha256(&final_path)?;
+                    sha256_map.insert(spec.local_rel_path.to_string(), sha);
+                    completed_prefix += sz;
+                    update_pull_progress(pulls_map, model_id, |st| {
+                        st.message = spec.local_rel_path.to_string();
+                        st.downloaded_bytes = completed_prefix;
+                        if total_all > 0 {
+                            st.total_bytes = total_all;
+                            st.percent = ((completed_prefix * 100) / total_all).min(99);
+                        }
+                        st.updated_at = now_ms();
+                    });
+                    continue;
+                }
+            }
+        }
+
+        let expected_opt = if loopback_mock {
+            None
+        } else {
+            Some(spec.expected_size)
+        };
+        let dl_url = format!("{mirror}/{}/resolve/main/{}", spec.repo, spec.remote_path);
+        let opts = DownloadFileOptions {
+            expected_sha256: None,
+            required_bytes: expected_opt,
+            expected_size_bytes: expected_opt,
+            require_trusted_sha256: enforce_trusted,
+            allowed_root_dir: Some(models_dir.to_path_buf()),
+            verify_existing_only: false,
+        };
+        let verified = match download_hardened_with_auto_hf_fallback(
+            client,
+            &dl_url,
+            &final_path,
+            spec.local_rel_path,
+            model_id,
+            completed_prefix,
+            total_all,
+            pulls_map,
+            &opts,
+        )
+        .await
+        {
+            Ok(v) => v,
+            Err(primary_err) => {
+                if is_fatal_local_or_security_error(&primary_err.code) {
+                    return Err(primary_err);
+                }
+                if let Some(fb_url) = spec.fallback_url.filter(|_| !is_custom_mirror(mirror)) {
+                    let _ = fs::remove_file(&part_path);
+                    let fb_opts = DownloadFileOptions {
+                        expected_sha256: None,
+                        required_bytes: None,
+                        expected_size_bytes: None,
+                        require_trusted_sha256: enforce_trusted,
+                        allowed_root_dir: Some(models_dir.to_path_buf()),
+                        verify_existing_only: false,
+                    };
+                    let v = download_file_resumable_hardened(
+                        client,
+                        fb_url,
+                        &final_path,
+                        spec.local_rel_path,
+                        model_id,
+                        completed_prefix,
+                        total_all,
+                        pulls_map,
+                        &fb_opts,
+                    )
+                    .await?;
+                    if spec.expected_size >= 1_000_000 && v.bytes_written < 1_000_000 {
+                        let _ = fs::remove_file(&final_path);
+                        return Err(ModelDownloadError::size_mismatch(
+                            spec.expected_size,
+                            v.bytes_written,
+                        ));
+                    }
+                    v
+                } else {
+                    return Err(primary_err);
+                }
+            }
+        };
+        sha256_map.insert(spec.local_rel_path.to_string(), verified.sha256);
+        completed_prefix += verified.bytes_written;
+    }
+
+    Ok((completed_prefix, sha256_map))
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn download_hf_repo_files(
     client: &Client,
     item: &CatalogItem,
+    models_dir: &Path,
     target_dir: &Path,
     mirror: &str,
     model_id: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
-) -> Result<(u64, u64), String> {
-    fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
+    require_trusted_sha256: bool,
+) -> Result<(u64, u64, HashMap<String, String>), ModelDownloadError> {
+    let enforce_trusted = require_trusted_sha256 || require_trusted_sha256_from_env();
+    check_disk_space_preflight(models_dir, item.estimated_bytes)?;
+    fs::create_dir_all(target_dir).map_err(|e| ModelDownloadError::io(e.to_string()))?;
 
     let tree_url = format!("{mirror}/api/models/{}/tree/main?recursive=true", item.repo);
-    let tree_res = client
-        .get(&tree_url)
-        .send()
+    let tree_res = match client.get(&tree_url).send().await {
+        Ok(r) if r.status().is_success() => r,
+        Ok(r) => {
+            if let Some(fb_tree_url) = hf_mirror_fallback_url(&tree_url) {
+                let fb_res = client
+                    .get(&fb_tree_url)
+                    .send()
+                    .await
+                    .map_err(|e| ModelDownloadError::network(format!("获取模型清单失败：{e}")))?;
+                if !fb_res.status().is_success() {
+                    return Err(ModelDownloadError::http_status(
+                        "模型清单",
+                        fb_res.status().as_u16(),
+                    ));
+                }
+                fb_res
+            } else {
+                return Err(ModelDownloadError::http_status(
+                    "模型清单",
+                    r.status().as_u16(),
+                ));
+            }
+        }
+        Err(e) => {
+            if let Some(fb_tree_url) = hf_mirror_fallback_url(&tree_url) {
+                let fb_res = client.get(&fb_tree_url).send().await.map_err(|fb_e| {
+                    ModelDownloadError::network(format!(
+                        "获取模型清单失败：{e}（回退亦失败：{fb_e}）"
+                    ))
+                })?;
+                if !fb_res.status().is_success() {
+                    return Err(ModelDownloadError::http_status(
+                        "模型清单",
+                        fb_res.status().as_u16(),
+                    ));
+                }
+                fb_res
+            } else {
+                return Err(ModelDownloadError::network(format!("获取模型清单失败：{e}")));
+            }
+        }
+    };
+    let tree: Vec<Value> = tree_res
+        .json()
         .await
-        .map_err(|e| format!("获取模型清单失败：{e}"))?;
-    if !tree_res.status().is_success() {
-        return Err(format!("获取模型清单失败 HTTP {}", tree_res.status()));
-    }
-    let tree: Vec<Value> = tree_res.json().await.map_err(|e| e.to_string())?;
+        .map_err(|e| ModelDownloadError::network(format!("解析模型清单失败：{e}")))?;
 
-    let files: Vec<(String, u64)> = tree
+    let files: Vec<(String, u64, Option<String>)> = tree
         .into_iter()
         .filter(|e| e.get("type").and_then(|v| v.as_str()) == Some("file"))
         .filter_map(|e| {
             let p = e.get("path").and_then(|v| v.as_str())?.to_string();
             let sz = e.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+            let lfs_sha = e
+                .get("lfs")
+                .and_then(|l| l.get("oid"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string);
             let keep = p.ends_with(".onnx")
                 || p.ends_with(".safetensors")
                 || p.ends_with(".json")
@@ -930,7 +1692,7 @@ async fn download_hf_repo_files(
                 || p.ends_with(".bin")
                 || p.ends_with(".gguf");
             if keep && !p.starts_with('.') {
-                Some((p, sz))
+                Some((p, sz, lfs_sha))
             } else {
                 None
             }
@@ -938,10 +1700,15 @@ async fn download_hf_repo_files(
         .collect();
 
     if files.is_empty() {
-        return Err("模型仓库未返回可下载文件。".to_string());
+        return Err(ModelDownloadError::network("模型仓库未返回可下载文件。"));
     }
 
-    let total_all: u64 = files.iter().map(|(_, s)| *s).sum();
+    // WP2-01: Reject missing digests BEFORE any file download when trusted digest enforcement is enabled.
+    if enforce_trusted && files.iter().any(|(_, _, sha)| sha.is_none()) {
+        return Err(ModelDownloadError::missing_trusted_sha256());
+    }
+
+    let total_all: u64 = files.iter().map(|(_, s, _)| *s).sum();
     let total_est = if total_all > 0 {
         total_all
     } else {
@@ -952,21 +1719,11 @@ async fn download_hf_repo_files(
     });
 
     let mut completed_prefix: u64 = 0;
-    for (rel_path, expected_size) in &files {
+    let mut sha256_map: HashMap<String, String> = HashMap::new();
+    for (rel_path, expected_size, expected_sha256) in &files {
         let final_path = target_dir.join(rel_path);
-        if let Some(parent) = final_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        if final_path.is_file() {
-            let sz = fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
-            if *expected_size == 0 || sz >= *expected_size {
-                completed_prefix += sz;
-                continue;
-            }
-        }
-
         let dl_url = format!("{mirror}/{}/resolve/main/{rel_path}", item.repo);
-        let written = download_single_file_resumable(
+        let verified = download_hardened_with_auto_hf_fallback(
             client,
             &dl_url,
             &final_path,
@@ -975,125 +1732,186 @@ async fn download_hf_repo_files(
             completed_prefix,
             total_est,
             pulls_map,
+            &DownloadFileOptions {
+                expected_sha256: expected_sha256.clone(),
+                required_bytes: if *expected_size > 0 {
+                    Some(*expected_size)
+                } else {
+                    None
+                },
+                expected_size_bytes: if *expected_size > 0 {
+                    Some(*expected_size)
+                } else {
+                    None
+                },
+                require_trusted_sha256: enforce_trusted,
+                allowed_root_dir: Some(models_dir.to_path_buf()),
+                verify_existing_only: false,
+            },
         )
         .await?;
-        completed_prefix += written;
+        sha256_map.insert(rel_path.clone(), verified.sha256);
+        completed_prefix += verified.bytes_written;
     }
 
-    Ok((completed_prefix, total_est))
+    Ok((completed_prefix, total_est, sha256_map))
 }
 
-async fn download_hf_repo_resumable(
+#[allow(clippy::too_many_arguments)]
+pub async fn download_hf_repo_resumable(
     client: &Client,
     item: &CatalogItem,
     models_dir: &Path,
     mirror: &str,
     model_id: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
-) -> Result<u64, String> {
+    require_trusted_sha256: bool,
+) -> Result<u64, ModelDownloadError> {
+    let enforce_trusted = require_trusted_sha256 || require_trusted_sha256_from_env();
+    check_disk_space_preflight(models_dir, item.estimated_bytes)?;
     let target_dir = models_dir.join(item.local_subdir);
-    let (completed_prefix, _) =
-        download_hf_repo_files(client, item, &target_dir, mirror, model_id, pulls_map).await?;
+    let (completed_prefix, sha256_map) = if let Some(specs) = pinned_pack_files_for(item.id) {
+        let total_all: u64 = specs.iter().map(|s| s.expected_size).sum();
+        download_pinned_pack_files_with_total(
+            client,
+            specs,
+            models_dir,
+            &target_dir,
+            mirror,
+            model_id,
+            0,
+            total_all,
+            pulls_map,
+            enforce_trusted,
+        )
+        .await?
+    } else {
+        let (done, _, shas) = download_hf_repo_files(
+            client,
+            item,
+            models_dir,
+            &target_dir,
+            mirror,
+            model_id,
+            pulls_map,
+            enforce_trusted,
+        )
+        .await?;
+        (done, shas)
+    };
 
-    fs::write(
-        target_dir.join(".complete.json"),
-        serde_json::to_string_pretty(&json!({
-            "id": item.id,
-            "repo": item.repo,
-            "completed": true
-        }))
-        .unwrap_or_default(),
-    )
-    .map_err(|e| e.to_string())?;
+    let marker_json = serde_json::to_string_pretty(&json!({
+        "id": item.id,
+        "repo": item.repo,
+        "completed": true,
+        "sha256": sha256_map
+    }))
+    .unwrap_or_default();
+    write_complete_marker_safe(&target_dir, models_dir, &marker_json)?;
 
     Ok(completed_prefix)
 }
 
-fn is_custom_mirror(mirror: &str) -> bool {
-    let trimmed = mirror.trim().trim_end_matches('/');
-    !trimmed.is_empty()
-        && trimmed != "https://hf-mirror.com"
-        && trimmed != "https://huggingface.co"
-}
-
-async fn download_sensevoice_pack_resumable(
+#[allow(clippy::too_many_arguments)]
+pub async fn download_sensevoice_pack_resumable(
     client: &Client,
     item: &CatalogItem,
     models_dir: &Path,
     mirror: &str,
     model_id: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
-) -> Result<u64, String> {
+    require_trusted_sha256: bool,
+) -> Result<u64, ModelDownloadError> {
+    let enforce_trusted = require_trusted_sha256 || require_trusted_sha256_from_env();
+    if enforce_trusted {
+        return Err(ModelDownloadError::missing_trusted_sha256());
+    }
+    check_disk_space_preflight(models_dir, item.estimated_bytes)?;
     let target_dir = models_dir.join(item.local_subdir);
-    let (mut completed_prefix, total_est) =
-        download_hf_repo_files(client, item, &target_dir, mirror, model_id, pulls_map).await?;
+    let (archive_name, archive_expected_size) =
+        sherpa_stt_runtime_archive_spec().map_err(ModelDownloadError::io)?;
+    let hf_files_total: u64 = QWEN3_ASR_PACK_FILES.iter().map(|s| s.expected_size).sum();
+    let total_all = hf_files_total + archive_expected_size;
 
-    if voice::find_sensevoice_binary_in_dir(&target_dir).is_none() {
-        let archive_name: &str = {
-            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-            {
-                "sherpa-onnx-v2.0.4-osx-arm64-static.tar.bz2"
-            }
-            #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-            {
-                "sherpa-onnx-v2.0.4-osx-x64-static.tar.bz2"
-            }
-            #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-            {
-                "sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2"
-            }
-            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-            {
-                "sherpa-onnx-v2.0.4-linux-x64-static.tar.bz2"
-            }
-            #[cfg(not(any(
-                all(target_os = "macos", target_arch = "aarch64"),
-                all(target_os = "macos", target_arch = "x86_64"),
-                all(target_os = "windows", target_arch = "x86_64"),
-                all(target_os = "linux", target_arch = "x86_64"),
-            )))]
-            {
-                return Err("当前系统架构暂不支持预编译 sherpa-onnx 运行时".to_string());
-            }
-        };
+    let (mut completed_prefix, sha256_map) = download_pinned_pack_files_with_total(
+        client,
+        QWEN3_ASR_PACK_FILES,
+        models_dir,
+        &target_dir,
+        mirror,
+        model_id,
+        0,
+        total_all,
+        pulls_map,
+        enforce_trusted,
+    )
+    .await?;
 
-        let archive_url = std::env::var("WORKSPACEX_STT_RUNTIME_ARCHIVE_URL")
+    if voice::find_sensevoice_binary_in_dir(&target_dir).is_some() {
+        completed_prefix += archive_expected_size;
+    } else {
+        let custom_archive_url = std::env::var("WORKSPACEX_STT_RUNTIME_ARCHIVE_URL")
             .ok()
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| {
-                if is_custom_mirror(mirror) {
-                    format!(
-                        "{}/k2-fsa/sherpa-onnx/releases/download/v2.0.4/{archive_name}",
-                        mirror.trim_end_matches('/')
-                    )
-                } else {
-                    format!(
-                        "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/{archive_name}"
-                    )
-                }
-            });
+            .filter(|s| !s.is_empty());
+        let has_custom_archive_env = custom_archive_url.is_some();
+        let archive_url = custom_archive_url.unwrap_or_else(|| {
+            if is_custom_mirror(mirror) {
+                format!(
+                    "{}/k2-fsa/sherpa-onnx/releases/download/v2.0.4/{archive_name}",
+                    mirror.trim_end_matches('/')
+                )
+            } else {
+                format!(
+                    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/{archive_name}"
+                )
+            }
+        });
+        let archive_expected_opt =
+            if has_custom_archive_env || is_loopback_mock_mirror(mirror) {
+                None
+            } else {
+                Some(archive_expected_size)
+            };
 
         let archive_path = target_dir.join(archive_name);
-        let written = download_single_file_resumable(
+        let verified_archive = download_file_resumable_hardened(
             client,
             &archive_url,
             &archive_path,
             archive_name,
             model_id,
             completed_prefix,
-            total_est,
+            total_all,
             pulls_map,
+            &DownloadFileOptions {
+                expected_sha256: None,
+                required_bytes: archive_expected_opt,
+                expected_size_bytes: archive_expected_opt,
+                require_trusted_sha256: enforce_trusted,
+                allowed_root_dir: Some(models_dir.to_path_buf()),
+                verify_existing_only: false,
+            },
         )
         .await?;
-        completed_prefix += written;
+        completed_prefix += verified_archive.bytes_written;
+
+        // WP2-03: Inspect tar archive listing and validate all entry paths BEFORE extraction.
+        if let Err(e) = validate_tar_archive_entries(&archive_path) {
+            let _ = fs::remove_file(&archive_path);
+            return Err(e);
+        }
 
         update_pull_progress(pulls_map, model_id, |st| {
             st.message = format!("正在解压 {archive_name}…");
             st.speed_bps = 0;
         });
 
-        let tar_cmd = if cfg!(target_os = "windows") { "tar.exe" } else { "tar" };
+        let tar_cmd = if cfg!(target_os = "windows") {
+            "tar.exe"
+        } else {
+            "tar"
+        };
         let mut cmd = std::process::Command::new(tar_cmd);
         cmd.args(["--strip-components=1", "-xf"])
             .arg(&archive_path)
@@ -1108,7 +1926,11 @@ async fn download_sensevoice_pack_resumable(
         let strip_ok = cmd.status().map(|s| s.success()).unwrap_or(false);
         if !strip_ok || voice::find_sensevoice_binary_in_dir(&target_dir).is_none() {
             let mut cmd_flat = std::process::Command::new(tar_cmd);
-            cmd_flat.args(["-xf"]).arg(&archive_path).arg("-C").arg(&target_dir);
+            cmd_flat
+                .args(["-xf"])
+                .arg(&archive_path)
+                .arg("-C")
+                .arg(&target_dir);
             #[cfg(target_os = "windows")]
             {
                 use std::os::windows::process::CommandExt;
@@ -1118,13 +1940,16 @@ async fn download_sensevoice_pack_resumable(
             let flat_ok = cmd_flat.status().map(|s| s.success()).unwrap_or(false);
             if !flat_ok {
                 let _ = fs::remove_file(&archive_path);
-                return Err(format!("解压 sherpa-onnx 运行时失败 ({archive_name})"));
+                return Err(ModelDownloadError::io(format!(
+                    "解压 sherpa-onnx 运行时失败 ({archive_name})"
+                )));
             }
         }
         let _ = fs::remove_file(&archive_path);
 
-        let bin_path = voice::find_sensevoice_binary_in_dir(&target_dir)
-            .ok_or_else(|| "解压完成但未找到 sherpa-onnx-offline 可执行文件".to_string())?;
+        let bin_path = voice::find_sensevoice_binary_in_dir(&target_dir).ok_or_else(|| {
+            ModelDownloadError::io("解压完成但未找到 sherpa-onnx-offline 可执行文件")
+        })?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1138,108 +1963,82 @@ async fn download_sensevoice_pack_resumable(
         let _ = bin_path;
     }
 
-    fs::write(
-        target_dir.join(".complete.json"),
-        serde_json::to_string_pretty(&json!({
-            "id": item.id,
-            "repo": item.repo,
-            "engine": "sherpa-onnx",
-            "completed": true
-        }))
-        .unwrap_or_default(),
-    )
-    .map_err(|e| e.to_string())?;
+    let marker_json = serde_json::to_string_pretty(&json!({
+        "id": item.id,
+        "repo": item.repo,
+        "engine": "sherpa-onnx",
+        "completed": true,
+        "sha256": sha256_map
+    }))
+    .unwrap_or_default();
+    write_complete_marker_safe(&target_dir, models_dir, &marker_json)?;
 
     Ok(completed_prefix)
 }
 
-async fn download_flux2_pack_resumable(
+#[allow(clippy::too_many_arguments)]
+pub async fn download_flux2_pack_resumable(
     client: &Client,
     item: &CatalogItem,
     models_dir: &Path,
     mirror: &str,
     model_id: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
-) -> Result<u64, String> {
-    let target_dir = models_dir.join(item.local_subdir);
-    fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
-
-    let pack_files: &[(&str, &str, &str, u64)] = &[
-        (
-            "unsloth/FLUX.2-klein-4B-GGUF",
-            "flux-2-klein-4b-Q4_K_M.gguf",
-            "flux-2-klein-4b-Q4_K_M.gguf",
-            2_604_311_104,
-        ),
-        (
-            "unsloth/Qwen3-4B-Instruct-2507-GGUF",
-            "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-            "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-            2_497_281_120,
-        ),
-        (
-            "Comfy-Org/flux2-dev",
-            "split_files/vae/flux2-vae.safetensors",
-            "flux2-vae.safetensors",
-            336_213_556,
-        ),
-    ];
-
-    let total_all: u64 = pack_files.iter().map(|(_, _, _, sz)| *sz).sum();
-    update_pull_progress(pulls_map, model_id, |st| {
-        st.total_bytes = total_all;
-    });
-
-    let mut completed_prefix: u64 = 0;
-    for (repo, remote_rel, local_name, expected_size) in pack_files {
-        let final_path = target_dir.join(local_name);
-        if final_path.is_file() {
-            let sz = fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
-            if sz >= *expected_size {
-                completed_prefix += sz;
-                continue;
-            }
-        }
-        let dl_url = format!("{mirror}/{repo}/resolve/main/{remote_rel}");
-        let written = download_single_file_resumable(
-            client,
-            &dl_url,
-            &final_path,
-            local_name,
-            model_id,
-            completed_prefix,
-            total_all,
-            pulls_map,
-        )
-        .await?;
-        completed_prefix += written;
+    require_trusted_sha256: bool,
+) -> Result<u64, ModelDownloadError> {
+    let enforce_trusted = require_trusted_sha256 || require_trusted_sha256_from_env();
+    // WP2-01: Static pack files have no pinned trusted SHA-256 yet -> fail closed with 0 HTTP hits.
+    if enforce_trusted {
+        return Err(ModelDownloadError::missing_trusted_sha256());
     }
-
-    fs::write(
-        target_dir.join(".complete.json"),
-        serde_json::to_string_pretty(&json!({
-            "id": item.id,
-            "engine": "stable-diffusion.cpp",
-            "model": "FLUX.2-klein-4B-Q4_K_M",
-            "completed": true
-        }))
-        .unwrap_or_default(),
+    check_disk_space_preflight(models_dir, item.estimated_bytes)?;
+    let target_dir = models_dir.join(item.local_subdir);
+    let total_all: u64 = FLUX2_KLEIN_4B_PACK_FILES.iter().map(|s| s.expected_size).sum();
+    let (completed_prefix, sha256_map) = download_pinned_pack_files_with_total(
+        client,
+        FLUX2_KLEIN_4B_PACK_FILES,
+        models_dir,
+        &target_dir,
+        mirror,
+        model_id,
+        0,
+        total_all,
+        pulls_map,
+        enforce_trusted,
     )
-    .map_err(|e| e.to_string())?;
+    .await?;
+
+    let marker_json = serde_json::to_string_pretty(&json!({
+        "id": item.id,
+        "engine": "stable-diffusion.cpp",
+        "model": "FLUX.2-klein-4B-Q4_K_M",
+        "completed": true,
+        "sha256": sha256_map
+    }))
+    .unwrap_or_default();
+    write_complete_marker_safe(&target_dir, models_dir, &marker_json)?;
 
     Ok(completed_prefix)
 }
 
-async fn download_qwen3_tts_pack_resumable(
+#[allow(clippy::too_many_arguments)]
+pub async fn download_qwen3_tts_pack_resumable(
     client: &Client,
     item: &CatalogItem,
     models_dir: &Path,
     mirror: &str,
     model_id: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
-) -> Result<u64, String> {
+    require_trusted_sha256: bool,
+) -> Result<u64, ModelDownloadError> {
+    let enforce_trusted = require_trusted_sha256 || require_trusted_sha256_from_env();
+    // WP2-01: Static pack files have no pinned trusted SHA-256 yet -> fail closed with 0 HTTP hits.
+    if enforce_trusted {
+        return Err(ModelDownloadError::missing_trusted_sha256());
+    }
+    check_disk_space_preflight(models_dir, item.estimated_bytes)?;
     let target_dir = models_dir.join(item.local_subdir);
-    fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&target_dir).map_err(|e| ModelDownloadError::io(e.to_string()))?;
 
     let (runtime_archive, runtime_expected_size): (&str, u64) = {
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -1260,7 +2059,9 @@ async fn download_qwen3_tts_pack_resumable(
             all(target_os = "linux", target_arch = "x86_64"),
         )))]
         {
-            return Err("当前系统架构暂不支持预编译 speech.cpp 运行时（需要 Apple Silicon macOS / Windows x64 / Linux x64）".to_string());
+            return Err(ModelDownloadError::io(
+                "当前系统架构暂不支持预编译 speech.cpp 运行时（需要 Apple Silicon macOS / Windows x64 / Linux x64）",
+            ));
         }
     };
 
@@ -1272,29 +2073,36 @@ async fn download_qwen3_tts_pack_resumable(
         st.total_bytes = total_all;
     });
 
+    let loopback_mock = is_loopback_mock_mirror(mirror);
     let mut completed_prefix: u64 = 0;
     let speech_bin = target_dir.join(if cfg!(windows) { "speech.exe" } else { "speech" });
     if speech_bin.is_file() {
         completed_prefix += runtime_expected_size;
     } else {
         let zip_path = target_dir.join(runtime_archive);
-        let gh_zip_url = std::env::var("WORKSPACEX_SPEECH_RUNTIME_ARCHIVE_URL")
+        let custom_archive_env = std::env::var("WORKSPACEX_SPEECH_RUNTIME_ARCHIVE_URL")
             .ok()
             .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| {
-                if is_custom_mirror(mirror) {
-                    format!(
-                        "{}/nyosegawa/speech.cpp/releases/download/v0.18.0/{runtime_archive}",
-                        mirror.trim_end_matches('/')
-                    )
-                } else {
-                    format!(
-                        "https://github.com/nyosegawa/speech.cpp/releases/download/v0.18.0/{runtime_archive}"
-                    )
-                }
-            });
-        download_single_file_resumable(
+            .filter(|s| !s.is_empty());
+        let has_custom_archive_env = custom_archive_env.is_some();
+        let gh_zip_url = custom_archive_env.unwrap_or_else(|| {
+            if is_custom_mirror(mirror) {
+                format!(
+                    "{}/nyosegawa/speech.cpp/releases/download/v0.18.0/{runtime_archive}",
+                    mirror.trim_end_matches('/')
+                )
+            } else {
+                format!(
+                    "https://github.com/nyosegawa/speech.cpp/releases/download/v0.18.0/{runtime_archive}"
+                )
+            }
+        });
+        let runtime_expected_opt = if has_custom_archive_env || loopback_mock {
+            None
+        } else {
+            Some(runtime_expected_size)
+        };
+        download_file_resumable_hardened(
             client,
             &gh_zip_url,
             &zip_path,
@@ -1303,8 +2111,22 @@ async fn download_qwen3_tts_pack_resumable(
             completed_prefix,
             total_all,
             pulls_map,
+            &DownloadFileOptions {
+                expected_sha256: None,
+                required_bytes: runtime_expected_opt,
+                expected_size_bytes: runtime_expected_opt,
+                require_trusted_sha256: enforce_trusted,
+                allowed_root_dir: Some(models_dir.to_path_buf()),
+                verify_existing_only: false,
+            },
         )
         .await?;
+
+        // WP2-03: Inspect zip Central Directory and validate all entry paths BEFORE extraction.
+        if let Err(e) = validate_zip_archive_entries(&zip_path) {
+            let _ = fs::remove_file(&zip_path);
+            return Err(e);
+        }
 
         update_pull_progress(pulls_map, model_id, |st| {
             st.message = format!("正在解压 {runtime_archive}…");
@@ -1319,9 +2141,14 @@ async fn download_qwen3_tts_pack_resumable(
                 .arg("-d")
                 .arg(&target_dir)
                 .status()
-                .map_err(|e| format!("解压 speech.cpp 运行时失败（缺少 unzip）：{e}"))?;
+                .map_err(|e| {
+                    ModelDownloadError::io(format!(
+                        "解压 speech.cpp 运行时失败（缺少 unzip）：{e}"
+                    ))
+                })?;
             if !status.success() {
-                return Err("解压 speech.cpp 运行时压缩包失败".to_string());
+                let _ = fs::remove_file(&zip_path);
+                return Err(ModelDownloadError::io("解压 speech.cpp 运行时压缩包失败"));
             }
             if speech_bin.is_file() {
                 use std::os::unix::fs::PermissionsExt;
@@ -1358,56 +2185,67 @@ async fn download_qwen3_tts_pack_resumable(
                     .map(|s| s.success())
                     .unwrap_or(false);
                 if !ps_ok {
-                    return Err("解压 Windows speech.cpp 运行时失败".to_string());
+                    let _ = fs::remove_file(&zip_path);
+                    return Err(ModelDownloadError::io("解压 Windows speech.cpp 运行时失败"));
                 }
             }
         }
         let _ = fs::remove_file(&zip_path);
         if !speech_bin.is_file() {
-            return Err("解压完成但未找到 speech 可执行文件".to_string());
+            return Err(ModelDownloadError::io(
+                "解压完成但未找到 speech 可执行文件",
+            ));
         }
         completed_prefix += runtime_expected_size;
     }
 
     let model_path = target_dir.join("model.gguf");
-    let model_ready = model_path.is_file()
-        && fs::metadata(&model_path).map(|m| m.len()).unwrap_or(0) >= MODEL_EXPECTED_SIZE;
-    if !model_ready {
-        let hf_model_url = format!("{mirror}/{}/resolve/main/{MODEL_REMOTE_FILE}", item.repo);
-        let written = download_single_file_resumable(
-            client,
-            &hf_model_url,
-            &model_path,
-            MODEL_REMOTE_FILE,
-            model_id,
-            completed_prefix,
-            total_all,
-            pulls_map,
-        )
-        .await?;
-        completed_prefix += written;
+    let model_expected_opt = if loopback_mock {
+        None
     } else {
-        completed_prefix += MODEL_EXPECTED_SIZE;
-    }
-
-    fs::write(
-        target_dir.join(".complete.json"),
-        serde_json::to_string_pretty(&json!({
-            "id": item.id,
-            "engine": "speech.cpp",
-            "version": "0.18.0",
-            "model": MODEL_REMOTE_FILE,
-            "completed": true
-        }))
-        .unwrap_or_default(),
+        Some(MODEL_EXPECTED_SIZE)
+    };
+    let hf_model_url = format!("{mirror}/{}/resolve/main/{MODEL_REMOTE_FILE}", item.repo);
+    let verified = download_hardened_with_auto_hf_fallback(
+        client,
+        &hf_model_url,
+        &model_path,
+        MODEL_REMOTE_FILE,
+        model_id,
+        completed_prefix,
+        total_all,
+        pulls_map,
+        &DownloadFileOptions {
+            expected_sha256: None,
+            required_bytes: model_expected_opt,
+            expected_size_bytes: model_expected_opt,
+            require_trusted_sha256: enforce_trusted,
+            allowed_root_dir: Some(models_dir.to_path_buf()),
+            verify_existing_only: false,
+        },
     )
-    .map_err(|e| e.to_string())?;
+    .await?;
+    completed_prefix += verified.bytes_written;
+
+    let marker_json = serde_json::to_string_pretty(&json!({
+        "id": item.id,
+        "repo": item.repo,
+        "engine": "speech.cpp",
+        "version": "0.18.0",
+        "model": MODEL_REMOTE_FILE,
+        "completed": true,
+        "sha256": {
+            "model.gguf": verified.sha256
+        }
+    }))
+    .unwrap_or_default();
+    write_complete_marker_safe(&target_dir, models_dir, &marker_json)?;
 
     Ok(completed_prefix)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn download_single_file_resumable(
+async fn download_single_url_resumable_once(
     client: &Client,
     url: &str,
     final_path: &Path,
@@ -1415,17 +2253,52 @@ pub async fn download_single_file_resumable(
     task_id: &str,
     completed_prefix: u64,
     total_all: u64,
+    expected_size: Option<u64>,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
 ) -> Result<u64, String> {
+    if let Some(parent) = final_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
     let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-    let existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+    let mut existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+
+    // Promote complete .part directly without issuing any network call.
+    if existing_part > 0 && Some(existing_part) == expected_size {
+        fs::rename(&part_path, final_path).map_err(|e| e.to_string())?;
+        update_pull_progress(pulls_map, task_id, |st| {
+            st.message = display_name.to_string();
+            st.downloaded_bytes = completed_prefix + existing_part;
+            if total_all > 0 {
+                st.total_bytes = total_all;
+                st.percent = (((completed_prefix + existing_part) * 100) / total_all).min(99);
+            }
+            st.resumable = true;
+            st.updated_at = now_ms();
+        });
+        return Ok(existing_part);
+    }
 
     let mut req = client.get(url);
     if existing_part > 0 {
         req = req.header("Range", format!("bytes={existing_part}-"));
     }
 
-    let res = req.send().await.map_err(|e| format!("下载 {display_name} 失败：{e}"))?;
+    let mut res = req
+        .send()
+        .await
+        .map_err(|e| format!("下载 {display_name} 失败：{e}"))?;
+
+    // On HTTP 416 Range Not Satisfiable, discard stale .part and retry cleanly from byte 0.
+    if res.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+        let _ = fs::remove_file(&part_path);
+        existing_part = 0;
+        res = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("下载 {display_name} 重试失败：{e}"))?;
+    }
+
     let status = res.status();
     let append_mode = status == reqwest::StatusCode::PARTIAL_CONTENT && existing_part > 0;
     if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
@@ -1498,8 +2371,95 @@ pub async fn download_single_file_resumable(
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
 
+    if let Some(exp) = expected_size {
+        let actual_len = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(file_bytes);
+        if file_bytes != exp || actual_len != exp {
+            let _ = fs::remove_file(&part_path);
+            return Err(format!(
+                "下载 {display_name} 大小校验失败（预期 {exp} 字节，实际 {actual_len} 字节）"
+            ));
+        }
+    }
+
     fs::rename(&part_path, final_path).map_err(|e| e.to_string())?;
     Ok(file_bytes)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn download_single_file_resumable_with_fallback(
+    client: &Client,
+    url: &str,
+    fallback_url: Option<&str>,
+    final_path: &Path,
+    display_name: &str,
+    task_id: &str,
+    completed_prefix: u64,
+    total_all: u64,
+    expected_size: Option<u64>,
+    pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
+) -> Result<u64, String> {
+    match download_single_url_resumable_once(
+        client,
+        url,
+        final_path,
+        display_name,
+        task_id,
+        completed_prefix,
+        total_all,
+        expected_size,
+        pulls_map,
+    )
+    .await
+    {
+        Ok(written) => Ok(written),
+        Err(primary_err) => {
+            if let Some(fb_url) = fallback_url.filter(|fb| !fb.is_empty() && *fb != url) {
+                download_single_url_resumable_once(
+                    client,
+                    fb_url,
+                    final_path,
+                    display_name,
+                    task_id,
+                    completed_prefix,
+                    total_all,
+                    expected_size,
+                    pulls_map,
+                )
+                .await
+                .map_err(|fb_err| format!("{primary_err}（回退 {fb_url} 亦失败：{fb_err}）"))
+            } else {
+                Err(primary_err)
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn download_single_file_resumable(
+    client: &Client,
+    url: &str,
+    final_path: &Path,
+    display_name: &str,
+    task_id: &str,
+    completed_prefix: u64,
+    total_all: u64,
+    expected_size: Option<u64>,
+    pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
+) -> Result<u64, String> {
+    let auto_fallback = hf_mirror_fallback_url(url);
+    download_single_file_resumable_with_fallback(
+        client,
+        url,
+        auto_fallback.as_deref(),
+        final_path,
+        display_name,
+        task_id,
+        completed_prefix,
+        total_all,
+        expected_size,
+        pulls_map,
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -1512,6 +2472,8 @@ mod tests {
         assert!(cats.contains(&"llm"));
         assert!(cats.contains(&"embedding"));
         assert!(cats.contains(&"stt"));
+        assert!(cats.contains(&"ocr"));
+        assert!(cats.contains(&"vision"));
         assert!(cats.contains(&"tts"));
         assert!(cats.contains(&"image"));
 
@@ -1521,8 +2483,17 @@ mod tests {
         }
 
         assert!(find_catalog_item("sensevoice-small-int8").is_some());
+        assert!(find_catalog_item("qwen3-asr-0.6b-int8").is_some());
         assert!(find_catalog_item("qwen3-tts-q5-k").is_some());
+        assert!(find_catalog_item("qwen3-tts-0.6b-customvoice").is_some());
         assert!(find_catalog_item("flux2-klein-4b").is_some());
+        assert_eq!(
+            find_catalog_item("flux-2-klein-4b").map(|c| c.id),
+            Some("flux2-klein-4b")
+        );
+        assert!(find_catalog_item("pp-ocrv5-mobile").is_some());
+        assert!(find_catalog_item("u2netp").is_some());
+        assert!(find_catalog_item("depth-anything-v2-small").is_some());
         assert!(find_catalog_item("qwen3.5:4b").is_some());
         assert!(find_catalog_item("qwen3-embedding:0.6b").is_some());
     }
@@ -1535,12 +2506,14 @@ mod tests {
         ));
         let sv_dir = dir.join("qwen3-asr-0.6b-int8");
         let tts_dir = dir.join("qwen3-tts-0.6b-customvoice");
-        fs::create_dir_all(&sv_dir).unwrap();
+        fs::create_dir_all(sv_dir.join("tokenizer")).unwrap();
         fs::create_dir_all(&tts_dir).unwrap();
 
-        // Populate .complete.json and model files WITHOUT sherpa-onnx-offline / speech binaries
-        fs::write(sv_dir.join("model.int8.onnx"), b"onnx").unwrap();
-        fs::write(sv_dir.join("tokens.txt"), b"tok 0\n").unwrap();
+        // Populate .complete.json and Qwen3-ASR model files WITHOUT sherpa-onnx-offline / speech binaries
+        fs::write(sv_dir.join("conv_frontend.onnx"), b"conv").unwrap();
+        fs::write(sv_dir.join("encoder.int8.onnx"), b"enc").unwrap();
+        fs::write(sv_dir.join("decoder.int8.onnx"), b"dec").unwrap();
+        fs::write(sv_dir.join("tokenizer").join("vocab.json"), b"{}").unwrap();
         fs::write(sv_dir.join(".complete.json"), br#"{"completed":true}"#).unwrap();
         fs::write(tts_dir.join("model.gguf"), b"gguf").unwrap();
         fs::write(tts_dir.join(".complete.json"), br#"{"completed":true}"#).unwrap();
@@ -1559,7 +2532,7 @@ mod tests {
             "qwen3-tts-0.6b-customvoice must not report installed when speech binary is missing"
         );
 
-        // Once sherpa-onnx-offline is present, merge_disk_resumable_pulls recognizes installed
+        // Once sherpa-onnx-offline is present, Qwen3-ASR layout is recognized as installed
         let bin_dir = sv_dir.join("bin");
         fs::create_dir_all(&bin_dir).unwrap();
         fs::write(bin_dir.join(voice::sherpa_binary_name()), b"bin").unwrap();
@@ -1571,7 +2544,76 @@ mod tests {
             Some("installed")
         );
 
+        // Also verify legacy SenseVoice layout (model.int8.onnx + tokens.txt + binary) is recognized
+        let legacy_dir = std::env::temp_dir().join(format!(
+            "wx-models-legacy-sv-check-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let legacy_sv = legacy_dir.join("qwen3-asr-0.6b-int8");
+        fs::create_dir_all(legacy_sv.join("bin")).unwrap();
+        fs::write(legacy_sv.join("bin").join(voice::sherpa_binary_name()), b"bin").unwrap();
+        fs::write(legacy_sv.join("model.int8.onnx"), b"onnx").unwrap();
+        fs::write(legacy_sv.join("tokens.txt"), b"tok 0\n").unwrap();
+
+        let mut pulls3 = HashMap::new();
+        merge_disk_resumable_pulls(&mut pulls3, &legacy_dir);
+        assert_eq!(
+            pulls3.get("qwen3-asr-0.6b-int8").map(|p| p.status.as_str()),
+            Some("installed")
+        );
+
         let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&legacy_dir);
+    }
+
+    #[test]
+    fn pinned_pack_specs_eliminate_over_download_and_match_catalog_estimates() {
+        let ocr = find_catalog_item("pp-ocrv5-mobile").unwrap();
+        assert_eq!(ocr.repo, "PaddlePaddle/PP-OCRv5_mobile_det_onnx");
+        assert_eq!(ocr.size_label, "21.58 MB");
+        assert_eq!(ocr.estimated_bytes, 21_584_560);
+        let ocr_sum: u64 = PP_OCRV5_MOBILE_PACK_FILES.iter().map(|s| s.expected_size).sum();
+        assert_eq!(PP_OCRV5_MOBILE_PACK_FILES.len(), 5);
+        assert_eq!(ocr_sum, ocr.estimated_bytes);
+
+        let u2 = find_catalog_item("u2netp").unwrap();
+        assert_eq!(u2.repo, "BritishWerewolf/U-2-Netp");
+        assert_eq!(u2.size_label, "4.58 MB");
+        assert_eq!(u2.estimated_bytes, 4_575_687);
+        let u2_sum: u64 = U2NETP_PACK_FILES.iter().map(|s| s.expected_size).sum();
+        assert_eq!(U2NETP_PACK_FILES.len(), 3);
+        assert_eq!(u2_sum, u2.estimated_bytes);
+
+        let depth = find_catalog_item("depth-anything-v2-small").unwrap();
+        assert_eq!(depth.repo, "onnx-community/depth-anything-v2-small");
+        assert_eq!(depth.size_label, "99.06 MB");
+        assert_eq!(depth.estimated_bytes, 99_061_338);
+        let depth_sum: u64 = DEPTH_ANYTHING_V2_SMALL_PACK_FILES
+            .iter()
+            .map(|s| s.expected_size)
+            .sum();
+        assert_eq!(DEPTH_ANYTHING_V2_SMALL_PACK_FILES.len(), 3);
+        assert_eq!(depth_sum, depth.estimated_bytes);
+
+        let flux = find_catalog_item("flux2-klein-4b").unwrap();
+        assert_eq!(flux.size_label, "5.06 GB");
+        assert_eq!(flux.estimated_bytes, 5_437_805_780);
+        let flux_sum: u64 = FLUX2_KLEIN_4B_PACK_FILES.iter().map(|s| s.expected_size).sum();
+        assert_eq!(flux_sum, flux.estimated_bytes);
+
+        let tts = find_catalog_item("qwen3-tts-0.6b-customvoice").unwrap();
+        assert_eq!(tts.repo, "sakasegawa/Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF");
+        assert_eq!(tts.size_label, "880.69 MB");
+        assert_eq!(tts.estimated_bytes, 880_686_079);
+
+        let asr = find_catalog_item("qwen3-asr-0.6b-int8").unwrap();
+        assert_eq!(
+            asr.repo,
+            "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25"
+        );
+        assert_eq!(QWEN3_ASR_PACK_FILES.len(), 6);
+        let asr_hf_sum: u64 = QWEN3_ASR_PACK_FILES.iter().map(|s| s.expected_size).sum();
+        assert_eq!(asr_hf_sum, 987_015_347);
     }
 
     #[test]
@@ -1586,6 +2628,10 @@ mod tests {
             speed_bps: 512,
             resumable: true,
             error: None,
+            error_code: None,
+            available_disk_bytes: None,
+            required_disk_bytes: None,
+            shortfall_bytes: None,
             updated_at: 123456,
         };
         let v = serde_json::to_value(&p).unwrap();
@@ -1596,5 +2642,30 @@ mod tests {
         assert_eq!(v["totalBytes"], 4096);
         assert_eq!(v["speed_bps"], 512);
         assert_eq!(v["speedBps"], 512);
+
+        let disk_err = ModelPullProgress {
+            model: "flux2-klein-4b".to_string(),
+            status: "error".to_string(),
+            message: "INSUFFICIENT_DISK_SPACE".to_string(),
+            downloaded_bytes: 0,
+            total_bytes: 5_437_805_780,
+            percent: 0,
+            speed_bps: 0,
+            resumable: true,
+            error: Some("INSUFFICIENT_DISK_SPACE".to_string()),
+            error_code: Some("INSUFFICIENT_DISK_SPACE".to_string()),
+            available_disk_bytes: Some(1_000),
+            required_disk_bytes: Some(5_000),
+            shortfall_bytes: None,
+            updated_at: 123456,
+        };
+        let dv = serde_json::to_value(&disk_err).unwrap();
+        assert_eq!(dv["errorCode"], "INSUFFICIENT_DISK_SPACE");
+        assert_eq!(dv["availableDiskBytes"], 1_000);
+        assert_eq!(dv["availableBytes"], 1_000);
+        assert_eq!(dv["requiredDiskBytes"], 5_000);
+        assert_eq!(dv["requiredBytes"], 5_000);
+        assert_eq!(dv["shortfallBytes"], 4_000);
+        assert_eq!(dv["shortfallDiskBytes"], 4_000);
     }
 }

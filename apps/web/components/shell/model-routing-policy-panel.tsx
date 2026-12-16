@@ -123,6 +123,7 @@ export function ModelRoutingPolicyPanel({
   const [modelsStatus, setModelsStatus] = React.useState<CoreModelsStatusPayload | null>(null);
   const [pullProgress, setPullProgress] = React.useState<Record<string, CoreModelPullProgress>>({});
   const [loadingModels, setLoadingModels] = React.useState(false);
+  const [startingOllama, setStartingOllama] = React.useState(false);
   const [modelNotice, setModelNotice] = React.useState<string | null>(null);
 
   const refreshPolicy = React.useCallback(async () => {
@@ -187,24 +188,32 @@ export function ModelRoutingPolicyPanel({
     setSaveNotice(null);
     setPolicy((prev) => {
       const currentSlot = prev.slots[slotId];
-      const nextTarget = prev.preset === "local-only" ? "local" : (patch.target ?? currentSlot.target);
-      const nextModel = patch.modelId ?? currentSlot.modelId;
-      const nextCostTier = inferCostTier(nextTarget, nextModel, prev.preset);
-      const nextPreset =
+      const nextPreset: ModelPolicyPreset =
         prev.preset === "local-only" && patch.target && patch.target !== "local"
           ? "custom"
           : prev.preset;
+      const nextTarget =
+        nextPreset === "local-only" ? "local" : (patch.target ?? currentSlot.target);
+      const nextModel = patch.modelId ?? currentSlot.modelId;
+      const nextCostTier = inferCostTier(nextTarget, nextModel, nextPreset);
+      const updatedSlot = {
+        ...currentSlot,
+        target: nextTarget,
+        modelId: nextModel,
+        costTier: nextCostTier,
+        costBadge: MODEL_COST_TIER_BADGES[nextCostTier],
+      };
       return applyPolicyUpdateLocally(prev, {
         preset: nextPreset,
-        slots: {
-          [slotId]: {
-            ...currentSlot,
-            target: nextTarget,
-            modelId: nextModel,
-            costTier: nextCostTier,
-            costBadge: MODEL_COST_TIER_BADGES[nextCostTier],
-          },
-        },
+        slots:
+          nextPreset !== prev.preset
+            ? {
+                ...prev.slots,
+                [slotId]: updatedSlot,
+              }
+            : {
+                [slotId]: updatedSlot,
+              },
       });
     });
   };
@@ -316,6 +325,39 @@ export function ModelRoutingPolicyPanel({
       setModelNotice(`暂停 ${modelId} 失败，请检查本地运行时连接。`);
     }
   };
+
+  const handleStartOllama = async () => {
+    setStartingOllama(true);
+    setModelNotice("正在启动本地 Ollama…");
+    const base = baseUrl ? baseUrl.replace(/\/+$/, "") : "";
+    try {
+      const resp = await fetch(`${base}/_core/models/start-ollama`, {
+        method: "POST",
+      });
+      if (!resp.ok) {
+        setModelNotice(`启动本地 Ollama 失败（HTTP_${resp.status}），请确认已安装 Ollama 或本地核心服务可用。`);
+        return;
+      }
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        ollama_running?: boolean;
+        error?: string;
+      };
+      if (!data.ollama_running && data.error) {
+        setModelNotice(`启动本地 Ollama 失败：${data.error}`);
+      } else {
+        setModelNotice("已触发本地 Ollama 启动，正在刷新状态…");
+      }
+      await refreshModels();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "本地核心服务不可达";
+      setModelNotice(`启动本地 Ollama 失败（${msg}），请检查本地 WorkSpaceX Core 连接。`);
+    } finally {
+      setStartingOllama(false);
+    }
+  };
+
+  const ollamaRunning = Boolean(modelsStatus?.ollama_running);
 
   const installedSet = React.useMemo(() => {
     const list = [
@@ -470,7 +512,6 @@ export function ModelRoutingPolicyPanel({
                       <select
                         aria-label={`${meta.label} 路由目标`}
                         data-testid={`policy-slot-target-${testSuffix}`}
-                        disabled={policy.preset === "local-only"}
                         value={slot.target}
                         onChange={(e) =>
                           handleUpdateSlot(slotId, {
@@ -792,16 +833,30 @@ export function ModelRoutingPolicyPanel({
                 ? `本机配置：${modelsStatus.hardware.chip} · ${modelsStatus.hardware.ram_gb} GB 内存（${modelsStatus.hardware.tier}）`
                 : "连接本地 WorkSpaceX Core 后自动识别芯片与内存；支持断点续传下载全部四类模型"}
             </span>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              disabled={loadingModels}
-              onClick={() => void refreshModels()}
-            >
-              <RefreshCw aria-hidden className={loadingModels ? "mr-1 h-3 w-3 animate-spin" : "mr-1 h-3 w-3"} />
-              刷新状态
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!ollamaRunning && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="primary"
+                  data-testid="models-start-ollama-btn"
+                  disabled={startingOllama}
+                  onClick={() => void handleStartOllama()}
+                >
+                  {startingOllama ? "正在启动 Ollama…" : "▶ 一键启动本地 Ollama"}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={loadingModels}
+                onClick={() => void refreshModels()}
+              >
+                <RefreshCw aria-hidden className={loadingModels ? "mr-1 h-3 w-3 animate-spin" : "mr-1 h-3 w-3"} />
+                刷新状态
+              </Button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
