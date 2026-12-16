@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useI18n } from '@/lib/i18n/provider';
 
 export function BoardDiagramSourceExport({ objects }: { objects: WhiteboardObject[] }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
   const ids = [...new Set(objects.flatMap(object => {
@@ -19,11 +20,11 @@ export function BoardDiagramSourceExport({ objects }: { objects: WhiteboardObjec
   if (!ids.length) return null;
   const id = ids.includes(selected) ? selected : ids[0]!;
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild><Button variant="ghost" className="mt-2 w-full justify-start" data-testid="board-diagram-source-export">导出图形源码…</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="ghost" className="mt-2 w-full justify-start" data-testid="board-diagram-source-export">{t("wb.diagramExport.trigger")}</Button></DialogTrigger>
     <DialogContent>
-      <DialogTitle>导出图形源码</DialogTitle>
-      <DialogDescription>选择一个图形，将其当前内容导出为可编辑的 Markdown 文件。</DialogDescription>
-      <label className="grid gap-1 text-13 font-medium">源图形
+      <DialogTitle>{t("wb.diagramExport.title")}</DialogTitle>
+      <DialogDescription>{t("wb.diagramExport.desc")}</DialogDescription>
+      <label className="grid gap-1 text-13 font-medium">{t("wb.diagramExport.sourceDiagram")}
         <select value={id} onChange={event => setSelected(event.target.value)}>{ids.map(value => <option key={value} value={value}>{value}</option>)}</select>
       </label>
       {open && <DiagramSourceDownload key={id} id={id} objects={objects}/>}
@@ -43,7 +44,7 @@ function DiagramSourceDownload({ id, objects }: { id: string; objects: Whiteboar
     const language = model.kind === 'template' ? (model.meta?.templateKey === 'persona' ? 'persona' : 'canvas') : 'mermaid';
     source = `\`\`\`${language}\n${modelToMermaid(model)}\n\`\`\``;
   } catch {
-    return <p role="alert">图形关系已不完整。请恢复缺失节点后重新导出。</p>;
+    return <p role="alert">{t("wb.diagramExport.incomplete")}</p>;
   }
   function download() {
     setStatus('');
@@ -57,7 +58,7 @@ function DiagramSourceDownload({ id, objects }: { id: string; objects: Whiteboar
         link.download = `diagram-${id}.md`;
         document.body.appendChild(link);
         link.click();
-        setStatus(`已发起下载：${link.download}`);
+        setStatus(t("wb.download.started", { file: link.download }));
       } finally {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -80,13 +81,13 @@ function DiagramSourceDownload({ id, objects }: { id: string; objects: Whiteboar
     }
   }
   return <>
-    <Textarea ref={preview} aria-label="源码预览" data-testid="board-diagram-source" readOnly value={source} rows={14}/>
+    <Textarea ref={preview} aria-label={t("wb.diagramExport.previewAria")} data-testid="board-diagram-source" readOnly value={source} rows={14}/>
     <div className="flex flex-wrap gap-2">
       <Button data-testid="board-diagram-copy" onClick={() => void copySource()}>{t('englishCleanup.boardDiagramSourceCopy')}</Button>
-      <Button variant="outline" onClick={download}>下载 Markdown 源码</Button>
+      <Button variant="outline" onClick={download}>{t("wb.diagramExport.downloadMd")}</Button>
     </div>
     <p role="status" className="break-words text-12 empty:hidden">{status}</p>
-    {downloadFailed && <p role="alert">源码下载失败。可重试，或从预览中复制源码。</p>}
+    {downloadFailed && <p role="alert">{t("wb.diagramExport.downloadFailed")}</p>}
     {copyFailed && <p role="alert">{t('englishCleanup.boardDiagramSourceCopyFailed')}</p>}
   </>;
 }

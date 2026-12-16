@@ -6,7 +6,7 @@
  * 上下文切片与 Evidence Provenance，严格遵守 `local-only` 零外联边界。
  */
 import type { localAiRuntime } from "@repo/contracts";
-import { DEFAULT_LOCAL_RUNTIME_BASE_URL } from "./chat-capability-router";
+import { resolveDefaultLocalRuntimeBaseUrl } from "./chat-capability-router";
 
 export interface ChatAttachmentInput {
   readonly id: string;
@@ -85,7 +85,7 @@ export async function preprocessChatAttachmentsLocally(input: {
   readonly chunks: readonly MultimodalContextChunk[];
   readonly skipped: readonly { readonly attachmentId: string; readonly reason: string }[];
 }> {
-  const baseUrl = (input.baseUrl ?? DEFAULT_LOCAL_RUNTIME_BASE_URL).replace(/\/$/, "");
+  const baseUrl = (input.baseUrl ?? resolveDefaultLocalRuntimeBaseUrl()).replace(/\/$/, "");
   const fetchFn = input.fetchImpl ?? globalThis.fetch;
   const chunks: MultimodalContextChunk[] = [];
   const skipped: { readonly attachmentId: string; readonly reason: string }[] = [];

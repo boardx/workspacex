@@ -8,6 +8,26 @@ import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type 
 import { BOARD_POPOVER_WIDTH, boardAnchoredMenuPosition, scheduleBoardMenuPosition } from "./board-menu-position";
 import { BoardSubmenuChevron } from "./board-submenu-chevron";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/provider";
+import {
+  whiteboardProjectBilingualEn,
+  whiteboardProjectBilingualZhCN,
+} from "@/lib/i18n/namespaces/whiteboard-project-bilingual";
+
+const INSPECTOR_TESTID_BY_LABEL: Record<string, string> = {
+  [whiteboardProjectBilingualZhCN["wb.popover.inspectorActions"]]: "actions",
+  [whiteboardProjectBilingualEn["wb.popover.inspectorActions"]]: "actions",
+  [whiteboardProjectBilingualZhCN["wb.popover.inspectorLayout"]]: "layout",
+  [whiteboardProjectBilingualEn["wb.popover.inspectorLayout"]]: "layout",
+  [whiteboardProjectBilingualZhCN["wb.popover.inspectorAppearance"]]: "appearance",
+  [whiteboardProjectBilingualEn["wb.popover.inspectorAppearance"]]: "appearance",
+  [whiteboardProjectBilingualZhCN["wb.popover.inspectorSticky"]]: "sticky",
+  [whiteboardProjectBilingualEn["wb.popover.inspectorSticky"]]: "sticky",
+  [whiteboardProjectBilingualZhCN["wb.popover.inspectorText"]]: "text",
+  [whiteboardProjectBilingualEn["wb.popover.inspectorText"]]: "text",
+  [whiteboardProjectBilingualZhCN["wb.popover.inspectorMetadata"]]: "metadata",
+  [whiteboardProjectBilingualEn["wb.popover.inspectorMetadata"]]: "metadata",
+};
 import { Button } from "@/components/ui/button";
 
 // Preset groups contain normal toggle buttons. Moving focus previews the option
@@ -41,6 +61,7 @@ type MenuAnchor = { left: number; top: number; maxHeight: number; side: "above" 
 
 /** Non-modal inspector: explicit entry, Escape/outside dismissal and focus return. */
 export function BoardToolPopover({ label, children, trigger, open, onOpenChange, placement = "right", compact = false, hideTitle = false, showChevron = true, icon: Icon, expandOnNarrowViewport = false, onEscapeKeyDown, onCloseAutoFocus }: { label: string; children: ReactNode; trigger?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; placement?: "left" | "right" | "above"; compact?: boolean; hideTitle?: boolean; showChevron?: boolean; icon?: LucideIcon; expandOnNarrowViewport?: boolean; onEscapeKeyDown?: (event: KeyboardEvent) => void; onCloseAutoFocus?: (event: Event) => void }) {
+  const { t } = useI18n();
   const id = useId();
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = open ?? localOpen;
@@ -159,7 +180,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
   // button's right edge instead of becoming another flex-layout child.
   const actualTrigger = isValidElement<{children?: ReactNode;className?: string}>(trigger) ? cloneElement(trigger, {className:cn(trigger.props.className,"relative")}, <>{trigger.props.children}{cue}</>) : trigger;
   return <Dialog.Root modal={false} open={isOpen} onOpenChange={updateOpen}>
-    <Dialog.Trigger ref={triggerRef} asChild>{actualTrigger ?? <Button data-testid={`board-inspector-${({ "更多操作": "actions", "布局": "layout", "外观": "appearance", "便利贴样式": "sticky", "文字样式": "text", "标签与链接": "metadata" } as Record<string, string>)[label] ?? "open"}`} variant="ghost" className="relative min-h-11 shrink-0 px-3">{label}{cue}</Button>}</Dialog.Trigger>
+    <Dialog.Trigger ref={triggerRef} asChild>{actualTrigger ?? <Button data-testid={`board-inspector-${INSPECTOR_TESTID_BY_LABEL[label] ?? "open"}`} variant="ghost" className="relative min-h-11 shrink-0 px-3">{label}{cue}</Button>}</Dialog.Trigger>
     <Dialog.Portal><Dialog.Content ref={menuRef} data-testid="board-tool-popover" data-board-popover-preferred-placement={placement} data-board-popover-placement={anchor.side} data-board-menu-overlays-selection={anchor.overlaysSelection || undefined} style={{
       left: anchor.left,
       top: anchor.top,
@@ -177,7 +198,7 @@ export function BoardToolPopover({ label, children, trigger, open, onOpenChange,
         <Dialog.Title className={hideTitle || Icon ? "sr-only" : cn("col-start-1 row-start-1 font-medium", compact ? "text-12" : "text-14")}>{label}</Dialog.Title>
         <div className="col-span-2 col-start-1 row-start-2 min-w-0">{children}</div>
         <Dialog.Close asChild>
-          <Button variant="ghost" size="icon" aria-label={`关闭${label}`} className={cn("col-start-2 row-start-1", compact ? "h-6 w-6 !min-h-6 !min-w-6" : "min-h-11 min-w-11")}>
+          <Button variant="ghost" size="icon" aria-label={t("wb.popover.closeLabel", { label })} className={cn("col-start-2 row-start-1", compact ? "h-6 w-6 !min-h-6 !min-w-6" : "min-h-11 min-w-11")}>
             <X className="h-4 w-4" />
           </Button>
         </Dialog.Close>

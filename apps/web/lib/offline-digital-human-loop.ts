@@ -9,7 +9,7 @@
  * 5. `/v1/knowledge/ingest` — 强制写入 `simulated: true` 溯源标记，杜绝冒充真实田野研究。
  */
 import type { localAiRuntime } from "@repo/contracts";
-import { DEFAULT_LOCAL_RUNTIME_BASE_URL } from "./chat-capability-router";
+import { resolveDefaultLocalRuntimeBaseUrl } from "./chat-capability-router";
 
 export interface SimulatedInterviewTurnResult {
   readonly turnId: string;
@@ -36,7 +36,7 @@ export async function runOfflineDigitalHumanTurn(input: {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;
 }): Promise<SimulatedInterviewTurnResult> {
-  const baseUrl = (input.baseUrl ?? DEFAULT_LOCAL_RUNTIME_BASE_URL).replace(/\/$/, "");
+  const baseUrl = (input.baseUrl ?? resolveDefaultLocalRuntimeBaseUrl()).replace(/\/$/, "");
   const fetchFn = input.fetchImpl ?? globalThis.fetch;
 
   let questionText = (input.questionText ?? "").trim();

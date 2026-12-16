@@ -52,7 +52,7 @@ const KIND_META: Record<ProjectResearchSub, {
   /** 去 Studio 新建的入口；`null` = 该类型就地创建（见 `create`）。 */
   newHref: string | null;
   /** 就地创建一份并返回它的 id（随后挂到项目并进入它）。 */
-  create?: () => Promise<string>;
+  create?: (locale?: Locale) => Promise<string>;
   detailHref: (id: string) => string;
   /** 「关联已有」候选来源；`null` = 该类型不能手工挂。 */
   candidates: (() => Promise<ResourceCandidate[]>) | null;
@@ -106,7 +106,7 @@ const KIND_META: Record<ProjectResearchSub, {
     icon: PenLine,
     meta: "projectResources.meta.whiteboard",
     newHref: null,
-    create: async () => (await createBoard({ requestId: crypto.randomUUID(), name: "未命名白板" })).id,
+    create: async (locale: Locale = "zh-CN") => (await createBoard({ requestId: crypto.randomUUID(), name: translate(locale, "englishCleanup.untitledBoard") })).id,
     detailHref: (id) => `/studio/board/${encodeURIComponent(id)}`,
     candidates: async () => {
       const items: ResourceCandidate[] = [];
@@ -124,7 +124,7 @@ const KIND_META: Record<ProjectResearchSub, {
     icon: Palette,
     meta: "projectResources.meta.design",
     newHref: null,
-    create: async () => (await createDesignProject({ name: "未命名设计", template: "ui" })).project.id,
+    create: async (locale: Locale = "zh-CN") => (await createDesignProject({ name: translate(locale, "projBilingual.resources.untitledDesign"), template: "ui" })).project.id,
     detailHref: (id) => `/studio/design-workbench/${encodeURIComponent(id)}`,
     candidates: async () => (await listDesignProjects()).items
       .map((d) => ({ id: d.id, title: d.name, updatedAt: d.updatedAt })),
@@ -153,11 +153,11 @@ export function projectResourceIcon(kind: ProjectResourceKind): LucideIcon {
  * 「新建 ▾」选了某一类：Studio 类型直接给出带 `?projectId=` 的新建入口；白板 / 设计就地创建一份、
  * 挂到本项目，给出进入它的链接。调用方负责跳转。
  */
-export async function startNewProjectResource(sub: ProjectResearchSub, projectId: string): Promise<string> {
+export async function startNewProjectResource(sub: ProjectResearchSub, projectId: string, locale: Locale = "zh-CN"): Promise<string> {
   const meta = KIND_META[sub];
   if (meta.newHref !== null) return withProjectId(meta.newHref, projectId);
-  if (!meta.create) throw new Error("该类型没有新建入口");
-  const id = await meta.create();
+  if (!meta.create) throw new Error(translate(locale, "projBilingual.resources.noCreateEntry"));
+  const id = await meta.create(locale);
   await linkProjectResource({ projectId, kind: meta.resourceKind, resourceId: id });
   return withProjectId(meta.detailHref(id), projectId);
 }
@@ -233,7 +233,7 @@ export function ProjectResourceSection({ projectId, kind, canWrite, initialLinkO
     if (!canWrite || !meta.create) return;
     setCreating(true); setActionError(null);
     try {
-      const href = await startNewProjectResource(kind, projectId);
+      const href = await startNewProjectResource(kind, projectId, locale);
       onChanged?.();
       router.push(transformCreateHref ? transformCreateHref(href) : href);
     } catch (e) {

@@ -2,6 +2,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { MessagesSquare, Plus } from "lucide-react";
+import { useI18n } from "@/lib/i18n/provider";
+import { translate, type MessageKey } from "@/lib/i18n/messages";
+import type { Locale } from "@/lib/i18n/locale";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,24 +33,25 @@ import { CHAT_VISIBILITY_LABEL } from "@/lib/chat-visibility";
 const SHARE_SCOPES = ["member-private", "group-shared", "plenary"] as const;
 type ShareScope = (typeof SHARE_SCOPES)[number];
 /** 一键新建的默认标题——与个人线程的服务端默认名同字，用户进线程后可改。 */
-export const DEFAULT_PROJECT_THREAD_TITLE = "新对话";
+export const DEFAULT_PROJECT_THREAD_TITLE = translate("zh-CN", "projBilingual.conversations.defaultTitle");
 
 export function ProjectConversations({ projectId, canWrite, embedded = false }: { projectId: string; canWrite: boolean; embedded?: boolean }) {
+  const { locale, t } = useI18n();
   const router = useRouter();
   const [data, setData] = React.useState<ListThreadsOut | null>(null);
   const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [errorCause, setErrorCause] = React.useState<unknown>(null);
   const [creating, setCreating] = React.useState(false);
   const [sharing, setSharing] = React.useState<string | null>(null);
-  const [shareError, setShareError] = React.useState<string | null>(null);
+  const [shareErrorCause, setShareErrorCause] = React.useState<unknown>(null);
 
   const load = React.useCallback(async () => {
     if (!getStoredSessionToken()) { setData(null); return; }
-    setLoading(true); setError(null);
+    setLoading(true); setErrorCause(null);
     try {
       setData(await listThreads(projectId));
     } catch (e) {
-      setError(describeFailure(e));
+      setErrorCause(() => e);
     } finally {
       setLoading(false);
     }
@@ -56,13 +60,13 @@ export function ProjectConversations({ projectId, canWrite, embedded = false }: 
   React.useEffect(() => { void load(); }, [load]);
 
   async function share(threadId: string, scope: ShareScope) {
-    setSharing(threadId); setShareError(null);
+    setSharing(threadId); setShareErrorCause(null);
     try {
       const current = await getThread(threadId, projectId);
       await setThreadVisibility(threadId, projectId, scope, current.thread.version);
       await load();
     } catch (e) {
-      setShareError(describeFailure(e));
+      setShareErrorCause(() => e);
     } finally {
       setSharing(null);
     }
@@ -71,29 +75,42 @@ export function ProjectConversations({ projectId, canWrite, embedded = false }: 
   const threadHref = (id: string) => `/chat/${encodeURIComponent(id)}?projectId=${encodeURIComponent(projectId)}`;
 
   async function create() {
-    setCreating(true); setError(null);
+    setCreating(true); setErrorCause(null);
     try {
       // 项目线程 create 空标题是 422 TITLE_INVALID（2026-08-11 人类裁决，
       // `thread-badge-single-source.test.ts` 钉住；只有个人线程留空才起默认名）——
       // 「一键新建」在这里起同一个默认名，进入线程后可改名。
-      const out = await createProjectThread(projectId, DEFAULT_PROJECT_THREAD_TITLE);
+      const out = await createProjectThread(projectId, locale === "en" ? t("projBilingual.conversations.defaultTitle") : DEFAULT_PROJECT_THREAD_TITLE);
       router.push(threadHref(out.threadId));
     } catch (e) {
-      setError(describeFailure(e));
+      setErrorCause(() => e);
       setCreating(false);
     }
   }
 
+  const error = errorCause === null ? null : describeFailure(errorCause, locale);
+  const shareError = shareErrorCause === null ? null : describeFailure(shareErrorCause, locale);
+  const visibilityLabel = (scope: string) =>
+    Object.prototype.hasOwnProperty.call(CHAT_VISIBILITY_LABEL, scope)
+      ? t(`projBilingual.conversations.vis.${scope}` as MessageKey)
+      : scope;
+  const groupHeading = (raw: string) => {
+    if (locale !== "en") return raw;
+    if (raw === translate("zh-CN", "projBilingual.conversations.groupToday")) return t("projBilingual.conversations.groupToday");
+    if (raw === translate("zh-CN", "projBilingual.conversations.groupThisWeek")) return t("projBilingual.conversations.groupThisWeek");
+    if (raw === translate("zh-CN", "projBilingual.conversations.groupEarlier")) return t("projBilingual.conversations.groupEarlier");
+    return raw;
+  };
   const cards = data?.groups.flatMap((g) => g.cards.map((c) => ({ group: g.label, ...c }))) ?? [];
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 p-4 sm:p-6" data-testid="project-conversations">
       {!embedded && <div className="flex flex-wrap items-center gap-2">
-        <SectionTitle meta="本项目里的对话：成员按可见范围各看各的" className="mb-0">对话</SectionTitle>
+        <SectionTitle meta={t("projBilingual.conversations.meta")} className="mb-0">{t("projBilingual.conversations.title")}</SectionTitle>
         <span className="flex-1" />
         {canWrite && (
           <Button size="sm" variant="primary" disabled={creating} onClick={() => void create()} data-testid="project-conversations-new">
-            <Plus aria-hidden className="h-3.5 w-3.5" />在本项目中新建对话
+            <Plus aria-hidden className="h-3.5 w-3.5" />{t("projBilingual.conversations.newInProject")}
           </Button>
         )}
       </div>}
@@ -104,20 +121,20 @@ export function ProjectConversations({ projectId, canWrite, embedded = false }: 
       {error !== null ? (
         <Card><p className="p-4 text-12 text-destructive" data-testid="project-conversations-error">{error}</p></Card>
       ) : loading && data === null ? (
-        <Card><p className="p-4 text-12 text-muted-foreground" data-testid="project-conversations-loading">读取对话中…</p></Card>
+        <Card><p className="p-4 text-12 text-muted-foreground" data-testid="project-conversations-loading">{t("projBilingual.conversations.loading")}</p></Card>
       ) : data === null ? (
-        <Card><p className="p-4 text-12 text-muted-foreground" data-testid="project-conversations-anonymous">请先登录。</p></Card>
+        <Card><p className="p-4 text-12 text-muted-foreground" data-testid="project-conversations-anonymous">{t("projBilingual.conversations.signIn")}</p></Card>
       ) : cards.length === 0 ? (
         <Card>
           <p className="p-4 text-12 leading-relaxed text-muted-foreground" data-testid="project-conversations-empty">
-            本项目还没有你能看到的对话。{canWrite ? "点「在本项目中新建对话」开始。" : ""}
+            {t("projBilingual.conversations.empty")}{canWrite ? (locale === "en" ? ` ${t("projBilingual.conversations.emptyCreateHint")}` : t("projBilingual.conversations.emptyCreateHint")) : ""}
           </p>
         </Card>
       ) : (
         <div className="flex flex-col gap-3" data-testid="project-conversations-list">
           {data.groups.filter((g) => g.cards.length > 0).map((g) => (
             <section key={g.label}>
-              <h3 className="mb-1.5 px-1 text-11 font-medium uppercase tracking-wide text-muted-foreground">{g.label}</h3>
+              <h3 className="mb-1.5 px-1 text-11 font-medium uppercase tracking-wide text-muted-foreground">{groupHeading(g.label)}</h3>
               <ResourceGrid as="ul">
                 {g.cards.map((c) => (
                   <li key={c.id}>
@@ -127,7 +144,7 @@ export function ProjectConversations({ projectId, canWrite, embedded = false }: 
                       cardTestId={`project-conversation-card-${c.id}`}
                       icon={MessagesSquare}
                       title={c.title}
-                      typeLabel="对话"
+                      typeLabel={t("projBilingual.conversations.title")}
                       meta={<UpdatedAt iso={c.lastActivityAt} />}
                       footer={
                         <>
@@ -137,13 +154,13 @@ export function ProjectConversations({ projectId, canWrite, embedded = false }: 
                               value={c.visibilityScope}
                               disabled={sharing === c.id}
                               onValueChange={(v) => void share(c.id, v as ShareScope)}
-                              options={SHARE_SCOPES.map((k) => ({ value: k, label: CHAT_VISIBILITY_LABEL[k] }))}
+                              options={SHARE_SCOPES.map((k) => ({ value: k, label: visibilityLabel(k) }))}
                               className="min-w-[7rem]"
                             />
                           ) : (
-                            <Badge tone="outline">{CHAT_VISIBILITY_LABEL[c.visibilityScope] ?? c.visibilityScope}</Badge>
+                            <Badge tone="outline">{visibilityLabel(c.visibilityScope)}</Badge>
                           )}
-                          {c.artifactCount > 0 && <Badge tone="neutral">产物 {c.artifactCount}</Badge>}
+                          {c.artifactCount > 0 && <Badge tone="neutral">{t("projBilingual.conversations.artifactsCount", { count: c.artifactCount })}</Badge>}
                         </>
                       }
                     />
@@ -158,17 +175,17 @@ export function ProjectConversations({ projectId, canWrite, embedded = false }: 
   );
 }
 
-function describeFailure(e: unknown): string {
+function describeFailure(e: unknown, locale: Locale): string {
   if (e instanceof ApiError) {
     switch (e.reasonCode) {
-      case "NO_PROJECT_ROLE": return "你不在这个项目里，看不到项目内的对话。";
-      case "NO_WRITE_ROLE": return "只有这条对话的创建者或本项目引导师能改它的可见范围。";
-      case "VERSION_CHANGED": return "这条对话刚被别人改过，列表已刷新，请再试一次。";
-      case "PROJECT_ARCHIVED": return "项目已归档，不能再新建对话。";
-      case "AUTH_SERVICE_UNAVAILABLE": return "身份校验服务暂时不可用，请稍后重试。";
+      case "NO_PROJECT_ROLE": return translate(locale, "projBilingual.conversations.errNoRole");
+      case "NO_WRITE_ROLE": return translate(locale, "projBilingual.conversations.errNoWriteRole");
+      case "VERSION_CHANGED": return translate(locale, "projBilingual.conversations.errVersionChanged");
+      case "PROJECT_ARCHIVED": return translate(locale, "projBilingual.conversations.errArchived");
+      case "AUTH_SERVICE_UNAVAILABLE": return translate(locale, "projBilingual.aiSettings.errAuthUnavailable");
     }
-    if (e.status === 401) return "登录已失效，请重新登录。";
-    return httpFailureText(e.status);
+    if (e.status === 401) return translate(locale, "projBilingual.collab.errSessionExpired");
+    return httpFailureText(e.status, locale);
   }
-  return e instanceof Error ? e.message : "操作失败，请稍后重试。";
+  return e instanceof Error ? e.message : translate(locale, "projBilingual.aiSettings.errFailed");
 }

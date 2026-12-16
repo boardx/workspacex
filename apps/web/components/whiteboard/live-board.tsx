@@ -1,5 +1,6 @@
 'use client';
 import { useI18n } from '@/lib/i18n/provider';
+import { QuickLanguageToggle } from '@/components/shell/language-switcher';
 import { useBrowserTitle } from "@/components/system/browser-title";
 import {createWhiteboardReceiptObserver} from '../../lib/whiteboard-provider-observer';
 import {readBoardArtifactFocus} from './use-board-artifact-focus';
@@ -34,8 +35,7 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
   /** Embedded hosts own navigation and keep their document title. */
   onExit?: () => void;
 }) {
-  const { locale, t } = useI18n();
-  const english = locale === "en";
+  const { t } = useI18n();
   const router = useRouter();
   const search=useSearchParams();
   const artifactFocus=onExit ? null : readBoardArtifactFocus(search);
@@ -60,7 +60,7 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
     if (renamePending.current || state.phase !== "online" || !["owner", "editor"].includes(state.role) || state.archived || !name.trim() || name.trim() === board?.name) return;
     renamePending.current = true;
     try { setBoard(await updateBoard(boardId, { name: name.trim() })); setProposalError(""); }
-    catch { setProposalError("白板重命名失败，请重试。"); }
+    catch { setProposalError(t("wb.live.renameFailed")); }
     finally { renamePending.current = false; }
   };
   const [importOpen,setImportOpen]=useState(false);
@@ -90,6 +90,8 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
     return()=>{clearInterval(timer);controller.abort();};
   },[boardId,isGuestMode,roomId]);
   useEffect(()=>{let active=true;if(isGuestMode||!deviceId){setRoomReconnectToken(null);return;}const key=`board-room:${boardId}:${roomId}:${deviceId}`,reconnectToken=sessionStorage.getItem(key)??undefined;void joinBoardRoom(boardId,{roomId,deviceId,deviceKind:'meeting-display',...(reconnectToken?{reconnectToken}:{})}).then(identity=>{if(!active)return;sessionStorage.setItem(key,identity.reconnectToken);setRoomActorId(identity.actorId);setRoomReconnectToken(identity.reconnectToken)}).catch(()=>{if(active){setRoomActorId(null);setRoomReconnectToken(null)}});return()=>{active=false};},[boardId,isGuestMode,roomId,deviceId]);
+  const tRef = useRef(t);
+  tRef.current = t;
   useEffect(() => {
     let active = true; const document = createWhiteboardDocument(); let provider: WhiteboardProvider | undefined;
     setOrganizeFitRequest(null); setDoc(null); setBoard(null); setFailed(false); setState(initial); setAIUndo(isGuestMode ? null : readBoardUndoReceipt(boardId)); setSelectedIds([]); setProposal(null); setProposalError('');setImportOpen(false);setFollowSuppressed(false);
@@ -98,7 +100,7 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
       if (existing?.ydocUpdateBase64) {
         applyYDocUpdateBase64(document, existing.ydocUpdateBase64);
       }
-      const saved = existing ?? saveGuestWhiteboardYDoc(window.localStorage, boardId, document, '本地离线白板');
+      const saved = existing ?? saveGuestWhiteboardYDoc(window.localStorage, boardId, document, tRef.current("wb.live.guestBoardDefaultName"));
       setBoard(toGuestBoardSummary(saved));
       setDoc(document);
       setState({
@@ -128,10 +130,10 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
   }, [boardId, connectionAttempt, isGuestMode]);
   const projectId = search.get('projectId');
   const backHref = projectId ? projectResearchHref(projectId, 'whiteboard') : '/studio/board';
-  const backLabel = onExit ? (english ? 'Close board' : '收起白板') : projectId ? t('workflows.back') : english ? 'Back to boards' : '返回白板列表';
+  const backLabel = onExit ? t("wb.live.closeBoard") : projectId ? t('workflows.back') : t("wb.live.backToBoards");
   const back = onExit ?? (() => router.push(backHref));
   const serverRevision = whiteboardCommandRevision(state);
-  const status = isGuestMode ? '本地离线已保存' : state.phase === 'connecting' ? '正在连接' : state.phase === 'offline' ? `连接中断 · 第 ${state.retryAttempt} 次重连 · ${state.pending} 项修改待确认` : state.pending ? `${state.pending} 项修改等待服务器确认` : !serverRevision ? '正在同步服务器已确认的修改' : `已同步${state.lastAckSequence === null ? '' : ` · 序列 ${state.lastAckSequence}`}`;
+  const status = isGuestMode ? t("wb.live.statusGuestSaved") : state.phase === 'connecting' ? t("wb.live.statusConnecting") : state.phase === 'offline' ? t("wb.live.statusOffline", { attempt: state.retryAttempt, pending: state.pending }) : state.pending ? t("wb.live.statusPending", { pending: state.pending }) : !serverRevision ? t("wb.live.statusSyncingAck") : state.lastAckSequence === null ? t("wb.live.statusSynced") : t("wb.live.statusSyncedSeq", { seq: state.lastAckSequence });
   // Commit the input guard before the presentation readiness attributes become observable.
   useLayoutEffect(()=>{presentationRef.current=presentation;},[presentation]);
   const actorId=roomActorId??session?.session?.userId??'',displayActorId=`room:${roomId}:meeting-room-display`;
@@ -139,19 +141,17 @@ export function LiveBoard({ boardId, stickyDraft, onSelectionChange, onExit }: {
   const leaveRoomFollow=useCallback(()=>{if(presentationRef.current?.followers.includes(actorId)){setFollowSuppressed(true);dispatchPresentation({type:'leave-follow'});}},[actorId,dispatchPresentation]);
   const observeViewport=useCallback((viewport:{x:number;y:number;zoom:number})=>{if(presentationRef.current?.presenterId!==actorId)return;pendingViewport.current=viewport;if(viewportTimer.current)return;viewportTimer.current=setTimeout(()=>{viewportTimer.current=null;const next=pendingViewport.current;pendingViewport.current=null;if(next)dispatchPresentation({type:'viewport',viewport:next});},100);},[actorId,dispatchPresentation]);
   useEffect(()=>()=>{if(viewportTimer.current)clearTimeout(viewportTimer.current);},[]);
-  const applyProposal=async()=>{if(!proposal)return;setProposalBusy(true);try{const receipt=await confirmAIProposal(proposal,crypto.randomUUID()),undo=recordBoardUndoReceipt(proposal,receipt);setOrganizeFitRequest({id:crypto.randomUUID(),proposal});setAIUndo(undo);setProposal(null);setProposalError('');}catch(error){setProposalError(error instanceof Error&&error.message==='BOARD_OPERATION_CONFLICT'?'白板已变化，未应用 AI 修改，请重新生成。':'AI 修改尚未确认，请重试。');}finally{setProposalBusy(false);}};const rejectProposal=async()=>{if(!proposal)return;setProposalBusy(true);try{await cancelAIProposal(proposal);setProposal(null);setProposalError('');}catch{setProposalError('取消尚未确认，请重试。');}finally{setProposalBusy(false);}};
-  if (failed || state.phase === 'blocked') return <section data-testid="denied" className="p-6"><h1 className="text-20 font-semibold">{english ? "Board unavailable" : "无法继续访问白板"}</h1><p className="my-3 text-14">{english ? "Your access, session, or sync state changed. Reopen the board to check your current access. Unconfirmed changes may not have been saved." : "权限、会话或同步状态已改变。请重新打开白板以确认当前权限。未确认的修改不能视为已保存。"}</p><Button onClick={() => setConnectionAttempt(attempt => attempt + 1)}>{english ? "Reopen board" : "重新打开白板"}</Button> <Button variant="outline" onClick={back}>{backLabel}</Button></section>;
-  if (!doc || !board) return <p data-testid="loading" role="status" className="p-6">{english ? "Loading board…" : "正在读取白板…"}</p>;
+  const applyProposal=async()=>{if(!proposal)return;setProposalBusy(true);try{const receipt=await confirmAIProposal(proposal,crypto.randomUUID()),undo=recordBoardUndoReceipt(proposal,receipt);setOrganizeFitRequest({id:crypto.randomUUID(),proposal});setAIUndo(undo);setProposal(null);setProposalError('');}catch(error){setProposalError(error instanceof Error&&error.message==='BOARD_OPERATION_CONFLICT'?t("wb.live.proposalConflict"):t("wb.live.proposalUnconfirmed"));}finally{setProposalBusy(false);}};const rejectProposal=async()=>{if(!proposal)return;setProposalBusy(true);try{await cancelAIProposal(proposal);setProposal(null);setProposalError('');}catch{setProposalError(t("wb.live.cancelUnconfirmed"));}finally{setProposalBusy(false);}};
+  if (failed || state.phase === 'blocked') return <section data-testid="denied" className="p-6"><div className="flex items-center justify-between gap-3"><h1 className="text-20 font-semibold">{t("wb.live.unavailableTitle")}</h1><QuickLanguageToggle testId="board-language-toggle" /></div><p className="my-3 text-14">{t("wb.live.unavailableDesc")}</p><Button onClick={() => setConnectionAttempt(attempt => attempt + 1)}>{t("wb.live.reopen")}</Button> <Button variant="outline" onClick={back}>{backLabel}</Button></section>;
+  if (!doc || !board) return <p data-testid="loading" role="status" className="p-6">{t("wb.live.loading")}</p>;
   const syncPhase = isGuestMode ? 'synced' : state.phase !== 'online' ? state.phase : serverRevision ? 'synced' : 'pending';
   const pendingStorage = isGuestMode
-    ? '本地离线模式：所有白板绘制与修改自动保存至本地存储，登录后可一键认领上云。'
+    ? t("wb.live.storageGuest")
     : state.durableOutbox === false
-      ? '此浏览器无法保留离线队列。请保持白板打开，直到修改同步。'
-      : '待确认修改会排队写入加密的本地存储，并按原操作 ID 重放。';
-  const syncDetails = `${pendingStorage} 在线成员 ${state.peers.length}${state.duplicateAcks ? ` · 已忽略 ${state.duplicateAcks} 个重复确认` : ''}`;
-  const queueLimitNotice = english
-    ? 'The offline edit queue is full. Reconnect and wait for pending edits to sync before retrying.'
-    : '离线修改队列已满。请重新连接，等待待确认的修改同步后再试。';
+      ? t("wb.live.storageNonDurable")
+      : t("wb.live.storageDurable");
+  const syncDetails = `${pendingStorage} ${t("wb.live.syncPeers", { count: state.peers.length })}${state.duplicateAcks ? ` · ${t("wb.live.syncDuplicateAcks", { count: state.duplicateAcks })}` : ''}`;
+  const queueLimitNotice = t("wb.live.queueLimit");
   return <div className="relative flex h-full min-h-0 flex-col">{state.localWriteLimited ? <p role="status" data-testid="board-queue-limit" className="shrink-0 border-b border-border bg-background px-4 py-2 text-13">{queueLimitNotice}</p> : null}{importOpen&&<div className="fixed inset-0 z-[70] pointer-events-none [&>aside]:pointer-events-auto"><BoardImportPanel boardId={boardId} expectedEpoch={state.epoch??1} onClose={()=>setImportOpen(false)}/></div>}<div data-testid="board-editor-region"
     data-presentation-board={presentation?.boardId??''} data-presentation-room={presentation?.roomId??''}
     data-presentation-revision={presentation?.revision??''} data-presentation-actor={actorId}

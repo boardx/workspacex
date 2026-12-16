@@ -1,11 +1,12 @@
 "use client";
 import * as React from "react";
+import { useI18n } from "@/lib/i18n/provider";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createEmailInvitations, resendInvitation, describeInvitationFailure, parseEmailList, sendErrorText,
-  EMAIL_OUTCOME_LABEL, MAX_EMAILS_PER_REQUEST, INVITATION_TTL_DAYS,
+  MAX_EMAILS_PER_REQUEST, INVITATION_TTL_DAYS,
   type EmailInvitationResult, type EmailInvitationOutcome,
 } from "@/lib/live-project-invitations";
 
@@ -22,26 +23,27 @@ const OUTCOME_TONE: Record<EmailInvitationOutcome, "success" | "danger" | "atten
  * 重发只改那一行的结果，不整批重来。
  */
 export function ProjectInviteEmailForm({ projectId, onChanged }: { projectId: string; onChanged: () => void }) {
+  const { locale, t } = useI18n();
   const [text, setText] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [errorCause, setErrorCause] = React.useState<unknown>(null);
   const [results, setResults] = React.useState<EmailInvitationResult[] | null>(null);
   const [resending, setResending] = React.useState<number | null>(null);
-  const [rowError, setRowError] = React.useState<Record<number, string>>({});
+  const [rowErrorCauses, setRowErrorCauses] = React.useState<Record<number, unknown>>({});
 
   const emails = parseEmailList(text);
   const tooMany = emails.length > MAX_EMAILS_PER_REQUEST;
 
   async function submit() {
     if (emails.length === 0 || tooMany) return;
-    setBusy(true); setError(null); setRowError({});
+    setBusy(true); setErrorCause(null); setRowErrorCauses({});
     try {
       const out = await createEmailInvitations(projectId, emails);
       setResults(out.invitations);
       setText("");
       onChanged();
     } catch (e) {
-      setError(describeInvitationFailure(e));
+      setErrorCause(() => e);
     } finally {
       setBusy(false);
     }
@@ -49,22 +51,24 @@ export function ProjectInviteEmailForm({ projectId, onChanged }: { projectId: st
 
   async function resend(index: number, invitationId: string) {
     setResending(index);
-    setRowError((r) => { const { [index]: _drop, ...rest } = r; return rest; });
+    setRowErrorCauses((r) => { const { [index]: _drop, ...rest } = r; return rest; });
     try {
       const out = await resendInvitation(projectId, invitationId);
       setResults((prev) => prev && prev.map((r, i) => (i === index ? { ...r, outcome: out.outcome, lastSendError: out.lastSendError } : r)));
       onChanged();
     } catch (e) {
-      setRowError((r) => ({ ...r, [index]: describeInvitationFailure(e) }));
+      setRowErrorCauses((r) => ({ ...r, [index]: e }));
     } finally {
       setResending(null);
     }
   }
 
+  const error = errorCause === null ? null : describeInvitationFailure(errorCause, locale);
+
   return (
     <div className="flex flex-col gap-3" data-testid="project-invite-email-form">
       <label className="flex flex-col gap-1 text-10 text-muted-foreground">
-        <span>邮箱（一行一个，或用逗号分隔，最多 {MAX_EMAILS_PER_REQUEST} 个）</span>
+        <span>{t("projBilingual.inviteEmail.label", { max: MAX_EMAILS_PER_REQUEST })}</span>
         <Textarea
           value={text}
           onChange={(e) => setText(e.currentTarget.value)}
@@ -75,16 +79,16 @@ export function ProjectInviteEmailForm({ projectId, onChanged }: { projectId: st
         />
       </label>
       <p className="text-10 text-muted-foreground">
-        对方会收到一封邮件，{INVITATION_TTL_DAYS} 天内点开即可加入项目；没有账号的人会先设置姓名和密码。
+        {t("projBilingual.inviteEmail.hint", { days: INVITATION_TTL_DAYS })}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="primary" disabled={busy || emails.length === 0 || tooMany}
           onClick={() => void submit()} data-testid="project-invite-email-submit">
-          {busy ? "发送中…" : emails.length > 0 ? `发送邀请（${emails.length}）` : "发送邀请"}
+          {busy ? t("projBilingual.inviteEmail.sending") : emails.length > 0 ? t("projBilingual.inviteEmail.sendCount", { count: emails.length }) : t("projBilingual.inviteEmail.send")}
         </Button>
         {tooMany && (
           <span className="text-10 text-destructive" data-testid="project-invite-email-toomany">
-            一次最多邀请 {MAX_EMAILS_PER_REQUEST} 个邮箱，请删掉 {emails.length - MAX_EMAILS_PER_REQUEST} 个。
+            {t("projBilingual.inviteEmail.tooMany", { max: MAX_EMAILS_PER_REQUEST, extra: emails.length - MAX_EMAILS_PER_REQUEST })}
           </span>
         )}
       </div>
@@ -94,19 +98,20 @@ export function ProjectInviteEmailForm({ projectId, onChanged }: { projectId: st
       {results !== null && (
         <ul className="divide-y divide-border rounded-control border border-border" data-testid="project-invite-email-results">
           {results.map((r, i) => {
-            const reason = r.outcome === "send_failed" ? sendErrorText(r.lastSendError) : null;
+            const reason = r.outcome === "send_failed" ? sendErrorText(r.lastSendError, locale) : null;
+            const rowErr = rowErrorCauses[i] !== undefined ? describeInvitationFailure(rowErrorCauses[i], locale) : undefined;
             return (
               <li key={`${r.email}-${i}`} className="flex flex-col gap-1 px-3 py-2" data-testid={`project-invite-email-result-${i}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1 break-all text-12">{r.email}</span>
                   <Badge tone={OUTCOME_TONE[r.outcome]} data-testid={`project-invite-email-outcome-${i}`}>
-                    {EMAIL_OUTCOME_LABEL[r.outcome]}
+                    {t(`projBilingual.inviteEmail.outcome.${r.outcome}`)}
                   </Badge>
                   {r.outcome === "send_failed" && r.invitationId !== null && (
                     <Button size="xs" variant="outline" disabled={resending === i}
                       onClick={() => void resend(i, r.invitationId as string)}
                       data-testid={`project-invite-email-resend-${i}`}>
-                      {resending === i ? "重发中…" : "重发"}
+                      {resending === i ? t("projBilingual.inviteEmail.resending") : t("projBilingual.inviteEmail.resend")}
                     </Button>
                   )}
                 </div>
@@ -114,10 +119,10 @@ export function ProjectInviteEmailForm({ projectId, onChanged }: { projectId: st
                   <p className="text-10 text-destructive" data-testid={`project-invite-email-reason-${i}`}>{reason}</p>
                 )}
                 {r.outcome === "already_pending" && (
-                  <p className="text-10 text-muted-foreground">这个邮箱已经邀请过了，可在下方「待处理邀请」里重发。</p>
+                  <p className="text-10 text-muted-foreground">{t("projBilingual.inviteEmail.alreadyPendingHint")}</p>
                 )}
-                {rowError[i] !== undefined && (
-                  <p role="alert" className="text-10 text-destructive" data-testid={`project-invite-email-rowerror-${i}`}>{rowError[i]}</p>
+                {rowErr !== undefined && (
+                  <p role="alert" className="text-10 text-destructive" data-testid={`project-invite-email-rowerror-${i}`}>{rowErr}</p>
                 )}
               </li>
             );

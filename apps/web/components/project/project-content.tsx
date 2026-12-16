@@ -142,11 +142,11 @@ export function ProjectContent({ projectId, canWrite, sub = null }: {
     setCreating(true); setCreateError(null);
     try {
       if (kind === "conv") {
-        const out = await createProjectThread(projectId, DEFAULT_PROJECT_THREAD_TITLE);
+        const out = await createProjectThread(projectId, locale === "en" ? t("projBilingual.conversations.defaultTitle") : DEFAULT_PROJECT_THREAD_TITLE);
         router.push(projectThreadHref(out.threadId, projectId));
         return;
       }
-      router.push(await startNewProjectResource(kind, projectId));
+      router.push(await startNewProjectResource(kind, projectId, locale));
     } catch (e) {
       setCreateError({ cause: e });
       setCreating(false);

@@ -1,5 +1,8 @@
 "use client";
 import * as React from "react";
+import { useI18n } from "@/lib/i18n/provider";
+import { translate } from "@/lib/i18n/messages";
+import type { Locale } from "@/lib/i18n/locale";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -14,7 +17,7 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { listOrgMembers } from "@/lib/live-org-admin";
 import {
   listNonWorkshopMembers, addNonWorkshopMember, removeNonWorkshopMember,
-  NON_WORKSHOP_MEMBER_ROLE_LABEL, NON_WORKSHOP_MEMBER_ROLES,
+  NON_WORKSHOP_MEMBER_ROLES,
   type NonWorkshopMemberEntry, type NonWorkshopMemberRole,
 } from "@/lib/live-project-collaborators";
 
@@ -33,25 +36,26 @@ const SEARCH_THRESHOLD = 8;
  * 每次写成功后**重新拉一次列表**，不在本地 append / patch（本仓一贯纪律）。
  */
 export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { projectId: string; readOnly?: boolean }) {
+  const { locale, t } = useI18n();
   const session = useOptionalSession();
   const orgId = session?.session?.currentOrgId ?? null;
   const me = session?.session?.userId ?? null;
 
   const [members, setMembers] = React.useState<NonWorkshopMemberEntry[] | undefined>(undefined);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [loadErrorCause, setLoadErrorCause] = React.useState<unknown>(null);
   const [orgRoster, setOrgRoster] = React.useState<Array<{ userId: string; displayName: string }>>([]);
   const [pickUser, setPickUser] = React.useState<string>("");
   const [pickRole, setPickRole] = React.useState<NonWorkshopMemberRole>("collaborator");
   const [busy, setBusy] = React.useState(false);
-  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [actionErrorCause, setActionErrorCause] = React.useState<unknown>(null);
 
   const refresh = React.useCallback(async () => {
-    setLoadError(null);
+    setLoadErrorCause(null);
     try {
       const out = await listNonWorkshopMembers(projectId);
       setMembers(out.members);
     } catch (e) {
-      setLoadError(describeFailure(e));
+      setLoadErrorCause(() => e);
       setMembers(undefined);
     }
   }, [projectId]);
@@ -75,20 +79,23 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
 
   async function run(action: () => Promise<unknown>) {
     if (readOnly) return;
-    setBusy(true); setActionError(null);
+    setBusy(true); setActionErrorCause(null);
     try {
       await action();
       await refresh();
     } catch (e) {
-      setActionError(describeFailure(e));
+      setActionErrorCause(() => e);
     } finally {
       setBusy(false);
     }
   }
 
+  const loadError = loadErrorCause === null ? null : describeFailure(loadErrorCause, locale);
+  const actionError = actionErrorCause === null ? null : describeFailure(actionErrorCause, locale);
   const memberIds = new Set((members ?? []).map((m) => m.userId));
   const candidates = orgRoster.filter((m) => !memberIds.has(m.userId));
-  const roleOptions = NON_WORKSHOP_MEMBER_ROLES.map((r) => ({ value: r, label: NON_WORKSHOP_MEMBER_ROLE_LABEL[r] }));
+  const roleLabel = (r: NonWorkshopMemberRole) => t(`projBilingual.collab.role.${r}`);
+  const roleOptions = NON_WORKSHOP_MEMBER_ROLES.map((r) => ({ value: r, label: roleLabel(r) }));
 
   const [search, setSearch] = React.useState("");
   const q = search.trim().toLowerCase();
@@ -96,26 +103,26 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
   const nameTab = (
     <div className="flex flex-col gap-2">
       {candidates.length > SEARCH_THRESHOLD && (
-        <Input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder="搜索组织成员…"
-          aria-label="搜索组织成员" data-testid="project-invite-name-search" />
+        <Input value={search} onChange={(e) => setSearch(e.currentTarget.value)} placeholder={t("projBilingual.collab.searchPlaceholder")}
+          aria-label={t("projBilingual.collab.searchAria")} data-testid="project-invite-name-search" />
       )}
       {candidates.length > SEARCH_THRESHOLD && q !== "" && visible.length === 0 && (
-        <p className="text-11 text-muted-foreground" data-testid="project-invite-name-nomatch">没有匹配的成员。</p>
+        <p className="text-11 text-muted-foreground" data-testid="project-invite-name-nomatch">{t("projBilingual.collab.noMatch")}</p>
       )}
       <div className="flex flex-wrap items-end gap-2" data-testid="project-collaborators-add">
               <label className="flex flex-col gap-1 text-11 text-muted-foreground">
-                <span>从组织成员里指派</span>
+                <span>{t("projBilingual.collab.assignFromOrg")}</span>
                 <Select
                   data-testid="project-collaborators-add-user"
                   value={pickUser}
                   onValueChange={setPickUser}
-                  placeholder={candidates.length === 0 ? "组织里没有可指派的人" : "选择成员…"}
+                  placeholder={candidates.length === 0 ? t("projBilingual.collab.noCandidates") : t("projBilingual.collab.selectMember")}
                   disabled={busy || candidates.length === 0}
                   options={visible.map((c) => ({ value: c.userId, label: c.displayName }))}
                 />
               </label>
               <label className="flex flex-col gap-1 text-11 text-muted-foreground">
-                <span>角色</span>
+                <span>{t("projBilingual.collab.roleLabel")}</span>
                 <Select
                   data-testid="project-collaborators-add-role"
                   value={pickRole}
@@ -126,12 +133,12 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
               </label>
               {candidates.length === 0 && (
                 <p className="basis-full text-11 text-muted-foreground" data-testid="project-collaborators-add-hint">
-                  组织里暂时没有其他成员可指派；有新成员加入组织后就能在这里选到。
+                  {t("projBilingual.collab.noCandidatesHint")}
                 </p>
               )}
               <Button size="sm" variant="primary" disabled={busy || pickUser === ""} data-testid="project-collaborators-add-submit"
                 onClick={() => void run(async () => { await addNonWorkshopMember({ projectId, userId: pickUser, role: pickRole }); setPickUser(""); })}>
-                加入
+                {t("projBilingual.collab.add")}
               </Button>
             </div>
     </div>
@@ -139,17 +146,17 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
 
   return (
     <section data-testid="project-collaborators-panel">
-      <SectionTitle meta="项目只对名单上的人可见：负责人管理成员，协作者参与内容">协作者</SectionTitle>
+      <SectionTitle meta={t("projBilingual.collab.meta")}>{t("projBilingual.collab.title")}</SectionTitle>
       <Card>
         {loadError !== null ? (
           <p className="p-4 text-12 text-destructive" data-testid="project-collaborators-error">{loadError}</p>
         ) : members === undefined ? (
-          <p className="p-4 text-12 text-muted-foreground" data-testid="project-collaborators-loading">读取协作者中…</p>
+          <p className="p-4 text-12 text-muted-foreground" data-testid="project-collaborators-loading">{t("projBilingual.collab.loading")}</p>
         ) : (
           <ul className="divide-y divide-border" data-testid="project-collaborators-list">
             {members.length === 0 && (
               <li className="px-3.5 py-3 text-12 text-muted-foreground" data-testid="project-collaborators-empty">
-                还没有人。组织负责人 / 管理员可以指派第一位负责人。
+                {t("projBilingual.collab.empty")}
               </li>
             )}
             {members.map((m) => (
@@ -158,12 +165,12 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
                 <div className="min-w-[4.5rem] flex-1">
                   <div className="truncate text-12" title={m.userId}>
                     {m.displayName}
-                    {m.userId === me && <span className="ml-1.5 text-11 text-muted-foreground">（你）</span>}
+                    {m.userId === me && <span className="ml-1.5 text-11 text-muted-foreground">{t("projBilingual.collab.youSuffix")}</span>}
                   </div>
                 </div>
                 {canManage && m.userId !== lastOwnerId ? (
                   <Select
-                    aria-label={`${m.displayName} 的项目角色（当前：${NON_WORKSHOP_MEMBER_ROLE_LABEL[m.role]}）`}
+                    aria-label={t("projBilingual.collab.memberRoleAria", { name: m.displayName, role: roleLabel(m.role) })}
                     data-testid={`project-collaborator-role-${m.userId}`}
                     value={m.role}
                     disabled={busy}
@@ -172,12 +179,12 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
                     className="min-w-[7rem]"
                   />
                 ) : (
-                  <Badge tone={m.role === "owner" ? "primary" : "outline"}>{NON_WORKSHOP_MEMBER_ROLE_LABEL[m.role]}</Badge>
+                  <Badge tone={m.role === "owner" ? "primary" : "outline"}>{roleLabel(m.role)}</Badge>
                 )}
                 {canManage && m.userId !== lastOwnerId && (
-                  <Button size="xs" variant="ghost" disabled={busy} aria-label={`将 ${m.displayName} 移出项目`} data-testid={`project-collaborator-remove-${m.userId}`}
+                  <Button size="xs" variant="ghost" disabled={busy} aria-label={t("projBilingual.collab.removeAria", { name: m.displayName })} data-testid={`project-collaborator-remove-${m.userId}`}
                     onClick={() => void run(() => removeNonWorkshopMember(projectId, m.userId))}>
-                    移出
+                    {t("projBilingual.collab.remove")}
                   </Button>
                 )}
               </li>
@@ -195,18 +202,18 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
   );
 }
 
-function describeFailure(e: unknown): string {
+function describeFailure(e: unknown, locale: Locale): string {
   if (e instanceof ApiError) {
     switch (e.reasonCode) {
-      case "NO_PROJECT_ROLE": return "你不在这个容器的名单上，看不到协作者。";
-      case "PROJECT_ROLE_INSUFFICIENT": return "只有负责人能指派或移出协作者。";
-      case "ORG_ROLE_INSUFFICIENT": return "你不是这个容器的负责人；名单为空时只有组织负责人 / 管理员能指派第一位。";
-      case "PROJECT_ARCHIVED": return "容器已归档，协作者名单只读。";
-      case "AUTH_SERVICE_UNAVAILABLE": return "身份校验服务暂时不可用，请稍后重试。";
+      case "NO_PROJECT_ROLE": return translate(locale, "projBilingual.collab.errNoRole");
+      case "PROJECT_ROLE_INSUFFICIENT": return translate(locale, "projBilingual.collab.errRoleInsufficient");
+      case "ORG_ROLE_INSUFFICIENT": return translate(locale, "projBilingual.collab.errOrgInsufficient");
+      case "PROJECT_ARCHIVED": return translate(locale, "projBilingual.collab.errArchived");
+      case "AUTH_SERVICE_UNAVAILABLE": return translate(locale, "projBilingual.aiSettings.errAuthUnavailable");
     }
-    if (e.status === 400) return "这个容器不支持协作者名单（工作坊请用项目成员）。";
-    if (e.status === 401) return "登录已失效，请重新登录。";
-    return httpFailureText(e.status);
+    if (e.status === 400) return translate(locale, "projBilingual.collab.errKindMismatch");
+    if (e.status === 401) return translate(locale, "projBilingual.collab.errSessionExpired");
+    return httpFailureText(e.status, locale);
   }
-  return e instanceof Error ? e.message : "操作失败，请稍后重试。";
+  return e instanceof Error ? e.message : translate(locale, "projBilingual.aiSettings.errFailed");
 }

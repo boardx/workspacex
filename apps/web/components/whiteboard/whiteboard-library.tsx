@@ -32,22 +32,25 @@ import { RESERVED_STATE_TESTID } from '@/lib/ui-state';
 
 const BoardCoverDialog = dynamic(() => import('./board-cover-dialog').then(module => module.BoardCoverDialog), { ssr: false });
 
+type TranslateFn = ReturnType<typeof useI18n>["t"];
 type Failure = { kind: 'denied' | 'dep-failed' | 'invalid'; message: string };
 type BoardDialog = { action: Exclude<BoardCardAction, 'tags' | 'archive' | 'restore' | 'cover'>; board: api.Board } | null;
 type PendingTagRequest<T> = { key: string; requestId: string; payload: T };
 type PendingDuplicate = { requestId: string; targetName: string };
 const EDITOR_PATH = (id: string, guest = false) =>
   `/studio/board/${encodeURIComponent(id)}${guest || isGuestBoardId(id) ? '?guest=1' : ''}`;
-function failure(error: unknown): Failure {
-  if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return { kind: 'denied', message: '无法访问这块白板。请确认当前账号、组织与授权后刷新。' };
-  if (error instanceof ApiError && [400, 409, 412].includes(error.status)) return { kind: 'invalid', message: '提交内容已过期或未通过校验，请刷新后重试。' };
-  return { kind: 'dep-failed', message: '暂时无法完成请求，请稍后重试。' };
+function failure(error: unknown, t: TranslateFn): Failure {
+  if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return { kind: 'denied', message: t("wb.library.errDenied") };
+  if (error instanceof ApiError && [400, 409, 412].includes(error.status)) return { kind: 'invalid', message: t("wb.library.errInvalid") };
+  return { kind: 'dep-failed', message: t("wb.library.errDepFailed") };
 }
 function isAbort(error: unknown) { return error instanceof DOMException && error.name === 'AbortError'; }
 function isDefiniteRejection(error: unknown) { return error instanceof ApiError && [400, 403, 404, 409, 412].includes(error.status); }
 
 export function WhiteboardLibrary() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const router = useRouter();
   const session = useOptionalSession()?.session;
   const isGuestLocal = session?.sessionToken === 'guest-local-offline' || isGuestModeActive();
@@ -60,7 +63,7 @@ export function WhiteboardLibrary() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [guestCreateOpen, setGuestCreateOpen] = useState(false);
-  const [guestBoardName, setGuestBoardName] = useState('未命名本地白板');
+  const [guestBoardName, setGuestBoardName] = useState(() => t("wb.library.untitledLocalBoard"));
   const [dialogName, setDialogName] = useState(''), [tagName, setTagName] = useState('');
   const [tagEdits, setTagEdits] = useState<Record<string, string>>({}), [deletingTagId, setDeletingTagId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<BoardDialog>(null), [tagBoard, setTagBoard] = useState<api.Board | null>(null), [showTagCatalog, setShowTagCatalog] = useState(false);
@@ -101,21 +104,21 @@ export function WhiteboardLibrary() {
     void api.listBoards({ query: snapshot.query || undefined, tagIds: snapshot.tagIds, untagged: snapshot.untagged ? 'true' : 'false', archived: snapshot.archived, limit: 30 }, controller.signal).then(result => {
       if (sequence !== boardSequence.current) return;
       listSnapshot.current = snapshot; setItems(result.items); setNextCursor(result.nextCursor); setLoaded(true);
-    }).catch(cause => { if (sequence === boardSequence.current && !isAbort(cause)) setListError(failure(cause)); }).finally(() => { if (sequence === boardSequence.current) setLoadingBoards(false); });
+    }).catch(cause => { if (sequence === boardSequence.current && !isAbort(cause)) setListError(failure(cause, tRef.current)); }).finally(() => { if (sequence === boardSequence.current) setLoadingBoards(false); });
     return () => controller.abort();
   }, [archiveFilter, debouncedQuery, isGuestLocal, querySignature, reloadBoards, selectedTags, untagged]);
   useEffect(() => {
     if (isGuestLocal) return;
     const sequence = ++tagSequence.current, controller = new AbortController(); setTagError(null);
-    void api.listBoardTags(controller.signal).then(catalog => { if (sequence === tagSequence.current) setTags(catalog); }).catch(cause => { if (sequence === tagSequence.current && !isAbort(cause)) setTagError(failure(cause)); });
+    void api.listBoardTags(controller.signal).then(catalog => { if (sequence === tagSequence.current) setTags(catalog); }).catch(cause => { if (sequence === tagSequence.current && !isAbort(cause)) setTagError(failure(cause, tRef.current)); });
     return () => controller.abort();
   }, [isGuestLocal, reloadTags]);
   const run = useCallback(async (work: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError(null); setNotice('');
-    try { await work(); } catch (cause) { setError(failure(cause)); }
+    try { await work(); } catch (cause) { setError(failure(cause, t)); }
     finally { setBusy(false); }
-  }, [busy]);
+  }, [busy, t]);
   const restoreFocus = () => window.requestAnimationFrame(() => (returnFocus.current?.isConnected ? returnFocus.current : createInput.current)?.focus());
   const closeDialog = () => {
     setDialog(null); setTagBoard(null); setCoverBoard(null); setShowTagCatalog(false); setDialogName('');
@@ -131,14 +134,14 @@ export function WhiteboardLibrary() {
   const updateLocal = (board: api.Board) => setItems(value => value.map(item => item.id === board.id ? board : item));
   const reportLifecycleConflict = () => {
     pendingMutation.current = null;
-    setError({ kind: 'invalid', message: '白板状态已被其他协作者更新，列表已刷新。请基于最新状态重试。' });
+    setError({ kind: 'invalid', message: t("wb.library.errLifecycleConflict") });
     setDialog(null); setLoadingBoards(true); setReloadBoards(value => value + 1); restoreFocus();
   };
   const immediate = (board: api.Board, action: 'archive' | 'restore', trigger: HTMLElement) => {
     returnFocus.current = trigger;
     void run(async () => { try { await api.updateBoard(board.id, { archived: action === 'archive', expectedLifecycleRevision: board.lifecycleRevision }); }
       catch (cause) { if (cause instanceof ApiError && cause.status === 409) { reportLifecycleConflict(); return; } throw cause; }
-      setNotice(action === 'archive' ? '白板已归档。' : '白板已恢复。'); setReloadBoards(value => value + 1); restoreFocus(); });
+      setNotice(action === 'archive' ? t("wb.library.noticeArchived") : t("wb.library.noticeRestored")); setReloadBoards(value => value + 1); restoreFocus(); });
   };
   const openAction = (board: api.Board, action: BoardCardAction, trigger: HTMLElement) => {
     setError(null);
@@ -146,26 +149,26 @@ export function WhiteboardLibrary() {
     returnFocus.current = trigger;
     if (action === 'cover') setCoverBoard(board);
     else if (action === 'tags') setTagBoard(board);
-    else { setDialog({ action, board }); setDialogName(action === 'duplicate' ? pendingDuplicates.current.get(board.id)?.targetName ?? `${board.name} 副本` : board.name); }
+    else { setDialog({ action, board }); setDialogName(action === 'duplicate' ? pendingDuplicates.current.get(board.id)?.targetName ?? t("wb.library.copyName", { name: board.name }) : board.name); }
   };
   const mutateBoard = () => {
     if (!dialog) return;
     const { action, board } = dialog;
     const duplicateExisting = action === 'duplicate' ? pendingDuplicates.current.get(board.id) : undefined;
-    if (action !== 'delete' && !C.Board.shape.name.safeParse(duplicateExisting?.targetName ?? dialogName).success) return setError({ kind: 'invalid', message: '请输入 1–200 字的白板名称。' });
+    if (action !== 'delete' && !C.Board.shape.name.safeParse(duplicateExisting?.targetName ?? dialogName).success) return setError({ kind: 'invalid', message: t("wb.library.errBoardNameLength") });
     if (isGuestLocal) {
       if (action === 'rename') {
         const updated = renameGuestWhiteboard(window.localStorage, board.id, dialogName.trim());
         if (updated) updateLocal(toGuestBoardSummary(updated));
-        setNotice('本地白板名称已更新。');
+        setNotice(t("wb.library.noticeLocalRenamed"));
       } else if (action === 'delete') {
         deleteGuestWhiteboard(window.localStorage, board.id);
         setItems(value => value.filter(item => item.id !== board.id));
-        setNotice('本地白板已删除。');
+        setNotice(t("wb.library.noticeLocalDeleted"));
       } else if (action === 'duplicate') {
         const dup = createGuestWhiteboard(window.localStorage, dialogName.trim());
         setItems(value => [toGuestBoardSummary(dup), ...value]);
-        setNotice('本地白板副本已创建。');
+        setNotice(t("wb.library.noticeLocalDuplicated"));
       }
       closeDialog();
       restoreFocus();
@@ -185,34 +188,34 @@ export function WhiteboardLibrary() {
         try { await api.deleteBoard(board.id, { requestId: pendingMutation.current.requestId, confirmation: 'PERMANENTLY_DELETE', expectedLifecycleRevision: board.lifecycleRevision }); pendingMutation.current = null; }
         catch (cause) { if (cause instanceof ApiError && cause.status === 409) { reportLifecycleConflict(); return; } if (isDefiniteRejection(cause)) pendingMutation.current = null; throw cause; }
       }
-      setNotice(action === 'duplicate' ? '副本已创建。' : action === 'delete' ? '白板已永久删除。' : '白板名称已更新。'); closeDialog(); setReloadBoards(value => value + 1); restoreFocus();
+      setNotice(action === 'duplicate' ? t("wb.library.noticeDuplicated") : action === 'delete' ? t("wb.library.noticeDeleted") : t("wb.library.noticeRenamed")); closeDialog(); setReloadBoards(value => value + 1); restoreFocus();
     });
   };
   const saveTags = (board: api.Board, tagIds: string[]) => void run(async () => {
-    updateLocal(await api.updateBoard(board.id, { tagIds, expectedTagsRevision: board.tagsRevision })); setNotice('白板标签已保存。'); closeDialog();
+    updateLocal(await api.updateBoard(board.id, { tagIds, expectedTagsRevision: board.tagsRevision })); setNotice(t("wb.library.noticeTagsSaved")); closeDialog();
   });
   const createTag = (event: FormEvent) => {
     event.preventDefault();
     const existing = pendingTagCreateRef.current;
-    if (!existing && !C.BoardTagName.safeParse(tagName).success) return setError({ kind: 'invalid', message: '请输入 1–40 字的标签名称。' });
+    if (!existing && !C.BoardTagName.safeParse(tagName).success) return setError({ kind: 'invalid', message: t("wb.library.errTagNameLength") });
     const pending = existing ?? { key: `create:${tagName.trim()}`, requestId: crypto.randomUUID(), payload: { name: tagName.trim() } };
     if (!existing) { pendingTagCreateRef.current = pending; setPendingTagCreate(pending); }
-    void run(async () => { try { const tag = await api.createBoardTag({ requestId: pending.requestId, ...pending.payload }); pendingTagCreateRef.current = null; setPendingTagCreate(null); setTags(value => [...value.filter(item => item.id !== tag.id), tag].sort((a, b) => a.name.localeCompare(b.name))); setTagName(''); setNotice('标签已创建。'); }
+    void run(async () => { try { const tag = await api.createBoardTag({ requestId: pending.requestId, ...pending.payload }); pendingTagCreateRef.current = null; setPendingTagCreate(null); setTags(value => [...value.filter(item => item.id !== tag.id), tag].sort((a, b) => a.name.localeCompare(b.name))); setTagName(''); setNotice(t("wb.library.noticeTagCreated")); }
       catch (cause) { if (isDefiniteRejection(cause)) { pendingTagCreateRef.current = null; setPendingTagCreate(null); } throw cause; } });
   };
   const saveTagName = (tag: api.BoardTag) => {
     const existing = pendingTagRenames.current.get(tag.id), name = (tagEdits[tag.id] ?? tag.name).trim();
-    if (!existing && !C.BoardTagName.safeParse(name).success) return setError({ kind: 'invalid', message: '请输入 1–40 字的标签名称。' });
+    if (!existing && !C.BoardTagName.safeParse(name).success) return setError({ kind: 'invalid', message: t("wb.library.errTagNameLength") });
     const pending = existing ?? { key: `rename:${tag.id}:${tag.revision}:${name}`, requestId: crypto.randomUUID(), payload: { name, expectedRevision: tag.revision } };
     if (!existing) { pendingTagRenames.current.set(tag.id, pending); renderPendingTags(value => value + 1); }
-    void run(async () => { try { const next = await api.renameBoardTag(tag.id, { requestId: pending.requestId, ...pending.payload }); pendingTagRenames.current.delete(tag.id); renderPendingTags(value => value + 1); setTags(value => value.map(item => item.id === next.id ? next : item)); setNotice('标签名称已更新。'); }
+    void run(async () => { try { const next = await api.renameBoardTag(tag.id, { requestId: pending.requestId, ...pending.payload }); pendingTagRenames.current.delete(tag.id); renderPendingTags(value => value + 1); setTags(value => value.map(item => item.id === next.id ? next : item)); setNotice(t("wb.library.noticeTagRenamed")); }
       catch (cause) { if (isDefiniteRejection(cause)) { pendingTagRenames.current.delete(tag.id); renderPendingTags(value => value + 1); } throw cause; } });
   };
   const removeTag = (tag: api.BoardTag) => {
     if (deletingTagId !== tag.id) { setDeletingTagId(tag.id); return; }
     const existing = pendingTagDeletes.current.get(tag.id), pending = existing ?? { key: `delete:${tag.id}:${tag.revision}`, requestId: crypto.randomUUID(), payload: { expectedRevision: tag.revision } };
     if (!existing) { pendingTagDeletes.current.set(tag.id, pending); renderPendingTags(value => value + 1); }
-    void run(async () => { try { await api.deleteBoardTag(tag.id, { requestId: pending.requestId, ...pending.payload }); pendingTagDeletes.current.delete(tag.id); renderPendingTags(value => value + 1); setTags(value => value.filter(item => item.id !== tag.id)); setSelectedTags(value => value.filter(id => id !== tag.id)); setDeletingTagId(null); setNotice('标签已删除并从白板解绑。'); }
+    void run(async () => { try { await api.deleteBoardTag(tag.id, { requestId: pending.requestId, ...pending.payload }); pendingTagDeletes.current.delete(tag.id); renderPendingTags(value => value + 1); setTags(value => value.filter(item => item.id !== tag.id)); setSelectedTags(value => value.filter(id => id !== tag.id)); setDeletingTagId(null); setNotice(t("wb.library.noticeTagDeleted")); }
       catch (cause) { if (isDefiniteRejection(cause)) { pendingTagDeletes.current.delete(tag.id); setDeletingTagId(null); renderPendingTags(value => value + 1); } throw cause; } });
   };
   const dialogDuplicate = dialog?.action === 'duplicate' ? pendingDuplicates.current.get(dialog.board.id) : undefined;
@@ -229,7 +232,7 @@ export function WhiteboardLibrary() {
           disabled={busy}
           onClick={() => {
             if (isGuestLocal) {
-              setGuestBoardName('未命名本地白板');
+              setGuestBoardName(t("wb.library.untitledLocalBoard"));
               setGuestCreateOpen(true);
             } else {
               setShowCreate(true);
@@ -264,9 +267,9 @@ export function WhiteboardLibrary() {
         titleHref={EDITOR_PATH(board.id, isGuestLocal)}
         titleLinkTestId={`board-open-${board.id}`}
         title={board.name}
-        meta={`${board.archived ? '已归档 · ' : ''}${new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(new Date(board.updatedAt))}更新 · ${board.role === 'owner' ? '所有者' : board.role === 'editor' ? '编辑者' : '查看者'}`}
+        meta={`${board.archived ? t("wb.library.metaArchivedPrefix") : ''}${t("wb.library.metaUpdated", { date: new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-CN', { month: 'short', day: 'numeric' }).format(new Date(board.updatedAt)) })} · ${board.role === 'owner' ? t("wb.library.roleOwner") : board.role === 'editor' ? t("wb.library.roleEditor") : t("wb.library.roleViewer")}`}
         menu={<BoardCardMenu board={board} disabled={busy || loadingBoards} onAction={(action, trigger) => openAction(board, action, trigger)} />}
-        tags={<ResourceCardTags tags={[...new Set(board.tagIds.map(id => tags.find(tag => tag.id === id)?.name ?? '未知标签'))]} />}
+        tags={<ResourceCardTags tags={[...new Set(board.tagIds.map(id => tags.find(tag => tag.id === id)?.name ?? t("wb.library.unknownTag")))]} />}
       />)}</div>}
       {!busy && !loadingBoards && !listError && nextCursor && <div className="flex justify-center"><Button variant="outline" data-testid="board-load-more" onClick={loadMore}>{t("englishCleanup.loadMore")}</Button></div>}
     </div>
@@ -276,13 +279,13 @@ export function WhiteboardLibrary() {
         <DialogContent data-testid="guest-board-create-dialog">
           <DialogHeader>
             <DialogTitle>{t("englishCleanup.newBoard")}</DialogTitle>
-            <DialogDescription>创建本地离线白板（支持完整无限画布与 Yjs 自动持久化，登录后可一键上云）。</DialogDescription>
+            <DialogDescription>{t("wb.library.guestCreateDesc")}</DialogDescription>
           </DialogHeader>
           <form
             className="space-y-4"
             onSubmit={event => {
               event.preventDefault();
-              const trimmed = guestBoardName.trim() || '未命名本地白板';
+              const trimmed = guestBoardName.trim() || t("wb.library.untitledLocalBoard");
               const created = createGuestWhiteboard(window.localStorage, trimmed);
               setGuestCreateOpen(false);
               setReloadBoards(v => v + 1);
@@ -291,15 +294,15 @@ export function WhiteboardLibrary() {
           >
             <Input
               autoFocus
-              aria-label="本地白板名称"
+              aria-label={t("wb.library.localBoardNameAria")}
               data-testid="guest-board-create-name"
               value={guestBoardName}
               maxLength={200}
               onChange={event => setGuestBoardName(event.target.value)}
             />
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => { setGuestCreateOpen(false); restoreFocus(); }}>取消</Button>
-              <Button type="submit" variant="primary" data-testid="guest-board-create-confirm">创建并打开</Button>
+              <Button type="button" variant="outline" onClick={() => { setGuestCreateOpen(false); restoreFocus(); }}>{t("wb.library.cancel")}</Button>
+              <Button type="submit" variant="primary" data-testid="guest-board-create-confirm">{t("wb.library.createAndOpen")}</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -309,10 +312,10 @@ export function WhiteboardLibrary() {
       const saved = await api.updateBoardCover(coverBoard.id, region);
       updateLocal(saved);
       closeDialog();
-      setNotice(region ? '白板封面已保存。' : '已恢复自动取景。');
+      setNotice(region ? t("wb.library.noticeCoverSaved") : t("wb.library.noticeCoverReset"));
     })} />}
     {tagBoard && <BoardTagManager board={tagBoard} tags={tags} busy={busy} onClose={closeDialog} onSave={tagIds => saveTags(tagBoard, tagIds)} />}
-    {dialog && <Dialog open onOpenChange={open => { if (!open && !busy) closeDialog(); }}><DialogContent data-testid={`board-${dialog.action}-dialog`}><DialogHeader><DialogTitle>{dialog.action === 'rename' ? '重命名白板' : dialog.action === 'duplicate' ? '创建白板副本' : '永久删除白板'}</DialogTitle><DialogDescription>{dialog.action === 'delete' ? '此操作无法撤销。画布内容、协作记录与关联数据将永久删除。' : dialog.action === 'duplicate' ? '副本拥有独立内容，之后的修改不会影响原白板。' : '新名称会对有权限的协作者显示。'}</DialogDescription></DialogHeader>{dialog.action !== 'delete' && <Input autoFocus aria-label="白板名称" data-testid="board-dialog-name" value={dialogDuplicate?.targetName ?? dialogName} maxLength={200} disabled={busy || !!dialogDuplicate} onChange={event => setDialogName(event.target.value)} />}{mutationError}<DialogFooter><Button variant="outline" disabled={busy} onClick={closeDialog}>取消</Button><Button data-testid="board-dialog-confirm" variant={dialog.action === 'delete' ? 'destructive' : 'primary'} disabled={busy} onClick={mutateBoard}>{dialog.action === 'delete' ? '永久删除' : dialogDuplicate ? `重试创建“${dialogDuplicate.targetName}”` : dialog.action === 'duplicate' ? '创建副本' : '保存'}</Button></DialogFooter></DialogContent></Dialog>}
-    {showTagCatalog && <Dialog open onOpenChange={open => { if (!open && !busy) closeDialog(); }}><DialogContent data-testid="board-tag-catalog-dialog"><DialogHeader><DialogTitle>组织标签</DialogTitle><DialogDescription>创建稳定标签，用于跨白板管理与筛选。删除会从所有白板解绑。</DialogDescription></DialogHeader><form className="flex gap-2" onSubmit={createTag}><Input aria-label="标签名称" data-testid="board-tag-name" value={pendingTagCreate?.payload.name ?? tagName} maxLength={40} disabled={busy || !!pendingTagCreate} onChange={event => setTagName(event.target.value)} placeholder="标签名称"/><Button variant="primary" type="submit" data-testid="board-tag-create" disabled={busy}>{pendingTagCreate ? `重试创建“${pendingTagCreate.payload.name}”` : '创建'}</Button></form><ul className="max-h-64 space-y-2 overflow-auto">{tags.map(tag => { const renamePending = pendingTagRenames.current.get(tag.id), deletePending = pendingTagDeletes.current.get(tag.id); return <li key={tag.id} className="flex min-h-11 flex-wrap items-center gap-2 rounded-control border border-border p-2"><Input aria-label={`${tag.name} 标签名称`} value={renamePending?.payload.name ?? tagEdits[tag.id] ?? tag.name} maxLength={40} disabled={busy || !!renamePending || !!deletePending} onChange={event => setTagEdits(value => ({ ...value, [tag.id]: event.target.value }))}/><Button size="sm" variant="outline" disabled={busy || !!deletePending || (!renamePending && (tagEdits[tag.id] ?? tag.name).trim() === tag.name)} onClick={() => saveTagName(tag)}>{renamePending ? `重试“${renamePending.payload.name}”` : '重命名'}</Button><Button size="sm" variant={deletingTagId === tag.id ? 'destructive' : 'ghost'} disabled={busy || !!renamePending} onClick={() => removeTag(tag)}>{deletePending ? '重试删除' : deletingTagId === tag.id ? '确认删除' : '删除'}</Button></li>; })}</ul><DialogFooter><Button onClick={closeDialog}>完成</Button></DialogFooter></DialogContent></Dialog>}
+    {dialog && <Dialog open onOpenChange={open => { if (!open && !busy) closeDialog(); }}><DialogContent data-testid={`board-${dialog.action}-dialog`}><DialogHeader><DialogTitle>{dialog.action === 'rename' ? t("wb.library.renameTitle") : dialog.action === 'duplicate' ? t("wb.library.duplicateTitle") : t("wb.library.deleteTitle")}</DialogTitle><DialogDescription>{dialog.action === 'delete' ? t("wb.library.deleteDesc") : dialog.action === 'duplicate' ? t("wb.library.duplicateDesc") : t("wb.library.renameDesc")}</DialogDescription></DialogHeader>{dialog.action !== 'delete' && <Input autoFocus aria-label={t("wb.library.boardNameAria")} data-testid="board-dialog-name" value={dialogDuplicate?.targetName ?? dialogName} maxLength={200} disabled={busy || !!dialogDuplicate} onChange={event => setDialogName(event.target.value)} />}{mutationError}<DialogFooter><Button variant="outline" disabled={busy} onClick={closeDialog}>{t("wb.library.cancel")}</Button><Button data-testid="board-dialog-confirm" variant={dialog.action === 'delete' ? 'destructive' : 'primary'} disabled={busy} onClick={mutateBoard}>{dialog.action === 'delete' ? t("wb.library.confirmDelete") : dialogDuplicate ? t("wb.library.retryCreateNamed", { name: dialogDuplicate.targetName }) : dialog.action === 'duplicate' ? t("wb.library.confirmDuplicate") : t("wb.library.save")}</Button></DialogFooter></DialogContent></Dialog>}
+    {showTagCatalog && <Dialog open onOpenChange={open => { if (!open && !busy) closeDialog(); }}><DialogContent data-testid="board-tag-catalog-dialog"><DialogHeader><DialogTitle>{t("wb.library.orgTagsTitle")}</DialogTitle><DialogDescription>{t("wb.library.orgTagsDesc")}</DialogDescription></DialogHeader><form className="flex gap-2" onSubmit={createTag}><Input aria-label={t("wb.library.tagName")} data-testid="board-tag-name" value={pendingTagCreate?.payload.name ?? tagName} maxLength={40} disabled={busy || !!pendingTagCreate} onChange={event => setTagName(event.target.value)} placeholder={t("wb.library.tagName")}/><Button variant="primary" type="submit" data-testid="board-tag-create" disabled={busy}>{pendingTagCreate ? t("wb.library.retryCreateNamed", { name: pendingTagCreate.payload.name }) : t("wb.library.create")}</Button></form><ul className="max-h-64 space-y-2 overflow-auto">{tags.map(tag => { const renamePending = pendingTagRenames.current.get(tag.id), deletePending = pendingTagDeletes.current.get(tag.id); return <li key={tag.id} className="flex min-h-11 flex-wrap items-center gap-2 rounded-control border border-border p-2"><Input aria-label={t("wb.library.tagItemAria", { name: tag.name })} value={renamePending?.payload.name ?? tagEdits[tag.id] ?? tag.name} maxLength={40} disabled={busy || !!renamePending || !!deletePending} onChange={event => setTagEdits(value => ({ ...value, [tag.id]: event.target.value }))}/><Button size="sm" variant="outline" disabled={busy || !!deletePending || (!renamePending && (tagEdits[tag.id] ?? tag.name).trim() === tag.name)} onClick={() => saveTagName(tag)}>{renamePending ? t("wb.library.retryNamed", { name: renamePending.payload.name }) : t("wb.library.rename")}</Button><Button size="sm" variant={deletingTagId === tag.id ? 'destructive' : 'ghost'} disabled={busy || !!renamePending} onClick={() => removeTag(tag)}>{deletePending ? t("wb.library.retryDelete") : deletingTagId === tag.id ? t("wb.library.confirmDeleteTag") : t("wb.library.delete")}</Button></li>; })}</ul><DialogFooter><Button onClick={closeDialog}>{t("wb.library.done")}</Button></DialogFooter></DialogContent></Dialog>}
   </main>;
 }

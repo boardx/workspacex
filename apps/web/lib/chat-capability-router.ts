@@ -30,6 +30,23 @@ import {
 
 export const DEFAULT_LOCAL_RUNTIME_BASE_URL = "http://127.0.0.1:17420";
 
+export function resolveDefaultLocalRuntimeBaseUrl(): string {
+  if (typeof document !== "undefined" && typeof window !== "undefined") {
+    const edition = document.documentElement?.dataset?.edition;
+    const host = window.location?.hostname;
+    const origin = window.location?.origin;
+    if (
+      edition === "local" &&
+      (host === "127.0.0.1" || host === "localhost") &&
+      typeof origin === "string" &&
+      origin.startsWith("http")
+    ) {
+      return origin;
+    }
+  }
+  return DEFAULT_LOCAL_RUNTIME_BASE_URL;
+}
+
 export type ChatRouterLocale = "zh" | "zh-CN" | "en";
 
 export type ChatRecoveryAction =
@@ -143,7 +160,9 @@ export async function probeLocalRuntimeCapabilities(options?: {
   readonly timeoutMs?: number;
   readonly fetchImpl?: typeof fetch;
 }): Promise<LocalRuntimeCatalogProbe> {
-  const baseUrl = (options?.baseUrl ?? DEFAULT_LOCAL_RUNTIME_BASE_URL).replace(
+  const baseUrl = (
+    options?.baseUrl ?? resolveDefaultLocalRuntimeBaseUrl()
+  ).replace(
     /\/$/,
     "",
   );

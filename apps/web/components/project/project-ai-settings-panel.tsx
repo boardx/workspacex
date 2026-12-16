@@ -1,6 +1,9 @@
 "use client";
 import * as React from "react";
 import { project as C } from "@repo/contracts";
+import { useI18n } from "@/lib/i18n/provider";
+import { translate } from "@/lib/i18n/messages";
+import type { Locale } from "@/lib/i18n/locale";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,29 +26,30 @@ import {
 const SOURCES: readonly ProjectAiSourceKind[] = C.ProjectAiSourceKind.options;
 
 export function ProjectAiSettingsPanel({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
+  const { locale, t } = useI18n();
   const [settings, setSettings] = React.useState<ProjectAiSettings | undefined>(undefined);
   const [draft, setDraft] = React.useState<ReadonlySet<ProjectAiSourceKind>>(new Set());
-  const [error, setError] = React.useState<string | null>(null);
+  const [errorCause, setErrorCause] = React.useState<unknown>(null);
   const [busy, setBusy] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
-    setError(null);
+    setErrorCause(null);
     getProjectAiSettings(projectId)
       .then((out) => {
         if (cancelled) return;
         setSettings(out);
         setDraft(new Set(out.allowedSources));
       })
-      .catch((e: unknown) => { if (!cancelled) setError(describeFailure(e)); });
+      .catch((e: unknown) => { if (!cancelled) setErrorCause(() => e); });
     return () => { cancelled = true; };
   }, [projectId]);
 
   const dirty = settings !== undefined && !sameSet(draft, settings.allowedSources);
 
   async function save() {
-    setBusy(true); setError(null); setSaved(false);
+    setBusy(true); setErrorCause(null); setSaved(false);
     try {
       const out = await updateProjectAiSettings({
         projectId,
@@ -55,34 +59,37 @@ export function ProjectAiSettingsPanel({ projectId, canEdit }: { projectId: stri
       setDraft(new Set(out.allowedSources));
       setSaved(true);
     } catch (e) {
-      setError(describeFailure(e));
+      setErrorCause(() => e);
     } finally {
       setBusy(false);
     }
   }
 
+  const error = errorCause === null ? null : describeFailure(errorCause, locale);
+
   return (
     <section data-testid="project-ai-settings">
-      <SectionTitle meta="哪些来源允许进入项目大脑（项目记忆只从这些来源生长）">AI 权限</SectionTitle>
+      <SectionTitle meta={t("projBilingual.aiSettings.meta")}>{t("projBilingual.aiSettings.title")}</SectionTitle>
       <Card>
         {settings === undefined && error === null && (
-          <p className="p-4 text-12 text-muted-foreground">加载中…</p>
+          <p className="p-4 text-12 text-muted-foreground">{t("projBilingual.aiSettings.loading")}</p>
         )}
         {settings !== undefined && (
           <ul className="divide-y divide-border">
             {SOURCES.map((kind) => {
               const on = draft.has(kind);
+              const sourceLabel = t(`projBilingual.aiSettings.source.${kind}`);
               return (
                 <li key={kind} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   {/* 整行可点：label 指向开关按钮（此前只有右侧那个 28px 的小开关能点） */}
-                  <label htmlFor={`project-ai-source-toggle-${kind}`} className={canEdit ? "min-w-0 flex-1 cursor-pointer py-0.5 text-12 text-foreground" : "text-12 text-foreground"}>{C.PROJECT_AI_SOURCE_LABEL_ZH[kind]}</label>
+                  <label htmlFor={`project-ai-source-toggle-${kind}`} className={canEdit ? "min-w-0 flex-1 cursor-pointer py-0.5 text-12 text-foreground" : "text-12 text-foreground"}>{sourceLabel}</label>
                   {canEdit ? (
                     <Toggle
                       id={`project-ai-source-toggle-${kind}`}
                       data-testid={`project-ai-source-${kind}`}
                       checked={on}
                       disabled={busy}
-                      label={C.PROJECT_AI_SOURCE_LABEL_ZH[kind]}
+                      label={sourceLabel}
                       onCheckedChange={(v) => {
                         setSaved(false);
                         setDraft((prev) => { const next = new Set(prev); if (v) next.add(kind); else next.delete(kind); return next; });
@@ -90,7 +97,7 @@ export function ProjectAiSettingsPanel({ projectId, canEdit }: { projectId: stri
                     />
                   ) : (
                     <Badge tone={on ? "success" : "outline"} data-testid={`project-ai-source-${kind}`} data-allowed={on ? "true" : "false"}>
-                      {on ? "允许" : "不允许"}
+                      {on ? t("projBilingual.aiSettings.allowed") : t("projBilingual.aiSettings.disallowed")}
                     </Badge>
                   )}
                 </li>
@@ -102,20 +109,23 @@ export function ProjectAiSettingsPanel({ projectId, canEdit }: { projectId: stri
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5">
             <span className="text-12 text-muted-foreground" data-testid="project-ai-settings-meta">
               {canEdit && dirty
-                ? <span className="text-warning" data-testid="project-ai-settings-dirty">有未保存的修改</span>
+                ? <span className="text-warning" data-testid="project-ai-settings-dirty">{t("projBilingual.aiSettings.dirty")}</span>
                 : settings.updatedAt === null
-                  ? "尚未设置过（默认全部允许）"
-                  : `最近由 ${settings.updatedBy ?? "—"} 于 ${new Date(settings.updatedAt).toLocaleString("zh-CN")} 更新`}
+                  ? t("projBilingual.aiSettings.neverSet")
+                  : t("projBilingual.aiSettings.updatedMeta", {
+                      actor: settings.updatedBy ?? "—",
+                      time: new Date(settings.updatedAt).toLocaleString(locale === "en" ? "en-US" : "zh-CN"),
+                    })}
             </span>
             {canEdit ? (
               <span className="flex items-center gap-2">
-                {saved && !dirty && <span className="text-12 text-success" data-testid="project-ai-settings-saved">已保存</span>}
+                {saved && !dirty && <span className="text-12 text-success" data-testid="project-ai-settings-saved">{t("projBilingual.aiSettings.saved")}</span>}
                 <Button size="sm" variant="primary" data-testid="project-ai-settings-save" disabled={!dirty || busy} onClick={() => void save()}>
-                  {busy ? "保存中…" : "保存"}
+                  {busy ? t("projBilingual.aiSettings.saving") : t("projBilingual.aiSettings.save")}
                 </Button>
               </span>
             ) : (
-              <span className="text-12 text-muted-foreground">只有项目负责人（或组织负责人 / 管理员）能修改。</span>
+              <span className="text-12 text-muted-foreground">{t("projBilingual.aiSettings.readOnlyHint")}</span>
             )}
           </div>
         )}
@@ -131,16 +141,16 @@ function sameSet(a: ReadonlySet<ProjectAiSourceKind>, b: readonly ProjectAiSourc
   return a.size === b.length && b.every((k) => a.has(k));
 }
 
-function describeFailure(e: unknown): string {
+function describeFailure(e: unknown, locale: Locale): string {
   if (e instanceof ApiError) {
     switch (e.reasonCode) {
-      case "NO_PROJECT_ROLE": return "你不在这个项目里，看不到它的 AI 权限。";
-      case "ADMIN_NOT_SUPERUSER": return "组织管理员不自动拥有项目内容的读权限，需要先被加入项目。";
-      case "PROJECT_ROLE_INSUFFICIENT": return "只有项目负责人（或组织负责人 / 管理员）能修改 AI 权限。";
-      case "ORG_ROLE_INSUFFICIENT": return "你的组织角色不足以修改这个项目的 AI 权限。";
-      case "AUTH_SERVICE_UNAVAILABLE": return "身份校验服务暂时不可用，请稍后重试。";
+      case "NO_PROJECT_ROLE": return translate(locale, "projBilingual.aiSettings.errNoRole");
+      case "ADMIN_NOT_SUPERUSER": return translate(locale, "projBilingual.aiSettings.errAdminNotSuper");
+      case "PROJECT_ROLE_INSUFFICIENT": return translate(locale, "projBilingual.aiSettings.errRoleInsufficient");
+      case "ORG_ROLE_INSUFFICIENT": return translate(locale, "projBilingual.aiSettings.errOrgInsufficient");
+      case "AUTH_SERVICE_UNAVAILABLE": return translate(locale, "projBilingual.aiSettings.errAuthUnavailable");
     }
-    return httpFailureText(e.status);
+    return httpFailureText(e.status, locale);
   }
-  return e instanceof Error ? e.message : "操作失败，请稍后重试。";
+  return e instanceof Error ? e.message : translate(locale, "projBilingual.aiSettings.errFailed");
 }
