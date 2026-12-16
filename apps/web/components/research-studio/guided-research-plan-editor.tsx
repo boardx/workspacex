@@ -94,6 +94,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
           }} aria-label={t("research.plan.edit", { number: index + 1, title: researchPlanTitle(item.title) })} disabled={locked}
             onClick={() => { initialTitle.current = item.title; setEditing(item.id); }} className="min-h-11 min-w-0 flex-1 break-words rounded-lg border bg-card px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
             {researchPlanTitle(item.title) || t("research.plan.titleRequired")}
+            {!dirty && item.questions.length > 0 && <span className="mt-1 block text-sm font-normal leading-6 text-muted-foreground">{item.questions.join(" · ")}</span>}
           </button>}
         <Button variant="ghost" size="icon" aria-label={t("research.plan.remove", { number: index + 1 })} disabled={locked || visible.length <= 1}
           onClick={() => {

@@ -165,7 +165,10 @@ describe("guided research reference layout", () => {
 
     expect(screen.getByTestId("guided-research-import-panel")).toBeInTheDocument();
     expect(screen.getByTestId("guided-research-import-panel")).toHaveAttribute("data-reference-layout", "intake-workspace");
-    expect(screen.getByTestId("guided-research-import-panel").firstElementChild).toHaveClass("lg:min-h-[calc(100dvh-17rem)]");
+    const tips = screen.getByTestId("guided-research-import-panel").querySelector("details")!;
+    expect(tips.open).toBe(false);
+    fireEvent.click(tips.querySelector("summary")!);
+    expect(tips.querySelector("aside")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "研究需求" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "上传文件" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "录音" })).not.toBeInTheDocument();

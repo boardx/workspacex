@@ -1,7 +1,7 @@
 [data-canvas=true] { background:#faf9f8; color:#202124 }
 [data-canvas=true] > header { background:transparent; border:0 }
 [data-canvas=true] > header > div:last-child, [data-canvas=true] > main { max-width:none; padding:10px 2vw }
-[data-canvas=true] > header h1 { visibility:hidden }
+
 [data-canvas=true] [data-testid=research-flow-back] { border:0; background:transparent; box-shadow:none }
 .research-navigation { position:relative; z-index:30 }
 .research-navigation nav { position:absolute; right:0; top:100%; width:min(90vw,640px); padding:20px; background:white; border-radius:20px; box-shadow:0 4px 22px #0001 }
@@ -44,3 +44,22 @@
 .research-caption { color:#475569 }
 button.research-start { background:#a8d7ff; color:#0f172a }
 button.research-start:hover { background:#93cdff }
+.research-plan-assistant { max-width:48rem; margin:0 auto; padding:0 1.5rem 1rem }
+.research-plan-assistant > div { position:relative; inset:auto; width:fit-content }
+.research-plan-assistant > div > button { background:#eee !important; color:#202124 !important; box-shadow:none }
+[data-canvas=true] .research-plan-card { background:#f1f0ef; border-radius:28px }
+.research-plan-card ol { margin-left:10px; border-left:1px solid #c8c8c8; padding-left:12px }
+.research-plan-card ol li > button:first-of-type { background:transparent; border:0; padding:6px; box-shadow:none }
+.research-plan-card ol li > button:first-of-type:hover { background:white }
+[data-canvas=true] button.research-start:not(:disabled) { background:#a8d7ff !important; color:#152536 !important }
+.research-paper [data-testid=research-live-notes] { padding:1.25rem 3% }
+@media(min-width:851px){
+ [data-canvas=true] > header { position:absolute; top:12px; left:0; width:35%; z-index:25 }
+ [data-canvas=true] > main { padding-top:24px }
+ .research-split .research-chat { padding-top:64px }
+ .research-chat, .research-paper { height:calc(100dvh - 48px) }
+ .research-navigation nav { left:auto; right:auto; transform:translateX(-28%) }
+ [data-canvas=true]:not(:has(.research-split)) > main { padding-top:84px }
+}
+.research-plan-assistant aside { left:0; right:auto; max-width:calc(100vw - 48px) }
+[data-canvas=true] main:has([data-testid=guided-research-import-panel]) { padding-bottom:16px }
