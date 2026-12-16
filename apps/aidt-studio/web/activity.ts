@@ -3,6 +3,21 @@ import { ACTIVITY_SPEC_EN, getSpeechLocale, isEn, t } from './i18n';
 import { showConfirmDialog } from './ui';
 import { resolveApiUrl } from './runtimeConfig';
 
+export function escHtml(s: unknown): string {
+  return String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export function safeActImgSrc(url: unknown): string {
+  const s = String(url ?? '').trim();
+  if (s.startsWith('data:image/') || s.startsWith('/assets/')) return escHtml(s);
+  return '';
+}
+
 export interface StepActivitySpec {
   stepIndex: number;
   title: string;
@@ -440,9 +455,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       .map(
         (p) => `
       <figure class="activity-photo-thumb">
-        ${opts.onDeletePhoto ? `<button type="button" class="activity-photo-del" data-act-del-photo="${p.id}" title="${t('移除照片', 'Remove photo')}">×</button>` : ''}
-        <img src="${p.dataUrl}" alt="${p.name}" />
-        <figcaption title="${p.name}">${p.name}</figcaption>
+        ${opts.onDeletePhoto ? `<button type="button" class="activity-photo-del" data-act-del-photo="${escHtml(p.id)}" title="${t('移除照片', 'Remove photo')}">×</button>` : ''}
+        <img src="${safeActImgSrc(p.dataUrl)}" alt="${escHtml(p.name)}" />
+        <figcaption title="${escHtml(p.name)}">${escHtml(p.name)}</figcaption>
       </figure>
     `
       )
@@ -1088,7 +1103,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       summaryBoxEl.hidden = false;
       summaryBoxEl.innerHTML = `
         <div class="activity-summary-head">${t('✨ AI 引导师自动总结（已写入本步对话）', '✨ AI Facilitator Summary (saved to this step)')}</div>
-        <div class="activity-summary-text">${summary.replace(/\n/g, '<br>')}</div>
+        <div class="activity-summary-text">${escHtml(summary).replace(/\n/g, '<br>')}</div>
       `;
       finishBtn.textContent = t('✓ 已生成总结', '✓ Summary Ready');
       doneBtn.hidden = false;
@@ -1104,7 +1119,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
             );
     } catch (err) {
       summaryBoxEl.hidden = false;
-      summaryBoxEl.innerHTML = `<div class="activity-summary-head">${t('⚠ 总结请求失败', '⚠ Summary Request Failed')}</div><div class="activity-summary-text">${(err as Error).message || t('请稍后重试', 'Please try again later')}</div>`;
+      summaryBoxEl.innerHTML = `<div class="activity-summary-head">${t('⚠ 总结请求失败', '⚠ Summary Request Failed')}</div><div class="activity-summary-text">${escHtml((err as Error).message || t('请稍后重试', 'Please try again later'))}</div>`;
       finishBtn.disabled = false;
       finishBtn.textContent = t('重试 AI 总结', 'Retry AI Summary');
       doneBtn.hidden = false;
@@ -1542,10 +1557,10 @@ export function openMicDiagnosticsModal(): void {
       if (st.sttReady || st.mode === 'sensevoice-local') {
         engineEl.innerHTML = `<span style="color:#0a7a61;font-weight:600">✓ ${t('本地离线识别引擎 SenseVoice-Small INT8 已就绪', 'Local SenseVoice-Small INT8 STT Ready')}</span>`;
       } else {
-        engineEl.innerHTML = `<span style="color:#b45309;font-weight:600">⚠ ${t('本地离线识别引擎未就绪：', 'Local STT not ready: ')}${st.message || 'stt-runtime missing'}</span>`;
+        engineEl.innerHTML = `<span style="color:#b45309;font-weight:600">⚠ ${t('本地离线识别引擎未就绪：', 'Local STT not ready: ')}${escHtml(st.message || 'stt-runtime missing')}</span>`;
       }
     } catch (e) {
-      engineEl.innerHTML = `<span style="color:#b91c1c;font-weight:600">✕ ${t('无法连接本地服务 /api/voice/status', 'Cannot reach /api/voice/status')}: ${(e as Error).message}</span>`;
+      engineEl.innerHTML = `<span style="color:#b91c1c;font-weight:600">✕ ${t('无法连接本地服务 /api/voice/status', 'Cannot reach /api/voice/status')}: ${escHtml((e as Error).message)}</span>`;
     }
   })();
 
@@ -1644,7 +1659,7 @@ export function openMicDiagnosticsModal(): void {
             : `<span style="color:#0a7a61;font-weight:700">✓ ${t(`麦克风拾音正常（峰值 ${Math.min(100, Math.round(maxRms * 360))}%）`, `Microphone level healthy (${Math.min(100, Math.round(maxRms * 360))}%)`)}</span>`;
 
       reportEl.innerHTML = `
-        <div><strong>1. ${t('麦克风权限与设备', 'Mic Permission & Device')}：</strong><span style="color:#0a7a61;font-weight:700">✓ ${t('已授权', 'Granted')}</span>（${micLabel} · ${sampleRate}Hz）</div>
+        <div><strong>1. ${t('麦克风权限与设备', 'Mic Permission & Device')}：</strong><span style="color:#0a7a61;font-weight:700">✓ ${t('已授权', 'Granted')}</span>（${escHtml(micLabel)} · ${sampleRate}Hz）</div>
         <div><strong>2. ${t('硬件拾音电平', 'Hardware Input Level')}：</strong>${levelStatus}</div>
         <div><strong>3. ${t('本地离线识别 (SenseVoice)', 'Local SenseVoice STT')}：</strong>⏳ ${t('正在将刚才 3 秒录音发往本地离线识别引擎…', 'Testing local SenseVoice STT engine…')}</div>
       `;
@@ -1661,22 +1676,22 @@ export function openMicDiagnosticsModal(): void {
         const elapsed = Math.round(performance.now() - t0);
         if (!res.ok) {
           const errTxt = await res.text();
-          sttHtml = `<span style="color:#b91c1c;font-weight:700">✕ ${t(`识别引擎报错 (HTTP ${res.status}, ${elapsed}ms)`, `STT Engine Error (HTTP ${res.status}, ${elapsed}ms)`)}</span><br/><code style="font-size:11.5px;color:#991b1b">${errTxt.slice(0, 220)}</code>`;
+          sttHtml = `<span style="color:#b91c1c;font-weight:700">✕ ${t(`识别引擎报错 (HTTP ${res.status}, ${elapsed}ms)`, `STT Engine Error (HTTP ${res.status}, ${elapsed}ms)`)}</span><br/><code style="font-size:11.5px;color:#991b1b">${escHtml(errTxt.slice(0, 220))}</code>`;
         } else {
           const data = (await res.json()) as { text?: string; transcript?: string };
           const recognized = String(data.text || data.transcript || '').trim();
           if (recognized) {
-            sttHtml = `<span style="color:#0a7a61;font-weight:700">✓ ${t(`识别成功（耗时 ${elapsed}ms）`, `Recognized (${elapsed}ms)`)}</span><br/><div style="margin-top:4px;padding:6px 10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:7px;color:#065f46;font-weight:600">「${recognized}」</div>`;
+            sttHtml = `<span style="color:#0a7a61;font-weight:700">✓ ${t(`识别成功（耗时 ${elapsed}ms）`, `Recognized (${elapsed}ms)`)}</span><br/><div style="margin-top:4px;padding:6px 10px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:7px;color:#065f46;font-weight:600">「${escHtml(recognized)}」</div>`;
           } else {
             sttHtml = `<span style="color:#b45309;font-weight:700">⚠ ${t(`引擎已正常响应（${elapsed}ms），但未识别到有效语音`, `Engine responded (${elapsed}ms) but returned empty text`)}</span><br/><small style="color:var(--muted)">${t('请点击上方「② 原声回放」听一下是否录到了清晰人声；若回放无声则是麦克风硬件/静音问题。', 'Play back audio above to check if your voice was captured clearly.')}</small>`;
           }
         }
       } catch (err) {
-        sttHtml = `<span style="color:#b91c1c;font-weight:700">✕ ${t('请求识别接口失败', 'STT request failed')}：${(err as Error).message}</span>`;
+        sttHtml = `<span style="color:#b91c1c;font-weight:700">✕ ${t('请求识别接口失败', 'STT request failed')}：${escHtml((err as Error).message)}</span>`;
       }
 
       reportEl.innerHTML = `
-        <div><strong>1. ${t('麦克风权限与设备', 'Mic Permission & Device')}：</strong><span style="color:#0a7a61;font-weight:700">✓ ${t('已授权', 'Granted')}</span>（${micLabel} · ${sampleRate}Hz）</div>
+        <div><strong>1. ${t('麦克风权限与设备', 'Mic Permission & Device')}：</strong><span style="color:#0a7a61;font-weight:700">✓ ${t('已授权', 'Granted')}</span>（${escHtml(micLabel)} · ${sampleRate}Hz）</div>
         <div><strong>2. ${t('硬件拾音电平', 'Hardware Input Level')}：</strong>${levelStatus}</div>
         <div><strong>3. ${t('本地离线识别 (SenseVoice)', 'Local SenseVoice STT')}：</strong>${sttHtml}</div>
       `;
@@ -1685,7 +1700,7 @@ export function openMicDiagnosticsModal(): void {
       const isDenied = /NotAllowed|PermissionDenied/i.test(e.name || e.message);
       const isNotFound = /NotFound|DevicesNotFound/i.test(e.name || e.message);
       reportEl.innerHTML = `
-        <div style="color:#b91c1c;font-weight:700">✕ ${t('无法打开麦克风', 'Cannot open microphone')}：${e.name || 'Error'} — ${e.message}</div>
+        <div style="color:#b91c1c;font-weight:700">✕ ${t('无法打开麦克风', 'Cannot open microphone')}：${escHtml(e.name || 'Error')} — ${escHtml(e.message)}</div>
         <div style="color:var(--ink)">${
           isDenied
             ? t('👉 排查建议：请打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问权限」与「允许桌面应用访问麦克风」，并允许 Edge/Chrome 使用麦克风。', '👉 Fix: Enable Microphone access in Windows Settings → Privacy & Security → Microphone and allow browser mic access.')

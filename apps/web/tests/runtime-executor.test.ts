@@ -31,7 +31,7 @@ describe("WebRuntimeExecutor", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("prefers local gateway in hybrid-ai mode and falls back only when cloudAuthorized is true", async () => {
+  it("blocks silent cloud fallback in hybrid-ai when local gateway fails and allows only explicit user cloud selection", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
 
@@ -48,28 +48,46 @@ describe("WebRuntimeExecutor", () => {
       input: { prompt: "summarize" },
     });
     expect(denied.ok).toBe(false);
-    expect(denied.errorCode).toBe("CLOUD_AUTHORIZATION_REQUIRED");
+    expect(denied.errorCode).toBe("LOCAL_ONLY_SILENT_FALLBACK_FORBIDDEN");
+    expect(denied.provenance?.fallbackTriggered).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    fetchMock
-      .mockRejectedValueOnce(new Error("ECONNREFUSED"))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          model: "gpt-4o-mini",
-          choices: [{ message: { role: "assistant", content: "cloud-summary" } }],
-        }),
-      );
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        model: "gpt-4o-mini",
+        choices: [{ message: { role: "assistant", content: "cloud-summary" } }],
+      }),
+    );
 
     const allowed = await executor.execute({
       capability: "text.generate",
       executionMode: "hybrid-ai",
       cloudAuthorized: true,
+      cloudSelection: {
+        selectionMode: "explicit-user",
+        requestedCloudModelId: "gpt-4o-mini",
+        requestedCloudProvider: "openai",
+        requestedCloudEndpoint: "https://api.workspacex.cn",
+        actorUserId: "user-1",
+        authorizationBinding: {
+          userId: "user-1",
+          modelId: "gpt-4o-mini",
+          provider: "openai",
+          endpoint: "https://api.workspacex.cn",
+        },
+        explicitUserCloudConsent: true,
+        hasLocalAttachment: false,
+        isSensitiveDoc: false,
+        monthlyBudgetLimitUsd: 50,
+        monthlyBudgetRemainingUsd: 25,
+        estimatedRequestCostUsd: 0.1,
+      },
       input: { prompt: "summarize" },
     });
     expect(allowed.ok).toBe(true);
     expect(allowed.output?.text).toBe("cloud-summary");
     expect(allowed.provenance?.actualTarget).toBe("cloud");
-    expect(allowed.provenance?.fallbackTriggered).toBe(true);
+    expect(allowed.provenance?.fallbackTriggered).toBe(false);
   });
 
   it("executes cloud-only directly when authorized and configured", async () => {

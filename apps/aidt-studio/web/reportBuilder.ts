@@ -1,5 +1,11 @@
 import { marked } from 'marked';
 import { t, isEn } from './i18n';
+import {
+  formatReportSourceNotice,
+  neutralizeUnsafeMarkdownLinks,
+  sanitizeReportImageSrc,
+  sanitizeReportLinkHref,
+} from './reportProvenance';
 import { LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
 import type { BoardPhoto, Workshop } from './types';
 
@@ -8,7 +14,35 @@ function esc(s: unknown): string {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function safeImgSrc(url: unknown): string {
+  const clean = sanitizeReportImageSrc(url);
+  return clean ? esc(clean) : '';
+}
+
+export function renderSafeMarkdown(md: string): string {
+  const renderer = new marked.Renderer();
+  renderer.html = ({ text }) => esc(text);
+  renderer.link = ({ href, title, tokens, text }) => {
+    const safeHref = sanitizeReportLinkHref(href);
+    const inner = tokens ? renderer.parser.parseInline(tokens) : esc(text);
+    const titleAttr = title ? ` title="${esc(title)}"` : '';
+    return `<a href="${esc(safeHref)}"${titleAttr} rel="noopener noreferrer">${inner}</a>`;
+  };
+  renderer.image = ({ href, title, text }) => {
+    const safeSrc = sanitizeReportImageSrc(href);
+    if (!safeSrc) {
+      return text ? `<span class="rep-img-alt">${esc(text)}</span>` : '';
+    }
+    const titleAttr = title ? ` title="${esc(title)}"` : '';
+    return `<img src="${esc(safeSrc)}" alt="${esc(text || '')}"${titleAttr} />`;
+  };
+  const preparedMd = neutralizeUnsafeMarkdownLinks(String(md ?? ''));
+  const rawHtml = String(marked.parse(preparedMd, { renderer }));
+  return rawHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
 }
 
 function fieldVal(ws: Workshop, stepIdx: number, key: string): string {
@@ -34,7 +68,7 @@ function renderPhotosGrid(photos: BoardPhoto[], captionPrefix: string): string {
         .map(
           (p, i) => `
         <figure class="rep-photo-item">
-          <img src="${p.dataUrl}" alt="${esc(p.caption || p.name || `${captionPrefix} ${i + 1}`)}" />
+          <img src="${safeImgSrc(p.dataUrl)}" alt="${esc(p.caption || p.name || `${captionPrefix} ${i + 1}`)}" />
           <figcaption>${esc(p.caption || p.name || `${captionPrefix} #${i + 1}`)}</figcaption>
         </figure>`
         )
@@ -154,6 +188,19 @@ export const REPORT_PDF_CSS = `
     font-size: 9pt;
     color: #3f3d38;
   }
+  .rep-chip.tone-ai { background: #ecf8f4; border-color: rgba(10, 122, 97, 0.3); color: #0a7a61; font-weight: 600; }
+  .rep-chip.tone-fast { background: #f3f8ff; border-color: rgba(37, 99, 235, 0.28); color: #1d4ed8; font-weight: 600; }
+  .rep-chip.tone-warning { background: #fffaf0; border-color: rgba(180, 105, 14, 0.36); color: #9a5206; font-weight: 600; }
+  .rep-provenance-alert {
+    margin: 0 0 18px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #fffaf0;
+    border: 1px solid rgba(180, 105, 14, 0.32);
+    color: #7c4005;
+    font-size: 8.8pt;
+    line-height: 1.6;
+  }
   .rep-kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -247,6 +294,9 @@ export const REPORT_PDF_CSS = `
     border-radius: 999px;
     font-weight: 600;
   }
+  .rep-sec-badge.tone-fast { color: #1d4ed8; background: #f3f8ff; }
+  .rep-sec-badge.tone-warning { color: #9a5206; background: #fffaf0; }
+  .rep-sec-badge.tone-neutral { color: #52504b; background: #f4f1ea; }
 
   /* Grids & Cards */
   .rep-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 14px 0 18px; }
@@ -528,16 +578,37 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
 
   // Step 06 4-quadrant feedback grid
   const fg = s6?.feedbackGrid;
-  const fgPos = fg?.positive || fieldVal(ws, 5, '测试反馈') || t('用户对核心流程表示认可', 'Users validated the core flow');
-  const fgNeg = fg?.negative || fieldVal(ws, 5, '改进要点') || t('见下方改进清单', 'See prioritized improvements below');
+  const fgPos = fg?.positive || fieldVal(ws, 5, '现场反馈') || fieldVal(ws, 5, '测试反馈') || t('用户对核心流程表示认可', 'Users validated the core flow');
+  const fgNeg = fg?.negative || fieldVal(ws, 5, '本轮改进') || fieldVal(ws, 5, '改进要点') || t('见下方改进清单', 'See prioritized improvements below');
   const fgQ = fg?.question || t('真实场景下的长期留存与习惯养成', 'Long-term adoption in real settings');
-  const fgIdea = fg?.newIdea || fieldVal(ws, 5, '改进要点') || t('下一轮迭代重点优化体验细节', 'Refine details in the next sprint');
+  const fgIdea = fg?.newIdea || fieldVal(ws, 5, '本轮改进') || fieldVal(ws, 5, '改进要点') || t('下一轮迭代重点优化体验细节', 'Refine details in the next sprint');
 
   // Supplemental facts
-  const factsEntries = Object.entries(ws.report.facts || {}).filter(([, v]) => String(v || '').trim());
+  const factsEntries = Object.entries(ws.report?.facts || {}).filter(([, v]) => String(v || '').trim());
 
-  // AI narrative HTML
-  const aiMarkdownHtml = ws.report.markdown ? String(marked.parse(ws.report.markdown)) : '';
+  // Report provenance notice (truthful source label for cover & synthesis chapter)
+  const provenance = formatReportSourceNotice(
+    ws.report
+      ? {
+          ...ws.report,
+          model:
+            ws.report.model ??
+            (ws.report.source === 'local-llm' && ws.engine?.model ? ws.engine.model : null),
+        }
+      : null,
+    isEn() ? 'en' : 'zh'
+  );
+  const provenanceIcon =
+    provenance.tone === 'ai'
+      ? '🤖'
+      : provenance.tone === 'warning'
+        ? '⚠️'
+        : provenance.tone === 'fast'
+          ? '⚡'
+          : '📋';
+
+  // Narrative HTML (sanitized against raw HTML/script/URI injection)
+  const aiMarkdownHtml = ws.report?.markdown ? renderSafeMarkdown(ws.report.markdown) : '';
 
   // All whiteboard photos appendix
   const allBoardPhotos = collectAllBoardPhotos(ws);
@@ -567,8 +638,13 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
             <span class="rep-chip">👥 <strong>${t('共创小组：', 'Team: ')}</strong>${esc(teamLabel)}</span>
             ${ws.members ? `<span class="rep-chip">🧑‍🤝‍🧑 <strong>${t('成员：', 'Members: ')}</strong>${esc(ws.members)}</span>` : ''}
             <span class="rep-chip">📅 ${dateStr}</span>
-            <span class="rep-chip">🤖 ${esc(ws.engine?.model || 'Local AI')}</span>
+            <span class="rep-chip rep-source-chip tone-${esc(provenance.tone)}" data-report-source="${esc(provenance.source)}" data-tone="${esc(provenance.tone)}">${provenanceIcon} ${esc(provenance.badgeText)}</span>
           </div>
+          ${
+            provenance.isFallback
+              ? `<div class="rep-provenance-alert" data-report-source="${esc(provenance.source)}">⚠️ ${esc(provenance.detailText)}</div>`
+              : ''
+          }
 
           <div class="rep-kpi-grid">
             <div class="rep-kpi"><strong>${stats.confirmedSteps + (ws.report?.confirmed || ws.report?.markdown ? 1 : 0)}/7</strong><span style="white-space:nowrap">${t('完成步骤', 'Steps Done')}</span></div>
@@ -651,8 +727,8 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
           <div class="rep-card"><strong>${t('核心痛点洞察', 'Core Pain Insight')}</strong><p>${esc(fieldVal(ws, 1, '发现') || fieldVal(ws, 1, '核心痛点') || fieldVal(ws, 1, '场景描述') || '—')}</p></div>
         </div>
         ${
-          s2?.discoveryPhoto
-            ? `<figure class="rep-proto-hero"><img src="${s2.discoveryPhoto}" alt="${t('访谈现场人物照片', 'Interview Discovery Photo')}" /><div class="rep-proto-cap"><span>${t('📷 2-2 人物发现卡现场照片', '📷 Card 2-2 Discovery Photo')}</span></div></figure>`
+          safeImgSrc(s2?.discoveryPhoto)
+            ? `<figure class="rep-proto-hero"><img src="${safeImgSrc(s2?.discoveryPhoto)}" alt="${t('访谈现场人物照片', 'Interview Discovery Photo')}" /><div class="rep-proto-cap"><span>${t('📷 2-2 人物发现卡现场照片', '📷 Card 2-2 Discovery Photo')}</span></div></figure>`
             : ''
         }
         ${renderPhotosGrid(s2?.boardPhotos || [], t('第02步白板', 'Step 02 Board'))}
@@ -722,9 +798,9 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
           <div class="rep-card"><strong>${t('展示图与交互说明', 'Visual & Interaction Description')}</strong><p>${esc(fieldVal(ws, 4, '展示图说明') || '—')}</p></div>
         </div>
         ${
-          heroProtoImg
+          safeImgSrc(heroProtoImg)
             ? `<figure class="rep-proto-hero">
-                <img src="${heroProtoImg}" alt="${t('最终选定原型图', 'Selected Final Prototype')}" />
+                <img src="${safeImgSrc(heroProtoImg)}" alt="${t('最终选定原型图', 'Selected Final Prototype')}" />
                 <div class="rep-proto-cap">
                   <span><strong>${t('最终输出原型（卡片 5-1）', 'Final Output Prototype (Card 5-1)')}</strong></span>
                   <span>${esc(heroProtoLabel)}</span>
@@ -740,7 +816,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
                   .map((v) => {
                     const isSel = selectedVer && v.id === selectedVer.id;
                     return `<figure class="rep-gallery-item ${isSel ? 'selected' : ''}">
-                      <img src="${v.dataUrl}" alt="V${v.version}" />
+                      <img src="${safeImgSrc(v.dataUrl)}" alt="V${v.version}" />
                       <figcaption><strong>V${v.version}${isSel ? t(' · 最终选用', ' · Final') : ''}</strong><br/>${esc(v.note || `${v.scenario || ''} · ${v.style || ''}`)}</figcaption>
                     </figure>`;
                   })
@@ -756,7 +832,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
                   .map((v) => {
                     const isSel = s5.selectedForma3dId === v.id;
                     return `<figure class="rep-gallery-item ${isSel ? 'selected' : ''}">
-                      <img src="${v.previewDataUrl}" alt="3D V${v.version}" />
+                      <img src="${safeImgSrc(v.previewDataUrl)}" alt="3D V${v.version}" />
                       <figcaption><strong>3D V${v.version}${isSel ? t(' · 最终选用', ' · Final') : ''}</strong><br/>${esc(v.note || v.templateId || 'Forma + Sand3D')}</figcaption>
                     </figure>`;
                   })
@@ -782,7 +858,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
                           <span class="rep-sb-badge">${badge}</span>
                           ${
                             frame.dataUrl
-                              ? `<img src="${frame.dataUrl}" alt="${esc(title)}" />`
+                              ? `<img src="${safeImgSrc(frame.dataUrl)}" alt="${esc(title)}" />`
                               : `<div class="rep-sb-empty">${t('分镜图待生成', 'Scene pending')}</div>`
                           }
                         </div>
@@ -806,6 +882,38 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
                 </div>`
               : ''
         }
+        ${(() => {
+          const pptSlides =
+            (s5?.pptGallery && s5.pptGallery.length
+              ? (s5.pptGallery.find((d) => d.id === s5.activePptId) || s5.pptGallery[s5.pptGallery.length - 1])?.slides
+              : s5?.pptSlides) || [];
+          if (!pptSlides.length) return '';
+          return `<div class="rep-sb-section" style="margin-top:10px">
+            <div class="rep-sb-head">
+              <div>${t('演示方案 PPT 原型（16:9）', 'Pitch Deck Prototype Slides (16:9)')}</div>
+              <span>${t(`共 ${pptSlides.length} 页`, `${pptSlides.length} slides`)}</span>
+            </div>
+            <div class="rep-sb-grid">
+              ${pptSlides
+                .map((sl, idx) => {
+                  const badge = String(idx + 1).padStart(2, '0');
+                  const img = safeImgSrc(sl.dataUrl);
+                  const bullets = (sl.bullets || []).slice(0, 4).map((b) => `<li>${esc(b)}</li>`).join('');
+                  return `<figure class="rep-sb-card">
+                    <div class="rep-sb-media">
+                      <span class="rep-sb-badge">${badge}</span>
+                      ${img ? `<img src="${img}" alt="${esc(sl.title || `Slide ${badge}`)}" />` : `<div class="rep-sb-empty">${t('配图待生成', 'Visual pending')}</div>`}
+                    </div>
+                    <figcaption class="rep-sb-body">
+                      <strong>${esc(sl.title || `${t('幻灯片', 'Slide')} ${badge}`)}</strong>
+                      ${bullets ? `<ul style="margin:4px 0 0;padding-left:14px;font-size:8.5pt">${bullets}</ul>` : ''}
+                    </figcaption>
+                  </figure>`;
+                })
+                .join('')}
+            </div>
+          </div>`;
+        })()}
         ${renderPhotosGrid(s5?.boardPhotos || [], t('第05步白板', 'Step 05 Board'))}
       </section>
 
@@ -835,7 +943,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
           ? `<section class="rep-section break-before">
               <div class="rep-sec-head">
                 <h2><span class="rep-sec-num">07</span>${t('综合阐述与完整项目总结正文', 'Executive Synthesis & Full Narrative Report')}</h2>
-                <span class="rep-sec-badge">${t('六章综合版', '6-Chapter Synthesis')}</span>
+                <span class="rep-sec-badge tone-${esc(provenance.tone)}" data-report-source="${esc(provenance.source)}">${esc(provenance.badgeText)}</span>
               </div>
               ${
                 factsEntries.length
@@ -865,7 +973,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
                   .map(
                     ({ stepNum, log }) => `<div class="rep-card">
                       <strong>${t(`第 0${stepNum} 步 · `, `Step 0${stepNum} · `)}${esc(log.title)}</strong>
-                      <p>${esc(log.summary || log.transcript).slice(0, 260)}</p>
+                      <p>${esc((log.summary || log.transcript || '').slice(0, 260))}</p>
                     </div>`
                   )
                   .join('')}

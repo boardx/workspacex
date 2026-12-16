@@ -390,12 +390,12 @@ impl RoutingPolicy {
                     "audio.asr".to_string(),
                     SlotConfig {
                         target: "local".to_string(),
-                        model_id: "sensevoice-small-int8".to_string(),
+                        model_id: "qwen3-asr-0.6b-int8".to_string(),
                         cost_tier: "free".to_string(),
                         cost_badge: cost_badge_for_tier("free").to_string(),
                         fallback_to_local: true,
                         fallback_to_cloud: false,
-                        tts_model: Some("qwen3-tts-q5-k".to_string()),
+                        tts_model: Some("qwen3-tts-0.6b-customvoice".to_string()),
                     },
                 );
                 slots.insert(
@@ -464,12 +464,12 @@ impl RoutingPolicy {
                     "audio.asr".to_string(),
                     SlotConfig {
                         target: "local".to_string(),
-                        model_id: "sensevoice-small-int8".to_string(),
+                        model_id: "qwen3-asr-0.6b-int8".to_string(),
                         cost_tier: "free".to_string(),
                         cost_badge: cost_badge_for_tier("free").to_string(),
                         fallback_to_local: true,
                         fallback_to_cloud: false,
-                        tts_model: Some("qwen3-tts-q5-k".to_string()),
+                        tts_model: Some("qwen3-tts-0.6b-customvoice".to_string()),
                     },
                 );
                 slots.insert(
@@ -527,7 +527,7 @@ impl RoutingPolicy {
                     "chat.reasoning".to_string(),
                     SlotConfig {
                         target: "local".to_string(),
-                        model_id: "qwen3.5:9b".to_string(),
+                        model_id: "qwen3.5:4b".to_string(),
                         cost_tier: "free".to_string(),
                         cost_badge: cost_badge_for_tier("free").to_string(),
                         fallback_to_local: true,
@@ -539,12 +539,12 @@ impl RoutingPolicy {
                     "audio.asr".to_string(),
                     SlotConfig {
                         target: "local".to_string(),
-                        model_id: "sensevoice-small-int8".to_string(),
+                        model_id: "qwen3-asr-0.6b-int8".to_string(),
                         cost_tier: "free".to_string(),
                         cost_badge: cost_badge_for_tier("free").to_string(),
                         fallback_to_local: true,
                         fallback_to_cloud: false,
-                        tts_model: Some("qwen3-tts-q5-k".to_string()),
+                        tts_model: Some("qwen3-tts-0.6b-customvoice".to_string()),
                     },
                 );
                 slots.insert(
@@ -1095,15 +1095,42 @@ mod tests {
         let local = RoutingPolicy::default_for_preset("local-only");
         assert!(local.slots.values().all(|s| s.target == "local" && s.cost_tier == "free"));
         assert_eq!(local.fallback_rules.on_local_unavailable, "fail");
+        assert_eq!(local.slots["chat.fast"].model_id, "qwen3.5:4b");
+        assert_eq!(local.slots["chat.reasoning"].model_id, "qwen3.5:4b");
+        assert_eq!(local.slots["audio.asr"].model_id, "qwen3-asr-0.6b-int8");
+        assert_eq!(
+            local.slots["audio.asr"].tts_model.as_deref(),
+            Some("qwen3-tts-0.6b-customvoice")
+        );
+        assert_eq!(local.slots["embedding"].model_id, "qwen3-embedding:0.6b");
+        assert_eq!(local.slots["vision.ocr"].model_id, "qwen3.5:4b");
+        assert_eq!(local.slots["image.generate"].model_id, "flux2-klein-4b");
 
         let cn = RoutingPolicy::default_for_preset("hybrid-cn");
         assert_eq!(cn.slots["chat.fast"].cost_badge, "本机免费");
+        assert_eq!(cn.slots["chat.fast"].model_id, "qwen3.5:4b");
         assert_eq!(cn.slots["chat.reasoning"].cost_badge, "标准计费 1x-2x");
         assert_eq!(cn.slots["chat.reasoning"].target, "cloud");
+        assert_eq!(cn.slots["chat.reasoning"].model_id, "qwen4-max");
+        assert_eq!(cn.slots["vision.ocr"].model_id, "qwen3-omni-flash");
+        assert_eq!(cn.slots["image.generate"].model_id, "qwen-image-3.0-pro");
+        assert_eq!(cn.slots["audio.asr"].model_id, "qwen3-asr-0.6b-int8");
+        assert_eq!(
+            cn.slots["audio.asr"].tts_model.as_deref(),
+            Some("qwen3-tts-0.6b-customvoice")
+        );
 
         let flagship = RoutingPolicy::default_for_preset("hybrid-flagship");
         assert_eq!(flagship.slots["chat.reasoning"].cost_badge, "旗舰计费 8x-15x");
         assert_eq!(flagship.slots["chat.reasoning"].target, "cloud");
+        assert_eq!(flagship.slots["chat.reasoning"].model_id, "claude-opus-5-5");
+        assert_eq!(flagship.slots["vision.ocr"].model_id, "gpt-6.1-terra");
+        assert_eq!(flagship.slots["image.generate"].model_id, "gpt-image-2.6");
+        assert_eq!(flagship.slots["audio.asr"].model_id, "qwen3-asr-0.6b-int8");
+        assert_eq!(
+            flagship.slots["audio.asr"].tts_model.as_deref(),
+            Some("qwen3-tts-0.6b-customvoice")
+        );
     }
 
     #[test]

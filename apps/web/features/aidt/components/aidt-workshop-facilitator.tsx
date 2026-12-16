@@ -18,7 +18,17 @@ const fieldActivities = [
   { activity: "请小组一起回顾白板上的全部成果便利贴，补充团队分工、实施进展或成效证据，由引导师整合成六章项目报告并导出 PDF。", introduction: "请一起回顾本组的工作成果，核对报告引用的资料。" },
 ] as const;
 
-export function WorkshopFacilitator({ stage, photoSlot, timer }: { stage: number; timer?: ReactNode; photoSlot?: (node: HTMLSpanElement | null) => void }) {
+export function WorkshopFacilitator({
+  stage,
+  photoSlot,
+  timer,
+  skipAutoIntro = false,
+}: {
+  stage: number;
+  timer?: ReactNode;
+  photoSlot?: (node: HTMLSpanElement | null) => void;
+  skipAutoIntro?: boolean;
+}) {
   const panelId = useId();
   const [collapsedStage, setCollapsedStage] = useState<number | null>(null);
   const expanded = collapsedStage !== stage;
@@ -50,14 +60,14 @@ export function WorkshopFacilitator({ stage, photoSlot, timer }: { stage: number
   useEffect(() => {
     setPlaying(false);
     setStatus("");
-    if (enabled) replay();
+    if (enabled && !skipAutoIntro) replay();
     return () => {
       if (detach.current) {
         detach.current();
         detach.current = undefined;
       }
     };
-  }, [enabled, replay]);
+  }, [enabled, skipAutoIntro, replay]);
   useEffect(() => { try { setEnabled(sessionStorage.getItem("aidt-spoken-intro") !== "off"); } catch { setEnabled(true); } }, []);
   const [voiceInterrupt, setVoiceInterrupt] = useState(false);
   const stopSpeech = useCallback(() => {

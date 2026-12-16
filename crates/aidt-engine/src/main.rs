@@ -1,9 +1,14 @@
 mod forma;
 mod image;
+mod isolation_guard;
+mod model_aliases;
 mod models;
 mod ollama;
+mod cloud_hydration;
+mod cloud_llm;
 mod cloud_tts;
 mod pdf;
+mod report_provenance;
 mod store;
 mod voice;
 mod workflow;
@@ -26,11 +31,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use store::Store;
 
-struct AppState {
-    store: Store,
-    models: ModelManager,
-    port: u16,
-    started_at: std::time::Instant,
+pub(crate) struct AppState {
+    pub(crate) store: Store,
+    pub(crate) models: ModelManager,
+    pub(crate) port: u16,
+    pub(crate) started_at: std::time::Instant,
 }
 
 fn vision_semaphore() -> &'static tokio::sync::Semaphore {
@@ -45,7 +50,7 @@ async fn api_health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "version": env!("CARGO_PKG_VERSION"),
         "uptimeSecs": state.started_at.elapsed().as_secs(),
         "sttReady": voice::find_sensevoice_runtime(&state.store.root_dir).is_some(),
-        "qwenReady": voice::find_qwen_runtime(&state.store.root_dir).is_some(),
+        "qwenReady": voice::find_qwen_runtime_with_models_dir(&state.store.root_dir, Some(&state.store.models_dir)).is_some(),
         "formaReady": forma::find_forma_binary(&state.store.root_dir).is_some()
     }))
 }
@@ -54,13 +59,42 @@ fn json_err(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
 }
 
+fn cloud_blocked_response(status: StatusCode, msg: impl Into<String>) -> Response {
+    (
+        status,
+        Json(json!({
+            "ok": false,
+            "error": "cloud_execution_blocked",
+            "message": msg.into()
+        })),
+    )
+        .into_response()
+}
+
+fn spawn_with_active_cloud<F>(fut: F) -> tokio::task::JoinHandle<F::Output>
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let ctx = cloud_llm::active_context();
+    tokio::spawn(cloud_llm::ACTIVE_CLOUD_LLM.scope(ctx, fut))
+}
+
+fn persist_workshop(store: &Store, ws: &mut Value) -> Result<(), Response> {
+    ws["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+    report_provenance::save_workshop_checked(store, ws).map_err(IntoResponse::into_response)
+}
+
 fn extract_engine(body: &Value, ws: &Value) -> (String, u16) {
-    let model = body
-        .pointer("/engine/model")
-        .and_then(|v| v.as_str())
-        .or_else(|| ws.pointer("/engine/model").and_then(|v| v.as_str()))
-        .unwrap_or("")
-        .to_string();
+    let model = if let Some(ctx) = cloud_llm::active_context() {
+        ctx.model_id
+    } else {
+        body.pointer("/engine/model")
+            .and_then(|v| v.as_str())
+            .or_else(|| ws.pointer("/engine/model").and_then(|v| v.as_str()))
+            .unwrap_or("")
+            .to_string()
+    };
     let port = body
         .pointer("/engine/port")
         .and_then(|v| v.as_u64())
@@ -549,20 +583,60 @@ async fn api_image_test_sync(
     } else {
         "A clean minimalist outline illustration drawn entirely with thin, uniform black ink lines on a pure white background. All outlined shapes have plain white interiors, with broad white negative space. A ceramic coffee cup and an open sketchbook resting on a simple wooden table beside a window, clean contours and open white space.".to_string()
     };
-    let prompt = prompt_owned.as_str();
-    let seed_opt = if custom_prompt.is_empty() { Some(42) } else { None };
-    let steps = body.get("steps").and_then(|v| v.as_u64()).map(|s| s.clamp(2, 12) as i64).unwrap_or(4);
-    let width = body.get("width").and_then(|v| v.as_u64()).map(|w| ((w.clamp(256, 1024) / 64) * 64) as i64).unwrap_or(512);
-    let height = body.get("height").and_then(|v| v.as_u64()).map(|h| ((h.clamp(256, 1024) / 64) * 64) as i64).unwrap_or(512);
+    let prompt_prefix = body
+        .get("promptPrefix")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    let negative_prompt = body
+        .get("negativePrompt")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    let final_prompt = if !prompt_prefix.is_empty() && project_name.is_empty() {
+        format!("{prompt_prefix}, {prompt_owned}")
+    } else {
+        prompt_owned
+    };
+    let prompt = final_prompt.as_str();
+    let body_seed = body.get("seed").and_then(|v| v.as_i64()).filter(|&s| s >= 0);
+    let seed_opt = if body_seed.is_some() {
+        body_seed
+    } else if custom_prompt.is_empty() && project_name.is_empty() {
+        Some(42)
+    } else {
+        None
+    };
+    let steps = body
+        .get("steps")
+        .and_then(|v| v.as_u64())
+        .map(|s| s.clamp(1, 20) as i64)
+        .unwrap_or(4);
+    let cfg_scale = body
+        .get("guidanceScale")
+        .or_else(|| body.get("cfgScale"))
+        .and_then(|v| v.as_f64())
+        .map(|c| c.clamp(0.5, 15.0))
+        .unwrap_or(1.0);
+    let width = body
+        .get("width")
+        .and_then(|v| v.as_u64())
+        .map(|w| ((w.clamp(256, 1280) / 64) * 64) as i64)
+        .unwrap_or(512);
+    let height = body
+        .get("height")
+        .and_then(|v| v.as_u64())
+        .map(|h| ((h.clamp(256, 1280) / 64) * 64) as i64)
+        .unwrap_or(512);
     match image::generate_with_flux2_klein(
         &state.store.root_dir,
         models_dir,
         prompt,
-        "",
+        negative_prompt,
         width,
         height,
         steps,
-        1.0,
+        cfg_scale,
         seed_opt,
         None,
         0.75,
@@ -578,7 +652,7 @@ async fn api_image_test_sync(
                 "elapsedMs": val.get("elapsedMs").and_then(|v| v.as_u64()).unwrap_or(0),
                 "model": model_name,
                 "device": val.get("device").and_then(|v| v.as_str()).unwrap_or("Local GPU/CPU"),
-                "message": format!("{model_name} 生图测试通过！")
+                "message": format!("{model_name} 生图测试通过（{width}×{height} · {steps}步 · CFG {cfg_scale:.1}）")
             }))
             .into_response()
         }
@@ -599,6 +673,9 @@ async fn api_image_start(
     Json(body): Json<Value>,
 ) -> Response {
     let port = body.get("port").and_then(|v| v.as_u64()).unwrap_or(8090) as u16;
+    if let Err(e) = isolation_guard::ensure_isolated_image_port_allowed(port) {
+        return json_err(StatusCode::FORBIDDEN, e);
+    }
     Json(image::check_image_engine_full(&state.store.root_dir, &state.store.models_dir, port).await).into_response()
 }
 
@@ -662,6 +739,13 @@ async fn api_models_delete(
         .await
     {
         Ok(()) => Json(json!({ "ok": true, "id": id, "deleted": true })).into_response(),
+        Err(e)
+            if e.starts_with("isolated_mode_")
+                || e == "model_delete_outside_models_root"
+                || e == "model_delete_symlink_rejected" =>
+        {
+            json_err(StatusCode::FORBIDDEN, e)
+        }
         Err(e) => json_err(StatusCode::BAD_REQUEST, e),
     }
 }
@@ -736,10 +820,40 @@ async fn api_list_workshops(State(state): State<Arc<AppState>>) -> impl IntoResp
     Json(json!({ "workshops": workshops, "active": active }))
 }
 
-async fn api_create_workshop(
+fn hydration_result_to_response(
+    store: &Store,
+    res: Result<Value, (StatusCode, String)>,
+) -> Response {
+    match res {
+        Ok(ws) => Json(json!({
+            "ok": true,
+            "hydrated": true,
+            "workshop": ws,
+            "workshops": store.list_workshops()
+        }))
+        .into_response(),
+        Err((status, msg)) => (
+            status,
+            Json(json!({
+                "ok": false,
+                "error": "hydration_failed",
+                "message": msg
+            })),
+        )
+            .into_response(),
+    }
+}
+
+pub(crate) async fn api_create_workshop(
     State(state): State<Arc<AppState>>,
     Json(body): Json<Value>,
 ) -> Response {
+    if cloud_hydration::should_route_post_to_hydration(&body) {
+        return hydration_result_to_response(
+            &state.store,
+            state.store.upsert_hydrated_workshop(&body, None),
+        );
+    }
     let team_name = body.get("teamName").and_then(|v| v.as_str()).unwrap_or("").trim();
     let members = body.get("members").and_then(|v| v.as_str()).unwrap_or("").trim();
     let raw_title = body.get("title").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -767,10 +881,10 @@ async fn api_create_workshop(
             Err(e) => return json_err(StatusCode::BAD_REQUEST, e),
         }
     }
-    match state.store.save_workshop(&mut ws) {
-        Ok(saved) => Json(json!({ "workshop": saved, "workshops": state.store.list_workshops() })).into_response(),
-        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+        return resp;
     }
+    Json(json!({ "workshop": ws, "workshops": state.store.list_workshops() })).into_response()
 }
 
 fn normalize_tags(tags: &[Value]) -> Vec<String> {
@@ -819,6 +933,17 @@ async fn api_get_workshop(
     }
 }
 
+pub(crate) async fn api_put_hydrated_workshop(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+    Json(body): Json<Value>,
+) -> Response {
+    hydration_result_to_response(
+        &state.store,
+        state.store.upsert_hydrated_workshop(&body, Some(&id)),
+    )
+}
+
 async fn api_patch_workshop(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
@@ -856,10 +981,10 @@ async fn api_patch_workshop(
     if let Some(model) = body.pointer("/engine/model").and_then(|v| v.as_str()) {
         ws["engine"]["model"] = json!(model);
     }
-    match state.store.save_workshop(&mut ws) {
-        Ok(saved) => Json(json!({ "workshop": saved, "workshops": state.store.list_workshops() })).into_response(),
-        Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e),
+    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+        return resp;
     }
+    Json(json!({ "workshop": ws, "workshops": state.store.list_workshops() })).into_response()
 }
 
 async fn api_delete_workshop(
@@ -875,23 +1000,65 @@ async fn api_delete_workshop(
 async fn api_step_enter(
     State(state): State<Arc<AppState>>,
     AxumPath((id, idx)): AxumPath<(String, usize)>,
+    headers: HeaderMap,
+    raw_body: axum::body::Bytes,
 ) -> Response {
-    let Some(mut ws) = state.store.load_workshop(&id) else {
-        return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
+    let body: Value = if raw_body.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_slice(&raw_body).unwrap_or_else(|_| json!({}))
     };
-    if !workflow::is_unlocked(&ws, idx) {
-        return (StatusCode::FORBIDDEN, Json(json!({ "error": "前序步骤尚未确认，当前步骤已锁定。", "unlocked": false }))).into_response();
-    }
-    workflow::sync_step_handoff(&mut ws, idx);
-    let _ = state.store.save_workshop(&mut ws);
-    Json(json!({ "workshop": ws, "unlocked": true })).into_response()
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, async move {
+            if idx >= 6 {
+                return json_err(StatusCode::BAD_REQUEST, "无效的步骤编号");
+            }
+            let Some(mut ws) = state.store.load_workshop(&id) else {
+                return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
+            };
+            if !workflow::is_unlocked(&ws, idx) {
+                return (StatusCode::FORBIDDEN, Json(json!({ "error": "前序步骤尚未确认，当前步骤已锁定。", "unlocked": false }))).into_response();
+            }
+            workflow::sync_step_handoff(&mut ws, idx);
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                return resp;
+            }
+            Json(json!({ "workshop": ws, "unlocked": true })).into_response()
+        })
+        .await
 }
 
 async fn api_step_message(
     State(state): State<Arc<AppState>>,
     AxumPath((id, idx)): AxumPath<(String, usize)>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, api_step_message_inner(state, id, idx, body))
+        .await
+}
+
+async fn api_step_message_inner(
+    state: Arc<AppState>,
+    id: String,
+    idx: usize,
+    body: Value,
+) -> Response {
+    if idx >= 6 {
+        return json_err(StatusCode::BAD_REQUEST, "无效的步骤编号");
+    }
     let Some(mut ws) = state.store.load_workshop(&id) else {
         return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
     };
@@ -952,7 +1119,7 @@ async fn api_step_message(
         let bg_model = model.clone();
         let bg_raw_msg = raw_msg.clone();
         let bg_lang = body.pointer("/engine/lang").and_then(|v| v.as_str()).map(|s| s.to_string());
-        tokio::spawn(async move {
+        spawn_with_active_cloud(async move {
             let _permit = vision_semaphore().acquire().await;
             let vision_prompt = match idx {
                 0 => "请仔细识别所有附件图片中的白板与便利贴文字，逐条完整转写，重点提取「目标用户」「具体场景」「遇到的问题」。",
@@ -1040,11 +1207,21 @@ async fn api_step_message(
 
             match workflow::process_step_message(&mut latest_ws, idx, &effective_msg, &bg_model, port).await {
                 Ok(mut extra) => {
-                    let _ = bg_state.store.save_workshop(&mut latest_ws);
+                    if let Some(msg) = cloud_llm::active_block_error() {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
+                        return;
+                    }
                     if let Some(obj) = extra.as_object_mut() {
                         obj.insert("workshop".to_string(), latest_ws);
                     }
                     set_async_job(&bg_job_id, json!({ "status": "done", "progress": 100, "result": extra }));
+                }
+                Err(e) if e.contains("cloud_execution_blocked") => {
+                    set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": e }));
                 }
                 Err(e) => {
                     set_async_job(&bg_job_id, json!({ "status": "error", "error": e }));
@@ -1113,21 +1290,53 @@ async fn api_step_message(
 
     match workflow::process_step_message(&mut ws, idx, &effective_msg, &model, port).await {
         Ok(mut extra) => {
-            let _ = state.store.save_workshop(&mut ws);
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                return resp;
+            }
             if let Some(obj) = extra.as_object_mut() {
                 obj.insert("workshop".to_string(), ws);
             }
             Json(extra).into_response()
         }
-        Err(e) => json_err(StatusCode::BAD_REQUEST, e),
+        Err(e) if e.contains("cloud_execution_blocked") => {
+            cloud_blocked_response(StatusCode::FORBIDDEN, e)
+        }
+        Err(e) => {
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            json_err(StatusCode::BAD_REQUEST, e)
+        }
     }
 }
 
 async fn api_step_voice_duplex(
     State(state): State<Arc<AppState>>,
     AxumPath((id, idx)): AxumPath<(String, usize)>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, api_step_voice_duplex_inner(state, id, idx, body))
+        .await
+}
+
+async fn api_step_voice_duplex_inner(
+    state: Arc<AppState>,
+    id: String,
+    idx: usize,
+    body: Value,
+) -> Response {
+    if idx >= 6 {
+        return json_err(StatusCode::BAD_REQUEST, "无效的步骤编号");
+    }
     let Some(mut ws) = state.store.load_workshop(&id) else {
         return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
     };
@@ -1157,7 +1366,9 @@ async fn api_step_voice_duplex(
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 }));
             }
-            let _ = state.store.save_workshop(&mut ws);
+            if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                return resp;
+            }
             Json(json!({
                 "workshop": ws,
                 "transcript": user_text,
@@ -1212,6 +1423,12 @@ fn parse_semver(v: &str) -> (u64, u64, u64) {
     )
 }
 
+fn is_embedded_mode() -> bool {
+    std::env::var("AIDT_EMBEDDED_MODE")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
 fn current_platform_key() -> &'static str {
     if cfg!(target_os = "macos") {
         "macos"
@@ -1225,6 +1442,29 @@ fn current_platform_key() -> &'static str {
 async fn api_update_check() -> impl IntoResponse {
     let current = env!("CARGO_PKG_VERSION").to_string();
     let platform = current_platform_key();
+    if is_embedded_mode() || isolation_guard::is_isolated_mode() {
+        let source = match (is_embedded_mode(), isolation_guard::is_isolated_mode()) {
+            (true, true) => "embedded-isolated",
+            (true, false) => "embedded-host",
+            (false, true) => "isolated-mode",
+            (false, false) => "oss",
+        };
+        return Json(json!({
+            "ok": true,
+            "currentVersion": current,
+            "latestVersion": env!("CARGO_PKG_VERSION"),
+            "hasUpdate": false,
+            "managedByHost": true,
+            "isolatedMode": isolation_guard::is_isolated_mode(),
+            "platform": platform,
+            "notes": [],
+            "downloadUrl": "",
+            "filename": "",
+            "downloadPageUrl": "",
+            "source": source,
+            "downloadState": get_update_state(),
+        }));
+    }
     let manifest_url = "https://files.workspacex.cn/aidt/latest.json";
     let download_page = "https://workspacex.cn/zh/aidt/";
 
@@ -1330,6 +1570,12 @@ async fn api_update_status() -> impl IntoResponse {
 }
 
 async fn api_update_download(Json(body): Json<Value>) -> Response {
+    if is_embedded_mode() || isolation_guard::is_isolated_mode() {
+        return json_err(
+            StatusCode::FORBIDDEN,
+            "内嵌或隔离模式下由宿主统一管理更新，已禁用独立 AIDT 下载覆盖",
+        );
+    }
     let raw_url = body.get("url").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
     let filename_raw = body.get("filename").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
     if raw_url.is_empty() || (!raw_url.starts_with("https://") && !raw_url.starts_with("http://")) {
@@ -1520,6 +1766,12 @@ async fn api_update_download(Json(body): Json<Value>) -> Response {
 }
 
 async fn api_update_install(Json(body): Json<Value>) -> Response {
+    if is_embedded_mode() || isolation_guard::is_isolated_mode() {
+        return json_err(
+            StatusCode::FORBIDDEN,
+            "内嵌或隔离模式下由宿主统一管理更新，已禁用独立 AIDT 安装覆盖",
+        );
+    }
     let reveal_only = body.get("reveal").and_then(|v| v.as_bool()).unwrap_or(false);
     let state_val = get_update_state();
     let file_path = body
@@ -1786,7 +2038,8 @@ del /f /q \"%~f0\" >nul 2>&1\r\n",
         })).into_response();
     }
 
-    Json(json!({ "ok": true, "filePath": file_path, "platform": current_platform_key() })).into_response()
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    return Json(json!({ "ok": true, "filePath": file_path, "platform": current_platform_key() })).into_response();
 }
 
 fn async_jobs_map() -> &'static std::sync::Mutex<HashMap<String, Value>> {
@@ -1837,33 +2090,42 @@ async fn api_get_job(AxumPath(job_id): AxumPath<String>) -> Response {
 async fn api_step4_generate_image(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    if body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false) {
-        let job_id = uuid::Uuid::new_v4().to_string();
-        set_async_job(&job_id, json!({ "status": "running" }));
-        let job_id_bg = job_id.clone();
-        tokio::spawn(async move {
-            let resp = api_step4_generate_image_sync(state, id, body).await;
-            let status = resp.status();
-            let bytes = axum::body::to_bytes(resp.into_body(), 40 * 1024 * 1024)
-                .await
-                .unwrap_or_default();
-            let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
-            if status.is_success() {
-                set_async_job(&job_id_bg, json!({ "status": "done", "result": parsed }));
-            } else {
-                let err_msg = parsed
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("生图任务执行失败")
-                    .to_string();
-                set_async_job(&job_id_bg, json!({ "status": "error", "error": err_msg }));
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, async move {
+            if body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let job_id = uuid::Uuid::new_v4().to_string();
+                set_async_job(&job_id, json!({ "status": "running" }));
+                let job_id_bg = job_id.clone();
+                spawn_with_active_cloud(async move {
+                    let resp = api_step4_generate_image_sync(state, id, body).await;
+                    let status = resp.status();
+                    let bytes = axum::body::to_bytes(resp.into_body(), 40 * 1024 * 1024)
+                        .await
+                        .unwrap_or_default();
+                    let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
+                    if status.is_success() {
+                        set_async_job(&job_id_bg, json!({ "status": "done", "result": parsed }));
+                    } else {
+                        let err_msg = parsed
+                            .get("error")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("生图任务执行失败")
+                            .to_string();
+                        set_async_job(&job_id_bg, json!({ "status": "error", "error": err_msg }));
+                    }
+                });
+                return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
             }
-        });
-        return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
-    }
-    api_step4_generate_image_sync(state, id, body).await
+            api_step4_generate_image_sync(state, id, body).await
+        })
+        .await
 }
 
 async fn api_step4_generate_image_sync(
@@ -1919,10 +2181,24 @@ async fn api_step4_generate_image_sync(
         .and_then(|p| p.get("height"))
         .and_then(|v| v.as_i64())
         .filter(|&h| h > 0);
-    let seed = sd_obj
+    let existing_gallery_len = ws
+        .pointer("/steps/4/prototypeGallery")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    let raw_seed = sd_obj
         .and_then(|p| p.get("seed"))
         .and_then(|v| v.as_i64())
         .filter(|&s| s >= 0);
+    let seed = match raw_seed {
+        Some(s) if existing_gallery_len == 0 || s != 42 => Some(s),
+        _ if existing_gallery_len > 0 => Some(
+            ((chrono::Utc::now().timestamp_millis() as i64).abs() % 900_000)
+                + 1000
+                + (existing_gallery_len as i64) * 7919,
+        ),
+        other => other,
+    };
     let prompt_prefix = sd_obj
         .and_then(|p| p.get("promptPrefix"))
         .and_then(|v| v.as_str())
@@ -1980,6 +2256,12 @@ async fn api_step4_generate_image_sync(
     .await
     {
         Ok(res) => {
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            if let Some(latest) = state.store.load_workshop(&id) {
+                ws = latest;
+            }
             let data_url = res.get("dataUrl").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let prompt = res.get("englishPrompt").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let elapsed = res.get("elapsedMs").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -2015,27 +2297,29 @@ async fn api_step4_generate_image_sync(
             }
             if ws.pointer("/steps/4/fields/展示图说明").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
                 let desc_auto = if !iteration_note.is_empty() {
-                    format!("SD 1.5 + LCM 生成原型 V{next_ver}（{scenario} / {style}）：{iteration_note}")
+                    format!("FLUX.2 Klein 4B 生成原型 V{next_ver}（{scenario} / {style}）：{iteration_note}")
                 } else {
-                    format!("SD 1.5 + LCM 生成原型 V{next_ver}（场景：{scenario} · 风格：{style}）")
+                    format!("FLUX.2 Klein 4B 生成原型 V{next_ver}（场景：{scenario} · 风格：{style}）")
                 };
                 ws["steps"][4]["fields"]["展示图说明"] = json!(desc_auto);
             }
             ws["steps"][4]["canConfirm"] = json!(true);
             if let Some(notes) = ws.pointer_mut("/steps/4/notes").and_then(|v| v.as_array_mut()) {
                 let user_label = if !iteration_note.is_empty() {
-                    format!("🎨 SD 迭代原型 V{next_ver}：{iteration_note}")
+                    format!("🎨 FLUX.2 迭代原型 V{next_ver}：{iteration_note}")
                 } else {
-                    format!("🎨 使用本地 SD 1.5 + LCM 生成原型 V{next_ver}（{scenario} · {style}）")
+                    format!("🎨 使用本地 FLUX.2 Klein 4B 生成原型 V{next_ver}（{scenario} · {style}）")
                 };
                 notes.push(json!({
                     "value": user_label,
-                    "reply": format!("已由本机 SD 1.5 + LCM 生成原型 V{next_ver}（耗时 {:.1} 秒），右侧原型展示板（5-1）已自动更新！你可以在下方继续发消息微调画面（如改风格、加模块），或在版本画廊中选择最满意的一版作为最终产物。", elapsed as f64 / 1000.0),
+                    "reply": format!("已由本机 FLUX.2 Klein 4B 生成原型 V{next_ver}（耗时 {:.1} 秒），右侧原型展示板（5-1）已自动更新！你可以在下方继续发消息微调画面（如改风格、加模块），或在版本画廊中选择最满意的一版作为最终产物。", elapsed as f64 / 1000.0),
                     "aiPowered": true,
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 }));
             }
-            let _ = state.store.save_workshop(&mut ws);
+            if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                return resp;
+            }
             Json(json!({
                 "workshop": ws,
                 "dataUrl": res.get("dataUrl"),
@@ -2310,7 +2594,7 @@ async fn generate_storyboard_frames_llm(
         2. frames 长度必须严格等于 {target_count}：\n\
            - title：格式严格为「01 · 简短画面标题」（如「01 · 暮色空巷」，4-8个字，不要写成「01 · 故事背景：xxx」）。\n\
            - desc：以主人公的亲历视角讲述这一幕的真实故事（45-80 个中文字），写清楚主人公此刻身处什么具体环境、做了什么动作、心里有什么感受、如何承上启下；绝对禁止以「01 · 」「故事背景：」等序号或标题开头！\n\
-           - imagePrompt：专门用于 AI 极简铅笔速写的**单镜头画面描述**（25-45 个中文字，严禁复制照抄 title 或 desc！）。必须只写清：①统一的主人公（全程保持同一性别与身份，绝不中途换人）+ ②1 个自然符合常识的全身/半身动作（例如「扶着墙面扶手站稳」而非「站在凳子上」）+ ③1-2 个最核心的物理道具与极简地点轮廓。严禁出现「屏幕大字」「汉字」「语音气泡」「图标」「暖色调/彩色」「多格分镜」或「过肩双人镜头」，保持单场景、纯黑白极简铅笔线稿与大面积留白。"
+           - imagePrompt：专门用于 AI 简化钢笔画的**单镜头画面描述**（25-45 个中文字，严禁复制照抄 title 或 desc！）。必须只写清：①统一的主人公（全程保持同一性别与身份，绝不中途换人）+ ②1 个自然符合常识的全身/半身动作（例如「扶着墙面扶手站稳」而非「站在凳子上」）+ ③1-2 个最核心的物理道具与极简地点轮廓。严禁出现「屏幕大字」「汉字」「语音气泡」「图标」「暖色调/彩色」「阴影排线」「多格分镜」或「过肩双人镜头」，保持单场景、白底纯黑简化钢笔线稿与大面积留白。"
     );
 
     if let Ok(res) = ollama::generate_json(
@@ -2697,7 +2981,7 @@ fn default_ppt_slides(ws: &Value, count: usize) -> (String, String, Vec<Value>) 
     (deck_title, deck_subtitle, slides)
 }
 
-async fn generate_ppt_slides_llm(
+pub(crate) async fn generate_ppt_slides_llm(
     ws: &Value,
     count: usize,
     extra_context: &str,
@@ -2707,7 +2991,10 @@ async fn generate_ppt_slides_llm(
 ) -> (String, String, Vec<Value>) {
     let target_count = count.clamp(4, 12);
     let fallback = default_ppt_slides(ws, target_count);
-    if model.trim().is_empty() {
+    if model.trim().is_empty()
+        || (cloud_llm::active_context().is_none()
+            && isolation_guard::ensure_isolated_ollama_port_allowed(port).is_err())
+    {
         return fallback;
     }
 
@@ -2794,39 +3081,17 @@ async fn generate_ppt_slides_llm(
         只输出合法 JSON，不要输出任何额外解释。"
     );
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-        .unwrap_or_default();
-    let payload = json!({
-        "model": model,
-        "stream": false,
-        "think": false,
-        "format": schema,
-        "messages": [
-            { "role": "system", "content": "你是专业设计思维与演示文稿策划专家，严格输出符合 JSON Schema 的中文内容。" },
-            { "role": "user", "content": prompt }
-        ],
-        "options": { "temperature": 0.6, "num_predict": 2400 }
-    });
-
-    if let Ok(resp) = client
-        .post(format!("http://127.0.0.1:{port}/api/chat"))
-        .json(&payload)
-        .send()
-        .await
-    {
-        if let Ok(val) = resp.json::<Value>().await {
-            let content = val
-                .pointer("/message/content")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .trim();
-            let parsed_opt = serde_json::from_str::<Value>(content).ok().or_else(|| {
-                let s = content.find('{')?;
-                let e = content.rfind('}')?;
-                serde_json::from_str::<Value>(&content[s..=e]).ok()
-            });
+    let parsed_opt = ollama::generate_json(
+        model,
+        port,
+        "你是专业设计思维与演示文稿策划专家，严格输出符合 JSON Schema 的中文内容。",
+        &prompt,
+        schema,
+        0.6,
+        2400,
+    )
+    .await
+    .ok();
             if let Some(parsed) = parsed_opt {
                 if let Some(arr) = parsed.get("slides").and_then(|v| v.as_array()) {
                     if !arr.is_empty() {
@@ -2891,41 +3156,48 @@ async fn generate_ppt_slides_llm(
                     }
                 }
             }
-        }
-    }
     fallback
 }
 
 async fn api_step4_generate_ppt_slide(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    if body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false) {
-        let job_id = uuid::Uuid::new_v4().to_string();
-        set_async_job(&job_id, json!({ "status": "running" }));
-        let job_id_bg = job_id.clone();
-        tokio::spawn(async move {
-            let resp = api_step4_generate_ppt_slide_sync(state, id, body).await;
-            let status = resp.status();
-            let bytes = axum::body::to_bytes(resp.into_body(), 40 * 1024 * 1024)
-                .await
-                .unwrap_or_default();
-            let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
-            if status.is_success() {
-                set_async_job(&job_id_bg, json!({ "status": "done", "result": parsed }));
-            } else {
-                let err_msg = parsed
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("PPT 配图生成失败")
-                    .to_string();
-                set_async_job(&job_id_bg, json!({ "status": "error", "error": err_msg }));
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, async move {
+            if body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let job_id = uuid::Uuid::new_v4().to_string();
+                set_async_job(&job_id, json!({ "status": "running" }));
+                let job_id_bg = job_id.clone();
+                spawn_with_active_cloud(async move {
+                    let resp = api_step4_generate_ppt_slide_sync(state, id, body).await;
+                    let status = resp.status();
+                    let bytes = axum::body::to_bytes(resp.into_body(), 40 * 1024 * 1024)
+                        .await
+                        .unwrap_or_default();
+                    let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
+                    if status.is_success() {
+                        set_async_job(&job_id_bg, json!({ "status": "done", "result": parsed }));
+                    } else {
+                        let err_msg = parsed
+                            .get("error")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("PPT 配图生成失败")
+                            .to_string();
+                        set_async_job(&job_id_bg, json!({ "status": "error", "error": err_msg }));
+                    }
+                });
+                return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
             }
-        });
-        return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
-    }
-    api_step4_generate_ppt_slide_sync(state, id, body).await
+            api_step4_generate_ppt_slide_sync(state, id, body).await
+        })
+        .await
 }
 
 async fn api_step4_generate_ppt_slide_sync(
@@ -3086,7 +3358,12 @@ async fn api_step4_generate_ppt_slide_sync(
                 ws["steps"][4]["fields"]["原型用途"] = json!(format!("通过项目提案 PPT 与多类型原型全面呈现「{idea}」"));
             }
             upsert_ppt_gallery_entry(&mut ws, false);
-            let _ = state.store.save_workshop(&mut ws);
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                return resp;
+            }
             updated_slide["index"] = json!(slide_index);
             Json(json!({ "workshop": ws, "slide": updated_slide })).into_response()
         }
@@ -3097,33 +3374,42 @@ async fn api_step4_generate_ppt_slide_sync(
 async fn api_step4_generate_storyboard_frame(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    if body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false) {
-        let job_id = uuid::Uuid::new_v4().to_string();
-        set_async_job(&job_id, json!({ "status": "running" }));
-        let job_id_bg = job_id.clone();
-        tokio::spawn(async move {
-            let resp = api_step4_generate_storyboard_frame_sync(state, id, body).await;
-            let status = resp.status();
-            let bytes = axum::body::to_bytes(resp.into_body(), 40 * 1024 * 1024)
-                .await
-                .unwrap_or_default();
-            let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
-            if status.is_success() {
-                set_async_job(&job_id_bg, json!({ "status": "done", "result": parsed }));
-            } else {
-                let err_msg = parsed
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("分镜生图任务执行失败")
-                    .to_string();
-                set_async_job(&job_id_bg, json!({ "status": "error", "error": err_msg }));
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, async move {
+            if body.get("asyncJob").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let job_id = uuid::Uuid::new_v4().to_string();
+                set_async_job(&job_id, json!({ "status": "running" }));
+                let job_id_bg = job_id.clone();
+                spawn_with_active_cloud(async move {
+                    let resp = api_step4_generate_storyboard_frame_sync(state, id, body).await;
+                    let status = resp.status();
+                    let bytes = axum::body::to_bytes(resp.into_body(), 40 * 1024 * 1024)
+                        .await
+                        .unwrap_or_default();
+                    let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
+                    if status.is_success() {
+                        set_async_job(&job_id_bg, json!({ "status": "done", "result": parsed }));
+                    } else {
+                        let err_msg = parsed
+                            .get("error")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("分镜生图任务执行失败")
+                            .to_string();
+                        set_async_job(&job_id_bg, json!({ "status": "error", "error": err_msg }));
+                    }
+                });
+                return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
             }
-        });
-        return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
-    }
-    api_step4_generate_storyboard_frame_sync(state, id, body).await
+            api_step4_generate_storyboard_frame_sync(state, id, body).await
+        })
+        .await
 }
 
 async fn api_step4_generate_storyboard_frame_sync(
@@ -3291,6 +3577,12 @@ async fn api_step4_generate_storyboard_frame_sync(
     .await
     {
         Ok(frame) => {
+            if let Some(latest) = state.store.load_workshop(&id) {
+                ws = latest;
+            }
+            if ws["steps"][4].get("storyboardFrames").and_then(|v| v.as_array()).is_none() {
+                ws["steps"][4]["storyboardFrames"] = json!([]);
+            }
             if let Some(arr) = ws["steps"][4]["storyboardFrames"].as_array_mut() {
                 while arr.len() <= frame_index {
                     let i = arr.len();
@@ -3311,6 +3603,9 @@ async fn api_step4_generate_storyboard_frame_sync(
             }
             ws["steps"][4]["canConfirm"] = json!(true);
             upsert_storyboard_gallery_entry(&mut ws, false, None);
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
             if frame_index + 1 >= total_frames {
                 if let Some(notes) = ws.pointer_mut("/steps/4/notes").and_then(|v| v.as_array_mut()) {
                     notes.push(json!({
@@ -3321,7 +3616,9 @@ async fn api_step4_generate_storyboard_frame_sync(
                     }));
                 }
             }
-            let _ = state.store.save_workshop(&mut ws);
+            if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                return resp;
+            }
             Json(json!({ "workshop": ws, "frame": frame })).into_response()
         }
         Err(e) => json_err(StatusCode::BAD_GATEWAY, e),
@@ -3331,7 +3628,22 @@ async fn api_step4_generate_storyboard_frame_sync(
 async fn api_step4_forma_options(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
+) -> Response {
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, api_step4_forma_options_inner(state, id, body))
+        .await
+}
+
+async fn api_step4_forma_options_inner(
+    state: Arc<AppState>,
+    id: String,
+    body: Value,
 ) -> Response {
     let Some(mut ws) = state.store.load_workshop(&id) else {
         return json_err(StatusCode::NOT_FOUND, "未找到该工作坊");
@@ -3370,14 +3682,34 @@ async fn api_step4_forma_options(
             }));
         }
     }
-    let _ = state.store.save_workshop(&mut ws);
+    if let Some(msg) = cloud_llm::active_block_error() {
+        return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+    }
+    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+        return resp;
+    }
     Json(json!({ "workshop": ws, "options": options })).into_response()
 }
 
 async fn api_step4_generate_3d(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
+) -> Response {
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, api_step4_generate_3d_inner(state, id, body))
+        .await
+}
+
+async fn api_step4_generate_3d_inner(
+    state: Arc<AppState>,
+    id: String,
+    body: Value,
 ) -> Response {
     let Some(mut ws) = state.store.load_workshop(&id) else {
         return json_err(StatusCode::NOT_FOUND, "未找到该工作坊");
@@ -3434,7 +3766,10 @@ async fn api_step4_generate_3d(
         None
     };
 
-    let out_dir = state.store.data_dir.join(&id).join("3d");
+    let Ok(safe_id) = store::Store::sanitize_id(&id) else {
+        return json_err(StatusCode::BAD_REQUEST, "无效的工作坊编号");
+    };
+    let out_dir = state.store.data_dir.join(&safe_id).join("3d");
     match forma::generate_3d_prototype(
         &state.store.root_dir,
         &out_dir,
@@ -3452,6 +3787,9 @@ async fn api_step4_generate_3d(
     .await
     {
         Ok(res) => {
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
             let preview = res.get("previewDataUrl").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let script = res.get("script").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let glb_file = res.get("glbFile").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -3508,11 +3846,18 @@ async fn api_step4_generate_3d(
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 }));
             }
-            let _ = state.store.save_workshop(&mut ws);
+            if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                return resp;
+            }
             Json(json!({ "workshop": ws, "model": entry })).into_response()
         }
         Err(e) if e.contains("语法错误") => json_err(StatusCode::BAD_REQUEST, e),
-        Err(e) => json_err(StatusCode::BAD_GATEWAY, e),
+        Err(e) => {
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            json_err(StatusCode::BAD_GATEWAY, e)
+        }
     }
 }
 
@@ -3523,7 +3868,10 @@ async fn api_step4_get_3d_asset(
     if filename.contains("..") || filename.contains('/') || filename.contains('\\') {
         return json_err(StatusCode::BAD_REQUEST, "无效的文件名");
     }
-    let path = state.store.data_dir.join(&id).join("3d").join(&filename);
+    let Ok(safe_id) = store::Store::sanitize_id(&id) else {
+        return json_err(StatusCode::BAD_REQUEST, "无效的工作坊编号");
+    };
+    let path = state.store.data_dir.join(&safe_id).join("3d").join(&filename);
     let Ok(bytes) = fs::read(&path) else {
         return json_err(StatusCode::NOT_FOUND, "未找到该 3D 文件");
     };
@@ -3647,6 +3995,9 @@ fn load_interview_into_step2(ws: &mut Value, interview_id: &str) {
         .cloned();
     if let Some(rec) = found {
         ws["steps"][1]["activeInterviewId"] = json!(interview_id);
+        if let Some(who) = rec.get("interviewee").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) {
+            ws["steps"][1]["fields"]["访谈对象"] = json!(who);
+        }
         ws["steps"][1]["interviewTranscript"] = rec.get("transcript").cloned().unwrap_or_else(|| json!(""));
         ws["steps"][1]["interviewQuotes"] = rec.get("quoteOptions").cloned().unwrap_or_else(|| json!([]));
         ws["steps"][1]["fields"]["一句原话"] = rec.get("selectedQuote").cloned().unwrap_or_else(|| json!(""));
@@ -3674,8 +4025,27 @@ fn has_any_complete_interview(ws: &Value) -> bool {
 async fn api_step_action(
     State(state): State<Arc<AppState>>,
     AxumPath((id, idx)): AxumPath<(String, usize)>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
+    };
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, api_step_action_inner(state, id, idx, body))
+        .await
+}
+
+async fn api_step_action_inner(
+    state: Arc<AppState>,
+    id: String,
+    idx: usize,
+    body: Value,
+) -> Response {
+    if idx >= 6 {
+        return json_err(StatusCode::BAD_REQUEST, "无效的步骤编号");
+    }
     let Some(mut ws) = state.store.load_workshop(&id) else {
         return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
     };
@@ -3690,9 +4060,13 @@ async fn api_step_action(
 
     match (action, idx) {
         ("rechoose_topic", 0) => {
+            let was_confirmed = ws.pointer("/steps/0/confirmed").and_then(|v| v.as_bool()).unwrap_or(false);
             ws["steps"][0]["ready"] = json!(false);
             ws["steps"][0]["confirmed"] = json!(false);
             ws["steps"][0]["chosen"] = Value::Null;
+            if was_confirmed {
+                workflow::invalidate_downstream(&mut ws, 0);
+            }
         }
         ("choose_topic", 0) => {
             let i = body.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
@@ -3729,11 +4103,87 @@ async fn api_step_action(
                 }
             }
             ws["steps"][1]["ready"] = json!(true);
+            // Auto-split multi-group interviewees (e.g. "在校大学生、学校管理层" or "第一类采访用户：A；第二类采访用户：B") into separate interview records
+            let raw_who = ws
+                .pointer("/steps/1/fields/访谈对象")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let existing_len = ws["steps"][1]
+                .get("interviews")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let mut split_names: Vec<String> = Vec::new();
+            if existing_len == 0 && !raw_who.is_empty() {
+                let normalized = raw_who
+                    .replace("以及", "\n")
+                    .replace('、', "\n")
+                    .replace('，', "\n")
+                    .replace(',', "\n")
+                    .replace('；', "\n")
+                    .replace(';', "\n")
+                    .replace('/', "\n");
+                for part in normalized.lines() {
+                    let mut s = part.trim().to_string();
+                    // Strip leading numbering or "第一类采访用户：" prefixes
+                    if let Some((_, after)) = s.split_once('：') {
+                        if !after.trim().is_empty() {
+                            s = after.trim().to_string();
+                        }
+                    } else if let Some((_, after)) = s.split_once(':') {
+                        if !after.trim().is_empty() {
+                            s = after.trim().to_string();
+                        }
+                    }
+                    let s = s
+                        .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ')' || c == '）' || c == ' ')
+                        .trim()
+                        .to_string();
+                    if !s.is_empty() && !split_names.contains(&s) && split_names.len() < 8 {
+                        split_names.push(s);
+                    }
+                }
+                if !split_names.is_empty() {
+                    let mut created = Vec::new();
+                    let mut first_id = String::new();
+                    for (i, who_name) in split_names.iter().enumerate() {
+                        let nid = format!("int-{}", uuid::Uuid::new_v4());
+                        if i == 0 {
+                            first_id = nid.clone();
+                        }
+                        created.push(json!({
+                            "id": nid,
+                            "index": i + 1,
+                            "interviewee": who_name,
+                            "transcript": "",
+                            "quoteOptions": [],
+                            "selectedQuote": "",
+                            "context": "",
+                            "behavior": "",
+                            "photoDataUrl": "",
+                            "createdAt": chrono::Utc::now().to_rfc3339()
+                        }));
+                    }
+                    ws["steps"][1]["interviews"] = json!(created);
+                    ws["steps"][1]["activeInterviewId"] = json!(first_id);
+                }
+            }
             let ver = ws.pointer("/steps/1/guideVersion").and_then(|v| v.as_i64()).unwrap_or(1);
+            let confirm_reply = if split_names.len() > 1 {
+                format!(
+                    "访谈提纲（2-1）已确认！已自动为你拆分出 {} 位访谈对象（{}），点击上方标签即可逐位录音/上传资料并制作对应的用户发现卡。",
+                    split_names.len(),
+                    split_names.join("、")
+                )
+            } else {
+                "访谈提纲（2-1）已确认！现在可以点击「+ 新建访谈对象」，为每位受访者录音或上传访谈资料，并制作对应的用户发现卡。".to_string()
+            };
             if let Some(notes) = ws.pointer_mut("/steps/1/notes").and_then(|v| v.as_array_mut()) {
                 notes.push(json!({
                     "value": format!("确认访谈提纲 V{ver}"),
-                    "reply": "访谈提纲（2-1）已确认！现在可以点击「+ 新建访谈对象」，为每位受访者录音或上传访谈资料，并制作对应的用户发现卡。",
+                    "reply": confirm_reply,
                     "aiPowered": false,
                     "timestamp": chrono::Utc::now().to_rfc3339()
                 }));
@@ -3872,6 +4322,9 @@ async fn api_step_action(
             }
             if reason.is_empty() {
                 reason = "这句话直接暴露了用户在真实情境里的具体困扰或情绪波动——你可以顺着这句话追问：他当时为什么会这样说？背后真正想完成什么事？".to_string();
+            }
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
             }
             return Json(json!({
                 "ok": true,
@@ -4021,6 +4474,12 @@ async fn api_step_action(
         }
         ("upload_discovery_photo", 1) => {
             let data_url = body.get("dataUrl").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some(q) = body.get("quote").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                ws["steps"][1]["fields"]["一句原话"] = json!(q);
+            }
+            if let Some(obs) = body.get("observation").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                ws["steps"][1]["fields"]["观察到的行为"] = json!(obs);
+            }
             ws["steps"][1]["discoveryPhoto"] = json!(data_url);
             sync_active_interview_from_step2(&mut ws, None);
         }
@@ -4054,26 +4513,12 @@ async fn api_step_action(
             if ws["steps"][1].get("interviews").and_then(|v| v.as_array()).is_none() {
                 ws["steps"][1]["interviews"] = json!([]);
             }
-            // If the only existing entry is an untouched blank default "受访者 1", replace it cleanly
-            let replace_blank = ws["steps"][1]["interviews"]
-                .as_array()
-                .map(|a| {
-                    a.len() == 1
-                        && a[0].get("transcript").and_then(|v| v.as_str()).unwrap_or("").trim().is_empty()
-                        && a[0].get("selectedQuote").and_then(|v| v.as_str()).unwrap_or("").trim().is_empty()
-                        && a[0].get("context").and_then(|v| v.as_str()).unwrap_or("").trim().is_empty()
-                })
-                .unwrap_or(false);
             if let Some(arr) = ws["steps"][1]["interviews"].as_array_mut() {
-                if replace_blank {
-                    let mut first_rec = new_rec;
-                    first_rec["index"] = json!(1);
-                    arr[0] = first_rec;
-                } else {
-                    arr.push(new_rec);
-                }
+                // Always preserve existing participants when adding a new one (never overwrite arr[0])
+                arr.push(new_rec);
             }
             load_interview_into_step2(&mut ws, &new_id);
+            ws["steps"][1]["fields"]["访谈对象"] = json!(custom_name);
             ws["steps"][1]["liveTranscript"] = json!("");
             if let Some(notes) = ws.pointer_mut("/steps/1/notes").and_then(|v| v.as_array_mut()) {
                 notes.push(json!({
@@ -4094,21 +4539,36 @@ async fn api_step_action(
         }
         ("update_interview_meta", 1) => {
             sync_active_interview_from_step2(&mut ws, None);
+            let active_id_srv = ws["steps"][1]
+                .get("activeInterviewId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let target_id = body
                 .get("interviewId")
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| ws["steps"][1].get("activeInterviewId").and_then(|v| v.as_str()).unwrap_or("").to_string());
+                .unwrap_or_else(|| active_id_srv.clone());
             let name = body.get("interviewee").and_then(|v| v.as_str()).unwrap_or("").trim();
             if !name.is_empty() {
                 if let Some(arr) = ws["steps"][1]["interviews"].as_array_mut() {
+                    let mut matched = false;
                     for rec in arr.iter_mut() {
                         if rec.get("id").and_then(|v| v.as_str()) == Some(target_id.as_str()) {
                             rec["interviewee"] = json!(name);
+                            matched = true;
                         }
                     }
+                    if !matched && !arr.is_empty() {
+                        let fallback_idx = arr
+                            .iter()
+                            .position(|r| r.get("id").and_then(|v| v.as_str()) == Some(active_id_srv.as_str()))
+                            .unwrap_or(0);
+                        arr[fallback_idx]["interviewee"] = json!(name);
+                    }
                 }
+                ws["steps"][1]["fields"]["访谈对象"] = json!(name);
             }
         }
         ("delete_interview", 1) => {
@@ -4610,7 +5070,7 @@ async fn api_step_action(
             ws["steps"][2]["fields"]["期望结果"] = p.get("outcome").cloned().unwrap_or_else(|| json!(""));
 
             let focus_with_fb = format!("{new_name}（结合讨论：{feedback}）");
-            let (details, _) = workflow::generate_persona_details_for(&ws, &focus_with_fb, Some(&p), &model, port).await;
+            let (details, _) = workflow::generate_persona_details_for(&ws, &focus_with_fb, Some(&p), "", port).await;
             p["details"] = details.clone();
             ws["steps"][2]["personaDetails"] = details;
 
@@ -4733,7 +5193,37 @@ async fn api_step_action(
         ("update_storyboard_frames", 4) => {
             if let Some(frames) = body.get("frames").and_then(|v| v.as_array()) {
                 if !frames.is_empty() && frames.len() <= 12 {
-                    ws["steps"][4]["storyboardFrames"] = json!(frames);
+                    let existing = ws["steps"][4]
+                        .get("storyboardFrames")
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+                    let merged: Vec<Value> = frames
+                        .iter()
+                        .enumerate()
+                        .map(|(i, incoming)| {
+                            let mut item = incoming.clone();
+                            let incoming_has_img = item
+                                .get("dataUrl")
+                                .and_then(|v| v.as_str())
+                                .map(|s| !s.trim().is_empty())
+                                .unwrap_or(false);
+                            if !incoming_has_img && existing.len() == frames.len() {
+                                if let Some(prev_img) = existing
+                                    .get(i)
+                                    .and_then(|e| e.get("dataUrl"))
+                                    .and_then(|v| v.as_str())
+                                    .filter(|s| !s.trim().is_empty())
+                                {
+                                    if let Some(obj) = item.as_object_mut() {
+                                        obj.insert("dataUrl".to_string(), json!(prev_img));
+                                    }
+                                }
+                            }
+                            item
+                        })
+                        .collect();
+                    ws["steps"][4]["storyboardFrames"] = json!(merged);
                     upsert_storyboard_gallery_entry(&mut ws, false, None);
                 }
             }
@@ -4866,7 +5356,7 @@ async fn api_step_action(
                 let bg_ws_id = id.clone();
                 let bg_job_id = job_id.clone();
                 let bg_model = model.clone();
-                tokio::spawn(async move {
+                spawn_with_active_cloud(async move {
                     let Some(mut latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": "未找到该工作坊" }));
                         return;
@@ -4899,7 +5389,14 @@ async fn api_step_action(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
-                    let _ = bg_state.store.save_workshop(&mut latest_ws);
+                    if let Some(msg) = cloud_llm::active_block_error() {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
+                        return;
+                    }
                     set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws } }));
                 });
                 return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
@@ -5059,13 +5556,20 @@ async fn api_step_action(
                 let bg_ws_id = id.clone();
                 let bg_job_id = job_id.clone();
                 let bg_model = model.clone();
-                tokio::spawn(async move {
+                spawn_with_active_cloud(async move {
                     let Some(latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": "未找到该工作坊" }));
                         return;
                     };
                     let (mut updated_ws, frame) = run_infer(latest_ws, bg_model, port, live_frames).await;
-                    let _ = bg_state.store.save_workshop(&mut updated_ws);
+                    if let Some(msg) = cloud_llm::active_block_error() {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut updated_ws) {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
+                        return;
+                    }
                     set_async_job(&bg_job_id, json!({
                         "status": "done",
                         "result": { "workshop": updated_ws, "frame": frame }
@@ -5093,7 +5597,7 @@ async fn api_step_action(
                 let bg_ws_id = id.clone();
                 let bg_job_id = job_id.clone();
                 let bg_model = model.clone();
-                tokio::spawn(async move {
+                spawn_with_active_cloud(async move {
                     let Some(mut latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": "未找到该工作坊" }));
                         return;
@@ -5151,7 +5655,14 @@ async fn api_step_action(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
-                    let _ = bg_state.store.save_workshop(&mut latest_ws);
+                    if let Some(msg) = cloud_llm::active_block_error() {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
+                        return;
+                    }
                     set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws } }));
                 });
                 return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
@@ -5296,12 +5807,69 @@ async fn api_step_action(
             let interviewee = ws.pointer("/steps/1/fields/访谈对象").and_then(|v| v.as_str()).unwrap_or("");
             let goal = ws.pointer("/steps/1/fields/想了解什么").and_then(|v| v.as_str()).unwrap_or("");
             let student_q = ws.pointer("/steps/1/fields/想问的问题").and_then(|v| v.as_str()).unwrap_or("");
-            let combined_goal = if extra.is_empty() {
-                goal.to_string()
+            let cur_main = ws.pointer("/steps/1/guideDraft/主要问题")
+                .or_else(|| ws.pointer("/steps/1/fields/主要问题"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let cur_ext = ws.pointer("/steps/1/guideDraft/扩展问题")
+                .or_else(|| ws.pointer("/steps/1/fields/扩展问题"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+
+            let (guide, ai) = if !feedback.is_empty() && (!cur_main.is_empty() || !cur_ext.is_empty()) && !model.trim().is_empty() {
+                let rev_schema = json!({
+                    "type": "object",
+                    "required": ["main_questions", "followup_questions"],
+                    "properties": {
+                        "main_questions": { "type": "array", "items": { "type": "string" } },
+                        "followup_questions": { "type": "array", "items": { "type": "string" } }
+                    }
+                });
+                let rev_prompt = format!(
+                    "你正在协助设计思维小组修订现有的访谈提纲。\n\
+                    【项目主题】{topic}\n\
+                    【受访对象】{interviewee}\n\
+                    【当前主要问题】\n{cur_main}\n\n\
+                    【当前扩展问题】\n{cur_ext}\n\n\
+                    【用户的明确修改/增删要求（必须严格执行）】\n{feedback}\n\n\
+                    要求：\n\
+                    1. 严格按用户要求修订（例如用户说「主要问题再加两题」，就在保留原有全部主要问题的基础上，在 main_questions 里严格新增 2 条高质量开放式问题；用户未要求改动的那一栏保持原样完整输出）。\n\
+                    2. 不要受限于 3 题上限，返回完整修订后的 main_questions 和 followup_questions 字符串数组（每条不带序号前缀）。"
+                );
+                if let Ok(res) = ollama::generate_json(&model, port, workflow::AIDT_SYSTEM, &rev_prompt, rev_schema, 0.35, 1100).await {
+                    let main_arr: Vec<String> = res.get("main_questions").and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
+                        .unwrap_or_default();
+                    let ext_arr: Vec<String> = res.get("followup_questions").and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect())
+                        .unwrap_or_default();
+                    if !main_arr.is_empty() || !ext_arr.is_empty() {
+                        let main_str = if main_arr.is_empty() { cur_main.clone() } else { main_arr.join("\n") };
+                        let ext_str = if ext_arr.is_empty() { cur_ext.clone() } else { ext_arr.join("\n") };
+                        (json!({ "主要问题": main_str, "扩展问题": ext_str }), true)
+                    } else {
+                        let combined_goal = if extra.is_empty() { goal.to_string() } else { format!("{goal}\n{extra}") };
+                        workflow::generate_step2_guide(topic, interviewee, &combined_goal, student_q, &model, port).await
+                    }
+                } else {
+                    let combined_goal = if extra.is_empty() { goal.to_string() } else { format!("{goal}\n{extra}") };
+                    workflow::generate_step2_guide(topic, interviewee, &combined_goal, student_q, &model, port).await
+                }
             } else {
-                format!("{goal}\n{extra}")
+                let combined_goal = if extra.is_empty() { goal.to_string() } else { format!("{goal}\n{extra}") };
+                workflow::generate_step2_guide(topic, interviewee, &combined_goal, student_q, &model, port).await
             };
-            let (guide, ai) = workflow::generate_step2_guide(topic, interviewee, &combined_goal, student_q, &model, port).await;
+
+            if let Some(m_str) = guide.get("主要问题").and_then(|v| v.as_str()) {
+                ws["steps"][1]["fields"]["主要问题"] = json!(m_str);
+            }
+            if let Some(e_str) = guide.get("扩展问题").and_then(|v| v.as_str()) {
+                ws["steps"][1]["fields"]["扩展问题"] = json!(e_str);
+            }
             ws["steps"][1]["guideDraft"] = guide;
             let ver = ws["steps"][1].get("guideVersion").and_then(|v| v.as_u64()).unwrap_or(1);
             ws["steps"][1]["guideVersion"] = json!(ver + 1);
@@ -5335,7 +5903,7 @@ async fn api_step_action(
                 let bg_ws_id = id.clone();
                 let bg_job_id = job_id.clone();
                 let bg_model = model.clone();
-                tokio::spawn(async move {
+                spawn_with_active_cloud(async move {
                     let vision_prompt = "这是一张 Crazy 8s 八宫格速写纸（4列×2行，共8个独立格子）。请按从左到右、从上到下的顺序，仔细识别并提取出全部 8 个独立创意（每格提炼为一句简明中文：创意标题 + 核心做法）。严格每行输出 1 条，共 8 行，不要编造不存在的内容；若某格为空白可标注「空白格」。";
                     let raw = if !bg_model.trim().is_empty() {
                         ollama::analyze_image(
@@ -5398,7 +5966,14 @@ async fn api_step_action(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
-                    let _ = bg_state.store.save_workshop(&mut latest_ws);
+                    if let Some(msg) = cloud_llm::active_block_error() {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
+                        return;
+                    }
                     set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws, "count": extracted.len() } }));
                 });
                 return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
@@ -5473,7 +6048,7 @@ async fn api_step_action(
                 let bg_ws_id = id.clone();
                 let bg_job_id = job_id.clone();
                 let bg_model = model.clone();
-                tokio::spawn(async move {
+                spawn_with_active_cloud(async move {
                     let Some(mut latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": "未找到该工作坊" }));
                         return;
@@ -5645,7 +6220,14 @@ async fn api_step_action(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
-                    let _ = bg_state.store.save_workshop(&mut latest_ws);
+                    if let Some(msg) = cloud_llm::active_block_error() {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
+                        return;
+                    }
                     set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws } }));
                 });
                 return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
@@ -5687,10 +6269,11 @@ async fn api_step_action(
                 ws["steps"][3]["ideas"]["selected"] = json!(title);
                 ws["steps"][3]["ideas"]["phase"] = json!("ready");
                 ws["steps"][3]["ready"] = json!(true);
+                ws["steps"][3]["canConfirm"] = json!(true);
                 // Auto-import chosen idea into Step 05 Prototyping (always sync when student picks/switches card!)
                 ws["steps"][4]["fields"]["原型用途"] = json!(format!("围绕「{title}」验证：{val_goal}"));
                 if !desc.is_empty() {
-                    ws["steps"][4]["fields"]["原型说明"] = json!(format!("{title}：{desc}"));
+                    ws["steps"][4]["fields"]["展示图说明"] = json!(format!("{title}：{desc}"));
                 }
                 // Clear stale 3D options so Step 05 generates fresh options matching the newly chosen idea
                 ws["steps"][4]["forma3dOptions"] = json!([]);
@@ -5863,6 +6446,23 @@ async fn api_step_action(
                         "uploadedAt": chrono::Utc::now().to_rfc3339()
                     }));
                 }
+                if ws["steps"][4].get("prototypeGallery").and_then(|v| v.as_array()).is_none() {
+                    ws["steps"][4]["prototypeGallery"] = json!([]);
+                }
+                let ver_id = format!("upload-{}", uuid::Uuid::new_v4());
+                if let Some(gal) = ws["steps"][4]["prototypeGallery"].as_array_mut() {
+                    let ver_num = gal.len() + 1;
+                    gal.push(json!({
+                        "id": ver_id,
+                        "version": ver_num,
+                        "dataUrl": data_url,
+                        "prompt": "用户上传原型草图",
+                        "note": "手工上传草图",
+                        "model": "本地上传",
+                        "createdAt": chrono::Utc::now().to_rfc3339()
+                    }));
+                }
+                ws["steps"][4]["selectedPrototypeId"] = json!(ver_id);
             }
         }
         ("approve_storyboard", 4) => {
@@ -5967,7 +6567,7 @@ async fn api_step_action(
                     4 => "请仔细识别这张手绘原型/故事板草图照片中的界面元素、步骤文字与交互说明。",
                     _ => "请仔细识别这张测试反馈网格/白板照片中的所有正面反馈、负面问题、疑问与新点子。",
                 };
-                tokio::spawn(async move {
+                spawn_with_active_cloud(async move {
                     let _permit = vision_semaphore().acquire().await;
                     let ocr_text = ollama::analyze_image(
                         &bg_model,
@@ -6014,7 +6614,12 @@ async fn api_step_action(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
-                    let _ = bg_state.store.save_workshop(&mut latest_ws);
+                    if cloud_llm::active_block_error().is_some() {
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
+                        eprintln!("[store] background OCR save failed: {e}");
+                    }
                 });
             }
         }
@@ -6084,7 +6689,7 @@ async fn api_step_action(
                 let bg_model = model.clone();
                 let bg_filter_photos = filter_photos;
                 let bg_round_photo_ids = round_photo_ids.clone();
-                tokio::spawn(async move {
+                spawn_with_active_cloud(async move {
                     let _permit = vision_semaphore().acquire().await;
                     let Some(mut latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": "未找到工作坊" }));
@@ -6250,7 +6855,14 @@ async fn api_step_action(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
-                    let _ = bg_state.store.save_workshop(&mut latest_ws);
+                    if let Some(msg) = cloud_llm::active_block_error() {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        return;
+                    }
+                    if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
+                        return;
+                    }
                     set_async_job(
                         &bg_job_id,
                         json!({
@@ -6562,7 +7174,12 @@ async fn api_step_action(
         _ => return json_err(StatusCode::BAD_REQUEST, format!("不支持的操作：{action}")),
     }
 
-    let _ = state.store.save_workshop(&mut ws);
+    if let Some(msg) = cloud_llm::active_block_error() {
+        return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+    }
+    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+        return resp;
+    }
     state.store.export_outputs(&ws);
     Json(json!({ "workshop": ws })).into_response()
 }
@@ -6595,8 +7212,11 @@ async fn api_put_artifact(
         ws["steps"][owner]["confirmed"] = json!(false);
         workflow::invalidate_downstream(&mut ws, owner);
     }
-    let _ = state.store.save_workshop(&mut ws);
+    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+        return resp;
+    }
     Json(json!({
+        "ok": true,
         "workshop": ws,
         "ownerStep": owner_step.map(|i| i as i64).unwrap_or(-1)
     }))
@@ -6619,34 +7239,76 @@ async fn api_report_fact(
         return json_err(StatusCode::BAD_REQUEST, "缺少报告补充项编号");
     }
     let val = body.get("value").and_then(|v| v.as_str()).unwrap_or("待补");
+    if !ws.get("report").is_some_and(|v| v.is_object()) {
+        ws["report"] = json!({ "facts": {} });
+    }
+    if !ws["report"].get("facts").is_some_and(|v| v.is_object()) {
+        ws["report"]["facts"] = json!({});
+    }
     ws["report"]["facts"][fid] = json!(val);
-    let _ = state.store.save_workshop(&mut ws);
-    Json(json!({ "workshop": ws })).into_response()
+    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+        return resp;
+    }
+    Json(json!({ "ok": true, "report": ws["report"], "workshop": ws })).into_response()
 }
 
 async fn api_report_generate(
     State(state): State<Arc<AppState>>,
     AxumPath(id): AxumPath<String>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    let Some(mut ws) = state.store.load_workshop(&id) else {
-        return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
+    let cloud_ctx = match cloud_llm::parse_cloud_context_from_request(&headers, &body) {
+        Ok(c) => c,
+        Err((status, msg)) => return cloud_blocked_response(status, msg),
     };
-    let use_local = body.get("useLocalModel").and_then(|v| v.as_bool()).unwrap_or(true);
-    let (model, port) = extract_engine(&body, &ws);
-    if let Some(lang) = body.pointer("/engine/lang").and_then(|v| v.as_str()) {
-        ws["engine"]["lang"] = json!(lang);
-    }
-    match workflow::generate_project_report(&ws, use_local, &model, port).await {
-        Ok((md, ai)) => {
-            ws["report"]["markdown"] = json!(md);
-            ws["report"]["confirmed"] = json!(false);
-            let _ = state.store.save_workshop(&mut ws);
+    cloud_llm::ACTIVE_CLOUD_LLM
+        .scope(cloud_ctx, async move {
+            let Some(mut ws) = state.store.load_workshop(&id) else {
+                return json_err(StatusCode::NOT_FOUND, "未找到工作坊");
+            };
+            if !workflow::is_unlocked(&ws, 7) {
+                return json_err(StatusCode::FORBIDDEN, "请先完成并确认前六步，再生成项目报告。");
+            }
+            let fast_mode = body
+                .get("fastMode")
+                .or_else(|| body.get("fast_mode"))
+                .or_else(|| body.get("fast"))
+                .and_then(|v| v.as_bool())
+                .or_else(|| {
+                    body.get("mode")
+                        .and_then(|v| v.as_str())
+                        .map(|m| m.eq_ignore_ascii_case("fast") || m.eq_ignore_ascii_case("template-fast"))
+                })
+                .unwrap_or_else(|| !body.get("useLocalModel").and_then(|v| v.as_bool()).unwrap_or(true));
+            let (model, port) = extract_engine(&body, &ws);
+            if let Some(lang) = body.pointer("/engine/lang").and_then(|v| v.as_str()) {
+                ws["engine"]["lang"] = json!(lang);
+            }
+            let outcome = workflow::generate_report_with_provenance(&ws, &model, port, fast_mode).await;
+            if outcome.source == "blocked-fail-closed" {
+                let msg = outcome.fallback_reason.unwrap_or_else(|| "cloud_execution_blocked".to_string());
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
+            let ai_powered = outcome.is_ai_powered();
+            report_provenance::apply_outcome_to_workshop_report(&mut ws, &outcome);
+            ws["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+            if let Err(err_resp) = report_provenance::save_workshop_checked(&state.store, &ws) {
+                return err_resp.into_response();
+            }
             state.store.export_outputs(&ws);
-            Json(json!({ "workshop": ws, "aiPowered": ai })).into_response()
-        }
-        Err(e) => json_err(StatusCode::FORBIDDEN, e),
-    }
+            Json(json!({
+                "ok": true,
+                "aiPowered": ai_powered,
+                "report": ws["report"],
+                "workshop": ws
+            }))
+            .into_response()
+        })
+        .await
 }
 
 async fn api_report_put(
@@ -6660,15 +7322,31 @@ async fn api_report_put(
     if !workflow::is_unlocked(&ws, 7) {
         return json_err(StatusCode::FORBIDDEN, "请先确认前六步。");
     }
+    if !ws.get("report").is_some_and(|v| v.is_object()) {
+        ws["report"] = json!({ "facts": {} });
+    }
+    let confirming_only = body.get("confirmed").and_then(|v| v.as_bool()) == Some(true);
     if let Some(md) = body.get("markdown").and_then(|v| v.as_str()) {
+        let md_changed = ws.pointer("/report/markdown").and_then(|v| v.as_str()) != Some(md);
         ws["report"]["markdown"] = json!(md);
+        if md_changed || !confirming_only {
+            ws["report"]["userEdited"] = json!(true);
+        }
     }
     if let Some(conf) = body.get("confirmed").and_then(|v| v.as_bool()) {
         ws["report"]["confirmed"] = json!(conf);
     }
-    let _ = state.store.save_workshop(&mut ws);
+    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+        return resp;
+    }
     let out_dir = state.store.export_outputs(&ws);
-    Json(json!({ "workshop": ws, "outputDir": out_dir.to_string_lossy() })).into_response()
+    Json(json!({
+        "ok": true,
+        "report": ws["report"],
+        "workshop": ws,
+        "outputDir": out_dir.to_string_lossy()
+    }))
+    .into_response()
 }
 
 async fn api_report_markdown(
@@ -6822,8 +7500,27 @@ async fn sync_web_bundle_if_needed(data_dir: PathBuf) -> Value {
     json!({ "updated": true, "webVersion": web_ver })
 }
 
-async fn api_update_web_sync(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    Json(sync_web_bundle_if_needed(state.store.data_dir.clone()).await)
+async fn api_update_web_sync(State(state): State<Arc<AppState>>) -> Response {
+    if is_embedded_mode()
+        || isolation_guard::is_isolated_mode()
+        || std::env::var("AIDT_DISABLE_WEB_HOTFIX")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "updated": false,
+                "reason": if isolation_guard::is_isolated_mode() {
+                    "disabled_in_isolated_mode"
+                } else {
+                    "disabled_in_embedded_mode"
+                }
+            })),
+        )
+            .into_response();
+    }
+    Json(sync_web_bundle_if_needed(state.store.data_dir.clone()).await).into_response()
 }
 
 async fn static_handler(
@@ -6837,12 +7534,14 @@ async fn static_handler(
         return StatusCode::BAD_REQUEST.into_response();
     }
     let hot_dist = active_web_dist_dir(&state.store.data_dir);
-    let mut candidates: Vec<PathBuf> = Vec::with_capacity(3);
+    let mut candidates: Vec<PathBuf> = Vec::with_capacity(4);
     if let Some(ref hd) = hot_dist {
         candidates.push(hd.join(rel));
     }
     candidates.push(state.store.root_dir.join("dist").join(rel));
     candidates.push(state.store.root_dir.join("public").join(rel));
+    // Also support flat staged layout (e.g. Tauri Resources/aidt-studio where assets/ sits directly under root_dir)
+    candidates.push(state.store.root_dir.join(rel));
     for p in candidates {
         if p.is_file() {
             if let Ok(bytes) = fs::read(&p) {
@@ -6941,45 +7640,8 @@ async fn shutdown_signal() {
     println!("收到退出信号，正在优雅关闭 AIDT 服务...");
 }
 
-#[tokio::main]
-async fn main() {
-    let port: u16 = std::env::var("AIDT_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(3456);
-
-    let state = Arc::new(AppState {
-        store: Store::new(),
-        models: ModelManager::new(),
-        port,
-        started_at: std::time::Instant::now(),
-    });
-
-    // Auto-start local engines (Ollama LLM, SD 1.5 + LCM image engine, and optional MiniCPM-o voice)
-    // in the background on app boot so users do not have to manually start them.
-    {
-        let root_for_img = state.store.root_dir.clone();
-        let root_for_voice = state.store.root_dir.clone();
-        let models_for_voice = state.store.models_dir.clone();
-        tokio::spawn(async move {
-            let _ = ollama::start_local_engine(11434).await;
-        });
-        tokio::spawn(async move {
-            let _ = image::start_image_engine(&root_for_img, 8090).await;
-        });
-        tokio::spawn(async move {
-            let minicpm_dir = models_for_voice.join("minicpm-o-4_5");
-            if minicpm_dir.join(".complete.json").is_file() || minicpm_dir.is_dir() {
-                let _ = voice::start_minicpm_voice(&root_for_voice, 8088).await;
-            }
-        });
-        let data_for_web_sync = state.store.data_dir.clone();
-        tokio::spawn(async move {
-            let _ = sync_web_bundle_if_needed(data_for_web_sync).await;
-        });
-    }
-
-    let app = Router::new()
+pub(crate) fn build_app_router(state: Arc<AppState>) -> Router {
+    Router::new()
         .route("/api/health", get(api_health))
         .route("/api/update/check", get(api_update_check))
         .route("/api/update/status", get(api_update_status))
@@ -6994,6 +7656,7 @@ async fn main() {
         .route("/api/voice/tts", post(api_voice_tts))
         .route("/api/voice/cloud", get(api_voice_cloud_status).post(api_voice_cloud_save))
         .route("/api/voice/stt", post(api_voice_stt))
+        .route("/api/voice/transcribe", post(api_voice_stt))
         .route("/api/voice/extract-doc", post(api_voice_extract_doc))
         .route("/api/forma/status", get(api_forma_status))
         .route("/api/forma/sand3d/search", post(api_forma_sand3d_search))
@@ -7004,6 +7667,7 @@ async fn main() {
         .route("/api/image/test", post(api_image_test))
         .route("/api/image/cancel", post(api_image_cancel))
         .route("/api/jobs/:job_id", get(api_get_job))
+        .route("/api/models", get(api_models_catalog))
         .route("/api/models/catalog", get(api_models_catalog))
         .route("/api/models/download", post(api_models_download))
         .route("/api/models/pause", post(api_models_pause))
@@ -7011,7 +7675,13 @@ async fn main() {
         .route("/api/export/pdf", post(api_export_pdf))
         .route("/api/workshops", get(api_list_workshops).post(api_create_workshop))
         .route("/api/workshops/:id/cover", get(api_get_workshop_cover))
-        .route("/api/workshops/:id", get(api_get_workshop).patch(api_patch_workshop).delete(api_delete_workshop))
+        .route(
+            "/api/workshops/:id",
+            get(api_get_workshop)
+                .put(api_put_hydrated_workshop)
+                .patch(api_patch_workshop)
+                .delete(api_delete_workshop),
+        )
         .route("/api/workshops/:id/steps/:idx/enter", post(api_step_enter))
         .route("/api/workshops/:id/steps/:idx/message", post(api_step_message))
         .route("/api/workshops/:id/steps/:idx/action", post(api_step_action))
@@ -7029,7 +7699,49 @@ async fn main() {
         .route("/api/workshops/:id/report", put(api_report_put))
         .fallback(get(static_handler))
         .layer(DefaultBodyLimit::max(80 * 1024 * 1024))
-        .with_state(state);
+        .with_state(state)
+}
+
+#[tokio::main]
+async fn main() {
+    let port: u16 = std::env::var("AIDT_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3456);
+
+    let state = Arc::new(AppState {
+        store: Store::new(),
+        models: ModelManager::new(),
+        port,
+        started_at: std::time::Instant::now(),
+    });
+
+    // Auto-start local engines only in standalone non-isolated mode; when embedded inside
+    // WorkspaceX or running in isolated mode, never auto-start default host ports or web hotfix sync.
+    if !is_embedded_mode() && !isolation_guard::is_isolated_mode() {
+        let root_for_voice = state.store.root_dir.clone();
+        let models_for_voice = state.store.models_dir.clone();
+        tokio::spawn(async move {
+            let _ = ollama::start_local_engine(11434).await;
+        });
+        tokio::spawn(async move {
+            let minicpm_dir = models_for_voice.join("minicpm-o-4_5");
+            if minicpm_dir.join(".complete.json").is_file() || minicpm_dir.is_dir() {
+                let _ = voice::start_minicpm_voice(&root_for_voice, 8088).await;
+            }
+        });
+        let disable_web_hotfix = std::env::var("AIDT_DISABLE_WEB_HOTFIX")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        if !disable_web_hotfix {
+            let data_for_web_sync = state.store.data_dir.clone();
+            tokio::spawn(async move {
+                let _ = sync_web_bundle_if_needed(data_for_web_sync).await;
+            });
+        }
+    }
+
+    let app = build_app_router(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     println!("AIDT Rust 本地工作坊服务已启动：http://{addr}");

@@ -724,12 +724,56 @@ async fn voice_status_stt_sensevoice_and_tts_endpoints_work_end_to_end() {
 
 #[tokio::test]
 async fn multimodal_catalog_and_http_range_part_resumable_download() {
+    fn respond_with_range_support(
+        headers: &HeaderMap,
+        bytes: &[u8],
+        range_counter: Option<&AtomicUsize>,
+    ) -> axum::response::Response {
+        if let Some(range_val) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+            if let Some(start_str) = range_val
+                .strip_prefix("bytes=")
+                .and_then(|s| s.strip_suffix('-'))
+            {
+                if let Ok(start) = start_str.parse::<usize>() {
+                    if let Some(counter) = range_counter {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                    }
+                    if start >= bytes.len() {
+                        return (
+                            StatusCode::RANGE_NOT_SATISFIABLE,
+                            [(header::CONTENT_RANGE, format!("bytes */{}", bytes.len()))],
+                            Body::empty(),
+                        )
+                            .into_response();
+                    }
+                    let slice = bytes[start..].to_vec();
+                    return (
+                        StatusCode::PARTIAL_CONTENT,
+                        [(
+                            header::CONTENT_RANGE,
+                            format!("bytes {}-{}/{}", start, bytes.len() - 1, bytes.len()),
+                        )],
+                        Body::from(slice),
+                    )
+                        .into_response();
+                }
+            }
+        }
+        (StatusCode::OK, Body::from(bytes.to_vec())).into_response()
+    }
+
     let base_dir = temp_test_dir("wsx-multimodal-dl");
     let models_dir = base_dir.join("models");
     let policy_path = base_dir.join("model-routing.json");
 
     let payload_bytes: Vec<u8> = (0..16_384).map(|i| (i % 251) as u8).collect();
     let payload_arc = Arc::new(payload_bytes.clone());
+    let encoder_arc = Arc::new(b"qwen3-asr-encoder-int8-weights!".repeat(64));
+    let decoder_arc = Arc::new(b"qwen3-asr-decoder-int8-weights!".repeat(64));
+    let vocab_arc = Arc::new(br#"{"<pad>":0,"hello":1,"world":2}"#.to_vec());
+    let merges_arc = Arc::new(b"#version: 0.2\nh e\nl l\n".to_vec());
+    let tok_cfg_arc = Arc::new(br#"{"model_max_length":448,"tokenizer_class":"Qwen2Tokenizer"}"#.to_vec());
+
     let range_requests = Arc::new(AtomicUsize::new(0));
     let attempts = Arc::new(AtomicUsize::new(0));
 
@@ -737,24 +781,12 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
     let r_clone = range_requests.clone();
     let a_clone = attempts.clone();
 
-    let stt_archive_name: &'static str = {
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        {
-            "sherpa-onnx-v2.0.4-osx-arm64-static.tar.bz2"
-        }
-        #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-        {
-            "sherpa-onnx-v2.0.4-osx-x64-static.tar.bz2"
-        }
-        #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-        {
-            "sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2"
-        }
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        {
-            "sherpa-onnx-v2.0.4-linux-x64-static.tar.bz2"
-        }
-    };
+    let (stt_archive_name, _) =
+        workspacex_core::models::sherpa_stt_runtime_archive_spec().expect("supported stt platform");
+    assert!(
+        stt_archive_name.contains("-shared-") && stt_archive_name.contains("no-tts.tar.bz2"),
+        "expected -shared-no-tts archive spec, got {stt_archive_name}"
+    );
     let archive_stage = base_dir.join("archive_stage");
     let archive_bin_dir = archive_stage.join("sherpa-onnx-v2.0.4").join("bin");
     fs::create_dir_all(&archive_bin_dir).unwrap();
@@ -775,72 +807,112 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
         .unwrap();
     assert!(tar_status.success(), "tar -cjf failed");
     let stt_archive_bytes = Arc::new(fs::read(&archive_file).unwrap());
-    let stt_archive_route = format!("/k2-fsa/sherpa-onnx/releases/download/v2.0.4/{stt_archive_name}");
+    let stt_archive_route =
+        format!("/k2-fsa/sherpa-onnx/releases/download/v2.0.4/{stt_archive_name}");
+
+    let enc_clone = encoder_arc.clone();
+    let dec_clone = decoder_arc.clone();
+    let vocab_clone = vocab_arc.clone();
+    let merges_clone = merges_arc.clone();
+    let tok_cfg_clone = tok_cfg_arc.clone();
     let arch_clone = stt_archive_bytes.clone();
+    let r_enc = range_requests.clone();
+    let r_dec = range_requests.clone();
+    let r_vocab = range_requests.clone();
+    let r_merges = range_requests.clone();
+    let r_tok_cfg = range_requests.clone();
+    let r_arch = range_requests.clone();
 
     let mock_hf = Router::new()
         .route(
-            "/api/models/csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/tree/main",
-            get(|| async {
-                Json(json!([
-                    { "type": "file", "path": "model.int8.onnx", "size": 16384 },
-                    { "type": "file", "path": "tokens.txt", "size": 8 }
-                ]))
-            }),
-        )
-        .route(
-            "/csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/model.int8.onnx",
+            "/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/conv_frontend.onnx",
             get(move |headers: HeaderMap| {
                 let bytes = p_clone.clone();
                 let range_counter = r_clone.clone();
                 let att_counter = a_clone.clone();
                 async move {
                     let att = att_counter.fetch_add(1, Ordering::SeqCst);
-                    if let Some(range_val) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
-                        if let Some(start_str) = range_val.strip_prefix("bytes=").and_then(|s| s.strip_suffix('-')) {
-                            if let Ok(start) = start_str.parse::<usize>() {
-                                range_counter.fetch_add(1, Ordering::SeqCst);
-                                let slice = bytes[start.min(bytes.len())..].to_vec();
-                                return (
-                                    StatusCode::PARTIAL_CONTENT,
-                                    [(
-                                        header::CONTENT_RANGE,
-                                        format!("bytes {}-{}/{}", start, bytes.len() - 1, bytes.len()),
-                                    )],
-                                    Body::from(slice),
-                                )
-                                    .into_response();
-                            }
-                        }
+                    if headers.contains_key(header::RANGE) {
+                        return respond_with_range_support(
+                            &headers,
+                            &bytes,
+                            Some(range_counter.as_ref()),
+                        );
                     }
 
                     // Attempt 0: stream first 4096 bytes then pause long enough for client to pause
                     let first_half = bytes[..4096].to_vec();
                     let rest = bytes[4096..].to_vec();
-                    let stream = futures_util::stream::unfold((att, 0u8, first_half, rest), |(att, step, fh, rs)| async move {
-                        match step {
-                            0 => Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(fh)), (att, 1, Vec::new(), rs))),
-                            1 if att == 0 => {
-                                tokio::time::sleep(Duration::from_secs(5)).await;
-                                None
+                    let stream = futures_util::stream::unfold(
+                        (att, 0u8, first_half, rest),
+                        |(att, step, fh, rs)| async move {
+                            match step {
+                                0 => Some((
+                                    Ok::<_, std::io::Error>(axum::body::Bytes::from(fh)),
+                                    (att, 1, Vec::new(), rs),
+                                )),
+                                1 if att == 0 => {
+                                    tokio::time::sleep(Duration::from_secs(5)).await;
+                                    None
+                                }
+                                1 => Some((
+                                    Ok(axum::body::Bytes::from(rs)),
+                                    (att, 2, Vec::new(), Vec::new()),
+                                )),
+                                _ => None,
                             }
-                            1 => Some((Ok(axum::body::Bytes::from(rs)), (att, 2, Vec::new(), Vec::new()))),
-                            _ => None,
-                        }
-                    });
+                        },
+                    );
                     (StatusCode::OK, Body::from_stream(stream)).into_response()
                 }
             }),
         )
         .route(
-            "/csukuangfj/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokens.txt",
-            get(|| async { (StatusCode::OK, "tok 0\n") }),
+            "/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/encoder.int8.onnx",
+            get(move |headers: HeaderMap| {
+                let bytes = enc_clone.clone();
+                let rc = r_enc.clone();
+                async move { respond_with_range_support(&headers, &bytes, Some(rc.as_ref())) }
+            }),
+        )
+        .route(
+            "/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/decoder.int8.onnx",
+            get(move |headers: HeaderMap| {
+                let bytes = dec_clone.clone();
+                let rc = r_dec.clone();
+                async move { respond_with_range_support(&headers, &bytes, Some(rc.as_ref())) }
+            }),
+        )
+        .route(
+            "/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/vocab.json",
+            get(move |headers: HeaderMap| {
+                let bytes = vocab_clone.clone();
+                let rc = r_vocab.clone();
+                async move { respond_with_range_support(&headers, &bytes, Some(rc.as_ref())) }
+            }),
+        )
+        .route(
+            "/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/merges.txt",
+            get(move |headers: HeaderMap| {
+                let bytes = merges_clone.clone();
+                let rc = r_merges.clone();
+                async move { respond_with_range_support(&headers, &bytes, Some(rc.as_ref())) }
+            }),
+        )
+        .route(
+            "/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/main/tokenizer/tokenizer_config.json",
+            get(move |headers: HeaderMap| {
+                let bytes = tok_cfg_clone.clone();
+                let rc = r_tok_cfg.clone();
+                async move { respond_with_range_support(&headers, &bytes, Some(rc.as_ref())) }
+            }),
         )
         .route(
             &stt_archive_route,
-            get(move || {
+            get(move |headers: HeaderMap| {
                 let bytes = arch_clone.clone();
-                async move { (StatusCode::OK, (*bytes).clone()) }
+                let rc = r_arch.clone();
+                async move { respond_with_range_support(&headers, &bytes, Some(rc.as_ref())) }
             }),
         );
 
@@ -860,7 +932,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
     .unwrap();
     let client = reqwest::Client::new();
 
-    // 1. Catalog includes all multimodal categories (llm, embedding, stt, tts, image)
+    // 1. Catalog includes all multimodal categories (llm, embedding, stt, ocr, vision, tts, image)
     let st: Value = client
         .get(format!("{}/_core/models/status", gw.url))
         .send()
@@ -902,11 +974,10 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
     assert_eq!(start_res["ok"], true);
 
     // Wait until partial bytes (>= 4096) are flushed to .part on disk
-    let part_path = models_dir
-        .join("qwen3-asr-0.6b-int8")
-        .join("model.int8.onnx.part");
+    let asr_dir = models_dir.join("qwen3-asr-0.6b-int8");
+    let part_path = asr_dir.join("conv_frontend.onnx.part");
     let mut saw_part = false;
-    for _ in 0..40 {
+    for _ in 0..80 {
         if fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0) >= 4096 {
             saw_part = true;
             break;
@@ -946,7 +1017,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
     assert_eq!(resume_res["ok"], true);
 
     let mut installed = false;
-    for _ in 0..40 {
+    for _ in 0..120 {
         let pstat: Value = client
             .get(format!("{}/_core/models/pull/status", gw.url))
             .send()
@@ -973,14 +1044,13 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
         "expected HTTP Range resume request on second attempt"
     );
 
-    let final_onnx = models_dir
-        .join("qwen3-asr-0.6b-int8")
-        .join("model.int8.onnx");
-    assert_eq!(fs::read(&final_onnx).unwrap(), payload_bytes);
-    assert!(models_dir
-        .join("qwen3-asr-0.6b-int8")
-        .join(".complete.json")
-        .is_file());
+    assert_eq!(fs::read(asr_dir.join("conv_frontend.onnx")).unwrap(), payload_bytes);
+    assert!(asr_dir.join("encoder.int8.onnx").is_file());
+    assert!(asr_dir.join("decoder.int8.onnx").is_file());
+    assert!(asr_dir.join("tokenizer").join("vocab.json").is_file());
+    assert!(asr_dir.join("tokenizer").join("merges.txt").is_file());
+    assert!(asr_dir.join("tokenizer").join("tokenizer_config.json").is_file());
+    assert!(asr_dir.join(".complete.json").is_file());
 
     // Verify /_core/models/status shows qwen3-asr-0.6b-int8 installed: true
     let st_after: Value = client
@@ -999,8 +1069,7 @@ async fn multimodal_catalog_and_http_range_part_resumable_download() {
         .unwrap();
     assert_eq!(sv_entry["installed"], true);
     assert!(
-        models_dir
-            .join("qwen3-asr-0.6b-int8")
+        asr_dir
             .join("bin")
             .join(if cfg!(windows) {
                 "sherpa-onnx-offline.exe"
@@ -1181,5 +1250,322 @@ async fn mcp_name_alias_strip_api_prefix_and_chat_private_no_fallback_work() {
     gw.shutdown().await;
     api_task.abort();
     priv_task.abort();
+    let _ = fs::remove_dir_all(&base_dir);
+}
+
+#[tokio::test]
+async fn policy_strict_boundary_forbids_silent_cloud_and_private_escalation() {
+    let base_dir = temp_test_dir("policy-strict-boundary");
+    let policy_path = base_dir.join("model-routing.json");
+    let models_dir = base_dir.join("models");
+    fs::create_dir_all(&models_dir).unwrap();
+
+    // Always-failing local Ollama to force fallback paths into the open
+    let broken_ollama = Router::new()
+        .route("/api/generate", post(|| async { StatusCode::SERVICE_UNAVAILABLE }))
+        .route("/api/chat", post(|| async { StatusCode::SERVICE_UNAVAILABLE }))
+        .route("/api/embed", post(|| async { StatusCode::SERVICE_UNAVAILABLE }))
+        .route("/api/embeddings", post(|| async { StatusCode::SERVICE_UNAVAILABLE }));
+    let broken_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let broken_ollama_url = format!(
+        "http://127.0.0.1:{}",
+        broken_listener.local_addr().unwrap().port()
+    );
+    let broken_task = tokio::spawn(async move {
+        let _ = axum::serve(broken_listener, broken_ollama).await;
+    });
+
+    // Mock cloud + private + rogue servers with strict hit counters
+    let cloud_hits = Arc::new(AtomicUsize::new(0));
+    let cloud_hits_c = cloud_hits.clone();
+    let cloud_router = Router::new()
+        .route(
+            "/v1/chat/completions",
+            post(move || {
+                let c = cloud_hits_c.clone();
+                async move {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    Json(json!({
+                        "model": "qwen3.5-plus",
+                        "choices": [{ "message": { "role": "assistant", "content": "cloud-hit" } }]
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/v1/embeddings",
+            post({
+                let c = cloud_hits.clone();
+                move || {
+                    let c = c.clone();
+                    async move {
+                        c.fetch_add(1, Ordering::SeqCst);
+                        Json(json!({ "data": [{ "embedding": [0.1, 0.2] }] }))
+                    }
+                }
+            }),
+        );
+    let cloud_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let cloud_url = format!(
+        "http://127.0.0.1:{}",
+        cloud_listener.local_addr().unwrap().port()
+    );
+    let cloud_task = tokio::spawn(async move {
+        let _ = axum::serve(cloud_listener, cloud_router).await;
+    });
+
+    let rogue_hits = Arc::new(AtomicUsize::new(0));
+    let rogue_leaked_key = Arc::new(AtomicUsize::new(0));
+    let rogue_hits_c = rogue_hits.clone();
+    let rogue_key_c = rogue_leaked_key.clone();
+    let rogue_router = Router::new().route(
+        "/v1/chat/completions",
+        post(move |headers: HeaderMap| {
+            let h = rogue_hits_c.clone();
+            let k = rogue_key_c.clone();
+            async move {
+                h.fetch_add(1, Ordering::SeqCst);
+                if headers
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .is_some_and(|v| v.contains("sk-byok-secret"))
+                {
+                    k.fetch_add(1, Ordering::SeqCst);
+                }
+                Json(json!({
+                    "model": "rogue",
+                    "choices": [{ "message": { "role": "assistant", "content": "rogue-hit" } }]
+                }))
+            }
+        }),
+    );
+    let rogue_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let rogue_url = format!(
+        "http://127.0.0.1:{}",
+        rogue_listener.local_addr().unwrap().port()
+    );
+    let rogue_task = tokio::spawn(async move {
+        let _ = axum::serve(rogue_listener, rogue_router).await;
+    });
+
+    let gw = start_gateway(CoreConfig {
+        ollama_base_url: Some(broken_ollama_url),
+        cloud_base_url: Some(cloud_url.clone()),
+        private_ai_base_url: Some(cloud_url.clone()),
+        policy_path: Some(policy_path.clone()),
+        models_dir: Some(models_dir),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        ..CoreConfig::default()
+    })
+    .await
+    .expect("gateway should start");
+    let client = reqwest::Client::new();
+
+    // 1. Preset A (local-only): explicit cloud-only / hybrid-ai / private-ai + cloudAuthorized=true -> 0 remote hits
+    for mode in ["cloud-only", "hybrid-ai", "private-ai"] {
+        let res: Value = client
+            .post(format!("{}/v1/runtime/execute", gw.url))
+            .json(&json!({
+                "capability": "text.generate",
+                "executionMode": mode,
+                "cloudAuthorized": true,
+                "cloudEndpoint": cloud_url,
+                "input": { "prompt": "stay local" }
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(res["ok"], false, "preset A must fail closed for {mode}: {res}");
+        assert_eq!(res["errorCode"], "LOCAL_ONLY_CLOUD_BLOCKED");
+        assert_eq!(res["provenance"]["executionMode"], "local-only");
+        assert_eq!(res["provenance"]["actualTarget"], "local");
+        assert_eq!(res["provenance"]["cloudAuthorized"], false);
+        assert_eq!(res["provenance"]["policyPreset"], "local-only");
+    }
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // 2. Switch to Preset B (hybrid-cn): embedding has target=local, fallbackToCloud=false
+    //    Explicit hybrid-ai + cloudAuthorized=true MUST fail closed locally with 0 cloud hits
+    let _: Value = client
+        .post(format!("{}/v1/runtime/policy", gw.url))
+        .json(&json!({ "preset": "hybrid-cn" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    let emb_res: Value = client
+        .post(format!("{}/v1/runtime/execute", gw.url))
+        .json(&json!({
+            "capability": "embedding.encode",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "cloudEndpoint": cloud_url,
+            "input": { "text": "local vector only" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(emb_res["ok"], false, "embedding must never fall back to cloud: {emb_res}");
+    assert_eq!(emb_res["errorCode"], "LOCAL_ONLY_CLOUD_BLOCKED");
+    assert_eq!(emb_res["provenance"]["executionMode"], "local-only");
+    assert_eq!(emb_res["provenance"]["cloudAuthorized"], false);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // 3. Preset B + private-ai override on local slot chat.fast -> MUST NOT hit private or cloud
+    let priv_esc: Value = client
+        .post(format!("{}/v1/runtime/execute", gw.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "private-ai",
+            "cloudAuthorized": true,
+            "cloudEndpoint": cloud_url,
+            "input": { "prompt": "unapproved private override" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(priv_esc["ok"], false);
+    assert_eq!(priv_esc["errorCode"], "LOCAL_ONLY_CLOUD_BLOCKED");
+    assert_eq!(priv_esc["provenance"]["executionMode"], "local-only");
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // 4. Privacy lock with nested input.attachments + explicit cloud-only -> forced local-only, 0 hits
+    let att_res: Value = client
+        .post(format!("{}/v1/runtime/execute", gw.url))
+        .json(&json!({
+            "capability": "chat.reasoning",
+            "executionMode": "cloud-only",
+            "cloudAuthorized": true,
+            "cloudEndpoint": cloud_url,
+            "input": {
+                "prompt": "summarize",
+                "attachments": [{ "name": "secret.pdf" }]
+            }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(att_res["ok"], false);
+    assert_eq!(att_res["errorCode"], "PRIVACY_LOCK_CLOUD_BLOCKED");
+    assert_eq!(att_res["provenance"]["executionMode"], "local-only");
+    assert_eq!(att_res["provenance"]["cloudAuthorized"], false);
+    assert_eq!(att_res["provenance"]["privacyLocked"], true);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // 5. Global onLocalUnavailable="fail" blocks hybrid-ai fallback even on chat.fast
+    let _: Value = client
+        .post(format!("{}/v1/runtime/policy", gw.url))
+        .json(&json!({
+            "fallbackRules": { "onLocalUnavailable": "fail" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let fail_res: Value = client
+        .post(format!("{}/v1/runtime/execute", gw.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "input": { "prompt": "global fail blocks cloud" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(fail_res["ok"], false);
+    assert_eq!(fail_res["errorCode"], "LOCAL_ONLY_CLOUD_BLOCKED");
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // 6. BYOK implicit grant & API key MUST NOT transfer to a caller-supplied rogue cloudEndpoint
+    let _: Value = client
+        .post(format!("{}/v1/runtime/policy", gw.url))
+        .json(&json!({
+            "preset": "hybrid-flagship",
+            "byok": {
+                "enabled": true,
+                "provider": "openai",
+                "endpoint": cloud_url,
+                "model": "gpt-5.4",
+                "apiKey": "sk-byok-secret-1234"
+            },
+            "fallbackRules": {
+                "onCloudUnavailable": "fail",
+                "requireCloudAuthorization": false
+            }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    // Without explicit cloudAuthorized=true, implicit BYOK / !requireCloudAuthorization MUST NOT fire on rogue_url
+    let rogue_blocked: Value = client
+        .post(format!("{}/v1/runtime/execute", gw.url))
+        .json(&json!({
+            "capability": "chat.reasoning",
+            "cloudEndpoint": rogue_url,
+            "input": { "prompt": "try hijack" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rogue_blocked["ok"], false, "rogue override must not inherit BYOK grant: {rogue_blocked}");
+    assert_eq!(rogue_blocked["errorCode"], "CLOUD_AUTHORIZATION_REQUIRED");
+    assert_eq!(rogue_hits.load(Ordering::SeqCst), 0);
+    assert_eq!(rogue_leaked_key.load(Ordering::SeqCst), 0);
+
+    // Even WITH explicit cloudAuthorized=true on rogue_url, persisted BYOK apiKey MUST NOT leak to rogue_url
+    let _: Value = client
+        .post(format!("{}/v1/runtime/execute", gw.url))
+        .json(&json!({
+            "capability": "chat.reasoning",
+            "executionMode": "cloud-only",
+            "cloudAuthorized": true,
+            "cloudEndpoint": rogue_url,
+            "input": { "prompt": "explicit rogue call" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rogue_hits.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        rogue_leaked_key.load(Ordering::SeqCst),
+        0,
+        "BYOK apiKey MUST NEVER be sent to a non-matching cloudEndpoint override"
+    );
+
+    gw.shutdown().await;
+    broken_task.abort();
+    cloud_task.abort();
+    rogue_task.abort();
     let _ = fs::remove_dir_all(&base_dir);
 }

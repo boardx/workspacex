@@ -23,33 +23,68 @@ fn loopback_client(timeout_secs: u64) -> Client {
 }
 
 pub fn find_qwen_runtime(root_dir: &Path) -> Option<(PathBuf, PathBuf)> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Ok(models_dir) = std::env::var("AIDT_MODELS_DIR") {
-        if !models_dir.trim().is_empty() {
-            dirs.push(PathBuf::from(models_dir).join("qwen3-tts-q5-k"));
+    find_qwen_runtime_with_models_dir(root_dir, None)
+}
+
+pub fn find_qwen_runtime_with_models_dir(
+    root_dir: &Path,
+    models_dir_override: Option<&Path>,
+) -> Option<(PathBuf, PathBuf)> {
+    let isolated = crate::isolation_guard::is_isolated_mode();
+    let primary_models_dir = if let Some(m) = models_dir_override {
+        m.to_path_buf()
+    } else if let Some(models_dir) = std::env::var("AIDT_MODELS_DIR")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        PathBuf::from(models_dir)
+    } else if let Some(parent) = (!isolated)
+        .then(|| std::env::var("AIDT_DATA_DIR").ok())
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .and_then(|s| PathBuf::from(s).parent().map(Path::to_path_buf))
+    {
+        parent.join("models")
+    } else {
+        root_dir.join("data").join("models")
+    };
+
+    let iso_roots = isolated
+        .then(|| crate::isolation_guard::allowed_isolated_roots(Some(root_dir), models_dir_override));
+    let mut dirs: Vec<PathBuf> = vec![crate::model_aliases::resolve_ready_model_subdir(
+        &primary_models_dir,
+        "qwen3-tts-q5-k",
+        crate::models::is_qwen3_tts_dir_ready,
+    )];
+    for local_base in [root_dir.join("data").join("models"), root_dir.join("models")] {
+        for &alias in crate::model_aliases::subdir_aliases_for("qwen3-tts-q5-k") {
+            dirs.push(local_base.join(alias));
         }
     }
-    if let Ok(data_dir) = std::env::var("AIDT_DATA_DIR") {
-        if !data_dir.trim().is_empty() {
-            if let Some(parent) = PathBuf::from(data_dir).parent() {
-                dirs.push(parent.join("models").join("qwen3-tts-q5-k"));
-            }
-        }
-    }
-    dirs.push(root_dir.join("data").join("models").join("qwen3-tts-q5-k"));
-    dirs.push(root_dir.join("models").join("qwen3-tts-q5-k"));
     if let Ok(env_dir) = std::env::var("AIDT_SPEECH_RUNTIME") {
         if !env_dir.trim().is_empty() {
-            dirs.push(PathBuf::from(env_dir));
+            dirs.push(PathBuf::from(env_dir.trim()));
         }
     }
 
     for d in dirs {
-        let bin = d.join(if cfg!(windows) { "speech.exe" } else { "speech" });
-        let model = d.join("model.gguf");
-        let model_ok = model.is_file()
-            && fs::metadata(&model).map(|m| m.len()).unwrap_or(0) >= 100 * 1024 * 1024;
-        if bin.is_file() && model_ok {
+        if let Some(ref roots) = iso_roots {
+            if !crate::isolation_guard::is_path_within_isolated_roots(&d, roots) {
+                continue;
+            }
+        }
+        if crate::models::is_qwen3_tts_dir_ready(&d) {
+            let bin = d.join(if cfg!(windows) { "speech.exe" } else { "speech" });
+            let model = d.join("model.gguf");
+            if let Some(ref roots) = iso_roots {
+                if !crate::isolation_guard::is_path_within_isolated_roots(&bin, roots)
+                    || !crate::isolation_guard::is_path_within_isolated_roots(&model, roots)
+                {
+                    continue;
+                }
+            }
             return Some((d, bin));
         }
     }
@@ -57,15 +92,40 @@ pub fn find_qwen_runtime(root_dir: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 pub fn find_sensevoice_runtime(root_dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let isolated = crate::isolation_guard::is_isolated_mode();
+    let iso_roots = isolated.then(|| crate::isolation_guard::allowed_isolated_roots(Some(root_dir), None));
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Ok(env_dir) = std::env::var("AIDT_STT_RUNTIME") {
         if !env_dir.trim().is_empty() {
-            dirs.push(PathBuf::from(env_dir));
+            dirs.push(PathBuf::from(env_dir.trim()));
+        }
+    }
+    if let Ok(models_dir) = std::env::var("AIDT_MODELS_DIR") {
+        let trimmed = models_dir.trim();
+        if !trimmed.is_empty() {
+            let base = PathBuf::from(trimmed);
+            for root in crate::model_aliases::candidate_model_roots(&base) {
+                dirs.push(root.join("sensevoice-small"));
+                for &alias in crate::model_aliases::subdir_aliases_for("sensevoice-small-int8") {
+                    dirs.push(root.join(alias));
+                }
+                dirs.push(root.join("stt-runtime"));
+            }
         }
     }
     dirs.push(root_dir.join("stt-runtime"));
-    if let Some(p) = root_dir.parent() {
-        dirs.push(p.join("stt-runtime"));
+    if !isolated {
+        if let Some(p) = root_dir.parent() {
+            dirs.push(p.join("stt-runtime"));
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                dirs.push(exe_dir.join("stt-runtime"));
+                if let Some(exe_parent) = exe_dir.parent() {
+                    dirs.push(exe_parent.join("stt-runtime"));
+                }
+            }
+        }
     }
     dirs.push(root_dir.join("third_party").join("stt-runtime-macos"));
 
@@ -73,6 +133,17 @@ pub fn find_sensevoice_runtime(root_dir: &Path) -> Option<(PathBuf, PathBuf, Pat
     let bin_name = "sherpa-onnx-offline.exe";
     #[cfg(not(target_os = "windows"))]
     let bin_name = "sherpa-onnx-offline";
+
+    let check_triple = |b: &Path, m: &Path, t: &Path| -> bool {
+        match iso_roots {
+            Some(ref roots) => {
+                crate::isolation_guard::is_path_within_isolated_roots(b, roots)
+                    && crate::isolation_guard::is_path_within_isolated_roots(m, roots)
+                    && crate::isolation_guard::is_path_within_isolated_roots(t, roots)
+            }
+            None => true,
+        }
+    };
 
     for d in dirs {
         let bin = if d.join(bin_name).is_file() {
@@ -85,13 +156,13 @@ pub fn find_sensevoice_runtime(root_dir: &Path) -> Option<(PathBuf, PathBuf, Pat
 
         let sv_model = d.join("sensevoice").join("model.int8.onnx");
         let sv_tokens = d.join("sensevoice").join("tokens.txt");
-        if sv_model.is_file() && sv_tokens.is_file() {
+        if sv_model.is_file() && sv_tokens.is_file() && check_triple(&bin, &sv_model, &sv_tokens) {
             return Some((bin, sv_model, sv_tokens));
         }
 
         let flat_model = d.join("model.int8.onnx");
         let flat_tokens = d.join("tokens.txt");
-        if flat_model.is_file() && flat_tokens.is_file() {
+        if flat_model.is_file() && flat_tokens.is_file() && check_triple(&bin, &flat_model, &flat_tokens) {
             return Some((bin, flat_model, flat_tokens));
         }
     }
@@ -195,9 +266,11 @@ pub async fn transcribe_local_audio_with_lang(
     let is_wav = wav_bytes.len() >= 12 && &wav_bytes[0..4] == b"RIFF" && &wav_bytes[8..12] == b"WAVE";
     let is_16k_mono_pcm = is_wav
         && wav_bytes.len() >= 36
+        && &wav_bytes[12..16] == b"fmt "
         && u16::from_le_bytes([wav_bytes[20], wav_bytes[21]]) == 1
         && u16::from_le_bytes([wav_bytes[22], wav_bytes[23]]) == 1
-        && u32::from_le_bytes([wav_bytes[24], wav_bytes[25], wav_bytes[26], wav_bytes[27]]) == 16000;
+        && u32::from_le_bytes([wav_bytes[24], wav_bytes[25], wav_bytes[26], wav_bytes[27]]) == 16000
+        && u16::from_le_bytes([wav_bytes[34], wav_bytes[35]]) == 16;
 
     let raw_ext = if is_wav {
         "wav"
@@ -258,7 +331,8 @@ pub async fn transcribe_local_audio_with_lang(
                 }
             }
             if chunk_sz == 0 {
-                break;
+                pos += 8;
+                continue;
             }
             pos += 8 + chunk_sz + (chunk_sz % 2);
         }
@@ -289,18 +363,26 @@ pub async fn transcribe_local_audio_with_lang(
             }
         }
         if !converted {
-            if let Ok(st) = Command::new("ffmpeg")
-                .args(["-y", "-i"])
-                .arg(&tmp_raw)
-                .args(["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
-                .arg(&tmp_wav)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-            {
-                if st.success() && tmp_wav.is_file() {
-                    converted = true;
+            let ffmpeg_candidates: &[&str] = if cfg!(target_os = "macos") {
+                &["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "ffmpeg"]
+            } else {
+                &["ffmpeg"]
+            };
+            for ff in ffmpeg_candidates {
+                if let Ok(st) = Command::new(ff)
+                    .args(["-y", "-i"])
+                    .arg(&tmp_raw)
+                    .args(["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
+                    .arg(&tmp_wav)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                {
+                    if st.success() && tmp_wav.is_file() {
+                        converted = true;
+                        break;
+                    }
                 }
             }
         }
@@ -309,8 +391,8 @@ pub async fn transcribe_local_audio_with_lang(
             let raw_wav = fs::read(&tmp_wav).map_err(|e| format!("读取转码音频失败：{e}"))?;
             let _ = fs::remove_file(&tmp_wav);
             extract_wav_data_pcm(&raw_wav).unwrap_or_default()
-        } else if is_wav {
-            extract_wav_data_pcm(&wav_bytes).unwrap_or_else(|| wav_bytes[44..].to_vec())
+        } else if let Some(pcm_sym) = decode_audio_with_symphonia(&wav_bytes, raw_ext) {
+            pcm_sym
         } else {
             return Err("当前音频格式无法直接解码，请上传 WAV / M4A / MP3 / AAC / OGG / WebM 文件。".to_string());
         }
@@ -437,24 +519,26 @@ pub async fn check_voice_engine(root_dir: &Path, port: u16) -> Value {
     let stt_ready = find_sensevoice_runtime(root_dir).is_some();
     let qwen_ready = find_qwen_runtime(root_dir).is_some();
 
-    let client = loopback_client(3);
-    if let Ok(res) = client.get(format!("http://127.0.0.1:{port}/health")).send().await {
-        if res.status().is_success() {
-            if let Ok(info) = res.json::<Value>().await {
-                let model = info
-                    .get("model")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or(MODEL_LABEL);
-                return json!({
-                    "ok": true,
-                    "mode": "minicpm-o-4.5-4bit",
-                    "port": port,
-                    "model": model,
-                    "duplex": true,
-                    "sttReady": stt_ready,
-                    "qwenReady": qwen_ready,
-                    "message": format!("全双工语音就绪 · {model}")
-                });
+    if crate::isolation_guard::ensure_isolated_voice_port_allowed(port).is_ok() {
+        let client = loopback_client(3);
+        if let Ok(res) = client.get(format!("http://127.0.0.1:{port}/health")).send().await {
+            if res.status().is_success() {
+                if let Ok(info) = res.json::<Value>().await {
+                    let model = info
+                        .get("model")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(MODEL_LABEL);
+                    return json!({
+                        "ok": true,
+                        "mode": "minicpm-o-4.5-4bit",
+                        "port": port,
+                        "model": model,
+                        "duplex": true,
+                        "sttReady": stt_ready,
+                        "qwenReady": qwen_ready,
+                        "message": format!("全双工语音就绪 · {model}")
+                    });
+                }
             }
         }
     }
@@ -497,20 +581,33 @@ pub async fn check_voice_engine(root_dir: &Path, port: u16) -> Value {
 }
 
 pub async fn start_minicpm_voice(root_dir: &Path, port: u16) -> Result<Value, String> {
+    crate::isolation_guard::ensure_isolated_voice_port_allowed(port)?;
+    crate::isolation_guard::ensure_isolated_host_process_ops_allowed("minicpm_host_python_spawn")?;
     let existing = check_voice_engine(root_dir, port).await;
     if existing.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
         return Ok(existing);
     }
-    let script = root_dir.join("voice").join("minicpm_o_server.py");
-    if !script.is_file() {
-        return Err("缺少 voice/minicpm_o_server.py 启动脚本。".to_string());
+    let mut script_candidates = vec![root_dir.join("voice").join("minicpm_o_server.py")];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            script_candidates.push(exe_dir.join("voice").join("minicpm_o_server.py"));
+            if let Some(exe_parent) = exe_dir.parent() {
+                script_candidates.push(exe_parent.join("voice").join("minicpm_o_server.py"));
+            }
+        }
     }
+    let Some(script) = script_candidates.into_iter().find(|p| p.is_file()) else {
+        return Err("缺少 voice/minicpm_o_server.py 启动脚本。".to_string());
+    };
     {
         let mut guard = MANAGED_VOICE.lock().map_err(|_| "锁异常".to_string())?;
         if let Some((bound, child)) = guard.as_mut() {
-            if *bound != port {
-                let _ = child.kill();
-                let _ = child.wait();
+            let exited = matches!(child.try_wait(), Ok(Some(_)) | Err(_));
+            if *bound != port || exited {
+                if !exited {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
                 *guard = None;
             }
         }
@@ -575,6 +672,7 @@ pub async fn duplex_turn_minicpm(
     system_prompt: &str,
     step_context: &str,
 ) -> Result<Value, String> {
+    crate::isolation_guard::ensure_isolated_voice_port_allowed(port)?;
     let client = loopback_client(120);
     let res = client
         .post(format!("http://127.0.0.1:{port}/api/duplex"))
@@ -808,4 +906,163 @@ fn normalize_wav_pcm16_loudness(mut wav: Vec<u8>) -> Vec<u8> {
         wav[off + 1] = b[1];
     }
     wav
+}
+
+/// Pure-Rust fallback audio decoder via Symphonia (M4A/AAC/MP3/OGG/FLAC/WAV/ALAC -> 16kHz mono PCM16 LE).
+/// Works 100% offline on both Windows and macOS without requiring ffmpeg.
+fn decode_audio_with_symphonia(bytes: &[u8], ext_hint: &str) -> Option<Vec<u8>> {
+    use std::io::Cursor;
+    use symphonia::core::audio::SampleBuffer;
+    use symphonia::core::codecs::DecoderOptions;
+    use symphonia::core::errors::Error as SymError;
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+    use symphonia::core::probe::Hint;
+
+    let mut hint = Hint::new();
+    if !ext_hint.is_empty() {
+        hint.with_extension(ext_hint);
+    }
+    let mss = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
+    let probed = symphonia::default::get_probe()
+        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+        .ok()?;
+    let mut format = probed.format;
+    let track = format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL)?;
+    let track_id = track.id;
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &DecoderOptions::default())
+        .ok()?;
+
+    let mut src_rate: u32 = track.codec_params.sample_rate.unwrap_or(16000);
+    let mut mono_f32: Vec<f32> = Vec::new();
+    let mut sample_buf: Option<SampleBuffer<f32>> = None;
+
+    loop {
+        let packet = match format.next_packet() {
+            Ok(p) => p,
+            Err(SymError::IoError(_)) | Err(SymError::ResetRequired) => break,
+            Err(_) => break,
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(d) => d,
+            Err(SymError::DecodeError(_)) => continue,
+            Err(_) => break,
+        };
+        let spec = *decoded.spec();
+        if spec.rate > 0 {
+            src_rate = spec.rate;
+        }
+        let ch = spec.channels.count().max(1);
+        let needed = decoded.capacity() * ch;
+        let need_realloc = match &sample_buf {
+            None => true,
+            Some(b) => b.capacity() < needed,
+        };
+        if need_realloc {
+            sample_buf = Some(SampleBuffer::<f32>::new(decoded.capacity() as u64, spec));
+        }
+        let buf = sample_buf.as_mut().unwrap();
+        buf.copy_interleaved_ref(decoded);
+        let samples = buf.samples();
+        if ch == 1 {
+            mono_f32.extend_from_slice(samples);
+        } else {
+            for frame in samples.chunks_exact(ch) {
+                let sum: f32 = frame.iter().copied().sum();
+                mono_f32.push(sum / ch as f32);
+            }
+        }
+    }
+
+    if mono_f32.is_empty() || src_rate == 0 {
+        return None;
+    }
+
+    let target_rate = 16000.0f64;
+    let ratio = src_rate as f64 / target_rate;
+    let out_len = ((mono_f32.len() as f64) / ratio).round().max(1.0) as usize;
+    let mut pcm = Vec::with_capacity(out_len * 2);
+    for i in 0..out_len {
+        let pos = i as f64 * ratio;
+        let idx = pos.floor() as usize;
+        let frac = (pos - idx as f64) as f32;
+        let s0 = mono_f32.get(idx).copied().unwrap_or(0.0);
+        let s1 = mono_f32.get(idx + 1).copied().unwrap_or(s0);
+        let s = (s0 + (s1 - s0) * frac).clamp(-1.0, 1.0);
+        let q = (s * 32767.0).round() as i16;
+        pcm.extend_from_slice(&q.to_le_bytes());
+    }
+    Some(pcm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_synthetic_wav(sample_rate: u32, channels: u16, frames: usize, amp: i16) -> Vec<u8> {
+        let data_len = frames * (channels as usize) * 2;
+        let mut wav = Vec::with_capacity(44 + data_len);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&((36 + data_len) as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&channels.to_le_bytes());
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * (channels as u32) * 2).to_le_bytes());
+        wav.extend_from_slice(&(channels * 2).to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data_len as u32).to_le_bytes());
+        for i in 0..frames {
+            let s = ((i as f32 * 0.05).sin() * (amp as f32)).round() as i16;
+            for _ in 0..channels {
+                wav.extend_from_slice(&s.to_le_bytes());
+            }
+        }
+        wav
+    }
+
+    #[test]
+    fn test_symphonia_decode_synthetic_44k_stereo_wav() {
+        // 0.25s at 44100 Hz stereo -> should resample to ~4000 mono 16kHz samples (~8000 bytes)
+        let wav = make_synthetic_wav(44100, 2, 11025, 8000);
+        let pcm = decode_audio_with_symphonia(&wav, "wav").expect("symphonia should decode synthetic WAV");
+        let samples = pcm.len() / 2;
+        assert!((3800..=4200).contains(&samples), "expected ~4000 samples, got {samples}");
+    }
+
+    #[test]
+    fn test_symphonia_decode_bundled_m4a() {
+        let m4a_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/academy-audio/vid-c-5w1h-0-zh.m4a");
+        if m4a_path.is_file() {
+            let bytes = fs::read(&m4a_path).unwrap();
+            let pcm = decode_audio_with_symphonia(&bytes, "m4a").expect("symphonia should decode bundled M4A");
+            assert!(pcm.len() > 16000, "expected >0.5s of 16kHz PCM from bundled M4A, got {} bytes", pcm.len());
+        }
+    }
+
+    #[test]
+    fn test_symphonia_invalid_bytes_returns_none() {
+        assert!(decode_audio_with_symphonia(b"not an audio file at all", "m4a").is_none());
+    }
+
+    #[test]
+    fn test_normalize_wav_pcm16_loudness_safe_and_boosts() {
+        let quiet = make_synthetic_wav(16000, 1, 8000, 1000);
+        let norm = normalize_wav_pcm16_loudness(quiet.clone());
+        assert_eq!(norm.len(), quiet.len());
+        // Non-WAV input passes through without panicking
+        let garbage = b"hello".to_vec();
+        assert_eq!(normalize_wav_pcm16_loudness(garbage.clone()), garbage);
+    }
 }

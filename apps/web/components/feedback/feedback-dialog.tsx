@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/files/overlay";
 import { TextAttachmentPreview } from "@/components/chat/chat-attachment-preview-modal";
 import { useI18n } from "@/lib/i18n/provider";
+import { useOptionalSession } from "@/components/session/session-provider";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
 import type { Locale } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
@@ -44,42 +45,14 @@ import { cn } from "@/lib/utils";
 /** 附件上限与类型白名单都从契约来（UC-17.8 D3），本文件不写第二份。 */
 const MAX_ATTACHMENTS = FEEDBACK_ATTACHMENT_LIMIT;
 
-/**
- * 把一次失败翻译成人能读的一句话。
- *
- * ⚠ `TypeError: Failed to fetch` 是浏览器对「请求根本没拿到响应」的统一措辞——服务端正在
- *   重启、网络断了、反代把连接切了，浏览器一律只给这一句英文。原样显示给用户等于什么都
- *   没说。2026-09-02 devapp 实测：一次部署重启窗口里点提交/传图，屏上就是这行英文，
- *   看起来像功能坏了，实际是那一分钟里服务端不在。
- *
- * ⚠ 迭代 35 更正本文件自己那条老注释：它原来写着「带 `reasonCode` 的契约错误**照旧原样
- *   给出**（那些才是功能层面的失败）」——于是在**普通人提反馈的这个框**上，
- *   屏上出现的是 `FEEDBACK_NOT_FOUND`、`http_500`。功能层面的失败恰恰最需要一句人话：
- *   他要知道自己刚写的那段还在不在、该重试还是该找人。
- *   收敛到 `lib/design-failure.ts` 这一份（这是并进来的第五处副本）。
- */
+/** 把一次失败翻译成人能读的一句话（统一走 `lib/design-failure.ts` 单源，不上屏内部错误码或裸 `Failed to fetch`）。 */
 const describeFailure = describeGenericFailure;
 
 /**
- * FB-2 —— 提交反馈的弹层。**两个标签页：提交 / 我提过的。**
- *
- * ## 为什么「我提过的」和提交表单在同一个弹层里
- *
- * 反馈的死法从来不是「没人提」，是「提了没人答，于是没人再提」。
- * 把状态放在一个需要另找入口才能看到的地方，等于没有答复。
- * 提交完成后本弹层**自动切到这个标签页**——提交人立刻看到自己那条排在第一行、
- * 状态是「待处理」，而不是一个 toast 闪过之后什么都没留下。
- *
- * ## 上下文是**显式展示**的，不是偷偷带上的
- *
- * 「将附带：当前页面 X · 版本 Y」这行字是设计的一部分（I-F1）。
- * 一个悄悄收集当前路由的表单，和一个说明自己收集了什么的表单，
- * 在功能上一样、在信任上不一样。
- *
- * ## 未登录/接口不可用时，弹层**如实显示失败**，不假装提交成功
- *
- * 乐观提交在这里是有害的：反馈是一次性的表达，用户以为提交成功就不会再提第二次。
- * 所以先等服务端，成功了才切标签页（同 `message-rating.tsx` 的第 ② 条纪律）。
+ * FB-2 —— 提交反馈的弹层（两个标签页：提交 / 我提过的）。
+ * 1) 提交成功后自动切到「我提过的」，立刻看到排第一行的记录与状态；
+ * 2) 上下文（当前页面、版本、账号）显式展示（I-F1），不暗中收集；
+ * 3) 不做乐观提交：先等服务端，失败如实说明未保存，成功后才切标签页。
  */
 
 const KIND_ICON: Record<FeedbackKind, typeof Bug> = { 缺陷: Bug, 需求: Lightbulb };
@@ -181,10 +154,48 @@ const FEEDBACK_STATUS_KEYS: Record<FeedbackStatus, MessageKey> = { 待处理: "f
 function targetHeading(target: FeedbackTarget, label: string | null, locale: Locale = "zh-CN"): string {
   if (target.kind === "product") return translate(locale, "feedbackOverlay.heading.product");
   const noun = target.kind === "agent" ? "Agent" : "Skill";
-  // ⚠ 名字缺失时退回 id，**不写「未命名」**：反馈要能被分诊的人对上具体对象，
-  //   一个 id 不好看但准确，「未命名」好看但指向不了任何东西。
   const shown = label ?? (target.kind === "agent" ? target.agentId : target.skillId);
   return translate(locale, "feedbackOverlay.heading.object", { kind: noun, name: shown });
+}
+
+interface UnsentFeedbackDraft {
+  readonly detail: string;
+  readonly kind?: FeedbackKind;
+  readonly tags?: readonly string[];
+  readonly tagDraft?: string;
+}
+
+const memoryUnsentDrafts = new Map<string, UnsentFeedbackDraft>();
+
+function buildUnsentDraftKey(target: FeedbackTarget, userId?: string | null, orgId?: string | null): string {
+  const scope = `${encodeURIComponent(userId ?? "anon")}:${encodeURIComponent(orgId ?? "default")}`;
+  const targetKey = target.kind === "product" ? "product" : `${target.kind}:${encodeURIComponent(target.kind === "agent" ? target.agentId : target.skillId)}`;
+  return `wsx.feedback-unsent-draft:${scope}:${targetKey}`;
+}
+
+function readUnsentDraft(key: string): UnsentFeedbackDraft | null {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (raw === null) { memoryUnsentDrafts.delete(key); return null; }
+    const parsed = JSON.parse(raw) as Partial<UnsentFeedbackDraft>;
+    if (typeof parsed?.detail !== "string" || parsed.detail.trim() === "") return null;
+    const validKind = FEEDBACK_KINDS.includes(parsed.kind as FeedbackKind) ? (parsed.kind as FeedbackKind) : undefined;
+    const validTags = Array.isArray(parsed.tags) ? parsed.tags.filter((x): x is string => typeof x === "string") : undefined;
+    return { detail: parsed.detail.slice(0, DETAIL_MAX), kind: validKind, tags: validTags, tagDraft: typeof parsed.tagDraft === "string" ? parsed.tagDraft : undefined };
+  } catch {
+    const mem = memoryUnsentDrafts.get(key);
+    return mem && mem.detail.trim() !== "" ? mem : null;
+  }
+}
+
+function writeUnsentDraft(key: string, draft: UnsentFeedbackDraft): void {
+  memoryUnsentDrafts.set(key, draft);
+  try { window.sessionStorage.setItem(key, JSON.stringify(draft)); } catch { /* sessionStorage 不可用时退回内存态 */ }
+}
+
+function clearUnsentDraft(key: string): void {
+  memoryUnsentDrafts.delete(key);
+  try { window.sessionStorage.removeItem(key); } catch { /* ignore */ }
 }
 
 export function FeedbackDialog({
@@ -207,27 +218,20 @@ export function FeedbackDialog({
   onDraftSaved?: (draftId: string) => void;
 }) {
   const { locale, t } = useI18n();
+  const session = useOptionalSession()?.session;
+  const draftKey = buildUnsentDraftKey(target, session?.userId, session?.currentOrgId);
+  const initialDraft = React.useMemo(() => readUnsentDraft(draftKey), [draftKey]);
   const pathname = usePathname();
   const router = useRouter();
   const [tab, setTab] = React.useState<"submit" | "mine">("submit");
-  /** 弹层默认是一个居中的卡片，内容多（review 阶段的字段 + 附件 + 语音）时容易顶到 85vh 上限
-   * 反复滚动，看起来"挤"。加一个全屏切换：用户自己决定要不要把弹层撑满视口，
-   * 不是默认就全屏（大多数反馈很短，居中卡片够用，默认全屏反而显得突兀）。 */
   const [fullscreen, setFullscreen] = React.useState(false);
-  /**
-   * issue #2679 ②——渐进式展示：一开始只有「详细说说」一个框 + 语音输入，不把
-   * 「这是什么／复现频率／期望结果／实际结果／复现步骤」等字段一次性摊开。用户写完
-   * 正文（或说完一段话）点「下一步」，AI 把这段话结构化成 kind/title/结构化字段
-   * （复用已有的 `structureFeedbackDraft`，与语音路径同一个用例），进入 `review`
-   * 阶段——这时候才展示这些字段，用户可以看着改，改完再真正提交。AI 结构化失败
-   * 也照样进 `review`（用 `deriveFeedbackTitle` 兜底当标题），不拿"整理失败"挡住
-   * "我要看到并填写这些字段"这个诉求——两件事不该互相卡住。
-   */
+  /** issue #2679 ②——两段式：compose（正文 + 语音 + 附件）→ AI 整理 → review（分类/标题/正文确认后提交）。 */
   const [stage, setStage] = React.useState<"compose" | "review">("compose");
-  const [kind, setKind] = React.useState<FeedbackKind>("缺陷");
-  const [detail, setDetail] = React.useState("");
-  const [tags, setTags] = React.useState<readonly string[]>([]);
-  const [tagDraft, setTagDraft] = React.useState("");
+  const [kind, setKind] = React.useState<FeedbackKind>(() => initialDraft?.kind ?? "缺陷");
+  const [detail, setDetail] = React.useState(() => initialDraft?.detail ?? "");
+  const [tags, setTags] = React.useState<readonly string[]>(() => initialDraft?.tags ?? []);
+  const [tagDraft, setTagDraft] = React.useState(() => initialDraft?.tagDraft ?? "");
+  const [draftPreserved, setDraftPreserved] = React.useState(() => initialDraft !== null);
   /** review 阶段可编辑的标题；compose 阶段还没有标题概念。 */
   const [title, setTitle] = React.useState("");
   const [draftSaved, setDraftSaved] = React.useState(false);
@@ -237,16 +241,32 @@ export function FeedbackDialog({
   const [error, setError] = React.useState<{ cause: unknown } | null>(null);
   const [justSubmitted, setJustSubmitted] = React.useState<string | null>(null);
 
-  // FB-5——语音。**与 chat composer 同一套交互**（人类 2026-09-02 实测反馈：转录文字
-  // 没有出来）：转录一边说一边**实时写进「详细说说」**（`getBaseText`/`onTranscript`
-  // 与 composer 的 textarea 完全同型），用户始终看得见自己说的话；停止之后再把这段
-  // 文字交给 `structureFeedbackDraft` 整理成标题/正文——整理失败，原话还在框里，
-  // 不会"说了半天什么都没出来"。此前的做法是把转录存在一个只在录音中才显示的
-  // 小字里、停止后才去整理，整理慢或失败时屏上就是空的。
   const [structuring, setStructuring] = React.useState(false);
   const [structureError, setStructureError] = React.useState<{ cause: unknown } | null>(null);
-  const detailRef = React.useRef("");
+  const detailRef = React.useRef(detail);
   detailRef.current = detail;
+  const updateDetail = React.useCallback((next: string) => {
+    detailRef.current = next;
+    setDetail(next);
+  }, []);
+  const mountedRef = React.useRef(true);
+  React.useEffect(() => () => { mountedRef.current = false; }, []);
+  const draftGenerationRef = React.useRef(0);
+  const prevDraftKeyRef = React.useRef(draftKey);
+  React.useEffect(() => {
+    if (prevDraftKeyRef.current === draftKey) return;
+    prevDraftKeyRef.current = draftKey;
+    const nextDraft = readUnsentDraft(draftKey);
+    draftGenerationRef.current += 1;
+    setStructuring(false);
+    setStage("compose");
+    setTitle("");
+    setKind(nextDraft?.kind ?? "缺陷");
+    updateDetail(nextDraft?.detail ?? "");
+    setTags(nextDraft?.tags ?? []);
+    setTagDraft(nextDraft?.tagDraft ?? "");
+    setDraftPreserved(nextDraft !== null);
+  }, [draftKey, updateDetail]);
 
   // FB-5——图片附件。见 `PendingAttachment` 头注：上传发生在"选择文件"那一刻，
   // 不是"点提交"那一刻——用户可能边说边贴图，提交时只是把已经攒好的 id 列表带上。
@@ -266,27 +286,17 @@ export function FeedbackDialog({
   const micDevices = useAudioInputDevices();
   const speech = useAsrDraft({
     getBaseText: () => detailRef.current,
-    onTranscript: (fullText) => setDetail(fullText),
+    onTranscript: (fullText) => updateDetail(fullText),
     sessionToken: getStoredSessionToken() ?? "",
     deviceId: micDevices.selectedDeviceId ?? undefined,
   });
-  /**
-   * 2026-09-04 人类反馈：这里的录音/转录体验要与 chat composer 看齐——不是重新发明
-   * 一套（此前的 `VoiceRecordingBar` 是自己攒的一颗胶囊，视觉与状态机都是本文件独有的
-   * 一份）。composer 那套「分段胶囊按钮 + 底部状态栏」（暂停/继续/静音提示/转录后
-   * 可撤销）已经在 `use-composer-voice-session.ts` / `chat-composer-voice-control.tsx` /
-   * `chat-composer-status-bar.tsx` 里落成可复用的 hook + 组件，这里直接复用同一份，
-   * 而不是维护第二套「录音怎么显示」的规则——同一件事只该有一处实现。
-   */
+  /** 复用 chat composer 的分段胶囊按钮 + 底部状态栏组件与语音会话状态机，不维护第二套录音 UI。 */
   const voice = useComposerVoiceSession(speech, {
-    setDraft: (text) => setDetail(text),
+    setDraft: (text) => updateDetail(text),
     getDraft: () => detailRef.current,
   });
 
-  // 录音真正「完成」（`voice.phase` 落到 `done`——composer 语义下的「转录后编辑」态，
-  // 用户点了「说完了/停止」而不是「暂停」或「丢弃」）——这一刻才把整段转录交给
-  // `structureFeedbackDraft` 整理。不是每次 partial 更新都调，那样会打爆这条元任务接口；
-  // 也不是每次「暂停」都调——暂停之后用户可能还要继续说，此时结构化字段还没到齐。
+  // 录音落到 `done`（用户点停止而非暂停/丢弃）时触发 AI 整理；若整理途中关窗或清空草稿则忽略过期结果。
   const prevVoicePhaseRef = React.useRef(voice.phase);
   React.useEffect(() => {
     const prev = prevVoicePhaseRef.current;
@@ -295,23 +305,23 @@ export function FeedbackDialog({
     if (voice.phase !== "done") return;
     const transcript = detailRef.current.trim();
     if (transcript === "") return;
+    const gen = draftGenerationRef.current;
     setStructuring(true);
     setStructureError(null);
     structureFeedbackDraft(transcript)
       .then((draft) => {
+        if (!mountedRef.current || draftGenerationRef.current !== gen) return;
         setKind(draft.kind);
         setTitle(draft.title);
-        // UC-17.8 B2.4：模型按 kind 拆出的结构化字段**按模板铺进正文**（见
-        // `composeReviewDetail` 头注），不再各占一个小输入框。
-        setDetail(composeReviewDetail(draft.kind, draft.detail, draft.structured));
+        updateDetail(composeReviewDetail(draft.kind, draft.detail, draft.structured));
       })
       .catch((err) => {
+        if (!mountedRef.current || draftGenerationRef.current !== gen) return;
         setStructureError({ cause: err });
-        // 整理失败也进 review：转录已经在「详细说说」里，标题退回派生规则，
-        // 用户自己能看到并填写各字段，不必被"AI 没整理成功"卡住。
         setTitle(deriveFeedbackTitle(transcript));
       })
       .finally(() => {
+        if (!mountedRef.current || draftGenerationRef.current !== gen) return;
         setStructuring(false);
         setStage("review");
       });
@@ -473,7 +483,7 @@ export function FeedbackDialog({
   const applyTemplate = React.useCallback(() => {
     const template = feedbackTemplates(locale)[kind];
     if (detail.trim() === "") {
-      setDetail(template);
+      updateDetail(template);
       setTemplateNotice(null);
     } else {
       const merged = `${detail}\n\n${template}`;
@@ -481,29 +491,39 @@ export function FeedbackDialog({
         setTemplateNotice(merged.length - DETAIL_MAX);
         return; // 正文原样不动
       }
-      setDetail(merged);
+      updateDetail(merged);
       setTemplateNotice(null);
     }
     detailInputRef.current?.focus();
-  }, [kind, detail, locale]);
+  }, [kind, detail, locale, updateDetail]);
 
   React.useEffect(() => {
     detailInputRef.current?.focus();
   }, []);
 
-  // Esc 关闭。⚠ 挂在 window 上而不是容器上：焦点可能在遮罩、也可能在某个输入框里，
-  // 容器级监听会因为焦点跑到 portal 之外而漏掉按键。
+  /** 未提交关闭（含 AI 整理途中关闭）自动保留未发送草稿，绝不自动发送；仅提交成功或点「清空草稿」才清除。 */
+  const handleClose = React.useCallback(() => {
+    const currentDetail = detailRef.current;
+    if (currentDetail.trim() !== "") {
+      writeUnsentDraft(draftKey, { detail: currentDetail, kind, tags, tagDraft });
+      setDraftPreserved(true);
+    } else {
+      clearUnsentDraft(draftKey);
+      setDraftPreserved(false);
+    }
+    onClose();
+  }, [draftKey, kind, onClose, tagDraft, tags]);
+
+  // Esc 关闭挂在 window 上，焦点在遮罩或输入框内外都能命中，并走 handleClose 保留未发送草稿。
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") handleClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [handleClose]);
 
   const attachmentsUploading = attachments.some((a) => a.status === "uploading");
-  // detail.length 上限也在这里判——不只依赖 textarea 的 maxLength（那只挡键入/粘贴，
-  // 挡不住 setDetail 之类的程序化写入，见 applyTemplate 头注），提交前有第二道闸。
   const canSubmit = title.trim() !== "" && detail.trim() !== "" && detail.length <= DETAIL_MAX && !busy && !attachmentsUploading;
 
   const uploadedAttachmentIds = () =>
@@ -512,39 +532,50 @@ export function FeedbackDialog({
       .map((a) => a.attachmentId);
 
   const resetForm = () => {
+    draftGenerationRef.current += 1;
     setTags([]);
     setTagDraft("");
     setTitle("");
-    setDetail("");
+    updateDetail("");
     setStage("compose");
     for (const a of attachments) if (a.previewUrl !== null) URL.revokeObjectURL(a.previewUrl);
     setAttachments([]);
   };
 
-  /**
-   * issue #2679 ②——compose → review 的过渡。正文交给 `structureFeedbackDraft`
-   * 整理出 kind/title/结构化字段（打字路径与语音路径此前各走各的：语音有整理、
-   * 打字只在最终提交前顺手起个标题——这里让打字路径也在**进入 review 之前**整理，
-   * 用户才看得到"AI 猜的分类/字段对不对"，而不是一步submit到底看不见）。
-   * 整理失败不挡住"看到并编辑这些字段"这个诉求，退回 `deriveFeedbackTitle` 兜底、
-   * 照样进 review——同语音路径失败时的既有处置（见上方 useEffect）。
-   */
+  const discardUnsentDraft = () => {
+    setStructuring(false);
+    setStructureError(null);
+    setError(null);
+    setDraftError(null);
+    setTemplateNotice(null);
+    clearUnsentDraft(draftKey);
+    setDraftPreserved(false);
+    resetForm();
+    detailInputRef.current?.focus();
+  };
+
+  /** issue #2679 ②——compose → review：AI 整理分类/标题/正文；整理失败退回 deriveFeedbackTitle 仍进 review。 */
   const proceedToReview = async () => {
     const text = detail.trim();
     if (text === "") return;
+    const gen = draftGenerationRef.current;
     setStructuring(true);
     setStructureError(null);
     try {
       const draft = await structureFeedbackDraft(text);
+      if (!mountedRef.current || draftGenerationRef.current !== gen) return;
       setKind(draft.kind);
       setTitle(draft.title);
-      setDetail(composeReviewDetail(draft.kind, draft.detail, draft.structured));
+      updateDetail(composeReviewDetail(draft.kind, draft.detail, draft.structured));
     } catch (err) {
+      if (!mountedRef.current || draftGenerationRef.current !== gen) return;
       setStructureError({ cause: err });
       setTitle(deriveFeedbackTitle(text));
     } finally {
-      setStructuring(false);
-      setStage("review");
+      if (mountedRef.current && draftGenerationRef.current === gen) {
+        setStructuring(false);
+        setStage("review");
+      }
     }
   };
 
@@ -568,6 +599,8 @@ export function FeedbackDialog({
         appVersion,
         ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
       });
+      clearUnsentDraft(draftKey);
+      setDraftPreserved(false);
       resetForm();
       setDraftSaved(true);
       if (onDraftSaved) {
@@ -615,6 +648,8 @@ export function FeedbackDialog({
       });
       if (!out.feedbackId.trim()) throw new Error("提交响应缺少反馈编号");
       setJustSubmitted(out.feedbackId);
+      clearUnsentDraft(draftKey);
+      setDraftPreserved(false);
       resetForm();
       setTab("mine");
       if (afterSubmit === "inbox") {
@@ -640,7 +675,7 @@ export function FeedbackDialog({
       className={cn("fixed inset-0 z-50 flex items-center justify-center", fullscreen ? "p-0" : "p-4")}
       data-testid="feedback-dialog-backdrop"
     >
-      <div className="absolute inset-0 bg-inverse/40" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-inverse/40" onClick={handleClose} aria-hidden />
       <div
         role="dialog"
         aria-modal="true"
@@ -671,7 +706,7 @@ export function FeedbackDialog({
             >
               {fullscreen ? <Minimize2 aria-hidden className="h-4 w-4" /> : <Maximize2 aria-hidden className="h-4 w-4" />}
             </Button>
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("feedbackOverlay.close")} data-testid="feedback-dialog-close">
+            <Button variant="ghost" size="icon" onClick={handleClose} aria-label={t("feedbackOverlay.close")} data-testid="feedback-dialog-close">
               <X aria-hidden className="h-4 w-4" />
             </Button>
           </div>
@@ -689,6 +724,25 @@ export function FeedbackDialog({
         {tab === "submit" ? (
           <div className="flex min-h-0 flex-1 flex-col" data-testid="feedback-form" data-stage={stage}>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" data-testid="feedback-form-scroll">
+            {draftPreserved && detail.trim() !== "" && (
+              <div
+                role="status"
+                data-testid="feedback-draft-preserved"
+                className="flex items-center justify-between gap-2 rounded-md border border-border-subtle bg-panel px-2.5 py-1.5 text-11 text-muted-foreground"
+              >
+                <span>{locale === "en" ? "Draft preserved automatically (not sent)" : "草稿已自动保留（未发送）"}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="shrink-0 text-11 text-muted-foreground"
+                  onClick={discardUnsentDraft}
+                  data-testid="feedback-draft-discard"
+                >
+                  {locale === "en" ? "Discard draft" : "清空草稿"}
+                </Button>
+              </div>
+            )}
             {/* issue #2679 ②——review 阶段才展示「这是什么」与「标题」；compose 阶段只有正文框
                 + 语音 + 附件，见文件顶部 `stage` 头注。
                 2026-09-10 人类反馈：review 阶段不再另开一排结构化输入框（使用场景 /
@@ -782,7 +836,7 @@ export function FeedbackDialog({
                 ref={detailInputRef}
                 value={detail}
                 maxLength={DETAIL_MAX}
-                onChange={(e) => { setDetail(e.target.value); setTemplateNotice(null); }}
+                onChange={(e) => { updateDetail(e.target.value); setTemplateNotice(null); }}
                 rows={stage === "compose" ? 8 : 6}
                 placeholder={
                   stage === "compose"
@@ -843,17 +897,7 @@ export function FeedbackDialog({
               )}
             </div>
 
-            {/* FB-5——附件。2026-09-10 人类反馈：附件入口**两个阶段都在**（此前只在 review
-                阶段出现）——第一屏就该能把截图拖进来，而不是先写完一段话点「下一步」才
-                看得到"原来还能传文件"。上传本来就发生在"选中文件"那一刻（见
-                `PendingAttachment` 头注），与 compose/review 无关，`uploadedAttachmentIds`
-                在提交时照样把已上传的 id 收齐。
-                2026-09-02：这一轮没有脱敏（人类明确裁决先出功能），
-                见后端 `upload-feedback-attachment.ts` 头注——已知限制，不是遗漏。
-                2026-09-03：加拖拽上传——点按钮和拖拽是同一条 `addAttachments` 路径，
-                只是触发方式不同，上传时机、上限、失败重试都不用另写一遍。
-                UC-17.8 D3：类型放宽到契约 `FeedbackAttachmentMime`（图片 + PDF + 纯文本/Markdown），
-                `accept` 与预检都从它派生。 */}
+            {/* FB-5——附件：compose 与 review 阶段均可点击或拖拽上传（类型白名单来自 FeedbackAttachmentMime）。 */}
             <div
               className={cn(
                 "flex flex-col gap-1.5 rounded-md border border-dashed p-2 transition-colors",
@@ -1048,7 +1092,7 @@ export function FeedbackDialog({
                 {t("feedbackOverlay.workbench")}
               </Link>
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={onClose}>{t("feedbackOverlay.cancel")}</Button>
+                <Button variant="ghost" size="sm" onClick={handleClose}>{t("feedbackOverlay.cancel")}</Button>
                 {/* UC-17.8 B1：存草稿是真栈（不依赖 mock Provider）。草稿允许空正文（契约
                     `createFeedbackDraft.in.detail` 无 `.min(1)`），但一个什么都没写的草稿没有意义，
                     这里仍要求正文非空——「先占个位」由用户写第一句来占。 */}
@@ -1253,18 +1297,7 @@ function MyFeedbackList({ highlightId }: { highlightId: string | null }) {
   );
 }
 
-/**
- * 「我提过的」列表里的一张附件缩略图——同 `fetchAvatarObjectUrl` 的既有先例：下载路由
- * 要求 `Authorization` 头，`<img src>` 带不了，所以先 `fetch` 取字节再转 `Blob URL`。
- *
- * issue #2637 ②——人类实测反馈"默认图片加载慢"：根因不是图片本身大，是**一次性**：
- * 列表一渲染，`state.items` 里每一条的每一张附件都立刻各发一个带鉴权的 `fetch`，
- * 一条有十几条历史反馈、每条带几张图时，这十几个并发下载会互相抢带宽，先看到的
- * 反而是最下面暂时看不到的那几张图先跑完、上面能看到的反而在排队。这里加一个
- * `IntersectionObserver`：缩略图卡片先占位（骨架屏），真正滚进视口那一刻才发起
- * 下载——不在视口里的图片压根不占这次的网络与内存。观察者一旦命中一次就断开
- * （`once: true` 语义），不需要持续监听一张已经加载完的图。
- */
+/** 「我提过的」附件缩略图：通过 IntersectionObserver 进入视口才发起一次带鉴权下载（once 语义），避免全列表并发拉图。 */
 /** `application/pdf` → `PDF`，`text/markdown` → `MD`——文件卡片上那个小标签。 */
 function attachmentBadge(mime: string): string {
   if (mime === "application/pdf") return "PDF";

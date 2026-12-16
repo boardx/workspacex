@@ -21,8 +21,8 @@ import {
 } from "@repo/local-runtime";
 import { SHUTDOWN_TIMEOUT_MS, shutdownNoticeDataUrl } from "./shutdown-notice";
 import { welcomeDataUrl } from "./welcome";
-import { readModelSettings } from "./workspace-model-settings";
-import { createWorkspaceModels } from "./workspace-models";
+import { isLocalModelReference, readModelSettings, saveModelSettings } from "./workspace-model-settings";
+import { createWorkspaceModels, readFreeDiskBytes } from "./workspace-models";
 import {
   CANCEL_DESKTOP_UPDATE,
   CANCEL_LOCAL_SPEECH,
@@ -40,7 +40,22 @@ import {
   SWITCH_TO_LOCAL_WORKSPACE,
   SWITCH_TO_ONLINE_WORKSPACE,
 } from "./workspace-model-navigation";
-import { ElectronDesktopUpdater, parseTrustedUpdateUrl } from "./desktop-updater";
+import {
+  CANCEL_LOCAL_MODEL_PULL,
+  DELETE_LOCAL_MODEL,
+  GET_LOCAL_MODEL_DISK_SPACE,
+} from "./workspace-model-preload";
+import {
+  type DesktopUpdateCheckResult,
+  ElectronDesktopUpdater,
+  isNewerDesktopVersion,
+  normalizeDesktopHostArch,
+  normalizeDesktopHostPlatform,
+  parseTrustedUpdateUrl,
+  resolveElectronPlatformAsset,
+  WORKSPACEX_DESKTOP_FALLBACK_VERSION,
+  WORKSPACEX_UPDATE_MANIFEST_URL,
+} from "./desktop-updater";
 import { createWorkspaceModeController, type WorkspaceModeController } from "./workspace-mode-controller";
 import { localSpeechEngineInfo, localSpeechText, synthesizeLocalSpeech } from "./workspace-local-speech";
 import { progressState, STARTUP_STEPS } from "./startup-progress";
@@ -109,41 +124,42 @@ const LOGO_DATA_URL = (() => {
   return null;
 })();
 
-const WORKSPACEX_UPDATE_MANIFEST_URL = "https://files.workspacex.cn/workspacex/latest.json";
-
-function parseSemverTuple(raw: string): [number, number, number] {
-  const parts = raw.replace(/^v/i, "").split(".").map((n) => Number.parseInt(n, 10));
-  return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+function resolveDesktopAppVersion(): string {
+  const raw = (typeof app.getVersion === "function" ? app.getVersion() : "").trim();
+  return raw || WORKSPACEX_DESKTOP_FALLBACK_VERSION;
 }
 
-function isNewerVersion(latest: string, current: string): boolean {
-  const a = parseSemverTuple(latest);
-  const b = parseSemverTuple(current);
-  for (let i = 0; i < 3; i += 1) {
-    if (a[i]! !== b[i]!) return a[i]! > b[i]!;
-  }
-  return false;
-}
-
-interface DesktopUpdateCheckResult {
-  currentVersion: string;
-  label: string;
-  platform: "macos" | "windows";
-  latestVersion: string;
-  hasUpdate: boolean;
-  notes: string;
-  releaseDate: string;
-  downloadUrl: string;
-  filename: string;
-  sha256: string;
-  size?: number;
-  error?: string;
-}
-
-async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
-  const currentVersion = app.getVersion();
+async function checkOnlineUpdate(desktopUpdater?: ElectronDesktopUpdater): Promise<DesktopUpdateCheckResult> {
+  const currentVersion = resolveDesktopAppVersion();
   const label = buildLabel();
-  const platform: "macos" | "windows" = process.platform === "win32" ? "windows" : "macos";
+  if (desktopUpdater) {
+    return desktopUpdater.checkForUpdates({
+      currentVersion,
+      label,
+      platform: process.platform,
+      arch: process.arch,
+    });
+  }
+  const platform = normalizeDesktopHostPlatform(process.platform) ?? "macos";
+  const arch = normalizeDesktopHostArch(process.arch) ?? "x64";
+  const strictPlatform = normalizeDesktopHostPlatform(process.platform);
+  const strictArch = normalizeDesktopHostArch(process.arch);
+  if (!strictPlatform || !strictArch) {
+    return {
+      currentVersion,
+      label,
+      platform,
+      arch,
+      latestVersion: currentVersion,
+      hasUpdate: false,
+      notes: "",
+      releaseDate: "",
+      downloadUrl: "",
+      filename: "",
+      sha256: "",
+      error: `当前平台/架构 (${process.platform}-${process.arch}) 暂不支持客户端自动更新`,
+    };
+  }
   try {
     const res = await fetch(`${WORKSPACEX_UPDATE_MANIFEST_URL}?t=${Date.now()}`, {
       headers: { "cache-control": "no-cache" },
@@ -154,19 +170,54 @@ async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
       version?: string;
       releaseDate?: string;
       notes?: string;
-      platforms?: Record<string, { version?: string; filename?: string; url?: string; sha256?: string; size?: number }>;
+      platforms?: Record<string, { version?: string; filename?: string; url?: string; sha256?: string; size?: number; arch?: string }>;
     };
-    const plat = data.platforms?.[platform];
+    const resolved = resolveElectronPlatformAsset(data.platforms, strictPlatform, strictArch);
+    if (resolved.error) {
+      return {
+        currentVersion,
+        label,
+        platform: strictPlatform,
+        arch: strictArch,
+        latestVersion: data.version || currentVersion,
+        hasUpdate: false,
+        notes: data.notes || "",
+        releaseDate: data.releaseDate || "",
+        downloadUrl: "",
+        filename: "",
+        sha256: "",
+        error: resolved.error,
+      };
+    }
+    const plat = resolved.asset;
     const latestVersion = plat?.version || data.version || currentVersion;
+    const newer = isNewerDesktopVersion(latestVersion, currentVersion);
+    if (newer && !plat?.url) {
+      return {
+        currentVersion,
+        label,
+        platform: strictPlatform,
+        arch: strictArch,
+        latestVersion,
+        hasUpdate: false,
+        notes: data.notes || "",
+        releaseDate: data.releaseDate || "",
+        downloadUrl: "",
+        filename: "",
+        sha256: "",
+        error: `当前平台/架构 (${strictPlatform}-${strictArch}) 暂无可用安装包`,
+      };
+    }
     return {
       currentVersion,
       label,
-      platform,
+      platform: strictPlatform,
+      arch: strictArch,
       latestVersion,
-      hasUpdate: isNewerVersion(latestVersion, currentVersion),
+      hasUpdate: newer,
       notes: data.notes || "",
       releaseDate: data.releaseDate || "",
-      downloadUrl: plat?.url || "https://files.workspacex.cn/workspacex/",
+      downloadUrl: plat?.url || "",
       filename: plat?.filename || "",
       sha256: plat?.sha256 || "",
       size: typeof plat?.size === "number" ? plat.size : undefined,
@@ -175,12 +226,13 @@ async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
     return {
       currentVersion,
       label,
-      platform,
+      platform: strictPlatform,
+      arch: strictArch,
       latestVersion: currentVersion,
       hasUpdate: false,
       notes: "",
       releaseDate: "",
-      downloadUrl: "https://files.workspacex.cn/workspacex/",
+      downloadUrl: "",
       filename: "",
       sha256: "",
       error: err instanceof Error ? err.message : String(err),
@@ -188,14 +240,15 @@ async function checkOnlineUpdate(): Promise<DesktopUpdateCheckResult> {
   }
 }
 
-async function runCheckOnlineUpdateDialog(): Promise<void> {
-  const result = await checkOnlineUpdate();
+async function runCheckOnlineUpdateDialog(desktopUpdater?: ElectronDesktopUpdater): Promise<void> {
+  const result = await checkOnlineUpdate(desktopUpdater);
+  if (result.cancelled) return;
   if (result.error) {
     await dialog.showMessageBox({
       type: "warning",
       title: "检查更新失败",
       message: `当前版本：v${result.label}`,
-      detail: `无法连接到更新服务器（${result.error}）。请稍后重试或前往 https://workspacex.us/#download 下载。`,
+      detail: `无法获取或校验本机 (${result.platform}-${result.arch}) 更新包：${result.error}`,
     });
     return;
   }
@@ -211,15 +264,61 @@ async function runCheckOnlineUpdateDialog(): Promise<void> {
   const picked = await dialog.showMessageBox({
     type: "info",
     title: `发现新版本 v${result.latestVersion}`,
-    message: `WorkspaceX v${result.latestVersion} 已发布（当前 v${result.currentVersion}）`,
-    detail: result.notes || "点击下方按钮下载最新安装包。",
-    buttons: ["立即下载更新", "稍后再说"],
+    message: `WorkspaceX v${result.latestVersion} 已发布（当前 v${result.currentVersion}，匹配 ${result.platform}-${result.arch}）`,
+    detail: `${result.notes || "点击下方按钮下载并校验最新安装包。"}\n\n安装包：${result.filename || result.downloadUrl}`,
+    buttons: ["立即下载并校验更新", "稍后再说"],
     defaultId: 0,
     cancelId: 1,
   });
-  if (picked.response === 0) {
-    await shell.openExternal(result.downloadUrl);
+  if (picked.response !== 0) return;
+
+  if (!desktopUpdater) {
+    dialog.showErrorBox("无法启动更新下载", "当前桌面更新器尚未就绪，请从主界面顶部版本按钮发起升级。");
+    return;
   }
+
+  const started = desktopUpdater.startDownload({
+    url: result.downloadUrl,
+    version: result.latestVersion,
+    filename: result.filename,
+    expected_sha256: result.sha256,
+  });
+  if (started.status === "error") {
+    dialog.showErrorBox("更新包校验失败", started.error || "缺少或无效的 SHA-256 摘要，已拒绝下载。");
+    return;
+  }
+
+  // Wait for verified download terminal state (up to 10 minutes for large installers).
+  const deadline = Date.now() + 10 * 60 * 1000;
+  let state = desktopUpdater.getState();
+  while (
+    (state.status === "downloading" || state.status === "verifying")
+    && Date.now() < deadline
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    state = desktopUpdater.getState();
+  }
+  if (state.status !== "ready" || !state.verified) {
+    if (state.status === "idle" && !state.error) return;
+    dialog.showErrorBox(
+      "更新包下载或校验失败",
+      state.error || "安装包未通过 SHA-256 校验，已中止升级，当前应用与数据未受影响。",
+    );
+    return;
+  }
+
+  const installed = await desktopUpdater.installUpdate(state.file_path);
+  if (!installed.ok) {
+    if (installed.error === "INSTALL_CANCELLED") return;
+    dialog.showErrorBox("打开安装包失败", installed.message || installed.error || "无法打开已校验的安装包。");
+    return;
+  }
+  await dialog.showMessageBox({
+    type: "info",
+    title: "已打开安装包",
+    message: `已校验 SHA-256 并打开安装包 ${result.filename || result.latestVersion}`,
+    detail: "请按系统安装向导完成更新并重启 WorkspaceX（尚未自动替换当前进程）。",
+  });
 }
 
 /** `0.2.0 (8c11c8d)`: version from package.json, SHA from build-info.json (dev: git). */
@@ -229,7 +328,8 @@ function buildLabel(): string {
     try { sha = (JSON.parse(readFileSync(candidate, "utf8")) as { sha?: string }).sha ?? ""; if (sha) break; } catch { /* next */ }
   }
   if (!sha) { try { sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: bundleRoot(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* dev without git */ } }
-  return sha ? `${app.getVersion()} (${sha})` : app.getVersion();
+  const ver = resolveDesktopAppVersion();
+  return sha ? `${ver} (${sha})` : ver;
 }
 
 function progressHtml(lines: string[], state: { startedAt: number; failed: boolean }): string {
@@ -502,6 +602,149 @@ async function boot(): Promise<void> {
     openModels();
     return true;
   });
+  ipcMain.handle(CANCEL_LOCAL_MODEL_PULL, (event, rawModelId?: unknown) => {
+    if (!trustedLocalPage(event)) {
+      return {
+        ok: false,
+        status: 403,
+        errorCode: "ISOLATED_MODE_BLOCKED",
+        error: "仅允许从受信任的本机工作区发起模型操作。",
+      };
+    }
+    const trimmed = typeof rawModelId === "string" ? rawModelId.trim() : "";
+    if (!isLocalModelReference(trimmed)) {
+      return {
+        ok: false,
+        status: 400,
+        errorCode: "INVALID_MODEL_ID",
+        error: "Invalid modelId",
+      };
+    }
+    const settings = readModelSettings(dataDir);
+    const hadTransfer = Object.prototype.hasOwnProperty.call(settings.transfers, trimmed);
+    if (hadTransfer) {
+      delete settings.transfers[trimmed];
+      saveModelSettings(dataDir, settings);
+    }
+    return {
+      ok: true,
+      status: 200,
+      receipt: {
+        modelId: trimmed,
+        status: hadTransfer ? ("cancelled" as const) : ("not_running" as const),
+      },
+    };
+  });
+  ipcMain.handle(DELETE_LOCAL_MODEL, async (event, rawModelId?: unknown) => {
+    if (!trustedLocalPage(event)) {
+      return {
+        ok: false,
+        status: 403,
+        errorCode: "ISOLATED_MODE_BLOCKED",
+        error: "仅允许从受信任的本机工作区发起模型操作。",
+      };
+    }
+    const trimmed = typeof rawModelId === "string" ? rawModelId.trim() : "";
+    if (!isLocalModelReference(trimmed)) {
+      return {
+        ok: false,
+        status: 400,
+        errorCode: "INVALID_MODEL_ID",
+        error: "Invalid modelId",
+      };
+    }
+    const currentStack = stack;
+    const settings = readModelSettings(dataDir);
+    if (trimmed === currentStack?.chatModel || trimmed === settings.selected) {
+      return {
+        ok: false,
+        status: 409,
+        errorCode: "UNKNOWN_ERROR",
+        error: "当前使用或待启用的模型不可直接删除，请先切换模型。",
+      };
+    }
+    const ollamaUrl = currentStack?.urls.ollama;
+    if (!ollamaUrl) {
+      return {
+        ok: false,
+        status: 503,
+        errorCode: "NETWORK_ERROR",
+        error: "本机 Ollama 服务暂未就绪。",
+      };
+    }
+    try {
+      const resp = await fetch(`${ollamaUrl}/api/delete`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: trimmed }),
+        redirect: "error",
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!resp.ok) {
+        return {
+          ok: false,
+          status: resp.status,
+          errorCode:
+            resp.status === 404
+              ? "MODEL_NOT_FOUND"
+              : resp.status === 501
+                ? "OLLAMA_DELETE_UNSUPPORTED"
+                : "UNKNOWN_ERROR",
+          error: resp.status === 404 ? `未找到本地模型 ${trimmed}` : `删除模型失败：HTTP ${resp.status}`,
+        };
+      }
+      if (Object.prototype.hasOwnProperty.call(settings.transfers, trimmed)) {
+        delete settings.transfers[trimmed];
+        saveModelSettings(dataDir, settings);
+      }
+      return {
+        ok: true,
+        status: 200,
+        receipt: {
+          modelId: trimmed,
+          status: "deleted" as const,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        errorCode: "NETWORK_ERROR",
+        error: err instanceof Error ? err.message : "CORE_UNAVAILABLE",
+      };
+    }
+  });
+  ipcMain.handle(GET_LOCAL_MODEL_DISK_SPACE, async (event, req?: unknown) => {
+    if (!trustedLocalPage(event)) return null;
+    const payload =
+      req && typeof req === "object"
+        ? (req as { requiredDiskBytes?: unknown; required_disk_bytes?: unknown })
+        : undefined;
+    const rawReq = payload?.requiredDiskBytes ?? payload?.required_disk_bytes;
+    const requiredDiskBytes =
+      typeof rawReq === "number" && Number.isFinite(rawReq) && rawReq >= 0 ? rawReq : null;
+    const storePath = stack?.managedOllamaStore ?? dataDir;
+    const availableDiskBytes = await readFreeDiskBytes(storePath);
+    const insufficient =
+      availableDiskBytes !== null
+      && requiredDiskBytes !== null
+      && availableDiskBytes < requiredDiskBytes;
+    return {
+      ok: !insufficient,
+      availableDiskBytes,
+      available_disk_bytes: availableDiskBytes,
+      ...(requiredDiskBytes !== null
+        ? { requiredDiskBytes, required_disk_bytes: requiredDiskBytes }
+        : {}),
+      ...(insufficient
+        ? {
+            errorCode: "INSUFFICIENT_DISK_SPACE",
+            error_code: "INSUFFICIENT_DISK_SPACE",
+            shortfallBytes: requiredDiskBytes - availableDiskBytes,
+          }
+        : {}),
+    };
+  });
   ipcMain.handle(CHECK_LOCAL_VOICE, (event) => trustedLocalPage(event) && speechReady);
   ipcMain.handle(SPEAK_LOCALLY, async (event, value: unknown) => {
     if (!trustedLocalPage(event) || !speechRoot || !speechReady) return null;
@@ -519,22 +762,26 @@ async function boot(): Promise<void> {
   ipcMain.handle(CANCEL_LOCAL_SPEECH, (event) => {
     if (trustedLocalPage(event)) speechRequest?.abort();
   });
+  const desktopUpdater = new ElectronDesktopUpdater({
+    downloadDir: join(dataDir, "updates"),
+    platform: process.platform,
+    arch: process.arch,
+    currentVersion: resolveDesktopAppVersion(),
+    openInstallerPath: (filePath) => shell.openPath(filePath),
+    revealInFolder: (filePath) => shell.showItemInFolder(filePath),
+  });
   ipcMain.handle(GET_DESKTOP_VERSION, (event) => {
     if (!trustedLocalPage(event)) return null;
     return {
-      version: app.getVersion(),
+      version: resolveDesktopAppVersion(),
       label: buildLabel(),
       platform: process.platform === "win32" ? "windows" : "macos",
+      arch: process.arch === "arm64" ? "arm64" : "x64",
     };
   });
   ipcMain.handle(CHECK_DESKTOP_UPDATE, async (event) => {
     if (!trustedLocalPage(event)) return null;
-    return checkOnlineUpdate();
-  });
-  const desktopUpdater = new ElectronDesktopUpdater({
-    downloadDir: join(dataDir, "updates"),
-    openInstallerPath: (filePath) => shell.openPath(filePath),
-    revealInFolder: (filePath) => shell.showItemInFolder(filePath),
+    return checkOnlineUpdate(desktopUpdater);
   });
   localWindow.webContents.setWindowOpenHandler(({ url }) => {
     const trusted = parseTrustedUpdateUrl(url);
@@ -552,13 +799,29 @@ async function boot(): Promise<void> {
   });
   ipcMain.handle(DOWNLOAD_DESKTOP_UPDATE, (event, req?: unknown) => {
     if (!trustedLocalPage(event) || !req || typeof req !== "object") return null;
-    const payload = req as { url?: unknown; version?: unknown; filename?: unknown; expected_sha256?: unknown };
+    const payload = req as {
+      url?: unknown;
+      version?: unknown;
+      filename?: unknown;
+      arch?: unknown;
+      declaredArch?: unknown;
+      expected_sha256?: unknown;
+      expectedSha256?: unknown;
+    };
     if (typeof payload.url !== "string") return null;
+    const expectedSha =
+      typeof payload.expected_sha256 === "string" && payload.expected_sha256.trim().length > 0
+        ? payload.expected_sha256
+        : typeof payload.expectedSha256 === "string"
+          ? payload.expectedSha256
+          : null;
     return desktopUpdater.startDownload({
       url: payload.url,
       version: typeof payload.version === "string" ? payload.version : null,
       filename: typeof payload.filename === "string" ? payload.filename : null,
-      expected_sha256: typeof payload.expected_sha256 === "string" ? payload.expected_sha256 : null,
+      arch: typeof payload.arch === "string" ? payload.arch : null,
+      declaredArch: typeof payload.declaredArch === "string" ? payload.declaredArch : null,
+      expected_sha256: expectedSha,
     });
   });
   ipcMain.handle(GET_DESKTOP_UPDATE_STATUS, (event) => {
@@ -570,9 +833,8 @@ async function boot(): Promise<void> {
     return desktopUpdater.installUpdate(typeof filePath === "string" ? filePath : null);
   });
   ipcMain.handle(CANCEL_DESKTOP_UPDATE, (event) => {
-    if (!trustedLocalPage(event)) return false;
-    desktopUpdater.abort();
-    return true;
+    if (!trustedLocalPage(event)) return null;
+    return desktopUpdater.cancelDownload();
   });
   ipcMain.handle(SWITCH_TO_ONLINE_WORKSPACE, async (event, requestedUrl?: unknown) => {
     if (!trustedLocalPage(event)) {
@@ -592,9 +854,12 @@ async function boot(): Promise<void> {
   });
   localWindow.once("closed", () => {
     speechRequest?.abort();
-    desktopUpdater.abort();
+    desktopUpdater.cancelDownload();
     modeController.dispose();
     ipcMain.removeHandler(OPEN_LOCAL_MODELS);
+    ipcMain.removeHandler(CANCEL_LOCAL_MODEL_PULL);
+    ipcMain.removeHandler(DELETE_LOCAL_MODEL);
+    ipcMain.removeHandler(GET_LOCAL_MODEL_DISK_SPACE);
     ipcMain.removeHandler(CHECK_LOCAL_VOICE);
     ipcMain.removeHandler(SPEAK_LOCALLY);
     ipcMain.removeHandler(CANCEL_LOCAL_SPEECH);
@@ -609,7 +874,7 @@ async function boot(): Promise<void> {
     ipcMain.removeHandler(SWITCH_TO_LOCAL_WORKSPACE);
     ipcMain.removeHandler(GET_WORKSPACE_MODE);
   });
-  installMenu(openModels, modeController);
+  installMenu(openModels, modeController, desktopUpdater);
   // 自动登录失败时 target 退回登录页；那种情况下先给用户看账号密码屏，否则他无从登录。
   await win.loadURL(target === stack.urls.web ? welcomeUrl : target);
 }
@@ -903,7 +1168,11 @@ async function runRollback(): Promise<void> {
   app.exit(0);
 }
 
-function installMenu(openModelSettings: () => void, modeController: WorkspaceModeController): void {
+function installMenu(
+  openModelSettings: () => void,
+  modeController: WorkspaceModeController,
+  desktopUpdater: ElectronDesktopUpdater,
+): void {
   const template = Menu.getApplicationMenu()?.items.map((item) => item) ?? [];
   const help = {
     label: "帮助",
@@ -930,8 +1199,8 @@ function installMenu(openModelSettings: () => void, modeController: WorkspaceMod
       },
       { type: "separator" as const },
       {
-        label: `检查更新…（当前 v${app.getVersion()}）`,
-        click: () => { void runCheckOnlineUpdateDialog(); },
+        label: `检查更新…（当前 v${resolveDesktopAppVersion()}）`,
+        click: () => { void runCheckOnlineUpdateDialog(desktopUpdater); },
       },
       {
         label: "安装离线更新包…",

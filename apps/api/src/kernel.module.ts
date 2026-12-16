@@ -107,6 +107,7 @@ import { IdentityPersistenceModule } from "./infrastructure/identity/identity-pe
 import { IdentityController } from "./interface/controllers/identity.controller";
 import { LocalOrgController } from "./interface/controllers/local-org.controller";
 import { LocalSyncController } from "./interface/controllers/local-sync.controller";
+import { LOCAL_SYNC_REPOSITORY, PgLocalSyncRepository } from "./infrastructure/persistence/pg-local-sync-repository";
 import { LocalExportController } from "./interface/controllers/local-export.controller";
 import { OBJECT_STORE, type ObjectStore } from "./application/artifact/ports";
 import { CapabilityController } from "./interface/controllers/capability.controller";
@@ -610,6 +611,7 @@ import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./applica
     },
 { provide: KG_EXTRACTION_QUEUE_PORT, useFactory: (db: DatabasePort) => new PgKgExtraction(db), inject: [DATABASE_PORT] },
 { provide: KG_EXTRACTION_SLO_COUNTS_PORT, useFactory: (db: DatabasePort) => new PgKgExtractionSloCounts(db), inject: [DATABASE_PORT] },
+{ provide: LOCAL_SYNC_REPOSITORY, useFactory: (db: DatabasePort) => new PgLocalSyncRepository(db), inject: [DATABASE_PORT] },
 // Guard registered GLOBALLY. Per-route mounting means one missed route is a silent
     // authorization hole, and nothing would ever report it.
     { provide: APP_GUARD, useClass: PrincipalGuard },

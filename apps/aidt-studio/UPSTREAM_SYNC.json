@@ -1,8 +1,34 @@
 {
   "upstreamRepo": "aidt",
-  "upstreamCommit": "85ef8c04902872fc3107d6c196f913ac7588d80d",
-  "upstreamVersion": "v2.2.79",
-  "syncedAt": "2026-12-14T12:05:07Z",
+  "baseCommit": "a6f8d9f",
+  "upstreamCommit": "v2.2.84-RC-frozen-21-file-snapshot",
+  "upstreamVersion": "v2.2.84-RC (frozen 21-file snapshot; B04 R1 pending independent review)",
+  "mergeStrategy": "three-way-safe-preserve-wsx-adaptations",
+  "entryModes": [
+    "embedded",
+    "standalone"
+  ],
+  "publicAssetsSynced": {
+    "totalFiles": 351,
+    "academyAudioFiles": 272,
+    "assetsAudioFiles": 70,
+    "assetsSampleFiles": 4,
+    "logoFiles": 5
+  },
+  "nativeSourcesSynced": [
+    "crates/aidt-engine/native/PDFExporter.swift",
+    "crates/aidt-engine/native/aidt_kokoro.c",
+    "crates/aidt-engine/native/scripts/image-engine/sd15_lcm_server.py",
+    "crates/aidt-engine/native/scripts/image-engine/README.md",
+    "crates/aidt-engine/native/scripts/voice/minicpm_o_server.py",
+    "crates/aidt-engine/native/scripts/voice/README.md"
+  ],
+  "notSyncedByDesign": [
+    "standalone macOS Swift shell (macos/AIDTApp.swift, Info.plist, build-dmg.sh) and Windows Inno installer scripts (windows/*) — WorkspaceX desktop shell uses apps/desktop-tauri",
+    "legacy Node server (server/*.mjs) — replaced by Rust crates/aidt-engine",
+    "external third-party native binaries/weights not committed to git: forma, sd-cli (sdcpp-runtime), sherpa-onnx-offline + sensevoice (stt-runtime), bundled ollama-runtime, python-runtime, aidt-kokoro"
+  ],
+  "syncedAt": "2026-12-15T18:30:00Z",
   "targets": [
     "apps/aidt-studio",
     "crates/aidt-engine"

@@ -29,6 +29,99 @@ pub struct CatalogItem {
     pub recommended: bool,
 }
 
+pub const QWEN3_TTS_MODEL_EXPECTED_SIZE: u64 = 873_894_144;
+
+/// Shared single-source-of-truth pack file table: (hf_repo, remote_rel, local_name, expected_size).
+pub const FLUX2_KLEIN_PACK_FILES: &[(&str, &str, &str, u64)] = &[
+    (
+        "unsloth/FLUX.2-klein-4B-GGUF",
+        "flux-2-klein-4b-Q4_K_M.gguf",
+        "flux-2-klein-4b-Q4_K_M.gguf",
+        2_604_311_104,
+    ),
+    (
+        "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+        "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        2_497_281_120,
+    ),
+    (
+        "Comfy-Org/flux2-dev",
+        "split_files/vae/flux2-vae.safetensors",
+        "flux2-vae.safetensors",
+        336_213_556,
+    ),
+];
+
+/// Shared single-source-of-truth pack file table: (hf_repo, remote_rel, local_name, expected_size).
+pub const Z_IMAGE_PACK_FILES: &[(&str, &str, &str, u64)] = &[
+    (
+        "leejet/Z-Image-Turbo-GGUF",
+        "z_image_turbo-Q4_K.gguf",
+        "z_image_turbo-Q4_K.gguf",
+        3_864_250_304,
+    ),
+    (
+        "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+        "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        2_497_281_120,
+    ),
+    (
+        "Comfy-Org/z_image_turbo",
+        "split_files/vae/ae.safetensors",
+        "ae.safetensors",
+        335_304_388,
+    ),
+];
+
+pub fn is_qwen3_tts_dir_ready_with_expected(dir: &Path, expected_size: u64) -> bool {
+    let bin = dir.join(if cfg!(windows) { "speech.exe" } else { "speech" });
+    let model = dir.join("model.gguf");
+    let part = dir.join("model.gguf.part");
+    if !bin.is_file() || !model.is_file() || part.is_file() {
+        return false;
+    }
+    let sz = fs::metadata(&model).map(|m| m.len()).unwrap_or(0);
+    can_reuse_existing_file(sz, expected_size)
+}
+
+pub fn is_qwen3_tts_dir_ready(dir: &Path) -> bool {
+    is_qwen3_tts_dir_ready_with_expected(dir, QWEN3_TTS_MODEL_EXPECTED_SIZE)
+}
+
+pub fn is_pack_files_ready(dir: &Path, files: &[(&str, &str, &str, u64)]) -> bool {
+    if files.is_empty() || !dir.is_dir() {
+        return false;
+    }
+    files.iter().all(|(_, _, local_name, expected_size)| {
+        let path = dir.join(local_name);
+        let part = PathBuf::from(format!("{}.part", path.display()));
+        if !path.is_file() || part.is_file() {
+            return false;
+        }
+        let sz = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        can_reuse_existing_file(sz, *expected_size)
+    })
+}
+
+pub fn sdcpp_pack_files(
+    provider: &str,
+) -> Option<&'static [(&'static str, &'static str, &'static str, u64)]> {
+    match provider {
+        "flux2-klein-pack" => Some(FLUX2_KLEIN_PACK_FILES),
+        "z-image-pack" => Some(Z_IMAGE_PACK_FILES),
+        _ => None,
+    }
+}
+
+pub fn is_sdcpp_pack_dir_ready(provider: &str, dir: &Path) -> bool {
+    match sdcpp_pack_files(provider) {
+        Some(files) => is_pack_files_ready(dir, files),
+        None => false,
+    }
+}
+
 pub const CATALOG: &[CatalogItem] = &[
     // AIDT curated local Ollama model list
     CatalogItem {
@@ -400,6 +493,9 @@ impl ModelManager {
                     if ep.is_dir() {
                         walk(&ep, total, has_part);
                     } else if let Ok(meta) = e.metadata() {
+                        if ep.file_name().and_then(|x| x.to_str()) == Some(".complete.json") {
+                            continue;
+                        }
                         *total += meta.len();
                         if ep.extension().and_then(|x| x.to_str()) == Some("part") {
                             *has_part = true;
@@ -421,7 +517,7 @@ impl ModelManager {
             .into_iter()
             .filter_map(|m| m.get("name").and_then(|v| v.as_str()).map(String::from))
             .collect();
-        let qwen_bundled = voice::find_qwen_runtime(root_dir).is_some();
+        let qwen_bundled = voice::find_qwen_runtime_with_models_dir(root_dir, Some(models_dir)).is_some();
         let sensevoice_bundled = voice::find_sensevoice_runtime(root_dir).is_some();
         let forma_bundled = crate::forma::find_forma_binary(root_dir).is_some();
         let hw = detect_hardware_recommendation();
@@ -488,25 +584,75 @@ impl ModelManager {
                         }
                     }
                 } else if item.provider == "qwen3-tts-pack" {
-                    let dir = models_dir.join(item.local_subdir);
+                    let dir = crate::model_aliases::resolve_ready_model_subdir(
+                        models_dir,
+                        item.local_subdir,
+                        |cand| is_qwen3_tts_dir_ready(cand) && !Self::dir_bytes_and_parts(cand).1,
+                    );
                     local_path = dir.to_string_lossy().to_string();
                     let (bytes, has_part, complete) = Self::dir_bytes_and_parts(&dir);
-                    if (complete && qwen_bundled) || qwen_bundled {
+                    let ready = !has_part && (is_qwen3_tts_dir_ready(&dir) || qwen_bundled);
+                    if ready {
                         installed = true;
                         status = "completed".to_string();
                         downloaded = bytes.max(total);
-                    } else if status != "downloading" && (has_part || bytes > 0) {
-                        resumable = true;
-                        downloaded = bytes;
-                        if status == "idle" {
-                            status = "paused".to_string();
+                    } else if status != "downloading" {
+                        if has_part || bytes > 0 {
+                            resumable = true;
+                            downloaded = bytes;
+                            if status == "idle" || status == "completed" {
+                                status = "paused".to_string();
+                            }
+                        } else if complete {
+                            resumable = true;
+                            if status == "completed" {
+                                status = "idle".to_string();
+                            }
+                        } else if status == "completed" {
+                            status = "idle".to_string();
+                        }
+                    }
+                } else if item.provider == "flux2-klein-pack" || item.provider == "z-image-pack" {
+                    let dir = if item.provider == "flux2-klein-pack" {
+                        crate::model_aliases::resolve_ready_model_subdir(
+                            models_dir,
+                            item.local_subdir,
+                            |cand| {
+                                is_pack_files_ready(cand, FLUX2_KLEIN_PACK_FILES)
+                                    && !Self::dir_bytes_and_parts(cand).1
+                            },
+                        )
+                    } else {
+                        models_dir.join(item.local_subdir)
+                    };
+                    local_path = dir.to_string_lossy().to_string();
+                    let (bytes, has_part, complete) = Self::dir_bytes_and_parts(&dir);
+                    let ready = !has_part && is_sdcpp_pack_dir_ready(item.provider, &dir);
+                    if ready {
+                        installed = true;
+                        status = "completed".to_string();
+                        downloaded = bytes.max(total);
+                    } else if status != "downloading" {
+                        if has_part || bytes > 0 {
+                            resumable = true;
+                            downloaded = bytes;
+                            if status == "idle" || status == "completed" {
+                                status = "paused".to_string();
+                            }
+                        } else if complete {
+                            resumable = true;
+                            if status == "completed" {
+                                status = "idle".to_string();
+                            }
+                        } else if status == "completed" {
+                            status = "idle".to_string();
                         }
                     }
                 } else {
                     let dir = models_dir.join(item.local_subdir);
                     local_path = dir.to_string_lossy().to_string();
                     let (bytes, has_part, complete) = Self::dir_bytes_and_parts(&dir);
-                    if complete {
+                    if complete && !has_part {
                         installed = true;
                         status = "completed".to_string();
                         downloaded = bytes.max(total);
@@ -559,6 +705,9 @@ impl ModelManager {
         ollama_port: u16,
         mirror: String,
     ) -> Result<Value, String> {
+        if crate::isolation_guard::is_isolated_mode() {
+            return Err("isolated_mode_blocks_external_model_download".to_string());
+        }
         let item = Self::find_item(id).ok_or_else(|| format!("未找到模型：{id}"))?;
         if item.provider == "bundled" {
             return Ok(json!({ "id": id, "status": "completed" }));
@@ -640,10 +789,41 @@ impl ModelManager {
         json!({ "id": id, "status": "paused" })
     }
 
+    fn resolve_catalog_delete_dir(models_dir: &Path, provider: &str, local_subdir: &str) -> PathBuf {
+        let primary = models_dir.join(local_subdir);
+        if fs::symlink_metadata(&primary).is_ok() {
+            return primary;
+        }
+        for &alias in crate::model_aliases::subdir_aliases_for(local_subdir) {
+            if alias != local_subdir {
+                let cand = models_dir.join(alias);
+                if fs::symlink_metadata(&cand).is_ok() {
+                    return cand;
+                }
+            }
+        }
+        if provider == "qwen3-tts-pack" {
+            return crate::model_aliases::resolve_ready_model_subdir(
+                models_dir,
+                local_subdir,
+                is_qwen3_tts_dir_ready,
+            );
+        }
+        if provider == "flux2-klein-pack" {
+            return crate::model_aliases::resolve_ready_model_subdir(
+                models_dir,
+                local_subdir,
+                |cand| is_pack_files_ready(cand, FLUX2_KLEIN_PACK_FILES),
+            );
+        }
+        primary
+    }
+
     pub async fn delete_model(&self, id: &str, models_dir: &Path, ollama_port: u16) -> Result<(), String> {
         self.pause_download(id).await;
         let item = Self::find_item(id).ok_or_else(|| format!("未找到模型：{id}"))?;
         if item.provider == "ollama" {
+            crate::isolation_guard::ensure_isolated_ollama_port_allowed(ollama_port)?;
             let client = Client::builder().no_proxy().timeout(Duration::from_secs(15)).build().unwrap_or_else(|_| Client::new());
             let _ = client
                 .delete(format!("http://127.0.0.1:{ollama_port}/api/delete"))
@@ -655,9 +835,12 @@ impl ModelManager {
             || item.provider == "z-image-pack"
             || item.provider == "flux2-klein-pack"
         {
-            let dir = models_dir.join(item.local_subdir);
-            if dir.exists() {
-                let _ = fs::remove_dir_all(&dir);
+            let dir = Self::resolve_catalog_delete_dir(models_dir, item.provider, item.local_subdir);
+            if fs::symlink_metadata(&dir).is_ok() || crate::isolation_guard::is_isolated_mode() {
+                crate::isolation_guard::ensure_model_delete_allowed(models_dir, &dir)?;
+            }
+            if fs::symlink_metadata(&dir).is_ok() {
+                fs::remove_dir_all(&dir).map_err(|e| format!("删除模型目录失败：{e}"))?;
             }
         }
         self.tasks.lock().await.remove(id);
@@ -785,6 +968,16 @@ async fn race_github_vs_ollama(
 }
 
 fn resolve_ollama_models_dir() -> Option<PathBuf> {
+    if crate::isolation_guard::is_isolated_mode() {
+        let roots = crate::isolation_guard::allowed_isolated_roots(None, None);
+        if let Ok(custom) = std::env::var("OLLAMA_MODELS") {
+            let p = PathBuf::from(custom.trim());
+            if crate::isolation_guard::is_path_within_isolated_roots(&p, &roots) {
+                return Some(p);
+            }
+        }
+        return None;
+    }
     if let Ok(custom) = std::env::var("OLLAMA_MODELS") {
         let trimmed = custom.trim();
         if !trimmed.is_empty() {
@@ -819,7 +1012,7 @@ async fn try_pull_ollama_from_github(
         Ok(v) => v,
         Err(_) => return Ok(false),
     };
-    let Some(entry) = manifest.pointer(&format!("/models/{model_name}")) else {
+    let Some(entry) = manifest.get("models").and_then(|m| m.get(model_name)) else {
         return Ok(false);
     };
     let base_url = manifest
@@ -1312,6 +1505,7 @@ async fn pull_ollama_model(
     id: &str,
     tasks: Arc<Mutex<HashMap<String, TaskState>>>,
 ) -> Result<(), String> {
+    crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
     // Auto-start local Ollama before pulling if installed but not running
     if let Err(start_err) = crate::ollama::start_local_engine(port).await {
         if crate::ollama::find_ollama_binary().is_none() {
@@ -1471,14 +1665,14 @@ async fn download_hf_repo_resumable(
         }
         if final_path.is_file() {
             let sz = fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
-            if *expected_size == 0 || sz >= *expected_size {
+            if can_reuse_existing_file(sz, *expected_size) {
                 completed_prefix += sz;
                 continue;
             }
         }
 
         let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-        let existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+        let mut existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
 
         let dl_url = format!("{mirror}/{}/resolve/main/{rel_path}", item.repo);
         let mut req = client.get(&dl_url);
@@ -1486,12 +1680,29 @@ async fn download_hf_repo_resumable(
             req = req.header("Range", format!("bytes={existing_part}-"));
         }
 
-        let res = req.send().await.map_err(|e| format!("下载 {rel_path} 失败：{e}"))?;
-        let status = res.status();
-        let append_mode = status == reqwest::StatusCode::PARTIAL_CONTENT && existing_part > 0;
-        if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
-            return Err(format!("下载 {rel_path} 返回 HTTP {status}"));
+        let mut res = req.send().await.map_err(|e| format!("下载 {rel_path} 失败：{e}"))?;
+        if should_reset_part_on_416(res.status(), existing_part) {
+            let _ = fs::remove_file(&part_path);
+            existing_part = 0;
+            res = client
+                .get(&dl_url)
+                .send()
+                .await
+                .map_err(|e| format!("重置断点后下载 {rel_path} 失败：{e}"))?;
         }
+        let status = res.status();
+        let content_range = res
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok());
+        let (append_mode, expected_total) = resolve_resume_plan(
+            status,
+            existing_part,
+            res.content_length(),
+            content_range,
+            if *expected_size > 0 { Some(*expected_size) } else { None },
+            &rel_path,
+        )?;
 
         let mut file = if append_mode {
             OpenOptions::new()
@@ -1537,6 +1748,7 @@ async fn download_hf_repo_resumable(
         file.flush().await.map_err(|e| e.to_string())?;
         drop(file);
 
+        validate_downloaded_part_size(file_bytes, expected_total, &rel_path)?;
         fs::rename(&part_path, &final_path).map_err(|e| e.to_string())?;
         completed_prefix += file_bytes;
     }
@@ -1560,6 +1772,28 @@ async fn download_sdcpp_pack_resumable(
     mirror: &str,
     tasks: Arc<Mutex<HashMap<String, TaskState>>>,
 ) -> Result<(), String> {
+    let pack_files: &[(&str, &str, &str, u64)] = if item.provider == "flux2-klein-pack" {
+        FLUX2_KLEIN_PACK_FILES
+    } else {
+        Z_IMAGE_PACK_FILES
+    };
+    let total_all: u64 = pack_files.iter().map(|(_, _, _, sz)| *sz).sum();
+    let resolved_ready = crate::model_aliases::resolve_ready_model_subdir(
+        models_dir,
+        item.local_subdir,
+        |cand| is_pack_files_ready(cand, pack_files),
+    );
+    if is_pack_files_ready(&resolved_ready, pack_files) {
+        let mut map = tasks.lock().await;
+        if let Some(st) = map.get_mut(item.id) {
+            st.total_bytes = total_all;
+            st.downloaded_bytes = total_all;
+            st.current_file.clear();
+            st.speed_bps = 0;
+        }
+        return Ok(());
+    }
+
     let target_dir = models_dir.join(item.local_subdir);
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
 
@@ -1569,57 +1803,16 @@ async fn download_sdcpp_pack_resumable(
         .build()
         .map_err(|e| e.to_string())?;
 
-    let pack_files: &[(&str, &str, &str, u64)] = if item.provider == "flux2-klein-pack" {
-        &[
-            (
-                "unsloth/FLUX.2-klein-4B-GGUF",
-                "flux-2-klein-4b-Q4_K_M.gguf",
-                "flux-2-klein-4b-Q4_K_M.gguf",
-                2_604_311_104,
-            ),
-            (
-                "unsloth/Qwen3-4B-Instruct-2507-GGUF",
-                "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                2_497_281_120,
-            ),
-            (
-                "Comfy-Org/flux2-dev",
-                "split_files/vae/flux2-vae.safetensors",
-                "flux2-vae.safetensors",
-                336_213_556,
-            ),
-        ]
-    } else {
-        &[
-            (
-                "leejet/Z-Image-Turbo-GGUF",
-                "z_image_turbo-Q4_K.gguf",
-                "z_image_turbo-Q4_K.gguf",
-                3_864_250_304,
-            ),
-            (
-                "unsloth/Qwen3-4B-Instruct-2507-GGUF",
-                "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-                2_497_281_120,
-            ),
-            (
-                "Comfy-Org/z_image_turbo",
-                "split_files/vae/ae.safetensors",
-                "ae.safetensors",
-                335_304_388,
-            ),
-        ]
-    };
-
     let sibling_dir = if item.provider == "flux2-klein-pack" {
         models_dir.join("z-image-turbo")
     } else {
-        models_dir.join("flux2-klein-4b")
+        crate::model_aliases::resolve_ready_model_subdir(
+            models_dir,
+            "flux2-klein-4b",
+            |cand| is_pack_files_ready(cand, FLUX2_KLEIN_PACK_FILES),
+        )
     };
 
-    let total_all: u64 = pack_files.iter().map(|(_, _, _, sz)| *sz).sum();
     let mut completed_prefix: u64 = 0;
 
     {
@@ -1633,7 +1826,7 @@ async fn download_sdcpp_pack_resumable(
         let final_path = target_dir.join(local_name);
         if final_path.is_file() {
             let sz = fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
-            if sz >= *expected_size {
+            if can_reuse_existing_file(sz, *expected_size) {
                 completed_prefix += sz;
                 continue;
             }
@@ -1643,7 +1836,7 @@ async fn download_sdcpp_pack_resumable(
             let sibling_file = sibling_dir.join(local_name);
             if sibling_file.is_file() {
                 let sz = fs::metadata(&sibling_file).map(|m| m.len()).unwrap_or(0);
-                if sz >= *expected_size {
+                if can_reuse_existing_file(sz, *expected_size) {
                     let linked = fs::hard_link(&sibling_file, &final_path).is_ok()
                         || fs::copy(&sibling_file, &final_path).is_ok();
                     if linked {
@@ -1655,7 +1848,7 @@ async fn download_sdcpp_pack_resumable(
         }
 
         let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-        let existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+        let mut existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
 
         let oss_url = format!("{OSS_MODELS_BASE_URL}/{}/{local_name}", item.local_subdir);
         let fallback_url = format!("{mirror}/{repo}/resolve/main/{remote_rel}");
@@ -1665,22 +1858,50 @@ async fn download_sdcpp_pack_resumable(
         }
         let res = match req.send().await {
             Ok(r) if r.status().is_success() || r.status() == reqwest::StatusCode::PARTIAL_CONTENT => r,
+            Ok(r) if should_reset_part_on_416(r.status(), existing_part) => {
+                let _ = fs::remove_file(&part_path);
+                existing_part = 0;
+                client
+                    .get(&oss_url)
+                    .send()
+                    .await
+                    .map_err(|e| format!("重置断点后下载 {local_name} 失败：{e}"))?
+            }
             _ => {
                 let mut fb_req = client.get(&fallback_url);
                 if existing_part > 0 {
                     fb_req = fb_req.header("Range", format!("bytes={existing_part}-"));
                 }
-                fb_req
+                let fb_res = fb_req
                     .send()
                     .await
-                    .map_err(|e| format!("下载 {local_name} 失败：{e}"))?
+                    .map_err(|e| format!("下载 {local_name} 失败：{e}"))?;
+                if should_reset_part_on_416(fb_res.status(), existing_part) {
+                    let _ = fs::remove_file(&part_path);
+                    existing_part = 0;
+                    client
+                        .get(&fallback_url)
+                        .send()
+                        .await
+                        .map_err(|e| format!("重置断点后下载 {local_name} 失败：{e}"))?
+                } else {
+                    fb_res
+                }
             }
         };
         let status = res.status();
-        let append_mode = status == reqwest::StatusCode::PARTIAL_CONTENT && existing_part > 0;
-        if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
-            return Err(format!("下载 {local_name} 返回 HTTP {status}"));
-        }
+        let content_range = res
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok());
+        let (append_mode, expected_total) = resolve_resume_plan(
+            status,
+            existing_part,
+            res.content_length(),
+            content_range,
+            if *expected_size > 0 { Some(*expected_size) } else { None },
+            local_name,
+        )?;
 
         let mut file = if append_mode {
             OpenOptions::new()
@@ -1734,6 +1955,7 @@ async fn download_sdcpp_pack_resumable(
         file.flush().await.map_err(|e| e.to_string())?;
         drop(file);
 
+        validate_downloaded_part_size(file_bytes, expected_total, local_name)?;
         fs::rename(&part_path, &final_path).map_err(|e| e.to_string())?;
         completed_prefix += file_bytes;
     }
@@ -1743,7 +1965,7 @@ async fn download_sdcpp_pack_resumable(
         serde_json::to_string_pretty(&json!({
             "id": item.id,
             "engine": "stable-diffusion.cpp",
-            "model": "Z-Image-Turbo-Q4_K",
+            "model": item.name,
             "completed": true
         }))
         .unwrap_or_default(),
@@ -1760,6 +1982,23 @@ async fn download_qwen3_tts_pack_resumable(
     mirror: &str,
     tasks: Arc<Mutex<HashMap<String, TaskState>>>,
 ) -> Result<(), String> {
+    let resolved_ready = crate::model_aliases::resolve_ready_model_subdir(
+        models_dir,
+        item.local_subdir,
+        is_qwen3_tts_dir_ready,
+    );
+    if is_qwen3_tts_dir_ready(&resolved_ready) {
+        let mut map = tasks.lock().await;
+        if let Some(st) = map.get_mut(item.id) {
+            let total = st.total_bytes.max(item.estimated_bytes);
+            st.total_bytes = total;
+            st.downloaded_bytes = total;
+            st.current_file.clear();
+            st.speed_bps = 0;
+        }
+        return Ok(());
+    }
+
     let target_dir = models_dir.join(item.local_subdir);
     fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
 
@@ -1787,8 +2026,7 @@ async fn download_qwen3_tts_pack_resumable(
     };
 
     const MODEL_REMOTE_FILE: &str = "Qwen3-TTS-12Hz-0.6B-CustomVoice-Q5_K.gguf";
-    const MODEL_EXPECTED_SIZE: u64 = 873_894_144;
-    let total_all = runtime_expected_size + MODEL_EXPECTED_SIZE;
+    let total_all = runtime_expected_size + QWEN3_TTS_MODEL_EXPECTED_SIZE;
 
     {
         let mut map = tasks.lock().await;
@@ -1822,6 +2060,7 @@ async fn download_qwen3_tts_pack_resumable(
             runtime_archive,
             item.id,
             completed_prefix,
+            Some(runtime_expected_size),
             &tasks,
         )
         .await
@@ -1834,6 +2073,7 @@ async fn download_qwen3_tts_pack_resumable(
                 runtime_archive,
                 item.id,
                 completed_prefix,
+                Some(runtime_expected_size),
                 &tasks,
             )
             .await?;
@@ -1909,7 +2149,10 @@ async fn download_qwen3_tts_pack_resumable(
     // Step 2: Download Qwen3-TTS-12Hz-0.6B-CustomVoice-Q5_K.gguf -> model.gguf
     let model_path = target_dir.join("model.gguf");
     let model_ready = model_path.is_file()
-        && fs::metadata(&model_path).map(|m| m.len()).unwrap_or(0) >= MODEL_EXPECTED_SIZE;
+        && can_reuse_existing_file(
+            fs::metadata(&model_path).map(|m| m.len()).unwrap_or(0),
+            QWEN3_TTS_MODEL_EXPECTED_SIZE,
+        );
     if !model_ready {
         let oss_model_url = format!("{OSS_MODELS_BASE_URL}/qwen3-tts-q5-k/{MODEL_REMOTE_FILE}");
         let hf_model_url = format!("{mirror}/{}/resolve/main/{MODEL_REMOTE_FILE}", item.repo);
@@ -1920,6 +2163,7 @@ async fn download_qwen3_tts_pack_resumable(
             MODEL_REMOTE_FILE,
             item.id,
             completed_prefix,
+            Some(QWEN3_TTS_MODEL_EXPECTED_SIZE),
             &tasks,
         )
         .await
@@ -1932,6 +2176,7 @@ async fn download_qwen3_tts_pack_resumable(
                 MODEL_REMOTE_FILE,
                 item.id,
                 completed_prefix,
+                Some(QWEN3_TTS_MODEL_EXPECTED_SIZE),
                 &tasks,
             )
             .await?;
@@ -1960,22 +2205,40 @@ async fn download_single_file_resumable(
     display_name: &str,
     task_id: &str,
     completed_prefix: u64,
+    expected_size: Option<u64>,
     tasks: &Arc<Mutex<HashMap<String, TaskState>>>,
 ) -> Result<u64, String> {
     let part_path = PathBuf::from(format!("{}.part", final_path.display()));
-    let existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+    let mut existing_part = fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
 
     let mut req = client.get(url);
     if existing_part > 0 {
         req = req.header("Range", format!("bytes={existing_part}-"));
     }
 
-    let res = req.send().await.map_err(|e| format!("下载 {display_name} 失败：{e}"))?;
-    let status = res.status();
-    let append_mode = status == reqwest::StatusCode::PARTIAL_CONTENT && existing_part > 0;
-    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
-        return Err(format!("下载 {display_name} 返回 HTTP {status}"));
+    let mut res = req.send().await.map_err(|e| format!("下载 {display_name} 失败：{e}"))?;
+    if should_reset_part_on_416(res.status(), existing_part) {
+        let _ = fs::remove_file(&part_path);
+        existing_part = 0;
+        res = client
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| format!("重置断点后下载 {display_name} 失败：{e}"))?;
     }
+    let status = res.status();
+    let content_range = res
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok());
+    let (append_mode, expected_total) = resolve_resume_plan(
+        status,
+        existing_part,
+        res.content_length(),
+        content_range,
+        expected_size.filter(|&k| k > 0),
+        display_name,
+    )?;
 
     let mut file = if append_mode {
         OpenOptions::new()
@@ -2029,6 +2292,567 @@ async fn download_single_file_resumable(
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
 
+    validate_downloaded_part_size(file_bytes, expected_total, display_name)?;
     fs::rename(&part_path, final_path).map_err(|e| e.to_string())?;
     Ok(file_bytes)
+}
+
+pub fn can_reuse_existing_file(actual_size: u64, expected_size: u64) -> bool {
+    expected_size > 0 && actual_size == expected_size
+}
+
+fn should_reset_part_on_416(status: reqwest::StatusCode, existing_part: u64) -> bool {
+    status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing_part > 0
+}
+
+/// Parse HTTP `Content-Range: bytes <start>-<end>/<total>` into `(start, end, total)`.
+fn parse_content_range_header(val: &str) -> Option<(u64, u64, u64)> {
+    let rest = val.trim().strip_prefix("bytes ")?.trim();
+    let (range_part, total_part) = rest.split_once('/')?;
+    let (start_s, end_s) = range_part.split_once('-')?;
+    let start: u64 = start_s.trim().parse().ok()?;
+    let end: u64 = end_s.trim().parse().ok()?;
+    let total: u64 = total_part.trim().parse().ok()?;
+    if end < start || total == 0 || end >= total {
+        return None;
+    }
+    Some((start, end, total))
+}
+
+/// Determine `(append_mode, expected_total)` and strictly validate `Content-Range` on HTTP 206.
+fn resolve_resume_plan(
+    status: reqwest::StatusCode,
+    existing_part: u64,
+    content_length: Option<u64>,
+    content_range: Option<&str>,
+    known_expected: Option<u64>,
+    label: &str,
+) -> Result<(bool, Option<u64>), String> {
+    if status == reqwest::StatusCode::PARTIAL_CONTENT {
+        if existing_part == 0 {
+            return Err(format!("下载 {label} 异常：未请求断点续传却收到 HTTP 206"));
+        }
+        let Some((start, end, total)) = content_range.and_then(parse_content_range_header) else {
+            return Err(format!("下载 {label} 缺少或无效的 Content-Range 响应头"));
+        };
+        if start != existing_part {
+            return Err(format!(
+                "下载 {label} Content-Range 起点不匹配（响应 {start}，本地断点 {existing_part}）"
+            ));
+        }
+        if let Some(cl) = content_length {
+            let range_len = end.saturating_sub(start).saturating_add(1);
+            if cl != range_len {
+                return Err(format!(
+                    "下载 {label} Content-Length ({cl}) 与 Content-Range 长度 ({range_len}) 不一致"
+                ));
+            }
+        }
+        if let Some(ke) = known_expected.filter(|&k| k > 0) {
+            if total != ke {
+                return Err(format!("下载 {label} 远端总长 ({total}) 与预期 ({ke}) 不一致"));
+            }
+        }
+        return Ok((true, Some(total)));
+    }
+    if !status.is_success() {
+        return Err(format!("下载 {label} 返回 HTTP {status}"));
+    }
+    if let (Some(ke), Some(cl)) = (known_expected.filter(|&k| k > 0), content_length) {
+        if cl != ke {
+            return Err(format!("下载 {label} 响应长度 ({cl}) 与预期 ({ke}) 不一致"));
+        }
+    }
+    let expected = known_expected
+        .filter(|&k| k > 0)
+        .or_else(|| content_length.filter(|&cl| cl > 0));
+    Ok((false, expected))
+}
+
+fn validate_downloaded_part_size(actual: u64, expected: Option<u64>, label: &str) -> Result<(), String> {
+    if actual == 0 {
+        return Err(format!("下载 {label} 为空文件（0 字节）"));
+    }
+    match expected {
+        Some(exp) if exp > 0 => {
+            if actual != exp {
+                return Err(format!(
+                    "下载 {label} 不完整（实际 {actual} 字节，预期 {exp} 字节），已保留断点文件供重试"
+                ));
+            }
+            Ok(())
+        }
+        _ => Err(format!("下载 {label} 缺少有效预期长度，无法校验文件完整性")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_validate_downloaded_part_size_rejects_truncated_oversized_unknown_and_zero() {
+        // Exact match succeeds
+        assert!(validate_downloaded_part_size(1024, Some(1024), "model.gguf").is_ok());
+        // Unknown or zero expected size MUST fail (negative test: cannot bypass validation)
+        assert!(validate_downloaded_part_size(512, None, "model.gguf").is_err());
+        assert!(validate_downloaded_part_size(512, Some(0), "model.gguf").is_err());
+        // Zero-byte actual download MUST fail
+        assert!(validate_downloaded_part_size(0, Some(1024), "model.gguf").is_err());
+        // Truncated download MUST fail
+        let err = validate_downloaded_part_size(500, Some(1024), "model.gguf").unwrap_err();
+        assert!(err.contains("不完整"), "expected truncation error, got: {err}");
+        // Oversized download MUST fail
+        assert!(validate_downloaded_part_size(2048, Some(1024), "model.gguf").is_err());
+    }
+
+    #[test]
+    fn test_can_reuse_existing_file_rejects_oversized_and_unknown_expected() {
+        assert!(can_reuse_existing_file(1024, 1024));
+        // Oversized existing file MUST NOT be reused
+        assert!(!can_reuse_existing_file(2048, 1024));
+        // Undersized existing file MUST NOT be reused
+        assert!(!can_reuse_existing_file(512, 1024));
+        // Unknown expected size (0) MUST NOT blindly reuse
+        assert!(!can_reuse_existing_file(1024, 0));
+    }
+
+    #[test]
+    fn test_content_range_and_resume_plan_negative_cases() {
+        assert_eq!(parse_content_range_header("bytes 100-199/200"), Some((100, 199, 200)));
+        assert_eq!(parse_content_range_header("bytes 0-99/*"), None);
+        assert_eq!(parse_content_range_header("bytes 200-100/300"), None);
+        assert_eq!(parse_content_range_header("bytes 0-300/300"), None);
+
+        // Valid 206 resume with matching start, length, and total
+        let (append, total) = resolve_resume_plan(
+            reqwest::StatusCode::PARTIAL_CONTENT,
+            100,
+            Some(100),
+            Some("bytes 100-199/200"),
+            Some(200),
+            "f.gguf",
+        )
+        .unwrap();
+        assert!(append);
+        assert_eq!(total, Some(200));
+
+        // Negative: 416 retry reset existing_part to 0, yet server returns unexpected 206 -> MUST reject
+        assert!(resolve_resume_plan(
+            reqwest::StatusCode::PARTIAL_CONTENT,
+            0,
+            Some(100),
+            Some("bytes 0-99/200"),
+            Some(200),
+            "f.gguf",
+        )
+        .is_err());
+
+        // Negative: 206 with mismatched start offset -> MUST reject
+        assert!(resolve_resume_plan(
+            reqwest::StatusCode::PARTIAL_CONTENT,
+            100,
+            Some(100),
+            Some("bytes 50-149/200"),
+            Some(200),
+            "f.gguf",
+        )
+        .is_err());
+
+        // Negative: 206 missing Content-Range -> MUST reject
+        assert!(resolve_resume_plan(
+            reqwest::StatusCode::PARTIAL_CONTENT,
+            100,
+            Some(100),
+            None,
+            Some(200),
+            "f.gguf",
+        )
+        .is_err());
+
+        // Negative: 206 Content-Length != Content-Range span -> MUST reject
+        assert!(resolve_resume_plan(
+            reqwest::StatusCode::PARTIAL_CONTENT,
+            100,
+            Some(80),
+            Some("bytes 100-199/200"),
+            Some(200),
+            "f.gguf",
+        )
+        .is_err());
+
+        // Negative: 206 total != known_expected -> MUST reject
+        assert!(resolve_resume_plan(
+            reqwest::StatusCode::PARTIAL_CONTENT,
+            100,
+            Some(100),
+            Some("bytes 100-199/200"),
+            Some(250),
+            "f.gguf",
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn test_should_reset_part_on_416_only_when_resuming() {
+        assert!(should_reset_part_on_416(reqwest::StatusCode::RANGE_NOT_SATISFIABLE, 4096));
+        assert!(!should_reset_part_on_416(reqwest::StatusCode::RANGE_NOT_SATISFIABLE, 0));
+        assert!(!should_reset_part_on_416(reqwest::StatusCode::PARTIAL_CONTENT, 4096));
+        assert!(!should_reset_part_on_416(reqwest::StatusCode::NOT_FOUND, 4096));
+    }
+
+    #[test]
+    fn test_catalog_invariants_unique_ids_and_valid_recommendations() {
+        let mut seen = std::collections::HashSet::new();
+        for item in CATALOG {
+            assert!(!item.id.is_empty());
+            assert!(seen.insert(item.id), "duplicate catalog id: {}", item.id);
+        }
+        let rec = detect_hardware_recommendation();
+        if let Some(id) = rec.get("recommendedLlmId").and_then(|v| v.as_str()) {
+            assert!(seen.contains(id), "recommendedLlmId {id} missing from CATALOG");
+        }
+    }
+
+    async fn spawn_mock_http_server(responses: Vec<Vec<u8>>) -> (String, tokio::task::JoinHandle<()>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind ephemeral port");
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            for resp in responses {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf).await;
+                let _ = stream.write_all(&resp).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+        (format!("http://127.0.0.1:{}/model.bin", addr.port()), handle)
+    }
+
+    fn make_temp_download_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aidt-b04-r1-{}-{}-{}",
+            tag,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[tokio::test]
+    async fn test_download_single_file_resumable_rejects_truncated_oversized_unknown_and_mismatch() {
+        let client = Client::new();
+        let tasks: Arc<Mutex<HashMap<String, TaskState>>> = Arc::new(Mutex::new(HashMap::new()));
+
+        // 1. Truncated stream (4 bytes delivered for expected 10 bytes) -> MUST reject & never rename
+        let dir1 = make_temp_download_dir("truncated");
+        let final1 = dir1.join("model.gguf");
+        let (url1, h1) = spawn_mock_http_server(vec![
+            b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nabcd".to_vec(),
+        ])
+        .await;
+        let err1 = download_single_file_resumable(
+            &client, &url1, &final1, "model.gguf", "t1", 0, Some(10), &tasks,
+        )
+        .await
+        .unwrap_err();
+        assert!(!final1.exists(), "truncated file must not be promoted to final_path ({err1})");
+        let _ = h1.await;
+        let _ = fs::remove_dir_all(&dir1);
+
+        // 2. Oversized response (16 bytes vs trusted expected 10 bytes) -> MUST reject & never rename
+        let dir2 = make_temp_download_dir("oversized");
+        let final2 = dir2.join("model.gguf");
+        let (url2, h2) = spawn_mock_http_server(vec![
+            b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n0123456789abcdef".to_vec(),
+        ])
+        .await;
+        let err2 = download_single_file_resumable(
+            &client, &url2, &final2, "model.gguf", "t2", 0, Some(10), &tasks,
+        )
+        .await
+        .unwrap_err();
+        assert!(!final2.exists(), "oversized file must not be promoted ({err2})");
+        let _ = h2.await;
+        let _ = fs::remove_dir_all(&dir2);
+
+        // 3. Unknown expected length (expected_size=None and no Content-Length) -> MUST reject
+        let dir3 = make_temp_download_dir("unknown");
+        let final3 = dir3.join("model.gguf");
+        let (url3, h3) = spawn_mock_http_server(vec![
+            b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n0123456789".to_vec(),
+        ])
+        .await;
+        let err3 = download_single_file_resumable(
+            &client, &url3, &final3, "model.gguf", "t3", 0, None, &tasks,
+        )
+        .await
+        .unwrap_err();
+        assert!(!final3.exists(), "unknown-length file must not be promoted ({err3})");
+        let _ = h3.await;
+        let _ = fs::remove_dir_all(&dir3);
+
+        // 4. HTTP 200 Content-Length != trusted expected_size -> MUST reject immediately
+        let dir4 = make_temp_download_dir("cl-mismatch");
+        let final4 = dir4.join("model.gguf");
+        let (url4, h4) = spawn_mock_http_server(vec![
+            b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\n0123456789ab".to_vec(),
+        ])
+        .await;
+        let err4 = download_single_file_resumable(
+            &client, &url4, &final4, "model.gguf", "t4", 0, Some(10), &tasks,
+        )
+        .await
+        .unwrap_err();
+        assert!(err4.contains("不一致"), "expected mismatch error, got: {err4}");
+        assert!(!final4.exists());
+        let _ = h4.await;
+        let _ = fs::remove_dir_all(&dir4);
+    }
+
+    #[tokio::test]
+    async fn test_download_single_file_resumable_valid_206_and_416_recovery_and_416_bad_retry() {
+        let client = Client::new();
+        let tasks: Arc<Mutex<HashMap<String, TaskState>>> = Arc::new(Mutex::new(HashMap::new()));
+
+        // 1. Valid 206 resume (4 bytes existing + 6 bytes resumed = exact 10 bytes)
+        let dir1 = make_temp_download_dir("resume-206");
+        let final1 = dir1.join("model.gguf");
+        let part1 = PathBuf::from(format!("{}.part", final1.display()));
+        fs::write(&part1, b"0123").unwrap();
+        let (url1, h1) = spawn_mock_http_server(vec![
+            b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 4-9/10\r\nContent-Length: 6\r\nConnection: close\r\n\r\n456789".to_vec(),
+        ])
+        .await;
+        let got1 = download_single_file_resumable(
+            &client, &url1, &final1, "model.gguf", "r1", 0, Some(10), &tasks,
+        )
+        .await
+        .expect("valid 206 resume should succeed");
+        assert_eq!(got1, 10);
+        assert_eq!(fs::read(&final1).unwrap(), b"0123456789");
+        let _ = h1.await;
+        let _ = fs::remove_dir_all(&dir1);
+
+        // 2. HTTP 416 stale oversized .part -> reset .part and recover cleanly via 200
+        let dir2 = make_temp_download_dir("recover-416");
+        let final2 = dir2.join("model.gguf");
+        let part2 = PathBuf::from(format!("{}.part", final2.display()));
+        fs::write(&part2, b"stale-oversized-part-bytes").unwrap();
+        let (url2, h2) = spawn_mock_http_server(vec![
+            b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+            b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nabcdefghij".to_vec(),
+        ])
+        .await;
+        let got2 = download_single_file_resumable(
+            &client, &url2, &final2, "model.gguf", "r2", 0, Some(10), &tasks,
+        )
+        .await
+        .expect("416 reset + exact 200 retry should succeed");
+        assert_eq!(got2, 10);
+        assert_eq!(fs::read(&final2).unwrap(), b"abcdefghij");
+        let _ = h2.await;
+        let _ = fs::remove_dir_all(&dir2);
+
+        // 3. HTTP 416 retry returns unexpected 206 -> MUST reject & never promote
+        let dir3 = make_temp_download_dir("bad-416-retry");
+        let final3 = dir3.join("model.gguf");
+        let part3 = PathBuf::from(format!("{}.part", final3.display()));
+        fs::write(&part3, b"stale-part").unwrap();
+        let (url3, h3) = spawn_mock_http_server(vec![
+            b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+            b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-9/10\r\nContent-Length: 10\r\nConnection: close\r\n\r\nabcdefghij".to_vec(),
+        ])
+        .await;
+        let err3 = download_single_file_resumable(
+            &client, &url3, &final3, "model.gguf", "r3", 0, Some(10), &tasks,
+        )
+        .await
+        .unwrap_err();
+        assert!(err3.contains("206"), "expected unexpected 206 error, got: {err3}");
+        assert!(!final3.exists());
+        let _ = h3.await;
+        let _ = fs::remove_dir_all(&dir3);
+    }
+
+    #[test]
+    fn test_qwen3_tts_dir_readiness_rejects_stale_complete_truncated_oversized() {
+        let dir = make_temp_download_dir("qwen3-tts-readiness");
+        let bin_name = if cfg!(windows) { "speech.exe" } else { "speech" };
+
+        // 1. Stale .complete.json + missing files -> false (both synthetic & prod wrapper)
+        fs::write(dir.join(".complete.json"), r#"{"id":"qwen3-tts-q5-k"}"#).unwrap();
+        assert!(!is_qwen3_tts_dir_ready_with_expected(&dir, 1024));
+        assert!(!is_qwen3_tts_dir_ready(&dir));
+
+        // 2. Stale .complete.json + runtime binary + truncated model.gguf (512 < 1024) -> false
+        fs::write(dir.join(bin_name), b"bin").unwrap();
+        fs::write(dir.join("model.gguf"), vec![0u8; 512]).unwrap();
+        assert!(!is_qwen3_tts_dir_ready_with_expected(&dir, 1024));
+        assert!(!is_qwen3_tts_dir_ready(&dir));
+
+        // 3. Stale .complete.json + runtime binary + oversized model.gguf (1025 > 1024) -> false
+        fs::write(dir.join("model.gguf"), vec![0u8; 1025]).unwrap();
+        assert!(!is_qwen3_tts_dir_ready_with_expected(&dir, 1024));
+        assert!(!is_qwen3_tts_dir_ready(&dir));
+
+        // 4. Exact expected size + runtime binary -> true
+        fs::write(dir.join("model.gguf"), vec![0u8; 1024]).unwrap();
+        assert!(is_qwen3_tts_dir_ready_with_expected(&dir, 1024));
+        // Still false for production wrapper since 1024 != QWEN3_TTS_MODEL_EXPECTED_SIZE (873_894_144)
+        assert!(!is_qwen3_tts_dir_ready(&dir));
+
+        // 5. Active .part file present -> false even if model.gguf matches expected size
+        fs::write(dir.join("model.gguf.part"), b"partial").unwrap();
+        assert!(!is_qwen3_tts_dir_ready_with_expected(&dir, 1024));
+        let _ = fs::remove_file(dir.join("model.gguf.part"));
+
+        // 6. Missing runtime binary -> false
+        let _ = fs::remove_file(dir.join(bin_name));
+        assert!(!is_qwen3_tts_dir_ready_with_expected(&dir, 1024));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_sdcpp_pack_readiness_rejects_stale_complete_missing_truncated_oversized() {
+        let dir = make_temp_download_dir("sdcpp-pack-readiness");
+        let synthetic_pack: &[(&str, &str, &str, u64)] = &[
+            ("repo/a", "a.gguf", "a.gguf", 1024),
+            ("repo/b", "b.gguf", "b.gguf", 512),
+            ("repo/c", "c.safetensors", "c.safetensors", 256),
+        ];
+
+        // 1. Stale .complete.json + missing files -> false
+        fs::write(dir.join(".complete.json"), r#"{"id":"flux2-klein-4b"}"#).unwrap();
+        assert!(!is_pack_files_ready(&dir, synthetic_pack));
+        assert!(!is_sdcpp_pack_dir_ready("flux2-klein-pack", &dir));
+        assert!(!is_sdcpp_pack_dir_ready("z-image-pack", &dir));
+
+        // 2. Truncated file (a.gguf = 512 < 1024) -> false
+        fs::write(dir.join("a.gguf"), vec![0u8; 512]).unwrap();
+        fs::write(dir.join("b.gguf"), vec![0u8; 512]).unwrap();
+        fs::write(dir.join("c.safetensors"), vec![0u8; 256]).unwrap();
+        assert!(!is_pack_files_ready(&dir, synthetic_pack));
+
+        // 3. Oversized file (a.gguf = 1025 > 1024) -> false
+        fs::write(dir.join("a.gguf"), vec![0u8; 1025]).unwrap();
+        assert!(!is_pack_files_ready(&dir, synthetic_pack));
+
+        // 4. Exact expected sizes for all 3 files -> true
+        fs::write(dir.join("a.gguf"), vec![0u8; 1024]).unwrap();
+        assert!(is_pack_files_ready(&dir, synthetic_pack));
+
+        // 5. Active .part file invalidates readiness -> false
+        fs::write(dir.join("b.gguf.part"), b"in-flight").unwrap();
+        assert!(!is_pack_files_ready(&dir, synthetic_pack));
+        let _ = fs::remove_file(dir.join("b.gguf.part"));
+
+        // 6. Production sdcpp packs with tiny files & stale .complete.json MUST be false
+        let flux_dir = make_temp_download_dir("flux2-prod-neg");
+        fs::write(flux_dir.join(".complete.json"), r#"{"id":"flux2-klein-4b"}"#).unwrap();
+        for (_, _, local_name, _) in FLUX2_KLEIN_PACK_FILES {
+            fs::write(flux_dir.join(local_name), vec![0u8; 1024]).unwrap();
+        }
+        assert!(!is_sdcpp_pack_dir_ready("flux2-klein-pack", &flux_dir));
+
+        let z_dir = make_temp_download_dir("zimage-prod-neg");
+        fs::write(z_dir.join(".complete.json"), r#"{"id":"z-image-turbo"}"#).unwrap();
+        for (_, _, local_name, _) in Z_IMAGE_PACK_FILES {
+            fs::write(z_dir.join(local_name), vec![0u8; 1024]).unwrap();
+        }
+        assert!(!is_sdcpp_pack_dir_ready("z-image-pack", &z_dir));
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&flux_dir);
+        let _ = fs::remove_dir_all(&z_dir);
+    }
+
+    #[tokio::test]
+    async fn test_catalog_status_rejects_stale_complete_marker_for_packs() {
+        let root_dir = make_temp_download_dir("catalog-stale-root");
+        let models_dir = root_dir.join("models");
+        fs::create_dir_all(models_dir.join("qwen3-tts-q5-k")).unwrap();
+        fs::create_dir_all(models_dir.join("flux2-klein-4b")).unwrap();
+        fs::create_dir_all(models_dir.join("z-image-turbo")).unwrap();
+
+        // Stale .complete.json ONLY (missing files) for flux2-klein-4b -> installed=false, status="idle", resumable=true
+        fs::write(
+            models_dir.join("flux2-klein-4b").join(".complete.json"),
+            r#"{"id":"flux2-klein-4b"}"#,
+        )
+        .unwrap();
+
+        // Stale .complete.json + truncated model.gguf for qwen3-tts-q5-k -> installed=false, status="paused", resumable=true
+        fs::write(
+            models_dir.join("qwen3-tts-q5-k").join(".complete.json"),
+            r#"{"id":"qwen3-tts-q5-k"}"#,
+        )
+        .unwrap();
+        fs::write(
+            models_dir.join("qwen3-tts-q5-k").join("model.gguf"),
+            vec![0u8; 1024],
+        )
+        .unwrap();
+
+        let mgr = ModelManager::new();
+        // Port 1 is unused so ollama list returns empty cleanly without network
+        let catalog = mgr.get_catalog_status(&root_dir, &models_dir, 1).await;
+
+        let flux = catalog
+            .iter()
+            .find(|v| v.get("provider").and_then(|p| p.as_str()) == Some("flux2-klein-pack"))
+            .expect("flux2-klein-pack entry in catalog");
+        assert_eq!(flux.get("installed").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(flux.get("status").and_then(|v| v.as_str()), Some("idle"));
+        assert_eq!(flux.get("resumable").and_then(|v| v.as_bool()), Some(true));
+
+        let qwen = catalog
+            .iter()
+            .find(|v| v.get("provider").and_then(|p| p.as_str()) == Some("qwen3-tts-pack"))
+            .expect("qwen3-tts-pack entry in catalog");
+        assert_eq!(qwen.get("installed").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(qwen.get("status").and_then(|v| v.as_str()), Some("paused"));
+        assert_eq!(qwen.get("resumable").and_then(|v| v.as_bool()), Some(true));
+
+        // Now add a truncated weight file to flux2-klein-4b -> installed=false, status="paused", resumable=true
+        fs::write(
+            models_dir
+                .join("flux2-klein-4b")
+                .join("flux-2-klein-4b-Q4_K_M.gguf"),
+            vec![0u8; 1024],
+        )
+        .unwrap();
+        let catalog2 = mgr.get_catalog_status(&root_dir, &models_dir, 1).await;
+        let flux2 = catalog2
+            .iter()
+            .find(|v| v.get("provider").and_then(|p| p.as_str()) == Some("flux2-klein-pack"))
+            .expect("flux2-klein-pack entry in catalog");
+        assert_eq!(flux2.get("installed").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(flux2.get("status").and_then(|v| v.as_str()), Some("paused"));
+        assert_eq!(flux2.get("resumable").and_then(|v| v.as_bool()), Some(true));
+
+        // Cross-check image.rs discovery also rejects truncated weights + stale .complete.json
+        fs::write(
+            models_dir.join("z-image-turbo").join(".complete.json"),
+            r#"{"id":"z-image-turbo"}"#,
+        )
+        .unwrap();
+        for (_, _, local_name, _) in Z_IMAGE_PACK_FILES {
+            fs::write(models_dir.join("z-image-turbo").join(local_name), vec![0u8; 1024]).unwrap();
+        }
+        assert!(!crate::image::is_z_image_ready(&root_dir, &models_dir));
+        assert!(!crate::image::is_flux2_klein_ready(&root_dir, &models_dir));
+
+        let _ = fs::remove_dir_all(&root_dir);
+    }
 }

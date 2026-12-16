@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -32,8 +33,11 @@ use crate::knowledge_store::{
 };
 use crate::memory_manager::MemoryManager;
 use crate::models::{
-    build_catalog_status, detect_hardware_json, dir_bytes_and_parts, find_catalog_item,
-    merge_disk_resumable_pulls, spawn_model_pull_task, ModelPullProgress, RECOMMENDED_LOCAL_MODEL,
+    build_catalog_status, cancel_pull, canonical_model_key, check_disk_space_preflight,
+    delete_local_model_pack, detect_hardware_json, dir_bytes_and_parts, find_catalog_item,
+    merge_disk_resumable_pulls, required_bytes_with_margin, resolve_existing_model_dir_in_roots,
+    spawn_model_pull_task, ModelPullProgress, ERR_INSUFFICIENT_DISK_SPACE, ERR_INVALID_MODEL_PATH,
+    ERR_OLLAMA_DELETE_UNSUPPORTED, ERR_UNKNOWN_MODEL, RECOMMENDED_LOCAL_MODEL,
 };
 use crate::policy::{
     slot_for_capability, PolicyError, PolicyStore, PolicyUpdateRequest, RoutingPolicy,
@@ -81,14 +85,36 @@ struct GatewayState {
     data_root_dir: PathBuf,
     updater: Arc<UpdateManager>,
     templates: Arc<dyn CanvasTemplateReadPort>,
+    isolated_mode: Arc<AtomicBool>,
     model_pulls: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
     model_pull_tasks: Arc<StdMutex<HashMap<String, tokio::task::JoinHandle<()>>>>,
+}
+
+impl GatewayState {
+    fn is_isolated(&self) -> bool {
+        self.config.isolated_mode
+            || self.isolated_mode.load(AtomicOrdering::SeqCst)
+            || voice::is_isolated_mode()
+    }
+
+    fn resolve_ollama_base_url(&self) -> Result<String, &'static str> {
+        if self.is_isolated() {
+            return self
+                .config
+                .validated_isolated_ollama_url_for_mode(true)
+                .map(|url| url.trim_end_matches('/').to_string());
+        }
+        Ok(ollama_base_url_for(&self.config))
+    }
 }
 
 pub struct GatewayHandle {
     pub addr: SocketAddr,
     pub url: String,
     updater: Arc<UpdateManager>,
+    isolated_mode: Arc<AtomicBool>,
+    model_pulls: Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
+    model_pull_tasks: Arc<StdMutex<HashMap<String, tokio::task::JoinHandle<()>>>>,
     shutdown_tx: Option<oneshot::Sender<()>>,
     task: Option<tokio::task::JoinHandle<()>>,
 }
@@ -96,6 +122,18 @@ pub struct GatewayHandle {
 impl GatewayHandle {
     pub fn updater(&self) -> Arc<UpdateManager> {
         Arc::clone(&self.updater)
+    }
+
+    pub fn model_pulls(&self) -> Arc<StdMutex<HashMap<String, ModelPullProgress>>> {
+        Arc::clone(&self.model_pulls)
+    }
+
+    pub fn model_pull_tasks(&self) -> Arc<StdMutex<HashMap<String, tokio::task::JoinHandle<()>>>> {
+        Arc::clone(&self.model_pull_tasks)
+    }
+
+    pub fn set_isolated_mode(&self, isolated: bool) {
+        self.isolated_mode.store(isolated, AtomicOrdering::SeqCst);
     }
 
     pub async fn shutdown(mut self) {
@@ -129,6 +167,41 @@ fn is_hop_by_hop(name: &str) -> bool {
             | "upgrade"
             | "host"
     )
+}
+
+const CORE_GATEWAY_BACKCHANNEL_HEADER: &str = "x-workspacex-core-gateway";
+
+fn parse_strict_loopback_host_port(host_hdr: &str) -> Option<u16> {
+    let trimmed = host_hdr.trim();
+    let port_str = if let Some(p) = trimmed.strip_prefix("127.0.0.1:") {
+        p
+    } else if trimmed.len() > "localhost:".len()
+        && trimmed[.."localhost:".len()].eq_ignore_ascii_case("localhost:")
+    {
+        &trimmed["localhost:".len()..]
+    } else {
+        return None;
+    };
+    if port_str.is_empty() || !port_str.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    port_str.parse::<u16>().ok().filter(|&p| p > 0)
+}
+
+fn resolve_trusted_core_gateway_url(req: &Request, state: &GatewayState) -> Option<String> {
+    let port = req
+        .headers()
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .and_then(parse_strict_loopback_host_port)
+        .or_else(|| (state.config.bind_port > 0).then_some(state.config.bind_port))
+        .or_else(|| {
+            state
+                .gateway_url
+                .strip_prefix("http://")
+                .and_then(parse_strict_loopback_host_port)
+        });
+    port.map(|p| format!("http://127.0.0.1:{p}"))
 }
 
 fn is_aidt_api_path(path: &str) -> bool {
@@ -207,6 +280,8 @@ fn is_websocket_upgrade(req: &Request) -> bool {
 
 #[derive(serde::Deserialize)]
 struct ModelPullRequest {
+    #[serde(default, rename = "modelId")]
+    model_id: Option<String>,
     #[serde(default)]
     model: Option<String>,
     #[serde(default)]
@@ -217,13 +292,44 @@ struct ModelPullRequest {
 
 impl ModelPullRequest {
     fn model_id(&self) -> String {
-        self.model
+        self.model_id
             .as_deref()
+            .or(self.model.as_deref())
             .or(self.id.as_deref())
             .unwrap_or("")
             .trim()
             .to_string()
     }
+}
+
+#[derive(serde::Deserialize)]
+struct ModelLifecycleRequest {
+    #[serde(default, rename = "modelId")]
+    model_id: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    id: Option<String>,
+}
+
+impl ModelLifecycleRequest {
+    fn raw_model_id(&self) -> &str {
+        self.model_id
+            .as_deref()
+            .or(self.model.as_deref())
+            .or(self.id.as_deref())
+            .unwrap_or("")
+    }
+}
+
+fn is_invalid_model_id(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+        || trimmed.starts_with('/')
+        || trimmed.chars().any(|c| c.is_whitespace())
 }
 
 #[derive(serde::Deserialize)]
@@ -289,8 +395,8 @@ fn ollama_base_url_for(config: &CoreConfig) -> String {
 }
 
 async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
-    let base = ollama_base_url_for(&state.config);
-    let url = format!("{base}/api/tags");
+    let isolated = state.is_isolated();
+    let resolved_base = state.resolve_ollama_base_url();
     let hardware = detect_hardware_json();
     let mut pulls = state
         .model_pulls
@@ -299,27 +405,35 @@ async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl Into
         .unwrap_or_default();
     merge_disk_resumable_pulls(&mut pulls, &state.models_dir);
 
-    let (ollama_running, models) = match state
-        .client
-        .get(&url)
-        .timeout(Duration::from_secs(2))
-        .send()
-        .await
-    {
-        Ok(resp) if resp.status().is_success() => {
-            let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
-            let models: Vec<String> = parsed
-                .get("models")
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
-            (true, models)
+    let (ollama_running, models) = match &resolved_base {
+        Ok(base) => {
+            let url = format!("{base}/api/tags");
+            match state
+                .client
+                .get(&url)
+                .timeout(Duration::from_secs(2))
+                .send()
+                .await
+            {
+                Ok(resp) if resp.status().is_success() => {
+                    let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
+                    let models: Vec<String> = parsed
+                        .get("models")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|m| {
+                                    m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string())
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    (true, models)
+                }
+                _ => (false, Vec::new()),
+            }
         }
-        _ => (false, Vec::new()),
+        Err(_) => (false, Vec::new()),
     };
 
     let has_recommended = models
@@ -334,10 +448,15 @@ async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl Into
     );
     let voice_st = voice::voice_status(&state.data_root_dir, &state.models_dir);
 
+    let ollama_url_opt = resolved_base.as_ref().ok().cloned();
+    let ollama_error_opt = resolved_base.as_ref().err().copied();
+
     Json(json!({
         "ok": true,
+        "isolated_mode": isolated,
         "ollama_running": ollama_running,
-        "ollama_url": base,
+        "ollama_url": ollama_url_opt,
+        "ollama_error": ollama_error_opt,
         "models": models,
         "pulls": pulls,
         "recommended_model": RECOMMENDED_LOCAL_MODEL,
@@ -366,18 +485,39 @@ async fn core_models_pull_pause(
     State(state): State<Arc<GatewayState>>,
     Json(body): Json<ModelPullRequest>,
 ) -> impl IntoResponse {
-    let model = body.model_id();
-    if model.is_empty() {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "errorCode": "ISOLATED_MODE_BLOCKED",
+                "error": "model pull pause is disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
+
+    let raw_model = body.model_id();
+    if raw_model.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "ok": false, "error": "model is required" })),
         )
             .into_response();
     }
-    if let Ok(mut tasks) = state.model_pull_tasks.lock() {
-        if let Some(handle) = tasks.remove(&model) {
-            handle.abort();
-        }
+    let model = canonical_model_key(&raw_model);
+    let active_handle = state
+        .model_pull_tasks
+        .lock()
+        .ok()
+        .and_then(|mut tasks| {
+            tasks
+                .remove(&model)
+                .or_else(|| (model != raw_model).then(|| tasks.remove(&raw_model)).flatten())
+        });
+    if let Some(handle) = active_handle {
+        handle.abort();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
     }
     let disk_state = find_catalog_item(&model)
         .filter(|item| item.provider != "ollama" && !item.local_subdir.is_empty())
@@ -388,6 +528,9 @@ async fn core_models_pull_pause(
         });
     let updated = {
         let mut guard = state.model_pulls.lock().unwrap();
+        if model != raw_model {
+            guard.remove(&raw_model);
+        }
         let entry = guard.entry(model.clone()).or_insert_with(|| {
             let (dl, tot) = disk_state.unwrap_or((0, 0));
             let pct = if tot > 0 { ((dl * 100) / tot).min(99) } else { 0 };
@@ -401,6 +544,10 @@ async fn core_models_pull_pause(
                 speed_bps: 0,
                 resumable: true,
                 error: None,
+                error_code: None,
+                available_disk_bytes: None,
+                required_disk_bytes: None,
+                shortfall_bytes: None,
                 updated_at: now_ms(),
             }
         });
@@ -420,6 +567,10 @@ async fn core_models_pull_pause(
         entry.speed_bps = 0;
         entry.resumable = true;
         entry.error = None;
+        entry.error_code = None;
+        entry.available_disk_bytes = None;
+        entry.required_disk_bytes = None;
+        entry.shortfall_bytes = None;
         entry.updated_at = now_ms();
         entry.clone()
     };
@@ -430,8 +581,234 @@ async fn core_models_pull_pause(
     .into_response()
 }
 
+async fn core_models_pull_cancel(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<ModelLifecycleRequest>,
+) -> impl IntoResponse {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "errorCode": "ISOLATED_MODE_BLOCKED",
+                "error": "model pull cancel is disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
+
+    let raw = body.raw_model_id();
+    if is_invalid_model_id(raw) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "ok": false,
+                "errorCode": "INVALID_MODEL_ID",
+                "error": "modelId must be a non-empty valid model identifier without path traversal",
+            })),
+        )
+            .into_response();
+    }
+
+    let trimmed = raw.trim();
+    let Some(item) = find_catalog_item(trimmed) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({
+                "ok": false,
+                "errorCode": "MODEL_NOT_FOUND",
+                "error": format!("Unknown catalog model: {trimmed}"),
+            })),
+        )
+            .into_response();
+    };
+
+    match cancel_pull(
+        &state.models_dir,
+        item.id,
+        &state.model_pulls,
+        &state.model_pull_tasks,
+    )
+    .await
+    {
+        Ok(res) => {
+            let did_cancel = res.aborted_active_task || res.removed_part_files > 0;
+            let status = if did_cancel {
+                "cancelled"
+            } else {
+                "not_running"
+            };
+            Json(json!({
+                "ok": true,
+                "modelId": res.model,
+                "status": status,
+                "cancelled": did_cancel,
+                "abortedActiveTask": res.aborted_active_task,
+                "removedPartFiles": res.removed_part_files,
+            }))
+            .into_response()
+        }
+        Err(err) => {
+            let (http_status, error_code) = match err.code.as_str() {
+                ERR_INVALID_MODEL_PATH => (StatusCode::BAD_REQUEST, "INVALID_MODEL_ID"),
+                ERR_UNKNOWN_MODEL => (StatusCode::NOT_FOUND, "MODEL_NOT_FOUND"),
+                _ => (StatusCode::INTERNAL_SERVER_ERROR, err.code.as_str()),
+            };
+            (
+                http_status,
+                Json(json!({
+                    "ok": false,
+                    "errorCode": error_code,
+                    "error": err.message,
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn core_models_delete(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<ModelLifecycleRequest>,
+) -> impl IntoResponse {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "errorCode": "ISOLATED_MODE_BLOCKED",
+                "error": "model deletion is disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
+
+    let raw = body.raw_model_id();
+    if is_invalid_model_id(raw) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "ok": false,
+                "errorCode": "INVALID_MODEL_ID",
+                "error": "modelId must be a non-empty valid model identifier without path traversal",
+            })),
+        )
+            .into_response();
+    }
+
+    let trimmed = raw.trim();
+    let Some(item) = find_catalog_item(trimmed) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(json!({
+                "ok": false,
+                "errorCode": "MODEL_NOT_FOUND",
+                "error": format!("Unknown catalog model: {trimmed}"),
+            })),
+        )
+            .into_response();
+    };
+
+    if item.provider == "ollama" || item.local_subdir.is_empty() {
+        return (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(json!({
+                "ok": false,
+                "modelId": item.id,
+                "deleted": false,
+                "errorCode": ERR_OLLAMA_DELETE_UNSUPPORTED,
+                "error": format!(
+                    "Ollama model deletion is not supported via local filesystem delete: {}",
+                    item.id
+                ),
+            })),
+        )
+            .into_response();
+    }
+
+    match delete_local_model_pack(
+        &state.models_dir,
+        item.id,
+        &state.model_pulls,
+        &state.model_pull_tasks,
+    )
+    .await
+    {
+        Ok(res) => {
+            if !res.deleted {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({
+                        "ok": false,
+                        "modelId": res.model,
+                        "deleted": false,
+                        "status": "not_installed",
+                        "errorCode": "MODEL_NOT_INSTALLED",
+                        "error": "模型未安装或目录不存在",
+                    })),
+                )
+                    .into_response();
+            }
+            Json(json!({
+                "ok": true,
+                "modelId": res.model,
+                "deleted": true,
+                "status": "deleted",
+                "removedBytes": res.removed_bytes,
+            }))
+            .into_response()
+        }
+        Err(err) => {
+            if err.code == ERR_OLLAMA_DELETE_UNSUPPORTED {
+                return (
+                    StatusCode::NOT_IMPLEMENTED,
+                    Json(json!({
+                        "ok": false,
+                        "modelId": item.id,
+                        "deleted": false,
+                        "errorCode": ERR_OLLAMA_DELETE_UNSUPPORTED,
+                        "error": err.message,
+                    })),
+                )
+                    .into_response();
+            }
+            let (http_status, error_code) = match err.code.as_str() {
+                ERR_INVALID_MODEL_PATH => (StatusCode::BAD_REQUEST, "INVALID_MODEL_ID"),
+                ERR_UNKNOWN_MODEL => (StatusCode::NOT_FOUND, "MODEL_NOT_FOUND"),
+                _ => (StatusCode::INTERNAL_SERVER_ERROR, err.code.as_str()),
+            };
+            (
+                http_status,
+                Json(json!({
+                    "ok": false,
+                    "errorCode": error_code,
+                    "error": err.message,
+                })),
+            )
+                .into_response()
+        }
+    }
+}
+
 async fn core_models_start_ollama(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
-    let base = ollama_base_url_for(&state.config);
+    let isolated = state.is_isolated();
+    let base = match state.resolve_ollama_base_url() {
+        Ok(base) => base,
+        Err(reason) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "ok": false,
+                    "isolated_mode": isolated,
+                    "ollama_running": false,
+                    "started": false,
+                    "errorCode": reason,
+                    "error": "host ollama startup is disabled in isolated mode",
+                })),
+            )
+                .into_response();
+        }
+    };
     let tags_url = format!("{base}/api/tags");
     if state
         .client
@@ -448,6 +825,22 @@ async fn core_models_start_ollama(State(state): State<Arc<GatewayState>>) -> imp
             "started": false,
         }))
         .into_response();
+    }
+
+    // Never spawn host subprocesses (e.g. `ollama serve`) in isolated mode under any condition.
+    if isolated {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "isolated_mode": true,
+                "ollama_running": false,
+                "started": false,
+                "errorCode": "ISOLATED_SUBPROCESS_BLOCKED",
+                "error": "host subprocess launch (ollama serve) is disabled in isolated mode; configured isolated Ollama target is unreachable",
+            })),
+        )
+            .into_response();
     }
 
     let mut candidates: Vec<String> = vec!["ollama".to_string()];
@@ -521,14 +914,49 @@ async fn core_models_pull(
     State(state): State<Arc<GatewayState>>,
     Json(body): Json<ModelPullRequest>,
 ) -> impl IntoResponse {
-    let model = body.model_id();
-    if model.is_empty() {
+    let raw_model = body.model_id();
+    if raw_model.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "ok": false, "error": "model is required" })),
         )
             .into_response();
     }
+    let model = canonical_model_key(&raw_model);
+    let catalog_item = find_catalog_item(&model);
+    let is_non_ollama = catalog_item
+        .map(|item| item.provider != "ollama")
+        .unwrap_or(false);
+
+    // Fail closed BEFORE any pre-download state mutation or outbound HTTP request.
+    if state.is_isolated() && is_non_ollama {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "isolated_mode": true,
+                "errorCode": "ISOLATED_MODE_BLOCKED",
+                "error": "model pull is disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
+
+    let ollama_base = match state.resolve_ollama_base_url() {
+        Ok(base) => base,
+        Err(reason) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "ok": false,
+                    "isolated_mode": state.is_isolated(),
+                    "errorCode": reason,
+                    "error": "model pulls are disabled in isolated mode without an allowlisted isolated Ollama URL",
+                })),
+            )
+                .into_response();
+        }
+    };
 
     // Idempotent: if already actively downloading this model, return live progress.
     let already_running = state
@@ -555,7 +983,7 @@ async fn core_models_pull(
         .lock()
         .ok()
         .and_then(|g| g.get(&model).cloned());
-    let disk_state = find_catalog_item(&model)
+    let disk_state = catalog_item
         .filter(|item| item.provider != "ollama" && !item.local_subdir.is_empty())
         .map(|item| {
             let dir = state.models_dir.join(item.local_subdir);
@@ -578,10 +1006,70 @@ async fn core_models_pull(
         previous.as_ref().map(|p| p.percent).unwrap_or(0)
     };
 
+    // X02: Synchronous disk-space preflight for local filesystem model packs BEFORE spawning task.
+    if let Some(item) = catalog_item.filter(|i| i.provider != "ollama") {
+        let extra_roots = crate::config::legacy_models_search_dirs(&state.models_dir);
+        let already_installed =
+            resolve_existing_model_dir_in_roots(item, &state.models_dir, &extra_roots).is_some();
+        if !already_installed {
+            let remaining_raw = item.estimated_bytes.saturating_sub(prev_dl);
+            if let Err(err) = check_disk_space_preflight(&state.models_dir, remaining_raw) {
+                if err.code == ERR_INSUFFICIENT_DISK_SPACE {
+                    let avail = err.available_bytes.unwrap_or(0);
+                    let req = err
+                        .required_bytes
+                        .unwrap_or_else(|| required_bytes_with_margin(remaining_raw));
+                    let shortfall = err
+                        .shortfall_bytes
+                        .unwrap_or_else(|| req.saturating_sub(avail));
+                    let err_text = err.to_string();
+                    let failed_progress = ModelPullProgress {
+                        model: model.clone(),
+                        status: "error".to_string(),
+                        message: err_text.clone(),
+                        downloaded_bytes: prev_dl,
+                        total_bytes: if prev_tot > 0 {
+                            prev_tot
+                        } else {
+                            item.estimated_bytes
+                        },
+                        percent: prev_pct,
+                        speed_bps: 0,
+                        resumable: true,
+                        error: Some(err_text),
+                        error_code: Some(ERR_INSUFFICIENT_DISK_SPACE.to_string()),
+                        available_disk_bytes: Some(avail),
+                        required_disk_bytes: Some(req),
+                        shortfall_bytes: Some(shortfall),
+                        updated_at: now_ms(),
+                    };
+                    if let Ok(mut pulls) = state.model_pulls.lock() {
+                        pulls.insert(model.clone(), failed_progress.clone());
+                    }
+                    return (
+                        StatusCode::INSUFFICIENT_STORAGE,
+                        Json(json!({
+                            "ok": false,
+                            "model": model,
+                            "modelId": model,
+                            "errorCode": ERR_INSUFFICIENT_DISK_SPACE,
+                            "error": err.message,
+                            "requiredBytes": req,
+                            "availableBytes": avail,
+                            "shortfallBytes": shortfall,
+                            "requiredDiskBytes": req,
+                            "availableDiskBytes": avail,
+                            "shortfallDiskBytes": shortfall,
+                            "pull": failed_progress,
+                        })),
+                    )
+                        .into_response();
+                }
+            }
+        }
+    }
+
     let is_resuming = previous.as_ref().map(|p| p.resumable).unwrap_or(false) || prev_dl > 0;
-    let is_non_ollama = find_catalog_item(&model)
-        .map(|item| item.provider != "ollama")
-        .unwrap_or(false);
     let initial = ModelPullProgress {
         model: model.clone(),
         status: "downloading".to_string(),
@@ -598,6 +1086,10 @@ async fn core_models_pull(
         speed_bps: 0,
         resumable: true,
         error: None,
+        error_code: None,
+        available_disk_bytes: None,
+        required_disk_bytes: None,
+        shortfall_bytes: None,
         updated_at: now_ms(),
     };
     if let Ok(mut pulls) = state.model_pulls.lock() {
@@ -607,7 +1099,7 @@ async fn core_models_pull(
     let handle = spawn_model_pull_task(
         model.clone(),
         body.mirror,
-        ollama_base_url_for(&state.config),
+        ollama_base,
         state.models_dir.clone(),
         state.updater_client.clone(),
         Arc::clone(&state.model_pulls),
@@ -674,12 +1166,17 @@ async fn core_models_chat(
         })
         .unwrap_or_else(|| RECOMMENDED_LOCAL_MODEL.to_string());
 
+    let isolated = state.is_isolated();
     let slot_target = slot_cfg
         .as_ref()
         .map(|s| s.target.as_str())
         .unwrap_or("local");
-    let wants_private = !privacy_locked && slot_target == "private";
-    let wants_cloud = !privacy_locked
+    let wants_private = !isolated
+        && !privacy_locked
+        && policy.preset != "local-only"
+        && slot_target == "private";
+    let wants_cloud = !isolated
+        && !privacy_locked
         && policy.preset != "local-only"
         && slot_target == "cloud";
     let allow_local_fallback = slot_cfg
@@ -687,6 +1184,22 @@ async fn core_models_chat(
         .map(|s| s.fallback_to_local)
         .unwrap_or(true)
         && policy.fallback_rules.on_cloud_unavailable == "fallback-local";
+
+    if isolated
+        && !allow_local_fallback
+        && (slot_target == "private" || slot_target == "cloud")
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "isolated_mode": true,
+                "errorCode": "ISOLATED_CLOUD_BLOCKED",
+                "error": "remote cloud/private AI calls are disabled in isolated mode",
+            })),
+        )
+            .into_response();
+    }
 
     let mut budget_downgraded = false;
     if wants_private {
@@ -893,15 +1406,17 @@ async fn core_models_chat(
                     } else {
                         format!("{trimmed_ep}/v1/chat/completions")
                     };
+                    let chat_body = crate::runtime_v2::build_openai_compat_chat_body(
+                        trimmed_ep,
+                        &cloud_model,
+                        &json!(messages),
+                        &json!({}),
+                    );
                     let mut req = state
                         .client
                         .post(&chat_url)
-                        .timeout(Duration::from_secs(120))
-                        .json(&json!({
-                            "model": cloud_model,
-                            "messages": messages,
-                            "stream": false,
-                        }));
+                        .timeout(Duration::from_secs(210))
+                        .json(&chat_body);
                     if let Some(k) = api_key.as_deref().filter(|s| !s.trim().is_empty()) {
                         req = req.bearer_auth(k);
                     }
@@ -966,7 +1481,22 @@ async fn core_models_chat(
         }
     }
 
-    let url = format!("{}/api/chat", ollama_base_url_for(&state.config));
+    let ollama_base = match state.resolve_ollama_base_url() {
+        Ok(base) => base,
+        Err(reason) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "ok": false,
+                    "isolated_mode": isolated,
+                    "errorCode": reason,
+                    "error": "isolated mode has no allowlisted local Ollama endpoint",
+                })),
+            )
+                .into_response();
+        }
+    };
+    let url = format!("{ollama_base}/api/chat");
     match state
         .client
         .post(&url)
@@ -1119,15 +1649,37 @@ async fn core_audio_transcribe(
             .into_response();
     }
 
+    let isolated = state.is_isolated();
     let asr_base = state
         .config
         .asr_base_url
         .clone()
-        .or_else(|| std::env::var("WORKSPACEX_ASR_URL").ok())
+        .or_else(|| {
+            if isolated {
+                None
+            } else {
+                std::env::var("WORKSPACEX_ASR_URL").ok()
+            }
+        })
         .filter(|s| !s.trim().is_empty())
         .map(|s| s.trim_end_matches('/').to_string());
 
     if let Some(base) = asr_base {
+        let base = match state.config.validated_isolated_upstream_for_mode(isolated, &base, "asr") {
+            Ok(valid) => valid.to_string(),
+            Err(reason) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "isolated_mode": isolated,
+                        "errorCode": reason,
+                        "error": "ASR upstream blocked in isolated mode",
+                    })),
+                )
+                    .into_response();
+            }
+        };
         let endpoint = if base.ends_with("/transcribe") || base.ends_with("/transcriptions") {
             base
         } else {
@@ -1473,11 +2025,80 @@ async fn v1_runtime_policy_post(
     }
 }
 
+fn is_policy_or_security_gate_rejection(res: &Value) -> bool {
+    res.get("ok").and_then(|v| v.as_bool()) == Some(false)
+        && matches!(
+            res.get("errorCode").and_then(|v| v.as_str()),
+            Some(
+                "SILENT_FALLBACK_FORBIDDEN"
+                    | "LOCAL_ONLY_CLOUD_BLOCKED"
+                    | "CLOUD_AUTHORIZATION_REQUIRED"
+                    | "PRIVACY_LOCK_CLOUD_BLOCKED"
+                    | "MONTHLY_TOKEN_BUDGET_EXCEEDED"
+                    | "ISOLATED_CLOUD_BLOCKED"
+                    | "ISOLATED_UPSTREAM_BLOCKED"
+                    | "ISOLATED_SUBPROCESS_BLOCKED"
+            )
+        )
+}
+
 async fn v1_capabilities_invoke(
     State(state): State<Arc<GatewayState>>,
-    Json(payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
+    Json(mut payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
 ) -> impl IntoResponse {
-    let ollama_base = ollama_base_url_for(&state.config);
+    if state.is_isolated() {
+        if matches!(
+            payload.execution_mode.as_str(),
+            "cloud-only" | "private-ai"
+        ) {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "ok": false,
+                    "isolated_mode": true,
+                    "errorCode": "ISOLATED_CLOUD_BLOCKED",
+                    "errorMessage": "cloud and private-ai execution modes are disabled in isolated mode",
+                })),
+            )
+                .into_response();
+        }
+        let ollama_base = match state.resolve_ollama_base_url() {
+            Ok(base) => base,
+            Err(reason) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "isolated_mode": true,
+                        "errorCode": reason,
+                        "errorMessage": "isolated mode rejected unvalidated Ollama target",
+                    })),
+                )
+                    .into_response();
+            }
+        };
+        let mut isolated_cfg = state.config.clone();
+        isolated_cfg.isolated_mode = true;
+        isolated_cfg.cloud_base_url = None;
+        isolated_cfg.cloud_api_key = None;
+        isolated_cfg.private_ai_base_url = None;
+        payload.execution_mode = "local-only".to_string();
+        let res = crate::runtime_v2::invoke_capability_with_policy(
+            &state.client,
+            &ollama_base,
+            &state.memory,
+            &isolated_cfg,
+            Some(&state.policy),
+            payload,
+        )
+        .await;
+        if is_policy_or_security_gate_rejection(&res) {
+            return (StatusCode::FORBIDDEN, Json(res)).into_response();
+        }
+        return Json(res).into_response();
+    }
+
+    let ollama_base = state.resolve_ollama_base_url().unwrap_or_default();
     let res = crate::runtime_v2::invoke_capability_with_policy(
         &state.client,
         &ollama_base,
@@ -1487,7 +2108,10 @@ async fn v1_capabilities_invoke(
         payload,
     )
     .await;
-    Json(res)
+    if is_policy_or_security_gate_rejection(&res) {
+        return (StatusCode::FORBIDDEN, Json(res)).into_response();
+    }
+    Json(res).into_response()
 }
 
 async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -1498,11 +2122,24 @@ async fn core_health(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
         "supports_desktop": true,
         "supports_browser": true,
         "supports_websocket_proxy": true,
+        "isolated_mode": state.is_isolated(),
         "gateway_url": state.gateway_url,
     }))
 }
 
 async fn core_update_check(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "current_version": state.config.app_version,
+                "update_available": false,
+                "error": "updates and external manifest probes are disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
     let mut result = check_for_update(
         &state.updater_client,
         &state.config.update_manifest_url,
@@ -1510,7 +2147,7 @@ async fn core_update_check(State(state): State<Arc<GatewayState>>) -> impl IntoR
     )
     .await;
     result.download_state = Some(state.updater.download_state());
-    Json(result)
+    Json(result).into_response()
 }
 
 async fn core_update_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -1521,6 +2158,16 @@ async fn core_update_download(
     State(state): State<Arc<GatewayState>>,
     Json(body): Json<DownloadUpdateRequest>,
 ) -> impl IntoResponse {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "error": "update downloads are disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
     match state
         .updater
         .start_download(state.updater_client.clone(), body)
@@ -1538,6 +2185,16 @@ async fn core_update_install(
     State(state): State<Arc<GatewayState>>,
     body: Option<Json<InstallUpdateRequest>>,
 ) -> impl IntoResponse {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "error": "update installs are disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
     let req = body.map(|Json(b)| b).unwrap_or_default();
     match state.updater.install_update(req) {
         Ok(res) => Json(res).into_response(),
@@ -1558,6 +2215,16 @@ async fn core_web_hotfix_status(State(state): State<Arc<GatewayState>>) -> impl 
 }
 
 async fn core_web_hotfix_apply(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "updated": false,
+                "reason": "disabled_in_isolated_preview",
+            })),
+        )
+            .into_response();
+    }
     let res = state
         .updater
         .apply_web_hotfix(
@@ -1566,7 +2233,7 @@ async fn core_web_hotfix_apply(State(state): State<Arc<GatewayState>>) -> impl I
             &state.config.app_version,
         )
         .await;
-    Json(res)
+    Json(res).into_response()
 }
 
 async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -1614,8 +2281,16 @@ async fn core_set_mode(
 }
 
 async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
-    let api_health_url = format!("{}/healthz", state.config.api_upstream);
+    let isolated = state.is_isolated();
+    let api_upstream = state.config.api_upstream.trim();
     let api_fut = async {
+        let Ok(validated_api) = state
+            .config
+            .validated_isolated_upstream_for_mode(isolated, api_upstream, "api")
+        else {
+            return false;
+        };
+        let api_health_url = format!("{}/healthz", validated_api.trim_end_matches('/'));
         state
             .client
             .get(&api_health_url)
@@ -1629,10 +2304,16 @@ async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
     let web_fut = async {
         match (&state.config.static_web_dir, &state.config.web_upstream) {
             (Some(dir), _) if dir.exists() => ("static-spa", true),
-            (_, Some(web_url)) => {
+            (_, Some(web_url)) if !web_url.trim().is_empty() => {
+                let Ok(validated_web) = state
+                    .config
+                    .validated_isolated_upstream_for_mode(isolated, web_url, "web")
+                else {
+                    return ("upstream-proxy", false);
+                };
                 let ok = state
                     .client
-                    .get(web_url)
+                    .get(validated_web)
                     .timeout(Duration::from_millis(800))
                     .send()
                     .await
@@ -1883,6 +2564,7 @@ async fn dispatch_fallback(
     State(state): State<Arc<GatewayState>>,
     req: Request,
 ) -> Response {
+    let isolated = state.is_isolated();
     let path = req.uri().path().to_string();
     let path_and_query = req
         .uri()
@@ -1901,17 +2583,57 @@ async fn dispatch_fallback(
             )
                 .into_response();
         };
+        let validated_aidt = match state
+            .config
+            .validated_isolated_upstream_for_mode(isolated, &aidt_upstream, "aidt")
+        {
+            Ok(valid) => valid.to_string(),
+            Err(reason) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "error": reason,
+                        "errorCode": reason,
+                        "isolated_mode": isolated,
+                    })),
+                )
+                    .into_response();
+            }
+        };
         let stripped_pq = path_and_query
             .strip_prefix("/_aidt")
             .unwrap_or(&path_and_query)
             .to_string();
-        if is_websocket_upgrade(&req) {
-            return handle_ws_upgrade(state, req, aidt_upstream, stripped_pq).await;
+        let trusted_gw = resolve_trusted_core_gateway_url(&req, &state);
+        let mut req = req;
+        req.headers_mut().remove(CORE_GATEWAY_BACKCHANNEL_HEADER);
+        if let Some(gw_url) = trusted_gw {
+            if let Ok(hv) = HeaderValue::from_str(&gw_url) {
+                req.headers_mut().insert(
+                    HeaderName::from_static(CORE_GATEWAY_BACKCHANNEL_HEADER),
+                    hv,
+                );
+            }
         }
-        return proxy_request_with_path(&state.client, &aidt_upstream, req, &stripped_pq).await;
+        if is_websocket_upgrade(&req) {
+            return handle_ws_upgrade(state, req, validated_aidt, stripped_pq).await;
+        }
+        return proxy_request_with_path(&state.client, &validated_aidt, req, &stripped_pq).await;
     }
 
     if is_aidt_static_path(&path) {
+        if path == "/_aidt" {
+            let target = match path_and_query.strip_prefix("/_aidt") {
+                Some(rest) if rest.starts_with('?') => format!("/_aidt/{rest}"),
+                _ => "/_aidt/".to_string(),
+            };
+            return (
+                StatusCode::PERMANENT_REDIRECT,
+                [(axum::http::header::LOCATION, target)],
+            )
+                .into_response();
+        }
         if let Some(dir) = &state.config.aidt_static_dir {
             if dir.exists() {
                 let stripped_pq = match path_and_query.strip_prefix("/_aidt") {
@@ -1919,6 +2641,33 @@ async fn dispatch_fallback(
                     Some(rest) if rest.starts_with('?') => format!("/{rest}"),
                     Some(rest) => rest.to_string(),
                 };
+                let stripped_path = stripped_pq.split('?').next().unwrap_or("/");
+                let rel_path = stripped_path.trim_start_matches('/');
+                let has_static_ext = rel_path
+                    .rsplit('/')
+                    .next()
+                    .and_then(|seg| seg.rsplit_once('.'))
+                    .map(|(_, ext)| {
+                        matches!(
+                            ext.to_ascii_lowercase().as_str(),
+                            "m4a" | "wav" | "mp3" | "ogg" | "mp4" | "webm"
+                                | "jpg" | "jpeg" | "png" | "gif" | "svg" | "webp" | "ico"
+                                | "js" | "mjs" | "css" | "map" | "json" | "woff" | "woff2"
+                                | "glb" | "gltf" | "stl" | "pdf"
+                        )
+                    })
+                    .unwrap_or(false);
+                if has_static_ext && !rel_path.contains("..") && !dir.join(rel_path).is_file() {
+                    return (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({
+                            "ok": false,
+                            "error": "AIDT_ASSET_NOT_FOUND",
+                            "path": stripped_path
+                        })),
+                    )
+                        .into_response();
+                }
                 let mut req = req;
                 if let Ok(new_uri) = stripped_pq.parse::<Uri>() {
                     *req.uri_mut() = new_uri;
@@ -1947,27 +2696,85 @@ async fn dispatch_fallback(
 
     if is_websocket_upgrade(&req) {
         let is_api_ws = is_api_ws_path(&path);
-        let upstream = if is_api_ws {
-            state.config.api_upstream.clone()
+        let (upstream, upstream_kind) = if is_api_ws {
+            (state.config.api_upstream.clone(), "api")
         } else if let Some(web) = &state.config.web_upstream {
-            web.clone()
+            (web.clone(), "web")
         } else {
-            state.config.api_upstream.clone()
+            (state.config.api_upstream.clone(), "api")
+        };
+        if upstream.trim().is_empty() {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "ok": false,
+                    "error": "API_UPSTREAM_NOT_CONFIGURED",
+                    "isolated_mode": isolated,
+                })),
+            )
+                .into_response();
+        }
+        let validated_ws = match state
+            .config
+            .validated_isolated_upstream_for_mode(isolated, &upstream, upstream_kind)
+        {
+            Ok(valid) => valid.to_string(),
+            Err(reason) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "error": reason,
+                        "errorCode": reason,
+                        "isolated_mode": isolated,
+                    })),
+                )
+                    .into_response();
+            }
         };
         let forward_pq = if is_api_ws && state.config.strip_api_prefix {
             strip_api_prefix_pq(&path_and_query)
         } else {
             path_and_query
         };
-        return handle_ws_upgrade(state, req, upstream, forward_pq).await;
+        return handle_ws_upgrade(state, req, validated_ws, forward_pq).await;
     }
 
     if is_api_path(&path) {
+        if state.config.api_upstream.trim().is_empty() {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "ok": false,
+                    "error": "API_UPSTREAM_NOT_CONFIGURED",
+                    "isolated_mode": isolated,
+                })),
+            )
+                .into_response();
+        }
+        let validated_api = match state
+            .config
+            .validated_isolated_upstream_for_mode(isolated, &state.config.api_upstream, "api")
+        {
+            Ok(valid) => valid.to_string(),
+            Err(reason) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "error": reason,
+                        "errorCode": reason,
+                        "isolated_mode": isolated,
+                    })),
+                )
+                    .into_response();
+            }
+        };
         if state.config.strip_api_prefix {
             let stripped = strip_api_prefix_pq(&path_and_query);
-            return proxy_request_with_path(&state.client, &state.config.api_upstream, req, &stripped).await;
+            return proxy_request_with_path(&state.client, &validated_api, req, &stripped).await;
         }
-        return proxy_request(&state.client, &state.config.api_upstream, req).await;
+        return proxy_request(&state.client, &validated_api, req).await;
     }
 
     if let Some(dir) = &state.config.static_web_dir {
@@ -1986,7 +2793,27 @@ async fn dispatch_fallback(
     }
 
     if let Some(web_upstream) = &state.config.web_upstream {
-        return proxy_request(&state.client, web_upstream, req).await;
+        if !web_upstream.trim().is_empty() {
+            let validated_web = match state
+                .config
+                .validated_isolated_upstream_for_mode(isolated, web_upstream, "web")
+            {
+                Ok(valid) => valid.to_string(),
+                Err(reason) => {
+                    return (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        Json(json!({
+                            "ok": false,
+                            "error": reason,
+                            "errorCode": reason,
+                            "isolated_mode": isolated,
+                        })),
+                    )
+                        .into_response();
+                }
+            };
+            return proxy_request(&state.client, &validated_web, req).await;
+        }
     }
 
     (
@@ -2067,6 +2894,10 @@ pub async fn start_gateway_with_template_store(
     let models_dir = resolve_models_dir(config.models_dir.as_deref());
     let data_root_dir = resolve_workspacex_root_dir(&models_dir);
 
+    let isolated_mode = Arc::new(AtomicBool::new(
+        config.isolated_mode || voice::is_isolated_mode(),
+    ));
+
     let state = Arc::new(GatewayState {
         config,
         client,
@@ -2085,9 +2916,12 @@ pub async fn start_gateway_with_template_store(
         data_root_dir,
         updater: Arc::clone(&updater),
         templates,
+        isolated_mode: Arc::clone(&isolated_mode),
         model_pulls: Arc::new(StdMutex::new(HashMap::new())),
         model_pull_tasks: Arc::new(StdMutex::new(HashMap::new())),
     });
+    let handle_model_pulls = Arc::clone(&state.model_pulls);
+    let handle_model_pull_tasks = Arc::clone(&state.model_pull_tasks);
 
     // Restrict CORS strictly to loopback & Tauri origins (prevents localhost hijacking from external websites).
     let cors = CorsLayer::new()
@@ -2112,6 +2946,8 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/models/pull", axum::routing::post(core_models_pull))
         .route("/_core/models/pull/status", get(core_models_pull_status))
         .route("/_core/models/pull/pause", axum::routing::post(core_models_pull_pause))
+        .route("/_core/models/pull/cancel", axum::routing::post(core_models_pull_cancel))
+        .route("/_core/models/delete", axum::routing::post(core_models_delete))
         .route("/_core/models/start-ollama", axum::routing::post(core_models_start_ollama))
         .route("/_core/models/chat", axum::routing::post(core_models_chat))
         .route(
@@ -2154,6 +2990,9 @@ pub async fn start_gateway_with_template_store(
         addr,
         url: gateway_url,
         updater,
+        isolated_mode,
+        model_pulls: handle_model_pulls,
+        model_pull_tasks: handle_model_pull_tasks,
         shutdown_tx: Some(shutdown_tx),
         task: Some(task),
     })
@@ -2161,7 +3000,63 @@ pub async fn start_gateway_with_template_store(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_api_path, is_api_ws_path};
+    use super::{is_api_path, is_api_ws_path, parse_strict_loopback_host_port, start_gateway, CORE_GATEWAY_BACKCHANNEL_HEADER};
+    use crate::config::CoreConfig;
+    use axum::{http::HeaderMap, routing::post, Json, Router};
+    use serde_json::{json, Value};
+
+    #[test]
+    fn parses_only_strict_loopback_host_ports() {
+        assert_eq!(parse_strict_loopback_host_port("127.0.0.1:4310"), Some(4310));
+        assert_eq!(parse_strict_loopback_host_port("LOCALHOST:65535"), Some(65535));
+        assert_eq!(parse_strict_loopback_host_port("127.0.0.1:0"), None);
+        assert_eq!(parse_strict_loopback_host_port("127.0.0.1:70000"), None);
+        assert_eq!(parse_strict_loopback_host_port("evil.example.com:4310"), None);
+        assert_eq!(parse_strict_loopback_host_port("127.0.0.1:4310/evil"), None);
+    }
+
+    #[tokio::test]
+    async fn aidt_proxy_strips_spoofed_backchannel_header_and_injects_trusted_loopback_url() {
+        let aidt_app = Router::new().route(
+            "/api/workshops/w1/report/generate",
+            post(|headers: HeaderMap| async move {
+                let vals: Vec<String> = headers
+                    .get_all(CORE_GATEWAY_BACKCHANNEL_HEADER)
+                    .iter()
+                    .filter_map(|v| v.to_str().ok().map(String::from))
+                    .collect();
+                Json(json!({ "gateways": vals }))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let aidt_port = listener.local_addr().unwrap().port();
+        let aidt_task = tokio::spawn(async move { let _ = axum::serve(listener, aidt_app).await; });
+        let policy_path = std::env::temp_dir().join(format!("wsx-aidt-hdr-{}.json", uuid::Uuid::new_v4().simple()));
+        let gw = start_gateway(CoreConfig {
+            bind_host: "127.0.0.1".to_string(),
+            bind_port: 0,
+            aidt_upstream: Some(format!("http://127.0.0.1:{aidt_port}")),
+            knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+            policy_path: Some(policy_path.clone()),
+            ..CoreConfig::default()
+        })
+        .await
+        .unwrap();
+        let resp: Value = reqwest::Client::new()
+            .post(format!("{}/_aidt/api/workshops/w1/report/generate", gw.url))
+            .header(CORE_GATEWAY_BACKCHANNEL_HEADER, "https://evil.example.com")
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(resp["gateways"], json!([format!("http://127.0.0.1:{}", gw.addr.port())]));
+        gw.shutdown().await;
+        aidt_task.abort();
+        let _ = std::fs::remove_file(&policy_path);
+    }
 
     #[test]
     fn routes_all_seven_api_ws_paths_to_api_without_hijacking_web_http_routes() {

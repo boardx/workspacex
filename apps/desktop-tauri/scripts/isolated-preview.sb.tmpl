@@ -1,0 +1,82 @@
+;; WorkspaceX Isolated Preview macOS Seatbelt Sandbox Profile Template (Deny-by-Default)
+;; Substitute placeholders before passing to `sandbox-exec -f`:
+;;   __REAL_USER_HOME__       host real HOME directory (canonical realpath)
+;;   __CORE_GATEWAY_PORT__    isolated workspacex-core gateway loopback port
+;;   __AIDT_ENGINE_PORT__     isolated aidt-engine sidecar loopback port
+;;   __WEB_STANDALONE_PORT__  isolated web-standalone loopback port (or repeat __CORE_GATEWAY_PORT__ if unused)
+;;
+;; Guarantees (static + live Darwin kernel SBPL policy):
+;; 1. Deny-by-default (`(deny default)`).
+;; 2. Denies ALL reads and writes under `__REAL_USER_HOME__` (entire real user home tree).
+;; 3. Restricts filesystem writes strictly to temporary/device paths (`/tmp`, `/private/tmp`,
+;;    `/private/var/folders`, `/dev/null`, `/dev/tty`, `/dev/urandom`).
+;; 4. Denies all outbound network traffic by default and restricts loopback strictly to explicit
+;;    allowlisted isolated ports via `localhost:<port>` (Apple SBPL enforces `localhost:<port>` across
+;;    IPv4 127.0.0.1 and IPv6 ::1 loopback, whereas numeric IPv4 host literals are rejected by
+;;    libsandbox with EX_DATAERR); host service default ports (11434, 3200, 3100) are explicitly denied.
+(version 1)
+(deny default)
+
+;; Process lifecycle & basic sysctl reads
+(allow process-fork)
+(allow process-exec*)
+(allow signal (target self))
+(allow sysctl-read)
+
+;; Root directory & macOS symlink metadata traversal (/etc -> private/etc, /tmp -> private/tmp, /var -> private/var)
+(allow file-read-metadata
+  (literal "/")
+  (literal "/etc")
+  (literal "/tmp")
+  (literal "/var")
+  (literal "/private")
+  (literal "/private/var")
+  (literal "/private/var/select"))
+
+;; Read-only access to OS/runtime libraries, developer tool shim links, temp dirs, and device nodes
+(allow file-read*
+  (literal "/")
+  (subpath "/System")
+  (subpath "/usr")
+  (subpath "/Library")
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/dev")
+  (subpath "/tmp")
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders")
+  (subpath "/private/var/select")
+  (subpath "/private/var/db/xcode_select_link")
+  (subpath "/private/etc"))
+
+;; Write access strictly confined to isolated temp/device paths
+(allow file-write*
+  (subpath "/tmp")
+  (subpath "/private/tmp")
+  (subpath "/private/var/folders")
+  (literal "/dev/null")
+  (literal "/dev/tty")
+  (literal "/dev/urandom"))
+
+;; Explicit defense-in-depth denial of the ENTIRE real user home directory
+(deny file-read* (subpath "__REAL_USER_HOME__"))
+(deny file-write* (subpath "__REAL_USER_HOME__"))
+
+;; Explicit port-scoped loopback networking (no wildcard loopback, zero external/LAN egress)
+(deny network-outbound)
+(allow network-bind
+  (local ip "localhost:__CORE_GATEWAY_PORT__")
+  (local ip "localhost:__AIDT_ENGINE_PORT__")
+  (local ip "localhost:__WEB_STANDALONE_PORT__"))
+(allow network-inbound
+  (local ip "localhost:__CORE_GATEWAY_PORT__")
+  (local ip "localhost:__AIDT_ENGINE_PORT__")
+  (local ip "localhost:__WEB_STANDALONE_PORT__"))
+(allow network-outbound
+  (remote ip "localhost:__CORE_GATEWAY_PORT__")
+  (remote ip "localhost:__AIDT_ENGINE_PORT__")
+  (remote ip "localhost:__WEB_STANDALONE_PORT__"))
+(deny network-outbound
+  (remote ip "localhost:11434")
+  (remote ip "localhost:3200")
+  (remote ip "localhost:3100"))

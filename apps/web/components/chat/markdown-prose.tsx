@@ -5,6 +5,13 @@ import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
 import { ChatCodeFence } from "./chat-code-fence";
 import { CitationMarker, citationMarkerIndex, remarkCitationMarkers, useCitationScope } from "./message-citations";
+import {
+  extractMathExpressions,
+  MATH_BLOCK_ATTR,
+  MATH_INDEX_ATTR,
+  MathExpression,
+  rehypeMathPlaceholders,
+} from "./markdown-math";
 
 /**
  * 「一段 markdown 文本 → HTML」这件事在本仓的**唯一**实现。
@@ -32,6 +39,7 @@ import { CitationMarker, citationMarkerIndex, remarkCitationMarkers, useCitation
 const MARKDOWN_COMPONENTS = { pre: ChatCodeFence } as const;
 
 const REMARK_PLUGINS = [remarkGfm];
+const REHYPE_PLUGINS = [rehypeSanitize];
 
 /** issue #4244：在 `CitationScope` 内时，`[n]`（n 有对应引用）渲成可点标记；作用域外原样。 */
 const MarkerLink: NonNullable<React.ComponentProps<typeof ReactMarkdown>["components"]>["a"] = ({ node: _node, href, children, ...rest }) => {
@@ -43,22 +51,61 @@ const MarkerLink: NonNullable<React.ComponentProps<typeof ReactMarkdown>["compon
 export function MarkdownProse({ text }: { text: string }): React.ReactElement {
   const scope = useCitationScope();
   const indexes = scope?.indexes ?? null;
+  const extracted = React.useMemo(() => extractMathExpressions(text), [text]);
   const remarkPlugins = React.useMemo(
     () => (indexes ? [remarkGfm, remarkCitationMarkers(indexes)] : REMARK_PLUGINS),
     [indexes],
   );
-  const components = React.useMemo(
-    () => (indexes ? { ...MARKDOWN_COMPONENTS, a: MarkerLink } : MARKDOWN_COMPONENTS),
-    [indexes],
+  const rehypePlugins = React.useMemo(
+    () =>
+      extracted.entries.length > 0
+        ? [rehypeSanitize, rehypeMathPlaceholders(extracted.entries, extracted.sentinelPrefix)]
+        : REHYPE_PLUGINS,
+    [extracted.entries, extracted.sentinelPrefix],
   );
+  const components = React.useMemo<React.ComponentProps<typeof ReactMarkdown>["components"]>(() => {
+    const base: NonNullable<React.ComponentProps<typeof ReactMarkdown>["components"]> = indexes
+      ? { ...MARKDOWN_COMPONENTS, a: MarkerLink }
+      : { ...MARKDOWN_COMPONENTS };
+    if (extracted.entries.length === 0) return base;
+    const entries = extracted.entries;
+    const MathSpan: NonNullable<React.ComponentProps<typeof ReactMarkdown>["components"]>["span"] = ({
+      node: _node,
+      children,
+      ...rest
+    }) => {
+      const rawIdx = (rest as Record<string, unknown>)[MATH_INDEX_ATTR];
+      if (typeof rawIdx === "string") {
+        const entry = entries[Number(rawIdx)];
+        if (entry) return <MathExpression latex={entry.latex} display={entry.display} />;
+      }
+      return <span {...rest}>{children}</span>;
+    };
+    const MathDiv: NonNullable<React.ComponentProps<typeof ReactMarkdown>["components"]>["div"] = ({
+      node: _node,
+      children,
+      ...rest
+    }) => {
+      const rawIdx = (rest as Record<string, unknown>)[MATH_INDEX_ATTR];
+      if (typeof rawIdx === "string") {
+        const entry = entries[Number(rawIdx)];
+        if (entry) {
+          const asBlockDiv = (rest as Record<string, unknown>)[MATH_BLOCK_ATTR] === "true";
+          return <MathExpression latex={entry.latex} display={entry.display} asBlockDiv={asBlockDiv} />;
+        }
+      }
+      return <div {...rest}>{children}</div>;
+    };
+    return { ...base, span: MathSpan, div: MathDiv };
+  }, [indexes, extracted.entries]);
   return (
     <ReactMarkdown
       remarkPlugins={remarkPlugins}
-      rehypePlugins={[rehypeSanitize]}
+      rehypePlugins={rehypePlugins}
       // 普通围栏代码块默认折叠（见 chat-code-fence.tsx）；行内 code 不经过 pre。
       components={components}
     >
-      {text}
+      {extracted.text}
     </ReactMarkdown>
   );
 }

@@ -1,0 +1,195 @@
+// Embedded AIDT Studio Cloud Policy Receiver & Request Injector (default 100% local, fail-closed).
+export const AIDT_CLOUD_POLICY_MESSAGE_TYPE = 'wsx:aidt-cloud-policy' as const;
+export const AIDT_BRIDGE_READY_MESSAGE_TYPE = 'wsx:aidt-bridge-ready' as const;
+export const DEFAULT_CLOUD_BLOCKED_MESSAGE =
+  '云模型调用未获策略授权或触发隐私/额度限制，未发送任何外网请求';
+
+export interface AidtCloudAuthorizationBindingPayload {
+  userId: string;
+  modelId: string;
+  provider: string;
+  endpoint?: string;
+}
+
+export interface AidtExplicitCloudPayload {
+  enabled: true;
+  preset: string;
+  slotId: string;
+  selectionMode: 'explicit-user';
+  modelId: string;
+  provider: string;
+  explicitUserCloudConsent: true;
+  explicitPrivacyOverride: boolean;
+  authorizationBinding: AidtCloudAuthorizationBindingPayload;
+  modeBadge?: string;
+}
+
+type AidtCloudPayloadListener = (payload: AidtExplicitCloudPayload | null) => void;
+
+const LOCAL_MODEL_PREFIXES = [
+  'ollama:', 'local:', 'mlx:', 'llama.cpp:', 'gguf:', 'qwen3.5:', 'qwen3-embedding:', 'qwen3-asr:', 'qwen3-tts:',
+] as const;
+const CLOUD_ELIGIBLE_WORKSHOP_POST_RE =
+  /^\/(?:_aidt\/)?api\/workshops\/[^/]+\/(?:steps\/\d+\/(?:message|action|voice-duplex|generate-image|generate-storyboard-frame|generate-ppt-slide|forma-options|generate-3d)|report\/generate)(?:[/?#]|$)/i;
+
+let activePayload: AidtExplicitCloudPayload | null = null;
+const listeners = new Set<AidtCloudPayloadListener>();
+let installedBridgeWindow: Window | null = null;
+let installedBridgeCleanup: (() => void) | null = null;
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null && !Array.isArray(val);
+}
+
+export function validateIncomingCloudPolicyMessage(
+  data: unknown,
+  eventOrigin: string,
+  expectedOrigin: string
+): AidtExplicitCloudPayload | null {
+  if (
+    typeof eventOrigin !== 'string' ||
+    typeof expectedOrigin !== 'string' ||
+    eventOrigin !== expectedOrigin ||
+    eventOrigin === 'null'
+  ) {
+    return null;
+  }
+  if (!isRecord(data) || data.type !== AIDT_CLOUD_POLICY_MESSAGE_TYPE) return null;
+  if (data.mode === 'local' || !data.cloud) return null;
+  if (data.mode !== undefined && data.mode !== 'explicit-cloud') return null;
+  if (!isRecord(data.cloud)) return null;
+
+  const cloud = data.cloud;
+  if (cloud.enabled !== undefined && cloud.enabled !== true) return null;
+  if (cloud.selectionMode !== 'explicit-user' || cloud.explicitUserCloudConsent !== true) {
+    return null;
+  }
+
+  const preset = typeof cloud.preset === 'string' ? cloud.preset.trim() : '';
+  const slotId =
+    typeof cloud.slotId === 'string' && cloud.slotId.trim() ? cloud.slotId.trim() : 'chat.reasoning';
+  const modelId = typeof cloud.modelId === 'string' ? cloud.modelId.trim() : '';
+  const provider = typeof cloud.provider === 'string' ? cloud.provider.trim() : '';
+  const lowerModel = modelId.toLowerCase();
+  if (!preset || !modelId || !provider || LOCAL_MODEL_PREFIXES.some((p) => lowerModel.startsWith(p))) {
+    return null;
+  }
+
+  if (!isRecord(cloud.authorizationBinding)) return null;
+  const binding = cloud.authorizationBinding;
+  const bindingUserId = typeof binding.userId === 'string' ? binding.userId.trim() : '';
+  const bindingModelId = typeof binding.modelId === 'string' ? binding.modelId.trim() : '';
+  const bindingProvider = typeof binding.provider === 'string' ? binding.provider.trim() : '';
+  if (!bindingUserId || bindingModelId !== modelId || bindingProvider !== provider) {
+    return null;
+  }
+
+  const bindingEndpoint = typeof binding.endpoint === 'string' ? binding.endpoint.trim() : '';
+  const modeBadge = typeof cloud.modeBadge === 'string' ? cloud.modeBadge.trim() : '';
+
+  return {
+    enabled: true,
+    preset,
+    slotId,
+    selectionMode: 'explicit-user',
+    modelId,
+    provider,
+    explicitUserCloudConsent: true,
+    explicitPrivacyOverride: cloud.explicitPrivacyOverride === true,
+    authorizationBinding: {
+      userId: bindingUserId,
+      modelId: bindingModelId,
+      provider: bindingProvider,
+      ...(bindingEndpoint ? { endpoint: bindingEndpoint } : {}),
+    },
+    ...(modeBadge ? { modeBadge } : {}),
+  };
+}
+
+export function getActiveAidtCloudPayload(): AidtExplicitCloudPayload | null {
+  return activePayload;
+}
+
+export function setActiveAidtCloudPayload(next: AidtExplicitCloudPayload | null): void {
+  activePayload = next;
+  for (const listener of listeners) listener(activePayload);
+}
+
+export function subscribeAidtCloudPayload(listener: AidtCloudPayloadListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function installAidtCloudPolicyBridge(targetWindow?: Window): () => void {
+  const win = targetWindow ?? (typeof window !== 'undefined' ? window : undefined);
+  if (!win) return () => {};
+  if (installedBridgeWindow === win && installedBridgeCleanup) return installedBridgeCleanup;
+  installedBridgeCleanup?.();
+
+  const onMessage = (event: MessageEvent) => {
+    const expectedOrigin = win.location?.origin ?? '';
+    if (!expectedOrigin || expectedOrigin === 'null' || event.origin !== expectedOrigin) return;
+    if (event.source && event.source !== win.parent && event.source !== win) return;
+    if (!isRecord(event.data) || event.data.type !== AIDT_CLOUD_POLICY_MESSAGE_TYPE) return;
+    setActiveAidtCloudPayload(
+      validateIncomingCloudPolicyMessage(event.data, event.origin, expectedOrigin)
+    );
+  };
+
+  win.addEventListener('message', onMessage);
+  if (win.parent && win.parent !== win) {
+    const origin = win.location?.origin ?? '';
+    try {
+      win.parent.postMessage(
+        { type: AIDT_BRIDGE_READY_MESSAGE_TYPE },
+        /^https?:\/\//i.test(origin) ? origin : '*'
+      );
+    } catch {}
+  }
+
+  const cleanup = () => {
+    win.removeEventListener('message', onMessage);
+    if (installedBridgeWindow === win) {
+      installedBridgeWindow = null;
+      installedBridgeCleanup = null;
+    }
+  };
+  installedBridgeWindow = win;
+  installedBridgeCleanup = cleanup;
+  return cleanup;
+}
+
+export function injectCloudPolicyIntoRequestBody(
+  body: Record<string, unknown> | undefined | null
+): Record<string, unknown> {
+  if (activePayload === null) return body ?? {};
+  return { ...(body ?? {}), cloud: activePayload };
+}
+
+export function injectCloudPolicyIntoSerializedBody(
+  url: string,
+  method: string | undefined,
+  rawBody: BodyInit | null | undefined
+): BodyInit | null | undefined {
+  if (activePayload === null || typeof rawBody !== 'string') return rawBody;
+  if ((method ?? 'GET').toUpperCase() !== 'POST' || !CLOUD_ELIGIBLE_WORKSHOP_POST_RE.test(url.trim())) {
+    return rawBody;
+  }
+  try {
+    const parsed = JSON.parse(rawBody) as unknown;
+    return isRecord(parsed) ? JSON.stringify(injectCloudPolicyIntoRequestBody(parsed)) : rawBody;
+  } catch {
+    return rawBody;
+  }
+}
+
+export function resolveCloudBlockedToastMessage(status: number, data: unknown): string | null {
+  if (status !== 403 || !isRecord(data)) return null;
+  const err = typeof data.error === 'string' ? data.error.trim() : '';
+  const code = typeof data.code === 'string' ? data.code.trim() : '';
+  if (!err.startsWith('cloud_execution_blocked') && !code.startsWith('cloud_execution_blocked')) return null;
+  const msg = typeof data.message === 'string' ? data.message.trim() : '';
+  return msg || DEFAULT_CLOUD_BLOCKED_MESSAGE;
+}

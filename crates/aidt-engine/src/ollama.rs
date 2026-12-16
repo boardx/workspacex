@@ -28,7 +28,39 @@ fn loopback_client(timeout_secs: u64) -> Client {
         .unwrap_or_else(|_| Client::new())
 }
 
+fn find_isolated_ollama_binary() -> Option<PathBuf> {
+    let bin_name = if cfg!(target_os = "windows") {
+        "ollama.exe"
+    } else {
+        "ollama"
+    };
+    let roots = crate::isolation_guard::allowed_isolated_roots(None, None);
+    if roots.is_empty() {
+        return None;
+    }
+    if let Ok(bundled) = std::env::var("AIDT_OLLAMA_BIN") {
+        let trimmed = bundled.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            if crate::isolation_guard::is_path_within_isolated_roots(&p, &roots) && p.is_file() {
+                return std::fs::canonicalize(&p).ok();
+            }
+        }
+    }
+    for root in &roots {
+        for cand in [root.join("ollama-runtime").join(bin_name), root.join(bin_name)] {
+            if crate::isolation_guard::is_path_within_isolated_roots(&cand, &roots) && cand.is_file() {
+                return std::fs::canonicalize(&cand).ok();
+            }
+        }
+    }
+    None
+}
+
 pub fn find_ollama_binary() -> Option<PathBuf> {
+    if crate::isolation_guard::is_isolated_mode() {
+        return find_isolated_ollama_binary();
+    }
     #[cfg(target_os = "windows")]
     {
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
@@ -106,6 +138,7 @@ pub fn find_ollama_binary() -> Option<PathBuf> {
 }
 
 pub async fn list_local_models(port: u16) -> Result<Vec<Value>, String> {
+    crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
     let client = loopback_client(5);
     let url = format!("http://127.0.0.1:{port}/api/tags");
     let res = client
@@ -161,6 +194,12 @@ pub async fn list_local_models(port: u16) -> Result<Vec<Value>, String> {
 }
 
 pub async fn inspect_model_vision(port: u16, model: &str) -> (bool, usize) {
+    if crate::cloud_llm::active_context().is_some() {
+        return (true, 4);
+    }
+    if crate::isolation_guard::ensure_isolated_ollama_port_allowed(port).is_err() {
+        return (false, 0);
+    }
     let trimmed = model.trim();
     if trimmed.is_empty() {
         return (false, 0);
@@ -174,6 +213,7 @@ pub async fn inspect_model_vision(port: u16, model: &str) -> (bool, usize) {
     }
     let client = loopback_client(4);
     let mut result = (false, 0usize);
+    let mut fetched_ok = false;
     if let Ok(res) = client
         .post(format!("http://127.0.0.1:{port}/api/show"))
         .json(&json!({ "name": trimmed }))
@@ -182,6 +222,7 @@ pub async fn inspect_model_vision(port: u16, model: &str) -> (bool, usize) {
     {
         if res.status().is_success() {
             if let Ok(body) = res.json::<Value>().await {
+                fetched_ok = true;
                 let caps_has_vision = body
                     .get("capabilities")
                     .and_then(|v| v.as_array())
@@ -211,13 +252,28 @@ pub async fn inspect_model_vision(port: u16, model: &str) -> (bool, usize) {
             }
         }
     }
-    if let Ok(mut guard) = cache.lock() {
-        guard.insert(key, result);
+    if fetched_ok {
+        if let Ok(mut guard) = cache.lock() {
+            guard.insert(key, result);
+        }
     }
     result
 }
 
 pub async fn check_engine(port: u16, preferred: &str) -> Value {
+    if let Err(msg) = crate::isolation_guard::ensure_isolated_ollama_port_allowed(port) {
+        let installed = find_ollama_binary().is_some();
+        return json!({
+            "ok": false,
+            "installed": installed,
+            "port": port,
+            "models": [],
+            "activeModel": "",
+            "vision": false,
+            "maxImages": 0,
+            "message": msg
+        });
+    }
     match list_local_models(port).await {
         Ok(models) => {
             let names: Vec<String> = models
@@ -270,6 +326,7 @@ pub async fn check_engine(port: u16, preferred: &str) -> Value {
 }
 
 pub async fn start_local_engine(port: u16) -> Result<Value, String> {
+    crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
     let existing = check_engine(port, "").await;
     if existing.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
         return Ok(existing);
@@ -279,9 +336,12 @@ pub async fn start_local_engine(port: u16) -> Result<Value, String> {
     {
         let mut guard = MANAGED_OLLAMA.lock().map_err(|_| "锁状态异常".to_string())?;
         if let Some((bound, child)) = guard.as_mut() {
-            if *bound != port {
-                let _ = child.kill();
-                let _ = child.wait();
+            let exited = matches!(child.try_wait(), Ok(Some(_)) | Err(_));
+            if *bound != port || exited {
+                if !exited {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
                 *guard = None;
             }
         }
@@ -331,6 +391,27 @@ pub async fn generate_text(
     temperature: f32,
     num_predict: i32,
 ) -> Result<String, String> {
+    if let Some(ctx) = crate::cloud_llm::active_context() {
+        let json_mode = format.is_some();
+        let sys_owned;
+        let effective_sys = match format.as_ref() {
+            Some(schema) if schema.is_object() => {
+                sys_owned = format!(
+                    "{system}\n\nIMPORTANT: Output ONLY a valid JSON object matching this JSON Schema (no markdown fences, no commentary):\n{schema}"
+                );
+                sys_owned.as_str()
+            }
+            _ => system,
+        };
+        return crate::cloud_llm::execute_chat_via_core_gateway(
+            &ctx,
+            Some(effective_sys),
+            user_prompt,
+            json_mode,
+        )
+        .await;
+    }
+    crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
     if model.trim().is_empty() {
         return Err("未指定本地模型".to_string());
     }
@@ -345,7 +426,7 @@ pub async fn generate_text(
         "stream": false,
         "options": {
             "temperature": temperature,
-            "num_ctx": 8192,
+            "num_ctx": 4096,
             "num_predict": num_predict
         }
     });
@@ -381,7 +462,8 @@ pub async fn analyze_images(
     data_urls: &[String],
     num_predict: i32,
 ) -> Result<String, String> {
-    if model.trim().is_empty() {
+    let active_cloud = crate::cloud_llm::active_context();
+    if model.trim().is_empty() && active_cloud.is_none() {
         return Err("未指定本地多模态模型".to_string());
     }
     let raw_images: Vec<String> = data_urls
@@ -402,6 +484,16 @@ pub async fn analyze_images(
     if raw_images.is_empty() {
         return Err("缺少图片数据".to_string());
     }
+    if let Some(ctx) = active_cloud {
+        return crate::cloud_llm::execute_vision_via_core_gateway(
+            &ctx,
+            Some(system),
+            user_prompt,
+            &raw_images,
+        )
+        .await;
+    }
+    crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
     let client = loopback_client(300);
     let payload = json!({
         "model": model,
@@ -413,7 +505,7 @@ pub async fn analyze_images(
         "stream": false,
         "options": {
             "temperature": 0.15,
-            "num_ctx": 8192,
+            "num_ctx": 4096,
             "num_predict": num_predict
         }
     });
@@ -544,5 +636,63 @@ pub async fn generate_json(
         .trim_start_matches("```")
         .trim_end_matches("```")
         .trim();
-    serde_json::from_str(trimmed).map_err(|e| format!("JSON 解析失败：{e}"))
+    serde_json::from_str(trimmed).or_else(|e| {
+        if let (Some(s), Some(end)) = (trimmed.find('{'), trimmed.rfind('}')) {
+            if end > s {
+                if let Ok(v) = serde_json::from_str(&trimmed[s..=end]) {
+                    return Ok(v);
+                }
+            }
+        }
+        Err(format!("JSON 解析失败：{e}"))
+    })
+}
+
+pub async fn unload_idle_models(port: u16) -> Result<(), String> {
+    crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
+    crate::isolation_guard::ensure_isolated_host_process_ops_allowed("host_service_shutdown")?;
+    let client = loopback_client(2);
+    if let Ok(resp) = client.get(format!("http://127.0.0.1:{port}/api/ps")).send().await {
+        if let Ok(ps) = resp.json::<Value>().await {
+            if let Some(models) = ps.get("models").and_then(|v| v.as_array()) {
+                for m in models {
+                    if let Some(name) = m.get("name").and_then(|v| v.as_str()) {
+                        let _ = client
+                            .post(format!("http://127.0.0.1:{port}/api/generate"))
+                            .json(&json!({ "model": name, "keep_alive": 0 }))
+                            .send()
+                            .await;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_inspect_model_vision_does_not_poison_cache_offline() {
+        // Bind an ephemeral port and immediately drop it so it is guaranteed unreachable
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = listener.local_addr().unwrap().port();
+        drop(listener);
+
+        let res = inspect_model_vision(closed_port, "qwen3.5:4b").await;
+        assert_eq!(res, (false, 0));
+
+        let key = format!("{closed_port}|qwen3.5:4b");
+        let cache = VISION_CAP_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        let guard = cache.lock().unwrap();
+        assert!(!guard.contains_key(&key), "unreachable Ollama must not poison VISION_CAP_CACHE");
+    }
+
+    #[tokio::test]
+    async fn test_generate_text_empty_model_fails_fast() {
+        let err = generate_text("", 11434, "sys", "hi", None, 0.2, 16).await;
+        assert!(err.is_err());
+    }
 }

@@ -76,6 +76,7 @@ describe("backfillDefaultAgents against PGlite catalog schema (Refs #8293)", () 
           );
           CREATE TABLE ai_catalog_managed (kind text NOT NULL, entity_id text NOT NULL, PRIMARY KEY (kind, entity_id));
           CREATE TABLE ai_catalog_publications (
+            org_id text NOT NULL DEFAULT 'org-platform',
             kind text NOT NULL, entity_id text NOT NULL, version_id text NOT NULL,
             published_by text NOT NULL, publisher_org_id text NOT NULL DEFAULT 'org-platform',
             audience text NOT NULL DEFAULT 'all', target_org_ids text[] NOT NULL DEFAULT '{}',

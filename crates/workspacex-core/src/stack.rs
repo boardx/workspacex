@@ -79,6 +79,7 @@ impl LocalStackOrchestrator {
             ],
             cwd: Some(runtime_root),
             env: Vec::new(),
+            clear_inherited_env: false,
         };
         let process = ManagedProcess::spawn_with_policy(&spec, restart_policy)?;
         Ok(Self {
@@ -154,6 +155,7 @@ mod tests {
                 args: vec!["/C".into(), "ping -n 30 127.0.0.1 >NUL".into()],
                 cwd: None,
                 env: vec![],
+                clear_inherited_env: false,
             }
         } else {
             ProcessSpec {
@@ -162,6 +164,7 @@ mod tests {
                 args: vec!["-c".into(), "exec sleep 30".into()],
                 cwd: None,
                 env: vec![],
+                clear_inherited_env: false,
             }
         };
 

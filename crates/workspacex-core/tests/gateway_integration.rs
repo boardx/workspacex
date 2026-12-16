@@ -38,13 +38,13 @@ async fn gateway_serves_static_spa_proxies_http_ws_and_checks_updates() {
                         "macos": {
                             "version": "0.3.15",
                             "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.15-arm64.dmg",
-                            "sha256": "abc123",
+                            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                             "size": 123456
                         },
                         "windows": {
                             "version": "0.3.15",
                             "url": "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.15-x64.exe",
-                            "sha256": "def456",
+                            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                             "size": 234567
                         }
                     }
@@ -236,6 +236,7 @@ async fn managed_process_spawns_and_exits_cleanly() {
             args: vec!["/C".to_string(), "exit".to_string(), "0".to_string()],
             cwd: None,
             env: Vec::new(),
+            clear_inherited_env: false,
         }
     } else {
         ProcessSpec {
@@ -244,6 +245,7 @@ async fn managed_process_spawns_and_exits_cleanly() {
             args: vec!["-c".to_string(), "exit 0".to_string()],
             cwd: None,
             env: Vec::new(),
+            clear_inherited_env: false,
         }
     };
     let mut proc = ManagedProcess::spawn(&spec).expect("should spawn child");
@@ -419,7 +421,49 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
     assert_eq!(res1["errorCode"], "LOCAL_ONLY_CLOUD_BLOCKED");
     assert_eq!(res1["provenance"]["actualTarget"], "local");
     assert_eq!(res1["provenance"]["fallbackTriggered"], false);
+    assert_eq!(res1["provenance"]["cloudAuthorized"], false);
     assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // Case 1b: default preset is local-only -> per-request escalation (cloud-only / hybrid-ai / private-ai)
+    // MUST be blocked with 0 cloud/private hits!
+    for mode in ["cloud-only", "hybrid-ai", "private-ai"] {
+        let esc: Value = client
+            .post(format!("{}/v1/runtime/execute", gw_broken.url))
+            .json(&json!({
+                "capability": "text.generate",
+                "executionMode": mode,
+                "cloudAuthorized": true,
+                "input": { "prompt": "cannot bypass preset A" }
+            }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(esc["ok"], false, "preset A must block {mode}: {esc}");
+        assert_eq!(esc["errorCode"], "LOCAL_ONLY_CLOUD_BLOCKED", "mode={mode}: {esc}");
+        assert_eq!(esc["provenance"]["executionMode"], "local-only");
+        assert_eq!(esc["provenance"]["actualTarget"], "local");
+        assert_eq!(esc["provenance"]["cloudAuthorized"], false);
+    }
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+    assert_eq!(private_hits.load(Ordering::SeqCst), 0);
+
+    // Explicitly switch both gateways to hybrid-cn before testing hybrid-ai routing
+    for url in [&gw_broken.url, &gw_healthy.url] {
+        let switched: Value = client
+            .post(format!("{url}/v1/runtime/policy"))
+            .json(&json!({ "preset": "hybrid-cn" }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(switched["ok"], true);
+        assert_eq!(switched["policy"]["preset"], "hybrid-cn");
+    }
 
     // Case 2: hybrid-ai with healthy local -> succeeds locally, 0 requests hit mock cloud!
     let res2: Value = client
@@ -464,13 +508,36 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
     assert_eq!(res3["provenance"]["fallbackTriggered"], false);
     assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
 
-    // Case 4: hybrid-ai with broken local + cloudAuthorized=true -> falls back to mock cloud, cloud hits == 1!
+    // Case 3b: hybrid-ai with broken local + cloudAuthorized=true WITHOUT explicitUserCloudConsent=true
+    // under active hybrid-cn PolicyStore fails closed locally with 0 cloud hits (B-01)!
+    let res3b: Value = client
+        .post(format!("{}/v1/runtime/execute", gw_broken.url))
+        .json(&json!({
+            "capability": "text.generate",
+            "executionMode": "hybrid-ai",
+            "cloudAuthorized": true,
+            "cloudModel": "gpt-4o-mini",
+            "input": { "prompt": "unconsented fallback blocked" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(res3b["ok"], false);
+    assert_eq!(res3b["provenance"]["actualTarget"], "local");
+    assert_eq!(res3b["provenance"]["fallbackTriggered"], false);
+    assert_eq!(cloud_hits.load(Ordering::SeqCst), 0);
+
+    // Case 4: hybrid-ai with broken local + cloudAuthorized=true + explicitUserCloudConsent=true -> falls back to mock cloud, cloud hits == 1!
     let res4: Value = client
         .post(format!("{}/v1/runtime/execute", gw_broken.url))
         .json(&json!({
             "capability": "text.generate",
             "executionMode": "hybrid-ai",
             "cloudAuthorized": true,
+            "explicitUserCloudConsent": true,
             "cloudModel": "gpt-4o-mini",
             "input": { "prompt": "approved fallback" }
         }))
@@ -488,7 +555,26 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
     assert_eq!(res4["provenance"]["backend"], "cloud-openai-compat");
     assert_eq!(cloud_hits.load(Ordering::SeqCst), 1);
 
-    // Case 5: private-ai -> routes directly to mock private server, actualTarget == "private"
+    // Case 5: Configure chat.fast slot as private -> private-ai routes directly to mock private server
+    let priv_policy: Value = client
+        .post(format!("{}/v1/runtime/policy", gw_broken.url))
+        .json(&json!({
+            "preset": "custom",
+            "slots": {
+                "chat.fast": {
+                    "target": "private",
+                    "modelId": "org-private-llm"
+                }
+            }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(priv_policy["ok"], true);
+
     let res5: Value = client
         .post(format!("{}/v1/runtime/execute", gw_broken.url))
         .json(&json!({
@@ -1141,6 +1227,7 @@ async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws()
         std::env::temp_dir().join(format!("wsx-core-aidt-studio-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&aidt_dir);
     fs::create_dir_all(aidt_dir.join("assets")).unwrap();
+    fs::create_dir_all(aidt_dir.join("academy-audio")).unwrap();
     fs::write(
         aidt_dir.join("index.html"),
         "<!doctype html><html><body>AIDT Studio SPA</body></html>",
@@ -1149,6 +1236,11 @@ async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws()
     fs::write(
         aidt_dir.join("assets").join("studio.js"),
         "console.log('aidt-studio-ok');",
+    )
+    .unwrap();
+    fs::write(
+        aidt_dir.join("academy-audio").join("vid-diamond-0-zh.m4a"),
+        b"fake-m4a-bytes",
     )
     .unwrap();
 
@@ -1165,7 +1257,25 @@ async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws()
     .await
     .expect("configured gateway should start");
 
-    // 5. Verify /_aidt/index.html, static asset, and SPA fallback.
+    // 5. Verify /_aidt redirect, /_aidt/index.html, static asset, media 200/404, and SPA fallback.
+    let no_redirect_client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let bare_redir = no_redirect_client
+        .get(format!("{}/_aidt?view=academy", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bare_redir.status(), StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(
+        bare_redir
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/_aidt/?view=academy")
+    );
+
     let index_resp = client
         .get(format!("{}/_aidt/index.html", gw.url))
         .send()
@@ -1174,6 +1284,21 @@ async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws()
     assert_eq!(index_resp.status(), StatusCode::OK);
     let index_html = index_resp.text().await.unwrap();
     assert!(index_html.contains("AIDT Studio SPA"));
+
+    let media_ok = client
+        .get(format!("{}/_aidt/academy-audio/vid-diamond-0-zh.m4a", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(media_ok.status(), StatusCode::OK);
+    assert_eq!(media_ok.bytes().await.unwrap().as_ref(), b"fake-m4a-bytes");
+
+    let media_404 = client
+        .get(format!("{}/_aidt/academy-audio/missing.m4a", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(media_404.status(), StatusCode::NOT_FOUND);
 
     let asset_js = client
         .get(format!("{}/_aidt/assets/studio.js", gw.url))
@@ -1225,4 +1350,127 @@ async fn gateway_mounts_aidt_studio_static_and_proxies_aidt_engine_http_and_ws()
     gw.shutdown().await;
     aidt_task.abort();
     let _ = fs::remove_dir_all(&aidt_dir);
+}
+
+#[tokio::test]
+async fn bl_029_isolated_mode_blocks_update_network_and_confines_knowledge_db_to_temp_root() {
+    let trap_hits = Arc::new(AtomicUsize::new(0));
+    let trap_hits_srv = trap_hits.clone();
+    let trap_router = Router::new().route(
+        "/latest.json",
+        get(move || {
+            let counter = trap_hits_srv.clone();
+            async move {
+                counter.fetch_add(1, Ordering::SeqCst);
+                Json(json!({ "version": "9.9.9" }))
+            }
+        }),
+    );
+    let trap_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let trap_addr = trap_listener.local_addr().unwrap();
+    let trap_task = tokio::spawn(async move {
+        let _ = axum::serve(trap_listener, trap_router).await;
+    });
+
+    let uniq = format!(
+        "wsx-core-bl029-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let tmp_root = std::env::temp_dir().join(uniq);
+    let iso_root = tmp_root.join("iso");
+    let outside_dir = tmp_root.join("outside-synth");
+    fs::create_dir_all(iso_root.join("workspacex")).unwrap();
+    fs::create_dir_all(&outside_dir).unwrap();
+    let iso_kb_path = iso_root.join("workspacex").join("knowledge.db");
+
+    let gw = start_gateway(CoreConfig {
+        isolated_mode: true,
+        update_manifest_url: format!("http://{trap_addr}/latest.json"),
+        knowledge_db_path: Some(iso_kb_path.clone()),
+        policy_path: Some(iso_root.join("workspacex").join("model-routing.json")),
+        models_dir: Some(iso_root.join("models")),
+        update_download_dir: Some(iso_root.join("downloads")),
+        web_hotfix_data_dir: Some(iso_root.join("web-hotfix")),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+
+    let client = reqwest::Client::new();
+
+    // 1. Health reports isolated_mode = true
+    let health: Value = client
+        .get(format!("{}/_core/health", gw.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(health["isolated_mode"], true);
+
+    // 2. All update & hotfix routes must return 403 Forbidden with ZERO hits on trap manifest server
+    let chk = client
+        .get(format!("{}/_core/update-check", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(chk.status(), reqwest::StatusCode::FORBIDDEN);
+
+    let dl = client
+        .post(format!("{}/_core/update-download", gw.url))
+        .json(&json!({
+            "url": format!("http://{trap_addr}/WorkspaceX-0.3.24-arm64.dmg"),
+            "expected_sha256": "a".repeat(64)
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(dl.status(), reqwest::StatusCode::FORBIDDEN);
+
+    let inst = client
+        .post(format!("{}/_core/update-install", gw.url))
+        .json(&json!({ "dry_run": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(inst.status(), reqwest::StatusCode::FORBIDDEN);
+
+    let hotfix = client
+        .post(format!("{}/_core/web-hotfix/apply", gw.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(hotfix.status(), reqwest::StatusCode::FORBIDDEN);
+
+    assert_eq!(trap_hits.load(Ordering::SeqCst), 0, "isolated mode must send 0 manifest requests");
+
+    // 3. Dynamic knowledge DB write stays strictly inside iso_root/workspacex/knowledge.db
+    let ingest = client
+        .post(format!("{}/v1/knowledge/ingest", gw.url))
+        .json(&json!({
+            "id": "synth-bl029-1",
+            "sourceId": "synth-src-1",
+            "modality": "text",
+            "content": "Synthetic isolated knowledge verification payload",
+            "simulated": true
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ingest.status(), reqwest::StatusCode::OK);
+    assert!(iso_kb_path.is_file(), "isolated knowledge.db must be created inside temp iso root");
+    assert_eq!(
+        fs::read_dir(&outside_dir).unwrap().count(),
+        0,
+        "zero files may be created outside isolated root"
+    );
+
+    gw.shutdown().await;
+    trap_task.abort();
+    let _ = fs::remove_dir_all(&tmp_root);
 }

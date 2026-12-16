@@ -1,13 +1,25 @@
+export function isEmbeddedRuntime(): boolean {
+  if (typeof __AIDT_ENTRY_MODE__ !== 'undefined' && __AIDT_ENTRY_MODE__ === 'embedded') {
+    return true;
+  }
+  if (typeof window !== 'undefined' && window.location?.pathname?.startsWith('/_aidt')) {
+    return true;
+  }
+  return false;
+}
+
 export function getAidtApiBase(): string {
+  const defaultBase = isEmbeddedRuntime() ? '/_aidt/api' : '/api';
   const base =
     (typeof window !== 'undefined' && window.__AIDT_API_BASE__) ||
     import.meta.env.VITE_AIDT_API_BASE ||
-    '/api';
+    defaultBase;
   return base.replace(/\/+$/, '');
 }
 
 export function resolveApiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
+  if (!path) return path;
+  if (/^(https?:\/\/|data:|blob:)/i.test(path)) return path;
   const base = getAidtApiBase();
   if (path === '/api') return base;
   if (path.startsWith('/api/')) return `${base}${path.slice(4)}`;
@@ -18,12 +30,14 @@ export function getAidtMediaBase(): string {
   const base =
     (typeof window !== 'undefined' && window.__AIDT_MEDIA_BASE__) ||
     import.meta.env.VITE_AIDT_MEDIA_BASE ||
-    'https://files.workspacex.cn/aidt/media';
+    '.';
   return base.replace(/\/+$/, '');
 }
 
 export function resolveMediaUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
+  if (!path) return path;
+  if (/^(https?:\/\/|data:|blob:)/i.test(path)) return path;
   const base = getAidtMediaBase();
-  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${base}${normalizedPath}`;
 }

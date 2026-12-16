@@ -25,6 +25,7 @@ import {
 import { flushOutboxToCloud, readPendingOutbox } from "@/lib/workspace-messaging/local-sync-outbox";
 import { SyncStatusPill } from "./sync-status-pill";
 import { LocalModelManagerButton } from "./local-model-manager-button";
+import { useEdition } from "@/lib/edition";
 import { VersionUpdatePill } from "./version-update-pill";
 
 export interface OnboardingJourneyGuideProps {
@@ -38,6 +39,7 @@ export function OnboardingJourneyGuide({
   orgId,
   isProPlan = false,
 }: OnboardingJourneyGuideProps): React.ReactElement | null {
+  const edition = useEdition();
   const stage: UserLifecycleStage = isGuest ? "guest" : isProPlan ? "pro" : "registered";
   const [completedIds, setCompletedIds] = React.useState<readonly string[]>(["try-guest-workspace"]);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -183,7 +185,7 @@ export function OnboardingJourneyGuide({
 
         <div className="ml-auto flex items-center gap-1.5">
           <LocalModelManagerButton />
-          <VersionUpdatePill />
+          {edition !== "local" && <VersionUpdatePill />}
           {!isGuest && !isProPlan && (
             <Link
               href="/billing"

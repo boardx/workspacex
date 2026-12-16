@@ -1,8 +1,8 @@
-//! Real Offline Voice STT (SenseVoice-Small INT8 via sherpa-onnx-offline)
-//! and TTS (Qwen3-TTS Q5_K via speech.cpp) ported from `crates/aidt-engine/src/voice.rs`.
+//! Real Offline Voice STT (Qwen3-ASR 0.6B INT8 & legacy SenseVoice-Small INT8 via sherpa-onnx-offline)
+//! and TTS (Qwen3-TTS 0.6B CustomVoice & legacy Qwen3-TTS Q5_K via speech.cpp).
 //!
 //! Hard R3 constraint: WorkSpaceX NEVER writes to or mutates `~/.aidt/` or AIDT bundles;
-//! any AIDT paths in search order are strictly READ-ONLY fallbacks.
+//! any AIDT paths in search order are strictly READ-ONLY fallbacks (and skipped in isolated mode).
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -17,6 +17,9 @@ static TTS_CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 
 pub const STT_ENGINE_ID: &str = "sensevoice-small-int8";
 pub const TTS_ENGINE_ID: &str = "qwen3-tts-q5-k";
+pub const QWEN3_ASR_ENGINE_ID: &str = "qwen3-asr-0.6b-int8";
+pub const QWEN3_TTS_CUSTOMVOICE_ID: &str = "qwen3-tts-0.6b-customvoice";
+pub const MIN_QWEN_TTS_GGUF_BYTES: u64 = 100 * 1024 * 1024;
 pub const CHUNK_DURATION_SECS: usize = 25;
 pub const CHUNK_PCM16_16K_BYTES: usize = CHUNK_DURATION_SECS * 16_000 * 2; // 800,000 bytes
 
@@ -61,56 +64,123 @@ fn non_empty_env_path(var: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn home_dir() -> Option<PathBuf> {
-    std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
+fn parse_isolated_mode_flag(val: &str) -> bool {
+    let s = val.trim().to_ascii_lowercase();
+    !s.is_empty() && !matches!(s.as_str(), "0" | "false" | "no" | "off")
 }
 
-pub fn find_qwen_runtime(root_dir: &Path, models_dir: &Path) -> Option<(PathBuf, PathBuf)> {
+pub fn is_isolated_mode() -> bool {
+    std::env::var("WORKSPACEX_ISOLATED_MODE")
+        .ok()
+        .map(|v| parse_isolated_mode_flag(&v))
+        .unwrap_or(false)
+}
+
+const TTS_CANDIDATE_IDS: &[&str] = &[QWEN3_TTS_CUSTOMVOICE_ID, TTS_ENGINE_ID];
+const STT_CANDIDATE_IDS: &[&str] = &[QWEN3_ASR_ENGINE_ID, STT_ENGINE_ID];
+
+fn infer_tts_engine_id(runtime_dir: &Path) -> &'static str {
+    if runtime_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n == QWEN3_TTS_CUSTOMVOICE_ID)
+        .unwrap_or(false)
+    {
+        QWEN3_TTS_CUSTOMVOICE_ID
+    } else {
+        TTS_ENGINE_ID
+    }
+}
+
+pub(crate) fn find_qwen_runtime_with_legacy_dirs(
+    root_dir: &Path,
+    models_dir: &Path,
+    isolated: bool,
+    legacy_dirs: &[PathBuf],
+) -> Option<(PathBuf, PathBuf)> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(env_dir) = non_empty_env_path("WORKSPACEX_SPEECH_RUNTIME") {
         dirs.push(env_dir);
     }
-    dirs.push(models_dir.join(TTS_ENGINE_ID));
-    dirs.push(root_dir.join("models").join(TTS_ENGINE_ID));
-    dirs.push(root_dir.join("data").join("models").join(TTS_ENGINE_ID));
+    for id in TTS_CANDIDATE_IDS {
+        dirs.push(models_dir.join(id));
+    }
+    for id in TTS_CANDIDATE_IDS {
+        dirs.push(root_dir.join("models").join(id));
+    }
+    for id in TTS_CANDIDATE_IDS {
+        dirs.push(root_dir.join("data").join("models").join(id));
+    }
 
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            dirs.push(exe_dir.join(TTS_ENGINE_ID));
-            if let Some(parent) = exe_dir.parent() {
-                dirs.push(parent.join("Resources").join(TTS_ENGINE_ID));
-                dirs.push(parent.join("Resources").join("models").join(TTS_ENGINE_ID));
+    if !isolated {
+        if !crate::config::is_temp_models_dir(models_dir) {
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(exe_dir) = exe.parent() {
+                    for id in TTS_CANDIDATE_IDS {
+                        dirs.push(exe_dir.join(id));
+                    }
+                    if let Some(parent) = exe_dir.parent() {
+                        for id in TTS_CANDIDATE_IDS {
+                            dirs.push(parent.join("Resources").join(id));
+                            dirs.push(parent.join("Resources").join("models").join(id));
+                        }
+                    }
+                }
+            }
+
+            // Read-only fallback to explicit AIDT env overrides when not running in a temp sandbox.
+            if let Some(env_dir) = non_empty_env_path("AIDT_SPEECH_RUNTIME") {
+                dirs.push(env_dir);
+            }
+            if let Some(aidt_models) = non_empty_env_path("AIDT_MODELS_DIR") {
+                for id in TTS_CANDIDATE_IDS {
+                    dirs.push(aidt_models.join(id));
+                }
+            }
+        }
+
+        // Read-only fallback to persistent shared/legacy user model directories (never mutated).
+        for legacy_root in legacy_dirs {
+            for id in TTS_CANDIDATE_IDS {
+                dirs.push(legacy_root.join(id));
             }
         }
     }
 
-    // Read-only fallback to AIDT paths if installed on user's machine (never mutated)
-    if let Some(env_dir) = non_empty_env_path("AIDT_SPEECH_RUNTIME") {
-        dirs.push(env_dir);
-    }
-    if let Some(aidt_models) = non_empty_env_path("AIDT_MODELS_DIR") {
-        dirs.push(aidt_models.join(TTS_ENGINE_ID));
-    }
-    if let Some(home) = home_dir() {
-        dirs.push(home.join(".aidt").join("models").join(TTS_ENGINE_ID));
-    }
-
     let bin_name = if cfg!(windows) { "speech.exe" } else { "speech" };
     for d in dirs {
-        let bin = d.join(bin_name);
+        let bin = if d.join(bin_name).is_file() {
+            d.join(bin_name)
+        } else if d.join("bin").join(bin_name).is_file() {
+            d.join("bin").join(bin_name)
+        } else {
+            continue;
+        };
         let model = d.join("model.gguf");
         let model_ok = model.is_file()
-            && fs::metadata(&model).map(|m| m.len()).unwrap_or(0) >= 100 * 1024 * 1024;
-        if bin.is_file() && model_ok {
+            && fs::metadata(&model).map(|m| m.len()).unwrap_or(0) >= MIN_QWEN_TTS_GGUF_BYTES;
+        if model_ok {
             return Some((d, bin));
         }
     }
     None
+}
+
+fn find_qwen_runtime_inner(
+    root_dir: &Path,
+    models_dir: &Path,
+    isolated: bool,
+) -> Option<(PathBuf, PathBuf)> {
+    let legacy_dirs = if isolated {
+        Vec::new()
+    } else {
+        crate::config::legacy_models_search_dirs(models_dir)
+    };
+    find_qwen_runtime_with_legacy_dirs(root_dir, models_dir, isolated, &legacy_dirs)
+}
+
+pub fn find_qwen_runtime(root_dir: &Path, models_dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    find_qwen_runtime_inner(root_dir, models_dir, is_isolated_mode())
 }
 
 pub fn sherpa_binary_name() -> &'static str {
@@ -132,81 +202,268 @@ pub fn find_sensevoice_binary_in_dir(dir: &Path) -> Option<PathBuf> {
     }
 }
 
-pub fn find_sensevoice_runtime(
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SttModelLayout {
+    Qwen3Asr {
+        conv_frontend: PathBuf,
+        encoder: PathBuf,
+        decoder: PathBuf,
+        tokenizer_dir: PathBuf,
+    },
+    SenseVoice {
+        model: PathBuf,
+        tokens: PathBuf,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SttRuntime {
+    pub bin_path: PathBuf,
+    pub engine_id: &'static str,
+    pub layout: SttModelLayout,
+}
+
+pub fn detect_stt_layout_in_dir(d: &Path) -> Option<(SttModelLayout, &'static str)> {
+    // 1. Qwen3-ASR 0.6B INT8 layout:
+    //    conv_frontend.onnx + encoder.int8.onnx + decoder.int8.onnx + tokenizer/vocab.json
+    for base in [d.to_path_buf(), d.join("qwen3-asr")] {
+        let conv_frontend = base.join("conv_frontend.onnx");
+        let encoder = base.join("encoder.int8.onnx");
+        let decoder = base.join("decoder.int8.onnx");
+        let tokenizer_dir = base.join("tokenizer");
+        let vocab = tokenizer_dir.join("vocab.json");
+        if conv_frontend.is_file()
+            && encoder.is_file()
+            && decoder.is_file()
+            && tokenizer_dir.is_dir()
+            && vocab.is_file()
+        {
+            return Some((
+                SttModelLayout::Qwen3Asr {
+                    conv_frontend,
+                    encoder,
+                    decoder,
+                    tokenizer_dir,
+                },
+                QWEN3_ASR_ENGINE_ID,
+            ));
+        }
+    }
+
+    // 2. Legacy SenseVoice layout:
+    //    model.int8.onnx + tokens.txt (either in `sensevoice/` subdir or flat in `d`)
+    let dir_engine_id = if d
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n == QWEN3_ASR_ENGINE_ID)
+        .unwrap_or(false)
+    {
+        QWEN3_ASR_ENGINE_ID
+    } else {
+        STT_ENGINE_ID
+    };
+
+    let sv_model = d.join("sensevoice").join("model.int8.onnx");
+    let sv_tokens = d.join("sensevoice").join("tokens.txt");
+    if sv_model.is_file() && sv_tokens.is_file() {
+        return Some((
+            SttModelLayout::SenseVoice {
+                model: sv_model,
+                tokens: sv_tokens,
+            },
+            dir_engine_id,
+        ));
+    }
+
+    let flat_model = d.join("model.int8.onnx");
+    let flat_tokens = d.join("tokens.txt");
+    if flat_model.is_file() && flat_tokens.is_file() {
+        return Some((
+            SttModelLayout::SenseVoice {
+                model: flat_model,
+                tokens: flat_tokens,
+            },
+            dir_engine_id,
+        ));
+    }
+
+    None
+}
+
+pub(crate) fn find_stt_runtime_with_legacy_dirs(
     root_dir: &Path,
     models_dir: &Path,
-) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    isolated: bool,
+    legacy_dirs: &[PathBuf],
+) -> Option<SttRuntime> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(env_dir) = non_empty_env_path("WORKSPACEX_STT_RUNTIME") {
         dirs.push(env_dir);
     }
-    dirs.push(models_dir.join(STT_ENGINE_ID));
+    for id in STT_CANDIDATE_IDS {
+        dirs.push(models_dir.join(id));
+    }
     dirs.push(root_dir.join("stt-runtime"));
-    dirs.push(root_dir.join("models").join(STT_ENGINE_ID));
+    for id in STT_CANDIDATE_IDS {
+        dirs.push(root_dir.join("models").join(id));
+    }
+    for id in STT_CANDIDATE_IDS {
+        dirs.push(root_dir.join("data").join("models").join(id));
+    }
 
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            dirs.push(exe_dir.join("stt-runtime"));
-            if let Some(parent) = exe_dir.parent() {
-                dirs.push(parent.join("Resources").join("stt-runtime"));
+    if !isolated {
+        if !crate::config::is_temp_models_dir(models_dir) {
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(exe_dir) = exe.parent() {
+                    dirs.push(exe_dir.join("stt-runtime"));
+                    for id in STT_CANDIDATE_IDS {
+                        dirs.push(exe_dir.join(id));
+                    }
+                    if let Some(parent) = exe_dir.parent() {
+                        dirs.push(parent.join("Resources").join("stt-runtime"));
+                        for id in STT_CANDIDATE_IDS {
+                            dirs.push(parent.join("Resources").join(id));
+                            dirs.push(parent.join("Resources").join("models").join(id));
+                        }
+                        dirs.push(parent.join("stt-runtime"));
+                    }
+                }
+            }
+
+            // Read-only fallback to explicit AIDT env overrides when not running in a temp sandbox.
+            if let Some(env_dir) = non_empty_env_path("AIDT_STT_RUNTIME") {
+                dirs.push(env_dir);
+            }
+            if let Some(aidt_models) = non_empty_env_path("AIDT_MODELS_DIR") {
+                for id in STT_CANDIDATE_IDS {
+                    dirs.push(aidt_models.join(id));
+                }
+            }
+        }
+
+        // Read-only fallback to persistent shared/legacy user model directories (never mutated).
+        for legacy_root in legacy_dirs {
+            for id in STT_CANDIDATE_IDS {
+                dirs.push(legacy_root.join(id));
+            }
+            if let Some(parent) = legacy_root.parent() {
                 dirs.push(parent.join("stt-runtime"));
             }
         }
-    }
-
-    // Read-only fallback to AIDT paths if installed on user's machine (never mutated)
-    if let Some(env_dir) = non_empty_env_path("AIDT_STT_RUNTIME") {
-        dirs.push(env_dir);
-    }
-    if let Some(home) = home_dir() {
-        dirs.push(home.join(".aidt").join("models").join(STT_ENGINE_ID));
-        dirs.push(home.join(".aidt").join("stt-runtime"));
-    }
-    #[cfg(target_os = "macos")]
-    {
-        dirs.push(PathBuf::from("/Applications/AIDT.app/Contents/Resources/stt-runtime"));
+        #[cfg(target_os = "macos")]
+        if !legacy_dirs.is_empty() {
+            dirs.push(PathBuf::from(
+                "/Applications/AIDT.app/Contents/Resources/stt-runtime",
+            ));
+        }
     }
 
     let mut first_bin: Option<PathBuf> = None;
-    let mut first_model: Option<(PathBuf, PathBuf)> = None;
+    let mut first_layout: Option<(SttModelLayout, &'static str)> = None;
 
     for d in &dirs {
         let bin_opt = find_sensevoice_binary_in_dir(d);
+        let layout_opt = detect_stt_layout_in_dir(d);
 
-        let model_opt = {
-            let sv_model = d.join("sensevoice").join("model.int8.onnx");
-            let sv_tokens = d.join("sensevoice").join("tokens.txt");
-            if sv_model.is_file() && sv_tokens.is_file() {
-                Some((sv_model, sv_tokens))
-            } else {
-                let flat_model = d.join("model.int8.onnx");
-                let flat_tokens = d.join("tokens.txt");
-                if flat_model.is_file() && flat_tokens.is_file() {
-                    Some((flat_model, flat_tokens))
-                } else {
-                    None
-                }
+        // Prefer a self-contained directory's own binary when no higher-priority layout is waiting.
+        if first_layout.is_none() {
+            if let (Some(bin), Some((layout, engine_id))) = (&bin_opt, &layout_opt) {
+                return Some(SttRuntime {
+                    bin_path: bin.clone(),
+                    engine_id: *engine_id,
+                    layout: layout.clone(),
+                });
             }
-        };
-
-        if let (Some(bin), Some((m, t))) = (&bin_opt, &model_opt) {
-            return Some((bin.clone(), m.clone(), t.clone()));
         }
+
         if first_bin.is_none() {
             first_bin = bin_opt;
         }
-        if first_model.is_none() {
-            first_model = model_opt;
+        if first_layout.is_none() {
+            first_layout = layout_opt;
+        }
+
+        // Also allow pairing a bundled `sherpa-onnx-offline` binary with a separately downloaded
+        // `qwen3-asr-0.6b-int8` or `sensevoice-small-int8` model pack.
+        if let (Some(bin), Some((layout, engine_id))) = (&first_bin, &first_layout) {
+            return Some(SttRuntime {
+                bin_path: bin.clone(),
+                engine_id: *engine_id,
+                layout: layout.clone(),
+            });
         }
     }
 
-    // Also allow pairing a bundled `sherpa-onnx-offline` binary with a separately downloaded
-    // `sensevoice-small-int8` model pack under `~/.workspacex/models/sensevoice-small-int8/`.
-    if let (Some(bin), Some((m, t))) = (first_bin, first_model) {
-        return Some((bin, m, t));
-    }
-
     None
+}
+
+fn find_stt_runtime_inner(
+    root_dir: &Path,
+    models_dir: &Path,
+    isolated: bool,
+) -> Option<SttRuntime> {
+    let legacy_dirs = if isolated {
+        Vec::new()
+    } else {
+        crate::config::legacy_models_search_dirs(models_dir)
+    };
+    find_stt_runtime_with_legacy_dirs(root_dir, models_dir, isolated, &legacy_dirs)
+}
+
+pub fn find_stt_runtime(root_dir: &Path, models_dir: &Path) -> Option<SttRuntime> {
+    find_stt_runtime_inner(root_dir, models_dir, is_isolated_mode())
+}
+
+pub fn find_sensevoice_runtime(
+    root_dir: &Path,
+    models_dir: &Path,
+) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    let rt = find_stt_runtime(root_dir, models_dir)?;
+    match rt.layout {
+        SttModelLayout::Qwen3Asr {
+            encoder,
+            tokenizer_dir,
+            ..
+        } => Some((rt.bin_path, encoder, tokenizer_dir)),
+        SttModelLayout::SenseVoice { model, tokens } => Some((rt.bin_path, model, tokens)),
+    }
+}
+
+pub fn normalize_stt_lang(lang: &str) -> &'static str {
+    match lang.trim().to_ascii_lowercase().as_str() {
+        "zh" | "zh-cn" | "zh-tw" => "zh",
+        "en" | "en-us" | "en-gb" => "en",
+        _ => "auto",
+    }
+}
+
+pub fn build_sherpa_stt_args(layout: &SttModelLayout, lang: &str, wav_path: &Path) -> Vec<String> {
+    match layout {
+        SttModelLayout::Qwen3Asr {
+            conv_frontend,
+            encoder,
+            decoder,
+            tokenizer_dir,
+        } => vec![
+            format!("--qwen3-asr-conv-frontend={}", conv_frontend.display()),
+            format!("--qwen3-asr-encoder={}", encoder.display()),
+            format!("--qwen3-asr-decoder={}", decoder.display()),
+            format!("--qwen3-asr-tokenizer={}", tokenizer_dir.display()),
+            "--num-threads=4".to_string(),
+            wav_path.to_string_lossy().to_string(),
+        ],
+        SttModelLayout::SenseVoice { model, tokens } => {
+            let sv_lang = normalize_stt_lang(lang);
+            vec![
+                format!("--sense-voice-model={}", model.display()),
+                format!("--tokens={}", tokens.display()),
+                "--sense-voice-use-itn=true".to_string(),
+                format!("--sense-voice-language={sv_lang}"),
+                "--num-threads=4".to_string(),
+                wav_path.to_string_lossy().to_string(),
+            ]
+        }
+    }
 }
 
 pub fn strip_sensevoice_tags(input: &str) -> String {
@@ -349,13 +606,14 @@ pub async fn transcribe_local_audio_with_lang(
             "音频体积过大（上限 45 MB），请分段上传。",
         ));
     }
-    let (bin_path, model_path, tokens_path) =
-        find_sensevoice_runtime(root_dir, models_dir).ok_or_else(|| {
-            VoiceError::unavailable(
-                "SENSEVOICE_NOT_INSTALLED",
-                "未检测到 SenseVoice-Small INT8 离线语音运行时，请在「模型管理」下载 sensevoice-small-int8 或配置 WORKSPACEX_STT_RUNTIME。",
-            )
-        })?;
+    let stt_rt = find_stt_runtime(root_dir, models_dir).ok_or_else(|| {
+        VoiceError::unavailable(
+            "SENSEVOICE_NOT_INSTALLED",
+            "未检测到离线语音识别运行时（Qwen3-ASR 0.6B INT8 / SenseVoice），请在「模型管理」下载 qwen3-asr-0.6b-int8 或配置 WORKSPACEX_STT_RUNTIME。",
+        )
+    })?;
+    let bin_path = stt_rt.bin_path;
+    let stt_layout = stt_rt.layout;
 
     let payload = audio_b64
         .trim()
@@ -474,12 +732,7 @@ pub async fn transcribe_local_audio_with_lang(
     }
 
     let chunks_for_task = chunk_files.clone();
-    let sv_lang = match lang.trim().to_lowercase().as_str() {
-        "zh" | "zh-cn" | "zh-tw" => "zh",
-        "en" | "en-us" | "en-gb" => "en",
-        _ => "auto",
-    }
-    .to_string();
+    let sv_lang = normalize_stt_lang(lang).to_string();
 
     let res = tokio::task::spawn_blocking(move || {
         let bin_dir = bin_path
@@ -489,13 +742,9 @@ pub async fn transcribe_local_audio_with_lang(
 
         let mut parts_text: Vec<String> = Vec::new();
         for wav_for_task in &chunks_for_task {
+            let cli_args = build_sherpa_stt_args(&stt_layout, &sv_lang, wav_for_task);
             let mut cmd = Command::new(&bin_path);
-            cmd.arg(format!("--sense-voice-model={}", model_path.display()))
-                .arg(format!("--tokens={}", tokens_path.display()))
-                .arg("--sense-voice-use-itn=true")
-                .arg(format!("--sense-voice-language={sv_lang}"))
-                .arg("--num-threads=4")
-                .arg(wav_for_task)
+            cmd.args(&cli_args)
                 .current_dir(&bin_dir)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
@@ -628,30 +877,114 @@ pub fn clean_tts_text(text: &str, max_chars: usize) -> String {
     }
 }
 
-pub fn synthesize_local_speech(
+fn normalize_tts_language<'a>(override_lang: Option<&'a str>, clean_text: &str) -> &'static str {
+    if let Some(raw) = override_lang.map(str::trim).filter(|s| !s.is_empty()) {
+        match raw.to_ascii_lowercase().as_str() {
+            "zh" | "zh-cn" | "zh-tw" | "chinese" => return "zh",
+            "en" | "en-us" | "en-gb" | "english" => return "en",
+            "ja" | "ja-jp" | "japanese" => return "ja",
+            "ko" | "ko-kr" | "korean" => return "ko",
+            _ => {}
+        }
+    }
+    if is_predominantly_english(clean_text) {
+        "en"
+    } else {
+        "zh"
+    }
+}
+
+fn build_qwen_tts_command(
+    dir: &Path,
+    bin: &Path,
+    qwen_speaker: &str,
+    language: &str,
+    wav: &Path,
+    clean: &str,
+) -> Command {
+    let mut cmd = Command::new(bin);
+    cmd.arg("tts")
+        .arg(dir.join("model.gguf"))
+        .args(["--voice", qwen_speaker, "--language", language, "--seed", "42", "-o"])
+        .arg(wav)
+        .args(["--", clean])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = vec![dir.display().to_string()];
+        if let Some(bin_dir) = bin.parent() {
+            let bd = bin_dir.display().to_string();
+            if !paths.contains(&bd) {
+                paths.push(bd);
+            }
+        }
+        if dir.join("lib").is_dir() {
+            let dl = dir.join("lib").display().to_string();
+            if !paths.contains(&dl) {
+                paths.push(dl);
+            }
+        }
+        cmd.env("DYLD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut paths = vec![dir.display().to_string()];
+        if let Some(bin_dir) = bin.parent() {
+            let bd = bin_dir.display().to_string();
+            if !paths.contains(&bd) {
+                paths.push(bd);
+            }
+        }
+        if dir.join("lib").is_dir() {
+            let dl = dir.join("lib").display().to_string();
+            if !paths.contains(&dl) {
+                paths.push(dl);
+            }
+        }
+        cmd.env("LD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    cmd
+}
+
+pub fn synthesize_local_speech_with_options(
     root_dir: &Path,
     models_dir: &Path,
     text: &str,
     speaker: &str,
+    language_override: Option<&str>,
+    isolated: bool,
 ) -> Result<String, VoiceError> {
     let clean: String = clean_tts_text(text, 280);
     if clean.trim().is_empty() {
         return Err(VoiceError::bad_input("EMPTY_TEXT", "朗读文本为空"));
     }
 
-    let key = format!("{speaker}|{clean}");
+    let language = normalize_tts_language(language_override, &clean);
+    let key = format!("{speaker}|{language}|{clean}");
     let cache = TTS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Some(hit) = cache.lock().ok().and_then(|g| g.get(&key).cloned()) {
         return Ok(hit);
     }
 
-    let language = if is_predominantly_english(&clean) { "en" } else { "zh" };
     let wav = std::env::temp_dir().join(format!("wsx-tts-{}.wav", Uuid::new_v4()));
 
-    let (dir, bin) = find_qwen_runtime(root_dir, models_dir).ok_or_else(|| {
+    let (dir, bin) = find_qwen_runtime_inner(root_dir, models_dir, isolated).ok_or_else(|| {
         VoiceError::unavailable(
             "QWEN_TTS_NOT_INSTALLED",
-            "尚未下载默认语音播报引擎 Qwen3-TTS Q5_K，请先在「模型管理」中下载。",
+            "尚未下载离线语音播报引擎 Qwen3-TTS 0.6B CustomVoice，请先在「模型管理」中下载 qwen3-tts-0.6b-customvoice。",
         )
     })?;
 
@@ -668,15 +1001,9 @@ pub fn synthesize_local_speech(
         _ => "vivian",
     };
 
-    let bytes_result: Result<Vec<u8>, VoiceError> = Command::new(bin)
-        .arg("tts")
-        .arg(dir.join("model.gguf"))
-        .args(["--voice", qwen_speaker, "--language", language, "--seed", "42", "-o"])
-        .arg(&wav)
-        .args(["--", &clean])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+    let mut cmd = build_qwen_tts_command(&dir, &bin, qwen_speaker, language, &wav, &clean);
+
+    let bytes_result: Result<Vec<u8>, VoiceError> = cmd
         .output()
         .map_err(|e| VoiceError::execution("QWEN_TTS_EXEC_FAILED", e.to_string()))
         .and_then(|out| {
@@ -701,15 +1028,48 @@ pub fn synthesize_local_speech(
     Ok(encoded)
 }
 
+pub fn synthesize_local_speech(
+    root_dir: &Path,
+    models_dir: &Path,
+    text: &str,
+    speaker: &str,
+) -> Result<String, VoiceError> {
+    synthesize_local_speech_with_options(
+        root_dir,
+        models_dir,
+        text,
+        speaker,
+        None,
+        is_isolated_mode(),
+    )
+}
+
+pub fn synthesize_qwen_tts(
+    root_dir: &Path,
+    models_dir: &Path,
+    text: &str,
+    speaker: &str,
+) -> Result<String, VoiceError> {
+    synthesize_local_speech(root_dir, models_dir, text, speaker)
+}
+
 pub fn voice_status(root_dir: &Path, models_dir: &Path) -> Value {
-    let stt_ready = find_sensevoice_runtime(root_dir, models_dir).is_some();
-    let tts_ready = find_qwen_runtime(root_dir, models_dir).is_some();
+    let stt_rt = find_stt_runtime(root_dir, models_dir);
+    let tts_rt = find_qwen_runtime(root_dir, models_dir);
+    let stt_ready = stt_rt.is_some();
+    let tts_ready = tts_rt.is_some();
+    let stt_engine = stt_rt
+        .map(|rt| Value::String(rt.engine_id.to_string()))
+        .unwrap_or(Value::Null);
+    let tts_engine = tts_rt
+        .map(|(dir, _)| Value::String(infer_tts_engine_id(&dir).to_string()))
+        .unwrap_or(Value::Null);
     json!({
         "ok": true,
         "sttReady": stt_ready,
         "ttsReady": tts_ready,
-        "sttEngine": if stt_ready { Value::String(STT_ENGINE_ID.to_string()) } else { Value::Null },
-        "ttsEngine": if tts_ready { Value::String(TTS_ENGINE_ID.to_string()) } else { Value::Null },
+        "sttEngine": stt_engine,
+        "ttsEngine": tts_engine,
     })
 }
 
@@ -853,5 +1213,469 @@ mod tests {
         assert_eq!(chunks[2].len(), 44 + 5 * 16_000 * 2);
         assert_eq!(&chunks[0][0..4], b"RIFF");
         assert_eq!(&chunks[0][8..12], b"WAVE");
+    }
+
+    #[test]
+    fn isolated_mode_flag_parses_truthy_and_falsy_values() {
+        assert!(parse_isolated_mode_flag("1"));
+        assert!(parse_isolated_mode_flag("true"));
+        assert!(parse_isolated_mode_flag("TRUE"));
+        assert!(parse_isolated_mode_flag("yes"));
+        assert!(!parse_isolated_mode_flag(""));
+        assert!(!parse_isolated_mode_flag("0"));
+        assert!(!parse_isolated_mode_flag("false"));
+        assert!(!parse_isolated_mode_flag("off"));
+    }
+
+    #[test]
+    fn qwen3_tts_customvoice_is_discovered_before_legacy_q5_k_and_verifies_gguf_size() {
+        let base = std::env::temp_dir().join(format!("wsx-tts-unit-{}", Uuid::new_v4().simple()));
+        let root_dir = base.join("root");
+        let models_dir = base.join("models");
+        fs::create_dir_all(&root_dir).unwrap();
+        fs::create_dir_all(&models_dir).unwrap();
+
+        // Empty isolated directories must report None
+        assert!(find_qwen_runtime_inner(&root_dir, &models_dir, true).is_none());
+
+        let bin_name = if cfg!(windows) { "speech.exe" } else { "speech" };
+
+        // 1. Legacy qwen3-tts-q5-k with valid >= 100 MiB model.gguf
+        let legacy_dir = models_dir.join("qwen3-tts-q5-k");
+        fs::create_dir_all(&legacy_dir).unwrap();
+        fs::write(legacy_dir.join(bin_name), b"mock-speech").unwrap();
+        let legacy_gguf = fs::File::create(legacy_dir.join("model.gguf")).unwrap();
+        legacy_gguf.set_len(MIN_QWEN_TTS_GGUF_BYTES).unwrap();
+
+        let (found_legacy_dir, _) =
+            find_qwen_runtime_inner(&root_dir, &models_dir, true).expect("legacy tts runtime");
+        assert_eq!(found_legacy_dir, legacy_dir);
+        assert_eq!(infer_tts_engine_id(&found_legacy_dir), "qwen3-tts-q5-k");
+
+        // 2. Incomplete qwen3-tts-0.6b-customvoice (< 100 MiB) must fall through to legacy
+        let custom_dir = models_dir.join("qwen3-tts-0.6b-customvoice");
+        fs::create_dir_all(&custom_dir).unwrap();
+        fs::write(custom_dir.join(bin_name), b"mock-speech").unwrap();
+        let tiny_gguf = fs::File::create(custom_dir.join("model.gguf")).unwrap();
+        tiny_gguf.set_len(1024).unwrap();
+
+        let (still_legacy_dir, _) =
+            find_qwen_runtime_inner(&root_dir, &models_dir, true).expect("fallback to legacy");
+        assert_eq!(still_legacy_dir, legacy_dir);
+
+        // 3. Complete qwen3-tts-0.6b-customvoice (>= 100 MiB) takes priority over legacy q5-k!
+        let valid_gguf = fs::File::create(custom_dir.join("model.gguf")).unwrap();
+        valid_gguf.set_len(MIN_QWEN_TTS_GGUF_BYTES).unwrap();
+
+        let (found_custom_dir, found_bin) =
+            find_qwen_runtime_inner(&root_dir, &models_dir, true).expect("customvoice runtime");
+        assert_eq!(found_custom_dir, custom_dir);
+        assert_eq!(found_bin, custom_dir.join(bin_name));
+        assert_eq!(
+            infer_tts_engine_id(&found_custom_dir),
+            "qwen3-tts-0.6b-customvoice"
+        );
+
+        let st = voice_status(&root_dir, &models_dir);
+        assert_eq!(st["ttsReady"], true);
+        assert_eq!(st["ttsEngine"], "qwen3-tts-0.6b-customvoice");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn stt_discovery_and_cli_flags_support_qwen3_asr_and_legacy_sensevoice() {
+        let base = std::env::temp_dir().join(format!("wsx-stt-unit-{}", Uuid::new_v4().simple()));
+        let root_dir = base.join("root");
+        let models_dir = base.join("models");
+        fs::create_dir_all(&root_dir).unwrap();
+        fs::create_dir_all(&models_dir).unwrap();
+
+        assert!(find_stt_runtime_inner(&root_dir, &models_dir, true).is_none());
+
+        let bin_name = sherpa_binary_name();
+        let wav_path = Path::new("/tmp/wsx-chunk-0.wav");
+
+        // 1. Legacy SenseVoice layout (in sensevoice/ subdir)
+        let sv_dir = models_dir.join("sensevoice-small-int8");
+        fs::create_dir_all(sv_dir.join("sensevoice")).unwrap();
+        fs::write(sv_dir.join(bin_name), b"mock-sherpa").unwrap();
+        fs::write(sv_dir.join("sensevoice").join("model.int8.onnx"), b"onnx").unwrap();
+        fs::write(sv_dir.join("sensevoice").join("tokens.txt"), b"tok 0\n").unwrap();
+
+        let sv_rt = find_stt_runtime_inner(&root_dir, &models_dir, true)
+            .expect("discover legacy sensevoice");
+        assert_eq!(sv_rt.engine_id, "sensevoice-small-int8");
+        assert!(matches!(sv_rt.layout, SttModelLayout::SenseVoice { .. }));
+
+        let sv_args = build_sherpa_stt_args(&sv_rt.layout, "zh-CN", wav_path);
+        assert!(sv_args.iter().any(|a| a.starts_with("--sense-voice-model=")));
+        assert!(sv_args.iter().any(|a| a.starts_with("--tokens=")));
+        assert!(sv_args.contains(&"--sense-voice-language=zh".to_string()));
+        assert!(!sv_args.iter().any(|a| a.starts_with("--qwen3-asr-")));
+
+        // 2. Qwen3-ASR 0.6B INT8 layout takes priority over legacy SenseVoice!
+        let qwen_dir = models_dir.join("qwen3-asr-0.6b-int8");
+        fs::create_dir_all(qwen_dir.join("bin")).unwrap();
+        fs::create_dir_all(qwen_dir.join("tokenizer")).unwrap();
+        fs::write(qwen_dir.join("bin").join(bin_name), b"mock-sherpa").unwrap();
+        fs::write(qwen_dir.join("conv_frontend.onnx"), b"conv").unwrap();
+        fs::write(qwen_dir.join("encoder.int8.onnx"), b"enc").unwrap();
+        fs::write(qwen_dir.join("decoder.int8.onnx"), b"dec").unwrap();
+        fs::write(qwen_dir.join("tokenizer").join("vocab.json"), b"{}").unwrap();
+
+        let qwen_rt =
+            find_stt_runtime_inner(&root_dir, &models_dir, true).expect("discover qwen3-asr");
+        assert_eq!(qwen_rt.engine_id, "qwen3-asr-0.6b-int8");
+        assert_eq!(qwen_rt.bin_path, qwen_dir.join("bin").join(bin_name));
+        assert_eq!(
+            qwen_rt.layout,
+            SttModelLayout::Qwen3Asr {
+                conv_frontend: qwen_dir.join("conv_frontend.onnx"),
+                encoder: qwen_dir.join("encoder.int8.onnx"),
+                decoder: qwen_dir.join("decoder.int8.onnx"),
+                tokenizer_dir: qwen_dir.join("tokenizer"),
+            }
+        );
+
+        // Backward-compatible tuple signature returns Some for Qwen3-ASR too
+        let compat_tuple =
+            find_sensevoice_runtime(&root_dir, &models_dir).expect("compat tuple present");
+        assert_eq!(compat_tuple.0, qwen_dir.join("bin").join(bin_name));
+
+        let qwen_args = build_sherpa_stt_args(&qwen_rt.layout, "zh", wav_path);
+        assert!(qwen_args.contains(&format!(
+            "--qwen3-asr-conv-frontend={}",
+            qwen_dir.join("conv_frontend.onnx").display()
+        )));
+        assert!(qwen_args.contains(&format!(
+            "--qwen3-asr-encoder={}",
+            qwen_dir.join("encoder.int8.onnx").display()
+        )));
+        assert!(qwen_args.contains(&format!(
+            "--qwen3-asr-decoder={}",
+            qwen_dir.join("decoder.int8.onnx").display()
+        )));
+        assert!(qwen_args.contains(&format!(
+            "--qwen3-asr-tokenizer={}",
+            qwen_dir.join("tokenizer").display()
+        )));
+        assert!(
+            !qwen_args
+                .iter()
+                .any(|a| a.starts_with("--sense-voice-model") || a.starts_with("--tokens")),
+            "Qwen3-ASR must NOT pass --sense-voice-model or --tokens: {qwen_args:?}"
+        );
+
+        let st = voice_status(&root_dir, &models_dir);
+        assert_eq!(st["sttReady"], true);
+        assert_eq!(st["sttEngine"], "qwen3-asr-0.6b-int8");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn transcribe_local_audio_invokes_qwen3_asr_cli_flags_end_to_end() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = std::env::temp_dir().join(format!("wsx-qwen3-asr-e2e-{}", Uuid::new_v4().simple()));
+        let root_dir = base.join("root");
+        let models_dir = base.join("models");
+        let qwen_dir = models_dir.join("qwen3-asr-0.6b-int8");
+        fs::create_dir_all(qwen_dir.join("tokenizer")).unwrap();
+        fs::create_dir_all(&root_dir).unwrap();
+
+        fs::write(qwen_dir.join("conv_frontend.onnx"), b"conv").unwrap();
+        fs::write(qwen_dir.join("encoder.int8.onnx"), b"enc").unwrap();
+        fs::write(qwen_dir.join("decoder.int8.onnx"), b"dec").unwrap();
+        fs::write(qwen_dir.join("tokenizer").join("vocab.json"), b"{}").unwrap();
+
+        let captured_args_file = base.join("captured_args.txt");
+        let bin_path = qwen_dir.join("sherpa-onnx-offline");
+        fs::write(
+            &bin_path,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{}\"\necho '{{\"text\":\"Qwen3-ASR 离线转写成功\"}}'\n",
+                captured_args_file.display()
+            ),
+        )
+        .unwrap();
+        let mut perms = fs::metadata(&bin_path).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&bin_path, perms).unwrap();
+
+        let wav = wrap_pcm16_16k_mono(&vec![0x12u8; 6400]);
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+
+        let text = transcribe_local_audio_with_lang(&root_dir, &models_dir, &b64, "zh")
+            .await
+            .expect("Qwen3-ASR transcription succeeds");
+        assert_eq!(text, "Qwen3-ASR 离线转写成功");
+
+        let captured = fs::read_to_string(&captured_args_file).expect("captured args");
+        assert!(captured.contains("--qwen3-asr-conv-frontend="));
+        assert!(captured.contains("--qwen3-asr-encoder="));
+        assert!(captured.contains("--qwen3-asr-decoder="));
+        assert!(captured.contains("--qwen3-asr-tokenizer="));
+        assert!(!captured.contains("--sense-voice-model"));
+        assert!(!captured.contains("--tokens="));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn synthesize_local_speech_exports_library_path_to_speech_runtime() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = std::env::temp_dir().join(format!("wsx-tts-libpath-{}", Uuid::new_v4().simple()));
+        let root_dir = base.join("root");
+        let models_dir = base.join("models");
+        let tts_dir = models_dir.join("qwen3-tts-0.6b-customvoice");
+        fs::create_dir_all(&tts_dir).unwrap();
+        fs::create_dir_all(&root_dir).unwrap();
+
+        let gguf = fs::File::create(tts_dir.join("model.gguf")).unwrap();
+        gguf.set_len(MIN_QWEN_TTS_GGUF_BYTES).unwrap();
+
+        let sample_wav = wrap_pcm16_16k_mono(&vec![0x08u8; 3200]);
+        let sample_path = tts_dir.join("sample.wav");
+        fs::write(&sample_path, &sample_wav).unwrap();
+
+        let captured_args = base.join("captured_args.txt");
+        let speech_bin = tts_dir.join("speech");
+        fs::write(
+            &speech_bin,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{}\"\nout=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then out=\"$2\"; shift 2; continue; fi\n  shift\ndone\ncp \"{}\" \"$out\"\n",
+                captured_args.display(),
+                sample_path.display()
+            ),
+        )
+        .unwrap();
+        let mut perms = fs::metadata(&speech_bin).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&speech_bin, perms).unwrap();
+
+        // Verify Command env directly via std::process::Command::get_envs()
+        // (Note: macOS SIP strips DYLD_* when execing /bin/sh scripts, while non-SIP Mach-O `speech` receives it)
+        fs::create_dir_all(tts_dir.join("lib")).unwrap();
+        let cmd = build_qwen_tts_command(
+            &tts_dir,
+            &speech_bin,
+            "vivian",
+            "zh",
+            Path::new("/tmp/out.wav"),
+            "测试",
+        );
+        let expected_var = if cfg!(target_os = "macos") {
+            "DYLD_LIBRARY_PATH"
+        } else {
+            "LD_LIBRARY_PATH"
+        };
+        let lib_env = cmd
+            .get_envs()
+            .find(|(k, _)| k.to_str() == Some(expected_var))
+            .and_then(|(_, v)| v)
+            .and_then(|v| v.to_str())
+            .expect("library path env var must be set on speech Command");
+        assert!(
+            lib_env.contains(&tts_dir.display().to_string()),
+            "expected runtime_dir in {expected_var}, got: {lib_env}"
+        );
+        assert!(
+            lib_env.contains(&tts_dir.join("lib").display().to_string()),
+            "expected runtime_dir/lib in {expected_var}, got: {lib_env}"
+        );
+
+        let b64 = synthesize_local_speech_with_options(
+            &root_dir,
+            &models_dir,
+            "Round 18 动态库路径自检文本",
+            "vivian",
+            Some("zh"),
+            true,
+        )
+        .expect("TTS synthesis should succeed");
+        assert!(!b64.is_empty());
+
+        let args_dump = fs::read_to_string(&captured_args).expect("captured args");
+        assert!(args_dump.contains("--voice\nvivian"));
+        assert!(args_dump.contains("--language\nzh"));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn tmp_models_dir_never_scans_home_while_home_models_dir_discovers_com_workspacex_local_runtimes() {
+        static VOICE_ENV_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = VOICE_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let prev_home = std::env::var("HOME").ok();
+        let prev_iso = std::env::var("WORKSPACEX_ISOLATED_MODE").ok();
+        let prev_speech_rt = std::env::var("WORKSPACEX_SPEECH_RUNTIME").ok();
+        let prev_stt_rt = std::env::var("WORKSPACEX_STT_RUNTIME").ok();
+
+        let sandbox = std::env::temp_dir().join(format!(
+            "wsx-voice-home-iso-{}",
+            Uuid::new_v4().simple()
+        ));
+        let fake_home = sandbox.join("fake-home");
+        let primary_home_models = fake_home.join(".workspacex").join("models");
+        let primary_home_root = fake_home.join(".workspacex");
+        let app_support_models = fake_home
+            .join("Library")
+            .join("Application Support")
+            .join("com.workspacex.local")
+            .join("models");
+        let dot_aidt_models = fake_home.join(".aidt").join("models");
+        let isolated_tmp_root = PathBuf::from(format!(
+            "/tmp/wsx-voice-tmp-iso-{}",
+            Uuid::new_v4().simple()
+        ));
+        let isolated_tmp_models = isolated_tmp_root.join("models");
+
+        fs::create_dir_all(&primary_home_models).unwrap();
+        fs::create_dir_all(&app_support_models).unwrap();
+        fs::create_dir_all(&dot_aidt_models).unwrap();
+        fs::create_dir_all(&isolated_tmp_models).unwrap();
+
+        let speech_bin_name = if cfg!(windows) { "speech.exe" } else { "speech" };
+        let sherpa_bin_name = sherpa_binary_name();
+
+        // Seed ready TTS + ASR runtimes inside ~/Library/Application Support/com.workspacex.local/models
+        // AND ~/.aidt/models while primary ~/.workspacex/models and /tmp/.../models are empty.
+        for target_models in [&app_support_models, &dot_aidt_models] {
+            let tts_dir = target_models.join("qwen3-tts-0.6b-customvoice");
+            fs::create_dir_all(&tts_dir).unwrap();
+            fs::write(tts_dir.join(speech_bin_name), b"mock-speech").unwrap();
+            let gguf = fs::File::create(tts_dir.join("model.gguf")).unwrap();
+            gguf.set_len(MIN_QWEN_TTS_GGUF_BYTES).unwrap();
+
+            let asr_dir = target_models.join("qwen3-asr-0.6b-int8");
+            fs::create_dir_all(asr_dir.join("tokenizer")).unwrap();
+            fs::write(asr_dir.join(sherpa_bin_name), b"mock-sherpa").unwrap();
+            fs::write(asr_dir.join("conv_frontend.onnx"), b"conv").unwrap();
+            fs::write(asr_dir.join("encoder.int8.onnx"), b"enc").unwrap();
+            fs::write(asr_dir.join("decoder.int8.onnx"), b"dec").unwrap();
+            fs::write(asr_dir.join("tokenizer").join("vocab.json"), b"{}").unwrap();
+            fs::write(asr_dir.join("tokenizer").join("merges.txt"), b"a b\n").unwrap();
+            fs::write(
+                asr_dir.join("tokenizer").join("tokenizer_config.json"),
+                b"{}",
+            )
+            .unwrap();
+        }
+
+        std::env::set_var("HOME", &fake_home);
+        std::env::remove_var("WORKSPACEX_ISOLATED_MODE");
+        std::env::remove_var("WORKSPACEX_SPEECH_RUNTIME");
+        std::env::remove_var("WORKSPACEX_STT_RUNTIME");
+
+        // 1. Even with WORKSPACEX_ISOLATED_MODE unset (isolated = false), a /tmp or /var/folders
+        //    models_dir MUST NEVER scan $HOME or /Applications!
+        assert!(
+            find_qwen_runtime_inner(&isolated_tmp_root, &isolated_tmp_models, false).is_none(),
+            "/tmp models_dir must never discover TTS in $HOME"
+        );
+        assert!(
+            find_stt_runtime_inner(&isolated_tmp_root, &isolated_tmp_models, false).is_none(),
+            "/tmp models_dir must never discover STT in $HOME or /Applications"
+        );
+        let var_folders_models = sandbox.join("ephemeral-models");
+        fs::create_dir_all(&var_folders_models).unwrap();
+        assert!(
+            find_qwen_runtime_inner(&sandbox, &var_folders_models, false).is_none(),
+            "temp_dir (/var/folders) models_dir must never discover TTS in $HOME"
+        );
+        assert!(
+            find_stt_runtime_inner(&sandbox, &var_folders_models, false).is_none(),
+            "temp_dir (/var/folders) models_dir must never discover STT in $HOME"
+        );
+
+        // 2. When running under $HOME, legacy_models_search_dirs discovers Application Support
+        //    com.workspacex.local/models BEFORE ~/.aidt/models, and BOTH models.rs and voice.rs find them!
+        let legacy_dirs = crate::config::legacy_models_search_dirs_for_env(
+            &primary_home_models,
+            false,
+            Some(&fake_home),
+            None,
+            None,
+            false,
+        );
+        assert_eq!(legacy_dirs, vec![app_support_models.clone(), dot_aidt_models]);
+
+        let (found_tts_dir, _) = find_qwen_runtime_with_legacy_dirs(
+            &primary_home_root,
+            &primary_home_models,
+            false,
+            &legacy_dirs,
+        )
+        .expect("voice.rs must find TTS in com.workspacex.local/models");
+        assert_eq!(
+            found_tts_dir,
+            app_support_models.join("qwen3-tts-0.6b-customvoice")
+        );
+
+        let found_stt = find_stt_runtime_with_legacy_dirs(
+            &primary_home_root,
+            &primary_home_models,
+            false,
+            &legacy_dirs,
+        )
+        .expect("voice.rs must find ASR in com.workspacex.local/models");
+        assert_eq!(found_stt.engine_id, "qwen3-asr-0.6b-int8");
+        assert_eq!(
+            found_stt.bin_path,
+            app_support_models
+                .join("qwen3-asr-0.6b-int8")
+                .join(sherpa_bin_name)
+        );
+
+        let mut pulls = HashMap::new();
+        crate::models::merge_disk_resumable_pulls_with_roots(
+            &mut pulls,
+            &primary_home_models,
+            &legacy_dirs,
+        );
+        let catalog = crate::models::build_catalog_status_with_roots(
+            &[],
+            &pulls,
+            &primary_home_root,
+            &primary_home_models,
+            &legacy_dirs,
+            &json!({}),
+        );
+        for model_id in ["qwen3-tts-0.6b-customvoice", "qwen3-asr-0.6b-int8"] {
+            let entry = catalog
+                .iter()
+                .find(|v| v["id"].as_str() == Some(model_id))
+                .unwrap();
+            assert_eq!(
+                entry["installed"],
+                json!(true),
+                "{model_id} in com.workspacex.local/models must be marked installed by models.rs"
+            );
+        }
+
+        match prev_home {
+            Some(v) => std::env::set_var("HOME", v),
+            None => std::env::remove_var("HOME"),
+        }
+        match prev_iso {
+            Some(v) => std::env::set_var("WORKSPACEX_ISOLATED_MODE", v),
+            None => std::env::remove_var("WORKSPACEX_ISOLATED_MODE"),
+        }
+        match prev_speech_rt {
+            Some(v) => std::env::set_var("WORKSPACEX_SPEECH_RUNTIME", v),
+            None => std::env::remove_var("WORKSPACEX_SPEECH_RUNTIME"),
+        }
+        match prev_stt_rt {
+            Some(v) => std::env::set_var("WORKSPACEX_STT_RUNTIME", v),
+            None => std::env::remove_var("WORKSPACEX_STT_RUNTIME"),
+        }
+        let _ = fs::remove_dir_all(&sandbox);
+        let _ = fs::remove_dir_all(&isolated_tmp_root);
     }
 }

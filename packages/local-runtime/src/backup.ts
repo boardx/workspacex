@@ -25,8 +25,8 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** Backup format version. The restore side uses this to check compatibility. */
 export const BACKUP_FORMAT_VERSION = 1;
@@ -66,6 +66,57 @@ export async function writeEntry(destDir: string, name: string, bytes: Uint8Arra
   return { path: name, bytes: bytes.byteLength, sha256: await sha256File(full) };
 }
 
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Validate that a manifest entry path is a clean, normalized relative POSIX path with no
+ * traversal (`..`, `.`), drive letters, backslashes, null bytes, or `manifest.json` itself.
+ */
+export function isSafeRelativeEntryPath(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0) return false;
+  if (value.includes("\0") || value.includes("\\")) return false;
+  if (value.startsWith("/") || value.endsWith("/") || isAbsolute(value)) return false;
+  if (/^[A-Za-z]:/.test(value)) return false;
+  if (value === "manifest.json") return false;
+  const segments = value.split("/");
+  return segments.every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
+}
+
+function isPathWithinRoot(rootPath: string, candidatePath: string): boolean {
+  const rel = relative(rootPath, candidatePath);
+  return rel.length > 0 && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+/**
+ * Recursively collect all non-directory entries (files and symlinks) under a backup directory
+ * using `lstat` so symlinks are reported as-is and never followed outside the backup directory.
+ */
+async function collectBackupEntries(root: string, prefix = ""): Promise<readonly string[]> {
+  let names: string[];
+  try {
+    names = await readdir(root);
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const name of names) {
+    const rel = prefix === "" ? name : `${prefix}/${name}`;
+    const full = join(root, name);
+    const s = await lstat(full).catch(() => null);
+    if (s === null) continue;
+    if (s.isDirectory() && !s.isSymbolicLink()) {
+      out.push(...(await collectBackupEntries(full, rel)));
+    } else {
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
 /**
  * Re-read the backup and verify every entry. **This is part of the backup flow, not an optional
  * self-check** — if verification fails, report backup failure rather than giving the user a file
@@ -74,33 +125,129 @@ export async function writeEntry(destDir: string, name: string, bytes: Uint8Arra
 export async function verifyBackup(destDir: string): Promise<
   { ok: true; manifest: BackupManifest } | { ok: false; reason: string }
 > {
-  let manifest: BackupManifest;
+  let raw: unknown;
   try {
-    manifest = JSON.parse(await readFile(join(destDir, "manifest.json"), "utf8")) as BackupManifest;
+    raw = JSON.parse(await readFile(join(destDir, "manifest.json"), "utf8")) as unknown;
   } catch (e) {
     return { ok: false, reason: `读不到清单：${e instanceof Error ? e.message : String(e)}` };
   }
-  if (manifest.formatVersion !== BACKUP_FORMAT_VERSION) {
-    return { ok: false, reason: `备份格式版本是 ${manifest.formatVersion}，这个版本只认得 ${BACKUP_FORMAT_VERSION}` };
+
+  if (!isPlainObject(raw)) {
+    return { ok: false, reason: "清单格式无效：根节点必须是 JSON 对象" };
   }
-  if (!Array.isArray(manifest.entries) || manifest.entries.length === 0) {
+  if (typeof raw.formatVersion !== "number" || !Number.isFinite(raw.formatVersion)) {
+    return { ok: false, reason: `备份格式版本无效：${String(raw.formatVersion)}` };
+  }
+  if (raw.formatVersion !== BACKUP_FORMAT_VERSION) {
+    return { ok: false, reason: `备份格式版本是 ${raw.formatVersion}，这个版本只认得 ${BACKUP_FORMAT_VERSION}` };
+  }
+  if (!Array.isArray(raw.entries)) {
+    return { ok: false, reason: "清单格式无效：entries 必须是数组" };
+  }
+  if (raw.entries.length === 0) {
     return { ok: false, reason: "清单里一个文件都没有" };
   }
-  for (const e of manifest.entries) {
-    const full = join(destDir, e.path);
-    let size: number;
+  if (!isPlainObject(raw.rowCounts)) {
+    return { ok: false, reason: "清单格式无效：rowCounts 必须是对象" };
+  }
+  const validatedRowCounts: Record<string, number> = {};
+  for (const [table, count] of Object.entries(raw.rowCounts)) {
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+      return { ok: false, reason: `清单格式无效：rowCounts.${table} 不是有效的非负整数` };
+    }
+    validatedRowCounts[table] = count;
+  }
+  if (raw.excluded !== undefined && (!Array.isArray(raw.excluded) || !raw.excluded.every((x) => typeof x === "string"))) {
+    return { ok: false, reason: "清单格式无效：excluded 必须是字符串数组" };
+  }
+
+  const resolvedRoot = resolve(destDir);
+  let realRoot: string;
+  try {
+    realRoot = await realpath(destDir);
+  } catch (e) {
+    return { ok: false, reason: `无法访问备份目录：${e instanceof Error ? e.message : String(e)}` };
+  }
+
+  const validatedEntries: BackupEntry[] = [];
+  const listedPaths = new Set<string>();
+  for (let i = 0; i < raw.entries.length; i += 1) {
+    const item: unknown = raw.entries[i];
+    if (!isPlainObject(item)) {
+      return { ok: false, reason: `清单第 ${i + 1} 条文件记录格式无效` };
+    }
+    if (!isSafeRelativeEntryPath(item.path)) {
+      return { ok: false, reason: `清单里的文件路径不合法：${String(item.path)}` };
+    }
+    if (listedPaths.has(item.path)) {
+      return { ok: false, reason: `清单里有重复的文件条目：${item.path}` };
+    }
+    if (typeof item.bytes !== "number" || !Number.isSafeInteger(item.bytes) || item.bytes < 0) {
+      return { ok: false, reason: `清单里 ${item.path} 的大小字段无效` };
+    }
+    if (typeof item.sha256 !== "string" || !SHA256_HEX_RE.test(item.sha256)) {
+      return { ok: false, reason: `清单里 ${item.path} 的摘要格式无效` };
+    }
+    const candidateFull = resolve(resolvedRoot, item.path);
+    if (!isPathWithinRoot(resolvedRoot, candidateFull)) {
+      return { ok: false, reason: `清单里的文件路径越界：${item.path}` };
+    }
+    listedPaths.add(item.path);
+    validatedEntries.push({ path: item.path, bytes: item.bytes, sha256: item.sha256 });
+  }
+
+  for (const e of validatedEntries) {
+    const full = resolve(resolvedRoot, e.path);
+    let ls: Awaited<ReturnType<typeof lstat>>;
     try {
-      size = (await stat(full)).size;
+      ls = await lstat(full);
     } catch {
       return { ok: false, reason: `清单里有 ${e.path}，但备份里没有这个文件` };
     }
-    if (size !== e.bytes) {
-      return { ok: false, reason: `${e.path} 大小对不上：清单说 ${e.bytes}，实际 ${size}` };
+    if (ls.isSymbolicLink() || !ls.isFile()) {
+      return { ok: false, reason: `${e.path} 不是普通文件（拒绝符号链接或目录）` };
     }
-    if ((await sha256File(full)) !== e.sha256) {
+    let realFile: string;
+    try {
+      realFile = await realpath(full);
+    } catch {
+      return { ok: false, reason: `清单里有 ${e.path}，但无法解析该文件路径` };
+    }
+    if (!realFile.startsWith(`${realRoot}${sep}`)) {
+      return { ok: false, reason: `${e.path} 指向备份目录之外，已拒绝` };
+    }
+    if (ls.size !== e.bytes) {
+      return { ok: false, reason: `${e.path} 大小对不上：清单说 ${e.bytes}，实际 ${ls.size}` };
+    }
+    let digest: string;
+    try {
+      digest = await sha256File(full);
+    } catch (err) {
+      return { ok: false, reason: `读取 ${e.path} 计算摘要失败：${err instanceof Error ? err.message : String(err)}` };
+    }
+    if (digest !== e.sha256) {
       return { ok: false, reason: `${e.path} 的内容与清单里的摘要对不上` };
     }
   }
+
+  // Reject any unexpected unlisted files or symlinks inside the backup directory.
+  const actualEntries = await collectBackupEntries(resolvedRoot);
+  const unlisted = actualEntries.filter((rel) => rel !== "manifest.json" && !listedPaths.has(rel));
+  if (unlisted.length > 0) {
+    return {
+      ok: false,
+      reason: `备份目录中存在未在清单登记的多余文件：${unlisted.sort().join(", ")}`,
+    };
+  }
+
+  const manifest: BackupManifest = {
+    formatVersion: raw.formatVersion,
+    appVersion: typeof raw.appVersion === "string" ? raw.appVersion : "",
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : "",
+    entries: validatedEntries,
+    rowCounts: validatedRowCounts,
+    excluded: Array.isArray(raw.excluded) ? (raw.excluded as string[]) : [],
+  };
   return { ok: true, manifest };
 }
 
@@ -177,10 +324,29 @@ export type CreateBackupResult =
   | { ok: true; dir: string; manifest: BackupManifest; totalBytes: number }
   | { ok: false; reason: string };
 
+/**
+ * Atomically reserve a brand-new backup directory inside `destRoot`.
+ * Uses non-recursive `mkdir` so same-second or concurrent backups never collide or overwrite
+ * an existing backup directory.
+ */
+async function createUniqueBackupDir(destRoot: string, baseName: string): Promise<string> {
+  await mkdir(destRoot, { recursive: true });
+  for (let suffix = 1; suffix <= 10_000; suffix += 1) {
+    const candidate = join(destRoot, suffix === 1 ? baseName : `${baseName}-${suffix}`);
+    try {
+      await mkdir(candidate, { recursive: false });
+      return candidate;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException)?.code === "EEXIST") continue;
+      throw e;
+    }
+  }
+  throw new Error(`无法在 ${destRoot} 下分配唯一的备份目录名（基名：${baseName}）`);
+}
+
 export async function createBackup(o: CreateBackupOptions): Promise<CreateBackupResult> {
   const log = o.log ?? (() => {});
-  const dir = join(o.destRoot, backupDirName(o.now));
-  await mkdir(dir, { recursive: true });
+  const dir = await createUniqueBackupDir(o.destRoot, backupDirName(o.now));
 
   const entries: BackupEntry[] = [];
   log("[backup] 正在从数据库取一致快照…");
@@ -188,6 +354,7 @@ export async function createBackup(o: CreateBackupOptions): Promise<CreateBackup
   try {
     dump = await o.dumpDatabase();
   } catch (e) {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     return { ok: false, reason: `取数据库快照失败：${e instanceof Error ? e.message : String(e)}` };
   }
   entries.push(await writeEntry(dir, "database.tar.gz", dump));

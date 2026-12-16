@@ -83,6 +83,16 @@ async fn spawn_mock_release_server(
             }),
         )
         .route(
+            "/installer.exe",
+            get(|State(st): State<Arc<MockServerState>>| async move {
+                (
+                    [(header::CONTENT_TYPE, "application/octet-stream")],
+                    st.installer_bytes.clone(),
+                )
+                    .into_response()
+            }),
+        )
+        .route(
             "/web-dist.tar.gz",
             get(|State(st): State<Arc<MockServerState>>| async move {
                 (
@@ -138,13 +148,17 @@ async fn full_check_download_status_and_dry_run_install_flow() {
                 "platforms": {
                     "macos": {
                         "version": "0.4.0",
+                        "filename": format!("WorkspaceX-0.4.0-{}.dmg", workspacex_core::current_arch_key()),
                         "url": format!("{base}/installer.dmg"),
+                        "arch": workspacex_core::current_arch_key(),
                         "sha256": expected_sha,
                         "size": expected_size
                     },
                     "windows": {
                         "version": "0.4.0",
-                        "url": format!("{base}/installer.dmg"),
+                        "filename": format!("WorkspaceX-Setup-0.4.0-{}.exe", workspacex_core::current_arch_key()),
+                        "url": format!("{base}/installer.exe"),
+                        "arch": workspacex_core::current_arch_key(),
                         "sha256": expected_sha,
                         "size": expected_size
                     }
@@ -183,13 +197,14 @@ async fn full_check_download_status_and_dry_run_install_flow() {
     assert_eq!(check["sha256"], expected_sha);
     assert_eq!(check["download_state"]["status"], "idle");
 
-    // 2. Trigger background download.
+    // 2. Trigger background download using the platform-resolved filename & url.
+    let expected_filename = check["filename"].as_str().unwrap().to_string();
     let dl_resp = client
         .post(format!("{}/_core/update-download", gw.url))
         .json(&json!({
             "url": check["download_url"],
             "version": "0.4.0",
-            "filename": "WorkspaceX-0.4.0-arm64.dmg",
+            "filename": expected_filename,
             "expected_sha256": expected_sha
         }))
         .send()
@@ -206,7 +221,7 @@ async fn full_check_download_status_and_dry_run_install_flow() {
 
     let file_path = final_st["file_path"].as_str().unwrap();
     assert!(PathBuf::from(file_path).is_file());
-    assert!(!dl_dir.join("WorkspaceX-0.4.0-arm64.dmg.part").exists());
+    assert!(!dl_dir.join(format!("{expected_filename}.part")).exists());
     assert_eq!(fs::read(file_path).unwrap(), payload);
 
     // 4. Dry-run macOS install script generation (never modifies /Applications).
@@ -229,8 +244,11 @@ async fn full_check_download_status_and_dry_run_install_flow() {
     let mac_script = mac_install["script_content"].as_str().unwrap();
     assert!(mac_script.contains("hdiutil attach"));
     assert!(mac_script.contains("ditto \"$SRC_APP\" \"$NEW_APP\""));
+    assert!(mac_script.contains("codesign --verify --deep --strict \"$NEW_APP\""));
+    assert!(!mac_script.contains("codesign --force --deep --sign -"));
     assert!(mac_script.contains("BACKUP_APP"));
     assert!(mac_script.contains("open -n \"$TARGET_APP\""));
+    assert!(mac_script.contains("rolling back $BACKUP_APP -> $TARGET_APP"));
 
     // 5. Dry-run Windows silent installer script generation.
     let win_install: Value = client
@@ -249,7 +267,9 @@ async fn full_check_download_status_and_dry_run_install_flow() {
     assert_eq!(win_install["dry_run"], true);
     assert_eq!(win_install["platform"], "windows");
     let win_script = win_install["script_content"].as_str().unwrap();
-    assert!(win_script.contains("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"));
+    assert!(win_script.contains("\"%INSTALLER%\" /S"));
+    assert!(!win_script.contains("/VERYSILENT"));
+    assert!(win_script.contains("set \"EXIT_CODE=%ERRORLEVEL%\""));
     assert!(win_script.contains("taskkill /IM WorkspaceX.exe /F"));
 
     gw.shutdown().await;
@@ -557,6 +577,184 @@ async fn round3_rejects_untrusted_url_reuses_verified_file_and_supports_cancel()
         .await
         .unwrap();
     assert_eq!(cancel_resp["status"], "idle");
+
+    gw.shutdown().await;
+    server_task.abort();
+    let _ = fs::remove_dir_all(&work_dir);
+}
+
+#[tokio::test]
+async fn update_check_reports_platform_arch_handles_up_to_date_and_fails_closed_on_missing_or_mismatched_arch() {
+    let work_dir = unique_temp_dir("wsx-auto-upd-arch");
+    let host_os = workspacex_core::current_platform_key();
+    let host_arch = workspacex_core::current_arch_key();
+    let wrong_arch = if host_arch == "arm64" { "x64" } else { "arm64" };
+    let exact_key = format!("{host_os}-{host_arch}");
+
+    // 1. Exact platform-arch key preferred + up-to-date state when current == latest
+    let (base_exact, task_exact) = spawn_mock_release_server(Vec::new(), Vec::new(), move |base| {
+        json!({
+            "version": "0.3.23",
+            "platforms": {
+                exact_key: {
+                    "version": "0.3.23",
+                    "filename": format!(
+                        "WorkspaceX-0.3.23-{host_arch}.{}",
+                        if host_os == "windows" { "exe" } else { "dmg" }
+                    ),
+                    "url": format!(
+                        "{base}/WorkspaceX-0.3.23-{host_arch}.{}",
+                        if host_os == "windows" { "exe" } else { "dmg" }
+                    ),
+                    "sha256": "b".repeat(64)
+                }
+            }
+        })
+    })
+    .await;
+
+    let gw_exact = start_gateway(CoreConfig {
+        update_manifest_url: format!("{base_exact}/latest.json"),
+        app_version: "0.3.23".to_string(),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(work_dir.join("policy-1.json")),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+    let client = reqwest::Client::new();
+    let up_to_date: Value = client
+        .get(format!("{}/_core/update-check", gw_exact.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let host_ext = if host_os == "windows" { "exe" } else { "dmg" };
+    assert_eq!(up_to_date["ok"], true);
+    assert_eq!(up_to_date["update_available"], false);
+    assert_eq!(up_to_date["platform"], host_os);
+    assert_eq!(up_to_date["arch"], host_arch);
+    assert_eq!(
+        up_to_date["filename"],
+        format!("WorkspaceX-0.3.23-{host_arch}.{host_ext}")
+    );
+    gw_exact.shutdown().await;
+    task_exact.abort();
+
+    // 2. Wrong-arch-only manifest fails closed with explicit error & no download_url
+    let (base_wrong, task_wrong) = spawn_mock_release_server(Vec::new(), Vec::new(), move |base| {
+        json!({
+            "version": "0.4.0",
+            "platforms": {
+                host_os: {
+                    "version": "0.4.0",
+                    "filename": format!("WorkspaceX-0.4.0-{wrong_arch}.{host_ext}"),
+                    "url": format!("{base}/WorkspaceX-0.4.0-{wrong_arch}.{host_ext}")
+                }
+            }
+        })
+    })
+    .await;
+
+    let gw_wrong = start_gateway(CoreConfig {
+        update_manifest_url: format!("{base_wrong}/latest.json"),
+        app_version: "0.3.22".to_string(),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(work_dir.join("policy-2.json")),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+    let mismatch: Value = client
+        .get(format!("{}/_core/update-check", gw_wrong.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(mismatch["ok"], false);
+    assert_eq!(mismatch["update_available"], false);
+    assert!(mismatch["download_url"].is_null());
+    assert!(mismatch["error"]
+        .as_str()
+        .unwrap_or("")
+        .contains(&format!("{host_os}-{host_arch}")));
+    gw_wrong.shutdown().await;
+    task_wrong.abort();
+
+    let _ = fs::remove_dir_all(&work_dir);
+}
+
+#[tokio::test]
+async fn missing_or_malformed_sha256_fails_closed_and_forbids_install() {
+    let work_dir = unique_temp_dir("wsx-auto-upd-nosha");
+    let dl_dir = work_dir.join("downloads");
+    let payload = b"synthetic-23-byte-probe".to_vec();
+
+    let (base_url, server_task) =
+        spawn_mock_release_server(payload, Vec::new(), |base| {
+            json!({
+                "version": "0.4.3",
+                "platforms": {
+                    "macos": {
+                        "version": "0.4.3",
+                        "url": format!("{base}/installer.dmg"),
+                        "sha256": ""
+                    }
+                }
+            })
+        })
+        .await;
+
+    let gw = start_gateway(CoreConfig {
+        update_manifest_url: format!("{base_url}/latest.json"),
+        app_version: "0.3.22".to_string(),
+        update_download_dir: Some(dl_dir.clone()),
+        knowledge_db_path: Some(PathBuf::from(":memory:")),
+        policy_path: Some(work_dir.join("policy.json")),
+        ..CoreConfig::default()
+    })
+    .await
+    .unwrap();
+
+    let client = reqwest::Client::new();
+    for bad_sha in [Value::Null, json!(""), json!("short-invalid-sha")] {
+        let dl_resp = client
+            .post(format!("{}/_core/update-download", gw.url))
+            .json(&json!({
+                "url": format!("{base_url}/installer.dmg"),
+                "version": "0.4.3",
+                "filename": "WorkspaceX-0.4.3-arm64.dmg",
+                "expected_sha256": bad_sha
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(dl_resp.status(), reqwest::StatusCode::BAD_REQUEST);
+
+        let st: Value = client
+            .get(format!("{}/_core/update-status", gw.url))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(st["status"], "error");
+        assert!(st["file_path"].is_null());
+        assert!(st["sha256"].is_null());
+
+        let inst_resp = client
+            .post(format!("{}/_core/update-install", gw.url))
+            .json(&json!({ "dry_run": true }))
+            .send()
+            .await
+            .unwrap();
+        assert!(!inst_resp.status().is_success());
+    }
 
     gw.shutdown().await;
     server_task.abort();

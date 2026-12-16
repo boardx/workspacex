@@ -1,9 +1,10 @@
 import './style.css';
-import { resolveApiUrl, resolveMediaUrl } from './runtimeConfig';
+import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConfig';
 import { marked } from 'marked';
 import type { EngineStatus, ImageEngineStatus, SdParams, StepState, Workshop, WorkshopSummary } from './types';
 import { open3DViewerModal } from './viewer3d';
 import { buildIllustratedReportPdfHtml, computeReportStats } from './reportBuilder';
+import { formatReportApiError, formatReportSourceNotice } from './reportProvenance';
 import { openStepMethodModal, renderAcademyPage, renderAcademyConceptChipsHtml, bindAcademyConceptChips } from './academy';
 import { narratorVoice, narratorSelectHtml, narratorSelectLightHtml, isCloudVoiceId, setCloudVoiceReady, isCloudVoiceReady, FacilitatorVoiceController, startPushToTalkRecording, type PushToTalkSession, type VoiceStatus } from './voice';
 import {
@@ -48,6 +49,13 @@ import {
   numberQuestions,
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
+import {
+  getActiveAidtCloudPayload,
+  injectCloudPolicyIntoSerializedBody,
+  installAidtCloudPolicyBridge,
+  resolveCloudBlockedToastMessage,
+  subscribeAidtCloudPayload,
+} from './cloudBridge';
 
 // --- Global App State ---
 let workshop: Workshop | null = null;
@@ -677,6 +685,9 @@ function bindSdParamsControls(root: HTMLElement, prefix: string, onReset?: () =>
   const cfgEl = root.querySelector(`#${prefix}-cfg`) as HTMLInputElement | null;
   const cfgValEl = root.querySelector(`#${prefix}-cfg-val`) as HTMLElement | null;
   const sizeEl = root.querySelector(`#${prefix}-size`) as HTMLSelectElement | null;
+  const aspectEl = root.querySelector(`#${prefix}-aspect`) as HTMLSelectElement | null;
+  const mpEl = root.querySelector(`#${prefix}-mp`) as HTMLSelectElement | null;
+  const goFastEl = root.querySelector(`#${prefix}-gofast`) as HTMLInputElement | null;
   const seedEl = root.querySelector(`#${prefix}-seed`) as HTMLInputElement | null;
   const seedRandBtn = root.querySelector(`#${prefix}-seed-rand`) as HTMLButtonElement | null;
   const seedClearBtn = root.querySelector(`#${prefix}-seed-clear`) as HTMLButtonElement | null;
@@ -710,16 +721,18 @@ function bindSdParamsControls(root: HTMLElement, prefix: string, onReset?: () =>
       const preset = btn.dataset.sdPreset;
       const next: SdParams =
         preset === 'fast'
-          ? { ...sdParams, steps: eng.fastSteps, guidanceScale: eng.isDistilled ? 1.0 : 1.5, sizePreset: '512x512' }
+          ? { ...sdParams, steps: eng.fastSteps, guidanceScale: eng.isDistilled ? 1.0 : 1.5, outputMegapixels: '0.25', goFast: true, sizePreset: '512x512' }
           : preset === 'storyboard'
-            ? { ...sdParams, steps: eng.hiSteps, guidanceScale: eng.isDistilled ? 1.0 : 2.0, sizePreset: eng.isDistilled ? '768x512' : '768x768' }
-            : { ...sdParams, steps: eng.balSteps, guidanceScale: eng.defaultCfg, sizePreset: 'auto' };
+            ? { ...sdParams, steps: eng.hiSteps, guidanceScale: eng.isDistilled ? 1.0 : 2.0, outputMegapixels: '1', goFast: false, sizePreset: eng.isDistilled ? '768x512' : '768x768' }
+            : { ...sdParams, steps: eng.balSteps, guidanceScale: eng.defaultCfg, outputMegapixels: '0.5', goFast: true, sizePreset: 'auto' };
       saveSdParams(next);
       if (stepsEl) stepsEl.value = String(next.steps);
       if (stepsValEl) stepsValEl.textContent = String(next.steps);
       if (cfgEl) cfgEl.value = String(next.guidanceScale);
       if (cfgValEl) cfgValEl.textContent = next.guidanceScale.toFixed(1);
       if (sizeEl) sizeEl.value = next.sizePreset;
+      if (mpEl) mpEl.value = next.outputMegapixels || '0.5';
+      if (goFastEl) goFastEl.checked = next.goFast !== false;
       flashSaved();
     });
   });
@@ -735,9 +748,6 @@ function bindSdParamsControls(root: HTMLElement, prefix: string, onReset?: () =>
     flashSaved();
   });
 
-  const aspectEl = root.querySelector(`#${prefix}-aspect`) as HTMLSelectElement | null;
-  const mpEl = root.querySelector(`#${prefix}-mp`) as HTMLSelectElement | null;
-  const goFastEl = root.querySelector(`#${prefix}-gofast`) as HTMLInputElement | null;
   aspectEl?.addEventListener('change', () => {
     saveSdParams({ ...sdParams, aspectRatio: aspectEl.value as SdParams['aspectRatio'] });
     flashSaved();
@@ -821,6 +831,8 @@ let selectedCard = 0;
 let editingCard = false;
 let dirtyCard = false;
 let reportEditing = false;
+let reportDraftMarkdown: string | null = null;
+let reportDirty = false;
 let lobbySearch = '';
 let facilitatorCompact = typeof window !== 'undefined' && window.innerHeight <= 860;
 
@@ -830,6 +842,9 @@ const fieldDrafts: Record<string, string> = {};
 const TRACKED_FIELD_IDS = ['discovery-scene', 'discovery-behavior', 'fact-input'] as const;
 
 function clearAllInputDrafts() {
+  reportEditing = false;
+  reportDraftMarkdown = null;
+  reportDirty = false;
   for (const key of Object.keys(composerDrafts)) {
     delete composerDrafts[Number(key)];
   }
@@ -953,9 +968,9 @@ const autoPersonaPhotoAttempted = new Set<string>();
 function getSavedRightPanePct(): number {
   try {
     const raw = Number(localStorage.getItem('aidt_right_pane_pct_v2'));
-    if (Number.isFinite(raw) && raw >= 24 && raw <= 74) return raw;
+    if (Number.isFinite(raw) && raw >= 22 && raw <= 62) return raw;
   } catch {}
-  return 33.3;
+  return 30;
 }
 
 function bindStageResizer() {
@@ -968,9 +983,9 @@ function bindStageResizer() {
   handle.dataset.bound = '1';
 
   handle.addEventListener('dblclick', () => {
-    work.style.setProperty('--right-pane-pct', '33.3%');
+    work.style.setProperty('--right-pane-pct', '30%');
     try {
-      localStorage.setItem('aidt_right_pane_pct_v2', '33.3');
+      localStorage.setItem('aidt_right_pane_pct_v2', '30');
     } catch {}
   });
 
@@ -983,7 +998,7 @@ function bindStageResizer() {
       const rect = work.getBoundingClientRect();
       if (rect.width <= 0) return;
       const rightPx = rect.right - e.clientX;
-      latestPct = Math.round(Math.max(24, Math.min(74, (rightPx / rect.width) * 100)) * 10) / 10;
+      latestPct = Math.round(Math.max(22, Math.min(62, (rightPx / rect.width) * 100)) * 10) / 10;
       work.style.setProperty('--right-pane-pct', `${latestPct}%`);
     };
 
@@ -1106,16 +1121,28 @@ const appEl = document.getElementById('app') as HTMLElement;
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const isSlow = /\/report\/generate|\/image\/generate|\/generate-image|\/generate-storyboard-frame|\/generate-3d|\/image\/test|\/voice-duplex|\/steps\/2\/action/.test(url);
-  const timeoutMs = isSlow ? 300_000 : 90_000;
+  const timeoutMs = isSlow ? 300_000 : 180_000;
   const tid = window.setTimeout(() => controller.abort(), timeoutMs);
+  const nextBody = injectCloudPolicyIntoSerializedBody(url, options?.method, options?.body);
   try {
     const res = await fetch(resolveApiUrl(url), {
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       ...options,
+      ...(nextBody !== undefined ? { body: nextBody } : {}),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const blockedMsg = resolveCloudBlockedToastMessage(res.status, data);
+      if (blockedMsg) {
+        window.setTimeout(() => {
+          const stack = document.getElementById('aidt-toast-stack');
+          if (!stack || !Array.from(stack.children).some((el) => el.textContent?.includes(blockedMsg))) {
+            showToast(blockedMsg, 'warn', 4800);
+          }
+        }, 0);
+        throw new Error(blockedMsg);
+      }
       throw new Error(data?.error || t(`请求失败 (${res.status})`, `Request failed (${res.status})`));
     }
     return data as T;
@@ -1969,20 +1996,104 @@ const releasePointerGuard = () => {
 window.addEventListener('pointerup', releasePointerGuard, true);
 window.addEventListener('pointercancel', releasePointerGuard, true);
 
+const APP_ZOOM_STEPS = [80, 90, 100, 110, 120, 130, 140, 150] as const;
+const APP_ZOOM_STORAGE_KEY = 'aidt_ui_zoom_pct_v1';
+let appZoomPct: number = (() => {
+  try {
+    const raw = Number(localStorage.getItem(APP_ZOOM_STORAGE_KEY));
+    if (Number.isFinite(raw) && raw >= 80 && raw <= 150) return Math.round(raw / 10) * 10;
+  } catch {}
+  return 100;
+})();
+
+function applyAppZoom(pct: number, persist = true) {
+  const clamped = Math.max(80, Math.min(150, Math.round(pct / 10) * 10));
+  appZoomPct = clamped;
+  document.documentElement.style.setProperty('--aidt-zoom', String(clamped / 100));
+  if (persist) {
+    try {
+      localStorage.setItem(APP_ZOOM_STORAGE_KEY, String(clamped));
+    } catch {}
+  }
+  const pctBtn = document.getElementById('btn-zoom-reset');
+  const outBtn = document.getElementById('btn-zoom-out') as HTMLButtonElement | null;
+  const inBtn = document.getElementById('btn-zoom-in') as HTMLButtonElement | null;
+  if (pctBtn) pctBtn.textContent = `${clamped}%`;
+  if (outBtn) outBtn.disabled = clamped <= 80;
+  if (inBtn) inBtn.disabled = clamped >= 150;
+}
+
+function stepAppZoom(delta: -1 | 1) {
+  const idx = APP_ZOOM_STEPS.indexOf(appZoomPct as (typeof APP_ZOOM_STEPS)[number]);
+  const curIdx = idx >= 0 ? idx : APP_ZOOM_STEPS.indexOf(100);
+  const nextIdx = Math.max(0, Math.min(APP_ZOOM_STEPS.length - 1, curIdx + delta));
+  applyAppZoom(APP_ZOOM_STEPS[nextIdx]);
+}
+
+function installZoomGuards() {
+  applyAppZoom(appZoomPct, false);
+  if ((window as unknown as { __aidtZoomGuardsBound?: boolean }).__aidtZoomGuardsBound) return;
+  (window as unknown as { __aidtZoomGuardsBound?: boolean }).__aidtZoomGuardsBound = true;
+
+  // Block default browser/webview Ctrl/Cmd + Wheel & trackpad pinch-zoom events
+  window.addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+      }
+    },
+    { passive: false, capture: true }
+  );
+  for (const evName of ['gesturestart', 'gesturechange', 'gestureend']) {
+    window.addEventListener(
+      evName,
+      (e: Event) => {
+        e.preventDefault();
+      },
+      { passive: false, capture: true }
+    );
+  }
+  // Intercept Cmd/Ctrl +/-/0 and route to our safe in-app zoom instead of buggy native WebView zoom
+  window.addEventListener(
+    'keydown',
+    (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key;
+      const code = e.code;
+      if (key === '+' || key === '=' || code === 'Equal' || code === 'NumpadAdd') {
+        e.preventDefault();
+        stepAppZoom(1);
+      } else if (key === '-' || key === '_' || code === 'Minus' || code === 'NumpadSubtract') {
+        e.preventDefault();
+        stepAppZoom(-1);
+      } else if (key === '0' || code === 'Digit0' || code === 'Numpad0') {
+        e.preventDefault();
+        applyAppZoom(100);
+      }
+    },
+    { capture: true }
+  );
+}
+installZoomGuards();
+
 function renderTopbar() {
   if (isPointerPressed) {
     deferredTopbarRender = true;
     return;
   }
   document.body.dataset.aidtBusy = busy ? '1' : '0';
-  const dotState = busy ? 'busy' : engineStatus.ok ? 'ok' : 'off';
+  const activeCloud = getActiveAidtCloudPayload();
+  const dotState = busy ? 'busy' : activeCloud || engineStatus.ok ? 'ok' : 'off';
   const activeModelName = workshop?.engine.model || engineStatus.activeModel;
   const teamOrTitle = workshop ? workshop.teamName?.trim() || workshop.title : '';
   const engineShort = busy
     ? t('推理中…', 'Thinking…')
-    : engineStatus.ok
-      ? activeModelName || 'Local AI'
-      : t('未连接', 'Offline');
+    : activeCloud
+      ? t(`授权云模型 · ${activeCloud.modelId}`, `Authorized Cloud · ${activeCloud.modelId}`)
+      : engineStatus.ok
+        ? activeModelName || 'Local AI'
+        : t('未连接', 'Offline');
 
   const DT_MINI_STAGES = [
     { short: t('理解', 'Understand'), cls: 'hex-understand' },
@@ -2033,10 +2144,15 @@ function renderTopbar() {
       }
       ${workshop && page !== -2 ? `<button id="btn-overview" class="topbar-clean-btn ${page === -1 ? 'is-active' : ''}">${t('总览', 'Overview')}</button>` : ''}
       ${workshop && page !== -2 ? `<button id="btn-review" class="topbar-clean-btn ${page === 6 ? 'is-active' : ''}">${t('成果', 'Artifacts')}</button>` : ''}
-      <button class="engine-pill topbar-clean-btn" id="btn-toggle-drawer" type="button" title="${t('本地引擎与模型状态', 'Local AI Engine')}">
+      <button class="engine-pill topbar-clean-btn" id="btn-toggle-drawer" data-aidt-cloud-mode="${activeCloud ? 'explicit-cloud' : 'local'}" type="button" title="${activeCloud ? escapeHtml(`${activeCloud.provider} · ${activeCloud.modelId}`) : t('本地引擎与模型状态', 'Local AI Engine')}">
         <span class="engine-dot" data-state="${dotState}"></span>
-        <span>${escapeHtml(engineShort)}</span>
+        <span${activeCloud ? ` id="aidt-cloud-mode-pill" data-cloud-model="${escapeHtml(activeCloud.modelId)}"` : ''}>${escapeHtml(engineShort)}</span>
       </button>
+      <div class="topbar-zoom-group" role="group" aria-label="${t('文字缩放', 'Text Zoom')}">
+        <button type="button" id="btn-zoom-out" class="topbar-zoom-btn" title="${t('缩小界面文字 (⌘/Ctrl -)', 'Zoom Out (⌘/Ctrl -)')}" ${appZoomPct <= 80 ? 'disabled' : ''}>−</button>
+        <button type="button" id="btn-zoom-reset" class="topbar-zoom-pct tabular-nums" title="${t('点击恢复默认 100% (⌘/Ctrl 0)', 'Reset to 100% (⌘/Ctrl 0)')}">${appZoomPct}%</button>
+        <button type="button" id="btn-zoom-in" class="topbar-zoom-btn" title="${t('放大界面文字 (⌘/Ctrl +)', 'Zoom In (⌘/Ctrl +)')}" ${appZoomPct >= 150 ? 'disabled' : ''}>+</button>
+      </div>
       <div class="topbar-more-wrap">
         <button type="button" class="topbar-clean-btn topbar-more-btn" id="btn-more-menu" aria-label="${t('更多选项', 'More')}">···</button>
         <div class="topbar-more-menu" id="topbar-more-menu" hidden>
@@ -2099,6 +2215,9 @@ function renderTopbar() {
   topbarEl.querySelector('#btn-review')?.addEventListener('click', () => go(6));
   topbarEl.querySelector('#btn-learn')?.addEventListener('click', () => { closeMore(); go(9); });
   topbarEl.querySelector('#btn-models')?.addEventListener('click', () => { closeMore(); go(8); });
+  topbarEl.querySelector('#btn-zoom-out')?.addEventListener('click', () => stepAppZoom(-1));
+  topbarEl.querySelector('#btn-zoom-reset')?.addEventListener('click', () => applyAppZoom(100));
+  topbarEl.querySelector('#btn-zoom-in')?.addEventListener('click', () => stepAppZoom(1));
   topbarEl.querySelector('#btn-toggle-drawer')?.addEventListener('click', () => {
     drawerOpen = !drawerOpen;
     drawerEl.hidden = !drawerOpen;
@@ -2203,7 +2322,16 @@ function renderDrawer() {
           imageTestState.text
             ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:${imageTestState.ok ? '#ecfdf5' : '#fef2f2'};color:${imageTestState.ok ? '#065f46' : '#991b1b'};font-size:12px;display:flex;gap:10px;align-items:center">
                 ${imageTestState.dataUrl ? `<img id="image-test-preview" src="${imageTestState.dataUrl}" alt="Test image" title="${t('点击放大查看', 'Click to zoom')}" style="width:112px;height:112px;object-fit:cover;border-radius:8px;border:1px solid rgba(0,0,0,0.14);flex-shrink:0;cursor:zoom-in" />` : ''}
-                <div>${escapeHtml(imageTestState.text)}</div>
+                <div style="flex:1;min-width:0">
+                  <div>${escapeHtml(imageTestState.text)}</div>
+                  ${
+                    imageTestState.dataUrl
+                      ? `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap">
+                          <a href="${imageTestState.dataUrl}" download="aidt-test-image.png" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:4px 10px;text-decoration:none;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-weight:500">⬇ ${t('下载测试图片', 'Download Image')}</a>
+                        </div>`
+                      : ''
+                  }
+                </div>
               </div>`
             : ''
         }
@@ -2371,9 +2499,16 @@ function renderDrawer() {
     renderDrawer();
     try {
       type ImageTestResult = { ok: boolean; isBlack: boolean; dataUrl: string; elapsedMs: number; model: string; device: string; message: string; jobId?: string };
+      const sdPayload = buildSdParamsPayload();
       const initRes = await api<ImageTestResult>('/api/image/test', {
         method: 'POST',
-        body: JSON.stringify({ port, imageBackend, prompt: imageTestPromptDraft, asyncJob: true }),
+        body: JSON.stringify({
+          port,
+          imageBackend,
+          prompt: imageTestPromptDraft,
+          asyncJob: true,
+          ...sdPayload,
+        }),
       });
       const res = initRes.jobId
         ? await pollAsyncJobWithProgress<ImageTestResult>(initRes.jobId, undefined, 300_000)
@@ -3195,7 +3330,7 @@ function renderLobbyTeamGridHtml(list: WorkshopSummary[], query: string): string
         const team = w.teamName?.trim() && w.teamName.trim() !== title ? w.teamName.trim() : '';
         const done = Math.min(6, w.confirmedCount);
         const members = splitMembers(w.members);
-        const cover = w.coverUrl || defaultCoverDataUri(w.id, title);
+        const cover = (w.coverUrl ? resolveApiUrl(w.coverUrl) : '') || defaultCoverDataUri(w.id, title);
         const tags = (w.tags || []).slice(0, 4);
         return `
           <article class="team-card pcard ${isActive ? 'active' : ''}" data-team-id="${escapeHtml(w.id)}">
@@ -3325,7 +3460,7 @@ function openProjectModal(editId?: string) {
 
   const refreshCover = () => {
     if (coverData) coverImg.src = coverData;
-    else if (existing?.coverUrl && !coverCleared) coverImg.src = existing.coverUrl;
+    else if (existing?.coverUrl && !coverCleared) coverImg.src = resolveApiUrl(existing.coverUrl);
     else coverImg.src = defaultCoverDataUri(seed, titleInput.value.trim() || t('新项目', 'New'));
   };
   const renderTags = () => {
@@ -4354,8 +4489,8 @@ function renderStage() {
           label: t('生成原型画面', 'Build Visuals'),
           done: hasVisual,
           action: t(
-            '一键生成单色铅笔速写分镜、UI 界面或 3D 实体模型（支持多类型、多版本同步展示在右侧）。',
-            'Generate pencil sketch panels, UI screens, or 3D models — multiple prototypes sync on the right.'
+            '一键生成简化钢笔画分镜、UI 界面或 3D 实体模型（支持多类型、多版本同步展示在右侧）。',
+            'Generate simplified pen-ink storyboard panels, UI screens, or 3D models — multiple prototypes sync on the right.'
           ),
           showTimer: true,
           timerLabel: t('⏱ 开始 15 分钟原型制作计时', '⏱ Start 15-Min Prototyping Timer'),
@@ -4570,7 +4705,8 @@ function renderStage() {
           <div class="ptt-hud" id="ptt-hud" hidden>
             <div class="ptt-hud-bars" id="ptt-hud-bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
             <span class="ptt-hud-time tabular-nums" id="ptt-hud-time">0:00</span>
-            <span class="ptt-hud-tip" id="ptt-hud-tip">${t('松开发送给引导师 · 移开取消', 'Release to send · Slide away to cancel')}</span>
+            <span class="ptt-hud-tip" id="ptt-hud-tip">${t('正在连续录音 · 再次点击发送', 'Recording · Click again to send')}</span>
+            <button id="ptt-hud-cancel" type="button" class="ghost" style="margin-left:auto;padding:2px 8px;font-size:11.5px">${t('取消', 'Cancel')}</button>
           </div>
           <div class="composer-drop-overlay" aria-hidden="true">
             <span>📎 ${t('松开鼠标即可添加图片附件（支持多张，超过模型单批上限将自动分批识别）', 'Drop images here to attach (auto-batched when exceeding model per-call limit)')}</span>
@@ -4615,9 +4751,9 @@ function renderStage() {
             </div>
             <small>${busy ? t('正在调用本地 Ollama 模型…', 'Calling local Ollama model…') : `AIDT · ${escapeHtml(stepTitle)}`}</small>
             <div class="composer-send-group">
-              <button id="btn-ptt" class="ptt-btn" type="button" aria-label="${t('按住说话发语音给引导师', 'Hold to talk to facilitator')}" title="${t('按住说话，松开自动识别并发送给引导师回答（移开按钮可取消）', 'Hold to record, release to send to facilitator (slide away to cancel)')}" ${busy ? 'disabled' : ''}>
+              <button id="btn-ptt" class="ptt-btn" type="button" aria-label="${t('语音输入发给引导师', 'Voice input to facilitator')}" title="${t('单击开始连续录音（再点发送），也支持长按松开发送', 'Click to start/stop recording, or hold and release to send')}" ${busy ? 'disabled' : ''}>
                 <span class="ptt-btn-dot" aria-hidden="true"></span>
-                <span class="ptt-btn-label">🎙 ${t('按住说话', 'Hold to Talk')}</span>
+                <span class="ptt-btn-label">🎙 ${t('语音说话', 'Voice')}</span>
               </button>
               <button id="btn-send" class="send-btn" type="button" aria-label="${t('发送消息', 'Send message')}" ${busy ? 'disabled' : ''}>↑</button>
             </div>
@@ -5063,31 +5199,36 @@ function renderStage() {
   const pttHudTime = appEl.querySelector('#ptt-hud-time') as HTMLElement | null;
   const pttHudTip = appEl.querySelector('#ptt-hud-tip') as HTMLElement | null;
   const pttHudBars = appEl.querySelector('#ptt-hud-bars') as HTMLElement | null;
+  const pttHudCancel = appEl.querySelector('#ptt-hud-cancel') as HTMLButtonElement | null;
   if (pttBtn && pttHud) {
     let pttSession: PushToTalkSession | null = null;
     let pttHolding = false;
+    let pttLocked = false;
     let pttCancelled = false;
     let pttStartMs = 0;
     let pttTick: number | null = null;
 
     const pttLabelEl = pttBtn.querySelector('.ptt-btn-label') as HTMLElement | null;
-    const setPttUi = (mode: 'idle' | 'recording' | 'cancel' | 'transcribing') => {
-      pttBtn.classList.toggle('is-recording', mode === 'recording');
+    const setPttUi = (mode: 'idle' | 'recording' | 'locked' | 'cancel' | 'transcribing') => {
+      pttBtn.classList.toggle('is-recording', mode === 'recording' || mode === 'locked');
       pttBtn.classList.toggle('is-cancel', mode === 'cancel');
       pttBtn.classList.toggle('is-transcribing', mode === 'transcribing');
       pttHud.hidden = mode === 'idle';
       pttHud.classList.toggle('is-cancel', mode === 'cancel');
       pttHud.classList.toggle('is-transcribing', mode === 'transcribing');
+      if (pttHudCancel) pttHudCancel.hidden = mode === 'transcribing';
       if (pttLabelEl) {
-        if (mode === 'recording') pttLabelEl.textContent = t('松开发送', 'Release to Send');
+        if (mode === 'locked') pttLabelEl.textContent = `⏹ ${t('停止并发送', 'Stop & Send')}`;
+        else if (mode === 'recording') pttLabelEl.textContent = t('松开或再点发送', 'Release / Click to Send');
         else if (mode === 'cancel') pttLabelEl.textContent = t('松开取消', 'Release to Cancel');
         else if (mode === 'transcribing') pttLabelEl.textContent = t('识别中…', 'Transcribing…');
-        else pttLabelEl.textContent = `🎙 ${t('按住说话', 'Hold to Talk')}`;
+        else pttLabelEl.textContent = `🎙 ${t('语音说话', 'Voice')}`;
       }
       if (pttHudTip) {
         if (mode === 'cancel') pttHudTip.textContent = t('✕ 松开即可取消发送', '✕ Release to cancel');
         else if (mode === 'transcribing') pttHudTip.textContent = t('SenseVoice 正在离线识别语音…', 'Transcribing voice with SenseVoice…');
-        else pttHudTip.textContent = t('松开发送给引导师 · 移开取消', 'Release to send · Slide away to cancel');
+        else if (mode === 'locked') pttHudTip.textContent = t('正在连续录音 · 再次点击按钮停止并发送', 'Continuous recording · Click button again to send');
+        else pttHudTip.textContent = t('单击保持连续录音 · 长按松开发送', 'Click for hands-free · Hold & release to send');
       }
       const stEl = document.getElementById('voice-state-text');
       if (stEl) stEl.textContent = formatVoiceState();
@@ -5100,68 +5241,10 @@ function renderStage() {
       }
     };
 
-    const startHold = async (ev: PointerEvent) => {
-      if (busy || pttHolding || pttState === 'transcribing') return;
-      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      ev.preventDefault();
-      try { pttBtn.setPointerCapture(ev.pointerId); } catch {}
-      pttHolding = true;
-      pttCancelled = false;
-      pttStartMs = Date.now();
-      pttState = 'recording';
-      voiceController.stopSpeaking();
-      if (pttHudTime) pttHudTime.textContent = '0:00';
-      setPttUi('recording');
-
-      pttTick = window.setInterval(() => {
-        if (!pttHolding || !pttHudTime) return;
-        const sec = Math.floor((Date.now() - pttStartMs) / 1000);
-        pttHudTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-      }, 250);
-
-      try {
-        const sess = await startPushToTalkRecording((lvl) => {
-          if (!pttHudBars) return;
-          const spans = pttHudBars.querySelectorAll('span');
-          spans.forEach((sp, i) => {
-            const wave = Math.max(0.18, Math.min(1, lvl * (0.7 + ((i % 3) * 0.25)) + 0.12));
-            (sp as HTMLElement).style.transform = `scaleY(${wave.toFixed(2)})`;
-          });
-        });
-        if (!pttHolding) {
-          sess.cancel();
-          return;
-        }
-        pttSession = sess;
-      } catch (err) {
-        pttHolding = false;
-        pttState = 'idle';
-        stopPttTick();
-        setPttUi('idle');
-        showToast((err as Error).message || t('无法访问麦克风，请检查系统权限', 'Microphone permission denied'), 'error');
-      }
-    };
-
-    const moveHold = (ev: PointerEvent) => {
-      if (!pttHolding) return;
-      const r = pttBtn.getBoundingClientRect();
-      const pad = 48;
-      const outside =
-        ev.clientX < r.left - pad ||
-        ev.clientX > r.right + pad ||
-        ev.clientY < r.top - pad ||
-        ev.clientY > r.bottom + pad;
-      if (outside !== pttCancelled) {
-        pttCancelled = outside;
-        setPttUi(pttCancelled ? 'cancel' : 'recording');
-      }
-    };
-
-    const endHold = async (ev: PointerEvent, forceCancel = false) => {
-      if (!pttHolding) return;
+    const finishRecording = async (forceCancel = false) => {
       pttHolding = false;
+      pttLocked = false;
       stopPttTick();
-      try { pttBtn.releasePointerCapture(ev.pointerId); } catch {}
       const sess = pttSession;
       pttSession = null;
 
@@ -5173,11 +5256,11 @@ function renderStage() {
       }
 
       const elapsed = Date.now() - pttStartMs;
-      if (elapsed < 350) {
+      if (elapsed < 250) {
         sess.cancel();
         pttState = 'idle';
         setPttUi('idle');
-        showToast(t('说话时间太短，请按住说话松开发送', 'Hold a bit longer while speaking'), 'warn');
+        showToast(t('说话时间太短，请再试一次', 'Recording too short, please try again'), 'warn');
         return;
       }
 
@@ -5209,6 +5292,89 @@ function renderStage() {
       }
     };
 
+    const startHold = async (ev: PointerEvent) => {
+      if (busy || pttState === 'transcribing') return;
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+      ev.preventDefault();
+      // If already in continuous click-to-record mode, clicking again stops & sends!
+      if (pttLocked) {
+        await finishRecording(false);
+        return;
+      }
+      if (pttHolding) return;
+      try { pttBtn.setPointerCapture(ev.pointerId); } catch {}
+      pttHolding = true;
+      pttLocked = false;
+      pttCancelled = false;
+      pttStartMs = Date.now();
+      pttState = 'recording';
+      voiceController.stopSpeaking();
+      if (pttHudTime) pttHudTime.textContent = '0:00';
+      setPttUi('recording');
+
+      pttTick = window.setInterval(() => {
+        if ((!pttHolding && !pttLocked) || !pttHudTime) return;
+        const sec = Math.floor((Date.now() - pttStartMs) / 1000);
+        pttHudTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      }, 250);
+
+      try {
+        const sess = await startPushToTalkRecording((lvl) => {
+          if (!pttHudBars) return;
+          const spans = pttHudBars.querySelectorAll('span');
+          spans.forEach((sp, i) => {
+            const wave = Math.max(0.18, Math.min(1, lvl * (0.7 + ((i % 3) * 0.25)) + 0.12));
+            (sp as HTMLElement).style.transform = `scaleY(${wave.toFixed(2)})`;
+          });
+        });
+        if (!pttHolding && !pttLocked) {
+          sess.cancel();
+          return;
+        }
+        pttSession = sess;
+      } catch (err) {
+        pttHolding = false;
+        pttLocked = false;
+        pttState = 'idle';
+        stopPttTick();
+        setPttUi('idle');
+        showToast((err as Error).message || t('无法访问麦克风，请检查系统权限', 'Microphone permission denied'), 'error');
+      }
+    };
+
+    const moveHold = (ev: PointerEvent) => {
+      if (!pttHolding || pttLocked) return;
+      const r = pttBtn.getBoundingClientRect();
+      const pad = 48;
+      const outside =
+        ev.clientX < r.left - pad ||
+        ev.clientX > r.right + pad ||
+        ev.clientY < r.top - pad ||
+        ev.clientY > r.bottom + pad;
+      if (outside !== pttCancelled) {
+        pttCancelled = outside;
+        setPttUi(pttCancelled ? 'cancel' : 'recording');
+      }
+    };
+
+    const endHold = async (ev: PointerEvent, forceCancel = false) => {
+      if (!pttHolding) return;
+      try { pttBtn.releasePointerCapture(ev.pointerId); } catch {}
+      const elapsed = Date.now() - pttStartMs;
+      // Quick click (< 500ms) inside button enters hands-free continuous recording mode!
+      if (!forceCancel && !pttCancelled && elapsed < 500) {
+        pttHolding = false;
+        pttLocked = true;
+        setPttUi('locked');
+        return;
+      }
+      await finishRecording(forceCancel);
+    };
+
+    pttHudCancel?.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      void finishRecording(true);
+    });
     pttBtn.addEventListener('pointerdown', (ev) => { void startHold(ev); });
     pttBtn.addEventListener('pointermove', moveHold);
     pttBtn.addEventListener('pointerup', (ev) => { void endHold(ev, false); });
@@ -5487,6 +5653,7 @@ function createOptionIterationPanel(opts: {
     try {
       await h?.stop();
     } catch {}
+    micBtn.style.minWidth = '';
     micBtn.textContent = t('🎙 语音输入想法', '🎙 Voice Input');
   };
 
@@ -5528,6 +5695,7 @@ function createOptionIterationPanel(opts: {
         liveHandle = null;
         if (activeIterSpeechStop === stopLocalSpeech) activeIterSpeechStop = null;
         micBtn.classList.remove('is-recording');
+        micBtn.style.minWidth = '';
         micBtn.textContent = t('🎙 语音输入想法', '🎙 Voice Input');
         showToast(errMsg || t('无法启动语音录音，请检查麦克风权限或点击右上角测麦克风', 'Unable to start voice recording'), 'error');
       },
@@ -5589,16 +5757,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         await runStepAction(0, { action: 'choose_topic', index: i }, [0]);
       };
       box.append(btn);
-      box.append(
-        createOptionIterationPanel({
-          draftKey: `step1-guide-${workshop?.id || ''}`,
-          title: t('💡 补充新想法并迭代访谈问题', '💡 Add New Ideas & Iterate Interview Questions'),
-          placeholder: t('输入或语音补充想追问的方向、受访者背景或调整要求…', 'Type or speak new angles or adjustments for the interview guide…'),
-          buttonLabel: t('🔄 根据新想法迭代访谈提纲', '🔄 Iterate Interview Guide'),
-          disabled: busy,
-          onSubmit: (feedback) => runStepAction(1, { action: 'regenerate_interview_guide', feedback }, [1]),
-        })
-      );
       container.append(box);
     });
     const tip = document.createElement('div');
@@ -5761,6 +5919,19 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       saveNameBtn.className = 'ghost';
       saveNameBtn.style.cssText = 'font-size:12px;padding:5px 10px';
       saveNameBtn.textContent = t('保存称呼', 'Save Name');
+      const commitParticipantName = () => {
+        const v = nameInput.value.trim();
+        if (v && v !== (activeRec?.interviewee || '').trim()) {
+          void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, [2]);
+        }
+      };
+      nameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitParticipantName();
+        }
+      });
+      nameInput.addEventListener('change', commitParticipantName);
       saveNameBtn.onclick = () => {
         const v = nameInput.value.trim();
         if (v) void runStepAction(1, { action: 'update_interview_meta', interviewId: activeId, interviewee: v }, [2]);
@@ -5904,12 +6075,75 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         step2AudioUploadBusy = true;
         render();
         try {
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result || ''));
-            reader.onerror = () => reject(new Error(t('读取音频文件失败', 'Failed to read audio file')));
-            reader.readAsDataURL(file);
-          });
+          // Decode audio client-side into 16kHz mono 16-bit PCM WAV so MP3/M4A/WAV/OGG/WebM/FLAC
+          // work reliably on both Windows and macOS without requiring external ffmpeg!
+          let dataUrl = '';
+          try {
+            const arrBuf = await file.arrayBuffer();
+            const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+            if (AC) {
+              const ctx = new AC();
+              try {
+                const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+                const targetRate = 16000;
+                const srcRate = decoded.sampleRate || 44100;
+                const nCh = decoded.numberOfChannels || 1;
+                const srcLen = decoded.length;
+                const mono = new Float32Array(srcLen);
+                for (let c = 0; c < nCh; c++) {
+                  const ch = decoded.getChannelData(c);
+                  for (let i = 0; i < srcLen; i++) mono[i] += ch[i] / nCh;
+                }
+                const outLen = Math.max(1, Math.round((srcLen * targetRate) / srcRate));
+                const pcm16 = new Int16Array(outLen);
+                const ratio = srcRate / targetRate;
+                for (let i = 0; i < outLen; i++) {
+                  const pos = i * ratio;
+                  const idx0 = Math.floor(pos);
+                  const idx1 = Math.min(srcLen - 1, idx0 + 1);
+                  const frac = pos - idx0;
+                  const sample = mono[idx0] * (1 - frac) + mono[idx1] * frac;
+                  pcm16[i] = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
+                }
+                const wavBuf = new ArrayBuffer(44 + pcm16.byteLength);
+                const view = new DataView(wavBuf);
+                const writeStr = (off: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+                writeStr(0, 'RIFF');
+                view.setUint32(4, 36 + pcm16.byteLength, true);
+                writeStr(8, 'WAVE');
+                writeStr(12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, 1, true);
+                view.setUint32(24, targetRate, true);
+                view.setUint32(28, targetRate * 2, true);
+                view.setUint16(32, 2, true);
+                view.setUint16(34, 16, true);
+                writeStr(36, 'data');
+                view.setUint32(40, pcm16.byteLength, true);
+                new Uint8Array(wavBuf, 44).set(new Uint8Array(pcm16.buffer));
+                const bytes = new Uint8Array(wavBuf);
+                let bin = '';
+                const chunk = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunk) {
+                  bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+                }
+                dataUrl = `data:audio/wav;base64,${btoa(bin)}`;
+              } finally {
+                void ctx.close().catch(() => {});
+              }
+            }
+          } catch {
+            // Fallback to raw file upload (handled by macOS afconvert / ffmpeg on server)
+          }
+          if (!dataUrl) {
+            dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ''));
+              reader.onerror = () => reject(new Error(t('读取音频文件失败', 'Failed to read audio file')));
+              reader.readAsDataURL(file);
+            });
+          }
           const res = await fetch(resolveApiUrl('/api/voice/stt'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -6194,13 +6428,27 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       photoDrop.style.cssText = 'border:1.5px dashed var(--border);border-radius:10px;padding:12px;background:#faf8f4;display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer;transition:border-color .15s,background .15s';
       const photoInput = document.createElement('input');
       photoInput.type = 'file';
-      photoInput.accept = 'image/png,image/jpeg,image/webp';
+      photoInput.accept = 'image/*,.heic,.heif';
       photoInput.style.display = 'none';
 
       const handlePhotoFile = async (file: File) => {
         try {
+          const savedQuote = quoteTa.value;
+          const savedObs = obsTa.value;
+          fieldDrafts[quoteKey] = savedQuote;
+          fieldDrafts[obsKey] = savedObs;
           const dataUrl = await compressImageToDataUrl(file, 1400);
-          await runStepAction(1, { action: 'upload_discovery_photo', dataUrl }, [2]);
+          await runStepAction(
+            1,
+            { action: 'upload_discovery_photo', dataUrl, quote: savedQuote, observation: savedObs },
+            [2]
+          );
+          const newActiveId = workshop?.steps[1]?.activeInterviewId;
+          if (newActiveId && newActiveId !== activeId) {
+            fieldDrafts[`s2-quote-${newActiveId}`] = savedQuote;
+            fieldDrafts[`s2-obs-${newActiveId}`] = savedObs;
+            render();
+          }
         } catch (err) {
           showToast((err as Error).message || t('图片处理失败，请重试', 'Failed to process image'), 'error');
         }
@@ -6344,15 +6592,64 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           const b = document.createElement('button');
           b.type = 'button';
           b.className = cnt === 3 ? 'primary' : 'ghost';
+          if (cnt !== 3) {
+            b.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
+          }
           b.disabled = busy;
           b.textContent = cnt === 3 ? t('✨ 综合生成 3 个用户画像', '✨ Generate 3 Personas') : t(`生成 ${cnt} 个画像`, `Generate ${cnt}`);
           b.onclick = () => void runStepAction(2, { action: 'synthesize_personas', count: cnt, append: false }, [3]);
           genRow.append(b);
         }
       } else {
+        const missingPhotos = candidates.filter((p) => !(p.photoDataUrl || (p.id === st.activePersonaId ? st.personaPhoto || '' : '')));
+        if (missingPhotos.length > 0) {
+          const batchPhotoBtn = document.createElement('button');
+          batchPhotoBtn.type = 'button';
+          batchPhotoBtn.className = 'primary';
+          batchPhotoBtn.disabled = busy || step3PortraitBusy;
+          batchPhotoBtn.textContent = step3PortraitBusy
+            ? t('🎨 正在生成画像肖像…', '🎨 Generating Portraits…')
+            : t(`🎨 一键生成全部画像肖像（${missingPhotos.length} 张）`, `🎨 Generate All Portraits (${missingPhotos.length})`);
+          batchPhotoBtn.onclick = async () => {
+            if (step3PortraitBusy || busy) return;
+            step3PortraitBusy = true;
+            let okCount = 0;
+            try {
+              for (const item of missingPhotos) {
+                step3PortraitBusyId = item.id;
+                render();
+                try {
+                  const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop!.id}/steps/2/action`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'generate_persona_photo',
+                      personaId: item.id,
+                      engine: currentEnginePayload(),
+                    }),
+                  });
+                  workshop = res.workshop;
+                  okCount++;
+                } catch (err) {
+                  showToast((err as Error).message || t(`「${item.name}」肖像生成失败`, `Portrait failed for ${item.name}`), 'warn', 4000);
+                }
+              }
+              await syncMaterializedArtifacts(2, [3]);
+              if (okCount > 0) {
+                showToast(t(`✓ 已为 ${okCount} 位用户画像生成肖像`, `✓ Generated ${okCount} persona portrait(s)`), 'ok');
+              }
+            } finally {
+              step3PortraitBusy = false;
+              step3PortraitBusyId = null;
+              render();
+            }
+          };
+          genRow.append(batchPhotoBtn);
+        }
+
         const addOneBtn = document.createElement('button');
         addOneBtn.type = 'button';
         addOneBtn.className = 'ghost';
+        addOneBtn.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
         addOneBtn.disabled = busy;
         addOneBtn.textContent = t('+ 追加 1 个用户画像', '+ Add 1 Persona');
         addOneBtn.onclick = () => void runStepAction(2, { action: 'synthesize_personas', count: 1, append: true }, [3]);
@@ -6360,6 +6657,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const regenBtn = document.createElement('button');
         regenBtn.type = 'button';
         regenBtn.className = 'ghost';
+        regenBtn.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
         regenBtn.disabled = busy;
         regenBtn.textContent = t('🔄 重新综合 3 个画像', '🔄 Regenerate 3 Personas');
         regenBtn.onclick = () => void runStepAction(2, { action: 'synthesize_personas', count: 3, append: false }, [3]);
@@ -6441,7 +6739,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
           const upInput = document.createElement('input');
           upInput.type = 'file';
-          upInput.accept = 'image/png,image/jpeg,image/webp';
+          upInput.accept = 'image/*,.heic,.heif';
           upInput.style.display = 'none';
           const upBtn = document.createElement('button');
           upBtn.type = 'button';
@@ -7113,7 +7411,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     const STYLES =
       curScenario === 'storyboard'
         ? [
-            { id: 'illustration', label: t('✏️ 手绘铅笔概念草图（工作坊手稿）', '✏️ Graphite Pencil Concept Sketch') },
+            { id: 'illustration', label: t('🖋️ 简化钢笔画（工作坊分镜）', '🖋️ Simplified Pen Ink Drawing') },
             { id: 'photorealistic', label: t('🎬 电影感真实场景', '🎬 Cinematic Real Scene') },
           ]
         : curScenario === 'ppt'
@@ -7283,8 +7581,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       sec3d.className = 'studio3d-wrap';
 
       if (activeVer) {
-        const glbUrl = activeVer.glbFile ? `/api/workshops/${workshop!.id}/steps/4/3d/${encodeURIComponent(activeVer.glbFile)}` : '';
-        const stlUrl = activeVer.stlFile ? `/api/workshops/${workshop!.id}/steps/4/3d/${encodeURIComponent(activeVer.stlFile)}` : '';
+        const glbUrl = activeVer.glbFile ? resolveApiUrl(`/api/workshops/${workshop!.id}/steps/4/3d/${encodeURIComponent(activeVer.glbFile)}`) : '';
+        const stlUrl = activeVer.stlFile ? resolveApiUrl(`/api/workshops/${workshop!.id}/steps/4/3d/${encodeURIComponent(activeVer.stlFile)}`) : '';
         const hero = document.createElement('div');
         hero.className = 'studio3d-hero';
         hero.innerHTML = `
@@ -7475,7 +7773,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               return `
                 <div class="studio3d-s3d-card ${isPicked ? 'is-picked' : ''}" data-sand3d-pick="${escapeHtml(item.id)}">
                   <div class="studio3d-s3d-thumb">
-                    ${item.imageUrl ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" loading="lazy" />` : '<span>🧊</span>'}
+                    ${item.imageUrl ? `<img src="${escapeHtml(resolveApiUrl(item.imageUrl))}" alt="${escapeHtml(item.name)}" loading="lazy" />` : '<span>🧊</span>'}
                     ${item.glbUrl ? `<button type="button" class="studio3d-s3d-eye" data-sand3d-eye="${escapeHtml(item.id)}" title="${t('360° 预览', '360° Preview')}">👁</button>` : ''}
                   </div>
                   <div class="studio3d-s3d-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
@@ -7488,7 +7786,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               e.stopPropagation();
               const item = sand3dSearchItems.find((x) => x.id === btn.dataset.sand3dEye);
               if (item?.glbUrl) {
-                open3DViewerModal({ glbUrl: item.glbUrl, glbFilename: `${item.id}.glb`, title: `Sand3D · ${item.name}`, isEn: getLang() === 'en' });
+                open3DViewerModal({ glbUrl: resolveApiUrl(item.glbUrl), glbFilename: `${item.id}.glb`, title: `Sand3D · ${item.name}`, isEn: getLang() === 'en' });
               }
             });
           });
@@ -7654,7 +7952,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       toolbar.className = 'sb2-toolbar';
       toolbar.innerHTML = `
         <div class="sb2-seg" role="group" aria-label="${t('画面风格', 'Style')}">
-          ${STYLES.map((s) => `<button type="button" class="${curStyle === s.id ? 'is-on' : ''}" data-sb-style="${s.id}" ${busy ? 'disabled' : ''}>${s.id === 'illustration' ? t('✏️ 铅笔速写', '✏️ Pencil') : t('🎬 电影感', '🎬 Cinematic')}</button>`).join('')}
+          ${STYLES.map((s) => `<button type="button" class="${curStyle === s.id ? 'is-on' : ''}" data-sb-style="${s.id}" ${busy ? 'disabled' : ''}>${s.id === 'illustration' ? t('🖋️ 简化钢笔画', '🖋️ Pen Ink') : t('🎬 电影感', '🎬 Cinematic')}</button>`).join('')}
         </div>
         <div class="sb2-seg" role="group" aria-label="${t('格数', 'Frames')}">
           ${[6, 9].map((n) => `<button type="button" class="${curCount === n ? 'is-on' : ''}" data-sb-count="${n}" ${busy ? 'disabled' : ''}>${n} ${t('格', 'frames')}</button>`).join('')}
@@ -7722,6 +8020,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         actionBar.querySelector('#sb2-gen-all')?.addEventListener('click', () => void triggerStep5StoryboardGenerateAll(collectLiveFrames(), false));
       }
       studio.append(actionBar);
+      if (hasFrames && doneImgCount === 0 && !isGenerating) {
+        const hintBar = document.createElement('div');
+        hintBar.style.cssText = 'margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.5';
+        hintBar.textContent = t(
+          `💡 已生成 ${frames.length} 格文字故事线，尚未出图：请点击上方「🎨 绘制 ${frames.length} 格画面」批量出图，或在下方选中任意一格点击「🎨 绘制本格」。`,
+          `💡 ${frames.length}-frame storyline ready (no images yet): click "🎨 Draw ${frames.length} frames" above to render all, or draw any single frame below.`
+        );
+        studio.append(hintBar);
+      }
 
       if (!hasFrames) {
         const empty = document.createElement('div');
@@ -7861,7 +8168,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               body: JSON.stringify({ action: 'update_storyboard_frames', frames: list, engine: currentEnginePayload() }),
             })
               .then((res) => {
-                if (res?.workshop) workshop = res.workshop;
+                if (res?.workshop && !busy && storyboardGeneratingIdx === null) workshop = res.workshop;
               })
               .catch(() => {});
           });
@@ -8421,10 +8728,30 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       genBtn.className = 'accent';
       genBtn.textContent = gallery.length
         ? t(`🎨 再生成一版原型图（V${gallery.length + 1}）`, `🎨 Generate Next Version (V${gallery.length + 1})`)
-        : t('🎨 立即用本地 SD 模型生成原型图（V1）', '🎨 Generate Prototype with Local SD (V1)');
+        : t('🎨 立即用本地模型生成原型图（V1）', '🎨 Generate Prototype with Local Model (V1)');
       genBtn.disabled = busy;
       genBtn.onclick = () => void triggerStep5SdGenerate('');
       secGen.append(genBtn);
+
+      if (curScenario === 'app') {
+        const batchUiBtn = document.createElement('button');
+        batchUiBtn.type = 'button';
+        batchUiBtn.className = 'ghost';
+        batchUiBtn.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
+        batchUiBtn.disabled = busy;
+        batchUiBtn.textContent = t('📱 批量生成 3 页 UI（首页 / 核心页 / 结果页）', '📱 Generate 3 UI Screens');
+        batchUiBtn.onclick = async () => {
+          const screens = [
+            t('首页总览界面：清晰展示核心入口、导航栏与关键指标卡片', 'Home overview screen with primary navigation and key cards'),
+            t('核心交互操作界面：突出用户完成核心任务的主操作流程与表单/控件', 'Core interaction workflow screen focusing on the main user task'),
+            t('结果反馈与详情界面：清晰展示完成状态、数据反馈与下一步建议', 'Result summary and feedback screen with clear status and next actions'),
+          ];
+          for (const note of screens) {
+            await triggerStep5SdGenerate(note);
+          }
+        };
+        secGen.append(batchUiBtn);
+      }
 
       const uploadLabel = document.createElement('label');
       uploadLabel.className = 'table-act-btn';
@@ -8432,16 +8759,23 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       uploadLabel.textContent = t('📷 上传手绘草图', '📷 Upload Sketch');
       const fileInput = document.createElement('input');
       fileInput.type = 'file';
-      fileInput.accept = 'image/png,image/jpeg,image/webp';
+      fileInput.accept = 'image/*,.heic,.heif';
       fileInput.hidden = true;
-      fileInput.onchange = () => {
+      fileInput.onchange = async () => {
         const file = fileInput.files?.[0];
-        if (!file || file.size > 10 * 1024 * 1024) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          runStepAction(4, { action: 'upload_prototype_image', dataUrl: String(reader.result || '') }, [6]);
-        };
-        reader.readAsDataURL(file);
+        fileInput.value = '';
+        if (!file) return;
+        if (file.size > 20 * 1024 * 1024) {
+          showToast(t('图片体积超过 20 MB，请压缩后重试', 'Image exceeds 20 MB; please compress and retry'), 'warn');
+          return;
+        }
+        try {
+          const dataUrl = await compressImageToDataUrl(file, 1600);
+          await runStepAction(4, { action: 'upload_prototype_image', dataUrl }, [6]);
+          showToast(t('✓ 已上传原型草图并同步右侧展板', '✓ Sketch uploaded and synced'), 'ok');
+        } catch (err) {
+          showToast((err as Error).message || t('上传原型图片失败', 'Failed to upload prototype image'), 'error');
+        }
       };
       uploadLabel.append(fileInput);
       secGen.append(uploadLabel);
@@ -8874,12 +9208,12 @@ async function triggerStep5SdGenerate(iterationNote = '') {
     workshop = res.workshop;
     await refreshImageEngine();
     await syncMaterializedArtifacts(4, [6]);
-    showToast(t(`已由本地 SD 模型生成原型 V${res.version || 1}！`, `Generated Prototype V${res.version || 1} with local SD!`), 'ok');
+    showToast(t(`已由本地 FLUX.2 Klein 4B 生成原型 V${res.version || 1}！`, `Generated Prototype V${res.version || 1} with local FLUX.2 Klein 4B!`), 'ok');
   } catch (err) {
     showToast(
       t(
-        `${(err as Error).message}。请确认已在「模型管理」下载 SD 1.5 + LCM 模型。`,
-        `${(err as Error).message}. Please ensure SD 1.5 + LCM is downloaded in Models.`
+        `${(err as Error).message}。请确认已在「模型管理」下载 FLUX.2 Klein 4B 模型。`,
+        `${(err as Error).message}. Please ensure FLUX.2 Klein 4B is downloaded in Models.`
       ),
       'error',
       5000
@@ -9492,7 +9826,18 @@ function renderReportPage() {
   const nextFact = REPORT_SUPPLEMENTS.find(([id]) => !(id in (rep.facts || {})));
   const nextFactLabel = nextFact ? t(nextFact[1], nextFact[2]) : '';
 
-  const reportWordCount = rep.markdown ? rep.markdown.replace(/\s+/g, '').length : 0;
+  const activeMd = reportEditing && reportDraftMarkdown !== null ? reportDraftMarkdown : rep.markdown;
+  const reportWordCount = activeMd ? activeMd.replace(/\s+/g, '').length : 0;
+  const repNotice = rep?.markdown
+    ? formatReportSourceNotice(
+        {
+          ...rep,
+          model: rep.model ?? (rep.source === 'local-llm' && workshop.engine?.model ? workshop.engine.model : null),
+          userEdited: Boolean(rep.userEdited || reportDirty),
+        },
+        getLang()
+      )
+    : null;
   const repSubtasks = [
     {
       id: 's7-facts',
@@ -9596,7 +9941,7 @@ function renderReportPage() {
             <div class="card-box" id="fact-card">
               <strong>${t('补充报告资料 · ', 'Add Report Details · ')}${escapeHtml(nextFactLabel)}</strong>
               <p>${t('每次补充一项。暂时没有真实材料时，可点击「标为待补」，报告将如实标注，绝不编造。', 'Add one item at a time. If you do not have real data yet, click "Mark TBD" — the report will never fabricate facts.')}</p>
-              <textarea id="fact-input" style="width:100%;min-height:80px;padding:8px;border:1px solid var(--border);border-radius:8px" placeholder="${nextFact[0] === 'team_roles' && workshop.members ? t(`已同步小组成员：${workshop.members}，可补充各自分工…`, `Synced members: ${workshop.members}. Add each member's role…`) : t(`请输入${nextFact[1]}…`, `Enter ${nextFact[2]}…`)}"></textarea>
+              <textarea id="fact-input" style="width:100%;min-height:80px;padding:8px;border:1px solid var(--border);border-radius:8px" placeholder="${escapeHtml(nextFact[0] === 'team_roles' && workshop.members ? t(`已同步小组成员：${workshop.members}，可补充各自分工…`, `Synced members: ${workshop.members}. Add each member's role…`) : t(`请输入${nextFact[1]}…`, `Enter ${nextFact[2]}…`))}"></textarea>
               <div class="actions">
                 <button class="primary" id="btn-save-fact">${t('保存这项', 'Save Item')}</button>
                 <button id="btn-skip-fact">${t('标为待补', 'Mark TBD')}</button>
@@ -9622,14 +9967,17 @@ function renderReportPage() {
       <section class="panel artifact-panel">
         <div class="artifactbar">
           <span>${t('◇ 项目图文总结报告（默认 PDF 格式）', '◇ Illustrated Project Report (PDF Default)')}</span>
-          ${(() => {
-            const st = computeReportStats(workshop!);
-            const completedTotal = st.confirmedSteps + (rep.confirmed || rep.markdown ? 1 : 0);
-            return `<span id="report-word-count" class="badge-muted">${t(
-              `已完成 ${completedTotal}/7 步 · ${st.imageCount} 张图${rep.markdown ? ` · ${reportWordCount} 字` : ''}`,
-              `${completedTotal}/7 steps · ${st.imageCount} visuals${rep.markdown ? ` · ${reportWordCount} chars` : ''}`
-            )}</span>`;
-          })()}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            ${repNotice ? `<span id="report-source-badge" class="report-source-badge" data-report-source="${escapeHtml(repNotice.source)}" data-tone="${escapeHtml(repNotice.tone)}" title="${escapeHtml(repNotice.detailText)}">${escapeHtml(repNotice.badgeText)}</span>` : ''}
+            ${(() => {
+              const st = computeReportStats(workshop!);
+              const completedTotal = st.confirmedSteps + (rep.confirmed || rep.markdown ? 1 : 0);
+              return `<span id="report-word-count" class="badge-muted">${t(
+                `已完成 ${completedTotal}/7 步 · ${st.imageCount} 张图${rep.markdown ? ` · ${reportWordCount} 字` : ''}`,
+                `${completedTotal}/7 steps · ${st.imageCount} visuals${rep.markdown ? ` · ${reportWordCount} chars` : ''}`
+              )}</span>`;
+            })()}
+          </div>
         </div>
         <div id="report-body"></div>
       </section>
@@ -9660,17 +10008,66 @@ function renderReportPage() {
   });
   appEl.querySelector('#btn-report-mute')?.addEventListener('click', () => voiceController.stopSpeaking());
 
+  const syncLiveReportEditor = () => {
+    const liveTa = appEl.querySelector('.report-editor') as HTMLTextAreaElement | null;
+    if (reportEditing && liveTa) {
+      reportDraftMarkdown = liveTa.value;
+      reportDirty = liveTa.value !== (workshop?.report.markdown ?? '');
+    }
+  };
+
+  const callReportMutation = async (
+    url: string,
+    method: 'POST' | 'PUT',
+    payload: Record<string, unknown>
+  ): Promise<Workshop> => {
+    const res = await api<{ ok?: boolean; error?: string; message?: string; workshop?: Workshop }>(url, {
+      method,
+      body: JSON.stringify(payload),
+    });
+    if (res?.ok === false || !res?.workshop) {
+      throw new Error(res?.error || res?.message || 'workshop_save_failed');
+    }
+    return res.workshop;
+  };
+
+  const persistEditorDraft = async (confirmed: boolean): Promise<boolean> => {
+    if (!workshop) return false;
+    syncLiveReportEditor();
+    const md = (reportEditing && reportDraftMarkdown !== null ? reportDraftMarkdown : workshop.report.markdown) ?? '';
+    if (!md.trim()) return false;
+    try {
+      const updated = await callReportMutation(`/api/workshops/${workshop.id}/report`, 'PUT', {
+        markdown: md,
+        confirmed,
+        userEdited: reportDirty || Boolean(workshop.report.userEdited),
+      });
+      workshop = updated;
+      reportDraftMarkdown = reportEditing ? md : null;
+      reportDirty = false;
+      return true;
+    } catch (err) {
+      showToast(formatReportApiError(err, getLang()), 'error', 4800);
+      return false;
+    }
+  };
+
   if (nextFact && !rep.markdown) {
     const saveFact = async (val: string) => {
-      const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop!.id}/report/fact`, {
-        method: 'POST',
-        body: JSON.stringify({ id: nextFact[0], value: val }),
-      });
-      workshop = res.workshop;
-      delete fieldDrafts['fact-input'];
-      const factEl = document.getElementById('fact-input') as HTMLTextAreaElement | null;
-      if (factEl) factEl.value = '';
-      render();
+      try {
+        syncLiveReportEditor();
+        const updated = await callReportMutation(`/api/workshops/${workshop!.id}/report/fact`, 'POST', {
+          id: nextFact[0],
+          value: val,
+        });
+        workshop = updated;
+        delete fieldDrafts['fact-input'];
+        const factEl = document.getElementById('fact-input') as HTMLTextAreaElement | null;
+        if (factEl) factEl.value = '';
+        render();
+      } catch (err) {
+        showToast(formatReportApiError(err, getLang()), 'error', 4800);
+      }
     };
     appEl.querySelector('#btn-save-fact')?.addEventListener('click', () => {
       const val = (appEl.querySelector('#fact-input') as HTMLTextAreaElement).value.trim();
@@ -9688,20 +10085,29 @@ function renderReportPage() {
 
   const triggerGen = async (useLocalModel: boolean) => {
     if (!workshop || busy) return;
+    syncLiveReportEditor();
     busy = true;
     renderTopbar();
     render();
     let generatedOk = false;
     try {
-      const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/report/generate`, {
-        method: 'POST',
-        body: JSON.stringify({ useLocalModel, engine: currentEnginePayload() }),
+      const updated = await callReportMutation(`/api/workshops/${workshop.id}/report/generate`, 'POST', {
+        useLocalModel,
+        engine: currentEnginePayload(),
       });
-      workshop = res.workshop;
+      workshop = updated;
+      reportDraftMarkdown = null;
+      reportDirty = false;
       reportEditing = false;
       generatedOk = true;
+      const genNotice = formatReportSourceNotice(workshop.report, getLang());
+      if (genNotice.isFallback) {
+        showToast(genNotice.detailText, 'warn', 5600);
+      } else {
+        showToast(genNotice.badgeText, 'ok');
+      }
     } catch (err) {
-      showToast((err as Error).message, 'error');
+      showToast(formatReportApiError(err, getLang()), 'error', 4800);
     } finally {
       busy = false;
       renderTopbar();
@@ -9779,12 +10185,22 @@ function renderReportPage() {
   actions.style.cssText = 'margin-bottom:10px;gap:6px;flex-wrap:wrap';
   actions.innerHTML = `
     <button id="rep-pdf" class="accent" type="button" style="padding:6px 11px;font-size:12.5px">${t('⬇ 下载图文 PDF', '⬇ Download PDF')}</button>
-    ${rep.markdown ? `<button id="rep-confirm" class="primary" style="padding:6px 11px;font-size:12.5px" ${rep.confirmed ? 'disabled' : ''}>${rep.confirmed ? t('✓ 已归档', '✓ Archived') : t('确认并归档', 'Confirm')}</button>` : ''}
+    ${rep.markdown ? `<button id="rep-confirm" class="primary" style="padding:6px 11px;font-size:12.5px" ${rep.confirmed && !reportDirty ? 'disabled' : ''}>${rep.confirmed && !reportDirty ? t('✓ 已归档', '✓ Archived') : t('确认并归档', 'Confirm')}</button>` : ''}
     ${rep.markdown ? `<button id="rep-toggle" style="padding:6px 11px;font-size:12.5px">${reportEditing ? t('切换 PDF 预览', 'PDF Preview') : t('编辑 Markdown', 'Edit MD')}</button>` : ''}
     ${rep.markdown ? `<button id="rep-md" type="button" style="padding:6px 11px;font-size:12.5px">${t('导出 .md', 'Export .md')}</button>` : ''}
     ${rep.confirmed ? `<button id="rep-home" style="padding:6px 11px;font-size:12.5px">${t('返回总览', 'Overview')}</button>` : ''}
   `;
   body.append(actions);
+
+  if (repNotice?.isFallback) {
+    const alertStrip = document.createElement('div');
+    alertStrip.id = 'report-fallback-alert';
+    alertStrip.className = 'report-fallback-alert';
+    alertStrip.setAttribute('role', 'status');
+    alertStrip.dataset.reportSource = repNotice.source;
+    alertStrip.textContent = `⚠️ ${repNotice.detailText}`;
+    body.append(alertStrip);
+  }
 
   const statusLine = document.createElement('p');
   statusLine.id = 'rep-pdf-status';
@@ -9805,18 +10221,23 @@ function renderReportPage() {
         );
   body.append(statusLine);
 
-  if (reportEditing && rep.markdown) {
+  if (reportEditing && (reportDraftMarkdown !== null || rep.markdown)) {
     const ta = document.createElement('textarea');
     ta.className = 'report-editor';
-    ta.value = rep.markdown;
+    ta.value = reportDraftMarkdown ?? rep.markdown ?? '';
     ta.oninput = () => {
-      rep.markdown = ta.value;
-      rep.confirmed = false;
+      reportDraftMarkdown = ta.value;
+      reportDirty = ta.value !== (rep.markdown ?? '');
+      const confirmBtn = body.querySelector('#rep-confirm') as HTMLButtonElement | null;
+      if (confirmBtn && reportDirty) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = t('确认并归档', 'Confirm');
+      }
       const wcEl = appEl.querySelector('#report-word-count');
       if (wcEl && workshop) {
-        const len = rep.markdown.replace(/\s+/g, '').length;
+        const len = ta.value.replace(/\s+/g, '').length;
         const st = computeReportStats(workshop);
-        const completedTotal = st.confirmedSteps + (rep.confirmed ? 1 : 0);
+        const completedTotal = st.confirmedSteps + (rep.markdown ? 1 : 0);
         wcEl.textContent = t(
           `已完成 ${completedTotal}/7 步 · ${st.imageCount} 张图 · ${len} 字`,
           `${completedTotal}/7 steps · ${st.imageCount} visuals · ${len} chars`
@@ -9828,6 +10249,7 @@ function renderReportPage() {
     const iframe = document.createElement('iframe');
     iframe.className = 'report-pdf-preview-frame';
     iframe.title = t('图文项目总结报告 PDF 预览', 'Illustrated Project Report PDF Preview');
+    iframe.setAttribute('sandbox', 'allow-same-origin');
     iframe.srcdoc = buildIllustratedReportPdfHtml(workshop);
     // Fit the A4 report to the (1/3-width) output panel by zooming its document
     const fitReport = () => {
@@ -9848,10 +10270,16 @@ function renderReportPage() {
   }
 
   body.querySelector('#rep-md')?.addEventListener('click', async (e) => {
-    if (!workshop?.report.markdown) return;
+    syncLiveReportEditor();
+    const currentMd = reportEditing && reportDraftMarkdown !== null ? reportDraftMarkdown : workshop?.report.markdown;
+    if (!workshop || !currentMd) return;
     const btn = e.currentTarget as HTMLButtonElement | null;
     if (btn) btn.disabled = true;
     try {
+      if (reportEditing && (reportDirty || (reportDraftMarkdown !== null && reportDraftMarkdown !== workshop.report.markdown))) {
+        const saved = await persistEditorDraft(false);
+        if (!saved) return;
+      }
       const res = await fetch(resolveApiUrl(`/api/workshops/${workshop.id}/report/markdown`));
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -9869,44 +10297,48 @@ function renderReportPage() {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       showToast(t('已导出 Markdown 项目报告 (.md)', 'Exported Markdown project report (.md)'));
     } catch (err) {
-      showToast((err as Error).message || t('导出 Markdown 失败', 'Markdown export failed'), 'error');
+      showToast(formatReportApiError(err, getLang()), 'error');
     } finally {
       if (btn) btn.disabled = false;
     }
   });
 
   body.querySelector('#rep-toggle')?.addEventListener('click', async () => {
-    if (reportEditing && workshop?.report.markdown) {
-      const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/report`, {
-        method: 'PUT',
-        body: JSON.stringify({ markdown: workshop.report.markdown, confirmed: false }),
-      });
-      workshop = res.workshop;
+    if (reportEditing) {
+      const ok = await persistEditorDraft(false);
+      if (!ok) return;
+      reportEditing = false;
+      reportDraftMarkdown = null;
+    } else {
+      reportEditing = true;
+      reportDraftMarkdown = workshop?.report.markdown ?? '';
+      reportDirty = false;
     }
-    reportEditing = !reportEditing;
     render();
   });
 
   body.querySelector('#rep-confirm')?.addEventListener('click', async () => {
-    if (!workshop?.report.markdown?.trim()) return;
-    const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/report`, {
-      method: 'PUT',
-      body: JSON.stringify({ markdown: workshop.report.markdown, confirmed: true }),
-    });
-    workshop = res.workshop;
+    const ok = await persistEditorDraft(true);
+    if (!ok) return;
     reportEditing = false;
+    reportDraftMarkdown = null;
     render();
   });
 
   body.querySelector('#rep-pdf')?.addEventListener('click', async (e) => {
     if (!workshop) return;
+    syncLiveReportEditor();
     const btn = e.currentTarget as HTMLButtonElement | null;
     const statusEl = body.querySelector<HTMLElement>('#rep-pdf-status');
     if (btn) btn.disabled = true;
     try {
+      if (reportEditing && (reportDirty || (reportDraftMarkdown !== null && reportDraftMarkdown !== workshop.report.markdown))) {
+        const saved = await persistEditorDraft(false);
+        if (!saved) return;
+      }
       await triggerDownloadIllustratedPdf(statusEl);
     } catch (err) {
-      if (!statusEl) showToast((err as Error).message, 'error');
+      if (!statusEl) showToast(formatReportApiError(err, getLang()), 'error');
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -10798,6 +11230,8 @@ function showQwenTtsStartupPrompt() {
 }
 
 async function init() {
+  installAidtCloudPolicyBridge();
+  subscribeAidtCloudPayload(() => renderTopbar());
   if (!globalShortcutsRegistered) {
     globalShortcutsRegistered = true;
     document.addEventListener('keydown', (e) => {
@@ -10868,8 +11302,10 @@ async function init() {
 
   // FLUX.2 Klein 4B Q4 runs on-demand via stable-diffusion.cpp (no background Python server needed)
 
-  // Check for newer AIDT release in the background (non-blocking, macOS + Windows)
-  void checkForAppUpdate(false);
+  // Check for newer AIDT release only in standalone mode; embedded mode is managed by WorkspaceX
+  if (!isEmbeddedRuntime()) {
+    void checkForAppUpdate(false);
+  }
   void refreshCloudVoiceStatus();
 
   const hasLocalLlm =
@@ -10894,17 +11330,20 @@ async function init() {
   }
 
   const hash = location.hash;
+  const viewParam = new URLSearchParams(location.search).get('view')?.trim().toLowerCase() || '';
   const stepMatch = hash.match(/^#step-([1-7])$/);
   if (stepMatch) {
     const n = Number(stepMatch[1]);
     await go(n === 7 ? 7 : n - 1);
+  } else if (hash === '#academy' || viewParam === 'academy') {
+    await go(9);
   } else if (hash === '#review') {
     await go(6);
-  } else if (hash === '#models') {
+  } else if (hash === '#models' || viewParam === 'models') {
     await go(8);
   } else if (hash === '#overview') {
     await go(-1);
-  } else if (hash === '#lobby') {
+  } else if (hash === '#lobby' || viewParam === 'workshop') {
     await go(-2);
   } else if (!allCoreModelsReady && !onboardingCompleted) {
     onboardingFirstLaunch = true;
@@ -10915,7 +11354,7 @@ async function init() {
   }
 
   // Always prompt to download default TTS engine (Qwen3-TTS Q5_K) on startup when not installed
-  if (!hasLocalVoice && page !== 8) {
+  if (!hasLocalVoice && page !== 8 && viewParam !== 'academy') {
     showQwenTtsStartupPrompt();
   }
 }
@@ -10928,4 +11367,17 @@ document.addEventListener('change', event => {
   localStorage.setItem('aidt_narrator_v2', sel.value);
   voiceController.stopSpeaking();
   render();
+});
+
+// Same-origin host navigation bridge for WorkspaceX embedded mode (Section 8.2)
+window.addEventListener('message', (event: MessageEvent) => {
+  if (event.origin !== window.location.origin) return;
+  const payload = event.data as { type?: string; view?: string } | null;
+  if (!payload || payload.type !== 'workspacex:aidt:navigate') return;
+  const v = String(payload.view || '').trim().toLowerCase();
+  if (v === 'academy') void go(9);
+  else if (v === 'models') void go(8);
+  else if (v === 'workshop') void go(-2);
+  else if (v === 'overview') void go(-1);
+  else if (v === 'review') void go(6);
 });

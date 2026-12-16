@@ -7,17 +7,40 @@ use uuid::Uuid;
 
 #[cfg(not(target_os = "windows"))]
 fn find_pdf_binary(root_dir: &Path) -> Result<PathBuf, String> {
+    let isolated = crate::isolation_guard::is_isolated_mode();
+    let iso_roots = isolated.then(|| crate::isolation_guard::allowed_isolated_roots(Some(root_dir), None));
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(env_bin) = std::env::var("AIDT_PDF_BIN") {
         if !env_bin.trim().is_empty() {
-            candidates.push(PathBuf::from(env_bin));
+            candidates.push(PathBuf::from(env_bin.trim()));
         }
     }
     candidates.push(root_dir.join("runtime").join("aidt-pdf"));
-    if let Some(parent) = root_dir.parent() {
-        candidates.push(parent.join("runtime").join("aidt-pdf"));
+    if !isolated {
+        if let Some(parent) = root_dir.parent() {
+            candidates.push(parent.join("runtime").join("aidt-pdf"));
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                candidates.push(exe_dir.join("runtime").join("aidt-pdf"));
+                candidates.push(exe_dir.join("aidt-pdf"));
+                if let Some(exe_parent) = exe_dir.parent() {
+                    candidates.push(exe_parent.join("runtime").join("aidt-pdf"));
+                }
+            }
+        }
+    } else if let Some(ref roots) = iso_roots {
+        for r in roots {
+            candidates.push(r.join("runtime").join("aidt-pdf"));
+            candidates.push(r.join("aidt-pdf"));
+        }
     }
     for c in candidates {
+        if let Some(ref roots) = iso_roots {
+            if !crate::isolation_guard::is_path_within_isolated_roots(&c, roots) {
+                continue;
+            }
+        }
         if c.is_file() {
             return Ok(c);
         }
@@ -27,6 +50,7 @@ fn find_pdf_binary(root_dir: &Path) -> Result<PathBuf, String> {
 
 #[cfg(target_os = "windows")]
 fn find_windows_browser() -> Result<PathBuf, String> {
+    crate::isolation_guard::ensure_isolated_host_process_ops_allowed("windows_host_browser_pdf")?;
     let mut candidates: Vec<PathBuf> = vec![
         PathBuf::from(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
         PathBuf::from(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
@@ -61,13 +85,19 @@ pub fn render_html_to_pdf_bytes(
     let output = {
         let _ = (root_dir, format);
         let browser = find_windows_browser()?;
-        let final_html = if !base_url.is_empty() && !html.contains("<base ") {
-            if let Some(pos) = html.find("<head>") {
-                let mut s = String::with_capacity(html.len() + base_url.len() + 32);
-                s.push_str(&html[..pos + 6]);
-                s.push_str(&format!("<base href=\"{base_url}\">"));
-                s.push_str(&html[pos + 6..]);
-                s
+        let final_html = if !base_url.is_empty() && !html.to_ascii_lowercase().contains("<base ") {
+            let lower = html.to_ascii_lowercase();
+            if let Some(start) = lower.find("<head") {
+                if let Some(rel_end) = lower[start..].find('>') {
+                    let insert_at = start + rel_end + 1;
+                    let mut s = String::with_capacity(html.len() + base_url.len() + 32);
+                    s.push_str(&html[..insert_at]);
+                    s.push_str(&format!("<base href=\"{base_url}\">"));
+                    s.push_str(&html[insert_at..]);
+                    s
+                } else {
+                    html.to_string()
+                }
             } else {
                 html.to_string()
             }

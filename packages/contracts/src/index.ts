@@ -194,3 +194,6 @@ export * as steelcaseSpaces from "./steelcase-spaces";
 export * as localSync from "./local-sync";
 export * as localAiRuntime from "./local-ai-runtime";
 export * as runtimeExecution from "./runtime-execution";
+export * as aidtCloudPolicy from "./aidt-cloud-policy";
+export * as dualEntryCapabilityGate from "./dual-entry-capability-gate";
+export * as crossPlatformCapabilityMatrix from "./cross-platform-capability-matrix";

@@ -16,7 +16,9 @@ export const SyncEntityKind = z.enum([
   "interview_draft",
   "survey_draft",
   "artifact_pointer",
+  "aidt_studio_workshop",
 ]);
+export const SyncEntityKindSchema = SyncEntityKind;
 export type SyncEntityKindValue = z.infer<typeof SyncEntityKind>;
 
 export const SyncConflictPolicy = z.enum(["append-only", "crdt-merge", "lww-with-copy"]);
@@ -59,3 +61,64 @@ export const ClaimLocalBundleResponse = z.object({
   syncedAt: z.string(),
 });
 export type ClaimLocalBundleResponseValue = z.infer<typeof ClaimLocalBundleResponse>;
+
+/**
+ * Cloud-authoritative storage semantics for registered AIDT Studio users:
+ * - Once registered/authenticated, cloud PostgreSQL (`aidt_studio_workshops`) is the
+ *   authoritative primary persistence store — NOT local-primary with optional cloud mirror.
+ * - `offline-recovery-staging` is strictly bounded to:
+ *   1. Scope: pending outbox operations / unacknowledged edits while offline, or pre-registration
+ *      local workshops awaiting one-time cloud claim.
+ *   2. Lifecycle: ephemeral staging until `POST /sync/claim-local-bundle` returns a durable
+ *      cloud revision ack; staging outbox entries are purged only AFTER cloud ack.
+ *   3. Authorization & Safety: pre-existing local user files on disk (`crates/aidt-engine` JSON)
+ *      are NEVER auto-deleted; any local cleanup requires explicit user authorization after
+ *      verified cloud persistence.
+ */
+export const AidtStorageAuthorityModeSchema = z.enum([
+  "cloud-authoritative",
+  "offline-recovery-staging",
+]);
+export type AidtStorageAuthorityMode = z.infer<typeof AidtStorageAuthorityModeSchema>;
+
+export const AidtStudioWorkshopSyncPayloadSchema = z.object({
+  workshopId: z.string().min(1).max(128),
+  title: z.string().min(1).max(500),
+  teamName: z.string().max(500).default(""),
+  members: z.union([z.string().max(2000), z.array(z.string().max(200))]).default(""),
+  updatedAt: z.string(),
+  steps: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]).default([]),
+  artifacts: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]).default({}),
+  report: z.union([z.record(z.string(), z.unknown()), z.string(), z.null()]).default(null),
+  baseRevision: z.number().int().nonnegative().nullable().default(null),
+  contentSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+});
+export type AidtStudioWorkshopSyncPayload = z.infer<typeof AidtStudioWorkshopSyncPayloadSchema>;
+
+export const SyncedAidtWorkshopRecordSchema = z.object({
+  workshopId: z.string().min(1).max(128),
+  orgId: z.string().min(1).max(128),
+  userId: z.string().min(1).max(128),
+  title: z.string().min(1).max(500),
+  teamName: z.string().max(500),
+  members: z.union([z.string().max(2000), z.array(z.string().max(200))]),
+  revision: z.number().int().positive(),
+  contentSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  payload: AidtStudioWorkshopSyncPayloadSchema,
+  storageAuthority: AidtStorageAuthorityModeSchema.default("cloud-authoritative"),
+  isConflictCopy: z.boolean().default(false),
+  conflictOfWorkshopId: z.string().min(1).max(128).nullable().default(null),
+  sourceDeviceId: z.string().min(1).max(128).nullable().default(null),
+  updatedAt: z.string(),
+  syncedAt: z.string(),
+});
+export type SyncedAidtWorkshopRecord = z.infer<typeof SyncedAidtWorkshopRecordSchema>;
+
+export const ListSyncedAidtWorkshopsResponseSchema = z.object({
+  ok: z.boolean(),
+  orgId: z.string().min(1).max(128),
+  storageAuthority: AidtStorageAuthorityModeSchema.default("cloud-authoritative"),
+  workshops: z.array(SyncedAidtWorkshopRecordSchema),
+  syncedAt: z.string().nullable(),
+});
+export type ListSyncedAidtWorkshopsResponse = z.infer<typeof ListSyncedAidtWorkshopsResponseSchema>;

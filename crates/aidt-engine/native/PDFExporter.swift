@@ -213,8 +213,8 @@ func normalizePDFData(_ rawData: Data, format: ExportFormat, articleSlices: [Art
 
         let scale = printableWidth / srcBox.width
         let scaledTotalHeight = srcBox.height * scale
-        // Guard against 1-18pt rounding/border slivers creating a ghost blank trailing page
-        let pageCount = max(1, Int(ceil((scaledTotalHeight - 20.0) / printableHeight)))
+        // Guard only against sub-pixel floating-point rounding slivers (<0.5pt) so trailing text is never clipped
+        let pageCount = max(1, Int(ceil((scaledTotalHeight - 0.5) / printableHeight)))
 
         var mediaBox = CGRect(origin: .zero, size: targetSize)
         guard let ctx = CGContext(consumer: consumer, mediaBox: &mediaBox, nil) else {
@@ -395,6 +395,10 @@ final class PDFExporterDelegate: NSObject, WKNavigationDelegate {
 
             let paginateJS = """
             (function() {
+                var visibleArts = Array.from(document.querySelectorAll('article')).filter(function(el) {
+                    return el.getBoundingClientRect().height > 1;
+                });
+                if (visibleArts.length >= 2) return true;
                 var pageH = \(String(format: "%.2f", cssPageH));
                 // Eliminate extra body top/bottom padding so CSS y=0 aligns exactly with PDF page 0
                 document.body.style.paddingTop = '0px';
@@ -499,17 +503,19 @@ final class PDFExporterDelegate: NSObject, WKNavigationDelegate {
     private func capturePDF(webView: WKWebView) {
         guard !hasFinished else { return }
 
-        // Detect multi-card documents (<article> count >= 2) so every card prints on its own dedicated page!
+        // Detect multi-card documents (visible <article> count >= 2) so every card prints on its own dedicated page!
         let slicesJS = """
         (function() {
-            var arts = Array.from(document.querySelectorAll('article'));
+            var arts = Array.from(document.querySelectorAll('article')).filter(function(el) {
+                return el.getBoundingClientRect().height > 1;
+            });
             if (arts.length < 2) return [];
             var totalH = Math.max(1, document.documentElement.scrollHeight || document.body.scrollHeight || 1);
             return arts.map(function(el) {
                 var r = el.getBoundingClientRect();
                 return [
                     Math.max(0, (r.top + window.scrollY) / totalH),
-                    Math.max(0.01, r.height / totalH)
+                    Math.max(0.0005, r.height / totalH)
                 ];
             });
         })();
@@ -522,7 +528,7 @@ final class PDFExporterDelegate: NSObject, WKNavigationDelegate {
                 for pair in arr where pair.count == 2 {
                     if let t = (pair[0] as? NSNumber)?.doubleValue,
                        let h = (pair[1] as? NSNumber)?.doubleValue,
-                       h > 0.01 {
+                       h > 0.0001 {
                         slices.append(ArticleSlice(topRatio: CGFloat(t), heightRatio: CGFloat(h)))
                     }
                 }

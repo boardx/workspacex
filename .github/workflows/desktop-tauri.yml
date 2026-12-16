@@ -15,6 +15,7 @@ on:
       - "crates/aidt-engine/**"
       - "apps/desktop-tauri/**"
       - "apps/aidt-studio/**"
+      - "apps/web/public/**"
       - ".github/workflows/desktop-tauri.yml"
   pull_request:
     branches: [develop]
@@ -23,9 +24,25 @@ on:
       - "crates/aidt-engine/**"
       - "apps/desktop-tauri/**"
       - "apps/aidt-studio/**"
+      - "apps/web/public/**"
       - ".github/workflows/desktop-tauri.yml"
+  merge_group:
+    branches: [develop]
 
 jobs:
+  thin-client-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+      - name: Run thin-client packaging gate unit tests & live workspace audit
+        run: |
+          node --test apps/desktop-tauri/scripts/check-thin-client-bundle.test.mjs
+          node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
+
   macos-rust-tauri:
     runs-on: macos-latest
     steps:
@@ -35,6 +52,7 @@ jobs:
         with:
           workspaces: |
             crates/workspacex-core
+            crates/aidt-engine
             apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (macOS)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
@@ -42,9 +60,17 @@ jobs:
       - name: Build workspacex-core release binary (macOS)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
+      - name: Verify crates/aidt-engine compiles (macOS)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
+        run: cargo check --manifest-path crates/aidt-engine/Cargo.toml
       - name: Verify Tauri 2 shell compiles (macOS)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
+      - name: Verify thin-client packaging gate on PR/push (macOS)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
+        run: |
+          node --test apps/desktop-tauri/scripts/check-thin-client-bundle.test.mjs
+          node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
       - name: Setup Node.js & pnpm for web standalone bundle (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: pnpm/action-setup@v4
@@ -67,7 +93,7 @@ jobs:
         run: |
           npm install -g @tauri-apps/cli@^2
           tauri --version
-      - name: Install JS dependencies & stage apps/web standalone (macOS)
+      - name: Install JS dependencies & stage apps/web standalone + AIDT Studio/Engine (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         env:
           NODE_OPTIONS: "--max-old-space-size=6144"
@@ -75,6 +101,12 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
+          pnpm --filter @workspacex/aidt-studio run build:embedded
+          cargo build --release --manifest-path crates/aidt-engine/Cargo.toml
+          node apps/desktop-tauri/scripts/stage-aidt-bundle.mjs --skip-web-build --skip-cargo-build
+      - name: Verify post-stage thin-client bundle gate before tauri build (macOS)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        run: node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
       - name: Build & ad-hoc sign Tauri 2 macOS .dmg installer (on release dispatch/tag)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         run: |
@@ -95,7 +127,9 @@ jobs:
           mkdir -p "$DMG_DIR" "$STAGE_DIR"
           ditto "$APP_PATH" "$STAGE_DIR/WorkspaceX.app"
           ln -s /Applications "$STAGE_DIR/Applications"
-          hdiutil create -volname "WorkspaceX ${VERSION}" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_DIR/WorkspaceX_${VERSION}_aarch64.dmg"
+          DMG_FILE="$DMG_DIR/WorkspaceX_${VERSION}_aarch64.dmg"
+          hdiutil create -volname "WorkspaceX ${VERSION}" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_FILE"
+          node scripts/check-thin-client-bundle.mjs --artifact "$DMG_FILE"
           ls -lh "$DMG_DIR"/*.dmg
       - name: Upload macOS Tauri .dmg artifact
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
@@ -114,6 +148,7 @@ jobs:
         with:
           workspaces: |
             crates/workspacex-core
+            crates/aidt-engine
             apps/desktop-tauri/src-tauri
       - name: Run workspacex-core Rust unit & integration tests (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
@@ -121,9 +156,18 @@ jobs:
       - name: Build workspacex-core release binary (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
+      - name: Verify crates/aidt-engine compiles (Windows)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
+        run: cargo check --manifest-path crates/aidt-engine/Cargo.toml
       - name: Verify Tauri 2 shell compiles (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
+      - name: Verify thin-client packaging gate on PR/push (Windows)
+        if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
+        shell: bash
+        run: |
+          node --test apps/desktop-tauri/scripts/check-thin-client-bundle.test.mjs
+          node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
       - name: Setup Node.js & pnpm for web standalone bundle (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: pnpm/action-setup@v4
@@ -147,7 +191,7 @@ jobs:
         run: |
           npm install -g @tauri-apps/cli@^2
           tauri --version
-      - name: Install JS dependencies & stage apps/web standalone (Windows)
+      - name: Install JS dependencies & stage apps/web standalone + AIDT Studio/Engine (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         shell: bash
         env:
@@ -156,11 +200,24 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           node apps/desktop-tauri/scripts/stage-web-standalone.mjs
+          pnpm --filter @workspacex/aidt-studio run build:embedded
+          cargo build --release --manifest-path crates/aidt-engine/Cargo.toml
+          node apps/desktop-tauri/scripts/stage-aidt-bundle.mjs --skip-web-build --skip-cargo-build
+      - name: Verify post-stage thin-client bundle gate before tauri build (Windows)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        shell: bash
+        run: node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
       - name: Build Tauri 2 Windows NSIS .exe installer (on release dispatch/tag)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         shell: bash
         run: |
-          cd apps/desktop-tauri && tauri build --bundles nsis
+          set -euo pipefail
+          cd apps/desktop-tauri
+          tauri build --bundles nsis
+          for exe in src-tauri/target/release/bundle/nsis/*.exe; do
+            [ -f "$exe" ] || { echo "NSIS installer .exe not found"; exit 1; }
+            node scripts/check-thin-client-bundle.mjs --artifact "$exe"
+          done
           ls -lh src-tauri/target/release/bundle/nsis/*.exe
       - name: Upload Windows Tauri .exe artifact
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
