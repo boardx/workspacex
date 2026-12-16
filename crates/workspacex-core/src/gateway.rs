@@ -2245,7 +2245,8 @@ async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoRespo
         "cloud_origin": current.cloud_origin,
         "regions": {
             "cn": "https://app.workspacex.cn",
-            "us": "https://app.workspacex.us"
+            "us": "https://app.workspacex.us",
+            "devapp": "https://devapp.boardx.us"
         }
     }))
 }
@@ -2267,6 +2268,9 @@ async fn core_set_mode(
         if r == "us" {
             guard.cloud_region = "us".to_string();
             guard.cloud_origin = "https://app.workspacex.us".to_string();
+        } else if r == "devapp" {
+            guard.cloud_region = "devapp".to_string();
+            guard.cloud_origin = "https://devapp.boardx.us".to_string();
         } else if r == "cn" {
             guard.cloud_region = "cn".to_string();
             guard.cloud_origin = "https://app.workspacex.cn".to_string();

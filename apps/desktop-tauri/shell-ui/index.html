@@ -1090,7 +1090,12 @@
       let cloudRegion = getStore("wsx_cloud_region", sysIsZh ? "cn" : "us");
       let activeView = "home";
 
-      const cloudOrigin = () => (cloudRegion === "us" ? "https://app.workspacex.us" : "https://app.workspacex.cn");
+      const cloudOrigin = () =>
+        cloudRegion === "devapp"
+          ? "https://devapp.boardx.us"
+          : cloudRegion === "us"
+            ? "https://app.workspacex.us"
+            : "https://app.workspacex.cn";
       const showLocalWebNotice = (msg) => {
         $("local-web-notice-text").textContent = msg;
         $("local-web-notice").classList.add("visible");
@@ -1314,7 +1319,12 @@
       const syncRegionAndLang = () => {
         document.documentElement.lang = lang === "zh" ? "zh-Hans" : "en";
         $("lang-btn").textContent = lang === "zh" ? "EN" : "中文";
-        $("region-btn").textContent = cloudRegion === "us" ? "国际区 US" : "中国区 CN";
+        $("region-btn").textContent =
+          cloudRegion === "devapp"
+            ? "测试区 DEV"
+            : cloudRegion === "us"
+              ? "国际区 US"
+              : "中国区 CN";
         if (identityState === "conflict") {
           $("runtime-hint").textContent = "⚠️ 桌面运行身份冲突（Native/Core 不一致），已安全锁定为 fail-closed";
         } else if (identityState === "unknown" || !identityKnown) {
@@ -1339,7 +1349,7 @@
         renderModels();
       };
       $("region-btn").onclick = () => {
-        cloudRegion = cloudRegion === "cn" ? "us" : "cn";
+        cloudRegion = cloudRegion === "cn" ? "us" : cloudRegion === "us" ? "devapp" : "cn";
         setStore("wsx_cloud_region", cloudRegion);
         syncRegionAndLang();
       };
