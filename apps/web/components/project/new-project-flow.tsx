@@ -1,9 +1,10 @@
 "use client";
-import { ChevronLeft, Presentation } from "lucide-react";
+import { BrainCircuit, ChevronLeft, Presentation } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CreateProjectForm } from "./create-project-form";
 import { WorkshopProjectFlow } from "./workshop-project-flow";
+import { ConsultingEngagementWizard } from "./project-brain/consulting-engagement-wizard";
 
 /**
  * 新建项目（`/project/new`）—— #4615（PROP-PROJECT-WORKSPACE-001 §3.4）：一步到位。
@@ -18,15 +19,18 @@ import { WorkshopProjectFlow } from "./workshop-project-flow";
  *
  * 幂等：提交期间按钮禁用，失败后恢复可点（同工作坊向导的纪律）。
  */
-export type NewProjectMode = "general" | "workshop";
+export type NewProjectMode = "general" | "workshop" | "consulting";
 
 export function resolveNewProjectMode(raw: string | string[] | undefined): NewProjectMode {
   const v = Array.isArray(raw) ? raw[0] : raw;
-  return v === "workshop" ? "workshop" : "general";
+  if (v === "workshop") return "workshop";
+  if (v === "consulting") return "consulting";
+  return "general";
 }
 
 export function NewProjectFlow({ mode = "general" }: { mode?: NewProjectMode }) {
   if (mode === "workshop") return <WorkshopProjectFlow />;
+  if (mode === "consulting") return <ConsultingEngagementWizard />;
   return <GeneralProjectForm />;
 }
 
@@ -55,14 +59,24 @@ function GeneralProjectForm() {
         />
       </Card>
 
-      <a
-        href="/project/new?mode=workshop"
-        data-testid="project-new-workshop-link"
-        className="flex items-center gap-2 self-start rounded-md px-1 py-1 text-12 text-muted-foreground transition-colors duration-base hover:text-background-foreground"
-      >
-        <Presentation aria-hidden className="h-3.5 w-3.5" />
-        要办一场工作坊？<span className="text-primary">用工作坊模板创建</span>
-      </a>
+      <div className="flex flex-col gap-1.5">
+        <a
+          href="/project/new?mode=workshop"
+          data-testid="project-new-workshop-link"
+          className="flex items-center gap-2 self-start rounded-md px-1 py-1 text-12 text-muted-foreground transition-colors duration-base hover:text-background-foreground"
+        >
+          <Presentation aria-hidden className="h-3.5 w-3.5" />
+          要办一场工作坊？<span className="text-primary">用工作坊模板创建</span>
+        </a>
+        <a
+          href="/project/new?mode=consulting"
+          data-testid="project-new-consulting-link"
+          className="flex items-center gap-2 self-start rounded-md px-1 py-1 text-12 text-muted-foreground transition-colors duration-base hover:text-background-foreground"
+        >
+          <BrainCircuit aria-hidden className="h-3.5 w-3.5" />
+          要启动 AI 转型咨询委托？<span className="text-primary">用 Project Brain 10 阶段 A1 咨询向导创建</span>
+        </a>
+      </div>
     </div>
   );
 }
