@@ -1104,9 +1104,9 @@ test("[POSITIVE] Test 11: get_desktop_info & /_core/health agree on isolated_mod
 // ROUND 04: v0.3.22 + D5.6 + RC-03 CANCEL/DELETE + X02 DISK WARNING TESTS
 // ============================================================================
 
-test("[POSITIVE] Test 18: v0.3.22 baseline preserved (currentVer === '0.3.22', 8px progress CSS, Dec 2026 cloud labels, 5 tabs, D5.6 defaults & dynamic overview sizes)", async () => {
-  assert.match(SHELL_HTML, /<span id="ver">v0\.3\.22<\/span>/);
-  assert.match(SHELL_HTML, /let currentVer = "0\.3\.22";/);
+test("[POSITIVE] Test 18: v0.3.24 baseline preserved (currentVer === '0.3.24', 8px progress CSS, Dec 2026 cloud labels, 5 tabs, D5.6 defaults & dynamic overview sizes)", async () => {
+  assert.match(SHELL_HTML, /<span id="ver">v0\.3\.24<\/span>/);
+  assert.match(SHELL_HTML, /let currentVer = "0\.3\.24";/);
   assert.match(SHELL_HTML, /\.progress-track\s*\{[\s\S]*?height:\s*8px;[\s\S]*?min-height:\s*8px;/);
   assert.match(SHELL_HTML, /\.progress-bar\s*\{[\s\S]*?height:\s*8px;[\s\S]*?min-height:\s*8px;/);
   assert.match(SHELL_HTML, /claude-opus-5-5/);
@@ -1166,8 +1166,8 @@ test("[POSITIVE] Test 18: v0.3.22 baseline preserved (currentVer === '0.3.22', 8
     },
   });
 
-  // Built-in currentVer is 0.3.22
-  assert.equal(env.getEl("ver").textContent, "v0.3.22");
+  // Built-in currentVer is 0.3.24
+  assert.equal(env.getEl("ver").textContent, "v0.3.24");
 
   // Overview grid dynamically derives sizeLabel from catalog
   const overviewHtml = env.getEl("models-overview-grid").innerHTML;
