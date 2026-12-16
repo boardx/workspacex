@@ -232,6 +232,10 @@ export const KNOWN_LOCAL_MODEL_IDS: ReadonlySet<string> = new Set<string>([
   "qwen3-tts-0.6b-customvoice",
   "depth-anything-v2-small",
   // Additional local runtime / slot engine IDs
+  "qwen3.5:2b",
+  "qwen3.5:4b-mlx",
+  "qwen3.5:9b",
+  "hf.co/unsloth/qwen3.5-9b-gguf:q4_k_m",
   "qwen3-tts-q5-k",
   "sensevoice-small-int8",
   "forma-3d-engine",

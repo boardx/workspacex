@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint --max-warnings 0 && node scripts/gen-light-scope.mjs --check && node scripts/gen-work-skill-descriptions.mjs --check && ./scripts/lint-design.sh",
     "lint:design": "./scripts/lint-design.sh",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node --max-old-space-size=6144 ./node_modules/typescript/bin/tsc --noEmit",
     "test": "vitest run",
     "vitest": "vitest",
     "contrast": "node scripts/check-token-contrast.mjs",

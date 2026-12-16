@@ -142,13 +142,13 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
 
     // Switch to multimodal catalog tab & verify STT / TTS / FLUX.2 / Embedding / LLMs
     fireEvent.click(screen.getByTestId("policy-tab-models"));
-    expect(screen.getByTestId("catalog-model-sensevoice-small-int8")).toBeTruthy();
-    expect(screen.getByTestId("catalog-model-qwen3-tts-q5-k")).toBeTruthy();
+    expect(screen.getByTestId("catalog-model-qwen3-asr-0-6b-int8")).toBeTruthy();
+    expect(screen.getByTestId("catalog-model-qwen3-tts-0-6b-customvoice")).toBeTruthy();
     expect(screen.getByTestId("catalog-model-flux2-klein-4b")).toBeTruthy();
     expect(screen.getByTestId("catalog-model-qwen3-embedding-0-6b")).toBeTruthy();
 
-    // Trigger resumable pull on sensevoice-small-int8
-    fireEvent.click(screen.getByTestId("catalog-pull-sensevoice-small-int8"));
+    // Trigger resumable pull on qwen3-asr-0.6b-int8
+    fireEvent.click(screen.getByTestId("catalog-pull-qwen3-asr-0-6b-int8"));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/_core/models/pull",
@@ -180,9 +180,9 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
           ollama_running: true,
           models: ["qwen3.5:4b"],
           catalog: [
-            { id: "sensevoice-small-int8", installed: true },
+            { id: "qwen3-asr-0.6b-int8", installed: true },
             { id: "flux2-klein-4b", installed: true },
-            { id: "qwen3-tts-q5-k", installed: false },
+            { id: "qwen3-tts-0.6b-customvoice", installed: false },
           ],
           hardware: { chip: "Apple M3 Pro", ram_gb: 36, tier: "pro-32gb", recommended_models: [] },
         });
@@ -190,8 +190,8 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
       if (urlStr.endsWith("/_core/models/pull/status")) {
         return jsonResponse({
           pulls: {
-            "qwen3-tts-q5-k": {
-              model: "qwen3-tts-q5-k",
+            "qwen3-tts-0.6b-customvoice": {
+              model: "qwen3-tts-0.6b-customvoice",
               status: "downloading",
               downloaded_bytes: 512 * 1024 * 1024,
               total_bytes: 1024 * 1024 * 1024,
@@ -212,18 +212,18 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const parsedPulls = await fetchCorePullStatus({ fetchImpl: fetchMock });
-    expect(parsedPulls["qwen3-tts-q5-k"]?.completedBytes).toBe(512 * 1024 * 1024);
-    expect(parsedPulls["qwen3-tts-q5-k"]?.totalBytes).toBe(1024 * 1024 * 1024);
-    expect(parsedPulls["qwen3-tts-q5-k"]?.speedBps).toBe(10 * 1024 * 1024);
-    expect(parsedPulls["qwen3-tts-q5-k"]?.percent).toBe(50);
+    expect(parsedPulls["qwen3-tts-0.6b-customvoice"]?.completedBytes).toBe(512 * 1024 * 1024);
+    expect(parsedPulls["qwen3-tts-0.6b-customvoice"]?.totalBytes).toBe(1024 * 1024 * 1024);
+    expect(parsedPulls["qwen3-tts-0.6b-customvoice"]?.speedBps).toBe(10 * 1024 * 1024);
+    expect(parsedPulls["qwen3-tts-0.6b-customvoice"]?.percent).toBe(50);
 
     render(<ModelRoutingPolicyPanel initialTab="models" />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("catalog-model-sensevoice-small-int8").textContent).toContain("已就绪");
+      expect(screen.getByTestId("catalog-model-qwen3-asr-0-6b-int8").textContent).toContain("已就绪");
       expect(screen.getByTestId("catalog-model-flux2-klein-4b").textContent).toContain("已就绪");
       expect(screen.getByTestId("catalog-model-qwen3-embedding-0-6b").textContent).toContain("已就绪");
-      expect(screen.getByTestId("catalog-model-qwen3-tts-q5-k").textContent).toContain("50%");
+      expect(screen.getByTestId("catalog-model-qwen3-tts-0-6b-customvoice").textContent).toContain("50%");
     });
   });
 });

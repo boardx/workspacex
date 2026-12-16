@@ -83,6 +83,16 @@ async fn spawn_mock_release_server(
             }),
         )
         .route(
+            "/installer.exe",
+            get(|State(st): State<Arc<MockServerState>>| async move {
+                (
+                    [(header::CONTENT_TYPE, "application/octet-stream")],
+                    st.installer_bytes.clone(),
+                )
+                    .into_response()
+            }),
+        )
+        .route(
             "/web-dist.tar.gz",
             get(|State(st): State<Arc<MockServerState>>| async move {
                 (
@@ -187,13 +197,14 @@ async fn full_check_download_status_and_dry_run_install_flow() {
     assert_eq!(check["sha256"], expected_sha);
     assert_eq!(check["download_state"]["status"], "idle");
 
-    // 2. Trigger background download.
+    // 2. Trigger background download using the platform-resolved filename & url.
+    let expected_filename = check["filename"].as_str().unwrap().to_string();
     let dl_resp = client
         .post(format!("{}/_core/update-download", gw.url))
         .json(&json!({
             "url": check["download_url"],
             "version": "0.4.0",
-            "filename": "WorkspaceX-0.4.0-arm64.dmg",
+            "filename": expected_filename,
             "expected_sha256": expected_sha
         }))
         .send()
@@ -210,7 +221,7 @@ async fn full_check_download_status_and_dry_run_install_flow() {
 
     let file_path = final_st["file_path"].as_str().unwrap();
     assert!(PathBuf::from(file_path).is_file());
-    assert!(!dl_dir.join("WorkspaceX-0.4.0-arm64.dmg.part").exists());
+    assert!(!dl_dir.join(format!("{expected_filename}.part")).exists());
     assert_eq!(fs::read(file_path).unwrap(), payload);
 
     // 4. Dry-run macOS install script generation (never modifies /Applications).
@@ -620,13 +631,14 @@ async fn update_check_reports_platform_arch_handles_up_to_date_and_fails_closed_
         .json()
         .await
         .unwrap();
+    let host_ext = if host_os == "windows" { "exe" } else { "dmg" };
     assert_eq!(up_to_date["ok"], true);
     assert_eq!(up_to_date["update_available"], false);
     assert_eq!(up_to_date["platform"], host_os);
     assert_eq!(up_to_date["arch"], host_arch);
     assert_eq!(
         up_to_date["filename"],
-        format!("WorkspaceX-0.3.23-{host_arch}.dmg")
+        format!("WorkspaceX-0.3.23-{host_arch}.{host_ext}")
     );
     gw_exact.shutdown().await;
     task_exact.abort();
@@ -638,8 +650,8 @@ async fn update_check_reports_platform_arch_handles_up_to_date_and_fails_closed_
             "platforms": {
                 host_os: {
                     "version": "0.4.0",
-                    "filename": format!("WorkspaceX-0.4.0-{wrong_arch}.dmg"),
-                    "url": format!("{base}/WorkspaceX-0.4.0-{wrong_arch}.dmg")
+                    "filename": format!("WorkspaceX-0.4.0-{wrong_arch}.{host_ext}"),
+                    "url": format!("{base}/WorkspaceX-0.4.0-{wrong_arch}.{host_ext}")
                 }
             }
         })
