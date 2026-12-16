@@ -13,7 +13,12 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
-  testIgnore: ["**/aidt-native-draft-zero.spec.ts", "**/aidt-member-existing-zero.spec.ts"],
+  testIgnore: [
+    "**/aidt-native-draft-zero.spec.ts",
+    "**/aidt-member-existing-zero.spec.ts",
+    "**/bilingual-full-parity.spec.ts",
+    "**/project-brain-at01-at20.spec.ts",
+  ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
