@@ -209,8 +209,8 @@ export function LiveTranscript({ state, carrier, view }: { state: UiState; carri
             <FileAudio aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
             <p className="text-10 text-muted-foreground">
 
-              {recT("rec.project.after.this.session.ends")} <strong className="font-medium text-background-foreground">音频.wav + transcript.jsonl</strong>
-              {carrier === "interview" && <> {recT("rec.project.interviews.also.include")} <strong className="font-medium text-background-foreground">notes.md</strong>）</>}
+              {recT("rec.project.after.this.session.ends")} <strong className="font-medium text-background-foreground">{recT("studioSuite.rec.audioArtifactPair")}</strong>
+              {carrier === "interview" && <> {recT("rec.project.interviews.also.include")} <strong className="font-medium text-background-foreground">notes.md</strong>{recT("studioSuite.rec.closingParen")}</>}
 
               {recT("rec.project.are.available.in.22files.the.transcript.includes")} <code className="font-mono">derived_from</code>  {recT("rec.project.to.reference.the.original.audio.artifactversion.the")}
             </p>

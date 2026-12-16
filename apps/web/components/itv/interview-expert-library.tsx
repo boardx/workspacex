@@ -1,5 +1,6 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
+import { interviewCategoryText } from "@/lib/interview-category-text";
 import * as React from 'react';
 import { useOptionalSession } from '@/components/session/session-provider';
 import { Plus, Users } from 'lucide-react';
@@ -22,7 +23,7 @@ export function InterviewExpertLibrary(props:LibraryProps){
  return <LibraryContent key={session?`${session.currentOrgId}:${session.userId}`:'standalone'} {...props}/>;
 }
 function LibraryContent({includeBuiltins=true,allowCreate=true,domain,onCount,onDomains,onSelect,disabled=false}:LibraryProps){
- const { t } = useI18n();
+ const { t, locale } = useI18n();
  const [items,setItems]=React.useState<readonly InterviewCustomExpert[]>([]);
  const savedDuringLoad=React.useRef(new Map<string,InterviewCustomExpert>());
  const [loading,setLoading]=React.useState(true);const [error,setError]=React.useState<import("@/lib/i18n/messages").MessageKey|''>('');const [epoch,setEpoch]=React.useState(0);
@@ -62,7 +63,7 @@ function LibraryContent({includeBuiltins=true,allowCreate=true,domain,onCount,on
   {loading&&<p role="status" className="text-sm text-muted-foreground">{t("itv.library.loading")}</p>}
   {error&&<div role="alert"><p>{t(error)}</p><ActionButton variant="outline" onClick={()=>setEpoch(value=>value+1)}>{t("itv.library.retry")}</ActionButton></div>}
   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-   {builtins.map(persona=><article key={persona.id} data-testid={`itv-library-${personaAnchorId(persona)}`} className="rounded-xl border bg-card p-3"><Users className="size-5 text-muted-foreground" aria-hidden/><h4 className="mt-2 font-semibold">{persona.name}</h4><p className="text-sm text-primary">{persona.specialty}</p><p className="mt-1 text-xs text-muted-foreground">{persona.category} · {t("itv.library.builtin")}</p><p className="mt-2 line-clamp-3 text-sm leading-6">{persona.bio}</p><ActionButton variant="outline" className="mt-2" aria-label={t("itv.library.viewNamed", { name: persona.name })} onClick={event=>viewDetail(event,personaExpertFields(persona))}>{t("itv.library.view")}</ActionButton></article>)}
+   {builtins.map(persona=><article key={persona.id} data-testid={`itv-library-${personaAnchorId(persona)}`} className="rounded-xl border bg-card p-3"><Users className="size-5 text-muted-foreground" aria-hidden/><h4 className="mt-2 font-semibold">{persona.name}</h4><p className="text-sm text-primary">{persona.specialty}</p><p className="mt-1 text-xs text-muted-foreground">{interviewCategoryText(persona.category, locale)} · {t("itv.library.builtin")}</p><p className="mt-2 line-clamp-3 text-sm leading-6">{persona.bio}</p><ActionButton variant="outline" className="mt-2" aria-label={t("itv.library.viewNamed", { name: persona.name })} onClick={event=>viewDetail(event,personaExpertFields(persona))}>{t("itv.library.view")}</ActionButton></article>)}
    {custom.map(item=><article key={item.expertId} data-testid={`itv-library-${item.expertId}`} className="rounded-xl border bg-card p-3"><h4 className="font-semibold">{item.fields.name}</h4><p className="text-sm text-primary">{item.fields.role}</p><p className="mt-1 text-xs text-muted-foreground">{item.fields.domains} · {t("itv.library.myProfile")}</p><p className="mt-2 line-clamp-3 text-sm leading-6">{item.fields.bio}</p><div className="mt-2 flex flex-wrap gap-2"><ActionButton variant="outline" aria-label={t("itv.library.viewNamed", { name: item.fields.name })} onClick={event=>viewDetail(event,item.fields)}>{t("itv.library.view")}</ActionButton>{onSelect&&<ActionButton variant="outline" aria-label={t("itv.library.selectNamed", { name: item.fields.name })} loading={selecting===item.expertId} disabled={disabled||selecting!==null} onClick={()=>void selectExpert(item)}>{t("itv.library.select")}</ActionButton>}</div></article>)}
   </div>
   {!loading&&!error&&!builtins.length&&!custom.length&&<p className="text-sm text-muted-foreground">{t("itv.library.empty")}</p>}

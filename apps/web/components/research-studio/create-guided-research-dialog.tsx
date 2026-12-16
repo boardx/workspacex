@@ -7,10 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TagField, commitDraft } from "@/components/ui/tag-input";
+import { useI18n } from "@/lib/i18n/provider";
 import { tagInputLimits, research } from "@repo/contracts";
 const TAG_LIMITS = tagInputLimits(research.GuidedResearchMetadata.shape.tags);
-
-const DEFAULT_RESEARCH_NAME = "未命名研究";
 
 export interface GuidedResearchCreateDraft {
   readonly title: string;
@@ -26,15 +25,25 @@ export function CreateGuidedResearchDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onContinue: (draft: GuidedResearchCreateDraft) => void;
-  /** 已有标签词表，给输入框做建议；不给就没有建议。 */
+  /** Known tag vocabulary used for tag autocomplete suggestions. */
   knownTags?: ReadonlyMap<string, number>;
 }) {
-  const [title, setTitle] = React.useState(DEFAULT_RESEARCH_NAME);
+  const { t } = useI18n();
+  const defaultName = React.useRef(t("studioSuite.research.create.untitled"));
+  const [title, setTitle] = React.useState(defaultName.current);
   const [tags, setTags] = React.useState<readonly string[]>([]);
   const [tagDraft, setTagDraft] = React.useState("");
 
+  React.useEffect(() => {
+    if (!open) {
+      defaultName.current = t("studioSuite.research.create.untitled");
+      setTitle(defaultName.current);
+    }
+  }, [open, t]);
+
   function reset() {
-    setTitle(DEFAULT_RESEARCH_NAME);
+    defaultName.current = t("studioSuite.research.create.untitled");
+    setTitle(defaultName.current);
     setTags([]);
     setTagDraft("");
   }
@@ -63,18 +72,18 @@ export function CreateGuidedResearchDialog({
         >
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
-              <Dialog.Title className="text-20 font-semibold tracking-tight">创建研究</Dialog.Title>
-              <Dialog.Description className="text-12 text-muted-foreground">先为研究命名，进入后再确认研究主题与范围。</Dialog.Description>
+              <Dialog.Title className="text-20 font-semibold tracking-tight">{t("studioSuite.research.create.title")}</Dialog.Title>
+              <Dialog.Description className="text-12 text-muted-foreground">{t("studioSuite.research.create.description")}</Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <Button type="button" size="icon" variant="ghost" aria-label="关闭创建研究弹窗"><X className="h-4 w-4" aria-hidden /></Button>
+              <Button type="button" size="icon" variant="ghost" aria-label={t("studioSuite.research.create.close")}><X className="h-4 w-4" aria-hidden /></Button>
             </Dialog.Close>
           </div>
 
           <form className="mt-6 flex flex-col gap-5" onSubmit={submit}>
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="research-create-name" className="text-13">研究名称</Label>
+                <Label htmlFor="research-create-name" className="text-13">{t("studioSuite.research.create.name")}</Label>
                 <span className="text-11 text-muted-foreground">{title.length}/100</span>
               </div>
               <Input
@@ -82,7 +91,7 @@ export function CreateGuidedResearchDialog({
                 data-testid="research-create-name"
                 value={title}
                 maxLength={100}
-                placeholder="例如：欧洲储能市场进入策略"
+                placeholder={t("studioSuite.research.create.placeholder")}
                 autoFocus
                 onChange={(event) => setTitle(event.target.value)}
                 className="h-10"
@@ -102,9 +111,9 @@ export function CreateGuidedResearchDialog({
             </div>
 
             <div className="mt-2 flex justify-end gap-3">
-              <Button asChild type="button" variant="ghost" size="lg" className="mr-auto"><a href="/research/new">直接填写需求</a></Button>
-              <Button type="button" variant="outline" size="lg" className="min-w-24" onClick={() => changeOpen(false)}>取消</Button>
-              <Button data-testid="research-create-submit" type="submit" variant="primary" size="lg" className="min-w-28" disabled={!title.trim()}>进入研究</Button>
+              <Button asChild type="button" variant="ghost" size="lg" className="mr-auto"><a href="/research/new">{t("studioSuite.research.create.direct")}</a></Button>
+              <Button type="button" variant="outline" size="lg" className="min-w-24" onClick={() => changeOpen(false)}>{t("studioSuite.research.create.cancel")}</Button>
+              <Button data-testid="research-create-submit" type="submit" variant="primary" size="lg" className="min-w-28" disabled={!title.trim()}>{t("studioSuite.research.create.submit")}</Button>
             </div>
           </form>
         </Dialog.Content>

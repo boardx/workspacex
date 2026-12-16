@@ -247,9 +247,9 @@ export function GuidedResearchFlow({
       data-layout="signed-desktop"
     >
       {restoringSession ? (
-        <p className="rounded-md border border-border bg-muted p-3 text-12 text-muted-foreground" data-testid="research-session-restore-loading" role="status">正在恢复研究会话…</p>
+        <p className="rounded-md border border-border bg-muted p-3 text-12 text-muted-foreground" data-testid="research-session-restore-loading" role="status">{t("studioSuite.research.flow.restoring")}</p>
       ) : restoreFailed ? (
-        <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-12 text-destructive" data-testid="research-session-restore-error">研究会话恢复失败，请返回首页后重试。</p>
+        <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-12 text-destructive" data-testid="research-session-restore-error">{t("studioSuite.research.flow.restoreFailed")}</p>
       ) : (
         <>
           {entryPending && <p role="status">{t("research.intake.analyzing")}</p>}
@@ -273,19 +273,20 @@ function FlowProgress({ step, maxStep, onBack, onNavigate }: {
   onBack: () => void;
   onNavigate: (step: GuidedResearchStep) => void;
 }) {
+  const { t } = useI18n();
   const steps: Array<{ id: GuidedResearchStep; label: string }> = [
-    { id: "brief", label: GUIDED_RESEARCH_SIX_STEPS[0].label },
-    { id: "directions", label: GUIDED_RESEARCH_SIX_STEPS[1].label },
-    { id: "outline", label: GUIDED_RESEARCH_SIX_STEPS[2].label },
-    { id: "search", label: GUIDED_RESEARCH_SIX_STEPS[3].label },
-    { id: "report", label: GUIDED_RESEARCH_SIX_STEPS[5].label },
+    { id: "brief", label: t("studioSuite.research.flow.stepImport") },
+    { id: "directions", label: t("studioSuite.research.flow.stepTopic") },
+    { id: "outline", label: t("studioSuite.research.flow.stepPlan") },
+    { id: "search", label: t("studioSuite.research.flow.stepResearch") },
+    { id: "report", label: t("studioSuite.research.flow.stepReport") },
   ];
   const current = steps.findIndex((item) => item.id === step);
   const maximum = steps.findIndex((item) => item.id === maxStep);
   return (
     <div className="rounded-lg border border-border bg-card px-3 py-2" data-density="compact" data-testid="research-flow-progress">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack} data-testid="research-flow-back"><ArrowLeft className="h-4 w-4" aria-hidden />返回</Button>
+        <Button variant="ghost" size="sm" onClick={onBack} data-testid="research-flow-back"><ArrowLeft className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.back")}</Button>
         <div className="grid min-w-0 flex-1 grid-cols-5 gap-2">
           {steps.map((item, index) => (
             <div key={item.id} className="flex min-w-0 items-center gap-2">
@@ -456,6 +457,7 @@ function DirectionsScreen({ sessionId, session, workflow, onSession, onWorkflow,
   sessionId?: string; session: GuidedResearchSession | null; workflow: GuidedResearchWorkflowProjection | null; onSession: (session: GuidedResearchSession) => void; onWorkflow: (workflow: GuidedResearchWorkflowProjection | null) => void;
   onNavigate?: (step: GuidedResearchStep, sessionId?: string) => void;
 }) {
+  const { t } = useI18n();
   const [directions, setDirections] = React.useState<GuidedResearchDirection[]>([]);
   const [candidateVersion, setCandidateVersion] = React.useState<number | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -490,7 +492,7 @@ function DirectionsScreen({ sessionId, session, workflow, onSession, onWorkflow,
     }
   }, [apply, candidateVersion, directions.length, onWorkflow, session, sessionId, workflow]);
   const patch = (id: string, update: Partial<GuidedResearchDirection>) => setDirections((items) => items.map((item) => item.id === id ? { ...item, ...update } : item));
-  const add = () => setDirections((items) => [...items, { id: `d${items.length + 1}`, title: "新的研究方向", description: "补充这个方向需要回答的核心问题。", enabled: true, order: items.length }]);
+  const add = () => setDirections((items) => [...items, { id: `d${items.length + 1}`, title: t("studioSuite.research.flow.newDirectionTitle"), description: t("studioSuite.research.flow.newDirectionDesc"), enabled: true, order: items.length }]);
   const regenerate = async () => {
     if (!sessionId) return;
     setSubmitting(true);
@@ -552,14 +554,14 @@ function DirectionsScreen({ sessionId, session, workflow, onSession, onWorkflow,
       }
     >
       <div className="flex min-w-0 flex-col gap-4" data-density="compact-step">
-      <PageHeading eyebrow="Step 2 · Directions" title="编辑研究方向" description="AI 根据主题生成了互补方向。重新生成只创建候选版本，不会覆盖最近一次人工确认。" action={<Button variant="outline" disabled={submitting || !sessionId} onClick={() => void regenerate()} data-testid="research-regenerate-directions"><Sparkles className="h-4 w-4" aria-hidden />重新生成</Button>} />
-      {session && maxGuidedResearchStep(session) !== "directions" && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">重新确认后，后续演示结果将重新生成。</p>}
+      <PageHeading eyebrow="Step 2 · Directions" title={t("studioSuite.research.flow.directionsTitle")} description={t("studioSuite.research.flow.directionsDesc")} action={<Button variant="outline" disabled={submitting || !sessionId} onClick={() => void regenerate()} data-testid="research-regenerate-directions"><Sparkles className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.regenerate")}</Button>} />
+      {session && maxGuidedResearchStep(session) !== "directions" && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("studioSuite.research.flow.reconfirmWarning")}</p>}
       <div className="space-y-3" data-testid="research-directions">
-        {directions.map((direction, index) => <Card key={direction.id} className={cn("transition-colors", !direction.enabled && "bg-muted")} data-testid={`research-direction-${direction.id}`}><CardContent className="flex gap-3 p-4"><GripVertical className="mt-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /><Button variant="outline" size="icon" aria-label={`启用方向 ${index + 1}`} onClick={() => patch(direction.id, { enabled: !direction.enabled })} className="mt-1 h-6 w-6 shrink-0">{direction.enabled && <Check className="h-3 w-3" aria-hidden />}</Button><div className="min-w-0 flex-1 space-y-2"><Input value={direction.title} onChange={(event) => patch(direction.id, { title: event.target.value })} data-testid={`research-direction-title-${direction.id}`} aria-label={`研究方向 ${index + 1} 标题`} /><Textarea value={direction.description} onChange={(event) => patch(direction.id, { description: event.target.value })} data-testid={`research-direction-description-${direction.id}`} aria-label={`研究方向 ${index + 1} 描述`} /></div><Button variant="ghost" size="icon" aria-label={`删除方向 ${index + 1}`} onClick={() => setDirections((items) => items.filter((item) => item.id !== direction.id))}><Trash2 className="h-4 w-4" aria-hidden /></Button></CardContent></Card>)}
-        <Button variant="outline" className="w-full border-dashed" onClick={add} data-testid="research-add-direction"><Plus className="h-4 w-4" aria-hidden />添加研究方向</Button>
+        {directions.map((direction, index) => <Card key={direction.id} className={cn("transition-colors", !direction.enabled && "bg-muted")} data-testid={`research-direction-${direction.id}`}><CardContent className="flex gap-3 p-4"><GripVertical className="mt-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /><Button variant="outline" size="icon" aria-label={t("studioSuite.research.flow.enableDirectionAria", { index: index + 1 })} onClick={() => patch(direction.id, { enabled: !direction.enabled })} className="mt-1 h-6 w-6 shrink-0">{direction.enabled && <Check className="h-3 w-3" aria-hidden />}</Button><div className="min-w-0 flex-1 space-y-2"><Input value={direction.title} onChange={(event) => patch(direction.id, { title: event.target.value })} data-testid={`research-direction-title-${direction.id}`} aria-label={t("studioSuite.research.flow.directionTitleAria", { index: index + 1 })} /><Textarea value={direction.description} onChange={(event) => patch(direction.id, { description: event.target.value })} data-testid={`research-direction-description-${direction.id}`} aria-label={t("studioSuite.research.flow.directionDescAria", { index: index + 1 })} /></div><Button variant="ghost" size="icon" aria-label={t("studioSuite.research.flow.deleteDirectionAria", { index: index + 1 })} onClick={() => setDirections((items) => items.filter((item) => item.id !== direction.id))}><Trash2 className="h-4 w-4" aria-hidden /></Button></CardContent></Card>)}
+        <Button variant="outline" className="w-full border-dashed" onClick={add} data-testid="research-add-direction"><Plus className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.addDirection")}</Button>
       </div>
-      {saveFailed && <p className="text-12 text-destructive" role="alert">研究方向保存失败，请重试。</p>}
-      <div className="flex justify-end"><Button variant="primary" disabled={submitting || candidateVersion === null || !directions.some((item) => item.enabled)} onClick={() => void confirm()} data-testid="research-confirm-directions">生成报告大纲<ArrowRight className="h-4 w-4" aria-hidden /></Button></div>
+      {saveFailed && <p className="text-12 text-destructive" role="alert">{t("studioSuite.research.flow.directionsSaveFailed")}</p>}
+      <div className="flex justify-end"><Button variant="primary" disabled={submitting || candidateVersion === null || !directions.some((item) => item.enabled)} onClick={() => void confirm()} data-testid="research-confirm-directions">{t("studioSuite.research.flow.confirmDirections")}<ArrowRight className="h-4 w-4" aria-hidden /></Button></div>
       </div>
     </GuidedResearchStepLayout>
   );
@@ -569,6 +571,7 @@ function OutlineScreen({ sessionId, session, workflow, onSession, onWorkflow, on
   sessionId?: string; session: GuidedResearchSession | null; workflow: GuidedResearchWorkflowProjection | null; onSession: (session: GuidedResearchSession) => void; onWorkflow: (workflow: GuidedResearchWorkflowProjection | null) => void;
   onNavigate?: (step: GuidedResearchStep, sessionId?: string) => void;
 }) {
+  const { t } = useI18n();
   const [sections, setSections] = React.useState<GuidedResearchOutlineSection[]>([]);
   const [candidateVersion, setCandidateVersion] = React.useState<number | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -603,7 +606,7 @@ function OutlineScreen({ sessionId, session, workflow, onSession, onWorkflow, on
     }
   }, [apply, candidateVersion, onWorkflow, sections, sections.length, session, sessionId, workflow]);
   const patchTitle = (id: string, title: string) => setSections((items) => items.map((item) => item.id === id ? { ...item, title } : item));
-  const add = () => setSections((items) => [...items, { id: `o${items.length + 1}`, title: "新增章节", questions: ["这一章需要回答什么？"], enabled: true, order: items.length }]);
+  const add = () => setSections((items) => [...items, { id: `o${items.length + 1}`, title: t("studioSuite.research.flow.newSectionTitle"), questions: [t("studioSuite.research.flow.newSectionQuestion")], enabled: true, order: items.length }]);
   const regenerate = async () => {
     if (!sessionId) return;
     setSubmitting(true);
@@ -665,17 +668,17 @@ function OutlineScreen({ sessionId, session, workflow, onSession, onWorkflow, on
       }
     >
       <div className="flex min-w-0 flex-col gap-4" data-density="compact-step">
-      <PageHeading eyebrow="Step 3 · Outline" title="确认报告大纲" description="大纲决定 Web Search 的任务拆分与报告结构。重新生成不会覆盖最近一次人工确认。" action={<Button variant="outline" disabled={submitting || !sessionId} onClick={() => void regenerate()} data-testid="research-regenerate-outline"><Sparkles className="h-4 w-4" aria-hidden />重新生成</Button>} />
-      {session && maxGuidedResearchStep(session) !== "outline" && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">重新确认后，后续演示结果将重新生成。</p>}
+      <PageHeading eyebrow="Step 3 · Outline" title={t("studioSuite.research.flow.outlineTitle")} description={t("studioSuite.research.flow.outlineDesc")} action={<Button variant="outline" disabled={submitting || !sessionId} onClick={() => void regenerate()} data-testid="research-regenerate-outline"><Sparkles className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.regenerate")}</Button>} />
+      {session && maxGuidedResearchStep(session) !== "outline" && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("studioSuite.research.flow.reconfirmWarning")}</p>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-3" data-testid="research-outline">
-          {sections.map((section, index) => <Card key={section.id} data-testid={`research-outline-${section.id}`}><CardContent className="flex gap-3 p-4"><GripVertical className="mt-2 h-4 w-4 text-muted-foreground" aria-hidden /><span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-10 font-semibold">{index + 1}</span><div className="min-w-0 flex-1 space-y-2"><Input value={section.title} onChange={(event) => patchTitle(section.id, event.target.value)} data-testid={`research-outline-title-${section.id}`} aria-label={`大纲章节 ${index + 1}`} /><div className="flex flex-wrap gap-1.5">{section.questions.map((question) => <Badge key={question} tone="outline">{question}</Badge>)}</div></div><Pencil className="mt-2 h-4 w-4 text-muted-foreground" aria-hidden /></CardContent></Card>)}
-          <Button variant="outline" className="w-full border-dashed" onClick={add} data-testid="research-add-outline"><Plus className="h-4 w-4" aria-hidden />添加章节</Button>
+          {sections.map((section, index) => <Card key={section.id} data-testid={`research-outline-${section.id}`}><CardContent className="flex gap-3 p-4"><GripVertical className="mt-2 h-4 w-4 text-muted-foreground" aria-hidden /><span className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-10 font-semibold">{index + 1}</span><div className="min-w-0 flex-1 space-y-2"><Input value={section.title} onChange={(event) => patchTitle(section.id, event.target.value)} data-testid={`research-outline-title-${section.id}`} aria-label={t("studioSuite.research.flow.outlineSectionAria", { index: index + 1 })} /><div className="flex flex-wrap gap-1.5">{section.questions.map((question) => <Badge key={question} tone="outline">{question}</Badge>)}</div></div><Pencil className="mt-2 h-4 w-4 text-muted-foreground" aria-hidden /></CardContent></Card>)}
+          <Button variant="outline" className="w-full border-dashed" onClick={add} data-testid="research-add-outline"><Plus className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.addSection")}</Button>
         </div>
-        <Card className="h-fit"><CardHeader><CardTitle className="flex items-center gap-2 text-14"><ListTree className="h-4 w-4" aria-hidden />研究计划摘要</CardTitle></CardHeader><CardContent className="space-y-3 text-11 text-muted-foreground"><div className="flex justify-between"><span>报告章节</span><strong className="text-background-foreground">{sections.length}</strong></div><div className="flex justify-between"><span>研究问题</span><strong className="text-background-foreground">{sections.reduce((sum, item) => sum + item.questions.length, 0)}</strong></div><div className="flex justify-between"><span>预计检索</span><strong className="text-background-foreground">20–30 个来源</strong></div><p className="rounded-md bg-muted p-3 text-10 leading-relaxed">开始后系统会按章节并行搜索，过程中可离开页面，稍后从研究首页继续。</p></CardContent></Card>
+        <Card className="h-fit"><CardHeader><CardTitle className="flex items-center gap-2 text-14"><ListTree className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.planSummaryTitle")}</CardTitle></CardHeader><CardContent className="space-y-3 text-11 text-muted-foreground"><div className="flex justify-between"><span>{t("studioSuite.research.flow.reportSectionsLabel")}</span><strong className="text-background-foreground">{sections.length}</strong></div><div className="flex justify-between"><span>{t("studioSuite.research.flow.researchQuestionsLabel")}</span><strong className="text-background-foreground">{sections.reduce((sum, item) => sum + item.questions.length, 0)}</strong></div><div className="flex justify-between"><span>{t("studioSuite.research.flow.estimatedSearchLabel")}</span><strong className="text-background-foreground">{t("studioSuite.research.flow.estimatedSourcesValue")}</strong></div><p className="rounded-md bg-muted p-3 text-10 leading-relaxed">{t("studioSuite.research.flow.parallelSearchHint")}</p></CardContent></Card>
       </div>
-      {saveFailed && <p className="text-12 text-destructive" role="alert">报告大纲保存失败，请重试。</p>}
-      <div className="flex justify-end"><Button variant="primary" disabled={submitting || candidateVersion === null || !sections.some((item) => item.enabled && item.title.trim())} onClick={() => void confirm()} data-testid="research-start-search"><Search className="h-4 w-4" aria-hidden />按此大纲开始研究</Button></div>
+      {saveFailed && <p className="text-12 text-destructive" role="alert">{t("studioSuite.research.flow.outlineSaveFailed")}</p>}
+      <div className="flex justify-end"><Button variant="primary" disabled={submitting || candidateVersion === null || !sections.some((item) => item.enabled && item.title.trim())} onClick={() => void confirm()} data-testid="research-start-search"><Search className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.startSearch")}</Button></div>
       </div>
     </GuidedResearchStepLayout>
   );
@@ -696,6 +699,7 @@ function SearchScreen({
   onWorkflow: (workflow: GuidedResearchWorkflowProjection | null) => void;
   onNavigate: (step: GuidedResearchStep, sessionId?: string) => void;
 }) {
+  const { t } = useI18n();
   const sessionKey = sessionId ?? "demo-search";
   const [demoState, setDemoState] = React.useState<GuidedResearchDemoState>(() => loadGuidedResearchDemoState(sessionKey));
   const [submitting, setSubmitting] = React.useState(false);
@@ -735,7 +739,7 @@ function SearchScreen({
       onSession(nextSession);
       onNavigate("report", sessionId);
     } catch {
-      setError("生成演示研究报告失败，请重试。");
+      setError(t("studioSuite.research.flow.demoReportFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -753,15 +757,15 @@ function SearchScreen({
       }
     >
       <div className="flex min-w-0 flex-col gap-4" data-density="compact-step">
-      <PageHeading eyebrow="Step 4 · Web Search" title="正在检索与交叉验证" description="你可以离开此页面。任务进度、已找到的来源和当前查询都会保存，回来后可继续查看。" action={<Badge tone="warning"><Loader2 className="mr-1 h-3 w-3 animate-spin" aria-hidden />研究进行中</Badge>} />
-      <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">演示检索结果，不代表真实 Web Search</p>
-      <Card data-testid="research-search-summary"><CardContent className="space-y-4 p-5"><div className="flex items-end justify-between"><div><p className="text-12 text-muted-foreground">整体进度</p><p className="text-24 font-semibold">{progress}%</p></div><p className="text-11 text-muted-foreground">已完成 {completedTaskCount} / {GUIDED_SEARCH_TASKS.length} 项演示任务</p></div><div data-testid="research-search-progress" data-progress={progress}><Progress value={progress} /></div><div className="flex items-start gap-3 rounded-md border border-primary/20 bg-accent p-3"><Globe2 className="mt-0.5 h-4 w-4 text-primary" aria-hidden /><div><p className="text-10 uppercase tracking-wide text-muted-foreground">当前查询</p><p className="mt-1 text-12 font-medium" data-testid="research-current-query">Germany utility-scale battery storage market 2025</p></div></div></CardContent></Card>
+      <PageHeading eyebrow="Step 4 · Web Search" title={t("studioSuite.research.flow.searchTitle")} description={t("studioSuite.research.flow.searchDesc")} action={<Badge tone="warning"><Loader2 className="mr-1 h-3 w-3 animate-spin" aria-hidden />{t("studioSuite.research.flow.inProgressBadge")}</Badge>} />
+      <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("studioSuite.research.flow.demoSearchNotice")}</p>
+      <Card data-testid="research-search-summary"><CardContent className="space-y-4 p-5"><div className="flex items-end justify-between"><div><p className="text-12 text-muted-foreground">{t("studioSuite.research.flow.overallProgress")}</p><p className="text-24 font-semibold">{progress}%</p></div><p className="text-11 text-muted-foreground">{t("studioSuite.research.flow.completedDemoTasks", { completed: completedTaskCount, total: GUIDED_SEARCH_TASKS.length })}</p></div><div data-testid="research-search-progress" data-progress={progress}><Progress value={progress} /></div><div className="flex items-start gap-3 rounded-md border border-primary/20 bg-accent p-3"><Globe2 className="mt-0.5 h-4 w-4 text-primary" aria-hidden /><div><p className="text-10 uppercase tracking-wide text-muted-foreground">{t("studioSuite.research.flow.currentQuery")}</p><p className="mt-1 text-12 font-medium" data-testid="research-current-query">Germany utility-scale battery storage market 2025</p></div></div></CardContent></Card>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card><CardHeader><CardTitle className="text-14">按大纲执行</CardTitle></CardHeader><CardContent className="space-y-2">{GUIDED_SEARCH_TASKS.map((task) => { const complete = demoState.completedTaskIds.includes(task.id); return <div key={task.id} className="flex items-center gap-3 rounded-md border border-border p-3" data-testid={`research-task-${task.id}`}>{complete ? <CheckCircle2 className="h-4 w-4 text-success" aria-hidden /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden />}<div className="min-w-0 flex-1"><p className="text-12 font-medium">{task.label}</p><p className="text-10 text-muted-foreground">{complete ? "已完成演示检索" : "等待完成演示检索"}</p></div>{complete ? <Badge tone="outline">已完成</Badge> : <Button type="button" size="sm" variant="outline" onClick={() => persist(advanceDemoTask(demoState, task.id))}>完成演示检索</Button>}</div>; })}</CardContent></Card>
-        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-14"><FileSearch className="h-4 w-4" aria-hidden />演示来源</CardTitle></CardHeader><CardContent className="space-y-3">{GUIDED_SEARCH_SOURCES.map((source) => { const decision = demoState.sourceDecisions[source.id]; return <article key={source.id} className="space-y-2 border-b border-border pb-3 last:border-0 last:pb-0" data-testid={`research-source-${source.id}`}><div className="flex items-center justify-between gap-2"><span className="text-10 text-primary">{source.domain}</span><Badge tone="outline">{source.confidence}可信</Badge></div><p className="text-11 font-medium leading-relaxed">{source.title}</p><div className="flex items-center justify-between gap-2"><span className="text-10 text-muted-foreground">{source.kind}</span>{decision ? <Badge tone={decision === "accepted" ? "primary" : "neutral"}>{decision === "accepted" ? "已保留" : "已排除"}</Badge> : <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => persist(decideDemoSource(demoState, source.id, "excluded"))}>排除</Button><Button size="sm" variant="outline" onClick={() => persist(decideDemoSource(demoState, source.id, "accepted"))}>保留</Button></div>}</div></article>; })}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="text-14">{t("studioSuite.research.flow.executeByOutline")}</CardTitle></CardHeader><CardContent className="space-y-2">{GUIDED_SEARCH_TASKS.map((task) => { const complete = demoState.completedTaskIds.includes(task.id); return <div key={task.id} className="flex items-center gap-3 rounded-md border border-border p-3" data-testid={`research-task-${task.id}`}>{complete ? <CheckCircle2 className="h-4 w-4 text-success" aria-hidden /> : <Circle className="h-4 w-4 text-muted-foreground" aria-hidden />}<div className="min-w-0 flex-1"><p className="text-12 font-medium">{task.label}</p><p className="text-10 text-muted-foreground">{complete ? t("studioSuite.research.flow.demoSearchDone") : t("studioSuite.research.flow.demoSearchPending")}</p></div>{complete ? <Badge tone="outline">{t("studioSuite.research.progress.statusDone")}</Badge> : <Button type="button" size="sm" variant="outline" onClick={() => persist(advanceDemoTask(demoState, task.id))}>{t("studioSuite.research.flow.completeDemoSearch")}</Button>}</div>; })}</CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-14"><FileSearch className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.demoSourcesTitle")}</CardTitle></CardHeader><CardContent className="space-y-3">{GUIDED_SEARCH_SOURCES.map((source) => { const decision = demoState.sourceDecisions[source.id]; return <article key={source.id} className="space-y-2 border-b border-border pb-3 last:border-0 last:pb-0" data-testid={`research-source-${source.id}`}><div className="flex items-center justify-between gap-2"><span className="text-10 text-primary">{source.domain}</span><Badge tone="outline">{t("studioSuite.research.flow.confidenceBadge", { confidence: source.confidence })}</Badge></div><p className="text-11 font-medium leading-relaxed">{source.title}</p><div className="flex items-center justify-between gap-2"><span className="text-10 text-muted-foreground">{source.kind}</span>{decision ? <Badge tone={decision === "accepted" ? "primary" : "neutral"}>{decision === "accepted" ? t("studioSuite.research.flow.sourceAccepted") : t("studioSuite.research.flow.sourceExcluded")}</Badge> : <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => persist(decideDemoSource(demoState, source.id, "excluded"))}>{t("studioSuite.research.flow.excludeSource")}</Button><Button size="sm" variant="outline" onClick={() => persist(decideDemoSource(demoState, source.id, "accepted"))}>{t("studioSuite.research.flow.acceptSource")}</Button></div>}</div></article>; })}</CardContent></Card>
       </div>
       {error && <p className="text-center text-12 text-destructive" role="alert">{error}</p>}
-      <div className="flex justify-end"><Button variant="primary" disabled={!sessionId || incompleteTasks.length > 0 || submitting} onClick={() => void completeCollection()}>生成演示研究报告<ArrowRight className="h-4 w-4" aria-hidden /></Button></div>
+      <div className="flex justify-end"><Button variant="primary" disabled={!sessionId || incompleteTasks.length > 0 || submitting} onClick={() => void completeCollection()}>{t("studioSuite.research.flow.generateDemoReport")}<ArrowRight className="h-4 w-4" aria-hidden /></Button></div>
       </div>
     </GuidedResearchStepLayout>
   );
@@ -787,6 +791,7 @@ function ReportScreen({
   onWorkflow: (workflow: GuidedResearchWorkflowProjection | null) => void;
   onNavigate: (step: GuidedResearchStep, sessionId?: string) => void;
 }) {
+  const { t } = useI18n();
   const sessionKey = sessionId ?? "demo-report";
   const [demoState, setDemoState] = React.useState<GuidedResearchDemoState>(() => loadGuidedResearchDemoState(sessionKey));
   const [submitting, setSubmitting] = React.useState(false);
@@ -805,7 +810,7 @@ function ReportScreen({
     setSubmitting(true);
     setError(null);
     try {
-      const title = `${session?.brief.topic ?? GUIDED_RESEARCH_BRIEF.topic}研究报告`;
+      const title = t("studioSuite.research.flow.reportTitleSuffix", { topic: session?.brief.topic ?? GUIDED_RESEARCH_BRIEF.topic });
       const graphVersion = workflowGraphVersion(workflow);
       const nextSession = graphVersion === null
         ? await completeGuidedResearchSession(sessionId)
@@ -822,7 +827,7 @@ function ReportScreen({
       onSession(nextSession);
       setCompleted(true);
     } catch {
-      setError("完成研究失败，请重试。");
+      setError(t("studioSuite.research.flow.completeFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -831,7 +836,7 @@ function ReportScreen({
   const acceptedCitations = GUIDED_REPORT_CITATIONS.filter(
     (citation) => demoState.sourceDecisions[citation.id] === "accepted",
   );
-  const title = `${session?.brief.topic ?? GUIDED_RESEARCH_BRIEF.topic}研究报告`;
+  const title = t("studioSuite.research.flow.reportTitleSuffix", { topic: session?.brief.topic ?? GUIDED_RESEARCH_BRIEF.topic });
   const exportReport = async (format: "pdf" | "word") => {
     if (exporting) return;
     setExporting(true);
@@ -839,7 +844,7 @@ function ReportScreen({
     try {
       await exportGuidedResearchReport({ title, sections: outline, summary: demoState.reportSummary, citations: acceptedCitations }, format);
     } catch {
-      setExportError("导出失败，请重试。PDF 需在打印窗口中选择另存为 PDF。");
+      setExportError(t("studioSuite.research.flow.exportFailed"));
     } finally {
       setExporting(false);
     }
@@ -860,24 +865,24 @@ function ReportScreen({
       }
     >
       <div className="flex min-w-0 flex-col gap-4" data-density="compact-report">
-      <PageHeading eyebrow="Step 5 · Final report" title={completed ? "研究已完成" : "演示研究报告"} description="报告按确认过的大纲生成，关键判断可追溯到演示引用。" action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={exporting} onClick={() => { void exportReport("pdf"); }} data-testid="research-report-export-pdf"><Download className="h-4 w-4" aria-hidden />导出 PDF（打印）</Button><Button variant="outline" disabled={exporting} onClick={() => { void exportReport("word"); }} data-testid="research-report-export-word"><FileText className="h-4 w-4" aria-hidden />导出 Word</Button><Button variant="outline" onClick={() => onNavigate("search", sessionId)}>返回资料研究</Button><Button variant="outline" onClick={() => onNavigate("home", sessionId)}>返回研究首页</Button></div>} />
+      <PageHeading eyebrow="Step 5 · Final report" title={completed ? t("studioSuite.research.flow.researchCompleted") : t("studioSuite.research.flow.demoReportTitle")} description={t("studioSuite.research.flow.reportDesc")} action={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={exporting} onClick={() => { void exportReport("pdf"); }} data-testid="research-report-export-pdf"><Download className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.exportPdfPrint")}</Button><Button variant="outline" disabled={exporting} onClick={() => { void exportReport("word"); }} data-testid="research-report-export-word"><FileText className="h-4 w-4" aria-hidden />{t("studioSuite.research.flow.exportWord")}</Button><Button variant="outline" onClick={() => onNavigate("search", sessionId)}>{t("studioSuite.research.flow.backToSearch")}</Button><Button variant="outline" onClick={() => onNavigate("home", sessionId)}>{t("studioSuite.research.flow.backToHome")}</Button></div>} />
       {exportError && <p role="alert" className="text-12 text-destructive">{exportError}</p>}
-      <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">演示报告，不作为真实研究结论</p>
+      <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("studioSuite.research.flow.demoReportNotice")}</p>
       <div className="space-y-4" data-testid="research-report" data-layout="full-width-report">
         <Card className="h-fit">
-          <CardHeader className="pb-2"><CardTitle className="text-13">目录</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-13">{t("studioSuite.research.flow.toc")}</CardTitle></CardHeader>
           <CardContent className="flex flex-wrap gap-2">{outline.map((item, index) => <a key={item.id} href={`#report-${index}`} className="rounded-md border border-border px-3 py-2 text-11 text-muted-foreground transition-colors hover:bg-muted hover:text-background-foreground">{index + 1}. {item.title}</a>)}</CardContent>
         </Card>
         <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_18rem]">
           <article className="min-w-0 space-y-6 rounded-lg border border-border bg-card p-6">
-            <header className="space-y-3 border-b border-border pb-5"><Badge tone={completed ? "primary" : "warning"}>{completed ? "研究已完成" : "待完成"}</Badge><h2 className="text-24 font-semibold leading-tight">{title}</h2><div className="flex flex-wrap gap-3 text-10 text-muted-foreground"><span>演示报告</span><span>{session?.sourceCount ?? 0} 个已记录来源</span></div></header>
-            {outline.map((section, index) => <ReportSection key={section.id} id={`report-${index}`} title={section.title}><p>{index === 0 ? `本演示报告围绕“${session?.brief.goal ?? GUIDED_RESEARCH_BRIEF.goal}”整理了固定演示资料与结论结构。` : "此章节基于确认后的报告大纲保留为演示内容，不代表真实检索或研究判断。"}</p>{index === 0 && <div className="rounded-md border-l-4 border-primary bg-accent p-4"><p className="text-12 font-semibold">演示摘要</p><p className="mt-1 text-12 leading-relaxed">{demoState.reportSummary || "演示摘要会根据资料研究阶段已保留的来源生成。"}</p></div>}</ReportSection>)}
+            <header className="space-y-3 border-b border-border pb-5"><Badge tone={completed ? "primary" : "warning"}>{completed ? t("studioSuite.research.flow.researchCompleted") : t("studioSuite.research.flow.pendingCompletion")}</Badge><h2 className="text-24 font-semibold leading-tight">{title}</h2><div className="flex flex-wrap gap-3 text-10 text-muted-foreground"><span>{t("studioSuite.research.flow.demoReportLabel")}</span><span>{t("studioSuite.research.flow.recordedSources", { count: session?.sourceCount ?? 0 })}</span></div></header>
+            {outline.map((section, index) => <ReportSection key={section.id} id={`report-${index}`} title={section.title}><p>{index === 0 ? t("studioSuite.research.flow.demoIntro", { goal: session?.brief.goal ?? GUIDED_RESEARCH_BRIEF.goal }) : t("studioSuite.research.flow.demoSectionPlaceholder")}</p>{index === 0 && <div className="rounded-md border-l-4 border-primary bg-accent p-4"><p className="text-12 font-semibold">{t("studioSuite.research.flow.demoSummaryTitle")}</p><p className="mt-1 text-12 leading-relaxed">{demoState.reportSummary || t("studioSuite.research.flow.demoSummaryFallback")}</p></div>}</ReportSection>)}
           </article>
-          <Card className="h-fit"><CardHeader><CardTitle className="text-13">来源与引用</CardTitle></CardHeader><CardContent className="space-y-3">{acceptedCitations.length === 0 ? <p className="text-11 text-muted-foreground">没有已保留的演示来源</p> : acceptedCitations.map((citation, index) => <div key={citation.id} className="rounded-md border border-border p-3" data-testid={`research-citation-${citation.id}`}><div className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-10">{index + 1}</span><div className="min-w-0"><p className="text-10 font-medium leading-relaxed">{citation.label}</p><p className="mt-1 break-all text-10 text-primary">{citation.url}</p></div></div></div>)}</CardContent></Card>
+          <Card className="h-fit"><CardHeader><CardTitle className="text-13">{t("studioSuite.research.flow.citationsTitle")}</CardTitle></CardHeader><CardContent className="space-y-3">{acceptedCitations.length === 0 ? <p className="text-11 text-muted-foreground">{t("studioSuite.research.flow.noAcceptedSources")}</p> : acceptedCitations.map((citation, index) => <div key={citation.id} className="rounded-md border border-border p-3" data-testid={`research-citation-${citation.id}`}><div className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-10">{index + 1}</span><div className="min-w-0"><p className="text-10 font-medium leading-relaxed">{citation.label}</p><p className="mt-1 break-all text-10 text-primary">{citation.url}</p></div></div></div>)}</CardContent></Card>
         </div>
       </div>
       {error && <p className="text-center text-12 text-destructive" role="alert">{error}</p>}
-      {!completed && <div className="flex justify-end"><Button variant="primary" disabled={!sessionId || submitting} onClick={() => void finishReport()}>完成研究<BookOpen className="h-4 w-4" aria-hidden /></Button></div>}
+      {!completed && <div className="flex justify-end"><Button variant="primary" disabled={!sessionId || submitting} onClick={() => void finishReport()}>{t("studioSuite.research.flow.completeResearch")}<BookOpen className="h-4 w-4" aria-hidden /></Button></div>}
       </div>
     </GuidedResearchStepLayout>
   );

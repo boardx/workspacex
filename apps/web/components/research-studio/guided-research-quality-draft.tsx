@@ -11,6 +11,6 @@ export function GuidedResearchQualityDraft({ state, actions, moreActions, onRege
   const executing = state.busy && (!state.leaseUntil || Date.parse(state.leaseUntil) > Date.now());
   return <section className="space-y-4" data-testid="research-quality-draft">
     {!!document.unresolvedReferences && <p role="status" className="text-sm text-muted-foreground">{t("research.preview.citations", { count: document.unresolvedReferences })}</p>}
-    <GuidedResearchReportDocument document={document} provisional title="研究报告" actions={actions} moreActions={moreActions} onRegenerate={onRegenerate} regenerateDisabled={executing} />
+    <GuidedResearchReportDocument document={document} provisional title={t("studioSuite.research.qualityDraft.title")} actions={actions} moreActions={moreActions} onRegenerate={onRegenerate} regenerateDisabled={executing} />
   </section>;
 }

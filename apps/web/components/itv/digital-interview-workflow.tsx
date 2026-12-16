@@ -77,22 +77,22 @@ export function DigitalInterviewWorkflow({ initialDraft }: { initialDraft: MockD
     }));
   }
   function updateQuestion(questionId: string, text: string) { persist((current) => ({ ...current, questions: current.questions.map((question) => question.questionId === questionId ? { ...question, text } : question) })); }
-  function addQuestion(expertId: string) { persist((current) => ({ ...current, questions: [...current.questions, { questionId: `manual-${crypto.randomUUID()}`, expertId, text: "", origin: "manual", purpose: "手动问题" }] })); }
+  function addQuestion(expertId: string) { persist((current) => ({ ...current, questions: [...current.questions, { questionId: `manual-${crypto.randomUUID()}`, expertId, text: "", origin: "manual", purpose: t("studioSuite.itv.workflow.manualQuestion") }] })); }
   function deleteQuestion(questionId: string) { persist((current) => { const target = current.questions.find((question) => question.questionId === questionId); return { ...current, questions: current.questions.filter((question) => question.questionId !== questionId), removedGeneratedQuestionIds: target?.origin === "generated" ? Array.from(new Set([...current.removedGeneratedQuestionIds, questionId])) : current.removedGeneratedQuestionIds }; }); }
   function applySuggestion() {
     if (!draft.pendingSuggestion || draft.pendingSuggestion.applied) return;
     persist((current) => {
       const snapshot = { topic: current.topic, selectedExpertIds: current.selectedExpertIds, questions: current.questions, reportMarkdown: current.reportMarkdown };
       const suggestion = current.pendingSuggestion!;
-      if (suggestion.target === "topic") return { ...current, topic: suggestion.text.replace(/^建议主题：/, ""), pendingSuggestion: { ...suggestion, applied: true }, undoSnapshot: snapshot };
+      if (suggestion.target === "topic") return { ...current, topic: suggestion.text.replace(/^(?:建议主题：|Suggested topic:\s*)/i, ""), pendingSuggestion: { ...suggestion, applied: true }, undoSnapshot: snapshot };
       if (suggestion.target === "experts") return { ...current, selectedExpertIds: Array.from(new Set([...current.selectedExpertIds, ...MOCK_DIGITAL_EXPERTS.slice(0, 3).map((expert) => expert.expertId)])), pendingSuggestion: { ...suggestion, applied: true }, undoSnapshot: snapshot };
-      if (suggestion.target === "questions") return { ...current, questions: current.questions.map((question) => ({ ...question, text: `${question.text} 请举一个反例。` })), pendingSuggestion: { ...suggestion, applied: true }, undoSnapshot: snapshot };
-      return { ...current, reportMarkdown: reportFor(current, true), pendingSuggestion: { ...suggestion, applied: true }, undoSnapshot: snapshot };
+      if (suggestion.target === "questions") return { ...current, questions: current.questions.map((question) => ({ ...question, text: `${question.text} ${t("studioSuite.itv.workflow.askCounterexample")}` })), pendingSuggestion: { ...suggestion, applied: true }, undoSnapshot: snapshot };
+      return { ...current, reportMarkdown: reportFor(current, true, t), pendingSuggestion: { ...suggestion, applied: true }, undoSnapshot: snapshot };
     });
   }
 
   return <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-    <InterviewSkillAssistant draft={draft} onSend={(text, suggestion) => persist((current) => ({ ...current, skillMessages: [...current.skillMessages, { id: `skill-${crypto.randomUUID()}`, role: "user", text }, { id: `skill-${crypto.randomUUID()}`, role: "assistant", text: "我已根据当前访谈内容整理了一条可应用建议。" }], pendingSuggestion: suggestion }))} onApply={applySuggestion} onUndo={() => persist((current) => current.undoSnapshot ? { ...current, ...current.undoSnapshot, undoSnapshot: null, pendingSuggestion: null } : current)} />
+    <InterviewSkillAssistant draft={draft} onSend={(text, suggestion) => persist((current) => ({ ...current, skillMessages: [...current.skillMessages, { id: `skill-${crypto.randomUUID()}`, role: "user", text }, { id: `skill-${crypto.randomUUID()}`, role: "assistant", text: t("studioSuite.itv.workflow.assistantPrepared") }], pendingSuggestion: suggestion }))} onApply={applySuggestion} onUndo={() => persist((current) => current.undoSnapshot ? { ...current, ...current.undoSnapshot, undoSnapshot: null, pendingSuggestion: null } : current)} />
     <main className="min-w-0 flex-1 overflow-y-auto bg-background p-6 lg:p-10">
       <div className="mx-auto max-w-5xl">
         <header className="space-y-4"><Link href="/itv?tab=history" className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"><ArrowLeft className="size-4" aria-hidden />{t("itv.back")}</Link><div><p className="text-xs text-primary">{t("itv.legacy.mockWorkflow")}</p><h1 className="mt-2 text-3xl font-semibold">{draft.name}</h1><div className="mt-3 flex flex-wrap gap-2">{draft.tags.map((tag) => <span key={tag} className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{tag}</span>)}</div></div></header>
@@ -101,7 +101,7 @@ export function DigitalInterviewWorkflow({ initialDraft }: { initialDraft: MockD
           {draft.currentStep === 1 && <TopicStep draft={draft} onChange={(topic) => persist((current) => ({ ...current, topic }))} onConfirm={confirmTopic} />}
           {draft.currentStep === 2 && <ExpertStep draft={draft} onRemove={(expertId) => persist((current) => ({ ...current, selectedExpertIds: current.selectedExpertIds.filter((id) => id !== expertId) }))} onAdd={(expertIds) => persist((current) => ({ ...current, selectedExpertIds: Array.from(new Set(expertIds)) }))} onConfirm={confirmExperts} />}
           {draft.currentStep === 3 && <QuestionStep draft={draft} onChange={updateQuestion} onAdd={addQuestion} onDelete={deleteQuestion} onConfirm={() => persist((current) => ({ ...current, currentStep: 4 }))} />}
-          {draft.currentStep === 4 && <RunStep draft={draft} onRun={() => persist((current) => ({ ...current, currentStep: 5, reportMarkdown: reportFor(current, false) }))} />}
+          {draft.currentStep === 4 && <RunStep draft={draft} onRun={() => persist((current) => ({ ...current, currentStep: 5, reportMarkdown: reportFor(current, false, t) }))} />}
           {draft.currentStep === 5 && <ReportStep draft={draft} />}
         </section>
       </div>
@@ -123,8 +123,8 @@ function QuestionStep({ draft, onChange, onAdd, onDelete, onConfirm }: { draft: 
 function RunStep({ draft, onRun }: { draft: MockDigitalInterviewDraft; onRun: () => void }) {
   const { t } = useI18n(); return <div><h2 className="text-xl font-semibold">{t("itv.legacy.runMock")}</h2><p className="mt-2 text-sm text-muted-foreground">{t("itv.legacy.mockCount", { count: draft.selectedExpertIds.length })}</p><div className="mt-5 grid gap-3">{draft.selectedExpertIds.map((id) => <div key={id} className="flex items-center justify-between rounded-lg border border-border p-4"><span>{findMockDigitalExpert(id)?.displayName}</span><span className="text-xs text-muted-foreground">{t("itv.legacy.waiting")}</span></div>)}</div><Button data-testid="itv-run-all" className="mt-5" variant="primary" onClick={onRun}><Play className="size-4" aria-hidden />{t("itv.legacy.runAll")}</Button></div>; }
 function ReportStep({ draft }: { draft: MockDigitalInterviewDraft }) {
-  const { t } = useI18n(); const report = draft.reportMarkdown || reportFor(draft, false); return <div><h2 className="text-xl font-semibold">{t("itv.legacy.reportTitle")}</h2><div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">{t("itv.legacy.mockReport")}</div><InterviewReportMarkdown markdown={report} testId="itv-report-markdown" /><ol data-testid="itv-report-timeline" className="mt-6 border-l border-border pl-5 text-sm"><li><CheckCircle2 className="mr-2 inline size-4 text-primary" aria-hidden />{t("itv.legacy.topicExpertsConfirmed")}</li><li className="mt-3"><CheckCircle2 className="mr-2 inline size-4 text-primary" aria-hidden />{t("itv.legacy.mockCompleted")}</li><li className="mt-3"><CheckCircle2 className="mr-2 inline size-4 text-primary" aria-hidden />{t("itv.legacy.reportCreated")}</li></ol></div>; }
-function reportFor(draft: MockDigitalInterviewDraft, structured: boolean): string { return `# ${draft.name}\n\n> Mock 探索性内容，不作为真实证据。\n\n## ${structured ? "报告摘要" : "关键发现"}\n\n围绕“${draft.topic || draft.name}”，数字专家给出了角色、否决条件与待验证假设。\n\n## 待验证假设\n\n- 决策权与预算责任可能并不属于同一角色。\n- 需要用真实访谈补充反例与来源。`; }
+  const { t } = useI18n(); const report = draft.reportMarkdown || reportFor(draft, false, t); return <div><h2 className="text-xl font-semibold">{t("itv.legacy.reportTitle")}</h2><div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">{t("itv.legacy.mockReport")}</div><InterviewReportMarkdown markdown={report} testId="itv-report-markdown" /><ol data-testid="itv-report-timeline" className="mt-6 border-l border-border pl-5 text-sm"><li><CheckCircle2 className="mr-2 inline size-4 text-primary" aria-hidden />{t("itv.legacy.topicExpertsConfirmed")}</li><li className="mt-3"><CheckCircle2 className="mr-2 inline size-4 text-primary" aria-hidden />{t("itv.legacy.mockCompleted")}</li><li className="mt-3"><CheckCircle2 className="mr-2 inline size-4 text-primary" aria-hidden />{t("itv.legacy.reportCreated")}</li></ol></div>; }
+function reportFor(draft: MockDigitalInterviewDraft, structured: boolean, t: ReturnType<typeof useI18n>["t"]): string { return `# ${draft.name}\n\n> ${t("studioSuite.itv.workflow.mockReportBanner")}\n\n## ${structured ? t("studioSuite.itv.workflow.mockReportSummary") : t("studioSuite.itv.workflow.mockReportFindings")}\n\n${t("studioSuite.itv.workflow.mockReportBody", { topic: draft.topic || draft.name })}\n\n## ${t("studioSuite.itv.workflow.mockReportHypotheses")}\n\n- ${t("studioSuite.itv.workflow.mockReportHyp1")}\n- ${t("studioSuite.itv.workflow.mockReportHyp2")}`; }
 
 const LIVE_STEPS: readonly { readonly id: DigitalInterviewStep; readonly label: string }[] = [
   { id: "topic", label: interviewZhCN["itv.legacy.step.topic"] }, { id: "experts", label: interviewZhCN["itv.legacy.step.experts"] }, { id: "questions", label: interviewZhCN["itv.legacy.step.questions"] }, { id: "runs", label: interviewZhCN["itv.legacy.step.runs"] }, { id: "report", label: interviewZhCN["itv.legacy.step.report"] },
@@ -157,10 +157,10 @@ function workbenchHref(interviewId: string, step: WorkbenchStep) {
   return projectId ? `${path}?projectId=${encodeURIComponent(projectId)}` : path;
 }
 
-function buffersFrom(view: DigitalInterviewWorkflowView): LiveBuffers {
+function buffersFrom(view: DigitalInterviewWorkflowView, t?: ReturnType<typeof useI18n>["t"]): LiveBuffers {
   return {
     topic: view.topic ?? "",
-    researchBrief: view.researchBrief ?? { decision: view.topic ?? view.name, learningGoals: [{ goalId: "goal-1", statement: view.topic ?? view.name }], targetRoles: ["目标用户"], outOfScope: [], successCriteria: ["形成可追溯的决策依据"] },
+    researchBrief: view.researchBrief ?? { decision: view.topic ?? view.name, learningGoals: [{ goalId: "goal-1", statement: view.topic ?? view.name }], targetRoles: [t ? t("studioSuite.itv.workflow.targetUsers") : "目标用户"], outOfScope: [], successCriteria: [t ? t("studioSuite.itv.workflow.traceableBasis") : "形成可追溯的决策依据"] },
     expertIds: view.selectedExpertIds.length ? view.selectedExpertIds : view.expertCandidates.map((expert) => expert.expertId),
     questions: view.questions.length ? view.questions : view.questionCandidates,
   };
@@ -173,7 +173,7 @@ export function PersistentDigitalInterviewWorkflow({ initialView, initialWorkben
   const [view, setView] = React.useState(initialView);
   const [activeStep, setActiveStep] = React.useState<DigitalInterviewStep>(initialView.currentStep);
   const [activeWorkbenchStep, setActiveWorkbenchStep] = React.useState<WorkbenchStep>(() => initialWorkbenchStep ?? workbenchStepFor(initialView.currentStep));
-  const [buffers, setBuffers] = React.useState<LiveBuffers>(() => buffersFrom(initialView));
+  const [buffers, setBuffers] = React.useState<LiveBuffers>(() => buffersFrom(initialView, t));
   const [dirty, setDirty] = React.useState(false);
   const [skillDrawerOpen, setSkillDrawerOpen] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -244,7 +244,7 @@ export function PersistentDigitalInterviewWorkflow({ initialView, initialWorkben
     const nextWorkbenchStep = workbenchStepFor(next.currentStep);
     setActiveWorkbenchStep(nextWorkbenchStep);
     router.replace?.(workbenchHref(next.interviewId, nextWorkbenchStep));
-    setBuffers(buffersFrom(next));
+    setBuffers(buffersFrom(next, t));
     setDirty(false);
     setError("");
   }
@@ -284,7 +284,7 @@ export function PersistentDigitalInterviewWorkflow({ initialView, initialWorkben
   }
 
   function discardAndNavigate() {
-    setBuffers(buffersFrom(view));
+    setBuffers(buffersFrom(view, t));
     setDirty(false);
     const next = pendingNavigation;
     setPendingNavigation(null);
@@ -476,7 +476,7 @@ export function PersistentDigitalInterviewWorkflow({ initialView, initialWorkben
 function WorkflowArtifactPanel({ artifacts, workbenchStep, topic }: { readonly artifacts: DigitalInterviewWorkflowView["artifacts"] | undefined; readonly workbenchStep: WorkbenchStep; readonly topic: string }) {
   const { t } = useI18n();
   const artifact = (artifacts ?? []).find((candidate) => candidate.step === workbenchStep);
-  const fallbackMarkdown = workbenchStep === "analysis" ? analysisMarkdown(topic) : "";
+  const fallbackMarkdown = workbenchStep === "analysis" ? analysisMarkdown(topic, t) : "";
   const markdown = artifact?.markdown ?? fallbackMarkdown;
   if (!markdown && artifact?.status !== "failed") return null;
   const evidenceLabel = artifact
@@ -485,8 +485,8 @@ function WorkflowArtifactPanel({ artifacts, workbenchStep, topic }: { readonly a
   return <InterviewMarkdownSurface title={artifact?.title ?? t("itv.legacy.artifact.filename")} markdown={markdown} version={artifact?.version} evidenceLabel={evidenceLabel} failure={artifact?.status === "failed" ? artifact.failure?.code ?? "DEPENDENCY_UNAVAILABLE" : null} />;
 }
 
-function analysisMarkdown(topic: string): string {
-  return `# 分析建议\n\n## 研究目标\n\n- 围绕“${topic}”识别关键决策、约束与反例。\n\n## 建议访谈方向\n\n- 决策链与实际行为\n- 采用障碍与替代方案\n- 可验证的成功指标\n\n## 预期产出\n\n- 专家组合、访谈提纲、可追溯研究发现。`;
+function analysisMarkdown(topic: string, t: ReturnType<typeof useI18n>["t"]): string {
+  return `# ${t("studioSuite.itv.workflow.analysisHeading")}\n\n## ${t("studioSuite.itv.workflow.analysisGoalHeading")}\n\n- ${t("studioSuite.itv.workflow.analysisGoalItem", { topic })}\n\n## ${t("studioSuite.itv.workflow.analysisDirHeading")}\n\n- ${t("studioSuite.itv.workflow.analysisDir1")}\n- ${t("studioSuite.itv.workflow.analysisDir2")}\n- ${t("studioSuite.itv.workflow.analysisDir3")}\n\n## ${t("studioSuite.itv.workflow.analysisOutHeading")}\n\n- ${t("studioSuite.itv.workflow.analysisOutItem")}`;
 }
 
 function LiveAnalysisWorkbench({ topic, onContinue }: { readonly topic: string; readonly onContinue: () => void }) {
@@ -516,7 +516,8 @@ function skillDraftContext(step: DigitalInterviewStep, buffers: LiveBuffers, fal
 }
 
 function LiveTopicStep({ topic, onChange, onConfirm }: { readonly topic: string; readonly onChange: (topic: string) => void; readonly onConfirm: () => void }) {
-  return <div data-testid="itv-intake-workbench"><div><p className="text-xs font-medium text-primary">导入需求</p><h2 className="mt-1 text-2xl font-semibold">你想研究什么？</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">先用一句清晰的业务问题定义研究范围；确认后，系统会保留一份可审阅的需求 Markdown。</p></div><div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-primary/30 bg-primary/5 p-4"><FileUp className="size-5 text-primary" aria-hidden /><p className="mt-3 text-sm font-medium">粘贴或录入</p><p className="mt-1 text-xs leading-5 text-muted-foreground">当前支持直接录入研究需求。</p></div><div className="rounded-xl border border-border p-4"><FileText className="size-5 text-muted-foreground" aria-hidden /><p className="mt-3 text-sm font-medium">上传文件</p><p className="mt-1 text-xs leading-5 text-muted-foreground">文件导入即将接入，不会丢弃当前草稿。</p></div><div className="rounded-xl border border-border p-4"><MessageSquareText className="size-5 text-muted-foreground" aria-hidden /><p className="mt-3 text-sm font-medium">语音输入</p><p className="mt-1 text-xs leading-5 text-muted-foreground">语音转写接入后会明确标注来源。</p></div></div><label htmlFor="itv-topic-input" className="mt-6 block text-sm font-medium">研究需求</label><textarea id="itv-topic-input" data-testid="itv-topic-input" value={topic} onChange={(event) => onChange(event.target.value)} placeholder="例如：德国储能采购中，谁拥有最终否决权，以及怎样验证他们的真实顾虑？" className="mt-2 min-h-40 w-full rounded-xl border border-input bg-background p-4 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /><div className="mt-5 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">确认后生成「需求说明.md」，并进入分析校准。</p><Button data-testid="itv-confirm-topic" variant="primary" size="lg" disabled={!topic.trim()} onClick={onConfirm}>确认需求并生成分析</Button></div></div>;
+  const { t } = useI18n();
+  return <div data-testid="itv-intake-workbench"><div><p className="text-xs font-medium text-primary">{t("studioSuite.itv.workflow.intakeEyebrow")}</p><h2 className="mt-1 text-2xl font-semibold">{t("studioSuite.itv.workflow.intakeTitle")}</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">{t("studioSuite.itv.workflow.intakeDesc")}</p></div><div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl border border-primary/30 bg-primary/5 p-4"><FileUp className="size-5 text-primary" aria-hidden /><p className="mt-3 text-sm font-medium">{t("studioSuite.itv.workflow.intakePasteTitle")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{t("studioSuite.itv.workflow.intakePasteDesc")}</p></div><div className="rounded-xl border border-border p-4"><FileText className="size-5 text-muted-foreground" aria-hidden /><p className="mt-3 text-sm font-medium">{t("studioSuite.itv.workflow.intakeUploadTitle")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{t("studioSuite.itv.workflow.intakeUploadDesc")}</p></div><div className="rounded-xl border border-border p-4"><MessageSquareText className="size-5 text-muted-foreground" aria-hidden /><p className="mt-3 text-sm font-medium">{t("studioSuite.itv.workflow.intakeVoiceTitle")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{t("studioSuite.itv.workflow.intakeVoiceDesc")}</p></div></div><label htmlFor="itv-topic-input" className="mt-6 block text-sm font-medium">{t("studioSuite.itv.workflow.intakeLabel")}</label><textarea id="itv-topic-input" data-testid="itv-topic-input" value={topic} onChange={(event) => onChange(event.target.value)} placeholder={t("studioSuite.itv.workflow.intakePlaceholder")} className="mt-2 min-h-40 w-full rounded-xl border border-input bg-background p-4 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /><div className="mt-5 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">{t("studioSuite.itv.workflow.intakeFooterHint")}</p><Button data-testid="itv-confirm-topic" variant="primary" size="lg" disabled={!topic.trim()} onClick={onConfirm}>{t("studioSuite.itv.workflow.intakeConfirm")}</Button></div></div>;
 }
 
 function LiveExpertStep({ expertIds, candidates, onChange, onConfirm }: { readonly expertIds: readonly string[]; readonly candidates: readonly DigitalExpertCatalogRow[]; readonly onChange: (expertIds: readonly string[]) => void; readonly onConfirm: () => void }) {
@@ -546,7 +547,7 @@ function DetailList({ testId, label, values }: { readonly testId: string; readon
 
 function LiveQuestionStep({ expertIds, candidates, questions, learningGoals, onChange, onConfirm }: { readonly expertIds: readonly string[]; readonly candidates: readonly DigitalExpertCatalogRow[]; readonly questions: readonly DigitalInterviewQuestion[]; readonly learningGoals: readonly DigitalInterviewResearchBrief["learningGoals"][number][]; readonly onChange: (questions: readonly DigitalInterviewQuestion[]) => void; readonly onConfirm: () => void }) {
   const { t } = useI18n();
-  const addQuestion = (expertId: string) => onChange([...questions, { questionId: `manual-${crypto.randomUUID()}`, expertId, order: questions.length + 1, text: "", purpose: "手动问题", section: "core", goalIds: learningGoals.slice(0, 1).map((goal) => goal.goalId) }]);
+  const addQuestion = (expertId: string) => onChange([...questions, { questionId: `manual-${crypto.randomUUID()}`, expertId, order: questions.length + 1, text: "", purpose: t("studioSuite.itv.workflow.manualQuestion"), section: "core", goalIds: learningGoals.slice(0, 1).map((goal) => goal.goalId) }]);
   return <div><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-medium text-primary">{t("itv.legacy.expertOutline")}</p><h2 className="mt-1 text-2xl font-semibold">{t("itv.legacy.questionsTitle")}</h2><p className="mt-2 text-sm text-muted-foreground">{t("itv.legacy.questionsSaved")}</p></div><span className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">{t("itv.legacy.questionCount", { count: questions.length })}</span></div><div className="mt-6 grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]"><aside className="rounded-xl border border-border bg-background p-4"><p className="text-xs font-medium text-muted-foreground">{t("itv.legacy.selectedShort")}</p><div className="mt-3 space-y-2">{expertIds.map((expertId) => <div key={expertId} className="rounded-lg bg-muted p-3 text-sm font-medium">{candidates.find((candidate) => candidate.expertId === expertId)?.displayName ?? expertId}</div>)}</div></aside><div className="space-y-4">{expertIds.map((expertId) => <section data-testid="itv-question-group" key={expertId} className="rounded-xl border border-border p-4"><h3 className="flex items-center gap-3 font-semibold"><ExpertAvatar expertId={expertId} displayName={candidates.find((candidate) => candidate.expertId === expertId)?.displayName ?? t("itv.legacy.expertWord")} />{candidates.find((candidate) => candidate.expertId === expertId)?.displayName ?? expertId}</h3><p className="mt-1 text-xs text-muted-foreground">{t("itv.legacy.followupHint")}</p>{questions.filter((question) => question.expertId === expertId).map((question, index) => <div key={question.questionId} className="mt-3 rounded-lg bg-muted/50 p-3"><label htmlFor={question.questionId} className="text-xs font-medium text-muted-foreground">{t("itv.legacy.questionLabel", { count: index + 1, purpose: question.purpose })}</label><textarea id={question.questionId} rows={2} data-testid="itv-question-input" value={question.text} onChange={(event) => onChange(questions.map((candidate) => candidate.questionId === question.questionId ? { ...candidate, text: event.target.value } : candidate))} className="mt-2 w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm leading-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /><div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-xs text-muted-foreground">{t("itv.legacy.section")}<select data-testid="itv-question-section" value={question.section} onChange={(event) => onChange(questions.map((candidate) => candidate.questionId === question.questionId ? { ...candidate, section: event.target.value as DigitalInterviewQuestion["section"] } : candidate))} className="rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground"><option value="warmup">{t("itv.legacy.warmup")}</option><option value="core">{t("itv.legacy.core")}</option><option value="counterexample">{t("itv.legacy.counterexample")}</option><option value="closing">{t("itv.legacy.closing")}</option></select></label><fieldset><legend className="text-xs text-muted-foreground">{t("itv.legacy.goalCoverage")}</legend><div className="mt-1 flex flex-wrap gap-2">{learningGoals.map((goal) => <label key={goal.goalId} className="inline-flex items-center gap-1 text-xs"><input data-testid="itv-question-goal" type="checkbox" checked={question.goalIds.includes(goal.goalId)} onChange={() => onChange(questions.map((candidate) => candidate.questionId === question.questionId ? { ...candidate, goalIds: candidate.goalIds.includes(goal.goalId) ? candidate.goalIds.filter((id) => id !== goal.goalId) : [...candidate.goalIds, goal.goalId] } : candidate))} />{goal.statement}</label>)}</div></fieldset></div></div>)}<Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => addQuestion(expertId)}><Plus className="size-4" aria-hidden />{t("itv.legacy.addFollowup")}</Button></section>)}</div></div><div className="mt-6 flex justify-end"><Button data-testid="itv-confirm-questions" variant="primary" disabled={!questions.length || questions.some((question) => !question.text.trim() || question.goalIds.length === 0)} onClick={onConfirm}>{t("itv.legacy.confirmStart")}</Button></div></div>;
 }
 

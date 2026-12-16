@@ -37,7 +37,7 @@ export function SurveyImportWorkspace({ draft, projectId }: { draft: SurveyCreat
   async function apply(markdown: string) {
     if (!draft || busy) return;
     const parsed = parseSurveyDesignMarkdown(markdown);
-    if (!parsed.ok) throw new Error("请先修正 Markdown 内容。");
+    if (!parsed.ok) throw new Error(t("studioSuite.survey.fixMarkdownFirst"));
     const input = SurveyDraftInputSchema.parse({
       ...parsed.draft,
       title: draft.name,

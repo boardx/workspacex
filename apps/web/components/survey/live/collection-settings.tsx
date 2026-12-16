@@ -6,7 +6,7 @@ import { SurveySuccessMarkdown } from './success-markdown';
 export function SurveyCollectionSettingsEditor({markdown,locked,onChange}:{markdown:string;locked:boolean;onChange:(value:string)=>void}) {
   const { t } = useI18n();
   const parsed=parseSurveyPublicationMarkdown(markdown);
-  const [settings,setSettings]=React.useState<SurveyCollectionSettings>(()=>parsed.ok?parsed.settings:{responseLimitScope:'none',successMessageMarkdown:'提交成功，感谢您的参与。'});
+  const [settings,setSettings]=React.useState<SurveyCollectionSettings>(()=>parsed.ok?parsed.settings:{responseLimitScope:'none',successMessageMarkdown:t("survey.public.success")});
   const emitted=React.useRef<string>();
   React.useEffect(()=>{if(markdown===emitted.current)return;const next=parseSurveyPublicationMarkdown(markdown);if(next.ok)setSettings(next.settings);},[markdown]);
   function update(next:SurveyCollectionSettings) {

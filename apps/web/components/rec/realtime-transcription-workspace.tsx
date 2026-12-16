@@ -309,7 +309,7 @@ function TranscriptionSession({
             {streamState === "recording" && (
               <span
                 data-testid="rec-live-elapsed"
-                aria-label="Recording duration"
+                aria-label={t("studioSuite.rec.recordingDuration")}
                 className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 font-mono text-12 font-medium tabular-nums text-destructive"
               >
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" aria-hidden />
@@ -351,7 +351,11 @@ function TranscriptionSession({
                   <h2 className="text-16 font-semibold">{t("rec.workspace.transcript")}</h2>
                   {transcriptStats.wordCount > 0 && (
                     <span data-testid="rec-live-stats" className="text-11 text-muted-foreground tabular-nums">
-                      {transcriptStats.wordCount.toLocaleString()} words · {transcriptStats.characterCount.toLocaleString()} chars · ~{transcriptStats.readingMinutes} min
+                      {t("studioSuite.rec.liveStats", {
+                        words: transcriptStats.wordCount.toLocaleString(),
+                        chars: transcriptStats.characterCount.toLocaleString(),
+                        minutes: transcriptStats.readingMinutes,
+                      })}
                     </span>
                   )}
                 </div>
@@ -389,15 +393,15 @@ function TranscriptionSession({
                     type="search"
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search transcript..."
-                    aria-label="Search transcript"
+                    placeholder={t("studioSuite.rec.searchPlaceholder")}
+                    aria-label={t("studioSuite.rec.searchAria")}
                     data-testid="rec-live-search"
                     className="h-8 pl-8 text-12"
                   />
                 </div>
                 {searchQuery.trim() && (
                   <span data-testid="rec-live-search-count" className="shrink-0 text-11 text-muted-foreground tabular-nums">
-                    {searchResult.matchCount} {searchResult.matchCount === 1 ? "match" : "matches"}
+                    {t("studioSuite.rec.searchMatches", { count: searchResult.matchCount })}
                   </span>
                 )}
               </div>
@@ -464,7 +468,7 @@ function TranscriptionSession({
                   }}
                   className="absolute bottom-2 right-2 shadow-sm"
                 >
-                  <ArrowDown aria-hidden className="mr-1 h-3.5 w-3.5" />Latest
+                  <ArrowDown aria-hidden className="mr-1 h-3.5 w-3.5" />{t("studioSuite.rec.jumpLatest")}
                 </Button>
               )}
             </div>

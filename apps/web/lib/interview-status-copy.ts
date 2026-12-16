@@ -1,4 +1,5 @@
-import type { MessageKey } from "@/lib/i18n/messages";
+import type { Locale } from "@/lib/i18n/locale";
+import { translate, type MessageKey } from "@/lib/i18n/messages";
 import type { interview } from "@repo/contracts";
 import type { z } from "zod";
 
@@ -19,4 +20,9 @@ export function interviewStatusMessageKey(status: string): MessageKey | null {
   if (status === "archived") return "itv.live.archived";
   return Object.prototype.hasOwnProperty.call(INTERVIEW_STATUS_LABEL, status)
     ? INTERVIEW_STATUS_LABEL[status as DigitalInterviewStatus] : null;
+}
+
+export function interviewStatusLabel(status: DigitalInterviewStatus | string, locale: Locale = "zh-CN"): string {
+  const key = interviewStatusMessageKey(status);
+  return key ? translate(locale, key) : status;
 }
