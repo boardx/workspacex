@@ -15,7 +15,7 @@ import * as React from "react";
 import { ApiError } from "@/lib/api-client";
 import { readResearchMemory, writeResearchMemory, getResearchMemoryScope, readResearchOnce, forgetResearchMemory } from "@/lib/guided-research-memory";
 import { research as C } from "@repo/contracts";
-import { Loader2 } from "lucide-react";
+import { Loader2, PanelLeft } from "lucide-react";
 import { WorkflowActionButton as Button, WorkflowActionBar } from "./research-workflow-actions";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
@@ -138,6 +138,7 @@ export function GuidedResearchLive(props: { sessionId: string; researchName?: st
 function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetry, initialNode, visualStage: routeStage }: { sessionId: string; researchName?: string; onBack: () => void; onLoadRetry?: () => void; initialNode?: Command["node"]; visualStage?: GuidedResearchVisualStage }) {
   const { t } = useI18n();
   const cacheScope = getResearchMemoryScope();
+  const [activityOpen, setActivityOpen] = React.useState(true);
   const [chaptersOpen, setChaptersOpen] = React.useState(false);
   const [chapterDetailsOpen, setChapterDetailsOpen] = React.useState(routeStage === "chapters");
   const [chapterDetailsMounted, setChapterDetailsMounted] = React.useState(routeStage === "chapters");
@@ -627,18 +628,23 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
     {!readingReport && node !== "research" && state.legacyCheckpoint && <details className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-12 text-muted-foreground"><summary>{t("research.legacy.heading")}</summary><p className="mt-2">{t("research.legacy.status", { status: t(state.legacyCheckpoint.status === "completed" ? "ui.completed" : "ui.inProgress") })}</p><p>{t("research.legacy.topic", { topic: state.legacyCheckpoint.brief.topic })}</p><ul>{state.legacyCheckpoint.directions.versions.at(-1)?.items.map((item) => <li key={item.id}>{item.title}：{item.description}</li>)}</ul><ul>{state.legacyCheckpoint.outline.versions.at(-1)?.items.map((item) => <li key={item.id}>{item.title}：{item.questions.join("；")}</li>)}</ul></details>}
     {expired && !recovery && !error && !state.errorCode && <p role="alert" className="text-12 text-destructive">{t("research.live.interrupted")}</p>}
         {reportVisible && !processing && !readingReport && <GuidedResearchEvidenceWarning state={state} />}
-        {waiting && viewedNode === "research" && state.currentNode === "research" && <p role="status" data-testid="research-step-loading" aria-live="polite" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{t("research.loading.research.title")}</p>}
         {publishedReport && !waiting && <ResearchReview key={state.sessionId} state={state} />}
         {node === "report" && publishedReport && state.completed && reportDocument && !reportDocument.unresolvedReferences && !busy && !markdownDirty && !chaptersOpen && !state.proposal && <ResearchDelivery report={reportDocument} />}
         {reportVisible && !(publishedReport && !waiting) && <>
           {resumeReport && !waiting && !readingReport && (!state.reportDraft || node === "research") && reportActions}
-          <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="flex items-center gap-3">
+            <button type="button" className="inline-flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-medium hover:bg-accent" aria-expanded={activityOpen} aria-controls="research-activity" onClick={() => setActivityOpen(open => !open)}>
+              <PanelLeft aria-hidden className="size-4" />{t("research.notes.activity")}
+            </button>
+            {waiting && viewedNode === "research" && state.currentNode === "research" && <p role="status" data-testid="research-step-loading" aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />{t("research.loading.research.title")}</p>}
+          </div>
+          <div className={activityOpen ? "grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(18rem,30%)_minmax(0,1fr)]" : "mx-auto max-w-4xl"}>
             <div className="min-w-0 space-y-4">
               {!hasRenderableReportPreview && !displayReport && <ResearchLiveNotes state={state} />}
         {reportVisible && !displayReport && <GuidedResearchQualityDraft state={state} actions={reportCommandActions} moreActions={reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
         {reportVisible && !state.report && !state.reportDraft && (state.reportStream || (!state.report && state.reportCheckpoint)) && <GuidedResearchReportPreview state={state} interrupted={expired || state.controlStatus === "paused"} moreActions={showReportRecoveryActions ? undefined : reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} />}
             </div>
-            <aside className="min-w-0 space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+            <aside id="research-activity" hidden={!activityOpen} className="order-first min-w-0 space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
               <GuidedResearchExecutionTimeline state={state} interrupted={expired || state.errorCode === "RESEARCH_EXECUTION_INTERRUPTED"} compact />
               <ResearchReview key={state.sessionId} state={state} />
             </aside>
