@@ -1058,6 +1058,8 @@
       let nativeIsolatedValue = null;
       let coreIsolatedValue = null;
       let localWebReady = false;
+      let localWebBundled = false;
+      let localWebBooting = false;
       let aidtStudioBundled = false;
       let aidtEngineRunning = false;
       let aidtStudioUrl = null;
@@ -1341,6 +1343,19 @@
         return isEn() ? pair[1] : pair[0];
       };
 
+      const toLocalhostWebUrl = (rawUrl) => {
+        try {
+          const u = new URL(String(rawUrl || ""));
+          if (u.hostname === "127.0.0.1") {
+            u.hostname = "localhost";
+            return u.toString();
+          }
+          return u.toString();
+        } catch {
+          return String(rawUrl || "");
+        }
+      };
+
       // Chat (/chat?guest=1) & Board (/studio/board?guest=1) NEVER silently fall back to stale app.workspacex.cn
       const openLocalAppRoute = (route, featureLabelZh, featureLabelEn = featureLabelZh) => {
         if (isFailClosedState()) {
@@ -1348,7 +1363,7 @@
           return false;
         }
         if (localWebReady) {
-          const target = `${gatewayUrl}${route}`;
+          const target = toLocalhostWebUrl(`${gatewayUrl}${route}`);
           if (!isLoopbackUrl(target)) {
             showLocalWebNotice(
               `已阻止跳转至非本机地址（${featureLabelZh}）。`,
@@ -1372,7 +1387,7 @@
           return false;
         }
         if (localWebReady) {
-          const target = `${gatewayUrl}${route}`;
+          const target = toLocalhostWebUrl(`${gatewayUrl}${route}`);
           if (!isLoopbackUrl(target)) {
             showLocalWebNotice(
               `已阻止跳转至非本机地址（${featureLabelZh}）。`,
@@ -1382,6 +1397,13 @@
           }
           window.location.href = target;
           return true;
+        }
+        if (localWebBooting || localWebBundled) {
+          showLocalWebNotice(
+            `内置本地工作台（${featureLabelZh}）正在启动中，请稍候数秒，就绪后将自动进入本机工作台（已阻止跳转至外部云端）。`,
+            `Built-in local workspace (${featureLabelEn}) is still starting up. Please wait a few seconds; it will open locally once ready (external cloud redirect blocked).`,
+          );
+          return false;
         }
         if (!allowCloudFallback || isLocalOnlyPolicy()) {
           showLocalWebNotice(
@@ -1509,8 +1531,18 @@
           showLocalWebNotice(failClosedReasonPair("外部云端登录跳转", "external cloud sign-in navigation"));
           return;
         }
-        if (localWebReady) window.location.href = `${gatewayUrl}/login`;
-        else window.location.href = `${cloudOrigin()}/login`;
+        if (localWebReady) {
+          window.location.href = toLocalhostWebUrl(`${gatewayUrl}/login`);
+          return;
+        }
+        if (localWebBooting || localWebBundled) {
+          showLocalWebNotice(
+            "内置本地工作台正在启动中，请稍候数秒后再登录（已阻止跳往外部云端）。",
+            "Built-in local workspace is still starting up. Please wait a few seconds before signing in (external cloud redirect blocked).",
+          );
+          return;
+        }
+        window.location.href = `${cloudOrigin()}/login`;
       };
       $("local-web-dismiss-btn").onclick = hideLocalWebNotice;
       $("local-web-retry-btn").onclick = async () => {
@@ -1822,6 +1854,7 @@
             nativeIsolated = info.isolated_mode;
             nativeIsolatedValue = info.isolated_mode;
             isolatedModelsReady = info.isolated_models_ready === true;
+            localWebBundled = Boolean(info.local_web_bundled);
             aidtStudioBundled = Boolean(info.aidt_studio_bundled);
             aidtEngineRunning = Boolean(info.aidt_engine_running);
             if (typeof info.aidt_studio_url === "string" && info.aidt_studio_url.trim()) {
@@ -3978,25 +4011,22 @@
                 <div class="model-title">⚡ ${esc(tool.name)} <span class="tag">${esc(tr("本地零外泄", "Local Zero-Egress"))}</span></div>
                 <div class="model-sub">${esc(tool.description)}</div>
               </div>
-              <button type="button" class="btn btn-primary" data-run-skill="${esc(tool.name)}">${esc(tr("运行技能", "Run Skill"))}</button>
+              <button type="button" class="btn btn-primary" data-open-skill-workspace="${esc(tool.name)}">${esc(tr("打开技能工作台 ↗", "Open Skills Workspace ↗"))}</button>
             </div>`;
-          row.querySelector("button").onclick = async () => {
+          row.querySelector("button").onclick = () => {
             if (!canRunLocalLoopbackCoreAction()) {
-              showLocalWebNotice(failClosedReasonPair("运行本地技能", "running local skill"));
+              showLocalWebNotice(failClosedReasonPair("打开本地技能工作台", "opening local skills workspace"));
               return;
             }
-            const args = tool.name === "wx_local_knowledge_search"
-              ? { query: "WorkspaceX", topK: 5 }
-              : tool.name === "wx_local_board_read"
-                ? { boardId: "default", limit: 10 }
-                : { imagePath: "/tmp/demo.png", language: isEn() ? "en" : "zh" };
-            const res = await fetch(`${gatewayUrl}/v1/mcp/invoke`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ toolName: tool.name, arguments: args, securityMode: "local-only" }),
-            }).then((r) => r.json());
+            if (localWebReady) {
+              openLocalAppRoute("/skill?guest=1", "技能工作台", "Skills Workspace");
+              return;
+            }
             out.style.display = "block";
-            out.textContent = JSON.stringify(res, null, 2);
+            out.textContent = tr(
+              `本地技能 ${tool.name} 已注册就绪；内置工作台启动完成后即可在 /skill?guest=1 中完整使用。`,
+              `Local skill ${tool.name} is registered and ready; open /skill?guest=1 once the built-in workspace finishes booting.`,
+            );
           };
           list.appendChild(row);
         }
@@ -4041,8 +4071,12 @@
             }
           }
           localWebReady = Boolean(st.web_mode === "upstream-proxy" && st.web_reachable === true);
+          localWebBooting = Boolean(
+            !localWebReady && (localWebBundled || st.web_mode === "upstream-proxy"),
+          );
         } catch {
           localWebReady = false;
+          localWebBooting = localWebBundled;
         }
         syncRegionAndLang();
         if (
@@ -4063,7 +4097,9 @@
           if (!stayLauncher && !explicitView && !autoEnterDisabled) {
             const rawSessionToken = getStore("wsx.sessionToken", "");
             const hasSessionToken = typeof rawSessionToken === "string" && rawSessionToken.trim().length > 0;
-            const targetUrl = hasSessionToken ? `${gatewayUrl}/chat` : `${gatewayUrl}/chat?guest=1`;
+            const targetUrl = toLocalhostWebUrl(
+              hasSessionToken ? `${gatewayUrl}/chat` : `${gatewayUrl}/chat?guest=1`,
+            );
             if (isLoopbackUrl(targetUrl)) {
               syncLocaleCookie();
               if (typeof window.location.replace === "function") {
@@ -4075,7 +4111,7 @@
             }
           }
         }
-        if (!isFailClosedState() && !localWebReady && localWebPollCount < 6) {
+        if (!isFailClosedState() && !localWebReady && localWebPollCount < 30) {
           localWebPollCount += 1;
           localWebPollTimer = setTimeout(() => {
             if (isFailClosedState()) return;

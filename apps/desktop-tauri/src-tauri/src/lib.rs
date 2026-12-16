@@ -1561,7 +1561,7 @@ pub fn run() {
             env: aidt_env,
             clear_inherited_env: is_isolated_mode,
         };
-        match ManagedProcess::spawn_with_policy(&spec, RestartPolicy::disabled()) {
+        match ManagedProcess::spawn_with_policy(&spec, RestartPolicy::default()) {
             Ok(proc) => Some(proc),
             Err(err) => {
                 eprintln!("[tauri] failed to start embedded aidt-engine: {err}");
@@ -1591,7 +1591,7 @@ pub fn run() {
             env: web_env,
             clear_inherited_env: is_isolated_mode,
         };
-        match ManagedProcess::spawn_with_policy(&spec, RestartPolicy::disabled()) {
+        match ManagedProcess::spawn_with_policy(&spec, RestartPolicy::default()) {
             Ok(proc) => Some(proc),
             Err(err) => {
                 eprintln!("[tauri] failed to start bundled web-standalone: {err}");

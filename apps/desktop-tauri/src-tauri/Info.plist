@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>WorkspaceX uses your microphone for local offline audio recording and real-time speech transcription.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>WorkspaceX uses speech recognition to transcribe your recordings locally.</string>
+</dict>
+</plist>

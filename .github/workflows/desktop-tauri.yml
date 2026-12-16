@@ -38,10 +38,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".nvmrc"
-      - name: Run thin-client packaging gate unit tests & live workspace audit
+      - name: Run thin-client packaging gate & shell-ui tests
         run: |
           node --test apps/desktop-tauri/scripts/check-thin-client-bundle.test.mjs
           node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
+          node apps/desktop-tauri/scripts/shell-ui-identity-failclosed.test.mjs
+          node apps/desktop-tauri/scripts/shell-ui-bilingual.test.mjs
 
   macos-rust-tauri:
     runs-on: macos-latest
@@ -66,11 +68,13 @@ jobs:
       - name: Verify Tauri 2 shell compiles (macOS)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
-      - name: Verify thin-client packaging gate on PR/push (macOS)
+      - name: Verify thin-client packaging gate & shell-ui tests on PR/push (macOS)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: |
           node --test apps/desktop-tauri/scripts/check-thin-client-bundle.test.mjs
           node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
+          node apps/desktop-tauri/scripts/shell-ui-identity-failclosed.test.mjs
+          node apps/desktop-tauri/scripts/shell-ui-bilingual.test.mjs
       - name: Setup Node.js & pnpm for web standalone bundle (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: pnpm/action-setup@v4
@@ -176,12 +180,14 @@ jobs:
       - name: Verify Tauri 2 shell compiles (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo check --manifest-path apps/desktop-tauri/src-tauri/Cargo.toml
-      - name: Verify thin-client packaging gate on PR/push (Windows)
+      - name: Verify thin-client packaging gate & shell-ui tests on PR/push (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         shell: bash
         run: |
           node --test apps/desktop-tauri/scripts/check-thin-client-bundle.test.mjs
           node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
+          node apps/desktop-tauri/scripts/shell-ui-identity-failclosed.test.mjs
+          node apps/desktop-tauri/scripts/shell-ui-bilingual.test.mjs
       - name: Setup Node.js & pnpm for web standalone bundle (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: pnpm/action-setup@v4
