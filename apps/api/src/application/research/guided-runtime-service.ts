@@ -579,7 +579,8 @@ export class GuidedRuntimeService {
     internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = [], compositeContinuation = false, earlyChapter?: EarlyReportChapter) {
     const { node, action } = command;
     if (!compositeContinuation && (["prepare_plan", "generate_report"].includes(action) || (action === "retry" && state.executionGoal))) {
-      const preparation = action === "generate_report" ? new EarlyReportChapter(this.reportModel, this.modelConfig) : undefined;
+      const resumeSearch = action === "retry" && state.executionGoal === "report" && state.currentNode === "research" && !state.reportCheckpoint;
+      const preparation = action === "generate_report" || resumeSearch ? new EarlyReportChapter(this.reportModel, this.modelConfig) : undefined;
       await executeComposite(state, command, persist, {
         save: draft => this.perform(state, { ...command, node: draft.node, action: "save", draft }, persist, internalSources),
         generate: (target, resume) => this.generate(state, target, persist, undefined, resume, preparation),
