@@ -197,3 +197,6 @@ export * as runtimeExecution from "./runtime-execution";
 export * as aidtCloudPolicy from "./aidt-cloud-policy";
 export * as dualEntryCapabilityGate from "./dual-entry-capability-gate";
 export * as crossPlatformCapabilityMatrix from "./cross-platform-capability-matrix";
+
+/* ── Project Brain v1.0 (S00 & industry packs exposed via subpath exports) ── */
+export * as projectBrain from "./project-brain";
