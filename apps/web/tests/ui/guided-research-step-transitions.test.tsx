@@ -166,7 +166,7 @@ describe("step-aligned research transitions", () => {
     await screen.findByTestId("research-report");
     expect(screen.getByTestId("research-report-history")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "研究报告" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("research-report-document").compareDocumentPosition(screen.getByTestId("research-report-actions")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("research-report-document").compareDocumentPosition(screen.getByTestId("research-report-actions")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it("starts one combined report command instead of requiring intermediate source confirmations", async () => {
