@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 const SCREENSHOT_DIR =
-  "/Users/shenyanbin/.gemini/antigravity/brain/9cf94fc7-d50a-43cd-8d59-cb20d6a34089/scratch/project-brain-e2e-shots";
+  process.env.WSX_E2E_SHOT_DIR || path.join(os.tmpdir(), "wsx-e2e-shots");
 
 const RAW_I18N_KEY_PATTERN =
   /\b(?:shell|chat|project|projects|aiCatalog|common|ui|entry|auth|survey|research|interview|recording|workflowGrants)\.[a-zA-Z][a-zA-Z0-9_.-]*\b/;

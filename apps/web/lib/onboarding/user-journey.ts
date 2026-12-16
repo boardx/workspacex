@@ -1,9 +1,6 @@
 /**
- * 全生命周期用户成长与 Onboarding 引导引擎：
- *   未注册访客（guest）→ 注册免费用户（registered）→ 付费专业/团队用户（pro）
- *
- * 目标：让新用户 10 秒无门槛上手、60 秒拿到首个价值时刻、断网不丢数据、
- * 登录后一键认领本地创作上云，并平滑过渡到 H2H + H2A 专业协作与付费团队版。
+ * Full-lifecycle user growth and onboarding engine:
+ * guest -> registered -> pro.
  */
 import type { Identity } from "@/lib/identity";
 
@@ -24,36 +21,36 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     id: "try-guest-workspace",
     stage: "guest",
     category: "onboarding",
-    title: "免登录打开工作台",
-    description: "无需注册即可立即体验 2D 白板、3D 办公空间与本地离线工作流。",
-    href: "/workspace/messages?guest=1",
-    ctaLabel: "立即体验",
+    title: "免登录打开核心工作台",
+    description: "无需注册即可立即体验 AI 对话、深度研究、项目大脑、AIDT 与技能库。",
+    href: "/home?guest=1",
+    ctaLabel: "进入工作台",
   },
   {
     id: "first-canvas-or-3d",
     stage: "guest",
     category: "onboarding",
-    title: "60 秒产出首个作品",
-    description: "打开真实 2D 无限白板画一张草图，或在 3D 会议空间布置你的个人工位与数据大屏。",
-    href: "/studio/board",
-    ctaLabel: "打开白板",
+    title: "60 秒启动项目大脑或白板",
+    description: "在项目大脑中规划 AI 转型路径，或打开无限白板与 AIDT 七步工作坊产出首个方案。",
+    href: "/projects?guest=1",
+    ctaLabel: "打开项目大脑",
   },
   {
     id: "test-offline-save",
     stage: "guest",
     category: "offline",
-    title: "体验断网本地持久化",
-    description: "所有草稿通过 Yjs IndexedDB 自动落盘，飞机/无网模式下刷新也不丢数据。",
-    href: "/workspace/messages?guest=1",
-    ctaLabel: "查看同步状态",
+    title: "体验本地持久化与离线工作",
+    description: "对话记录与白板草稿自动落盘本机，刷新或断网也不丢数据。",
+    href: "/studio/board?guest=1",
+    ctaLabel: "打开白板",
   },
   {
     id: "first-ai-chat",
     stage: "guest",
     category: "h2a",
-    title: "完成首轮 AI 助手对话",
-    description: "向 AI 提问或调用技能（Skill），把想法一键整理成结构化方案。",
-    href: "/chat",
+    title: "完成首轮 AI 对话与技能调用",
+    description: "向 AI 助手或数字专家提问，调用技能（Skill）把想法整理成结构化方案。",
+    href: "/chat?guest=1",
     ctaLabel: "开始对话",
   },
   {
@@ -61,7 +58,7 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     stage: "registered",
     category: "offline",
     title: "注册账号并一键认领本地创作",
-    description: "将离线/访客期间创作的白板、消息草稿与空间配置幂等同步到云端账号。",
+    description: "将访客期间创作的对话、白板与项目草稿幂等同步到云端账号。",
     href: "/register?claim=1",
     ctaLabel: "免费注册并上云",
   },
@@ -69,18 +66,18 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     id: "h2h-message-or-voice",
     stage: "registered",
     category: "h2h",
-    title: "发起人与人实时消息或语音会议",
-    description: "在 2D 频道或 3D 虚拟办公室中与同事实时沟通、发起流畅语音会议。",
-    href: "/workspace/messages",
-    ctaLabel: "进入协作空间",
+    title: "与数字专家及团队协作共创",
+    description: "在项目与技能工作流中协同推进任务，沉淀可复用的团队决策与产出物。",
+    href: "/agent?guest=1",
+    ctaLabel: "探索数字专家",
   },
   {
     id: "h2a-workflow",
     stage: "registered",
     category: "h2a",
-    title: "跑通一个 AI 专业工作流",
-    description: "使用深度研究、用户访谈、实时录音转写或智能问卷产出可复用的知识资产。",
-    href: "/research",
+    title: "跑通深度研究与 AIDT 工作流",
+    description: "使用深度研究、AIDT 七步工作坊、用户访谈或智能问卷产出可复用的知识资产。",
+    href: "/research?guest=1",
     ctaLabel: "探索深度研究",
   },
   {
@@ -88,7 +85,7 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     stage: "pro",
     category: "h2h",
     title: "创建团队组织并邀请同事",
-    description: "3 步建队拉人，共享项目白板、3D 团队大厅与组织知识库。",
+    description: "3 步建队拉人，共享项目大脑、技能库、白板与组织知识库。",
     href: "/settings/organization",
     ctaLabel: "管理团队",
   },
@@ -107,12 +104,13 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     category: "growth",
     title: "掌握专业快捷键与双端联动",
     description: "桌面端（本地离线+云端超集）与浏览器端无缝衔接，键盘流倍增效率。",
-    href: "/projects",
+    href: "/projects?guest=1",
     ctaLabel: "进入项目台",
   },
 ] as const;
 
 export const GUEST_OPEN_ROUTE_PREFIXES: readonly string[] = [
+  "/studio",
   "/studio/board",
   "/canvas",
   "/workspace/messages",
@@ -153,7 +151,8 @@ export const JOURNEY_DISMISSED_KEY = "wsx.onboarding.dismissed.v1";
 export const GUEST_LOCAL_IDENTITY: Identity = {
   displayName: "本地访客",
   avatarUrl: null,
-  orgRole: "admin",
+  // Wire value "consultant" represents the standard non-admin member role in OrgRole.
+  orgRole: "consultant",
   org: {
     id: "guest-local-org",
     name: "本地访客空间",
@@ -254,7 +253,7 @@ export function computeJourneySummary(input: {
   const totalCount = ONBOARDING_MILESTONES.length;
   const percent = Math.round((completedCount / totalCount) * 100);
 
-  // 优先推荐当前阶段未完成的里程碑，再平滑推进到下一阶段
+  // Prioritize unfinished milestones in the current stage before advancing.
   const stageOrder: UserLifecycleStage[] =
     input.stage === "guest"
       ? ["guest", "registered", "pro"]
