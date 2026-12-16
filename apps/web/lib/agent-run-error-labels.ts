@@ -1,4 +1,5 @@
 import type { AgentRunError, AgentRunFailureReason } from "./agent-run";
+import type { Locale } from "./i18n/locale";
 
 export const AGENT_RUN_ERROR_TEXT: Record<AgentRunError, string> = {
   CREDIT_REQUIRED: "Credit 余额或成员月度额度不足，请确认额度或联系组织管理员后继续",
@@ -10,11 +11,29 @@ export const AGENT_RUN_ERROR_TEXT: Record<AgentRunError, string> = {
   MODEL_CALL_FAILED: "模型这次没能返回可用结果",
   CHAT_WRITEBACK_FAILED: "回复已生成，但写入对话失败",
   TOOL_LOOP_LIMIT_EXCEEDED: "工具调用次数超出上限，模型未能给出最终答案",
-  // Phase 14 F01（kernel-gateway 契约束 R4 A1）：网关下发前健康检查未过，请求根本
-  // 没有发出去——与 MODEL_CALL_FAILED（调用已发起、内核/模型出错）是不同的事实。
+  // Phase 14 F01: pre-dispatch health check failed before sending the request.
   KERNEL_UNAVAILABLE: "服务暂时不可用，请稍后重试",
-  // issue #2860：执行它的服务进程重启了，run 被回收器收敛成终态——不是模型出错，重发即可。
+  // issue #2860: service process restarted while executing the run; resending is safe.
   RUN_INTERRUPTED: "上一条任务因服务重启被中断了，请重新发送",
+};
+
+export const AGENT_RUN_ERROR_TEXT_EN: Record<AgentRunError, string> = {
+  CREDIT_REQUIRED:
+    "Insufficient credit balance or monthly member allowance. Check your quota or contact an organization administrator to continue",
+  CREDIT_ACCOUNTING_UNAVAILABLE:
+    "Billing service is temporarily unavailable. Please try again later or contact an administrator",
+  HITL_REJECTED: "Execution was rejected by human review",
+  MODEL_PROVIDER_NOT_CONFIGURED:
+    "The selected model provider is not configured. Please contact an administrator",
+  SKILL_VERSION_UNAVAILABLE: "The required skill version is currently unavailable",
+  AGENT_VERSION_UNAVAILABLE:
+    "The selected Agent version is no longer available. Please choose another Agent and try again",
+  MODEL_CALL_FAILED: "The model did not return a usable result on this turn",
+  CHAT_WRITEBACK_FAILED: "A reply was generated, but writing it back to the conversation failed",
+  TOOL_LOOP_LIMIT_EXCEEDED:
+    "Tool call limit exceeded before the model could produce a final answer",
+  KERNEL_UNAVAILABLE: "Service is temporarily unavailable. Please try again shortly",
+  RUN_INTERRUPTED: "The previous task was interrupted by a service restart. Please resend it",
 };
 
 export const AGENT_RUN_FAILURE_REASON_TEXT: Record<AgentRunFailureReason, string> = {
@@ -28,3 +47,37 @@ export const AGENT_RUN_FAILURE_REASON_TEXT: Record<AgentRunFailureReason, string
   run_reaped: "执行它的服务进程中途没了，这条任务被系统收尾了",
   unknown: "未能识别出具体原因，请把这次的任务编号报给管理员",
 };
+
+export const AGENT_RUN_FAILURE_REASON_TEXT_EN: Record<AgentRunFailureReason, string> = {
+  provider_returned_empty: "The model returned neither text nor a next action on this turn",
+  provider_rejected:
+    "The task execution service could not complete this request. Please try again shortly, or report this conversation if it persists",
+  provider_timeout: "The agent runtime service did not finish within the time budget",
+  provider_transport_failed: "Connection to the agent runtime service failed",
+  runtime_unavailable:
+    "A required execution service is unconfigured or unavailable, so the request could not be dispatched",
+  tool_call_unresolved:
+    "A tool call never returned a result — its underlying script likely stalled or failed",
+  executor_defect:
+    "A server defect occurred (not a model issue). Please share this task ID with an administrator",
+  run_reaped:
+    "The worker process executing this task exited unexpectedly and the task was finalized by the system",
+  unknown:
+    "Unable to determine the specific cause. Please share this task ID with an administrator",
+};
+
+export function getAgentRunErrorText(
+  code: AgentRunError,
+  locale: Locale = "zh-CN",
+): string {
+  return locale === "en" ? AGENT_RUN_ERROR_TEXT_EN[code] : AGENT_RUN_ERROR_TEXT[code];
+}
+
+export function getAgentRunFailureReasonText(
+  reason: AgentRunFailureReason,
+  locale: Locale = "zh-CN",
+): string {
+  return locale === "en"
+    ? AGENT_RUN_FAILURE_REASON_TEXT_EN[reason]
+    : AGENT_RUN_FAILURE_REASON_TEXT[reason];
+}

@@ -1,7 +1,13 @@
 "use client";
 
-import { skillCatalogDescription, skillCatalogTitle } from "@/lib/skill-catalog-copy";
+import {
+  skillCatalogDescription,
+  skillCatalogTitle,
+  skillStatusLabel,
+} from "@/lib/skill-catalog-copy";
 import * as React from "react";
+import type { Locale } from "@/lib/i18n/locale";
+import { translate } from "@/lib/i18n/messages";
 import { useI18n } from "@/lib/i18n/provider";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -9,7 +15,6 @@ import { ArrowUpRight, Ban, Globe, Pencil, Rocket } from "lucide-react";
 import { useSession } from "@/components/session/session-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -58,12 +63,30 @@ type CatalogItem =
   | { readonly kind: "listing"; readonly key: string; readonly listing: CapabilityListing }
   | { readonly kind: "definition"; readonly key: string; readonly def: AgentListRow };
 
-const COPY: Record<CatalogKind, { label: string; title: string; singular: string }> = {
-  agent: { label: "Agent", title: "Agent 目录", singular: "Agent" },
-  skill: { label: "Skill", title: "Skill 目录", singular: "Skill" },
+const COPY: Record<CatalogKind, { label: string; titleKey: "bilingualR13R14.capCatalog.agentTitle" | "bilingualR13R14.capCatalog.skillTitle"; singular: string }> = {
+  agent: { label: "Agent", titleKey: "bilingualR13R14.capCatalog.agentTitle", singular: "Agent" },
+  skill: { label: "Skill", titleKey: "bilingualR13R14.capCatalog.skillTitle", singular: "Skill" },
 };
 
-const SCOPE_LABEL = { "org-wide": "全组织可见", "team-only": "仅团队可见" } as const;
+function scopeLabel(scope: "org-wide" | "team-only", locale: Locale = "zh-CN"): string {
+  return scope === "org-wide"
+    ? translate(locale, "bilingualR13R14.capCatalog.scopeOrgWide")
+    : translate(locale, "bilingualR13R14.capCatalog.scopeTeamOnly");
+}
+
+function definitionVisibilityLabel(visibility: string, locale: Locale = "zh-CN"): string {
+  if (visibility === "全组织可用") return translate(locale, "bilingualR13R14.capCatalog.visOrgWideAlt");
+  if (visibility === "仅某团队") return translate(locale, "bilingualR13R14.capCatalog.visTeamAlt");
+  if (visibility === "组织可见") return translate(locale, "bilingualR13R14.skill.live.visibilityOrgWide");
+  if (visibility === "仅本团队") return translate(locale, "bilingualR13R14.skill.live.visibilityTeamOnly");
+  return visibility;
+}
+
+function definitionPublishStateLabel(publishState: string, locale: Locale = "zh-CN"): string {
+  if (publishState === "运行中") return translate(locale, "bilingualR13R14.capCatalog.pubRunning");
+  if (publishState === "草稿") return translate(locale, "bilingualR13R14.capCatalog.pubDraft");
+  return skillStatusLabel(publishState, locale);
+}
 
 /**
  * 正式 Agent / Skill 面：它只画 `CapabilityListing` 有出处的字段。
@@ -94,7 +117,9 @@ export function CapabilityCatalogScreen({
   definitionsRefreshKey?: number;
 }) {
   const { session, identity } = useSession();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const localeRef = React.useRef(locale);
+  localeRef.current = locale;
   if (!session) throw new Error("CapabilityCatalogScreen requires an authenticated session");
   const orgId = session.currentOrgId;
   /**
@@ -110,6 +135,7 @@ export function CapabilityCatalogScreen({
   const editHrefFor = (id: string): string =>
     `${pathname.startsWith("/org-admin/") ? "/org-admin" : "/platform-admin"}/${kind}/${id}?from=${encodeURIComponent(currentUrl)}`;
   const copy = COPY[kind];
+  const title = t(copy.titleKey);
   const sourceKey = `${orgId}:${kind}`;
   const prefix = `admin-${kind}`;
   const generation = React.useRef(0);
@@ -135,7 +161,7 @@ export function CapabilityCatalogScreen({
       return true;
     } catch (error) {
       if (request !== generation.current || currentSourceKey.current !== sourceKey) return false;
-      setState({ sourceKey, status: "error", message: describeError(error) });
+      setState({ sourceKey, status: "error", message: describeError(error, localeRef.current) });
       return false;
     }
   }, [kind, orgId, sourceKey]);
@@ -151,7 +177,7 @@ export function CapabilityCatalogScreen({
       setDefinitions({ status: "ready", rows });
     } catch (error) {
       if (request !== definitionGeneration.current) return;
-      setDefinitions({ status: "error", message: describeError(error) });
+      setDefinitions({ status: "error", message: describeError(error, localeRef.current) });
     }
   }, [kind]);
 
@@ -185,7 +211,7 @@ export function CapabilityCatalogScreen({
     singular: copy.singular,
     async onMutated(result: MutateCapabilityResult) {
       setMutateError(null);
-      setNotice(describeResult(result));
+      setNotice(describeResult(result, locale));
       return load();
     },
   };
@@ -219,28 +245,30 @@ export function CapabilityCatalogScreen({
     if (item.kind === "listing") {
       const r = item.listing;
       return [
-        ...(kind === "agent" ? [{ key: "listing", label: "目录条目" }] : []),
-        tagOf(r.scope, SCOPE_LABEL[r.scope]),
-        r.enabled ? tagOf("已启用") : tagOf("已停用"),
+        ...(kind === "agent" ? [{ key: "listing", label: translate(locale, "bilingualR13R14.capCatalog.listingTag") }] : []),
+        tagOf(r.scope, scopeLabel(r.scope, locale)),
+        r.enabled
+          ? tagOf("已启用", skillStatusLabel("已启用", locale))
+          : tagOf("已停用", skillStatusLabel("已停用", locale)),
       ];
     }
     const d = item.def;
     return [
-      { key: "executable", label: "可执行" },
-      tagOf(d.visibility),
-      tagOf(d.publishState),
+      { key: "executable", label: translate(locale, "bilingualR13R14.capCatalog.executableTag") },
+      tagOf(d.visibility, definitionVisibilityLabel(d.visibility, locale)),
+      tagOf(d.publishState, definitionPublishStateLabel(d.publishState, locale)),
     ];
-  }, [kind]);
+  }, [kind, locale]);
 
   const searchTextOf = React.useCallback((item: CatalogItem): string => {
     if (item.kind === "listing") {
       const r = item.listing;
-      return [r.name, r.id, r.endpoint, r.disabledReason, r.kind === "skill" ? skillCatalogTitle(r.name, r.workSkillId) : null,
-        r.kind === "skill" ? skillCatalogDescription(r.workSkillId, r.taskDescription) : null].join(" ");
+      return [r.name, r.id, r.endpoint, r.disabledReason, r.kind === "skill" ? skillCatalogTitle(r.name, r.workSkillId, locale) : null,
+        r.kind === "skill" ? skillCatalogDescription(r.workSkillId, r.taskDescription, locale) : null].join(" ");
     }
     const d = item.def;
     return [d.name, d.agentId, d.initials, d.role, d.roleLabel].join(" ");
-  }, []);
+  }, [locale]);
 
   function openDisable(row: CapabilityListing) {
     setNotice(null);
@@ -253,7 +281,7 @@ export function CapabilityCatalogScreen({
     <EntityCatalog<CatalogItem>
       prefix={prefix}
       rootTestId={`${prefix}-catalog`}
-      title={copy.title}
+      title={title}
       description={t("aiCatalog.organizationIntro")}
       eyebrow={
         <div className="flex flex-wrap items-center gap-2 border-b border-border pb-4">
@@ -263,7 +291,7 @@ export function CapabilityCatalogScreen({
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-inverse text-inverse-foreground">
             <Globe aria-hidden className="h-4 w-4" />
           </span>
-          <span className="text-14 font-semibold" data-testid={`${prefix}-platform-label`}>平台运营</span>
+          <span className="text-14 font-semibold" data-testid={`${prefix}-platform-label`}>{t("bilingualR13R14.capCatalog.platformOps")}</span>
           <Badge tone="outline">{copy.label}</Badge>
         </div>
       }
@@ -309,13 +337,12 @@ export function CapabilityCatalogScreen({
               className="text-12 text-muted-foreground"
               data-testid={`${prefix}-create-skill-hidden-note`}
             >
-              Skill 没有单独的「新增目录条目」入口——新建 skill 请用上方「从 GitHub /
-              URL 导入」或「从 starter pack 导入」，两者才会真正写入可执行的源码文件。
+              {t("bilingualR13R14.capCatalog.skillCreateNote")}
             </p>
           ) : null}
           {definitions.status === "error" ? (
             <p data-testid={`${prefix}-definition-list-error`} className="text-12 text-destructive">
-              可执行 Agent 定义读取失败：{definitions.message}（目录条目不受影响）
+              {t("bilingualR13R14.capCatalog.defReadError", { message: definitions.message })}
             </p>
           ) : null}
           {notice ? (
@@ -325,7 +352,7 @@ export function CapabilityCatalogScreen({
           ) : null}
           {mutateError ? (
             <p data-testid={`${prefix}-mutate-error`} className="text-12 text-destructive">
-              操作失败：{mutateError}
+              {t("bilingualR13R14.capCatalog.actionFailed", { message: mutateError })}
             </p>
           ) : null}
         </>
@@ -349,25 +376,28 @@ export function CapabilityCatalogScreen({
               prefix,
               editHref: editHrefFor(item.listing.id),
               canMutate,
+              locale,
               onDisable: () => openDisable(item.listing),
             })
-          : definitionCardSpec(item.def, prefix)
+          : definitionCardSpec(item.def, prefix, locale)
       }
       onRefresh={() => {
         void load();
         void loadDefinitions();
       }}
-      emptyState={`当前组织还没有 ${copy.label} 目录项。`}
-      searchPlaceholder={`按名字、ID 或职责搜索 ${copy.label}…`}
+      emptyState={t("bilingualR13R14.capCatalog.empty", { label: copy.label })}
+      searchPlaceholder={t("bilingualR13R14.capCatalog.searchPlaceholder", { label: copy.label })}
       selectedKey={selectedKey}
       onSelect={(key) => {
         setSelectedKey(key);
         if (key === null) setDisablingId(null);
       }}
       detailTitle={(item) => item.kind === "listing"
-        ? item.listing.kind === "skill" ? skillCatalogTitle(item.listing.name, item.listing.workSkillId) : item.listing.name
+        ? item.listing.kind === "skill" ? skillCatalogTitle(item.listing.name, item.listing.workSkillId, locale) : item.listing.name
         : item.def.name}
-      detailSubtitle={(item) => (item.kind === "listing" ? `目录条目 · ${item.listing.id}` : `可执行 Agent 定义 · ${item.def.agentId}`)}
+      detailSubtitle={(item) => (item.kind === "listing"
+        ? t("bilingualR13R14.capCatalog.listingSubtitle", { id: item.listing.id })
+        : t("bilingualR13R14.capCatalog.definitionSubtitle", { id: item.def.agentId }))}
       renderDetail={(item) =>
         item.kind === "listing" ? (
           <ListingDetail
@@ -404,23 +434,26 @@ export function CapabilityCatalogScreen({
 /* ───────────────────────── 卡片 ───────────────────────── */
 
 function listingCardSpec({
-  row, prefix, editHref, canMutate, onDisable,
+  row, prefix, editHref, canMutate, locale, onDisable,
 }: {
   row: CapabilityListing;
   prefix: string;
   /** 已经带了 `?from=<这个屏当前的 URL>`——见 `CapabilityCatalogScreen` 里的 `editHrefFor`。 */
   editHref: string;
   canMutate: boolean;
+  locale: Locale;
   onDisable(): void;
 }): EntityCardSpec {
   return {
-    title: row.kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : row.name,
+    title: row.kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId, locale) : row.name,
     subtitle: row.kind === "agent" ? "Agent" : undefined,
-    description: row.kind === "skill" ? skillCatalogDescription(row.workSkillId, row.taskDescription) : undefined,
+    description: row.kind === "skill" ? skillCatalogDescription(row.workSkillId, row.taskDescription, locale) : undefined,
     badges: (
       <>
-        <Badge tone="outline">{SCOPE_LABEL[row.scope]}</Badge>
-        <Badge tone={row.enabled ? "primary" : "outline"}>{row.enabled ? "已启用" : "已停用"}</Badge>
+        <Badge tone="outline">{scopeLabel(row.scope, locale)}</Badge>
+        <Badge tone={row.enabled ? "primary" : "outline"}>
+          {row.enabled ? skillStatusLabel("已启用", locale) : skillStatusLabel("已停用", locale)}
+        </Badge>
       </>
     ),
     children: (
@@ -436,14 +469,14 @@ function listingCardSpec({
         <Button asChild size="sm" variant="outline" data-testid={`${prefix}-row-${row.id}-edit`}>
           <Link href={editHref}>
             <Pencil aria-hidden className="h-3 w-3" />
-            编辑
+            {translate(locale, "bilingualR13R14.capCatalog.edit")}
           </Link>
         </Button>
         {/* 已停用的记录没有「再停用一次」——那会写出一条什么都没改变的 provenance 记录。 */}
         {row.enabled ? (
           <Button size="sm" variant="outline" onClick={onDisable} data-testid={`${prefix}-row-${row.id}-disable`}>
             <Ban aria-hidden className="h-3 w-3" />
-            停用
+            {translate(locale, "bilingualR13R14.capCatalog.disable")}
           </Button>
         ) : null}
       </CardActions>
@@ -451,7 +484,7 @@ function listingCardSpec({
   };
 }
 
-function definitionCardSpec(row: AgentListRow, prefix: string): EntityCardSpec {
+function definitionCardSpec(row: AgentListRow, prefix: string, locale: Locale): EntityCardSpec {
   return {
     leading: (
       <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-muted text-20 font-semibold text-muted-foreground">
@@ -463,14 +496,14 @@ function definitionCardSpec(row: AgentListRow, prefix: string): EntityCardSpec {
     subtitle: row.roleLabel || row.role,
     badges: (
       <>
-        <Badge tone="ai">可执行</Badge>
-        <Badge tone="outline">{row.visibility}</Badge>
+        <Badge tone="ai">{translate(locale, "bilingualR13R14.capCatalog.executableTag")}</Badge>
+        <Badge tone="outline">{definitionVisibilityLabel(row.visibility, locale)}</Badge>
         <Badge tone={row.publishState === "运行中" ? "primary" : "outline"} data-testid={`${prefix}-definition-${row.agentId}-state`}>
-          {row.publishState}
+          {definitionPublishStateLabel(row.publishState, locale)}
         </Badge>
       </>
     ),
-    meta: <span>{row.skillCount} 个 skill 挂载</span>,
+    meta: <span>{translate(locale, "bilingualR13R14.capCatalog.skillMountCount", { count: row.skillCount })}</span>,
   };
 }
 
@@ -489,16 +522,19 @@ function ListingDetail({
   onDisableFailed(message: string): void;
   onClose(): void;
 }) {
-  const description = row.kind === "skill" ? skillCatalogDescription(row.workSkillId, row.taskDescription) : undefined;
+  const { locale, t } = useI18n();
+  const description = row.kind === "skill" ? skillCatalogDescription(row.workSkillId, row.taskDescription, locale) : undefined;
+  const enabledText = skillStatusLabel("已启用", locale);
+  const disabledText = skillStatusLabel("已停用", locale);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col divide-y divide-border-subtle">
-        <KV k="名称" v={row.kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : row.name} />
-        {description && <KV k="介绍" v={description} />}
+        <KV k={t("bilingualR13R14.capCatalog.kvName")} v={row.kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId, locale) : row.name} />
+        {description && <KV k={t("bilingualR13R14.capCatalog.kvIntro")} v={description} />}
         <KV k="ID" v={<span className="font-mono text-11">{row.id}</span>} />
-        <KV k="可见范围" v={SCOPE_LABEL[row.scope]} />
-        <KV k="状态" v={row.enabled ? "已启用" : `已停用${row.disabledReason ? ` · ${row.disabledReason}` : ""}`} />
-        {row.endpoint ? <KV k="端点" v={<span className="font-mono text-11">{row.endpoint}</span>} /> : null}
+        <KV k={t("bilingualR13R14.skill.live.kvVisibility")} v={scopeLabel(row.scope, locale)} />
+        <KV k={t("bilingualR13R14.capCatalog.kvStatus")} v={row.enabled ? enabledText : `${disabledText}${row.disabledReason ? ` · ${row.disabledReason}` : ""}`} />
+        {row.endpoint ? <KV k={t("bilingualR13R14.capCatalog.kvEndpoint")} v={<span className="font-mono text-11">{row.endpoint}</span>} /> : null}
       </div>
 
       {canMutate && disabling ? (
@@ -512,25 +548,25 @@ function ListingDetail({
 
       {canMutate ? (
         <div className="flex flex-col gap-2">
-          <span className="text-10 uppercase tracking-wide text-muted-foreground">修改名称 / 可见范围</span>
+          <span className="text-10 uppercase tracking-wide text-muted-foreground">{t("bilingualR13R14.capCatalog.editNameScopeHeading")}</span>
           <CapabilityEditForm ctx={ctx} row={row} onClose={onClose} />
         </div>
       ) : (
-        <p className="text-11 text-muted-foreground">只有组织管理员可以修改 {ctx.singular} 目录项。</p>
+        <p className="text-11 text-muted-foreground">{t("bilingualR13R14.capCatalog.adminOnlyEdit", { singular: ctx.singular })}</p>
       )}
 
       {canMutate ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
           <Button asChild size="xs" variant="outline" data-testid={`${ctx.prefix}-detail-open-editor`}>
             <Link href={editHref}>
-              打开完整编辑页
+              {t("bilingualR13R14.capCatalog.openFullEditor")}
               <ArrowUpRight aria-hidden className="h-3 w-3" />
             </Link>
           </Button>
           {row.enabled && !disabling ? (
             <Button size="xs" variant="outline" onClick={onRequestDisable} data-testid={`${ctx.prefix}-detail-disable`}>
               <Ban aria-hidden className="h-3 w-3" />
-              停用（从目录移除）
+              {t("bilingualR13R14.capCatalog.disableRemove")}
             </Button>
           ) : null}
         </div>
@@ -541,7 +577,7 @@ function ListingDetail({
         不画一个其实只是停用的「删除」按钮。
       */}
       <p className="text-10 text-muted-foreground">
-        目录没有永久删除——「停用」把它移出可选目录并写审计，是这条契约里唯一的移除方式。
+        {t("bilingualR13R14.capCatalog.noPermanentDeleteNote")}
       </p>
     </div>
   );
@@ -560,6 +596,7 @@ function DefinitionDetail({
   canMutate: boolean;
   onChanged(message: string): void;
 }) {
+  const { locale, t } = useI18n();
   const [roleLabel, setRoleLabel] = React.useState(row.roleLabel);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -573,7 +610,7 @@ function DefinitionDetail({
     try {
       onChanged(await run());
     } catch (e) {
-      setError(`${what}失败：${describeMutateError(e)}`);
+      setError(t("bilingualR13R14.capCatalog.actFailed", { action: what, message: describeMutateError(e, locale) }));
     } finally {
       setBusy(false);
     }
@@ -582,19 +619,19 @@ function DefinitionDetail({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col divide-y divide-border-subtle">
-        <KV k="名称" v={row.name} />
+        <KV k={t("bilingualR13R14.capCatalog.kvName")} v={row.name} />
         <KV k="Agent ID" v={<span className="font-mono text-11">{row.agentId}</span>} />
-        <KV k="缩写" v={row.initials} />
-        <KV k="角色" v={row.role} />
-        <KV k="可见范围" v={row.visibility} />
-        <KV k="发布状态" v={row.publishState} />
-        <KV k="模型" v={row.modelId ?? "未指定"} />
-        <KV k="挂载 skill" v={`${row.skillCount} 个`} />
+        <KV k={t("bilingualR13R14.capCatalog.kvInitials")} v={row.initials} />
+        <KV k={t("bilingualR13R14.capCatalog.kvRole")} v={row.role} />
+        <KV k={t("bilingualR13R14.skill.live.kvVisibility")} v={definitionVisibilityLabel(row.visibility, locale)} />
+        <KV k={t("bilingualR13R14.capCatalog.kvPublishState")} v={definitionPublishStateLabel(row.publishState, locale)} />
+        <KV k={t("bilingualR13R14.capCatalog.kvModel")} v={row.modelId ?? t("bilingualR13R14.capCatalog.unspecified")} />
+        <KV k={t("bilingualR13R14.capCatalog.kvMountedSkills")} v={t("bilingualR13R14.capCatalog.countItems", { count: row.skillCount })} />
       </div>
       {canMutate ? (
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1 text-12" htmlFor={`${id}-role-label`}>
-            <span className="text-10 uppercase tracking-wide text-muted-foreground">角色头衔</span>
+            <span className="text-10 uppercase tracking-wide text-muted-foreground">{t("bilingualR13R14.capCatalog.roleTitleLabel")}</span>
             <Input
               id={`${id}-role-label`}
               value={roleLabel}
@@ -608,14 +645,14 @@ function DefinitionDetail({
               size="xs"
               disabled={busy || !dirty || roleLabel.trim() === ""}
               onClick={() =>
-                void act("保存", async () => {
+                void act(t("bilingualR13R14.capCatalog.actionSave"), async () => {
                   await setAgentRoleLabel(row.agentId, roleLabel.trim());
-                  return `已更新「${row.name}」的角色头衔`;
+                  return t("bilingualR13R14.capCatalog.updatedRoleTitle", { name: row.name });
                 })
               }
               data-testid={`${id}-save`}
             >
-              保存头衔
+              {t("bilingualR13R14.capCatalog.saveRoleTitle")}
             </Button>
             {row.publishState === "草稿" ? (
               <Button
@@ -623,15 +660,18 @@ function DefinitionDetail({
                 variant="outline"
                 disabled={busy}
                 onClick={() =>
-                  void act("发布", async () => {
+                  void act(t("bilingualR13R14.capCatalog.actionPublish"), async () => {
                     const out = await selfPublishAgent(row.agentId);
-                    return `已发布「${row.name}」：${out.publishState}`;
+                    return t("bilingualR13R14.capCatalog.publishedAgent", {
+                      name: row.name,
+                      state: definitionPublishStateLabel(out.publishState, locale),
+                    });
                   })
                 }
                 data-testid={`${id}-publish`}
               >
                 <Rocket aria-hidden className="h-3 w-3" />
-                自助发布
+                {t("bilingualR13R14.capCatalog.selfPublish")}
               </Button>
             ) : null}
           </div>
@@ -639,7 +679,7 @@ function DefinitionDetail({
             <p role="alert" className="text-11 text-destructive" data-testid={`${id}-error`}>{error}</p>
           ) : null}
           <p className="text-10 text-muted-foreground">
-            契约里没有删除 agent 定义的操作；停用走「运行中 → 已停用」的状态机，本轮前端未接线。
+            {t("bilingualR13R14.capCatalog.noDeleteDefNote")}
           </p>
         </div>
       ) : null}
@@ -648,12 +688,16 @@ function DefinitionDetail({
 }
 
 /** 「N 个进行中的调用」是契约明确要求显示的答案，不是统计口径。 */
-function describeResult(result: MutateCapabilityResult): string {
-  return `已写入组织目录：${result.listing.name}（受影响的进行中调用 ${result.affectedInFlightCalls} 个，凭证 ${result.provenanceEventId}）`;
+function describeResult(result: MutateCapabilityResult, locale: Locale = "zh-CN"): string {
+  return translate(locale, "bilingualR13R14.capCatalog.mutateResult", {
+    name: result.listing.name,
+    count: result.affectedInFlightCalls,
+    eventId: result.provenanceEventId,
+  });
 }
 
-function describeError(error: unknown): string {
+function describeError(error: unknown, locale: Locale = "zh-CN"): string {
   if (error instanceof ApiError) return error.reasonCode ?? `HTTP ${error.status}`;
   if (error instanceof Error) return error.message;
-  return "未知错误";
+  return translate(locale, "bilingualR13R14.common.unknownError");
 }

@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { localAiRuntime } from "@repo/contracts";
+import { useI18n } from "@/lib/i18n/provider";
 
 export interface SkillOfflineReadinessBadgeProps {
   readonly requirements?: localAiRuntime.SkillRuntimeRequirementsValue;
   readonly deviceTier: localAiRuntime.HardwareTierValue;
   readonly availableCapabilities: readonly localAiRuntime.StandardCapabilityIdValue[];
-  readonly locale?: "zh" | "en";
+  readonly locale?: "zh" | "zh-CN" | "en";
   readonly onInstallMissingModels?: (
     missingCapabilities: readonly localAiRuntime.StandardCapabilityIdValue[],
   ) => void;
@@ -16,7 +17,9 @@ export interface SkillOfflineReadinessBadgeProps {
 export function SkillOfflineReadinessBadge(
   props: SkillOfflineReadinessBadgeProps,
 ): React.ReactElement {
-  const locale = props.locale ?? "zh";
+  const { locale: contextLocale, t } = useI18n();
+  const isEn = props.locale !== undefined ? props.locale === "en" : contextLocale === "en";
+  const locale = isEn ? "en" : "zh";
   const readiness = React.useMemo(
     () =>
       localAiRuntime.evaluateSkillOfflineReadiness({
@@ -34,7 +37,7 @@ export function SkillOfflineReadinessBadge(
         data-status="ready"
         className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
       >
-        {locale === "zh" ? "离线可用" : "Offline Ready"}
+        {locale === "zh" ? t("bilingualR13R14.skill.offline.ready") : "Offline Ready"}
       </span>
     );
   }
@@ -42,7 +45,7 @@ export function SkillOfflineReadinessBadge(
   if (readiness.status === "missing_capabilities") {
     const label =
       locale === "zh"
-        ? `需下载模型 (${readiness.missingCapabilities.length})`
+        ? t("bilingualR13R14.skill.offline.downloadModels", { count: readiness.missingCapabilities.length })
         : `Download Models (${readiness.missingCapabilities.length})`;
     if (props.onInstallMissingModels) {
       return (
@@ -78,7 +81,7 @@ export function SkillOfflineReadinessBadge(
         className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
       >
         {locale === "zh"
-          ? `需 ${readiness.requiredTier} 内存`
+          ? t("bilingualR13R14.skill.offline.requiresTier", { tier: readiness.requiredTier })
           : `Requires ${readiness.requiredTier}`}
       </span>
     );
@@ -90,7 +93,7 @@ export function SkillOfflineReadinessBadge(
       data-status="online_only"
       className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground"
     >
-      {locale === "zh" ? "仅联网" : "Online Only"}
+      {locale === "zh" ? t("bilingualR13R14.skill.offline.onlineOnly") : "Online Only"}
     </span>
   );
 }

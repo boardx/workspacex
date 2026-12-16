@@ -1,4 +1,12 @@
-import { TRANSPORT_ERROR_TEXT, RUN_ERROR_UNKNOWN, RUN_ERROR_GENERIC } from "./chat-runtime-labels";
+import {
+  TRANSPORT_ERROR_TEXT,
+  TRANSPORT_ERROR_TEXT_EN,
+  RUN_ERROR_UNKNOWN,
+  RUN_ERROR_GENERIC,
+  getRunErrorGeneric,
+  getRunErrorUnknown,
+} from "./chat-runtime-labels";
+import type { Locale } from "./i18n/locale";
 /**
  * DA-19g 评分循环第 4 轮（issue #2012，chat-ux-acceptance-criteria.md 第 7 项
  * "错误处理透明度"）—— `/chat/copilotkit-v2` 面板真实失败终态的人读文案映射。
@@ -36,7 +44,7 @@ import { AidtContextErrorCode } from "@repo/contracts/aidt-run-context";
 
 const AGENT_RUN_ERROR_CODES = new Set<string>(wave2Runtime.AgentRunError.options);
 /** Only the approved AIDT closed codes are projected; raw server text is never displayed. */
-const AIDT_CONTEXT_ERROR_TEXT = {
+export const AIDT_CONTEXT_ERROR_TEXT = {
   AIDT_CONTEXT_INVALID: "本次教学材料选择无效，请重新读取并选择已保存版本后发送",
   AIDT_CONTEXT_TOO_LARGE: "本次教学材料请求过大，请减少所选历史修订后重新发送",
   AIDT_CONTEXT_NOT_AVAILABLE: "当前无法使用所选教学材料，请核对小组、步骤和已保存版本后重新读取",
@@ -46,9 +54,20 @@ const AIDT_CONTEXT_ERROR_TEXT = {
   AIDT_CONTEXT_SNAPSHOT_MISMATCH: "这次运行的教学材料与原记录不一致，无法继续沿用，请重新读取材料后发送新消息",
 } satisfies Record<AidtContextErrorCode, string>;
 
-function describeAidtContextError(raw: string): string | undefined {
+export const AIDT_CONTEXT_ERROR_TEXT_EN: Record<AidtContextErrorCode, string> = {
+  AIDT_CONTEXT_INVALID: "Invalid course material selection. Reload and select a saved version before sending",
+  AIDT_CONTEXT_TOO_LARGE: "Selected course materials are too large. Reduce selected historical revisions and resend",
+  AIDT_CONTEXT_NOT_AVAILABLE: "Selected course materials are currently unavailable. Check your group, step, and saved version, then reload",
+  AIDT_CONTEXT_CONFLICT: "This message conflicts with submitted content or material selections. Retry with the original request or send a new message",
+  AIDT_CONTEXT_UNAVAILABLE: "Course material service is temporarily unavailable. Please try again later",
+  AIDT_CONTEXT_SNAPSHOT_MISSING: "Course material snapshot for this run is missing. Reload materials and send a new message",
+  AIDT_CONTEXT_SNAPSHOT_MISMATCH: "Course materials for this run no longer match the original snapshot. Reload materials and send a new message",
+};
+
+function describeAidtContextError(raw: string, locale: Locale = "zh-CN"): string | undefined {
+  const table = locale === "en" ? AIDT_CONTEXT_ERROR_TEXT_EN : AIDT_CONTEXT_ERROR_TEXT;
   const direct = AidtContextErrorCode.safeParse(raw);
-  if (direct.success) return AIDT_CONTEXT_ERROR_TEXT[direct.data];
+  if (direct.success) return table[direct.data];
   // @ag-ui/client 0.0.57 converts a non-2xx JSON response to Error.message:
   // `HTTP ${status}: ${JSON.stringify(payload)}`. Decode only that bounded wrapper,
   // then read the closed reasonCode, ignoring trace/debug/source fields entirely.
@@ -59,7 +78,7 @@ function describeAidtContextError(raw: string): string | undefined {
     const body: unknown = JSON.parse(wrapper[1]!);
     if (body === null || typeof body !== "object" || Array.isArray(body)) return undefined;
     const code = AidtContextErrorCode.safeParse((body as { reasonCode?: unknown }).reasonCode);
-    return code.success ? AIDT_CONTEXT_ERROR_TEXT[code.data] : undefined;
+    return code.success ? table[code.data] : undefined;
   } catch {
     return undefined;
   }
@@ -92,22 +111,23 @@ export function isAgentRunTerminalErrorCode(code: string | null | undefined): bo
  */
 export function describeCopilotkitV2RunError(
   code: string | null | undefined,
-  /**
-   * issue #3211 ①：run 视图上的失败**成因**（`AgentRunView.failureReason`）。缺席时
-   * 逐字回落到只按 code 说话的旧文案——不编成因。传输层码不受影响（它们不是 run 的
-   * 终态码，天然没有 `failureReason`）。
-   */
   reason?: AgentRunFailureReason | null,
+  locale: Locale = "zh-CN",
 ): string {
   if (code === null || code === undefined || code.trim() === "") {
-    return RUN_ERROR_UNKNOWN;
+    return locale === "en" ? getRunErrorUnknown("en") : RUN_ERROR_UNKNOWN;
   }
-  const aidtContext = describeAidtContextError(code);
+  const aidtContext = describeAidtContextError(code, locale);
   if (aidtContext !== undefined) return aidtContext;
   if (AGENT_RUN_ERROR_CODES.has(code)) {
-    return describeAgentRunFailure(code as AgentRunError, reason ?? null);
+    return describeAgentRunFailure(code as AgentRunError, reason ?? null, locale);
   }
-  return TRANSPORT_ERROR_TEXT[code as keyof typeof TRANSPORT_ERROR_TEXT] ?? classifyTransportFailureMessage(code) ?? RUN_ERROR_GENERIC;
+  const transportTable = locale === "en" ? TRANSPORT_ERROR_TEXT_EN : TRANSPORT_ERROR_TEXT;
+  return (
+    transportTable[code as keyof typeof TRANSPORT_ERROR_TEXT] ??
+    classifyTransportFailureMessage(code, locale) ??
+    (locale === "en" ? getRunErrorGeneric("en") : RUN_ERROR_GENERIC)
+  );
 }
 
 /**
@@ -145,10 +165,15 @@ export function describeCopilotkitV2RunError(
 const TRANSPORT_TIMEOUT_MESSAGE_PATTERN =
   /timeout|timed out|headers timeout|body timeout|aborted|terminated|econnreset|epipe|socket hang up|network ?error|fetch failed|failed to fetch|load failed/i;
 
-export function classifyTransportFailureMessage(rawMessage: string | null | undefined): string | undefined {
+export function classifyTransportFailureMessage(
+  rawMessage: string | null | undefined,
+  locale: Locale = "zh-CN",
+): string | undefined {
   if (typeof rawMessage !== "string" || rawMessage.trim() === "") return undefined;
   if (TRANSPORT_TIMEOUT_MESSAGE_PATTERN.test(rawMessage)) {
-    return TRANSPORT_ERROR_TEXT.AGENT_RUN_TIMEOUT;
+    return locale === "en"
+      ? TRANSPORT_ERROR_TEXT_EN.AGENT_RUN_TIMEOUT
+      : TRANSPORT_ERROR_TEXT.AGENT_RUN_TIMEOUT;
   }
   return undefined;
 }

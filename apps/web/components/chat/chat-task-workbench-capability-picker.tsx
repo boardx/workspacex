@@ -256,7 +256,7 @@ export function CapabilityCardList({
   const searchRef = React.useRef<HTMLInputElement>(null);
   const searchId = React.useId();
 
-  const groups = buildPickerGroups({ listings, directory, pending: official?.offer?.pending ?? [], query, filter });
+  const groups = buildPickerGroups({ listings, directory, pending: official?.offer?.pending ?? [], query, filter, locale });
   const filtering = query.trim() !== "" || filter !== null;
   const nothingVisible = groups.digitalHumans.length + groups.pending.length + groups.others.length + groups.unavailable.length === 0;
 
@@ -404,7 +404,7 @@ export function CapabilityCardList({
                 </GroupHeading>
                 {official.enabling && official.progress ? (
                   <div role="status" data-testid="chat-task-workbench-capability-enable-progress" className="mx-2 mb-1.5 flex flex-col gap-1">
-                    <span className="text-11 text-card-foreground">{official.progress.labelKey ? t(official.progress.labelKey) : official.progress.label}（{official.progress.step}/{official.progress.total}）</span>
+                    <span className="text-11 text-card-foreground">{official.progress.labelKey ? t(official.progress.labelKey) : official.progress.label}{locale === "en" ? ` (${official.progress.step}/${official.progress.total})` : `（${official.progress.step}/${official.progress.total}）`}</span>
                     <span aria-hidden className="h-1 overflow-hidden rounded-pill bg-muted">
                       <span className="block h-full rounded-pill bg-primary transition-all duration-base" style={{ width: `${Math.round((official.progress.step / official.progress.total) * 100)}%` }} />
                     </span>

@@ -4,7 +4,10 @@ import * as React from "react";
 import { ResourceCard } from "@/components/ui/resource-card";
 import { capabilityCardSpec } from "@/components/admin/capability-card";
 import { useI18n } from "@/lib/i18n/provider";
+import type { Locale } from "@/lib/i18n/locale";
+import { translate, type MessageKey } from "@/lib/i18n/messages";
 import { localizedText } from "@/lib/entity-localization";
+import { WORK_SKILL_NAMES, workSkillDisplayName } from "@/lib/work-skill-display-copy";
 import { EntityLocalizationPanel } from "@/components/localization/entity-localization-editor";
 import { useSession } from "@/components/session/session-provider";
 import { Badge } from "@/components/ui/badge";
@@ -38,13 +41,17 @@ import { WorkGateStatusPanel, WorkGateSummaryBadge } from "./work-gate-status";
  *   · 管理员入口只看服务端给的 `canManageChannel`（E9），不在前端复述权限规则。
  */
 
-const CHANNEL_LABEL: Record<WorkSkillChannel, string> = {
-  candidate: "候选",
-  verified: "已验证",
-  deprecated: "已废弃",
+const CHANNEL_MESSAGE_KEYS: Record<WorkSkillChannel, MessageKey> = {
+  candidate: "bilingualR13R14.workCatalog.channelCandidate",
+  verified: "bilingualR13R14.workCatalog.channelVerified",
+  deprecated: "bilingualR13R14.workCatalog.channelDeprecated",
 };
 const CHANNEL_TONE = { candidate: "primary", verified: "success", deprecated: "danger" } as const;
-const RISK_LABEL = { low: "低风险", medium: "中风险", high: "高风险" } as const;
+const RISK_MESSAGE_KEYS = {
+  low: "bilingualR13R14.workCatalog.riskLow",
+  medium: "bilingualR13R14.workCatalog.riskMedium",
+  high: "bilingualR13R14.workCatalog.riskHigh",
+} as const;
 
 type ChannelFilter = "candidate" | "verified" | null;
 
@@ -77,42 +84,59 @@ function hashSkillId(): string | null {
 type WorkSkillErrorCode =
   | z.infer<typeof workSkillMeta.WorkSkillImportError>
   | z.infer<typeof workSkillMeta.WorkSkillCatalogError>;
-const WORK_SKILL_ERROR_TEXT: Record<WorkSkillErrorCode, string> = {
-  WORK_SKILL_MANIFEST_INVALID: "这个包的元数据格式不对",
-  WORK_SKILL_CAPABILITY_UNREGISTERED: "用到了一个尚未登记的能力分类",
-  WORK_SKILL_PROVENANCE_LICENSE_MISSING: "缺少来源与许可证信息",
-  WORK_SKILL_STABLE_ID_CONFLICT: "这个 Skill 编号已经存在",
-  UNAUTHENTICATED: "登录已过期，请重新登录",
-  WORK_SKILL_NOT_FOUND: "这个 Skill 找不到了，可能已被删除",
-  WORK_SKILL_ADMIN_REQUIRED: "只有组织管理员能做这个操作",
-  WORK_SKILL_CHANNEL_TRANSITION_INVALID: "当前状态不允许这次通道变更",
-  WORK_SKILL_SUCCESSOR_INVALID: "指定的后继 Skill 无效",
-  WORK_SKILL_IDEMPOTENCY_CONFLICT: "这次操作已经处理过一次，结果不一致",
-  VALIDATION_FAILED: "提交的内容没有通过校验",
+const WORK_SKILL_ERROR_KEYS: Record<WorkSkillErrorCode, MessageKey> = {
+  WORK_SKILL_MANIFEST_INVALID: "bilingualR13R14.workCatalog.err.WORK_SKILL_MANIFEST_INVALID",
+  WORK_SKILL_CAPABILITY_UNREGISTERED: "bilingualR13R14.workCatalog.err.WORK_SKILL_CAPABILITY_UNREGISTERED",
+  WORK_SKILL_PROVENANCE_LICENSE_MISSING: "bilingualR13R14.workCatalog.err.WORK_SKILL_PROVENANCE_LICENSE_MISSING",
+  WORK_SKILL_STABLE_ID_CONFLICT: "bilingualR13R14.workCatalog.err.WORK_SKILL_STABLE_ID_CONFLICT",
+  UNAUTHENTICATED: "bilingualR13R14.workCatalog.err.UNAUTHENTICATED",
+  WORK_SKILL_NOT_FOUND: "bilingualR13R14.workCatalog.err.WORK_SKILL_NOT_FOUND",
+  WORK_SKILL_ADMIN_REQUIRED: "bilingualR13R14.workCatalog.err.WORK_SKILL_ADMIN_REQUIRED",
+  WORK_SKILL_CHANNEL_TRANSITION_INVALID: "bilingualR13R14.workCatalog.err.WORK_SKILL_CHANNEL_TRANSITION_INVALID",
+  WORK_SKILL_SUCCESSOR_INVALID: "bilingualR13R14.workCatalog.err.WORK_SKILL_SUCCESSOR_INVALID",
+  WORK_SKILL_IDEMPOTENCY_CONFLICT: "bilingualR13R14.workCatalog.err.WORK_SKILL_IDEMPOTENCY_CONFLICT",
+  VALIDATION_FAILED: "bilingualR13R14.workCatalog.err.VALIDATION_FAILED",
 };
 
-function errorText(e: unknown): string {
+function errorText(e: unknown, locale: Locale = "zh-CN"): string {
   if (e instanceof ApiError) {
-    const known = e.reasonCode ? WORK_SKILL_ERROR_TEXT[e.reasonCode as WorkSkillErrorCode] : undefined;
-    return known ?? `请求失败（HTTP ${e.status}）`;
+    const key = e.reasonCode ? WORK_SKILL_ERROR_KEYS[e.reasonCode as WorkSkillErrorCode] : undefined;
+    return key
+      ? translate(locale, key)
+      : translate(locale, "bilingualR13R14.workCatalog.err.httpFallback", { status: e.status });
   }
-  return e instanceof Error ? e.message : "发生未知错误";
+  return e instanceof Error ? e.message : translate(locale, "bilingualR13R14.workCatalog.err.unknown");
 }
 
-function ReadinessBadge({ readiness }: { readiness: WorkSkillCatalogItem["readiness"] }) {
+function workSkillLocalizedTitle(
+  item: Pick<WorkSkillCatalogItem, "name" | "stableId" | "display">,
+  locale: Locale,
+): string {
+  const matchingDisplay =
+    item.display?.requestedLocale === locale ? item.display : locale === "zh-CN" ? item.display : undefined;
+  const fallback =
+    locale === "en" &&
+    (item.name === item.stableId || item.name === WORK_SKILL_NAMES[item.stableId])
+      ? workSkillDisplayName(item.stableId, "en") ?? item.name
+      : item.name;
+  return localizedText(matchingDisplay, "name", fallback);
+}
+
+export function WorkCatalogReadinessBadge({ readiness }: { readiness: WorkSkillCatalogItem["readiness"] }) {
+  const { t } = useI18n();
   if (readiness.overall === "ready")
-    return <Badge tone="success" data-testid="work-catalog-readiness-badge">可运行</Badge>;
+    return <Badge tone="success" data-testid="work-catalog-readiness-badge">{t("bilingualR13R14.workCatalog.readinessReady")}</Badge>;
   if (readiness.overall === "not_ready")
     return (
       <Badge tone="warning" data-testid="work-catalog-readiness-badge">
-        缺 {readiness.missingRequired ?? 0} 项
+        {t("bilingualR13R14.workCatalog.readinessMissing", { count: readiness.missingRequired ?? 0 })}
       </Badge>
     );
   return (
     <span className="inline-flex items-center gap-1">
-      <Badge tone="outline" data-testid="work-catalog-readiness-badge">未知</Badge>
+      <Badge tone="outline" data-testid="work-catalog-readiness-badge">{t("bilingualR13R14.workCatalog.readinessUnknown")}</Badge>
       <span data-testid="work-catalog-readiness-unknown" className="text-11 text-muted-foreground">
-        就绪性暂无法确认
+        {t("bilingualR13R14.workCatalog.readinessUnconfirmed")}
       </span>
     </span>
   );
@@ -120,13 +144,14 @@ function ReadinessBadge({ readiness }: { readiness: WorkSkillCatalogItem["readin
 
 export function WorkSkillCatalog() {
   const { session } = useSession();
+  const { t } = useI18n();
   if (!session?.currentOrgId) {
     return (
       <div
         data-testid="work-catalog-signed-out"
         className="rounded-lg border border-dashed border-border py-10 text-center text-12 text-muted-foreground"
       >
-        Work Skill 目录需要先登录。
+        {t("bilingualR13R14.workCatalog.signedOut")}
       </div>
     );
   }
@@ -134,7 +159,7 @@ export function WorkSkillCatalog() {
 }
 
 function CatalogScreen() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const [domain, setDomain] = React.useState<string>("");
   const [channel, setChannel] = React.useState<ChannelFilter>(null);
   const [includeDeprecated, setIncludeDeprecated] = React.useState(false);
@@ -189,9 +214,9 @@ function CatalogScreen() {
       mergeDomains(out.items);
     } catch (e) {
       if (request !== generation.current) return;
-      setState({ status: "error", message: errorText(e) });
+      setState({ status: "error", message: errorText(e, locale) });
     }
-  }, [query, mergeDomains]);
+  }, [query, mergeDomains, locale]);
 
   const loadMore = React.useCallback(async () => {
     if (state.status !== "ready" || !state.nextCursor || state.loadingMore) return;
@@ -209,9 +234,9 @@ function CatalogScreen() {
       mergeDomains(out.items);
     } catch (e) {
       if (request !== generation.current) return;
-      setState((prev) => (prev.status === "ready" ? { ...prev, loadingMore: false, moreError: errorText(e) } : prev));
+      setState((prev) => (prev.status === "ready" ? { ...prev, loadingMore: false, moreError: errorText(e, locale) } : prev));
     }
-  }, [state, query, mergeDomains]);
+  }, [state, query, mergeDomains, locale]);
 
   React.useEffect(() => {
     void load();
@@ -251,7 +276,7 @@ function CatalogScreen() {
     <div data-testid="work-catalog-screen" className="flex h-full min-h-0 gap-4">
       <aside className="flex w-48 shrink-0 flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <Label htmlFor="work-catalog-domain">领域</Label>
+          <Label htmlFor="work-catalog-domain">{t("bilingualR13R14.workCatalog.domainLabel")}</Label>
           <select
             id="work-catalog-domain"
             data-testid="work-catalog-domain-filter"
@@ -259,14 +284,14 @@ function CatalogScreen() {
             value={domain}
             onChange={(e) => setDomain(e.target.value)}
           >
-            <option value="">全部领域</option>
+            <option value="">{t("bilingualR13R14.workCatalog.allDomains")}</option>
             {domains.map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-12 font-medium">通道</span>
+          <span className="text-12 font-medium">{t("bilingualR13R14.workCatalog.channelLabel")}</span>
           {(["candidate", "verified"] as const).map((c) => (
             <Button
               key={c}
@@ -276,7 +301,7 @@ function CatalogScreen() {
               aria-pressed={channel === c}
               onClick={() => setChannel(channel === c ? null : c)}
             >
-              {CHANNEL_LABEL[c]}
+              {t(CHANNEL_MESSAGE_KEYS[c])}
             </Button>
           ))}
         </div>
@@ -284,14 +309,14 @@ function CatalogScreen() {
           data-testid="work-catalog-include-deprecated"
           checked={includeDeprecated}
           onChange={(e) => setIncludeDeprecated(e.target.checked)}
-          label="显示已废弃"
+          label={t("bilingualR13R14.workCatalog.includeDeprecated")}
         />
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col gap-3">
         <Input
           data-testid="work-catalog-search"
-          placeholder="搜索名称 / stableId / 领域 / 描述"
+          placeholder={t("bilingualR13R14.workCatalog.searchPlaceholder")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -304,8 +329,8 @@ function CatalogScreen() {
         )}
         {state.status === "error" && (
           <div data-testid="work-catalog-state-error" className="flex items-center gap-3 text-12 text-destructive">
-            目录读取失败：{state.message}
-            <Button size="sm" variant="outline" onClick={() => void load()}>重试</Button>
+            {t("bilingualR13R14.workCatalog.loadFailed", { message: state.message })}
+            <Button size="sm" variant="outline" onClick={() => void load()}>{t("bilingualR13R14.common.retry")}</Button>
           </div>
         )}
         {state.status === "ready" && state.items.length === 0 && (
@@ -313,9 +338,9 @@ function CatalogScreen() {
             data-testid="work-catalog-state-empty"
             className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border py-10 text-12 text-muted-foreground"
           >
-            没有符合条件的 Work Skill。
+            {t("bilingualR13R14.workCatalog.empty")}
             <Button size="sm" variant="outline" data-testid="work-catalog-clear-filters" onClick={clearFilters}>
-              清除筛选
+              {t("bilingualR13R14.workCatalog.clearFilters")}
             </Button>
           </div>
         )}
@@ -326,7 +351,7 @@ function CatalogScreen() {
                 <ResourceCard
                   testId={`work-catalog-row-${item.stableId}`}
                   onClick={() => openSkill(item.skillId)}
-                  {...capabilityCardSpec("skill", {title: localizedText(item.display, "name", item.name), titleTestId: "work-catalog-row-title", description: item.domain})}
+                  {...capabilityCardSpec("skill", { title: workSkillLocalizedTitle(item, locale), titleTestId: "work-catalog-row-title", description: item.domain })}
                 />
               </li>
             ))}
@@ -341,11 +366,11 @@ function CatalogScreen() {
               disabled={state.loadingMore}
               onClick={() => void loadMore()}
             >
-              {state.loadingMore ? "加载中…" : "加载更多"}
+              {state.loadingMore ? t("bilingualR13R14.common.loading") : t("bilingualR13R14.workCatalog.loadMore")}
             </Button>
             {state.moreError && (
               <span data-testid="work-catalog-load-more-error" className="text-12 text-destructive">
-                加载更多失败：{state.moreError}
+                {t("bilingualR13R14.workCatalog.loadMoreFailed", { message: state.moreError })}
               </span>
             )}
           </div>
@@ -375,27 +400,30 @@ type ReadinessState =
   | { status: "error"; message: string }
   | { status: "ready"; readiness: WorkSkillReadiness };
 
-const DEP_STATE_LABEL = { satisfied: "已满足", missing: "缺失", denied: "已拒绝", unknown: "未知" } as const;
+const DEP_STATE_MESSAGE_KEYS = {
+  satisfied: "bilingualR13R14.workCatalog.depSatisfied",
+  missing: "bilingualR13R14.workCatalog.depMissing",
+  denied: "bilingualR13R14.workCatalog.depDenied",
+  unknown: "bilingualR13R14.workCatalog.depUnknown",
+} as const;
 
-// 就绪原因码 → 用户可读文案。原始机读码（如 NO_ENABLED_TOOL）不得直接展示给终端用户，
-// 只能收进下方折叠的“详情”里。closed set 与 packages/contracts/src/work-skill-meta.ts 的
-// reasonCode 枚举保持一致。
-const READINESS_REASON_LABEL: Record<string, string> = {
-  OK: "已就绪",
-  CATEGORY_UNREGISTERED: "该能力未在系统中注册",
-  NO_ENABLED_TOOL: "未配置可用工具",
-  GRANT_DENIED: "授权已被拒绝",
-  GRANT_LOOKUP_FAILED: "授权状态查询失败",
+const READINESS_REASON_KEYS: Record<string, MessageKey> = {
+  OK: "bilingualR13R14.workCatalog.reason.OK",
+  CATEGORY_UNREGISTERED: "bilingualR13R14.workCatalog.reason.CATEGORY_UNREGISTERED",
+  NO_ENABLED_TOOL: "bilingualR13R14.workCatalog.reason.NO_ENABLED_TOOL",
+  GRANT_DENIED: "bilingualR13R14.workCatalog.reason.GRANT_DENIED",
+  GRANT_LOOKUP_FAILED: "bilingualR13R14.workCatalog.reason.GRANT_LOOKUP_FAILED",
 };
 
-function readinessReasonLabel(reasonCode: string): string {
-  return READINESS_REASON_LABEL[reasonCode] ?? "暂不可用";
+function readinessReasonLabel(reasonCode: string, locale: Locale): string {
+  const key = READINESS_REASON_KEYS[reasonCode] ?? "bilingualR13R14.workCatalog.reason.fallback";
+  return translate(locale, key);
 }
 
 function SkillDetailDrawer({
   skillId, onClose, onChanged, onOpenSkill,
 }: { skillId: string; onClose: () => void; onChanged: () => void; onOpenSkill: (skillId: string) => void }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const [detail, setDetail] = React.useState<DetailState>({ status: "loading" });
   const [readiness, setReadiness] = React.useState<ReadinessState>({ status: "loading" });
   const detailGen = React.useRef(0);
@@ -407,7 +435,7 @@ function SkillDetailDrawer({
       const d = await getWorkSkillCatalogEntry(skillId, locale);
       if (request === detailGen.current) setDetail({ status: "ready", detail: d });
     } catch (e) {
-      if (request === detailGen.current) setDetail({ status: "error", message: errorText(e) });
+      if (request === detailGen.current) setDetail({ status: "error", message: errorText(e, locale) });
     }
   }, [skillId, locale]);
 
@@ -417,9 +445,9 @@ function SkillDetailDrawer({
       const r = await getWorkSkillReadiness(skillId);
       if (request === readinessGen.current) setReadiness({ status: "ready", readiness: r });
     } catch (e) {
-      if (request === readinessGen.current) setReadiness({ status: "error", message: errorText(e) });
+      if (request === readinessGen.current) setReadiness({ status: "error", message: errorText(e, locale) });
     }
-  }, [skillId]);
+  }, [skillId, locale]);
 
   React.useEffect(() => {
     void loadDetail();
@@ -440,10 +468,10 @@ function SkillDetailDrawer({
       className="flex w-96 shrink-0 flex-col gap-4 overflow-y-auto border-l border-border bg-card p-4 text-12"
     >
       <div className="flex justify-end">
-        <Button size="sm" variant="ghost" onClick={onClose}>关闭</Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>{t("bilingualR13R14.common.close")}</Button>
       </div>
-      {detail.status === "loading" && <p className="text-muted-foreground">加载中…</p>}
-      {detail.status === "error" && <p className="text-destructive">详情读取失败：{detail.message}</p>}
+      {detail.status === "loading" && <p className="text-muted-foreground">{t("bilingualR13R14.common.loading")}</p>}
+      {detail.status === "error" && <p className="text-destructive">{t("bilingualR13R14.workCatalog.detailReadFailed", { message: detail.message })}</p>}
       {detail.status === "ready" && (
         <DetailBody
           detail={detail.detail}
@@ -468,11 +496,12 @@ function DepList({
   readiness: ReadinessState;
   optional: boolean;
 }) {
+  const { locale, t } = useI18n();
   const ready = readiness.status === "ready" ? readiness.readiness : null;
   const items = ready?.items ?? [];
   return (
     <ul data-testid={testid} className="flex flex-col gap-1.5">
-      {categories.length === 0 && <li className="text-muted-foreground">无</li>}
+      {categories.length === 0 && <li className="text-muted-foreground">{t("bilingualR13R14.workCatalog.none")}</li>}
       {categories.map((c) => {
         const item = items.find((i) => i.category === c);
         const st = item?.state ?? "unknown";
@@ -483,21 +512,21 @@ function DepList({
               {item && item.reasonCode !== "OK" && (
                 <div className="text-11 text-muted-foreground">
                   <p>
-                    {optional && st !== "satisfied" ? "可选，未授权，功能降级 · " : ""}
-                    {readinessReasonLabel(item.reasonCode)}
+                    {optional && st !== "satisfied" ? t("bilingualR13R14.workCatalog.optionalDegraded") : ""}
+                    {readinessReasonLabel(item.reasonCode, locale)}
                     {item.grantHref && ready && (
-                      <a className="ml-1 underline" href={`${item.grantHref}&skillId=${encodeURIComponent(ready.skillId)}`}>查看工具</a>
+                      <a className="ml-1 underline" href={`${item.grantHref}&skillId=${encodeURIComponent(ready.skillId)}`}>{t("bilingualR13R14.workCatalog.viewTools")}</a>
                     )}
                   </p>
                   <details className="mt-0.5">
-                    <summary className="cursor-pointer select-none">详情</summary>
+                    <summary className="cursor-pointer select-none">{t("bilingualR13R14.workCatalog.details")}</summary>
                     <span className="ml-1">{item.reasonCode}</span>
                   </details>
                 </div>
               )}
             </div>
             <Badge tone={st === "satisfied" ? "success" : st === "unknown" ? "outline" : "warning"}>
-              {DEP_STATE_LABEL[st]}
+              {t(DEP_STATE_MESSAGE_KEYS[st])}
             </Badge>
           </li>
         );
@@ -514,39 +543,43 @@ function DetailBody({
   onChanged: () => void;
   onOpenSkill: (skillId: string) => void;
 }) {
+  const { locale, t } = useI18n();
   const m = detail.manifest;
   const readinessUnknown =
     readiness.status === "error" || (readiness.status === "ready" && readiness.readiness.overall === "unknown");
+  const matchingDisplay =
+    detail.display?.requestedLocale === locale ? detail.display : locale === "zh-CN" ? detail.display : undefined;
+  const sep = locale === "en" ? ", " : "、";
   return (
     <>
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h2 className="text-14 font-bold">{localizedText(detail.display, "name", detail.name)}</h2>
-          <Badge tone={CHANNEL_TONE[detail.channel]}>{CHANNEL_LABEL[detail.channel]}</Badge>
+          <h2 className="text-14 font-bold">{workSkillLocalizedTitle(detail, locale)}</h2>
+          <Badge tone={CHANNEL_TONE[detail.channel]}>{t(CHANNEL_MESSAGE_KEYS[detail.channel])}</Badge>
         </div>
         <p className="text-11 text-muted-foreground">
-          {detail.stableId} · {detail.domain} · {RISK_LABEL[detail.riskClass]} · {detail.currentVersionLabel}
+          {detail.stableId} · {detail.domain} · {t(RISK_MESSAGE_KEYS[detail.riskClass])} · {detail.currentVersionLabel}
         </p>
-        <p className="text-muted-foreground">{localizedText(detail.display, "summary", detail.description)}</p>
+        <p className="text-muted-foreground">{localizedText(matchingDisplay, "summary", detail.description)}</p>
       </header>
 
       {readinessUnknown && (
         <p data-testid="work-skill-detail-readiness-unknown" className="rounded-control bg-muted px-2 py-1 text-muted-foreground">
-          就绪性未知：工具授权查询失败，暂不能判断是否可运行（不视为可运行）。
+          {t("bilingualR13R14.workCatalog.detailReadinessUnknown")}
         </p>
       )}
 
       <section className="flex flex-col gap-1">
-        <h3 className="font-medium">必需依赖</h3>
+        <h3 className="font-medium">{t("bilingualR13R14.workCatalog.requiredDeps")}</h3>
         <DepList testid="work-skill-deps-required" categories={m.dependencies.required} readiness={readiness} optional={false} />
       </section>
       <section className="flex flex-col gap-1">
-        <h3 className="font-medium">可选依赖</h3>
+        <h3 className="font-medium">{t("bilingualR13R14.workCatalog.optionalDeps")}</h3>
         <DepList testid="work-skill-deps-optional" categories={m.dependencies.optional} readiness={readiness} optional />
       </section>
 
       <section className="flex flex-col gap-1">
-        <h3 className="font-medium">溯源</h3>
+        <h3 className="font-medium">{t("bilingualR13R14.workCatalog.provenance")}</h3>
         <table data-testid="work-skill-provenance" className="w-full text-11">
           <thead>
             <tr className="text-left text-muted-foreground">
@@ -564,19 +597,19 @@ function DetailBody({
       </section>
 
       <section className="flex flex-col gap-1" data-testid="work-skill-locales">
-        <h3 className="font-medium">地区与法域</h3>
-        <p>语言：{m.locales.join("、")}；法域：{m.jurisdictions.join("、")}</p>
+        <h3 className="font-medium">{t("bilingualR13R14.workCatalog.localesHeading")}</h3>
+        <p>{t("bilingualR13R14.workCatalog.localesBody", { locales: m.locales.join(sep), jurisdictions: m.jurisdictions.join(sep) })}</p>
       </section>
 
       <WorkGateStatusPanel skillId={detail.skillId} />
 
       <section className="flex flex-col gap-1">
-        <h3 className="font-medium">版本</h3>
+        <h3 className="font-medium">{t("bilingualR13R14.workCatalog.versionsHeading")}</h3>
         <ul data-testid="work-skill-versions">
           {detail.versions.map((v) => (
             <li key={v.skillVersionId}>
               {v.semanticLabel}
-              {v.current ? "（当前）" : ""}
+              {v.current ? t("bilingualR13R14.workCatalog.currentSuffix") : ""}
             </li>
           ))}
         </ul>
@@ -584,7 +617,7 @@ function DetailBody({
 
       {detail.successor && (
         <p data-testid="work-skill-successor">
-          后继：
+          {t("bilingualR13R14.workCatalog.successorPrefix")}
           <a
             className="underline"
             data-testid="work-skill-successor-link"
@@ -594,14 +627,12 @@ function DetailBody({
               if (detail.successor) onOpenSkill(detail.successor.skillId);
             }}
           >
-            {detail.successor.name}（{detail.successor.stableId}）
+            {t("bilingualR13R14.workCatalog.successorLink", { name: detail.successor.name, stableId: detail.successor.stableId })}
           </a>
         </p>
       )}
 
       {detail.canManageChannel && (
-        // key 绑当前通道/后继：PATCH 成功后详情重载，控件本地态（目标通道/证据/后继）随之重置，
-        // 避免拿旧 target 与新 expectedChannel 组出不合法的转移。
         <AdminActions
           key={`${detail.skillId}:${detail.channel}:${detail.successorSkillId ?? ""}`}
           detail={detail}
@@ -614,12 +645,12 @@ function DetailBody({
 }
 
 function AdminActions({ detail, onChanged }: { detail: WorkSkillCatalogDetail; onChanged: () => void }) {
+  const { locale, t } = useI18n();
   const allowed = WORK_SKILL_CHANNEL_TRANSITIONS[detail.channel];
   const [target, setTarget] = React.useState<WorkSkillChannel | "">(allowed[0] ?? "");
   const [evidence, setEvidence] = React.useState("");
   const [successor, setSuccessor] = React.useState(detail.successorSkillId ?? "");
   const [message, setMessage] = React.useState<string | null>(null);
-  // R3 步 9：门判定上线前，转 verified 必须带 gateEvidenceRef —— 提交前就拦下，而不是等服务端 409。
   const evidenceMissing = target === "verified" && evidence.trim() === "";
 
   async function submit(change: { channel?: WorkSkillChannel; successorSkillId?: string | null }) {
@@ -631,32 +662,32 @@ function AdminActions({ detail, onChanged }: { detail: WorkSkillCatalogDetail; o
         ...(change.channel === "verified" && evidence.trim() ? { gateEvidenceRef: evidence.trim() } : {}),
         idempotencyKey: window.crypto.randomUUID(),
       });
-      setMessage("已保存");
+      setMessage(t("bilingualR13R14.workCatalog.saved"));
       onChanged();
     } catch (e) {
-      setMessage(`保存失败：${errorText(e)}`);
+      setMessage(t("bilingualR13R14.workCatalog.saveFailed", { message: errorText(e, locale) }));
     }
   }
 
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-3">
-      <h3 className="font-medium">管理</h3>
+      <h3 className="font-medium">{t("bilingualR13R14.workCatalog.manageHeading")}</h3>
       {allowed.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <select
-            aria-label="目标通道"
+            aria-label={t("bilingualR13R14.workCatalog.targetChannelAria")}
             className="rounded-control border border-border bg-background px-2 py-1"
             value={target}
             onChange={(e) => setTarget(e.target.value as WorkSkillChannel)}
           >
             {allowed.map((c) => (
-              <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>
+              <option key={c} value={c}>{t(CHANNEL_MESSAGE_KEYS[c])}</option>
             ))}
           </select>
           {target === "verified" && (
             <Input
               data-testid="work-skill-gate-evidence"
-              placeholder="门证据引用（必填）"
+              placeholder={t("bilingualR13R14.workCatalog.gateEvidencePlaceholder")}
               aria-required
               value={evidence}
               onChange={(e) => setEvidence(e.target.value)}
@@ -664,7 +695,7 @@ function AdminActions({ detail, onChanged }: { detail: WorkSkillCatalogDetail; o
           )}
           {evidenceMissing && (
             <span data-testid="work-skill-gate-evidence-required" className="text-11 text-destructive">
-              转为已验证需填写门证据引用
+              {t("bilingualR13R14.workCatalog.gateEvidenceRequired")}
             </span>
           )}
           <Button
@@ -673,19 +704,19 @@ function AdminActions({ detail, onChanged }: { detail: WorkSkillCatalogDetail; o
             disabled={target === "" || evidenceMissing}
             onClick={() => target !== "" && !evidenceMissing && void submit({ channel: target })}
           >
-            变更通道
+            {t("bilingualR13R14.workCatalog.changeChannel")}
           </Button>
         </div>
       )}
       <div className="flex items-center gap-2">
-        <Input placeholder="后继 Skill ID" value={successor} onChange={(e) => setSuccessor(e.target.value)} />
+        <Input placeholder={t("bilingualR13R14.workCatalog.successorPlaceholder")} value={successor} onChange={(e) => setSuccessor(e.target.value)} />
         <Button
           size="sm"
           variant="outline"
           data-testid="work-skill-set-successor"
           onClick={() => void submit({ successorSkillId: successor.trim() || null })}
         >
-          设置后继
+          {t("bilingualR13R14.workCatalog.setSuccessor")}
         </Button>
       </div>
       {message && <p className="text-11 text-muted-foreground">{message}</p>}

@@ -749,7 +749,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
             {hostInArtifacts && !hostPanel?.hostArtifactsOnly && <button type="button" className="self-start px-4 pt-3 text-12 text-muted-foreground transition-colors hover:text-panel-alt-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => {
               setArtifactListMode(true);
               selectTab("artifacts");
-            }}>‹ 产物列表</button>}
+            }}>{t("bilingualR13R14.chat.backToArtifacts")}</button>}
             {hostPanel?.content}
           </> : activeTab === "materials" ? (
             <>{hostPanel?.materialsContent}<ChatMaterialsPanel

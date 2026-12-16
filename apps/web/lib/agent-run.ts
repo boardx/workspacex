@@ -1,4 +1,10 @@
-import { AGENT_RUN_ERROR_TEXT, AGENT_RUN_FAILURE_REASON_TEXT } from "./agent-run-error-labels";
+import {
+  AGENT_RUN_ERROR_TEXT,
+  AGENT_RUN_ERROR_TEXT_EN,
+  AGENT_RUN_FAILURE_REASON_TEXT,
+  AGENT_RUN_FAILURE_REASON_TEXT_EN,
+} from "./agent-run-error-labels";
+import type { Locale } from "./i18n/locale";
 import { agentRunCreditFailure, notifyCreditFailure } from "./credit-guidance";
 /**
  * #435 —— AgentRun 只读轮询的真实 API 薄封装。
@@ -44,9 +50,10 @@ export type AgentRunFailureReason = z.infer<typeof wave2Runtime.AgentRunFailureR
 
 
 /** 终态错误码 → 人读文案。`code` 为 `null`（读不到具体原因）时给一句诚实的兜底。 */
-export function describeAgentRunError(code: AgentRunError | null): string {
-  if (code === null) return "执行失败，原因未知";
-  return AGENT_RUN_ERROR_TEXT[code] ?? `执行失败（${code}）`;
+export function describeAgentRunError(code: AgentRunError | null, locale: Locale = "zh-CN"): string {
+  if (code === null) return locale === "en" ? "Execution failed for an unknown reason" : "执行失败，原因未知";
+  const table = locale === "en" ? AGENT_RUN_ERROR_TEXT_EN : AGENT_RUN_ERROR_TEXT;
+  return table[code] ?? (locale === "en" ? `Execution failed (${code})` : `执行失败（${code}）`);
 }
 
 /**
@@ -71,11 +78,14 @@ export function describeAgentRunError(code: AgentRunError | null): string {
 export function describeAgentRunFailure(
   code: AgentRunError | null,
   reason?: AgentRunFailureReason | null,
+  locale: Locale = "zh-CN",
 ): string {
-  const head = describeAgentRunError(code);
+  const head = describeAgentRunError(code, locale);
   if (reason === null || reason === undefined) return head;
-  const tail = AGENT_RUN_FAILURE_REASON_TEXT[reason];
-  return tail === undefined ? head : `${head}：${tail}`;
+  const table = locale === "en" ? AGENT_RUN_FAILURE_REASON_TEXT_EN : AGENT_RUN_FAILURE_REASON_TEXT;
+  const tail = table[reason];
+  if (tail === undefined) return head;
+  return locale === "en" ? `${head}: ${tail}` : `${head}：${tail}`;
 }
 
 /**
@@ -93,12 +103,12 @@ export function describeAgentRunFailureForEdition(
   code: AgentRunError | null,
   reason: AgentRunFailureReason | null | undefined,
   edition: DeploymentEditionValue,
+  locale: Locale = "zh-CN",
 ): string {
-  const base = describeAgentRunFailure(code, reason);
-  // 成因给不出建议时退到终态码那张表（例：`MODEL_PROVIDER_NOT_CONFIGURED` 没有成因，
-  // 而它的原文案是「请联系管理员」——本地版没有管理员）。永远只出一句「下一步」。
+  const base = describeAgentRunFailure(code, reason, locale);
   const next = failureNextStep(edition, reason ?? null, code);
-  return next === null ? base : `${base}\n\n下一步：${next}`;
+  if (next === null) return base;
+  return locale === "en" ? `${base}\n\nNext step: ${next}` : `${base}\n\n下一步：${next}`;
 }
 
 /**

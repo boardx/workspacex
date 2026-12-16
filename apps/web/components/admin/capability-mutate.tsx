@@ -25,6 +25,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/files/overlay";
 import { ApiError } from "@/lib/api-client";
+import type { Locale } from "@/lib/i18n/locale";
+import { translate } from "@/lib/i18n/messages";
+import { useI18n } from "@/lib/i18n/provider";
 import {
   addCapability,
   disableCapability,
@@ -37,10 +40,10 @@ import {
 } from "@/lib/live-capabilities";
 
 /** 服务端说了什么就显示什么。`reasonCode` 优先——它是分层的，HTTP 状态码不是。 */
-export function describeMutateError(error: unknown): string {
+export function describeMutateError(error: unknown, locale: Locale = "zh-CN"): string {
   if (error instanceof ApiError) return error.reasonCode ?? `HTTP ${error.status}`;
   if (error instanceof Error) return error.message;
-  return "未知错误";
+  return translate(locale, "bilingualR13R14.common.unknownError");
 }
 
 // ⚠ `focus-visible:outline-none` 必须与 `focus-visible:ring-*` **同一行**：
@@ -63,6 +66,7 @@ export interface MutateContext {
 /* ───────────────────────────── 新增 ───────────────────────────── */
 
 export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
+  const { locale, t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [scope, setScope] = React.useState<VisibilityScope>("org-wide");
@@ -94,19 +98,19 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
     const trimmedAbbr = abbr.trim();
     const trimmedDuty = duty.trim();
     if (!trimmedName) {
-      setError("名称不能为空。");
+      setError(t("bilingualR13R14.capMutate.nameRequired"));
       return;
     }
     // 与契约的 superRefine 同一条规则：「仅某团队可见」却没说是哪个团队，
     // 不是更严的规则，是无法回答的规则。本地先挡一次只是为了给出字段级提示，
     // 服务端与数据库的 CHECK 才是保证——这里放行也不会写坏数据。
     if (scope === "team-only" && !trimmedTeam) {
-      setError("仅团队可见时必须指定拥有它的团队。");
+      setError(t("bilingualR13R14.capMutate.teamRequired"));
       return;
     }
     // #619：agent 目录条目缺 abbr/duty 会在服务端 400——本地先说清楚缺哪个字段。
     if (isAgent && (!trimmedAbbr || !trimmedDuty)) {
-      setError("请填写目录条目的缩写与职责说明。");
+      setError(t("bilingualR13R14.capMutate.abbrDutyRequired"));
       return;
     }
     setBusy(true);
@@ -123,11 +127,15 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
       setOpen(false);
       reset();
     } catch (e) {
-      setError(describeMutateError(e));
+      setError(describeMutateError(e, locale));
     } finally {
       setBusy(false);
     }
   };
+
+  const addLabel = isAgent
+    ? t("bilingualR13R14.capMutate.addListing")
+    : t("bilingualR13R14.capMutate.addSingular", { singular: ctx.singular });
 
   /**
    * 2026-09-02：新增表单收进弹窗（同 Skill 库「新建 skill 应该弹出来一个新的 popup 界面」
@@ -143,7 +151,7 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
         data-testid={`${ctx.prefix}-create`}
       >
         <Plus aria-hidden className="h-3.5 w-3.5" />
-        {isAgent ? "新增目录条目" : `新增 ${ctx.singular}`}
+        {addLabel}
       </Button>
       {open ? <CreateModal /> : null}
     </>
@@ -152,8 +160,8 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
   function CreateModal() {
   return (
     <Modal
-      title={isAgent ? "新增目录条目" : `新增 ${ctx.singular}`}
-      subtitle="写入的是当前组织的能力目录。出现在目录中只代表它可被选择，不代表已经具备运行时。"
+      title={addLabel}
+      subtitle={t("bilingualR13R14.capMutate.createSubtitle")}
       onClose={() => {
         setOpen(false);
         reset();
@@ -170,12 +178,12 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
             就是 422 `AGENT_NOT_FOUND`。这里做"界面消歧"，不下线这个入口。
           */
           <p className="text-12 text-muted-foreground" data-testid={`${ctx.prefix}-create-agent-caveat`}>
-            这里仅新增用于展示的目录条目，不能用于对话。要创建能执行任务的 Agent，请用「新建 / 导入 Agent」。
+            {t("bilingualR13R14.capMutate.agentCaveat")}
           </p>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-12">
-            <span>名称</span>
+            <span>{t("bilingualR13R14.capCatalog.kvName")}</span>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -185,7 +193,7 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
             />
           </label>
           <label className="flex flex-col gap-1 text-12">
-            <span>可见范围</span>
+            <span>{t("bilingualR13R14.skill.live.kvVisibility")}</span>
             <select
               className={SELECT_CLASS}
               value={scope}
@@ -193,13 +201,13 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
               onChange={(e) => setScope(e.target.value as VisibilityScope)}
               data-testid={`${ctx.prefix}-create-scope`}
             >
-              <option value="org-wide">全组织可见</option>
-              <option value="team-only">仅团队可见</option>
+              <option value="org-wide">{t("bilingualR13R14.capCatalog.scopeOrgWide")}</option>
+              <option value="team-only">{t("bilingualR13R14.capCatalog.scopeTeamOnly")}</option>
             </select>
           </label>
           {scope === "team-only" ? (
             <label className="flex flex-col gap-1 text-12 sm:col-span-2">
-              <span>拥有它的团队 ID</span>
+              <span>{t("bilingualR13R14.capMutate.ownerTeamId")}</span>
               <Input
                 value={ownerTeamId}
                 onChange={(e) => setOwnerTeamId(e.target.value)}
@@ -212,24 +220,24 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
           {isAgent ? (
             <>
               <label className="flex flex-col gap-1 text-12">
-                <span>缩写</span>
+                <span>{t("bilingualR13R14.capCatalog.kvInitials")}</span>
                 <Input
                   value={abbr}
                   onChange={(e) => setAbbr(e.target.value)}
                   disabled={busy}
                   autoComplete="off"
-                  placeholder="团队面板徽标用，如 CS"
+                  placeholder={t("bilingualR13R14.capMutate.abbrPlaceholder")}
                   data-testid={`${ctx.prefix}-create-abbr`}
                 />
               </label>
               <label className="flex flex-col gap-1 text-12 sm:col-span-2">
-                <span>职责说明</span>
+                <span>{t("bilingualR13R14.capMutate.dutyLabel")}</span>
                 <Input
                   value={duty}
                   onChange={(e) => setDuty(e.target.value)}
                   disabled={busy}
                   autoComplete="off"
-                  placeholder="请简要描述这个目录条目的职责"
+                  placeholder={t("bilingualR13R14.capMutate.dutyPlaceholder")}
                   data-testid={`${ctx.prefix}-create-duty`}
                 />
               </label>
@@ -242,7 +250,7 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
             data-testid={`${ctx.prefix}-create-error`}
             className="text-12 text-destructive"
           >
-            新增失败：{error}
+            {t("bilingualR13R14.capMutate.createFailed", { error })}
           </p>
         ) : null}
 
@@ -256,7 +264,7 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
               reset();
             }}
           >
-            取消
+            {t("bilingualR13R14.common.cancel")}
           </Button>
           <Button
             size="sm"
@@ -265,7 +273,7 @@ export function CapabilityCreatePanel({ ctx }: { ctx: MutateContext }) {
             onClick={() => void submit()}
             data-testid={`${ctx.prefix}-create-submit`}
           >
-            {busy ? "提交中…" : "确认新增"}
+            {busy ? t("bilingualR13R14.capMutate.submitting") : t("bilingualR13R14.capMutate.confirmCreate")}
           </Button>
         </div>
       </div>
@@ -305,6 +313,7 @@ export function CapabilityEditForm({
    */
   extra?: React.ReactNode;
 }) {
+  const { locale, t } = useI18n();
   const [name, setName] = React.useState(row.name);
   const [scope, setScope] = React.useState<VisibilityScope>(row.scope);
   // ⚠ 刻意**不预填**：`CapabilityListing` 是 `.strict()` 的，里面根本没有 `ownerTeamId`
@@ -320,11 +329,11 @@ export function CapabilityEditForm({
     const trimmedName = name.trim();
     const trimmedTeam = ownerTeamId.trim();
     if (!trimmedName) {
-      setError("名称不能为空。");
+      setError(t("bilingualR13R14.capMutate.nameRequired"));
       return;
     }
     if (scope === "team-only" && !trimmedTeam) {
-      setError("仅团队可见时必须指定拥有它的团队。");
+      setError(t("bilingualR13R14.capMutate.teamRequired"));
       return;
     }
     setBusy(true);
@@ -340,7 +349,7 @@ export function CapabilityEditForm({
       if (!refreshed) return;
       onClose();
     } catch (e) {
-      setError(describeMutateError(e));
+      setError(describeMutateError(e, locale));
     } finally {
       setBusy(false);
     }
@@ -356,7 +365,7 @@ export function CapabilityEditForm({
             disabled={busy}
             autoComplete="off"
             data-testid={`${id}-name`}
-            aria-label="名称"
+            aria-label={t("bilingualR13R14.capCatalog.kvName")}
             className="h-7 max-w-[220px] text-11"
           />
           <select
@@ -365,23 +374,23 @@ export function CapabilityEditForm({
             disabled={busy}
             onChange={(e) => setScope(e.target.value as VisibilityScope)}
             data-testid={`${id}-scope`}
-            aria-label="可见范围"
+            aria-label={t("bilingualR13R14.skill.live.kvVisibility")}
           >
-            <option value="org-wide">全组织可见</option>
-            <option value="team-only">仅团队可见</option>
+            <option value="org-wide">{t("bilingualR13R14.capCatalog.scopeOrgWide")}</option>
+            <option value="team-only">{t("bilingualR13R14.capCatalog.scopeTeamOnly")}</option>
           </select>
           <div className="ml-auto flex items-center gap-1.5">
             <Button size="xs" variant="ghost" disabled={busy} onClick={onClose}>
-              取消
+              {t("bilingualR13R14.common.cancel")}
             </Button>
             <Button variant="primary" size="xs" disabled={busy} onClick={() => void save()} data-testid={`${id}-save`}>
-              {busy ? "保存中…" : "保存"}
+              {busy ? t("bilingualR13R14.capMutate.saving") : t("bilingualR13R14.capMutate.save")}
             </Button>
           </div>
         </div>
         {scope === "team-only" ? (
           <label className="flex flex-col gap-1 text-11">
-            <span>拥有它的团队 ID</span>
+            <span>{t("bilingualR13R14.capMutate.ownerTeamId")}</span>
             <Input
               value={ownerTeamId}
               onChange={(e) => setOwnerTeamId(e.target.value)}
@@ -394,7 +403,7 @@ export function CapabilityEditForm({
         ) : null}
         {error ? (
           <p data-testid={`${id}-error`} className="text-11 text-destructive">
-            更新失败：{error}
+            {t("bilingualR13R14.capMutate.updateFailed", { error })}
           </p>
         ) : null}
         {extra}
@@ -406,7 +415,7 @@ export function CapabilityEditForm({
     <div className="flex w-full flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-12">
-          <span>名称</span>
+          <span>{t("bilingualR13R14.capCatalog.kvName")}</span>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -416,7 +425,7 @@ export function CapabilityEditForm({
           />
         </label>
         <label className="flex flex-col gap-1 text-12">
-          <span>可见范围</span>
+          <span>{t("bilingualR13R14.skill.live.kvVisibility")}</span>
           <select
             className={SELECT_CLASS}
             value={scope}
@@ -424,13 +433,13 @@ export function CapabilityEditForm({
             onChange={(e) => setScope(e.target.value as VisibilityScope)}
             data-testid={`${id}-scope`}
           >
-            <option value="org-wide">全组织可见</option>
-            <option value="team-only">仅团队可见</option>
+            <option value="org-wide">{t("bilingualR13R14.capCatalog.scopeOrgWide")}</option>
+            <option value="team-only">{t("bilingualR13R14.capCatalog.scopeTeamOnly")}</option>
           </select>
         </label>
         {scope === "team-only" ? (
           <label className="flex flex-col gap-1 text-12 sm:col-span-2">
-            <span>拥有它的团队 ID</span>
+            <span>{t("bilingualR13R14.capMutate.ownerTeamId")}</span>
             <Input
               value={ownerTeamId}
               onChange={(e) => setOwnerTeamId(e.target.value)}
@@ -443,15 +452,15 @@ export function CapabilityEditForm({
       </div>
       {error ? (
         <p data-testid={`${id}-error`} className="text-12 text-destructive">
-          更新失败：{error}
+          {t("bilingualR13R14.capMutate.updateFailed", { error })}
         </p>
       ) : null}
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
-          取消
+          {t("bilingualR13R14.common.cancel")}
         </Button>
         <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()} data-testid={`${id}-save`}>
-          {busy ? "保存中…" : "保存"}
+          {busy ? t("bilingualR13R14.capMutate.saving") : t("bilingualR13R14.capMutate.save")}
         </Button>
       </div>
       {extra}
@@ -477,6 +486,7 @@ export function CapabilityDisableDialog({
   onClose(): void;
   onFailed(message: string): void;
 }) {
+  const { locale, t } = useI18n();
   const [mode, setMode] = React.useState<DisableMode>("interrupt");
   const [busy, setBusy] = React.useState(false);
 
@@ -487,7 +497,7 @@ export function CapabilityDisableDialog({
       await ctx.onMutated(result);
       onClose();
     } catch (e) {
-      onFailed(describeMutateError(e));
+      onFailed(describeMutateError(e, locale));
       onClose();
     } finally {
       setBusy(false);
@@ -499,15 +509,15 @@ export function CapabilityDisableDialog({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <AlertTriangle aria-hidden className="h-4 w-4 text-muted-foreground" />
-          停用「{row.name}」
+          {t("bilingualR13R14.capMutate.disableTitle", { name: row.name })}
         </CardTitle>
         <CardDescription>
-          停用后它不再出现在可选择的目录里。受影响的进行中调用数由服务端在停用时统计并返回。
+          {t("bilingualR13R14.capMutate.disableDesc")}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-12 sm:max-w-xs">
-          <span>进行中的调用如何处理</span>
+          <span>{t("bilingualR13R14.capMutate.inFlightLabel")}</span>
           <select
             className={SELECT_CLASS}
             value={mode}
@@ -515,13 +525,13 @@ export function CapabilityDisableDialog({
             onChange={(e) => setMode(e.target.value as DisableMode)}
             data-testid={`${ctx.prefix}-disable-mode`}
           >
-            <option value="interrupt">立即中断（安全事件）</option>
-            <option value="drain">允许跑完当前一轮（版本下线）</option>
+            <option value="interrupt">{t("bilingualR13R14.capMutate.modeInterrupt")}</option>
+            <option value="drain">{t("bilingualR13R14.capMutate.modeDrain")}</option>
           </select>
         </label>
         <div className="flex justify-end gap-2">
           <Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>
-            取消
+            {t("bilingualR13R14.common.cancel")}
           </Button>
           <Button variant="primary"
             size="sm"
@@ -529,7 +539,7 @@ export function CapabilityDisableDialog({
             onClick={() => void confirm()}
             data-testid={`${ctx.prefix}-disable-confirm`}
           >
-            {busy ? "停用中…" : "确认停用"}
+            {busy ? t("bilingualR13R14.capMutate.disabling") : t("bilingualR13R14.capMutate.confirmDisable")}
           </Button>
         </div>
       </CardContent>

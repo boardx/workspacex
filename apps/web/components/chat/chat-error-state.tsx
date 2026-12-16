@@ -3,6 +3,7 @@
 import * as React from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/provider";
 
 /**
  * 「读失败 + 重试」的统一空态。
@@ -23,11 +24,12 @@ export function ErrorState({
   retryTestId: string;
   onRetry: () => void;
 }): JSX.Element {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col items-start gap-2 p-3" data-testid={testId}>
       <p className="text-12 text-destructive">{message}</p>
       <Button size="xs" variant="outline" data-testid={retryTestId} onClick={onRetry}>
-        <RefreshCw aria-hidden className="h-3 w-3" />重试
+        <RefreshCw aria-hidden className="h-3 w-3" />{t("bilingualR13R14.common.retry")}
       </Button>
     </div>
   );

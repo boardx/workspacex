@@ -14,7 +14,7 @@ import type { Locale } from "./i18n/locale";
 import { translate, type MessageKey } from "./i18n/messages";
 import { identity } from "@repo/contracts";
 import type { CapabilityListing } from "./live-capabilities";
-import { ROLE_CATEGORY_LABEL, type AgentDirectoryCard, type PendingOfficialRole } from "./agent-directory";
+import { roleCategoryLabel, type AgentDirectoryCard, type PendingOfficialRole } from "./agent-directory";
 import { workflowDisplayName, findBuiltinWorkflow } from "./workflow-display-copy";
 import { workflowLabel, workflowLabelsOf } from "./workflow-catalog-title-copy";
 
@@ -43,10 +43,10 @@ export interface PickerGroups {
 const norm = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, " ");
 
 /** 数字人的标签：真实 `tags` 优先；一个都没有时回退为 `roleCategory` 分类名。 */
-export function agentTagsOf(card: AgentDirectoryCard | undefined): readonly string[] {
+export function agentTagsOf(card: AgentDirectoryCard | undefined, locale: Locale = "zh-CN"): readonly string[] {
   if (card === undefined) return [];
   if (card.tags.length > 0) return card.tags;
-  return card.roleCategory ? [ROLE_CATEGORY_LABEL[card.roleCategory]] : [];
+  return card.roleCategory ? [roleCategoryLabel(card.roleCategory, locale)] : [];
 }
 
 /** 副标题：roleLabel → duty；与名字相同则不显示（截图里「DT Agent / DT Agent」）。 */
@@ -72,8 +72,8 @@ export function strengthsFor(listing: Pick<CapabilityListing, "name" | "duty">, 
   const duty = (listing.duty ?? "").trim();
   const echoes = [listing.name, card?.roleLabel ?? "", card?.name ?? ""].map(norm);
   if (duty && !echoes.includes(norm(duty))) return duty;
-  const tags = agentTagsOf(card);
-  if (tags.length > 0) return tags.join("、");
+  const tags = agentTagsOf(card, locale);
+  if (tags.length > 0) return tags.join(locale === "en" ? ", " : "、");
   const flows = workflowLabelsOf(card, locale);
   if (flows.length > 0) return joinWithOverflow(flows, 3, locale);
   return null;
@@ -108,7 +108,7 @@ export function shortReason(reason: string | null | undefined, locale: Locale = 
 export function examplePromptsFor(card: AgentDirectoryCard | undefined, locale: Locale = "zh-CN"): string[] {
   const flows = workflowLabelsOf(card, locale);
   if (flows.length > 0) return flows.slice(0, 3).map((workflow) => translate(locale, "chatPicker.walkThrough", { workflow }));
-  const tags = agentTagsOf(card);
+  const tags = agentTagsOf(card, locale);
   if (tags.length > 0) return tags.slice(0, 2).map((tag) => translate(locale, "chatPicker.topicExample", { tag })).concat(translate(locale, "chatPicker.adviceExample"));
   return defaultExamples(locale);
 }
@@ -126,12 +126,13 @@ export function buildPickerGroups(input: {
   readonly pending?: readonly PendingOfficialRole[];
   readonly query?: string;
   readonly filter?: PickerFilter;
+  readonly locale?: Locale;
 }): PickerGroups {
-  const { listings, directory, pending = [], filter = null } = input;
+  const { listings, directory, pending = [], filter = null, locale = "zh-CN" } = input;
   const q = norm(input.query ?? "");
   const entries: PickerEntry[] = listings.map((listing) => {
     const card = directory.get(listing.id);
-    return { listing, card, subtitle: subtitleFor(listing.name, card, listing.duty), tags: agentTagsOf(card) };
+    return { listing, card, subtitle: subtitleFor(listing.name, card, listing.duty), tags: agentTagsOf(card, locale) };
   });
 
   const dhTags = entries.filter((e) => isDigitalHuman(e.card)).flatMap((e) => e.tags);
@@ -140,7 +141,7 @@ export function buildPickerGroups(input: {
   const entryMatches = (e: PickerEntry): boolean => {
     if (filter?.kind === "tag" && !e.tags.includes(filter.value)) return false;
     if (!q) return true;
-    return haystack([e.listing.name, e.listing.duty, e.card?.roleLabel, ...e.tags, ...workflowLabelsOf(e.card), ...(e.card?.workflows.map((w) => w.name) ?? [])]).includes(q);
+    return haystack([e.listing.name, e.listing.duty, e.card?.roleLabel, ...e.tags, ...workflowLabelsOf(e.card, locale), ...(e.card?.workflows.map((w) => w.name) ?? [])]).includes(q);
   };
   const pendingMatches = (p: PendingOfficialRole): boolean => {
     if (filter?.kind === "tag" && !p.tags.includes(filter.value)) return false;

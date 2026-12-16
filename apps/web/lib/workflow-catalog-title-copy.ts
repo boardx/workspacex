@@ -28,9 +28,16 @@ export function catalogWorkflowTitleZh(title: string): string {
  * UIUX r4：目录卡片 / 详情页「可发起」列表的**唯一**显示名解析——内置中文名 → 目录英文 title 的
  * 中文 → 「English（中文）」形状里括号内的中文 → 去掉括号的原名。卡片之间不再有的走中文、有的漏英文。
  */
-export function agentWorkflowLabel(w: { readonly stableId: string; readonly name: string }): string {
+export function agentWorkflowLabel(
+  w: { readonly stableId: string; readonly name: string },
+  locale: Locale = "zh-CN",
+): string {
   const head = (w.name.split(/[（(]/)[0] ?? "").trim();
   const builtin = findBuiltinWorkflow(w.stableId) ?? findBuiltinWorkflow(head.replace(/\s+/g, "-"));
+  if (locale === "en") {
+    if (builtin) return workflowDisplayName(builtin.workflowId, undefined, "en");
+    return workflowDisplayName(w.stableId, w.name || translate("en", "chatPicker.unnamedWorkflow"), "en");
+  }
   if (builtin) return builtin.name;
   const zh = catalogWorkflowTitleZh(head);
   if (zh !== head.replace(/^W\d{3}\s+/, "")) return zh;

@@ -13,7 +13,28 @@ import { skillEntryPoints } from "@repo/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey } from "@/lib/i18n/messages";
+import { localizedText } from "@/lib/entity-localization";
+import { skillCatalogTitle } from "@/lib/skill-catalog-copy";
 import type { SkillListItem } from "@/lib/live-skill";
+
+const ENTRY_COPY_KEYS: Readonly<
+  Record<skillEntryPoints.SkillEntryPointId, { readonly label: MessageKey; readonly promise: MessageKey }>
+> = {
+  "research-and-read": {
+    label: "bilingualR13R14.skill.entry.researchLabel",
+    promise: "bilingualR13R14.skill.entry.researchPromise",
+  },
+  "user-and-business-insight": {
+    label: "bilingualR13R14.skill.entry.insightLabel",
+    promise: "bilingualR13R14.skill.entry.insightPromise",
+  },
+  "write-for-others": {
+    label: "bilingualR13R14.skill.entry.writeLabel",
+    promise: "bilingualR13R14.skill.entry.writePromise",
+  },
+};
 
 /** 该行是否被入口表「接管」（进入某个入口或被隐藏）——这些行不再出现在平铺网格里。 */
 export function isEntryManaged(row: SkillListItem): boolean {
@@ -29,9 +50,9 @@ export function SkillEntryPoints({
   hrefOf,
 }: {
   rows: readonly SkillListItem[];
-  /** 平台行都是 `skills` 表来源（源码文件支撑），点进去走与卡片「编辑源码」同一个目的地。 */
   hrefOf: (row: SkillListItem) => string;
 }) {
+  const { locale, t } = useI18n();
   const bySlug = React.useMemo(() => {
     const m = new Map<string, SkillListItem>();
     for (const r of rows) if (r.platformStableName != null) m.set(r.platformStableName, r);
@@ -39,27 +60,34 @@ export function SkillEntryPoints({
   }, [rows]);
 
   return (
-    <section className="grid gap-3 md:grid-cols-3" data-testid="skill-entry-points" aria-label="按场景找 skill">
+    <section className="grid gap-3 md:grid-cols-3" data-testid="skill-entry-points" aria-label={t("bilingualR13R14.skill.entry.ariaLabel")}>
       {skillEntryPoints.SKILL_ENTRY_POINTS.map((entry) => {
         const members = entry.skillSlugs
           .map((slug) => bySlug.get(slug))
           .filter((r): r is SkillListItem => r !== undefined);
+        const copy = ENTRY_COPY_KEYS[entry.id];
         return (
           <Card key={entry.id} data-testid={`skill-entry-${entry.id}`}>
             <CardContent className="flex h-full flex-col gap-2 pt-4">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-14 font-semibold">{entry.label}</span>
+                <span className="text-14 font-semibold">{copy ? t(copy.label) : entry.label}</span>
                 <Badge tone="outline">{members.length}</Badge>
               </div>
-              <p className="text-11 text-muted-foreground">{entry.promise}</p>
+              <p className="text-11 text-muted-foreground">{copy ? t(copy.promise) : entry.promise}</p>
               {members.length === 0 ? (
-                <p className="text-11 text-muted-foreground">这个场景的 skill 还没有装到当前组织。</p>
+                <p className="text-11 text-muted-foreground">{t("bilingualR13R14.skill.entry.empty")}</p>
               ) : (
                 <ul className="flex flex-col gap-1">
                   {members.map((row) => (
                     <li key={row.skillId}>
                       <Button asChild size="xs" variant="ghost" data-testid="skill-entry-member">
-                        <a href={hrefOf(row)}>{row.name}</a>
+                        <a href={hrefOf(row)}>
+                          {localizedText(
+                            row.display?.requestedLocale === locale ? row.display : undefined,
+                            "name",
+                            skillCatalogTitle(row.name, row.workSkillId, locale),
+                          )}
+                        </a>
                       </Button>
                     </li>
                   ))}

@@ -1683,7 +1683,7 @@ function useCopilotKitV2PanelController({
         : { key: "chatComposer.runtime.generate", params: { name: t.displayName } };
       return {
         id: isPersona ? "chat-persona-summary-trigger" : `chat-template-suggestion-${t.key}`,
-        label: renderChatDisplayText(labelMessage, "zh-CN"),
+        label: renderChatDisplayText(labelMessage, displayLocale),
         labelMessage,
         disabled: running,
         onSelect: isPersona
@@ -1834,10 +1834,11 @@ function GuestLocalSkillsAndDigitalHumanBar({
 }: {
   readonly view: CopilotKitV2PanelViewProps;
 }): JSX.Element | null {
+  const { t } = useI18n();
   const [tools, setTools] = React.useState<GuestMcpTool[]>([]);
   const [autoSpeak, setAutoSpeak] = React.useState(false);
   const [recording, setRecording] = React.useState(false);
-  const [voiceNotice, setVoiceNotice] = React.useState<string | null>(null);
+  const [voiceNotice, setVoiceNotice] = React.useState<ChatOwnedMessage | null>(null);
   const [speaking, setSpeaking] = React.useState(false);
   const [invokingSkill, setInvokingSkill] = React.useState<string | null>(null);
   const lastSpokenIdRef = React.useRef<string | null>(null);
@@ -1908,9 +1909,13 @@ function GuestLocalSkillsAndDigitalHumanBar({
     if (res.ok && res.text) {
       const prefix = cap.baseText ? `${cap.baseText} ` : "";
       view.setInputDraft(`${prefix}${res.text}`);
-      setVoiceNotice(finalize ? `已通过 ${res.engine ?? "SenseVoice"} 转写完成` : "正在实时本地转写…");
+      setVoiceNotice(
+        finalize
+          ? { key: "bilingualR13R14.chat.guest.transcribedBy", params: { engine: res.engine ?? "SenseVoice" } }
+          : { key: "bilingualR13R14.chat.guest.transcribingLive" },
+      );
     } else if (finalize && res.error) {
-      setVoiceNotice(`本地语音转写提示：${res.error}`);
+      setVoiceNotice({ key: "bilingualR13R14.chat.guest.transcribeNotice", params: { error: res.error } });
     }
   }, [view]);
 
@@ -1928,7 +1933,7 @@ function GuestLocalSkillsAndDigitalHumanBar({
 
   const startRecording = React.useCallback(async () => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setVoiceNotice("当前环境不支持麦克风采音");
+      setVoiceNotice({ key: "bilingualR13R14.chat.guest.micUnsupported" });
       return;
     }
     try {
@@ -1952,9 +1957,9 @@ function GuestLocalSkillsAndDigitalHumanBar({
       }, 3500);
       captureRef.current = { stream, ctx, processor, samples, timer, baseText };
       setRecording(true);
-      setVoiceNotice("本地 SenseVoice 实时采音中（16kHz PCM16）…");
+      setVoiceNotice({ key: "bilingualR13R14.chat.guest.recordingSenseVoice" });
     } catch {
-      setVoiceNotice("未获得麦克风权限，无法开始本地语音输入");
+      setVoiceNotice({ key: "bilingualR13R14.chat.guest.micDenied" });
     }
   }, [flushCapture, view.inputDraft]);
 
@@ -1973,7 +1978,7 @@ function GuestLocalSkillsAndDigitalHumanBar({
 
   const handleRunSkill = async (tool: GuestMcpTool) => {
     setInvokingSkill(tool.name);
-    setVoiceNotice(`正在执行本地技能 ${tool.name}…`);
+    setVoiceNotice({ key: "bilingualR13R14.chat.guest.runningSkill", params: { name: tool.name } });
     try {
       const promptInput = view.inputDraft.trim();
       const res = await invokeLocalMcpTool(
@@ -1985,12 +1990,12 @@ function GuestLocalSkillsAndDigitalHumanBar({
         view.agent.addMessage({
           id: `skill-${crypto.randomUUID()}`,
           role: "assistant",
-          content: `【技能执行 · ${tool.name}】\n\`\`\`json\n${preview}\n\`\`\``,
+          content: `${t("bilingualR13R14.chat.guest.skillExecutionHeader", { name: tool.name })}\n\`\`\`json\n${preview}\n\`\`\``,
         });
-        setVoiceNotice(`技能 ${tool.name} 已完成`);
+        setVoiceNotice({ key: "bilingualR13R14.chat.guest.skillCompleted", params: { name: tool.name } });
       } else {
         view.setInputDraft(`/skill ${tool.name} `);
-        setVoiceNotice(`已填入技能指令 /skill ${tool.name}`);
+        setVoiceNotice({ key: "bilingualR13R14.chat.guest.skillCommandInserted", params: { name: tool.name } });
       }
     } finally {
       setInvokingSkill(null);
@@ -2009,7 +2014,7 @@ function GuestLocalSkillsAndDigitalHumanBar({
     >
       <span className="inline-flex items-center gap-1 font-semibold text-foreground">
         <Wrench aria-hidden className="h-3.5 w-3.5 text-primary" />
-        本地技能与数字人
+        {t("bilingualR13R14.chat.guest.barTitle")}
       </span>
 
       <Button
@@ -2020,7 +2025,7 @@ function GuestLocalSkillsAndDigitalHumanBar({
         onClick={() => void (recording ? stopRecording() : startRecording())}
       >
         {recording ? <Square aria-hidden className="mr-1 h-3 w-3" /> : <Mic aria-hidden className="mr-1 h-3 w-3" />}
-        {recording ? "停止本地语音" : "本地语音输入"}
+        {recording ? t("bilingualR13R14.chat.guest.stopLocalVoice") : t("bilingualR13R14.chat.guest.localVoiceInput")}
       </Button>
 
       <Button
@@ -2031,7 +2036,7 @@ function GuestLocalSkillsAndDigitalHumanBar({
         onClick={() => setAutoSpeak((v) => !v)}
       >
         <Volume2 aria-hidden className="mr-1 h-3 w-3" />
-        {autoSpeak ? "数字人自动播报：开" : "数字人自动播报"}
+        {autoSpeak ? t("bilingualR13R14.chat.guest.autoSpeakOn") : t("bilingualR13R14.chat.guest.autoSpeakOff")}
       </Button>
 
       {latestReply && (
@@ -2044,7 +2049,7 @@ function GuestLocalSkillsAndDigitalHumanBar({
           onClick={() => void playAssistantReply(String(latestReply.content))}
         >
           <Volume2 aria-hidden className="mr-1 h-3 w-3" />
-          {speaking ? "播报中…" : "朗读回复"}
+          {speaking ? t("bilingualR13R14.chat.guest.speaking") : t("bilingualR13R14.chat.guest.readReply")}
         </Button>
       )}
 
@@ -2065,7 +2070,7 @@ function GuestLocalSkillsAndDigitalHumanBar({
 
       {voiceNotice && (
         <span role="status" data-testid="guest-voice-status" className="ml-auto text-11 text-muted-foreground">
-          {voiceNotice}
+          {t(voiceNotice.key, voiceNotice.params)}
         </span>
       )}
     </div>

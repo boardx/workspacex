@@ -1,6 +1,14 @@
 "use client";
 
-import { skillCatalogDescription, skillCatalogTitle } from "@/lib/skill-catalog-copy";
+import {
+  skillCatalogDescription,
+  skillCatalogTitle,
+  skillSourceLabel,
+  skillStatusLabel,
+  skillVisibilityLabel,
+} from "@/lib/skill-catalog-copy";
+import type { Locale } from "@/lib/i18n/locale";
+import { translate } from "@/lib/i18n/messages";
 import { ResourceCardTags } from "@/components/ui/resource-card";
 import { dedupeTags } from "@/lib/tag-utils";
 import * as React from "react";
@@ -75,10 +83,12 @@ const WAVE2_BACKED_DUTY_MARKER = "查看/编辑源码请点卡片上的「编辑
 function isSourceFileBacked(row: SkillListItem): boolean {
   return row.duty.includes(WAVE2_BACKED_DUTY_MARKER);
 }
-function descriptionOf(row: SkillListItem): string | undefined {
+function descriptionOf(row: SkillListItem, locale: Locale = "zh-CN"): string | undefined {
+  const matchingDisplay = row.display?.requestedLocale === locale ? row.display : (locale === "zh-CN" ? row.display : undefined);
   return skillCatalogDescription(
     row.workSkillId,
-    isSourceFileBacked(row) ? row.taskDescription : localizedText(row.display, "duty", row.duty),
+    isSourceFileBacked(row) ? row.taskDescription : localizedText(matchingDisplay, "duty", row.duty),
+    locale,
   );
 }
 
@@ -121,23 +131,21 @@ type LoadState =
 
 export function SkillCatalogLive() {
   const { session, identity } = useSession();
+  const { locale, t } = useI18n();
   const orgId = session?.currentOrgId ?? null;
 
   if (orgId === null) {
-    // 未登录不是错误态：这条路径的身份来自 `POST /auth/login` 存下的会话，
-    // 没有会话时后端会 401，界面先说清楚要先登录，而不是发一个注定 401 的请求。
     return (
       <div
         data-testid="skill-catalog-signed-out"
         className="rounded-lg border border-dashed border-border py-10 text-center text-12 text-muted-foreground"
       >
-        Skill 库需要先登录：真实权限由服务端裁决，这里不做本地投影。
+        {t("bilingualR13R14.skill.live.signedOut")}
       </div>
     );
   }
 
-  // #596：身份未就绪时给加载态文案，不把 orgId 当组织名传下去（下游还单独渲染了组织 ID）。
-  return <Catalog orgId={orgId} orgName={currentOrganizationLabel(identity?.org.name)} canManage={identity?.orgRole === "admin"} />;
+  return <Catalog orgId={orgId} orgName={currentOrganizationLabel(identity?.org.name, locale)} canManage={identity?.orgRole === "admin"} />;
 }
 
 /**
@@ -165,10 +173,8 @@ type DetailState =
   | { readonly skillId: string; readonly status: "error"; readonly message: string }
   | { readonly skillId: string; readonly status: "ready"; readonly detail: SkillDetail };
 
-const VISIBILITY_LABEL = { "org-wide": "组织可见", "team-only": "仅本团队" } as const;
-
 function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string; canManage: boolean }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   /**
    * 「编辑源码」目的地——人类反馈（2026-08-17）：点击「编辑」应该打开一个新的界面，
    * 不是在当前列表页里内联展开。直接指向独立页面（`/admin/skill/[id]`，`CapabilityEditPage`）。
@@ -214,7 +220,7 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
       return true;
     } catch (error) {
       if (request !== generation.current || currentOrgId.current !== orgId) return false;
-      setState({ orgId, status: "error", message: describeError(error) });
+      setState({ orgId, status: "error", message: describeError(error, locale) });
       return false;
     }
   }, [orgId, locale]);
@@ -272,14 +278,17 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
    * 只是不再按维度分三行，而是同画布模板库一样汇总成一条、每个后跟数量。
    */
   const tagsOf = React.useCallback((row: SkillListItem): readonly CatalogTag[] => [
-    tagOf(row.source),
-    tagOf(row.status),
-    tagOf(row.visibility, VISIBILITY_LABEL[row.visibility]),
-    ...(row.tags ?? []).map((t) => ({ key: `tag-${tagSlug(t)}`, label: t })),
-  ], []);
+    tagOf(row.source, skillSourceLabel(row.source, locale)),
+    tagOf(row.status, skillStatusLabel(row.status, locale)),
+    tagOf(row.visibility, skillVisibilityLabel(row.visibility, locale)),
+    ...(row.tags ?? []).map((tag) => ({ key: `tag-${tagSlug(tag)}`, label: tag })),
+  ], [locale]);
   const searchTextOf = React.useCallback(
-    (row: SkillListItem): string => [row.name, localizedText(row.display, "name", skillCatalogTitle(row.name, row.workSkillId)), row.skillId, descriptionOf(row), ...(row.tags ?? [])].join(" "),
-    [],
+    (row: SkillListItem): string => {
+      const matchingDisplay = row.display?.requestedLocale === locale ? row.display : (locale === "zh-CN" ? row.display : undefined);
+      return [row.name, localizedText(matchingDisplay, "name", skillCatalogTitle(row.name, row.workSkillId, locale)), row.skillId, descriptionOf(row, locale), ...(row.tags ?? [])].join(" ");
+    },
+    [locale],
   );
 
   const selectedRow = selectedKey === null ? null : (rows.find((r) => r.skillId === selectedKey) ?? null);
@@ -299,7 +308,7 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
         if (!cancelled) setDetailState({ skillId: selectedKey, status: "ready", detail });
       })
       .catch((error) => {
-        if (!cancelled) setDetailState({ skillId: selectedKey, status: "error", message: describeError(error) });
+        if (!cancelled) setDetailState({ skillId: selectedKey, status: "error", message: describeError(error, locale) });
       });
     return () => {
       cancelled = true;
@@ -336,14 +345,16 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
     <EntityCatalog<SkillListItem>
       prefix="skill-catalog"
       rootTestId="skill-catalog-live"
-      title="Skill 库"
+      title={t("bilingualR13R14.skill.live.title")}
       description={
         <>
-          skill 是一份声明式契约（提示词模板 ＋ 输入输出 schema ＋ 数据范围声明）。新建出来的是
-          <strong className="text-background-foreground">草稿</strong>：要变成「已启用」，得先过安全扫描（自动），
-          再由<strong className="text-background-foreground">另一位</strong>方法论审核人批准 —— 点开卡片，
-          在面板的门禁区走这两步。这里<strong className="text-background-foreground">没有</strong>「启用」按钮：
-          没有第二个评审人，就没有「已启用」。
+          {t("bilingualR13R14.skill.live.descPart1")}
+          <strong className="text-background-foreground">{t("bilingualR13R14.skill.live.descDraftStrong")}</strong>
+          {t("bilingualR13R14.skill.live.descPart2")}
+          <strong className="text-background-foreground">{t("bilingualR13R14.skill.live.descAnotherStrong")}</strong>
+          {t("bilingualR13R14.skill.live.descPart3")}
+          <strong className="text-background-foreground">{t("bilingualR13R14.skill.live.descNoStrong")}</strong>
+          {t("bilingualR13R14.skill.live.descPart4")}
         </>
       }
       eyebrow={
@@ -353,9 +364,9 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
           </span>
           <div className="flex flex-col">
             <span className="text-14 font-semibold">{orgName}</span>
-            <span className="font-mono text-10 text-muted-foreground">组织 ID {orgId}</span>
+            <span className="font-mono text-10 text-muted-foreground">{t("bilingualR13R14.skill.live.orgId", { orgId })}</span>
           </div>
-          <Badge tone="outline">真实数据</Badge>
+          <Badge tone="outline">{t("bilingualR13R14.skill.live.realData")}</Badge>
         </div>
       }
       headerActions={canManage ?
@@ -368,7 +379,7 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
           }}
           data-testid="skill-create-open"
         >
-          <Plus aria-hidden className="h-3.5 w-3.5" /> 新建 skill
+          <Plus aria-hidden className="h-3.5 w-3.5" /> {t("bilingualR13R14.skill.live.createSkill")}
         </Button> : null
       }
       notices={
@@ -384,16 +395,12 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
               checked={showHidden}
               onChange={(e) => setShowHidden(e.target.checked)}
               data-testid="skill-show-hidden"
-              label={`显示自动调用的底层能力（${hiddenCount}）`}
+              label={t("bilingualR13R14.skill.live.showHidden", { count: hiddenCount })}
             />
           ) : null}
         </>
       }
       status={
-        /**
-         * ⚠ 首屏还在飞的时候刚建出来的那一行也得看得见（#861）：有乐观行就按 ready 画，
-         *   否则「提示说建好了、列表里没有」这个状态会一直挂到 GET 回来为止。
-         */
         visibleState.status === "ready" || rows.length > 0
           ? { kind: "ready" }
           : visibleState.status === "error"
@@ -404,99 +411,96 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
       keyOf={(row) => row.skillId}
       searchTextOf={searchTextOf}
       tagsOf={tagsOf}
-      renderCard={(row) => ({
-        title: localizedText(row.display, "name", skillCatalogTitle(row.name, row.workSkillId)),
-        subtitle: `${row.source} · ${VISIBILITY_LABEL[row.visibility]}`,
-        badges: <Badge tone={row.status === "已启用" ? "primary" : "neutral"}>{row.status}</Badge>,
-        description: descriptionOf(row),
-        // G5：`tags` 为空数组时什么都不渲染——「没打标签」不是需要向使用者解释的异常状态。
-        tags: (row.tags ?? []).length > 0 ? <ResourceCardTags tags={dedupeTags(row.tags ?? [])} testId="skill-catalog-tags" /> : undefined,
-        meta: (
-          <span>
-            满意度{" "}
-            {/* ⚠ null ⟺ 样本不足。契约逐字：不得为了填满界面而给一个 0%。 */}
-            {row.satisfaction === null ? "样本不足" : `${Math.round(row.satisfaction * 100)}%`}
-          </span>
-        ),
-        actions: (
-          <CardActions>
-            {/*
-              G2/G6：`isSourceFileBacked` 为真的行在 `skill_contracts` 里没有对应
-              记录，「查看契约」必 404（见上方文件头长注）——换成真实可达的
-              「编辑源码」，不是两个都摆、其中一个是死路。
-            */}
-            {isSourceFileBacked(row) ? (canManage ?
-              <Button asChild size="xs" variant="ghost" data-testid="skill-catalog-edit-source">
-                <a href={editSourceHref(row.skillId)}>编辑源码</a>
-              </Button> : null
-            ) : (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setSelectedKey(row.skillId)}
-                data-testid="skill-catalog-detail"
-              >
-                查看契约
-              </Button>
-            )}
-          </CardActions>
-        ),
-      })}
+      renderCard={(row) => {
+        const matchingDisplay = row.display?.requestedLocale === locale ? row.display : (locale === "zh-CN" ? row.display : undefined);
+        return {
+          title: localizedText(matchingDisplay, "name", skillCatalogTitle(row.name, row.workSkillId, locale)),
+          subtitle: `${skillSourceLabel(row.source, locale)} · ${skillVisibilityLabel(row.visibility, locale)}`,
+          badges: <Badge tone={row.status === "已启用" ? "primary" : "neutral"}>{skillStatusLabel(row.status, locale)}</Badge>,
+          description: descriptionOf(row, locale),
+          tags: (row.tags ?? []).length > 0 ? <ResourceCardTags tags={dedupeTags(row.tags ?? [])} testId="skill-catalog-tags" /> : undefined,
+          meta: (
+            <span>
+              {t("bilingualR13R14.skill.live.satisfaction")}{" "}
+              {row.satisfaction === null ? t("bilingualR13R14.skill.live.insufficientSamples") : `${Math.round(row.satisfaction * 100)}%`}
+            </span>
+          ),
+          actions: (
+            <CardActions>
+              {isSourceFileBacked(row) ? (canManage ?
+                <Button asChild size="xs" variant="ghost" data-testid="skill-catalog-edit-source">
+                  <a href={editSourceHref(row.skillId)}>{t("bilingualR13R14.skill.live.editSource")}</a>
+                </Button> : null
+              ) : (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => setSelectedKey(row.skillId)}
+                  data-testid="skill-catalog-detail"
+                >
+                  {t("bilingualR13R14.skill.live.viewContract")}
+                </Button>
+              )}
+            </CardActions>
+          ),
+        };
+      }}
       onRefresh={() => void load()}
       emptyState={
         rows.length > 0
-          ? "除上面三个场景入口里的平台 skill 外，当前组织还没有自己的 skill。"
-          : "当前组织还没有任何 skill。这里就是真实空态 —— 不会替你生成示例 skill。"
+          ? t("bilingualR13R14.skill.live.emptyOnlyPlatform")
+          : t("bilingualR13R14.skill.live.emptyAll")
       }
-      searchPlaceholder="按名字、ID、职责或标签搜索 skill…"
+      searchPlaceholder={t("bilingualR13R14.skill.live.searchPlaceholder")}
       selectedKey={selectedKey}
       onSelect={setSelectedKey}
       detailTestId="skill-detail-panel"
       detailWidth="lg"
-      detailTitle={(row) => localizedText(row.display, "name", skillCatalogTitle(row.name, row.workSkillId))}
-      detailSubtitle={(row) => `${row.source} · ${row.status} · ${row.skillId}`}
+      detailTitle={(row) => {
+        const matchingDisplay = row.display?.requestedLocale === locale ? row.display : (locale === "zh-CN" ? row.display : undefined);
+        return localizedText(matchingDisplay, "name", skillCatalogTitle(row.name, row.workSkillId, locale));
+      }}
+      detailSubtitle={(row) => `${skillSourceLabel(row.source, locale)} · ${skillStatusLabel(row.status, locale)} · ${row.skillId}`}
       renderDetail={(row) => (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col divide-y divide-border-subtle">
-            {descriptionOf(row) ? <KV k="职责" v={descriptionOf(row)} /> : null}
-            <KV k="可见范围" v={VISIBILITY_LABEL[row.visibility]} />
-            <KV k="当前版本" v={row.currentVersionId ?? "还没有生效版本"} />
-            <KV k="满意度" v={row.satisfaction === null ? "样本不足" : `${Math.round(row.satisfaction * 100)}%`} />
-            {(row.tags ?? []).length > 0 ? <KV k="标签" v={(row.tags ?? []).join("、")} /> : null}
+            {descriptionOf(row, locale) ? <KV k={t("bilingualR13R14.skill.live.kvDuty")} v={descriptionOf(row, locale)} /> : null}
+            <KV k={t("bilingualR13R14.skill.live.kvVisibility")} v={skillVisibilityLabel(row.visibility, locale)} />
+            <KV k={t("bilingualR13R14.skill.live.kvCurrentVersion")} v={row.currentVersionId ?? t("bilingualR13R14.skill.live.noActiveVersion")} />
+            <KV k={t("bilingualR13R14.skill.live.satisfaction")} v={row.satisfaction === null ? t("bilingualR13R14.skill.live.insufficientSamples") : `${Math.round(row.satisfaction * 100)}%`} />
+            {(row.tags ?? []).length > 0 ? <KV k={t("bilingualR13R14.skill.live.kvTags")} v={(row.tags ?? []).join(locale === "en" ? ", " : "、")} /> : null}
           </div>
           {isSourceFileBacked(row) && canManage ? (
             <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-panel p-3">
               <p className="text-11 text-muted-foreground">
-                这条 skill 的内容在源文件里（`skills` 表来源）——名称、可见范围与文件树 / 代码
-                在独立编辑页里改。
+                {t("bilingualR13R14.skill.live.sourceBackedNote")}
               </p>
               <Button asChild size="xs" variant="outline" className="self-start" data-testid="skill-detail-edit-source">
-                <a href={editSourceHref(row.skillId)}>编辑源码</a>
+                <a href={editSourceHref(row.skillId)}>{t("bilingualR13R14.skill.live.editSource")}</a>
               </Button>
             </div>
           ) : null}
           {detailState?.skillId === row.skillId && detailState.status === "loading" ? (
-            <p data-testid="skill-detail-loading" className="text-11 text-muted-foreground">正在读取契约…</p>
+            <p data-testid="skill-detail-loading" className="text-11 text-muted-foreground">{t("bilingualR13R14.skill.live.readingContract")}</p>
           ) : null}
           {detailState?.skillId === row.skillId && detailState.status === "error" ? (
             <p data-testid="skill-detail-error" className="text-12 text-destructive">
-              详情读取失败：{detailState.message}
+              {t("bilingualR13R14.skill.live.detailReadFailed", { message: detailState.message })}
             </p>
           ) : null}
           {detailState?.skillId === row.skillId && detailState.status === "ready" ? (
             <DetailBody detail={detailState.detail} onStatusChanged={onStatusChanged} />
           ) : null}
           <p className="text-10 text-muted-foreground">
-            没有「删除」：对存在任何引用的 skill 硬删永久拒绝，停用（`POST /skills/:id/disable`）本波次
-            没有引用清单生产者、必然被拒——摆一个注定失败的按钮比没有按钮更糟。
+            {t("bilingualR13R14.skill.live.noDeleteNote")}
           </p>
         </div>
       )}
     >
       {creating && canManage ? (
         <Modal
-          title="新建 Skill"
-          subtitle="两条路径：从 GitHub 导入／从市场挑一个改"
+          title={t("bilingualR13R14.skill.live.modalTitle")}
+          subtitle={t("bilingualR13R14.skill.live.modalSubtitle")}
           onClose={() => setCreating(false)}
           testid="skill-create-modal"
           width="lg"
@@ -550,11 +554,6 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
 
 type CreateMode = "import" | "market";
 
-const CREATE_MODE_TABS: readonly { id: CreateMode; label: string }[] = [
-  { id: "import", label: "从 GitHub 导入" },
-  { id: "market", label: "从市场挑一个改" },
-];
-
 function CreateModeTabs({
   mode,
   onChange,
@@ -562,9 +561,14 @@ function CreateModeTabs({
   mode: CreateMode;
   onChange: (mode: CreateMode) => void;
 }) {
+  const { t } = useI18n();
+  const tabs: readonly { id: CreateMode; label: string }[] = [
+    { id: "import", label: t("bilingualR13R14.skill.live.modeImport") },
+    { id: "market", label: t("bilingualR13R14.skill.live.modeMarket") },
+  ];
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="skill-create-mode-tabs">
-      {CREATE_MODE_TABS.map((tab) => (
+      {tabs.map((tab) => (
         <Button
           key={tab.id}
           size="xs"
@@ -580,21 +584,14 @@ function CreateModeTabs({
   );
 }
 
-/**
- * 「从市场挑一个改」——如实标注未接后端，不摆 mock 数字冒充真实。
- * 证据与去处见上方文件头长注。
- */
 function MarketPickUnavailable() {
+  const { t } = useI18n();
   return (
     <Card data-testid="skill-create-market-unavailable">
       <CardContent className="flex flex-col gap-1.5 pt-4">
-        <p className="text-12 font-medium">这条路径还没有后端</p>
+        <p className="text-12 font-medium">{t("bilingualR13R14.skill.live.marketUnavailableTitle")}</p>
         <p className="text-11 leading-relaxed text-muted-foreground">
-          「从市场挑一个改」需要一个 market/marketplace 数据源——`packages/contracts`
-          里目前不存在任何这样的操作。Skill 库与市场原型（`?screen=library-prototype`）
-          与后台签核原型（`AgNewSkill`）里的「Claude Code 社区 1,842 个」这类数字都是
-          UI 先行阶段的 mock，不代表真实可拉取的市场目录。这里不搬那份 mock 数字冒充真实——
-          需要先补市场浏览的后端契约（另开 ADR-023 签核），已记录为独立 issue。
+          {t("bilingualR13R14.skill.live.marketUnavailableBody")}
         </p>
       </CardContent>
     </Card>
@@ -627,35 +624,39 @@ function DetailBody({
   detail: SkillDetail;
   onStatusChanged: (skillId: string, status: SkillListItem["status"]) => void;
 }) {
+  const { locale, t } = useI18n();
   const { contract, gateResults } = detail;
   return (
     <div className="flex flex-col gap-3" data-testid="skill-detail-contract">
-      <Block label="提示词模板" body={contract.promptTemplate} />
-      <Block label="输入 schema" body={contract.inputSchema} />
-      <Block label="输出 schema" body={contract.outputSchema} />
+      <Block label={t("bilingualR13R14.skill.live.promptTemplate")} body={contract.promptTemplate} />
+      <Block label={t("bilingualR13R14.skill.live.inputSchema")} body={contract.inputSchema} />
+      <Block label={t("bilingualR13R14.skill.live.outputSchema")} body={contract.outputSchema} />
       <Block
-        label="数据范围声明"
-        body={contract.dataScope.length === 0 ? "（未声明任何数据范围）" : contract.dataScope.join("、")}
+        label={t("bilingualR13R14.skill.live.dataScope")}
+        body={contract.dataScope.length === 0 ? t("bilingualR13R14.skill.live.noDataScope") : contract.dataScope.join(locale === "en" ? ", " : "、")}
       />
-      <Block label="兜底声明" body={contract.fallbackDeclaration} />
+      <Block label={t("bilingualR13R14.skill.live.fallbackDeclaration")} body={contract.fallbackDeclaration} />
 
       <div className="flex flex-wrap items-center gap-2 text-11">
-        <span className="text-muted-foreground">双重门禁</span>
+        <span className="text-muted-foreground">{t("bilingualR13R14.skill.live.dualGate")}</span>
         <Badge tone={gateResults.securityScan === null ? "outline" : "primary"}>
-          {/* null = 还没扫过，是真实空态，不是「通过」。 */}
-          安全扫描 {gateResults.securityScan ?? "未执行"}
+          {t("bilingualR13R14.skill.live.securityScan", { status: gateResults.securityScan ?? t("bilingualR13R14.skill.live.notExecuted") })}
         </Badge>
         <Badge tone={gateResults.methodologyReviewPassed ? "primary" : "outline"}>
-          方法论审核 {gateResults.methodologyReviewPassed ? "已通过" : "未通过"}
+          {t("bilingualR13R14.skill.live.methodologyReview", {
+            status: gateResults.methodologyReviewPassed
+              ? t("bilingualR13R14.skill.live.reviewPassed")
+              : t("bilingualR13R14.skill.live.reviewNotPassed"),
+          })}
         </Badge>
       </div>
 
       {detail.latestTrialRun === null ? (
         <p data-testid="skill-detail-trialrun-empty" className="text-11 text-muted-foreground">
-          最近一次试跑：还没有跑过。这是真实空态，不是失败 —— 试跑用例仍然没有 HTTP 边界。
+          {t("bilingualR13R14.skill.live.trialRunEmpty")}
         </p>
       ) : (
-        <Block label="最近一次试跑输出" body={detail.latestTrialRun.output} />
+        <Block label={t("bilingualR13R14.skill.live.trialRunOutput")} body={detail.latestTrialRun.output} />
       )}
 
       <GatePanel detail={detail} onStatusChanged={onStatusChanged} />
@@ -695,7 +696,7 @@ function GatePanel({
    *   两者是两个不同的事实，服务端注释里写了为什么它们各占一处
    *   （`skill.controller.ts` 的 `getSkillDetail` 分支）。
    */
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const versionId = detail.currentVersionId;
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -712,7 +713,7 @@ function GatePanel({
       const message = await run();
       if (message !== null) setNotice(message);
     } catch (caught) {
-      setError(t("skill.review.error", { action: what, error: describeError(caught) }));
+      setError(t("skill.review.error", { action: what, error: describeError(caught, locale) }));
     } finally {
       setBusy(false);
     }
@@ -763,7 +764,7 @@ function GatePanel({
               // 草稿屏上它只可能是「草稿」；不匹配时服务端返回 SKILL_VERSION_CHANGED。
               const out = await submitSkillForReview(versionId, "草稿");
               onStatusChanged(detail.skill.skillId, out.status);
-              return t("skill.review.submitResult", { status: out.status });
+              return t("skill.review.submitResult", { status: skillStatusLabel(out.status, locale) });
             })
           }
         >
@@ -783,7 +784,7 @@ function GatePanel({
                 riskAcks: acked,
               });
               onStatusChanged(detail.skill.skillId, out.skillStatus);
-              return t("skill.review.approveResult", { status: out.skillStatus, record: out.reviewRecordId });
+              return t("skill.review.approveResult", { status: skillStatusLabel(out.skillStatus, locale), record: out.reviewRecordId });
             })
           }
         >
@@ -803,7 +804,7 @@ function GatePanel({
                 riskAcks: acked,
               });
               onStatusChanged(detail.skill.skillId, out.skillStatus);
-              return t("skill.review.returnResult", { status: out.skillStatus });
+              return t("skill.review.returnResult", { status: skillStatusLabel(out.skillStatus, locale) });
             })
           }
         >
@@ -827,7 +828,7 @@ function GatePanel({
             <Checkbox
               key={f.riskItemId}
               data-testid="skill-gate-ack"
-              label={`${f.kind}：${f.detail}`}
+              label={locale === "en" ? `${f.kind}: ${f.detail}` : `${f.kind}：${f.detail}`}
               checked={acked.includes(f.riskItemId)}
               onChange={(e) =>
                 setAcked((prev) =>
@@ -872,10 +873,11 @@ function Block({ label, body }: { label: string; body: string }) {
  * 见 `skill.controller.ts:344-352`）会显示成空；只有状态码时，422 底下的六种
  * 校验失败又分不开。两者一起才定位得了。
  */
-function describeError(error: unknown): string {
+function describeError(error: unknown, locale: Locale = "zh-CN"): string {
   if (error instanceof ApiError) {
-    return `${error.reasonCode ?? "无 reasonCode"}（HTTP ${error.status}）`;
+    const code = error.reasonCode ?? translate(locale, "bilingualR13R14.skill.live.noReasonCode");
+    return translate(locale, "bilingualR13R14.skill.live.errorEnvelope", { code, status: error.status });
   }
   if (error instanceof Error) return error.message;
-  return "未知错误";
+  return translate(locale, "bilingualR13R14.common.unknownError");
 }
