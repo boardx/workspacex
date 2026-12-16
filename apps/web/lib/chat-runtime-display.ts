@@ -1,5 +1,9 @@
 import { wave2Runtime } from "@repo/contracts";
-import { describeCopilotkitV2RunError } from "./copilotkit-v2-error-copy";
+import {
+  AIDT_CONTEXT_ERROR_TEXT,
+  AIDT_CONTEXT_ERROR_TEXT_EN,
+  describeCopilotkitV2RunError,
+} from "./copilotkit-v2-error-copy";
 import { describePlanFailureReason } from "./plan-control-copy";
 import { TRANSPORT_ERROR_TEXT } from "./chat-runtime-labels";
 import { phaseLabelForKind, phaseLabelForToolName, phaseLabelForCallSkillArgs } from "./agent-run-phase";
@@ -21,6 +25,12 @@ for (const code of wave2Runtime.AgentRunError.options) {
 const transportKeys = new Map<string, MessageKey>(
   (Object.keys(TRANSPORT_ERROR_TEXT) as (keyof typeof TRANSPORT_ERROR_TEXT)[]).map(code => [TRANSPORT_ERROR_TEXT[code], `chatComposer.runtime.transport.${code}`]),
 );
+const aidtErrorsEn = new Map<string, string>(
+  (Object.keys(AIDT_CONTEXT_ERROR_TEXT) as (keyof typeof AIDT_CONTEXT_ERROR_TEXT)[]).map(code => [
+    AIDT_CONTEXT_ERROR_TEXT[code],
+    AIDT_CONTEXT_ERROR_TEXT_EN[code],
+  ]),
+);
 export function renderChatDisplayText(value: ChatDisplayText, locale: Locale): string {
   if (typeof value === "string") return value;
   if ("key" in value) return translate(locale, value.key, value.params);
@@ -29,6 +39,8 @@ export function renderChatDisplayText(value: ChatDisplayText, locale: Locale): s
   if (run) return describePlanFailureReason(run.code, run.reason, "cloud", locale);
   const transport = transportKeys.get(value.text);
   if (transport) return translate(locale, transport);
+  const aidt = aidtErrorsEn.get(value.text);
+  if (aidt) return aidt;
   if (value.text === describeCopilotkitV2RunError(null)) return translate(locale, "chatComposer.runtime.unknown");
   if (value.text === describeCopilotkitV2RunError("UNREGISTERED_ERROR")) return translate(locale, "chatComposer.runtime.generic");
   return value.text;

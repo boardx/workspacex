@@ -27,6 +27,10 @@ import { chatMessageFailuresEn, chatMessageFailuresZhCN } from "./chat-message-f
 import { chatInteractionsEn, chatInteractionsZhCN } from "./chat-interactions";
 import { chatPermissionsEn, chatPermissionsZhCN } from "./chat-permissions";
 import { chatPlanControlEn, chatPlanControlZhCN } from "./chat-plan-control";
+import {
+  chatSkillsAgentsBilingualEn,
+  chatSkillsAgentsBilingualZhCN,
+} from "./chat-skills-agents-bilingual";
 
 export const chatZhCN = {
   ...chatPlanControlZhCN,
@@ -53,6 +57,7 @@ export const chatZhCN = {
   ...chatRunsZhCN,
   ...chatEscalationZhCN,
   ...chatLandingZhCN,
+  ...chatSkillsAgentsBilingualZhCN,
 } as const;
 export const chatEn: Record<keyof typeof chatZhCN, string> = {
   ...chatPlanControlEn,
@@ -79,4 +84,5 @@ export const chatEn: Record<keyof typeof chatZhCN, string> = {
   ...chatRunsEn,
   ...chatEscalationEn,
   ...chatLandingEn,
+  ...chatSkillsAgentsBilingualEn,
 };

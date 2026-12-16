@@ -14,6 +14,8 @@ import {
   subscribeModelPolicyChange,
   type ModelRoutingPolicy,
 } from "../../lib/model-routing-policy";
+import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
 export interface ChatRuntimeRouteBadgeProps {
   readonly securityMode: localAiRuntime.RuntimeSecurityModeValue;
@@ -30,16 +32,19 @@ export interface ChatRuntimeRouteBadgeProps {
   readonly onSignIn?: () => void;
 }
 
-const MODE_LABELS: Readonly<
-  Record<localAiRuntime.RuntimeSecurityModeValue, { readonly zh: string; readonly en: string }>
+const MODE_MESSAGE_KEYS: Readonly<
+  Record<localAiRuntime.RuntimeSecurityModeValue, MessageKey>
 > = {
-  "local-only": { zh: "纯本地", en: "Local Only" },
-  "hybrid-ai": { zh: "混合", en: "Hybrid" },
-  "private-ai": { zh: "云端", en: "Cloud" },
+  "local-only": "bilingualR13R14.chat.route.modeLocalOnly",
+  "hybrid-ai": "bilingualR13R14.chat.route.modeHybrid",
+  "private-ai": "bilingualR13R14.chat.route.modeCloud",
 };
 
 export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.ReactElement {
-  const locale: ChatRouterLocale = props.locale ?? "zh";
+  const { locale: contextLocale, t } = useI18n();
+  const isEn = props.locale !== undefined ? props.locale === "en" : contextLocale === "en";
+  const locale: "zh" | "en" = isEn ? "en" : "zh";
+  const labelLocale = isEn ? "en" : "zh-CN";
   const [probe, setProbe] = React.useState<LocalRuntimeCatalogProbe>(
     props.initialProbe ?? {
       healthy: false,
@@ -132,13 +137,15 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
           className="rounded-full border border-border bg-card px-2 py-0.5 text-11 text-muted-foreground"
         >
           {effectivePolicy.preset === "local-only"
-            ? "A·纯本地"
+            ? (labelLocale === "en" ? "A · Local Only" : t("bilingualR13R14.chat.route.presetLocalOnly"))
             : effectivePolicy.preset === "hybrid-cn"
-              ? "B·国内均衡"
+              ? (labelLocale === "en" ? "B · Balanced Hybrid" : t("bilingualR13R14.chat.route.presetHybridCn"))
               : effectivePolicy.preset === "hybrid-flagship"
-                ? "C·全球旗舰"
-                : "D·自定义"}
-          {effectivePolicy.privacyLock.lockLocalAttachments ? " · 隐私锁" : ""}
+                ? (labelLocale === "en" ? "C · Global Flagship" : t("bilingualR13R14.chat.route.presetHybridFlagship"))
+                : (labelLocale === "en" ? "D · Custom" : t("bilingualR13R14.chat.route.presetCustom"))}
+          {effectivePolicy.privacyLock.lockLocalAttachments
+            ? (labelLocale === "en" ? " · Privacy Lock" : t("bilingualR13R14.chat.route.privacyLockSuffix"))
+            : ""}
         </span>
       ) : null}
 
@@ -146,6 +153,14 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
         <div className="inline-flex items-center rounded-full border border-border bg-background p-0.5">
           {(["local-only", "hybrid-ai", "private-ai"] as const).map((mode) => {
             const active = props.securityMode === mode;
+            const modeText =
+              labelLocale === "en"
+                ? mode === "local-only"
+                  ? "Local Only"
+                  : mode === "hybrid-ai"
+                    ? "Hybrid"
+                    : "Cloud"
+                : t(MODE_MESSAGE_KEYS[mode]);
             return (
               <button
                 key={mode}
@@ -157,7 +172,7 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {MODE_LABELS[mode][locale]}
+                {modeText}
               </button>
             );
           })}
@@ -171,15 +186,15 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
           className="rounded-full border border-destructive/40 bg-background px-2.5 py-0.5 text-11 font-medium text-foreground transition-colors duration-fast hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {plan.recoveryAction === "open-model-manager"
-            ? locale === "zh"
-              ? "配置本地模型"
+            ? labelLocale === "zh-CN"
+              ? t("bilingualR13R14.chat.route.setupLocalModel")
               : "Setup Local Model"
             : plan.recoveryAction === "authorize-cloud"
-              ? locale === "zh"
-                ? "授权云端访问"
+              ? labelLocale === "zh-CN"
+                ? t("bilingualR13R14.chat.route.authorizeCloud")
                 : "Authorize Cloud"
-              : locale === "zh"
-                ? "去登录"
+              : labelLocale === "zh-CN"
+                ? t("bilingualR13R14.chat.route.signIn")
                 : "Sign In"}
         </button>
       ) : null}

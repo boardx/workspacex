@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { translate } from "@/lib/i18n/messages";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@repo/contracts/locale";
 import { localizedText, translatedText } from "@/lib/entity-localization";
@@ -16,13 +17,14 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { ApiError } from "@/lib/api-client";
 import { httpFailureText } from "@/lib/http-failure-text";
 import {
-  ROLE_CATEGORY_LABEL,
   agentDisplayNameByAvatar,
   agentDisplayName,
   agentSubtitle,
   getAgentDirectoryCard,
   getAgentDirectoryProfile,
+  isRecognizedOfficialRoleTitle,
   officialRoleDuty,
+  roleCategoryLabel,
   type AgentDirectoryCard,
   type AgentDirectoryProfile,
 } from "@/lib/agent-directory";
@@ -85,7 +87,7 @@ export async function loadAgentDetailExtras(agentId: string, orgId: string | nul
     const item = byId.get(pin.skillId);
     if (!item) return [];
     const display = item.currentVersionId === pin.versionId ? item.display : undefined;
-    const name = localizedText(display, "name", workSkillDisplayName(item.name));
+    const name = localizedText(display, "name", workSkillDisplayName(item.name, locale));
     return name ? [{ skillId: pin.skillId, versionId: pin.versionId, name,
       duty: item.currentVersionId === pin.versionId ? localizedText(display, "duty", skillDuty(item)) : null }] : [];
   });
@@ -249,7 +251,14 @@ function Section({ id, testid, icon: Icon, title, aside, children }: {
 }
 
 /** 只有真有中文显示名才把名字拼进句子；纯英文名 / 占位名一律用中性句，避免「发起「未命名流程」」。 */
-export function workflowPrefill(name: string): string {
+export function workflowPrefill(name: string, locale: Locale = "zh-CN"): string {
+  if (locale === "en") {
+    const unnamedEn = translate("en", "chatPicker.unnamedWorkflow");
+    if (!name.trim() || name === unnamedEn || name === UNNAMED_WORKFLOW_LABEL) {
+      return "Help me start a workflow. My goal is: ";
+    }
+    return `Please help me start the "${name}" workflow. My goal is: `;
+  }
   if (name === UNNAMED_WORKFLOW_LABEL || !/\p{Script=Han}/u.test(name)) return "帮我发起一个工作流。我的目标是：";
   return `请帮我发起「${name}」工作流。我的目标是：`;
 }
@@ -259,13 +268,24 @@ function AgentDetailBody({ card, extras, onStartChat }: {
   extras: ExtrasState;
   onStartChat: (agentId: string, prefill?: string) => void;
 }) {
-  const { t } = useI18n();
-  const name = agentDisplayName(card);
-  const avatarAlt = translatedText(card.display, "avatarAlt");
+  const { locale, t } = useI18n();
+  const name = agentDisplayName(card, locale);
+  const matchingDisplay =
+    card.display?.requestedLocale === locale
+      ? card.display
+      : locale === "zh-CN" && card.display?.requestedLocale !== "en"
+        ? card.display
+        : undefined;
+  const avatarAlt = translatedText(matchingDisplay, "avatarAlt");
   const serverDuty = extras.kind === "ready" ? extras.extras.duty : null;
-  const duty = serverDuty ?? officialRoleDuty(card);
-  const subtitle = agentSubtitle(card, duty);
-  const tags = card.tags.length > 0 ? card.tags : card.roleCategory ? [ROLE_CATEGORY_LABEL[card.roleCategory]] : [];
+  const duty =
+    (locale === "en" && card.catalogSource === "official" && serverDuty && /\p{Script=Han}/u.test(serverDuty)
+      ? null
+      : serverDuty) ??
+    officialRoleDuty(card, locale) ??
+    serverDuty;
+  const subtitle = agentSubtitle(card, duty, locale);
+  const tags = card.tags.length > 0 ? card.tags : card.roleCategory ? [roleCategoryLabel(card.roleCategory, locale)] : [];
   const ready = card.readiness === "ready";
 
   return (
@@ -275,7 +295,7 @@ function AgentDetailBody({ card, extras, onStartChat }: {
           data-testid="agent-detail-portrait"
           initials={card.initials}
           avatarKey={card.avatar?.key ?? null}
-          {...(avatarAlt ? { "aria-label": avatarAlt } : {})}
+          {...(avatarAlt ? { "aria-label": avatarAlt } : locale === "en" ? { "aria-label": `${name} avatar` } : {})}
           tone="ai"
           className="h-20 w-20 text-24 ring-2 ring-ai-tint"
         />
@@ -315,7 +335,7 @@ function AgentDetailBody({ card, extras, onStartChat }: {
         <div className="flex min-w-0 flex-col gap-4">
           <Section id="agent-detail-duty-h" testid="agent-detail-duty-section" icon={Target} title={t("agent.detail.responsibilities")}>
             <p data-testid="agent-detail-duty" className="mt-2 text-13 leading-relaxed text-card-foreground">
-              {duty ?? `${card.roleCategory ? t("agent.detail.dutyCategory", { category: ROLE_CATEGORY_LABEL[card.roleCategory] }) : ""}${t("agent.detail.dutyFallback")}`}
+              {duty ?? `${card.roleCategory ? t("agent.detail.dutyCategory", { category: roleCategoryLabel(card.roleCategory, locale) }) : ""}${t("agent.detail.dutyFallback")}`}
             </p>
             <p className="mt-2 text-11 text-muted-foreground">{t("agent.detail.escalation")}</p>
           </Section>
@@ -337,7 +357,7 @@ function AgentDetailBody({ card, extras, onStartChat }: {
               />
             ) : (
               <ul className="mt-3 flex flex-col divide-y divide-border rounded-control border border-border">
-                {card.workflows.map((wf) => ({ ...wf, name: agentWorkflowLabel(wf) })).map((w) => (
+                {card.workflows.map((wf) => ({ ...wf, name: agentWorkflowLabel(wf, locale) })).map((w) => (
                   <li key={w.stableId} data-testid="agent-detail-workflow" className="flex items-center gap-3 px-3 py-2.5">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-accent text-accent-foreground">
                       <Workflow aria-hidden className="h-3.5 w-3.5" />
@@ -348,7 +368,7 @@ function AgentDetailBody({ card, extras, onStartChat }: {
                       variant="outline"
                       data-testid="agent-detail-workflow-launch"
                       aria-label={t("agent.detail.launchNamed", { name: w.name })}
-                      onClick={() => onStartChat(card.agentId, workflowPrefill(w.name))}
+                      onClick={() => onStartChat(card.agentId, workflowPrefill(w.name, locale))}
                     >
                       {t("agent.detail.workflowLaunch")}
                     </Button>
@@ -426,17 +446,27 @@ function AgentDetailBody({ card, extras, onStartChat }: {
             {extras.kind === "ready" && extras.extras.delegationTargets.length > 0 && (
               <>
                 <ul className="mt-3 flex flex-col gap-1">
-                  {extras.extras.delegationTargets.map((t) => {
-                    const targetAvatarAlt = translatedText(t.display, "avatarAlt");
+                  {extras.extras.delegationTargets.map((target) => {
+                    const targetAvatarAlt = translatedText(target.display, "avatarAlt");
+                    const targetName =
+                      locale === "en"
+                        ? agentDisplayNameByAvatar(
+                            target.avatar?.key,
+                            target.name,
+                            target.display,
+                            "en",
+                            isRecognizedOfficialRoleTitle(target.avatar?.key, target.name) ? "official" : undefined,
+                          )
+                        : agentDisplayNameByAvatar(target.avatar?.key, target.name, target.display);
                     return (
-                      <li key={t.agentId} data-testid="agent-detail-handoff-target">
+                      <li key={target.agentId} data-testid="agent-detail-handoff-target">
                         <Link
-                          href={`/agent/${encodeURIComponent(t.agentId)}`}
+                          href={`/agent/${encodeURIComponent(target.agentId)}`}
                           className="flex items-center gap-2.5 rounded-control px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <Avatar initials={t.initials} avatarKey={t.avatar?.key ?? null} {...(targetAvatarAlt ? { "aria-label": targetAvatarAlt } : {})} tone="ai" size="lg" />
+                          <Avatar initials={target.initials} avatarKey={target.avatar?.key ?? null} {...(targetAvatarAlt ? { "aria-label": targetAvatarAlt } : locale === "en" ? { "aria-label": `${targetName} avatar` } : {})} tone="ai" size="lg" />
                           <span className="min-w-0 truncate text-12 font-medium text-card-foreground">
-                            {agentDisplayNameByAvatar(t.avatar?.key, t.name, t.display)}
+                            {targetName}
                           </span>
                         </Link>
                       </li>

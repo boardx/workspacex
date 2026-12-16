@@ -56,6 +56,7 @@ export function AgentPicker({
    */
   side?: "up" | "down";
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useChatPopoverSlot("chat-agent-picker");
   const containerRef = React.useRef<HTMLDivElement>(null);
   const selected = agents?.find((agent) => agent.id === selectedAgentId) ?? null;
@@ -103,18 +104,18 @@ export function AgentPicker({
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label="运行 Agent"
-        title={selected ? `运行 Agent：${selected.name}` : "运行 Agent"}
+        aria-label={t("bilingualR13R14.chat.picker.runAgent")}
+        title={selected ? t("bilingualR13R14.chat.picker.runAgentNamed", { name: selected.name }) : t("bilingualR13R14.chat.picker.runAgent")}
         onClick={() => setOpen((value) => !value)}
       >
         {selected ? <Avatar initials={selected.abbr} avatarKey={avatarKeyOf(selected.id)} tone="ai" size="xs" /> : null}
-        <span className="truncate text-11">{selected?.name ?? (agents?.length ? "选择 Agent" : "没有可选 Agent")}</span>
+        <span className="truncate text-11">{selected?.name ?? (agents?.length ? t("bilingualR13R14.chat.picker.selectAgent") : t("bilingualR13R14.chat.picker.noAgents"))}</span>
         <span aria-hidden className="text-9 text-muted-foreground">▾</span>
       </Button>
       {open && agents?.length ? (
         <div
           role="listbox"
-          aria-label="运行 Agent"
+          aria-label={t("bilingualR13R14.chat.picker.runAgent")}
           data-testid="chat-agent-select-listbox"
           className={`absolute ${side === "down" ? "top-8" : "bottom-8"} left-0 z-10 w-48 rounded-lg border border-border bg-popover p-1 shadow-md`}
         >

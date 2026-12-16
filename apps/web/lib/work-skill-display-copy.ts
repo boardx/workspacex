@@ -6,6 +6,9 @@
  * 没写时（由 `tests/lib/display-copy-single-source.test.ts` 机械核对与 S*.md 标题逐条相等，漂移即红） `workSkillDisplayName` 返回 null，调用方应隐藏该项而不是打印编号。
  */
 
+import authoredTitles from "../../../skills/localizations/work-stack-v2.json";
+import type { Locale } from "./i18n/locale";
+
 export const WORK_SKILL_NAMES: Readonly<Record<string, string>> = {
   S003: "企业内部检索",
   S005: "会前准备",
@@ -95,6 +98,10 @@ export const WORK_SKILL_NAMES: Readonly<Record<string, string>> = {
   S199: "商业模式分析",
 };
 
+const WORK_SKILL_NAMES_EN: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(authoredTitles.skills).map(([id, entry]) => [id.toUpperCase(), entry.en.name]),
+);
+
 const STABLE_ID = /^S\d{3}$/;
 
 /** 名字看起来是技能稳定编号（如 `S061`）。 */
@@ -103,8 +110,10 @@ export function isWorkSkillStableId(name: string): boolean {
 }
 
 /** 技能显示名：普通名字原样返回；稳定编号换成中文名，查不到返回 null。 */
-export function workSkillDisplayName(name: string): string | null {
+export function workSkillDisplayName(name: string, locale: Locale = "zh-CN"): string | null {
   const n = name.trim();
   if (!isWorkSkillStableId(n)) return n;
-  return WORK_SKILL_NAMES[n.toUpperCase()] ?? null;
+  const upper = n.toUpperCase();
+  if (locale === "en") return WORK_SKILL_NAMES_EN[upper] ?? WORK_SKILL_NAMES[upper] ?? null;
+  return WORK_SKILL_NAMES[upper] ?? null;
 }

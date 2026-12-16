@@ -544,6 +544,7 @@ export function ChatAttachmentList({
 export function ChatAttachmentDock({
   ctl, open, disabled, onClose,
 }: { ctl: ChatAttachmentsController; open: boolean; disabled?: boolean; onClose: () => void }) {
+  const { t } = useI18n();
   const photoSlot = React.useContext(ChatPhotoUploadSlot);
   const audioAccept = [".wav", ".mp3", ...ATTACHMENT_MIME_ALLOWLIST.filter(mime => mime.startsWith("audio/"))].join(",");
   const photoAccept = "image/jpeg,image/png,image/webp";
@@ -554,15 +555,15 @@ export function ChatAttachmentDock({
       {photoSlot && createPortal(<>
         {photoSlot.dataset.interviewMaterials && <>
           <Button type="button" size="sm" variant="outline" disabled={disabled || ctl.atLimit}
-            onClick={() => audioPicker.current?.click()}>上传访谈录音</Button>
+            onClick={() => audioPicker.current?.click()}>{t("bilingualR13R14.chat.attach.uploadInterviewAudio")}</Button>
           <input ref={audioPicker} hidden type="file" accept={audioAccept}
-            aria-label="选择访谈录音（WAV 或 MP3）" disabled={disabled || ctl.atLimit}
+            aria-label={t("bilingualR13R14.chat.attach.selectInterviewAudioAria")} disabled={disabled || ctl.atLimit}
             onChange={event => { ctl.pickFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
         </>}
         <Button type="button" size="sm" variant="outline" disabled={disabled || ctl.atLimit}
-          onClick={() => photoPicker.current?.click()}>📷 上传白板/便利贴</Button>
+          onClick={() => photoPicker.current?.click()}>{t("bilingualR13R14.chat.attach.uploadWhiteboard")}</Button>
         <input ref={photoPicker} hidden multiple type="file" accept={photoSlot.dataset.interviewMaterials ? photoAccept + "," + audioAccept : photoAccept}
-          aria-label={photoSlot.dataset.interviewMaterials ? "选择白板照片或访谈录音" : "选择白板或便利贴照片"} disabled={disabled || ctl.atLimit}
+          aria-label={photoSlot.dataset.interviewMaterials ? t("bilingualR13R14.chat.attach.selectWhiteboardOrAudioAria") : t("bilingualR13R14.chat.attach.selectWhiteboardAria")} disabled={disabled || ctl.atLimit}
           onChange={event => { ctl.pickFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />
       </>, photoSlot)}
       <input

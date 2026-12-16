@@ -189,13 +189,13 @@ export function TaskNotifications({
                   center.dismissToast();
                 }}
               >
-                立即前往查看 →
+                {t("bilingualR13R14.notifications.viewNow")}
               </button>
             )}
           </div>
           <button
             type="button"
-            aria-label="关闭提醒"
+            aria-label={t("bilingualR13R14.notifications.dismissToastAria")}
             onClick={center.dismissToast}
             className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted"
           >
@@ -241,7 +241,7 @@ export function TaskNotifications({
                   onClick={() => void center.markRead()}
                 >
                   <CheckCheck className="h-3.5 w-3.5" />
-                  <span>{locale === "zh-CN" ? "全部标为已读" : "Mark all read"}</span>
+                  <span>{t("bilingualR13R14.notifications.markAllReadShort")}</span>
                 </Button>
               )}
               {unread.length > 0 && (
@@ -250,8 +250,8 @@ export function TaskNotifications({
                   size="icon"
                   variant={showAiDigest ? "secondary" : "ghost"}
                   className="h-7 w-7"
-                  aria-label="AI 通知摘要"
-                  title="AI 一键总结未读通知"
+                  aria-label={t("bilingualR13R14.notifications.aiDigestAria")}
+                  title={t("bilingualR13R14.notifications.aiDigestTitle")}
                   onClick={() => setShowAiDigest((v) => !v)}
                 >
                   <Sparkles className="h-3.5 w-3.5 text-primary" />
@@ -262,8 +262,8 @@ export function TaskNotifications({
                 size="icon"
                 variant={showPrefs ? "secondary" : "ghost"}
                 className="h-7 w-7"
-                aria-label="通知偏好设置"
-                title="勿扰 / 声音 / 桌面通知设置"
+                aria-label={t("bilingualR13R14.notifications.prefsAria")}
+                title={t("bilingualR13R14.notifications.prefsTitle")}
                 onClick={() => setShowPrefs((v) => !v)}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -274,10 +274,14 @@ export function TaskNotifications({
           {/* Inline AI Notification Digest */}
           {showAiDigest && unread.length > 0 && (
             <div className="space-y-1 rounded-lg border border-primary/30 bg-primary/5 p-2 text-[11px]">
-              <p className="font-semibold text-primary">✨ AI 未读摘要（{unread.length} 类提醒）</p>
+              <p className="font-semibold text-primary">
+                {t("bilingualR13R14.notifications.aiDigestHeading", { count: unread.length })}
+              </p>
               <p className="text-muted-foreground">
-                紧急事项（@提及/会议/好友）：{unread.filter((u) => u.head.kind === "mention" || u.head.kind === "huddle" || u.head.kind === "friend_request").length} 条 ·
-                常规消息/任务：{unread.filter((u) => u.head.kind === "message" || u.head.kind === "task").length} 条
+                {t("bilingualR13R14.notifications.aiDigestCounts", {
+                  urgent: unread.filter((u) => u.head.kind === "mention" || u.head.kind === "huddle" || u.head.kind === "friend_request").length,
+                  regular: unread.filter((u) => u.head.kind === "message" || u.head.kind === "task").length,
+                })}
               </p>
             </div>
           )}
@@ -286,7 +290,7 @@ export function TaskNotifications({
           {showPrefs && (
             <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-2 text-xs">
               <div className="flex items-center justify-between gap-1">
-                <span>勿扰模式 (DND)</span>
+                <span>{t("bilingualR13R14.notifications.dndLabel")}</span>
                 <div className="flex items-center gap-1">
                   <Button
                     type="button"
@@ -316,14 +320,16 @@ export function TaskNotifications({
                       })
                     }
                   >
-                    {center.preferences.dndEnabled ? "已开启" : "已关闭"}
+                    {center.preferences.dndEnabled
+                      ? t("bilingualR13R14.notifications.dndOn")
+                      : t("bilingualR13R14.notifications.dndOff")}
                   </Button>
                 </div>
               </div>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1">
                   {center.preferences.soundEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
-                  提示音
+                  {t("bilingualR13R14.notifications.soundLabel")}
                 </span>
                 <Button
                   type="button"
@@ -337,11 +343,13 @@ export function TaskNotifications({
                     })
                   }
                 >
-                  {center.preferences.soundEnabled ? "开启" : "静音"}
+                  {center.preferences.soundEnabled
+                    ? t("bilingualR13R14.notifications.soundOn")
+                    : t("bilingualR13R14.notifications.soundMuted")}
                 </Button>
               </div>
               <div className="flex items-center justify-between">
-                <span>系统桌面推送</span>
+                <span>{t("bilingualR13R14.notifications.desktopLabel")}</span>
                 <Button
                   type="button"
                   size="sm"
@@ -356,7 +364,9 @@ export function TaskNotifications({
                     });
                   }}
                 >
-                  {center.preferences.desktopEnabled ? "已授权" : "开启"}
+                  {center.preferences.desktopEnabled
+                    ? t("bilingualR13R14.notifications.desktopAuthorized")
+                    : t("bilingualR13R14.notifications.desktopEnable")}
                 </Button>
               </div>
             </div>
@@ -365,11 +375,11 @@ export function TaskNotifications({
           {/* Category Filter Pills */}
           <div className="flex flex-wrap gap-1" data-testid="notifications-filter-pills">
             {([
-              { id: "all", label: locale === "zh-CN" ? "全部" : "All" },
-              { id: "unread", label: locale === "zh-CN" ? "未读" : "Unread" },
-              { id: "messaging", label: locale === "zh-CN" ? "提及与消息" : "Mentions & Chat" },
-              { id: "huddle", label: locale === "zh-CN" ? "会议" : "Huddle" },
-              { id: "task", label: locale === "zh-CN" ? "任务/系统" : "Tasks" },
+              { id: "all", label: t("bilingualR13R14.notifications.filterAll") },
+              { id: "unread", label: t("bilingualR13R14.notifications.filterUnread") },
+              { id: "messaging", label: t("bilingualR13R14.notifications.filterMessaging") },
+              { id: "huddle", label: t("bilingualR13R14.notifications.filterHuddle") },
+              { id: "task", label: t("bilingualR13R14.notifications.filterTask") },
             ] as const).map((item) => (
               <button
                 key={item.id}

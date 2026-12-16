@@ -14,6 +14,9 @@
  * 被禁止的是**拿 ID 冒充名称**。
  */
 
+import type { Locale } from "./i18n/locale";
+import { translate } from "./i18n/messages";
+
 /** 名称尚在解析中（`GET /identity/me?orgId=` 还没回来）。 */
 export const ORG_NAME_PENDING_LABEL = "组织名称加载中…";
 /** 名称解析失败（该组织的 `/identity/me` 报错）。不重试是刻意的：错误要看得见。 */
@@ -29,8 +32,13 @@ export interface OrganizationSummary {
 }
 
 /** 任何要把组织显示给人看的地方都走这里。 */
-export function organizationLabel(org: OrganizationSummary): string {
+export function organizationLabel(org: OrganizationSummary, locale: Locale = "zh-CN"): string {
   if (org.nameStatus === "ready" && org.name !== null) return org.name;
+  if (locale === "en") {
+    return org.nameStatus === "unavailable"
+      ? translate("en", "bilingualR13R14.org.unavailableName")
+      : translate("en", "bilingualR13R14.org.pendingName");
+  }
   return org.nameStatus === "unavailable" ? ORG_NAME_UNAVAILABLE_LABEL : ORG_NAME_PENDING_LABEL;
 }
 
@@ -38,6 +46,7 @@ export function organizationLabel(org: OrganizationSummary): string {
  * 只知道「当前组织的名字或者没有」的调用点（后台页面头部）用这个。
  * `name` 为 null/undefined = 身份还没就绪 ⇒ 加载态文案，**不是** id。
  */
-export function currentOrganizationLabel(name: string | null | undefined): string {
-  return name != null && name !== "" ? name : ORG_NAME_PENDING_LABEL;
+export function currentOrganizationLabel(name: string | null | undefined, locale: Locale = "zh-CN"): string {
+  if (name != null && name !== "") return name;
+  return locale === "en" ? translate("en", "bilingualR13R14.org.pendingName") : ORG_NAME_PENDING_LABEL;
 }

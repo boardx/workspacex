@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n/provider";
 import {
   discoverSkillsFromUrl,
   importSkillFromUrl,
@@ -68,6 +69,7 @@ function reasonCodeOf(failure: unknown): string {
 }
 
 export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<boolean> }) {
+  const { t } = useI18n();
   /**
    * #1941 —— 默认展开，不是默认收起。
    *
@@ -131,9 +133,9 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
     let refreshError: string | undefined;
     try {
       const refreshed = await onImported();
-      if (!refreshed) refreshError = "目录列表未能自动刷新，请手动点「刷新」。";
+      if (!refreshed) refreshError = t("bilingualR13R14.urlImport.refreshError");
     } catch {
-      refreshError = "目录列表未能自动刷新，请手动点「刷新」。";
+      refreshError = t("bilingualR13R14.urlImport.refreshError");
     }
     if (!active.current || request !== requestGeneration.current) return;
     setResult({
@@ -153,9 +155,9 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
       <CardHeader className="px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
-            <CardTitle className="text-13">从 URL 导入 Skill</CardTitle>
+            <CardTitle className="text-13">{t("bilingualR13R14.urlImport.title")}</CardTitle>
             <CardDescription className="text-11">
-              服务端会抓取该地址并落成一个新 skill 版本；出站地址受 SSRF 门限制，失败会如实告诉你原因。
+              {t("bilingualR13R14.urlImport.desc")}
             </CardDescription>
           </div>
           <Button
@@ -166,13 +168,13 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
             onClick={() => setOpen((v) => !v)}
           >
             <Link2 aria-hidden className="h-3.5 w-3.5" />
-            {open ? "收起导入" : "从 URL 导入"}
+            {open ? t("bilingualR13R14.urlImport.collapse") : t("bilingualR13R14.urlImport.expand")}
           </Button>
         </div>
       </CardHeader>
       {open ? (
         <CardContent className="flex flex-col gap-2 px-4 pb-3 pt-0">
-          <div className="flex items-center gap-1" role="tablist" aria-label="导入模式">
+          <div className="flex items-center gap-1" role="tablist" aria-label={t("bilingualR13R14.urlImport.modeAria")}>
             <Button
               size="sm"
               variant={mode === "single" ? "primary" : "outline"}
@@ -180,7 +182,7 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
               aria-pressed={mode === "single"}
               onClick={() => setMode("single")}
             >
-              单文件 URL
+              {t("bilingualR13R14.urlImport.modeSingle")}
             </Button>
             <Button
               size="sm"
@@ -189,14 +191,14 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
               aria-pressed={mode === "repo"}
               onClick={() => setMode("repo")}
             >
-              仓库/目录 URL
+              {t("bilingualR13R14.urlImport.modeRepo")}
             </Button>
           </div>
 
           {mode === "single" ? (
             <div className="flex flex-col gap-2">
               <label className="text-10 text-muted-foreground" htmlFor="skill-url-import-url">
-                来源 URL（https）
+                {t("bilingualR13R14.urlImport.sourceUrlLabel")}
               </label>
               <Input
                 id="skill-url-import-url"
@@ -206,7 +208,7 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
                 onChange={(e) => changeField(setSourceUrl, e.target.value)}
               />
               <label className="text-10 text-muted-foreground" htmlFor="skill-url-import-name">
-                导入后的显示名
+                {t("bilingualR13R14.urlImport.displayNameLabel")}
               </label>
               <Input
                 id="skill-url-import-name"
@@ -221,21 +223,21 @@ export function SkillUrlImportPanel({ onImported }: { onImported(): Promise<bool
                   disabled={!canSubmit}
                   onClick={() => void submit()}
                 >
-                  {submitting ? "导入中…" : "确认导入"}
+                  {submitting ? t("bilingualR13R14.urlImport.importing") : t("bilingualR13R14.urlImport.confirm")}
                 </Button>
               </div>
               {result.status === "success" ? (
                 <p data-testid="skill-url-import-result" className="text-12 text-success">
                   {/* `replayed` 是服务端说的，不是这里猜的——重放与新导入必须让用户看得出区别。 */}
                   {result.replayed
-                    ? `这次是重放：该 idempotencyKey 之前已导入过，未重复落库（${result.skillId}）`
-                    : `已导入 ${result.fileCount} 个文件（${result.skillId}）`}
-                  {result.refreshError ? `　${result.refreshError}` : ""}
+                    ? t("bilingualR13R14.urlImport.replayed", { skillId: result.skillId })
+                    : t("bilingualR13R14.urlImport.importedFiles", { count: result.fileCount, skillId: result.skillId })}
+                  {result.refreshError ? ` ${result.refreshError}` : ""}
                 </p>
               ) : null}
               {result.status === "error" ? (
                 <p data-testid="skill-url-import-result" className="text-12 text-destructive">
-                  导入失败：{result.message}
+                  {t("bilingualR13R14.urlImport.failed", { message: result.message })}
                 </p>
               ) : null}
             </div>
@@ -273,6 +275,7 @@ type CandidateResult =
  *   skill，与"逐个确认"的要求正相反。
  */
 function SkillRepoDiscoveryPanel({ onImported }: { onImported(): Promise<boolean> }) {
+  const { t } = useI18n();
   const [repoUrl, setRepoUrl] = React.useState("");
   const [scan, setScan] = React.useState<ScanState>({ status: "idle" });
   const active = React.useRef(true);
@@ -299,7 +302,7 @@ function SkillRepoDiscoveryPanel({ onImported }: { onImported(): Promise<boolean
   return (
     <div className="flex flex-col gap-2">
       <label className="text-10 text-muted-foreground" htmlFor="skill-repo-import-url">
-        仓库或目录 URL（https://github.com/&lt;owner&gt;/&lt;repo&gt;[/tree/&lt;branch&gt;[/&lt;path&gt;]]）
+        {t("bilingualR13R14.urlImport.repoUrlLabel")}
       </label>
       <div className="flex items-center gap-2">
         <Input
@@ -318,18 +321,18 @@ function SkillRepoDiscoveryPanel({ onImported }: { onImported(): Promise<boolean
           disabled={repoUrl.trim() === "" || scanning}
           onClick={() => void runScan()}
         >
-          {scanning ? "扫描中…" : "扫描"}
+          {scanning ? t("bilingualR13R14.urlImport.scanning") : t("bilingualR13R14.urlImport.scan")}
         </Button>
       </div>
       {scan.status === "error" ? (
         <p data-testid="skill-repo-import-scan-result" className="text-12 text-destructive">
-          扫描失败：{scan.message}
+          {t("bilingualR13R14.urlImport.scanFailed", { message: scan.message })}
         </p>
       ) : null}
       {scan.status === "found" ? (
         <>
           <p data-testid="skill-repo-import-scan-result" className="text-12 text-muted-foreground">
-            发现了 {scan.skills.length} 个 skill，逐个确认要不要导入。
+            {t("bilingualR13R14.urlImport.scanFound", { count: scan.skills.length })}
           </p>
           <ul className="flex flex-col gap-2">
             {scan.skills.map((candidate) => (
@@ -353,6 +356,7 @@ function SkillCandidateRow({
   candidate: DiscoverSkillsFromUrlOut["skills"][number];
   onImported(): Promise<boolean>;
 }) {
+  const { t } = useI18n();
   const [name, setName] = React.useState(candidate.name);
   const [idempotencyKey, setIdempotencyKey] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<CandidateResult>({ status: "idle" });
@@ -379,9 +383,9 @@ function SkillCandidateRow({
       let refreshError: string | undefined;
       try {
         const refreshed = await onImported();
-        if (!refreshed) refreshError = "目录列表未能自动刷新，请手动点「刷新」。";
+        if (!refreshed) refreshError = t("bilingualR13R14.urlImport.refreshError");
       } catch {
-        refreshError = "目录列表未能自动刷新，请手动点「刷新」。";
+        refreshError = t("bilingualR13R14.urlImport.refreshError");
       }
       if (!active.current) return;
       setResult({
@@ -408,7 +412,9 @@ function SkillCandidateRow({
           {candidate.description ? (
             <span className="text-10 text-muted-foreground">{candidate.description}</span>
           ) : null}
-          <span className="text-10 text-muted-foreground">约 {candidate.fileCount} 个文件</span>
+          <span className="text-10 text-muted-foreground">
+            {t("bilingualR13R14.urlImport.approxFiles", { count: candidate.fileCount })}
+          </span>
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -427,7 +433,11 @@ function SkillCandidateRow({
           disabled={name.trim() === "" || submitting || result.status === "success"}
           onClick={() => void confirmImport()}
         >
-          {submitting ? "导入中…" : result.status === "success" ? "已导入" : "导入"}
+          {submitting
+            ? t("bilingualR13R14.urlImport.importing")
+            : result.status === "success"
+              ? t("bilingualR13R14.urlImport.importedShort")
+              : t("bilingualR13R14.urlImport.importAction")}
         </Button>
       </div>
       {result.status === "success" ? (
@@ -436,9 +446,9 @@ function SkillCandidateRow({
           className="text-11 text-success"
         >
           {result.replayed
-            ? `这次是重放：未重复落库（${result.skillId}）`
-            : `已导入 ${result.fileCount} 个文件（${result.skillId}）`}
-          {result.refreshError ? `　${result.refreshError}` : ""}
+            ? t("bilingualR13R14.urlImport.candidateReplayed", { skillId: result.skillId })
+            : t("bilingualR13R14.urlImport.importedFiles", { count: result.fileCount, skillId: result.skillId })}
+          {result.refreshError ? ` ${result.refreshError}` : ""}
         </p>
       ) : null}
       {result.status === "error" ? (
@@ -446,7 +456,7 @@ function SkillCandidateRow({
           data-testid={`skill-repo-import-candidate-result-${candidate.dirPath}`}
           className="text-11 text-destructive"
         >
-          导入失败：{result.message}
+          {t("bilingualR13R14.urlImport.failed", { message: result.message })}
         </p>
       ) : null}
     </li>

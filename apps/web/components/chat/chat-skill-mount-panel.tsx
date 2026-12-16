@@ -160,7 +160,7 @@ export function ChatSkillMountPanel({
       listSkills(orgId), actingAgentId ? getAgentDirectoryProfile(actingAgentId) : Promise.resolve(null),
     ]);
     if (liveScope.current !== key) return;
-    const enabled = items.filter((item) => item.status === "已启用").map(skillPickerDisplay);
+    const enabled = items.filter((item) => item.status === "已启用");
     const versions = new Map<string, Set<string>>();
     const addVersion = (skillId: string, versionId: string) => {
       const pinned = versions.get(skillId) ?? new Set<string>();
@@ -180,7 +180,7 @@ export function ChatSkillMountPanel({
     }
     const pendingBindings = profile ? (profile as typeof profile & { pendingSkillBindings?: readonly PendingRoleSkill[] }).pendingSkillBindings ?? [] : [];
     setRoleScope({ key, versions, pending: pendingBindings, general });
-    setPool(general ? enabled : enabled.filter((item) => versions.has(item.skillId)));
+    setRawPool(general ? enabled : enabled.filter((item) => versions.has(item.skillId)));
   }, [actingAgentId, orgId, roleScopeKey]);
   const scopedMounts = actingAgentId ? (roleScope?.key === roleScopeKey ? (roleScope.general ? mounts : mounts.filter((entry) => roleScope.versions.get(entry.skillId)?.has(entry.versionId))) : []) : mounts;
 
@@ -190,7 +190,11 @@ export function ChatSkillMountPanel({
    *   而关掉之后两个人同时改同一条对话的挂载列表会静默互相覆盖（E5/V8）。
    */
   const [version, setVersion] = React.useState<string | null>(null);
-  const [pool, setPool] = React.useState<readonly SkillListItem[]>([]);
+  const [rawPool, setRawPool] = React.useState<readonly SkillListItem[]>([]);
+  const pool = React.useMemo(
+    () => rawPool.map((item) => skillPickerDisplay(item, locale)),
+    [rawPool, locale],
+  );
   const [search, setSearch] = React.useState("");
   /*
     issue #1803 gap #3（devapp 实测）——这个候选面板与 `AgentPicker`（运行 Agent
@@ -300,7 +304,7 @@ export function ChatSkillMountPanel({
    * 变成错误态——挂载本身是好的。
    */
   React.useEffect(() => {
-    setPool([]);
+    setRawPool([]);
     setRoleScope(null);
     setPending(false);
     setCleaning(false);

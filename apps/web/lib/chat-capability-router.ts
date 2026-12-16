@@ -30,7 +30,7 @@ import {
 
 export const DEFAULT_LOCAL_RUNTIME_BASE_URL = "http://127.0.0.1:17420";
 
-export type ChatRouterLocale = "zh" | "en";
+export type ChatRouterLocale = "zh" | "zh-CN" | "en";
 
 export type ChatRecoveryAction =
   | "open-model-manager"
@@ -231,7 +231,7 @@ export function buildChatRoutePlan(input: {
   readonly sensitive?: boolean;
   readonly cloudSelection?: ExecutorCloudSelectionContext;
 }): ChatRoutePlan {
-  const locale: ChatRouterLocale = input.locale ?? "zh";
+  const locale: "zh" | "en" = input.locale === "en" ? "en" : "zh";
   const slotId: ModelCapabilitySlotId = input.slotId ?? "chat.fast";
   const hasLocalText = input.probe.availableCapabilities.includes("text.generate");
   const effectivePolicy =
@@ -276,7 +276,7 @@ export function buildChatRoutePlan(input: {
           : "Silent cloud fallback is blocked. Start a local model or explicitly select and authorize a cloud model.",
       policyPreset: input.policy?.preset,
       costTier: "free",
-      costBadge: "本机免费",
+      costBadge: locale === "zh" ? "本机免费" : "Free Locally",
       budgetDowngraded: false,
       privacyLocked: false,
       modeBadge: decision.modeBadge,
@@ -352,7 +352,7 @@ export function buildChatRoutePlan(input: {
           : `Cloud execution blocked (fail-closed): ${decision.reasonCode}`,
       policyPreset: input.policy?.preset,
       costTier: "free",
-      costBadge: "本机免费",
+      costBadge: locale === "zh" ? "本机免费" : "Free Locally",
       budgetDowngraded: decision.reasonCode === "MONTHLY_BUDGET_EXHAUSTED",
       privacyLocked: decision.reasonCode.startsWith("PRIVACY_LOCK"),
       modeBadge: decision.modeBadge,
@@ -399,7 +399,7 @@ export function buildChatRoutePlan(input: {
       errorMessage: null,
       policyPreset: input.policy?.preset,
       costTier: input.policy ? "free" : undefined,
-      costBadge: input.policy ? "本机免费" : undefined,
+      costBadge: input.policy ? (locale === "zh" ? "本机免费" : "Free Locally") : undefined,
       budgetDowngraded: input.policy ? budgetDowngraded : undefined,
       privacyLocked: input.policy ? privacyLocked : undefined,
       modeBadge: "local-default",

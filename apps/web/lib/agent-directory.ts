@@ -33,6 +33,21 @@ export const ROLE_CATEGORY_LABEL: Record<AgentRoleCategory, string> = {
   operations: "项目运营",
 };
 
+export const ROLE_CATEGORY_LABEL_EN: Record<AgentRoleCategory, string> = {
+  research: "Research",
+  product: "Product",
+  sales: "Sales",
+  design: "Design",
+  general: "General",
+  executive: "Executive Strategy",
+  customer_success: "Customer Success",
+  operations: "Project & Operations",
+};
+
+export function roleCategoryLabel(category: AgentRoleCategory, locale: Locale = "zh-CN"): string {
+  return locale === "en" ? ROLE_CATEGORY_LABEL_EN[category] : ROLE_CATEGORY_LABEL[category];
+}
+
 export async function listAgentDirectory(
   filters: { readonly roleCategory?: AgentRoleCategory; readonly q?: string; readonly locale?: Locale } = {},
 ): Promise<readonly AgentDirectoryCard[]> {
@@ -151,18 +166,45 @@ export async function getAgentDirectoryProfile(agentId: string, locale?: Locale)
  * 独占一个 `dh-NN-*` 头像）查。官方角色包的名字是英文角色头衔（签名包内容，改它会改摘要），
  * 成员界面不直接露英文（uiux-r1 cross-cutting）。查不到的 key 原样用后端给的名字。
  */
-const LEGACY_OFFICIAL_DUTIES: Readonly<Record<string,string>> = {
+const LEGACY_OFFICIAL_DUTIES: Readonly<Record<string, string>> = {
+  "dh-01-executive-strategy-partner": "面向复杂战略与经营议题梳理决策简报、情景推演、OKR 对齐与董事会汇报材料，把事实、假设与取舍条件分层呈现。",
   "dh-02-research-knowledge-analyst": "做结构化调研，每个结论都对应一条可追溯的来源，并把发现沉淀进组织知识库；不在证据之外加主观判断。",
   "dh-03-product-manager": "把调研信号变成有优先级的问题陈述和需求文档，让路线图可以追溯到证据，交付可直接进迭代的范围。",
   "dh-05-sales-representative": "筛选线索，推进从首次会面到签约的整条销售管道，每次阶段变化都以客户管理系统里的记录为准。",
-  "dh-11-design-thinking-expert": "主持从洞察到机会、再到实验验证的循环，在做决定前保留多个方向，并把取舍理由记在选中的方案旁边。"
+  "dh-06-customer-success-specialist": "跟踪客户健康度、服务工单与续约信号，准备季度业务回顾与风险挽留方案，区分已核实记录与待确认承诺。",
+  "dh-07-project-operations-manager": "把已批准目标拆解为带依赖与里程碑的执行计划，跟踪基线偏差、容量负荷与变更请求，不编造期限或执行结果。",
+  "dh-11-design-thinking-expert": "主持从洞察到机会、再到实验验证的循环，在做决定前保留多个方向，并把取舍理由记在选中的方案旁边。",
 };
+
+const LEGACY_OFFICIAL_DUTIES_EN: Readonly<Record<string, string>> = {
+  "dh-01-executive-strategy-partner": "Frames executive decision briefs, scenario trade-offs, OKR alignment, and board materials while separating verified facts from assumptions.",
+  "dh-02-research-knowledge-analyst": "Conducts structured research where every claim traces back to a verifiable source, capturing reusable findings into the organizational knowledge base.",
+  "dh-03-product-manager": "Turns research signals into prioritized problem statements and PRDs, keeping roadmaps traceable to evidence and sprint-ready in scope.",
+  "dh-05-sales-representative": "Qualifies leads and advances deals from discovery through close, grounding every stage transition in auditable CRM evidence.",
+  "dh-06-customer-success-specialist": "Monitors customer health, support escalations, and renewal signals to prepare QBRs and save plans grounded in verified account records.",
+  "dh-07-project-operations-manager": "Decomposes approved goals into milestone-backed execution plans while tracking baseline variance, team capacity, and change requests.",
+  "dh-11-design-thinking-expert": "Facilitates loops from user insight to opportunity framing and experiments, preserving alternative directions and explicit trade-off rationale.",
+};
+
 function legacyOfficialCopy(avatarKey: string | null | undefined, locale: Locale = "zh-CN") {
-  if (!avatarKey || !Object.prototype.hasOwnProperty.call(LEGACY_OFFICIAL_DUTIES,avatarKey)) return undefined;
+  if (!avatarKey || !Object.prototype.hasOwnProperty.call(LEGACY_OFFICIAL_DUTIES, avatarKey)) return undefined;
   const number = /^dh-(\d{2})-/.exec(avatarKey)?.[1];
-  const id = number ? `D${number.padStart(3,"0")}` : "";
+  const id = number ? `D${number.padStart(3, "0")}` : "";
   const name = authoredTitles.agents[id as keyof typeof authoredTitles.agents]?.[locale].name;
-  return name ? { name,duty: LEGACY_OFFICIAL_DUTIES[avatarKey]! } : undefined;
+  const duty = locale === "en" ? LEGACY_OFFICIAL_DUTIES_EN[avatarKey] : LEGACY_OFFICIAL_DUTIES[avatarKey];
+  return name && duty ? { name, duty } : undefined;
+}
+
+export function isRecognizedOfficialRoleTitle(
+  avatarKey: string | null | undefined,
+  title: string,
+): boolean {
+  if (!avatarKey || !Object.prototype.hasOwnProperty.call(LEGACY_OFFICIAL_DUTIES, avatarKey)) return false;
+  const number = /^dh-(\d{2})-/.exec(avatarKey)?.[1];
+  const id = number ? `D${number.padStart(3, "0")}` : "";
+  const entry = authoredTitles.agents[id as keyof typeof authoredTitles.agents];
+  const trimmed = title.trim();
+  return Boolean(entry && Object.values(entry).some((copy) => copy.name === trimmed));
 }
 
 type NamedAgent = Pick<AgentDirectoryCard, "name" | "catalogSource" | "avatar" | "display">;
@@ -189,22 +231,50 @@ export function agentDisplayNameByAvatar(
   return localizedText(matchingDisplay, "name", authored ?? fallback);
 }
 
-/** 官方角色的中文一句话职责；非官方或未登记返回 null。 */
-export function officialRoleDuty(agent: NamedAgent): string | null {
-  const fallback = agent.catalogSource === "official" && agent.avatar ? legacyOfficialCopy(agent.avatar.key)?.duty ?? null : null;
-  return localizedText(agent.display, "duty", fallback);
+/** 官方角色的一句话职责；非官方或未登记返回 null。 */
+export function officialRoleDuty(agent: NamedAgent, locale: Locale = "zh-CN"): string | null {
+  const fallback = agent.catalogSource === "official" && agent.avatar
+    ? legacyOfficialCopy(agent.avatar.key, locale)?.duty ?? null
+    : null;
+  const matchingDisplay =
+    agent.display?.requestedLocale === locale
+      ? agent.display
+      : locale === "zh-CN" && agent.display?.requestedLocale !== "en"
+        ? agent.display
+        : undefined;
+  return localizedText(matchingDisplay, "duty", fallback);
 }
 
 /**
  * 角色副标题：与称呼相同（或只是英文原名）时不重复显示——回退到职责一句话，再回退到分类。
  */
-export function agentSubtitle(card: AgentDirectoryCard, duty: string | null = null): string | null {
-  const display = agentDisplayName(card);
-  const translated = translatedText(card.display, "roleLabel");
+export function agentSubtitle(
+  card: AgentDirectoryCard,
+  duty: string | null = null,
+  locale: Locale = "zh-CN",
+): string | null {
+  const matchingDisplay =
+    card.display?.requestedLocale === locale
+      ? card.display
+      : locale === "zh-CN" && card.display?.requestedLocale !== "en"
+        ? card.display
+        : undefined;
+  const display = agentDisplayName(card, locale);
+  const translated = translatedText(matchingDisplay, "roleLabel");
   const label = (translated ?? card.roleLabel).trim();
-  const redundant = label.length === 0 || label === display || label === card.name.trim();
+  const redundant =
+    label.length === 0 ||
+    label.toLowerCase() === display.toLowerCase() ||
+    label === card.name.trim();
+  if (locale === "en") {
+    if (!redundant && (translated !== null || !/\p{Script=Han}/u.test(label))) return label;
+    const candidateDuty = duty && !/\p{Script=Han}/u.test(duty) ? duty : officialRoleDuty(card, "en");
+    const d = localizedText(matchingDisplay, "duty", candidateDuty);
+    if (d && !/\p{Script=Han}/u.test(d)) return d;
+    return card.roleCategory ? `${ROLE_CATEGORY_LABEL_EN[card.roleCategory]} Digital Expert` : null;
+  }
   if (!redundant && (translated !== null || !/^[\x20-\x7e]+$/.test(label))) return label;
-  const d = localizedText(card.display, "duty", duty ?? officialRoleDuty(card));
+  const d = localizedText(matchingDisplay, "duty", duty ?? officialRoleDuty(card, "zh-CN"));
   if (d) return d;
   return card.roleCategory ? `${ROLE_CATEGORY_LABEL[card.roleCategory]}类数字人` : null;
 }
@@ -236,4 +306,14 @@ export async function upgradeOfficialRoleSelections(
 export function authoredPendingRoleName(roleRef: string, locale: Locale, original: string): string {
   const titles = authoredTitles.agents[roleRef as keyof typeof authoredTitles.agents];
   return titles && Object.values(titles).some(copy => copy.name === original) ? titles[locale].name : original;
+}
+
+export function authoredRoleNameByTitle(locale: Locale, original: string): string {
+  const trimmed = original.trim();
+  for (const titles of Object.values(authoredTitles.agents)) {
+    if (Object.values(titles).some((copy) => copy.name === trimmed)) {
+      return titles[locale].name;
+    }
+  }
+  return original;
 }

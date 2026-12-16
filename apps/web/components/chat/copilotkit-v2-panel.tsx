@@ -14,6 +14,7 @@ import { ChatPopoverCoordinatorProvider } from "@/components/chat/chat-popover-c
 import { CopilotKitV2PanelBody } from "@/components/chat/copilotkit-v2-panel-body";
 import type { ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
 import { isGuestLocalSession } from "@/lib/guest-chat-store";
+import { useI18n } from "@/lib/i18n/provider";
 
 /**
  * DA-19 CopilotRuntime 后端适配器 —— `useAgent` 驱动的最小面板，走
@@ -402,6 +403,7 @@ export function CopilotKitV2Panel({
   onVoiceStateChange?: (state: "idle" | "listening") => void;
 } = {}): JSX.Element {
   const { session } = useSession();
+  const { t } = useI18n();
   const orgId = session?.currentOrgId ?? null;
   const bearer = session?.sessionToken ?? null;
   const isGuestLocal = isGuestLocalSession(bearer);
@@ -446,7 +448,7 @@ export function CopilotKitV2Panel({
   // 必填项、不选就发不了，只能替用户选；本轨道服务端本来就有默认 agent，"不选" 是
   // 一个真实存在且必须保持可用的状态，不需要也不应该在前端编造一个选择。
 
-  if (privacy.denied) return <p role="status">当前账号无法读取此对话。</p>;
+  if (privacy.denied) return <p role="status">{t("bilingualR13R14.chat.privacyDenied")}</p>;
   return (
     <div data-chat-panel-body className="flex h-full w-full flex-col gap-2 p-4">
       {/* issue #2020 —— Provider 包住 AgentPicker（Body 内）与 ChatSkillMountPanel 的

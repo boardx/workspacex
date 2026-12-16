@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/provider";
 
 /** 七态里共用的骨架 / 空 / 错误 / 无权限占位。testid 前缀由各屏传入。 */
 
@@ -50,6 +51,7 @@ export function ErrorState({
   message: string;
   onRetry?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="alert"
@@ -58,21 +60,22 @@ export function ErrorState({
     >
       <p className="text-13 text-destructive">{message}</p>
       <Button size="sm" variant="outline" onClick={onRetry}>
-        重试
+        {t("bilingualR13R14.common.retry")}
       </Button>
     </div>
   );
 }
 
 export function DeniedState({ testid }: { testid: string }) {
+  const { t } = useI18n();
   return (
     <div
       data-testid={testid}
       className="flex flex-col items-center gap-2 rounded-lg border border-border py-12 text-center"
     >
-      <p className="text-14 font-medium text-background-foreground">找不到该页面</p>
+      <p className="text-14 font-medium text-background-foreground">{t("bilingualR13R14.common.deniedTitle")}</p>
       <p className="text-12 text-muted-foreground">
-        该资源不存在或你没有访问权限。若需要，请联系组织管理员申请对应角色。
+        {t("bilingualR13R14.common.deniedHint")}
       </p>
     </div>
   );

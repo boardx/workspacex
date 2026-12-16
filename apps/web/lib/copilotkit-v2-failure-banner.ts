@@ -70,17 +70,19 @@ export function isRunSucceededWithOutput(view: {
  * （重试一条已经成功的 run 只会浪费一次真实模型调用）。
  */
 export { RUN_RECOVERED_NOTICE } from "./chat-runtime-labels";
-import { RUN_RECOVERED_NOTICE } from "./chat-runtime-labels";
+import { getRunRecoveredNotice } from "./chat-runtime-labels";
+import type { Locale } from "./i18n/locale";
 
-/**
- * run 的权威视图 → 横幅正文。**两条路径共用这一个函数**：失败当场（`onError` 补读之后）
- * 与刷新后恢复（`handleRunRestored`）。它是"失败横幅说什么"的唯一算法。
- *
- * `fallbackCode` 是 wire 上那个码：视图里没有 `error` 时（老快照）用它兜底，
- * 这样活路径至少不会比修改前更差。
- */
-export function describeFailedRunBanner(view: FailedRunFacts, fallbackCode?: string | null): string {
-  return describeCopilotkitV2RunError(view.error ?? fallbackCode ?? null, view.failureReason ?? null);
+export function describeFailedRunBanner(
+  view: FailedRunFacts,
+  fallbackCode?: string | null,
+  locale: Locale = "zh-CN",
+): string {
+  return describeCopilotkitV2RunError(
+    view.error ?? fallbackCode ?? null,
+    view.failureReason ?? null,
+    locale,
+  );
 }
 
 /**
@@ -136,24 +138,20 @@ export async function resolveLiveRunErrorOutcome(params: {
   readonly runId: string | null;
   readonly code: string | null | undefined;
   readonly bearer?: string;
-  /** 注入点，只为测试；生产恒为 `getAgentRun`。 */
+  readonly locale?: Locale;
   readonly fetchRun?: typeof getAgentRun;
 }): Promise<LiveRunErrorOutcome> {
-  const { runId, code, bearer } = params;
+  const { runId, code, bearer, locale = "zh-CN" } = params;
   const banner = (text: string): LiveRunErrorOutcome => ({ kind: "banner", text });
-  const codeOnly = describeCopilotkitV2RunError(code);
+  const codeOnly = describeCopilotkitV2RunError(code, null, locale);
   const disposition = aguiRunError.dispositionOf(code);
   const wantsApprovalCheck = disposition === "approval_pending";
   if (runId === null) return banner(codeOnly);
   try {
     const view = await (params.fetchRun ?? getAgentRun)(runId, bearer);
-    /*
-     * issue #3387 ① —— **排在所有分支最前面**：这一轮到底成没成，只有 `agent_runs`
-     * 说了算。wire 上那个码说的是「刚才有一步出错了」，它与「这次执行没有成功」是
-     * 两件事——人类实测那一轮里执行条自己写的「有失败步骤」是准确的，被说成失败的
-     * 是横幅。
-     */
-    if (isRunSucceededWithOutput(view)) return { kind: "recovered", text: RUN_RECOVERED_NOTICE };
+    if (isRunSucceededWithOutput(view)) {
+      return { kind: "recovered", text: getRunRecoveredNotice(locale) };
+    }
     if (wantsApprovalCheck) {
       return view.status === "awaiting_tool_permission" && view.pendingApproval
         ? { kind: "reattach_approval", runId }
@@ -161,9 +159,12 @@ export async function resolveLiveRunErrorOutcome(params: {
     }
     if (view.status !== "failed") return banner(codeOnly);
     const creditFailure = agentRunCreditFailure(view.error, view.creditFailure);
-    return { kind: "banner", text: describeFailedRunBanner(view, code), ...(creditGuidance(creditFailure) ? {creditFailure} : {}) };
+    return {
+      kind: "banner",
+      text: describeFailedRunBanner(view, code, locale),
+      ...(creditGuidance(creditFailure) ? { creditFailure } : {}),
+    };
   } catch {
-    // 读不到就如实退回旧文案：这条路径已经在报一个失败了，不该再叠一个失败上去。
     return banner(codeOnly);
   }
 }

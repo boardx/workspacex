@@ -12,6 +12,7 @@ import * as React from "react";
 import { agentRole } from "@repo/contracts";
 import { TagChip } from "@/components/ui/tag-chip";
 import { TagInput, commitDraft } from "@/components/ui/tag-input";
+import { useI18n } from "@/lib/i18n/provider";
 
 const NO_KNOWN_TAGS: ReadonlyMap<string, number> = new Map();
 
@@ -29,6 +30,7 @@ export function AgentTagEditor({
   /** 目录里已有的标签（`标签 → 用量`），给输入框做建议；不给就没有建议。 */
   readonly knownTags?: ReadonlyMap<string, number>;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = React.useState("");
   const limits = { maxTags: agentRole.AGENT_TAGS_MAX, maxTagLength: agentRole.AGENT_TAG_MAX_LENGTH };
 
@@ -43,7 +45,7 @@ export function AgentTagEditor({
         setDraft("");
       }}
     >
-      <span className="text-11 text-muted-foreground">标签（如「销售」「调研」，用于目录和聊天里筛选数字人）</span>
+      <span className="text-11 text-muted-foreground">{t("bilingualR13R14.agentTag.label")}</span>
       {editable ? (
         <TagInput
           value={tags}
@@ -54,11 +56,11 @@ export function AgentTagEditor({
           draft={draft}
           onDraftChange={setDraft}
           testIdPrefix="agent-tag-editor"
-          emptyHint="输入标签，回车确认"
+          emptyHint={t("bilingualR13R14.agentTag.emptyHint")}
         />
       ) : (
         <div data-testid="agent-tag-editor-chips" className="flex flex-wrap gap-1.5">
-          {tags.length === 0 && <span className="text-12 text-muted-foreground">暂无标签</span>}
+          {tags.length === 0 && <span className="text-12 text-muted-foreground">{t("bilingualR13R14.agentTag.noTags")}</span>}
           {tags.map((tag) => (
             <TagChip key={tag} testId={`agent-tag-editor-chip-${tag}`}>{tag}</TagChip>
           ))}

@@ -1,3 +1,4 @@
+import type { Locale } from "@repo/contracts/locale";
 import type { AgentDirectoryCard, AgentRoleCategory } from "./agent-directory";
 
 /** Examples prefill an unsent task; they do not assert that a tool or workflow is executable. */
@@ -36,25 +37,75 @@ const EXAMPLES: Readonly<Record<AgentRoleCategory, readonly AgentTaskExample[]>>
   ],
 };
 
-export function agentTaskExamples(card: Pick<AgentDirectoryCard, "roleCategory">): readonly AgentTaskExample[] {
-  return EXAMPLES[card.roleCategory ?? "general"];
+const EXAMPLES_EN: Readonly<Record<AgentRoleCategory, readonly AgentTaskExample[]>> = {
+  research: [
+    { label: "Synthesize research materials", prompt: "Please organize the research materials I provide, separating facts, inferences, and missing information with source citations." },
+    { label: "Compare evidence", prompt: "Please compare the evidence I provide, highlighting agreements, disagreements, and claims that cannot yet be concluded." },
+  ],
+  product: [
+    { label: "Draft product requirements", prompt: "Please draft product requirements from my materials with clear problem framing, evidence, scope, and acceptance criteria; mark missing details as pending confirmation." },
+    { label: "Prioritize backlog", prompt: "Please help me prioritize these initiatives with explicit rationale, constraints, and trade-offs without approving roadmaps or budgets on my behalf." },
+  ],
+  design: [
+    { label: "Prepare user interviews", prompt: "Please help me prepare user interviews with research questions, an interview guide, and assumptions to confirm without fabricating completed interviews." },
+    { label: "Design a workshop", prompt: "Please design a design-thinking workshop with clear goals, participants, activities, and expected deliverables; mark unknowns as pending confirmation." },
+  ],
+  executive: [
+    { label: "Prepare decision brief", prompt: "Please prepare an executive decision brief separating facts, assumptions, and judgments along with options, risks, and open items." },
+  ],
+  customer_success: [
+    { label: "Organize customer feedback", prompt: "Please organize the customer feedback I provide, preserving sources and separating issues, suggestions, and unverified details into a draft." },
+  ],
+  sales: [
+    { label: "Prepare account meeting", prompt: "Please prepare for an upcoming customer meeting from my notes, summarizing needs, focus areas, and open questions without claiming to read or update CRM." },
+  ],
+  operations: [
+    { label: "Map project action items", prompt: "Please extract action items from my project materials with owners, dependencies, and open questions without inventing deadlines or outcomes." },
+  ],
+  general: [
+    { label: "Organize my notes", prompt: "Please organize the materials I provide into key points and open questions without guessing unread content." },
+  ],
+};
+
+export function agentTaskExamples(
+  card: Pick<AgentDirectoryCard, "roleCategory">,
+  locale: Locale = "zh-CN",
+): readonly AgentTaskExample[] {
+  const key = card.roleCategory ?? "general";
+  return locale === "en" ? EXAMPLES_EN[key] : EXAMPLES[key];
 }
 
 export function directoryWorkflowStatus(
   card: Pick<AgentDirectoryCard, "readiness" | "workflows">,
+  locale: Locale = "zh-CN",
 ): { readonly label: string; readonly tone: "neutral" | "attention"; readonly description: string } {
   if (card.readiness !== "ready") {
-    return {
-      label: "部分能力待开通",
-      tone: "attention",
-      description: "日常对话可以开始；需要额外配置的执行能力，请在详情中核对。",
-    };
+    return locale === "en"
+      ? {
+          label: "Partial Setup Pending",
+          tone: "attention",
+          description: "Everyday chat is ready now; check the profile details for execution capabilities that need additional setup.",
+        }
+      : {
+          label: "部分能力待开通",
+          tone: "attention",
+          description: "日常对话可以开始；需要额外配置的执行能力，请在详情中核对。",
+        };
   }
-  return card.workflows.length === 0
-    ? { label: "对话模式", tone: "neutral", description: "目录未列出关联工作流。" }
+  if (card.workflows.length === 0) {
+    return locale === "en"
+      ? { label: "Chat Mode", tone: "neutral", description: "No associated workflows are listed in the directory." }
+      : { label: "对话模式", tone: "neutral", description: "目录未列出关联工作流。" };
+  }
+  return locale === "en"
+    ? {
+        label: "Workflows Pending Review",
+        tone: "neutral",
+        description: "The directory lists associated workflows without business sign-off status. Check the profile details before launching.",
+      }
     : {
-      label: "流程待确认",
-      tone: "neutral",
-      description: "目录提供的是关联流程信息，不包含业务验收结果。请在详情中核对具体流程是否可发起。",
-    };
+        label: "流程待确认",
+        tone: "neutral",
+        description: "目录提供的是关联流程信息，不包含业务验收结果。请在详情中核对具体流程是否可发起。",
+      };
 }

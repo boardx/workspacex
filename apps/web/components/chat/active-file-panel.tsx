@@ -7,6 +7,7 @@ import { useProducedFileDownload } from "@/lib/use-produced-file-download";
 import { MarkdownMessage } from "@/components/chat/markdown-message";
 import { AssetCodeEditor, monacoLanguageFromPath } from "@/components/asset-governance/asset-code-editor";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/provider";
 import type { ActiveFile } from "@/lib/agui-file-events";
 
 /**
@@ -143,6 +144,7 @@ function ActiveFileContent({ file, threadId }: { file: ActiveFile; threadId: str
  *  什么都不拉（它自己的实现），所以 `threadId`/`attachmentId` 任一缺失时安全地停在
  *  「按钮禁用」态，不会拼出一个指向不存在资源的请求。 */
 function ProducedFileDownloadCard({ file, threadId }: { file: ActiveFile; threadId: string | null }): JSX.Element {
+  const { t } = useI18n();
   const { src, failed, iconKind } = useProducedFileDownload(file, threadId);
 
   return (
@@ -157,7 +159,7 @@ function ProducedFileDownloadCard({ file, threadId }: { file: ActiveFile; thread
       ) : null}
       {failed ? (
         <span className="text-11 text-destructive" data-testid="active-file-produced-download-failed">
-          下载失败，请稍后重试。
+          {t("bilingualR13R14.chat.activeFile.downloadFailed")}
         </span>
       ) : (
         <Button asChild size="sm" variant="outline" disabled={src === null}>
@@ -168,7 +170,7 @@ function ProducedFileDownloadCard({ file, threadId }: { file: ActiveFile; thread
             aria-disabled={src === null}
           >
             <Download aria-hidden className="h-3.5 w-3.5" />
-            下载
+            {t("bilingualR13R14.chat.activeFile.download")}
           </a>
         </Button>
       )}
