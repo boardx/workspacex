@@ -399,3 +399,31 @@ describe("terminal stream recovery", () => {
     expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
 });
+
+it("observes a renewed lease after opening an expired search without issuing another command", async () => {
+  vi.useFakeTimers();
+  const expired = {...initial, busy:true, leaseUntil:"2000-01-01T00:00:00Z"};
+  vi.mocked(getResearchRuntime).mockResolvedValue(expired);
+  vi.mocked(getResearchRuntimeProgress).mockResolvedValue(progressOf({...expired, revision:expired.revision+1, leaseUntil:"2099-01-01T00:00:00Z"}));
+  await act(async () => { render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />); });
+  expect(screen.getByText(/上次执行已中断/)).toBeInTheDocument();
+  await act(async () => { await vi.advanceTimersByTimeAsync(10001); });
+  expect(screen.queryByText(/上次执行已中断/)).toBeNull();
+  expect(executeResearchRuntime).not.toHaveBeenCalled();
+});
+
+it("releases a hanging POST after a fresh read confirms the same expired report attempt", async () => {
+  vi.useFakeTimers();
+  const active = {...streaming(), reportStream:undefined, leaseUntil:new Date(Date.now()+5000).toISOString()};
+  vi.mocked(getResearchRuntime).mockResolvedValueOnce(idleReport).mockResolvedValue(active);
+  vi.mocked(getResearchRuntimeProgress).mockRejectedValue(new Error("offline"));
+  vi.mocked(executeResearchRuntime).mockImplementation(async (_, callback) => {
+    callback?.({type:"snapshot",state:active});
+    return new Promise<Runtime>(() => {});
+  });
+  await act(async () => { render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />); });
+  fireEvent.click(screen.getByRole("button",{name:"生成报告"}));
+  await act(async () => { await vi.advanceTimersByTimeAsync(5001); });
+  expect(screen.getByTestId("research-report-primary-action")).toBeEnabled();
+  expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
+});
