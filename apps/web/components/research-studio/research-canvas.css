@@ -38,3 +38,9 @@
  .research-split .research-composer:has([data-expanded=true]) { background:white; border-radius:24px 24px 0 0; box-shadow:0 -3px 20px #0001 }
  .research-paper { height:calc(100dvh - 344px) }
 }
+.research-chip { background:#eff4f9; color:#1e293b }
+.research-result { background:#dcf1ff; color:#0f172a }
+.research-result:hover { background:#cfeaff }
+.research-caption { color:#475569 }
+button.research-start { background:#a8d7ff; color:#0f172a }
+button.research-start:hover { background:#93cdff }

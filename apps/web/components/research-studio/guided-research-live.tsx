@@ -643,11 +643,11 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
                 </details>
                 <p className="ml-auto w-fit rounded-3xl bg-muted px-5 py-3">{t("research.stage.report")}</p>
                 {(canRead || processing) && <p className="leading-7">{t(canRead ? "research.canvas.ready" : "research.canvas.running")}</p>}
-                <button type="button" className="flex w-full items-start gap-4 rounded-3xl bg-[#dcf1ff] p-6 text-left text-slate-900 hover:bg-[#cfeaff]" aria-expanded={activityOpen} aria-controls="research-activity" onClick={() => setActivityOpen(true)}>
+                <button type="button" className="flex w-full items-start gap-4 rounded-3xl research-result p-6 text-left transition-colors" aria-expanded={activityOpen} aria-controls="research-activity" onClick={() => setActivityOpen(true)}>
                   <Copy aria-hidden className="size-5 shrink-0" />
-                  <span className="min-w-0 break-words">{state.brief.topic}<span className="mt-2 block text-sm text-slate-600">{canRead ? t("research.report.online") : t("research.notes.activity")} · {t("research.canvas.sources", { count: state.sources.filter(source => source.decision !== "excluded").length })}</span></span>
+                  <span className="min-w-0 break-words">{state.brief.topic}<span className="mt-2 block text-sm research-caption">{canRead ? t("research.report.online") : t("research.notes.activity")} · {t("research.canvas.sources", { count: state.sources.filter(source => source.decision !== "excluded").length })}</span></span>
                 </button>
-            {waiting && (state.currentNode === "research" || (state.currentNode === "report" && !state.reportStream)) && <p role="status" data-testid="research-step-loading" aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />{t(viewedNode === "research" ? "research.loading.research.title" : "research.stage.report")}</p>}
+            {waiting && (state.currentNode === "research" || (state.currentNode === "report" && !state.reportStream)) && <p role="status" data-testid="research-step-loading" aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />{t(state.currentNode === "research" ? "research.loading.research.title" : "research.stage.report")}</p>}
               </div>
               <div className="research-composer">
                 <button className="mb-2 rounded-full bg-muted px-4 py-2 text-sm" type="button" aria-expanded={reportAssistantOpen} onClick={() => { setComposerHidden(false); setReportAssistantOpen(!reportAssistantOpen); }}>{t("research.assistant.launcher")}</button>
@@ -660,7 +660,7 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
                 <button type="button" disabled={!canRead} className="flex shrink-0 items-center gap-2 border-l pl-4 text-sm font-medium" aria-expanded={showProcess} onClick={() => setShowProcess(!showProcess)}>
                   {t("research.notes.activity")}{canRead && <ChevronDown className={showProcess ? "size-4 rotate-180" : "size-4"} />}
                 </button>
-                <button type="button" className="ml-auto rounded-full p-2 hover:bg-muted" aria-label={t("research.canvas.close")} onClick={() => setActivityOpen(false)}><X className="size-5" /></button>
+                <button type="button" className="ml-auto rounded-full p-2 transition-colors hover:bg-muted" aria-label={t("research.canvas.close")} onClick={() => setActivityOpen(false)}><X className="size-5" /></button>
               </header>
               {(!canRead || showProcess) && <div className="mx-auto max-w-4xl space-y-4 px-6 pb-8 sm:px-12">
                 <ResearchLiveNotes state={state} />
