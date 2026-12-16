@@ -294,7 +294,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   }, [state?.busy, state?.leaseUntil, sessionId]);
   const expired = Boolean(state?.leaseUntil && Date.parse(state.leaseUntil) <= Date.now());
   React.useEffect(() => {
-    if ((!pending && (!state?.busy || (expired && !recovery))) || (!state?.busy && (state?.version ?? -1) >= commandVersion.current && pending)) return;
+    if ((!pending && !state?.busy) || (!state?.busy && (state?.version ?? -1) >= commandVersion.current && pending)) return;
     let active = true;
     const minimumVersion = pending ? commandVersion.current : 0;
     let inFlight: AbortController | null = null;
@@ -323,6 +323,20 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
         pollAccepted.current = ticket; snapshotRef.current = next;
         sourceCursor.current = incomingSourceCursor;
         setState(next);
+        // A failed recovery GET can be followed by a successful progress read.
+        // Permit manual continuation without replaying a potentially billable command.
+        if (recoveryRef.current && next.busy && next.leaseUntil && Date.parse(next.leaseUntil) <= Date.now()
+            && !recoveryRef.current.draft && !messageDraft.current && !topicSaveCompletion.current) {
+          recoveryController.current?.abort();
+          if (pending) {
+            sessionGeneration.current += 1;
+            streamController.current?.abort();
+            streamController.current = null;
+            setPending(false);
+            setLoadingNode(null);
+          }
+          updateRecovery(null);
+        }
         if (!next.busy && recoveryRef.current) {
           recoveryController.current?.abort();
           const retained = recoveryRef.current;
@@ -355,7 +369,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
           if (!retainEdit) setDraft(draftOf(next, target));
         }
       }).catch(() => { /* Retry this read without replaying the command. */ }).finally(() => { window.clearTimeout(timeout); inFlight = null; });
-    }, 2000);
+    }, expired && !recovery ? RECOVERY_READ_TIMEOUT_MS : 2000);
     return () => { active = false; inFlight?.abort(); window.clearInterval(timer); };
   }, [pending, state?.busy, state?.version, expired, recovery, sessionId]);
   const processing = pending || Boolean(state?.busy && !expired);
@@ -488,6 +502,17 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       if (sessionRef.current !== targetSession || generation !== sessionGeneration.current) return;
       const latest = newestSnapshot(received, snapshotRef.current);
       responseEpoch.current += 1; snapshotRef.current = latest; setState(latest);
+      // The POST may never close after a worker disappears. Detach its observer
+      // only after the server confirms expiry for the version we started.
+      if (pending && latest.version >= commandVersion.current && latest === received &&
+          (!latest.busy || (latest.leaseUntil && Date.parse(latest.leaseUntil) <= Date.now())) &&
+          !messageDraft.current && !topicSaveCompletion.current) {
+        sessionGeneration.current += 1;
+        streamController.current?.abort();
+        streamController.current = null;
+        setPending(false);
+        setLoadingNode(null);
+      }
       const previous = recoveryRef.current;
       if (previous?.draft) updateRecovery({ ...previous, synchronized: true });
       else if (previous && latest.busy && (!latest.leaseUntil || Date.parse(latest.leaseUntil) > Date.now())) {
