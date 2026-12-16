@@ -41,6 +41,17 @@ import { useI18n } from "@/lib/i18n/provider";
 import { ApiError } from "@/lib/api-client";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
+import {
+  createGuestTranscription,
+  deleteGuestTranscription,
+  isGuestWorkspaceSession,
+  listGuestTranscriptions,
+  listGuestTranscriptionTags,
+  readGuestTranscription,
+  stopGuestTranscription,
+  updateGuestTranscriptionContent,
+  updateGuestTranscriptionMetadata,
+} from "@/lib/guest-workspace-store";
 
 type ActiveTag = string | undefined;
 
@@ -108,6 +119,8 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
    * 都是 `session?.sessionToken ?? null`）。同一事实不得有第二处来源。
    */
   const sessionToken = sessionContext?.session?.sessionToken ?? null;
+  const isGuest = isGuestWorkspaceSession(sessionToken);
+  const [guestFallback, setGuestFallback] = React.useState(false);
   const listEpoch = React.useRef(0);
   const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string } | null>(null);
   const [items, setItems] = React.useState<readonly TranscriptionHistoryItem[]>([]);
@@ -194,11 +207,20 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       .then((result) => {
         if (!active || listEpoch.current !== epoch) return;
         loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
+        setGuestFallback(false);
         setItems(result.items.map((entry) => toHistoryItem(entry, localeRef.current)));
         setPartialList(result.partial);
       })
       .catch((error: unknown) => {
         if (!active || listEpoch.current !== epoch) return;
+        if (isGuest) {
+          loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
+          setGuestFallback(true);
+          setLoadError(null);
+          setPartialList(false);
+          setItems(listGuestTranscriptions(input).map((entry) => toHistoryItem(entry, localeRef.current)));
+          return;
+        }
         setLoadError(error instanceof Error ? error.message : "TRANSCRIPTION_LIST_FAILED");
       })
       .finally(() => {
@@ -208,7 +230,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       active = false;
       controller.abort();
     };
-  }, [activeTag, listRevision, searchQuery, sessionToken]);
+  }, [activeTag, isGuest, listRevision, searchQuery, sessionToken]);
 
   const tagRequest = React.useRef(0);
   const refreshTags = React.useCallback(async () => {
@@ -219,8 +241,18 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       setTags(result.tags);
       setActiveTag(current => current === undefined || result.tags.includes(current) ? current : undefined);
       setTagsFailed(false);
-    } catch { if (request === tagRequest.current) setTagsFailed(true); }
-  }, [sessionToken]);
+    } catch {
+      if (request !== tagRequest.current) return;
+      if (isGuest) {
+        const localTags = listGuestTranscriptionTags();
+        setTags(localTags);
+        setActiveTag(current => current === undefined || localTags.includes(current) ? current : undefined);
+        setTagsFailed(false);
+        return;
+      }
+      setTagsFailed(true);
+    }
+  }, [isGuest, sessionToken]);
 
   React.useEffect(() => {
     const generation = tagRequest;
@@ -230,6 +262,15 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function createTranscription(draft: NewTranscriptionDraft) {
     setOperationError(null);
+    if (guestFallback) {
+      const detail = createGuestTranscription({ name: draft.name, tags: [...draft.tags] });
+      setListRevision(current => current + 1);
+      setNotice({ key: "rec.notice.created", name: draft.name });
+      replaceTranscriptionLocation(detail.sessionId);
+      setActiveSession(detail);
+      await refreshTags();
+      return;
+    }
     const summary = await createPersonalTranscription({
       name: draft.name,
       tags: [...draft.tags],
@@ -249,6 +290,17 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }
 
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
+    if (guestFallback) {
+      const updated = updateGuestTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] });
+      if (updated) {
+        setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry));
+        setNotice({ key: "rec.notice.updated", name: updated.name });
+      }
+      setOperationError(null);
+      setListRevision((current) => current + 1);
+      void refreshTags();
+      return;
+    }
     const updated = await updatePersonalTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] }, sessionToken);
     setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry));
     setOperationError(null);
@@ -258,6 +310,14 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }
 
   async function removeTranscription(item: TranscriptionHistoryItem) {
+    if (guestFallback) {
+      deleteGuestTranscription(item.id);
+      ++listEpoch.current;
+      setItems((current) => current.filter((entry) => entry.id !== item.id));
+      setNotice({ key: "rec.notice.deleted", name: item.title });
+      void refreshTags();
+      return;
+    }
     await deletePersonalTranscription(item.id, sessionToken);
     ++listEpoch.current;
     setItems((current) => current.filter((entry) => entry.id !== item.id));
@@ -271,10 +331,14 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     stoppingHistory.current.add(item.id);
     setOperationError(null);
     try {
-      const updated = await stopPersonalTranscription(item.id, sessionToken);
-      setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry)
-        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
-      setNotice({ key: "rec.notice.stopped", name: item.title });
+      const updated = guestFallback
+        ? stopGuestTranscription(item.id)
+        : await stopPersonalTranscription(item.id, sessionToken);
+      if (updated) {
+        setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry)
+          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
+        setNotice({ key: "rec.notice.stopped", name: item.title });
+      }
     } catch (error) {
       setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_STOP_FAILED");
     } finally {
@@ -289,6 +353,14 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     openRequest.current = request;
     setOpeningId(item.id);
     try {
+      if (guestFallback) {
+        const localDetail = readGuestTranscription(item.id);
+        if (localDetail) {
+          replaceTranscriptionLocation(localDetail.sessionId);
+          setActiveSession(localDetail);
+        }
+        return;
+      }
       const detail = await readPersonalTranscription(item.id, sessionToken, request.signal);
       if (request.signal.aborted) return;
       replaceTranscriptionLocation(detail.sessionId);
@@ -458,6 +530,12 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     if (!activeSession) return;
     setStreamError(null);
     try {
+      if (guestFallback) {
+        const updated = updateGuestTranscriptionContent(activeSession.sessionId, content);
+        if (updated) setActiveSession(updated);
+        setListRevision((current) => current + 1);
+        return;
+      }
       setActiveSession(await updatePersonalTranscriptionContent(activeSession.sessionId, content, sessionToken));
       setListRevision((current) => current + 1);
     } catch {
@@ -508,6 +586,14 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       onReconnect={() => void startRealtimeTranscription()}
       onSaveContent={saveContent}
       onRename={async (name) => {
+        if (guestFallback) {
+          const updated = updateGuestTranscriptionMetadata(activeSession.sessionId, { name, tags: [...activeSession.tags] });
+          if (updated) {
+            setActiveSession((current) => current?.sessionId === updated.sessionId ? { ...current, name: updated.name, tags: updated.tags } : current);
+          }
+          setListRevision((current) => current + 1);
+          return;
+        }
         const updated = await updatePersonalTranscriptionMetadata(activeSession.sessionId,
           { name, tags: [...activeSession.tags] }, sessionToken);
         setActiveSession((current) => current?.sessionId === updated.sessionId ? { ...current, name: updated.name, tags: updated.tags } : current);

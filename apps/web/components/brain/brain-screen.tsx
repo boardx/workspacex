@@ -14,6 +14,7 @@ import { PersonalMemory } from "./personal-memory";
 import { SessionMemory } from "./session-memory";
 import { SharedLayers } from "./shared-layers";
 import { useBrainData, type BrainData } from "./use-brain-data";
+import { isGuestWorkspaceSession, loadGuestPersonalBrain } from "@/lib/guest-workspace-store";
 
 /**
  * 大脑（/brain）—— 只显示登录者自己的真实记忆（2026-09-24 人类指令「取消所有的 mockup 的数据」）。
@@ -30,8 +31,22 @@ import { useBrainData, type BrainData } from "./use-brain-data";
 export function BrainScreen() {
   const { session } = useSession();
   if (!session) throw new Error("BrainScreen requires an authenticated session");
+  const isGuest = isGuestWorkspaceSession(session.sessionToken);
   const { state, reload, refresh } = useBrainData(session.currentOrgId);
-  return <BrainView state={state} reload={reload} refresh={refresh} />;
+  const effectiveState: BrainData = React.useMemo(() => {
+    if (isGuest && (state.status === "failed" || state.status === "denied")) {
+      const snapshot = loadGuestPersonalBrain();
+      return { status: "ready", personal: snapshot.personal, overview: snapshot.overview };
+    }
+    return state;
+  }, [isGuest, state]);
+  const effectiveRefresh = React.useCallback(async () => {
+    if (isGuest && (state.status === "failed" || state.status === "denied")) {
+      return loadGuestPersonalBrain().personal;
+    }
+    return refresh();
+  }, [isGuest, refresh, state.status]);
+  return <BrainView state={effectiveState} reload={reload} refresh={effectiveRefresh} />;
 }
 
 /** 与取数分开，方便对每一种状态单独渲染（组件测试直接喂状态）。 */

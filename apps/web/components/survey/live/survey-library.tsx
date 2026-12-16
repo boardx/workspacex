@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { surveyRequest } from "@/lib/survey/runtime-client";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
@@ -28,6 +29,13 @@ import { CreateSurveyDialog } from "./create-survey-dialog";
 import { SurveyLibraryNav } from "../library/survey-library-nav";
 import { useI18n } from "@/lib/i18n/provider";
 import { displaySurveyMessage, surveyErrorMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
+import { useOptionalSession } from "@/components/session/session-provider";
+import {
+  createGuestSurvey,
+  deleteGuestSurvey,
+  isGuestWorkspaceSession,
+  listGuestSurveys,
+} from "@/lib/guest-workspace-store";
 
 function statusFor(item: SurveyRuntime) {
   if (item.publication?.status === "collecting") return { key: "survey.library.statusPublished", tone: "success" } as const;
@@ -125,8 +133,12 @@ function SurveyCard({
 export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false }: { projectId?: string | null; initialCreateOpen?: boolean }) {
   const { t, locale } = useI18n();
   const router = useRouter();
+  const sessionContext = useOptionalSession();
+  const isGuest = isGuestWorkspaceSession(sessionContext?.session?.sessionToken);
   const [items, setItems] = React.useState<SurveyRuntime[]>([]);
   const [busy, setBusy] = React.useState(true);
+  const [guestFallback, setGuestFallback] = React.useState(false);
+  const [guestTitle, setGuestTitle] = React.useState("");
   const [error, setError] = React.useState<SurveyDisplayMessage | null>(null);
   const [deleteError, setDeleteError] = React.useState<{ title: string; reason: SurveyDisplayMessage } | null>(null);
   const [deleting, setDeleting] = React.useState(false);
@@ -156,13 +168,23 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     setBusy(true);
     try {
       setItems(await surveyRequest<SurveyRuntime[]>("/surveys"));
+      setGuestFallback(false);
       setError(null);
       setDeleteError(null);
       if (restoreFocus) searchControl.current?.focus();
     }
-    catch (reason) { setError(surveyErrorMessage(reason, "survey.library.loadFailed")); }
+    catch (reason) {
+      if (isGuest) {
+        setGuestFallback(true);
+        setItems(listGuestSurveys());
+        setError(null);
+        setDeleteError(null);
+      } else {
+        setError(surveyErrorMessage(reason, "survey.library.loadFailed"));
+      }
+    }
     finally { refreshing.current = false; setBusy(false); }
-  }, []);
+  }, [isGuest]);
 
   React.useEffect(() => { void refresh(); }, [refresh]);
 
@@ -171,6 +193,11 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     setDeleting(true);
     setDeleteError(null);
     try {
+      if (guestFallback) {
+        deleteGuestSurvey(item.id);
+        setItems(listGuestSurveys());
+        return;
+      }
       await surveyRequest(`/surveys/${encodeURIComponent(item.id)}`, {
         method: "DELETE",
         query: { expectedVersion: String(item.version) },
@@ -262,18 +289,64 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
         </section>
       </div>
 
-      <CreateSurveyDialog onReturnFocus={()=>{const control=createControl.current;if(control?.isConnected&&!control.disabled&&control.getAttribute("aria-disabled")!=="true")control.focus();}} knownTags={tagMap} open={creating} onOpenChange={setCreating} onCreated={async (id, mode, draft) => {
-        if (mode === "ai" && draft) {
-          router.push(withProjectId(`/studio/survey/new/import?draft=${encodeURIComponent(encodeSurveyCreationDraft(draft))}`, projectId));
-          return;
-        }
-        if (!id) return;
-        if (projectId) {
-          try { await linkProjectResource({ projectId, kind: "survey", resourceId: id }); }
-          catch { /* 项目页可补挂 */ }
-        }
-        router.push(withProjectId(surveyPath(id, "design"), projectId));
-      }} />
+      {guestFallback ? (
+        <Dialog
+          open={creating}
+          onOpenChange={(next) => {
+            setCreating(next);
+            if (!next) setGuestTitle("");
+          }}
+        >
+          <DialogContent data-testid="survey-guest-create-dialog">
+            <DialogTitle>{t("survey.create.title")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("survey.create.description")}</DialogDescription>
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = guestTitle.trim();
+                if (!trimmed) return;
+                createGuestSurvey({ title: trimmed });
+                setGuestTitle("");
+                setCreating(false);
+                setItems(listGuestSurveys());
+              }}
+            >
+              <label className="block space-y-2 text-13">
+                <span>{t("survey.create.name")}</span>
+                <Input
+                  autoFocus
+                  data-testid="survey-guest-create-name"
+                  aria-label={t("survey.create.name")}
+                  value={guestTitle}
+                  onChange={(event) => setGuestTitle(event.target.value)}
+                />
+              </label>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setCreating(false)}>
+                  {t("common.cancel")}
+                </Button>
+                <Button type="submit" variant="primary" data-testid="survey-guest-create-submit" disabled={!guestTitle.trim()}>
+                  {t("survey.create.next")}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <CreateSurveyDialog onReturnFocus={()=>{const control=createControl.current;if(control?.isConnected&&!control.disabled&&control.getAttribute("aria-disabled")!=="true")control.focus();}} knownTags={tagMap} open={creating} onOpenChange={setCreating} onCreated={async (id, mode, draft) => {
+          if (mode === "ai" && draft) {
+            router.push(withProjectId(`/studio/survey/new/import?draft=${encodeURIComponent(encodeSurveyCreationDraft(draft))}`, projectId));
+            return;
+          }
+          if (!id) return;
+          if (projectId) {
+            try { await linkProjectResource({ projectId, kind: "survey", resourceId: id }); }
+            catch { /* 项目页可补挂 */ }
+          }
+          router.push(withProjectId(surveyPath(id, "design"), projectId));
+        }} />
+      )}
     </main>
   );
 }

@@ -1,5 +1,5 @@
 import { RecApp } from "@/components/rec/rec-app";
-import { mockIdentity } from "@/lib/identity";
+import type { Identity } from "@/lib/identity";
 import { resolvePreviewState } from "@/lib/ui-state";
 import { resolveRecScreen, resolveCarrier, resolveRecView } from "@/lib/mock/rec";
 
@@ -24,9 +24,23 @@ export default function RecPage({
 }) {
   const uiState = resolvePreviewState(searchParams.state);
   const view = resolveRecView(searchParams.as);
-  // 视角映射到项目角色（受访者是场景身份，用 member 作项目层投影，仅影响 shell 顶部展示）
+  // Map interviewee view onto project member role without leaking mock tenant identities.
   const projectRole = view === "interviewee" ? "member" : view;
-  const identity = mockIdentity(searchParams.org ?? "org-yuanyang", projectRole);
+  const identity: Identity = {
+    displayName: "Local Workspace",
+    avatarUrl: null,
+    orgRole: "admin",
+    org: {
+      id: searchParams.org ?? "guest-local-org",
+      name: "Local Workspace",
+      kind: "personal-local",
+      team: null,
+      avatarUrl: null,
+    },
+    projectRole,
+    projectName: null,
+    groupName: null,
+  };
   const screen = resolveRecScreen(searchParams.screen);
   const carrier = resolveCarrier(searchParams.carrier);
 
