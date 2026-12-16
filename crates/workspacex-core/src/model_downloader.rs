@@ -68,8 +68,19 @@ static MODEL_FS_LOCKS: LazyLock<StdMutex<HashMap<String, Arc<StdMutex<()>>>>> =
 static MODEL_CANCEL_GEN: LazyLock<StdMutex<HashMap<String, Arc<AtomicU64>>>> =
     LazyLock::new(|| StdMutex::new(HashMap::new()));
 
-fn model_fs_lock(model_id: &str) -> Arc<StdMutex<()>> {
-    let key = canonical_model_key(model_id);
+fn scoped_model_key(root_dir: Option<&Path>, model_id: &str) -> String {
+    let model = canonical_model_key(model_id);
+    match root_dir {
+        Some(dir) => {
+            let norm = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+            format!("{}::{}", norm.to_string_lossy(), model)
+        }
+        None => model,
+    }
+}
+
+fn model_fs_lock_scoped(root_dir: Option<&Path>, model_id: &str) -> Arc<StdMutex<()>> {
+    let key = scoped_model_key(root_dir, model_id);
     let mut guard = MODEL_FS_LOCKS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -80,8 +91,8 @@ fn model_fs_lock(model_id: &str) -> Arc<StdMutex<()>> {
     )
 }
 
-fn model_cancel_counter(model_id: &str) -> Arc<AtomicU64> {
-    let key = canonical_model_key(model_id);
+fn model_cancel_counter_scoped(root_dir: Option<&Path>, model_id: &str) -> Arc<AtomicU64> {
+    let key = scoped_model_key(root_dir, model_id);
     let mut guard = MODEL_CANCEL_GEN
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -93,19 +104,32 @@ fn model_cancel_counter(model_id: &str) -> Arc<AtomicU64> {
 }
 
 pub fn current_cancel_generation(model_id: &str) -> u64 {
-    model_cancel_counter(model_id).load(Ordering::SeqCst)
+    model_cancel_counter_scoped(None, model_id).load(Ordering::SeqCst)
 }
 
 pub fn bump_cancel_generation(model_id: &str) -> u64 {
-    model_cancel_counter(model_id).fetch_add(1, Ordering::SeqCst) + 1
+    model_cancel_counter_scoped(None, model_id).fetch_add(1, Ordering::SeqCst) + 1
+}
+
+fn current_cancel_generation_scoped(root_dir: Option<&Path>, model_id: &str) -> u64 {
+    model_cancel_counter_scoped(root_dir, model_id).load(Ordering::SeqCst)
+}
+
+fn bump_cancel_generation_scoped(root_dir: Option<&Path>, model_id: &str) -> u64 {
+    model_cancel_counter_scoped(root_dir, model_id).fetch_add(1, Ordering::SeqCst) + 1
 }
 
 fn is_download_cancelled(
+    root_dir: Option<&Path>,
     task_id: &str,
     start_gen: u64,
+    unscoped_start_gen: u64,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
 ) -> bool {
-    if current_cancel_generation(task_id) != start_gen {
+    if current_cancel_generation_scoped(root_dir, task_id) != start_gen {
+        return true;
+    }
+    if root_dir.is_none() && current_cancel_generation(task_id) != unscoped_start_gen {
         return true;
     }
     let canonical = canonical_model_key(task_id);
@@ -689,8 +713,13 @@ pub async fn download_file_resumable_hardened(
 ) -> Result<VerifiedDownloadResult, ModelDownloadError> {
     // 0. Validate expected SHA-256 format & trusted digest requirement BEFORE any FS/HTTP work.
     let normalized_expected_sha256 = validate_expected_sha256_option(options)?;
-    let cancel_start_gen = current_cancel_generation(task_id);
-    let fs_lock = model_fs_lock(task_id);
+    let root_scope = options
+        .allowed_root_dir
+        .as_deref()
+        .or_else(|| final_path.parent());
+    let cancel_start_gen = current_cancel_generation_scoped(root_scope, task_id);
+    let unscoped_cancel_start_gen = current_cancel_generation(task_id);
+    let fs_lock = model_fs_lock_scoped(root_scope, task_id);
 
     // 1. Validate BOTH `final_path` and `part_path` BEFORE any read/write/rename.
     let part_path = PathBuf::from(format!("{}.part", final_path.display()));
@@ -906,7 +935,13 @@ pub async fn download_file_resumable_hardened(
         let _fs_guard = fs_lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if is_download_cancelled(task_id, cancel_start_gen, pulls_map) {
+        if is_download_cancelled(
+            root_scope,
+            task_id,
+            cancel_start_gen,
+            unscoped_cancel_start_gen,
+            pulls_map,
+        ) {
             let _ = fs::remove_file(&part_path);
             return Err(ModelDownloadError::cancelled(task_id));
         }
@@ -969,7 +1004,13 @@ pub async fn download_file_resumable_hardened(
             let _fs_guard = fs_lock
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if is_download_cancelled(task_id, cancel_start_gen, pulls_map) {
+            if is_download_cancelled(
+            root_scope,
+            task_id,
+            cancel_start_gen,
+            unscoped_cancel_start_gen,
+            pulls_map,
+        ) {
                 drop(file_opt.take());
                 let _ = fs::remove_file(&part_path);
                 return Err(ModelDownloadError::cancelled(task_id));
@@ -1038,7 +1079,13 @@ pub async fn download_file_resumable_hardened(
         if let Some(mut f) = file_opt.take() {
             let _ = f.flush();
         }
-        if is_download_cancelled(task_id, cancel_start_gen, pulls_map) {
+        if is_download_cancelled(
+            root_scope,
+            task_id,
+            cancel_start_gen,
+            unscoped_cancel_start_gen,
+            pulls_map,
+        ) {
             let _ = fs::remove_file(&part_path);
             return Err(ModelDownloadError::cancelled(task_id));
         }
@@ -1208,7 +1255,7 @@ pub async fn cancel_pull(
     let canonical = canonical_model_key(trimmed);
 
     // R05: Signal active download tasks and await termination BEFORE touching `.part` files.
-    bump_cancel_generation(&canonical);
+    bump_cancel_generation_scoped(Some(models_dir), &canonical);
     let active_handle = {
         let mut guard = tasks
             .lock()
@@ -1223,7 +1270,7 @@ pub async fn cancel_pull(
     };
 
     let removed_part_files = {
-        let fs_lock = model_fs_lock(&canonical);
+        let fs_lock = model_fs_lock_scoped(Some(models_dir), &canonical);
         let _fs_guard = fs_lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1344,8 +1391,8 @@ pub fn delete_model(
         }
     }
 
-    bump_cancel_generation(item.id);
-    let fs_lock = model_fs_lock(item.id);
+    bump_cancel_generation_scoped(Some(models_dir), item.id);
+    let fs_lock = model_fs_lock_scoped(Some(models_dir), item.id);
     let _fs_guard = fs_lock
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -1486,7 +1533,7 @@ pub async fn delete_model_with_state(
     validate_safe_subdir_name(item.local_subdir)?;
 
     let canonical = item.id.to_string();
-    bump_cancel_generation(&canonical);
+    bump_cancel_generation_scoped(Some(models_dir), &canonical);
     let active_handle = {
         let mut guard = tasks
             .lock()
