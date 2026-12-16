@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' http://127.0.0.1:* http://localhost:* https://app.workspacex.cn https://app.workspacex.us; script-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; font-src 'self' data: http://127.0.0.1:* http://localhost:*; img-src 'self' data: blob: http://127.0.0.1:* http://localhost:* https://files.workspacex.cn https:; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://files.workspacex.cn https://app.workspacex.cn https://app.workspacex.us; media-src 'self' blob: http://127.0.0.1:* http://localhost:* https://files.workspacex.cn; frame-src 'self' http://127.0.0.1:* http://localhost:*; base-uri 'self'; form-action 'self' http://127.0.0.1:* http://localhost:* https://app.workspacex.cn https://app.workspacex.us; frame-ancestors 'none'; object-src 'none'"
+      "csp": "default-src 'self' http://127.0.0.1:* http://localhost:* https://app.workspacex.cn https://app.workspacex.us; script-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; font-src 'self' data: http://127.0.0.1:* http://localhost:*; img-src 'self' data: blob: http://127.0.0.1:* http://localhost:* https://files.workspacex.cn https:; connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://files.workspacex.cn https://app.workspacex.cn https://app.workspacex.us; media-src 'self' data: blob: http://127.0.0.1:* http://localhost:* https://files.workspacex.cn; frame-src 'self' http://127.0.0.1:* http://localhost:*; base-uri 'self'; form-action 'self' http://127.0.0.1:* http://localhost:* https://app.workspacex.cn https://app.workspacex.us; frame-ancestors 'none'; object-src 'none'"
     }
   },
   "bundle": {
@@ -32,7 +32,9 @@
     "shortDescription": "WorkspaceX AI-native local & cloud desktop workspace",
     "targets": ["dmg", "nsis"],
     "resources": {
-      "resources/web-standalone": "web-standalone"
+      "resources/web-standalone": "web-standalone",
+      "resources/aidt-studio": "aidt-studio",
+      "resources/aidt-engine": "aidt-engine"
     },
     "icon": [
       "icons/icon.png",

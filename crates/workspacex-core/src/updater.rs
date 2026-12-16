@@ -1,4 +1,6 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -40,6 +42,324 @@ pub fn current_platform_key() -> &'static str {
     }
 }
 
+pub fn current_arch_key() -> &'static str {
+    if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else if cfg!(target_arch = "x86_64") {
+        "x64"
+    } else {
+        std::env::consts::ARCH
+    }
+}
+
+fn normalize_arch_token(raw: &str) -> Option<&'static str> {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
+    if lower == "universal" || lower == "universal2" || lower == "all" {
+        return Some("universal");
+    }
+    if lower == "arm64" || lower == "aarch64" {
+        return Some("arm64");
+    }
+    if lower == "x64" || lower == "x86_64" || lower == "amd64" || lower == "win64" {
+        return Some("x64");
+    }
+    None
+}
+
+fn is_valid_sha256_hex(raw: Option<&str>) -> bool {
+    raw.map(str::trim)
+        .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn has_delimited_token(hay: &str, token: &str) -> bool {
+    let bytes = hay.as_bytes();
+    let tlen = token.len();
+    let mut start = 0;
+    while let Some(pos) = hay[start..].find(token) {
+        let abs = start + pos;
+        let left_ok = abs == 0 || !bytes[abs - 1].is_ascii_alphanumeric();
+        let right = abs + tlen;
+        let right_ok = right == bytes.len() || !bytes[right].is_ascii_alphanumeric();
+        if left_ok && right_ok {
+            return true;
+        }
+        start = abs + 1;
+    }
+    false
+}
+
+fn contains_unsupported_arch_token(hay: &str) -> bool {
+    const BAD_TOKENS: &[&str] = &[
+        "ia32", "i386", "i686", "x86", "armv7", "arm32", "mips", "mips64", "riscv", "riscv64",
+        "ppc", "ppc64", "s390", "s390x",
+    ];
+    BAD_TOKENS.iter().any(|tok| has_delimited_token(hay, tok))
+}
+
+fn is_valid_installer_ext(os: &str, name_or_path: &str) -> bool {
+    let clean = name_or_path
+        .split('?')
+        .next()
+        .unwrap_or("")
+        .split('#')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    match os {
+        "macos" => clean.ends_with(".dmg") || clean.ends_with(".pkg"),
+        "windows" => clean.ends_with(".exe") || clean.ends_with(".msi"),
+        _ => false,
+    }
+}
+
+fn extract_url_basename(raw_url: &str) -> String {
+    let without_query = raw_url
+        .split('?')
+        .next()
+        .unwrap_or("")
+        .split('#')
+        .next()
+        .unwrap_or("");
+    without_query
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn validate_platform_asset(
+    asset: &PlatformAsset,
+    norm_os: &str,
+    norm_arch: &str,
+    matched_via_exact_key: bool,
+) -> Result<(), String> {
+    if norm_os != "macos" && norm_os != "windows" {
+        return Err(format!(
+            "当前平台/架构 ({norm_os}-{norm_arch}) 暂不支持客户端自动更新"
+        ));
+    }
+    if norm_arch != "arm64" && norm_arch != "x64" {
+        return Err(format!("无法识别当前 CPU 架构 ({norm_arch})，已拒绝更新"));
+    }
+
+    let raw_url = asset.url.as_deref().map(str::trim).unwrap_or("");
+    if raw_url.is_empty() {
+        return Err(format!(
+            "当前平台/架构 ({norm_os}-{norm_arch}) 缺少更新包下载地址"
+        ));
+    }
+    let url_base = extract_url_basename(raw_url);
+    let explicit_name = asset.filename.as_deref().map(str::trim).unwrap_or("");
+    let effective_name = if !explicit_name.is_empty() {
+        explicit_name
+    } else {
+        url_base.as_str()
+    };
+    if effective_name.is_empty() || !is_valid_installer_ext(norm_os, effective_name) {
+        return Err(format!(
+            "安装包格式与当前平台 ({norm_os}) 不匹配：{effective_name}"
+        ));
+    }
+    if !explicit_name.is_empty() && !url_base.is_empty() && !is_valid_installer_ext(norm_os, &url_base)
+    {
+        return Err(format!(
+            "更新包下载链接格式与当前平台 ({norm_os}) 不匹配：{url_base}"
+        ));
+    }
+
+    // Declared arch validation
+    let mut declared_arch: Option<&'static str> = None;
+    if let Some(raw_arch) = asset.arch.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let Some(norm_decl) = normalize_arch_token(raw_arch) else {
+            return Err(format!("更新清单包含不支持的未知架构声明：{raw_arch}"));
+        };
+        if norm_decl == "universal" && norm_os != "macos" {
+            return Err(format!("平台 {norm_os} 不支持 universal 安装包"));
+        }
+        if norm_decl != "universal" && norm_decl != norm_arch {
+            return Err(format!(
+                "当前平台/架构 ({norm_os}-{norm_arch}) 与安装包声明架构 ({norm_decl}) 冲突"
+            ));
+        }
+        declared_arch = Some(norm_decl);
+    }
+
+    // Inspect explicit filename and URL basename SEPARATELY so contradicting arch clues
+    // (e.g., filename="...arm64.dmg" with url=".../x64.dmg") fail closed on all platforms.
+    let inspect_arch_clue = |label: &str, raw_text: &str| -> Result<Option<&'static str>, String> {
+        let lower = raw_text.trim().to_ascii_lowercase();
+        if lower.is_empty() {
+            return Ok(None);
+        }
+        if contains_unsupported_arch_token(&lower) {
+            return Err(format!("安装包{label}包含不支持的 CPU 架构：{raw_text}"));
+        }
+        let has_universal =
+            has_delimited_token(&lower, "universal") || has_delimited_token(&lower, "universal2");
+        let has_arm64 =
+            has_delimited_token(&lower, "arm64") || has_delimited_token(&lower, "aarch64");
+        let has_x64 = has_delimited_token(&lower, "x64")
+            || has_delimited_token(&lower, "x86_64")
+            || has_delimited_token(&lower, "amd64")
+            || has_delimited_token(&lower, "win64");
+        if has_universal && norm_os != "macos" {
+            return Err(format!("平台 {norm_os} 不支持 universal 安装包"));
+        }
+        if has_universal && (has_arm64 || has_x64) {
+            return Err(format!("安装包{label}同时包含冲突的架构标识：{raw_text}"));
+        }
+        if has_arm64 && has_x64 {
+            return Err(format!(
+                "安装包{label}同时包含冲突的架构标识 (arm64/x64)：{raw_text}"
+            ));
+        }
+        if has_universal {
+            Ok(Some("universal"))
+        } else if has_arm64 {
+            Ok(Some("arm64"))
+        } else if has_x64 {
+            Ok(Some("x64"))
+        } else {
+            Ok(None)
+        }
+    };
+
+    let explicit_arch = inspect_arch_clue("文件名", explicit_name)?;
+    let url_arch = inspect_arch_clue("下载链接", &url_base)?;
+
+    let mut arch_clues: Vec<(&'static str, &'static str)> = Vec::new();
+    if let Some(decl) = declared_arch {
+        arch_clues.push(("声明架构", decl));
+    }
+    if let Some(a) = explicit_arch {
+        arch_clues.push(("文件名", a));
+    }
+    if let Some(a) = url_arch {
+        arch_clues.push(("下载链接", a));
+    }
+
+    for (source, value) in &arch_clues {
+        if *value != "universal" && *value != norm_arch {
+            return Err(format!(
+                "当前平台/架构 ({norm_os}-{norm_arch}) 与安装包{source}架构 ({value}) 冲突"
+            ));
+        }
+    }
+    for i in 0..arch_clues.len() {
+        for j in (i + 1)..arch_clues.len() {
+            if arch_clues[i].1 != arch_clues[j].1 {
+                return Err(format!(
+                    "安装包{} ({}) 与{} ({}) 架构矛盾",
+                    arch_clues[i].0, arch_clues[i].1, arch_clues[j].0, arch_clues[j].1
+                ));
+            }
+        }
+    }
+
+    if !matched_via_exact_key && arch_clues.is_empty() {
+        return Err(format!(
+            "当前平台/架构 ({norm_os}-{norm_arch}) 无法确认通用更新包的适用架构，已拒绝匹配"
+        ));
+    }
+
+    if !is_valid_sha256_hex(asset.sha256.as_deref()) {
+        return Err(format!(
+            "当前平台/架构 ({norm_os}-{norm_arch}) 更新清单缺少或包含无效的 SHA-256 校验摘要"
+        ));
+    }
+
+    Ok(())
+}
+
+fn arch_aliases_for(os: &str, arch: &str) -> Vec<String> {
+    let norm_os = os.trim().to_ascii_lowercase();
+    let norm_arch = normalize_arch_token(arch).unwrap_or(arch);
+    let os_names: &[&str] = match norm_os.as_str() {
+        "macos" | "darwin" => &["macos", "darwin"],
+        "windows" | "win32" | "win" => &["windows", "win32", "win"],
+        "linux" => &["linux"],
+        other => return vec![format!("{other}-{norm_arch}")],
+    };
+    let arch_names: &[&str] = match norm_arch {
+        "arm64" => &["arm64", "aarch64"],
+        "x64" => &["x64", "x86_64", "amd64"],
+        other => return vec![format!("{norm_os}-{other}")],
+    };
+    let mut keys = Vec::new();
+    for o in os_names {
+        for a in arch_names {
+            keys.push(format!("{o}-{a}"));
+            keys.push(format!("{o}_{a}"));
+        }
+    }
+    keys
+}
+
+/// Select and strictly validate the release asset matching `(os, arch)`.
+///
+/// Enforces: supported OS/arch, platform-appropriate installer extension (`.dmg`/`.pkg` on macOS,
+/// `.exe`/`.msi` on Windows), zero conflict between exact key / declared `arch` / filename arch,
+/// rejection of unknown/unsupported archs, and mandatory 64-hex SHA-256 digest.
+pub fn select_platform_asset<'a>(
+    manifest: &'a ReleaseManifest,
+    os: &str,
+    arch: &str,
+) -> Result<Option<&'a PlatformAsset>, String> {
+    let norm_os = match os.trim().to_ascii_lowercase().as_str() {
+        "macos" | "darwin" => "macos",
+        "windows" | "win32" | "win" => "windows",
+        other => {
+            return Err(format!(
+                "当前平台/架构 ({other}-{arch}) 暂不支持客户端自动更新"
+            ));
+        }
+    };
+    let Some(norm_arch) = normalize_arch_token(arch).filter(|a| *a == "arm64" || *a == "x64")
+    else {
+        return Err(format!("无法识别当前 CPU 架构 ({arch})，已拒绝更新"));
+    };
+
+    if let Some(ref platforms) = manifest.platforms {
+        let candidates = arch_aliases_for(norm_os, norm_arch);
+        for candidate in &candidates {
+            if let Some((_, asset)) = platforms
+                .extra
+                .iter()
+                .find(|(k, _)| k.trim().to_ascii_lowercase() == *candidate)
+            {
+                validate_platform_asset(asset, norm_os, norm_arch, true)?;
+                return Ok(Some(asset));
+            }
+        }
+    }
+
+    let generic = manifest
+        .platforms
+        .as_ref()
+        .and_then(|p| match norm_os {
+            "macos" => p.macos.as_ref(),
+            "windows" => p.windows.as_ref(),
+            _ => None,
+        })
+        .or_else(|| match norm_os {
+            "macos" => manifest.macos.as_ref(),
+            "windows" => manifest.windows.as_ref(),
+            _ => None,
+        });
+
+    let Some(asset) = generic else {
+        return Ok(None);
+    };
+
+    validate_platform_asset(asset, norm_os, norm_arch, false)?;
+    Ok(Some(asset))
+}
+
 fn deserialize_notes<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
 where
     D: Deserializer<'de>,
@@ -65,6 +385,8 @@ pub struct PlatformAsset {
     pub filename: Option<String>,
     pub sha256: Option<String>,
     pub size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arch: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -72,6 +394,8 @@ pub struct PlatformsMap {
     pub macos: Option<PlatformAsset>,
     pub windows: Option<PlatformAsset>,
     pub linux: Option<PlatformAsset>,
+    #[serde(flatten, default)]
+    pub extra: BTreeMap<String, PlatformAsset>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -147,6 +471,10 @@ pub struct UpdateCheckResult {
     pub current_version: String,
     pub latest_version: Option<String>,
     pub update_available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arch: Option<String>,
     pub download_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filename: Option<String>,
@@ -332,6 +660,8 @@ pub async fn check_for_update(
     manifest_url: &str,
     current_version: &str,
 ) -> UpdateCheckResult {
+    let host_os = current_platform_key();
+    let host_arch = current_arch_key();
     let sep = if manifest_url.contains('?') { '&' } else { '?' };
     let cache_busted_url = format!("{manifest_url}{sep}t={}", now_epoch_ms());
     let resp = match client
@@ -348,6 +678,8 @@ pub async fn check_for_update(
                 current_version: current_version.to_string(),
                 latest_version: None,
                 update_available: false,
+                platform: Some(host_os.to_string()),
+                arch: Some(host_arch.to_string()),
                 download_url: None,
                 filename: None,
                 sha256: None,
@@ -365,6 +697,8 @@ pub async fn check_for_update(
                 current_version: current_version.to_string(),
                 latest_version: None,
                 update_available: false,
+                platform: Some(host_os.to_string()),
+                arch: Some(host_arch.to_string()),
                 download_url: None,
                 filename: None,
                 sha256: None,
@@ -386,6 +720,8 @@ pub async fn check_for_update(
                 current_version: current_version.to_string(),
                 latest_version: None,
                 update_available: false,
+                platform: Some(host_os.to_string()),
+                arch: Some(host_arch.to_string()),
                 download_url: None,
                 filename: None,
                 sha256: None,
@@ -399,37 +735,37 @@ pub async fn check_for_update(
         }
     };
 
-    let platform_asset = manifest
-        .platforms
-        .as_ref()
-        .and_then(|p| {
-            if cfg!(target_os = "macos") {
-                p.macos.as_ref()
-            } else if cfg!(target_os = "windows") {
-                p.windows.as_ref()
-            } else {
-                p.linux.as_ref().or(p.macos.as_ref()).or(p.windows.as_ref())
-            }
-        })
-        .or_else(|| {
-            if cfg!(target_os = "macos") {
-                manifest.macos.as_ref()
-            } else if cfg!(target_os = "windows") {
-                manifest.windows.as_ref()
-            } else {
-                manifest
-                    .linux
-                    .as_ref()
-                    .or(manifest.macos.as_ref())
-                    .or(manifest.windows.as_ref())
-            }
-        });
+    let platform_asset = match select_platform_asset(&manifest, host_os, host_arch) {
+        Ok(asset) => asset,
+        Err(arch_err) => {
+            return UpdateCheckResult {
+                ok: false,
+                current_version: current_version.to_string(),
+                latest_version: Some(manifest.version.clone()),
+                update_available: false,
+                platform: Some(host_os.to_string()),
+                arch: Some(host_arch.to_string()),
+                download_url: None,
+                filename: None,
+                sha256: None,
+                size: None,
+                release_date: manifest.release_date,
+                notes: manifest.notes,
+                error: Some(arch_err),
+                web_bundle: manifest.web_bundle,
+                download_state: None,
+            };
+        }
+    };
 
     let latest_version = platform_asset
         .and_then(|a| a.version.clone())
         .unwrap_or_else(|| manifest.version.clone());
 
-    let download_url = platform_asset.and_then(|a| a.url.clone());
+    let download_url = platform_asset
+        .and_then(|a| a.url.clone())
+        .map(|u| u.trim().to_string())
+        .filter(|u| !u.is_empty());
     let filename = platform_asset
         .and_then(|a| a.filename.clone())
         .or_else(|| {
@@ -438,11 +774,36 @@ pub async fn check_for_update(
                 .map(|u| sanitize_installer_filename(None, u))
         });
 
+    let newer = is_newer_version(current_version, &latest_version);
+    if newer && download_url.is_none() {
+        return UpdateCheckResult {
+            ok: false,
+            current_version: current_version.to_string(),
+            latest_version: Some(latest_version),
+            update_available: false,
+            platform: Some(host_os.to_string()),
+            arch: Some(host_arch.to_string()),
+            download_url: None,
+            filename: None,
+            sha256: None,
+            size: None,
+            release_date: manifest.release_date,
+            notes: manifest.notes,
+            error: Some(format!(
+                "当前平台/架构 ({host_os}-{host_arch}) 暂无可用的更新安装包"
+            )),
+            web_bundle: manifest.web_bundle,
+            download_state: None,
+        };
+    }
+
     UpdateCheckResult {
         ok: true,
         current_version: current_version.to_string(),
-        latest_version: Some(latest_version.clone()),
-        update_available: is_newer_version(current_version, &latest_version),
+        latest_version: Some(latest_version),
+        update_available: newer,
+        platform: Some(host_os.to_string()),
+        arch: Some(host_arch.to_string()),
         download_url,
         filename,
         sha256: platform_asset.and_then(|a| a.sha256.clone()),
@@ -513,8 +874,11 @@ if [ -w "$TARGET_DIR" ]; then
     rm -rf "$NEW_APP"
     fallback_open
   fi
-  xattr -cr "$NEW_APP" >/dev/null 2>&1 || true
-  codesign --force --deep --sign - "$NEW_APP" >/dev/null 2>&1 || true
+  if ! codesign --verify --deep --strict "$NEW_APP" >> "$LOG" 2>&1; then
+    log "Signature verification failed for staged app; refusing to overwrite existing app"
+    rm -rf "$NEW_APP"
+    fallback_open
+  fi
 
   log "Quitting running WorkspaceX.app gracefully..."
   osascript -e 'tell application "WorkspaceX" to quit' >/dev/null 2>&1 || true
@@ -529,13 +893,11 @@ if [ -w "$TARGET_DIR" ]; then
   pkill -f "workspacex-core" >/dev/null 2>&1 || true
   sleep 0.5
 
-  log "Swapping $TARGET_APP atomically..."
+  log "Swapping $TARGET_APP atomically (preserving $BACKUP_APP until launch verification)..."
   if [ -d "$TARGET_APP" ]; then
     mv "$TARGET_APP" "$BACKUP_APP" >> "$LOG" 2>&1 || {{ rm -rf "$NEW_APP"; fallback_open; }}
   fi
-  if mv "$NEW_APP" "$TARGET_APP" >> "$LOG" 2>&1; then
-    rm -rf "$BACKUP_APP" >/dev/null 2>&1 || true
-  else
+  if ! mv "$NEW_APP" "$TARGET_APP" >> "$LOG" 2>&1; then
     log "Atomic swap failed, restoring backup"
     [ -d "$BACKUP_APP" ] && mv "$BACKUP_APP" "$TARGET_APP" >/dev/null 2>&1 || true
     rm -rf "$NEW_APP"
@@ -548,7 +910,7 @@ else
   pkill -f "WorkspaceX.app/Contents/MacOS/" >/dev/null 2>&1 || true
   pkill -f "workspacex-desktop-tauri" >/dev/null 2>&1 || true
   pkill -f "workspacex-core" >/dev/null 2>&1 || true
-  ADMIN_CMD="rm -rf '$NEW_APP' '$BACKUP_APP' && ditto '$SRC_APP' '$NEW_APP' && xattr -cr '$NEW_APP' && ( codesign --force --deep --sign - '$NEW_APP' || true ) && ( [ ! -d '$TARGET_APP' ] || mv '$TARGET_APP' '$BACKUP_APP' ) && mv '$NEW_APP' '$TARGET_APP' && rm -rf '$BACKUP_APP'"
+  ADMIN_CMD="rm -rf '$NEW_APP' '$BACKUP_APP' && ditto '$SRC_APP' '$NEW_APP' && codesign --verify --deep --strict '$NEW_APP' && ( [ ! -d '$TARGET_APP' ] || mv '$TARGET_APP' '$BACKUP_APP' ) && mv '$NEW_APP' '$TARGET_APP'"
   if ! osascript -e "do shell script \"$ADMIN_CMD\" with administrator privileges" >> "$LOG" 2>&1; then
     log "Admin install cancelled or failed"
     fallback_open
@@ -559,10 +921,33 @@ log "Detaching DMG..."
 hdiutil detach "$MNT" -force >> "$LOG" 2>&1 || true
 rmdir "$MNT" >/dev/null 2>&1 || true
 
-log "Relaunching updated $TARGET_APP..."
+log "Relaunching updated $TARGET_APP and verifying startup health..."
 sleep 0.5
-open -n "$TARGET_APP" >> "$LOG" 2>&1 || open "$TARGET_APP" >> "$LOG" 2>&1 || true
-log "=== Self-update complete! ==="
+LAUNCH_OK=0
+if open -n "$TARGET_APP" >> "$LOG" 2>&1; then
+  for i in 1 2 3 4 5 6; do
+    sleep 0.5
+    if pgrep -f "WorkspaceX.app/Contents/MacOS/" >/dev/null 2>&1; then
+      LAUNCH_OK=1
+      break
+    fi
+  done
+fi
+
+if [ "$LAUNCH_OK" -eq 1 ]; then
+  log "New app launched cleanly; removing backup $BACKUP_APP"
+  rm -rf "$BACKUP_APP" >/dev/null 2>&1 || true
+  log "=== Self-update complete! ==="
+else
+  log "New app failed startup health check; rolling back $BACKUP_APP -> $TARGET_APP"
+  if [ -d "$BACKUP_APP" ]; then
+    rm -rf "$TARGET_APP" >/dev/null 2>&1 || true
+    mv "$BACKUP_APP" "$TARGET_APP" >> "$LOG" 2>&1 || true
+    open "$TARGET_APP" >> "$LOG" 2>&1 || true
+  fi
+  rm -f "$0"
+  exit 1
+fi
 rm -f "$0"
 "#,
         dmg = sh_quote(dmg_path),
@@ -578,14 +963,21 @@ setlocal\r\n\
 set \"INSTALLER={installer}\"\r\n\
 set \"TARGET_EXE={target_exe}\"\r\n\
 set \"LOG=%TEMP%\\workspacex-auto-update.log\"\r\n\
-echo [%DATE% %TIME%] Start WorkspaceX Windows silent self-update >> \"%LOG%\"\r\n\
+echo [%DATE% %TIME%] Start WorkspaceX Windows NSIS self-update >> \"%LOG%\"\r\n\
 timeout /t 2 /nobreak >nul\r\n\
 taskkill /IM workspacex-desktop-tauri.exe /F >nul 2>&1\r\n\
 taskkill /IM WorkspaceX.exe /F >nul 2>&1\r\n\
 taskkill /IM workspacex-core.exe /F >nul 2>&1\r\n\
 timeout /t 1 /nobreak >nul\r\n\
-\"%INSTALLER%\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /SP-\r\n\
-echo [%DATE% %TIME%] Installer exit code: %ERRORLEVEL% >> \"%LOG%\"\r\n\
+\"%INSTALLER%\" /S\r\n\
+set \"EXIT_CODE=%ERRORLEVEL%\"\r\n\
+echo [%DATE% %TIME%] Installer exit code: %EXIT_CODE% >> \"%LOG%\"\r\n\
+if not \"%EXIT_CODE%\"==\"0\" (\r\n\
+  echo [%DATE% %TIME%] Installer failed or was cancelled (exit=%EXIT_CODE%); keeping existing installation >> \"%LOG%\"\r\n\
+  if not \"%TARGET_EXE%\"==\"\" if exist \"%TARGET_EXE%\" start \"\" \"%TARGET_EXE%\"\r\n\
+  del /f /q \"%~f0\" >nul 2>&1\r\n\
+  exit /b %EXIT_CODE%\r\n\
+)\r\n\
 timeout /t 1 /nobreak >nul\r\n\
 if not \"%TARGET_EXE%\"==\"\" if exist \"%TARGET_EXE%\" (\r\n\
   start \"\" \"%TARGET_EXE%\"\r\n\
@@ -908,6 +1300,7 @@ pub struct UpdateManager {
     web_hotfix_state: Arc<Mutex<WebHotfixStatus>>,
     active_task: Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
     active_part_path: Arc<Mutex<Option<PathBuf>>>,
+    install_launch_count: Arc<AtomicUsize>,
     download_dir: PathBuf,
     web_hotfix_dir: PathBuf,
 }
@@ -919,9 +1312,16 @@ impl UpdateManager {
             web_hotfix_state: Arc::new(Mutex::new(WebHotfixStatus::default())),
             active_task: Arc::new(Mutex::new(None)),
             active_part_path: Arc::new(Mutex::new(None)),
+            install_launch_count: Arc::new(AtomicUsize::new(0)),
             download_dir: download_dir.unwrap_or_else(default_download_dir),
             web_hotfix_dir: web_hotfix_dir.unwrap_or_else(default_web_hotfix_data_dir),
         }
+    }
+
+    /// Number of real OS installer/reveal processes actually launched by this manager
+    /// (excludes `dry_run` and rejected pre-install checks).
+    pub fn install_launch_count(&self) -> usize {
+        self.install_launch_count.load(Ordering::SeqCst)
     }
 
     pub fn cancel_download(&self) -> UpdateDownloadState {
@@ -1014,30 +1414,46 @@ impl UpdateManager {
             .expected_sha256
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
             .map(|s| s.to_ascii_lowercase());
 
-        // Reuse already-downloaded installer on disk when expected SHA-256 matches.
-        if let Some(expected) = expected_sha256.as_deref() {
-            if final_path.is_file() {
-                if let Ok(existing_bytes) = std::fs::read(&final_path) {
-                    if !existing_bytes.is_empty() && sha256_hex(&existing_bytes) == expected {
-                        let size = existing_bytes.len() as u64;
-                        let ready = UpdateDownloadState {
-                            status: UpdateDownloadStatus::Ready,
-                            version,
-                            downloaded_bytes: size,
-                            total_bytes: size,
-                            percent: 100,
-                            file_path: Some(final_path.to_string_lossy().to_string()),
-                            filename: Some(filename),
-                            sha256: Some(expected.to_string()),
-                            error: None,
-                            updated_at: now_epoch_ms(),
-                        };
-                        self.set_download_state(ready.clone());
-                        return Ok(ready);
-                    }
+        let Some(expected_sha256) = expected_sha256 else {
+            let err_msg =
+                "missing or invalid expected_sha256: 64-character hex digest required".to_string();
+            self.set_download_state(UpdateDownloadState {
+                status: UpdateDownloadStatus::Error,
+                version,
+                downloaded_bytes: 0,
+                total_bytes: 0,
+                percent: 0,
+                file_path: None,
+                filename: Some(filename),
+                sha256: None,
+                error: Some(err_msg.clone()),
+                updated_at: now_epoch_ms(),
+            });
+            return Err(err_msg);
+        };
+
+        // Reuse already-downloaded installer on disk ONLY when expected SHA-256 matches.
+        if final_path.is_file() {
+            if let Ok(existing_bytes) = std::fs::read(&final_path) {
+                if !existing_bytes.is_empty() && sha256_hex(&existing_bytes) == expected_sha256 {
+                    let size = existing_bytes.len() as u64;
+                    let ready = UpdateDownloadState {
+                        status: UpdateDownloadStatus::Ready,
+                        version,
+                        downloaded_bytes: size,
+                        total_bytes: size,
+                        percent: 100,
+                        file_path: Some(final_path.to_string_lossy().to_string()),
+                        filename: Some(filename),
+                        sha256: Some(expected_sha256),
+                        error: None,
+                        updated_at: now_epoch_ms(),
+                    };
+                    self.set_download_state(ready.clone());
+                    return Ok(ready);
                 }
             }
         }
@@ -1235,25 +1651,23 @@ impl UpdateManager {
             });
 
             let computed_sha256 = hex_encode(&hasher.finalize());
-            if let Some(expected) = expected_sha256 {
-                if computed_sha256 != expected {
-                    let _ = tokio::fs::remove_file(&part_path).await;
-                    manager.set_download_state(UpdateDownloadState {
-                        status: UpdateDownloadStatus::Error,
-                        version,
-                        downloaded_bytes: downloaded,
-                        total_bytes: total.max(downloaded),
-                        percent: 0,
-                        file_path: None,
-                        filename: Some(filename),
-                        sha256: None,
-                        error: Some(format!(
-                            "sha256 mismatch: expected {expected}, got {computed_sha256}"
-                        )),
-                        updated_at: now_epoch_ms(),
-                    });
-                    return;
-                }
+            if computed_sha256 != expected_sha256 {
+                let _ = tokio::fs::remove_file(&part_path).await;
+                manager.set_download_state(UpdateDownloadState {
+                    status: UpdateDownloadStatus::Error,
+                    version,
+                    downloaded_bytes: downloaded,
+                    total_bytes: total.max(downloaded),
+                    percent: 0,
+                    file_path: None,
+                    filename: Some(filename),
+                    sha256: None,
+                    error: Some(format!(
+                        "sha256 mismatch: expected {expected_sha256}, got {computed_sha256}"
+                    )),
+                    updated_at: now_epoch_ms(),
+                });
+                return;
             }
 
             let _ = tokio::fs::remove_file(&final_path).await;
@@ -1315,6 +1729,41 @@ impl UpdateManager {
             return Err("downloaded installer file not found".to_string());
         }
 
+        // Security guardrail: refuse install unless download reached Ready with a valid
+        // SHA-256 digest and the target file matches that verified path & digest on disk.
+        if state.status != UpdateDownloadStatus::Ready {
+            return Err("installer has not completed SHA-256 verification".to_string());
+        }
+        let verified_sha = state
+            .sha256
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(|s| s.to_ascii_lowercase())
+            .ok_or_else(|| "missing verified SHA-256 digest for installer".to_string())?;
+
+        let canonical_target = std::fs::canonicalize(&file_path)
+            .map_err(|e| format!("failed to resolve installer path: {e}"))?;
+        let matches_verified_state = state
+            .file_path
+            .as_deref()
+            .and_then(|p| std::fs::canonicalize(p).ok())
+            .is_some_and(|verified| verified == canonical_target);
+        let inside_download_dir = std::fs::canonicalize(&self.download_dir)
+            .ok()
+            .is_some_and(|dl_dir| canonical_target.starts_with(&dl_dir));
+        if !matches_verified_state || !inside_download_dir {
+            return Err(
+                "installer file_path must match the verified update package inside download_dir"
+                    .to_string(),
+            );
+        }
+        let disk_bytes = std::fs::read(&canonical_target)
+            .map_err(|e| format!("failed to read installer for pre-install verification: {e}"))?;
+        if sha256_hex(&disk_bytes) != verified_sha {
+            return Err("pre-install SHA-256 verification failed".to_string());
+        }
+
         let platform = req
             .platform_override
             .as_deref()
@@ -1327,6 +1776,7 @@ impl UpdateManager {
 
         if platform == "macos" {
             if req.reveal && !req.dry_run {
+                self.install_launch_count.fetch_add(1, Ordering::SeqCst);
                 #[cfg(target_os = "macos")]
                 {
                     std::process::Command::new("open")
@@ -1408,6 +1858,7 @@ impl UpdateManager {
                 use std::os::unix::process::CommandExt;
                 cmd.process_group(0);
             }
+            self.install_launch_count.fetch_add(1, Ordering::SeqCst);
             cmd.spawn()
                 .map_err(|e| format!("failed to spawn detached macOS updater: {e}"))?;
 
@@ -1426,6 +1877,7 @@ impl UpdateManager {
 
         if platform == "windows" {
             if req.reveal && !req.dry_run {
+                self.install_launch_count.fetch_add(1, Ordering::SeqCst);
                 #[cfg(target_os = "windows")]
                 {
                     let _ = std::process::Command::new("explorer")
@@ -1478,6 +1930,7 @@ impl UpdateManager {
             next_state.status = UpdateDownloadStatus::Installing;
             self.set_download_state(next_state);
 
+            self.install_launch_count.fetch_add(1, Ordering::SeqCst);
             #[cfg(target_os = "windows")]
             {
                 use std::os::windows::process::CommandExt;
@@ -1575,15 +2028,233 @@ mod tests {
         );
         assert!(mac.contains("hdiutil attach"));
         assert!(mac.contains("ditto \"$SRC_APP\" \"$NEW_APP\""));
+        assert!(mac.contains("codesign --verify --deep --strict \"$NEW_APP\""));
+        assert!(!mac.contains("codesign --force --deep --sign -"));
         assert!(mac.contains("mv \"$TARGET_APP\" \"$BACKUP_APP\""));
         assert!(mac.contains("open -n \"$TARGET_APP\""));
+        assert!(mac.contains("rolling back $BACKUP_APP -> $TARGET_APP"));
 
         let win = generate_windows_update_script(
             "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.4.0.exe",
             "C:\\Program Files\\WorkspaceX\\WorkspaceX.exe",
         );
-        assert!(win.contains("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"));
+        assert!(win.contains("\"%INSTALLER%\" /S"));
+        assert!(!win.contains("/VERYSILENT"));
+        assert!(win.contains("set \"EXIT_CODE=%ERRORLEVEL%\""));
+        assert!(win.contains("if not \"%EXIT_CODE%\"==\"0\""));
         assert!(win.contains("taskkill /IM WorkspaceX.exe /F"));
         assert!(win.contains("del /f /q \"%~f0\""));
+    }
+
+    #[test]
+    fn selects_platform_and_arch_asset_strictly_without_cross_arch_or_cross_os_mismatch() {
+        let valid_sha = "a".repeat(64);
+        let manifest: ReleaseManifest = serde_json::from_value(serde_json::json!({
+            "version": "0.3.23",
+            "platforms": {
+                "macos": {
+                    "version": "0.3.23",
+                    "filename": "WorkspaceX-0.3.23-arm64.dmg",
+                    "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+                    "sha256": valid_sha
+                },
+                "macos-x64": {
+                    "version": "0.3.23",
+                    "filename": "WorkspaceX-0.3.23-x64.dmg",
+                    "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+                    "sha256": valid_sha
+                },
+                "windows": {
+                    "version": "0.3.23",
+                    "filename": "WorkspaceX-Setup-0.3.23-x64.exe",
+                    "url": "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-x64.exe",
+                    "sha256": valid_sha
+                }
+            }
+        }))
+        .unwrap();
+
+        let mac_arm = select_platform_asset(&manifest, "macos", "arm64").unwrap().unwrap();
+        assert_eq!(mac_arm.filename.as_deref(), Some("WorkspaceX-0.3.23-arm64.dmg"));
+
+        let mac_x64 = select_platform_asset(&manifest, "macos", "x64").unwrap().unwrap();
+        assert_eq!(mac_x64.filename.as_deref(), Some("WorkspaceX-0.3.23-x64.dmg"));
+
+        let win_x64 = select_platform_asset(&manifest, "windows", "x64").unwrap().unwrap();
+        assert_eq!(win_x64.filename.as_deref(), Some("WorkspaceX-Setup-0.3.23-x64.exe"));
+
+        // Windows arm64 must reject x64-only installer instead of silently downloading x64
+        let win_arm_err = select_platform_asset(&manifest, "windows", "arm64").unwrap_err();
+        assert!(win_arm_err.contains("windows-arm64"));
+
+        // Linux must fail closed rather than falling back to macOS DMG
+        assert!(select_platform_asset(&manifest, "linux", "x64").is_err());
+
+        // Arm64-only macOS manifest rejects x64 macOS cleanly
+        let arm_only: ReleaseManifest = serde_json::from_value(serde_json::json!({
+            "version": "0.3.23",
+            "platforms": {
+                "macos": {
+                    "version": "0.3.23",
+                    "filename": "WorkspaceX-0.3.23-arm64.dmg",
+                    "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+                    "sha256": valid_sha
+                }
+            }
+        }))
+        .unwrap();
+        assert!(select_platform_asset(&arm_only, "macos", "x64").is_err());
+
+        // BL-018 (P1-02): exact key conflicts with asset arch, unknown arch, cross-OS ext, missing sha256
+        let bad_cases = [
+            // Exact key macos-arm64 pointing to x64 dmg
+            (
+                "macos",
+                "arm64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "macos-arm64": {
+                            "filename": "WorkspaceX-0.3.23-x64.dmg",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+                            "sha256": valid_sha,
+                            "arch": "x64"
+                        }
+                    }
+                }),
+            ),
+            // Unknown arch declared
+            (
+                "macos",
+                "arm64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "macos-arm64": {
+                            "filename": "WorkspaceX-0.3.23-arm64.dmg",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+                            "sha256": valid_sha,
+                            "arch": "riscv64"
+                        }
+                    }
+                }),
+            ),
+            // Windows pointing to DMG
+            (
+                "windows",
+                "x64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "windows-x64": {
+                            "filename": "WorkspaceX-0.3.23-x64.dmg",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+                            "sha256": valid_sha,
+                            "arch": "x64"
+                        }
+                    }
+                }),
+            ),
+            // macOS pointing to EXE
+            (
+                "macos",
+                "arm64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "macos-arm64": {
+                            "filename": "WorkspaceX-Setup-0.3.23-arm64.exe",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+                            "sha256": valid_sha,
+                            "arch": "arm64"
+                        }
+                    }
+                }),
+            ),
+            // Missing SHA-256
+            (
+                "windows",
+                "arm64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "windows-arm64": {
+                            "filename": "WorkspaceX-Setup-0.3.23-arm64.exe",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+                            "sha256": "",
+                            "arch": "arm64"
+                        }
+                    }
+                }),
+            ),
+            // BL-020: Contradicting explicit filename vs URL filename arch across all 4 OS/arch pairs
+            (
+                "macos",
+                "arm64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "macos-arm64": {
+                            "filename": "WorkspaceX-0.3.23-arm64.dmg",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-x64.dmg",
+                            "sha256": valid_sha,
+                            "arch": "arm64"
+                        }
+                    }
+                }),
+            ),
+            (
+                "macos",
+                "x64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "macos-x64": {
+                            "filename": "WorkspaceX-0.3.23-x64.dmg",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.23-arm64.dmg",
+                            "sha256": valid_sha,
+                            "arch": "x64"
+                        }
+                    }
+                }),
+            ),
+            (
+                "windows",
+                "arm64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "windows-arm64": {
+                            "filename": "WorkspaceX-Setup-0.3.23-arm64.exe",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-x64.exe",
+                            "sha256": valid_sha,
+                            "arch": "arm64"
+                        }
+                    }
+                }),
+            ),
+            (
+                "windows",
+                "x64",
+                serde_json::json!({
+                    "version": "0.3.23",
+                    "platforms": {
+                        "windows-x64": {
+                            "filename": "WorkspaceX-Setup-0.3.23-x64.exe",
+                            "url": "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.23-arm64.exe",
+                            "sha256": valid_sha,
+                            "arch": "x64"
+                        }
+                    }
+                }),
+            ),
+        ];
+        for (os, arch, raw) in bad_cases {
+            let m: ReleaseManifest = serde_json::from_value(raw).unwrap();
+            assert!(
+                select_platform_asset(&m, os, arch).is_err(),
+                "expected rejection for ({os}, {arch})"
+            );
+        }
     }
 }

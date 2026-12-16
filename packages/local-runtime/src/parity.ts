@@ -162,7 +162,10 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "DESIGN_HTML_PAGES",
       "KERNEL_MODEL_TIMEOUT_MS",
       "KERNEL_STANDARD_SCHEDULER", // Off in cloud too (no deployment in this repo sets it)
-      "PGSTATEMENT_TIMEOUT_MS", "STANDARD_SQL_BINDINGS",
+      "PGSTATEMENT_TIMEOUT_MS", "PG_POOL_MAX", "STANDARD_SQL_BINDINGS",
+      // Workspace messaging AI fallback aliases (pg-workspace-messaging-ai.ts): Local config.ts already
+      // supplies KERNEL_MODEL_BASE_URL and KERNEL_MODEL_ID, which take precedence over these fallbacks.
+      "OLLAMA_CHAT_MODEL", "OLLAMA_HOST", "OPENAI_BASE_URL",
     ],
   },
   {
@@ -192,6 +195,8 @@ export const LOCAL_ENV_PARITY: readonly ParityGroup[] = [
       "WORKSPACEX_BOARD_DOWNLOAD_SIGNING_KEY",
       // WeChat QR login OAuth credentials (cloud online login only; single-user Local desktop has no WeChat login)
       "WECHAT_APP_ID", "WECHAT_APP_SECRET",
+      // Extra reverse-proxy IPs trusted for X-Real-IP rate limiting (cloud ingress topologies only; Local trusts loopback by default)
+      "TRUSTED_PROXY_IPS",
     ],
   },
   {

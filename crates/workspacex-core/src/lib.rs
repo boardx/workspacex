@@ -5,6 +5,7 @@ pub mod health;
 pub mod knowledge_store;
 pub mod local_mcp;
 pub mod memory_manager;
+pub mod model_downloader;
 pub mod models;
 pub mod native_adapters;
 pub mod policy;
@@ -32,8 +33,9 @@ pub use supervisor::{
     DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT,
 };
 pub use updater::{
-    active_web_dist_dir, check_and_apply_web_hotfix, check_for_update, current_platform_key,
-    is_newer_version, sha256_hex, DownloadUpdateRequest, InstallUpdateRequest, InstallUpdateResult,
-    ReleaseManifest, UpdateCheckResult, UpdateDownloadState, UpdateDownloadStatus, UpdateManager,
-    WebBundleAsset, WebHotfixApplyResult, WebHotfixStatus,
+    active_web_dist_dir, check_and_apply_web_hotfix, check_for_update, current_arch_key,
+    current_platform_key, is_newer_version, select_platform_asset, sha256_hex,
+    DownloadUpdateRequest, InstallUpdateRequest, InstallUpdateResult, ReleaseManifest,
+    UpdateCheckResult, UpdateDownloadState, UpdateDownloadStatus, UpdateManager, WebBundleAsset,
+    WebHotfixApplyResult, WebHotfixStatus,
 };

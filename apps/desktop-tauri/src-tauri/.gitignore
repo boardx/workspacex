@@ -2,3 +2,7 @@
 /gen/schemas
 /resources/web-standalone/*
 !/resources/web-standalone/.gitkeep
+/resources/aidt-studio/*
+!/resources/aidt-studio/.gitkeep
+/resources/aidt-engine/*
+!/resources/aidt-engine/.gitkeep

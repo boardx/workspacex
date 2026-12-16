@@ -35,7 +35,7 @@ function makeHybridFlagshipPolicy(overrides?: {
       "chat.reasoning": {
         slotId: "chat.reasoning",
         target: "cloud",
-        modelId: "claude-sonnet-4",
+        modelId: "claude-opus-5-5",
         costTier: "flagship",
         costBadge: "旗舰计费 8x-15x",
         fallbackToLocal: true,
@@ -44,12 +44,12 @@ function makeHybridFlagshipPolicy(overrides?: {
       "audio.asr": {
         slotId: "audio.asr",
         target: "local",
-        modelId: "sensevoice-small-int8",
+        modelId: "qwen3-asr-0.6b-int8",
         costTier: "free",
         costBadge: "本机免费",
         fallbackToLocal: true,
         fallbackToCloud: false,
-        ttsModel: "qwen3-tts-q5-k",
+        ttsModel: "qwen3-tts-0.6b-customvoice",
       },
       embedding: {
         slotId: "embedding",
@@ -63,7 +63,7 @@ function makeHybridFlagshipPolicy(overrides?: {
       "vision.ocr": {
         slotId: "vision.ocr",
         target: "cloud",
-        modelId: "gpt-4o",
+        modelId: "gpt-6.1-terra",
         costTier: "flagship",
         costBadge: "旗舰计费 8x-15x",
         fallbackToLocal: true,
@@ -72,7 +72,7 @@ function makeHybridFlagshipPolicy(overrides?: {
       "image.generate": {
         slotId: "image.generate",
         target: "cloud",
-        modelId: "gpt-image-1",
+        modelId: "gpt-image-2.6",
         costTier: "flagship",
         costBadge: "旗舰计费 8x-15x",
         fallbackToLocal: true,
@@ -81,9 +81,9 @@ function makeHybridFlagshipPolicy(overrides?: {
     },
     byok: {
       enabled: true,
-      provider: "openai",
+      provider: "anthropic",
       endpoint: "https://byok.example.com",
-      model: "claude-sonnet-4",
+      model: "claude-opus-5-5",
       apiKeyConfigured: true,
       apiKeyMasked: "sk-****1234",
     },
@@ -117,6 +117,7 @@ describe("UnifiedRuntimeExecutor policy linkage", () => {
       if (urlStr.endsWith("/v1/runtime/execute")) {
         const sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
         expect(sent.executionMode).toBe("local-only");
+        expect(sent.preferredModelId).toBe("qwen3.5:4b");
         expect(sent.cloudEndpoint).toBeUndefined();
         return jsonResponse({
           ok: true,
@@ -128,7 +129,7 @@ describe("UnifiedRuntimeExecutor policy linkage", () => {
             actualTarget: "local",
             fallbackTriggered: false,
             cloudAuthorized: false,
-            modelId: "qwen3.5:9b",
+            modelId: "qwen3.5:4b",
             modelVersion: "2.0",
             backend: "ollama",
           },
@@ -168,7 +169,7 @@ describe("UnifiedRuntimeExecutor policy linkage", () => {
       expect(String(url)).toBe("http://127.0.0.1:41234/v1/runtime/execute");
       const sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
       expect(sent.executionMode).toBe("local-only");
-      expect(sent.preferredModelId).toBe("qwen3.5:9b");
+      expect(sent.preferredModelId).toBe("qwen3.5:4b");
       return jsonResponse({
         ok: true,
         capability: "chat.reasoning",
@@ -179,7 +180,7 @@ describe("UnifiedRuntimeExecutor policy linkage", () => {
           actualTarget: "local",
           fallbackTriggered: false,
           cloudAuthorized: false,
-          modelId: "qwen3.5:9b",
+          modelId: "qwen3.5:4b",
           modelVersion: "2.0",
           backend: "ollama",
         },
@@ -209,9 +210,9 @@ describe("UnifiedRuntimeExecutor policy linkage", () => {
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
       expect(String(url)).toBe("https://byok.example.com/v1/chat/completions");
       const sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      expect(sent.model).toBe("claude-sonnet-4");
+      expect(sent.model).toBe("claude-opus-5-5");
       return jsonResponse({
-        model: "claude-sonnet-4",
+        model: "claude-opus-5-5",
         choices: [{ message: { role: "assistant", content: "flagship-ok" } }],
       });
     });

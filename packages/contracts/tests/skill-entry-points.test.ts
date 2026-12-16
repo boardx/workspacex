@@ -36,7 +36,9 @@ function slugOf(file: string): string {
 function starterPackSlugs(): string[] {
   const root = join(SKILLS_ROOT, "starter-packs");
   const slugs: string[] = [];
-  for (const pack of readdirSync(root)) {
+  for (const pack of readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)) {
     const versions = readdirSync(join(root, pack))
       .filter((f) => f.endsWith(".json"))
       .map((f) => f.replace(/\.json$/, ""))

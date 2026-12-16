@@ -35,13 +35,16 @@ fn send_unix_signal(pid: u32, sig: i32) -> bool {
     direct_res == 0
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ProcessSpec {
     pub name: String,
     pub program: String,
     pub args: Vec<String>,
     pub cwd: Option<PathBuf>,
     pub env: Vec<(String, String)>,
+    /// When `true`, clears all inherited parent environment variables via `Command::env_clear()`
+    /// before injecting only a minimal allowlist (`PATH`, `LANG`) plus `self.env`.
+    pub clear_inherited_env: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,8 +105,35 @@ fn spawn_child(spec: &ProcessSpec) -> io::Result<Child> {
     {
         cmd.process_group(0);
     }
+    #[cfg(windows)]
+    {
+        // CREATE_NO_WINDOW prevents console-subsystem sidecars (aidt-engine.exe / node.exe)
+        // from flashing black CMD windows on Windows desktop launches.
+        cmd.creation_flags(0x0800_0000);
+    }
     if let Some(cwd) = &spec.cwd {
         cmd.current_dir(cwd);
+    }
+    if spec.clear_inherited_env {
+        cmd.env_clear();
+        #[cfg(windows)]
+        {
+            cmd.env("PATH", r"C:\Windows\System32;C:\Windows");
+            if let Ok(sys_root) = std::env::var("SystemRoot") {
+                if !sys_root.trim().is_empty() {
+                    cmd.env("SystemRoot", sys_root);
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            cmd.env("PATH", "/usr/bin:/bin");
+        }
+        let lang = std::env::var("LANG")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "en_US.UTF-8".to_string());
+        cmd.env("LANG", lang);
     }
     for (k, v) in &spec.env {
         cmd.env(k, v);
@@ -354,6 +384,7 @@ mod tests {
                 args: vec!["/C".into(), "ping -n 30 127.0.0.1 >NUL".into()],
                 cwd: None,
                 env: vec![],
+                clear_inherited_env: false,
             }
         } else {
             ProcessSpec {
@@ -362,6 +393,7 @@ mod tests {
                 args: vec!["-c".into(), "exec sleep 30".into()],
                 cwd: None,
                 env: vec![],
+                clear_inherited_env: false,
             }
         };
 
@@ -404,6 +436,7 @@ mod tests {
             ],
             cwd: None,
             env: vec![],
+            clear_inherited_env: false,
         };
 
         let mut proc = ManagedProcess::spawn(&spec).expect("spawn stubborn child");
@@ -442,6 +475,7 @@ mod tests {
                 args: vec!["/C".into(), "exit 7".into()],
                 cwd: None,
                 env: vec![],
+                clear_inherited_env: false,
             }
         } else {
             ProcessSpec {
@@ -450,6 +484,7 @@ mod tests {
                 args: vec!["-c".into(), "exit 7".into()],
                 cwd: None,
                 env: vec![],
+                clear_inherited_env: false,
             }
         };
 
@@ -519,5 +554,80 @@ mod tests {
         .await
         .expect_err("aborted server should time out");
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn clear_inherited_env_strips_ollama_host_and_synthetic_secrets() {
+        let prev_ollama = std::env::var("OLLAMA_HOST").ok();
+        let prev_secret = std::env::var("WSX_TEST_SECRET").ok();
+        std::env::set_var("OLLAMA_HOST", "http://127.0.0.1:11434");
+        std::env::set_var("WSX_TEST_SECRET", "super-secret-token-value");
+
+        let uniq = format!(
+            "wsx-supervisor-env-clear-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let out_file = std::env::temp_dir().join(uniq);
+        let out_path_str = out_file.to_string_lossy().to_string();
+
+        let spec = ProcessSpec {
+            name: "isolated-env-probe".to_string(),
+            program: "/bin/sh".to_string(),
+            args: vec![
+                "-c".into(),
+                format!("env > '{}'", out_path_str.replace('\'', "'\\''")),
+            ],
+            cwd: None,
+            env: vec![("WSX_EXPLICIT_ALLOW".into(), "allowed-value".into())],
+            clear_inherited_env: true,
+        };
+
+        let mut proc = ManagedProcess::spawn_with_policy(&spec, RestartPolicy::disabled())
+            .expect("spawn isolated env probe");
+        let status = proc.wait().await.expect("wait probe");
+
+        // Restore parent env before assertions so cleanup always runs.
+        match prev_ollama {
+            Some(v) => std::env::set_var("OLLAMA_HOST", v),
+            None => std::env::remove_var("OLLAMA_HOST"),
+        }
+        match prev_secret {
+            Some(v) => std::env::set_var("WSX_TEST_SECRET", v),
+            None => std::env::remove_var("WSX_TEST_SECRET"),
+        }
+
+        assert!(status.success(), "env probe exited with {status:?}");
+        let dumped = std::fs::read_to_string(&out_file).expect("read dumped child env");
+        let _ = std::fs::remove_file(&out_file);
+
+        assert!(
+            !dumped.contains("OLLAMA_HOST="),
+            "OLLAMA_HOST must not leak into isolated child env: {dumped}"
+        );
+        assert!(
+            !dumped.contains("WSX_TEST_SECRET="),
+            "WSX_TEST_SECRET must not leak into isolated child env: {dumped}"
+        );
+        assert!(
+            !dumped.contains("super-secret-token-value"),
+            "secret value must not leak into isolated child env: {dumped}"
+        );
+        assert!(
+            dumped.contains("PATH=/usr/bin:/bin"),
+            "minimal PATH allowlist must be present: {dumped}"
+        );
+        assert!(
+            dumped.contains("LANG="),
+            "minimal LANG allowlist must be present: {dumped}"
+        );
+        assert!(
+            dumped.contains("WSX_EXPLICIT_ALLOW=allowed-value"),
+            "explicit spec.env entry must be present: {dumped}"
+        );
     }
 }

@@ -11,6 +11,9 @@ publish = false
 name = "workspacex_desktop_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+isolated-preview = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -22,3 +25,6 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
 workspacex-core = { path = "../../../crates/workspacex-core" }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

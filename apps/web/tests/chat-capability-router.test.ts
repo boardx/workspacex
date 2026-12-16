@@ -79,8 +79,8 @@ describe("chat-capability-router (RT2-101)", () => {
     expect(plan.errorMessage).toContain("Silent cloud fallback is blocked");
   });
 
-  it("routes to cloud-api in hybrid-ai when authorized and signed in", () => {
-    const plan = buildChatRoutePlan({
+  it("blocks silent fallback in hybrid-ai when local is down and routes to cloud-api only on explicit user selection", () => {
+    const blocked = buildChatRoutePlan({
       securityMode: "hybrid-ai",
       probe: {
         healthy: false,
@@ -92,25 +92,79 @@ describe("chat-capability-router (RT2-101)", () => {
       locale: "zh",
     });
 
-    expect(plan.target).toBe("cloud-api");
-    expect(plan.billingMode).toBe("cloud-credit");
-    expect(plan.badgeLabel).toBe("云端大模型");
+    expect(blocked.target).toBe("blocked");
+    expect(blocked.billingMode).toBe("local-zero-credit");
+
+    const explicitPlan = buildChatRoutePlan({
+      securityMode: "hybrid-ai",
+      probe: {
+        healthy: false,
+        availableCapabilities: [],
+        readyTextModelId: null,
+      },
+      hasAuthenticatedSession: true,
+      cloudAuthorized: true,
+      cloudSelection: {
+        selectionMode: "explicit-user",
+        requestedCloudModelId: "gpt-4o-mini",
+        requestedCloudProvider: "openai",
+        requestedCloudEndpoint: "https://api.workspacex.cn",
+        actorUserId: "user-1",
+        authorizationBinding: {
+          userId: "user-1",
+          modelId: "gpt-4o-mini",
+          provider: "openai",
+          endpoint: "https://api.workspacex.cn",
+        },
+        explicitUserCloudConsent: true,
+        hasLocalAttachment: false,
+        isSensitiveDoc: false,
+        monthlyBudgetLimitUsd: 50,
+        monthlyBudgetRemainingUsd: 25,
+        estimatedRequestCostUsd: 0.1,
+      },
+      locale: "zh",
+    });
+
+    expect(explicitPlan.target).toBe("cloud-api");
+    expect(explicitPlan.billingMode).toBe("cloud-credit");
+    expect(explicitPlan.modelId).toBe("gpt-4o-mini");
   });
 
   it("links policy preset, cost tier badge, privacy lock, and budget downgrade", () => {
     const base = runtimeExecution.createDefaultPolicyForPreset("hybrid-flagship");
+    const flagshipModelId = base.slots["chat.reasoning"].modelId;
     const flagship = buildChatRoutePlan({
       securityMode: "hybrid-ai",
       probe: { healthy: true, availableCapabilities: ["text.generate"], readyTextModelId: "qwen3.5:4b" },
       hasAuthenticatedSession: true,
       cloudAuthorized: true,
+      cloudSelection: {
+        selectionMode: "explicit-user",
+        requestedCloudModelId: flagshipModelId,
+        requestedCloudProvider: "openai",
+        requestedCloudEndpoint: "https://api.workspacex.cn",
+        actorUserId: "user-1",
+        authorizationBinding: {
+          userId: "user-1",
+          modelId: flagshipModelId,
+          provider: "openai",
+          endpoint: "https://api.workspacex.cn",
+        },
+        explicitUserCloudConsent: true,
+        hasLocalAttachment: false,
+        isSensitiveDoc: false,
+        monthlyBudgetLimitUsd: 50,
+        monthlyBudgetRemainingUsd: 25,
+        estimatedRequestCostUsd: 0.5,
+      },
       policy: base,
       slotId: "chat.reasoning",
       locale: "zh",
     });
     expect(flagship.target).toBe("cloud-api");
     expect(flagship.costTier).toBe("flagship");
-    expect(flagship.badgeLabel).toContain("旗舰计费 8x-15x");
+    expect(flagship.costBadge).toContain("旗舰计费 8x-15x");
 
     const locked = buildChatRoutePlan({
       securityMode: "hybrid-ai",

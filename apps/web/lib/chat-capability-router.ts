@@ -1,13 +1,32 @@
 /**
- * Chat Capability Router (RT2-101)
+ * Chat Capability Router (RT2-101 / B-06)
  *
  * 统一解析 Chat / Agent 在本地 Runtime 2.0（`http://127.0.0.1:17420`）与云端 API 之间的执行路由，
- * 严格遵循 `packages/contracts/src/local-ai-runtime.ts` 的 `resolveChatExecutionRoute` 契约：
- * - `local-only` 模式下绝不静默回退云端；
- * - 本地执行明确标注 `local-zero-credit`（0 云端积分）；
- * - 不可用时返回可操作的中文/英文恢复引导（而非模糊的「服务未配置」报错）。
+ * 严格遵循 `@repo/contracts/aidt-cloud-policy` 与共享门禁 `resolveExecutorCloudDecision`：
+ * - A / B / C / D 全策略默认本地运行，绝不发生静默本地→云端回退；
+ * - 本地执行明确标注 `local-zero-credit`（0 云端积分）与 `modeBadge: "local-default"`；
+ * - 仅当用户显式选择云端模型并通过授权、绑定、隐私锁与预算门禁时才路由至 `cloud-api`，
+ *   否则 fail closed 并返回可操作的中文/英文恢复引导。
  */
-import { localAiRuntime, runtimeExecution } from "@repo/contracts";
+import type {
+  AidtCloudAuditFlags,
+  AidtCloudPolicyDecisionReason,
+  AidtCloudVisibilityBadge,
+} from "@repo/contracts/aidt-cloud-policy";
+import * as localAiRuntime from "@repo/contracts/local-ai-runtime";
+import {
+  MODEL_CAPABILITY_SLOT_META,
+  createDefaultPolicyForPreset,
+  type ModelCapabilitySlotId,
+  type ModelCostTier,
+  type ModelPolicyPreset,
+  type ModelRoutingPolicy,
+} from "@repo/contracts/runtime-execution";
+import {
+  resolveExecutorCloudDecision,
+  type ExecutorCloudDecision,
+  type ExecutorCloudSelectionContext,
+} from "./runtime-executor";
 
 export const DEFAULT_LOCAL_RUNTIME_BASE_URL = "http://127.0.0.1:17420";
 
@@ -25,20 +44,34 @@ export interface LocalRuntimeCatalogProbe {
   readonly readyTextModelId: string | null;
 }
 
+export type ChatRouteReasonCode =
+  | localAiRuntime.ChatExecutionRouteDecision["reasonCode"]
+  | AidtCloudPolicyDecisionReason;
+
 export interface ChatRoutePlan {
   readonly target: localAiRuntime.ChatExecutionTargetValue;
   readonly billingMode: localAiRuntime.ChatBillingModeValue;
-  readonly reasonCode: localAiRuntime.ChatExecutionRouteDecision["reasonCode"];
+  readonly reasonCode: ChatRouteReasonCode;
   readonly modelId: string | null;
   readonly badgeLabel: string;
   readonly recoveryAction: ChatRecoveryAction;
   readonly errorMessage: string | null;
-  readonly policyPreset?: runtimeExecution.ModelPolicyPreset;
-  readonly costTier?: runtimeExecution.ModelCostTier;
+  readonly policyPreset?: ModelPolicyPreset;
+  readonly costTier?: ModelCostTier;
   readonly costBadge?: string;
   readonly budgetDowngraded?: boolean;
   readonly privacyLocked?: boolean;
+  readonly modeBadge?: AidtCloudVisibilityBadge;
+  readonly auditFlags?: AidtCloudAuditFlags;
+  readonly cloudDecision?: ExecutorCloudDecision;
 }
+
+const LOCAL_DEFAULT_AUDIT_FLAGS: AidtCloudAuditFlags = {
+  overridesPresetALocalOnly: false,
+  overridesLocalSlot: false,
+  overridesPrivacyLock: false,
+  silentFallbackUsed: false,
+};
 
 interface RawCatalogEntry {
   readonly id?: string;
@@ -47,7 +80,62 @@ interface RawCatalogEntry {
 }
 
 interface RawCatalogPayload {
+  readonly ok?: boolean;
   readonly capabilities?: readonly RawCatalogEntry[];
+  readonly catalog?: {
+    readonly models?: readonly {
+      identity?: { id?: string; source?: string };
+      capabilities?: readonly string[];
+    }[];
+  };
+}
+
+// Core exposes a static manifest, not a readiness list. Confirm the Ollama tag
+// on the same gateway. Native sidecars need separate live evidence.
+async function probeOllamaEntries(
+  payload: RawCatalogPayload,
+  baseUrl: string,
+  fetchFn: typeof fetch,
+  signal: AbortSignal,
+): Promise<RawCatalogEntry[]> {
+  const models = payload.catalog?.models;
+  if (!Array.isArray(models) || !models.length) return [];
+  const response = await fetchFn(`${baseUrl}/_core/models/status`, {
+    method: "GET",
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok) return [];
+  const status = await response.json();
+  if (
+    status?.ok !== true ||
+    status.ollama_running !== true ||
+    !Array.isArray(status.models)
+  ) {
+    return [];
+  }
+  const installed = new Set(status.models);
+  const entries: RawCatalogEntry[] = [];
+  for (const model of models) {
+    const id = model?.identity?.id;
+    if (!id || !installed.has(id) || model.identity.source !== `ollama://${id}`) {
+      continue;
+    }
+    if (!Array.isArray(model.capabilities)) continue;
+    for (const capability of model.capabilities) {
+      if (
+        [
+          "text.generate",
+          "text.structure",
+          "text.translate",
+          "embedding.encode",
+        ].includes(capability)
+      ) {
+        entries.push({ id: capability, available: true, models: [id] });
+      }
+    }
+  }
+  return entries;
 }
 
 export async function probeLocalRuntimeCapabilities(options?: {
@@ -55,7 +143,10 @@ export async function probeLocalRuntimeCapabilities(options?: {
   readonly timeoutMs?: number;
   readonly fetchImpl?: typeof fetch;
 }): Promise<LocalRuntimeCatalogProbe> {
-  const baseUrl = (options?.baseUrl ?? DEFAULT_LOCAL_RUNTIME_BASE_URL).replace(/\/$/, "");
+  const baseUrl = (options?.baseUrl ?? DEFAULT_LOCAL_RUNTIME_BASE_URL).replace(
+    /\/$/,
+    "",
+  );
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
   if (typeof fetchFn !== "function") {
     return { healthy: false, availableCapabilities: [], readyTextModelId: null };
@@ -72,18 +163,30 @@ export async function probeLocalRuntimeCapabilities(options?: {
       return { healthy: false, availableCapabilities: [], readyTextModelId: null };
     }
     const payload = (await res.json()) as RawCatalogPayload;
-    const entries = Array.isArray(payload.capabilities) ? payload.capabilities : [];
+    if (payload.ok === false) {
+      return { healthy: false, availableCapabilities: [], readyTextModelId: null };
+    }
+    const entries: readonly RawCatalogEntry[] = Array.isArray(payload.capabilities)
+      ? payload.capabilities
+      : await probeOllamaEntries(payload, baseUrl, fetchFn, controller.signal);
     const availableCapabilities: localAiRuntime.StandardCapabilityIdValue[] = [];
     let readyTextModelId: string | null = null;
 
     for (const entry of entries) {
-      if (!entry?.available || typeof entry.id !== "string") continue;
+      if (entry?.available !== true || typeof entry.id !== "string") continue;
       const parsed = localAiRuntime.StandardCapabilityId.safeParse(entry.id);
       if (!parsed.success) continue;
-      availableCapabilities.push(parsed.data);
       if (parsed.data === "text.generate" && !readyTextModelId) {
-        const firstModel = Array.isArray(entry.models) ? entry.models[0] : undefined;
-        readyTextModelId = typeof firstModel === "string" && firstModel.length > 0 ? firstModel : "qwen3.5:4b";
+        const firstModel = Array.isArray(entry.models)
+          ? entry.models.find(
+              (id) => typeof id === "string" && id.trim().length > 0,
+            )
+          : undefined;
+        if (!firstModel) continue;
+        readyTextModelId = firstModel;
+      }
+      if (!availableCapabilities.includes(parsed.data)) {
+        availableCapabilities.push(parsed.data);
       }
     }
 
@@ -99,6 +202,22 @@ export async function probeLocalRuntimeCapabilities(options?: {
   }
 }
 
+function recoveryActionForDecision(
+  reasonCode: AidtCloudPolicyDecisionReason,
+): ChatRecoveryAction {
+  switch (reasonCode) {
+    case "CLOUD_AUTH_REQUIRED":
+    case "AUTHORIZATION_BINDING_REQUIRED":
+    case "AUTHORIZATION_BINDING_MISMATCH":
+    case "PRESET_A_EXPLICIT_CONSENT_REQUIRED":
+    case "LOCAL_SLOT_EXPLICIT_CONSENT_REQUIRED":
+    case "EXPLICIT_CONSENT_REQUIRED":
+      return "authorize-cloud";
+    default:
+      return "open-model-manager";
+  }
+}
+
 export function buildChatRoutePlan(input: {
   readonly securityMode: localAiRuntime.RuntimeSecurityModeValue;
   readonly probe: LocalRuntimeCatalogProbe;
@@ -106,193 +225,221 @@ export function buildChatRoutePlan(input: {
   readonly cloudAuthorized: boolean;
   readonly preferCloud?: boolean;
   readonly locale?: ChatRouterLocale;
-  readonly policy?: runtimeExecution.ModelRoutingPolicy;
-  readonly slotId?: runtimeExecution.ModelCapabilitySlotId;
+  readonly policy?: ModelRoutingPolicy;
+  readonly slotId?: ModelCapabilitySlotId;
   readonly hasLocalAttachment?: boolean;
   readonly sensitive?: boolean;
+  readonly cloudSelection?: ExecutorCloudSelectionContext;
 }): ChatRoutePlan {
   const locale: ChatRouterLocale = input.locale ?? "zh";
+  const slotId: ModelCapabilitySlotId = input.slotId ?? "chat.fast";
   const hasLocalText = input.probe.availableCapabilities.includes("text.generate");
+  const effectivePolicy =
+    input.policy ?? createDefaultPolicyForPreset("local-only");
+  const localMeta = MODEL_CAPABILITY_SLOT_META[slotId];
 
-  if (input.policy) {
-    const policyDecision = localAiRuntime.resolvePolicyAwareChatRoute({
-      policy: input.policy,
-      slotId: input.slotId ?? "chat.fast",
-      isLocalRuntimeHealthy: input.probe.healthy,
-      hasLocalTextCapability: hasLocalText,
-      hasAuthenticatedSession: input.hasAuthenticatedSession,
+  const resolvedAttachment: boolean | undefined =
+    input.hasLocalAttachment === true
+      ? true
+      : input.cloudSelection?.hasLocalAttachment !== undefined
+        ? input.cloudSelection.hasLocalAttachment
+        : input.hasLocalAttachment;
+  const resolvedSensitive: boolean | undefined =
+    input.sensitive === true
+      ? true
+      : input.cloudSelection?.isSensitiveDoc !== undefined
+        ? input.cloudSelection.isSensitiveDoc
+        : input.sensitive;
+
+  // 1. Explicit silent-fallback attempts are unconditionally rejected via the shared gate.
+  if (input.cloudSelection?.selectionMode === "silent-fallback") {
+    const decision = resolveExecutorCloudDecision(effectivePolicy, {
+      slotId,
+      selectionMode: "silent-fallback",
       cloudAuthorized: input.cloudAuthorized,
-      hasCloudEndpoint: input.hasAuthenticatedSession || input.policy.byok.enabled,
-      hasLocalAttachment: input.hasLocalAttachment,
-      sensitive: input.sensitive,
+      hasLocalAttachment: resolvedAttachment,
+      isSensitiveDoc: resolvedSensitive,
     });
-
-    if (policyDecision.target === "local-runtime") {
-      const modelId = input.probe.readyTextModelId ?? policyDecision.modelId;
-      const suffix = policyDecision.privacyLocked
-        ? locale === "zh"
-          ? " · 隐私锁本地"
-          : " · Privacy Locked"
-        : policyDecision.budgetDowngraded
-          ? locale === "zh"
-            ? " · 预算降级本机"
-            : " · Budget Downgraded"
-          : "";
-      return {
-        target: policyDecision.target,
-        billingMode: policyDecision.billingMode,
-        reasonCode: policyDecision.reasonCode,
-        modelId,
-        badgeLabel:
-          locale === "zh"
-            ? `本地 ${modelId} · ${policyDecision.costBadge}${suffix}`
-            : `Local ${modelId} · 0 Credits${suffix}`,
-        recoveryAction: null,
-        errorMessage: null,
-        policyPreset: policyDecision.preset,
-        costTier: policyDecision.costTier,
-        costBadge: policyDecision.costBadge,
-        budgetDowngraded: policyDecision.budgetDowngraded,
-        privacyLocked: policyDecision.privacyLocked,
-      };
-    }
-
-    if (policyDecision.target === "cloud-api") {
-      return {
-        target: policyDecision.target,
-        billingMode: policyDecision.billingMode,
-        reasonCode: policyDecision.reasonCode,
-        modelId: policyDecision.modelId,
-        badgeLabel:
-          locale === "zh"
-            ? `${policyDecision.modelId} · ${policyDecision.costBadge}`
-            : `${policyDecision.modelId} · ${policyDecision.costTier}`,
-        recoveryAction: null,
-        errorMessage: null,
-        policyPreset: policyDecision.preset,
-        costTier: policyDecision.costTier,
-        costBadge: policyDecision.costBadge,
-        budgetDowngraded: policyDecision.budgetDowngraded,
-        privacyLocked: policyDecision.privacyLocked,
-      };
-    }
-
     return {
       target: "blocked",
-      billingMode: policyDecision.billingMode,
-      reasonCode: policyDecision.reasonCode,
-      modelId: policyDecision.modelId,
-      badgeLabel:
-        policyDecision.reasonCode === "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN"
-          ? locale === "zh"
-            ? "本地模型未就绪"
-            : "Local Model Not Ready"
-          : policyDecision.reasonCode === "CLOUD_AUTH_REQUIRED"
-            ? locale === "zh"
-              ? "需授权云端"
-              : "Cloud Auth Required"
-            : locale === "zh"
-              ? "需登录或配置 BYOK"
-              : "Sign In or BYOK Required",
-      recoveryAction:
-        policyDecision.reasonCode === "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN"
-          ? "open-model-manager"
-          : policyDecision.reasonCode === "CLOUD_AUTH_REQUIRED"
-            ? "authorize-cloud"
-            : "sign-in",
-      errorMessage:
-        policyDecision.privacyLocked
-          ? locale === "zh"
-            ? "已启用本地附件隐私锁，禁止上传云端，请先安装或启动本地模型。"
-            : "Local attachment privacy lock prevented cloud egress. Start a local model to continue."
-          : locale === "zh"
-            ? "当前策略槽位未就绪，请打开模型管理与路由策略面板检查配置。"
-            : "Active model policy slot is unavailable. Open Model Policy Manager to configure.",
-      policyPreset: policyDecision.preset,
-      costTier: policyDecision.costTier,
-      costBadge: policyDecision.costBadge,
-      budgetDowngraded: policyDecision.budgetDowngraded,
-      privacyLocked: policyDecision.privacyLocked,
-    };
-  }
-
-  const decision = localAiRuntime.resolveChatExecutionRoute({
-    securityMode: input.securityMode,
-    isLocalRuntimeHealthy: input.probe.healthy,
-    hasLocalTextCapability: hasLocalText,
-    hasAuthenticatedSession: input.hasAuthenticatedSession,
-    cloudAuthorized: input.cloudAuthorized,
-    preferCloud: input.preferCloud,
-  });
-
-  if (decision.target === "local-runtime") {
-    const modelId = input.probe.readyTextModelId ?? "qwen3.5:4b";
-    return {
-      target: decision.target,
-      billingMode: decision.billingMode,
+      billingMode: "local-zero-credit",
       reasonCode: decision.reasonCode,
-      modelId,
+      modelId: null,
       badgeLabel:
         locale === "zh"
-          ? `本地 ${modelId} · 0 积分`
-          : `Local ${modelId} · 0 Credits`,
-      recoveryAction: null,
-      errorMessage: null,
-    };
-  }
-
-  if (decision.target === "cloud-api") {
-    return {
-      target: decision.target,
-      billingMode: decision.billingMode,
-      reasonCode: decision.reasonCode,
-      modelId: null,
-      badgeLabel: locale === "zh" ? "云端大模型" : "Cloud Model",
-      recoveryAction: null,
-      errorMessage: null,
-    };
-  }
-
-  if (decision.reasonCode === "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN") {
-    return {
-      target: "blocked",
-      billingMode: decision.billingMode,
-      reasonCode: decision.reasonCode,
-      modelId: null,
-      badgeLabel: locale === "zh" ? "本地模型未就绪" : "Local Model Not Ready",
+          ? decision.visibilityLabel
+          : "Local Default (Silent Fallback Blocked)",
       recoveryAction: "open-model-manager",
       errorMessage:
         locale === "zh"
-          ? "当前处于本地离线安全模式（local-only），未检测到就绪的本地对话模型（如 qwen3.5:4b），已阻止静默上传云端。请打开模型管理器下载或启动本地模型。"
-          : "Local-only mode is active and no ready local chat model (e.g. qwen3.5:4b) was detected. Silent cloud fallback is blocked—open Model Manager to download or start a local model.",
+          ? "已阻止静默云端回退。请启动本地模型，或显式选择并授权云端模型。"
+          : "Silent cloud fallback is blocked. Start a local model or explicitly select and authorize a cloud model.",
+      policyPreset: input.policy?.preset,
+      costTier: "free",
+      costBadge: "本机免费",
+      budgetDowngraded: false,
+      privacyLocked: false,
+      modeBadge: decision.modeBadge,
+      auditFlags: decision.auditFlags,
+      cloudDecision: decision,
     };
   }
 
-  if (decision.reasonCode === "CLOUD_AUTH_REQUIRED") {
+  // 2. Explicit user cloud selection path (supported across ALL 4 presets A / B / C / D).
+  if (input.cloudSelection?.selectionMode === "explicit-user") {
+    const decision = resolveExecutorCloudDecision(effectivePolicy, {
+      slotId,
+      selectionMode: "explicit-user",
+      requestedCloudModelId: input.cloudSelection.requestedCloudModelId,
+      requestedCloudProvider: input.cloudSelection.requestedCloudProvider,
+      requestedCloudEndpoint: input.cloudSelection.requestedCloudEndpoint,
+      allowedCloudModels: input.cloudSelection.allowedCloudModels
+        ? [...input.cloudSelection.allowedCloudModels]
+        : undefined,
+      actorUserId: input.cloudSelection.actorUserId,
+      authorizationBinding: input.cloudSelection.authorizationBinding,
+      cloudAuthorized: input.cloudAuthorized,
+      verifiedByokKeyPresent: input.cloudSelection.verifiedByokKeyPresent,
+      explicitUserCloudConsent: input.cloudSelection.explicitUserCloudConsent,
+      explicitPrivacyOverride: input.cloudSelection.explicitPrivacyOverride,
+      hasLocalAttachment: resolvedAttachment,
+      isSensitiveDoc: resolvedSensitive,
+      monthlyBudgetLimitUsd: input.cloudSelection.monthlyBudgetLimitUsd,
+      monthlyBudgetRemainingUsd: input.cloudSelection.monthlyBudgetRemainingUsd,
+      estimatedRequestCostUsd: input.cloudSelection.estimatedRequestCostUsd,
+    });
+
+    if (decision.allowed) {
+      const slot = effectivePolicy.slots[slotId];
+      const modelId = decision.effectiveModelId ?? slot.modelId;
+      const costTier: ModelCostTier =
+        slot.costTier === "free" ? "standard" : slot.costTier;
+      return {
+        target: "cloud-api",
+        billingMode: "cloud-credit",
+        reasonCode: decision.reasonCode,
+        modelId,
+        badgeLabel:
+          locale === "zh"
+            ? `${modelId} · ${decision.visibilityLabel}`
+            : `${modelId} · ${decision.modeBadge}`,
+        recoveryAction: null,
+        errorMessage: null,
+        policyPreset: input.policy?.preset,
+        costTier,
+        costBadge: slot.costBadge,
+        budgetDowngraded: false,
+        privacyLocked: false,
+        modeBadge: decision.modeBadge,
+        auditFlags: decision.auditFlags,
+        cloudDecision: decision,
+      };
+    }
+
     return {
       target: "blocked",
-      billingMode: decision.billingMode,
+      billingMode: "local-zero-credit",
       reasonCode: decision.reasonCode,
       modelId: null,
-      badgeLabel: locale === "zh" ? "需授权云端" : "Cloud Auth Required",
-      recoveryAction: "authorize-cloud",
+      badgeLabel:
+        locale === "zh"
+          ? decision.visibilityLabel
+          : `Cloud Blocked (${decision.reasonCode})`,
+      recoveryAction: recoveryActionForDecision(decision.reasonCode),
       errorMessage:
         locale === "zh"
-          ? "混合模式下本地模型未就绪，如需切换至云端模型继续对话，请先确认授权云端访问。"
-          : "Local model is unavailable in hybrid mode. Authorize cloud access to continue with cloud inference.",
+          ? decision.visibilityLabel
+          : `Cloud execution blocked (fail-closed): ${decision.reasonCode}`,
+      policyPreset: input.policy?.preset,
+      costTier: "free",
+      costBadge: "本机免费",
+      budgetDowngraded: decision.reasonCode === "MONTHLY_BUDGET_EXHAUSTED",
+      privacyLocked: decision.reasonCode.startsWith("PRIVACY_LOCK"),
+      modeBadge: decision.modeBadge,
+      auditFlags: decision.auditFlags,
+      cloudDecision: decision,
     };
   }
+
+  // 3. Default local-first routing across ALL 4 presets (A / B / C / D) and legacy modes.
+  // ZERO silent fallback from local → cloud when local is unavailable.
+  const privacyLocked =
+    (effectivePolicy.privacyLock.lockLocalAttachments &&
+      resolvedAttachment === true) ||
+    (effectivePolicy.privacyLock.blockCloudForSensitiveDocs &&
+      resolvedSensitive === true);
+  const budgetDowngraded =
+    input.policy !== undefined &&
+    input.policy.budget.limitTokens !== null &&
+    input.policy.budget.usedTokens >= input.policy.budget.limitTokens;
+
+  if (input.probe.healthy && hasLocalText) {
+    const modelId = input.probe.readyTextModelId ?? localMeta.defaultLocalModel;
+    const suffix = privacyLocked
+      ? locale === "zh"
+        ? " · 隐私锁本地"
+        : " · Privacy Locked"
+      : budgetDowngraded
+        ? locale === "zh"
+          ? " · 预算降级本机"
+          : " · Budget Downgraded"
+        : "";
+    return {
+      target: "local-runtime",
+      billingMode: "local-zero-credit",
+      reasonCode: "LOCAL_READY",
+      modelId,
+      badgeLabel:
+        locale === "zh"
+          ? input.policy
+            ? `本地 ${modelId} · 本机免费${suffix}`
+            : `本地 ${modelId} · 0 积分`
+          : `Local ${modelId} · 0 Credits${suffix}`,
+      recoveryAction: null,
+      errorMessage: null,
+      policyPreset: input.policy?.preset,
+      costTier: input.policy ? "free" : undefined,
+      costBadge: input.policy ? "本机免费" : undefined,
+      budgetDowngraded: input.policy ? budgetDowngraded : undefined,
+      privacyLocked: input.policy ? privacyLocked : undefined,
+      modeBadge: "local-default",
+      auditFlags: { ...LOCAL_DEFAULT_AUDIT_FLAGS },
+    };
+  }
+
+  // Local runtime is unavailable. Enforce B-01 / B-06: block silent fallback to cloud!
+  const silentBlocked = resolveExecutorCloudDecision(effectivePolicy, {
+    slotId,
+    selectionMode: "silent-fallback",
+    cloudAuthorized: input.cloudAuthorized,
+    hasLocalAttachment: resolvedAttachment,
+    isSensitiveDoc: resolvedSensitive,
+  });
+
+  const reasonCode: ChatRouteReasonCode =
+    !input.policy && input.securityMode === "local-only"
+      ? "LOCAL_UNAVAILABLE_CLOUD_FORBIDDEN"
+      : silentBlocked.reasonCode;
 
   return {
     target: "blocked",
-    billingMode: decision.billingMode,
-    reasonCode: decision.reasonCode,
+    billingMode: "local-zero-credit",
+    reasonCode,
     modelId: null,
-    badgeLabel: locale === "zh" ? "需登录账号" : "Sign In Required",
-    recoveryAction: "sign-in",
+    badgeLabel:
+      locale === "zh" ? "本地模型未就绪（禁静默回退）" : "Local Model Not Ready",
+    recoveryAction: "open-model-manager",
     errorMessage:
       locale === "zh"
-        ? "使用云端模型需要先登录 WorkspaceX 账号，或下载本地离线模型免登录使用。"
-        : "Sign in to WorkspaceX to use cloud models, or install a local model for zero-login offline chat.",
+        ? "未检测到就绪的本地对话模型，已阻止静默回退至云端。请打开模型管理器下载或启动本地模型，或显式选择并授权云端模型。"
+        : "No ready local chat model was detected. Silent cloud fallback is blocked—open Model Manager to download or start a local model, or explicitly select and authorize a cloud model.",
+    policyPreset: input.policy?.preset,
+    costTier: input.policy ? "free" : undefined,
+    costBadge: input.policy ? "本机免费" : undefined,
+    budgetDowngraded: input.policy ? budgetDowngraded : undefined,
+    privacyLocked: input.policy ? privacyLocked : undefined,
+    modeBadge: silentBlocked.modeBadge,
+    auditFlags: silentBlocked.auditFlags,
+    cloudDecision: silentBlocked,
   };
 }
