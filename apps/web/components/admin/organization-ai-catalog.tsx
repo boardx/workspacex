@@ -16,7 +16,38 @@ import type { AiCatalogKind } from "@/lib/ai-catalog-admin";
 
 
 type View = "organization" | "public" | "manage" | "catalog" | "work-catalog";
+
 export function OrganizationAiCatalog({
+  kind,
+  initialScreen,
+  standalone = false,
+}: {
+  kind: AiCatalogKind;
+  initialScreen?: string;
+  standalone?: boolean;
+}) {
+  return (
+    <AppShell
+      previewRole={null}
+      left={
+        standalone ? undefined : (
+          <AdminNav
+            active={kind === "agent" ? "org-agent" : "org-skill"}
+            scope="org"
+          />
+        )
+      }
+    >
+      <OrganizationAiCatalogInner
+        kind={kind}
+        initialScreen={initialScreen}
+        standalone={standalone}
+      />
+    </AppShell>
+  );
+}
+
+function OrganizationAiCatalogInner({
   kind,
   initialScreen,
   standalone = false,
@@ -50,71 +81,59 @@ export function OrganizationAiCatalog({
     { id: "public", label: t(standalone ? "aiCatalog.public" : "aiCatalog.available") },
   ];
   return (
-    <AppShell
-      previewRole={null}
-      left={
-        standalone ? undefined : (
-          <AdminNav
-            active={kind === "agent" ? "org-agent" : "org-skill"}
-            scope="org"
-          />
-        )
-      }
+    <div
+      className="mx-auto w-full max-w-screen-2xl space-y-5 p-4 md:p-6"
+      key={`${session?.currentOrgId}:${session?.userId}:${kind}`}
     >
       <div
-        className="mx-auto w-full max-w-screen-2xl space-y-5 p-4 md:p-6"
-        key={`${session?.currentOrgId}:${session?.userId}:${kind}`}
-      >
-        <div
-          className="flex flex-wrap gap-4 border-b"
-          aria-label={t(
-            kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
-          )}
-        >
-          {tabs.map((tab) => (
-            <button type="button"
-              key={tab.id}
-              className="border-b-2 border-transparent px-2 py-3 text-13 aria-pressed:border-foreground aria-pressed:font-semibold"
-              onClick={() => {
-                setView(tab.id);
-                const query = new URLSearchParams(window.location.search);
-                query.set(
-                  "screen",
-                  tab.id === "organization" ? "library" : tab.id,
-                );
-                router.replace(
-                  `${standalone ? "" : "/org-admin"}/${kind}?${query}`,
-                  { scroll: false },
-                );
-              }}
-              aria-pressed={active === tab.id}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        {active === "public" ? (
-          <PublicAiCatalog kind={kind} />
-        ) : active === "manage" && session ? (
-          <PlatformCatalogScope
-            orgId={session.currentOrgId}
-            token={session.sessionToken}
-            kind={kind}
-          />
-        ) : kind === "agent" ? (
-          <AgentDirectoryWorkspace
-            onStartChat={(id, prefill) =>
-              router.push(agentChatHref(id, prefill))
-            }
-          />
-        ) : active === "catalog" ? (
-          <CapabilityCatalogScreen kind="skill" />
-        ) : active === "work-catalog" ? (
-          <WorkSkillCatalog />
-        ) : (
-          <SkillCatalogLive />
+        className="flex flex-wrap gap-4 border-b"
+        aria-label={t(
+          kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
         )}
+      >
+        {tabs.map((tab) => (
+          <button type="button"
+            key={tab.id}
+            className="border-b-2 border-transparent px-2 py-3 text-13 transition-colors hover:text-background-foreground aria-pressed:border-primary aria-pressed:font-semibold"
+            onClick={() => {
+              setView(tab.id);
+              const query = new URLSearchParams(window.location.search);
+              query.set(
+                "screen",
+                tab.id === "organization" ? "library" : tab.id,
+              );
+              router.replace(
+                `${standalone ? "" : "/org-admin"}/${kind}?${query}`,
+                { scroll: false },
+              );
+            }}
+            aria-pressed={active === tab.id}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
-    </AppShell>
+      {active === "public" ? (
+        <PublicAiCatalog kind={kind} />
+      ) : active === "manage" && session ? (
+        <PlatformCatalogScope
+          orgId={session.currentOrgId}
+          token={session.sessionToken}
+          kind={kind}
+        />
+      ) : kind === "agent" ? (
+        <AgentDirectoryWorkspace
+          onStartChat={(id, prefill) =>
+            router.push(agentChatHref(id, prefill))
+          }
+        />
+      ) : active === "catalog" ? (
+        <CapabilityCatalogScreen kind="skill" />
+      ) : active === "work-catalog" ? (
+        <WorkSkillCatalog />
+      ) : (
+        <SkillCatalogLive />
+      )}
+    </div>
   );
 }

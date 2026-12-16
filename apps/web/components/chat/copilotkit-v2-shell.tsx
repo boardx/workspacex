@@ -779,6 +779,9 @@ export function CopilotKitV2Shell({
     setRosterMutateFailure(null); // 换线程 ⇒ 上一条线程的错误提示作废
   }, [rightKey, loadRoster]);
 
+  const agentSelection = useOptionalCopilotKitV2AgentSelection();
+  const selectHandoffAgent = agentSelection?.setSelectedAgentId;
+
   const [agentCatalogLoad, setAgentCatalogLoad] = React.useState<
     { key: string; listings: CapabilityListing[] } | { key: string; cause: unknown } | null
   >(null);
@@ -792,14 +795,18 @@ export function CopilotKitV2Shell({
 
   React.useEffect(() => {
     if (!currentOrgId || !agentCatalogKey) return;
-    if (isGuestLocal) {
-      setAgentCatalogLoad({ key: agentCatalogKey, listings: [] });
-      return;
-    }
     let cancelled = false;
     void listCapabilities(currentOrgId, "agent").then(
       (listings) => { if (!cancelled) setAgentCatalogLoad({ key: agentCatalogKey, listings }); },
-      (cause: unknown) => { if (!cancelled) setAgentCatalogLoad({ key: agentCatalogKey, cause }); },
+      (cause: unknown) => {
+        if (!cancelled) {
+          setAgentCatalogLoad(
+            isGuestLocal
+              ? { key: agentCatalogKey, listings: [] }
+              : { key: agentCatalogKey, cause },
+          );
+        }
+      },
     );
     return () => { cancelled = true; };
   }, [currentOrgId, agentCatalogKey, isGuestLocal]);
@@ -812,6 +819,42 @@ export function CopilotKitV2Shell({
   const runRosterMutation = React.useCallback(async (
     change: { readonly add: readonly string[]; readonly remove: readonly string[] },
   ) => {
+    if (isGuestLocal) {
+      if (!rightKey) return;
+      const addedIds = new Set(change.add);
+      const removedIds = new Set(change.remove);
+      const currentAgents = roster?.agents ?? [];
+      const kept = currentAgents.filter((agent) => !removedIds.has(agent.id));
+      const added = (agentCatalog ?? [])
+        .filter((listing) => addedIds.has(listing.id) && !kept.some((agent) => agent.id === listing.id))
+        .map((listing) => {
+          const trimmedName = listing.name.trim();
+          const duty = (listing.duty ?? "").trim() || trimmedName || listing.id;
+          const abbrSource = (listing.abbr ?? "").trim() || trimmedName || listing.id;
+          return {
+            id: listing.id,
+            abbr: abbrSource.slice(0, 2).toUpperCase(),
+            name: trimmedName || listing.id,
+            duty,
+            roleLabel: duty,
+            presence: "present" as const,
+          };
+        });
+      const nextAgents = [...kept, ...added];
+      setRosterResult({
+        key: rightKey,
+        value: {
+          agents: nextAgents,
+          rosterVersion: (roster?.rosterVersion ?? 0) + 1,
+        } as unknown as GetAgentPanelOut,
+      });
+      if (change.add[0]) {
+        selectHandoffAgent?.(change.add[0]);
+      } else if (nextAgents.length === 0) {
+        selectHandoffAgent?.(null);
+      }
+      return;
+    }
     // ⛔ 版本号读不回来就不提交（#513）——不传 0、不传 -1、不省略。乐观锁的意义
     //    就是拒绝盲写，兜底等于把锁摘了。
     const rosterVersion = roster?.rosterVersion ?? null;
@@ -833,7 +876,7 @@ export function CopilotKitV2Shell({
     } finally {
       setRosterPending(false);
     }
-  }, [bearer, loadRoster, roster, selectedThreadId, projectId]);
+  }, [agentCatalog, bearer, isGuestLocal, loadRoster, rightKey, roster, selectHandoffAgent, selectedThreadId, projectId]);
 
   /**
    * issue #2259 —— rev-e2e 真栈实测过一次：点击侧栏已有对话，网络面板证实
@@ -999,8 +1042,6 @@ export function CopilotKitV2Shell({
 
   /* AG07：handoff 卡片——一轮对话有动静后重读；确认转交后切到接收方新线程并选中目标 Agent。 */
   const [handoffRefreshKey, setHandoffRefreshKey] = React.useState(0);
-  const agentSelection = useOptionalCopilotKitV2AgentSelection();
-  const selectHandoffAgent = agentSelection?.setSelectedAgentId;
   const draftOrgId = session?.currentOrgId ?? null;
   const draftUserId = session?.userId ?? null;
   const openHandoffThread = React.useCallback((result: { newThreadId: string; targetAgentId: string }, view?: HandoffView) => {
@@ -1664,7 +1705,7 @@ export function CopilotKitV2Shell({
           // （`THREAD_ARCHIVED_READONLY`），但按「按钮不渲染 且 接口拒绝」的既有
           // 纪律，编辑入口也不该在归档线程上渲染——不是新增能力，是让前端诚实
           // 反映服务端已经在拒的事。
-          canMutate: canWriteThread && threadDetail?.capabilities.includes("thread.mutate") === true,
+          canMutate: canWriteThread && (isGuestLocal || threadDetail?.capabilities.includes("thread.mutate") === true),
           pending: rosterPending,
           mutateFailure: rosterMutateFailure,
           candidates: agentCandidates,
