@@ -74,3 +74,25 @@ it('preserves local edits on an identical refresh and ignores confirmation after
  expect(props.onSession).not.toHaveBeenCalled();
  expect(props.onClear).not.toHaveBeenCalled();
 });
+
+vi.mock('@/lib/live-files', () => ({ listProjectArtifacts: vi.fn(async () => ({ nodes: [{ artifactId: 'doc1', name: '流程说明' }], cursor: null })) }));
+it.each([true,false])('requires acknowledged project file selection before navigating (saved=%s)', async saved => {
+ const next = vi.fn();
+ const runtime = { sessionId: 'grs-files', version: 0, currentNode: 'brief', planRevision: 0, errorCode: null };
+ m.create.mockResolvedValue({ sessionId: 'grs-files' });
+ m.get.mockResolvedValue(runtime);
+ m.execute.mockResolvedValue({ ...runtime, version: 1, sourcePolicy: {mode:'open', internalSourceIds: saved ? ['doc1'] : []} });
+ render(<ResearchIntake projectId="project" session={null} workflow={null} onPending={vi.fn()} onSession={vi.fn()} onWorkflow={vi.fn()} onNavigate={next} />);
+ fireEvent.change(screen.getByTestId('research-brief-goal'), {target:{value:'客服 AI 转型'}});
+ fireEvent.click(screen.getByLabelText('同时使用项目文件'));
+ expect(screen.getByTestId('research-confirm-brief')).toBeDisabled();
+ fireEvent.click(await screen.findByLabelText('流程说明'));
+ fireEvent.click(screen.getByTestId('research-confirm-brief'));
+ await waitFor(() => expect(m.execute).toHaveBeenCalled());
+ expect(m.execute.mock.calls[0]![0].sourcePolicy).toMatchObject({mode:'open', internalSourceIds:['doc1']});
+ if (saved) await waitFor(() => expect(next).toHaveBeenCalledWith('outline','grs-files'));
+ else {
+   await screen.findByTestId('research-confirm-brief');
+   expect(next).not.toHaveBeenCalled();
+ }
+});
