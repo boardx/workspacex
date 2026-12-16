@@ -35,6 +35,7 @@ use crate::memory_manager::MemoryManager;
 use crate::models::{
     build_catalog_status, cancel_pull, canonical_model_key, check_disk_space_preflight,
     delete_local_model_pack, detect_hardware_json, dir_bytes_and_parts, find_catalog_item,
+    localize_catalog_status_for_locale, localize_pull_status_message_en,
     merge_disk_resumable_pulls, required_bytes_with_margin, resolve_existing_model_dir_in_roots,
     spawn_model_pull_task, ModelPullProgress, ERR_INSUFFICIENT_DISK_SPACE, ERR_INVALID_MODEL_PATH,
     ERR_OLLAMA_DELETE_UNSUPPORTED, ERR_UNKNOWN_MODEL, RECOMMENDED_LOCAL_MODEL,
@@ -274,6 +275,54 @@ fn is_api_path(path: &str) -> bool {
         || path == "/notifications"
         || path.starts_with("/notifications/")
         || path.starts_with("/recording/")
+        || path == "/knowledge-graph/briefing"
+        || path.starts_with("/knowledge-graph/briefing/")
+}
+
+fn resolve_request_gateway_origin(req: &Request, state: &GatewayState) -> String {
+    if let Some(raw_host) = req
+        .headers()
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+    {
+        if let Some(port) = parse_strict_loopback_host_port(raw_host) {
+            let host_name = if raw_host.to_ascii_lowercase().starts_with("localhost:") {
+                "localhost"
+            } else {
+                "127.0.0.1"
+            };
+            return format!("http://{host_name}:{port}");
+        }
+    }
+    state.gateway_url.clone()
+}
+
+fn rewrite_web_sidecar_location(
+    raw_location: &str,
+    web_upstream: &str,
+    gateway_origin: &str,
+) -> Option<String> {
+    let web_port = web_upstream
+        .trim()
+        .trim_end_matches('/')
+        .strip_prefix("http://")
+        .and_then(parse_strict_loopback_host_port)?;
+    let loc = raw_location.trim();
+    for host in ["localhost", "127.0.0.1"] {
+        let prefix = format!("http://{host}:{web_port}");
+        if loc.len() >= prefix.len() && loc[..prefix.len()].eq_ignore_ascii_case(&prefix) {
+            let rest = &loc[prefix.len()..];
+            if rest.is_empty()
+                || rest.starts_with('/')
+                || rest.starts_with('?')
+                || rest.starts_with('#')
+            {
+                return Some(format!("{}{rest}", gateway_origin.trim_end_matches('/')));
+            }
+        }
+    }
+    None
 }
 
 fn is_single_segment_between(path: &str, prefix: &str, suffix: &str) -> bool {
@@ -440,7 +489,53 @@ fn ollama_base_url_for(config: &CoreConfig) -> String {
         .unwrap_or_else(ollama_base_url)
 }
 
-async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+fn request_prefers_english(uri: &Uri, headers: &axum::http::HeaderMap) -> bool {
+    if let Some(q) = uri.query() {
+        for pair in q.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                if k == "locale" || k == "lang" {
+                    let low = v.trim().to_ascii_lowercase();
+                    return low == "en" || low.starts_with("en-") || low.starts_with("en_");
+                }
+            }
+        }
+    }
+    if let Some(cookie) = headers
+        .get(axum::http::header::COOKIE)
+        .and_then(|v| v.to_str().ok())
+    {
+        for part in cookie.split(';') {
+            if let Some((k, v)) = part.trim().split_once('=') {
+                if k.trim() == "workspacex-locale" {
+                    let low = v.trim().to_ascii_lowercase();
+                    return low == "en" || low.starts_with("en-");
+                }
+            }
+        }
+    }
+    if let Some(accept_lang) = headers
+        .get(axum::http::header::ACCEPT_LANGUAGE)
+        .and_then(|v| v.to_str().ok())
+    {
+        let first = accept_lang
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if first == "en" || first.starts_with("en-") || first.starts_with("en;") {
+            return true;
+        }
+    }
+    false
+}
+
+async fn core_models_status(
+    State(state): State<Arc<GatewayState>>,
+    uri: Uri,
+    headers: axum::http::HeaderMap,
+) -> impl IntoResponse {
+    let is_en = request_prefers_english(&uri, &headers);
     let isolated = state.is_isolated();
     let resolved_base = state.resolve_ollama_base_url();
     let hardware = detect_hardware_json();
@@ -485,13 +580,21 @@ async fn core_models_status(State(state): State<Arc<GatewayState>>) -> impl Into
     let has_recommended = models
         .iter()
         .any(|m| m == RECOMMENDED_LOCAL_MODEL || m.starts_with("qwen"));
-    let catalog = build_catalog_status(
+    let mut catalog = build_catalog_status(
         &models,
         &pulls,
         &state.data_root_dir,
         &state.models_dir,
         &hardware,
     );
+    if is_en {
+        localize_catalog_status_for_locale(&mut catalog, true);
+        for progress in pulls.values_mut() {
+            if let Some(en_msg) = localize_pull_status_message_en(&progress.message) {
+                progress.message = en_msg.to_string();
+            }
+        }
+    }
     let voice_st = voice::voice_status(&state.data_root_dir, &state.models_dir);
 
     let ollama_url_opt = resolved_base.as_ref().ok().cloned();
@@ -3031,7 +3134,19 @@ async fn dispatch_fallback(
                         .into_response();
                 }
             };
-            return proxy_request(&state.client, &validated_web, req).await;
+            let gw_origin = resolve_request_gateway_origin(&req, &state);
+            let mut resp = proxy_request(&state.client, &validated_web, req).await;
+            if let Some(rewritten) = resp
+                .headers()
+                .get(axum::http::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|loc| rewrite_web_sidecar_location(loc, &validated_web, &gw_origin))
+            {
+                if let Ok(hv) = HeaderValue::from_str(&rewritten) {
+                    resp.headers_mut().insert(axum::http::header::LOCATION, hv);
+                }
+            }
+            return resp;
         }
     }
 
