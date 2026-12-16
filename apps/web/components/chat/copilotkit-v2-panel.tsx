@@ -412,11 +412,11 @@ export function CopilotKitV2Panel({
   );
   const rawAgentOptions = useCopilotKitV2AgentOptions(
     orgId,
-    isGuestLocal ? null : bearer,
+    bearer,
   );
   const agentOptions = React.useMemo<CopilotKitV2AgentOptionsState>(
     () =>
-      isGuestLocal
+      isGuestLocal && rawAgentOptions.status === "error"
         ? { status: "ready", agents: [], listings: [] }
         : rawAgentOptions,
     [isGuestLocal, rawAgentOptions],
