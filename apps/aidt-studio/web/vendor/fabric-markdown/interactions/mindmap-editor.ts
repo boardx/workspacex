@@ -25,6 +25,7 @@ import type { Canvas, FabricObject } from 'fabric';
 import { FlowNode, FlowEdge } from '../fabric-objects';
 import { extractModel, getConnectionManager } from '../canvas-io';
 import { styleMindmap, mindmapNodeMetrics, reparent } from '../diagrams/mindmap';
+import { t } from '../../../i18n';
 import type { DiagramModel } from '../model';
 
 export interface MindmapEditor {
@@ -55,7 +56,9 @@ export interface MindmapEditorOptions {
   onChange?: () => void;
 }
 
-const NEW_NODE_LABEL = '新节点';
+function getNewNodeLabel(): string {
+  return t('新节点', 'New Node');
+}
 const ANIMATE_MS = 150;
 
 let uniqueSeq = 0;
@@ -201,10 +204,11 @@ export function attachMindmapEditor(canvas: Canvas, opts: MindmapEditorOptions =
       data: { mindmap: true, ...(branchColor ? { color: branchColor } : {}) },
     });
     // Size/typography follow the visual hierarchy of the new node's depth.
-    const metrics = mindmapNodeMetrics(depthOf(parent) + 1, NEW_NODE_LABEL);
+    const label = getNewNodeLabel();
+    const metrics = mindmapNodeMetrics(depthOf(parent) + 1, label);
     const node = new FlowNode({
       nodeId,
-      label: NEW_NODE_LABEL,
+      label,
       shape: 'round',
       // Provisional spot next to the parent; refresh() lays it out properly.
       x: pc.x + 120,

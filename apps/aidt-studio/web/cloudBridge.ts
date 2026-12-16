@@ -1,8 +1,15 @@
+import { t } from './i18n';
+
 // Embedded AIDT Studio Cloud Policy Receiver & Request Injector (default 100% local, fail-closed).
 export const AIDT_CLOUD_POLICY_MESSAGE_TYPE = 'wsx:aidt-cloud-policy' as const;
 export const AIDT_BRIDGE_READY_MESSAGE_TYPE = 'wsx:aidt-bridge-ready' as const;
-export const DEFAULT_CLOUD_BLOCKED_MESSAGE =
-  '云模型调用未获策略授权或触发隐私/额度限制，未发送任何外网请求';
+export function getDefaultCloudBlockedMessage(): string {
+  return t(
+    '云模型调用未获策略授权或触发隐私/额度限制，未发送任何外网请求',
+    'Cloud model call blocked by policy authorization, privacy lock, or budget limit; zero external requests sent.'
+  );
+}
+export const DEFAULT_CLOUD_BLOCKED_MESSAGE = getDefaultCloudBlockedMessage();
 
 export interface AidtCloudAuthorizationBindingPayload {
   userId: string;
@@ -191,5 +198,5 @@ export function resolveCloudBlockedToastMessage(status: number, data: unknown): 
   const code = typeof data.code === 'string' ? data.code.trim() : '';
   if (!err.startsWith('cloud_execution_blocked') && !code.startsWith('cloud_execution_blocked')) return null;
   const msg = typeof data.message === 'string' ? data.message.trim() : '';
-  return msg || DEFAULT_CLOUD_BLOCKED_MESSAGE;
+  return msg || getDefaultCloudBlockedMessage();
 }

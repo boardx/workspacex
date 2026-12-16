@@ -3,8 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Cloud, CloudOff, Cpu, RefreshCw } from "lucide-react";
-import type { AidtCloudAuthorizationBinding } from "@repo/contracts/aidt-cloud-policy";
+import { AlertTriangle, ArrowLeft, Cloud, CloudOff, Cpu, Globe, RefreshCw } from "lucide-react";
+import type {
+  AidtCloudAuthorizationBinding,
+  AidtCloudVisibilityBadge,
+} from "@repo/contracts/aidt-cloud-policy";
 import type { ClaimLocalBundleResponseValue, SyncedAidtWorkshopRecord } from "@repo/contracts/local-sync";
 import {
   createDefaultPolicyForPreset,
@@ -13,6 +16,7 @@ import {
 } from "@repo/contracts/runtime-execution";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { apiBaseUrl } from "@/lib/api-client";
+import { useI18n } from "@/lib/i18n/provider";
 import {
   AidtCloudModelSelector,
   type AidtCloudModelOption,
@@ -33,9 +37,9 @@ import {
 import { AidtCloudSyncReconciler } from "@/features/aidt/lib/aidt-sync-conflict-resolver";
 
 const STUDIO_VIEWS = [
-  { id: "workshop", label: "工作坊" },
-  { id: "academy", label: "设计思维学院" },
-  { id: "models", label: "模型与 3D" },
+  { id: "workshop", labelZh: "工作坊", labelEn: "Workshop" },
+  { id: "academy", labelZh: "设计思维学院", labelEn: "DT Academy" },
+  { id: "models", labelZh: "模型与 3D", labelEn: "Models & 3D" },
 ] as const;
 
 export const DEFAULT_AIDT_CLOUD_MODELS: readonly AidtCloudModelOption[] = [
@@ -70,12 +74,19 @@ export interface AidtStudioFrameProps {
   readonly isSensitiveDoc?: boolean;
 }
 
-export function resolveAidtStudioUrl(view?: string | null, overrideUrl?: string | null): string {
+export function resolveAidtStudioUrl(
+  view?: string | null,
+  overrideUrl?: string | null,
+  lang?: "zh" | "en" | null,
+): string {
   const base = overrideUrl?.trim() || "/_aidt/index.html";
+  const params: string[] = [];
   const trimmedView = view?.trim();
-  if (!trimmedView) return base;
+  if (trimmedView) params.push(`view=${encodeURIComponent(trimmedView)}`);
+  if (lang === "en") params.push("lang=en");
+  if (params.length === 0) return base;
   const separator = base.includes("?") ? "&" : "?";
-  return `${base}${separator}view=${encodeURIComponent(trimmedView)}`;
+  return `${base}${separator}${params.join("&")}`;
 }
 
 function isAuthExpiredSyncError(error: unknown): boolean {
@@ -144,22 +155,54 @@ function stageOfflineRecoveryMarker(
   }
 }
 
-function formatSyncBadgeLabel(isAuthenticated: boolean, state: CloudSyncState): string {
-  if (!isAuthenticated) return "未登录 · 本地模式";
+function formatSyncBadgeLabel(
+  isAuthenticated: boolean,
+  state: CloudSyncState,
+  isEn: boolean,
+): string {
+  if (!isAuthenticated) return isEn ? "Guest · Local Mode" : "未登录 · 本地模式";
   switch (state.phase) {
     case "syncing":
-      return "同步中…";
+      return isEn ? "Syncing…" : "同步中…";
     case "conflict":
-      return `存在冲突副本 (${state.conflictCount})`;
+      return isEn
+        ? `Conflict copies (${state.conflictCount})`
+        : `存在冲突副本 (${state.conflictCount})`;
     case "offline-staged":
-      return "离线暂存待同步";
+      return isEn ? "Staged offline" : "离线暂存待同步";
     case "auth-expired":
-      return "授权已失效";
+      return isEn ? "Auth expired" : "授权已失效";
     case "synced":
-      return state.syncedCount > 0 ? `已同步 ${state.syncedCount} 项` : "已注册 · 云端持久化";
+      return state.syncedCount > 0
+        ? isEn
+          ? `Synced ${state.syncedCount}`
+          : `已同步 ${state.syncedCount} 项`
+        : isEn
+          ? "Registered · Cloud Synced"
+          : "已注册 · 云端持久化";
     case "idle":
     default:
-      return "已注册 · 云端持久化";
+      return isEn ? "Registered · Cloud Synced" : "已注册 · 云端持久化";
+  }
+}
+
+function formatVisibilityBadgeEn(
+  badge: AidtCloudVisibilityBadge,
+  fallbackLabel: string,
+): string {
+  switch (badge) {
+    case "local-default":
+      return "Local Default (Zero Outbound)";
+    case "blocked-fail-closed":
+      return "Blocked (Fail-Closed)";
+    case "explicit-cloud-overriding-preset-a":
+      return "Explicit Cloud (Preset A Override)";
+    case "explicit-cloud":
+      return "Explicit Cloud";
+    case "explicit-private":
+      return "Explicit Private Cloud";
+    default:
+      return fallbackLabel;
   }
 }
 
@@ -178,6 +221,11 @@ export function AidtStudioFrame({
   hasLocalAttachment = false,
   isSensitiveDoc = false,
 }: AidtStudioFrameProps) {
+  const { locale, setLocale } = useI18n();
+  const isEn = locale === "en";
+  const initialLangRef = React.useRef<"zh" | "en">(isEn ? "en" : "zh");
+  const prevLocaleRef = React.useRef(locale);
+
   const searchParams = useSearchParams();
   const routeView = searchParams?.get("view") ?? initialView ?? null;
   const [selectedView, setSelectedView] = React.useState<string | null>(routeView);
@@ -582,28 +630,84 @@ export function AidtStudioFrame({
   }, [postCloudPolicyToIframe]);
 
   React.useEffect(() => {
+    if (prevLocaleRef.current === locale) return;
+    prevLocaleRef.current = locale;
+    const targetWindow = iframeRef.current?.contentWindow;
+    if (!targetWindow) return;
+    targetWindow.postMessage(
+      {
+        type: "wsx:aidt-locale",
+        lang: locale === "en" ? "en" : "zh",
+        locale,
+      },
+      "*",
+    );
+  }, [locale]);
+
+  React.useEffect(() => {
     if (typeof window === "undefined") return;
-    const handleBridgeReady = (event: MessageEvent) => {
+    const handleBridgeMessages = (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       const iframeWindow = iframeRef.current?.contentWindow;
       if (!iframeWindow || event.source !== iframeWindow) return;
-      const data = event.data as { readonly type?: unknown } | null;
-      if (!data || typeof data !== "object" || data.type !== "wsx:aidt-bridge-ready") {
+      const data = event.data as {
+        readonly type?: unknown;
+        readonly lang?: unknown;
+        readonly locale?: unknown;
+      } | null;
+      if (!data || typeof data !== "object") {
         return;
       }
-      postCloudPolicyToIframe();
+      if (data.type === "wsx:aidt-bridge-ready") {
+        postCloudPolicyToIframe();
+        return;
+      }
+      if (data.type === "wsx:aidt-locale-ready") {
+        iframeWindow.postMessage(
+          {
+            type: "wsx:aidt-locale",
+            lang: locale === "en" ? "en" : "zh",
+            locale,
+          },
+          "*",
+        );
+        return;
+      }
+      if (data.type === "wsx:aidt-locale") {
+        const raw =
+          typeof data.locale === "string"
+            ? data.locale.trim().toLowerCase()
+            : typeof data.lang === "string"
+              ? data.lang.trim().toLowerCase()
+              : "";
+        if (!raw) return;
+        const nextLocale = raw === "en" || raw.startsWith("en-") ? "en" : "zh-CN";
+        if (nextLocale !== locale) {
+          prevLocaleRef.current = nextLocale;
+          setLocale(nextLocale);
+        }
+      }
     };
-    window.addEventListener("message", handleBridgeReady);
-    return () => window.removeEventListener("message", handleBridgeReady);
-  }, [postCloudPolicyToIframe]);
+    window.addEventListener("message", handleBridgeMessages);
+    return () => window.removeEventListener("message", handleBridgeMessages);
+  }, [postCloudPolicyToIframe, locale, setLocale]);
 
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
-  const iframeSrc = resolveAidtStudioUrl(selectedView, process.env.NEXT_PUBLIC_AIDT_STUDIO_URL);
+  const iframeSrc = resolveAidtStudioUrl(
+    selectedView,
+    process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
+    initialLangRef.current,
+  );
   const activeTabId = selectedView || "workshop";
-  const statusLabel = formatSyncBadgeLabel(isAuthenticated, syncState);
+  const statusLabel = formatSyncBadgeLabel(isAuthenticated, syncState, isEn);
   const modelToggleLabel = activeCloudConfirmation
-    ? `云端已授权 · ${activeCloudConfirmation.decision.visibilityLabel}`
-    : "模型策略 · 本地默认";
+    ? isEn
+      ? `Cloud Authorized · ${formatVisibilityBadgeEn(activeCloudConfirmation.decision.visibilityBadge, activeCloudConfirmation.decision.visibilityLabel)}`
+      : `云端已授权 · ${activeCloudConfirmation.decision.visibilityLabel}`
+    : isEn
+      ? "Model Policy · Local Default"
+      : "模型策略 · 本地默认";
+  const workbenchTitle = isEn ? "AIDT Studio · Full Workbench" : "AIDT Studio · 完整工作台";
   const activeConflictCloudRecord = activeConflict
     ? cloudWorkshopsById.get(activeConflict.entityId)
     : undefined;
@@ -626,11 +730,11 @@ export function AidtStudioFrame({
             className="inline-flex shrink-0 items-center gap-1.5 rounded-control px-2.5 py-1.5 text-13 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft aria-hidden className="h-4 w-4" />
-            返回 AIDT
+            {isEn ? "Back to AIDT" : "返回 AIDT"}
           </Link>
           <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
           <h1 className="truncate text-14 font-semibold text-card-foreground">
-            AIDT Studio · 完整工作台
+            {workbenchTitle}
           </h1>
         </div>
 
@@ -671,7 +775,7 @@ export function AidtStudioFrame({
               data-testid="aidt-sync-offline-staged"
               className="inline-flex items-center gap-1 rounded-control border border-warning/40 bg-warning-tint px-2.5 py-1 text-12 font-medium text-warning-tint-foreground"
             >
-              离线暂存，待恢复同步
+              {isEn ? "Staged offline · pending reconnect" : "离线暂存，待恢复同步"}
             </span>
           ) : null}
 
@@ -682,7 +786,9 @@ export function AidtStudioFrame({
               className="inline-flex items-center gap-1 rounded-control border border-destructive/50 bg-destructive/10 px-2.5 py-1 text-12 font-medium text-destructive"
             >
               <AlertTriangle aria-hidden className="h-3.5 w-3.5" />
-              云端授权已失效，请重新登录验证
+              {isEn
+                ? "Cloud session expired · sign in again"
+                : "云端授权已失效，请重新登录验证"}
             </span>
           ) : null}
 
@@ -698,11 +804,26 @@ export function AidtStudioFrame({
                 aria-hidden
                 className={`h-3.5 w-3.5 ${syncState.phase === "syncing" ? "animate-spin" : ""}`}
               />
-              同步
+              {isEn ? "Sync" : "同步"}
             </button>
           ) : null}
 
-          <nav aria-label="AIDT Studio 视图切换" className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            data-testid="aidt-host-language-toggle"
+            aria-label={isEn ? "Switch language to Chinese" : "切换界面语言为英文"}
+            title={isEn ? "Switch to 中文" : "Switch to English"}
+            onClick={() => setLocale(isEn ? "zh-CN" : "en")}
+            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Globe aria-hidden className="h-3.5 w-3.5 text-primary" />
+            <span>中文 / EN</span>
+          </button>
+
+          <nav
+            aria-label={isEn ? "AIDT Studio views" : "AIDT Studio 视图切换"}
+            className="flex shrink-0 items-center gap-1"
+          >
             {STUDIO_VIEWS.map((view) => {
               const isActive = activeTabId === view.id;
               return (
@@ -718,7 +839,7 @@ export function AidtStudioFrame({
                       : "rounded-control px-3 py-1.5 text-13 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   }
                 >
-                  {view.label}
+                  {isEn ? view.labelEn : view.labelZh}
                 </button>
               );
             })}
@@ -736,10 +857,25 @@ export function AidtStudioFrame({
           <div className="flex min-w-0 items-center gap-2">
             <AlertTriangle aria-hidden className="h-4 w-4 shrink-0 text-warning" />
             <span className="truncate font-medium">
-              检测到工作坊同步修订冲突（
-              {activeConflictCloudRecord?.title ?? activeConflict.entityId}
-              {activeConflictCloudRecord ? ` · 云端版本 r${activeConflictCloudRecord.revision}` : ""}
-              ），请选择无损处理方式：
+              {isEn ? (
+                <>
+                  Workshop sync revision conflict detected (
+                  {activeConflictCloudRecord?.title ?? activeConflict.entityId}
+                  {activeConflictCloudRecord
+                    ? ` · Cloud r${activeConflictCloudRecord.revision}`
+                    : ""}
+                  ). Choose a lossless resolution:
+                </>
+              ) : (
+                <>
+                  检测到工作坊同步修订冲突（
+                  {activeConflictCloudRecord?.title ?? activeConflict.entityId}
+                  {activeConflictCloudRecord
+                    ? ` · 云端版本 r${activeConflictCloudRecord.revision}`
+                    : ""}
+                  ），请选择无损处理方式：
+                </>
+              )}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -750,7 +886,7 @@ export function AidtStudioFrame({
               onClick={() => void handleConflictKeepCloud()}
               className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground"
             >
-              采用云端版本
+              {isEn ? "Keep Cloud Version" : "采用云端版本"}
             </button>
             <button
               type="button"
@@ -759,7 +895,7 @@ export function AidtStudioFrame({
               onClick={() => void handleConflictApplyLocal()}
               className="rounded-control bg-primary px-2.5 py-1 text-12 font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:bg-disabled disabled:text-disabled-foreground"
             >
-              提交本地为新修订
+              {isEn ? "Commit Local as New Revision" : "提交本地为新修订"}
             </button>
             <button
               type="button"
@@ -768,7 +904,7 @@ export function AidtStudioFrame({
               onClick={() => void handleConflictKeepCopy()}
               className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground"
             >
-              保留冲突副本
+              {isEn ? "Keep Conflict Copy" : "保留冲突副本"}
             </button>
           </div>
         </div>
@@ -801,7 +937,7 @@ export function AidtStudioFrame({
         ref={iframeRef}
         onLoad={postCloudPolicyToIframe}
         data-testid="aidt-studio-iframe"
-        title="AIDT Studio · 完整工作台"
+        title={workbenchTitle}
         src={iframeSrc}
         className="min-h-0 w-full flex-1 border-0 bg-background"
         allow="microphone; clipboard-read; clipboard-write; fullscreen"

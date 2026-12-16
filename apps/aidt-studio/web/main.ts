@@ -11,6 +11,7 @@ import {
   STEP_ACTIVITIES,
   compressImageFileToDataUrl,
   detectTimerRequestFromText,
+  getStepActivitySpec,
   openActivityTimerModal,
   openMicDiagnosticsModal,
   startSenseVoiceLiveRecorder,
@@ -18,10 +19,13 @@ import {
 } from './activity';
 import {
   ACTIVITY_SPEC_EN,
+  AIDT_LOCALE_MESSAGE_TYPE,
+  AIDT_LOCALE_READY_MESSAGE_TYPE,
   STEP_META_EN,
   getLang,
   getSpeechLocale,
   isEn,
+  normalizeLangInput,
   setLang,
   t,
   tArtifactTitle,
@@ -35,6 +39,7 @@ import {
   tModelName,
   tScamper,
   tSizeLabel,
+  type Lang,
 } from './i18n';
 import {
   CARD_TITLES,
@@ -1117,13 +1122,45 @@ const topbarEl = document.getElementById('topbar') as HTMLElement;
 const drawerEl = document.getElementById('engine-drawer') as HTMLElement;
 const appEl = document.getElementById('app') as HTMLElement;
 
+function injectActiveLangIntoWorkshopBody(
+  url: string,
+  method: string | undefined,
+  rawBody: BodyInit | null | undefined
+): BodyInit | null | undefined {
+  if ((method ?? 'GET').toUpperCase() !== 'POST') return rawBody;
+  if (!/^\/(?:_aidt\/)?api\/workshops\/[^/]+\/(?:steps\/\d+\/|report\/generate)/i.test(url.trim())) {
+    return rawBody;
+  }
+  if (rawBody === undefined || rawBody === null) {
+    return JSON.stringify({ engine: { lang: getLang() } });
+  }
+  if (typeof rawBody !== 'string') return rawBody;
+  try {
+    const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const existingEngine =
+        parsed.engine && typeof parsed.engine === 'object' && !Array.isArray(parsed.engine)
+          ? (parsed.engine as Record<string, unknown>)
+          : null;
+      if (!existingEngine) {
+        parsed.engine = { lang: getLang() };
+      } else if (!existingEngine.lang) {
+        existingEngine.lang = getLang();
+      }
+      return JSON.stringify(parsed);
+    }
+  } catch {}
+  return rawBody;
+}
+
 // --- API Helpers ---
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const isSlow = /\/report\/generate|\/image\/generate|\/generate-image|\/generate-storyboard-frame|\/generate-3d|\/image\/test|\/voice-duplex|\/steps\/2\/action/.test(url);
   const timeoutMs = isSlow ? 300_000 : 180_000;
   const tid = window.setTimeout(() => controller.abort(), timeoutMs);
-  const nextBody = injectCloudPolicyIntoSerializedBody(url, options?.method, options?.body);
+  const langInjectedBody = injectActiveLangIntoWorkshopBody(url, options?.method, options?.body);
+  const nextBody = injectCloudPolicyIntoSerializedBody(url, options?.method, langInjectedBody);
   try {
     const res = await fetch(resolveApiUrl(url), {
       headers: { 'Content-Type': 'application/json' },
@@ -1370,14 +1407,14 @@ function playStepOpeningVoice(stepTarget: number) {
   if (stepNum < 1 || stepNum > 7) return;
   const v = narratorVoice();
   if (isEn() || isCloudVoiceId(v)) {
-    const intro = (isEn() ? STEP_OPENING_TEXT_EN : STEP_OPENING_TEXT)[stepNum - 1];
+    const intro = getStepOpeningText(stepNum - 1);
     if (intro) void voiceController.speakText(intro, facilitatorSpeechSpeed);
   } else {
     const ext = v === 'dylan' || v === 'vivian' ? 'wav' : 'm4a';
     void voiceController.playAudioUrl(resolveMediaUrl(`/assets/audio/q5-${v}-${stepNum}.${ext}`), facilitatorSpeechSpeed);
   }
   // Pre-warm the current step's activity start prompt in the background for instant playback
-  const spec = STEP_ACTIVITIES[stepTarget];
+  const spec = getStepActivitySpec(stepTarget);
   if (spec?.startVoicePrompt) {
     window.setTimeout(() => prewarmTtsText(spec.startVoicePrompt), 600);
   }
@@ -1502,7 +1539,7 @@ function launchStepActivityTimer(
   overrides?: ActivityRoundOverrides
 ) {
   if (!workshop || stepIdx < 0 || stepIdx > 5) return;
-  const spec = STEP_ACTIVITIES[stepIdx] || STEP_ACTIVITIES[0];
+  const spec = getStepActivitySpec(stepIdx);
   const st = workshop.steps[stepIdx];
   const durationSeconds = customSeconds || spec.defaultSeconds;
   const mins = Math.max(1, Math.round(durationSeconds / 60));
@@ -1510,9 +1547,7 @@ function launchStepActivityTimer(
     overrides?.title ||
     (customSeconds
       ? t(`${mins} 分钟小组限时头脑风暴与共创`, `${mins}-Min Team Brainstorm & Co-Creation`)
-      : isEn() && ACTIVITY_SPEC_EN[stepIdx]
-        ? ACTIVITY_SPEC_EN[stepIdx].title
-        : spec.title);
+      : spec.title);
 
   // Always start each new activity round with a fresh transcript & fresh photo grid
   // (all previous rounds' transcripts, summaries & photos remain safely archived in activityLogs & boardPhotos!)
@@ -1835,25 +1870,42 @@ async function startLocalOllama() {
 
 // --- Navigation ---
 
-const STEP_OPENING_TEXT: string[] = [
-  '大家好，欢迎来到第一步：理解与提出问题。请每人拿起桌上的便利贴，先写下你们想研究的目标用户、具体场景和遇到的问题，贴到大白板上讨论一下。准备好了，就直接告诉我目标用户是谁吧。',
-  '现在进入第二步：共情用户。我们先一起把访谈提纲定下来。请大家在白板上讨论一下，你们打算采访哪位对象，最想了解他哪方面的真实经历，直接说给我听就好。',
-  '欢迎来到第三步：综合与定义。请大家站到白板前，把刚才的访谈便利贴归类一下，看看哪些行为和痛点反复出现。先给这位典型用户起个名字，并告诉我他的核心需求吧。',
-  '现在是最好玩的第四步：创意发散。请每人拿一张纸折成八格，点击开始八分钟倒计时，每分钟画一个点子，先追求数量，不评判好坏。画完后把便利贴贴到白板上，我们逐个分享。',
-  '进入第五步：制作原型。请大家利用桌上的纸笔、便利贴或白板，把刚才投票选出的点子画成别人一眼能看懂的草图。先告诉我，这个原型准备给谁看，希望对方理解什么。',
-  '欢迎来到第六步：测试与迭代。请先在白板上画一个大田字格，作为四格反馈表，并告诉我，你们这一轮最想验证的唯一测试目标是什么。确认后，我们可以先导出测试问题清单。',
-  '现在进入成果汇报。请分享你们的设计过程和收获，我会帮你们把六步成果整理成一份图文报告。',
-];
+function getStepOpeningTexts(): string[] {
+  return [
+    t(
+      '大家好，欢迎来到第一步：理解与提出问题。请每人拿起桌上的便利贴，先写下你们想研究的目标用户、具体场景和遇到的问题，贴到大白板上讨论一下。准备好了，就直接告诉我目标用户是谁吧。',
+      'Welcome to Step 1: Understand and Frame the Problem. Grab three sticky notes each and write down the target user, the specific context, and the core problem. Stick them on the board, discuss briefly, and tell me who your target user is.'
+    ),
+    t(
+      '现在进入第二步：共情用户。我们先一起把访谈提纲定下来。请大家在白板上讨论一下，你们打算采访哪位对象，最想了解他哪方面的真实经历，直接说给我听就好。',
+      'Welcome to Step 2: Empathize with Users. Let us craft your interview guide first. Discuss who you plan to interview and what real stories you want to uncover, then share them with me.'
+    ),
+    t(
+      '欢迎来到第三步：综合与定义。请大家站到白板前，把刚才的访谈便利贴归类一下，看看哪些行为和痛点反复出现。先给这位典型用户起个名字，并告诉我他的核心需求吧。',
+      'Welcome to Step 3: Synthesize and Define. Cluster your interview sticky notes on the board to spot repeating patterns and pain points. Give your typical user a name and tell me their core need.'
+    ),
+    t(
+      '现在是最好玩的第四步：创意发散。请每人拿一张纸折成八格，点击开始八分钟倒计时，每分钟画一个点子，先追求数量，不评判好坏。画完后把便利贴贴到白板上，我们逐个分享。',
+      'Welcome to Step 4: Ideate! Fold a sheet of paper into eight panels and start the eight-minute Crazy 8s timer — sketch one idea per minute without judging. Then post them on the board and share.'
+    ),
+    t(
+      '进入第五步：制作原型。请大家利用桌上的纸笔、便利贴或白板，把刚才投票选出的点子画成别人一眼能看懂的草图。先告诉我，这个原型准备给谁看，希望对方理解什么。',
+      'Welcome to Step 5: Prototype. Turn your winning idea into a quick, testable sketch, storyboard, UI screen, or 3D model. Tell me who will test it and what you want them to understand.'
+    ),
+    t(
+      '欢迎来到第六步：测试与迭代。请先在白板上画一个大田字格，作为四格反馈表，并告诉我，你们这一轮最想验证的唯一测试目标是什么。确认后，我们可以先导出测试问题清单。',
+      'Welcome to Step 6: Test and Iterate. Draw a four-quadrant feedback grid on the board and tell me the single hypothesis you most want to validate in this round.'
+    ),
+    t(
+      '现在进入成果汇报。请分享你们的设计过程和收获，我会帮你们把六步成果整理成一份图文报告。',
+      'Welcome to the Final Report. Share your team takeaways and pilot results, and I will help assemble your six-chapter design thinking report.'
+    ),
+  ];
+}
 
-const STEP_OPENING_TEXT_EN: string[] = [
-  'Welcome to Step 1: Understand and Frame the Problem. Grab three sticky notes each and write down the target user, the specific context, and the core problem. Stick them on the board, discuss briefly, and tell me who your target user is.',
-  'Welcome to Step 2: Empathize with Users. Let us craft your interview guide first. Discuss who you plan to interview and what real stories you want to uncover, then share them with me.',
-  'Welcome to Step 3: Synthesize and Define. Cluster your interview sticky notes on the board to spot repeating patterns and pain points. Give your typical user a name and tell me their core need.',
-  'Welcome to Step 4: Ideate! Fold a sheet of paper into eight panels and start the eight-minute Crazy 8s timer — sketch one idea per minute without judging. Then post them on the board and share.',
-  'Welcome to Step 5: Prototype. Turn your winning idea into a quick, testable sketch, storyboard, UI screen, or 3D model. Tell me who will test it and what you want them to understand.',
-  'Welcome to Step 6: Test and Iterate. Draw a four-quadrant feedback grid on the board and tell me the single hypothesis you most want to validate in this round.',
-  'Welcome to the Final Report. Share your team takeaways and pilot results, and I will help assemble your six-chapter design thinking report.',
-];
+function getStepOpeningText(zeroBasedIdx: number): string {
+  return getStepOpeningTexts()[zeroBasedIdx] || '';
+}
 
 type CloudVoiceStatus = { configured: boolean; source?: string; masked?: string; model?: string };
 let cloudVoiceStatus: CloudVoiceStatus = { configured: isCloudVoiceReady() };
@@ -1868,7 +1920,7 @@ async function refreshCloudVoiceStatus() {
     if (st.configured && !cloudIntroPrewarmed && isCloudVoiceId(narratorVoice())) {
       cloudIntroPrewarmed = true;
       // Warm the on-disk cloud TTS cache for all step intros so they play instantly
-      const intros = isEn() ? STEP_OPENING_TEXT_EN : STEP_OPENING_TEXT;
+      const intros = getStepOpeningTexts();
       intros.forEach((txt, i) => window.setTimeout(() => prewarmTtsText(txt), 1500 + i * 900));
     }
   } catch {}
@@ -2159,7 +2211,7 @@ function renderTopbar() {
           <button type="button" id="btn-lobby">${t('🏠 小组大厅', '🏠 Teams')}</button>
           <button type="button" id="btn-models">${hasDownloadingModel ? t('📦 模型管理（下载中）', '📦 Models (Downloading)') : t('📦 模型管理', '📦 Models')}</button>
           <button type="button" id="btn-learn">${t('📚 学习中心', '📚 Learning Hub')}</button>
-          <button type="button" id="btn-lang-toggle">${isEn() ? '🌐 切换为中文' : '🌐 Switch to English'}</button>
+          <button type="button" id="btn-lang-toggle">${t('🌐 Switch to English', '🌐 切换为中文')}</button>
           <div class="topbar-more-sep"></div>
           <button type="button" id="btn-check-update">${t(`检查更新 · v${escapeHtml(appVersion)}`, `Check Update · v${escapeHtml(appVersion)}`)}</button>
         </div>
@@ -2202,10 +2254,7 @@ function renderTopbar() {
   });
   topbarEl.querySelector('#btn-lang-toggle')?.addEventListener('click', () => {
     closeMore();
-    setLang(isEn() ? 'zh' : 'en');
-    renderTopbar();
-    if (drawerOpen) renderDrawer();
-    render();
+    applyStudioLanguage(isEn() ? 'zh' : 'en', { notifyParent: true });
   });
   topbarEl.querySelector('#nav-home')?.addEventListener('click', () => go(-2));
   topbarEl.querySelector('#bc-back')?.addEventListener('click', () => go(page === -1 ? -2 : -1));
@@ -9744,19 +9793,32 @@ function fillDemoInput(stepIndex: number, input: HTMLTextAreaElement) {
   if (stepIndex === 3) {
     const flow = st.ideas;
     const samples: Record<string, string> = {
-      sketch: ['共享供电窗口时间轴', '按紧急程度给算力任务分级', '双岗交接核对新排期'][flow.sketches.length % 3],
-      scamper: '把供电窗口时间轴与双岗改期确认回执合在一起',
-      usage: '查看可用容量窗口 → 区分实时推理与可延迟训练 → 双岗确认改期并留痕',
-      test: '值班人员能否在 2 分钟内独立找出并确认同一个可用窗口',
+      sketch: [
+        t('共享供电窗口时间轴', 'Shared power-window timeline'),
+        t('按紧急程度给算力任务分级', 'Tier compute jobs by urgency'),
+        t('双岗交接核对新排期', 'Dual-role handoff confirmation for rescheduled runs'),
+      ][flow.sketches.length % 3],
+      scamper: t(
+        '把供电窗口时间轴与双岗改期确认回执合在一起',
+        'Combine the power-window timeline with a dual-role rescheduling confirmation receipt'
+      ),
+      usage: t(
+        '查看可用容量窗口 → 区分实时推理与可延迟训练 → 双岗确认改期并留痕',
+        'Check available capacity window → separate live inference from deferrable training → dual-role confirm & log'
+      ),
+      test: t(
+        '值班人员能否在 2 分钟内独立找出并确认同一个可用窗口',
+        'Whether on-duty operators can independently spot and confirm the same available window within 2 minutes'
+      ),
     };
     const fieldName: Record<string, string> = {
-      sketch: '速写点子',
-      scamper: '改造点子',
-      usage: '使用过程',
-      test: '最想验证什么',
+      sketch: t('速写点子', 'Sketch Idea'),
+      scamper: t('改造点子', 'SCAMPER Variant'),
+      usage: t('使用过程', 'User Flow'),
+      test: t('最想验证什么', 'Key Hypothesis to Test'),
     };
     if (samples[flow.phase] && !input.value.trim()) {
-      input.value = `${fieldName[flow.phase]}：${samples[flow.phase]}`;
+      input.value = `${fieldName[flow.phase]}${t('：', ': ')}${samples[flow.phase]}`;
       composerDrafts[stepIndex] = input.value;
     }
     input.focus();
@@ -9770,43 +9832,61 @@ function fillDemoInput(stepIndex: number, input: HTMLTextAreaElement) {
     STEP_META[2].required.every((k) => st.fields[k])
   ) {
     if (!input.value.trim()) {
-      input.value = 'HMW 原稿：我们如何帮助两类值班人员在晚高峰快速确认同一个可用改期窗口？';
+      input.value = t(
+        'HMW 原稿：我们如何帮助两类值班人员在晚高峰快速确认同一个可用改期窗口？',
+        'HMW Draft: How might we help both on-duty teams quickly confirm the same rescheduling window during evening peak hours?'
+      );
       composerDrafts[stepIndex] = input.value;
     }
     input.focus();
     return;
   }
 
-  const examples = [
-    ['目标用户：园区电网调度员与算力值班员', '具体场景：晚高峰训练任务集中启动、供电余量收紧', '遇到的问题：双方信息口径不同，难以共同确认改期窗口'],
-    ['访谈对象：算力园区值班主管', '想了解什么：如何判断哪些训练任务可以延后改排'],
+  const examples: Array<Array<[string, string]>> = [
     [
-      '画像名称：周宁（算力值班主管）',
-      '核心需求：及时确认可用供电窗口并保住关键推理',
-      '目标用户：电网调度员与算力值班员',
-      '具体场景：园区晚高峰训练集中启动',
-      '核心阻碍：容量余量与任务截止时间分散在不同系统',
-      '期望结果：优先保障实时推理并清晰协调可延迟训练',
+      ['目标用户', t('园区电网调度员与算力值班员', 'Campus grid dispatchers and compute cluster operators')],
+      ['具体场景', t('晚高峰训练任务集中启动、供电余量收紧', 'Evening peak when batch training jobs launch and power headroom tightens')],
+      ['遇到的问题', t('双方信息口径不同，难以共同确认改期窗口', 'Mismatched metrics across teams make it hard to agree on a rescheduling window')],
+    ],
+    [
+      ['访谈对象', t('算力园区值班主管', 'Compute campus shift supervisor')],
+      ['想了解什么', t('如何判断哪些训练任务可以延后改排', 'How they decide which training runs can safely be deferred')],
+    ],
+    [
+      ['画像名称', t('周宁（算力值班主管）', 'Alex Zhou (Compute Shift Lead)')],
+      ['核心需求', t('及时确认可用供电窗口并保住关键推理', 'Quickly confirm available power windows while protecting live inference')],
+      ['目标用户', t('电网调度员与算力值班员', 'Grid dispatchers and compute operators')],
+      ['具体场景', t('园区晚高峰训练集中启动', 'Campus evening peak training surge')],
+      ['核心阻碍', t('容量余量与任务截止时间分散在不同系统', 'Power headroom and job deadlines live in separate systems')],
+      ['期望结果', t('优先保障实时推理并清晰协调可延迟训练', 'Protect real-time inference first and coordinate deferrable training clearly')],
     ],
     [],
-    ['原型用途：演示值班员如何在同一时间轴确认 AI 任务排期', '展示图说明：同屏呈现供电可用余量、任务优先级与双岗确认状态'],
     [
-      '测试目标：验证值班员能否区分预测余量与已确认容量',
-      '现场反馈：受测者认可同屏时间轴，但容易把预测曲线误看成已承诺容量',
-      '本轮改进：用视觉颜色明确区分预测与已确认容量，提交前列出受影响任务清单',
+      ['原型用途', t('演示值班员如何在同一时间轴确认 AI 任务排期', 'Demonstrate how operators confirm AI job schedules on one shared timeline')],
+      ['展示图说明', t('同屏呈现供电可用余量、任务优先级与双岗确认状态', 'Single screen showing available power headroom, job priority, and dual-role sign-off')],
+    ],
+    [
+      ['测试目标', t('验证值班员能否区分预测余量与已确认容量', 'Verify whether operators can distinguish forecast headroom from committed capacity')],
+      ['现场反馈', t('受测者认可同屏时间轴，但容易把预测曲线误看成已承诺容量', 'Testers liked the shared timeline, but mistook the forecast curve for committed capacity')],
+      ['本轮改进', t('用视觉颜色明确区分预测与已确认容量，提交前列出受影响任务清单', 'Color-code forecast vs. committed capacity and preview affected jobs before confirming')],
     ],
   ];
 
-  const discovery = [
-    '一句原话：我敢挪训练任务，但得先知道能挪多久、谁来确认。',
-    '当时情境：傍晚 18:00 园区晚高峰与一批模型训练排期重叠。',
+  const discovery: Array<[string, string]> = [
+    ['一句原话', t('我敢挪训练任务，但得先知道能挪多久、谁来确认。', 'I am willing to defer a training run, as long as I know for how long and who signs off.')],
+    ['当时情境', t('傍晚 18:00 园区晚高峰与一批模型训练排期重叠。', '6:00 PM campus power peak overlapping with a scheduled batch of model training runs.')],
   ];
 
   const options = stepIndex === 1 && st.ready ? discovery : examples[stepIndex];
-  const next = options.find((line) => !st.fields[line.split('：')[0]]);
+  const next = options.find(([zhKey]) => !st.fields[zhKey]);
   if (!next && !(stepIndex === 1 && st.guideDraft && !st.ready)) return;
   if (!input.value.trim()) {
-    input.value = next || '修改扩展问题：如果低峰窗口也不足，谁来最终确认新的排期？';
+    input.value = next
+      ? `${tField(next[0])}${t('：', ': ')}${next[1]}`
+      : t(
+          '修改扩展问题：如果低峰窗口也不足，谁来最终确认新的排期？',
+          'Modify Follow-up Questions: If off-peak capacity is also tight, who makes the final call on the new schedule?'
+        );
     composerDrafts[stepIndex] = input.value;
   }
   input.focus();
@@ -11229,9 +11309,39 @@ function showQwenTtsStartupPrompt() {
   });
 }
 
+function syncWorkshopLangToBackend(lang: Lang) {
+  if (!workshop) return;
+  if (!workshop.engine) {
+    workshop.engine = { port: 11434, model: '', lang };
+  } else {
+    workshop.engine.lang = lang;
+  }
+  void api(`/api/workshops/${workshop.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ engine: { ...workshop.engine, lang } }),
+  }).catch(() => {});
+}
+
+function applyStudioLanguage(next: Lang, opts?: { notifyParent?: boolean }) {
+  const changed = next !== getLang();
+  setLang(next, { notifyParent: opts?.notifyParent });
+  syncWorkshopLangToBackend(next);
+  if (changed) {
+    voiceController.stopSpeaking();
+  }
+  renderTopbar();
+  if (drawerOpen) renderDrawer();
+  render();
+}
+
 async function init() {
   installAidtCloudPolicyBridge();
   subscribeAidtCloudPayload(() => renderTopbar());
+  if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage({ type: AIDT_LOCALE_READY_MESSAGE_TYPE }, '*');
+    } catch {}
+  }
   if (!globalShortcutsRegistered) {
     globalShortcutsRegistered = true;
     document.addEventListener('keydown', (e) => {
@@ -11282,6 +11392,9 @@ async function init() {
   const data = await api<{ workshops: WorkshopSummary[]; active: Workshop }>('/api/workshops');
   workshops = data.workshops;
   workshop = data.active;
+  if (workshop && workshop.engine?.lang !== getLang()) {
+    syncWorkshopLangToBackend(getLang());
+  }
 
   await Promise.all([refreshEngine(), refreshVoiceEngine(), refreshImageEngine(), refreshModelsCatalog(false)]);
 
@@ -11369,11 +11482,29 @@ document.addEventListener('change', event => {
   render();
 });
 
-// Same-origin host navigation bridge for WorkspaceX embedded mode (Section 8.2)
+// Same-origin host navigation & real-time locale bridge for WorkspaceX embedded mode
 window.addEventListener('message', (event: MessageEvent) => {
+  const payload = event.data as {
+    type?: string;
+    view?: string;
+    lang?: string;
+    locale?: string;
+  } | null;
+  if (!payload || typeof payload !== 'object') return;
+
+  if (payload.type === AIDT_LOCALE_MESSAGE_TYPE || payload.type === 'wsx:locale-change') {
+    if (event.source && window.parent && event.source !== window.parent && event.source !== window) {
+      return;
+    }
+    const nextLang = normalizeLangInput(payload.lang ?? payload.locale);
+    if (nextLang && nextLang !== getLang()) {
+      applyStudioLanguage(nextLang, { notifyParent: false });
+    }
+    return;
+  }
+
   if (event.origin !== window.location.origin) return;
-  const payload = event.data as { type?: string; view?: string } | null;
-  if (!payload || payload.type !== 'workspacex:aidt:navigate') return;
+  if (payload.type !== 'workspacex:aidt:navigate') return;
   const v = String(payload.view || '').trim().toLowerCase();
   if (v === 'academy') void go(9);
   else if (v === 'models') void go(8);

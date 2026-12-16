@@ -94,13 +94,13 @@ function buildFacilitationPrompt(c: AcademyConcept): string {
   const mistakes = c.mistakes.map((m) => `• ${L(m)}`).join('\n');
   return en
     ? [
-        `[AIDT Facilitation Guide · ${c.name.en}]`,
+        `[AIDT Facilitation Script · ${c.name.en}]`,
         `Step ${ACADEMY_STEPS[c.stepIndex].num} ${ACADEMY_STEPS[c.stepIndex].name.en} | ⏱ ${c.timeBox.en}`,
-        `What: ${c.summary.en}`,
-        `When: ${c.whenToUse.en}`,
-        `How:\n${steps}`,
+        `What it is: ${c.summary.en}`,
+        `When to use: ${c.whenToUse.en}`,
+        `How to run:\n${steps}`,
         `Example: ${c.example.en}`,
-        `Avoid:\n${mistakes}`,
+        `Pitfalls:\n${mistakes}`,
       ].join('\n')
     : [
         `【AIDT 引导话术 · ${c.name.zh}】`,

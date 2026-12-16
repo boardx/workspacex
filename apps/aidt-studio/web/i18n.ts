@@ -1,11 +1,53 @@
 export type Lang = 'zh' | 'en';
 
 const STORAGE_KEY = 'aidt_lang_v1';
+const SHELL_LANG_KEY = 'wsx_shell_lang';
+export const WORKSPACEX_LOCALE_COOKIE = 'workspacex-locale';
+export const AIDT_LOCALE_MESSAGE_TYPE = 'wsx:aidt-locale' as const;
+export const AIDT_LOCALE_READY_MESSAGE_TYPE = 'wsx:aidt-locale-ready' as const;
+
+export function normalizeLangInput(raw: unknown): Lang | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim().toLowerCase();
+  if (!clean) return null;
+  if (clean === 'en' || clean === 'en-us' || clean === 'en-gb' || clean.startsWith('en-')) return 'en';
+  if (clean === 'zh' || clean === 'zh-cn' || clean === 'zh-hans' || clean.startsWith('zh')) return 'zh';
+  return null;
+}
+
+function readCookieValue(name: string): string | null {
+  if (typeof document === 'undefined' || typeof document.cookie !== 'string') return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(trimmed.slice(prefix.length));
+      } catch {
+        return trimmed.slice(prefix.length);
+      }
+    }
+  }
+  return null;
+}
 
 function detectInitialLang(): Lang {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'zh' || saved === 'en') return saved;
+    if (typeof window !== 'undefined' && window.location?.search) {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = normalizeLangInput(params.get('lang') ?? params.get('locale'));
+      if (fromUrl) return fromUrl;
+    }
+  } catch {}
+  try {
+    const fromCookie = normalizeLangInput(readCookieValue(WORKSPACEX_LOCALE_COOKIE));
+    if (fromCookie) return fromCookie;
+  } catch {}
+  try {
+    const fromSaved =
+      normalizeLangInput(localStorage.getItem(STORAGE_KEY)) ??
+      normalizeLangInput(localStorage.getItem(SHELL_LANG_KEY));
+    if (fromSaved) return fromSaved;
   } catch {}
   try {
     const nav = (navigator.language || (navigator.languages && navigator.languages[0]) || 'zh-CN').toLowerCase();
@@ -29,11 +71,7 @@ export function getSpeechLocale(): string {
   return currentLang === 'en' ? 'en-US' : 'zh-CN';
 }
 
-export function setLang(lang: Lang) {
-  currentLang = lang;
-  try {
-    localStorage.setItem(STORAGE_KEY, lang);
-  } catch {}
+function applyDocumentLang(lang: Lang) {
   if (typeof document !== 'undefined') {
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
     document.title =
@@ -43,8 +81,27 @@ export function setLang(lang: Lang) {
   }
 }
 
-// Initialize document lang/title on load
-setLang(currentLang);
+export function setLang(lang: Lang, opts?: { notifyParent?: boolean }) {
+  currentLang = lang;
+  const wsxLocale = lang === 'en' ? 'en' : 'zh-CN';
+  try {
+    localStorage.setItem(STORAGE_KEY, lang);
+  } catch {}
+  if (typeof document !== 'undefined') {
+    applyDocumentLang(lang);
+    try {
+      document.cookie = `${WORKSPACEX_LOCALE_COOKIE}=${wsxLocale}; Path=/; SameSite=Lax; Max-Age=31536000`;
+    } catch {}
+  }
+  if (opts?.notifyParent !== false && typeof window !== 'undefined' && window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage({ type: AIDT_LOCALE_MESSAGE_TYPE, lang, locale: wsxLocale }, '*');
+    } catch {}
+  }
+}
+
+// Initialize document lang/title on load without emitting parent postMessage before bridge init
+applyDocumentLang(currentLang);
 
 export function t(zh: string, en: string): string {
   return currentLang === 'en' ? en : zh;
@@ -98,41 +155,71 @@ export const ACTIVITY_SPEC_EN: Array<{
   title: string;
   guideTip: string;
   photoPrompt: string;
+  startVoicePrompt: string;
+  endVoicePrompt: string;
 }> = [
   {
     title: '5-Min Problem Framing & Sticky-Note Clustering',
     guideTip: 'Each member writes Target User, Context, and Problem on 3 sticky notes and clusters them on the whiteboard.',
     photoPrompt: 'Take a photo of your clustered Problem sticky notes on the whiteboard and upload it here.',
+    startVoicePrompt:
+      'Welcome to Step 1: Understand and Frame the Problem! Grab three sticky notes each and write down the target user, specific context, and core problem, then cluster and discuss them on the whiteboard. Your 5-minute timer and live recording have started — snap and upload a whiteboard photo when done!',
+    endVoicePrompt:
+      'Step 1 discussion time is up! Please upload a photo of your problem sticky notes on the whiteboard, and I will summarize your core problem right away.',
   },
   {
     title: '8-Min Field Interview & Quote Debrief',
     guideTip: 'Conduct or debrief your real interview and capture striking user quotes and observed behaviors.',
     photoPrompt: 'Upload a photo of your interview scene or handwritten interview sticky-note wall.',
+    startVoicePrompt:
+      'Welcome to Step 2: Empathize with Users! Use your interview guide to listen for real stories, emotional pain points, and verbatim user quotes. Your 8-minute timer and recording are running — upload a photo of your interview notes when finished!',
+    endVoicePrompt:
+      'Step 2 interview recording time is up! Upload your interview notes or whiteboard photo, and I will help extract key user quotes and insights.',
   },
   {
     title: '6-Min Persona & HMW Co-Creation',
     guideTip: 'Map key user pains and goals on the whiteboard and draft 2–3 open-ended HMW statements.',
     photoPrompt: 'Upload a photo of your team’s Persona & HMW whiteboard.',
+    startVoicePrompt:
+      'Welcome to Step 3: Synthesize and Define! Cluster your interview sticky notes on the whiteboard, name your typical user persona, capture their core needs and obstacles, and draft an open-ended How Might We question. Your 6-minute timer and recording have started!',
+    endVoicePrompt:
+      'Step 3 discussion time is up! Upload a photo of your Persona and HMW whiteboard so I can organize your persona card and HMW candidates.',
   },
   {
-    title: '8-Min Crazy 8s Brainstorm & Dot-Voting',
-    guideTip: 'Sketch 8 rapid ideas on folded A4 paper, pin them to the whiteboard, and dot-vote on 1 winning concept.',
+    title: 'Round 1 · 18-Min Crazy 8s (8m Solo Sketch + 10m Team Share)',
+    guideTip: 'Fold an A4 sheet into 8 panels: sketch 8 rapid ideas silently for 8 minutes, then share and post on the whiteboard for 10 minutes.',
     photoPrompt: 'Upload photos of your Crazy 8s sketches and whiteboard voting results.',
+    startVoicePrompt:
+      'Welcome to Step 4 Round 1: Crazy 8s! Fold an A4 sheet three times into eight panels. Sketch silently for the first 8 minutes — one idea per minute — then recording will capture your 10-minute team share at the whiteboard. Let us begin!',
+    endVoicePrompt:
+      'Round 1 Crazy 8s sharing is complete! Upload a photo of your eight-panel sketch sheets and I will compile your core ideas right away.',
   },
   {
     title: '10-Min Low-Fidelity Prototype Co-Creation',
     guideTip: 'Sketch a testable interface or 9-panel storyboard showing the key user flow.',
     photoPrompt: 'Upload photos of your hand-drawn prototype or storyboard.',
+    startVoicePrompt:
+      'Welcome to Step 5: Prototype! Turn your selected concept into a clear, testable sketch, storyboard, UI flow, or 3D structure on paper or the whiteboard. Your 10-minute timer and recording have started — snap and upload your sketch when finished!',
+    endVoicePrompt:
+      'Step 5 prototyping time is up! Upload your hand-drawn prototype sketch, then generate high-definition storyboards, 3D models, or UI screens directly in the studio.',
   },
   {
     title: '6-Min User Testing & 4-Quadrant Feedback Grid',
     guideTip: 'Observe testers using your prototype and sort feedback into +, −, ?, and ✦ sticky notes.',
     photoPrompt: 'Upload a photo of your 4-quadrant Feedback Grid whiteboard.',
+    startVoicePrompt:
+      'Welcome to Step 6: Test and Iterate! Draw a four-quadrant feedback grid on the whiteboard to capture what worked, friction points, questions, and new ideas as real users try your prototype. Your 6-minute timer and recording have started!',
+    endVoicePrompt:
+      'Step 6 testing time is up! Upload a photo of your four-quadrant feedback grid and I will synthesize your top iteration priorities.',
   },
   {
     title: '5-Min Final Showcase & Team Reflection',
     guideTip: 'Review all 6 stages together, highlight key learnings, and prepare your final illustrated project report.',
     photoPrompt: 'Upload a team group photo or final showcase board photo.',
+    startVoicePrompt:
+      'Welcome to Step 7: Final Reflection and Project Report! Review your whiteboard artifacts together and share your team roles, test outcomes, and next steps. Your 5-minute timer and recording are active!',
+    endVoicePrompt:
+      'Step 7 reflection time is up! Upload your final showcase photo and generate your complete six-chapter Design Thinking Project Report.',
   },
 ];
 

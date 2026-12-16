@@ -13,7 +13,9 @@ import {
   MODEL_CAPABILITY_SLOT_META,
   type ModelCapabilitySlotId,
   type ModelRoutingPolicy,
+  type ModelRoutingPreset,
 } from "@repo/contracts/runtime-execution";
+import { useI18n } from "@/lib/i18n/provider";
 
 export interface AidtCloudModelOption {
   readonly id: string;
@@ -94,6 +96,85 @@ const REASON_MESSAGES: Readonly<Record<AidtCloudPolicyDecisionReason, string>> =
       "已通过私有云授权与绑定校验，可确认调用所选私有云模型。",
   };
 
+const REASON_MESSAGES_EN: Readonly<
+  Record<AidtCloudPolicyDecisionReason, string>
+> = {
+  LOCAL_ONLY_SILENT_FALLBACK_FORBIDDEN:
+    "Preset A forbids automatic cloud fallback; staying on local default.",
+  SILENT_FALLBACK_FORBIDDEN:
+    "All presets forbid silent cloud fallback; staying on local default.",
+  PRIVACY_LOCK_ATTACHMENT_STATE_UNKNOWN:
+    "Local attachment state is unknown; outbound cloud calls blocked (Fail-Closed).",
+  PRIVACY_LOCK_SENSITIVITY_STATE_UNKNOWN:
+    "Document sensitivity state is unknown; outbound cloud calls blocked (Fail-Closed).",
+  PRIVACY_LOCK_BLOCKED:
+    "Privacy lock triggered (local attachment or sensitive document); outbound cloud calls blocked until explicitly overridden.",
+  PRESET_A_EXPLICIT_CONSENT_REQUIRED:
+    "Preset A runs 100% locally by default. Check explicit override consent to use a cloud model.",
+  LOCAL_SLOT_EXPLICIT_CONSENT_REQUIRED:
+    "This capability slot runs locally by default. Check explicit override consent to use a cloud model.",
+  EXPLICIT_CONSENT_REQUIRED:
+    "Please check explicit authorization consent before invoking the selected cloud model.",
+  CLOUD_AUTH_REQUIRED:
+    "Cloud authorization is incomplete and no verified BYOK key is present; blocked (Fail-Closed).",
+  EXPLICIT_CLOUD_MODEL_REQUIRED:
+    "Please explicitly select a specific cloud model before confirming.",
+  LOCAL_MODEL_ID_REJECTED_FOR_CLOUD:
+    "A local model identifier cannot be used as a cloud target; blocked (Fail-Closed).",
+  CLOUD_MODEL_NOT_IN_ALLOWLIST:
+    "Selected cloud model is not in the allowed list; blocked (Fail-Closed).",
+  AUTHORIZATION_BINDING_REQUIRED:
+    "Missing user/model/provider authorization binding; outbound cloud calls blocked (Fail-Closed).",
+  AUTHORIZATION_BINDING_MISMATCH:
+    "Authorization binding does not match current user, selected model, or provider; blocked (Fail-Closed).",
+  BUDGET_STATE_UNKNOWN:
+    "Monthly budget cap is configured but remaining budget is unknown; cloud calls blocked (Fail-Closed).",
+  MONTHLY_BUDGET_EXHAUSTED:
+    "Monthly cloud budget is exhausted or insufficient for this request; blocked (Fail-Closed).",
+  LOCAL_ONLY_EXPLICIT_CLOUD_OVERRIDE_ALLOWED:
+    "Explicitly authorized this AIDT session to invoke a cloud model (overriding Preset A local default).",
+  LOCAL_SLOT_EXPLICIT_CLOUD_OVERRIDE_ALLOWED:
+    "Explicitly authorized this AIDT session to invoke a cloud model (overriding local slot default).",
+  EXPLICIT_CLOUD_ALLOWED:
+    "Cloud authorization and binding verified. Ready to confirm the selected cloud model.",
+  EXPLICIT_PRIVATE_ALLOWED:
+    "Private cloud authorization and binding verified. Ready to confirm the selected private cloud model.",
+};
+
+const PRESET_LABELS_EN: Readonly<
+  Record<ModelRoutingPreset, { readonly title: string; readonly subtitle: string }>
+> = {
+  "local-only": {
+    title: "Preset A · Local Only (Zero Outbound)",
+    subtitle: "Runs 100% on local models by default; cloud execution requires explicit user override.",
+  },
+  "hybrid-cn": {
+    title: "Preset B · Hybrid (CN Cloud)",
+    subtitle: "Local default for AIDT; authorized domestic cloud models available upon explicit confirmation.",
+  },
+  "hybrid-flagship": {
+    title: "Preset C · Hybrid (Global Flagship)",
+    subtitle: "Local default for AIDT; authorized flagship cloud models available upon explicit confirmation.",
+  },
+  custom: {
+    title: "Preset D · Custom Routing Policy",
+    subtitle: "Organization-defined model routing with mandatory explicit consent for AIDT cloud calls.",
+  },
+};
+
+const VISIBILITY_LABELS_EN: Readonly<Record<AidtCloudVisibilityBadge, string>> =
+  {
+    "local-default": "Local Default (Zero Outbound)",
+    "blocked-fail-closed": "Blocked (Fail-Closed)",
+    "explicit-cloud-overriding-preset-a": "Explicit Cloud (Preset A Override)",
+    "explicit-cloud": "Explicit Cloud",
+    "explicit-private": "Explicit Private Cloud",
+  };
+
+function formatModelLabel(label: string, isEn: boolean): string {
+  if (!isEn) return label;
+  return label.replace("（国内主力）", " (CN Flagship)").replace("(国内主力)", "(CN Flagship)");
+}
 export function AidtCloudModelSelector({
   policy,
   slotId,
@@ -111,6 +192,9 @@ export function AidtCloudModelSelector({
   onConfirmCloudSelection,
   onSelectLocalDefault,
 }: AidtCloudModelSelectorProps) {
+  const { locale } = useI18n();
+  const isEn = locale === "en";
+
   const selectId = React.useId();
   const consentCheckboxId = React.useId();
   const privacyCheckboxId = React.useId();
@@ -122,9 +206,12 @@ export function AidtCloudModelSelector({
   const [explicitPrivacyOverride, setExplicitPrivacyOverride] =
     React.useState(false);
 
-  const presetLabel = AIDT_PRESET_POLICY_LABELS[policy.preset];
+  const presetLabel = isEn
+    ? (PRESET_LABELS_EN[policy.preset] ?? AIDT_PRESET_POLICY_LABELS[policy.preset])
+    : AIDT_PRESET_POLICY_LABELS[policy.preset];
   const slot = policy.slots[slotId];
   const localMeta = MODEL_CAPABILITY_SLOT_META[slotId];
+  const slotLabel = isEn ? slotId : localMeta.label;
   const localModelId =
     slot.target === "local" ? slot.modelId : localMeta.defaultLocalModel;
 
@@ -190,9 +277,11 @@ export function AidtCloudModelSelector({
   const activeVisibilityBadge: AidtCloudVisibilityBadge = decision
     ? decision.visibilityBadge
     : "local-default";
-  const activeVisibilityLabel = decision
-    ? decision.visibilityLabel
-    : "本地默认（零外发）";
+  const activeVisibilityLabel = isEn
+    ? VISIBILITY_LABELS_EN[activeVisibilityBadge]
+    : decision
+      ? decision.visibilityLabel
+      : "本地默认（零外发）";
 
   const canConfirm = Boolean(
     isCloudSelected && decision?.allowed && selectedModel && authorizationBinding,
@@ -234,7 +323,11 @@ export function AidtCloudModelSelector({
 
   return (
     <section
-      aria-label="AIDT 云端模型显式选择与授权"
+      aria-label={
+        isEn
+          ? "AIDT Explicit Cloud Model Selection & Authorization"
+          : "AIDT 云端模型显式选择与授权"
+      }
       className="rounded-lg border border-border bg-card p-4 text-card-foreground space-y-3"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -255,19 +348,25 @@ export function AidtCloudModelSelector({
 
       <div className="space-y-1.5">
         <label htmlFor={selectId} className="block text-xs font-medium">
-          AIDT 执行模型（槽位：{localMeta.label}）
+          {isEn
+            ? `AIDT Execution Model (Slot: ${slotLabel})`
+            : `AIDT 执行模型（槽位：${slotLabel}）`}
         </label>
         <select
           id={selectId}
-          aria-label="选择 AIDT 模型"
+          aria-label={isEn ? "Select AIDT Model" : "选择 AIDT 模型"}
           value={selectedCloudModelId}
           onChange={handleModelChange}
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
         >
-          <option value="">本地默认（{localModelId}，禁自动外发）</option>
+          <option value="">
+            {isEn
+              ? `Local Default (${localModelId}, zero silent cloud)`
+              : `本地默认（${localModelId}，禁自动外发）`}
+          </option>
           {availableCloudModels.map((model) => (
             <option key={model.id} value={model.id}>
-              {model.label} ({model.provider})
+              {formatModelLabel(model.label, isEn)} ({model.provider})
             </option>
           ))}
         </select>
@@ -288,7 +387,9 @@ export function AidtCloudModelSelector({
             className="mt-0.5"
           />
           <span>
-            我已知晓将覆盖本地默认并显式授权本次 AIDT 调用云端模型
+            {isEn
+              ? "I understand this overrides the local default and explicitly authorize this AIDT session to invoke the selected cloud model"
+              : "我已知晓将覆盖本地默认并显式授权本次 AIDT 调用云端模型"}
           </span>
         </label>
       )}
@@ -308,7 +409,9 @@ export function AidtCloudModelSelector({
             className="mt-0.5"
           />
           <span>
-            隐私锁警告：当前包含本地附件或敏感文档，我确认显式覆盖隐私锁并允许外发至所选云端模型
+            {isEn
+              ? "Privacy Lock Warning: Local attachments or sensitive documents are present. I explicitly override the privacy lock and allow sending data to the selected cloud model"
+              : "隐私锁警告：当前包含本地附件或敏感文档，我确认显式覆盖隐私锁并允许外发至所选云端模型"}
           </span>
         </label>
       )}
@@ -324,7 +427,9 @@ export function AidtCloudModelSelector({
               : "text-xs text-destructive"
           }
         >
-          {REASON_MESSAGES[decision.reason]}
+          {isEn
+            ? REASON_MESSAGES_EN[decision.reason]
+            : REASON_MESSAGES[decision.reason]}
         </p>
       )}
 
@@ -335,7 +440,7 @@ export function AidtCloudModelSelector({
             onClick={handleResetToLocal}
             className="rounded-md border border-input px-3 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
           >
-            切回本地默认
+            {isEn ? "Switch Back to Local Default" : "切回本地默认"}
           </button>
         )}
         <button
@@ -344,7 +449,7 @@ export function AidtCloudModelSelector({
           onClick={handleConfirm}
           className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-foreground"
         >
-          确认使用云端模型
+          {isEn ? "Confirm Cloud Model" : "确认使用云端模型"}
         </button>
       </div>
     </section>

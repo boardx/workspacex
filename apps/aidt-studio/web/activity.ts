@@ -210,14 +210,24 @@ export interface ActivityModalOptions {
   onClose?: () => void;
 }
 
+export function getStepActivitySpec(stepIndex: number): StepActivitySpec {
+  const specZh = STEP_ACTIVITIES[stepIndex] || STEP_ACTIVITIES[0];
+  const specEn = ACTIVITY_SPEC_EN[stepIndex] || ACTIVITY_SPEC_EN[0];
+  if (!isEn()) return specZh;
+  return {
+    ...specZh,
+    title: specEn.title,
+    guideTip: specEn.guideTip,
+    photoPrompt: specEn.photoPrompt,
+    startVoicePrompt: specEn.startVoicePrompt,
+    endVoicePrompt: specEn.endVoicePrompt,
+  };
+}
+
 export function openActivityTimerModal(opts: ActivityModalOptions) {
   document.getElementById('activity-timer-overlay')?.remove();
 
-  const specZh = STEP_ACTIVITIES[opts.stepIndex] || STEP_ACTIVITIES[0];
-  const specEn = ACTIVITY_SPEC_EN[opts.stepIndex] || ACTIVITY_SPEC_EN[0];
-  const spec = isEn()
-    ? { ...specZh, title: specEn.title, guideTip: specEn.guideTip, photoPrompt: specEn.photoPrompt }
-    : specZh;
+  const spec = getStepActivitySpec(opts.stepIndex);
   const title = opts.title || spec.title;
   const guideTip = opts.guideTip || spec.guideTip;
   const photoPrompt = opts.photoPrompt || spec.photoPrompt;

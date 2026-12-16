@@ -1,5 +1,5 @@
 import type { Workshop } from './types';
-import { isEn, t, tField } from './i18n';
+import { isEn, t, tArtifactTitle, tField } from './i18n';
 import { resolveMediaUrl } from './runtimeConfig';
 
 export const LOGO_HORIZONTAL = './assets/logo-horizontal.png';
@@ -26,12 +26,16 @@ export const CARD_TITLES = [
   '迭代记录卡',
 ];
 
+export function getCardTitle(cardIndex: number): string {
+  return tArtifactTitle(CARD_TITLES[cardIndex] || '');
+}
 export const STEP_META: Array<{
   title: string;
   subtitle: string;
   prompt: string;
   tableAction: string;
   spokenIntro: string;
+  spokenIntroEn: string;
   cardIndexes: number[];
   required: string[];
 }> = [
@@ -41,6 +45,7 @@ export const STEP_META: Array<{
     prompt: '请依次分享小组讨论的「目标用户」「具体场景」和「遇到的问题」。你也可以直接对着电脑说出来，引导师会自动记录。',
     tableAction: '📌 桌面白板动作：每人拿 3 张便利贴，分别写下「目标用户」「具体场景」「遇到的问题」，贴到白板左侧归类讨论后，对着电脑说给引导师听！',
     spokenIntro: '大家好，欢迎来到第一步，理解与提出问题。请每人拿起桌上的便利贴，先写下你们想研究的目标用户、具体场景和遇到的问题，贴到大白板上讨论一下。准备好了就直接告诉我目标用户是谁吧！',
+    spokenIntroEn: 'Welcome to Step 1: Understand and Frame the Problem. Grab three sticky notes each and write down the target user, the specific context, and the core problem. Cluster them on the board, discuss briefly, and tell me who your target user is!',
     cardIndexes: [0],
     required: ['目标用户', '具体场景', '遇到的问题'],
   },
@@ -50,6 +55,7 @@ export const STEP_META: Array<{
     prompt: '请先提交「访谈对象」和「想了解什么」（可附加「学生拟题：……」）。确认提纲并完成访谈后，再提交原话与情境。',
     tableAction: '📌 桌面白板动作：把访谈提纲抄在白板或打印出来带去采访；访谈回来后，把最打动你的一句原话写在红色便利贴上贴白板，再念给引导师听。',
     spokenIntro: '现在进入第二步，共情用户。我们先一起把访谈提纲定下来。请大家在白板上讨论一下，你们打算采访哪位对象，最想了解他哪方面的真实经历？直接说给我听就好。',
+    spokenIntroEn: 'Welcome to Step 2: Empathize with Users. Let us craft your two-column interview guide first. Discuss who you plan to interview and what real experiences you want to uncover, then share them with me.',
     cardIndexes: [1, 2],
     required: ['访谈对象', '想了解什么'],
   },
@@ -59,6 +65,7 @@ export const STEP_META: Array<{
     prompt: '请先提交「画像名称」与「核心需求」并选择画像侧重点，再核对用户、场景、阻碍与期望结果，并写一条 HMW 原稿。',
     tableAction: '📌 桌面白板动作：把所有访谈发现便利贴在白板上聚类分组，给典型用户起个名字，再用便签拼出「我们如何能够……」的 HMW 句式。',
     spokenIntro: '欢迎来到第三步，综合与定义。请大家站到白板前，把刚才的访谈便利贴归类一下，看看哪些行为和痛点反复出现。先给这位典型用户起个名字，并告诉我他的核心需求吧！',
+    spokenIntroEn: 'Welcome to Step 3: Synthesize and Define. Cluster your interview sticky notes on the whiteboard to spot recurring behaviors and pain points. Give your typical user persona a name and tell me their core need!',
     cardIndexes: [3, 4],
     required: ['画像名称', '核心需求', '目标用户', '具体场景', '核心阻碍', '期望结果'],
   },
@@ -68,6 +75,7 @@ export const STEP_META: Array<{
     prompt: '① Crazy 8s（A4 折 8 格：8 分钟静默速写 + 10 分钟分享贴白板）→ ② 30 分钟白板便利贴风暴（IDEO 原则，全新录音）→ ③ SCAMPER 深化（可选）→ ④ 线下投票 Top 3 拍 1 张合照上传，AI 生成 3 张点子卡片，选定 1 个即完成本步！',
     tableAction: '📌 第 1 轮 Crazy 8s：每人拿 A4 纸对折 3 次成 8 格，前 8 分钟静默速写（1 分钟 1 格），后 10 分钟轮流分享并贴上白板。',
     spokenIntro: '欢迎来到第四步，创意发散！本步共分三轮：第一轮 Crazy 8s，每人拿一张 A4 纸对折三次成八格，前八分钟静默速写，后十分钟轮流分享并贴上白板；第二轮三十分钟白板便利贴集体风暴；第三轮可选 SCAMPER 深化；最后投票选出三个最佳点子拍一张合照上传，挑一个进入原型制作！',
+    spokenIntroEn: 'Welcome to Step 4: Ideate Solutions! Start with Crazy 8s — fold an A4 sheet into eight panels for 8 minutes of solo sketching and 10 minutes of team sharing, followed by whiteboard brainstorming, optional SCAMPER, and dot-voting on your Top 3 ideas!',
     cardIndexes: [5],
     required: ['一句话点子', '使用过程', '最想验证什么'],
   },
@@ -77,6 +85,7 @@ export const STEP_META: Array<{
     prompt: '请选择下方 Storyboard 故事板、UI 界面或 3D 实体原型，一键生成可验证原型并同步至右侧展示板。',
     tableAction: '📌 桌面白板动作：用桌面卡纸、便利贴或白板快速画出界面草图或九宫格故事板，拍张照片上传，或直接口述画面让引导师帮你生成展示板。',
     spokenIntro: '进入第五步，制作原型！请大家利用桌上的纸笔、便利贴或白板，把刚才投票选出的点子画成别人一眼能看懂的草图。先告诉我这个原型准备给谁看、希望对方理解什么？',
+    spokenIntroEn: 'Welcome to Step 5: Prototype! Turn your winning idea into a clear, testable sketch, storyboard, UI screen, or 3D model. Tell me who will test this prototype and what you want them to understand.',
     cardIndexes: [6],
     required: ['原型用途', '展示图说明'],
   },
@@ -86,6 +95,7 @@ export const STEP_META: Array<{
     prompt: '请先确认「测试目标」并导出问题清单与空白四格反馈表。完成现场测试后，提交「现场反馈」与「本轮改进」。',
     tableAction: '📌 桌面白板动作：在白板上画一个大「田」字（＋有效 / −不顺 / ？疑问 / ✦新点子），测试时边听边把反馈写便利贴贴进四格，最后口述给引导师汇总！',
     spokenIntro: '欢迎来到第六步，测试与迭代。请先在白板上画一个大田字格作为四格反馈表，并告诉我你们这一轮最想验证的唯一测试目标是什么。确认后我们可以先导出测试问题清单！',
+    spokenIntroEn: 'Welcome to Step 6: Test and Iterate. Draw a four-quadrant feedback grid on the whiteboard and tell me the single testing goal you most want to validate in this round!',
     cardIndexes: [7, 8, 9],
     required: ['测试目标', '现场反馈', '本轮改进'],
   },
