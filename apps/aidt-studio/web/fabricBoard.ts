@@ -491,7 +491,7 @@ export async function mountFabricBoard(
     closeInlineEditor(true);
     let zoom = canvas.getZoom() * (0.999 ** e.deltaY);
     zoom = Math.max(0.25, Math.min(2.5, zoom));
-    canvas.zoomToPoint(opt.scenePoint, zoom);
+    canvas.zoomToPoint(opt.viewportPoint, zoom);
     canvas.requestRenderAll();
   });
 
@@ -553,6 +553,8 @@ export async function mountFabricBoard(
     canvas.requestRenderAll();
   });
 
+  let saveLabelTimer: number | null = null;
+  let disposed = false;
   saveBtn.addEventListener('click', async () => {
     closeInlineEditor(true);
     const nextMd = canvasToMarkdown(canvas, currentMarkdown);
@@ -563,15 +565,20 @@ export async function mountFabricBoard(
       await opts.onSave(nextMd);
       dirty = false;
       saveBtn.textContent = tr('✓ 已保存', '✓ Saved');
-      window.setTimeout(() => {
-        if (!dirty) saveBtn.textContent = tr('💾 保存画板', '💾 Save Board');
+      if (saveLabelTimer !== null) clearTimeout(saveLabelTimer);
+      saveLabelTimer = window.setTimeout(() => {
+        saveLabelTimer = null;
+        if (!disposed && !dirty) saveBtn.textContent = tr('💾 保存画板', '💾 Save Board');
       }, 1600);
+    } catch {
+      saveBtn.textContent = tr('保存失败，重试', 'Save Failed');
     } finally {
-      saveBtn.disabled = false;
+      if (!disposed) saveBtn.disabled = false;
     }
   });
 
   const ro = new ResizeObserver(() => {
+    if (disposed) return;
     const nw = Math.max(container.clientWidth || 720, 400);
     if (Math.abs(nw - canvas.getWidth()) > 10) {
       canvas.setDimensions({ width: nw, height: h });
@@ -584,6 +591,11 @@ export async function mountFabricBoard(
   return {
     getMarkdown: () => canvasToMarkdown(canvas, currentMarkdown),
     dispose: () => {
+      disposed = true;
+      if (saveLabelTimer !== null) {
+        clearTimeout(saveLabelTimer);
+        saveLabelTimer = null;
+      }
       closeInlineEditor(false);
       ro.disconnect();
       void canvas.dispose();

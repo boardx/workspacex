@@ -23,9 +23,9 @@
  * manifest's recorded row counts.
  */
 
-import { cp, mkdir, readFile, readdir, rename, stat } from "node:fs/promises";
-import { join } from "node:path";
-import { verifyBackup, type BackupManifest } from "./backup";
+import { copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isSafeRelativeEntryPath, verifyBackup, type BackupManifest } from "./backup";
 
 export interface RestoreOptions {
   /** Backup directory containing `manifest.json`, `database.tar.gz`, and `objects/`. */
@@ -43,8 +43,10 @@ export interface RestoreOptions {
 export type RestoreResult =
   | {
       ok: true;
-      /** Where previous data was moved — must be told to the user so "moved aside" never feels like "lost". */
+      /** Where previous pgdata was moved — must be told to the user so "moved aside" never feels like "lost". */
       readonly movedAsideTo: string | null;
+      /** Where previous objects were moved — null when there were no existing uploaded files. */
+      readonly movedObjectsAsideTo: string | null;
       readonly manifest: BackupManifest;
       readonly verified: Readonly<Record<string, { expected: number; actual: number | null }>>;
     }
@@ -65,6 +67,47 @@ async function hasContent(p: string): Promise<boolean> {
   try { return (await readdir(p)).length > 0; } catch { return false; }
 }
 
+/**
+ * Move an existing directory aside to a unique timestamped sibling path without ever overwriting
+ * an existing moved-aside directory (even for same-second restores).
+ */
+async function moveAside(sourceDir: string, now: Date): Promise<string> {
+  const baseName = replacedDirName(sourceDir, now);
+  for (let suffix = 1; suffix <= 10_000; suffix += 1) {
+    const candidate = suffix === 1 ? baseName : `${baseName}-${suffix}`;
+    if (await exists(candidate)) continue;
+    try {
+      await rename(sourceDir, candidate);
+      return candidate;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException)?.code;
+      if (code === "EEXIST" || code === "ENOTEMPTY") continue;
+      throw e;
+    }
+  }
+  throw new Error(`无法为 ${sourceDir} 分配唯一的挪移目录`);
+}
+
+async function rollbackDir(
+  targetDir: string,
+  movedFrom: string | null,
+): Promise<{ rolledBack: boolean; preservedAt: string | null }> {
+  try {
+    await rm(targetDir, { recursive: true, force: true });
+  } catch {
+    return { rolledBack: false, preservedAt: movedFrom };
+  }
+  if (movedFrom === null) {
+    return { rolledBack: true, preservedAt: null };
+  }
+  try {
+    await rename(movedFrom, targetDir);
+    return { rolledBack: true, preservedAt: null };
+  } catch {
+    return { rolledBack: false, preservedAt: movedFrom };
+  }
+}
+
 export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
   const log = o.log ?? (() => {});
   const now = o.now ?? new Date();
@@ -80,6 +123,10 @@ export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
     untested branch is dead complexity. Keep the check in `verifyBackup` only.
   */
 
+  if (!manifest.entries.some((e) => e.path === "database.tar.gz")) {
+    return { ok: false, reason: "这份备份清单里缺少 database.tar.gz，没有动你现在的数据" };
+  }
+
   let dump: Uint8Array;
   try {
     dump = await readFile(join(o.backupDir, "database.tar.gz"));
@@ -87,31 +134,95 @@ export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
     return { ok: false, reason: `读不到备份里的数据库文件：${e instanceof Error ? e.message : String(e)}` };
   }
 
-  // 2. Never overwrite silently: move existing data aside without deleting.
+  // 2. Never overwrite silently: move BOTH existing pgdata and objects aside without deleting.
   const pgDataDir = join(o.dataDir, "pgdata");
   const objectsDir = join(o.dataDir, "objects");
   let movedAsideTo: string | null = null;
+  let movedObjectsAsideTo: string | null = null;
+
   if (await hasContent(pgDataDir)) {
-    movedAsideTo = replacedDirName(pgDataDir, now);
     try {
-      await rename(pgDataDir, movedAsideTo);
+      movedAsideTo = await moveAside(pgDataDir, now);
     } catch (e) {
       return { ok: false, reason: `挪不开现有数据，恢复中止，你的数据没有被改动：${e instanceof Error ? e.message : String(e)}` };
     }
-    log(`[restore] 原来的数据已挪到 ${movedAsideTo}（没有删除）`);
+    log(`[restore] 原来的数据库已挪到 ${movedAsideTo}（没有删除）`);
   }
+
+  if (await hasContent(objectsDir)) {
+    try {
+      movedObjectsAsideTo = await moveAside(objectsDir, now);
+    } catch (e) {
+      if (movedAsideTo !== null) {
+        await rename(movedAsideTo, pgDataDir).catch(() => undefined);
+      }
+      return {
+        ok: false,
+        reason: `挪不开现有上传文件，恢复中止，你的数据没有被改动：${e instanceof Error ? e.message : String(e)}`,
+      };
+    }
+    log(`[restore] 原来的上传文件已挪到 ${movedObjectsAsideTo}（没有删除）`);
+  }
+
+  const rollbackAll = async (): Promise<string> => {
+    const pgRb = await rollbackDir(pgDataDir, movedAsideTo);
+    const objRb = await rollbackDir(objectsDir, movedObjectsAsideTo);
+    if (pgRb.rolledBack && objRb.rolledBack) {
+      return "原来的数据已自动回滚到原处，没有被删除。";
+    }
+    const locations: string[] = [];
+    locations.push(`数据库在 ${pgRb.preservedAt ?? "原处"}`);
+    locations.push(`上传文件在 ${objRb.preservedAt ?? "原处"}`);
+    return `原来的数据没有被删除（${locations.join("，")}）。`;
+  };
 
   try {
     await mkdir(o.dataDir, { recursive: true });
     await o.writeDatabase(pgDataDir, dump);
   } catch (e) {
-    return { ok: false, reason: `写入数据库失败：${e instanceof Error ? e.message : String(e)}。原来的数据在 ${movedAsideTo ?? "原处"}` };
+    const recoveryNote = await rollbackAll();
+    return { ok: false, reason: `写入数据库失败：${e instanceof Error ? e.message : String(e)}。${recoveryNote}` };
   }
 
-  const backupObjects = join(o.backupDir, "objects");
-  if (await exists(backupObjects)) {
-    await mkdir(objectsDir, { recursive: true });
-    await cp(backupObjects, objectsDir, { recursive: true, force: true });
+  // Restore ONLY manifest-listed objects/* entries into a clean objectsDir (never blind cp).
+  const objectEntries = manifest.entries.filter((entry) => entry.path.startsWith("objects/"));
+  if (objectEntries.length > 0) {
+    try {
+      const realBackupRoot = await realpath(o.backupDir);
+      const resolvedObjectsDir = resolve(objectsDir);
+      await mkdir(resolvedObjectsDir, { recursive: true });
+      for (const entry of objectEntries) {
+        if (!isSafeRelativeEntryPath(entry.path)) {
+          throw new Error(`清单里的附件路径不合法：${entry.path}`);
+        }
+        const relInsideObjects = entry.path.slice("objects/".length);
+        if (relInsideObjects.length === 0) {
+          throw new Error(`清单里的附件路径为空：${entry.path}`);
+        }
+        const srcPath = resolve(o.backupDir, entry.path);
+        const ls = await lstat(srcPath);
+        if (ls.isSymbolicLink() || !ls.isFile()) {
+          throw new Error(`备份附件不是普通文件：${entry.path}`);
+        }
+        const realSrc = await realpath(srcPath);
+        if (!realSrc.startsWith(`${realBackupRoot}${sep}`)) {
+          throw new Error(`备份附件指向备份目录之外：${entry.path}`);
+        }
+        const destPath = resolve(resolvedObjectsDir, relInsideObjects);
+        const destRel = relative(resolvedObjectsDir, destPath);
+        if (destRel.length === 0 || destRel.startsWith("..") || isAbsolute(destRel)) {
+          throw new Error(`目标附件路径越界：${entry.path}`);
+        }
+        await mkdir(dirname(destPath), { recursive: true });
+        await copyFile(srcPath, destPath);
+      }
+    } catch (e) {
+      const recoveryNote = await rollbackAll();
+      return {
+        ok: false,
+        reason: `恢复上传文件失败：${e instanceof Error ? e.message : String(e)}。${recoveryNote}`,
+      };
+    }
   }
 
   // 3. Verify row counts after restore. An unverified restore is the same trap as an unverified backup.
@@ -124,15 +235,15 @@ export async function restoreBackup(o: RestoreOptions): Promise<RestoreResult> {
     if (actual !== expected) mismatched.push(`${table}：清单说 ${expected}，读回来 ${actual ?? "读不到"}`);
   }
   if (mismatched.length > 0) {
+    const recoveryNote = await rollbackAll();
     return {
       ok: false,
-      reason: `数据读回来了，但和清单对不上：${mismatched.join("；")}。`
-        + `原来的数据在 ${movedAsideTo ?? "原处"}，没有被删除。`,
+      reason: `数据读回来了，但和清单对不上：${mismatched.join("；")}。${recoveryNote}`,
     };
   }
 
   log("[restore] 恢复完成，行数与清单一致");
-  return { ok: true, movedAsideTo, manifest, verified };
+  return { ok: true, movedAsideTo, movedObjectsAsideTo, manifest, verified };
 }
 
 /**

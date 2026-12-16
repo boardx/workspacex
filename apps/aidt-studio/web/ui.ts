@@ -63,8 +63,22 @@ export function showConfirmDialog(
       resolve(val);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(false);
-      if (e.key === 'Enter') close(true);
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close(false);
+      } else if (e.key === 'Enter') {
+        if (document.activeElement?.hasAttribute('data-cancel')) {
+          e.preventDefault();
+          e.stopPropagation();
+          close(false);
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        close(true);
+      }
     };
     document.addEventListener('keydown', onKey);
     backdrop.addEventListener('click', (e) => {
@@ -109,8 +123,16 @@ export function showPromptDialog(
       resolve(val);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(null);
-      if (e.key === 'Enter') close(input.value.trim());
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close(null);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        close(input.value.trim());
+      }
     };
     document.addEventListener('keydown', onKey);
     backdrop.addEventListener('click', (e) => {

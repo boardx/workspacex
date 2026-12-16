@@ -3,7 +3,34 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Cloud, CloudOff, Cpu, RefreshCw } from "lucide-react";
+import type { AidtCloudAuthorizationBinding } from "@repo/contracts/aidt-cloud-policy";
+import type { ClaimLocalBundleResponseValue, SyncedAidtWorkshopRecord } from "@repo/contracts/local-sync";
+import {
+  createDefaultPolicyForPreset,
+  ModelRoutingPolicySchema,
+  type ModelRoutingPolicy,
+} from "@repo/contracts/runtime-execution";
+import { useOptionalSession } from "@/components/session/session-provider";
+import { apiBaseUrl } from "@/lib/api-client";
+import {
+  AidtCloudModelSelector,
+  type AidtCloudModelOption,
+  type AidtCloudSelectionConfirmation,
+} from "@/features/aidt/components/aidt-cloud-model-selector";
+import {
+  AidtOfflineStagingStore,
+  BrowserLocalStorageAidtStagingAdapter,
+  type AidtSyncAuthorization,
+  type StagedAidtDelta,
+} from "@/features/aidt/lib/aidt-offline-staging";
+import {
+  createHttpAidtCloudSyncTransport,
+  hydrateLocalWorkshopFromCloud,
+  pullCloudAidtWorkshopsToLocal,
+  syncLocalAidtWorkshopsToCloud,
+} from "@/features/aidt/lib/aidt-studio-cloud-sync";
+import { AidtCloudSyncReconciler } from "@/features/aidt/lib/aidt-sync-conflict-resolver";
 
 const STUDIO_VIEWS = [
   { id: "workshop", label: "工作坊" },
@@ -11,10 +38,39 @@ const STUDIO_VIEWS = [
   { id: "models", label: "模型与 3D" },
 ] as const;
 
-export function resolveAidtStudioUrl(
-  view?: string | null,
-  overrideUrl?: string | null,
-): string {
+export const DEFAULT_AIDT_CLOUD_MODELS: readonly AidtCloudModelOption[] = [
+  { id: "qwen-max", label: "Qwen Max", provider: "Alibaba Cloud" },
+  { id: "qwen4-max", label: "Qwen4 Max (国内主力)", provider: "Alibaba Cloud" },
+  { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", provider: "DeepSeek" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "Anthropic" },
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "OpenAI" },
+  { id: "gemini-4-carbon", label: "Gemini 4 Carbon", provider: "Google" },
+] as const;
+
+const OFFLINE_RECOVERY_MARKER_ID = "__aidt_offline_recovery_marker__";
+const OFFLINE_RECOVERY_MARKER_SHA256 = "0".repeat(64);
+
+type CloudSyncPhase = "idle" | "syncing" | "synced" | "conflict" | "offline-staged" | "auth-expired";
+
+interface CloudSyncState {
+  readonly phase: CloudSyncPhase;
+  readonly syncedCount: number;
+  readonly conflictCount: number;
+}
+
+type PendingAidtConflict = ClaimLocalBundleResponseValue["conflicts"][number] & {
+  readonly serverRevision?: number;
+};
+
+export interface AidtStudioFrameProps {
+  readonly initialView?: string | null;
+  readonly availableCloudModels?: readonly AidtCloudModelOption[];
+  readonly authorizationBinding?: AidtCloudAuthorizationBinding;
+  readonly hasLocalAttachment?: boolean;
+  readonly isSensitiveDoc?: boolean;
+}
+
+export function resolveAidtStudioUrl(view?: string | null, overrideUrl?: string | null): string {
   const base = overrideUrl?.trim() || "/_aidt/index.html";
   const trimmedView = view?.trim();
   if (!trimmedView) return base;
@@ -22,27 +78,547 @@ export function resolveAidtStudioUrl(
   return `${base}${separator}view=${encodeURIComponent(trimmedView)}`;
 }
 
-export function AidtStudioFrame({ initialView }: { initialView?: string | null }) {
+function isAuthExpiredSyncError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /\bHTTP\s*(401|403)\b/i.test(message) || /\b(Unauthorized|Forbidden)\b/i.test(message);
+}
+
+function extractRevisionFromReason(reason: string): number | undefined {
+  const match = /current revision\s+(\d+)/i.exec(reason) ?? /revision\s+(\d+)/i.exec(reason);
+  if (!match?.[1]) return undefined;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : undefined;
+}
+
+function indexCloudWorkshopsById(
+  workshops: readonly SyncedAidtWorkshopRecord[],
+): Map<string, SyncedAidtWorkshopRecord> {
+  const byId = new Map<string, SyncedAidtWorkshopRecord>();
+  for (const workshop of workshops) {
+    const prev = byId.get(workshop.workshopId);
+    if (!prev || workshop.revision >= prev.revision) {
+      byId.set(workshop.workshopId, workshop);
+    }
+  }
+  return byId;
+}
+
+function safeListPendingDeltas(
+  stagingStore: AidtOfflineStagingStore,
+  syncAuth: AidtSyncAuthorization | null,
+): readonly StagedAidtDelta[] {
+  if (!syncAuth) return [];
+  try {
+    return stagingStore.listPendingDeltas(syncAuth);
+  } catch {
+    return [];
+  }
+}
+
+function stageOfflineRecoveryMarker(
+  stagingStore: AidtOfflineStagingStore,
+  syncAuth: AidtSyncAuthorization | null,
+): void {
+  if (!syncAuth) return;
+  try {
+    const nowIso = new Date().toISOString();
+    stagingStore.enqueueDelta(syncAuth, {
+      workshopId: OFFLINE_RECOVERY_MARKER_ID,
+      baseCloudRevision: null,
+      consentGranted: true,
+      payload: {
+        workshopId: OFFLINE_RECOVERY_MARKER_ID,
+        title: "AIDT Offline Recovery Marker",
+        teamName: "",
+        members: "",
+        updatedAt: nowIso,
+        steps: [],
+        artifacts: {},
+        report: null,
+        baseRevision: null,
+        contentSha256: OFFLINE_RECOVERY_MARKER_SHA256,
+      },
+    });
+  } catch {
+    // Fail-safe: syncPhase still transitions to "offline-staged" even if storage is unavailable.
+  }
+}
+
+function formatSyncBadgeLabel(isAuthenticated: boolean, state: CloudSyncState): string {
+  if (!isAuthenticated) return "未登录 · 本地模式";
+  switch (state.phase) {
+    case "syncing":
+      return "同步中…";
+    case "conflict":
+      return `存在冲突副本 (${state.conflictCount})`;
+    case "offline-staged":
+      return "离线暂存待同步";
+    case "auth-expired":
+      return "授权已失效";
+    case "synced":
+      return state.syncedCount > 0 ? `已同步 ${state.syncedCount} 项` : "已注册 · 云端持久化";
+    case "idle":
+    default:
+      return "已注册 · 云端持久化";
+  }
+}
+
+function resolveIframeTargetOrigin(): string {
+  if (typeof window === "undefined") return "*";
+  const origin = window.location?.origin ?? "";
+  if (/^https?:\/\//i.test(origin)) return origin;
+  if (!origin || origin === "null") return "*";
+  return origin;
+}
+
+export function AidtStudioFrame({
+  initialView,
+  availableCloudModels = DEFAULT_AIDT_CLOUD_MODELS,
+  authorizationBinding,
+  hasLocalAttachment = false,
+  isSensitiveDoc = false,
+}: AidtStudioFrameProps) {
   const searchParams = useSearchParams();
   const routeView = searchParams?.get("view") ?? initialView ?? null;
   const [selectedView, setSelectedView] = React.useState<string | null>(routeView);
+
+  const sessionCtx = useOptionalSession();
+  const isAuthStatus = sessionCtx?.status === "authenticated";
+  const sessionToken = isAuthStatus ? sessionCtx.session?.sessionToken?.trim() || null : null;
+  const orgId = isAuthStatus ? sessionCtx.session?.currentOrgId?.trim() || null : null;
+  const sessionUserId = isAuthStatus ? sessionCtx.session?.userId?.trim() || null : null;
+  const actorUserId = sessionUserId ?? "local-guest";
+  const isAuthenticated = Boolean(sessionToken && orgId);
+
+  const stagingStore = React.useMemo(
+    () => new AidtOfflineStagingStore({ adapter: new BrowserLocalStorageAidtStagingAdapter() }),
+    [],
+  );
+
+  const syncAuth: AidtSyncAuthorization | null = React.useMemo(() => {
+    if (!sessionToken || !orgId || !sessionUserId) return null;
+    return { tenantId: orgId, userId: sessionUserId, syncAuthorized: true, sessionToken };
+  }, [sessionToken, orgId, sessionUserId]);
+
+  const [syncState, setSyncState] = React.useState<CloudSyncState>({
+    phase: "idle",
+    syncedCount: 0,
+    conflictCount: 0,
+  });
+  const syncPhaseRef = React.useRef<CloudSyncPhase>("idle");
+  syncPhaseRef.current = syncState.phase;
+
+  const [pendingConflicts, setPendingConflicts] = React.useState<readonly PendingAidtConflict[]>([]);
+  const [cloudWorkshopsById, setCloudWorkshopsById] = React.useState<
+    ReadonlyMap<string, SyncedAidtWorkshopRecord>
+  >(() => new Map());
+  const [resolvingConflict, setResolvingConflict] = React.useState(false);
+
+  const knownRevisionsRef = React.useRef<Map<string, number>>(new Map());
+  const activeRunIdRef = React.useRef(0);
+  const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
+
+  // Model routing policy defaults strictly to Preset A ("local-only", zero silent cloud fallback).
+  const [modelPanelOpen, setModelPanelOpen] = React.useState(false);
+  const [routingPolicy, setRoutingPolicy] = React.useState<ModelRoutingPolicy>(() =>
+    createDefaultPolicyForPreset("local-only"),
+  );
+  const [policyLoaded, setPolicyLoaded] = React.useState(false);
+  const [selectedCloudModelId, setSelectedCloudModelId] = React.useState<string>(
+    () => availableCloudModels[0]?.id ?? "qwen-max",
+  );
+  const [activeCloudConfirmation, setActiveCloudConfirmation] =
+    React.useState<AidtCloudSelectionConfirmation | null>(null);
 
   React.useEffect(() => {
     setSelectedView(routeView);
   }, [routeView]);
 
-  const iframeSrc = resolveAidtStudioUrl(
-    selectedView,
-    process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
+  React.useEffect(() => {
+    knownRevisionsRef.current = new Map();
+    setPendingConflicts([]);
+    setCloudWorkshopsById(new Map());
+    setActiveCloudConfirmation(null);
+  }, [isAuthenticated, actorUserId, orgId]);
+
+  // Lazily load runtime policy from GET /v1/runtime/policy when model panel opens;
+  // gracefully defaults to "local-only" if offline or unavailable.
+  React.useEffect(() => {
+    if (!modelPanelOpen || policyLoaded) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await globalThis.fetch("/v1/runtime/policy", {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) return;
+        const raw = (await response.json()) as { policy?: unknown } | unknown;
+        const candidate =
+          raw && typeof raw === "object" && "policy" in raw
+            ? (raw as { policy?: unknown }).policy
+            : raw;
+        const parsed = ModelRoutingPolicySchema.safeParse(candidate);
+        if (!cancelled && parsed.success) {
+          setRoutingPolicy(parsed.data);
+        }
+      } catch {
+        // Offline or runtime policy endpoint unavailable: stay strictly on local-only default.
+      } finally {
+        if (!cancelled) setPolicyLoaded(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [modelPanelOpen, policyLoaded]);
+
+  const applySyncFailure = React.useCallback(
+    (error: unknown) => {
+      if (isAuthExpiredSyncError(error)) {
+        setSyncState((prev) => ({ ...prev, phase: "auth-expired" }));
+        return;
+      }
+      stageOfflineRecoveryMarker(stagingStore, syncAuth);
+      setSyncState((prev) => ({ ...prev, phase: "offline-staged" }));
+    },
+    [stagingStore, syncAuth],
   );
+
+  const runCloudSync = React.useCallback(async () => {
+    if (!sessionToken || !orgId) {
+      setSyncState({ phase: "idle", syncedCount: 0, conflictCount: 0 });
+      setPendingConflicts([]);
+      return;
+    }
+
+    const runId = ++activeRunIdRef.current;
+    setSyncState((prev) => ({ ...prev, phase: "syncing" }));
+
+    try {
+      const cloudApiBase = apiBaseUrl();
+      const pendingStaged = safeListPendingDeltas(stagingStore, syncAuth);
+      const realStagedDeltas = pendingStaged.filter(
+        (d) => d.workshopId !== OFFLINE_RECOVERY_MARKER_ID,
+      );
+
+      const pushResult = await syncLocalAidtWorkshopsToCloud({
+        sessionToken,
+        orgId,
+        cloudApiBase,
+        knownRevisions: knownRevisionsRef.current,
+      });
+
+      let flushedStagedCount = 0;
+      if (
+        syncAuth &&
+        realStagedDeltas.length > 0 &&
+        pushResult.skipped &&
+        pushResult.reason === "no_local_workshops"
+      ) {
+        const reconciler = new AidtCloudSyncReconciler({
+          stagingStore,
+          transport: createHttpAidtCloudSyncTransport({ sessionToken, orgId, cloudApiBase }),
+          maxRetryAttempts: 1,
+        });
+        const flushResult = await reconciler.flushStagedDeltas(syncAuth);
+        if (flushResult.status === "auth_required") {
+          throw new Error(`HTTP ${flushResult.authErrorStatus ?? 401}`);
+        }
+        if (flushResult.deferredFailures.length > 0) {
+          throw new Error(flushResult.deferredFailures[0]?.errorMessage ?? "Offline flush deferred");
+        }
+        flushedStagedCount =
+          flushResult.syncedRecords.length + flushResult.deduplicatedOpIds.length;
+      }
+
+      const pullResult = await pullCloudAidtWorkshopsToLocal({
+        sessionToken,
+        orgId,
+        cloudApiBase,
+        knownRevisions: knownRevisionsRef.current,
+      });
+
+      if (activeRunIdRef.current !== runId) return;
+
+      const nextCloudById = indexCloudWorkshopsById(pullResult.workshops);
+      setCloudWorkshopsById(nextCloudById);
+
+      const conflictWorkshopIds = new Set(pushResult.conflicts.map((c) => c.entityId));
+      for (const [workshopId, record] of nextCloudById.entries()) {
+        if (!conflictWorkshopIds.has(workshopId) && !record.isConflictCopy) {
+          knownRevisionsRef.current.set(workshopId, record.revision);
+        }
+      }
+
+      if (syncAuth && pendingStaged.length > 0) {
+        const hasCloudAck =
+          pushResult.acceptedOpIds.length > 0 ||
+          pushResult.skippedDuplicateOpIds.length > 0 ||
+          flushedStagedCount > 0;
+        const confirmations = pendingStaged
+          .filter((delta) =>
+            delta.workshopId === OFFLINE_RECOVERY_MARKER_ID
+              ? hasCloudAck || pushResult.reason === "no_local_workshops"
+              : hasCloudAck && !conflictWorkshopIds.has(delta.workshopId),
+          )
+          .map((delta) => ({ workshopId: delta.workshopId, idempotencyKey: delta.idempotencyKey }));
+        if (confirmations.length > 0) {
+          try {
+            stagingStore.confirmSyncedAndPurge(syncAuth, confirmations);
+          } catch {
+            // Safe no-op if scope changed mid-flight.
+          }
+        }
+      }
+
+      const enrichedConflicts: PendingAidtConflict[] = pushResult.conflicts.map((c) => {
+        const cloudRecord = nextCloudById.get(c.entityId);
+        const rawRev = (c as { readonly serverRevision?: number }).serverRevision;
+        const serverRevision = rawRev ?? cloudRecord?.revision ?? extractRevisionFromReason(c.reason);
+        return serverRevision !== undefined ? { ...c, serverRevision } : c;
+      });
+      setPendingConflicts(enrichedConflicts);
+
+      const conflictCount = enrichedConflicts.length;
+      const totalSynced = Math.max(
+        pullResult.workshops.length,
+        pushResult.syncedCount + pushResult.skippedDuplicateCount + flushedStagedCount,
+      );
+
+      setSyncState({
+        phase: conflictCount > 0 ? "conflict" : "synced",
+        syncedCount: totalSynced,
+        conflictCount,
+      });
+    } catch (error) {
+      if (activeRunIdRef.current !== runId) return;
+      applySyncFailure(error);
+    }
+  }, [sessionToken, orgId, stagingStore, syncAuth, applySyncFailure]);
+
+  React.useEffect(() => {
+    if (!isAuthenticated) {
+      activeRunIdRef.current += 1;
+      setSyncState({ phase: "idle", syncedCount: 0, conflictCount: 0 });
+      setPendingConflicts([]);
+      return;
+    }
+    void runCloudSync();
+    return () => {
+      activeRunIdRef.current += 1;
+    };
+  }, [isAuthenticated, runCloudSync]);
+
+  // Network reconnect recovery while authenticated (fail-closed if auth-expired).
+  React.useEffect(() => {
+    if (!isAuthenticated || typeof window === "undefined") return;
+    const handleOnline = () => {
+      if (syncPhaseRef.current === "auth-expired") return;
+      void runCloudSync();
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [isAuthenticated, runCloudSync]);
+
+  const activeConflict = pendingConflicts[0] ?? null;
+
+  const dismissResolvedConflict = React.useCallback(
+    (resolved: PendingAidtConflict, extraSyncedCount = 1) => {
+      if (syncAuth) {
+        const pending = safeListPendingDeltas(stagingStore, syncAuth).filter(
+          (d) => d.workshopId === resolved.entityId,
+        );
+        if (pending.length > 0) {
+          try {
+            stagingStore.confirmSyncedAndPurge(
+              syncAuth,
+              pending.map((d) => ({ workshopId: d.workshopId, idempotencyKey: d.idempotencyKey })),
+            );
+          } catch {
+            // Safe no-op
+          }
+        }
+      }
+      setPendingConflicts((prev) => {
+        const remaining = prev.filter(
+          (item) => !(item.entityId === resolved.entityId && item.clientOpId === resolved.clientOpId),
+        );
+        setSyncState((prevSync) => ({
+          phase: remaining.length > 0 ? "conflict" : "synced",
+          syncedCount: Math.max(prevSync.syncedCount, extraSyncedCount),
+          conflictCount: remaining.length,
+        }));
+        return remaining;
+      });
+    },
+    [stagingStore, syncAuth],
+  );
+
+  const handleConflictKeepCloud = React.useCallback(async () => {
+    if (!activeConflict || !sessionToken || !orgId) return;
+    setResolvingConflict(true);
+    try {
+      let cloudRecord = cloudWorkshopsById.get(activeConflict.entityId);
+      if (!cloudRecord) {
+        const refreshed = await pullCloudAidtWorkshopsToLocal({
+          sessionToken,
+          orgId,
+          cloudApiBase: apiBaseUrl(),
+          hydrateLocal: false,
+        });
+        cloudRecord = refreshed.workshops.find((w) => w.workshopId === activeConflict.entityId);
+      }
+      if (!cloudRecord) {
+        throw new Error(`Cloud workshop '${activeConflict.entityId}' not found.`);
+      }
+      await hydrateLocalWorkshopFromCloud(cloudRecord, { overwriteExisting: true });
+      knownRevisionsRef.current.set(activeConflict.entityId, cloudRecord.revision);
+      dismissResolvedConflict(activeConflict, Math.max(cloudWorkshopsById.size, 1));
+    } catch (error) {
+      applySyncFailure(error);
+    } finally {
+      setResolvingConflict(false);
+    }
+  }, [activeConflict, sessionToken, orgId, cloudWorkshopsById, dismissResolvedConflict, applySyncFailure]);
+
+  const handleConflictApplyLocal = React.useCallback(async () => {
+    if (!activeConflict || !sessionToken || !orgId) return;
+    setResolvingConflict(true);
+    try {
+      const cloudRecord = cloudWorkshopsById.get(activeConflict.entityId);
+      const baseRevision = activeConflict.serverRevision ?? cloudRecord?.revision ?? 1;
+      knownRevisionsRef.current.set(activeConflict.entityId, baseRevision);
+      await runCloudSync();
+    } finally {
+      setResolvingConflict(false);
+    }
+  }, [activeConflict, sessionToken, orgId, cloudWorkshopsById, runCloudSync]);
+
+  const handleConflictKeepCopy = React.useCallback(async () => {
+    if (!activeConflict || !sessionToken || !orgId) return;
+    setResolvingConflict(true);
+    try {
+      const pullResult = await pullCloudAidtWorkshopsToLocal({
+        sessionToken,
+        orgId,
+        cloudApiBase: apiBaseUrl(),
+        overwriteStaleLocal: false,
+      });
+      const nextCloudById = indexCloudWorkshopsById(pullResult.workshops);
+      setCloudWorkshopsById(nextCloudById);
+      const cloudRecord = nextCloudById.get(activeConflict.entityId);
+      if (cloudRecord) {
+        knownRevisionsRef.current.set(activeConflict.entityId, cloudRecord.revision);
+      }
+      dismissResolvedConflict(activeConflict, Math.max(pullResult.workshops.length, 1));
+    } catch (error) {
+      applySyncFailure(error);
+    } finally {
+      setResolvingConflict(false);
+    }
+  }, [activeConflict, sessionToken, orgId, dismissResolvedConflict, applySyncFailure]);
+
+  const effectiveAuthorizationBinding: AidtCloudAuthorizationBinding | undefined = React.useMemo(() => {
+    if (!isAuthenticated) return undefined;
+    if (authorizationBinding) return authorizationBinding;
+    const activeModel =
+      availableCloudModels.find((m) => m.id === selectedCloudModelId) ?? availableCloudModels[0];
+    if (!activeModel) return undefined;
+    return {
+      userId: actorUserId,
+      modelId: activeModel.id,
+      provider: activeModel.provider,
+      ...(activeModel.endpoint ? { endpoint: activeModel.endpoint } : {}),
+    };
+  }, [isAuthenticated, authorizationBinding, availableCloudModels, selectedCloudModelId, actorUserId]);
+
+  // Sanitized host -> embedded AIDT iframe cloud policy postMessage bridge.
+  // Security invariant: NEVER include sessionToken, cookies, or raw BYOK apiKey.
+  const postCloudPolicyToIframe = React.useCallback(() => {
+    const targetWindow = iframeRef.current?.contentWindow;
+    if (!targetWindow) return;
+    const isExplicitCloud =
+      activeCloudConfirmation !== null &&
+      activeCloudConfirmation.explicitUserCloudConsent === true;
+    const cleanBinding = isExplicitCloud
+      ? {
+          userId: activeCloudConfirmation.authorizationBinding.userId,
+          modelId: activeCloudConfirmation.authorizationBinding.modelId,
+          provider: activeCloudConfirmation.authorizationBinding.provider,
+          ...(activeCloudConfirmation.authorizationBinding.endpoint
+            ? { endpoint: activeCloudConfirmation.authorizationBinding.endpoint }
+            : {}),
+        }
+      : null;
+    const modeBadge = isExplicitCloud
+      ? ((activeCloudConfirmation.decision as { readonly modeBadge?: string }).modeBadge ??
+        activeCloudConfirmation.decision.visibilityBadge)
+      : undefined;
+    const message = {
+      type: "wsx:aidt-cloud-policy" as const,
+      mode: isExplicitCloud ? ("explicit-cloud" as const) : ("local" as const),
+      cloud:
+        isExplicitCloud && cleanBinding
+          ? {
+              enabled: true as const,
+              preset: routingPolicy.preset,
+              slotId: "chat.reasoning" as const,
+              selectionMode: "explicit-user" as const,
+              modelId: activeCloudConfirmation.modelId,
+              provider: activeCloudConfirmation.provider,
+              explicitUserCloudConsent: true as const,
+              explicitPrivacyOverride: Boolean(activeCloudConfirmation.explicitPrivacyOverride),
+              authorizationBinding: cleanBinding,
+              modeBadge,
+            }
+          : null,
+    };
+    targetWindow.postMessage(message, resolveIframeTargetOrigin());
+  }, [activeCloudConfirmation, routingPolicy.preset]);
+
+  React.useEffect(() => {
+    postCloudPolicyToIframe();
+  }, [postCloudPolicyToIframe]);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleBridgeReady = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const iframeWindow = iframeRef.current?.contentWindow;
+      if (!iframeWindow || event.source !== iframeWindow) return;
+      const data = event.data as { readonly type?: unknown } | null;
+      if (!data || typeof data !== "object" || data.type !== "wsx:aidt-bridge-ready") {
+        return;
+      }
+      postCloudPolicyToIframe();
+    };
+    window.addEventListener("message", handleBridgeReady);
+    return () => window.removeEventListener("message", handleBridgeReady);
+  }, [postCloudPolicyToIframe]);
+
+  // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
+  const iframeSrc = resolveAidtStudioUrl(selectedView, process.env.NEXT_PUBLIC_AIDT_STUDIO_URL);
   const activeTabId = selectedView || "workshop";
+  const statusLabel = formatSyncBadgeLabel(isAuthenticated, syncState);
+  const modelToggleLabel = activeCloudConfirmation
+    ? `云端已授权 · ${activeCloudConfirmation.decision.visibilityLabel}`
+    : "模型策略 · 本地默认";
+  const activeConflictCloudRecord = activeConflict
+    ? cloudWorkshopsById.get(activeConflict.entityId)
+    : undefined;
 
   return (
     <section
       className="flex h-full min-h-0 flex-1 flex-col bg-background"
       data-testid="aidt-studio-frame"
     >
-      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
+      <header
+        data-testid="aidt-studio-topbar"
+        data-aidt-execution-mode={activeCloudConfirmation ? "explicit-cloud" : "local"}
+        data-aidt-cloud-model={activeCloudConfirmation?.modelId ?? ""}
+        className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4"
+      >
         <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/aidt"
@@ -58,30 +634,172 @@ export function AidtStudioFrame({ initialView }: { initialView?: string | null }
           </h1>
         </div>
 
-        <nav aria-label="AIDT Studio 视图切换" className="flex shrink-0 items-center gap-1">
-          {STUDIO_VIEWS.map((view) => {
-            const isActive = activeTabId === view.id;
-            return (
-              <button
-                key={view.id}
-                type="button"
-                aria-pressed={isActive}
-                data-testid={`aidt-studio-tab-${view.id}`}
-                onClick={() => setSelectedView(view.id)}
-                className={
-                  isActive
-                    ? "rounded-control bg-primary px-3 py-1.5 text-13 font-medium text-primary-foreground transition-colors duration-fast ease-fast hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    : "rounded-control px-3 py-1.5 text-13 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                }
-              >
-                {view.label}
-              </button>
-            );
-          })}
-        </nav>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={modelPanelOpen}
+            data-testid="aidt-studio-model-policy-toggle"
+            data-model-visibility={activeCloudConfirmation?.decision.visibilityBadge ?? "local-default"}
+            onClick={() => setModelPanelOpen((open) => !open)}
+            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Cpu aria-hidden className="h-3.5 w-3.5 text-primary" />
+            <span>{modelToggleLabel}</span>
+          </button>
+
+          <div
+            data-testid="aidt-studio-cloud-status"
+            data-storage-authority={
+              isAuthenticated ? "cloud-authoritative" : "offline-recovery-staging"
+            }
+            data-sync-phase={isAuthenticated ? syncState.phase : "unauthenticated"}
+            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-muted/50 px-2.5 py-1 text-12 font-medium text-muted-foreground"
+          >
+            {isAuthenticated &&
+            syncState.phase !== "offline-staged" &&
+            syncState.phase !== "auth-expired" ? (
+              <Cloud aria-hidden className="h-3.5 w-3.5 text-primary" />
+            ) : (
+              <CloudOff aria-hidden className="h-3.5 w-3.5" />
+            )}
+            <span>{statusLabel}</span>
+          </div>
+
+          {isAuthenticated && syncState.phase === "offline-staged" ? (
+            <span
+              role="status"
+              data-testid="aidt-sync-offline-staged"
+              className="inline-flex items-center gap-1 rounded-control border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-12 font-medium text-amber-800 dark:text-amber-300"
+            >
+              离线暂存，待恢复同步
+            </span>
+          ) : null}
+
+          {isAuthenticated && syncState.phase === "auth-expired" ? (
+            <span
+              role="alert"
+              data-testid="aidt-sync-auth-expired"
+              className="inline-flex items-center gap-1 rounded-control border border-destructive/50 bg-destructive/10 px-2.5 py-1 text-12 font-medium text-destructive"
+            >
+              <AlertTriangle aria-hidden className="h-3.5 w-3.5" />
+              云端授权已失效，请重新登录验证
+            </span>
+          ) : null}
+
+          {isAuthenticated ? (
+            <button
+              type="button"
+              data-testid="aidt-studio-sync-button"
+              disabled={syncState.phase === "syncing"}
+              onClick={() => void runCloudSync()}
+              className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RefreshCw
+                aria-hidden
+                className={`h-3.5 w-3.5 ${syncState.phase === "syncing" ? "animate-spin" : ""}`}
+              />
+              同步
+            </button>
+          ) : null}
+
+          <nav aria-label="AIDT Studio 视图切换" className="flex shrink-0 items-center gap-1">
+            {STUDIO_VIEWS.map((view) => {
+              const isActive = activeTabId === view.id;
+              return (
+                <button
+                  key={view.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  data-testid={`aidt-studio-tab-${view.id}`}
+                  onClick={() => setSelectedView(view.id)}
+                  className={
+                    isActive
+                      ? "rounded-control bg-primary px-3 py-1.5 text-13 font-medium text-primary-foreground transition-colors duration-fast ease-fast hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      : "rounded-control px-3 py-1.5 text-13 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  }
+                >
+                  {view.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       </header>
 
+      {isAuthenticated && syncState.phase === "conflict" && activeConflict ? (
+        <div
+          role="alert"
+          data-testid="aidt-sync-conflict-banner"
+          data-conflict-workshop-id={activeConflict.entityId}
+          className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-12 text-card-foreground"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertTriangle aria-hidden className="h-4 w-4 shrink-0 text-amber-600" />
+            <span className="truncate font-medium">
+              检测到工作坊同步修订冲突（
+              {activeConflictCloudRecord?.title ?? activeConflict.entityId}
+              {activeConflictCloudRecord ? ` · 云端版本 r${activeConflictCloudRecord.revision}` : ""}
+              ），请选择无损处理方式：
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              data-testid="aidt-conflict-keep-cloud"
+              disabled={resolvingConflict}
+              onClick={() => void handleConflictKeepCloud()}
+              className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground hover:bg-muted disabled:opacity-50"
+            >
+              采用云端版本
+            </button>
+            <button
+              type="button"
+              data-testid="aidt-conflict-apply-local"
+              disabled={resolvingConflict}
+              onClick={() => void handleConflictApplyLocal()}
+              className="rounded-control bg-primary px-2.5 py-1 text-12 font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+            >
+              提交本地为新修订
+            </button>
+            <button
+              type="button"
+              data-testid="aidt-conflict-keep-copy"
+              disabled={resolvingConflict}
+              onClick={() => void handleConflictKeepCopy()}
+              className="rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground hover:bg-muted disabled:opacity-50"
+            >
+              保留冲突副本
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {modelPanelOpen ? (
+        <div
+          data-testid="aidt-studio-model-policy-panel"
+          className="shrink-0 border-b border-border bg-muted/30 px-4 py-3"
+        >
+          <AidtCloudModelSelector
+            policy={routingPolicy}
+            slotId="chat.fast"
+            availableCloudModels={availableCloudModels}
+            actorUserId={actorUserId}
+            authorizationBinding={effectiveAuthorizationBinding}
+            cloudAuthorized={isAuthenticated}
+            hasLocalAttachment={hasLocalAttachment}
+            isSensitiveDoc={isSensitiveDoc}
+            onSelectedModelChange={(nextModelId) =>
+              setSelectedCloudModelId(nextModelId || availableCloudModels[0]?.id || "qwen-max")
+            }
+            onConfirmCloudSelection={(selection) => setActiveCloudConfirmation(selection)}
+            onSelectLocalDefault={() => setActiveCloudConfirmation(null)}
+          />
+        </div>
+      ) : null}
+
       <iframe
+        ref={iframeRef}
+        onLoad={postCloudPolicyToIframe}
         data-testid="aidt-studio-iframe"
         title="AIDT Studio · 完整工作台"
         src={iframeSrc}

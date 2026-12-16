@@ -129,6 +129,11 @@ export const ACTIVITY_SPEC_EN: Array<{
     guideTip: 'Observe testers using your prototype and sort feedback into +, −, ?, and ✦ sticky notes.',
     photoPrompt: 'Upload a photo of your 4-quadrant Feedback Grid whiteboard.',
   },
+  {
+    title: '5-Min Final Showcase & Team Reflection',
+    guideTip: 'Review all 6 stages together, highlight key learnings, and prepare your final illustrated project report.',
+    photoPrompt: 'Upload a team group photo or final showcase board photo.',
+  },
 ];
 
 export const FIELD_LABELS_EN: Record<string, string> = {

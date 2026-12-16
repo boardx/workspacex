@@ -1,5 +1,6 @@
 import type { Workshop } from './types';
 import { isEn, t, tField } from './i18n';
+import { resolveMediaUrl } from './runtimeConfig';
 
 export const LOGO_HORIZONTAL = './assets/logo-horizontal.png';
 export const LOGO_WORKSPACEX = './assets/logo-workspacex.png';
@@ -175,8 +176,8 @@ main.discovery{grid-template-columns:2fr 3fr;grid-template-rows:1fr 1.2fr}
 .discovery .quote div{font:700 22px "Songti SC",serif}
 main.persona-wall{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr 1fr}
 .persona-hero{grid-column:1/-1;display:grid;grid-template-columns:168px minmax(0,1fr);gap:12px;align-items:stretch}
-.persona-portrait-box{border:1px solid #d8d3ca;border-radius:10px;background:linear-gradient(160deg,#fbf9f4 0%,#f2eee6 100%);overflow:hidden;display:flex;flex-direction:column;align-items:stretch;justify-content:center;min-height:176px;position:relative}
-.persona-portrait-box img{width:100%;height:100%;flex:1 1 auto;min-height:176px;object-fit:cover;object-position:center 20%;display:block}
+.persona-portrait-box{border:1px solid #d8d3ca;border-radius:10px;background:linear-gradient(160deg,#fbf9f4 0%,#f2eee6 100%);overflow:hidden;display:flex;flex-direction:column;align-items:stretch;justify-content:center;height:196px;max-height:196px;position:relative}
+.persona-portrait-box img{width:100%;height:100%;max-height:196px;object-fit:cover;object-position:center 20%;display:block}
 .persona-portrait-cap{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.68));color:#fff;font-size:11.5px;font-weight:600;padding:14px 8px 6px;text-align:center}
 .persona-portrait-empty{padding:12px;text-align:center;font-size:11.5px;color:#8a847b;line-height:1.4}
 .identity-grid{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -506,7 +507,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
       interviews.find((r) => r.id === st.activeInterviewId) || interviews[0] || null;
     const renderOnePhotoSlot = (slotEl: Element, photoSrc: string | null | undefined, whoLabel: string) => {
       const img = doc.createElement('img');
-      img.src = photoSrc || '/assets/samples/discovery.jpg';
+      img.src = photoSrc || resolveMediaUrl('/assets/samples/discovery.jpg');
       img.alt = photoSrc
         ? t('访谈现场照片', 'Interview Field Photo')
         : t('访谈情境示意图', 'Interview Context Illustration');
@@ -1012,7 +1013,7 @@ export function buildCrazy8sPrintableHtml(ws: Workshop): string {
     `;
   }).join('');
 
-  return `<!doctype html><meta charset="utf-8"><title>${escapeHtml(titleText)}</title>
+  return `<!doctype html><html lang="${isEn() ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><title>${escapeHtml(titleText)}</title>
   <style>
     @page{size:A4 landscape;margin:0}
     *{box-sizing:border-box}
@@ -1036,7 +1037,7 @@ export function buildCrazy8sPrintableHtml(ws: Workshop): string {
     .c8-canvas{flex:1;border:1px dashed #e5e0d6;border-radius:6px;background:#fdfcfa}
     .c8-note-line{margin-top:5px;font-size:10.5px;color:#888;white-space:nowrap;overflow:hidden}
     .c8-foot{display:flex;justify-content:space-between;font-size:11px;color:#777;border-top:1px solid #ece8e0;padding-top:6px}
-  </style>
+  </style></head><body>
   <div class="c8-page">
     <header class="c8-head">
       <div class="c8-brand">
@@ -1058,7 +1059,7 @@ export function buildCrazy8sPrintableHtml(ws: Workshop): string {
       <span>${t('中国传媒大学 · 设计思维学院 · AIDT · Step 04 Crazy 8s 标准打印模板 · Powered by WorkspaceX', 'CUC School of Design Thinking · AIDT · Step 04 Crazy 8s Template · Powered by WorkspaceX')}</span>
       <span>${t('请用深色马克笔绘制，完成后拍照上传，AI 自动识别 8 个独立创意', 'Use a dark marker, then snap & upload for AI 8-idea recognition')}</span>
     </footer>
-  </div>`;
+  </div></body></html>`;
 }
 
 export function buildCardPdfHtml(opts: {
@@ -1128,9 +1129,10 @@ export function buildCardPdfHtml(opts: {
   }
 
   const html =
-    `<!doctype html><meta charset="utf-8"><title>${escapeHtml(cardTitle)} · ${t('中国传媒大学设计思维学院', 'CUC School of Design Thinking')}</title>` +
-    `<style>${TEMPLATE_CSS}${pdfViewportCss}</style>` +
-    articleHtml.replaceAll('contenteditable="true"', 'contenteditable="false"');
+    `<!doctype html><html lang="${isEn() ? 'en' : 'zh-CN'}"><head><meta charset="utf-8"><title>${escapeHtml(cardTitle)} · ${t('中国传媒大学设计思维学院', 'CUC School of Design Thinking')}</title>` +
+    `<style>${TEMPLATE_CSS}${pdfViewportCss}</style></head><body>` +
+    articleHtml.replaceAll('contenteditable="true"', 'contenteditable="false"') +
+    `</body></html>`;
 
   return { html, format };
 }
@@ -1139,5 +1141,7 @@ function escapeHtml(s: string): string {
   return String(s || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

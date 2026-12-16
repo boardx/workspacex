@@ -221,7 +221,10 @@ const nextConfig = {
 
     const aidtOrigin = process.env.AIDT_ENGINE_URL?.trim().replace(/\/+$/, "");
     const aidtEngineRewrites = aidtOrigin
-      ? [{ source: "/_aidt/api/:path*", destination: `${aidtOrigin}/api/:path*` }]
+      ? [
+          { source: "/_aidt/api/:path*", destination: `${aidtOrigin}/api/:path*` },
+          { source: "/_aidt/:path*", destination: `${aidtOrigin}/:path*` },
+        ]
       : [];
 
     const fullstackApiOrigin = process.env.FULLSTACK_E2E_API_ORIGIN;

@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>AIDT 七步工作坊 · 新手全流程图文使用手册</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 16mm 15mm 16mm 15mm;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #18181b;
+    background: #ffffff;
+    font-size: 10.5pt;
+    line-height: 1.65;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .cover {
+    height: 262mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 20mm 14mm;
+    background: linear-gradient(150deg, #fffaf8 0%, #ffffff 50%, #f5f2eb 100%);
+    border: 1.5px solid #e5e2dc;
+    border-radius: 16px;
+    page-break-after: always;
+  }
+  .cover-tag {
+    display: inline-block;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: #fdf2f2;
+    color: #b83a3a;
+    border: 1px solid rgba(184, 58, 58, 0.25);
+    font-size: 9.5pt;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+  .cover h1 {
+    font-size: 30pt;
+    line-height: 1.22;
+    margin: 16px 0 12px;
+    letter-spacing: -0.025em;
+    color: #18181b;
+  }
+  .cover .lead {
+    font-size: 12.5pt;
+    color: #52504b;
+    max-width: 148mm;
+    margin: 0 0 24px;
+  }
+  .cover-highlights {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .cover-pill {
+    background: #fff;
+    border: 1px solid #e5e2dc;
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .cover-pill strong {
+    display: block;
+    font-size: 10.5pt;
+    color: #b83a3a;
+    margin-bottom: 3px;
+  }
+  .cover-pill span {
+    font-size: 9pt;
+    color: #64615b;
+  }
+  .cover-foot {
+    border-top: 1px solid #e5e2dc;
+    padding-top: 12px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9pt;
+    color: #64615b;
+  }
+  .chapter {
+    page-break-before: always;
+  }
+  .chapter-num {
+    display: inline-block;
+    font-size: 8.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #b83a3a;
+    background: #fdf2f2;
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+  }
+  h2 {
+    font-size: 17pt;
+    margin: 2px 0 10px;
+    letter-spacing: -0.02em;
+    border-bottom: 2px solid #18181b;
+    padding-bottom: 6px;
+  }
+  h3 {
+    font-size: 12pt;
+    margin: 14px 0 6px;
+    color: #b83a3a;
+  }
+  p { margin: 6px 0 8px; }
+  ul, ol { margin: 4px 0 10px; padding-left: 18px; }
+  li { margin: 3px 0; }
+  .callout {
+    background: #faf9f6;
+    border: 1px solid #e5e2dc;
+    border-left: 4px solid #b83a3a;
+    border-radius: 8px;
+    padding: 10px 13px;
+    margin: 10px 0 12px;
+    font-size: 9.5pt;
+  }
+  .callout.ok {
+    background: #f4fbf8;
+    border-left-color: #0a7a61;
+  }
+  .fig {
+    margin: 10px 0 14px;
+    page-break-inside: avoid;
+  }
+  .fig img {
+    width: 100%;
+    border-radius: 10px;
+    border: 1px solid #dedad2;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+    display: block;
+  }
+  .fig figcaption {
+    font-size: 8.5pt;
+    color: #64615b;
+    text-align: center;
+    margin-top: 5px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 8px 0 12px;
+  }
+  .mini-card {
+    background: #faf9f6;
+    border: 1px solid #e5e2dc;
+    border-radius: 10px;
+    padding: 10px 12px;
+    page-break-inside: avoid;
+  }
+  .mini-card strong {
+    display: block;
+    font-size: 10pt;
+    margin-bottom: 3px;
+    color: #18181b;
+  }
+  .mini-card small {
+    font-size: 8.8pt;
+    color: #52504b;
+    display: block;
+    line-height: 1.5;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    margin: 8px 0 12px;
+  }
+  th, td {
+    border: 1px solid #e5e2dc;
+    padding: 6px 8px;
+    text-align: left;
+  }
+  th {
+    background: #f7f6f3;
+    font-weight: 600;
+  }
+  code {
+    background: #f0eee9;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 9pt;
+  }
+</style>
+</head>
+<body>
+
+  <!-- COVER PAGE -->
+  <section class="cover">
+    <div>
+      <span class="cover-tag">中国传媒大学 · 设计思维学院 · Powered by WorkspaceX</span>
+      <h1>AIDT 七步工作坊<br/>新手全流程图文使用手册</h1>
+      <p class="lead">从软件下载、本机模型初始化、创建小组项目，到走完设计思维第 01–07 步端到端共创、SD 本地原型与 Storyboard 迭代，以及 A4/A1 印刷级 PDF 卡片与六章报告导出的完整可视化指南。</p>
+
+      <div class="cover-highlights">
+        <div class="cover-pill">
+          <strong>🔒 100% 本地隐私运行</strong>
+          <span>强制 127.0.0.1 回环通信，对话、录音、白板照片与原型图全部留在你的本机，支持完全断网使用。</span>
+        </div>
+        <div class="cover-pill">
+          <strong>🧠 硬件自检 + 断点续传</strong>
+          <span>自动识别芯片与内存并推荐最佳本地模型，内置国内镜像支持随时暂停与断点续传。</span>
+        </div>
+        <div class="cover-pill">
+          <strong>🎨 本地 SD 原型 + Storyboard</strong>
+          <span>Apple Silicon MPS / GPU 加速，四步引导生成 UI 与四格故事板，支持对话持续迭代与可视化调参。</span>
+        </div>
+        <div class="cover-pill">
+          <strong>📄 A4/A1 印刷级 PDF + 双语</strong>
+          <span>实时生成 10 张设计思维标准卡片与六章项目报告，支持在线微调与中英双语一键切换。</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cover-foot">
+      <span>官方下载：https://workspacex.cn/zh/aidt/</span>
+      <span>AIDT 桌面端用户指南 · 图文版</span>
+    </div>
+  </section>
+
+  <!-- CHAPTER 1: DOWNLOAD & INSTALL -->
+  <section class="chapter">
+    <span class="chapter-num">Chapter 01 · 安装准备</span>
+    <h2>下载与安装 AIDT 桌面端</h2>
+    <p>AIDT 七步工作坊提供原生 macOS 与 Windows 桌面安装包，内置前端工作台、本地 Rust 引擎与 Kokoro 开源神经语音，无需配置命令行环境，开箱即用。</p>
+
+    <div class="grid-2">
+      <div class="mini-card">
+        <strong>🍎 macOS 安装（Apple Silicon M1–M5）</strong>
+        <small>1. 访问 <code>https://workspacex.cn/zh/aidt/</code> 下载 <code>AIDT-*-arm64.dmg</code>。<br/>2. 双击打开镜像，将 <strong>AIDT.app</strong> 拖入 <strong>Applications（应用程序）</strong> 文件夹。<br/>3. 首次打开若出现麦克风/语音识别权限弹窗，请点击「允许」以启用线下计时自动录音。</small>
+      </div>
+      <div class="mini-card">
+        <strong>🪟 Windows 安装（Windows 10/11 64 位）</strong>
+        <small>1. 访问 <code>https://workspacex.cn/zh/aidt/</code> 下载 <code>AIDT-Setup-*-x64.exe</code>。<br/>2. 双击安装向导，按提示完成安装后从桌面快捷方式启动。<br/>3. 应用自动跟随系统语言选择中文或英文，也可点击顶栏 <code>EN / 中文</code> 随时切换。</small>
+      </div>
+    </div>
+
+    <h3>推荐硬件配置</h3>
+    <table>
+      <thead>
+        <tr><th>硬件档位</th><th>典型配置</th><th>系统自动推荐模型</th><th>体验说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>轻量入门</td><td>8GB 内存轻薄本</td><td>Qwen2.5 1.5B (~986 MB)</td><td>极速响应，流畅完成七步对话与卡片生成</td></tr>
+        <tr><td>主流推荐</td><td>16GB Apple Silicon / 8GB 显存 PC</td><td>Qwen3.5 4B MLX / 4B</td><td>中文推理与结构化提炼精准，可同时流畅运行 SD 生图</td></tr>
+        <tr><td>专业高配</td><td>24GB+ 统一内存 / 12GB+ 显存</td><td>Qwen3.5 9B / 14B</td><td>更深度的洞察综合与六章报告撰写质量</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout ok">
+      <strong>💡 隐私与离线说明：</strong>AIDT 强制启用 <code>OLLAMA_NO_CLOUD=1</code> 与本地回环地址，完成模型下载后即便在无网络的教室或企业内网中，也能完整走完七步工作坊并导出全部 PDF 产物。
+    </div>
+  </section>
+
+  <!-- CHAPTER 2: MODEL INIT & SD PARAMETERS -->
+  <section class="chapter">
+    <span class="chapter-num">Chapter 02 · 模型初始化与 SD 调参</span>
+    <h2>硬件自动检测、模型下载与 SD 参数配置</h2>
+    <p>首次启动 AIDT 后，系统会自动打开 <strong>「模型管理 / Models」</strong> 页面，检测你的本机 CPU、内存与 GPU 规格，并高亮推荐最适配的大语言模型。</p>
+
+    <figure class="fig">
+      <img src="guide-assets/02-models.png" alt="模型管理与硬件检测页面" />
+      <figcaption>图 1：模型管理页面 —— 顶部展示本机硬件检测与一键推荐下载，下方分组管理文本大模型、语音引擎与本地生图模型</figcaption>
+    </figure>
+
+    <ol>
+      <li><strong>下载推荐文本大模型</strong>：默认已选用国内高速镜像 <code>hf-mirror.com</code>（也可切换至 HuggingFace 官方源），点击 <strong>「一键下载推荐模型」</strong>，支持随时暂停与断点续传；下载完成后点击「设为当前模型」。</li>
+      <li><strong>启用本地图片引擎（SD 1.5 + LCM）</strong>：在页面底部分组下载 <code>SD 1.5 + LCM</code>（约 4–6 步快速生图）。下载完成后，进入第 05 步或重启应用时系统将<strong>自动启用</strong>本地 MPS/GPU 加速生图。</li>
+    </ol>
+
+    <figure class="fig">
+      <img src="guide-assets/02b-sd-params.png" alt="SD 1.5 + LCM 参数配置面板" />
+      <figcaption>图 2：SD 1.5 + LCM 生成参数配置面板 —— 支持一键预设、步数、CFG、输出尺寸、固定种子与自定义正/反向提示词</figcaption>
+    </figure>
+
+    <div class="callout">
+      <strong>⚙️ SD 调参小技巧：</strong>顶部提供 3 个一键预设 —— <strong>⚡ 快速草图</strong>（4 步 / 512×512）、<strong>⚖️ 均衡推荐</strong>（6 步 / 自动按场景匹配）、<strong>🎞️ 精细故事板</strong>（8 步 / 768×768）。修改后自动实时保存，下一次生图立即生效。
+    </div>
+  </section>
+
+  <!-- CHAPTER 3: CREATE TEAM & OVERVIEW -->
+  <section class="chapter">
+    <span class="chapter-num">Chapter 03 · 启动新项目</span>
+    <h2>创建小组项目与七步旅程总览</h2>
+    <p>点击顶栏 <strong>「小组大厅 / Teams」</strong> 即可管理多个并行工作坊小组。顶部看板实时汇总全部小组、进行中与已完成数量，并支持按状态筛选或关键字即时搜索。</p>
+
+    <figure class="fig">
+      <img src="guide-assets/01-lobby.png" alt="小组与项目工作台" />
+      <figcaption>图 3：小组与项目大厅 —— 快速新建小组表单（支持参考主题一键填入）、实时搜索筛选与成员进度卡片</figcaption>
+    </figure>
+
+    <h3>启动一个新项目只需 3 秒</h3>
+    <ol>
+      <li>填写 <strong>小组名称</strong>（例如 <code>DT 小组 1</code>）、<strong>项目主题</strong>（或直接点击参考主题胶囊自动填入）与 <strong>小组成员</strong>。</li>
+      <li>点击 <strong>「+ 创建小组并进入工作坊 →」</strong>，系统自动初始化全新的七步工作坊进度并跳转至 <strong>「项目总览」</strong>。</li>
+    </ol>
+
+    <figure class="fig">
+      <img src="guide-assets/03-overview.png" alt="项目总览与七步旅程地图" />
+      <figcaption>图 4：项目总览页面 —— 七步旅程导航条、全局进度条、当前推荐下一步高亮框与卡片/白板照片统计</figcaption>
+    </figure>
+  </section>
+
+  <!-- CHAPTER 4: STEPS 01-04 & OFFLINE TOOLS -->
+  <section class="chapter">
+    <span class="chapter-num">Chapter 04 · 第 01–04 步共创</span>
+    <h2>双栏对话共创、计时录音与白板联动</h2>
+    <p>点击任意已解锁步骤进入双栏工作台：<strong>左侧</strong>为 AI 引导师与线下桌游工具区，<strong>右侧</strong>实时渲染标准设计思维产物卡片。</p>
+
+    <figure class="fig">
+      <img src="guide-assets/04-step1.png" alt="第 01 步双栏工作台" />
+      <figcaption>图 5：第 01 步双栏工作台 —— 顶部 Kokoro 语音引导栏、线下白板计时录音入口、实时对话流与右侧 1-1 问题定义卡</figcaption>
+    </figure>
+
+    <div class="grid-2">
+      <div class="mini-card">
+        <strong>① 第 01 步 · 理解与界定问题</strong>
+        <small>输入「目标用户、具体场景、遇到的问题」，AI 自动生成 3 条候选研究命题。点击选中一条并确认，即可生成 <strong>1-1 问题定义卡</strong>。</small>
+      </div>
+      <div class="mini-card">
+        <strong>② 第 02 步 · 同理心访谈（三阶段）</strong>
+        <small>按 <strong>制定访谈问题 → 执行录音访谈 → 制作人物发现卡</strong> 推进，支持持续录音防中断、挑选用户金句与上传现场照片。</small>
+      </div>
+      <div class="mini-card">
+        <strong>③ 第 03 步 · 综合与定义</strong>
+        <small>核对用户画像信息并选择聚焦维度，自动生成 <strong>A1 横版人物画像卡</strong>；随后输入 HMW 草稿，择优确认 <strong>3-2 HMW 问题卡</strong>。</small>
+      </div>
+      <div class="mini-card">
+        <strong>④ 第 04 步 · 构思方案</strong>
+        <small>开启 8 分钟 Crazy 8s 计时发散，挑选种子点子进行 SCAMPER 演化，全组 <code>+1/-1</code> 投票锁定胜出方案，测试目标自动流转至第 06 步。</small>
+      </div>
+    </div>
+
+    <div class="callout ok">
+      <strong>🎙️ 线下桌面共创联动：</strong>点击黄色任务条的 <strong>「开始计时 + 自动录音」</strong>，弹窗将同步倒计时与持续语音转录（固定高度不抖动、自动实时保存），结束时由本地模型一键总结并回填当前步骤字段，还可拍摄上传多张白板便利贴照片！
+    </div>
+  </section>
+
+  <!-- CHAPTER 5: STEP 05 SD PROTOTYPE & STORYBOARD -->
+  <section class="chapter">
+    <span class="chapter-num">Chapter 05 · 第 05 步原型制作</span>
+    <h2>SD 原型共创工作台与 Storyboard 迭代</h2>
+    <p>第 05 步内置 <strong>SD 原型共创工作台</strong>，无需任何提示词工程经验，按 4 步引导即可使用本机 SD 1.5 + LCM 模型快速生成高颜值原型图与四格故事板。</p>
+
+    <figure class="fig">
+      <img src="guide-assets/05-step5-sd.png" alt="第 05 步 SD 原型工作室" />
+      <figcaption>图 6：第 05 步 SD 原型共创工作台 —— 实时参数胶囊与一键调参入口、Storyboard 故事板等场景与风格选择、右侧 5-1 原型展示板</figcaption>
+    </figure>
+
+    <ol>
+      <li><strong>选择原型场景</strong>：优先推荐 <strong>🎞️ Storyboard 故事板</strong>（自动切换 768×768 四格用户旅程分镜模板），或选择移动 App、Web 网页、服务空间、视频分镜、实体产品、线下活动。</li>
+      <li><strong>选择视觉风格</strong>：提供手绘线框、现代极简 UI、工业产品设计、四格故事板、温暖插画、真实纪实摄影 6 大明亮风格，内置防暗沉反向提示词。</li>
+      <li><strong>本地一键生图 &amp; 随时调参</strong>：点击生成 V1（也支持直接上传桌面手绘草图）；工作台右上角实时展示当前步数/CFG/尺寸，点 <strong>⚙️ 调参</strong> 可随时微调。</li>
+      <li><strong>对话持续迭代与选用输出</strong>：生成后在下方聊天框输入修改意见（如「改成柔和薄荷绿」「人物表情更开心」）即可生成 V2、V3… 点击缩略图可全屏放大与查看提示词，最终一键 <strong>选用最满意版本写入 5-1 原型展示板</strong>。</li>
+    </ol>
+  </section>
+
+  <!-- CHAPTER 6: STEP 06-07, ARTIFACTS & PDF EXPORT -->
+  <section class="chapter">
+    <span class="chapter-num">Chapter 06 · 测试、成果回顾与报告导出</span>
+    <h2>四象限测试反馈、成果回顾与六章报告导出</h2>
+    <p>在第 06 步录入真实用户测试反馈与改进要点后，AI 会自动将其归纳为彩色 <strong>四象限反馈网格（+ 亮点 / − 槽点 / ? 疑问 / ✦ 新点子）</strong>，确认后即可解锁第 07 步与完整成果回顾。</p>
+
+    <figure class="fig">
+      <img src="guide-assets/06-review.png" alt="成果回顾页面" />
+      <figcaption>图 7：成果回顾（Artifacts）—— 集中浏览本项目全部标准卡片产物与线下白板照片墙，支持逐张微调与 PDF 导出</figcaption>
+    </figure>
+
+    <figure class="fig">
+      <img src="guide-assets/07-report.png" alt="第 07 步六章项目报告" />
+      <figcaption>图 8：第 07 步项目报告 —— 自动汇集前六步全部确认成果，生成六章完整项目报告并支持 Markdown / PDF 一键导出</figcaption>
+    </figure>
+
+    <div class="callout ok">
+      <strong>🖨️ 印刷级卡片导出规范：</strong>任意卡片右侧均支持点击 <strong>「编辑」</strong> 直接微调文字、点击 <strong>「保存编辑」</strong> 持久化，再点击 <strong>「导出 PDF」</strong> 一键保存高清矢量排版文件（人物画像自动输出 A1 横版，其余输出 A4 横版），可直接送印或贴墙路演！
+    </div>
+  </section>
+
+</body>
+</html>

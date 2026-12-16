@@ -233,6 +233,17 @@ export interface StepState {
   liveTranscriptUpdatedAt?: string;
 }
 
+export interface WorkshopReport {
+  markdown: string | null;
+  confirmed: boolean;
+  facts: Record<string, string>;
+  source?: 'local-llm' | 'cloud-llm' | 'template-fast' | 'template-fallback' | string;
+  fallbackReason?: string | null;
+  model?: string | null;
+  generatedAt?: string | null;
+  userEdited?: boolean;
+}
+
 export interface Workshop {
   id: string;
   title: string;
@@ -251,11 +262,7 @@ export interface Workshop {
     drafts: Array<string | null>;
     saved: Array<string | null>;
   };
-  report: {
-    markdown: string | null;
-    confirmed: boolean;
-    facts: Record<string, string>;
-  };
+  report: WorkshopReport;
 }
 
 export interface WorkshopSummary {

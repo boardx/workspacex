@@ -1,13 +1,15 @@
 {
   "name": "@workspacex/aidt-studio",
-  "version": "2.2.79",
+  "version": "2.2.83",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "AIDT Design Thinking Studio (synced into WorkspaceX monorepo)",
+  "description": "AIDT Design Thinking Studio (single-source dual-entry in WorkspaceX monorepo: standalone + embedded)",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && VITE_AIDT_ENTRY_MODE=embedded VITE_AIDT_API_BASE=/_aidt/api vite build",
+    "build:embedded": "tsc --noEmit && VITE_AIDT_ENTRY_MODE=embedded VITE_AIDT_API_BASE=/_aidt/api vite build",
+    "build:standalone": "tsc --noEmit && VITE_AIDT_ENTRY_MODE=standalone VITE_AIDT_API_BASE=/api vite build",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit"
   },

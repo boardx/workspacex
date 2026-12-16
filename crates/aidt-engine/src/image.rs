@@ -68,6 +68,9 @@ fn loopback_client(timeout_secs: u64) -> Client {
 }
 
 async fn probe_image_health(port: u16) -> Option<Value> {
+    if crate::isolation_guard::ensure_isolated_image_port_allowed(port).is_err() {
+        return None;
+    }
     let client = loopback_client(3);
     if let Ok(res) = client
         .get(format!("http://127.0.0.1:{port}/health"))
@@ -112,23 +115,34 @@ async fn probe_image_health(port: u16) -> Option<Value> {
 }
 
 pub fn find_sdcpp_binary(root_dir: &Path) -> Option<PathBuf> {
+    let isolated = is_aidt_isolated_mode();
+    let iso_roots = if isolated {
+        crate::isolation_guard::allowed_isolated_roots(Some(root_dir), None)
+    } else {
+        Vec::new()
+    };
+    if isolated && iso_roots.is_empty() {
+        return None;
+    }
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Ok(env_dir) = std::env::var("AIDT_SDCPP_RUNTIME") {
         if !env_dir.trim().is_empty() {
-            dirs.push(PathBuf::from(env_dir));
+            dirs.push(PathBuf::from(env_dir.trim()));
         }
     }
     dirs.push(root_dir.join("sdcpp-runtime"));
-    if let Some(p) = root_dir.parent() {
-        dirs.push(p.join("sdcpp-runtime"));
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            dirs.push(exe_dir.join("sdcpp-runtime"));
-            dirs.push(exe_dir.to_path_buf());
-            if let Some(exe_parent) = exe_dir.parent() {
-                dirs.push(exe_parent.join("sdcpp-runtime"));
-                dirs.push(exe_parent.join("runtime"));
+    if !isolated {
+        if let Some(p) = root_dir.parent() {
+            dirs.push(p.join("sdcpp-runtime"));
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                dirs.push(exe_dir.join("sdcpp-runtime"));
+                dirs.push(exe_dir.to_path_buf());
+                if let Some(exe_parent) = exe_dir.parent() {
+                    dirs.push(exe_parent.join("sdcpp-runtime"));
+                    dirs.push(exe_parent.join("runtime"));
+                }
             }
         }
     }
@@ -143,22 +157,24 @@ pub fn find_sdcpp_binary(root_dir: &Path) -> Option<PathBuf> {
     };
     for d in dirs {
         for name in bin_names {
-            let p = d.join(name);
-            if p.is_file() {
-                return Some(p);
-            }
-            let sub = d.join("bin").join(name);
-            if sub.is_file() {
-                return Some(sub);
+            for cand in [d.join(name), d.join("bin").join(name)] {
+                if isolated && !crate::isolation_guard::is_path_within_isolated_roots(&cand, &iso_roots) {
+                    continue;
+                }
+                if cand.is_file() {
+                    return Some(cand);
+                }
             }
         }
     }
-    if let Some(path_os) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path_os) {
-            for name in bin_names {
-                let p = dir.join(name);
-                if p.is_file() {
-                    return Some(p);
+    if !isolated {
+        if let Some(path_os) = std::env::var_os("PATH") {
+            for dir in std::env::split_paths(&path_os) {
+                for name in bin_names {
+                    let p = dir.join(name);
+                    if p.is_file() {
+                        return Some(p);
+                    }
                 }
             }
         }
@@ -166,54 +182,50 @@ pub fn find_sdcpp_binary(root_dir: &Path) -> Option<PathBuf> {
     None
 }
 
+fn is_aidt_isolated_mode() -> bool {
+    crate::isolation_guard::is_isolated_mode()
+}
+
 pub fn find_z_image_weights(root_dir: &Path, models_dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
     let mut dirs: Vec<PathBuf> = vec![
         models_dir.join("z-image-turbo"),
         root_dir.join("data").join("models").join("z-image-turbo"),
     ];
-    if let Ok(home) = std::env::var("HOME") {
-        dirs.push(
-            PathBuf::from(&home)
-                .join("Library")
-                .join("Application Support")
-                .join("AIDT")
-                .join("models")
-                .join("z-image-turbo"),
-        );
-    }
-    for dir in dirs {
-        if !dir.is_dir() {
-            continue;
+    if !is_aidt_isolated_mode() && !crate::model_aliases::is_isolated_model_root(models_dir) {
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(
+                PathBuf::from(&home)
+                    .join("Library")
+                    .join("Application Support")
+                    .join("AIDT")
+                    .join("models")
+                    .join("z-image-turbo"),
+            );
         }
-        let mut diffusion: Option<PathBuf> = None;
-        let mut llm: Option<PathBuf> = None;
-        let mut vae: Option<PathBuf> = None;
-        if let Ok(rd) = std::fs::read_dir(&dir) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let name = p
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                if name.ends_with(".part") {
-                    continue;
-                }
-                if name.starts_with("z_image_turbo") && name.ends_with(".gguf") {
-                    diffusion = Some(p);
-                } else if name.contains("qwen3-4b") && name.ends_with(".gguf") {
-                    llm = Some(p);
-                } else if name == "ae.safetensors" || name == "ae.sft" {
-                    vae = Some(p);
-                }
+    }
+    let iso_roots = is_aidt_isolated_mode()
+        .then(|| crate::isolation_guard::allowed_isolated_roots(Some(root_dir), Some(models_dir)));
+    for dir in dirs {
+        if let Some(ref roots) = iso_roots {
+            if !crate::isolation_guard::is_path_within_isolated_roots(&dir, roots) {
+                continue;
             }
         }
-        if let (Some(d), Some(l), Some(v)) = (diffusion, llm, vae) {
-            return Some((d, l, v));
+        if !crate::models::is_sdcpp_pack_dir_ready("z-image-pack", &dir) {
+            continue;
         }
+        let d = dir.join(crate::models::Z_IMAGE_PACK_FILES[0].2);
+        let l = dir.join(crate::models::Z_IMAGE_PACK_FILES[1].2);
+        let v = dir.join(crate::models::Z_IMAGE_PACK_FILES[2].2);
+        if let Some(ref roots) = iso_roots {
+            if [&d, &l, &v]
+                .iter()
+                .any(|f| !crate::isolation_guard::is_path_within_isolated_roots(f, roots))
+            {
+                continue;
+            }
+        }
+        return Some((d, l, v));
     }
     None
 }
@@ -223,73 +235,65 @@ pub fn is_z_image_ready(root_dir: &Path, models_dir: &Path) -> bool {
 }
 
 pub fn find_flux2_klein_weights(root_dir: &Path, models_dir: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
-    let mut dirs: Vec<PathBuf> = vec![
-        models_dir.join("flux2-klein-4b"),
-        root_dir.join("data").join("models").join("flux2-klein-4b"),
-    ];
-    if let Ok(home) = std::env::var("HOME") {
-        dirs.push(
-            PathBuf::from(&home)
-                .join("Library")
-                .join("Application Support")
-                .join("AIDT")
-                .join("models")
-                .join("flux2-klein-4b"),
-        );
+    let mut dirs: Vec<PathBuf> = vec![crate::model_aliases::resolve_ready_model_subdir(
+        models_dir,
+        "flux2-klein-4b",
+        |cand| crate::models::is_sdcpp_pack_dir_ready("flux2-klein-pack", cand),
+    )];
+    for &alias in crate::model_aliases::subdir_aliases_for("flux2-klein-4b") {
+        dirs.push(root_dir.join("data").join("models").join(alias));
     }
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        dirs.push(
-            PathBuf::from(&appdata)
-                .join("AIDT")
-                .join("models")
-                .join("flux2-klein-4b"),
-        );
-    }
-    if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
-        dirs.push(
-            PathBuf::from(&local_appdata)
-                .join("AIDT")
-                .join("models")
-                .join("flux2-klein-4b"),
-        );
-    }
-    let shared_llm = find_z_image_weights(root_dir, models_dir).map(|(_, l, _)| l);
-    for dir in dirs {
-        if !dir.is_dir() {
-            continue;
+    if !is_aidt_isolated_mode() && !crate::model_aliases::is_isolated_model_root(models_dir) {
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(
+                PathBuf::from(&home)
+                    .join("Library")
+                    .join("Application Support")
+                    .join("AIDT")
+                    .join("models")
+                    .join("flux2-klein-4b"),
+            );
         }
-        let mut diffusion: Option<PathBuf> = None;
-        let mut llm: Option<PathBuf> = None;
-        let mut vae: Option<PathBuf> = None;
-        if let Ok(rd) = std::fs::read_dir(&dir) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let name = p
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                if name.ends_with(".part") {
-                    continue;
-                }
-                if name.contains("flux-2-klein") && (name.ends_with(".gguf") || name.ends_with(".safetensors")) {
-                    diffusion = Some(p);
-                } else if name.contains("qwen3-4b") && name.ends_with(".gguf") {
-                    llm = Some(p);
-                } else if name.contains("flux2") && name.contains("vae") && name.ends_with(".safetensors") {
-                    vae = Some(p);
-                }
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            dirs.push(
+                PathBuf::from(&appdata)
+                    .join("AIDT")
+                    .join("models")
+                    .join("flux2-klein-4b"),
+            );
+        }
+        if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
+            dirs.push(
+                PathBuf::from(&local_appdata)
+                    .join("AIDT")
+                    .join("models")
+                    .join("flux2-klein-4b"),
+            );
+        }
+    }
+    let iso_roots = is_aidt_isolated_mode()
+        .then(|| crate::isolation_guard::allowed_isolated_roots(Some(root_dir), Some(models_dir)));
+    for dir in dirs {
+        if let Some(ref roots) = iso_roots {
+            if !crate::isolation_guard::is_path_within_isolated_roots(&dir, roots) {
+                continue;
             }
         }
-        if llm.is_none() {
-            llm = shared_llm.clone();
+        if !crate::models::is_sdcpp_pack_dir_ready("flux2-klein-pack", &dir) {
+            continue;
         }
-        if let (Some(d), Some(l), Some(v)) = (diffusion, llm, vae) {
-            return Some((d, l, v));
+        let d = dir.join(crate::models::FLUX2_KLEIN_PACK_FILES[0].2);
+        let l = dir.join(crate::models::FLUX2_KLEIN_PACK_FILES[1].2);
+        let v = dir.join(crate::models::FLUX2_KLEIN_PACK_FILES[2].2);
+        if let Some(ref roots) = iso_roots {
+            if [&d, &l, &v]
+                .iter()
+                .any(|f| !crate::isolation_guard::is_path_within_isolated_roots(f, roots))
+            {
+                continue;
+            }
         }
+        return Some((d, l, v));
     }
     None
 }
@@ -345,24 +349,8 @@ pub async fn generate_with_sdcpp_model(
     let started = Instant::now();
 
     // Free Unified Memory on 16GB M1/M2/M3 Macs by unloading idle Ollama models right before Metal sd-cli runs!
-    {
-        let client = loopback_client(2);
-        if let Ok(resp) = client.get("http://127.0.0.1:11434/api/ps").send().await {
-            if let Ok(ps) = resp.json::<Value>().await {
-                if let Some(models) = ps.get("models").and_then(|v| v.as_array()) {
-                    for m in models {
-                        if let Some(name) = m.get("name").and_then(|v| v.as_str()) {
-                            let _ = client
-                                .post("http://127.0.0.1:11434/api/generate")
-                                .json(&json!({ "model": name, "keep_alive": 0 }))
-                                .send()
-                                .await;
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // Never probe or unload host Ollama in isolated mode.
+    let _ = crate::ollama::unload_idle_models(crate::isolation_guard::DEFAULT_HOST_OLLAMA_PORT).await;
 
     let run_res = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
         let mut cmd = Command::new(&bin);
@@ -414,6 +402,7 @@ pub async fn generate_with_sdcpp_model(
                 .arg("--strength")
                 .arg(format!("{:.2}", strength.clamp(0.4, 0.9)));
         }
+        SDCPP_CANCELLED.store(false, std::sync::atomic::Ordering::SeqCst);
         let child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -572,6 +561,16 @@ pub async fn check_image_engine_full(root_dir: &Path, models_dir: &Path, port: u
 }
 
 pub async fn check_image_engine(port: u16) -> Value {
+    if let Err(msg) = crate::isolation_guard::ensure_isolated_image_port_allowed(port) {
+        return json!({
+            "ok": false,
+            "installing": false,
+            "port": port,
+            "model": "SD 1.5 + LCM (4-6步加速)",
+            "device": "",
+            "message": msg
+        });
+    }
     let (running, stage, last_error) = bootstrap_snapshot();
     if running {
         return json!({
@@ -616,6 +615,22 @@ pub async fn check_image_engine(port: u16) -> Value {
 }
 
 fn user_image_venv_dir() -> Option<PathBuf> {
+    if is_aidt_isolated_mode() {
+        let roots = crate::isolation_guard::allowed_isolated_roots(None, None);
+        let raw = std::env::var("AIDT_DATA_DIR")
+            .or_else(|_| std::env::var("WORKSPACEX_DATA_DIR"))
+            .ok()?;
+        let base = PathBuf::from(raw.trim());
+        return crate::isolation_guard::is_path_within_isolated_roots(&base, &roots)
+            .then(|| base.join("image-venv"));
+    }
+    if let Ok(data_dir) = std::env::var("AIDT_DATA_DIR") {
+        let trimmed = data_dir.trim();
+        if !trimmed.is_empty() {
+            let base = PathBuf::from(trimmed);
+            return Some(base.parent().unwrap_or(&base).join("image-venv"));
+        }
+    }
     #[cfg(target_os = "windows")]
     {
         std::env::var("APPDATA")
@@ -662,6 +677,9 @@ fn python_has_image_deps(py: &str) -> bool {
 }
 
 fn find_base_python_candidates() -> Vec<String> {
+    if is_aidt_isolated_mode() {
+        return Vec::new();
+    }
     let mut candidates: Vec<String> = Vec::new();
     let mut push_unique = |s: String| {
         if !candidates.contains(&s) {
@@ -757,6 +775,22 @@ const STANDALONE_PY312_WIN_X64_URL: &str =
     "https://github.com/astral-sh/python-build-standalone/releases/download/20261208/cpython-3.12.16%2B20261208-x86_64-pc-windows-msvc-install_only_stripped.tar.gz";
 
 fn user_standalone_python_dir() -> Option<PathBuf> {
+    if is_aidt_isolated_mode() {
+        let roots = crate::isolation_guard::allowed_isolated_roots(None, None);
+        let raw = std::env::var("AIDT_DATA_DIR")
+            .or_else(|_| std::env::var("WORKSPACEX_DATA_DIR"))
+            .ok()?;
+        let base = PathBuf::from(raw.trim());
+        return crate::isolation_guard::is_path_within_isolated_roots(&base, &roots)
+            .then(|| base.join("python-runtime"));
+    }
+    if let Ok(data_dir) = std::env::var("AIDT_DATA_DIR") {
+        let trimmed = data_dir.trim();
+        if !trimmed.is_empty() {
+            let base = PathBuf::from(trimmed);
+            return Some(base.parent().unwrap_or(&base).join("python-runtime"));
+        }
+    }
     #[cfg(target_os = "windows")]
     {
         std::env::var("APPDATA")
@@ -800,24 +834,37 @@ fn standalone_python_exe(base_dir: &Path) -> PathBuf {
 }
 
 fn find_bundled_or_cached_standalone_python() -> Option<String> {
+    let isolated = is_aidt_isolated_mode();
+    let iso_roots = isolated.then(|| crate::isolation_guard::allowed_isolated_roots(None, None));
     let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(exe_dir) = exe.parent() {
-            dirs.push(exe_dir.join("python-runtime"));
-            if let Some(parent) = exe_dir.parent() {
-                dirs.push(parent.join("python-runtime"));
-                dirs.push(parent.join("Resources").join("python-runtime"));
+    if !isolated {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                dirs.push(exe_dir.join("python-runtime"));
+                if let Some(parent) = exe_dir.parent() {
+                    dirs.push(parent.join("python-runtime"));
+                    dirs.push(parent.join("Resources").join("python-runtime"));
+                }
             }
         }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        dirs.push(cwd.join("python-runtime"));
+        if let Ok(cwd) = std::env::current_dir() {
+            dirs.push(cwd.join("python-runtime"));
+        }
+    } else if let Some(ref roots) = iso_roots {
+        for r in roots {
+            dirs.push(r.join("python-runtime"));
+        }
     }
     if let Some(user_dir) = user_standalone_python_dir() {
         dirs.push(user_dir);
     }
     for d in dirs {
         let py = standalone_python_exe(&d);
+        if let Some(ref roots) = iso_roots {
+            if !crate::isolation_guard::is_path_within_isolated_roots(&py, roots) {
+                continue;
+            }
+        }
         if py.is_file() {
             return Some(py.to_string_lossy().to_string());
         }
@@ -826,6 +873,7 @@ fn find_bundled_or_cached_standalone_python() -> Option<String> {
 }
 
 fn download_standalone_python_312() -> Option<String> {
+    crate::isolation_guard::ensure_isolated_host_process_ops_allowed("python_standalone_download").ok()?;
     let target_dir = user_standalone_python_dir()?;
     let existing = standalone_python_exe(&target_dir);
     if existing.is_file() {
@@ -886,6 +934,9 @@ fn find_usable_base_python() -> Option<(String, (u32, u32))> {
             }
         }
     }
+    if is_aidt_isolated_mode() {
+        return None;
+    }
 
     let mut fallback: Option<(String, (u32, u32))> = None;
     for cand in find_base_python_candidates() {
@@ -939,15 +990,24 @@ fn find_usable_base_python() -> Option<(String, (u32, u32))> {
 }
 
 fn find_ready_image_python(root_dir: &Path) -> Option<String> {
+    let isolated = is_aidt_isolated_mode();
+    let iso_roots = isolated.then(|| crate::isolation_guard::allowed_isolated_roots(Some(root_dir), None));
+    let allowed_py = |p: &Path| -> bool {
+        match iso_roots {
+            Some(ref roots) => crate::isolation_guard::is_path_within_isolated_roots(p, roots),
+            None => true,
+        }
+    };
     if let Ok(env_py) = std::env::var("AIDT_IMAGE_PYTHON") {
         let trimmed = env_py.trim();
-        if !trimmed.is_empty() && Path::new(trimmed).is_file() && python_has_image_deps(trimmed) {
+        let p = Path::new(trimmed);
+        if !trimmed.is_empty() && allowed_py(p) && p.is_file() && python_has_image_deps(trimmed) {
             return Some(trimmed.to_string());
         }
     }
     if let Some(venv_dir) = user_image_venv_dir() {
         let py = venv_python_path(&venv_dir);
-        if py.is_file() {
+        if allowed_py(&py) && py.is_file() {
             let s = py.to_string_lossy().to_string();
             if python_has_image_deps(&s) {
                 return Some(s);
@@ -966,7 +1026,7 @@ fn find_ready_image_python(root_dir: &Path) -> Option<String> {
         .join(".venv")
         .join("bin")
         .join("python3");
-    if local_venv.is_file() {
+    if allowed_py(&local_venv) && local_venv.is_file() {
         let s = local_venv.to_string_lossy().to_string();
         if python_has_image_deps(&s) {
             return Some(s);
@@ -987,6 +1047,9 @@ fn cleanup_stale_image_server(port: u16) {
             let _ = child.wait();
             *guard = None;
         }
+    }
+    if crate::isolation_guard::ensure_isolated_host_process_ops_allowed("lsof_sweep").is_err() {
+        return;
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -1060,6 +1123,7 @@ fn summarize_cmd_stderr(stderr: &[u8], stdout: &[u8]) -> String {
 }
 
 fn bootstrap_image_venv_sync(venv_dir: &Path) -> Result<String, String> {
+    crate::isolation_guard::ensure_isolated_host_process_ops_allowed("pip_bootstrap")?;
     set_bootstrap_stage("正在检测本机 Python 3.10–3.12 环境并准备图片引擎隔离环境...");
     let (base_py, (maj, min)) = find_usable_base_python().ok_or_else(|| {
         #[cfg(target_os = "windows")]
@@ -1269,10 +1333,28 @@ fn bootstrap_image_venv_sync(venv_dir: &Path) -> Result<String, String> {
 }
 
 async fn spawn_and_wait_image_server(root_dir: &Path, py: &str, port: u16) -> Result<Value, String> {
-    let script = root_dir.join("image-engine").join("sd15_lcm_server.py");
-    if !script.is_file() {
-        return Err("缺少 image-engine/sd15_lcm_server.py 启动脚本。".to_string());
+    crate::isolation_guard::ensure_isolated_image_port_allowed(port)?;
+    let mut script_candidates = vec![root_dir.join("image-engine").join("sd15_lcm_server.py")];
+    if !is_aidt_isolated_mode() {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                script_candidates.push(exe_dir.join("image-engine").join("sd15_lcm_server.py"));
+                if let Some(exe_parent) = exe_dir.parent() {
+                    script_candidates.push(exe_parent.join("image-engine").join("sd15_lcm_server.py"));
+                }
+            }
+        }
     }
+    let iso_roots = is_aidt_isolated_mode()
+        .then(|| crate::isolation_guard::allowed_isolated_roots(Some(root_dir), None));
+    let Some(script) = script_candidates.into_iter().find(|p| {
+        iso_roots
+            .as_ref()
+            .is_none_or(|roots| crate::isolation_guard::is_path_within_isolated_roots(p, roots))
+            && p.is_file()
+    }) else {
+        return Err("缺少 image-engine/sd15_lcm_server.py 启动脚本。".to_string());
+    };
 
     let _ = tokio::task::spawn_blocking(move || cleanup_stale_image_server(port)).await;
 
@@ -1323,6 +1405,7 @@ async fn spawn_and_wait_image_server(root_dir: &Path, py: &str, port: u16) -> Re
 }
 
 pub async fn start_image_engine(root_dir: &Path, port: u16) -> Result<Value, String> {
+    crate::isolation_guard::ensure_isolated_image_port_allowed(port)?;
     let existing = check_image_engine(port).await;
     if existing.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
         return Ok(existing);
@@ -1349,6 +1432,7 @@ pub async fn start_image_engine(root_dir: &Path, port: u16) -> Result<Value, Str
         return spawn_and_wait_image_server(root_dir, &py, port).await;
     }
 
+    crate::isolation_guard::ensure_isolated_host_process_ops_allowed("pip_bootstrap")?;
     let venv_dir = user_image_venv_dir()
         .ok_or_else(|| "无法确定用户配置目录，无法自动创建图片引擎隔离环境。".to_string())?;
 
@@ -1475,15 +1559,15 @@ fn enforce_monochrome_graphite_data_url(data_url: &str) -> String {
     let mut gray_out = Vec::with_capacity(pixel_count);
 
     let map_graphite = |lum: f32| -> u8 {
-        // Crisp sketchbook paper-lift: muddy grey paper (>204) becomes clean bright white, dark pencil lines stay sharp 2B graphite
-        let v = if lum >= 204.0 {
-            let t = ((lum - 204.0) / 51.0).clamp(0.0, 1.0);
-            244.0 + t * 11.0
-        } else if lum <= 155.0 {
-            (lum * 0.86).clamp(16.0, 155.0)
+        // Crisp black fountain-pen ink on pure white paper: lift paper (>=196) to pure white, deepen ink strokes (<=145) to crisp black
+        let v = if lum >= 196.0 {
+            let t = ((lum - 196.0) / 59.0).clamp(0.0, 1.0);
+            250.0 + t * 5.0
+        } else if lum <= 145.0 {
+            (lum * 0.72).clamp(8.0, 118.0)
         } else {
-            let t = (lum - 155.0) / 49.0;
-            133.0 + t * 111.0
+            let t = (lum - 145.0) / 51.0;
+            118.0 + t * 132.0
         };
         v.round().clamp(0.0, 255.0) as u8
     };
@@ -1694,6 +1778,7 @@ pub async fn generate_prototype_image(
         return Err(format!("图片引擎正在后台自动安装依赖，请稍候：{stage}"));
     }
 
+    crate::isolation_guard::ensure_isolated_image_port_allowed(port)?;
     let client = loopback_client(120);
     let res = client
         .post(format!("http://127.0.0.1:{port}/api/generate"))
@@ -1735,10 +1820,10 @@ pub async fn generate_prototype_image(
     }))
 }
 
-const FLUX2_OUTLINE_PREFIX: &str = "A clean minimalist outline illustration drawn entirely with thin, uniform black ink lines on a pure white background. All outlined shapes have plain white interiors, with broad white negative space.";
+const FLUX2_OUTLINE_PREFIX: &str = "A simplified black fountain-pen ink line drawing on pure white paper, drawn with crisp, clean, minimal black pen strokes and clear contours. Flat white interiors with zero shading, zero hatching, and generous white negative space.";
 
 /// Rewrite a single storyboard scene description into a unified 60–100 word FLUX.2 [klein] 4B
-/// minimalist black-ink outline English prompt, using a language-matched prompt editor instruction.
+/// simplified black fountain-pen ink line drawing English prompt, using a language-matched prompt editor instruction.
 pub async fn rewrite_flux2_outline_prompt(
     raw_scene: &str,
     lang: &str,
@@ -1749,11 +1834,11 @@ pub async fn rewrite_flux2_outline_prompt(
     if clean_scene.is_empty() {
         return FLUX2_OUTLINE_PREFIX.to_string();
     }
-    if clean_scene.starts_with("A clean minimalist outline illustration drawn entirely with thin") {
+    if clean_scene.starts_with("A simplified black fountain-pen ink line drawing") {
         return clean_scene.to_string();
     }
     let fallback = format!(
-        "{FLUX2_OUTLINE_PREFIX} A single clear scene showing {clean_scene}. The main figure is visible from head to toe performing the key action with simplified geometric props and minimal architectural corner lines, leaving wide empty white space around the composition."
+        "{FLUX2_OUTLINE_PREFIX} A single clear scene showing {clean_scene}. The main figure is visible from head to toe performing the key action, rendered with minimal simplified black fountain-pen contours, clean geometric props, and sparse architectural lines on broad blank white paper."
     );
     if ollama_model.trim().is_empty() {
         return fallback;
@@ -1764,14 +1849,14 @@ pub async fn rewrite_flux2_outline_prompt(
         (
             "You are an image prompt editor for FLUX.2 [klein] 4B. Output ONLY the final English prompt paragraph (about 60-100 words) with no quotes, no markdown, and no explanation.",
             format!(
-                "You are an image prompt editor for FLUX.2 [klein] 4B. Rewrite the input scene description into a single English prompt ready for image generation. The protagonist, action, perspective, and composition from the input define the scene content, while the rendering style must strictly follow the rules below.\n\n\
+                "You are an image prompt editor for FLUX.2 [klein] 4B. Rewrite the input scene description into a single English prompt for a simplified black fountain-pen ink line drawing. The protagonist, action, perspective, and composition from the input define the scene content, while the rendering style must strictly follow the rules below.\n\n\
                 Always start with this exact English opening:\n\
                 \"{FLUX2_OUTLINE_PREFIX}\"\n\n\
                 Then describe the scene in short, natural English sentences:\n\
                 1. Preserve the subject, key action, spatial relationships between people and objects, and the requested perspective/composition. When full body is implied or requested, explicitly write \"visible from head to toe\".\n\
-                2. Convert colors, textures, and lighting into drawable line-art cues (e.g., a worn jacket shown by outer contour and two short crease lines, a wet floor shown by a short reflection line, a dim room suggested by simple corner perspective and sparse composition).\n\
-                3. Simplify the background just enough to identify the setting. When negative space placement is specified, state its position clearly. Keep the rest broad pure white background.\n\
-                4. Keep every description faithful to thin black ink lines on a pure white background. Use affirmative sentences describing what to draw.\n\n\
+                2. Render everything as simplified fountain-pen ink contours: clean crisp black pen strokes, minimal geometric forms, and simplified facial/clothing outlines (e.g., a jacket shown by outer pen contour and two short fold lines, a floor suggested by a single horizon ink line). Avoid pencil smudge, gray shading, cross-hatching, or color.\n\
+                3. Simplify the background to just a few essential ink contour lines that identify the setting, leaving wide pure white paper negative space.\n\
+                4. Keep every description faithful to simplified black fountain-pen line art on pure white paper. Use affirmative sentences describing what to draw.\n\n\
                 Output ONLY one English image prompt paragraph of about 60-100 words. Output the body text directly.\n\n\
                 Scene description:\n\
                 {clean_scene}"
@@ -1781,14 +1866,14 @@ pub async fn rewrite_flux2_outline_prompt(
         (
             "你是 FLUX.2 [klein] 4B 的图像提示词编辑器。只输出一段约 60–100 词的英文图像提示词正文，不要加引号、不要 Markdown、不要任何解释。",
             format!(
-                "你是 FLUX.2 [klein] 4B 的图像提示词编辑器。将输入的场景描述改写成一段可直接用于图像生成的英文提示词。输入中的主角、动作、视角和构图是画面内容，渲染方式统一遵循以下规则。\n\n\
+                "你是 FLUX.2 [klein] 4B 的图像提示词编辑器。将输入的场景描述改写成一段可直接用于图像生成的英文提示词，画面风格统一为「简化的钢笔画」（白底纯黑钢笔简笔线稿）。输入中的主角、动作、视角和构图是画面内容，渲染方式统一遵循以下规则。\n\n\
                 每次使用以下英文开头：\n\
                 “{FLUX2_OUTLINE_PREFIX}”\n\n\
                 接着用简短的英文自然句描述场景：\n\
                 1. 保留主体、关键动作、人物之间或与物体之间的位置关系，以及输入指定的视角和构图。输入要求全身时，明确写出 “visible from head to toe”。\n\
-                2. 把颜色、材质和光影转成可画的轮廓线索。例如，破旧棉衣用衣服外轮廓和两道短褶线表现，湿地面用一小段反光线表现，幽暗的房间用简洁的墙角透视和疏朗构图暗示。\n\
-                3. 把背景简化到能辨认场景的程度。输入指定留白位置时，明确写出位置。其余区域保持大面积白底。\n\
-                4. 所有描述都服从白底细黑线的风格。用肯定句描述应当画出的内容。\n\n\
+                2. 所有物体与人物都用简化的钢笔黑线轮廓表现：利落清晰的钢笔线条、极简几何造型、平白留空内部（例如，外套用外轮廓与两道短褶线表现，地面用简洁的一道地平墨线暗示）。不要涂色、不要灰调明暗、不要排线阴影。\n\
+                3. 把背景简化到仅用寥寥数笔钢笔轮廓即可辨认场景的程度，其余区域保持大面积纯白纸面留白。\n\
+                4. 所有描述都服从白底简化钢笔画（simplified black fountain-pen ink line drawing）的风格，用肯定句描述应当画出的内容。\n\n\
                 只输出一段英文图像提示词，约 60–100 词。直接输出正文。\n\n\
                 场景描述：\n\
                 {clean_scene}"
@@ -1817,7 +1902,7 @@ pub async fn rewrite_flux2_outline_prompt(
     }
     if cleaned.starts_with(FLUX2_OUTLINE_PREFIX) {
         cleaned
-    } else if cleaned.to_lowercase().starts_with("a clean minimalist outline illustration") {
+    } else if cleaned.to_lowercase().starts_with("a simplified black fountain-pen ink line drawing") {
         cleaned
     } else {
         format!("{FLUX2_OUTLINE_PREFIX} {cleaned}")
@@ -2270,6 +2355,7 @@ pub async fn generate_storyboard_frame_image(
         return Err(format!("图片引擎正在后台自动安装依赖，请稍候：{stage}"));
     }
 
+    crate::isolation_guard::ensure_isolated_image_port_allowed(port)?;
     let client = loopback_client(240);
     let res = client
         .post(format!("http://127.0.0.1:{port}/api/generate"))

@@ -31,8 +31,13 @@ pub fn load_key(_data_dir: &Path) -> Option<(String, &'static str)> {
 pub fn save_key(data_dir: &Path, _key: &str) -> Result<(), String> {
     let p = settings_path(data_dir);
     let _ = fs::remove_file(&p);
-    if let Some(env_p) = home_env_file() {
-        let _ = fs::remove_file(&env_p);
+    let is_embedded = std::env::var("AIDT_EMBEDDED_MODE")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+    if !is_embedded {
+        if let Some(env_p) = home_env_file() {
+            let _ = fs::remove_file(&env_p);
+        }
     }
     Err("免费本地版仅支持本地离线语音模型，不支持保存云端 API Key".into())
 }

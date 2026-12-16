@@ -12,7 +12,13 @@ export interface Viewer3DOptions {
   isEn?: boolean;
 }
 
+let active3DViewerCleanup: (() => void) | null = null;
+
 export function open3DViewerModal(opts: Viewer3DOptions) {
+  if (active3DViewerCleanup) {
+    active3DViewerCleanup();
+    active3DViewerCleanup = null;
+  }
   const existing = document.getElementById('aidt-3d-viewer-modal');
   if (existing) existing.remove();
 
@@ -191,6 +197,10 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
     stlLoader.load(
       opts.stlUrl,
       (geometry) => {
+        if (disposed) {
+          geometry.dispose();
+          return;
+        }
         geometry.computeVertexNormals();
         const mat = new THREE.MeshStandardMaterial({
           color: 0x4f6d8a,
@@ -207,6 +217,7 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
       },
       undefined,
       () => {
+        if (disposed) return;
         statusOverlay.textContent = tr('3D 模型加载失败，请尝试重新生成。', 'Failed to load 3D model.');
       }
     );
@@ -217,6 +228,7 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
     gltfLoader.load(
       opts.glbUrl,
       (gltf) => {
+        if (disposed) return;
         loadedRoot = gltf.scene;
         loadedRoot.traverse((child) => {
           if ((child as THREE.Mesh).isMesh) {
@@ -230,7 +242,9 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
         statusOverlay.style.display = 'none';
       },
       undefined,
-      () => loadStlFallback()
+      () => {
+        if (!disposed) loadStlFallback();
+      }
     );
   } else {
     loadStlFallback();
@@ -260,13 +274,21 @@ export function open3DViewerModal(opts: Viewer3DOptions) {
   const cleanup = () => {
     if (disposed) return;
     disposed = true;
+    if (active3DViewerCleanup === cleanup) active3DViewerCleanup = null;
     cancelAnimationFrame(rafId);
     ro.disconnect();
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      mats.forEach((m) => m.dispose());
+    });
     controls.dispose();
     renderer.dispose();
     window.removeEventListener('keydown', onKeyDown);
     overlay.remove();
   };
+  active3DViewerCleanup = cleanup;
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') cleanup();

@@ -1,10 +1,10 @@
 [package]
 name = "aidt-engine"
-version = "2.2.79"
+version = "2.2.83"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
-description = "AIDT Design Thinking Rust Axum engine (synced into WorkspaceX monorepo)."
+description = "AIDT Design Thinking Rust Axum engine (single-source in WorkspaceX monorepo)."
 
 [dependencies]
 axum = { version = "0.7", features = ["json"] }
@@ -16,6 +16,7 @@ chrono = { version = "0.4", features = ["clock"] }
 uuid = { version = "1", features = ["v4"] }
 futures-util = "0.3"
 base64 = "0.22"
+symphonia = { version = "0.5", default-features = false, features = ["aac", "isomp4", "mp3", "ogg", "vorbis", "flac", "pcm", "wav", "alac"] }
 percent-encoding = "2"
 png = "0.17"
 

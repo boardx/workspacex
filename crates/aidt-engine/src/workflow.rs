@@ -996,6 +996,14 @@ pub async fn process_step_message(
     if value.is_empty() {
         return Err("请输入内容后再发送。".to_string());
     }
+    let cloud_model_buf;
+    let model = match crate::cloud_llm::active_context() {
+        Some(ctx) => {
+            cloud_model_buf = ctx.model_id;
+            cloud_model_buf.as_str()
+        }
+        None => model,
+    };
 
     // Step 04 custom Crazy 8s / SCAMPER / Usage / Test flow
     if step_index == 3 {
@@ -1060,6 +1068,9 @@ pub async fn process_step_message(
                     ai = true;
                 }
             }
+        }
+        if let Some(err) = crate::cloud_llm::active_block_error() {
+            return Err(err);
         }
         push_note(st, value, &reply, ai);
         return Ok(json!({ "reply": reply, "aiPowered": ai }));
@@ -1170,6 +1181,9 @@ pub async fn process_step_message(
                     } else {
                         "已基于你的 HMW 原稿生成 3 个改写候选。请对比原稿与改写版本，选定本轮 HMW。"
                     };
+                    if let Some(err) = crate::cloud_llm::active_block_error() {
+                        return Err(err);
+                    }
                     push_note(st, value, reply, ai);
                     return Ok(json!({ "reply": reply, "aiPowered": ai }));
                 }
@@ -1269,6 +1283,9 @@ pub async fn process_step_message(
                     }
                 }
             }
+            if let Some(err) = crate::cloud_llm::active_block_error() {
+                return Err(err);
+            }
             let reply = "请指出要修改哪栏并提供新问题（如「修改扩展问题：……」），或直接点击「确认访谈提纲」。";
             let st = ws.pointer_mut("/steps/1").unwrap();
             push_note(st, value, reply, false);
@@ -1329,6 +1346,9 @@ pub async fn process_step_message(
                     "访谈材料已齐，可核对右侧人物发现卡并确认本步。".to_string()
                 }
             };
+            if let Some(err) = crate::cloud_llm::active_block_error() {
+                return Err(err);
+            }
             push_note(st, value, &reply, ai);
             return Ok(json!({ "reply": reply, "aiPowered": ai, "generateDiscoveryCard": missing.is_empty() }));
         }
@@ -1343,6 +1363,9 @@ pub async fn process_step_message(
         "第 05 步 · 制作原型",
         "第 06 步 · 测试与迭代",
     ];
+    if step_index >= 6 {
+        return Err("无效的步骤编号".to_string());
+    }
     let step_label = step_titles.get(step_index).copied().unwrap_or("设计思维工作坊");
     let req_keys = STEP_REQUIRED[step_index];
     let mut existing = ws
@@ -1485,32 +1508,116 @@ pub async fn process_step_message(
         }
     };
 
+    if let Some(err) = crate::cloud_llm::active_block_error() {
+        return Err(err);
+    }
     let st = ws.pointer_mut(&format!("/steps/{step_index}")).unwrap();
     push_note(st, value, &reply, ai);
     Ok(json!({ "reply": reply, "aiPowered": ai }))
 }
 
-pub async fn generate_project_report(ws: &Value, use_local_model: bool, model: &str, port: u16) -> Result<(String, bool), String> {
-    if !is_unlocked(ws, 7) {
-        return Err("请先完成并确认前六步，再生成项目报告。".to_string());
-    }
-    let get = |step: usize, key: &str| -> String {
-        ws.pointer(&format!("/steps/{step}/fields/{key}"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string()
+pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16, fast_mode: bool) -> crate::report_provenance::ReportGenerationOutcome {
+    use crate::report_provenance::{
+        sanitize_fallback_reason, validate_llm_report_markdown, ReportGenerationOutcome,
+        REPORT_SOURCE_LOCAL_LLM, REPORT_SOURCE_TEMPLATE_FALLBACK, REPORT_SOURCE_TEMPLATE_FAST,
     };
-    let fact = |id: &str| -> String {
-        ws.pointer(&format!("/report/facts/{id}"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("待补")
-            .to_string()
-    };
+    let get = |step: usize, key: &str| ws.pointer(&format!("/steps/{step}/fields/{key}")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let fact = |id: &str| ws.pointer(&format!("/report/facts/{id}")).and_then(|v| v.as_str()).unwrap_or("待补").to_string();
     let title = ws.get("title").and_then(|v| v.as_str()).unwrap_or("设计思维工作坊");
     let team = ws.get("teamName").and_then(|v| v.as_str()).unwrap_or("");
     let members = ws.get("members").and_then(|v| v.as_str()).unwrap_or("");
     let topic = ws.pointer("/steps/0/chosen").and_then(|v| v.as_str()).unwrap_or("");
     let hmw = ws.pointer("/steps/2/hmwChoice").and_then(|v| v.as_str()).unwrap_or("");
+
+    let build_template_md = || {
+        format!(
+            "# 学生设计思维项目报告\n\n\
+            ## 一、项目背景\n\n\
+            ### 1.1 项目缘起与选题动机\n\
+            本轮工作坊（{team} · {title}）聚焦命题「{topic}」，针对{}在{}中面临的「{}」展开实地研究。\n\n\
+            ### 1.2 项目目标与预期价值\n\
+            项目致力于帮助{}实现「{}」，围绕「{}」形成可验证的设计原型。\n\n\
+            ### 1.3 项目范围、周期与资源条件\n\
+            本轮依托中国传媒大学设计思维学院（Powered by WorkspaceX）AIDT 设计思维工作坊模板完成从共情到测试的完整闭环。\n\n\
+            ## 二、团队介绍\n\n\
+            ### 2.1 团队成员与专业背景\n\
+            {}\n\n\
+            ### 2.2 成员分工与优势互补\n\
+            {}\n\n\
+            ### 2.3 团队协作方式与决策机制\n\
+            小组采用独立发散、白板便利贴聚类与民主投票的方式共同确认每一步产物。\n\n\
+            ## 三、用户与问题\n\n\
+            ### 3.1 目标用户与典型使用场景\n\
+            目标用户为{}，典型场景发生在「{}」。\n\n\
+            ### 3.2 用户面临的困难与现有应对方式\n\
+            主要困难是「{}」，核心阻碍为「{}」。\n\n\
+            ### 3.3 调研证据与核心需求\n\
+            针对「{}」的共情访谈记录到关键原话：「{}」（当时情境：{}），提炼核心需求为：{}。\n\n\
+            ### 3.4 核心设计问题与成功标准\n\
+            本轮确认 HMW：{hmw}。验证目标：{}。\n\n\
+            ## 四、项目过程\n\n\
+            ### 4.1 共情：通过访谈与观察了解用户经历\n\
+            拟定主要问题与扩展问题两栏访谈提纲，采集真实原话与现场情境形成人物发现卡（2-2）。\n\n\
+            ### 4.2 定义：从调研发现中提炼设计挑战\n\
+            构建用户画像「{}」，收敛出开放式 HMW 问题定义卡（3-2）。\n\n\
+            ### 4.3 构思：提出备选方案并说明取舍依据\n\
+            通过 Crazy 8s 速写与 SCAMPER 深化，小组投票选定方案：「{}」，使用过程：{}。\n\n\
+            ### 4.4 原型：将关键想法转化为可体验的样稿或模型\n\
+            原型用途：「{}」；展示图说明：「{}」。\n\n\
+            ### 4.5 测试：观察用户表现，根据反馈修改并复测\n\
+            围绕测试目标「{}」收集现场反馈：「{}」，确定本轮优先改进项：「{}」。\n\n\
+            ### 4.6 实施：在真实场景中试点与交付\n\
+            {}\n\n\
+            ## 五、成果与影响\n\n\
+            ### 5.1 最终设计成果与使用方式\n\
+            本轮形成 10 份结构化 AIDT 卡片（1-1 至 6-3），最终方案为「{}」。\n\n\
+            ### 5.2 目标达成情况与成效证据\n\
+            {}\n\n\
+            ### 5.3 对用户及相关参与者的实际影响\n\
+            方案预期可帮助{}在{}中显著改善体验，实际成效待下一轮复测继续取证。\n\n\
+            ### 5.4 成果的适用范围与延续条件\n\
+            适用于具备相似用户场景的试点环境，延续运行需明确数据口径与协作机制。\n\n\
+            ## 六、团队反思\n\n\
+            ### 6.1 关键转折与团队认知的变化\n\
+            从表层现象深入到「{}」，团队对真实痛点的理解更加精准。\n\n\
+            ### 6.2 团队协作中的收获与不足\n\
+            七步逐项确认机制保证了证据链完整，后续可扩大真实访谈与现场复测样本。\n\n\
+            ### 6.3 成员个人贡献与能力成长\n\
+            待团队成员结合个人负责环节补录成长反思。\n\n\
+            ### 6.4 再做一次时会保留的方法与改进的做法\n\
+            保留独立速写、SCAMPER 追问与四格反馈法，下一轮优先落实：「{}」。",
+            get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"),
+            get(0, "目标用户"), get(2, "期望结果"), get(3, "一句话点子"),
+            if !members.is_empty() { format!("小组成员：{members}") } else { fact("2.1") }, fact("2.2"),
+            get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"), get(2, "核心阻碍"),
+            get(1, "访谈对象"), get(1, "一句原话"), get(1, "当时情境"), get(2, "核心需求"),
+            get(5, "测试目标"), get(2, "画像名称"), get(3, "一句话点子"), get(3, "使用过程"),
+            get(4, "原型用途"), get(4, "展示图说明"), get(5, "测试目标"), get(5, "现场反馈"),
+            get(5, "本轮改进"), fact("4.6"), get(3, "一句话点子"), fact("5.2"),
+            get(0, "目标用户"), get(0, "具体场景"), get(2, "核心阻碍"), get(5, "本轮改进")
+        )
+    };
+
+    if fast_mode {
+        return ReportGenerationOutcome {
+            markdown: build_template_md(),
+            source: REPORT_SOURCE_TEMPLATE_FAST.to_string(),
+            model: None,
+            fallback_reason: None,
+            generated_at: Utc::now().to_rfc3339(),
+        };
+    }
+    let active_cloud = crate::cloud_llm::active_context();
+    let actual_model = active_cloud.as_ref().map(|c| c.model_id.as_str()).unwrap_or_else(|| model.trim());
+    if actual_model.is_empty() {
+        return ReportGenerationOutcome {
+            markdown: build_template_md(),
+            source: REPORT_SOURCE_TEMPLATE_FALLBACK.to_string(),
+            model: None,
+            fallback_reason: Some("llm_unavailable: model_not_configured".to_string()),
+            generated_at: Utc::now().to_rfc3339(),
+        };
+    }
 
     let mut total_board_photos = 0usize;
     let mut activity_highlights: Vec<String> = Vec::new();
@@ -1527,139 +1634,66 @@ pub async fn generate_project_report(ws: &Value, use_local_model: bool, model: &
             }
         }
     }
-
     let summary_json = json!({
-        "项目名称": title,
-        "小组名称": team,
-        "小组成员": members,
-        "本轮命题": topic,
-        "目标用户": get(0, "目标用户"),
-        "具体场景": get(0, "具体场景"),
-        "遇到的问题": get(0, "遇到的问题"),
-        "访谈对象": get(1, "访谈对象"),
-        "一句原话": get(1, "一句原话"),
-        "当时情境": get(1, "当时情境"),
-        "画像名称": get(2, "画像名称"),
-        "核心需求": get(2, "核心需求"),
-        "核心阻碍": get(2, "核心阻碍"),
-        "期望结果": get(2, "期望结果"),
-        "确认HMW": hmw,
-        "入选点子": get(3, "一句话点子"),
-        "使用过程": get(3, "使用过程"),
-        "原型用途": get(4, "原型用途"),
-        "展示图说明": get(4, "展示图说明"),
-        "测试目标": get(5, "测试目标"),
-        "现场反馈": get(5, "现场反馈"),
-        "本轮改进": get(5, "本轮改进"),
-        "团队分工": fact("2.1"),
-        "实施进展": fact("4.6"),
-        "成效证据": fact("5.2"),
-        "线下白板与便利贴照片数": total_board_photos,
-        "线下小组讨论录音摘要": activity_highlights
+        "项目名称": title, "小组名称": team, "小组成员": members, "本轮命题": topic,
+        "目标用户": get(0, "目标用户"), "具体场景": get(0, "具体场景"), "遇到的问题": get(0, "遇到的问题"),
+        "访谈对象": get(1, "访谈对象"), "一句原话": get(1, "一句原话"), "当时情境": get(1, "当时情境"),
+        "画像名称": get(2, "画像名称"), "核心需求": get(2, "核心需求"), "核心阻碍": get(2, "核心阻碍"),
+        "期望结果": get(2, "期望结果"), "确认HMW": hmw, "入选点子": get(3, "一句话点子"),
+        "使用过程": get(3, "使用过程"), "原型用途": get(4, "原型用途"), "展示图说明": get(4, "展示图说明"),
+        "测试目标": get(5, "测试目标"), "现场反馈": get(5, "现场反馈"), "本轮改进": get(5, "本轮改进"),
+        "团队分工": fact("2.1"), "实施进展": fact("4.6"), "成效证据": fact("5.2"),
+        "线下白板与便利贴照片数": total_board_photos, "线下小组讨论录音摘要": activity_highlights
     });
-
-    if use_local_model && !model.trim().is_empty() {
-        let prompt = format!(
-            "请根据以下已确认的工作坊六步成果，按六章大纲（一、项目背景；二、团队介绍；三、用户与问题；四、项目过程；五、成果与影响；六、团队反思）撰写完整中文 Markdown 项目报告，以「# 学生设计思维项目报告」开头，忠实引用证据，未提供事实标明待补充：\n{}",
-            serde_json::to_string_pretty(&summary_json).unwrap_or_default()
-        );
-        if let Ok(md) = ollama::generate_text(model, port, AIDT_SYSTEM, &prompt, None, 0.25, 2600).await {
-            if md.contains("一、项目背景") && md.contains("六、团队反思") {
-                return Ok((md, true));
-            }
-        }
-    }
-
-    let md = format!(
-        "# 学生设计思维项目报告\n\n\
-        ## 一、项目背景\n\n\
-        ### 1.1 项目缘起与选题动机\n\
-        本轮工作坊（{team} · {title}）聚焦命题「{topic}」，针对{}在{}中面临的「{}」展开实地研究。\n\n\
-        ### 1.2 项目目标与预期价值\n\
-        项目致力于帮助{}实现「{}」，围绕「{}」形成可验证的设计原型。\n\n\
-        ### 1.3 项目范围、周期与资源条件\n\
-        本轮依托中国传媒大学设计思维学院（Powered by WorkspaceX）AIDT 设计思维工作坊模板完成从共情到测试的完整闭环。\n\n\
-        ## 二、团队介绍\n\n\
-        ### 2.1 团队成员与专业背景\n\
-        {}\n\n\
-        ### 2.2 成员分工与优势互补\n\
-        {}\n\n\
-        ### 2.3 团队协作方式与决策机制\n\
-        小组采用独立发散、白板便利贴聚类与民主投票的方式共同确认每一步产物。\n\n\
-        ## 三、用户与问题\n\n\
-        ### 3.1 目标用户与典型使用场景\n\
-        目标用户为{}，典型场景发生在「{}」。\n\n\
-        ### 3.2 用户面临的困难与现有应对方式\n\
-        主要困难是「{}」，核心阻碍为「{}」。\n\n\
-        ### 3.3 调研证据与核心需求\n\
-        针对「{}」的共情访谈记录到关键原话：「{}」（当时情境：{}），提炼核心需求为：{}。\n\n\
-        ### 3.4 核心设计问题与成功标准\n\
-        本轮确认 HMW：{hmw}。验证目标：{}。\n\n\
-        ## 四、项目过程\n\n\
-        ### 4.1 共情：通过访谈与观察了解用户经历\n\
-        拟定主要问题与扩展问题两栏访谈提纲，采集真实原话与现场情境形成人物发现卡（2-2）。\n\n\
-        ### 4.2 定义：从调研发现中提炼设计挑战\n\
-        构建用户画像「{}」，收敛出开放式 HMW 问题定义卡（3-2）。\n\n\
-        ### 4.3 构思：提出备选方案并说明取舍依据\n\
-        通过 Crazy 8s 速写与 SCAMPER 深化，小组投票选定方案：「{}」，使用过程：{}。\n\n\
-        ### 4.4 原型：将关键想法转化为可体验的样稿或模型\n\
-        原型用途：「{}」；展示图说明：「{}」。\n\n\
-        ### 4.5 测试：观察用户表现，根据反馈修改并复测\n\
-        围绕测试目标「{}」收集现场反馈：「{}」，确定本轮优先改进项：「{}」。\n\n\
-        ### 4.6 实施：在真实场景中试点与交付\n\
-        {}\n\n\
-        ## 五、成果与影响\n\n\
-        ### 5.1 最终设计成果与使用方式\n\
-        本轮形成 10 份结构化 AIDT 卡片（1-1 至 6-3），最终方案为「{}」。\n\n\
-        ### 5.2 目标达成情况与成效证据\n\
-        {}\n\n\
-        ### 5.3 对用户及相关参与者的实际影响\n\
-        方案预期可帮助{}在{}中显著改善体验，实际成效待下一轮复测继续取证。\n\n\
-        ### 5.4 成果的适用范围与延续条件\n\
-        适用于具备相似用户场景的试点环境，延续运行需明确数据口径与协作机制。\n\n\
-        ## 六、团队反思\n\n\
-        ### 6.1 关键转折与团队认知的变化\n\
-        从表层现象深入到「{}」，团队对真实痛点的理解更加精准。\n\n\
-        ### 6.2 团队协作中的收获与不足\n\
-        七步逐项确认机制保证了证据链完整，后续可扩大真实访谈与现场复测样本。\n\n\
-        ### 6.3 成员个人贡献与能力成长\n\
-        待团队成员结合个人负责环节补录成长反思。\n\n\
-        ### 6.4 再做一次时会保留的方法与改进的做法\n\
-        保留独立速写、SCAMPER 追问与四格反馈法，下一轮优先落实：「{}」。",
-        get(0, "目标用户"),
-        get(0, "具体场景"),
-        get(0, "遇到的问题"),
-        get(0, "目标用户"),
-        get(2, "期望结果"),
-        get(3, "一句话点子"),
-        if !members.is_empty() { format!("小组成员：{members}") } else { fact("2.1") },
-        fact("2.1"),
-        get(0, "目标用户"),
-        get(0, "具体场景"),
-        get(0, "遇到的问题"),
-        get(2, "核心阻碍"),
-        get(1, "访谈对象"),
-        get(1, "一句原话"),
-        get(1, "当时情境"),
-        get(2, "核心需求"),
-        get(5, "测试目标"),
-        get(2, "画像名称"),
-        get(3, "一句话点子"),
-        get(3, "使用过程"),
-        get(4, "原型用途"),
-        get(4, "展示图说明"),
-        get(5, "测试目标"),
-        get(5, "现场反馈"),
-        get(5, "本轮改进"),
-        fact("4.6"),
-        get(3, "一句话点子"),
-        fact("5.2"),
-        get(0, "目标用户"),
-        get(0, "具体场景"),
-        get(2, "核心阻碍"),
-        get(5, "本轮改进")
+    let prompt = format!(
+        "请根据以下已确认的工作坊六步成果，按六章大纲（一、项目背景；二、团队介绍；三、用户与问题；四、项目过程；五、成果与影响；六、团队反思）撰写完整中文 Markdown 项目报告，以「# 学生设计思维项目报告」开头，忠实引用证据，未提供事实标明待补充：\n{}",
+        serde_json::to_string_pretty(&summary_json).unwrap_or_default()
     );
-    Ok((md, false))
+    match ollama::generate_text(actual_model, port, AIDT_SYSTEM, &prompt, None, 0.25, 2600).await {
+        Ok(raw) => match validate_llm_report_markdown(&raw) {
+            Ok(markdown) => {
+                let (source, mdl) = match active_cloud {
+                    Some(ctx) => (crate::report_provenance::REPORT_SOURCE_CLOUD_LLM.to_string(), ctx.model_id),
+                    None => (REPORT_SOURCE_LOCAL_LLM.to_string(), actual_model.to_string()),
+                };
+                ReportGenerationOutcome { markdown, source, model: Some(mdl), fallback_reason: None, generated_at: Utc::now().to_rfc3339() }
+            }
+            Err(reason) => match active_cloud {
+                Some(ctx) => {
+                    let msg = format!("cloud_execution_blocked: {reason}");
+                    ctx.record_block(&msg);
+                    ReportGenerationOutcome { markdown: String::new(), source: "blocked-fail-closed".to_string(), model: Some(ctx.model_id), fallback_reason: Some(msg), generated_at: Utc::now().to_rfc3339() }
+                }
+                None => ReportGenerationOutcome { markdown: build_template_md(), source: REPORT_SOURCE_TEMPLATE_FALLBACK.to_string(), model: Some(actual_model.to_string()), fallback_reason: Some(reason.to_string()), generated_at: Utc::now().to_rfc3339() },
+            },
+        },
+        Err(err) => match active_cloud {
+            Some(ctx) => {
+                let msg = if err.starts_with("cloud_execution_blocked") { err } else { format!("cloud_execution_blocked: {err}") };
+                ctx.record_block(&msg);
+                ReportGenerationOutcome { markdown: String::new(), source: "blocked-fail-closed".to_string(), model: Some(ctx.model_id), fallback_reason: Some(msg), generated_at: Utc::now().to_rfc3339() }
+            }
+            None => ReportGenerationOutcome { markdown: build_template_md(), source: REPORT_SOURCE_TEMPLATE_FALLBACK.to_string(), model: Some(actual_model.to_string()), fallback_reason: Some(sanitize_fallback_reason(&err)), generated_at: Utc::now().to_rfc3339() },
+        },
+    }
+}
+
+#[allow(dead_code)]
+pub async fn generate_report(ws: &Value, model: &str, port: u16, fast_mode: bool) -> String {
+    generate_report_with_provenance(ws, model, port, fast_mode).await.markdown
+}
+
+#[allow(dead_code)]
+pub async fn generate_project_report(ws: &Value, use_local_model: bool, model: &str, port: u16) -> Result<(String, bool), String> {
+    if !is_unlocked(ws, 7) {
+        return Err("请先完成并确认前六步，再生成项目报告。".to_string());
+    }
+    let outcome = generate_report_with_provenance(ws, model, port, !use_local_model).await;
+    if outcome.source == "blocked-fail-closed" {
+        return Err(outcome.fallback_reason.unwrap_or_else(|| "cloud_execution_blocked".to_string()));
+    }
+    let ai = outcome.is_ai_powered();
+    Ok((outcome.markdown, ai))
 }
 
 pub async fn summarize_activity_discussion(
@@ -1698,7 +1732,8 @@ pub async fn summarize_activity_discussion(
         .map(|a| a.len() + 1)
         .unwrap_or(1);
     let hmw_ctx = ws
-        .pointer("/steps/2/fields/HMW 机会问题")
+        .pointer("/steps/2/hmwChoice")
+        .or_else(|| ws.pointer("/steps/2/fields/HMW 机会问题"))
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .trim();
@@ -1861,4 +1896,47 @@ pub async fn backfill_fields_from_activity_transcript(
     }
 
     newly_filled
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_process_step_message_oob_returns_err() {
+        let mut ws = json!({ "steps": [] });
+        let res = process_step_message(&mut ws, 6, "hello", "", 11434).await;
+        assert!(res.is_err());
+        let res99 = process_step_message(&mut ws, 99, "hello", "", 11434).await;
+        assert!(res99.is_err());
+    }
+
+    #[tokio::test]
+    async fn test_generate_project_report_uses_fact_2_2_offline() {
+        let ws = json!({
+            "title": "校园无障碍导航",
+            "teamName": "先锋组",
+            "members": "甲、乙",
+            "engine": { "lang": "zh" },
+            "steps": [
+                { "fields": { "目标用户": "视障学生", "具体场景": "教学楼换教室", "遇到的问题": "找不到电梯" } },
+                { "fields": { "访谈对象": "视障大二学生", "一句原话": "每次换楼都要问路", "当时情境": "课间十分钟" } },
+                { "hmwChoice": "我们如何帮助视障学生在课间快速定位无障碍电梯？", "fields": { "画像名称": "小陈", "核心需求": "独立寻路", "核心阻碍": "标识不清", "期望结果": "5分钟到达" } },
+                { "fields": { "一句话点子": "语音震动校园导航手环", "使用过程": "出发前语音输入教室号" } },
+                { "fields": { "原型用途": "验证震动提示清晰度", "展示图说明": "手环界面与震动节奏图" } },
+                { "fields": { "测试目标": "验证寻路耗时", "现场反馈": "方向提示很直观", "本轮改进": "增大震动差异" } }
+            ],
+            "report": {
+                "facts": {
+                    "2.1": "团队成员背景文本_2_1",
+                    "2.2": "独特分工说明_2_2"
+                }
+            }
+        });
+        let (md, ai) = generate_project_report(&ws, false, "", 11434).await.unwrap();
+        assert!(!ai);
+        assert!(md.contains("一、项目背景"));
+        assert!(md.contains("六、团队反思"));
+        assert!(md.contains("独特分工说明_2_2"), "Section 2.2 must render fact 2.2 instead of 2.1");
+    }
 }
