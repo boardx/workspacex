@@ -118,8 +118,22 @@ jobs:
           # Apple Silicon requires a valid ad-hoc signature AFTER .app resources/Info.plist are assembled;
           # otherwise macOS reports "WorkspaceX is damaged and can't be opened" (code has no resources).
           xattr -cr "$APP_PATH" || true
+          # codesign --deep does NOT sign helper executables or .node/.dylib addons inside Contents/Resources/.
+          # Explicitly ad-hoc sign all native addons, bundled node (with Apple Silicon V8 JIT entitlements),
+          # aidt-engine, and aidt-pdf BEFORE signing the outer .app bundle.
+          find "$APP_PATH/Contents/Resources" -type f \( -name "*.node" -o -name "*.dylib" \) -exec codesign --force --sign - {} \;
+          if [ -f "$APP_PATH/Contents/Resources/web-standalone/node" ]; then
+            codesign --force --sign - --entitlements src-tauri/entitlements.node.plist "$APP_PATH/Contents/Resources/web-standalone/node"
+          fi
+          if [ -f "$APP_PATH/Contents/Resources/aidt-engine/aidt-engine" ]; then
+            codesign --force --sign - "$APP_PATH/Contents/Resources/aidt-engine/aidt-engine"
+          fi
+          if [ -f "$APP_PATH/Contents/Resources/aidt-engine/runtime/aidt-pdf" ]; then
+            codesign --force --sign - "$APP_PATH/Contents/Resources/aidt-engine/runtime/aidt-pdf"
+          fi
           codesign --force --deep --sign - "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          "$APP_PATH/Contents/Resources/web-standalone/node" -e "require('$PWD/$APP_PATH/Contents/Resources/web-standalone/apps/web/node_modules/next'); console.log('post-codesign bundled web-standalone next require OK')"
           VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           DMG_DIR="src-tauri/target/release/bundle/dmg"
           STAGE_DIR="$RUNNER_TEMP/dmg-stage"
