@@ -117,3 +117,18 @@ it("keeps the finished report readable during a failed follow-up without offerin
   expect(heading).toBeVisible();
   expect(screen.queryByText("继续生成")).toBeNull();
 });
+
+it("returns to the start of a long report and restores keyboard focus on close", async () => {
+  const state = { ...runtimeFixture("report"), completed: true };
+  vi.mocked(getResearchRuntime).mockResolvedValue(state);
+  render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+  await screen.findByRole("combobox", { name: "研究视图" });
+  const paper = document.getElementById("research-activity")!;
+  fireEvent.scroll(paper, { target: { scrollTop: 1200 } });
+  fireEvent.click(screen.getByRole("button", { name: "返回顶部" }));
+  expect(paper.scrollTop).toBe(0);
+  expect(paper).toHaveFocus();
+  fireEvent.keyDown(paper, { key: "Escape" });
+  expect(paper).not.toBeVisible();
+  expect(document.activeElement).toHaveAttribute("aria-controls", "research-activity");
+});
