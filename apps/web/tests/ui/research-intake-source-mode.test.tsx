@@ -96,3 +96,17 @@ it.each([true,false])('requires acknowledged project file selection before navig
    expect(next).not.toHaveBeenCalled();
  }
 });
+
+it('protects the original goal and submits multiline text only with a deliberate shortcut', () => {
+ const confirm = vi.fn();
+ render(<ResearchIntake session={null} workflow={null} onPending={vi.fn()} onSession={vi.fn()} onWorkflow={vi.fn()} onNavigate={vi.fn()} onConfirmBrief={confirm} />);
+ const input = screen.getByTestId('research-brief-goal');
+ fireEvent.change(input, {target: {value: '第一行\n第二行'}});
+ fireEvent.click(screen.getByText('展开编辑'));
+ expect(input).toHaveFocus();
+ expect(fireEvent.paste(input, {clipboardData: {getData: () => 'a'.repeat(50000)}})).toBe(false);
+ fireEvent.keyDown(input, {key: 'Enter', ctrlKey: true, isComposing: true});
+ expect(confirm).not.toHaveBeenCalled();
+ fireEvent.keyDown(input, {key: 'Enter', metaKey: true});
+ expect(confirm).toHaveBeenCalledTimes(1);
+});
