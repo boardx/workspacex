@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Cpu, Globe } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, X } from "lucide-react";
 import type {
   AidtCloudAuthorizationBinding,
   AidtCloudVisibilityBadge,
@@ -14,9 +14,17 @@ import {
   ModelRoutingPolicySchema,
   type ModelRoutingPolicy,
 } from "@repo/contracts/runtime-execution";
+import { Button } from "@/components/ui/button";
+import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { apiBaseUrl } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
+import {
+  MODEL_POLICY_PRESETS,
+  readCachedModelRoutingPolicy,
+  resolveSlotPolicy,
+  subscribeModelPolicyChange,
+} from "@/lib/model-routing-policy";
 import {
   AidtCloudModelSelector,
   type AidtCloudModelOption,
@@ -182,6 +190,32 @@ function resolveIframeTargetOrigin(): string {
   return origin;
 }
 
+export function formatWsxModelPolicySync(
+  policy: ModelRoutingPolicy,
+  isEn: boolean,
+): {
+  readonly type: "wsx:model-policy-sync";
+  readonly preset: string;
+  readonly label: string;
+  readonly model: string;
+} {
+  const presetMeta = MODEL_POLICY_PRESETS.find((p) => p.id === policy.preset);
+  const presetCode = presetMeta?.code ?? "A";
+  const resolved = resolveSlotPolicy({ policy, slotId: "chat.reasoning" });
+  const model =
+    resolved.target === "local"
+      ? resolved.modelId || "qwen3.5:4b"
+      : policy.byok.enabled && policy.byok.model?.trim()
+        ? policy.byok.model.trim()
+        : resolved.modelId || (isEn ? "WorkspaceX Cloud" : "WorkspaceX 云端");
+  return {
+    type: "wsx:model-policy-sync",
+    preset: policy.preset,
+    label: presetCode,
+    model,
+  };
+}
+
 export function AidtStudioFrame({
   initialView,
   availableCloudModels = DEFAULT_AIDT_CLOUD_MODELS,
@@ -189,7 +223,7 @@ export function AidtStudioFrame({
   hasLocalAttachment = false,
   isSensitiveDoc = false,
 }: AidtStudioFrameProps) {
-  const { locale, setLocale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const isEn = locale === "en";
   const initialLangRef = React.useRef<"zh" | "en">(isEn ? "en" : "zh");
   const prevLocaleRef = React.useRef(locale);
@@ -238,6 +272,10 @@ export function AidtStudioFrame({
 
   // Model routing policy defaults strictly to Preset A ("local-only", zero silent cloud fallback).
   const [modelPanelOpen, setModelPanelOpen] = React.useState(false);
+  const [wsxModelManagerOpen, setWsxModelManagerOpen] = React.useState(false);
+  const [wsxModelPolicy, setWsxModelPolicy] = React.useState<ModelRoutingPolicy>(() =>
+    readCachedModelRoutingPolicy(),
+  );
   const [routingPolicy, setRoutingPolicy] = React.useState<ModelRoutingPolicy>(() =>
     createDefaultPolicyForPreset("local-only"),
   );
@@ -247,6 +285,11 @@ export function AidtStudioFrame({
   );
   const [activeCloudConfirmation, setActiveCloudConfirmation] =
     React.useState<AidtCloudSelectionConfirmation | null>(null);
+
+  React.useEffect(() => {
+    setWsxModelPolicy(readCachedModelRoutingPolicy());
+    return subscribeModelPolicyChange(setWsxModelPolicy);
+  }, []);
 
   React.useEffect(() => {
     setSelectedView(routeView);
@@ -599,6 +642,19 @@ export function AidtStudioFrame({
     postCloudPolicyToIframe();
   }, [postCloudPolicyToIframe]);
 
+  const postModelPolicySyncToIframe = React.useCallback(() => {
+    const targetWindow = iframeRef.current?.contentWindow;
+    if (!targetWindow) return;
+    targetWindow.postMessage(
+      formatWsxModelPolicySync(wsxModelPolicy, isEn),
+      resolveIframeTargetOrigin(),
+    );
+  }, [wsxModelPolicy, isEn]);
+
+  React.useEffect(() => {
+    postModelPolicySyncToIframe();
+  }, [postModelPolicySyncToIframe]);
+
   React.useEffect(() => {
     if (prevLocaleRef.current === locale) return;
     prevLocaleRef.current = locale;
@@ -628,7 +684,12 @@ export function AidtStudioFrame({
       if (!data || typeof data !== "object") {
         return;
       }
+      if (data.type === "wsx:open-model-manager") {
+        setWsxModelManagerOpen(true);
+        return;
+      }
       if (data.type === "wsx:aidt-bridge-ready") {
+        postModelPolicySyncToIframe();
         postCloudPolicyToIframe();
         return;
       }
@@ -641,6 +702,7 @@ export function AidtStudioFrame({
           },
           "*",
         );
+        postModelPolicySyncToIframe();
         return;
       }
       if (data.type === "wsx:aidt-locale") {
@@ -660,7 +722,7 @@ export function AidtStudioFrame({
     };
     window.addEventListener("message", handleBridgeMessages);
     return () => window.removeEventListener("message", handleBridgeMessages);
-  }, [postCloudPolicyToIframe, locale, setLocale]);
+  }, [postCloudPolicyToIframe, postModelPolicySyncToIframe, locale, setLocale]);
 
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const iframeSrc = resolveAidtStudioUrl(
@@ -859,7 +921,10 @@ export function AidtStudioFrame({
 
       <iframe
         ref={iframeRef}
-        onLoad={postCloudPolicyToIframe}
+        onLoad={() => {
+          postModelPolicySyncToIframe();
+          postCloudPolicyToIframe();
+        }}
         data-testid="aidt-studio-iframe"
         title={workbenchTitle}
         src={iframeSrc}
@@ -867,6 +932,56 @@ export function AidtStudioFrame({
         allow="microphone; clipboard-read; clipboard-write; fullscreen"
         allowFullScreen
       />
+
+      {wsxModelManagerOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("shell.modelManager.dialogAria")}
+          data-testid="aidt-wsx-model-manager-dialog"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
+        >
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-container border border-border bg-card p-5 text-foreground shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
+              <div>
+                <h2 className="text-16 font-semibold text-foreground">
+                  {t("shell.modelManager.heading")}
+                </h2>
+                <p className="mt-0.5 text-12 text-muted-foreground">
+                  {t("shell.modelManager.subtitle")}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button asChild size="xs" variant="outline">
+                  <Link href="/settings/models" onClick={() => setWsxModelManagerOpen(false)}>
+                    {t("shell.modelManager.fullPageLink")}
+                    <ExternalLink aria-hidden className="ml-1 h-3 w-3" />
+                  </Link>
+                </Button>
+                <button
+                  type="button"
+                  aria-label={t("shell.modelManager.closeAria")}
+                  data-testid="aidt-wsx-model-manager-close"
+                  onClick={() => setWsxModelManagerOpen(false)}
+                  className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+              <ModelRoutingPolicyPanel
+                initialTab="policy"
+                onPolicySaved={(next) => {
+                  setWsxModelPolicy(next);
+                  setRoutingPolicy(next);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

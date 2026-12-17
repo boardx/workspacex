@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { TagField, commitDraft } from "@/components/ui/tag-input";
 import { tagInputLimits, surveySource } from "@repo/contracts";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { surveyRequest } from "@/lib/survey/runtime-client";
+import { surveyRequest, unwrapSurveyCollectionPayload } from "@/lib/survey/runtime-client";
 import { getBuiltinSurveyTemplates } from "@/lib/survey/builtin-templates";
 import type { SurveyCreationDraft } from "@/lib/survey/creation-draft";
 import { useI18n } from "@/lib/i18n/provider";
@@ -16,7 +16,7 @@ import { displaySurveyMessage, surveyErrorMessage, type SurveyDisplayMessage } f
 const TAG_LIMITS = tagInputLimits(surveySource.SurveyTagsSchema);
 
 export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onReturnFocus}: {
-  /** 已有标签词表，给输入框做建议。 */
+  /** Existing tag vocabulary used for input suggestions. */
   knownTags?:ReadonlyMap<string,number>;
   onReturnFocus?:()=>void;
   open:boolean;onOpenChange:(open:boolean)=>void;onCreated:(id:string|null,mode:"blank"|"ai"|"template",draft?:SurveyCreationDraft)=>void;
@@ -44,9 +44,17 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
     if(!open || mode!=="template"){setLoading(false);return;}
     let active=true;setTemplates([]);setLoading(true);setLoadFailed(false);setError(null);
     void surveyRequest("/surveys/templates?kind=question").then(value=>{
-      const rows=SurveyLibraryTemplateSchema.array().parse(value);
-      if(rows.some(row=>row.kind!=="question")){if(active){setLoadFailed(true);setError({key:"survey.create.invalidTemplateData"});}return;}
-      if(active)setTemplates(rows.filter(row=>row.questions.length>0));
+      const unwrapped=unwrapSurveyCollectionPayload(value);
+      const parsed=SurveyLibraryTemplateSchema.array().safeParse(unwrapped);
+      const rows=parsed.success
+        ? parsed.data
+        : unwrapped
+            .map(entry=>SurveyLibraryTemplateSchema.safeParse(entry))
+            .filter((res): res is { success: true; data: SurveyLibraryTemplate } => res.success)
+            .map(res=>res.data);
+      if(parsed.success && rows.some(row=>row.kind!=="question")){if(active){setLoadFailed(true);setError({key:"survey.create.invalidTemplateData"});}return;}
+      if(!parsed.success && Array.isArray(value) && value.length>0 && rows.length===0){if(active){setLoadFailed(true);setError({key:"survey.create.invalidTemplateData"});}return;}
+      if(active)setTemplates(rows.filter(row=>row.kind==="question" && row.questions.length>0));
     }).catch(e=>{if(active){setLoadFailed(true);setError(surveyErrorMessage(e,"survey.create.loadTemplatesFailed"));}}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[open,mode,loadAttempt]);

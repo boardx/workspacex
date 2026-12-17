@@ -10,7 +10,7 @@ import {
   ArrowRight, Clock3, FileText,
   MoreHorizontal, Plus, Search,
 } from "lucide-react";
-import { surveyRequest } from "@/lib/survey/runtime-client";
+import { surveyRequest, unwrapSurveyCollectionPayload } from "@/lib/survey/runtime-client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -69,7 +69,18 @@ function SurveyStatus({ item }: { item: SurveyRuntime }) {
   return <Badge tone={tone} data-testid={`survey-status-${item.id}`}>{t(status.key)}</Badge>;
 }
 
-/** 问卷卡片：标准 `ResourceCard` 版式（2026-09-30 人类要求所有卡片统一成标准项目卡片）。 */
+/** Survey card rendered with the standard `ResourceCard` layout. */
+function normalizeSurveyItem(raw: SurveyRuntime): SurveyRuntime {
+  return {
+    ...raw,
+    title: typeof raw.title === "string" ? raw.title : "",
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    questions: Array.isArray(raw.questions) ? raw.questions : [],
+    responses: Array.isArray(raw.responses) ? raw.responses : [],
+  };
+}
+
 function SurveyCard({
   item, busy, href, onOpen, onRemove, onResponses,
 }: {
@@ -81,8 +92,10 @@ function SurveyCard({
   onResponses: (item: SurveyRuntime) => void;
 }) {
   const { t, locale } = useI18n();
-  const questions = item.questions.filter(question => !isSurveyPageElement(question));
-  const includedResponses = item.responses.filter((response) => response.analysis !== "excluded").length;
+  const safeQuestions = Array.isArray(item.questions) ? item.questions : [];
+  const safeResponses = Array.isArray(item.responses) ? item.responses : [];
+  const questions = safeQuestions.filter(question => !isSurveyPageElement(question));
+  const includedResponses = safeResponses.filter((response) => response.analysis !== "excluded").length;
   return (
     <ResourceCard
       headingLevel={2}
@@ -95,7 +108,7 @@ function SurveyCard({
           {item.title}
         </Link>
       }
-      subtitle={t("survey.library.summary", { questions: questions.length, responses: item.responses.length, included: includedResponses })}
+      subtitle={t("survey.library.summary", { questions: questions.length, responses: safeResponses.length, included: includedResponses })}
       badges={<SurveyStatus item={item} />}
       menu={
         <Menu>
@@ -129,7 +142,7 @@ function SurveyCard({
   );
 }
 
-/** 项目入口保留 projectId；问卷数据和操作均来自正式 API。 */
+/** Preserves projectId when opened from a project; survey data and mutations use the live API. */
 export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false }: { projectId?: string | null; initialCreateOpen?: boolean }) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -159,15 +172,19 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const tagMap = React.useMemo(() => aggregateTags(items), [items]);
   const filtering = Boolean(query.trim() || selectedTags.length);
   const visibleItems = items
-    .filter((item) => matchesTags(item.tags ?? [], selectedTags) && matchesQuery(query, [item.title], item.tags ?? []))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .filter((item) => matchesTags(item.tags ?? [], selectedTags) && matchesQuery(query, [item.title ?? ""], item.tags ?? []))
+    .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
 
   const refresh = React.useCallback(async (restoreFocus = false) => {
     if (refreshing.current) return;
     refreshing.current = true;
     setBusy(true);
     try {
-      setItems(await surveyRequest<SurveyRuntime[]>("/surveys"));
+      const raw = await surveyRequest<unknown>("/surveys");
+      const list = unwrapSurveyCollectionPayload(raw)
+        .filter((entry): entry is SurveyRuntime => Boolean(entry && typeof entry === "object" && "id" in entry))
+        .map(normalizeSurveyItem);
+      setItems(list);
       setGuestFallback(false);
       setError(null);
       setDeleteError(null);
@@ -342,7 +359,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
           if (!id) return;
           if (projectId) {
             try { await linkProjectResource({ projectId, kind: "survey", resourceId: id }); }
-            catch { /* 项目页可补挂 */ }
+            catch { /* Can be linked later from the project page. */ }
           }
           router.push(withProjectId(surveyPath(id, "design"), projectId));
         }} />
