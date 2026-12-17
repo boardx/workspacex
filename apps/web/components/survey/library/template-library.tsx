@@ -19,7 +19,7 @@ import {
 import { SurveyRuntimeSchema } from "@repo/contracts/survey-runtime";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { surveyRequest } from "@/lib/survey/runtime-client";
+import { surveyRequest, unwrapSurveyCollectionPayload } from "@/lib/survey/runtime-client";
 
 import { getBuiltinSurveyTemplates } from "@/lib/survey/builtin-templates";
 import { BuiltinTemplateCards } from "./builtin-template-cards";
@@ -60,14 +60,23 @@ export function SurveyTemplateLibrary({ kind }: { kind: Kind }) {
     setLoading(true);
     setLoadError("");
     try {
-      const parsed = SurveyLibraryTemplateSchema.array().safeParse(
-        await surveyRequest("/surveys/templates", { query: { kind } }),
-      );
-      if (!parsed.success || parsed.data.some((item) => item.kind !== kind))
+      const raw = await surveyRequest("/surveys/templates", { query: { kind } });
+      const unwrapped = unwrapSurveyCollectionPayload(raw);
+      const parsed = SurveyLibraryTemplateSchema.array().safeParse(unwrapped);
+      const validRows = parsed.success
+        ? parsed.data
+        : unwrapped
+            .map((entry) => SurveyLibraryTemplateSchema.safeParse(entry))
+            .filter((res): res is { success: true; data: SurveyLibraryTemplate } => res.success)
+            .map((res) => res.data);
+      const matchingRows = validRows.filter((item) => item.kind === kind);
+      if (!parsed.success && Array.isArray(raw) && raw.length > 0 && validRows.length === 0)
+        throw new Error("模板数据格式不正确，请刷新后重试。");
+      if (parsed.success && parsed.data.some((item) => item.kind !== kind))
         throw new Error("模板数据格式不正确，请刷新后重试。");
       if (current === generation.current) {
         const created = createdDuringLoad.current;
-        setItems([...created, ...parsed.data.filter(item => !created.some(copy => copy.id === item.id))]);
+        setItems([...created, ...matchingRows.filter(item => !created.some(copy => copy.id === item.id))]);
       }
     } catch (e) {
       if (current === generation.current)

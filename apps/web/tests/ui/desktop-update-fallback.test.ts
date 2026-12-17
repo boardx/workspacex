@@ -40,8 +40,8 @@ describe("desktop-update HTTP fallback when desktop bridge IPC fails", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults WORKSPACEX_CURRENT_VERSION to 0.3.26", () => {
-    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.26");
+  it("defaults WORKSPACEX_CURRENT_VERSION to 0.3.27", () => {
+    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.27");
   });
 
   it("falls back cleanly to /_core/update-check when Tauri check_for_update rejects with ACL error", async () => {
@@ -64,12 +64,12 @@ describe("desktop-update HTTP fallback when desktop bridge IPC fails", () => {
         JSON.stringify({
           ok: true,
           current_version: "0.3.25",
-          latest_version: "0.3.26",
+          latest_version: "0.3.27",
           update_available: true,
           platform: "macos",
           arch: "arm64",
-          download_url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.26-arm64.dmg",
-          filename: "WorkspaceX-0.3.26-arm64.dmg",
+          download_url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.27-arm64.dmg",
+          filename: "WorkspaceX-0.3.27-arm64.dmg",
           sha256: validSha,
           release_date: "2026-12-17",
           notes: "Core gateway fallback update",
@@ -85,12 +85,12 @@ describe("desktop-update HTTP fallback when desktop bridge IPC fails", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.error).toBeUndefined();
     expect(result.currentVersion).toBe("0.3.25");
-    expect(result.latestVersion).toBe("0.3.26");
+    expect(result.latestVersion).toBe("0.3.27");
     expect(result.hasUpdate).toBe(true);
     expect(result.downloadUrl).toBe(
-      "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.26-arm64.dmg",
+      "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.27-arm64.dmg",
     );
-    expect(result.filename).toBe("WorkspaceX-0.3.26-arm64.dmg");
+    expect(result.filename).toBe("WorkspaceX-0.3.27-arm64.dmg");
     expect(result.sha256).toBe(validSha);
   });
 

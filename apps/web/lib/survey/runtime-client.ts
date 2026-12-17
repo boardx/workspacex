@@ -67,6 +67,16 @@ export async function surveyRequest<T>(
   }
 }
 
+/** Unwrap either a bare array or a `{ items: [...] }` envelope returned by local/cloud gateways. */
+export function unwrapSurveyCollectionPayload(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === "object" && "items" in raw) {
+    const items = (raw as { items?: unknown }).items;
+    if (Array.isArray(items)) return items;
+  }
+  return [];
+}
+
 /** Read Markdown source exactly as validated by the API; this helper never generates local source. */
 export function surveySourceRequest(
   path: string,

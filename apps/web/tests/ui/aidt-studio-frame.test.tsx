@@ -1,12 +1,22 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AidtStudioFrame } from "@/features/aidt/components/aidt-studio-frame";
+import {
+  createDefaultPolicyForPreset,
+  writeCachedModelRoutingPolicy,
+} from "@/lib/model-routing-policy";
 
 const nav = vi.hoisted(() => ({ search: "" }));
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
+}));
+
+vi.mock("@/components/shell/model-routing-policy-panel", () => ({
+  ModelRoutingPolicyPanel: () => (
+    <div data-testid="mock-unified-model-routing-policy-panel">Unified Model Manager</div>
+  ),
 }));
 
 describe("AidtStudioFrame", () => {
@@ -71,5 +81,57 @@ describe("AidtStudioFrame", () => {
       "src",
       "https://studio.example.test/index.html?view=models",
     );
+  });
+
+  it("opens unified WorkspaceX ModelRoutingPolicyPanel on wsx:open-model-manager postMessage and syncs wsx:model-policy-sync to iframe", () => {
+    writeCachedModelRoutingPolicy(createDefaultPolicyForPreset("local-only"));
+    render(<AidtStudioFrame />);
+
+    const iframe = screen.getByTestId("aidt-studio-iframe") as HTMLIFrameElement;
+    const postMessageMock = vi.fn();
+    Object.defineProperty(iframe, "contentWindow", {
+      value: { postMessage: postMessageMock },
+      configurable: true,
+    });
+
+    fireEvent.load(iframe);
+    expect(postMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "wsx:model-policy-sync",
+        preset: "local-only",
+        label: "A",
+        model: "qwen3.5:4b",
+      }),
+      expect.any(String),
+    );
+
+    act(() => {
+      writeCachedModelRoutingPolicy(createDefaultPolicyForPreset("hybrid-cn"));
+    });
+    expect(postMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "wsx:model-policy-sync",
+        preset: "hybrid-cn",
+        label: "B",
+      }),
+      expect.any(String),
+    );
+
+    expect(screen.queryByTestId("aidt-wsx-model-manager-dialog")).toBeNull();
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          origin: window.location.origin,
+          source: iframe.contentWindow,
+          data: { type: "wsx:open-model-manager" },
+        }),
+      );
+    });
+
+    expect(screen.getByTestId("aidt-wsx-model-manager-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("mock-unified-model-routing-policy-panel")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("aidt-wsx-model-manager-close"));
+    expect(screen.queryByTestId("aidt-wsx-model-manager-dialog")).toBeNull();
   });
 });

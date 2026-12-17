@@ -63,6 +63,24 @@ import {
 } from './cloudBridge';
 
 // --- Global App State ---
+const isEmbeddedInWorkspaceX =
+  typeof window !== 'undefined' && window.parent !== window;
+
+interface WsxModelPolicySync {
+  preset: string;
+  label: string;
+  model: string;
+}
+
+let wsxModelPolicy: WsxModelPolicySync | null = null;
+
+function requestWorkspaceXModelManager(): void {
+  if (typeof window === 'undefined' || !window.parent || window.parent === window) return;
+  try {
+    window.parent.postMessage({ type: 'wsx:open-model-manager' }, '*');
+  } catch {}
+}
+
 let workshop: Workshop | null = null;
 let workshops: WorkshopSummary[] = [];
 let engineStatus: EngineStatus = {
@@ -2136,16 +2154,29 @@ function renderTopbar() {
   }
   document.body.dataset.aidtBusy = busy ? '1' : '0';
   const activeCloud = getActiveAidtCloudPayload();
-  const dotState = busy ? 'busy' : activeCloud || engineStatus.ok ? 'ok' : 'off';
+  const wsxPolicyPillText = wsxModelPolicy
+    ? wsxModelPolicy.model &&
+      wsxModelPolicy.label &&
+      !wsxModelPolicy.label.includes(wsxModelPolicy.model)
+      ? `${wsxModelPolicy.label} · ${wsxModelPolicy.model}`
+      : wsxModelPolicy.label || wsxModelPolicy.model
+    : '';
+  const dotState = busy
+    ? 'busy'
+    : activeCloud || (isEmbeddedInWorkspaceX && wsxPolicyPillText) || engineStatus.ok
+      ? 'ok'
+      : 'off';
   const activeModelName = workshop?.engine.model || engineStatus.activeModel;
   const teamOrTitle = workshop ? workshop.teamName?.trim() || workshop.title : '';
   const engineShort = busy
     ? t('推理中…', 'Thinking…')
     : activeCloud
       ? t(`授权云模型 · ${activeCloud.modelId}`, `Authorized Cloud · ${activeCloud.modelId}`)
-      : engineStatus.ok
-        ? activeModelName || 'Local AI'
-        : t('未连接', 'Offline');
+      : isEmbeddedInWorkspaceX && wsxPolicyPillText
+        ? wsxPolicyPillText
+        : engineStatus.ok
+          ? activeModelName || 'Local AI'
+          : t('未连接', 'Offline');
 
   const DT_MINI_STAGES = [
     { short: t('理解', 'Understand'), cls: 'hex-understand' },
@@ -2263,11 +2294,22 @@ function renderTopbar() {
   topbarEl.querySelector('#btn-overview')?.addEventListener('click', () => go(-1));
   topbarEl.querySelector('#btn-review')?.addEventListener('click', () => go(6));
   topbarEl.querySelector('#btn-learn')?.addEventListener('click', () => { closeMore(); go(9); });
-  topbarEl.querySelector('#btn-models')?.addEventListener('click', () => { closeMore(); go(8); });
+  topbarEl.querySelector('#btn-models')?.addEventListener('click', () => {
+    closeMore();
+    if (isEmbeddedInWorkspaceX) {
+      requestWorkspaceXModelManager();
+      return;
+    }
+    go(8);
+  });
   topbarEl.querySelector('#btn-zoom-out')?.addEventListener('click', () => stepAppZoom(-1));
   topbarEl.querySelector('#btn-zoom-reset')?.addEventListener('click', () => applyAppZoom(100));
   topbarEl.querySelector('#btn-zoom-in')?.addEventListener('click', () => stepAppZoom(1));
   topbarEl.querySelector('#btn-toggle-drawer')?.addEventListener('click', () => {
+    if (isEmbeddedInWorkspaceX) {
+      requestWorkspaceXModelManager();
+      return;
+    }
     drawerOpen = !drawerOpen;
     drawerEl.hidden = !drawerOpen;
     if (drawerOpen) renderDrawer();
@@ -2600,6 +2642,10 @@ function renderDrawer() {
   drawerEl.querySelector('#drawer-open-models')?.addEventListener('click', () => {
     drawerOpen = false;
     drawerEl.hidden = true;
+    if (isEmbeddedInWorkspaceX) {
+      requestWorkspaceXModelManager();
+      return;
+    }
     void go(8);
   });
 
@@ -11122,6 +11168,21 @@ function updateModelsBodyOrRender() {
 }
 
 function renderModelsPage() {
+  if (isEmbeddedInWorkspaceX) {
+    stopModelsPolling();
+    appEl.className = 'models-wrap';
+    appEl.innerHTML = `
+      <div data-testid="aidt-embedded-model-redirect" style="max-width:560px;margin:48px auto;padding:28px;border:1px solid var(--border,#e5e7eb);border-radius:16px;background:var(--surface,#fff);box-shadow:0 4px 20px rgba(0,0,0,0.05);text-align:center;">
+        <h1 style="margin:0 0 12px;font-size:20px;font-weight:600;color:var(--ink,#111827);">${t('模型与套餐已统一由 WorkspaceX 模型管理控制', 'Models & Plans Managed by WorkspaceX')}</h1>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:var(--muted,#6b7280);">${t('当前处于 WorkspaceX 集成工作台模式，本地与云端模型路由、下载及套餐配置均由 WorkspaceX 统一管理，无需在 AIDT Studio 内重复设置。', 'AIDT Studio is running inside WorkspaceX. Local and cloud model routing, downloads, and plan settings are managed centrally by WorkspaceX.')}</p>
+        <button type="button" id="btn-open-wsx-model-manager" class="primary" style="padding:10px 20px;font-size:14px;font-weight:600;border-radius:10px;cursor:pointer;">${t('打开 WorkspaceX 模型管理', 'Open WorkspaceX Model Manager')}</button>
+      </div>
+    `;
+    appEl.querySelector('#btn-open-wsx-model-manager')?.addEventListener('click', () => {
+      requestWorkspaceXModelManager();
+    });
+    return;
+  }
   appEl.className = 'models-wrap';
   appEl.innerHTML = `
     <div class="models-head">
@@ -11458,7 +11519,7 @@ async function init() {
     await go(-1);
   } else if (hash === '#lobby' || viewParam === 'workshop') {
     await go(-2);
-  } else if (!allCoreModelsReady && !onboardingCompleted) {
+  } else if (!isEmbeddedInWorkspaceX && !allCoreModelsReady && !onboardingCompleted) {
     onboardingFirstLaunch = true;
     await go(8);
   } else {
@@ -11467,7 +11528,7 @@ async function init() {
   }
 
   // Always prompt to download default TTS engine (Qwen3-TTS Q5_K) on startup when not installed
-  if (!hasLocalVoice && page !== 8 && viewParam !== 'academy') {
+  if (!isEmbeddedInWorkspaceX && !hasLocalVoice && page !== 8 && viewParam !== 'academy') {
     showQwenTtsStartupPrompt();
   }
 }
@@ -11489,8 +11550,25 @@ window.addEventListener('message', (event: MessageEvent) => {
     view?: string;
     lang?: string;
     locale?: string;
+    preset?: string;
+    label?: string;
+    model?: string;
   } | null;
   if (!payload || typeof payload !== 'object') return;
+
+  if (payload.type === 'wsx:model-policy-sync') {
+    if (event.source && window.parent && event.source !== window.parent && event.source !== window) {
+      return;
+    }
+    const preset = typeof payload.preset === 'string' ? payload.preset.trim() : '';
+    const label = typeof payload.label === 'string' ? payload.label.trim() : '';
+    const model = typeof payload.model === 'string' ? payload.model.trim() : '';
+    if (preset || label || model) {
+      wsxModelPolicy = { preset, label, model };
+      renderTopbar();
+    }
+    return;
+  }
 
   if (payload.type === AIDT_LOCALE_MESSAGE_TYPE || payload.type === 'wsx:locale-change') {
     if (event.source && window.parent && event.source !== window.parent && event.source !== window) {
