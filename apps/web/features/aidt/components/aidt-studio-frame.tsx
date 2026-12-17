@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Cloud, CloudOff, Cpu, Globe, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Cpu, Globe } from "lucide-react";
 import type {
   AidtCloudAuthorizationBinding,
   AidtCloudVisibilityBadge,
@@ -39,7 +39,6 @@ import { AidtCloudSyncReconciler } from "@/features/aidt/lib/aidt-sync-conflict-
 const STUDIO_VIEWS = [
   { id: "workshop", labelZh: "工作坊", labelEn: "Workshop" },
   { id: "academy", labelZh: "设计思维学院", labelEn: "DT Academy" },
-  { id: "models", labelZh: "模型与 3D", labelEn: "Models & 3D" },
 ] as const;
 
 export const DEFAULT_AIDT_CLOUD_MODELS: readonly AidtCloudModelOption[] = [
@@ -152,37 +151,6 @@ function stageOfflineRecoveryMarker(
     });
   } catch {
     // Fail-safe: syncPhase still transitions to "offline-staged" even if storage is unavailable.
-  }
-}
-
-function formatSyncBadgeLabel(
-  isAuthenticated: boolean,
-  state: CloudSyncState,
-  isEn: boolean,
-): string {
-  if (!isAuthenticated) return isEn ? "Guest · Local Mode" : "未登录 · 本地模式";
-  switch (state.phase) {
-    case "syncing":
-      return isEn ? "Syncing…" : "同步中…";
-    case "conflict":
-      return isEn
-        ? `Conflict copies (${state.conflictCount})`
-        : `存在冲突副本 (${state.conflictCount})`;
-    case "offline-staged":
-      return isEn ? "Staged offline" : "离线暂存待同步";
-    case "auth-expired":
-      return isEn ? "Auth expired" : "授权已失效";
-    case "synced":
-      return state.syncedCount > 0
-        ? isEn
-          ? `Synced ${state.syncedCount}`
-          : `已同步 ${state.syncedCount} 项`
-        : isEn
-          ? "Registered · Cloud Synced"
-          : "已注册 · 云端持久化";
-    case "idle":
-    default:
-      return isEn ? "Registered · Cloud Synced" : "已注册 · 云端持久化";
   }
 }
 
@@ -700,16 +668,16 @@ export function AidtStudioFrame({
     process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
     initialLangRef.current,
   );
-  const activeTabId = selectedView || "workshop";
-  const statusLabel = formatSyncBadgeLabel(isAuthenticated, syncState, isEn);
+  const activeTabId = selectedView === "academy" ? "academy" : "workshop";
+  const backHref = isAuthenticated ? "/home" : "/chat?guest=1";
   const modelToggleLabel = activeCloudConfirmation
     ? isEn
-      ? `Cloud Authorized · ${formatVisibilityBadgeEn(activeCloudConfirmation.decision.visibilityBadge, activeCloudConfirmation.decision.visibilityLabel)}`
-      : `云端已授权 · ${activeCloudConfirmation.decision.visibilityLabel}`
+      ? `Cloud · ${formatVisibilityBadgeEn(activeCloudConfirmation.decision.visibilityBadge, activeCloudConfirmation.decision.visibilityLabel)}`
+      : `云端 · ${activeCloudConfirmation.decision.visibilityLabel}`
     : isEn
-      ? "Model Policy · Local Default"
-      : "模型策略 · 本地默认";
-  const workbenchTitle = isEn ? "AIDT Studio · Full Workbench" : "AIDT Studio · 完整工作台";
+      ? "Model Policy"
+      : "模型策略";
+  const workbenchTitle = isEn ? "AIDT Studio" : "AIDT Studio";
   const activeConflictCloudRecord = activeConflict
     ? cloudWorkshopsById.get(activeConflict.entityId)
     : undefined;
@@ -723,108 +691,25 @@ export function AidtStudioFrame({
         data-testid="aidt-studio-topbar"
         data-aidt-execution-mode={activeCloudConfirmation ? "explicit-cloud" : "local"}
         data-aidt-cloud-model={activeCloudConfirmation?.modelId ?? ""}
-        className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4"
+        data-storage-authority={
+          isAuthenticated ? "cloud-authoritative" : "offline-recovery-staging"
+        }
+        data-sync-phase={isAuthenticated ? syncState.phase : "unauthenticated"}
+        className="flex h-[38px] shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3"
       >
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2">
           <Link
-            href="/aidt"
+            href={backHref}
             data-testid="aidt-studio-back"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-control px-2.5 py-1.5 text-13 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex shrink-0 items-center gap-1 rounded-control px-2 py-1 text-12 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ArrowLeft aria-hidden className="h-4 w-4" />
-            {isEn ? "Back to AIDT" : "返回 AIDT"}
+            <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
+            {isEn ? "Back" : "返回"}
           </Link>
-          <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-          <h1 className="truncate text-14 font-semibold text-card-foreground">
-            {workbenchTitle}
-          </h1>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            aria-expanded={modelPanelOpen}
-            data-testid="aidt-studio-model-policy-toggle"
-            data-model-visibility={activeCloudConfirmation?.decision.visibilityBadge ?? "local-default"}
-            onClick={() => setModelPanelOpen((open) => !open)}
-            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Cpu aria-hidden className="h-3.5 w-3.5 text-primary" />
-            <span>{modelToggleLabel}</span>
-          </button>
-
-          <div
-            data-testid="aidt-studio-cloud-status"
-            data-storage-authority={
-              isAuthenticated ? "cloud-authoritative" : "offline-recovery-staging"
-            }
-            data-sync-phase={isAuthenticated ? syncState.phase : "unauthenticated"}
-            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-muted/50 px-2.5 py-1 text-12 font-medium text-muted-foreground"
-          >
-            {isAuthenticated &&
-            syncState.phase !== "offline-staged" &&
-            syncState.phase !== "auth-expired" ? (
-              <Cloud aria-hidden className="h-3.5 w-3.5 text-primary" />
-            ) : (
-              <CloudOff aria-hidden className="h-3.5 w-3.5" />
-            )}
-            <span>{statusLabel}</span>
-          </div>
-
-          {isAuthenticated && syncState.phase === "offline-staged" ? (
-            <span
-              role="status"
-              data-testid="aidt-sync-offline-staged"
-              className="inline-flex items-center gap-1 rounded-control border border-warning/40 bg-warning-tint px-2.5 py-1 text-12 font-medium text-warning-tint-foreground"
-            >
-              {isEn ? "Staged offline · pending reconnect" : "离线暂存，待恢复同步"}
-            </span>
-          ) : null}
-
-          {isAuthenticated && syncState.phase === "auth-expired" ? (
-            <span
-              role="alert"
-              data-testid="aidt-sync-auth-expired"
-              className="inline-flex items-center gap-1 rounded-control border border-destructive/50 bg-destructive/10 px-2.5 py-1 text-12 font-medium text-destructive"
-            >
-              <AlertTriangle aria-hidden className="h-3.5 w-3.5" />
-              {isEn
-                ? "Cloud session expired · sign in again"
-                : "云端授权已失效，请重新登录验证"}
-            </span>
-          ) : null}
-
-          {isAuthenticated ? (
-            <button
-              type="button"
-              data-testid="aidt-studio-sync-button"
-              disabled={syncState.phase === "syncing"}
-              onClick={() => void runCloudSync()}
-              className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <RefreshCw
-                aria-hidden
-                className={`h-3.5 w-3.5 ${syncState.phase === "syncing" ? "animate-spin" : ""}`}
-              />
-              {isEn ? "Sync" : "同步"}
-            </button>
-          ) : null}
-
-          <button
-            type="button"
-            data-testid="aidt-host-language-toggle"
-            aria-label={isEn ? "Switch language to Chinese" : "切换界面语言为英文"}
-            title={isEn ? "Switch to 中文" : "Switch to English"}
-            onClick={() => setLocale(isEn ? "zh-CN" : "en")}
-            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2.5 py-1 text-12 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Globe aria-hidden className="h-3.5 w-3.5 text-primary" />
-            <span>中文 / EN</span>
-          </button>
-
+          <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden="true" />
           <nav
             aria-label={isEn ? "AIDT Studio views" : "AIDT Studio 视图切换"}
-            className="flex shrink-0 items-center gap-1"
+            className="inline-flex shrink-0 items-center rounded-control border border-border bg-muted/60 p-0.5"
           >
             {STUDIO_VIEWS.map((view) => {
               const isActive = activeTabId === view.id;
@@ -837,8 +722,8 @@ export function AidtStudioFrame({
                   onClick={() => setSelectedView(view.id)}
                   className={
                     isActive
-                      ? "rounded-control bg-primary px-3 py-1.5 text-13 font-medium text-primary-foreground transition-colors duration-fast ease-fast hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      : "rounded-control px-3 py-1.5 text-13 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      ? "rounded-control bg-card px-2.5 py-0.5 text-12 font-medium text-foreground shadow-sm transition-colors duration-fast ease-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      : "rounded-control px-2.5 py-0.5 text-12 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   }
                 >
                   {isEn ? view.labelEn : view.labelZh}
@@ -846,6 +731,43 @@ export function AidtStudioFrame({
               );
             })}
           </nav>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isAuthenticated && syncState.phase === "auth-expired" ? (
+            <span
+              role="alert"
+              data-testid="aidt-sync-auth-expired"
+              className="inline-flex items-center gap-1 rounded-control border border-destructive/50 bg-destructive/10 px-2 py-0.5 text-11 font-medium text-destructive"
+            >
+              <AlertTriangle aria-hidden className="h-3 w-3" />
+              {isEn ? "Session expired" : "授权已失效"}
+            </span>
+          ) : null}
+
+          <button
+            type="button"
+            aria-expanded={modelPanelOpen}
+            data-testid="aidt-studio-model-policy-toggle"
+            data-model-visibility={activeCloudConfirmation?.decision.visibilityBadge ?? "local-default"}
+            onClick={() => setModelPanelOpen((open) => !open)}
+            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Cpu aria-hidden className="h-3 w-3 text-primary" />
+            <span>{modelToggleLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="aidt-host-language-toggle"
+            aria-label={isEn ? "Switch language to Chinese" : "切换界面语言为英文"}
+            title={isEn ? "Switch to 中文" : "Switch to English"}
+            onClick={() => setLocale(isEn ? "zh-CN" : "en")}
+            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Globe aria-hidden className="h-3 w-3 text-primary" />
+            <span>中文 / EN</span>
+          </button>
         </div>
       </header>
 

@@ -147,7 +147,7 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
     assertZeroEnglishCjkLeak(enView.container);
   });
 
-  it("OnboardingJourneyGuide exposes all 9 core capability guest links without 3D filler copy", () => {
+  it("OnboardingJourneyGuide keeps top bar slim and exposes all 9 core capability guest links inside checklist without 3D filler copy", () => {
     const expectedLinks: Array<[string, string]> = [
       ["guest-quick-chat", "/chat?guest=1"],
       ["guest-quick-research", "/research?guest=1"],
@@ -165,6 +165,9 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
         <OnboardingJourneyGuide isGuest orgId="guest-local-org" />
       </I18nProvider>,
     );
+    // Collapsed slim strip hides the 9 quick links until checklist is expanded.
+    expect(screen.queryByTestId("guest-core-quick-links")).toBeNull();
+    fireEvent.click(screen.getByTestId("onboarding-checklist-toggle"));
     for (const [testId, href] of expectedLinks) {
       expect(screen.getByTestId(testId).getAttribute("href")).toBe(href);
     }
@@ -177,7 +180,6 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
         <OnboardingJourneyGuide isGuest orgId="guest-local-org" />
       </I18nProvider>,
     );
-    fireEvent.click(screen.getByTestId("onboarding-shortcuts-toggle"));
     fireEvent.click(screen.getByTestId("onboarding-checklist-toggle"));
     expect(enView.container.textContent).not.toContain("3D Space");
     expect(enView.container.textContent).not.toContain("3D office");

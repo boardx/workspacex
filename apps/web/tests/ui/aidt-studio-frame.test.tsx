@@ -20,7 +20,7 @@ describe("AidtStudioFrame", () => {
     vi.unstubAllEnvs();
   });
 
-  it("renders default iframe src /_aidt/index.html and back link to /aidt", () => {
+  it("renders default iframe src /_aidt/index.html and back link to /chat?guest=1 in guest mode", () => {
     render(<AidtStudioFrame />);
 
     const iframe = screen.getByTestId("aidt-studio-iframe");
@@ -31,8 +31,9 @@ describe("AidtStudioFrame", () => {
     );
 
     const backLink = screen.getByTestId("aidt-studio-back");
-    expect(backLink).toHaveAttribute("href", "/aidt");
-    expect(screen.getByRole("heading", { name: "AIDT Studio · 完整工作台" })).toBeVisible();
+    expect(backLink).toHaveAttribute("href", "/chat?guest=1");
+    expect(screen.getByTestId("aidt-studio-model-policy-toggle")).toHaveTextContent("模型策略");
+    expect(screen.queryByTestId("aidt-studio-tab-models")).toBeNull();
   });
 
   it("forwards ?view=academy to the studio iframe URL", () => {
@@ -46,7 +47,7 @@ describe("AidtStudioFrame", () => {
     expect(screen.getByTestId("aidt-studio-tab-academy")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("switches quick views between workshop, academy, and models", () => {
+  it("switches quick views between workshop and academy", () => {
     render(<AidtStudioFrame />);
 
     const iframe = screen.getByTestId("aidt-studio-iframe");
@@ -55,10 +56,6 @@ describe("AidtStudioFrame", () => {
     fireEvent.click(screen.getByTestId("aidt-studio-tab-academy"));
     expect(iframe).toHaveAttribute("src", "/_aidt/index.html?view=academy");
     expect(screen.getByTestId("aidt-studio-tab-academy")).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(screen.getByTestId("aidt-studio-tab-models"));
-    expect(iframe).toHaveAttribute("src", "/_aidt/index.html?view=models");
-    expect(screen.getByTestId("aidt-studio-tab-models")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByTestId("aidt-studio-tab-workshop"));
     expect(iframe).toHaveAttribute("src", "/_aidt/index.html?view=workshop");

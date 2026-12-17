@@ -285,6 +285,8 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     await waitFor(() => {
       expect(screen.getByTestId("policy-preset-hybrid-cn")).toHaveTextContent("国内均衡优选");
     });
+    expect(screen.getByTestId("policy-local-first-summary")).toHaveTextContent("全套餐本地优先能力");
+    expect(screen.getByTestId("policy-local-first-summary")).toHaveTextContent("WorkspaceX 云端模型");
     zhView.unmount();
 
     const enView = render(
@@ -298,6 +300,12 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
         "A · Pure Local Zero-Cost",
       );
     });
+    expect(screen.getByTestId("policy-local-first-summary")).toHaveTextContent(
+      "Local-First Across All Plans (A/B/C/D)",
+    );
+    expect(screen.getByTestId("policy-local-first-summary")).toHaveTextContent(
+      "WorkspaceX Cloud models",
+    );
     expect(screen.getByTestId("policy-slot-chat-reasoning")).toHaveTextContent(
       "Deep Reasoning & Agents/Skills",
     );
@@ -383,21 +391,23 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
         <OnboardingJourneyGuide isGuest orgId="guest-local-org" />
       </I18nProvider>,
     );
-    expect(screen.getByTestId("onboarding-stage-label")).toHaveTextContent("未注册访客");
-
-    // Expand shortcuts & 10-milestone checklist drawer, then click 1-click language toggle
-    fireEvent.click(screen.getByTestId("onboarding-shortcuts-toggle"));
+    expect(screen.getByTestId("onboarding-stage-label")).toHaveTextContent("免登录体验");
     fireEvent.click(screen.getByTestId("onboarding-checklist-toggle"));
-    fireEvent.click(screen.getByTestId("onboarding-language-toggle"));
+    expect(screen.getByTestId("guest-core-quick-links")).toBeInTheDocument();
+    guestView.unmount();
 
-    expect(screen.getByTestId("onboarding-stage-label")).toHaveTextContent(
-      "Guest · Zero-Login Local Experience",
+    const enGuestView = render(
+      <I18nProvider initialLocale="en">
+        <OnboardingJourneyGuide isGuest orgId="guest-local-org" />
+      </I18nProvider>,
     );
+    fireEvent.click(screen.getByTestId("onboarding-checklist-toggle"));
+    expect(screen.getByTestId("onboarding-stage-label")).toHaveTextContent("Guest Trial");
     expect(screen.getByTestId("guest-register-claim-cta")).toHaveTextContent(
       "Sign Up Free & Sync to Cloud",
     );
-    assertZeroEnglishCjkLeak(guestView.container);
-    guestView.unmount();
+    assertZeroEnglishCjkLeak(enGuestView.container);
+    enGuestView.unmount();
 
     const regView = render(
       <I18nProvider initialLocale="en">
@@ -521,8 +531,7 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
       </I18nProvider>,
     );
 
-    // Expand EditionBanner capability gaps & EditionSwitch dialog
-    fireEvent.click(screen.getByTestId("edition-banner-toggle"));
+    // Expand EditionSwitch dialog from slim EditionBanner
     fireEvent.click(screen.getByTestId("edition-switch-open"));
 
     await waitFor(() => {

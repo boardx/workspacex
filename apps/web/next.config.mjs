@@ -225,7 +225,11 @@ const nextConfig = {
           { source: "/_aidt/api/:path*", destination: `${aidtOrigin}/api/:path*` },
           { source: "/_aidt/:path*", destination: `${aidtOrigin}/:path*` },
         ]
-      : [];
+      : [
+          { source: "/_aidt", destination: "/_aidt/index.html" },
+          { source: "/aidt-studio", destination: "/_aidt/index.html" },
+          { source: "/aidt-studio/:path*", destination: "/_aidt/:path*" },
+        ];
 
     const fullstackApiOrigin = process.env.FULLSTACK_E2E_API_ORIGIN;
     const apiOrigin = fullstackApiOrigin ?? process.env.CHAT_READ_E2E_API_ORIGIN;

@@ -646,6 +646,39 @@ export function ModelRoutingPolicyPanel({
 
       {activeTab === "policy" ? (
         <div className="space-y-5">
+          {/* Local-first capability summary across all plans (A/B/C/D) */}
+          <div
+            data-testid="policy-local-first-summary"
+            className="flex flex-col gap-2 rounded-card border border-border bg-muted/40 p-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-12 font-semibold text-foreground">
+                <ShieldCheck aria-hidden className="h-3.5 w-3.5 text-success" />
+                {t("shell.modelPolicy.localFirst.heading")}
+              </span>
+              <span className="rounded-full border border-success-tint-foreground/20 bg-success-tint px-2 py-0.5 text-10 font-medium text-success-tint-foreground">
+                {t("shell.modelPolicy.localFirst.badge")}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground">
+                <Mic aria-hidden className="h-3 w-3 text-primary" />
+                {t("shell.modelPolicy.localFirst.asr")}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground">
+                <Sparkles aria-hidden className="h-3 w-3 text-primary" />
+                {t("shell.modelPolicy.localFirst.title")}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground">
+                <Volume2 aria-hidden className="h-3 w-3 text-primary" />
+                {t("shell.modelPolicy.localFirst.tts")}
+              </span>
+            </div>
+            <p className="text-11 text-muted-foreground">
+              {t("shell.modelPolicy.localFirst.chatHint")}
+            </p>
+          </div>
+
           {/* 1. 4 Strategy Presets */}
           <section aria-label={t("shell.modelPolicy.presetsAria")} className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-1">
