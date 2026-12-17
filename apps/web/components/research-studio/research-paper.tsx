@@ -42,7 +42,7 @@ export function ResearchPaper({ topic, view, select, open, close, output, histor
           </select>
           <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-primary" />
         </label>
-        <button type="button" className="ml-auto rounded-full p-2 hover:bg-muted" aria-label={t("research.canvas.close")} onClick={close}><X className="size-5" /></button>
+        <button type="button" className="ml-auto rounded-full p-2 transition-colors hover:bg-muted" aria-label={t("research.canvas.close")} onClick={close}><X className="size-5" /></button>
       </div>
       {writing && <p role="status" className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />{t("research.canvas.writing")}

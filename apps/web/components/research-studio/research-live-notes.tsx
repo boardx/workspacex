@@ -31,7 +31,7 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
           {source.presentation.summary}
         </p>)}
         {(records.length > 0 || searches.length > 0) && <details className="group space-y-3">
-          <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-full research-chip px-3 py-2 text-xs font-medium hover:bg-accent">
+          <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-full research-chip px-3 py-2 text-xs font-medium transition-colors hover:bg-accent">
             <span aria-hidden className="flex -space-x-1">
               {Array.from(new Set(records.map(source => {
                 try { return new URL(source.url).hostname.replace(/^www[.]/, ""); }
@@ -42,7 +42,7 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
             <ChevronDown aria-hidden className="size-4 shrink-0 group-open:rotate-180" />
           </summary>
           {records.map(source => <figure key={source.id} className="space-y-1 border-l-2 border-primary/40 pl-4 text-sm">
-            <figcaption><a href={source.url} target="_blank" rel="noreferrer" className="break-words font-medium text-primary hover:underline">{source.presentation?.title || source.title}</a></figcaption>
+            <figcaption><a href={source.url} target="_blank" rel="noreferrer" className="break-words font-medium text-primary transition-colors hover:underline">{source.presentation?.title || source.title}</a></figcaption>
             {source.verifiedExcerpt && <blockquote className="break-words leading-6 text-muted-foreground">{source.verifiedExcerpt}</blockquote>}
           </figure>)}
         {searches.length > 0 && (records.length > 0 ? <details className="text-sm text-muted-foreground">
