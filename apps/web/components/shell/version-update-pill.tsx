@@ -86,7 +86,13 @@ function isNativeMode(mode: ComponentRuntimePhase): mode is NativeUpdateExecutio
  * Desktop client version indicator and 1-click upgrade popover.
  * Returns null in normal web browsers without probing local update endpoints.
  */
-export function VersionUpdatePill({ className }: { className?: string }): React.ReactElement | null {
+export function VersionUpdatePill({
+  className,
+  align = "left",
+}: {
+  className?: string;
+  align?: "left" | "right";
+}): React.ReactElement | null {
   const { t, locale } = useI18n();
   const localeRef = React.useRef<Locale>(locale);
   localeRef.current = locale;
@@ -598,7 +604,10 @@ export function VersionUpdatePill({ className }: { className?: string }): React.
           role="dialog"
           aria-label={t("shell.updater.dialogAria")}
           data-testid="version-update-popover"
-          className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-lg"
+          className={cn(
+            "absolute top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl",
+            align === "right" ? "right-0" : "left-0",
+          )}
         >
           <div className="flex items-start justify-between gap-2">
             <div>

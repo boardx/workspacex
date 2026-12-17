@@ -142,7 +142,7 @@ export function EditionSwitch({ compact = false }: { compact?: boolean } = {}): 
           <ul data-testid="edition-switch-notes" className="space-y-1.5">
             {CLOUD_SWITCH_NOTES.map((note) => (
               <li key={note.id} data-testid={`edition-switch-note-${note.id}`} className="text-12 text-muted-foreground">
-                {locale === "en" ? t(SWITCH_NOTE_KEYS[note.id]) : note.statement}
+                {t(SWITCH_NOTE_KEYS[note.id])}
               </li>
             ))}
           </ul>
