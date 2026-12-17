@@ -13,8 +13,48 @@ import { apiRequest } from "./api-client";
 
 export type PlatformAccess = z.infer<typeof platformMembers.operations.getPlatformAccess.out>;
 
-export async function getPlatformAccess(): Promise<PlatformAccess> {
-  return apiRequest<PlatformAccess>(platformMembers.operations.getPlatformAccess.path, { method: "GET" });
+export const GUEST_PLATFORM_ACCESS: PlatformAccess = {
+  platformSuperuser: false,
+  platformAdmin: false,
+  platformOperator: false,
+};
+
+function readBrowserSessionToken(): string | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem("wsx.sessionToken") : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isUnauthenticatedOrGuestToken(token: string | null | undefined): boolean {
+  if (!token) return true;
+  const trimmed = token.trim();
+  return trimmed.length === 0 || trimmed === "guest-local-offline" || trimmed === "preview-token";
+}
+
+export function isGuestPlatformViewer(
+  userId: string | null | undefined,
+  sessionToken?: string | null,
+): boolean {
+  if (!userId) return true;
+  const trimmedId = userId.trim();
+  if (trimmedId.length === 0 || trimmedId === "guest-local-user" || trimmedId === "preview-user") {
+    return true;
+  }
+  const effectiveToken = sessionToken !== undefined ? sessionToken : readBrowserSessionToken();
+  return isUnauthenticatedOrGuestToken(effectiveToken);
+}
+
+export async function getPlatformAccess(sessionToken?: string | null): Promise<PlatformAccess> {
+  const effectiveToken = sessionToken !== undefined ? sessionToken : readBrowserSessionToken();
+  if (isUnauthenticatedOrGuestToken(effectiveToken)) {
+    return GUEST_PLATFORM_ACCESS;
+  }
+  return apiRequest<PlatformAccess>(platformMembers.operations.getPlatformAccess.path, {
+    method: "GET",
+    ...(sessionToken !== undefined ? { sessionToken } : {}),
+  });
 }
 
 /**
@@ -32,15 +72,25 @@ export function invalidatePlatformAccess(): void {
 /**
  * `undefined` = 还没有答案（未登录，或请求在飞）。调用方据此**先不画**平台入口——
  * 见 `lib/navigation.ts` 的 `NavViewer.platformOperator` 注释。
+ * 访客态（`guest-local-user` / 无真实 bearer token）直接短路返回零权限默认值，绝不发 401 请求。
  */
-export function usePlatformAccess(userId: string | null): PlatformAccess | undefined {
-  const [access, setAccess] = React.useState<PlatformAccess | undefined>(() =>
-    userId ? cache.get(userId) : undefined,
-  );
+export function usePlatformAccess(
+  userId: string | null,
+  sessionToken?: string | null,
+): PlatformAccess | undefined {
+  const [access, setAccess] = React.useState<PlatformAccess | undefined>(() => {
+    if (!userId) return undefined;
+    if (isGuestPlatformViewer(userId, sessionToken)) return GUEST_PLATFORM_ACCESS;
+    return cache.get(userId);
+  });
 
   React.useEffect(() => {
     if (!userId) {
       setAccess(undefined);
+      return;
+    }
+    if (isGuestPlatformViewer(userId, sessionToken)) {
+      setAccess(GUEST_PLATFORM_ACCESS);
       return;
     }
     const cached = cache.get(userId);
@@ -49,7 +99,7 @@ export function usePlatformAccess(userId: string | null): PlatformAccess | undef
       return;
     }
     let cancelled = false;
-    void getPlatformAccess()
+    void getPlatformAccess(sessionToken)
       .then((out) => {
         cache.set(userId, out);
         if (!cancelled) setAccess(out);
@@ -62,7 +112,7 @@ export function usePlatformAccess(userId: string | null): PlatformAccess | undef
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, sessionToken]);
 
   return access;
 }

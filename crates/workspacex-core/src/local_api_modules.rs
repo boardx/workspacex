@@ -22,6 +22,9 @@ use crate::local_api::{
     DEFAULT_LOCAL_ORG_ID, OFFICIAL_EXPERTS,
 };
 
+#[path = "local_api_kg.rs"]
+mod local_api_kg;
+
 /// Initializes all SQLite tables required by extended local API modules.
 pub(crate) fn init_module_tables(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
@@ -102,6 +105,11 @@ pub(crate) async fn try_handle_module_request(
     ) {
         return handle_home_inbox_feedback_routes(state, method, path, segs, query, locale, req)
             .await;
+    }
+    if segs.first() == Some(&"knowledge-graph")
+        || (segs.first() == Some(&"platform") && segs.get(1) == Some(&"knowledge-graph"))
+    {
+        return local_api_kg::handle_knowledge_graph_routes(state, method, segs, req).await;
     }
     None
 }

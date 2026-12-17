@@ -55,7 +55,7 @@ export function IconRail({
   // 判定不写在这里——`navSegmentsForViewer` 是单一事实源，见 `lib/navigation.ts`。
   // ⚠ 过滤是展示层的事，不是权限：服务端的 guard 一条都没有因此变松。
   const session = useOptionalSession();
-  const access = usePlatformAccess(session?.session?.userId ?? null);
+  const access = usePlatformAccess(session?.session?.userId ?? null, session?.session?.sessionToken);
   const segments = localizeNavigation(navSegmentsForViewer({
     orgName: identity.org.name,
     orgRole: identity.orgRole,

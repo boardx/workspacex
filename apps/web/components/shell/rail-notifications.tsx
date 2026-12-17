@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { TaskNotifications } from "@/components/chat/workbench/task-notifications";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { workbenchThreadPath } from "@/lib/chat-workbench/project-scope";
+import { isUnauthenticatedOrGuestToken } from "@/lib/live-platform-access";
 import type { Notification } from "@repo/contracts/notifications";
 
 export function RailNotifications(): React.JSX.Element | null {
@@ -27,7 +28,7 @@ export function RailNotifications(): React.JSX.Element | null {
     },
     [router],
   );
-  if (bearer === null) return null;
+  if (bearer === null || isUnauthenticatedOrGuestToken(bearer)) return null;
   return (
     <TaskNotifications
       variant="rail"
