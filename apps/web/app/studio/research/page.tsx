@@ -18,11 +18,9 @@ function serializeSearchParams(
 /**
  * 退役生产路由重定向到现行 `/research`，并完整保留 `?guest=1` 等查询参数。
  */
-export default function RetiredContextPackStudioPage({
-  searchParams,
-}: {
+export default function RetiredContextPackStudioPage(props: {
   searchParams?: Record<string, string | string[] | undefined>;
-} = {}) {
-  const qs = serializeSearchParams(searchParams);
+}) {
+  const qs = serializeSearchParams(props?.searchParams);
   redirect(qs ? `/research?${qs}` : "/research");
 }

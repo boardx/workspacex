@@ -18,11 +18,9 @@ function serializeSearchParams(
 /**
  * `/studio/itv` 别名路由：重定向到现行 `/itv` 并完整保留 `?guest=1` 等查询参数。
  */
-export default function StudioItvRedirectPage({
-  searchParams,
-}: {
+export default function StudioItvRedirectPage(props: {
   searchParams?: Record<string, string | string[] | undefined>;
-} = {}) {
-  const qs = serializeSearchParams(searchParams);
+}) {
+  const qs = serializeSearchParams(props?.searchParams);
   redirect(qs ? `/itv?${qs}` : "/itv");
 }
