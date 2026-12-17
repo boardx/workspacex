@@ -38,9 +38,9 @@ export function ResearchMaterials({ projectId, ids, change }: {
           placeholder={t("research.files.find")} value={query} onChange={event => setQuery(event.target.value)} />
         <div className="flex flex-wrap items-center gap-x-4 text-xs">
           <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={only} onChange={event => setOnly(event.target.checked)} />{t("research.files.only")}</label>
-          <button type="button" className="min-h-10 underline disabled:opacity-50" disabled={!additions.length || ids.length >= 100}
+          <button type="button" className="min-h-10 underline disabled:bg-disabled disabled:text-disabled-foreground" disabled={!additions.length || ids.length >= 100}
             onClick={() => change([...ids, ...additions.slice(0, 100 - ids.length)])}>{t("research.files.all")}</button>
-          <button type="button" className="min-h-10 underline disabled:opacity-50" disabled={!ids.length}
+          <button type="button" className="min-h-10 underline disabled:bg-disabled disabled:text-disabled-foreground" disabled={!ids.length}
             onClick={() => { change([]); setOnly(false); }}>{t("research.files.clear")}</button>
         </div>
         <p className="text-xs text-muted-foreground" role="status">{t("research.files.loaded", { count: files.length })}
