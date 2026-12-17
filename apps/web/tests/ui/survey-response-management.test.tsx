@@ -251,3 +251,21 @@ it("does not let a duplicate trigger expose stale answers or attachments anywher
   expect(read).not.toHaveBeenCalled();
   expect(source).toEqual(original);
 });
+
+it("gives repeated matrix rows and reserved Other labels distinct wide CSV columns", () => {
+  const fields: SurveyWorkflowQuestion[] = [
+    { ...q, options: ["other", "other_text"], config: { ...q.config, other: true } },
+    { ...note, type: "matrix_input", config: { rows: [
+      { id: "a", label: "体验" }, { id: "b", label: "体验" }, { id: "c", label: "体验 (2)" },
+    ] } },
+  ];
+  const source = row("1", { answers: [
+    { questionId: q.id, value: ["drive"] },
+    { questionId: note.id, value: { a: "好", b: "一般", c: "优秀" } },
+  ] });
+  const [header, values] = surveyResponseCsv([source], fields, "anonymous", { wide: true }).split("\r\n");
+  const keys = header!.split(",");
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(keys.at(-1)).toBe('"Q2 反馈 · 体验 (2)"');
+  expect(values).toContain('"1","0","0","","好","一般","优秀"');
+});

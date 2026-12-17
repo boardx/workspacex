@@ -14,6 +14,22 @@ function csvRow(values: string[]): string {
   return values.map(csvCell).join(",");
 }
 
+// Preserve even author-defined suffixes like "Experience (2)" when resolving collisions.
+function distinctHeaders(headers: string[]) {
+  const reserved = new Set(headers);
+  const next = new Map<string, number>();
+  return headers.map(header => {
+    let ordinal = next.get(header);
+    if (ordinal === undefined) {
+      next.set(header, 2);
+      return header;
+    }
+    while (reserved.has(`${header} (${ordinal})`)) ordinal++;
+    next.set(header, ordinal + 1);
+    return `${header} (${ordinal})`;
+  });
+}
+
 export type SurveyCsvOptions = { wide: boolean; questionIds?: string[] };
 export function surveyCsvQuestions(questions: SurveyWorkflowQuestion[], anonymity: "anonymous" | "identified") {
   return questions
@@ -75,7 +91,7 @@ export function surveyResponseCsv(
   const header = csvRow([
     "response_id", "submitted_at_utc", "duration_seconds", "quality", "analysis",
     ...(identified ? ["submitter"] : []),
-    ...columns.flatMap(group => group.headers),
+    ...distinctHeaders(columns.flatMap(group => group.headers)),
   ]);
   const rows = responses.map(response => {
     const { answers } = responseAnswers(response, questions);
