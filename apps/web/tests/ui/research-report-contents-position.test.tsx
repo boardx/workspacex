@@ -22,3 +22,16 @@ it("locates a nested note and updates the active chapter after scrolling", async
     vi.restoreAllMocks();
   }
 });
+
+it("filters long contents, recovers from no matches and preserves the original numbering", () => {
+  const sections = Array.from({ length: 8 }, (_, i) => ({ sectionId: String(i), title: "Topic " + i, body: "body" }));
+  render(<ResearchReportContents report={{ title: "Study", summary: "", sections, references: [] }}
+    headings={{ summary: "Summary", introduction: "Introduction", conclusion: "Conclusion", references: "References", contents: "Contents" }} />);
+  const input = screen.getByRole("searchbox");
+  fireEvent.change(input, { target: { value: "TOPIC 7" } });
+  expect(screen.getByRole("link")).toHaveAttribute("href", "#research-report-section-7");
+  fireEvent.change(input, { target: { value: "unmatched" } });
+  expect(screen.queryByRole("link")).toBeNull();
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.getAllByRole("link")).toHaveLength(8);
+});
