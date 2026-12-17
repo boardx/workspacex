@@ -32,7 +32,7 @@ import {
  * 一个从没点过「以后都允许」的组织在这里看到的空清单，正是"当前没有任何长期授权在生效"
  * 这条事实本身——它与"这个功能不存在"是两件事，所以有独立文案，不是隐藏区块。
  */
-export function StandingToolGrantsSection(): JSX.Element {
+export function StandingToolGrantsSection({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }): JSX.Element {
   const { t, locale } = useI18n();
   const [state, setState] = React.useState<UiState>("loading");
   const [rows, setRows] = React.useState<StandingToolGrantsOut>([]);
@@ -50,6 +50,7 @@ export function StandingToolGrantsSection(): JSX.Element {
     );
   }, [rows, searchQuery]);
 
+  const active = React.useRef(false);
   const load = React.useCallback(async () => {
     setState("loading");
     try {
@@ -61,23 +62,30 @@ export function StandingToolGrantsSection(): JSX.Element {
     }
   }, []);
 
-  React.useEffect(() => { void load(); }, [load]);
+  React.useEffect(() => {
+    active.current = true;
+    void load();
+    return () => { active.current = false; };
+  }, [load]);
 
   const revoke = async (grantId: string) => {
     if (busyId) return;
     setBusyId(grantId);
+    onBusyChange?.(true);
     setError(null);
     try {
       await revokeStandingToolGrant(grantId);
-      // 撤销后重新拉清单，而不是本地删一行：另一位管理员可能同时撤了别的行，
-      // 本地推断出来的清单会和服务端不一致——而这一屏的全部价值就是"能看见真的还剩什么"。
-      await load();
     } catch (cause) {
-      setError(cause instanceof ApiError && cause.status === 404
-        ? "missing" : "failed");
-      await load();
-    } finally {
+      if (active.current) {
+        setError(cause instanceof ApiError && cause.status === 404 ? "missing" : "failed");
+      }
+    }
+    // The list endpoint uses the current session. Never follow a completed write into another session.
+    if (!active.current) return;
+    await load();
+    if (active.current) {
       setBusyId(null);
+      onBusyChange?.(false);
     }
   };
 
@@ -101,8 +109,9 @@ export function StandingToolGrantsSection(): JSX.Element {
           </p>
         ) : (
           <div className="flex flex-col gap-2.5">
-            {rows.length > 3 && (
+            {(rows.length > 3 || searchQuery !== "") && (
               <Input
+                type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={locale === "zh-CN" ? "按工具名或授权人搜索…" : "Filter by tool or approver…"}
@@ -111,14 +120,15 @@ export function StandingToolGrantsSection(): JSX.Element {
                 className="max-w-xs"
               />
             )}
+            {filteredRows.length === 0 && <p role="status">{t("orgControlsRedesign.noMatches")}</p>}
             <ul className="flex flex-col gap-2">
             {filteredRows.map((row) => (
               <li
                 key={row.grantId}
                 data-testid="standing-tool-grant-row"
-                className="flex items-center justify-between gap-3 rounded-control border border-border p-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border p-3"
               >
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5 break-all">
                   <span className="text-13 font-medium">{row.toolName}</span>
                   <span className="text-11 text-muted-foreground">
                     {row.grantedByUserId ? t("orgProfile.approver", { userId: row.grantedByUserId }) : t("orgProfile.missingApprover")}
@@ -127,6 +137,7 @@ export function StandingToolGrantsSection(): JSX.Element {
                 </div>
                 <Button
                   variant="destructive"
+                  aria-label={`${t(busyId === row.grantId ? "orgProfile.revoking" : "orgProfile.revoke")} · ${row.toolName}`}
                   data-testid="standing-tool-grant-revoke"
                   disabled={busyId !== null}
                   onClick={() => void revoke(row.grantId)}

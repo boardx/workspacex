@@ -1,4 +1,5 @@
 "use client";
+import { OperatorSessionBoundary } from "./operator-session-boundary";
 import * as React from "react";
 import { PlatformModelTestRequest, operations as ModelTestContract, type PlatformModelTestCapability } from "@repo/contracts/platform-model-test";
 import { AdminScreen } from "./admin-screen";
@@ -25,6 +26,10 @@ function explain(error: unknown): ModelTestbenchKey {
   if (error instanceof ApiError && error.status === 404) return "modelTestbench.error.notFound";
   return "modelTestbench.error.unavailable";
 }
+function lookupFailure(error: unknown): ModelTestbenchKey {
+  const reason = explain(error);
+  return reason === "modelTestbench.error.unavailable" ? "modelTestbench.lookupFailure" : reason;
+}
 function unavailableReason(candidate: ModelTestCandidate, t: ReturnType<typeof useI18n>["t"]): string | null {
   if (!candidate.available) return candidate.reason ? reasonLabel(candidate.reason, t) : t("modelTestbench.reason.configuration-unconfirmed");
   if (!candidate.modelProvider || !candidate.runtimeModelId) return t("modelTestbench.reason.route-unconfirmed");
@@ -36,8 +41,16 @@ function unavailableReason(candidate: ModelTestCandidate, t: ReturnType<typeof u
 const unsettled = (record: PlatformModelTestRecord | null) => !record || record.state === "queued" || record.state === "dispatching" || record.state === "unknown" || record.settlementState !== "settled";
 /** lint-no-backend-badge:backed-by-children — candidates/start/get/cancel use validated live API responses. */
 export function PlatformModelTestbench() {
+  return <OperatorSessionBoundary><TestbenchBody /></OperatorSessionBoundary>;
+}
+
+function TestbenchBody() {
   const { t } = useI18n();
   const [orgs, setOrgs] = React.useState<OrganizationList | null>(null), [search, setSearch] = React.useState("");
+  const [directory, setDirectory] = React.useState<{ query: string; cursors: string[] }>({ query: "", cursors: [] });
+  const [orgError, setOrgError] = React.useState<ModelTestbenchKey | null>(null);
+  const [candidateError, setCandidateError] = React.useState<ModelTestbenchKey | null>(null);
+  const [retry, setRetry] = React.useState(0);
   const [orgId, setOrgId] = React.useState(""), [candidates, setCandidates] = React.useState<ModelTestCandidate[] | null>(null), [selected, setSelected] = React.useState("");
   const [prompt, setPrompt] = React.useState(""), [voice, setVoice] = React.useState(""), [language, setLanguage] = React.useState(""), [documents, setDocuments] = React.useState("");
   const [audio, setAudio] = React.useState(""), [sampleRate, setSampleRate] = React.useState("16000");
@@ -51,31 +64,57 @@ export function PlatformModelTestbench() {
   const candidate = candidates?.find((row, index) => String(index) === selected);
   const locked = busy || (attempt.current !== null && unsettled(record));
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; active.current?.abort(); candidateAbort.current?.abort(); }; }, []);
-  async function loadOrganizations(cursor?: string) {
-    const version = ++orgGeneration.current; setLoadingOrgs(true); setError(null);
-    try { const value = await listPlatformOrganizations(search, cursor); if (mounted.current && version === orgGeneration.current) setOrgs(value); }
-    catch (cause) { if (mounted.current && version === orgGeneration.current) setError(explain(cause)); }
-    finally { if (mounted.current && version === orgGeneration.current) setLoadingOrgs(false); }
+  const directoryLocked = loadingOrgs || busy || attempt.current !== null;
+  const queryEdited = search.trim() !== directory.query;
+  function clearInputs() {
+    setCost(""); setTimeoutValue(""); setQuantity(""); setOutput("");
+    setPrompt(""); setAudio(""); setVoice(""); setLanguage(""); setDocuments("");
+    setSampleRate("16000"); setConfirmed(false);
+  }
+  function chooseOrganization(id: string) {
+    if (id === orgId || attempt.current) return;
+    clearInputs();
+    setCandidates(null); setSelected(""); setCandidateError(null); setError(null);
+    if (orgId) setRecoveryId("");
+    setOrgId(id);
+  }
+  async function loadOrganizations(query = search.trim(), cursors: string[] = []) {
+    const version = ++orgGeneration.current;
+    setLoadingOrgs(true); setOrgError(null);
+    try {
+      const value = await listPlatformOrganizations(query, cursors.at(-1));
+      if (!mounted.current || version !== orgGeneration.current) return;
+      // A hidden selection must never remain eligible for a billable request.
+      if (!value.organizations.some(row => row.orgId === orgId)) chooseOrganization("");
+      setOrgs(value);
+      setDirectory({ query, cursors });
+    } catch (cause) {
+      if (mounted.current && version === orgGeneration.current) setOrgError(lookupFailure(cause));
+    } finally {
+      if (mounted.current && version === orgGeneration.current) setLoadingOrgs(false);
+    }
   }
   React.useEffect(() => { void loadOrganizations(); /* initial empty search only */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     candidateAbort.current?.abort(); const abort = new AbortController(); candidateAbort.current = abort;
-    const version = ++generation.current; setCandidates(null); setSelected(""); setConfirmed(false); setError(null);
+    const version = ++generation.current; setCandidates(null); setSelected(""); setConfirmed(false); setCandidateError(null);
     if (!orgId) return () => abort.abort();
     void getModelTestCandidates(orgId, abort.signal).then(value => { if (!abort.signal.aborted && mounted.current && version === generation.current) setCandidates(value); })
-      .catch(cause => { if (!abort.signal.aborted && mounted.current && version === generation.current) setError(explain(cause)); });
+      .catch(cause => { if (!abort.signal.aborted && mounted.current && version === generation.current) setCandidateError(lookupFailure(cause)); });
     return () => abort.abort();
-  }, [orgId]);
+  }, [orgId, retry]);
   const resetConfirmation = () => setConfirmed(false);
   const input = !candidate ? null : candidate.capability === "text" || candidate.capability === "image-generation" ? { prompt }
     : candidate.capability === "text-to-speech" ? { text: prompt, voice, ...(language ? { language } : {}) }
     : candidate.capability === "speech-to-text" ? { audioBase64: audio, sampleRateHz: Number(sampleRate), channels: 1, format: "pcm16" }
     : candidate.capability === "embedding" ? { texts: prompt.split("\n") } : { query: prompt, documents: documents.split("\n") };
+  // Number() also accepts hexadecimal and scientific notation. These limits are decimal counts.
+  const count = (value: string) => /^\d+$/.test(value.trim()) ? Number(value) : Number.NaN;
   const parsed = PlatformModelTestRequest.safeParse({ testId: "00000000-0000-4000-8000-000000000000", orgId, modelId: candidate?.modelId, capability: candidate?.capability, declaredNonConfidential: confirmed, input,
-    bounds: { maximumCostMicros: modelTestAmountToMicros(cost) ?? "", timeoutMs: Number(timeout), ...(candidate?.capability === "text" ? { maxOutputTokens: Number(output) } : {}), ...(["image-generation", "text-to-speech", "speech-to-text"].includes(candidate?.capability ?? "") ? { maximumQuantity: quantity } : {}) } });
-  const overBounds = !!candidate && ((candidate.maximumOutputTokens !== null && candidate.capability === "text" && Number(output) > candidate.maximumOutputTokens)
-    || (candidate.maximumQuantity !== null && /^(0|[1-9]\d*)$/.test(quantity) && BigInt(quantity) > BigInt(candidate.maximumQuantity)));
-  const canStart = !!candidate && unavailableReason(candidate, t) === null && parsed.success && !overBounds && !locked;
+    bounds: { maximumCostMicros: modelTestAmountToMicros(cost) ?? "", timeoutMs: count(timeout), ...(candidate?.capability === "text" ? { maxOutputTokens: count(output) } : {}), ...(["image-generation", "text-to-speech", "speech-to-text"].includes(candidate?.capability ?? "") ? { maximumQuantity: quantity } : {}) } });
+  const overBounds = !!candidate && ((candidate.maximumOutputTokens !== null && candidate.capability === "text" && count(output) > candidate.maximumOutputTokens)
+    || (candidate.maximumQuantity !== null && /^(0|[1-9]\d{0,18})$/.test(quantity) && BigInt(quantity) > BigInt(candidate.maximumQuantity)));
+  const canStart = !directoryLocked && !orgError && !!candidate && unavailableReason(candidate, t) === null && parsed.success && !overBounds && !locked;
   function accept(value: PlatformModelTestRecord, current: { testId: string; orgId: string; modelId?: string; capability?: PlatformModelTestCapability }) {
     if (value.testId !== current.testId || value.orgId !== current.orgId || (current.modelId !== undefined && value.modelId !== current.modelId) || (current.capability !== undefined && value.capability !== current.capability)) throw new Error("response_identity_mismatch");
     if (mounted.current && attempt.current === current) setRecord(value);
@@ -101,7 +140,7 @@ export function PlatformModelTestbench() {
     finally { operationBusy.current = false; if (mounted.current && attempt.current === current) setBusy(false); }
   }
   async function recover() {
-    if (operationBusy.current || attempt.current) return;
+    if (operationBusy.current || attempt.current || loadingOrgs || orgError) return;
     const identity = ModelTestContract.get.in.safeParse({ testId: recoveryId.trim(), orgId });
     if (!identity.success) { setError("modelTestbench.error.recovery"); return; }
     const current = identity.data; attempt.current = current; operationBusy.current = true;
@@ -114,47 +153,105 @@ export function PlatformModelTestbench() {
   function prepareAnother() {
     if (busy || (record && ["queued", "dispatching"].includes(record.state)) || (unsettled(record) && !acknowledgeHold)) return;
     const previousAttempt = attempt.current;
-    if (previousAttempt) setPrevious(rows => [...rows, { ...previousAttempt, record }]);
+    if (previousAttempt) setPrevious(rows => [
+      { ...previousAttempt, record },
+      ...rows.filter(row => row.testId !== previousAttempt.testId || row.orgId !== previousAttempt.orgId),
+    ]);
     active.current?.abort(); attempt.current = null; setRecord(null); setConfirmed(false); setAcknowledgeHold(false); setError(null);
-    setRecoveryId(""); setCost(""); setTimeoutValue(""); setQuantity(""); setOutput(""); setPrompt(""); setAudio(""); setVoice(""); setLanguage(""); setDocuments("");
+    setRecoveryId(""); clearInputs();
   }
   async function refreshPrevious(testId:string, previousOrgId:string) {
-    if(operationBusy.current)return; operationBusy.current=true;setBusy(true);
+    if(operationBusy.current)return; operationBusy.current=true;setBusy(true);setError(null);
     const abort=new AbortController();active.current=abort;
-    try {const value=await getModelTest(testId,previousOrgId,abort.signal);if(value.testId!==testId||value.orgId!==previousOrgId)throw new Error("response_identity_mismatch");if(mounted.current)setPrevious(rows=>rows.map(row=>row.testId===testId?{...row,record:value}:row));}
+    try {const value=await getModelTest(testId,previousOrgId,abort.signal);if(value.testId!==testId||value.orgId!==previousOrgId)throw new Error("response_identity_mismatch");if(mounted.current)setPrevious(rows=>rows.map(row=>row.testId===testId&&row.orgId===previousOrgId?{...row,record:value}:row));}
     catch(cause){if(!abort.signal.aborted&&mounted.current)setError(explain(cause));}
     finally{operationBusy.current=false;if(mounted.current)setBusy(false);}
   }
+  function invalid(group: "input" | "bounds", key?: string) {
+    return !parsed.success && parsed.error.issues.some(issue =>
+      issue.path[0] === group && (!key || issue.path[1] === key));
+  }
   function field(id: string, label: string, value: string, change: (value: string) => void, hint?: string) {
-    return <div className="space-y-1"><label htmlFor={id} className="text-14 font-medium">{label}</label><Input id={id} value={value} inputMode={id === "test-cost" ? "decimal" : undefined} maxLength={id === "test-cost" ? 20 : undefined} disabled={locked || attempt.current !== null} onChange={event => { change(event.target.value); resetConfirmation(); }} />{hint && <p className="text-12 text-muted-foreground">{hint}</p>}</div>;
+    const amount = id === "test-cost";
+    const timeoutField = id === "test-timeout";
+    const outputField = id === "test-output";
+    const quantityField = id === "test-quantity";
+    const numeric = timeoutField || outputField || quantityField;
+    const problem = amount && invalid("bounds", "maximumCostMicros") ? t("modelTestbench.invalidCost")
+      : timeoutField && invalid("bounds", "timeoutMs") ? t("modelTestbench.invalidTimeout")
+      : (outputField && invalid("bounds", "maxOutputTokens")) || (quantityField && invalid("bounds", "maximumQuantity"))
+        ? t("modelTestbench.invalidCount") : null;
+    const showError = problem && (value || confirmed);
+    const description = [hint && id + "-hint", showError && id + "-error"].filter(Boolean).join(" ");
+    return (
+      <div className="space-y-1">
+        <label htmlFor={id} className="text-14 font-medium">{label}</label>
+        <Input id={id} value={value} inputMode={amount ? "decimal" : numeric ? "numeric" : undefined}
+          aria-invalid={!!showError || ((outputField || quantityField) && overBounds)}
+          aria-describedby={description || undefined} disabled={locked || attempt.current !== null}
+          onChange={event => { change(event.target.value); resetConfirmation(); }} />
+        {hint && <p id={id + "-hint"} className="text-12 text-muted-foreground">{hint}</p>}
+        {showError && <p id={id + "-error"} aria-live="polite" className="text-12 text-destructive">{problem}</p>}
+      </div>
+    );
   }
   return <AdminScreen state="default" moduleLabel={t("modelTestbench.module")} title={t("modelTestbench.title")} hideOrgIdentity liveBacked intro={t("modelTestbench.intro")} emptyHint={t("modelTestbench.emptyHint")} denialReason={t("modelTestbench.denial")} successMessage={t("modelTestbench.success")}>
     <div data-testid="model-testbench-grid" className="grid min-w-0 gap-6 lg:grid-cols-2 [&_button]:break-words">
       <section data-testid="model-testbench-prepare" aria-label={t("modelTestbench.prepare")} className="min-w-0 space-y-4 rounded-lg border p-4">
         <h2 className="text-16 font-semibold">{t("modelTestbench.chooseHeading")}</h2>
-        <form className="flex min-w-0 gap-2 [&>input]:min-w-0 [&>button]:shrink-0" onSubmit={event => { event.preventDefault(); if (!locked) void loadOrganizations(); }}><Input aria-label={t("modelTestbench.searchAria")} value={search} placeholder={t("modelTestbench.searchPlaceholder")} disabled={locked} onChange={event => setSearch(event.target.value)} /><Button type="submit" variant="primary" disabled={locked || loadingOrgs}>{t("modelTestbench.search")}</Button></form>
+        <form className="flex min-w-0 gap-2 [&>input]:min-w-0 [&>button]:shrink-0"
+          onSubmit={event => { event.preventDefault(); if (!directoryLocked) void loadOrganizations(); }}>
+          <Input aria-label={t("modelTestbench.searchAria")} value={search} placeholder={t("modelTestbench.searchPlaceholder")}
+            disabled={busy || attempt.current !== null} onChange={event => setSearch(event.target.value)} />
+          <Button type="submit" variant="primary" disabled={directoryLocked}>{t("modelTestbench.search")}</Button>
+        </form>
         {loadingOrgs && <p data-testid="loading" role="status">{t("modelTestbench.loadingOrganizations")}</p>}
-        {orgs && <><Select aria-label={t("modelTestbench.organizationAria")} placeholder={t("modelTestbench.organizationPlaceholder")} value={orgId} disabled={locked || attempt.current !== null} onValueChange={setOrgId} options={orgs.organizations.map(org => ({ value: org.orgId, label: org.name }))} className="h-auto min-h-8 min-w-0 max-w-full whitespace-normal text-left [&>span]:break-words" />
-          {orgs.organizations.length === 0 && <p data-testid="empty">{t("modelTestbench.noOrganizations")}</p>}<Button variant="outline" disabled={locked || !orgs.nextCursor} onClick={() => void loadOrganizations(orgs.nextCursor ?? undefined)}>{t("modelTestbench.nextOrganizations")}</Button></>}
+        {orgError && <p data-testid="err-test" role="alert" className="text-destructive">{t(orgError)}</p>}
+        {orgs && <>
+          <Select aria-label={t("modelTestbench.organizationAria")} placeholder={t("modelTestbench.organizationPlaceholder")}
+            value={orgId} disabled={directoryLocked || !!orgError || !orgs.organizations.length} onValueChange={chooseOrganization}
+            options={orgs.organizations.map(org => ({ value: org.orgId, label: org.name }))}
+            className="h-auto min-h-8 min-w-0 max-w-full whitespace-normal text-left [&>span]:break-words" />
+          {orgId && <p className="break-all text-12 text-muted-foreground">{t("modelTestbench.orgIdentity", { orgId })}</p>}
+          {!orgError && !loadingOrgs && orgs.organizations.length === 0 && <p data-testid="empty">{t("modelTestbench.noOrganizations")}</p>}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" disabled={directoryLocked || queryEdited || !directory.cursors.length}
+              onClick={() => void loadOrganizations(directory.query, directory.cursors.slice(0, -1))}>
+              {t("modelTestbench.previousOrganizations")}
+            </Button>
+            <span aria-live="polite" className="text-12 tabular-nums">{t("modelTestbench.orgPage", { page: directory.cursors.length + 1 })}</span>
+            <Button variant="outline" disabled={directoryLocked || queryEdited || !orgs.nextCursor}
+              onClick={() => { if (orgs.nextCursor) void loadOrganizations(directory.query, [...directory.cursors, orgs.nextCursor]); }}>
+              {t("modelTestbench.nextOrganizations")}
+            </Button>
+          </div>
+        </>}
         <form aria-label={t("modelTestbench.recoverAria")} className="space-y-2 rounded border p-3 [&>button]:h-auto [&>button]:whitespace-normal" onSubmit={event => { event.preventDefault(); void recover(); }}>
           <label htmlFor="test-recovery-id" className="text-14 font-medium">{t("modelTestbench.recoveryId")}</label>
-          <Input id="test-recovery-id" value={recoveryId} disabled={busy || attempt.current !== null} onChange={event => setRecoveryId(event.target.value)} placeholder={t("modelTestbench.recoveryPlaceholder")} />
-          <p className="text-12 text-muted-foreground">{t("modelTestbench.recoveryHint")}</p>
-          <Button type="submit" variant="primary" disabled={!orgId || !recoveryId.trim() || busy || attempt.current !== null}>{t("modelTestbench.recover")}</Button>
+          <Input id="test-recovery-id" aria-describedby="test-recovery-hint" value={recoveryId} disabled={busy || attempt.current !== null} onChange={event => { setRecoveryId(event.target.value); if (error === "modelTestbench.error.recovery") setError(null); }} placeholder={t("modelTestbench.recoveryPlaceholder")} />
+          <p id="test-recovery-hint" className="text-12 text-muted-foreground">{t("modelTestbench.recoveryHint")}</p>
+          <Button type="submit" variant="primary" disabled={!orgId || !recoveryId.trim() || directoryLocked || !!orgError}>{t("modelTestbench.recover")}</Button>
         </form>
         <p className="text-12 text-muted-foreground">{t("modelTestbench.attribution")}</p>
-        {orgId && candidates === null && !error && <p data-testid="loading" role="status">{t("modelTestbench.loadingCandidates")}</p>}
+        {candidateError && <div className="space-y-2">
+          <p role="alert" className="text-destructive">{t(candidateError)}</p>
+          <Button variant="outline" disabled={directoryLocked || !!orgError} onClick={() => setRetry(value => value + 1)}>
+            {t("modelTestbench.retryCandidates")}
+          </Button>
+        </div>}
+        {orgId && candidates === null && !candidateError && <p data-testid="loading" role="status">{t("modelTestbench.loadingCandidates")}</p>}
         {candidates && candidates.length === 0 && <p data-testid="empty">{t("modelTestbench.noCandidates")}</p>}
-        {candidates && <div className="space-y-2">{candidates.map((row, index) => <div key={`${row.modelId}:${row.capability}`} className="min-w-0 rounded border p-3"><Button variant={selected === String(index) ? "secondary" : "outline"} className="h-auto max-w-full whitespace-normal text-left" aria-pressed={selected === String(index)} disabled={unavailableReason(row, t) !== null || locked || attempt.current !== null} onClick={() => { setSelected(String(index)); setPrompt(""); setVoice(""); setDocuments(""); setAudio(""); resetConfirmation(); }}>{row.displayName} · {t(capabilityLabels[row.capability])}</Button><p className="break-all text-12 text-muted-foreground">{row.modelId}</p>{unavailableReason(row, t) && <p className="text-12">{t("modelTestbench.unavailable", { reason: unavailableReason(row, t)! })}</p>}</div>)}</div>}
+        {candidates && <div className="space-y-2">{candidates.map((row, index) => <div key={`${row.modelId}:${row.capability}`} className="min-w-0 rounded border p-3"><Button variant={selected === String(index) ? "secondary" : "outline"} className="h-auto max-w-full whitespace-normal text-left" aria-pressed={selected === String(index)} disabled={unavailableReason(row, t) !== null || locked || attempt.current !== null} onClick={() => { if (String(index) !== selected) { clearInputs(); setSelected(String(index)); } }}>{row.displayName} · {t(capabilityLabels[row.capability])}</Button><p className="break-all text-12 text-muted-foreground">{row.modelId}</p>{unavailableReason(row, t) && <p className="text-12">{t("modelTestbench.unavailable", { reason: unavailableReason(row, t)! })}</p>}</div>)}</div>}
         {candidate && <><h2 className="text-16 font-semibold">{t("modelTestbench.boundsHeading")}</h2>
           {candidate.capability !== "speech-to-text" && <div className="space-y-1"><label htmlFor="test-prompt">{candidate.capability === "embedding" ? t("modelTestbench.embeddingInput") : candidate.capability === "rerank" ? t("modelTestbench.rerankInput") : candidate.capability === "text-to-speech" ? t("modelTestbench.speechInput") : t("modelTestbench.prompt")}</label><Textarea id="test-prompt" value={prompt} disabled={locked || attempt.current !== null} onChange={event => { setPrompt(event.target.value); resetConfirmation(); }} /></div>}
           {candidate.capability === "text-to-speech" && <>{field("test-voice", t("modelTestbench.voice"), voice, setVoice)}{field("test-language", t("modelTestbench.language"), language, setLanguage)}</>}
           {candidate.capability === "rerank" && <div><label htmlFor="test-documents">{t("modelTestbench.documents")}</label><Textarea id="test-documents" value={documents} disabled={locked || attempt.current !== null} onChange={event => { setDocuments(event.target.value); resetConfirmation(); }} /></div>}
-          {candidate.capability === "speech-to-text" && <><div><label htmlFor="test-audio">{t("modelTestbench.audio")}</label><Textarea id="test-audio" value={audio} disabled={locked || attempt.current !== null} onChange={event => { setAudio(event.target.value); resetConfirmation(); }} /><p className="text-12 text-muted-foreground">{t("modelTestbench.audioHint")}</p></div><Select aria-label={t("modelTestbench.sampleRate")} value={sampleRate} disabled={locked || attempt.current !== null} onValueChange={value => { setSampleRate(value); resetConfirmation(); }} options={[{value:"16000",label:"16000 Hz"},{value:"24000",label:"24000 Hz"}]} /></>}
+          {candidate.capability === "speech-to-text" && <><div><label htmlFor="test-audio">{t("modelTestbench.audio")}</label><Textarea id="test-audio" aria-describedby="test-audio-hint" value={audio} disabled={locked || attempt.current !== null} onChange={event => { setAudio(event.target.value); resetConfirmation(); }} /><p id="test-audio-hint" className="text-12 text-muted-foreground">{t("modelTestbench.audioHint")}</p></div><Select aria-label={t("modelTestbench.sampleRate")} value={sampleRate} disabled={locked || attempt.current !== null} onValueChange={value => { setSampleRate(value); resetConfirmation(); }} options={[{value:"16000",label:"16000 Hz"},{value:"24000",label:"24000 Hz"}]} /></>}
           {field("test-cost", t("modelTestbench.cost", { currency: candidate.currency ?? t("modelTestbench.unknownCurrency") }), cost, setCost, t("modelTestbench.costHint"))}
           {field("test-timeout", t("modelTestbench.timeout"), timeout, setTimeoutValue)}
           {candidate.capability === "text" && field("test-output", t("modelTestbench.output"), output, setOutput, candidate.maximumOutputTokens === null ? t("modelTestbench.outputHint") : t("modelTestbench.serverLimit", { limit: candidate.maximumOutputTokens }))}
           {["image-generation", "text-to-speech", "speech-to-text"].includes(candidate.capability) && field("test-quantity", t("modelTestbench.quantity", { unit: candidate.nativeUnit ?? t("modelTestbench.unknownUnit") }), quantity, setQuantity, candidate.maximumQuantity === null ? t("modelTestbench.quantityHint") : t("modelTestbench.serverLimit", { limit: candidate.maximumQuantity }))}
+          {confirmed && invalid("input") && <p className="text-12 text-destructive" aria-live="polite">{t("modelTestbench.invalidContent")}</p>}
           {overBounds && <p role="alert">{t("modelTestbench.overBounds")}</p>}
           <label className="flex items-start gap-2 text-14 [&>input]:shrink-0"><Checkbox aria-label={t("modelTestbench.consentAria")} checked={confirmed} disabled={locked || attempt.current !== null} onChange={event => setConfirmed(event.target.checked)} />{t("modelTestbench.consent")}</label>
           <Button disabled={!canStart || attempt.current !== null} onClick={() => void start()}>{t("modelTestbench.start")}</Button></>}
@@ -176,7 +273,7 @@ export function PlatformModelTestbench() {
           {unsettled(record) && <label className="flex items-start gap-2 text-14 [&>input]:shrink-0"><Checkbox aria-label={t("modelTestbench.holdAria")} checked={acknowledgeHold} disabled={busy} onChange={event=>setAcknowledgeHold(event.target.checked)} />{t("modelTestbench.holdConsent")}</label>}
           <Button variant="outline" disabled={busy || (!!record && ["queued","dispatching"].includes(record.state)) || (unsettled(record) && !acknowledgeHold)} onClick={prepareAnother}>{t("modelTestbench.prepareAnother")}</Button>
         </>}
-        {previous.length > 0 && <section aria-label={t("modelTestbench.previous")} className="space-y-2"><h3 className="text-14 font-semibold">{t("modelTestbench.previous")}</h3>{previous.map(row=><div key={row.testId} className="rounded border p-3 text-12"><p className="break-all">{row.testId}</p><p>{row.record ? t(states[row.record.state]) : t("modelTestbench.resultUnconfirmed")} · {row.record?.settlementState === "settled" ? t("modelTestbench.settled") : t("modelTestbench.reservationUnconfirmed")}</p><Button variant="outline" disabled={busy} onClick={()=>void refreshPrevious(row.testId,row.orgId)}>{t("modelTestbench.queryPrevious", { id: row.testId.slice(0,8) })}</Button></div>)}</section>}
+        {previous.length > 0 && <section aria-label={t("modelTestbench.previous")} className="space-y-2"><h3 className="text-14 font-semibold">{t("modelTestbench.previous")}</h3>{previous.map(row=><div key={`${row.orgId}:${row.testId}`} className="rounded border p-3 text-12"><p className="break-all">{row.testId}</p><p className="break-all">{t("modelTestbench.orgIdentity", { orgId: row.orgId })}</p><p>{row.record ? t(states[row.record.state]) : t("modelTestbench.resultUnconfirmed")} · {row.record?.settlementState === "settled" ? t("modelTestbench.settled") : t("modelTestbench.reservationUnconfirmed")}</p><Button variant="outline" disabled={busy} onClick={()=>void refreshPrevious(row.testId,row.orgId)}>{t("modelTestbench.queryPrevious", { id: row.testId.slice(0,8) })}</Button></div>)}</section>}
       </section>
     </div>
   </AdminScreen>;

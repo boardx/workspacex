@@ -1,6 +1,7 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { I18nProvider } from "@/lib/i18n/provider";
 import { ApiError } from "@/lib/api-client";
 import { PlatformOrganizationsScreen } from "@/components/admin/platform-organizations-screen";
 const mocks=vi.hoisted(()=>({list:vi.fn(),detail:vi.fn(),save:vi.fn(),grant:vi.fn(),usage:vi.fn(),hasSession:false,scope:"account-a"}));
@@ -16,7 +17,7 @@ afterEach(()=>{cleanup();vi.resetAllMocks();mocks.hasSession=false;mocks.scope="
 describe("organization management API-bound screen",()=>{
  it("shows zero-member unconfigured organizations and saves versioned plan with mandatory audit reason",async()=>{
   mocks.list.mockResolvedValue({organizations:[org],nextCursor:null});
-  mocks.detail.mockResolvedValue({organization:org,changes:[]});mocks.save.mockResolvedValue({plan:"enterprise",version:1,enforcement:"pending"});
+  mocks.detail.mockResolvedValue({organization:org,changes:[]});mocks.save.mockResolvedValue({...org.plan,plan:"enterprise",version:1});
   render(<PlatformOrganizationsScreen state="default"/>);
   expect(await screen.findByText("Empty SaaS")).toBeInTheDocument();
   expect(screen.getByText("未配置")).toBeInTheDocument();
@@ -29,7 +30,13 @@ describe("organization management API-bound screen",()=>{
   expect(await screen.findByText(/套餐额度以实际计费记录为准/)).toBeInTheDocument();
  });
  it("keeps the confirmed grant receipt visible during and after same-organization refresh",async()=>{
-  const active={...org,plan:{plan:"enterprise",version:1,updatedAt:"2026-11-01T00:00:00Z",updatedBy:"operator",enforcement:"active",billingGeneration:"generation"},billingSummary:{licenseStatus:"enterprise",generation:"generation",wallet:{balance:0}}};
+  const active={...org,plan:{plan:"enterprise",version:1,updatedAt:"2026-11-01T00:00:00Z",updatedBy:"operator",enforcement:"active",billingGeneration:"generation"},billingSummary: {
+    licenseStatus: "enterprise", generation: "generation", orgId: org.orgId, memberCount: 0, planVersion: 1,
+    asOf: "2026-11-01T00:00:00Z", teamPayment: null, creditGrant: { status: "none", grant: null },
+    checkoutPending: false, paymentReviewRequired: false,
+    wallet: { ownerType: "team", ownerId: org.orgId, balance: 0, permanentBalance: 0, subscriptionCredits: 0,
+      subscriptionExpiresAt: null, totalPurchased: 0, totalGranted: 0, updatedAt: "2026-11-01T00:00:00Z" },
+  }};
   mocks.list.mockResolvedValueOnce({organizations:[active],nextCursor:null}).mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({organizations:[active],nextCursor:null}),30)));mocks.detail.mockResolvedValueOnce({organization:active,changes:[]}).mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({organization:active,changes:[]}),50)));
   mocks.grant.mockResolvedValue({credits:42,balance:42,auditRef:"audit-confirmed"});render(<PlatformOrganizationsScreen state="default"/>);
   const originalTrigger=await screen.findByRole("button",{name:"详情与套餐"});fireEvent.click(originalTrigger);fireEvent.change(await screen.findByLabelText("添加额度"),{target:{value:"42"}});fireEvent.change(screen.getByLabelText("添加原因"),{target:{value:"approved"}});fireEvent.click(screen.getByRole("button",{name:"添加额度"}));fireEvent.click(screen.getByRole("button",{name:"确认添加"}));
@@ -134,6 +141,114 @@ it("renders a save version conflict inside the drawer and preserves the edit",as
  const drawer=await screen.findByRole("dialog",{name:"组织详情"});
  fireEvent.change(await within(drawer).findByLabelText("变更理由（写入审计记录）"),{target:{value:"keep this edit"}});
  fireEvent.click(within(drawer).getByRole("button",{name:"保存套餐"}));
- expect(await within(drawer).findByText("套餐已被其他运营人员修改，请重新打开详情后再提交。")).toBeInTheDocument();
- expect(within(drawer).getByLabelText("变更理由（写入审计记录）")).toHaveValue("keep this edit");
+ expect(await within(drawer).findByText("套餐已被其他运营人员修改，请加载最新版本并核对后再提交。")).toBeInTheDocument();
+ const reason = within(drawer).getByLabelText("变更理由（写入审计记录）");
+ const save = within(drawer).getByRole("button", { name: "保存套餐" });
+ expect(reason).toHaveValue("keep this edit");
+ expect(save).toBeDisabled();
+ mocks.detail.mockResolvedValue({ organization: { ...org, plan: { ...org.plan, plan: "enterprise", version: 3 } }, changes: [] });
+ fireEvent.click(within(drawer).getByRole("button", { name: "加载最新版本" }));
+ await within(drawer).findByText(/版本 3/);
+ expect(reason).toHaveValue("keep this edit");
+ expect(mocks.save).toHaveBeenCalledTimes(1);
+ fireEvent.change(within(drawer).getByLabelText("套餐"), { target: { value: "ordinary" } });
+ fireEvent.click(save);
+ await waitFor(() => expect(mocks.save).toHaveBeenLastCalledWith(org.orgId, {
+   plan: "ordinary", reason: "keep this edit", expectedVersion: 3,
+ }));
+});
+
+it("trims searches, labels applied results, walks backward by cursor and clears from a later page", async () => {
+  mocks.list.mockImplementation(async (_q, cursor) => ({
+    organizations: [org], nextCursor: cursor === "b" ? null : cursor === "a" ? "b" : "a",
+  }));
+  render(<PlatformOrganizationsScreen state="default" />);
+  const input = screen.getByLabelText("搜索组织名称");
+  await screen.findByText(org.name);
+  fireEvent.change(input, { target: { value: "  SaaS  " } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+  await screen.findByText("搜索结果 · SaaS");
+  expect(mocks.list).toHaveBeenLastCalledWith("SaaS", undefined);
+  fireEvent.change(input, { target: { value: "draft" } });
+  fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
+  await screen.findByText(/第 2 页/);
+  fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+  await screen.findByText(/第 3 页/);
+  expect(mocks.list).toHaveBeenLastCalledWith("SaaS", "b");
+  fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+  await screen.findByText(/第 2 页/);
+  expect(mocks.list).toHaveBeenLastCalledWith("SaaS", "a");
+  fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+  await screen.findByText(/第 1 页/);
+  expect(input).toHaveFocus();
+  expect(mocks.list).toHaveBeenLastCalledWith("", undefined);
+  expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
+});
+
+it("prevents repeated cursor loops and distinguishes an empty page from an empty directory", async () => {
+  mocks.list.mockResolvedValueOnce({ organizations: [org], nextCursor: "a" })
+    .mockResolvedValueOnce({ organizations: [], nextCursor: "a" });
+  render(<PlatformOrganizationsScreen state="default" />);
+  fireEvent.click(await screen.findByRole("button", { name: "下一页" }));
+  await screen.findByText(/本页已无组织/);
+  expect(screen.getByRole("button", { name: "下一页" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "上一页" })).toBeEnabled();
+});
+
+it("retries detail in place, blocks no-op saves and protects a confirmed version against stale reads", async () => {
+  const detail = { organization: { ...org, plan: { ...org.plan, plan: "ordinary", version: 2 } }, changes: [] };
+  mocks.list.mockResolvedValue({ organizations: [org], nextCursor: null });
+  mocks.detail.mockRejectedValueOnce(new Error("private failure")).mockResolvedValue(detail);
+  mocks.save.mockResolvedValue({ ...org.plan, plan: "enterprise", version: 3 });
+  render(<PlatformOrganizationsScreen state="default" />);
+  fireEvent.click(await screen.findByRole("button", { name: "详情与套餐" }));
+  fireEvent.click(await screen.findByRole("button", { name: "加载最新版本" }));
+  const reason = await screen.findByLabelText("变更理由（写入审计记录）");
+  const save = screen.getByRole("button", { name: "保存套餐" });
+  expect(reason).toHaveAttribute("maxlength", "500");
+  fireEvent.change(reason, { target: { value: "  approved  " } });
+  expect(save).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("套餐"), { target: { value: "enterprise" } });
+  fireEvent.click(save);
+  expect(await screen.findByText(/已保存企业套餐 · 版本 3/)).toBeInTheDocument();
+  await screen.findByText(/暂时无法确认最新版本/);
+  expect(save).toBeDisabled();
+  expect(mocks.save).toHaveBeenCalledWith(org.orgId, { plan: "enterprise", reason: "approved", expectedVersion: 2 });
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+});
+
+it("protects a plan with legacy billing generation and displays audit version and organization ID", async () => {
+  mocks.list.mockResolvedValue({ organizations: [org], nextCursor: null });
+  mocks.detail.mockResolvedValue({
+    organization: { ...org, plan: { ...org.plan, plan: "ordinary", version: 7, billingGeneration: "old" } },
+    changes: [{ version: 7, previousPlan: null, plan: "ordinary", changedAt: "2026-12-01T00:00:00Z", actorId: "ops", reason: "go live" }],
+  });
+  render(<PlatformOrganizationsScreen state="default" />);
+  const trigger = await screen.findByRole("button", { name: "详情与套餐" });
+  expect(trigger).toHaveAccessibleDescription(/Empty SaaS.*empty-saas/);
+  fireEvent.click(trigger);
+  const drawer = within(await screen.findByRole("dialog"));
+  await drawer.findByText("组织 ID empty-saas");
+  expect(drawer.queryByRole("button", { name: "保存套餐" })).toBeNull();
+  expect(drawer.getByText("版本 7 · 未配置 → 普通")).toBeInTheDocument();
+  expect(drawer.getByText("go live")).toBeInTheDocument();
+});
+
+it("localizes the platform organization directory and errors without exposing diagnostics", async () => {
+  mocks.list.mockResolvedValue({ organizations: [org], nextCursor: null });
+  mocks.detail.mockRejectedValue(new Error("private failure"));
+  render(<I18nProvider initialLocale="en"><PlatformOrganizationsScreen state="default" /></I18nProvider>);
+  await screen.findByText("Page 1 · 1 organization on this page");
+  fireEvent.click(screen.getByRole("button", { name: "Details and plan" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not complete this action");
+  expect(document.body).not.toHaveTextContent("private failure");
+  expect(screen.getByRole("button", { name: "Load latest version" })).toBeEnabled();
+});
+
+it("does not expose partial rows from a malformed organization directory", async () => {
+  mocks.list.mockResolvedValue({ organizations: [org, { ...org, kind: "personal-local", name: "private" }], nextCursor: null });
+  render(<PlatformOrganizationsScreen state="default" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("操作未完成");
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(document.body).not.toHaveTextContent("private");
 });

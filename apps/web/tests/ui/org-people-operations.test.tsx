@@ -1,0 +1,198 @@
+import * as React from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { I18nProvider } from "@/lib/i18n/provider";
+import { ApiError } from "@/lib/api-client";
+import { MembersTab, OrgInvitesScreen, OrgProfileScreen } from "@/components/org-admin/org-admin-screen";
+
+const api = vi.hoisted(() => ({
+  org: "alpha", members: vi.fn(), invites: vi.fn(), invite: vi.fn(), resend: vi.fn(),
+  links: vi.fn(), create: vi.fn(), revoke: vi.fn(), update: vi.fn(), upload: vi.fn(), rename: vi.fn(),
+}));
+vi.mock("@/components/shell/app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock("@/components/session/session-provider", () => ({
+  useSession: () => ({ session: { currentOrgId: api.org, userId: "me" }, identity: { orgRole: "admin" }, updateOrgName: api.rename }),
+  useOptionalSession: () => null,
+}));
+vi.mock("@/components/org-admin/knowledge-extraction-toggle", () => ({ KnowledgeExtractionToggleSection: () => null }));
+vi.mock("@/components/org-admin/standing-tool-grants", () => ({ StandingToolGrantsSection: () => null }));
+vi.mock("@/components/shell/org-menu", () => ({ invalidateOrgAvatar: vi.fn() }));
+vi.mock("@/lib/live-org-admin", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/live-org-admin")>(),
+  listOrgMembers: api.members, listOrgInvites: api.invites, inviteOrgMember: api.invite, resendOrgInvite: api.resend,
+  listOrgInviteLinks: api.links, createOrgInviteLink: api.create, revokeOrgInviteLink: api.revoke,
+  updateOrganization: api.update, uploadOrgAvatar: api.upload,
+}));
+
+const invitation = { inviteId: "one", email: "lily@example.org", invitedBy: "Robin", invitedByUserId: "me", expiresAt: "2031-01-01T00:00:00Z", status: "pending" };
+const link = { linkId: "alpha-link", status: "active", expiry: "7d", usedCount: 0, maxUses: 3, orgRole: "consultant", createdBy: "Robin", createdByUserId: "me", expiresAt: "2031-01-01T00:00:00Z" };
+const profile = { name: "Alpha", description: "About Alpha", avatarUrl: null };
+const Wrapper = ({ children }: { children: React.ReactNode }) => <I18nProvider initialLocale="en">{children}</I18nProvider>;
+const byId = screen.getByTestId;
+beforeEach(() => {
+  vi.resetAllMocks();
+  api.org = "alpha";
+  api.update.mockResolvedValue(profile);
+  api.invites.mockResolvedValue({ invites: [invitation, { ...invitation, inviteId: "two", invitedBy: "Kelly", invitedByUserId: "other" }] });
+  api.links.mockResolvedValue({ links: [link] });
+  api.create.mockResolvedValue({ linkId: link.linkId, status: "active", linkToken: "transient-value" });
+});
+afterEach(cleanup);
+
+it("filters legacy roles without offering to assign them, resets filters and navigates long rosters locally", async () => {
+  api.members.mockResolvedValue({ members: Array.from({ length: 27 }, (_, i) => ({
+    userId: String(i), displayName: "Member " + i, email: "p" + i + "@example.org", status: "active",
+    orgRole: i === 0 ? "lead" : "consultant", joinedAt: "2026-01-01",
+  })) });
+  render(<MembersTab orgId="alpha" isAdmin />, { wrapper: Wrapper });
+  const picker = await screen.findByTestId("org-admin-member-0-org-role");
+  expect(picker).toHaveAccessibleName(/Member 0.*Project lead/);
+  fireEvent.keyDown(picker, { key: "Enter" });
+  const menu = await screen.findByRole("menu");
+  expect(within(menu).queryByText("Project lead")).toBeNull();
+  fireEvent.keyDown(menu, { key: "Escape" });
+  fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "  P0@  Member " } });
+  expect(screen.getByText("Showing 1–1 of 1")).toBeVisible();
+  fireEvent.change(screen.getByRole("combobox", { name: /organization role/i }), { target: { value: "lead" } });
+  expect(byId("org-admin-member-0")).toBeVisible();
+  fireEvent.click(screen.getByText("Clear filters"));
+  fireEvent.click(screen.getByLabelText("Last page"));
+  expect(byId("org-admin-member-26")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Page size"), { target: { value: "25" } });
+  expect(screen.getByText("Showing 1–25 of 27")).toBeVisible();
+  expect(api.members).toHaveBeenCalledTimes(1);
+});
+
+it("combines invitation filters, focuses invalid email and honors the server cooldown across reloads", async () => {
+  api.resend.mockResolvedValue({ cooldownSec: 60, newTokenIssued: true });
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  await screen.findByTestId("org-admin-invite-one");
+  fireEvent.change(byId("org-admin-invite-email"), { target: { value: "bad@@example.org" } });
+  fireEvent.submit(byId("org-admin-invite-form"));
+  expect(byId("org-admin-invite-email")).toHaveFocus();
+  expect(api.invite).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Search email or inviter"), { target: { value: " kelly  lily " } });
+  expect(screen.queryByTestId("org-admin-invite-one")).toBeNull();
+  fireEvent.click(screen.getAllByText("Only mine")[0]!);
+  expect(screen.getByText("No matching records")).toBeVisible();
+  fireEvent.click(screen.getByText("Clear filters"));
+  fireEvent.click(byId("org-admin-invite-one-revoke"));
+  const cancel = byId("org-admin-invite-one-revoke-confirm-no");
+  expect(cancel).toHaveFocus();
+  expect(screen.queryByTestId("org-admin-invite-one-resend")).toBeNull();
+  fireEvent.keyDown(cancel, { key: "Escape" });
+  expect(byId("org-admin-invite-one-revoke")).toHaveFocus();
+  fireEvent.click(byId("org-admin-invite-one-resend"));
+  await waitFor(() => expect(api.invites).toHaveBeenCalledTimes(2));
+  expect(await screen.findByTestId("org-admin-invite-one-resend")).toBeDisabled();
+  expect(byId("org-admin-invite-two-resend")).toBeEnabled();
+});
+
+it("rejects out-of-range or exponential limits and does not revoke an old link if replacement yielded no token", async () => {
+  api.links.mockResolvedValue({ links: [{ ...link, status: "pending-review" }] });
+  api.create.mockResolvedValue({ status: "pending-review", linkToken: null });
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  const input = await screen.findByTestId("org-admin-shared-link-max-uses");
+  for (const value of ["1e4", "2147483648", "-1", "1.5"]) {
+    fireEvent.change(input, { target: { value } });
+    fireEvent.submit(byId("org-admin-shared-link-form"));
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(api.create).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByTestId("org-admin-shared-link-alpha-link-replace"));
+  expect(await screen.findByTestId("org-admin-shared-link-banner")).toHaveTextContent("No usable link");
+  expect(api.revoke).not.toHaveBeenCalled();
+});
+
+it("filters links by status and creator, removes the revealed secret on revoke or tenant switch", async () => {
+  api.links.mockResolvedValue({ links: [link, { ...link, linkId: "other", createdBy: "Kelly", status: "exhausted" }] });
+  const view = render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  const creator = await screen.findByLabelText("Search creator");
+  fireEvent.change(creator, { target: { value: "  kelly  " } });
+  expect(screen.queryByTestId("org-admin-shared-link-alpha-link")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Shared link status"), { target: { value: "active" } });
+  expect(screen.getByText("No matching records")).toBeVisible();
+  fireEvent.click(screen.getByText("Clear filters"));
+  fireEvent.click(byId("org-admin-shared-link-create"));
+  await screen.findByTestId("org-admin-shared-link-url");
+  fireEvent.click(await screen.findByTestId("org-admin-shared-link-alpha-link-revoke"));
+  fireEvent.click(byId("org-admin-shared-link-alpha-link-revoke-confirm-yes"));
+  await waitFor(() => expect(screen.queryByTestId("org-admin-shared-link-url")).toBeNull());
+  fireEvent.click(byId("org-admin-shared-link-create"));
+  await screen.findByTestId("org-admin-shared-link-url");
+  api.org = "beta";
+  view.rerender(<OrgInvitesScreen />);
+  expect(screen.queryByTestId("org-admin-shared-link-url")).toBeNull();
+  await waitFor(() => expect(api.links).toHaveBeenLastCalledWith("beta"));
+});
+
+it("hides management controls and prior data on denied reads", async () => {
+  api.invites.mockRejectedValue(new ApiError(403, "PROJECT_ROLE_INSUFFICIENT", {}));
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  await screen.findByTestId("denied");
+  expect(screen.queryByTestId("org-admin-invite-form")).toBeNull();
+  expect(screen.queryByTestId("org-admin-shared-links")).toBeNull();
+});
+
+it("retains a failed draft, retries only changed fields and restores the last saved state without a read", async () => {
+  render(<OrgProfileScreen />, { wrapper: Wrapper });
+  const name = await screen.findByTestId("org-admin-name-input");
+  api.update.mockRejectedValueOnce(new ApiError(503, "UPSTREAM_UNAVAILABLE", {}))
+    .mockResolvedValueOnce({ ...profile, name: "Edited" });
+  fireEvent.change(name, { target: { value: "Edited" } });
+  fireEvent.click(byId("org-admin-profile-save"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Please try again later");
+  expect(name).toHaveValue("Edited");
+  fireEvent.click(byId("org-admin-profile-save"));
+  await screen.findByTestId("saved");
+  expect(api.update).toHaveBeenLastCalledWith({ orgId: "alpha", name: "Edited" });
+  fireEvent.change(name, { target: { value: "Draft" } });
+  fireEvent.click(screen.getByText("Discard changes"));
+  expect(name).toHaveValue("Edited");
+  expect(api.update).toHaveBeenCalledTimes(3);
+});
+
+it("blocks invalid avatars and suppresses the second write if switching organizations during upload", async () => {
+  let finish!: () => void;
+  api.upload.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ orgAvatarArtifactId: "image-alpha" }); }));
+  const view = render(<OrgProfileScreen />, { wrapper: Wrapper });
+  const input = await screen.findByTestId("org-admin-avatar-file-input");
+  fireEvent.change(input, { target: { files: [new File(["hi"], "bad.txt", { type: "text/plain" })] } });
+  expect(api.upload).not.toHaveBeenCalled();
+  fireEvent.change(byId("org-admin-name-input"), { target: { value: "Unsaved draft" } });
+  fireEvent.change(input, { target: { files: [new File(["img"], "photo.png", { type: "image/png" })] } });
+  expect(byId("org-admin-profile-save")).toBeDisabled();
+  api.org = "beta";
+  api.update.mockResolvedValue({ ...profile, name: "Beta" });
+  view.rerender(<OrgProfileScreen />);
+  await act(async () => { finish(); });
+  expect(await screen.findByTestId("org-admin-name-input")).toHaveValue("Beta");
+  expect(api.update.mock.calls).toEqual([[{ orgId: "alpha" }], [{ orgId: "beta" }]]);
+});
+
+it("does not continue a pending link replacement with a different organization's session", async () => {
+  let finish!: () => void;
+  api.links.mockResolvedValue({ links: [{ ...link, status: "pending-review" }] });
+  api.create.mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ status: "active", linkId: "other", linkToken: "secret" });
+  }));
+  const view = render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  fireEvent.click(await screen.findByTestId("org-admin-shared-link-alpha-link-replace"));
+  api.org = "beta";
+  view.rerender(<OrgInvitesScreen />);
+  await act(async () => { finish(); });
+  expect(api.revoke).not.toHaveBeenCalled();
+  expect(screen.queryByTestId("org-admin-shared-link-url")).toBeNull();
+});
+
+it("removes a previously revealed shared link when a write reports lost access", async () => {
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  fireEvent.click(await screen.findByTestId("org-admin-shared-link-create"));
+  await screen.findByTestId("org-admin-shared-link-url");
+  api.create.mockRejectedValueOnce(new ApiError(403, "PROJECT_ROLE_INSUFFICIENT", {}));
+  fireEvent.click(byId("org-admin-shared-link-create"));
+  await screen.findByTestId("denied");
+  expect(screen.queryByTestId("org-admin-shared-link-url")).toBeNull();
+  expect(screen.queryByTestId("org-admin-shared-link-form")).toBeNull();
+});

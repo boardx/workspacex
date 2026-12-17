@@ -1,7 +1,10 @@
 "use client";
+import { OperatorSessionBoundary } from "./operator-session-boundary";
+import * as platformMembers from "@repo/contracts/platform-members";
 import { AssignableOrgRole } from "@repo/contracts/identity";
 import * as React from "react";
 import { Globe, RefreshCw, ShieldCheck, UserCog } from "lucide-react";
+import { PlatformMemberDirectory } from "./platform-member-directory";
 import { AdminScreen } from "./admin-screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +25,7 @@ import type { UiState } from "@/lib/ui-state";
 type Failure =
   | { kind: "LAST_ADMIN" | "MEMBER_NOT_FOUND" | "NOT_PLATFORM_SUPERUSER" }
   | { kind: "http"; status: number }
-  | { kind: "network" };
+  | { kind: "network" | "mismatch" };
 function failureCause(error: unknown): Failure {
   if (!(error instanceof ApiError)) return { kind: "network" };
   if (error.reasonCode === "LAST_ADMIN" || error.reasonCode === "MEMBER_NOT_FOUND" || error.reasonCode === "NOT_PLATFORM_SUPERUSER") return { kind: error.reasonCode };
@@ -35,6 +38,7 @@ function failureText(failure: Failure, operation: "role" | "admin" | "list", { t
     case "MEMBER_NOT_FOUND": return t(operation === "admin" ? "platformMembers.accountMissing" : "platformMembers.membershipMissing");
     case "NOT_PLATFORM_SUPERUSER": return t(operation === "role" ? "platformMembers.roleDenied" : "platformMembers.adminDenied");
     case "http": return httpFailureText(failure.status, locale);
+    case "mismatch": return t("platformMembers.invalidResponse");
     case "network": return httpFailureText(0, locale);
   }
 }
@@ -47,7 +51,11 @@ type Notice =
   | { kind: "role"; name: string; org: string; previous: OrgRole; next: OrgRole }
   | { kind: "admin"; name: string; next: boolean };
 
-export function PlatformMembersScreen({ state }: { state: UiState }) {
+export function PlatformMembersScreen(props: { state: UiState }) {
+  return <OperatorSessionBoundary><MembersBody {...props} /></OperatorSessionBoundary>;
+}
+
+function MembersBody({ state }: { state: UiState }) {
   const i18n = useI18n();
   const { t } = i18n;
   const [load, setLoad] = React.useState<Load>({ kind: "loading" });
@@ -59,26 +67,34 @@ export function PlatformMembersScreen({ state }: { state: UiState }) {
   const viewerIsSuperuser =
     load.kind === "ready" && load.members.some((m) => m.userId === viewerUserId && m.platformSuperuser);
 
-  const reload = React.useCallback(async () => {
+  const [revision, setRevision] = React.useState(0);
+  const [writes, setWrites] = React.useState(0);
+  function onWriting(start: boolean) {
+    if (start) setBanner(null);
+    setWrites(n => n + (start ? 1 : -1));
+  }
+  function reload() {
+    if (writes) return;
+    setBanner(null);
     setLoad({ kind: "loading" });
-    try {
-      const out = await listPlatformMembers();
-      setLoad({ kind: "ready", members: out.members });
-    } catch (err) {
-      if (err instanceof ApiError && err.reasonCode === "NOT_PLATFORM_SUPERUSER") {
+    setRevision(n => n + 1);
+  }
+  React.useEffect(() => {
+    let active = true;
+    void listPlatformMembers().then(out => {
+      if (!active) return;
+      const { members } = platformMembers.operations.listPlatformMembers.out.parse(out);
+      setLoad({ kind: "ready", members });
+    }).catch(err => {
+      if (!active) return;
+      if (err instanceof ApiError && (err.status === 403 || err.reasonCode === "NOT_PLATFORM_SUPERUSER")) {
         setLoad({ kind: "forbidden" });
         return;
       }
-      setLoad({
-        kind: "failed",
-        failure: failureCause(err),
-      });
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void reload();
-  }, [reload]);
+      setLoad({ kind: "failed", failure: failureCause(err) });
+    });
+    return () => { active = false; };
+  }, [revision]);
 
   React.useEffect(() => {
     if (!banner) return;
@@ -95,11 +111,13 @@ export function PlatformMembersScreen({ state }: { state: UiState }) {
           ? { ...m, memberships: m.memberships.map((ms) => (ms.orgId === orgId ? { ...ms, orgRole: next } : ms)) }
           : m,
       );
-      const who = prev.members.find((m) => m.userId === userId);
-      const org = who?.memberships.find((ms) => ms.orgId === orgId);
-      setBanner({ kind: "role", name: who?.displayName ?? userId, org: org?.orgName ?? orgId, previous, next });
       return { kind: "ready", members };
     });
+    const who = load.kind === "ready" && load.members.find(m => m.userId === userId);
+    if (who) {
+      const org = who.memberships.find(ms => ms.orgId === orgId);
+      setBanner({ kind: "role", name: who.displayName, org: org?.orgName ?? orgId, previous, next });
+    }
   };
 
   // 授予/撤销平台管理员成功后就地更新那一行，不整表重拉——理由同 `handleChanged`。
@@ -107,10 +125,10 @@ export function PlatformMembersScreen({ state }: { state: UiState }) {
     setLoad((prev) => {
       if (prev.kind !== "ready") return prev;
       const members = prev.members.map((m) => (m.userId === userId ? { ...m, platformAdmin: next } : m));
-      const who = prev.members.find((m) => m.userId === userId);
-      setBanner({ kind: "admin", name: who?.displayName ?? userId, next });
       return { kind: "ready", members };
     });
+    const who = load.kind === "ready" && load.members.find(m => m.userId === userId);
+    if (who) setBanner({ kind: "admin", name: who.displayName, next });
   };
 
   const total = load.kind === "ready" ? load.members.length : null;
@@ -135,14 +153,14 @@ export function PlatformMembersScreen({ state }: { state: UiState }) {
             {total === null ? t("platformMembers.accounts") : t("platformMembers.count", { count: total })}{t("platformMembers.excluded")}
           </span>
           {load.kind === "ready" && (
-            <Button size="xs" variant="outline" className="ml-auto" onClick={() => void reload()} data-testid="admin-platform-members-reload">
+            <Button size="xs" variant="outline" className="ml-auto" disabled={writes > 0} onClick={reload} data-testid="admin-platform-members-reload">
               <RefreshCw aria-hidden className="h-3 w-3" /> {t("adminCommon.refresh")}
             </Button>
           )}
         </div>
 
         {banner ? (
-          <div role="status" data-testid="admin-platform-members-banner" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-11 text-success">
+          <div role="status" data-testid="admin-platform-members-banner" className="break-words [overflow-wrap:anywhere] rounded-md border border-success/30 bg-success/10 px-3 py-2 text-11 text-success">
             {banner.kind === "role"
               ? t("platformMembers.roleChange", { name: banner.name, org: banner.org, previous: t(`role.${banner.previous}`), next: t(`role.${banner.next}`) })
               : t(banner.next ? "platformMembers.granted" : "platformMembers.revoked", { name: banner.name })}
@@ -150,7 +168,7 @@ export function PlatformMembersScreen({ state }: { state: UiState }) {
         ) : null}
 
         {load.kind === "loading" && (
-          <div role="status" aria-label={t("platformMembers.loading")} data-testid="admin-platform-members-loading" className="flex animate-pulse flex-col gap-2">
+          <div role="status" aria-label={t("platformMembers.loading")} data-testid="admin-platform-members-loading" className="flex animate-pulse motion-reduce:animate-none flex-col gap-2">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="h-12 rounded-lg bg-muted" />
             ))}
@@ -158,58 +176,59 @@ export function PlatformMembersScreen({ state }: { state: UiState }) {
         )}
 
         {load.kind === "forbidden" && (
-          <p className="rounded-md border border-border bg-panel p-3 text-12 text-muted-foreground" data-testid="admin-platform-members-forbidden">
+          <p role="alert" className="rounded-md border border-border bg-panel p-3 text-12 text-muted-foreground" data-testid="admin-platform-members-forbidden">
             {t("platformMembers.denial")}
           </p>
         )}
 
         {load.kind === "failed" && (
           <div className="flex flex-col items-start gap-2" data-testid="admin-platform-members-failed">
-            <p className="text-12 text-muted-foreground">
+            <p role="alert" className="text-12 text-muted-foreground">
               {t("platformMembers.loadFailed")} {failureText(load.failure, "list", i18n)}
             </p>
-            <Button size="sm" variant="outline" onClick={() => void reload()}>{t("adminCommon.retry")}</Button>
+            <Button size="sm" variant="outline" onClick={reload}>{t("adminCommon.retry")}</Button>
           </div>
         )}
 
         {load.kind === "ready" && load.members.length === 0 && (
-          <p className="text-12 text-muted-foreground" data-testid="admin-platform-members-empty">{t("platformMembers.empty")}</p>
+          <p role="status" className="text-12 text-muted-foreground" data-testid="admin-platform-members-empty">{t("platformMembers.empty")}</p>
         )}
 
-        {load.kind === "ready" && load.members.length > 0 && (
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border" data-testid="admin-platform-members-list">
-            {load.members.map((m) => (
-              <PlatformMemberItem
-                key={m.userId}
-                member={m}
-                onChanged={handleChanged}
-                viewerIsSuperuser={viewerIsSuperuser}
-                onAdminChanged={handleAdminChanged}
-              />
-            ))}
-          </ul>
-        )}
+        <PlatformMemberDirectory members={load.kind === "ready" ? load.members : []} disabled={writes > 0}>
+          {m => (
+            <PlatformMemberItem
+              key={m.userId}
+              member={m}
+              onWriting={onWriting}
+              onChanged={handleChanged}
+              viewerIsSuperuser={viewerIsSuperuser}
+              onAdminChanged={handleAdminChanged}
+            />
+          )}
+        </PlatformMemberDirectory>
       </div>
     </AdminScreen>
   );
 }
 
-function PlatformMemberItem({
-  member, onChanged, viewerIsSuperuser, onAdminChanged,
+// A search term can change while most of the rows remain in view.
+const PlatformMemberItem = React.memo(function PlatformMemberItem({
+  member, onChanged, viewerIsSuperuser, onAdminChanged, onWriting,
 }: {
   member: PlatformMemberRow;
+  onWriting: (start: boolean) => void;
   onChanged: (userId: string, orgId: string, next: OrgRole, previous: OrgRole) => void;
   viewerIsSuperuser: boolean;
   onAdminChanged: (userId: string, next: boolean) => void;
 }) {
   const { t, locale } = useI18n();
   return (
-    <li className="flex flex-col gap-2 px-3 py-2" data-testid={`admin-platform-member-${member.userId}`}>
+    <li className="flex min-w-0 flex-col gap-2 px-3 py-2" data-testid={`admin-platform-member-${member.userId}`}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:min-w-48 sm:flex-1 sm:items-center">
-          <Avatar initials={member.displayName.slice(0, 1)} size="sm" />
+          <Avatar initials={Array.from(member.displayName)[0] ?? ""} size="sm" />
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="break-words text-13 font-medium" data-testid={`admin-platform-member-${member.userId}-name`}>{member.displayName}</span>
+            <span className="break-words [overflow-wrap:anywhere] text-13 font-medium" data-testid={`admin-platform-member-${member.userId}-name`}>{member.displayName}</span>
             <span className="break-all text-10 text-muted-foreground">{member.email}</span>
           </div>
         </div>
@@ -221,7 +240,7 @@ function PlatformMemberItem({
         )}
         {/* 平台超管不需要再叠一个"平台管理员"徽章——权限已经在超管之上，见 domain 头注。 */}
         {!member.platformSuperuser && (
-          <PlatformAdminBadge member={member} viewerIsSuperuser={viewerIsSuperuser} onAdminChanged={onAdminChanged} />
+          <PlatformAdminBadge onWriting={onWriting} member={member} viewerIsSuperuser={viewerIsSuperuser} onAdminChanged={onAdminChanged} />
         )}
         {!member.emailVerified && <Badge tone="warning">{t("platformMembers.unverified")}</Badge>}
         <span className="text-10 text-muted-foreground">{t("platformMembers.registered", { date: new Date(member.createdAt).toLocaleDateString(locale === "en" ? "en-US" : "zh-CN") })}</span>
@@ -231,15 +250,15 @@ function PlatformMemberItem({
           {t("platformMembers.noOrg")}
         </p>
       ) : (
-        <ul className="flex flex-col gap-1 pl-8">
+        <ul className="flex min-w-0 flex-col gap-1 sm:pl-8">
           {member.memberships.map((ms) => (
-            <MembershipRow key={ms.orgId} userId={member.userId} membership={ms} onChanged={onChanged} />
+            <MembershipRow key={ms.orgId} member={member} onWriting={onWriting} membership={ms} onChanged={onChanged} />
           ))}
         </ul>
       )}
     </li>
   );
-}
+});
 
 /**
  * "平台管理员"徽章（platform-admin-role delta）——落库、权限比平台超管窄的第二个身份
@@ -250,9 +269,10 @@ function PlatformMemberItem({
  * 前端不渲染一个注定 403 的按钮。
  */
 function PlatformAdminBadge({
-  member, viewerIsSuperuser, onAdminChanged,
+  member, viewerIsSuperuser, onAdminChanged, onWriting,
 }: {
   member: PlatformMemberRow;
+  onWriting: (start: boolean) => void;
   viewerIsSuperuser: boolean;
   onAdminChanged: (userId: string, next: boolean) => void;
 }) {
@@ -262,17 +282,29 @@ function PlatformAdminBadge({
   const [error, setError] = React.useState<Failure | null>(null);
   const testid = `admin-platform-member-${member.userId}-admin`;
 
+  const actionLabel = t(member.platformAdmin
+    ? (busy ? "platformMembers.revoking" : "platformMembers.revoke")
+    : (busy ? "platformMembers.granting" : "platformMembers.grant"));
+
   const toggle = async () => {
+    if (busy) return;
+    onWriting(true);
     setBusy(true);
     setError(null);
     try {
       const out = member.platformAdmin
         ? await revokePlatformAdmin(member.userId)
         : await grantPlatformAdmin(member.userId);
+      const action = member.platformAdmin ? platformMembers.operations.revokePlatformAdmin : platformMembers.operations.grantPlatformAdmin;
+      if (!action.out.safeParse(out).success || out.userId !== member.userId) {
+        setError({ kind: "mismatch" });
+        return;
+      }
       onAdminChanged(member.userId, out.platformAdmin);
     } catch (err) {
       setError(failureCause(err));
     } finally {
+      onWriting(false);
       setBusy(false);
     }
   };
@@ -292,15 +324,15 @@ function PlatformAdminBadge({
           disabled={busy}
           onClick={() => void toggle()}
           data-testid={`${testid}-toggle`}
+          aria-label={t("platformMembers.target", { action: actionLabel, name: member.displayName, email: member.email })}
+          aria-describedby={error ? `${testid}-error` : undefined}
           className="h-auto whitespace-normal py-1 text-left"
         >
-          {t(member.platformAdmin
-            ? (busy ? "platformMembers.revoking" : "platformMembers.revoke")
-            : (busy ? "platformMembers.granting" : "platformMembers.grant"))}
+          {actionLabel}
         </Button>
       )}
       {error && (
-        <span role="alert" className="text-10 text-destructive" data-testid={`${testid}-error`}>
+        <span role="alert" className="text-12 text-destructive" id={`${testid}-error`} data-testid={`${testid}-error`}>
           {failureText(error, "admin", i18n)}
         </span>
       )}
@@ -313,9 +345,10 @@ function PlatformAdminBadge({
  * 控件复用 `PopoverSelect`（同组织级 `OrgRolePicker`，F06 的理由）。
  */
 function MembershipRow({
-  userId, membership, onChanged,
+  member, membership, onChanged, onWriting,
 }: {
-  userId: string;
+  member: PlatformMemberRow;
+  onWriting: (start: boolean) => void;
   membership: PlatformMembershipRow;
   onChanged: (userId: string, orgId: string, next: OrgRole, previous: OrgRole) => void;
 }) {
@@ -323,39 +356,53 @@ function MembershipRow({
   const { t, locale } = i18n;
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<Failure | null>(null);
+  const { userId } = member;
   const testid = `admin-platform-member-${userId}-org-${membership.orgId}`;
 
   const handleSelect = async (id: string) => {
     const next = id as OrgRole;
     if (next === membership.orgRole) return;
+    if (busy) return;
+    onWriting(true);
     setBusy(true);
     setError(null);
     try {
       const out = await setPlatformMemberOrgRole(userId, membership.orgId, next);
+      if (!platformMembers.operations.setPlatformMemberOrgRole.out.safeParse(out).success ||
+          out.userId !== userId || out.orgId !== membership.orgId || out.orgRole !== next) {
+        setError({ kind: "mismatch" });
+        return;
+      }
       onChanged(userId, membership.orgId, out.orgRole, out.previousOrgRole);
     } catch (err) {
       setError(failureCause(err));
     } finally {
+      onWriting(false);
       setBusy(false);
     }
   };
 
   return (
     <li className="flex flex-wrap items-center gap-2" data-testid={testid}>
-      <span className="max-w-full break-words text-12" data-testid={`${testid}-name`}>{membership.orgName}</span>
+      <span className="max-w-full break-words [overflow-wrap:anywhere] text-12" data-testid={`${testid}-name`}>{membership.orgName}</span>
       <span className="text-10 text-muted-foreground">{t("platformMembers.joined", { date: new Date(membership.joinedAt).toLocaleDateString(locale === "en" ? "en-US" : "zh-CN") })}</span>
       <div className="ml-auto w-40 max-w-full">
         <PopoverSelect
           value={membership.orgRole}
+          fallbackLabel={t(`role.${membership.orgRole}`)}
+          describedBy={error ? `${testid}-role-error` : undefined}
           options={AssignableOrgRole.options.map((id) => ({ id, label: t(`role.${id}`) }))}
           onSelect={(id) => void handleSelect(id)}
           disabled={busy}
           testid={`${testid}-role`}
-          ariaLabel={t("platformMembers.roleLabel", { name: membership.orgName })}
+          ariaLabel={t("platformMembers.target", {
+            action: t("platformMembers.roleLabel", { name: membership.orgName }), name: member.displayName, email: member.email,
+          })}
         />
       </div>
+      {busy && <span role="status" className="text-12 text-muted-foreground">{t("platformMembers.savingRole")}</span>}
       {error && (
-        <span role="alert" className="basis-full text-10 text-destructive" data-testid={`${testid}-role-error`}>
+        <span role="alert" className="basis-full text-12 text-destructive" id={`${testid}-role-error`} data-testid={`${testid}-role-error`}>
           {failureText(error, "role", i18n)}
         </span>
       )}

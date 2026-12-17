@@ -283,3 +283,9 @@ describe("预览首页（所见即所得）", () => {
     expect((screen.getByTestId("home-config-preview-save") as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+it("推荐名称按契约的 UTF-16 长度截断，不能在边界留下半个表情", async () => {
+  const { clampSnapshot } = await import("@/components/org-admin/home-config-recommend-sections");
+  expect(clampSnapshot("a".repeat(59) + "🎨")).toBe("a".repeat(59));
+  expect(clampSnapshot("🎨".repeat(60))).toBe("🎨".repeat(30));
+});

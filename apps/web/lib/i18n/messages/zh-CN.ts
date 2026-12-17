@@ -10,6 +10,7 @@ import { modelTestbenchZhCN } from "../namespaces/model-testbench";
 import { platformModelCatalogZhCN } from "../namespaces/platform-model-catalog";
 import { telemetrySettingsZhCN } from "../namespaces/telemetry-settings";
 import { platformMembersZhCN } from "../namespaces/platform-members";
+import { platformOrganizationsZhCN } from "../namespaces/platform-organizations";
 import { surveyTemplatesZhCN } from "../namespaces/survey-templates";
 import { surveyResultsZhCN } from "../namespaces/survey-results";
 import { surveyPublicZhCN } from "../namespaces/survey-public";
@@ -80,6 +81,7 @@ export const zhCN = {
   ...platformModelCatalogZhCN,
   ...telemetrySettingsZhCN,
   ...platformMembersZhCN,
+  ...platformOrganizationsZhCN,
   ...surveyTemplatesZhCN,
   ...surveyResultsZhCN,
   ...surveyPublicZhCN,

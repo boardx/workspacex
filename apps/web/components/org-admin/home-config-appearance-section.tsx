@@ -13,41 +13,55 @@ import { BANNER_PRESET_CATALOG, BANNER_PRESET_ORDER, isValidBannerColor } from "
 import { describeHomeConfigFailure } from "@/lib/home-config-failure";
 import { HOME_BANNER_ACCEPT, HOME_BANNER_MAX_BYTES, uploadHomeBanner } from "@/lib/live-home-config";
 import { cn } from "@/lib/utils";
-import type { HomeConfigFormState } from "./home-config-form-model";
+import type { HomeAssetProps, HomeConfigFormState } from "./home-config-form-model";
 
 type Props = { form: HomeConfigFormState; onChange: (next: HomeConfigFormState) => void };
 
 const SECTION = "flex flex-col gap-4 rounded-lg border border-border bg-panel p-4";
 
-export function BasicFieldsSection({ form, onChange }: Props) {
+export function BasicFieldsSection({ form, onChange, errors = {} }: Props & { errors?: Record<string, string> }) {
   const { t } = useI18n();
+  const fields = [
+    ["title", "title", t("homeConfig.titleLabel"), 24, true],
+    ["tagline", "tagline", t("homeConfig.taglineLabel"), 80, false],
+    ["bannerHeadline", "banner-headline", t("homeConfig.headlineLabel"), 60, true],
+    ["bannerTagline", "banner-tagline", t("homeConfig.subtitleLabel"), 120, false],
+  ] as const;
   return (
     <section className={SECTION}>
       <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.basic")}</h2>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="home-config-title">{t("homeConfig.titleLabel")}</Label>
-        <Input id="home-config-title" value={form.title} maxLength={24} onChange={(e) => onChange({ ...form, title: e.target.value })} data-testid="home-config-title" />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="home-config-tagline">{t("homeConfig.taglineLabel")}</Label>
-        <Input id="home-config-tagline" value={form.tagline} maxLength={80} onChange={(e) => onChange({ ...form, tagline: e.target.value })} data-testid="home-config-tagline" />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="home-config-banner-headline">{t("homeConfig.headlineLabel")}</Label>
-        <Input id="home-config-banner-headline" value={form.bannerHeadline} maxLength={60} onChange={(e) => onChange({ ...form, bannerHeadline: e.target.value })} data-testid="home-config-banner-headline" />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="home-config-banner-tagline">{t("homeConfig.subtitleLabel")}</Label>
-        <Textarea id="home-config-banner-tagline" value={form.bannerTagline} maxLength={120} onChange={(e) => onChange({ ...form, bannerTagline: e.target.value })} data-testid="home-config-banner-tagline" />
-      </div>
+      {fields.map(([field, slug, label, maxLength, required]) => {
+        const id = `home-config-${slug}`;
+        const InputControl = field === "bannerTagline" ? Textarea : Input;
+        return (
+          <div key={field} className="flex flex-col gap-1.5">
+            <Label htmlFor={id}>{label}</Label>
+            <InputControl
+              id={id}
+              data-testid={id}
+              value={form[field]}
+              maxLength={maxLength}
+              aria-required={required}
+              aria-invalid={!!errors[field]}
+              aria-describedby={errors[field] ? `${id}-error` : undefined}
+              onChange={(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...form, [field]: event.target.value })}
+            />
+            {errors[field] && (
+              <p role="alert" id={`${id}-error`} data-testid={`err-${field}`} className="text-12 text-destructive">{errors[field]}</p>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }
 
 /** 横幅：配色预设 + 自定义 #RRGGBB + 上传图片，底部是与成员所见同一组件的实时预览。 */
-export function BannerSection({ orgId, form, onChange }: Props & { orgId: string }) {
+export function BannerSection({ orgId, form, onChange, assetBusy, onBusyChange }: Props & HomeAssetProps) {
   const { t, locale } = useI18n();
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const latest = React.useRef(form);
+  latest.current = form;
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<((locale: Locale) => string) | null>(null);
 
@@ -57,21 +71,27 @@ export function BannerSection({ orgId, form, onChange }: Props & { orgId: string
   async function handlePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = "";
-    if (!file) return;
+    if (!file || uploading || assetBusy) return;
     setUploadError(null);
     if (file.size > HOME_BANNER_MAX_BYTES) {
       setUploadError(() => (locale: Locale) => translate(locale, "homeConfig.bannerTooLarge"));
       return;
     }
+    if (!file.size || !HOME_BANNER_ACCEPT.split(",").includes(file.type)) {
+      setUploadError(() => (locale: Locale) => translate(locale, "homeConfig.logoFileInvalid"));
+      return;
+    }
     setUploading(true);
+    onBusyChange?.(true);
     try {
       const out = await uploadHomeBanner({ orgId, file });
-      onChange({ ...form, bannerImageArtifactId: out.bannerImageArtifactId, bannerImageUrl: out.bannerImageUrl });
+      onChange({ ...latest.current, bannerImageArtifactId: out.bannerImageArtifactId, bannerImageUrl: out.bannerImageUrl });
     } catch (err) {
       if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) setUploadError(() => (locale: Locale) => translate(locale, "homeConfig.uploadTimeout"));
       else setUploadError(() => (locale: Locale) => describeHomeConfigFailure(err, locale));
     } finally {
       setUploading(false);
+      onBusyChange?.(false);
     }
   }
 
@@ -139,13 +159,14 @@ export function BannerSection({ orgId, form, onChange }: Props & { orgId: string
                 placeholder="#2F6FED"
                 spellCheck={false}
                 aria-invalid={!customValid}
+                aria-describedby={!customValid ? "home-config-banner-color-error" : undefined}
                 onChange={(e) => onChange({ ...form, bannerColorInput: e.target.value.trim() })}
                 data-testid="home-config-banner-color-input"
                 className="w-32 font-mono uppercase"
               />
             </div>
             {!customValid ? (
-              <p role="alert" className="text-11 text-destructive" data-testid="home-config-banner-color-error">
+              <p role="alert" className="text-11 text-destructive" id="home-config-banner-color-error" data-testid="home-config-banner-color-error">
                 {t("homeConfig.colorInvalid")}
               </p>
             ) : null}
@@ -156,13 +177,13 @@ export function BannerSection({ orgId, form, onChange }: Props & { orgId: string
       <div className="flex flex-col gap-2">
         <Label>{t("homeConfig.backgroundImage")}</Label>
         <div className="flex flex-wrap items-center gap-2">
-          <input ref={fileRef} type="file" accept={HOME_BANNER_ACCEPT} className="sr-only" onChange={(e) => void handlePick(e)} data-testid="home-config-banner-file-input" />
-          <Button type="button" size="sm" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()} data-testid="home-config-banner-upload">
+          <input ref={fileRef} type="file" accept={HOME_BANNER_ACCEPT} hidden disabled={uploading || assetBusy} aria-label={t("homeConfig.backgroundImage")} onChange={(e) => void handlePick(e)} data-testid="home-config-banner-file-input" />
+          <Button type="button" size="sm" variant="outline" disabled={uploading || assetBusy} onClick={() => fileRef.current?.click()} data-testid="home-config-banner-upload">
             <ImagePlus aria-hidden className="h-3.5 w-3.5" />
             {uploading ? t("homeConfig.uploading") : form.bannerImageUrl ? t("homeConfig.changeImage") : t("homeConfig.uploadImage")}
           </Button>
           {form.bannerImageUrl ? (
-            <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...form, bannerImageArtifactId: null, bannerImageUrl: null })} data-testid="home-config-banner-remove">
+            <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => { setUploadError(null); onChange({ ...form, bannerImageArtifactId: null, bannerImageUrl: null }); }} data-testid="home-config-banner-remove">
               <Trash2 aria-hidden className="h-3.5 w-3.5" />
               {t("homeConfig.removeImage")}
             </Button>
@@ -176,12 +197,12 @@ export function BannerSection({ orgId, form, onChange }: Props & { orgId: string
         <Label>{t("homeConfig.bannerPreview")}</Label>
         <HomeBanner
           orgId={orgId}
-          title={form.title || t("homeConfig.titleFallback")}
+          title={form.title.trim() || t("homeConfig.titleFallback")}
           greeting={t("homeConfig.greeting")}
-          headline={form.bannerHeadline}
+          headline={form.bannerHeadline.trim()}
           tagline={form.bannerTagline}
           preset={form.bannerPreset}
-          color={customValid ? form.bannerColorInput : null}
+          color={custom && customValid ? form.bannerColorInput : null}
           imageUrl={form.bannerImageUrl}
           className="py-6"
         />
