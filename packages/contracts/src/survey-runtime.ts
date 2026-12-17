@@ -134,6 +134,11 @@ export const SurveyCollectionBatchSchema = SurveyPublicationSchema.extend({
   id: z.string().min(1),
   createdAt: z.string().datetime(),
   closedAt: z.string().datetime().nullable(),
+  reportSnapshot: z.object({
+    report: CompiledSurveyReportSchema,
+    generatedAt: z.string().datetime().nullable(),
+    answersChanged: z.boolean(),
+  }).strict().optional(),
 }).strict();
 const SurveyRuntimeBaseSchema = SurveyDraftInputSchema.extend({
   id: z.string(),
@@ -148,6 +153,7 @@ const SurveyRuntimeBaseSchema = SurveyDraftInputSchema.extend({
   activeCollectionBatchId: z.string().min(1).nullable().optional(),
   source: SurveySourceStateSchema.optional(),
   report: CompiledSurveyReportSchema.nullable(),
+  reportCollectionBatchId: z.string().min(1).nullable().optional(),
   reportBasisVersion: z.number().int().positive().nullable(),
   reportBasisAnswerRevision: z
     .number()
@@ -186,3 +192,40 @@ export type SurveySourceSaveCommand = z.infer<typeof SurveySourceSaveCommandSche
 export type SurveyCreateCommand = z.infer<typeof SurveyCreateCommandSchema>;
 export type SurveySaveCommand = z.infer<typeof SurveySaveCommandSchema>;
 export type SurveyCommandResult = z.infer<typeof SurveyCommandResultSchema>;
+
+export function activeSurveyBatchId(runtime: SurveyRuntime) {
+  return runtime.activeCollectionBatchId ?? runtime.collectionBatches?.at(-1)?.id ?? null;
+}
+
+/** Legacy answers without a batch id are unambiguous only before a second publication. */
+export function surveyBatchResponses(runtime: SurveyRuntime, batchId = activeSurveyBatchId(runtime)) {
+  if (!batchId) return runtime.responses;
+  const allowUntagged = (runtime.collectionBatches?.length ?? 0) <= 1;
+  return runtime.responses.filter(response =>
+    response.collectionBatchId === batchId || (allowUntagged && response.collectionBatchId === undefined),
+  );
+}
+
+/** Reports generated before batch attribution may include multiple campaigns. */
+export function currentSurveyReport(runtime: SurveyRuntime) {
+  if (runtime.reportCollectionBatchId) {
+    return runtime.reportCollectionBatchId === activeSurveyBatchId(runtime) ? runtime.report : null;
+  }
+  return (runtime.collectionBatches?.length ?? 0) <= 1 ? runtime.report : null;
+}
+
+/** Keep only the last verified report for the batch being replaced. */
+export function archiveSurveyBatchReport(runtime: SurveyRuntime) {
+  const report = currentSurveyReport(runtime);
+  const activeId = activeSurveyBatchId(runtime);
+  return (runtime.collectionBatches ?? []).map(batch => {
+    if (!report || batch.id !== activeId) return batch;
+    return {
+      ...batch,
+      reportSnapshot: {
+        report, generatedAt: runtime.reportGeneratedAt,
+        answersChanged: runtime.reportBasisAnswerRevision !== runtime.answerRevision,
+      },
+    };
+  });
+}

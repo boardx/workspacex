@@ -89,7 +89,9 @@ test("发布门控展示全部阻断，修复后显式进入回收且匿名方�
   });
   expect(repaired.status).toBe(200);
   await page.reload();
-  await expect(page.getByRole("region", { name: "设计检查" })).toHaveText("设计检查通过");
+  await expect(page.getByRole("region", { name: "设计检查" })).toContainText("设计检查通过");
+  await expect(page.getByTestId("survey-design-readiness")).toContainText("共 1 题");
+  await expect(page.getByTestId("survey-design-readiness")).toContainText("必答 1 题");
   await page.getByRole("button", { name: "2. 发布回收" }).click();
   await page.getByRole("button", { name: "开始回收" }).click();
   await expect(page.getByText(/正在回收 · 0 份答卷/)).toBeVisible();
@@ -155,4 +157,19 @@ test("管理员可在真实答卷页排除测试答卷且保留审计理由", as
   await expect(page.getByTestId("survey-report-share-privacy-warning")).toHaveText(/纳入分析的样本不足 8 份/);
   await expect(page.getByRole("button", { name: "导出 Word" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "导出 PDF" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "2. 发布回收" }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "停止回收" }).click();
+  await page.getByRole("button", { name: "再次发布" }).click();
+  const batch = page.getByLabel("回收批次", { exact: true });
+  await expect(batch).toBeVisible();
+  await page.getByRole("button", { name: "查看本批答卷" }).click();
+  await expect(page.getByText("0 份答卷", { exact: true })).toBeVisible();
+  await batch.selectOption({ index: 0 });
+  await expect(page.getByText("历史批次只读")).toBeVisible();
+  await expect(page.getByText("2 份答卷", { exact: true })).toBeVisible();
+  await page.getByText("该批次最后生成的报告", { exact: false }).click();
+  await expect(page.getByTestId("survey-report-sample-summary")).toContainText("总答卷 2 · 待复核 0 · 已排除 1 · 纳入分析 1");
+  await expect(page.getByRole("button", { name: "生成报告" })).toHaveCount(0);
 });

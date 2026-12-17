@@ -6,9 +6,13 @@ import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
 import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
 import * as React from "react";
+import { CalendarClock, CircleCheck, Shield, UserRound } from "lucide-react";
 import type { survey } from "@repo/contracts";
+import type { SurveyCollectionSettings } from "@repo/contracts/survey-source";
 import { SurveySubmissionInputSchema } from "@repo/contracts/survey-runtime";
 import {
+  isSurveyAnswerEmpty,
+  isSurveyPageElement,
   validateSurveyAnswer,
   visibleSurveyQuestions,
   type SurveyAnswerValue,
@@ -16,19 +20,26 @@ import {
 import { guestAwareSurveyRequest as surveyRequest } from "@/lib/survey-guest-runtime";
 import { apiUrl } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
 import { SurveyQuestionRenderer } from "./question-renderer";
 import type { SurveyUpload, SurveyRemoveUpload } from "./question-material";
 import { SurveySuccessMarkdown } from './success-markdown';
-type Published = {
+type Published = Partial<SurveyCollectionSettings> & {
   id: string;
   title: string;
   questions: survey.SurveyWorkflowQuestion[];
   version: number;
   expiresAt: string;
   alreadySubmitted?: boolean;
-  successMessageMarkdown?: string;
+  anonymity?: survey.SurveyAnonymity;
 };
 export function PublicSurveyForm({ token }: { token: string }) {
+  // A link change must never carry another publication's answers or upload session.
+  return <SurveySession key={token} token={token} />;
+}
+
+function SurveySession({ token }: { token: string }) {
   const { t, locale } = useI18n();
   const [data, setData] = React.useState<Published | null>(null);
   const [answers, setAnswers] = React.useState<
@@ -50,6 +61,7 @@ export function PublicSurveyForm({ token }: { token: string }) {
   const uploadToken = React.useRef<string>();
   const [attachmentNames, setAttachmentNames] = React.useState<Record<string, string>>({});
   const started = React.useRef(0);
+  const previousAttempt = React.useRef<{ content: string; durationSeconds: number }>();
   const locked = React.useRef(false);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
   React.useEffect(() => {
@@ -74,13 +86,22 @@ export function PublicSurveyForm({ token }: { token: string }) {
   }, [token, loadAttempt]);
   const visible = visibleSurveyQuestions(data?.questions ?? [], answers);
   const pages = surveyQuestionPages(visible);
-  const hasValidationErrors = visible.some(question => errors[question.id]?.length);
+  const questions = visible.filter(q => !isSurveyPageElement(q));
+  const numbers = new Map(questions.map((q, index) => [q.id, index + 1]));
+  const completed = new Set(questions.filter(q =>
+    !isSurveyAnswerEmpty(answers[q.id]) && !validateSurveyAnswer(q, answers[q.id]).length,
+  ).map(q => q.id));
+  const required = questions.filter(q => q.required);
+  const remaining = required.filter(q => !completed.has(q.id)).length;
+  const invalidQuestions = questions.filter(q => errors[q.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
+  const pageBody = React.useRef<HTMLFieldSetElement>(null);
   const pageIndicator = React.useRef<HTMLParagraphElement>(null);
   const focusAfterNavigation = React.useRef(false);
   React.useEffect(() => {
     if (focusAfterNavigation.current) {
-      pageIndicator.current?.focus();
+      pageIndicator.current?.focus({ preventScroll: true });
+      pageBody.current?.scrollIntoView?.({ block: "start" });
       focusAfterNavigation.current = false;
     }
   }, [currentPage]);
@@ -141,37 +162,37 @@ export function PublicSurveyForm({ token }: { token: string }) {
       setPendingMaterialOperations(n => n - 1);
     }
   };
-  function validate(questions: survey.SurveyWorkflowQuestion[]) {
+  function focusQuestion(question: survey.SurveyWorkflowQuestion) {
+    const targetPage = pages.findIndex(items => items.some(q => q.id === question.id));
+    if (targetPage >= 0) setPage(targetPage);
+    requestAnimationFrame(() => {
+      const key = question.type.startsWith("matrix_") ? "rows" : "fields";
+      const value = answers[question.id];
+      const parts = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+      const invalid = question.config?.[key]?.find(field => {
+        const part = parts[field.id];
+        const isolated = { ...question, required: field.required ?? question.required,
+          config: { ...question.config, [key]: [field] } };
+        return validateSurveyAnswer(isolated, part === undefined ? {} : { [field.id]: part }).length > 0;
+      });
+      const id = invalid ? `answer-${question.id}-${invalid.id}` : `answer-${question.id}`;
+      const element = document.getElementById(id);
+      element?.scrollIntoView?.({ block: "center" });
+      element?.focus({ preventScroll: true });
+    });
+  }
+  function validate(items: survey.SurveyWorkflowQuestion[]) {
     const next: Record<string, string[]> = Object.fromEntries(
-      questions
-        .filter((q) => q.type !== "description" && q.type !== "page_break")
+      items
+        .filter((q) => !isSurveyPageElement(q))
         .map((q) => [q.id, validateSurveyAnswer(q, answers[q.id])])
         .filter(([, messages]) => (messages as string[]).length),
     );
     setErrors(next);
-    const first = Object.keys(next)[0];
+    const first = items.find(q => next[q.id]?.length);
     if (first) {
       setError(null);
-      const targetPage = pages.findIndex((items) =>
-        items.some((q) => q.id === first),
-      );
-      if (targetPage >= 0) setPage(targetPage);
-      requestAnimationFrame(() => {
-        const question = questions.find((item) => item.id === first);
-        if (!question) return;
-        const key = question.type.startsWith("matrix_") ? "rows" : "fields";
-        const value = answers[first];
-        const parts = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-        const invalid = question.config?.[key]?.find(field => {
-          const part = parts[field.id];
-          const isolated = { ...question, required: field.required ?? question.required,
-            config: { ...question.config, [key]: [field] } };
-          return validateSurveyAnswer(isolated, part === undefined ? {} : { [field.id]: part }).length > 0;
-        });
-        const element = document.getElementById(invalid ? `answer-${first}-${invalid.id}` : `answer-${first}`);
-        element?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-        element?.focus();
-      });
+      focusQuestion(first);
       return false;
     }
     setError(null);
@@ -189,29 +210,31 @@ export function PublicSurveyForm({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     try {
-      const ids = new Set(
-        visible
-          .filter((q) => q.type !== "description" && q.type !== "page_break")
-          .map((q) => q.id),
-      );
+      const payload = {
+        submissionId,
+        ...(uploadToken.current ? { uploadSessionToken: uploadToken.current } : {}),
+        answers: Object.entries(answers)
+          .filter(([id]) => numbers.has(id))
+          .map(([questionId, value]) => ({ questionId, value })),
+      };
+      // The server hashes the full request. Retrying after a lost receipt must
+      // replay even the original duration, while corrected answers use a new time.
+      const content = JSON.stringify(payload);
+      if (previousAttempt.current?.content !== content) {
+        previousAttempt.current = {
+          content,
+          durationSeconds: Math.min(
+            SurveySubmissionInputSchema.shape.durationSeconds.removeDefault().maxValue ?? Infinity,
+            Math.max(0, Math.floor((performance.now() - started.current) / 1000)),
+          ),
+        };
+      }
       await surveyRequest(
         `/public/surveys/${encodeURIComponent(token)}/responses`,
         {
           method: "POST",
           sessionToken: null,
-          body: {
-            submissionId,
-            ...(uploadToken.current
-              ? { uploadSessionToken: uploadToken.current }
-              : {}),
-            answers: Object.entries(answers)
-              .filter(([id]) => ids.has(id))
-              .map(([questionId, value]) => ({ questionId, value })),
-            durationSeconds: Math.min(
-              SurveySubmissionInputSchema.shape.durationSeconds.removeDefault().maxValue ?? Infinity,
-              Math.max(0, Math.floor((performance.now() - started.current) / 1000)),
-            ),
-          },
+          body: { ...payload, durationSeconds: previousAttempt.current.durationSeconds },
         },
       );
       submittedHere.current = true;
@@ -223,84 +246,163 @@ export function PublicSurveyForm({ token }: { token: string }) {
       setBusy(false);
     }
   }
+
+  const deadline = data?.expiresAt ? new Date(data.expiresAt) : null;
+  const errorMessage = error instanceof Error
+    ? displaySurveyRuntimeError(error, t, locale)
+    : error && displaySurveyMessage(error, t, locale);
+  const requiredStatus = !required.length
+    ? t("survey.public.optional")
+    : remaining
+      ? t("survey.public.remaining", { count: remaining })
+      : t("survey.public.requiredDone");
+
   return (
-    <main className="min-h-screen bg-muted px-4 py-10">
-      <div className="mx-auto max-w-2xl rounded-xl border border-border bg-card p-6 sm:p-10">
-        <div className="mb-4 flex justify-end"><LanguageSwitcher /></div>
-        <h1 className="text-24 font-semibold">{data?.title ?? t("survey.public.title")}</h1>
-        {(error || hasValidationErrors) && (
-          <p role="alert" className="mt-4 text-12 text-destructive">
-            {error instanceof Error ? displaySurveyRuntimeError(error, t, locale) : error ? displaySurveyMessage(error, t, locale) : t("survey.public.checkAnswers")}
-          </p>
-        )}
-        {!data && error && (
-          <Button type="button" variant="outline" onClick={() => {
-            setError(null);
-            setLoadAttempt(attempt => attempt + 1);
-          }}>{t("survey.public.retry")}</Button>
-        )}
+    <main className="min-h-screen bg-muted text-card-foreground sm:px-5 sm:py-8">
+      <div className="mx-auto max-w-2xl break-words bg-card max-sm:min-h-screen sm:rounded-container sm:border sm:border-border">
+        <header className="space-y-4 px-5 pb-5 pt-4 sm:px-9 sm:pt-7">
+          <div className="flex items-center justify-between gap-3 text-13 font-medium">
+            {data?.anonymity === "anonymous" && (
+              <span className="inline-flex items-center gap-1.5">
+                <Shield aria-hidden="true" className="size-4" />
+                {t("survey.public.anonymous")}
+              </span>
+            )}
+            {data?.anonymity === "identified" && (
+              <span className="inline-flex items-center gap-1.5">
+                <UserRound aria-hidden="true" className="size-4" />
+                {t("survey.public.identified")}
+              </span>
+            )}
+            <LanguageSwitcher className="ml-auto min-h-9" />
+          </div>
+          <h1 className="text-balance text-24 font-semibold tracking-tight">{data?.title ?? t("survey.public.title")}</h1>
+          {data && !done && (
+            <div className="space-y-2 text-13 text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {deadline && Number.isFinite(deadline.getTime()) && (
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <CalendarClock aria-hidden="true" className="size-4" />
+                    {t("survey.public.closes")}
+                    <time dateTime={data.expiresAt}>
+                      {deadline.toLocaleString(locale, {
+                        year: "numeric", month: "short", day: "numeric",
+                        hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+                      })}
+                    </time>
+                  </span>
+                )}
+                {data.responseLimitScope === "browser" && <span>{t("survey.public.limit")}</span>}
+              </div>
+              <p>{t("survey.public.privacy")}</p>
+            </div>
+          )}
+        </header>
         {done ? (
-          <section ref={confirmation} tabIndex={-1} role="status" className="py-12 text-center text-16">
-            <SurveySuccessMarkdown markdown={data?.successMessageMarkdown ?? t("survey.public.success")}/>
+          <section ref={confirmation} tabIndex={-1} role="status" className="space-y-4 px-5 py-12 text-center text-16 sm:px-9">
+            <CircleCheck aria-hidden="true" className="mx-auto size-10 text-primary" />
+            {data?.alreadySubmitted && <p>{t("survey.public.previousSubmission")}</p>}
+            <SurveySuccessMarkdown markdown={data?.successMessageMarkdown ?? t("survey.public.success")} />
           </section>
         ) : data ? (
           <form noValidate onSubmit={(event) => void submit(event)}>
-            <p className="mb-8 mt-3 text-12 text-muted-foreground">
-              {t("survey.public.intro", { count: visible.filter(q => q.type !== "description" && q.type !== "page_break").length })}
-            </p>
-            {pages.length > 1 && (
-              <p ref={pageIndicator} tabIndex={-1} className="mb-4 text-12" aria-live="polite">
-                {t("survey.public.page", { page: currentPage + 1, count: pages.length })}
-              </p>
-            )}
-            <fieldset disabled={busy} className="space-y-8">
-              {(pages[currentPage] ?? []).map((question) => (
-                <SurveyQuestionRenderer
-                  key={question.id}
-                  question={question}
-                  shuffleSeed={submissionId}
-                  value={answers[question.id]}
-                  errors={errors[question.id]?.map(message => displaySurveyAnswerMessage(question, message, t))}
-                  upload={upload}
-                  attachmentNames={attachmentNames}
-                  removeUpload={removeUpload}
-                  onChange={(value) => {
-                    setAnswers((current) => ({
-                      ...current,
-                      [question.id]: value,
-                    }));
-                    if (errors[question.id]?.length) {
-                      const messages = validateSurveyAnswer(question, value);
-                      setErrors(current => ({ ...current, [question.id]: messages }));
-                    }
-                  }}
-                />
-              ))}
-              <div className="flex flex-wrap gap-3 max-sm:[&_button]:min-h-11">
+            <div className="sticky top-0 z-10 space-y-2 border-y border-border bg-card px-5 py-3 sm:px-9">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-13 tabular-nums">
+                <p className="font-medium">{t("survey.public.completed", { answered: completed.size, total: questions.length })}</p>
+                <p className="text-muted-foreground">
+                  {required.length > 0 && <span aria-hidden="true" className="mr-1">*</span>}
+                  {requiredStatus}
+                </p>
+              </div>
+              {questions.length > 0 && (
+                <Progress label={t("survey.public.progress")} value={completed.size} max={questions.length} />
+              )}
+            </div>
+            <fieldset ref={pageBody} disabled={busy} className="min-w-0 scroll-mt-24 px-5 sm:px-9">
+              {pages.length > 1 && (
+                <p ref={pageIndicator} tabIndex={-1} className="mt-5 text-13 font-medium text-muted-foreground" aria-live="polite">
+                  {t("survey.public.page", { page: currentPage + 1, count: pages.length })}
+                </p>
+              )}
+              <div className="divide-y divide-border">
+                {(pages[currentPage] ?? []).map((question) => {
+                  const number = numbers.get(question.id);
+                  return (
+                    <div key={question.id} className="flex min-w-0 items-start gap-2 py-6 sm:gap-4">
+                      {number !== undefined && (
+                        <span aria-hidden="true" className={cn(
+                          "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-control px-1 text-12 font-semibold tabular-nums",
+                          errors[question.id]?.length ? "bg-destructive text-destructive-foreground"
+                            : completed.has(question.id) ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                        )}>
+                          {number}
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1 [&_input]:accent-primary [&_legend]:max-w-full max-sm:[&_input]:text-16 max-sm:[&_textarea]:text-16">
+                        <SurveyQuestionRenderer
+                          question={question}
+                          shuffleSeed={submissionId}
+                          value={answers[question.id]}
+                          errors={errors[question.id]?.map(message => displaySurveyAnswerMessage(question, message, t))}
+                          upload={upload}
+                          attachmentNames={attachmentNames}
+                          removeUpload={removeUpload}
+                          onChange={(value) => {
+                            setAnswers(current => ({ ...current, [question.id]: value }));
+                            if (errors[question.id]?.length) {
+                              const messages = validateSurveyAnswer(question, value);
+                              setErrors(current => ({ ...current, [question.id]: messages }));
+                            }
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {!!invalidQuestions.length && (
+                <div role="alert" className="space-y-2 py-3 text-13 text-destructive">
+                  <p>{t("survey.public.checkAnswers")}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {invalidQuestions.map(question => (
+                      <Button key={question.id} type="button" variant="outline" onClick={() => focusQuestion(question)}>
+                        {t("survey.public.jump", { number: numbers.get(question.id)! })}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {error && <p role="alert" className="pb-4 text-13 text-destructive">{errorMessage}</p>}
+              <div className="flex flex-wrap justify-end gap-3 border-t border-border py-5">
                 {currentPage > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => navigatePage(currentPage - 1)}
-                  >
+                  <Button type="button" size="lg" variant="outline" className="mr-auto"
+                    onClick={() => navigatePage(currentPage - 1)} disabled={!!pendingMaterialOperations}>
                     {t("survey.public.previous")}
                   </Button>
                 )}
                 {currentPage < pages.length - 1 ? (
-                  <Button variant="primary" type="submit" disabled={!!pendingMaterialOperations}>
+                  <Button variant="primary" type="submit" size="lg" className="max-sm:flex-1" disabled={!!pendingMaterialOperations}>
                     {t("survey.public.next")}
                   </Button>
                 ) : (
-                  <Button variant="primary" type="submit" aria-busy={busy} disabled={busy || !!pendingMaterialOperations}>
+                  <Button variant="primary" type="submit" size="lg" className="max-sm:flex-1" aria-busy={busy} disabled={busy || !!pendingMaterialOperations}>
                     {busy ? t("survey.public.submitting") : t("survey.public.submit")}
                   </Button>
                 )}
               </div>
             </fieldset>
           </form>
-        ) : !error ? (
-          <p className="py-8">{t("survey.public.loading")}</p>
-        ) : null}
+        ) : error ? (
+          <div className="space-y-4 px-5 pb-8 sm:px-9">
+            <p role="alert" className="text-14 text-destructive">{errorMessage}</p>
+            <Button type="button" size="lg" variant="outline" onClick={() => {
+              setError(null);
+              setLoadAttempt(attempt => attempt + 1);
+            }}>{t("survey.public.retry")}</Button>
+          </div>
+        ) : (
+          <p className="px-5 pb-8 text-14 text-muted-foreground sm:px-9">{t("survey.public.loading")}</p>
+        )}
       </div>
     </main>
   );

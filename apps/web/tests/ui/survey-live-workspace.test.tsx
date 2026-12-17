@@ -321,6 +321,24 @@ describe('live survey workspace persistence',()=>{
   await flushAutosave();
   await waitFor(()=>expect(request).toHaveBeenCalledWith('/surveys/saved-survey/source',expect.objectContaining({body:expect.objectContaining({expectedVersion:5})}),expect.anything()));
  });
+ it('refreshes the draft and write version together when another tab saves a design', async () => {
+  request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce(runtime({ title: '另一个窗口的标题', version: 5 }));
+  render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="design" />);
+  await screen.findByDisplayValue('已保存问卷');
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.getByLabelText('问卷名称')).toHaveValue('另一个窗口的标题');
+  await flushAutosave();
+  expect(request).toHaveBeenCalledTimes(2);
+ });
+ it('blocks sharing after the response set changes even when the previous report met the sample threshold', async () => {
+  const report = { id:'r', title:'旧样本报告', sections:[], issues:[], sampleSummary:{total:8, included:8, excluded:0, pendingReview:0} };
+  request.mockResolvedValueOnce(runtime({report, reportBasisVersion:3, answerRevision:2, reportBasisAnswerRevision:1}));
+  render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="report" />);
+  expect(await screen.findByRole('button', {name:'导出 Word'})).toBeDisabled();
+  expect(screen.getByRole('button', {name:'导出 PDF'})).toBeDisabled();
+  expect(screen.getByRole('button', {name:'导出 Markdown'})).toBeDisabled();
+  expect(screen.queryByLabelText('报告 Markdown')).toBeNull();
+ });
  it('marks an older report stale while preserving it and clears the warning after generation returns',async()=>{
   const report={id:'report',title:'上次生成报告',sections:[{id:'s',title:'真实章节',blocks:[]}],issues:[]};
   request.mockResolvedValueOnce(runtime({report,reportBasisVersion:3,answerRevision:1,reportBasisAnswerRevision:0,reportGeneratedAt:'2026-09-19T10:00:00.000Z'})).mockResolvedValueOnce(runtime({version:5,answerRevision:1,reportBasisAnswerRevision:1,report:{...report,title:'新生成报告'},reportBasisVersion:4,reportGeneratedAt:'2026-09-20T10:00:00.000Z'}));

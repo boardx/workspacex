@@ -3,7 +3,8 @@ import { displaySurveyReportIssue } from "@/lib/survey/display-report-issue";
 import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { displaySurveyRuntimeError, SurveyDesignDiagnosticsError } from "@/lib/survey/display-runtime-error";
-import { displaySurveyDiagnostic } from "@/lib/survey/display-diagnostic";
+import { DesignChecks, DesignMetrics } from "./design-checks";
+import { useCollectionClock } from "@/lib/survey/use-collection-clock";
 import { useI18n } from "@/lib/i18n/provider";
 import { WorkflowActionBar, WorkflowActionButton } from "@/components/research-studio/research-workflow-actions";
 
@@ -14,10 +15,11 @@ import { useRouter } from "next/navigation";
 import { projectResearchHref, withProjectId } from "@/components/project/project-breadcrumb";
 import { linkProjectResource } from "@/lib/live-project-resources";
 import { survey } from "@repo/contracts";
-import { surveyReportShareBlockedReason } from "@repo/contracts/survey-report";
+import { isValidSurveyResponse, surveyReportShareBlockedReason } from "@repo/contracts/survey-report";
 import { surveyCollectionAccessError } from "@repo/contracts/survey-collection-window";
 import { CollectionScheduleFields, collectionScheduleError, collectionScheduleInput } from "./collection-schedule";
 import {
+  activeSurveyBatchId, currentSurveyReport, surveyBatchResponses,
   SurveyRuntimeSchema,
   SurveyDraftInputSchema,
   type SurveyRuntime,
@@ -60,14 +62,6 @@ const STEPS = [
   ["responses", "survey.workspace.responsesStep"],
 ] as const;
 const IMPORT_STEPS = [["import", "survey.workspace.importStep"], ...STEPS] as const;
-const BLOCKER_MESSAGES: Record<SurveyPublishBlocker["code"], MessageKey> = {
-  QUESTIONS_EMPTY: "survey.workspace.blockerEmpty",
-  QUESTION_OPTIONS_EMPTY: "survey.workspace.blockerOptions",
-  MAPPING_INCOMPLETE: "survey.workspace.blockerMapping",
-  LEADING_QUESTION: "survey.workspace.blockerLeading",
-  QUESTION_CONFIG_INVALID: "survey.workspace.blockerConfig",
-  LOGIC_INVALID: "survey.workspace.blockerLogic",
-};
 function collectionStatusKey(publication: SurveyRuntime["publication"], now: number): MessageKey {
   const state = publication ? surveyCollectionAccessError(publication, now) : null;
   return state === "closed" ? "survey.workspace.closed" : state === "expired" ? "survey.workspace.expired" : state === "not_started" ? "survey.workspace.pending" : "survey.workspace.collecting";
@@ -97,14 +91,6 @@ export function LiveSurveyWorkspace({
   const { t, locale } = useI18n();
   const creationText = React.useRef(t);
   creationText.current = t;
-  const displayRecommendation = (code: SurveyPublishBlocker["code"]) => t(({
-    QUESTIONS_EMPTY: "survey.workspace.recommendEmpty",
-    QUESTION_CONFIG_INVALID: "survey.workspace.recommendConfig",
-    QUESTION_OPTIONS_EMPTY: "survey.workspace.recommendOptions",
-    MAPPING_INCOMPLETE: "survey.workspace.recommendMapping",
-    LEADING_QUESTION: "survey.workspace.recommendLeading",
-    LOGIC_INVALID: "survey.workspace.recommendLogic",
-  } as const)[code]);
   const router = useRouter();
   const [runtime, setRuntime] = React.useState<SurveyRuntime | null>(null);
   const [draft, updateDraft] = React.useState<SurveyDraftInput | null>(null);
@@ -146,7 +132,6 @@ export function LiveSurveyWorkspace({
   const [expires, setExpires] = React.useState("");
   const [starts, setStarts] = React.useState("");
   const scheduleError = collectionScheduleError(starts, expires);
-  const [collectionClock, setCollectionClock] = React.useState(0);
   const [selectedBatchId, setSelectedBatchId] = React.useState<string | null>(null);
   const [markdown, setMarkdownState] = React.useState("");
   const latestMarkdownRef = React.useRef("");
@@ -176,7 +161,7 @@ export function LiveSurveyWorkspace({
   const lock = React.useRef(false);
   const accept = React.useCallback((value: SurveyRuntime) => {
     setRuntime(value);
-    setSelectedBatchId(value.activeCollectionBatchId ?? value.collectionBatches?.at(-1)?.id ?? null);
+    setSelectedBatchId(activeSurveyBatchId(value));
     setConflicted(false);
     setRemoteVersion(null);
     const text = value.source?.documents.design.markdown ?? serializeSurveyDesignMarkdown(value);
@@ -240,7 +225,18 @@ export function LiveSurveyWorkspace({
       pending = true;
       try {
         const next = await surveyRequest(`/surveys/${encodeURIComponent(surveyId)}`, {}, SurveyRuntimeSchema);
-        if (active) setRuntime(next);
+        if (!active || !next || next.version < runtime.version) return;
+        if (next.version !== runtime.version) {
+          // Never pair a newer write version with an older, now "dirty" design.
+          accept(next);
+          setNotice("");
+          if (selectedBatchId && selectedBatchId !== activeSurveyBatchId(runtime) &&
+            next.collectionBatches?.some(batch => batch.id === selectedBatchId)) {
+            setSelectedBatchId(selectedBatchId);
+          }
+        } else if (next.answerRevision >= runtime.answerRevision) {
+          setRuntime(next);
+        }
       } catch { /* Keep the last successful snapshot; manual refresh exposes errors. */ }
       finally { pending = false; }
     };
@@ -255,7 +251,7 @@ export function LiveSurveyWorkspace({
       window.removeEventListener("focus", reload);
       document.removeEventListener("visibilitychange", reload);
     };
-  }, [surveyId, runtime, dirty, busy, step]);
+  }, [surveyId, runtime, dirty, busy, step, accept, selectedBatchId]);
 
   const execute = async (
     action: () => Promise<void>,
@@ -305,7 +301,7 @@ export function LiveSurveyWorkspace({
         isComposingRef.current);
     if (hasNewerLocalEdit) {
       setRuntime(persisted);
-      setSelectedBatchId(persisted.activeCollectionBatchId ?? persisted.collectionBatches?.at(-1)?.id ?? null);
+      setSelectedBatchId(activeSurveyBatchId(persisted));
       setConflicted(false);
       setRemoteVersion(null);
       setSavedMarkdown(persistedText);
@@ -328,7 +324,7 @@ export function LiveSurveyWorkspace({
       })
     ) {
       setRuntime(persisted);
-      setSelectedBatchId(persisted.activeCollectionBatchId ?? persisted.collectionBatches?.at(-1)?.id ?? null);
+      setSelectedBatchId(activeSurveyBatchId(persisted));
       setConflicted(false);
       setRemoteVersion(null);
       setSavedMarkdown(persistedText);
@@ -405,30 +401,32 @@ export function LiveSurveyWorkspace({
       accept(await surveyRequest(`/surveys/${runtime.id}`, {}, SurveyRuntimeSchema));
     });
   const collectionBatches = runtime?.collectionBatches ?? [];
-  const activeBatchId = runtime?.activeCollectionBatchId ?? collectionBatches.at(-1)?.id ?? null;
+  const activeBatchId = runtime ? activeSurveyBatchId(runtime) : null;
   const selectedBatch = collectionBatches.find((batch) => batch.id === selectedBatchId) ??
     collectionBatches.find((batch) => batch.id === activeBatchId) ?? null;
   const selectedPublication = selectedBatch ?? runtime?.publication ?? null;
-  const collectionBoundaries = React.useMemo(() => [
-    ...(runtime?.collectionBatches ?? []), ...(runtime?.publication ? [runtime.publication] : []),
-  ].filter(publication => publication.status === "collecting").flatMap(publication => [publication.startsAt, publication.expiresAt])
-    .filter((value): value is string => !!value).map(Date.parse), [runtime?.collectionBatches, runtime?.publication]);
-  React.useEffect(() => {
-    const now = Date.now();
-    const boundaries = collectionBoundaries.filter(value => value > now);
-    if (!boundaries.length) return;
-    const timer = window.setTimeout(() => setCollectionClock(clock => clock + 1), Math.min(Math.min(...boundaries) - now + 1, 2_147_483_647));
-    return () => window.clearTimeout(timer);
-  }, [collectionBoundaries, collectionClock]);
+  const collectionNow = useCollectionClock(runtime?.publication ? [...collectionBatches, runtime.publication] : collectionBatches);
   React.useEffect(() => {
     if (runtime?.publication?.token) { setStarts(""); setExpires(""); }
   }, [runtime?.publication?.token]);
   const selectedIsActive = !selectedBatch || selectedBatch.id === activeBatchId;
-  const selectedResponseCount = runtime?.responses.filter((response) =>
-    !selectedBatch ||
-    response.collectionBatchId === selectedBatch.id ||
-    (collectionBatches.length <= 1 && response.collectionBatchId === undefined),
-  ).length ?? 0;
+  const activeResponses = React.useMemo(() => runtime ? surveyBatchResponses(runtime) : [], [runtime]);
+  const selectedResponses = React.useMemo(() => runtime && selectedBatch && !selectedIsActive
+    ? surveyBatchResponses(runtime, selectedBatch.id) : activeResponses, [runtime, selectedBatch, selectedIsActive, activeResponses]);
+  const report = runtime && currentSurveyReport(runtime);
+  const batchPicker = collectionBatches.length > 1 && (
+    <label className="flex flex-wrap items-center gap-2 text-13 font-medium">
+      {t("survey.workspace.batch")}
+      <select aria-label={t("survey.workspace.batch")} className="h-9 min-w-0 max-w-full rounded-md border border-border bg-card px-3 text-13 font-normal"
+        value={selectedBatch?.id ?? activeBatchId ?? ""} onChange={event => setSelectedBatchId(event.target.value)}>
+        {collectionBatches.map((batch, index) => (
+          <option key={batch.id} value={batch.id}>
+            {index + 1}. {t(collectionStatusKey(batch, collectionNow))} · {new Date(batch.createdAt).toLocaleString(locale)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   const link = selectedPublication && typeof window !== "undefined"
     ? `${window.location.origin}/surveys/${encodeURIComponent(selectedPublication.token)}`
     : "";
@@ -439,18 +437,19 @@ export function LiveSurveyWorkspace({
       ? survey.compileSurveyReport(
           valid.data,
           draft.questions,
-          runtime?.responses ?? [],
+          activeResponses,
         )
       : null;
-  }, [draft, runtime?.responses]);
+  }, [draft, activeResponses]);
   const designBlockers = React.useMemo(() => blockers.length ? blockers : draft ? evaluateSurveyForPublish(draft) : [], [draft, blockers]);
   const readiness = React.useMemo(
     () => assessPublishReadiness({ questions: draft?.questions ?? [], blockers: designBlockers }),
     [draft?.questions, designBlockers],
   );
-  const reportIsStale = !!runtime?.report && (dirty || runtime.reportBasisVersion !== runtime.version - 1 || runtime.reportBasisAnswerRevision !== runtime.answerRevision);
-  const reportShareBlockedReason = runtime?.report
-    ? surveyReportShareBlockedReason(runtime.report)
+  const reportIsStale = !!report && !!runtime && (dirty || runtime.reportBasisVersion !== runtime.version - 1 || runtime.reportBasisAnswerRevision !== runtime.answerRevision);
+  const reportAnswersChanged = !!report && runtime?.reportBasisAnswerRevision !== runtime?.answerRevision;
+  const reportShareBlockedReason = report
+    ? surveyReportShareBlockedReason(report)
     : undefined;
   const hasImportStep = creationMode === "ai" || initialStep === "import";
   const workflowSteps = (hasImportStep ? IMPORT_STEPS : STEPS).map(([id, key]) => [id, t(key)] as const);
@@ -467,12 +466,12 @@ export function LiveSurveyWorkspace({
     window.addEventListener("popstate", restoreStep);
     return () => window.removeEventListener("popstate", restoreStep);
   }, [surveyId]);
-  const collectionNow = Date.now();
   const collectionAccessError = selectedPublication ? surveyCollectionAccessError(selectedPublication, collectionNow) : null;
   const collectionExpired = collectionAccessError === "expired";
   const collectionPending = collectionAccessError === "not_started";
   const collectionLabel = t(collectionStatusKey(selectedPublication, collectionNow));
   const selectStep = (next: string, targetQuestionId?: string) => {
+    if (step !== next) setNotice("");
     setStep(next);
     setRepairQuestionId(targetQuestionId ?? null);
     if (surveyId !== "new" && next !== step) window.history.pushState(null, "", withProjectId(surveyPath(surveyId, next as SurveyDestination, hasImportStep ? "ai" : undefined), projectId));
@@ -497,7 +496,7 @@ export function LiveSurveyWorkspace({
       onCompositionEndCapture={() => { isComposingRef.current = false; }}
       className={`min-w-0 bg-background ${step === "design" ? "lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden" : ""}`}
     >
-      <header className="relative flex flex-wrap items-center gap-3 border-b border-border bg-card px-5 py-3">
+      <header className="relative flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:gap-3 sm:px-5">
         <Button
           variant="ghost"
           onClick={() => {
@@ -507,7 +506,7 @@ export function LiveSurveyWorkspace({
         >
           {projectId ? t("survey.workspace.backProject") : t("survey.workspace.backList")}
         </Button>
-        <div className="min-w-48 flex-1">
+        <div className="min-w-40 flex-1">
           <Input
             aria-label={t("survey.workspace.name")}
             className="max-w-xl border-transparent bg-transparent text-18 font-semibold shadow-none focus-visible:border-border"
@@ -518,7 +517,7 @@ export function LiveSurveyWorkspace({
               draft && (() => { const next = { ...draft, title: e.target.value }; setDraft(next); setMarkdown((text) => text.replace(/^#\s+.*$/m, () => `# ${e.target.value}`)); })()
             }
           />
-          <p className="mt-1 text-10 text-muted-foreground">
+          <p className="pl-3 text-11 text-muted-foreground">
             {operation === "saving" ? step === "design" ? t("survey.workspace.autosaving") : t("survey.workspace.saving") : dirty
               ? t("survey.workspace.unsaved")
               : runtime
@@ -558,7 +557,7 @@ export function LiveSurveyWorkspace({
       </header>
       <WorkflowTimeline
         steps={workflowSteps}
-        activeStep={step === "template" ? "design" : step}
+        activeStep={step === "template" ? "design" : step === "report" ? "responses" : step}
         onSelect={(next) => step === "design" && next === "publish" ? openPublish() : selectStep(next)}
       />
       {error && (
@@ -631,47 +630,9 @@ export function LiveSurveyWorkspace({
             </details>
             <div className="flex justify-end"><Button variant="outline" onClick={() => {clearPendingAiImport(surveyId);selectStep("design");}}>{t("survey.workspace.skipImport")}</Button></div>
           </section>)}
-          {(step === "design" || step === "template") && (<>
-            {!designBlockers.length && <section aria-label={t("survey.workspace.checks")} className="border-b border-success/30 px-5 py-2 text-12 text-success">{t("survey.workspace.checksPassed")}</section>}
-            {designBlockers.length > 0 && (
-              <section aria-label={t("survey.workspace.checks")} className="rounded-md border border-warning/40 bg-warning/5 p-4">
-                <h2 className="text-14 font-semibold">{t("survey.workspace.issuesCount", { count: designBlockers.length })}</h2>
-                <div data-testid="survey-design-readiness" className="mt-3 grid gap-2 rounded-md border border-border bg-card p-3 text-12 sm:grid-cols-3">
-                  <p><span className="text-muted-foreground">{t("survey.workspace.quality")}{" "}</span>{readiness.qualityScore ?? t("survey.workspace.unknown")}{readiness.qualityScore !== null && " / 100"}</p>
-                  <p><span className="text-muted-foreground">{t("survey.workspace.estimatedTime")}{" "}</span>{readiness.estimatedSeconds === null ? t("survey.workspace.unknown") : t("survey.workspace.minutes", { count: Math.ceil(readiness.estimatedSeconds / 60) })}</p>
-                  <p><span className="text-muted-foreground">{t("survey.workspace.predictedRate")}{" "}</span>{readiness.predictedCompletionRate === null ? t("survey.workspace.unknown") : `${readiness.predictedCompletionRate}%`}</p>
-                </div>
-                <ul className="mt-3 space-y-2 text-12">
-                  {readiness.recommendations.map((blocker) => (
-                    <li key={`${blocker.code}:${blocker.side}:${blocker.subjectId}`}>
-                      <strong>{t(BLOCKER_MESSAGES[blocker.code])}</strong>
-                      <span className="ml-2 text-muted-foreground">{draft.questions.find((q) => q.id === blocker.subjectId)?.title ?? draft.template.sections.find((section) => section.id === blocker.subjectId)?.title ?? t("survey.workspace.survey")}</span>
-                      {(blocker.code === "QUESTION_CONFIG_INVALID" || blocker.code === "LOGIC_INVALID") && blocker.missingFields.length > 0 && (
-                        <p className="mt-1 text-muted-foreground">{blocker.missingFields.map(message => displaySurveyDiagnostic(message, t)).join(locale === "en" ? "; " : "；")}</p>
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="ml-2"
-                        aria-label={t("survey.workspace.repairLabel", { action: displayRecommendation(blocker.code) })}
-                        onClick={() => {
-                          const templateRepair = blocker.code === "MAPPING_INCOMPLETE" || blocker.side === "section";
-                          const targetQuestionId = blocker.side === "question"
-                            ? blocker.subjectId
-                            : undefined;
-                          selectStep(
-                            templateRepair ? "template" : "design",
-                            targetQuestionId,
-                          );
-                        }}
-                      >{t("survey.workspace.repair")}</Button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </>)}
+          {(step === "design" || step === "template") && (
+            <DesignChecks draft={draft} readiness={readiness} onRepair={selectStep} />
+          )}
           {step === "design" && (<>
             <fieldset disabled={!projectedInSync} className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
             {!projectedInSync && <p className="px-5 text-12 text-muted-foreground">{t("survey.workspace.applyBeforeEditing")}</p>}
@@ -703,20 +664,28 @@ export function LiveSurveyWorkspace({
               template={draft.template}
               onChange={(template) => setDraft({ ...draft, template })}
               questions={draft.questions}
-              responses={runtime?.responses ?? []}
+              responses={activeResponses}
             />
           </>)}
           {step === "publish" && (
             <section className="mx-auto max-w-screen-2xl space-y-4 p-4 sm:p-5 lg:p-6">
-              <h1 className="text-20 font-semibold">{t("survey.workspace.publishHeading")}</h1>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-20 font-semibold">{t("survey.workspace.publishHeading")}</h1>
+                {batchPicker}
+              </div>
               <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
               <div className="space-y-4">
               <section aria-label={t("survey.workspace.collectionStatus")} className="rounded-lg border border-border bg-card p-4">
                 <p className="text-12 font-medium text-muted-foreground">{selectedPublication ? t("survey.workspace.collectionStatus") : t("survey.workspace.collectionSettings")}</p>
                 <h2 className="mt-3 text-24 font-semibold">{selectedPublication ? t(collectionAccessError === "closed" ? "survey.workspace.closedHeading" : collectionExpired ? "survey.workspace.expiredHeading" : collectionPending ? "survey.workspace.pendingHeading" : "survey.workspace.collectingHeading") : t("survey.workspace.notCollecting")}</h2>
                 <p className="mt-2 text-13 text-muted-foreground">{selectedPublication ? collectionExpired || selectedPublication.status === "closed" ? t("survey.workspace.closedHelp") : collectionPending ? t("survey.workspace.pendingHelp") : t("survey.workspace.collectingHelp") : t("survey.workspace.unpublishedHelp")}</p>
+                {!selectedPublication && <div className="mt-4 space-y-3 border-t border-border pt-3">
+                  <DesignMetrics readiness={readiness} />
+                  <p className="text-13 text-muted-foreground">{t("survey.workspace.accessNotice")}</p>
+                </div>}
                 {selectedPublication && <p className="mt-4 text-12 text-muted-foreground">{t("survey.workspace.publishedVersion", { version: selectedPublication.version })}</p>}
-                {selectedPublication && <p className="mt-2 text-13 font-medium">{t("survey.workspace.responsesCount", { state: collectionLabel, count: selectedResponseCount })}</p>}
+                {selectedPublication && <p className="mt-2 text-13 font-medium">{t("survey.workspace.responsesCount", { state: collectionLabel, count: selectedResponses.length })}</p>}
+                {selectedPublication && <Button variant="outline" size="sm" className="mt-3" onClick={() => selectStep("responses")}>{t("survey.workspace.viewBatch")}</Button>}
                 {selectedPublication && !selectedIsActive && <p className="mt-2 text-12 font-medium text-muted-foreground">{t("survey.workspace.historical")}</p>}
               </section>
               {runtime && (runtime.status === "draft" || runtime.status === "ready") ? (
@@ -798,29 +767,13 @@ export function LiveSurveyWorkspace({
               </div>
               <aside className="space-y-4" aria-label={t("survey.workspace.settingsPanel")}>
                 {runtime && !runtime.publication && <section className="rounded-lg border border-border bg-card p-4">
-                  <label className="flex items-center justify-between gap-4 text-13 font-medium">{t("survey.workspace.anonymous")}<input type="checkbox" disabled={busy} checked={runtime.anonymity === "anonymous"} onChange={event => {
-                      const anonymity = event.target.checked ? "anonymous" : "identified";
-                      void execute(async () => {
-                        const current = dirty ? await save() : runtime;
-                        if (!current) throw new Error(surveyRuntimeMessages.saveFirst);
-                        const next = await surveyRequest(`/surveys/${current.id}`, { method: "PUT", body: {
-                          expectedVersion: current.version,
-                          draft: { title: current.title, tags: current.tags, questions: current.questions, template: current.template },
-                          anonymity,
-                        } }, SurveyRuntimeSchema);
-                        accept(next);
-                      });
-                    }} />
+                  <label className="flex items-center gap-2 text-13 font-medium">
+                    <input type="checkbox" disabled checked={runtime.anonymity === "anonymous"} />
+                    {t("survey.workspace.anonymous")}
                   </label>
                   <p className="mt-2 text-12 text-muted-foreground">{t("survey.workspace.anonymousHelp")}</p>
                 </section>}
                 <SurveyCollectionSettingsEditor markdown={selectedPublication?.sourceSnapshot?.documents.publication.markdown ?? publicationMarkdown} locked={busy || !!selectedPublication} onChange={setPublicationMarkdown}/>
-                {collectionBatches.length > 1 && (
-                  <label className="block rounded-lg border border-border bg-card p-4 text-13">{t("survey.workspace.batch")}<select aria-label={t("survey.workspace.batch")} className="mt-3 h-9 w-full rounded-md border border-border bg-background px-3" value={selectedBatch?.id ?? activeBatchId ?? ""} onChange={(event) => setSelectedBatchId(event.target.value)}>
-                      {collectionBatches.map((batch, index) => <option key={batch.id} value={batch.id}>{index + 1}. {t(collectionStatusKey(batch, collectionNow))} · {new Date(batch.createdAt).toLocaleString(locale)}</option>)}
-                    </select>
-                  </label>
-                )}
                 {selectedPublication && <div className="rounded-lg border border-border bg-card p-4 text-13"><h2 className="font-semibold">{t("survey.workspace.publishedSettings")}</h2><p className="mt-3">{t("survey.workspace.startPrefix")}{selectedPublication.startsAt ? new Date(selectedPublication.startsAt).toLocaleString(locale) : t("survey.workspace.immediate")}</p><p className="mt-2">{t("survey.workspace.endPrefix")}{new Date(selectedPublication.expiresAt).toLocaleString(locale)}</p><p className="mt-2">{t("survey.workspace.anonymousPrefix")}{runtime?.anonymity === "anonymous" ? t("survey.workspace.on") : t("survey.workspace.off")}</p><p className="mt-2 text-12 text-muted-foreground">{t("survey.workspace.frozenSettings")}</p></div>}
                 {runtime && selectedPublication && <RecentCollectionActivity runtime={runtime} batchId={selectedBatch?.id} />}
               </aside>
@@ -828,10 +781,17 @@ export function LiveSurveyWorkspace({
             </section>
           )}
           {step === "responses" && (<>
+            {batchPicker && <div className="flex flex-wrap items-center gap-3 px-5 pt-5">
+              {batchPicker}
+              {selectedIsActive && <p className="text-12 text-muted-foreground">{t("survey.workspace.batchReport")}</p>}
+            </div>}
             <LiveResponseList
+              key={selectedBatch?.id ?? runtime?.id}
+              readOnly={!selectedIsActive}
+              anonymity={runtime?.anonymity}
               surveyId={runtime?.id}
-              responses={runtime?.responses ?? []}
-              questions={runtime?.publication?.questions ?? draft.questions}
+              responses={selectedResponses}
+              questions={selectedPublication?.questions ?? draft.questions}
               busy={busy}
               onAnalysis={(id, analysis, exclusionReason) =>
                 void execute(async () => {
@@ -872,18 +832,32 @@ export function LiveSurveyWorkspace({
                 })
               }
             />
-            <details aria-label={t("survey.workspace.reportOptional")} className="group mx-5 mb-5 rounded-lg border border-border bg-card p-4">
+            {!selectedIsActive && selectedBatch?.reportSnapshot && (
+              <details className="mx-5 mb-5 rounded-lg border border-border bg-card p-4">
+                <summary className="cursor-pointer text-14 font-semibold">
+                  {t("survey.workspace.archivedReport")}
+                  {selectedBatch.reportSnapshot.generatedAt && (
+                    <time className="ml-3 text-12 font-normal text-muted-foreground" dateTime={selectedBatch.reportSnapshot.generatedAt}>
+                      {new Date(selectedBatch.reportSnapshot.generatedAt).toLocaleString(locale)}
+                    </time>
+                  )}
+                </summary>
+                {selectedBatch.reportSnapshot.answersChanged && <p className="my-3 text-13 text-warning">{t("survey.workspace.archivedChanges")}</p>}
+                <SurveyReportDocument report={selectedBatch.reportSnapshot.report} />
+              </details>
+            )}
+            {selectedIsActive && <details aria-label={t("survey.workspace.reportOptional")} className="group mx-5 mb-5 rounded-lg border border-border bg-card p-4">
               <summary className="cursor-pointer list-none text-14 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span aria-hidden="true" className="mr-2 inline-block transition-transform group-open:rotate-90">›</span>{t("survey.workspace.reportOptional")}<span className="ml-2 text-12 font-normal text-muted-foreground">{runtime?.report ? reportIsStale ? t("survey.workspace.pendingUpdate") : t("survey.workspace.generated") : t("survey.workspace.notGenerated")}</span>
+                <span aria-hidden="true" className="mr-2 inline-block transition-transform group-open:rotate-90">›</span>{t("survey.workspace.reportOptional")}<span className="ml-2 text-12 font-normal text-muted-foreground">{report ? reportIsStale ? t("survey.workspace.pendingUpdate") : t("survey.workspace.generated") : t("survey.workspace.notGenerated")}</span>
               </summary>
               <div className="mt-4 space-y-4 border-t border-border pt-4">
                 <p className="text-12 text-muted-foreground">{t("survey.workspace.reportHelp")}</p>
-                <p className="text-12 text-muted-foreground">{runtime?.report
-                  ? reportIsStale ? t("survey.workspace.reportNeedsUpdate") : t("survey.workspace.reportSample", { count: runtime.responses.filter(response => response.analysis !== 'excluded').length })
+                <p className="text-12 text-muted-foreground">{report
+                  ? reportIsStale ? t("survey.workspace.reportNeedsUpdate") : t("survey.workspace.reportSample", { count: report.sampleSummary?.included ?? activeResponses.filter(isValidSurveyResponse).length })
                   : t("survey.workspace.reportNotGenerated")}</p>
-                <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => selectStep('template')}>{t("survey.workspace.designReport")}</Button><Button variant="outline" onClick={() => selectStep('report')}>{runtime?.report ? t("survey.workspace.viewReport") : t("survey.workspace.makeAnalysis")}</Button></div>
+                <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => selectStep('template')}>{t("survey.workspace.designReport")}</Button><Button variant="outline" onClick={() => selectStep('report')}>{report ? t("survey.workspace.viewReport") : t("survey.workspace.makeAnalysis")}</Button></div>
               </div>
-            </details>
+            </details>}
           </>)}
           {step === "report" && (
             <section className="mx-auto max-w-5xl space-y-5 p-5">
@@ -896,33 +870,35 @@ export function LiveSurveyWorkspace({
                     setNotice("survey.workspace.reportRegenerated");
                   } finally { setGeneratingReport(false); }
                 })}>
-                  {generatingReport ? t("survey.workspace.generatingReport") : runtime?.report ? t("survey.workspace.regenerateReport") : t("survey.workspace.generateReport")}
+                  {generatingReport ? t("survey.workspace.generatingReport") : report ? t("survey.workspace.regenerateReport") : t("survey.workspace.generateReport")}
                 </Button>
-                {runtime?.report && (
+                {report && (
                   <>
-                    <Button variant="outline" disabled={!!reportShareBlockedReason} onClick={() => void execute(async () => { downloadReportMarkdown(runtime.report!); })}>{t("survey.workspace.exportMarkdown")}</Button>
+                    <Button variant="outline" disabled={reportAnswersChanged || !!reportShareBlockedReason} onClick={() => void execute(async () => { downloadReportMarkdown(report); })}>{t("survey.workspace.exportMarkdown")}</Button>
                     <Button
                       variant="outline"
-                      disabled={!!reportShareBlockedReason}
+                      disabled={reportAnswersChanged || !!reportShareBlockedReason}
                       onClick={() =>
                         void execute(async () => {
-                          await exportSurveyReportWord(runtime.report!);
+                          await exportSurveyReportWord(report);
                         })
                       }
                     >{t("survey.workspace.exportWord")}</Button>
                     <Button
                       variant="outline"
-                      disabled={!!reportShareBlockedReason}
+                      disabled={reportAnswersChanged || !!reportShareBlockedReason}
                       onClick={() =>
                         void execute(async () => {
                           if (reportRef.current)
-                            await printSurveyReport(reportRef.current, runtime.report!);
+                            await printSurveyReport(reportRef.current, report);
                         })
                       }
                     >{t("survey.workspace.exportPdf")}</Button>
                   </>
                 )}
               </div>
+              {collectionBatches.length > 1 && <p className="text-13 text-muted-foreground">{t("survey.workspace.batchReport")}</p>}
+              {reportAnswersChanged && <p className="text-13 text-warning">{t("survey.workspace.refreshBeforeExport")}</p>}
               {reportShareBlockedReason && (
                 <p
                   className="rounded-md border border-warning/30 bg-warning/10 p-3 text-12"
@@ -932,11 +908,11 @@ export function LiveSurveyWorkspace({
                   {displaySurveyReportIssue(reportShareBlockedReason, t)}
                 </p>
               )}
-              {runtime?.reportGeneratedAt && (
+              {report && runtime?.reportGeneratedAt && (
                 <p className="text-12 text-muted-foreground" data-testid="survey-report-generated-at">{t("survey.workspace.generatedPrefix")}{new Date(runtime.reportGeneratedAt).toLocaleString(locale)}
                 </p>
               )}
-              {!runtime?.report && (
+              {!report && (
                 <p className="rounded-md bg-muted p-4 text-12">{t("survey.workspace.optionalReportHelp")}</p>
               )}
               {compiled?.issues.length ? (
@@ -952,14 +928,14 @@ export function LiveSurveyWorkspace({
               {reportIsStale && (
                   <p className="text-12 text-muted-foreground">{t("survey.workspace.staleReport")}</p>
                 )}
-              {runtime?.report && (
+              {report && (
                 <div className="rounded-lg bg-muted p-3 sm:p-6">
-                  <details className="mb-4 rounded-md border border-border bg-card p-3">
+                  {!reportAnswersChanged && !reportShareBlockedReason && <details className="mb-4 rounded-md border border-border bg-card p-3">
                     <summary className="cursor-pointer text-13">{t("survey.workspace.reportMarkdown")}</summary>
-                    <textarea aria-label={t("survey.workspace.reportMarkdown")} readOnly className="mt-3 min-h-48 w-full rounded-md border border-border bg-card p-3 font-mono text-12" value={surveyReportMarkdown(runtime.report)} />
-                  </details>
+                    <textarea aria-label={t("survey.workspace.reportMarkdown")} readOnly className="mt-3 min-h-48 w-full rounded-md border border-border bg-card p-3 font-mono text-12" value={surveyReportMarkdown(report)} />
+                  </details>}
                 <div ref={reportRef}>
-                  <SurveyReportDocument report={runtime.report} />
+                  <SurveyReportDocument report={report} />
                 </div>
                 </div>
               )}

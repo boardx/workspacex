@@ -2,11 +2,12 @@ export interface SurveyCreationDraft {
   name: string;
   tags: string[];
   sourceModuleId?: string;
+  anonymity?: "anonymous" | "identified";
 }
 
 export function normalizeSurveyCreationDraft(input: unknown): SurveyCreationDraft | null {
   if (!input || typeof input !== "object") return null;
-  const value = input as { name?: unknown; tags?: unknown; sourceModuleId?: unknown };
+  const value = input as { name?: unknown; tags?: unknown; sourceModuleId?: unknown; anonymity?: unknown };
   const name = typeof value.name === "string" ? value.name.trim() : "";
   if (!name) return null;
 
@@ -20,7 +21,11 @@ export function normalizeSurveyCreationDraft(input: unknown): SurveyCreationDraf
     ? value.sourceModuleId.trim()
     : undefined;
 
-  return sourceModuleId ? { name, tags, sourceModuleId } : { name, tags };
+  return {
+    name, tags,
+    ...(sourceModuleId ? { sourceModuleId } : {}),
+    ...(value.anonymity === "identified" ? { anonymity: "identified" } : {}),
+  };
 }
 
 export function encodeSurveyCreationDraft(draft: SurveyCreationDraft): string {

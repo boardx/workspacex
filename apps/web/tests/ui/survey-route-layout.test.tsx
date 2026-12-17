@@ -10,7 +10,10 @@ import { encodeSurveyCreationDraft } from "@/lib/survey/creation-draft";
 
 const request = vi.hoisted(()=>vi.fn());
 const redirect = vi.hoisted(()=>vi.fn());
-vi.mock("@/lib/survey/runtime-client",()=>({surveyRequest:request}));
+vi.mock("@/lib/survey/runtime-client", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/survey/runtime-client")>(),
+  surveyRequest: request,
+}));
 vi.mock("@/components/shell/app-shell",()=>({AppShell:({children,left}:{children:ReactNode;left:ReactNode})=><div data-testid="shared-app-shell"><aside>{left}</aside>{children}</div>}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/studio/survey",

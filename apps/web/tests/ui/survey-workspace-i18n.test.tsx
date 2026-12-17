@@ -188,7 +188,7 @@ const blockerCases: [SurveyPublishBlocker["code"], string, string, (value: Surve
   ["LEADING_QUESTION", "题目措辞可能带有诱导性", "Question wording may be leading.", value => ({ ...value, questions: [{ ...value.questions[0]!, title: "显然这是原题 {count}" }] })],
   ["LOGIC_INVALID", "条件显示或跳转规则无效", "Conditional display or jump rules are invalid.", value => ({ ...value, questions: [{ ...value.questions[0]!, config: { optionIds: ["raw-a", "raw-b"], visibleWhen: [{ questionId: "missing-q", operator: "equals", value: "原条件 {count}" }] } }] })],
 ];
-it.each(blockerCases)("renders actual %s publishing blockers without changing their score or authored data", async (code, source, translated, fixture) => {
+it.each(blockerCases)("renders actual %s publishing blockers without changing counts or authored data", async (code, source, translated, fixture) => {
   const initial = fixture(runtime()), before = structuredClone(initial);
   expect(evaluateSurveyForPublish(initial).some(blocker => blocker.code === code)).toBe(true);
   await load(initial, "design"); const checks = screen.getByRole("region", { name: "设计检查" }); expect(checks).toHaveTextContent(source);
@@ -209,8 +209,8 @@ it("keeps authored success Markdown and canonical publication enums while locali
 
 it("keeps collection arithmetic and raw response IDs while localizing statistics and activity dates", () => {
   const initial = published(); initial.responses = [60, 120, 180].map((durationSeconds, index): SurveyRuntime["responses"][number] => ({ id: `raw-response-${index}`, role: "原角色", companySize: "原规模", quality: "normal", analysis: index === 2 ? "excluded" : "included", ...(index === 2 ? { exclusionReason: "原排除 {count}" } : {}), submittedAt: `2026-11-04T05:${index}0:00.000Z`, durationSeconds, answers: [{ questionId: "raw-q", value: "raw-a" }] }));
-  show(<><CollectionOverview runtime={initial} /><RecentCollectionActivity runtime={initial} /></>); expect(screen.getByRole("region", { name: "回收数据" })).toHaveTextContent("2分0秒"); language("en");
-  const stats = screen.getByRole("region", { name: "Collection data" }); expect(stats).toHaveTextContent("Responses received"); expect(stats).toHaveTextContent("Valid responses"); expect(stats).toHaveTextContent("2m 0s");
+  show(<><CollectionOverview runtime={initial} /><RecentCollectionActivity runtime={initial} /></>); expect(screen.getByRole("region", { name: "回收数据" })).toHaveTextContent("1分30秒"); language("en");
+  const stats = screen.getByRole("region", { name: "Collection data" }); expect(stats).toHaveTextContent("Responses received"); expect(stats).toHaveTextContent("Valid responses"); expect(stats).toHaveTextContent("1m 30s");
   expect(within(stats).getByText("3")).toBeVisible(); expect(within(stats).getByText("2")).toBeVisible();
   expect(screen.getByRole("region", { name: "Recent collection activity" })).toHaveTextContent("raw-response-2");
   expect(screen.getByText(new Date(initial.responses[2]!.submittedAt).toLocaleString("en"))).toHaveAttribute("dateTime", initial.responses[2]!.submittedAt);

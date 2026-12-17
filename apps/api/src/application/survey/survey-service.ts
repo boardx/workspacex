@@ -14,6 +14,7 @@ import {
   validateSurveyAnswer,
   visibleSurveyQuestions,
 } from "@repo/contracts/survey-question-types";
+import { activeSurveyBatchId, archiveSurveyBatchReport, surveyBatchResponses } from "@repo/contracts/survey-runtime";
 import type {
   SurveyDraftInput,
   SurveyRuntime,
@@ -388,8 +389,13 @@ export class SurveyService {
       } : undefined,
     };
     const batch = { ...publication, id: randomUUID(), createdAt: now.toISOString(), closedAt: null };
-    model.collectionBatches = [...(model.collectionBatches ?? []), batch];
+    model.collectionBatches = [...archiveSurveyBatchReport(model), batch];
     model.activeCollectionBatchId = batch.id;
+    model.report = null;
+    model.reportCollectionBatchId = null;
+    model.reportBasisVersion = null;
+    model.reportBasisAnswerRevision = null;
+    model.reportGeneratedAt = null;
     model.publication = publication;
   }
   startCollection(
@@ -479,7 +485,7 @@ export class SurveyService {
     return this.transact(orgId, id, (record) => {
       this.own(record, actor, version);
       const m = record.model;
-      const response = m.responses.find((r) => r.id === responseId);
+      const response = surveyBatchResponses(m).find((r) => r.id === responseId);
       if (!response) throw new SurveyError("not_found");
       // Quality is answer state, not a template edit. Repeating the same decision
       // is a no-op; simultaneous different decisions use transaction order.
@@ -504,7 +510,7 @@ export class SurveyService {
       throw new SurveyError("invalid_answers");
     return this.transact(orgId, id, (record) => {
       this.own(record, actor, version);
-      const response = record.model.responses.find((item) => item.id === responseId);
+      const response = surveyBatchResponses(record.model).find((item) => item.id === responseId);
       if (!response) throw new SurveyError("not_found");
       if (response.analysis !== "excluded" || response.exclusionReason !== exclusionReason) {
         const changedAt = this.now().toISOString();
@@ -535,7 +541,7 @@ export class SurveyService {
   ) {
     return this.transact(orgId, id, (record) => {
       this.own(record, actor, version);
-      const response = record.model.responses.find((item) => item.id === responseId);
+      const response = surveyBatchResponses(record.model).find((item) => item.id === responseId);
       if (!response) throw new SurveyError("not_found");
       if (response.analysis !== "included" || response.exclusionReason !== undefined) {
         const changedAt = this.now().toISOString();
@@ -558,7 +564,7 @@ export class SurveyService {
   }
   report(orgId: OrgId, actor: string, id: string, version: number) {
     return this.change(orgId, actor, id, version, (m) => {
-      const responses = m.responses;
+      const responses = surveyBatchResponses(m);
       if (!responses.length) throw new SurveyError("invalid_report");
       const report = survey.compileSurveyReport(
         m.template.sections.length ? m.template : createDefaultSurveyReportTemplate(m.title, m.publication?.questions ?? m.questions, responses),
@@ -571,6 +577,7 @@ export class SurveyService {
       )
         throw new SurveyError("invalid_report");
       m.report = structuredClone(report);
+      m.reportCollectionBatchId = activeSurveyBatchId(m);
       m.reportBasisVersion = m.version;
       m.reportBasisAnswerRevision = m.answerRevision;
       m.reportGeneratedAt = this.now().toISOString();
@@ -640,7 +647,20 @@ export class SurveyService {
         const browserHash=browserProofHash(r.browserProofKey,token,signedProof);
         alreadySubmitted=Object.values(r.receipts).some(receipt=>receipt.browserHash===browserHash);
       }
-      return {data:{id,title:p.sourceSnapshot?.compiled.title ?? r.model.title,questions:p.questions,version:p.version,startsAt:p.startsAt,expiresAt:p.expiresAt,...settings,alreadySubmitted},browserProof:signedProof};
+      return {
+        data: {
+          id,
+          title: p.sourceSnapshot?.compiled.title ?? r.model.title,
+          questions: p.questions,
+          version: p.version,
+          anonymity: r.model.anonymity,
+          startsAt: p.startsAt,
+          expiresAt: p.expiresAt,
+          ...settings,
+          alreadySubmitted,
+        },
+        browserProof: signedProof,
+      };
     });
   }
   submit(token: string, input: SurveySubmissionInput, proof?: string) {

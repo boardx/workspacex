@@ -11,7 +11,7 @@ describe("deterministic survey reports", () => {
     expect(compile({ samplePolicy: "all" }, [response("2"), response("4", "review")]).rows[0]!.value).toBe(3);
   });
   it("publishes an auditable report sample basis and never re-includes excluded responses", () => {
-    const excluded = { ...response("4"), analysis: "excluded" as const, exclusionReason: "测试答卷" };
+    const excluded = { ...response("4", "review"), analysis: "excluded" as const, exclusionReason: "测试答卷" };
     const report = compileSurveyReport(template({ samplePolicy: "all" }), [question()], [response("2"), response("3", "review"), excluded]);
     expect(report.sampleSummary).toEqual({ total: 3, pendingReview: 1, excluded: 1, included: 1 });
     expect(report.sections[0]!.blocks[0]!.sampleSize).toBe(2);

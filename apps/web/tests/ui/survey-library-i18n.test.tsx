@@ -11,7 +11,10 @@ import { CreateSurveyDialog } from "@/components/survey/live/create-survey-dialo
 const request = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
 const link = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/survey/runtime-client", () => ({ surveyRequest: request }));
+vi.mock("@/lib/survey/runtime-client", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/survey/runtime-client")>(),
+  surveyRequest: request,
+}));
 vi.mock("@/lib/live-project-resources", () => ({ linkProjectResource: link }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push }) }));
 
@@ -25,7 +28,7 @@ function survey(status = "draft") {
     anonymity: "anonymous", answerRevision: 0, updatedAt: "2026-11-04T00:00:00.000Z",
     questions: [question], template: { id: "report-raw", title: "原报告 {count}", sections: [] },
     responses: [], publication: status === "collecting" || status === "closed" ? {
-      token: "raw-public-token", status: status === "closed" ? "closed" : "collecting", questions: [question], version: 3, expiresAt: "2026-12-01T00:00:00.000Z",
+      token: "raw-public-token", status: status === "closed" ? "closed" : "collecting", questions: [question], version: 3, expiresAt: "2099-12-01T00:00:00.000Z",
     } : null,
     report: null, reportBasisVersion: null, reportBasisAnswerRevision: null, reportGeneratedAt: null,
   });

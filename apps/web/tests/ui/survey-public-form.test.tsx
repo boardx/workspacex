@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PublicSurveyForm } from '@/components/survey/live/public-survey-form';
+import { GUEST_SURVEYS_STORAGE_KEY } from '@/lib/guest-workspace-store';
 const request=vi.hoisted(()=>vi.fn());
 vi.mock('@/lib/survey/runtime-client',()=>({surveyRequest:request}));
 const published={id:'survey',title:'匿名调研',version:1,expiresAt:'2026-12-01T00:00:00.000Z',questions:[{id:'multi',title:'选择工具',type:'multi',chapterId:'general',order:1,required:true,options:['工具甲','工具乙']}]};
@@ -59,4 +60,71 @@ it('recovers a failed read and accepts a corrected answer without an empty final
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(submit);
   expect(await screen.findByRole('status')).toHaveTextContent('提交成功');
+});
+
+it('counts only valid visible answers, retains previous pages and drops hidden answers on submission', async () => {
+  const base = published.questions[0]!;
+  request.mockResolvedValueOnce({
+    ...published, anonymity: "anonymous",
+    questions: [
+      { ...base, type: "description", id: "intro", title: "本次调研", required: false },
+      base,
+      { ...base, type: "page_break", id: "break", required: false },
+      { ...base, type: "short", id: "feedback", title: "使用体验",
+        config: { visibleWhen: [{ questionId: "multi", operator: "includes", value: "工具甲" }] } },
+      { ...base, type: "email", id: "contact", title: "联系邮箱", required: false },
+    ],
+  }).mockResolvedValueOnce({ accepted: true });
+  render(<PublicSurveyForm token="public-token" />);
+  expect(await screen.findByText("匿名填写")).toBeVisible();
+  const progress = screen.getByRole("progressbar", { name: "填写进度" });
+  expect(progress).toHaveAttribute("aria-valuenow", "0");
+  expect(progress).toHaveAttribute("aria-valuemax", "2");
+  fireEvent.click(screen.getByRole("checkbox", { name: "工具甲" }));
+  expect(progress).toHaveAttribute("aria-valuemax", "3");
+  expect(progress).toHaveAttribute("aria-valuenow", "1");
+  expect(screen.getByText("还剩 1 道必答题")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+  fireEvent.change(screen.getByLabelText("使用体验"), { target: { value: "例子" } });
+  fireEvent.change(screen.getByLabelText("联系邮箱"), { target: { value: "broken" } });
+  expect(progress).toHaveAttribute("aria-valuenow", "2");
+  fireEvent.change(screen.getByLabelText("联系邮箱"), { target: { value: "" } });
+  expect(progress).toHaveAttribute("aria-valuenow", "2");
+  fireEvent.click(screen.getByRole("button", { name: "上一页" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "工具甲" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "工具乙" }));
+  expect(progress).toHaveAttribute("aria-valuenow", "1");
+  expect(progress).toHaveAttribute("aria-valuemax", "2");
+  fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+  expect(screen.queryByLabelText("使用体验")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "提交答卷" }));
+  await screen.findByRole("status");
+  expect(request.mock.calls[1]![1].body.answers).not.toContainEqual(expect.objectContaining({ questionId: "feedback" }));
+});
+
+it('does not carry over the previous response when the link changes', async () => {
+  request.mockResolvedValueOnce(published).mockResolvedValueOnce({ ...published, title: "新问卷" });
+  const { rerender } = render(<PublicSurveyForm token="first" />);
+  fireEvent.click(await screen.findByRole("checkbox", { name: "工具甲" }));
+  rerender(<PublicSurveyForm token="second" />);
+  await screen.findByText("新问卷");
+  expect(screen.getByRole("checkbox", { name: "工具甲" })).not.toBeChecked();
+});
+
+it('shows the local guest mode without assuming anonymous participation', async () => {
+  const token = 'guest-tok-identified';
+  localStorage.setItem(GUEST_SURVEYS_STORAGE_KEY, JSON.stringify([{
+    id: 'guest-survey-demo', title: '客户回访', anonymity: 'identified',
+    publication: {
+      ...published, token, status: 'collecting',
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+  }]));
+  try {
+    render(<PublicSurveyForm token={token} />);
+    expect(await screen.findByText("非匿名填写")).toBeVisible();
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    localStorage.removeItem(GUEST_SURVEYS_STORAGE_KEY);
+  }
 });

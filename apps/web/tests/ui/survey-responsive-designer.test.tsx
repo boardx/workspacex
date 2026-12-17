@@ -360,3 +360,14 @@ it("keeps a pending type change from being confirmed during autosave", () => {
   fireEvent.click(confirm);
   expect(onChange).not.toHaveBeenCalled();
 });
+
+it("finds question types in the studio toolbox and starts an empty survey", () => {
+  const onChange = vi.fn();
+  render(<SurveyQuestionEditor studioLayout questions={[]} onChange={onChange} />);
+  const toolbox = screen.getByTestId("survey-designer-toolbox");
+  fireEvent.change(within(toolbox).getByLabelText("搜索题型"), { target: { value: "矩阵" } });
+  expect(within(toolbox).queryByTestId("add-question-short")).toBeNull();
+  expect(within(toolbox).getByTestId("add-question-matrix_single")).toBeVisible();
+  fireEvent.click(within(screen.getByTestId("survey-question-drop-zone")).getByTestId("quick-add-single"));
+  expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ type: "single" })]);
+});

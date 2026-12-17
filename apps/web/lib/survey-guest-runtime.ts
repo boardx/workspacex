@@ -4,6 +4,9 @@ import { SurveyMarkdownProposalSchema } from "@repo/contracts/survey-markdown-pr
 import { evaluateSurveyForPublish } from "@repo/contracts/survey-publish-readiness";
 import { createDefaultSurveyReportTemplate } from "@repo/contracts/survey-report";
 import {
+  activeSurveyBatchId,
+  archiveSurveyBatchReport,
+  surveyBatchResponses,
   SurveyDraftInputSchema,
   SurveyPublishInputSchema,
   SurveyResponseReviewInputSchema,
@@ -310,6 +313,7 @@ function handleLocalSurveyRequest(
       return {
         id: target.id,
         title: target.title,
+        anonymity: target.anonymity,
         questions: publication.questions,
         version: publication.version,
         expiresAt: publication.expiresAt,
@@ -553,7 +557,7 @@ function handleLocalSurveyRequest(
             contentHash: sourceState.contentHash,
           },
         };
-        const closedPrevBatches = (current.collectionBatches ?? []).map((b) =>
+        const closedPrevBatches = archiveSurveyBatchReport(current).map((b) =>
           b.status === "collecting"
             ? { ...b, status: "closed" as const, closedAt: now }
             : b,
@@ -572,6 +576,11 @@ function handleLocalSurveyRequest(
           publication,
           collectionBatches: [...closedPrevBatches, nextBatch],
           activeCollectionBatchId: batchId,
+          report: null,
+          reportCollectionBatchId: null,
+          reportBasisVersion: null,
+          reportBasisAnswerRevision: null,
+          reportGeneratedAt: null,
           source: sourceState,
         });
       }
@@ -605,6 +614,8 @@ function handleLocalSurveyRequest(
       }
 
       if (action === "report") {
+        const responses = surveyBatchResponses(current);
+        if (!responses.length) throw new SurveySystemError(surveyRuntimeMessages.invalidRequest);
         const activeQuestions =
           current.publication?.questions ?? current.questions;
         const effectiveTemplate =
@@ -613,18 +624,19 @@ function handleLocalSurveyRequest(
             : createDefaultSurveyReportTemplate(
                 current.title,
                 activeQuestions,
-                current.responses,
+                responses,
               );
         const compiled = survey.compileSurveyReport(
           effectiveTemplate,
           activeQuestions,
-          current.responses,
+          responses,
         );
         return upsertGuestSurvey({
           ...current,
           version: nextVer,
           updatedAt: now,
           report: compiled,
+          reportCollectionBatchId: activeSurveyBatchId(current),
           reportBasisVersion: current.version,
           reportBasisAnswerRevision: current.answerRevision,
           reportGeneratedAt: now,
@@ -645,6 +657,9 @@ function handleLocalSurveyRequest(
         throw new SurveySystemError(surveyRuntimeMessages.invalidRequest);
       }
       assertExpectedVersion(parsedReview.data.expectedVersion);
+      if (!surveyBatchResponses(current).some(response => response.id === responseId)) {
+        throw new SurveySystemError(surveyRuntimeMessages.notFound);
+      }
       let found = false;
       const updatedResponses = current.responses.map((resp) => {
         if (resp.id !== responseId) return resp;

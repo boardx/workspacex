@@ -5,19 +5,10 @@ import {
 } from "@repo/contracts/survey-question-types";
 
 export type PublishReadinessAssessment = {
-  qualityScore: number | null;
+  questionCount: number;
   estimatedSeconds: number | null;
-  predictedCompletionRate: number | null;
+  requiredCount: number;
   recommendations: Array<SurveyPublishBlocker & { label: string }>;
-};
-
-const PENALTY: Record<SurveyPublishBlocker["code"], number> = {
-  QUESTIONS_EMPTY: 100,
-  QUESTION_OPTIONS_EMPTY: 25,
-  QUESTION_CONFIG_INVALID: 30,
-  MAPPING_INCOMPLETE: 20,
-  LEADING_QUESTION: 20,
-  LOGIC_INVALID: 30,
 };
 
 export const SURVEY_PUBLISH_RECOMMENDATIONS: Record<SurveyPublishBlocker["code"], string> = {
@@ -37,23 +28,15 @@ export function assessPublishReadiness({
   blockers: SurveyPublishBlocker[];
 }): PublishReadinessAssessment {
   const answerable = questions.filter((question) => !isSurveyPageElement(question));
-  if (answerable.length === 0) {
-    return {
-      qualityScore: null,
-      estimatedSeconds: null,
-      predictedCompletionRate: null,
-      recommendations: blockers.map((blocker) => ({
-        ...blocker,
-        label: SURVEY_PUBLISH_RECOMMENDATIONS[blocker.code],
-      })),
-    };
-  }
-  const penalty = blockers.reduce((total, blocker) => total + PENALTY[blocker.code], 0);
-  const qualityScore = Math.max(0, 100 - penalty);
+  const seconds = answerable.reduce((total, question) => {
+    if (question.type.startsWith("matrix_")) return total + 45;
+    if (question.type === "ranking" || question.type === "allocation") return total + 35;
+    return total + 20;
+  }, 0);
   return {
-    qualityScore,
-    estimatedSeconds: answerable.reduce((total, question) => total + (question.type.startsWith("matrix_") ? 45 : question.type === "ranking" || question.type === "allocation" ? 35 : 20), 0),
-    predictedCompletionRate: Math.max(0, Math.min(100, qualityScore + 20)),
+    questionCount: answerable.length,
+    requiredCount: answerable.filter(question => question.required).length,
+    estimatedSeconds: seconds || null,
     recommendations: blockers.map((blocker) => ({ ...blocker, label: SURVEY_PUBLISH_RECOMMENDATIONS[blocker.code] })),
   };
 }
