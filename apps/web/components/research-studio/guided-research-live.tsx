@@ -633,7 +633,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       if (historyEntry !== "existing") window.history.pushState({}, "", withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId")));
     }
   };
-  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} message={asking ? "" : message} onMessageChange={setMessage} busy={busy} processing={asking || (processing && !reportVisible)}
+  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} pendingText={asking ? message.trim() : undefined} message={asking ? "" : message} onMessageChange={setMessage} busy={busy} processing={asking || (processing && !reportVisible)}
     onSend={(text) => { if (text.trim()) void run("message", { message: text.trim(), ...(draft ? { draft } : {}) }); }}
     proposal={proposal} proposalEdited={proposalEdited} onApply={() => void run("apply", { proposalId: proposal?.id })}
     preview={proposal ? <ProposalPreview draft={proposal.draft} /> : null} />;
@@ -676,12 +676,12 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
               <div className="space-y-6 overflow-y-auto p-3">
                 <p className="ml-auto w-fit max-w-full break-words rounded-3xl bg-muted px-5 py-3">{state.brief.topic}</p>
                 <details className="text-sm text-muted-foreground">
-                  <summary className="cursor-pointer font-medium">{t("research.stage.plan")}</summary>
+                  <summary className="cursor-pointer font-medium">{t("research.stage.plan")} · {state.outline.filter(item => item.enabled).length}</summary>
                   <ol className="mt-4 list-decimal space-y-3 break-words border-l pl-6 leading-6">{state.outline.filter(item => item.enabled).map(item => <li key={item.id}>{item.title}<p className="text-muted-foreground">{item.questions.join(" · ")}</p></li>)}</ol>
                 </details>
 
                 {(canRead || processing) && <p className="leading-7">{t(canRead ? "research.canvas.ready" : "research.canvas.running")}</p>}
-                <button type="button" className="flex w-full items-start gap-4 rounded-3xl research-result p-6 text-left transition-colors" aria-expanded={activityOpen} ref={activityTrigger} aria-controls="research-activity" onClick={() => {
+                <button type="button" className="flex w-full items-start gap-3 rounded-2xl research-result p-4 text-left transition-colors" aria-expanded={activityOpen} ref={activityTrigger} aria-controls="research-activity" onClick={() => {
                   setActivityOpen(true);
                   requestAnimationFrame(() => document.getElementById("research-activity")?.focus());
                 }}>

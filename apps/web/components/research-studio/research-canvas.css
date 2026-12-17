@@ -23,16 +23,20 @@
  .research-split .research-chat > div:first-child > :not(button) { display:none }
  .research-split .research-chat button { padding:12px 18px }
  .research-split .research-composer { order:2; max-height:40dvh }
- .research-split .research-composer textarea { height:40px; min-height:40px }
+ .research-split .research-composer textarea { min-height:40px; max-height:14dvh }
  .research-paper { border-radius:24px; order:1; flex:1; min-height:200px }
 
 }
 .research-composer section textarea { background:transparent !important }
 .research-composer:has([data-expanded=false]) { position:relative }
 .research-composer:has([data-expanded=false]) > button { position:absolute; bottom:21px; left:30px; z-index:1; margin:0 }
-.research-composer [data-expanded=false] section > div:has(textarea) { padding-bottom:52px; position:relative }
+.research-composer [data-expanded=false] section > div:has(textarea) { padding-bottom:64px; position:relative }
 .research-composer [data-expanded=false] section > div:has(textarea) button { position:absolute; bottom:11px; right:16px }
-.research-composer [data-expanded=false] textarea { min-height:48px; height:48px }
+.research-composer textarea { min-height:48px; max-height:min(18dvh,160px); overflow-y:auto }
+.research-composer section textarea:focus-visible { outline:none; box-shadow:none }
+.research-composer section > div:has(textarea):focus-within { outline:2px solid #7195bd; outline-offset:1px }
+.research-composer section > div:has(textarea) button { min-height:44px; min-width:44px }
+.research-composer [role=log] { overscroll-behavior:contain }
 @media(max-width:850px){
 
  .research-split .research-composer:has([data-expanded=true]) { background:white; border-radius:24px 24px 0 0; box-shadow:0 -3px 20px #0001 }
