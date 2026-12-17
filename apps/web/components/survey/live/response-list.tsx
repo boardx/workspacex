@@ -6,10 +6,10 @@ import * as React from "react";
 import { formatSurveyAnswer, isSurveyPageElement } from "@repo/contracts/survey";
 import type { survey } from "@repo/contracts";
 import { Button } from "@/components/ui/button";
+import { guestAwareSurveyRequest as surveyRequest } from "@/lib/survey-guest-runtime";
 import { downloadSurveyAttachment } from "@/lib/survey/runtime-client";
 import { SurveyResponseReviewInputSchema } from "@repo/contracts/survey-runtime";
 import { SurveyAttachmentMetadataSchema } from "@repo/contracts/survey";
-import { surveyRequest } from "@/lib/survey/runtime-client";
 import { surveyResponseMarkdown } from "@/lib/survey/response-markdown";
 import { Input } from "@/components/ui/input";
 

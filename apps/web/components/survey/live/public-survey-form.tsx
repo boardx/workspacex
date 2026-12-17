@@ -13,7 +13,7 @@ import {
   visibleSurveyQuestions,
   type SurveyAnswerValue,
 } from "@repo/contracts/survey-question-types";
-import { surveyRequest } from "@/lib/survey/runtime-client";
+import { guestAwareSurveyRequest as surveyRequest } from "@/lib/survey-guest-runtime";
 import { apiUrl } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { SurveyQuestionRenderer } from "./question-renderer";

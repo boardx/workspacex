@@ -14,6 +14,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { listGuidedResearchSessions, type GuidedResearchSession } from "@/lib/guided-research-api";
 import { deleteGuestResearchSession, isGuestWorkspaceSession, listGuestResearchSessions } from "@/lib/guest-workspace-store";
+import { deleteGuestResearchRuntime } from "@/lib/research-guest-runtime";
+import { researchStageHref } from "@/lib/guided-research-routes";
 import { matchesQuery, searchPlaceholder } from "@/lib/tag-utils";
 import { withProjectId } from "@/components/project/project-breadcrumb";
 import { WorkflowActionButton } from "./research-workflow-actions";
@@ -250,7 +252,15 @@ function GuestAwareResearchHome({ projectId }: { projectId: string | null }) {
                   }
                   primaryAction={
                     <WorkflowActionButton type="button" variant="primary" asChild>
-                      <a href={createHref}>{t("research.home.create")}</a>
+                      <a href={(() => {
+                        const baseStageHref = withProjectId(
+                          researchStageHref(item.sessionId, item.resumeStage === "report" ? "report" : "plan"),
+                          projectId,
+                        );
+                        return baseStageHref.includes("?") ? `${baseStageHref}&guest=1` : `${baseStageHref}?guest=1`;
+                      })()}>
+                        {presentation.action}
+                      </a>
                     </WorkflowActionButton>
                   }
                   management={
@@ -262,6 +272,7 @@ function GuestAwareResearchHome({ projectId }: { projectId: string | null }) {
                       data-testid={`research-history-delete-${item.sessionId}`}
                       onClick={() => {
                         deleteGuestResearchSession(item.sessionId);
+                        deleteGuestResearchRuntime(item.sessionId);
                         setSessions(listGuestResearchSessions());
                       }}
                     >

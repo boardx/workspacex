@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog,DialogContent,DialogTitle,DialogDescription } from '@/components/ui/dialog';
 import { SURVEY_PROPOSAL_FILE_MAX_BYTES,SURVEY_PROPOSAL_TEXT_MAX_CHARS,SurveyMarkdownProposalSchema,type SurveyMarkdownProposal } from '@repo/contracts/survey-markdown-proposal';
 import { parseSurveyDesignMarkdown } from '@repo/contracts/survey-source';
-import { surveyRequest } from '@/lib/survey/runtime-client';
+import { guestAwareSurveyRequest as surveyRequest } from '@/lib/survey-guest-runtime';
 import { listPersonalTranscriptions,type PersonalTranscriptionSummary } from '@/lib/live-personal-transcriptions';
 import { useI18n } from '@/lib/i18n/provider';
 import { displaySurveyMessage, surveyErrorMessage, type SurveyDisplayMessage } from '@/lib/survey/display-message';

@@ -14,7 +14,7 @@ import {
   isGuestModeActive,
   setGuestModeActive,
 } from "@/lib/onboarding/user-journey";
-import { getGuidedResearchSession } from "@/lib/guided-research-api";
+import { getGuidedResearchSession } from "@/lib/research-guest-runtime";
 import { readResearchMemory, acceptResearchNameRead, getResearchMemoryScope, readResearchOnce } from "@/lib/guided-research-memory";
 import { GuidedResearchLive } from "./guided-research-live";
 import { RESEARCH_STAGE_NODES } from "@/lib/guided-research-routes";

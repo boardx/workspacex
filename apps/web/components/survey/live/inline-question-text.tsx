@@ -23,16 +23,21 @@ export function InlineQuestionText({ value, label, editLabel = label, placeholde
   const ref = React.useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const readingRef = React.useRef<HTMLButtonElement>(null);
   const returnFocus = React.useRef(false);
+  const composingRef = React.useRef(false);
   React.useLayoutEffect(() => {
     if (editing) {
-      ref.current?.focus();
-      if (multiline && ref.current) {
-        ref.current.style.height = "auto";
-        ref.current.style.height = `${ref.current.scrollHeight + 2}px`;
+      if (ref.current && document.activeElement !== ref.current) {
+        ref.current.focus();
       }
     } else if (returnFocus.current) {
       returnFocus.current = false;
       readingRef.current?.focus();
+    }
+  }, [editing]);
+  React.useLayoutEffect(() => {
+    if (editing && multiline && ref.current) {
+      ref.current.style.height = "auto";
+      ref.current.style.height = `${ref.current.scrollHeight + 2}px`;
     }
   }, [editing, multiline, value]);
   React.useLayoutEffect(() => {
@@ -51,13 +56,18 @@ export function InlineQuestionText({ value, label, editLabel = label, placeholde
     return () => observer.disconnect();
   }, [editing, multiline, disabled]);
   const fieldClass = cn("min-h-9 w-full border-transparent bg-transparent px-2 py-1 shadow-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0", className);
-  if (editing && !disabled) {
+  if (editing) {
     const props = {
-      ref, value, "aria-label": label, className: fieldClass,
+      ref, value, disabled, "aria-label": label, className: fieldClass,
+      onCompositionStart: () => { composingRef.current = true; },
+      onCompositionEnd: () => { composingRef.current = false; },
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
-      onBlur: () => setEditing(false),
+      onBlur: () => {
+        if (composingRef.current) return;
+        setEditing(false);
+      },
       onKeyDown: (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Escape" || (event.key === "Enter" && (!multiline || !event.shiftKey || event.ctrlKey || event.metaKey))) {
           event.preventDefault();
           returnFocus.current = true;

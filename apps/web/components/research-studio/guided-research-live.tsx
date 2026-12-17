@@ -45,7 +45,22 @@ import { ResearchReportContents } from "./research-report-contents";
 import { parseGuidedResearchMarkdown, serializeGuidedResearchMarkdown } from "@/lib/guided-research-markdown";
 import { GuidedResearchPlanEditor } from "./guided-research-plan-editor";
 import { canonicalResearchStage, toGuidedResearchVisualStage, type GuidedResearchVisualStage } from "@/lib/guided-research-six-step";
-import { getResearchRuntime, getResearchRuntimeProgress, mergeResearchProgress, executeResearchRuntime, type GuidedResearchRuntime as Runtime, type GuidedResearchRuntimeCommand as Command, type GuidedResearchRuntimeDraft as Draft } from "@/lib/guided-research-api";
+import { getResearchRuntime, getResearchRuntimeProgress, mergeResearchProgress, executeResearchRuntime, isLocalOrGuestResearchSessionId, type GuidedResearchRuntime as Runtime, type GuidedResearchRuntimeCommand as Command, type GuidedResearchRuntimeDraft as Draft } from "@/lib/research-guest-runtime";
+
+function canBootstrapResearchPlan(next: Runtime): boolean {
+  if (isUnstartedResearch(next)) return true;
+  // workspacex-core local SQLite seeds `grs-*` sessions with `generatedNodes: ["brief"]` before plan generation.
+  return (
+    next.sessionId.startsWith("grs-") &&
+    next.version <= 1 &&
+    Boolean(next.sourcePolicy) &&
+    next.generatedNodes.length === 1 &&
+    next.generatedNodes[0] === "brief" &&
+    !next.modelCalls.length &&
+    !next.directions.length &&
+    !next.outline.length
+  );
+}
 function visualDestination(stage: GuidedResearchVisualStage, availableNodes: Runtime["availableNodes"], loadingNode: Runtime["currentNode"] | null): Runtime["currentNode"] {
   const screen = canonicalResearchStage(stage);
   if (loadingNode && toGuidedResearchVisualStage({ currentNode: loadingNode, availableNodes }).current === screen) return loadingNode;
@@ -234,7 +249,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     const cached = loadAttempt === 0 ? baseline ?? readResearchMemory(sessionId, cacheScope)?.runtime : undefined;
     const targetOf = (next: Runtime) => {
       const requested = preferredNode.current;
-      const startingPlan = (requested === "directions" || requested === "outline") && isUnstartedResearch(next) && !next.legacyCheckpoint && !next.errorCode;
+      const startingPlan = (requested === "directions" || requested === "outline") && canBootstrapResearchPlan(next) && !next.legacyCheckpoint && !next.errorCode;
       const executing = !baseline && next.busy && (!next.leaseUntil || Date.parse(next.leaseUntil) > Date.now());
       return executing ? next.currentNode : startingPlan ? "outline" : requested && (next.availableNodes.includes(requested) || requested === loadingNodeRef.current) ? requested : next.currentNode;
     };
@@ -382,7 +397,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   React.useEffect(() => {
     // Only a newly created session on the confirmed destination can bootstrap.
     // Persisted busy/failed sessions are restored, never replayed on refresh.
-    if (validatedRoute !== routeValidationKey || !state || bootstrapStarted.current || !["directions", "outline"].includes(initialNode ?? "") || !isUnstartedResearch(state) || state.currentNode !== "brief" || state.busy || state.errorCode || state.legacyCheckpoint) return;
+    if (validatedRoute !== routeValidationKey || !state || bootstrapStarted.current || !["directions", "outline"].includes(initialNode ?? "") || !canBootstrapResearchPlan(state) || state.currentNode !== "brief" || state.busy || state.errorCode || state.legacyCheckpoint) return;
     bootstrapStarted.current = true;
     void run("prepare_plan", { node: "brief", draft: { node: "brief", value: state.brief } });
   });
@@ -695,7 +710,7 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
         {canRead && reportDocument && <GuidedResearchReportWorkspace
           actions={null}
           contents={<><ResearchReportContents report={reportDocument} headings={reportHeadings} /></>}
-          document={<div data-testid="research-report" data-layout="full-width-report"><ResearchPrototypeReport document={reportDocument} fileActions={<><ResearchReportFileActions sessionId={state.sessionId} reportVersion={state.version} disabled={busy || !state.completed || Boolean(state.errorCode) || Boolean(state.reportDraft)} />{node === "report" && publishedReport && state.completed && reportDocument && !reportDocument.unresolvedReferences && !busy && !markdownDirty && !chaptersOpen && !state.proposal && <ResearchDelivery report={reportDocument} />}{publishedReport && state.completed && !reportDocument.unresolvedReferences && !busy && !markdownDirty && !state.proposal &&
+          document={<div data-testid="research-report" data-layout="full-width-report"><ResearchPrototypeReport document={reportDocument} fileActions={<>{!isLocalOrGuestResearchSessionId(state.sessionId) && <ResearchReportFileActions sessionId={state.sessionId} reportVersion={state.version} disabled={busy || !state.completed || Boolean(state.errorCode) || Boolean(state.reportDraft)} />}{node === "report" && publishedReport && state.completed && reportDocument && !reportDocument.unresolvedReferences && !busy && !markdownDirty && !chaptersOpen && !state.proposal && <ResearchDelivery report={reportDocument} />}{publishedReport && state.completed && !reportDocument.unresolvedReferences && !busy && !markdownDirty && !state.proposal &&
             <ReportHandoff report={{...reportDocument, headings: reportHeadings}} projectId={typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("projectId")} />}</>} sources={state.sources.filter((source) => source.decision === "accepted").length} actions={state.completed && !state.errorCode ? null : reportCommandActions} moreActions={reportAssistantMenuAction} onRegenerate={() => void run("generate_report", { node: "report" })} disabled={busy || Boolean(proposal)} />{reportMarkdownDocument && <details className="mt-5" open={reportMarkdownOpen} onToggle={(event) => setReportMarkdownOpen(event.currentTarget.open)}><summary className="cursor-pointer text-sm font-medium">{t("research.live.editMarkdown")}</summary>{(reportMarkdownOpen || markdownDirty) && <div className="mt-3"><GuidedResearchMarkdownWorkspace onDirtyChange={setMarkdownDirty} document={reportMarkdownDocument} saving={busy} onSave={async (markdown) => {
             const parsed = parseGuidedResearchMarkdown({ document: reportMarkdownDocument, markdown });
             if (!parsed.ok) {

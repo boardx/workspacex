@@ -26,8 +26,8 @@ import {
 import type { SurveyPublishBlocker } from "@repo/contracts/survey";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { guestAwareSurveyRequest as surveyRequest } from "@/lib/survey-guest-runtime";
 import {
-  surveyRequest,
   SurveyPublishBlockedError,
   SurveySystemError,
   SurveyConflictError,
@@ -109,6 +109,11 @@ export function LiveSurveyWorkspace({
   const [runtime, setRuntime] = React.useState<SurveyRuntime | null>(null);
   const [draft, updateDraft] = React.useState<SurveyDraftInput | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [autosaving, setAutosaving] = React.useState(false);
+  const blockingBusy = busy && !autosaving;
+  const isComposingRef = React.useRef(false);
+  const latestDraftRef = React.useRef<SurveyDraftInput | null>(null);
+  latestDraftRef.current = draft;
   const [operation, setOperation] = React.useState<"idle" | "saving" | "processing">("idle");
   const [generatingReport, setGeneratingReport] = React.useState(false);
   const [secondaryActionsOpen, setSecondaryActionsOpen] = React.useState(false);
@@ -129,6 +134,7 @@ export function LiveSurveyWorkspace({
   const [blockers, setBlockers] = React.useState<SurveyPublishBlocker[]>([]);
   const [templateAutosaveDraft, setTemplateAutosaveDraft] = React.useState<string | null>(null);
   const setDraft = React.useCallback((next: SurveyDraftInput | null) => {
+    latestDraftRef.current = next;
     setBlockers([]);
     setTemplateAutosaveDraft(null);
     updateDraft(next);
@@ -142,9 +148,27 @@ export function LiveSurveyWorkspace({
   const scheduleError = collectionScheduleError(starts, expires);
   const [collectionClock, setCollectionClock] = React.useState(0);
   const [selectedBatchId, setSelectedBatchId] = React.useState<string | null>(null);
-  const [markdown, setMarkdown] = React.useState("");
+  const [markdown, setMarkdownState] = React.useState("");
+  const latestMarkdownRef = React.useRef("");
+  latestMarkdownRef.current = markdown;
+  const setMarkdown = React.useCallback((next: React.SetStateAction<string>) => {
+    setMarkdownState((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      latestMarkdownRef.current = resolved;
+      return resolved;
+    });
+  }, []);
   const [savedMarkdown, setSavedMarkdown] = React.useState("");
-  const [publicationMarkdown,setPublicationMarkdown]=React.useState('# 发布与回收\n');
+  const [publicationMarkdown, setPublicationMarkdownState] = React.useState('# 发布与回收\n');
+  const latestPubMarkdownRef = React.useRef('# 发布与回收\n');
+  latestPubMarkdownRef.current = publicationMarkdown;
+  const setPublicationMarkdown = React.useCallback((next: React.SetStateAction<string>) => {
+    setPublicationMarkdownState((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      latestPubMarkdownRef.current = resolved;
+      return resolved;
+    });
+  }, []);
   const [markdownNeedsApply, setMarkdownNeedsApply] = React.useState(false);
   const [conflicted, setConflicted] = React.useState(false);
   const [remoteVersion, setRemoteVersion] = React.useState<SurveyRuntime | null>(null);
@@ -166,7 +190,7 @@ export function LiveSurveyWorkspace({
       questions: value.questions,
       template: value.template,
     });
-  }, [setDraft]);
+  }, [setDraft, setMarkdown, setPublicationMarkdown]);
   React.useEffect(() => {
     setStep(initialStep);
   }, [initialStep]);
@@ -191,7 +215,7 @@ export function LiveSurveyWorkspace({
     return () => {
       active = false;
     };
-  }, [surveyId, accept, setDraft]);
+  }, [surveyId, accept, setDraft, setMarkdown]);
   const dirty =
     publicationMarkdown !== (runtime?.publication?.sourceSnapshot?.documents.publication.markdown ?? runtime?.source?.documents.publication.markdown ?? '# 发布与回收\n') ||
     markdown !== savedMarkdown ||
@@ -233,10 +257,15 @@ export function LiveSurveyWorkspace({
     };
   }, [surveyId, runtime, dirty, busy, step]);
 
-  const execute = async (action: () => Promise<void>, nextOperation: "saving" | "processing" = "processing") => {
+  const execute = async (
+    action: () => Promise<void>,
+    nextOperation: "saving" | "processing" = "processing",
+    options: { background?: boolean } = {},
+  ) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
+    setAutosaving(Boolean(options.background));
     setOperation(nextOperation);
     setError("");
     setRetryable(false);
@@ -253,12 +282,68 @@ export function LiveSurveyWorkspace({
     } finally {
       lock.current = false;
       setBusy(false);
+      setAutosaving(false);
       setOperation("idle");
     }
   };
-  const save = async () => {
+  const applyPersistedSave = (
+    persisted: SurveyRuntime,
+    snapshot: {
+      background: boolean;
+      submittedMarkdown: string;
+      submittedPubMarkdown: string;
+      submittedTemplateJson: string;
+    },
+  ) => {
+    const persistedText = persisted.source?.documents.design.markdown ?? serializeSurveyDesignMarkdown(persisted);
+    const persistedPubText = persisted.publication?.sourceSnapshot?.documents.publication.markdown ?? persisted.source?.documents.publication.markdown ?? '# 发布与回收\n';
+    const hasNewerLocalEdit =
+      snapshot.background &&
+      (latestMarkdownRef.current !== snapshot.submittedMarkdown ||
+        latestPubMarkdownRef.current !== snapshot.submittedPubMarkdown ||
+        JSON.stringify(latestDraftRef.current?.template ?? null) !== snapshot.submittedTemplateJson ||
+        isComposingRef.current);
+    if (hasNewerLocalEdit) {
+      setRuntime(persisted);
+      setSelectedBatchId(persisted.activeCollectionBatchId ?? persisted.collectionBatches?.at(-1)?.id ?? null);
+      setConflicted(false);
+      setRemoteVersion(null);
+      setSavedMarkdown(persistedText);
+      return;
+    }
+    if (
+      snapshot.background &&
+      latestDraftRef.current &&
+      persistedText === latestMarkdownRef.current &&
+      JSON.stringify({
+        title: persisted.title,
+        tags: persisted.tags,
+        questions: persisted.questions,
+        template: persisted.template,
+      }) === JSON.stringify({
+        title: latestDraftRef.current.title,
+        tags: latestDraftRef.current.tags,
+        questions: latestDraftRef.current.questions,
+        template: latestDraftRef.current.template,
+      })
+    ) {
+      setRuntime(persisted);
+      setSelectedBatchId(persisted.activeCollectionBatchId ?? persisted.collectionBatches?.at(-1)?.id ?? null);
+      setConflicted(false);
+      setRemoteVersion(null);
+      setSavedMarkdown(persistedText);
+      setPublicationMarkdown(persistedPubText);
+      setMarkdownNeedsApply(false);
+      return;
+    }
+    accept(persisted);
+  };
+  const save = async (options: { background?: boolean } = {}) => {
     if (!draft) throw new Error(surveyRuntimeMessages.notLoaded);
-    const sourceParsed = parseSurveyDesignMarkdown(markdown);
+    const submittedMarkdown = latestMarkdownRef.current;
+    const submittedPubMarkdown = latestPubMarkdownRef.current;
+    const submittedTemplateJson = JSON.stringify(draft.template);
+    const sourceParsed = parseSurveyDesignMarkdown(submittedMarkdown);
     if (!sourceParsed.ok) throw new SurveyDesignDiagnosticsError(sourceParsed.diagnostics);
     if (markdownNeedsApply) throw new Error(surveyRuntimeMessages.applyMarkdown);
     const parsed = SurveyDraftInputSchema.safeParse({ ...draft, title: sourceParsed.draft.title, tags: sourceParsed.draft.tags, questions: sourceParsed.draft.questions });
@@ -278,15 +363,15 @@ export function LiveSurveyWorkspace({
     }
     if (next.publication) {
       const persisted = await surveyRequest(`/surveys/${next.id}`, { method: "PUT", body: { ...parsed.data, expectedVersion: next.version } }, SurveyRuntimeSchema);
-      accept(persisted);
+      applyPersistedSave(persisted, { background: Boolean(options.background), submittedMarkdown, submittedPubMarkdown, submittedTemplateJson });
       setNotice("survey.workspace.templateSaved");
       return persisted;
     }
     const persisted = await surveyRequest(`/surveys/${next.id}/source`, { method: "PUT", body: {
       expectedVersion: next.version,
-      documents: { design: markdown, publication: publicationMarkdown, reportTemplate: serializeSurveyReportTemplateMarkdown(parsed.data.template) },
+      documents: { design: submittedMarkdown, publication: submittedPubMarkdown, reportTemplate: serializeSurveyReportTemplateMarkdown(parsed.data.template) },
     } }, SurveyRuntimeSchema);
-    accept(persisted);
+    applyPersistedSave(persisted, { background: Boolean(options.background), submittedMarkdown, submittedPubMarkdown, submittedTemplateJson });
     setNotice("survey.workspace.saved");
     if (surveyId === "new") {
       if (projectId) {
@@ -396,7 +481,7 @@ export function LiveSurveyWorkspace({
   const autosaveEligible = !!draft && ((!runtime?.publication && step === "design") || (step === "template" && templateAutosaveDraft === JSON.stringify(draft))) && dirty &&
     !busy && !error && !conflicted && projectedInSync && parseSurveyDesignMarkdown(markdown).ok;
   useSurveyAutosave(autosaveEligible ? JSON.stringify([runtime?.version, markdown, draft?.template]) : null,
-    () => execute(async () => { await save(); }, "saving"));
+    () => execute(async () => { await save({ background: true }); }, "saving", { background: true }));
   const openPublish = () => {
     if (conflicted || busy) return;
     if (!dirty) { selectStep("publish"); return; }
@@ -407,7 +492,11 @@ export function LiveSurveyWorkspace({
     }, "saving");
   };
   return (
-    <main className={`min-w-0 bg-background ${step === "design" ? "lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden" : ""}`}>
+    <main
+      onCompositionStartCapture={() => { isComposingRef.current = true; }}
+      onCompositionEndCapture={() => { isComposingRef.current = false; }}
+      className={`min-w-0 bg-background ${step === "design" ? "lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden" : ""}`}
+    >
       <header className="relative flex flex-wrap items-center gap-3 border-b border-border bg-card px-5 py-3">
         <Button
           variant="ghost"
@@ -520,7 +609,7 @@ export function LiveSurveyWorkspace({
       )}
       {!draft && !error && <p className="p-8">{t("survey.workspace.loading")}</p>}
       {draft && (
-        <fieldset disabled={busy} className={`min-w-0 ${step === "design" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden" : ""}`}>
+        <fieldset disabled={blockingBusy} className={`min-w-0 ${step === "design" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden" : ""}`}>
           {step === "import" && (<section className="mx-auto max-w-6xl space-y-5 p-5" aria-label={t("survey.workspace.importRegion")}>
             <div><h1 className="text-24 font-semibold">{t("survey.workspace.importStep")}</h1><p className="mt-1 text-13 text-muted-foreground">{t("survey.workspace.importHelp")}</p></div>
             <SurveyAiProposal locked={!!runtime?.publication} onApply={text=>{
@@ -589,7 +678,7 @@ export function LiveSurveyWorkspace({
             <SurveyQuestionEditor
               studioLayout
               surveyTitle={draft.title}
-              disabled={busy || !projectedInSync}
+              disabled={blockingBusy || !projectedInSync}
               questions={draft.questions}
               locked={!!runtime?.publication}
               selectedQuestionId={repairQuestionId}

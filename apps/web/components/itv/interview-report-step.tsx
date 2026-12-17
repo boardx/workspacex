@@ -7,7 +7,7 @@ import { InterviewReportMarkdown } from "./interview-report-markdown";
 import { Button } from "@/components/ui/button";
 import { WorkflowActionButton as ActionButton } from "@/components/research-studio/research-workflow-actions";
 import { ReportFileActions } from "@/components/report-files/report-file-actions";
-import type { InterviewMarkdownEnvelope } from "@/lib/interview-markdown-api";
+import { isLocalOrGuestInterviewId, type InterviewMarkdownEnvelope } from "@/lib/itv-guest-runtime";
 import { InterviewStepHeader, InterviewStepActions } from "./interview-step-header";
 import { researchWorkspaceStyle } from "@/components/research-studio/research-workspace-style";
 
@@ -25,16 +25,34 @@ export function InterviewReportStep({ interviewId, revisionId, reportStatus, doc
   readonly shareUrl?: string;
   readonly actions?: React.ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const projection = interviewMarkdown.parseInterviewMarkdown(document);
   const selectedExperts = expertsDocument ? interviewMarkdown.projectInterviewMarkdownExperts(expertsDocument) : [];
   const [shareResult, setShareResult] = React.useState<{ url: string; status: "copied" | "failed" } | null>(null);
+  const [copiedMd, setCopiedMd] = React.useState(false);
   const shareStatus = shareResult?.url === shareUrl ? shareResult?.status : null;
   const [tocExpanded, setTocExpanded] = React.useState(false);
+  const isLocalReport = Boolean(interviewId && isLocalOrGuestInterviewId(interviewId));
   async function share() {
     if (!shareUrl) return;
     try { await navigator.clipboard.writeText(new URL(shareUrl, window.location.origin).href); setShareResult({ url: shareUrl, status: "copied" }); }
     catch { setShareResult({ url: shareUrl, status: "failed" }); }
+  }
+  async function copyMarkdown() {
+    try {
+      await navigator.clipboard?.writeText(document.markdown);
+      setCopiedMd(true);
+      setTimeout(() => setCopiedMd(false), 2000);
+    } catch {
+      setCopiedMd(false);
+    }
+  }
+  function downloadMarkdown() {
+    const link = window.document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([document.markdown], { type: "text/markdown;charset=utf-8" }));
+    link.download = `${(projection.headings[0]?.text || "interview-report").replace(/[\\/:*?"<>|]/g, "-").slice(0, 80)}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
   return <div data-testid="itv-source-report">
     <InterviewStepHeader title={t("itv.report.title")} />
@@ -53,7 +71,14 @@ export function InterviewReportStep({ interviewId, revisionId, reportStatus, doc
       </article>
     </div>
     <InterviewStepActions>
-      {interviewId ? <ReportFileActions key={JSON.stringify([revisionId, document.documentId, document.version, document.contentHash])} source={{ kind: "interview", id: interviewId, reportVersion: document.version, reportHash: document.contentHash }} disabled={!['draft', 'confirmed', 'completed'].includes(reportStatus ?? '')} /> : <p className="text-sm text-muted-foreground">{t("itv.report.unavailable")}</p>}
+      {interviewId && !isLocalReport ? <ReportFileActions key={JSON.stringify([revisionId, document.documentId, document.version, document.contentHash])} source={{ kind: "interview", id: interviewId, reportVersion: document.version, reportHash: document.contentHash }} disabled={!['draft', 'confirmed', 'completed'].includes(reportStatus ?? '')} /> : interviewId ? <>
+        <ActionButton variant="outline" data-testid="itv-report-copy-markdown" onClick={() => void copyMarkdown()}>
+          {copiedMd ? (locale === "en" ? "Copied Markdown" : "已复制 Markdown") : (locale === "en" ? "Copy Markdown" : "复制 Markdown")}
+        </ActionButton>
+        <ActionButton variant="outline" data-testid="itv-report-download-markdown" onClick={downloadMarkdown}>
+          {locale === "en" ? "Export Markdown" : "导出 Markdown"}
+        </ActionButton>
+      </> : <p className="text-sm text-muted-foreground">{t("itv.report.unavailable")}</p>}
       {shareUrl && <ActionButton variant="outline" onClick={() => void share()}>{t("itv.report.share")}</ActionButton>}
       {extraActions}
     </InterviewStepActions>
