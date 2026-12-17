@@ -15,6 +15,61 @@ import { ASR_DRAFT_ERROR_TEXT as ERROR_TEXT } from "./asr-draft-error-text";
 import { openAsrDraftStream, type AsrDraftErrorReason } from "./live-asr-draft";
 import { LiveRecordingError } from "./live-recording";
 import { RealtimeReconnect } from "./realtime-reconnect";
+import { encodePcm16Wav16k, transcribeLocalAudioWav } from "./guest-chat-store";
+
+interface BrowserSpeechRecognitionResultItem {
+  readonly transcript?: string;
+}
+
+interface BrowserSpeechRecognitionResult {
+  readonly isFinal?: boolean;
+  readonly length: number;
+  readonly [index: number]: BrowserSpeechRecognitionResultItem | undefined;
+}
+
+interface BrowserSpeechRecognitionEvent {
+  readonly resultIndex?: number;
+  readonly results: {
+    readonly length: number;
+    readonly [index: number]: BrowserSpeechRecognitionResult | undefined;
+  };
+}
+
+interface BrowserSpeechRecognitionErrorEvent {
+  readonly error?: string;
+}
+
+interface BrowserSpeechRecognitionInstance {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onstart: (() => void) | null;
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
+  onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognitionInstance;
+
+function getBrowserSpeechRecognitionCtor(): BrowserSpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const win = window as unknown as {
+    SpeechRecognition?: BrowserSpeechRecognitionCtor;
+    webkitSpeechRecognition?: BrowserSpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
+function isLocalMicCaptureSupported(): boolean {
+  if (typeof window === "undefined") return false;
+  const hasAudioContext =
+    typeof window.AudioContext === "function" ||
+    typeof (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext === "function";
+  return Boolean(navigator.mediaDevices?.getUserMedia) && hasAudioContext;
+}
 
 /**
  * ⚠ 2026-08-20 人类实测反馈（devapp）：「点击 mic 图标以后要反应半天」「终止转录也不能
@@ -34,6 +89,7 @@ export interface UseAsrDraftOptions {
   /** 开始录音那一刻读取一次，作为追加的基线（保留用户已经手打的文字，不覆盖）。 */
   readonly getBaseText: () => string;
   readonly sessionToken: string;
+  readonly locale?: string;
   /**
    * 选中的输入设备 `deviceId`（contract.md §7.1）。在**开始录音那一刻**读取一次
    * 传给采音层——所以空闲时换设备，下次点开始即生效。空/未传 = 系统默认设备。
@@ -166,7 +222,7 @@ function stripTrailingTurnBoundaryPunctuation(text: string): string {
   return text.replace(/[、。，,.]+$/, "");
 }
 
-export function useAsrDraft({ onTranscript, getBaseText, sessionToken, deviceId, autoReconnect = false }: UseAsrDraftOptions): UseAsrDraftResult {
+export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, deviceId, autoReconnect = false }: UseAsrDraftOptions): UseAsrDraftResult {
   const [status, setStatus] = React.useState<AsrDraftStatus>("idle");
   const [error, setError] = React.useState<string | null>(null);
   const [errorReason, setErrorReason] = React.useState<AsrDraftErrorReason | null>(null);
@@ -243,12 +299,22 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, deviceId,
   const cancel = React.useCallback(() => endSession(true), [endSession]);
 
   const start = React.useCallback(() => {
-    if (handleRef.current !== null || startingRef.current || stoppingRef.current) return; // 已经在录/正在连/正在停，忽略重复点击。
-    if (!isCaptureSupported()) {
+    if (handleRef.current !== null || startingRef.current || stoppingRef.current) return;
+
+    const SpeechRecognitionCtor = getBrowserSpeechRecognitionCtor();
+    const isGuestOrNoSession = !sessionToken || sessionToken === "guest-local-offline";
+
+    if (!SpeechRecognitionCtor && isGuestOrNoSession && !isLocalMicCaptureSupported()) {
+      setStatus("unsupported");
+      setError("当前浏览器不支持语音输入（缺少麦克风采音能力），请手动输入或改用 Chrome / Safari。");
+      return;
+    }
+    if (!SpeechRecognitionCtor && !isGuestOrNoSession && !isCaptureSupported()) {
       setStatus("unsupported");
       setError("你的浏览器不支持语音输入（缺少麦克风采音或 WebSocket 能力），请手动输入或改用 Chrome 等支持的浏览器。");
       return;
     }
+
     const generation = ++generationRef.current;
     const startupAbort = new AbortController();
     startupAbortRef.current = startupAbort;
@@ -271,10 +337,201 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, deviceId,
     setErrorReason(null);
     setLevel(0);
     startingRef.current = true;
-    // 同步置位：真实上游的采音权限弹窗 + WS 握手不是 0 秒，界面必须立刻说"正在连接"，
-    // 不能等到 openAsrDraftStream 的 promise resolve 才有反应——那正是 devapp 实测反馈的
-    // "点击 mic 图标以后要反应半天"。
     setStatus("connecting");
+
+    // Local-first path 1: Native Browser / WKWebView Web Speech API (zero login required across all plans).
+    if (SpeechRecognitionCtor) {
+      try {
+        const recognition = new SpeechRecognitionCtor();
+        recognition.lang = locale === "en" ? "en-US" : "zh-CN";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        const sessionInitialCommitted = committedRef.current;
+        recognition.onstart = () => {
+          if (!current()) return;
+          startingRef.current = false;
+          setStatus("listening");
+          setLevel(0.25);
+        };
+        recognition.onresult = (event) => {
+          if (!current() || discardRef.current) return;
+          let finalized = "";
+          let interim = "";
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const text = res?.[0]?.transcript ?? "";
+            if (!text) continue;
+            if (res?.isFinal) {
+              finalized = appendTranscript(finalized, sanitizeAsrSegment(text));
+            } else {
+              interim = appendTranscript(interim, sanitizeAsrSegment(text));
+            }
+          }
+          committedRef.current = appendTranscript(sessionInitialCommitted, finalized);
+          partialRef.current = interim;
+          setLevel(interim ? 0.55 : 0.35);
+          setSegments({
+            baseText: baseTextRef.current,
+            committedText: committedRef.current,
+            partialText: partialRef.current,
+          });
+          onTranscriptRef.current(
+            appendTranscript(
+              baseTextRef.current,
+              appendTranscript(committedRef.current, partialRef.current),
+            ),
+          );
+        };
+        recognition.onerror = (event) => {
+          if (!current()) return;
+          const errCode = event.error ?? "unknown";
+          if (errCode === "aborted" && (stoppingRef.current || discardRef.current)) return;
+          if (errCode === "no-speech") return;
+          startingRef.current = false;
+          stoppingRef.current = false;
+          handleRef.current = null;
+          setLevel(0);
+          if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+            setStatus("denied");
+            setError("未获得麦克风权限，请在浏览器或系统设置中允许访问麦克风。");
+          } else {
+            setStatus("error");
+            setError("语音识别暂不可用，请重试或手动输入。");
+          }
+        };
+        recognition.onend = () => {
+          if (!current()) return;
+          startingRef.current = false;
+          stoppingRef.current = false;
+          handleRef.current = null;
+          if (discardRef.current) {
+            onTranscriptRef.current(baseTextRef.current);
+          } else if (partialRef.current !== "") {
+            committedRef.current = appendTranscript(committedRef.current, partialRef.current);
+            partialRef.current = "";
+            onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
+          }
+          setSegments((s) => ({ ...s, committedText: committedRef.current, partialText: "" }));
+          setLevel(0);
+          setStatus((cur) => (cur === "error" || cur === "denied" ? cur : "idle"));
+        };
+
+        handleRef.current = {
+          stop: async () => {
+            try {
+              if (discardRef.current) recognition.abort();
+              else recognition.stop();
+            } catch {
+              /* ignore duplicate stop */
+            }
+          },
+        };
+        recognition.start();
+        return;
+      } catch {
+        startingRef.current = false;
+        handleRef.current = null;
+        setStatus("error");
+        setError("无法启动本地语音识别，请检查麦克风权限或手动输入。");
+        return;
+      }
+    }
+
+    // Local-first path 2: Guest / unauthenticated fallback via local microphone + /_core/audio/transcribe.
+    if (isGuestOrNoSession) {
+      void (async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (!current()) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const ctx = new AudioCtx({ sampleRate: 16_000 });
+          const source = ctx.createMediaStreamSource(stream);
+          const processor = ctx.createScriptProcessor(4096, 1, 1);
+          const samples: Float32Array[] = [];
+          processor.onaudioprocess = (event) => {
+            const data = event.inputBuffer.getChannelData(0);
+            samples.push(new Float32Array(data));
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) sum += (data[i] ?? 0) * (data[i] ?? 0);
+            const rms = Math.sqrt(sum / Math.max(1, data.length));
+            if (current()) setLevel(Math.min(1, rms * 4));
+          };
+          source.connect(processor);
+          processor.connect(ctx.destination);
+
+          const flushLocalAudio = async (): Promise<void> => {
+            if (!current() || discardRef.current || samples.length === 0) return;
+            const totalLen = samples.reduce((acc, s) => acc + s.length, 0);
+            if (totalLen === 0) return;
+            const merged = new Float32Array(totalLen);
+            let offset = 0;
+            for (const chunk of samples) {
+              merged.set(chunk, offset);
+              offset += chunk.length;
+            }
+            const wav = encodePcm16Wav16k(merged, ctx.sampleRate);
+            const res = await transcribeLocalAudioWav(wav);
+            if (!current() || discardRef.current) return;
+            if (res.ok && res.text) {
+              committedRef.current = sanitizeAsrSegment(res.text);
+              partialRef.current = "";
+              setSegments({
+                baseText: baseTextRef.current,
+                committedText: committedRef.current,
+                partialText: "",
+              });
+              onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
+            }
+          };
+
+          const intervalId = window.setInterval(() => {
+            void flushLocalAudio();
+          }, 3500);
+
+          startingRef.current = false;
+          handleRef.current = {
+            stop: async () => {
+              window.clearInterval(intervalId);
+              if (!discardRef.current) {
+                await flushLocalAudio();
+              }
+              processor.disconnect();
+              stream.getTracks().forEach((track) => track.stop());
+              void ctx.close().catch(() => undefined);
+              if (!current()) return;
+              handleRef.current = null;
+              stoppingRef.current = false;
+              if (discardRef.current) onTranscriptRef.current(baseTextRef.current);
+              setSegments((s) => ({ ...s, partialText: "" }));
+              setLevel(0);
+              setStatus("idle");
+            },
+          };
+          setStatus("listening");
+        } catch (err) {
+          if (!current()) return;
+          startingRef.current = false;
+          handleRef.current = null;
+          setLevel(0);
+          const isDenied =
+            err instanceof DOMException &&
+            (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+          setStatus(isDenied ? "denied" : "error");
+          setError(
+            isDenied
+              ? "未获得麦克风权限，请在浏览器或系统设置中允许访问麦克风。"
+              : "本地语音转写暂不可用，请重试或手动输入。",
+          );
+        }
+      })();
+      return;
+    }
 
     const recover = (reason: AsrDraftErrorReason) => {
       if (!autoReconnect || stoppingRef.current || discardRef.current || reason !== "ASR_PROVIDER_UNAVAILABLE") return false;
@@ -378,7 +635,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, deviceId,
       setStatus("error");
       setError("无法启动语音识别，请重试。");
     });
-  }, [getBaseText, sessionToken, autoReconnect]);
+  }, [getBaseText, sessionToken, locale, autoReconnect]);
   attemptRef.current = start;
   const retry = React.useCallback(() => {
     if (handleRef.current || startingRef.current || stoppingRef.current) return;

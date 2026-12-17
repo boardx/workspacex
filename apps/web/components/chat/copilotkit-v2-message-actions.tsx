@@ -2,7 +2,8 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Locale } from "@/lib/i18n/locale";
-import { Copy, Check, Sparkles } from "lucide-react";
+import { Copy, Check, Sparkles, Volume2, Square } from "lucide-react";
+import { stripThinkTags } from "@/lib/guest-chat-store";
 import { MessageRating } from "@/components/chat/message-rating";
 import { PersistedAgentFeedback } from "@/components/chat/workbench/persisted-agent-feedback";
 import type { ChatMessageIdentityIndex } from "@/lib/copilotkit-v2-message-identity";
@@ -147,6 +148,103 @@ export function CopilotKitV2CopyButton({
         <Check aria-hidden className="h-3 w-3 text-primary" />
       ) : (
         <Copy aria-hidden className="h-3 w-3" />
+      )}
+    </button>
+  );
+}
+
+let activeReadAloudMessageId: string | null = null;
+const readAloudListeners = new Set<() => void>();
+
+function setActiveReadAloudMessageId(nextId: string | null): void {
+  activeReadAloudMessageId = nextId;
+  for (const listener of readAloudListeners) listener();
+}
+
+export function CopilotKitV2ReadAloudButton({
+  messageId,
+  text,
+}: {
+  readonly messageId: string;
+  readonly text: string;
+}): JSX.Element | null {
+  const { t } = useI18n();
+  const [speaking, setSpeaking] = React.useState(
+    () => activeReadAloudMessageId === messageId,
+  );
+
+  React.useEffect(() => {
+    const sync = () => setSpeaking(activeReadAloudMessageId === messageId);
+    readAloudListeners.add(sync);
+    return () => {
+      readAloudListeners.delete(sync);
+      if (activeReadAloudMessageId === messageId) {
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            /* ignore */
+          }
+        }
+        setActiveReadAloudMessageId(null);
+      }
+    };
+  }, [messageId]);
+
+  const cleaned = stripThinkTags(text);
+  if (cleaned === "") return null;
+
+  const handleToggle = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (activeReadAloudMessageId === messageId) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        /* ignore */
+      }
+      setActiveReadAloudMessageId(null);
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      utterance.lang = /[\u4e00-\u9fa5]/.test(cleaned) ? "zh-CN" : "en-US";
+      utterance.onend = () => {
+        if (activeReadAloudMessageId === messageId) {
+          setActiveReadAloudMessageId(null);
+        }
+      };
+      utterance.onerror = () => {
+        if (activeReadAloudMessageId === messageId) {
+          setActiveReadAloudMessageId(null);
+        }
+      };
+      setActiveReadAloudMessageId(messageId);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setActiveReadAloudMessageId(null);
+    }
+  };
+
+  const label = speaking
+    ? t("bilingualR13R14.chat.ux.stopReadAloud")
+    : t("bilingualR13R14.chat.ux.readAloud");
+
+  return (
+    <button
+      type="button"
+      data-testid="assistant-read-aloud-btn"
+      data-message-id={messageId}
+      data-speaking={speaking ? "true" : "false"}
+      aria-label={label}
+      title={label}
+      onClick={handleToggle}
+      className="inline-grid h-5 w-5 place-items-center rounded text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {speaking ? (
+        <Square aria-hidden className="h-3 w-3 fill-current text-primary" />
+      ) : (
+        <Volume2 aria-hidden className="h-3 w-3" />
       )}
     </button>
   );

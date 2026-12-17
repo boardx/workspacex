@@ -8,6 +8,7 @@ import { CitationList, CitationScope } from "./message-citations";
 import { MarkdownMessage } from "./markdown-message";
 import { MessageEntrance } from "./message-entrance";
 import { SubtaskRunLivePanel } from "./subtask-run-live-panel";
+import { CopilotKitV2ReadAloudButton } from "./copilotkit-v2-message-actions";
 import {
   TOOL_CALL_STATUS_LABEL,
   type ChatMessage,
@@ -62,9 +63,11 @@ export function AiMessage({ msg }: { msg: AiMessage }) {
             {msg.tools && <ToolCalls log={msg.tools} />}
             <CitationList />
           </CitationScope>
-          {/* 后台任务面板（UC-8.2 相关，issue #2666）——贴在触发子任务的这条消息上，
-              收起时不影响下方继续输入（自持局部展开态，不劫持 composer 焦点）。 */}
+          {/* Background subtask live panel attached to the triggering message. */}
           <SubtaskRunLivePanel parentRunId={msg.subtaskRunParentId ?? null} />
+          <div className="flex items-center gap-1 pt-0.5">
+            <CopilotKitV2ReadAloudButton messageId={msg.id} text={msg.text} />
+          </div>
         </div>
       </article>
     </MessageEntrance>

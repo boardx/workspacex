@@ -19,6 +19,7 @@ import {
 import { MarkdownMessage } from "@/components/chat/markdown-message";
 import {
   CopilotKitV2CopyButton,
+  CopilotKitV2ReadAloudButton,
   CopilotKitV2MessageExtraActions,
   useCopilotKitV2MessageActions,
   CopilotKitV2MessageLandingTrigger,
@@ -58,13 +59,26 @@ function V2MarkdownRenderer({
   messageId,
   bearer,
   projectId,
+  streaming = false,
 }: React.ComponentProps<typeof CopilotChatAssistantMessage.MarkdownRenderer> & {
   threadId?: string;
   messageId?: string;
   bearer?: string;
   projectId?: string | null;
+  streaming?: boolean;
 }): JSX.Element {
-  return <MarkdownMessage projectId={projectId ?? undefined} text={content} threadId={threadId} messageId={messageId} bearer={bearer} />;
+  return (
+    <div className="relative">
+      <MarkdownMessage projectId={projectId ?? undefined} text={content} threadId={threadId} messageId={messageId} bearer={bearer} />
+      {streaming && content.trim().length > 0 ? (
+        <span
+          aria-hidden="true"
+          data-testid="chat-streaming-cursor"
+          className="ml-1 inline-block h-3.5 w-1.5 animate-pulse rounded-full bg-primary align-middle"
+        />
+      ) : null}
+    </div>
+  );
 }
 
 /** Legacy messages without a durable run trace still use registered renderers in a
@@ -304,6 +318,15 @@ function V2AssistantMessageImpl(
    * 重建——多数情况下这条消息重渲染时这些值都没变，两个 slot 组件因此维持"同一个
    * 组件类型"，React 走更新路径而不是卸载重建，canvas 不再被销毁重造。
    */
+  const isLatestAssistantMessage = React.useMemo(() => {
+    const list = props.messages ?? [];
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const m = list[i];
+      if (m && m.role === "assistant") return m.id === messageId;
+    }
+    return false;
+  }, [props.messages, messageId]);
+  const isActivelyStreaming = Boolean(effectiveIsRunning && isLatestAssistantMessage);
   const markdownRenderer = React.useCallback(
     (rendererProps: React.ComponentProps<typeof CopilotChatAssistantMessage.MarkdownRenderer>) => (
       <V2MarkdownRenderer
@@ -312,9 +335,10 @@ function V2AssistantMessageImpl(
         messageId={realMessageId}
         bearer={artifactBearer}
         projectId={artifactProjectId}
+        streaming={isActivelyStreaming}
       />
     ),
-    [artifactThreadId, realMessageId, artifactBearer, artifactProjectId],
+    [artifactThreadId, realMessageId, artifactBearer, artifactProjectId, isActivelyStreaming],
   );
   const copyButton = React.useCallback(
     (copyProps: React.ComponentProps<typeof CopilotChatAssistantMessage.CopyButton>) => (
@@ -368,6 +392,7 @@ function V2AssistantMessageImpl(
         toolCallsView={V2ToolCallsView}
         additionalToolbarItems={
           <>
+            <CopilotKitV2ReadAloudButton messageId={messageId} text={text} />
             <CopilotKitV2MessageExtraActions messageId={messageId} projectId={artifactProjectId} />
             {/* 2026-08-27（对照 Claude Design 原型）—— 「落地为产物」的触发器现在是
                 与复制/反馈/评分同一排的小图标，不再自成一行。真正打开后的表单/完成态
