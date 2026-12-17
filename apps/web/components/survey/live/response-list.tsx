@@ -10,6 +10,7 @@ import {
   emptyResponseFilter, filterSurveyResponses, responseAnswers, responseFilterIssue, responseScopeChanged, responseSearchMatch,
 } from "@/lib/survey/response-review";
 import { CsvSettings, ResponseFilters, ResponsePagination } from "./response-tools";
+import type { AnalysisBatch } from "./summary-comparisons";
 import { ResponseSummary } from "./response-summary";
 import { formatSurveyAnswer, isSurveyPageElement } from "@repo/contracts/survey";
 import type { survey } from "@repo/contracts";
@@ -43,6 +44,7 @@ export function LiveResponseList({
   readOnly = false,
   responses,
   questions,
+  previousBatch,
   onReview,
   onAnalysis,
   busy,
@@ -52,6 +54,7 @@ export function LiveResponseList({
   readOnly?: boolean;
   responses: survey.SurveyResponse[];
   questions: survey.SurveyWorkflowQuestion[];
+  previousBatch?: AnalysisBatch;
   onReview: (id: string, quality: "normal" | "review") => void;
   onAnalysis?: (id: string, analysis: "included" | "excluded", reason?: string) => void;
   busy: boolean;
@@ -161,7 +164,7 @@ export function LiveResponseList({
         </div>
       </div>
       {readOnly && <p className="text-13 text-muted-foreground xl:col-span-2">{t("survey.results.readOnlyBatch")}</p>}
-      {summary ? <ResponseSummary questions={questions} responses={responses} valid={normal} /> : (
+      {summary ? <ResponseSummary questions={questions} responses={responses} valid={normal} previousBatch={previousBatch} /> : (
         <>
           <div className={`min-w-0 space-y-4 rounded-card border border-border bg-card p-3 sm:p-5 ${item ? "" : "xl:col-span-2"}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">

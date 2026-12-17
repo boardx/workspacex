@@ -367,7 +367,7 @@ describe('live survey workspace persistence',()=>{
  });
  it('keeps the respondent collection link available while a small report is protected',async()=>{
   const report={id:'report',title:'受保护报告',issues:[],sampleSummary:{total:1,pendingReview:0,excluded:0,included:1},sections:[{id:'s',title:'章节',blocks:[]}]};
-  request.mockResolvedValueOnce(runtime({status:'collecting',report,publication:{token:'collecting-link',status:'collecting',version:4,expiresAt:'2026-10-20T10:00:00.000Z',questions:[{id:'q1',title:'真实问题',type:'single',chapterId:'general',order:1,required:true,options:['甲','乙']}]}}));
+  request.mockResolvedValueOnce(runtime({status:'collecting',report,publication:{token:'collecting-link',status:'collecting',version:4,expiresAt:new Date(Date.now()+86_400_000).toISOString(),questions:[{id:'q1',title:'真实问题',type:'single',chapterId:'general',order:1,required:true,options:['甲','乙']}]}}));
   render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="publish"/>);
   expect(await screen.findByLabelText('答题链接')).toHaveValue('http://localhost:3000/surveys/collecting-link');
   expect(screen.getByRole('button',{name:'复制答题链接'})).toBeEnabled();
@@ -380,6 +380,7 @@ describe('live survey workspace persistence',()=>{
   render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="publish"/>);
   expect(await screen.findByRole('heading',{name:'问卷已到截止时间'})).toBeInTheDocument();
   expect(screen.getByRole('region',{name:'问卷回收状态'})).toHaveTextContent('当前链接不再接受新答卷');
+  expect(screen.queryByRole('button',{name:'复制答题链接'})).not.toBeInTheDocument();
  });
  it('does not replace a failed load with prototype questions',async()=>{
   request.mockRejectedValueOnce(new Error('问卷不存在或无访问权限'));

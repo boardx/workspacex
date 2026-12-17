@@ -1,5 +1,5 @@
 import {
-  formatSurveyAnswer, surveySelectedValues, visibleSurveyQuestions,
+  formatSurveyAnswer, surveyReportSample, surveySelectedValues,
   type SurveyResponse, type SurveyWorkflowQuestion,
 } from "@repo/contracts/survey";
 
@@ -21,15 +21,10 @@ export function responseFilterIssue({ from, to, min, max }: ResponseFilter) {
       (min && max && Number(min) > Number(max))) return "survey.results.durationError";
 }
 
-// Do not let stale answers from a previous branch surface in either export or review.
+// Match the report's duplicate handling before resolving which branch was visible.
 export function responseAnswers(response: SurveyResponse, questions: SurveyWorkflowQuestion[]) {
-  const answers = new Map(response.answers.map(a => [a.questionId, a.value]));
-  const visible = questions.some(q => q.config?.visibleWhen?.length || q.config?.jumpTo?.length)
-    ? new Set(visibleSurveyQuestions(questions, Object.fromEntries(answers)).map(q => q.id))
-    : null;
-  if (visible) {
-    for (const id of answers.keys()) if (!visible.has(id)) answers.delete(id);
-  }
+  const { answers: unique, visible } = surveyReportSample(questions, response);
+  const answers = new Map(Object.entries(unique).filter(([id]) => visible.has(id)));
   return { answers, visible };
 }
 

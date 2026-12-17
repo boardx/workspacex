@@ -180,7 +180,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, onExit }
                       return (
                         <li key={q.id} className="flex items-center justify-between gap-2">
                           <button type="button" aria-label={t("survey.design.editFromTrial", { title })}
-                            className="min-w-0 break-words py-2 text-left text-primary hover:underline" onClick={() => onExit(q.id)}>
+                            className="min-w-0 break-words py-2 text-left text-primary transition-colors hover:text-foreground hover:underline" onClick={() => onExit(q.id)}>
                             {q.order}. {title}
                           </button>
                           <span className="max-w-[50%] shrink-0 text-right text-12 text-muted-foreground">

@@ -221,3 +221,33 @@ it("applies anonymous CSV redaction even when forged field selections bypass the
   expect(csv).toContain("column-file (count)");
   expect(csv).toContain("column-signature (count)");
 });
+
+it("does not let a duplicate trigger expose stale answers or attachments anywhere in the review flow", async () => {
+  const config = { visibleWhen: [{ questionId: q.id, operator: "includes" as const, value: "pro" }] };
+  const fields: SurveyWorkflowQuestion[] = [q, { ...note, config }, { ...note, id:"file", type:"file", config }];
+  const source = row("1", { answers: [
+    { questionId: q.id, value: ["drive"] }, { questionId: q.id, value: ["pro"] },
+    { questionId: note.id, value: "冲突分支残值" }, { questionId: "file", value: ["private-file"] },
+  ] });
+  const original = structuredClone(source);
+  render(<LiveResponseList {...props} questions={fields} responses={[source]} />);
+  view();
+  const detail = screen.getByRole("region", { name: "答卷详情" });
+  expect(within(detail).getAllByText("逻辑跳过")).toHaveLength(2);
+  expect(detail).not.toHaveTextContent(/云盘|冲突分支残值|private-file/);
+  expect(within(detail).queryByRole("button", { name: /下载附件/ })).toBeNull();
+  change("搜索答卷", "冲突分支残值");
+  expect(select("1")).toBeNull();
+  change("搜索答卷", "");
+  advanced();
+  change("按题筛选", "tools");
+  change("指定选项", "pro");
+  expect(select("1")).toBeNull();
+  const csvData = surveyResponseCsv([source], fields, "anonymous", { wide: true }).split("\r\n")[1]!;
+  expect(csvData.endsWith('"","","",""')).toBe(true);
+  const read = vi.fn();
+  const markdown = await surveyResponseMarkdown([source], fields, read);
+  expect(markdown).not.toMatch(/云盘|冲突分支残值|private-file/);
+  expect(read).not.toHaveBeenCalled();
+  expect(source).toEqual(original);
+});

@@ -406,6 +406,11 @@ export function LiveSurveyWorkspace({
   const activeBatchId = runtime ? activeSurveyBatchId(runtime) : null;
   const selectedBatch = collectionBatches.find((batch) => batch.id === selectedBatchId) ??
     collectionBatches.find((batch) => batch.id === activeBatchId) ?? null;
+  const preceding = collectionBatches[collectionBatches.findIndex(batch => batch.id === selectedBatch?.id) - 1];
+  const previousBatch = React.useMemo(() => runtime && preceding ? {
+    questions: preceding.questions,
+    responses: surveyBatchResponses(runtime, preceding.id),
+  } : undefined, [runtime, preceding]);
   const selectedPublication = selectedBatch ?? runtime?.publication ?? null;
   const collectionNow = useCollectionClock(runtime?.publication ? [...collectionBatches, runtime.publication] : collectionBatches);
   React.useEffect(() => {
@@ -510,7 +515,7 @@ export function LiveSurveyWorkspace({
         >
           {projectId ? t("survey.workspace.backProject") : t("survey.workspace.backList")}
         </Button>
-        <div className="min-w-40 flex-1">
+        <div className="order-last min-w-0 basis-full sm:order-none sm:min-w-40 sm:flex-1">
           <Input
             aria-label={t("survey.workspace.name")}
             className="max-w-xl border-transparent bg-transparent text-18 font-semibold shadow-none focus-visible:border-border"
@@ -801,6 +806,7 @@ export function LiveSurveyWorkspace({
               anonymity={runtime?.anonymity}
               surveyId={runtime?.id}
               responses={selectedResponses}
+              previousBatch={previousBatch}
               questions={selectedPublication?.questions ?? draft.questions}
               busy={busy}
               onAnalysis={(id, analysis, exclusionReason) =>
