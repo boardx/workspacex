@@ -157,6 +157,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const [composerHidden, setComposerHidden] = React.useState(false);
 
   const [view, setView] = React.useState<PaperView>("output");
+  const activityTrigger = React.useRef<HTMLButtonElement>(null);
   const [activityOpen, setActivityOpen] = React.useState(true);
   const [chaptersOpen, setChaptersOpen] = React.useState(false);
 
@@ -680,7 +681,10 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
                 </details>
 
                 {(canRead || processing) && <p className="leading-7">{t(canRead ? "research.canvas.ready" : "research.canvas.running")}</p>}
-                <button type="button" className="flex w-full items-start gap-4 rounded-3xl research-result p-6 text-left transition-colors" aria-expanded={activityOpen} aria-controls="research-activity" onClick={() => setActivityOpen(true)}>
+                <button type="button" className="flex w-full items-start gap-4 rounded-3xl research-result p-6 text-left transition-colors" aria-expanded={activityOpen} ref={activityTrigger} aria-controls="research-activity" onClick={() => {
+                  setActivityOpen(true);
+                  requestAnimationFrame(() => document.getElementById("research-activity")?.focus());
+                }}>
                   <Copy aria-hidden className="size-5 shrink-0" />
                   <span className="min-w-0 break-words">{state.brief.topic}<span className="mt-2 block text-sm research-caption">{canRead ? t("research.report.online") : t("research.notes.activity")} · {t("research.canvas.sources", { count: state.sources.filter(source => source.decision !== "excluded").length })}</span></span>
                 </button>
@@ -693,7 +697,10 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
               </div>
             </aside>
             <ResearchPaper topic={state.brief.topic} view={panel} select={setView}
-              open={activityOpen} close={() => setActivityOpen(false)} output={hasOutput}
+              open={activityOpen} close={() => {
+                setActivityOpen(false);
+                activityTrigger.current?.focus({ preventScroll: true });
+              }} output={hasOutput}
               sources={sourceCount} history={Boolean(state.reportPrevious)} writing={writing}>
 
               <div className="mx-auto max-w-4xl px-6 pb-4 sm:px-12" hidden={canRead && panel === "output"}>

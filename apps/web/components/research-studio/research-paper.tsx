@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, Loader2, X } from "lucide-react";
+import { ArrowUp, ChevronDown, Loader2, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 
 export type PaperView = "activity" | "output" | "sources" | "history";
@@ -19,21 +19,30 @@ type Props = React.PropsWithChildren<{
 export function ResearchPaper({ topic, view, select, open, close, output, history, sources, writing, children }: Props) {
   const { t } = useI18n();
   const paper = React.useRef<HTMLElement>(null);
+  const [showTop, setShowTop] = React.useState(false);
   const offsets = React.useRef<Partial<Record<PaperView, number>>>({});
   React.useLayoutEffect(() => {
-    if (open && paper.current) paper.current.scrollTop = offsets.current[view] ?? 0;
+    if (!open || !paper.current) return;
+    paper.current.scrollTop = offsets.current[view] ?? 0;
+    setShowTop(paper.current.scrollTop > paper.current.clientHeight);
   }, [open, view]);
 
-  return <section id="research-activity" ref={paper} hidden={!open} className="research-paper"
+  return <section id="research-activity" ref={paper} hidden={!open} aria-label={topic} tabIndex={0} className="research-paper overscroll-contain"
+    onKeyDown={event => {
+      if (event.key === "Escape" && event.target === event.currentTarget) close();
+    }}
     onScroll={event => {
-      if (open) offsets.current[view] = event.currentTarget.scrollTop;
+      if (!open) return;
+      const { scrollTop, clientHeight } = event.currentTarget;
+      offsets.current[view] = scrollTop;
+      setShowTop(scrollTop > clientHeight);
     }}>
-    <header className="sticky top-0 z-10 bg-card px-4 py-3 sm:px-9">
-      <div className="flex items-center gap-3">
-        <span className="min-w-0 truncate">{topic}</span>
+    <header className="sticky top-0 z-10 border-b border-border bg-card px-2 py-2 sm:px-6">
+      <div className="flex items-center gap-1 sm:gap-3">
+        <span title={topic} className="min-w-0 flex-1 truncate font-medium">{topic}</span>
         <label className="relative shrink-0">
           <select aria-label={t("research.canvas.view")} value={view}
-            className="cursor-pointer appearance-none rounded-full bg-muted py-2 pl-4 pr-9 text-sm font-medium focus-visible:outline-primary"
+            className="min-h-11 cursor-pointer appearance-none rounded-full bg-muted py-2 pl-4 pr-9 text-sm font-medium focus-visible:outline-primary"
             onChange={event => select(event.target.value as PaperView)}>
             {output && <option value="output">{t("research.canvas.output")}</option>}
             <option value="activity">{t("research.notes.activity")}</option>
@@ -42,7 +51,14 @@ export function ResearchPaper({ topic, view, select, open, close, output, histor
           </select>
           <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-primary" />
         </label>
-        <button type="button" className="ml-auto rounded-full p-2 transition-colors hover:bg-muted" aria-label={t("research.canvas.close")} onClick={close}><X className="size-5" /></button>
+        {showTop && <button type="button" aria-label={t("research.canvas.top")} title={t("research.canvas.top")}
+          className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted"
+          onClick={() => {
+            if (!paper.current) return;
+            paper.current.scrollTop = 0;
+            paper.current.focus({ preventScroll: true });
+          }}><ArrowUp aria-hidden className="size-5" /></button>}
+        <button type="button" title={t("research.canvas.close")} className="grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted" aria-label={t("research.canvas.close")} onClick={close}><X className="size-5" /></button>
       </div>
       {writing && <p role="status" className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />{t("research.canvas.writing")}
