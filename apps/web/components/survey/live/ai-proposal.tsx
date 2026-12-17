@@ -1,22 +1,42 @@
 'use client';
 import { WorkflowActionBar, WorkflowActionButton } from '@/components/research-studio/research-workflow-actions';
 import * as React from 'react';
-import { displaySurveyDiagnostic } from '@/lib/survey/display-diagnostic';
+import { ImportReviewDialog, type ImportProgress } from "./import-review-dialog";
+import { ImportLocal, type ImportMode } from "./import-local";
+import type { SurveyCreationDraft } from "@/lib/survey/creation-draft";
 import { Paperclip, FileText, X } from 'lucide-react';
 import { InterviewVoiceInput } from '@/components/itv/interview-voice-input';
 import { getStoredSessionToken } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
-import { Dialog,DialogContent,DialogTitle,DialogDescription } from '@/components/ui/dialog';
 import { SURVEY_PROPOSAL_FILE_MAX_BYTES,SURVEY_PROPOSAL_TEXT_MAX_CHARS,SurveyMarkdownProposalSchema,type SurveyMarkdownProposal } from '@repo/contracts/survey-markdown-proposal';
-import { parseSurveyDesignMarkdown } from '@repo/contracts/survey-source';
 import { guestAwareSurveyRequest as surveyRequest } from '@/lib/survey-guest-runtime';
 import { listPersonalTranscriptions,type PersonalTranscriptionSummary } from '@/lib/live-personal-transcriptions';
 import { useI18n } from '@/lib/i18n/provider';
 import { displaySurveyMessage, surveyErrorMessage, type SurveyDisplayMessage } from '@/lib/survey/display-message';
-export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{locked:boolean;onApply:(markdown:string)=>void|Promise<void>;storageKey?:string;initialText?:string}) {
+export function SurveyAiProposal({
+  locked, onApply, storageKey, initialText = "", destination, progress, storageUnavailable = false, onRestart,
+}: {
+  destination?: SurveyCreationDraft;
+  progress?: ImportProgress;
+  onRestart?: () => void;
+  storageUnavailable?: boolean;
+  locked: boolean;
+  onApply: (markdown: string) => void | Promise<void>;
+  storageKey?: string;
+  initialText?: string;
+}) {
   const { t, locale } = useI18n();
   const [text,setText]=React.useState(initialText);const [busy,setBusy]=React.useState(false);const [error,setError]=React.useState<SurveyDisplayMessage|null>(null);
   const [proposal,setProposal]=React.useState<SurveyMarkdownProposal|null>(null);const [markdown,setMarkdown]=React.useState('');
+  const [mode, setMode] = React.useState<ImportMode>("ai");
+  const [localSource, setLocalSource] = React.useState("");
+  const [reviewing, setReviewing] = React.useState(false);
+  const [remember, setRemember] = React.useState(false);
+  const [restoredSource, setRestoredSource] = React.useState(false);
+  const [storageFailed, setStorageFailed] = React.useState(false);
+  const [restored, setRestored] = React.useState(false);
+  const completed = React.useRef(false);
+  const applyingRef = React.useRef(false);
   const [transcriptionId,setTranscriptionId]=React.useState('');
   const [file,setFile]=React.useState<{name:string;base64:string}|null>(null);
   const [reading,setReading]=React.useState(false);
@@ -36,20 +56,41 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
   },[]);
   const displayedText=[text,voicePreview].filter(Boolean).join('\n\n');
   const overLimit=text.trim().length>SURVEY_PROPOSAL_TEXT_MAX_CHARS;
-  React.useEffect(()=>{
-    if(!storageKey)return;
-    try {const saved=window.sessionStorage.getItem(storageKey);if(!saved)return;
-      const value=JSON.parse(saved) as {text?:string;markdown?:string;proposal?:unknown};
-      if(typeof value.text==='string')setText(value.text);
-      if(typeof value.markdown==='string')setMarkdown(value.markdown);
-      const valid=SurveyMarkdownProposalSchema.safeParse(value.proposal);
-      if(valid.success)setProposal(valid.data);
-    } catch { /* A malformed browser draft must not block a new import. */ }
-  },[storageKey]);
-  React.useEffect(()=>{
-    if(!storageKey||!proposal)return;
-    window.sessionStorage.setItem(storageKey,JSON.stringify({text,markdown,proposal}));
-  },[storageKey,text,markdown,proposal]);
+  React.useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const saved = window.sessionStorage.getItem(storageKey);
+      if (!saved) return;
+      const value = JSON.parse(saved);
+      if (typeof value?.text === "string") setText(value.text);
+      setRemember(value?.remember === true);
+      setRestoredSource(value?.reselect === true);
+      const valid = SurveyMarkdownProposalSchema.safeParse(value?.proposal);
+      if (valid.success) {
+        setProposal(valid.data);
+        setMarkdown(typeof value.markdown === "string" ? value.markdown : valid.data.markdown);
+        setReviewing(value.reviewing !== false);
+      }
+    } catch { setStorageFailed(true); }
+    finally { setRestored(true); }
+  }, [storageKey]);
+  const reselect = !!file || !!transcriptionId || restoredSource;
+  React.useEffect(() => {
+    if (!storageKey || !restored || completed.current) return;
+    try {
+      // Local imports, audio and uploaded bytes never enter browser storage.
+      if (proposal) {
+        window.sessionStorage.setItem(storageKey, JSON.stringify({
+          text: remember || !destination ? text : undefined, markdown, reviewing, remember, reselect,
+          proposal: { ...proposal, source: { kind: proposal.source.kind, sha256: proposal.source.sha256 } },
+        }));
+      } else if (remember) {
+        window.sessionStorage.setItem(storageKey, JSON.stringify({ text, remember, reselect }));
+      } else {
+        window.sessionStorage.removeItem(storageKey);
+      }
+    } catch { setStorageFailed(true); }
+  }, [storageKey, restored, remember, reselect, text, markdown, proposal, reviewing, destination]);
   async function chooseRecording(cursor?: string) {
     if (!cursor && recordings) { setRecordings(null); setRecordingCursor(null); return; }
     const id = revision.current;
@@ -75,7 +116,7 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
     if(!selected)return;
     if(selected.size>SURVEY_PROPOSAL_FILE_MAX_BYTES){setError({key:'survey.import.fileTooLarge',params:{max:SURVEY_PROPOSAL_FILE_MAX_BYTES/1024}});return;}
     setReading(true);const reader=new FileReader();reader.onload=()=>{if(version!==fileRevision.current)return;setReading(false);
-      const result=String(reader.result);setFile({name:selected.name,base64:result.slice(result.indexOf(',')+1)});setTranscriptionId('');};
+      const result=String(reader.result);setRestoredSource(false);setFile({name:selected.name,base64:result.slice(result.indexOf(',')+1)});setTranscriptionId('');};
     reader.onerror=()=>{if(version===fileRevision.current){setReading(false);setError({key:'survey.import.readFailed'});}};reader.readAsDataURL(selected);
   }
   const revision=React.useRef(0);const abort=React.useRef<AbortController|null>(null);
@@ -85,21 +126,57 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
     if(voiceBusy||reading||busy||overLimit)return;
     const id=++revision.current;abort.current?.abort();const controller=new AbortController();abort.current=controller;setBusy(true);setError(null);
     try{const result=await surveyRequest('/surveys/markdown-proposals',{method:'POST',body:{text,...(transcriptionId?{transcriptionId}: {}),...(file?{file}: {})},signal:controller.signal},SurveyMarkdownProposalSchema);
-      if(id!==revision.current||controller.signal.aborted)return;setProposal(result);setMarkdown(result.markdown);
+      if(id!==revision.current||controller.signal.aborted)return;setProposal(result);setLocalSource('');setMarkdown(result.markdown);setReviewing(true);
     }catch{if(id===revision.current&&!controller.signal.aborted)setError({key:'survey.import.generateFailed'});}
     finally{if(id===revision.current)setBusy(false);}
   }
-  function returnToInput() {
-    if (applying) return;
-    if (storageKey) {
-      try { window.sessionStorage.setItem(storageKey, JSON.stringify({ text })); }
-      catch { /* The live input remains available when browser storage is full. */ }
+  async function apply() {
+    if (applyingRef.current) return;
+    applyingRef.current = true;
+    setApplying(true);
+    setError(null);
+    try {
+      await onApply(markdown);
+      completed.current = true;
+      setReviewing(false);
+      setProposal(null);
+      setLocalSource("");
+    } catch (cause) {
+      setError(surveyErrorMessage(cause, "survey.import.applyFailed"));
+    } finally {
+      applyingRef.current = false;
+      setApplying(false);
     }
-    setProposal(null);
   }
-  const parsed=parseSurveyDesignMarkdown(markdown);
-  if(locked)return null;
-  return <section aria-label={t("survey.import.section")} className="space-y-4">
+  if (locked) return null;
+  const disabled = busy || voiceBusy || reading || applying;
+  const completedSave = progress === "saved" || progress === "changed";
+  const cannotStore = storageFailed || storageUnavailable;
+  return <section aria-label={t("survey.import.section")} className="min-w-0 space-y-4">
+    {progress && !reviewing && <div className="flex flex-wrap items-center gap-2 text-13">
+      <p role="status">{t(`survey.import.${progress}`)}</p>
+      {onRestart && <Button variant="outline" disabled={disabled} onClick={() => { setError(null); onRestart(); }}>
+        {t("survey.import.restart")}
+      </Button>}
+      {progress === "saved" && <Button disabled={disabled} onClick={() => void apply()}>{t("survey.import.relink")}</Button>}
+    </div>}
+    {!reviewing && error && <p role="alert" className="text-13 text-destructive">{displaySurveyMessage(error, t, locale)}</p>}
+    {destination && !completedSave && <>
+      <div role="group" aria-label={t("survey.import.mode")} className="flex flex-wrap gap-2">
+        {(["ai", "table", "direct"] as const).map(key => <Button key={key} type="button"
+          variant={mode === key ? "secondary" : "outline"} aria-pressed={mode === key} disabled={disabled}
+          onClick={() => { setMode(key); setError(null); }}>
+          {t(key === "ai" ? "survey.import.aiMode" : key === "table" ? "survey.import.table" : "survey.import.direct")}
+        </Button>)}
+      </div>
+      <ImportLocal mode={mode} title={destination.name} onReview={source => {
+        setProposal(null); setLocalSource(source); setMarkdown(source); setError(null); setReviewing(true);
+      }} />
+    </>}
+    {(proposal || localSource) && !reviewing && !completedSave && <Button type="button" variant="outline" disabled={disabled}
+      onClick={() => { setReviewing(true); setError(null); }}>{t("survey.import.resume")}</Button>}
+    {cannotStore && !reviewing && <p role="status" className="text-13">{t("survey.import.storageFailed")}</p>}
+    <div hidden={mode !== "ai" || completedSave} className="space-y-4">
     <div className="space-y-3">
       <h2 className="text-20 font-semibold">{t("survey.import.prompt")}</h2>
       <div role="group" aria-label={t("survey.import.inputGroup")} data-testid="survey-intake-composer" className="rounded-lg border border-border bg-background focus-within:border-ring focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring">
@@ -120,23 +197,24 @@ export function SurveyAiProposal({locked,onApply,storageKey,initialText=""}:{loc
         </div>
         {recordings && <section aria-label={t("survey.import.recordings")} className="flex flex-wrap gap-2 border-t border-border p-3">
           {recordings.map(item => <Button key={item.sessionId} className="h-auto min-h-9 max-w-full whitespace-normal break-all text-left" variant="outline" disabled={busy || voiceBusy || reading || loadingRecordings} onClick={() => {
-            setTranscriptionId(item.sessionId); setRecordingName(item.name); setFile(null); fileRevision.current++; setRecordings(null); setRecordingCursor(null);
+            setRestoredSource(false);setTranscriptionId(item.sessionId); setRecordingName(item.name); setFile(null); fileRevision.current++; setRecordings(null); setRecordingCursor(null);
           }}>{item.name}</Button>)}
           {!recordings.length && !recordingCursor && <p className="text-13 text-muted-foreground">{t("survey.import.noRecordings")}</p>}
           {recordingCursor && <Button variant="outline" disabled={busy || voiceBusy || reading || loadingRecordings} onClick={() => void chooseRecording(recordingCursor)}>{t("survey.import.moreRecordings")}</Button>}
         </section>}
       </div>
       {overLimit&&<p role="alert" className="mt-3 text-13 text-destructive">{t("survey.import.tooLong",{max:SURVEY_PROPOSAL_TEXT_MAX_CHARS,count:text.trim().length})}</p>}
-      {error&&<p role="alert" className="mt-3 text-13 text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
+      {storageKey && destination && <label className="flex items-center gap-2 text-13 text-muted-foreground">
+        <input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} />
+        {t("survey.import.remember")}
+      </label>}
+      {restoredSource && <p role="status" className="text-13">{t("survey.import.reselect")}</p>}
     </div>
     <WorkflowActionBar placement="footer">{busy?<WorkflowActionButton variant="outline" onClick={cancel}>{t("survey.import.cancel")}</WorkflowActionButton>:null}<WorkflowActionButton variant="primary" disabled={busy||reading||voiceBusy||overLimit||(!text.trim()&&!transcriptionId&&!file)} onClick={()=>void generate()}>{t(busy?'survey.import.generating':'survey.import.generate')}</WorkflowActionButton></WorkflowActionBar>
-    <Dialog open={!!proposal} onOpenChange={open=>{if(!open)returnToInput();}}><DialogContent hideClose={applying} className="max-h-[85vh] max-w-5xl overflow-auto">
-      <DialogTitle>{t("survey.import.previewTitle")}</DialogTitle><DialogDescription>{t("survey.import.previewDescription")}</DialogDescription>
-      <p className="text-12 text-muted-foreground">{proposal?.execution.provider} / {proposal?.execution.modelId} · {t("survey.import.source",{kind:proposal?.source.kind??""})}</p>
-      <div className="grid gap-4 md:grid-cols-2"><textarea aria-label={t("survey.import.markdown")} readOnly={applying} value={markdown} onChange={event=>setMarkdown(event.target.value)} className="min-h-80 rounded-md border border-border bg-background p-3 font-mono text-13"/>
-        <section aria-label={t("survey.import.questionPreview")}>{parsed.ok?<><h2 className="text-18 font-semibold">{parsed.draft.title}</h2>{parsed.draft.questions.map((question,index)=><article key={question.id} className="space-y-2 border-b border-border py-3"><h3>{index+1}. {question.title}</h3>{question.options?.map(option=><p key={option} className="text-13 text-muted-foreground">○ {option}</p>)}</article>)}</>:<p role="alert"> {t("survey.import.fixMarkdown",{details:parsed.diagnostics.map(d=>displaySurveyDiagnostic(d.message,t)).join(locale==='zh-CN'?'；':'; ' )})}</p>}</section></div>
-      <div className="flex justify-end gap-2"><Button variant="outline" disabled={applying} onClick={returnToInput}>{t("survey.import.backInput")}</Button><Button disabled={!parsed.ok||applying} onClick={()=>{setApplying(true);setError(null);void Promise.resolve(onApply(markdown)).then(()=>setProposal(null)).catch(cause=>setError(surveyErrorMessage(cause,'survey.import.applyFailed'))).finally(()=>setApplying(false));}}>{t(applying?'survey.import.applying':'survey.import.apply')}</Button></div>
-      {error&&<p role="alert" className="text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
-    </DialogContent></Dialog>
+    </div>
+    {reviewing && <ImportReviewDialog proposal={proposal} destination={destination} original={proposal?.markdown ?? localSource}
+      markdown={markdown} onChange={setMarkdown} progress={progress} applying={applying} storageFailed={cannotStore}
+      error={error && progress !== "changed" ? displaySurveyMessage(error, t, locale) : undefined} onApply={() => void apply()}
+      onClose={() => { setReviewing(false); setError(null); }} />}
   </section>;
 }
