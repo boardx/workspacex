@@ -31,6 +31,8 @@ import { InterviewHistoryCardActions } from "./interview-history-card-actions";
 import {
   MOCK_DIGITAL_EXPERTS,
 } from "@/lib/mock/digital-expert-personas";
+import { useOptionalSession } from "@/components/session/session-provider";
+import { isGuestWorkspaceSession, listGuestInterviews } from "@/lib/guest-workspace-store";
 
 type Tab = "history" | "experts";
 type LoadState<T> =
@@ -58,6 +60,8 @@ export function InterviewStudioHome({
   projectId?: string | null;
 }) {
   const { t, locale } = useI18n();
+  const sessionContext = useOptionalSession();
+  const isGuest = isGuestWorkspaceSession(sessionContext?.session?.sessionToken);
   const createInterview = () => setCreateOpen(true);
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<HistorySort>("recent");
@@ -88,10 +92,20 @@ export function InterviewStudioHome({
         kind: "ready",
         items: combineHistoryRows(result.items, includeMockPreviews),
       }),
-      (error: unknown) => active && setHistory({ kind: "error", reason: reasonOf(error) }),
+      (error: unknown) => {
+        if (!active) return;
+        if (isGuest) {
+          setHistory({
+            kind: "ready",
+            items: combineHistoryRows(listGuestInterviews(), includeMockPreviews),
+          });
+          return;
+        }
+        setHistory({ kind: "error", reason: reasonOf(error) });
+      },
     );
     return () => { active = false; };
-  }, [includeMockPreviews, revision]);
+  }, [includeMockPreviews, isGuest, revision]);
 
   React.useEffect(() => {
     if (tab !== "experts") return;
@@ -104,10 +118,17 @@ export function InterviewStudioHome({
     setExperts({ kind: "loading" });
     void loadDigitalExperts().then(
       (result) => active && setExperts({ kind: "ready", items: result.items }),
-      (error: unknown) => active && setExperts({ kind: "error", reason: reasonOf(error) }),
+      (error: unknown) => {
+        if (!active) return;
+        if (isGuest) {
+          setExperts({ kind: "ready", items: MOCK_DIGITAL_EXPERTS });
+          return;
+        }
+        setExperts({ kind: "error", reason: reasonOf(error) });
+      },
     );
     return () => { active = false; };
-  }, [includeMockPreviews, tab, expertRevision]);
+  }, [includeMockPreviews, isGuest, tab, expertRevision]);
 
   const refreshHistory = React.useCallback(() => { setNotice(true); setRevision(value => value + 1); }, []);
 

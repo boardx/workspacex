@@ -19,6 +19,8 @@ import { loadAidtCourseGroups, type AidtCourseGroup } from "../lib/aidt-course-c
 import { AidtCourseEntry } from "./aidt-course-entry";
 import { AidtCoursesPanel } from "./aidt-courses-panel";
 import { AidtCreateProjectForm } from "@/features/aidt/components/aidt-create-project-form";
+import { AidtStudioFrame } from "./aidt-studio-frame";
+import { isGuestWorkspaceSession } from "@/lib/guest-workspace-store";
 type Destination = number | "review" | "overview";
 function destinationHref(projectId: string, destination: Destination) {
   if (destination === "review") return aidtHref(projectId) + "?view=review";
@@ -33,7 +35,8 @@ export function AidtHome() {
   const bearer = context?.session?.sessionToken;
   const userId = context?.session?.userId;
   const enabled = isAidtModuleEnabled();
-  const hasIdentity = Boolean(orgId && userId && bearer);
+  const isGuestLocal = isGuestWorkspaceSession(bearer) || !Boolean(orgId && userId && bearer);
+  const hasIdentity = Boolean(orgId && userId && bearer) && !isGuestLocal;
   const orgRole = context?.identity?.orgRole ?? null;
   const identity = JSON.stringify([orgId, userId, bearer, orgRole]);
   const lifecycle = React.useRef({ identity, generation: 0 });
@@ -54,7 +57,7 @@ export function AidtHome() {
   }
   React.useEffect(() => { setCreationScope(null); select(null); }, [key]);
   React.useEffect(() => {
-    if (!enabled || !hasIdentity || !orgId || !userId || !bearer) return;
+    if (!enabled || isGuestLocal || !hasIdentity || !orgId || !userId || !bearer) return;
     let active = true;
     const cancellation = new AbortController();
     setLoad(null);
@@ -65,7 +68,7 @@ export function AidtHome() {
     })
       .catch(() => { if (active) setLoad({ key, projects: null, error: true }); });
     return () => { active = false; cancellation.abort(); };
-  }, [enabled, orgId, userId, bearer, hasIdentity, key, revision]);
+  }, [enabled, isGuestLocal, orgId, userId, bearer, hasIdentity, key, revision]);
   React.useEffect(() => {
     const step = Number(new URLSearchParams(window.location.search).get("step"));
     if (step >= 1 && step <= 7 && Number.isInteger(step)) select({ scope: key, destination: step });
@@ -80,6 +83,8 @@ export function AidtHome() {
   const destinationStep = typeof destination === "number" ? WORKSHOP_TILES.find(step => step.id === destination) : undefined;
   const destinationStepTitle = destinationStep ? localizeAidtStepTitle(destinationStep.id, destinationStep.title, locale, t) : "";
   if (!enabled) return <section role="status" data-testid="aidt-home-disabled">{t("aidtHost.home.moduleDisabled")}</section>;
+  // In guest/local mode, open the full 7-step AIDT Studio directly without an empty group lobby wrapper.
+  if (isGuestLocal) return <AidtStudioFrame />;
   return <section className="min-h-0 flex-1 overflow-y-auto bg-card" data-testid="aidt-home">
     <header className={styles["stage-header"]}>
       <Link href="/home" className="inline-flex items-center gap-2 rounded-control text-13 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

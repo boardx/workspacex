@@ -1,13 +1,24 @@
 "use client";
 import * as React from "react";
-import { Search, FileText, PlusSquare, MessageSquare, Radio, Sparkles } from "lucide-react";
+import { Search, FileText, PlusSquare, MessageSquare, Radio, Sparkles, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { StatePreviewSwitcher } from "@/components/state/state-shell";
 import { cn } from "@/lib/utils";
 import type { Identity } from "@/lib/identity";
 import type { UiState } from "@/lib/ui-state";
+import { useI18n } from "@/lib/i18n/provider";
+import { useOptionalSession } from "@/components/session/session-provider";
+import { listGuidedResearchSessions, type GuidedResearchSession } from "@/lib/guided-research-api";
+import { deleteGuestResearchSession, isGuestWorkspaceSession, listGuestResearchSessions } from "@/lib/guest-workspace-store";
+import { matchesQuery, searchPlaceholder } from "@/lib/tag-utils";
+import { withProjectId } from "@/components/project/project-breadcrumb";
+import { WorkflowActionButton } from "./research-workflow-actions";
+import { ResearchHistoryCard } from "./research-history-card";
+import { guidedResearchHomePresentation } from "./guided-research-home-status";
 import {
   RS_SCREENS, RS_SCREEN_LABEL, RS_SCREEN_UC, RS_VIEWS,
   type RsScreen, type RsView,
@@ -51,6 +62,8 @@ export function ResearchStudioApp({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const sessionContext = useOptionalSession();
+  const isGuest = isGuestWorkspaceSession(sessionContext?.session?.sessionToken);
   const immersive = Boolean(flow && (pathname !== "/research" || searchParams.get("session")));
   const href = (o: Partial<{ as: string; state: string; screen: string; sub: string }>) => {
     const p = new URLSearchParams();
@@ -73,7 +86,11 @@ export function ResearchStudioApp({
       <div className="flex h-full min-h-0 flex-col">
         {!flow && <PreviewControls screen={screen} view={view} uiState={uiState} href={href} />}
         <div className={cn("min-h-0 flex-1 overflow-y-auto", !flow && "p-4")} data-testid="rs-main">
-          {flow && <GuidedResearchFlow step={flow} sessionId={guidedSessionId} visualStage={visualStage} projectId={projectId} />}
+          {flow && (
+            flow === "home" && !guidedSessionId && isGuest
+              ? <GuestAwareResearchHome projectId={projectId} />
+              : <GuidedResearchFlow step={flow} sessionId={guidedSessionId} visualStage={visualStage} projectId={projectId} />
+          )}
           {!flow && screen === "list" && <RsListScreen state={uiState} view={view} sub={sub} href={href} />}
           {!flow && screen === "plan" && <RsPlanScreen state={uiState} view={view} sub={sub} />}
           {!flow && screen === "new" && <RsNewScreen state={uiState} view={view} sub={sub} />}
@@ -116,6 +133,148 @@ function LeftNav({ screen, href }: { screen: RsScreen; href: (o: Partial<{ scree
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * Guest-aware research home: probes the live research API first so Desktop
+ * (`workspacex-core`) uses SQLite, and seamlessly falls back to localStorage
+ * when pure-browser guest mode receives 401.
+ */
+function GuestAwareResearchHome({ projectId }: { projectId: string | null }) {
+  const { t, locale } = useI18n();
+  const [mode, setMode] = React.useState<"probing" | "live" | "guest">("probing");
+  const [sessions, setSessions] = React.useState<GuidedResearchSession[]>([]);
+  const [query, setQuery] = React.useState("");
+
+  React.useEffect(() => {
+    let active = true;
+    listGuidedResearchSessions()
+      .then(() => {
+        if (active) setMode("live");
+      })
+      .catch(() => {
+        if (!active) return;
+        setSessions(listGuestResearchSessions());
+        setMode("guest");
+      });
+    return () => { active = false; };
+  }, []);
+
+  if (mode === "live") {
+    return <GuidedResearchFlow step="home" projectId={projectId} />;
+  }
+
+  const baseNewHref = withProjectId("/research/new", projectId);
+  const createHref = baseNewHref.includes("?") ? `${baseNewHref}&guest=1` : `${baseNewHref}?guest=1`;
+  const visible = sessions.filter((item) =>
+    matchesQuery(query, [item.title, item.brief.topic, item.brief.goal], item.tags),
+  );
+  const resultCount = mode === "probing"
+    ? undefined
+    : visible.length !== sessions.length
+      ? t("research.home.matchCount", { visible: visible.length, total: sessions.length })
+      : t("research.home.count", { count: sessions.length });
+
+  return (
+    <section
+      data-testid="research-home-page"
+      data-mode={mode === "guest" ? "guest-local" : "probing"}
+      data-reference-layout="research-list"
+      className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}
+    >
+      <ResourcePageHeader
+        title={t("navigation.research")}
+        meta={resultCount}
+        action={
+          <WorkflowActionButton type="button" variant="primary" data-testid="research-create" asChild>
+            <a href={createHref}>
+              <Plus className="size-4" aria-hidden />
+              {t("research.home.create")}
+            </a>
+          </WorkflowActionButton>
+        }
+      />
+      <label className="relative block w-full sm:max-w-md">
+        <span className="sr-only">{t("research.home.search")}</span>
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input
+          data-testid="research-history-search"
+          maxLength={100}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={searchPlaceholder(t("research.business"), locale)}
+          className="h-9 pl-9"
+        />
+      </label>
+      <section className="space-y-3" data-testid="research-history" aria-label={t("research.home.history")}>
+        {mode === "probing" ? (
+          <div data-testid="research-history-loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>
+            {[1, 2, 3, 4].map((key) => <div key={key} className="h-64 rounded-lg bg-muted" />)}
+          </div>
+        ) : visible.length === 0 ? (
+          <div
+            data-testid="research-history-empty"
+            className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-lg border border-dashed p-6 text-center text-12 text-muted-foreground"
+          >
+            <p>{t(sessions.length ? "research.home.noMatches" : "research.home.empty")}</p>
+            {query.trim() ? (
+              <Button variant="outline" onClick={() => setQuery("")}>
+                {t("research.home.clearFilters")}
+              </Button>
+            ) : (
+              <WorkflowActionButton type="button" variant="primary" asChild>
+                <a href={createHref}>
+                  <Plus className="size-4" aria-hidden />
+                  {t("research.home.create")}
+                </a>
+              </WorkflowActionButton>
+            )}
+          </div>
+        ) : (
+          <div className={RESOURCE_GRID_CLASS}>
+            {visible.map((item) => {
+              const presentation = guidedResearchHomePresentation(item, locale);
+              return (
+                <ResearchHistoryCard
+                  key={item.sessionId}
+                  testId={`research-history-${item.sessionId}`}
+                  title={item.title}
+                  status={<Badge tone={presentation.statusTone}>{presentation.statusLabel}</Badge>}
+                  description={item.brief.topic}
+                  tags={item.tags}
+                  metadata={
+                    <time dateTime={item.updatedAt}>
+                      {new Date(item.updatedAt).toLocaleDateString(locale)}
+                    </time>
+                  }
+                  primaryAction={
+                    <WorkflowActionButton type="button" variant="primary" asChild>
+                      <a href={createHref}>{t("research.home.create")}</a>
+                    </WorkflowActionButton>
+                  }
+                  management={
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={t("survey.library.delete")}
+                      data-testid={`research-history-delete-${item.sessionId}`}
+                      onClick={() => {
+                        deleteGuestResearchSession(item.sessionId);
+                        setSessions(listGuestResearchSessions());
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                    </Button>
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </section>
   );
 }
 

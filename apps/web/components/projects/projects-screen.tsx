@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { translate } from "@/lib/i18n/messages";
 import type { Locale } from "@/lib/i18n/locale";
 import Link from "next/link";
-import { Search, Plus, MoreHorizontal, Pencil, AlertTriangle, Check, Link2, LayoutGrid, List as ListIcon, X, Tag as TagIcon } from "lucide-react";
+import { Search, Plus, MoreHorizontal, Pencil, AlertTriangle, Check, Link2, LayoutGrid, List as ListIcon, X, Tag as TagIcon, Brain } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,14 @@ import {
   updateProjectTags,
   type ProjectListItem,
 } from "@/lib/live-projects";
+import {
+  createGuestProject,
+  isGuestWorkspaceSession,
+  listGuestProjects,
+  renameGuestProject,
+  setGuestProjectStatus,
+  updateGuestProjectTags,
+} from "@/lib/guest-workspace-store";
 
 const VIEW_MODE_STORAGE_KEY = "projects-view-mode";
 type ViewMode = "card" | "list";
@@ -61,13 +69,16 @@ type ViewMode = "card" | "list";
 export function ProjectsScreen() {
   const { t, locale } = useI18n();
   const { session, identity } = useSession();
-  const canRename = identity?.orgRole === "lead" || identity?.orgRole === "admin";
+  const isGuest = isGuestWorkspaceSession(session?.sessionToken);
+  const canRename = isGuest || identity?.orgRole === "lead" || identity?.orgRole === "admin";
   if (!session) throw new Error("ProjectsScreen requires an authenticated session");
   const orgId = session.currentOrgId;
 
   const [projects, setProjects] = React.useState<ProjectListItem[] | null>(null);
   const [listError, setListError] = React.useState<boolean>(false);
   const [listBusy, setListBusy] = React.useState(false);
+  const [guestFallback, setGuestFallback] = React.useState(false);
+  const [guestProjectName, setGuestProjectName] = React.useState("");
 
   const [createOpen, setCreateOpen] = React.useState(false);
   // 受控弹窗没有 DialogTrigger：自己记住是谁打开的，关闭后把键盘焦点还给它（否则焦点落回 <body>，键盘用户要重新从头 Tab）。
@@ -101,14 +112,21 @@ export function ProjectsScreen() {
     setListError(false);
     try {
       const out = await listProjects(org);
+      setGuestFallback(false);
       setProjects(isAidtModuleEnabled() ? out.filter((project) => !isAidtProject(project)) : out);
     } catch {
-      setListError(true);
-      setProjects(null);
+      if (isGuest) {
+        setGuestFallback(true);
+        setListError(false);
+        setProjects(listGuestProjects());
+      } else {
+        setListError(true);
+        setProjects(null);
+      }
     } finally {
       setListBusy(false);
     }
-  }, []);
+  }, [isGuest]);
 
   // current-org changes only through the signed switch operation; each change reloads this list.
   React.useEffect(() => {
@@ -274,23 +292,72 @@ export function ProjectsScreen() {
       ) : viewMode === "card" ? (
         <ul className={RESOURCE_GRID_CLASS} data-testid="projects-list">
           {visible.map((p) => (
-            <ProjectRealCard key={p.id} project={p} orgId={orgId} canRename={canRename} layout="card" onChanged={() => void refresh(orgId)} />
+            <ProjectRealCard key={p.id} project={p} orgId={orgId} canRename={canRename} guestMode={guestFallback} layout="card" onChanged={() => void refresh(orgId)} />
           ))}
         </ul>
       ) : (
         <ul className="flex flex-col gap-2" data-testid="projects-list">
           {visible.map((p) => (
-            <ProjectRealCard key={p.id} project={p} orgId={orgId} canRename={canRename} layout="list" onChanged={() => void refresh(orgId)} />
+            <ProjectRealCard key={p.id} project={p} orgId={orgId} canRename={canRename} guestMode={guestFallback} layout="list" onChanged={() => void refresh(orgId)} />
           ))}
         </ul>
       )}
 
-      {/* #4743：新建项目走弹窗（同系统其它创建弹窗），不再跳独立页 */}
-      <CreateProjectDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCloseAutoFocus={(event) => { event.preventDefault(); createTriggerRef.current?.focus(); }}
-      />
+      {guestFallback ? (
+        <Dialog
+          open={createOpen}
+          onOpenChange={(next) => {
+            setCreateOpen(next);
+            if (!next) setGuestProjectName("");
+          }}
+        >
+          <DialogContent
+            data-testid="project-new"
+            data-mode="guest-local"
+            onCloseAutoFocus={(event) => { event.preventDefault(); createTriggerRef.current?.focus(); }}
+          >
+            <DialogTitle data-testid="project-new-title">{t("projects.new")}</DialogTitle>
+            <DialogDescription>{t("projects.createDescription")}</DialogDescription>
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = guestProjectName.trim();
+                if (!trimmed) return;
+                createGuestProject({ name: trimmed });
+                setGuestProjectName("");
+                setCreateOpen(false);
+                setProjects(listGuestProjects());
+              }}
+            >
+              <label className="block space-y-1 text-13">
+                <span>{t("projects.name")}</span>
+                <Input
+                  autoFocus
+                  data-testid="project-new-name"
+                  value={guestProjectName}
+                  onChange={(event) => setGuestProjectName(event.target.value)}
+                />
+              </label>
+              <DialogFooter>
+                <Button type="button" size="sm" variant="ghost" data-testid="project-new-cancel" onClick={() => setCreateOpen(false)}>
+                  {t("common.cancel")}
+                </Button>
+                <Button type="submit" size="sm" variant="primary" data-testid="project-new-create" disabled={!guestProjectName.trim()}>
+                  {t("projects.new")}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      ) : (
+        /* #4743：新建项目走弹窗（同系统其它创建弹窗），不再跳独立页 */
+        <CreateProjectDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          onCloseAutoFocus={(event) => { event.preventDefault(); createTriggerRef.current?.focus(); }}
+        />
+      )}
     </div>
   );
 }
@@ -309,10 +376,13 @@ export function ProjectsScreen() {
  * 文件判定为高风险暂缓，F09 验证过 Radix 受控 `open` + preventDefault 能干净承接）。
  */
 function ProjectRealCard({
-  project, orgId, canRename, layout, onChanged,
-}: { project: ProjectListItem; orgId: string; canRename: boolean; layout: "card" | "list"; onChanged: () => void }) {
+  project, orgId, canRename, guestMode = false, layout, onChanged,
+}: { project: ProjectListItem; orgId: string; canRename: boolean; guestMode?: boolean; layout: "card" | "list"; onChanged: () => void }) {
   const { t, locale } = useI18n();
-  const enterHref = `/projects/${project.id}?org=${encodeURIComponent(orgId)}`;
+  const enterHref = guestMode
+    ? `/projects/${project.id}?org=${encodeURIComponent(orgId)}&guest=1`
+    : `/projects/${project.id}?org=${encodeURIComponent(orgId)}`;
+  const brainHref = `/project/${project.id}/brain?guest=1`;
   const archived = project.status === "archived";
 
   const [open, setOpen] = React.useState(false);
@@ -333,7 +403,8 @@ function ProjectRealCard({
     setSavingName(true);
     setNameError(null);
     try {
-      await renameProject(project.id, nextName);
+      if (guestMode) renameGuestProject(project.id, nextName);
+      else await renameProject(project.id, nextName);
       setEditing(false);
       onChanged();
     } catch (cause) {
@@ -361,7 +432,8 @@ function ProjectRealCard({
     setBusy(true);
     setError(null);
     try {
-      if (archived) await unarchiveProject(project.id);
+      if (guestMode) setGuestProjectStatus(project.id, archived ? "active" : "archived");
+      else if (archived) await unarchiveProject(project.id);
       else await archiveProject(project.id);
       close();
       onChanged();                  // 刷新列表：readOnlyReason/status 由后端说了算
@@ -498,11 +570,21 @@ function ProjectRealCard({
           </MenuContent>
         </Menu>
         }
-        tags={<TagsEditor project={project} onChanged={onChanged} />}
+        tags={<TagsEditor project={project} guestMode={guestMode} onChanged={onChanged} />}
         actions={
-          <Button asChild variant="primary" size="sm">
-            <Link href={enterHref} data-testid={`projects-card-${project.id}-enter`}>{t("projects.enter")}</Link>
-          </Button>
+          <>
+            <Button asChild variant="primary" size="sm">
+              <Link href={enterHref} data-testid={`projects-card-${project.id}-enter`}>{t("projects.enter")}</Link>
+            </Button>
+            {guestMode ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={brainHref} data-testid={`projects-card-${project.id}-brain`}>
+                  <Brain aria-hidden className="size-3.5" />
+                  {t("brain.heading")}
+                </Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
       <Dialog open={editing && editable} onOpenChange={(next) => { if (!savingName) setEditing(next); }}>
@@ -531,7 +613,7 @@ function ProjectRealCard({
  * 发给 `updateProjectTags`，不是本地乐观拼接后假装成功——提交中禁用输入，失败就地显示，
  * 成功后靠 `onChanged`（父级 `refresh`）刷新，不在本地直接改 `project.tags`。
  */
-function TagsEditor({ project, onChanged }: { project: ProjectListItem; onChanged: () => void }) {
+function TagsEditor({ project, guestMode = false, onChanged }: { project: ProjectListItem; guestMode?: boolean; onChanged: () => void }) {
   const { locale } = useI18n();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<{ cause: unknown } | null>(null);
@@ -542,7 +624,8 @@ function TagsEditor({ project, onChanged }: { project: ProjectListItem; onChange
     setBusy(true);
     setError(null);
     try {
-      await updateProjectTags(project.id, nextTags);
+      if (guestMode) updateGuestProjectTags(project.id, nextTags);
+      else await updateProjectTags(project.id, nextTags);
       onChanged();
     } catch (e) {
       setError({ cause: e });
