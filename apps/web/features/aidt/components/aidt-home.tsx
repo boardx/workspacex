@@ -13,7 +13,7 @@ import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { useI18n } from "@/lib/i18n/provider";
 import { aidtHref } from "../lib/project-aidt";
 import { aidtReportChatHref } from "../lib/aidt-report-task";
-import { localizeAidtStepTitle, WORKSHOP_TILES, WorkshopOverview, WorkshopStepTile } from "./aidt-workshop-overview";
+import { localizeAidtStepTitle, WORKSHOP_TILES } from "./aidt-workshop-overview";
 import styles from "./aidt-workshop.module.css";
 import { loadAidtCourseGroups, type AidtCourseGroup } from "../lib/aidt-course-context";
 import { AidtCourseEntry } from "./aidt-course-entry";
@@ -122,12 +122,6 @@ export function AidtHome() {
       </div>
     {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
     {hasIdentity && orgId && userId && bearer && <details className="border-t border-border pt-5 text-13" data-testid="aidt-course-disclosure"><summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{canManageCourses ? t("aidtHost.home.findAndManageByCourse") : t("aidtHost.home.findByCourse")}</summary><div className="mt-4"><AidtCoursesPanel key={key} actor={{ orgId, userId, sessionToken: bearer }} canManage={canManageCourses} permissionKey={orgRole} availableGroups={current?.projects ?? []} /></div></details>}
-    <details open><summary className="cursor-pointer">{t("aidtHost.home.browseSevenSteps")}</summary>
-    <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.overview.reviewCompleted")}<ArrowRight aria-hidden size={16} /></button>}>
-      {WORKSHOP_TILES.map(step => <WorkshopStepTile key={step.id} step={step} onSelect={trigger => choose(step.id, trigger)}
-        status={step.id === 1 ? t("aidtHost.home.tileStartAfterSelect") : step.id === 7 ? t("aidtHost.home.tileConfirmSixFirst") : t("aidtHost.home.tileConfirmPrevFirst", { prev: String(step.id - 1).padStart(2, "0") })} />)}
-    </WorkshopOverview>
-    </details>
     <Dialog open={destination !== null} onOpenChange={open => { if (!open) select(null); }}>
       <DialogContent className="max-h-[80dvh] overflow-auto" onCloseAutoFocus={event => {
         event.preventDefault();
