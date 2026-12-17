@@ -1,6 +1,8 @@
 import {
-  formatSurveyAnswer, isSurveyPageElement, type SurveyResponse, type SurveyWorkflowQuestion,
+  formatSurveyAnswer, isSurveyPageElement, surveyChoices, surveySelectedValues, SURVEY_OTHER_OPTION_ID,
+  type SurveyResponse, type SurveyWorkflowQuestion, type SurveyAnswerValue,
 } from "@repo/contracts/survey";
+import { responseAnswers } from "./response-review";
 
 function csvCell(raw: string): string {
   // Spreadsheet apps can trim leading whitespace and controls before evaluating formulas.
@@ -12,35 +14,75 @@ function csvRow(values: string[]): string {
   return values.map(csvCell).join(",");
 }
 
-/** Stable metadata headers across UI languages, one column per answered question type. */
+export type SurveyCsvOptions = { wide: boolean; questionIds?: string[] };
+export function surveyCsvQuestions(questions: SurveyWorkflowQuestion[], anonymity: "anonymous" | "identified") {
+  return questions
+    .filter(q => !isSurveyPageElement(q))
+    .map((question, i) => ({ question, label: `Q${i + 1} ${question.title}` }))
+    .filter(({ question }) => anonymity === "identified" || !["email", "phone", "address"].includes(question.type));
+}
+
+function columnGroup(question: SurveyWorkflowQuestion, label: string, wide: boolean) {
+  const multi = question.type === "multi" || question.type === "image_multi";
+  if (wide && multi && question.options.length) {
+    const choices = surveyChoices(question);
+    if (question.config?.other) choices.push({ id: SURVEY_OTHER_OPTION_ID, label: "other" });
+    const headers = choices.map(choice => `${label} · ${choice.label}`);
+    if (question.config?.other) headers.push(`${label} · other_text`);
+    return { headers, cells: (value?: SurveyAnswerValue) => {
+      const selected = new Set(surveySelectedValues(question, value).filter(Boolean));
+      const cells: string[] = choices.map(choice => selected.size ? (selected.has(choice.id) ? "1" : "0") : "");
+      if (question.config?.other) {
+        const other = value && typeof value === "object" && !Array.isArray(value) ? value.other : undefined;
+        cells.push(selected.has(SURVEY_OTHER_OPTION_ID) && typeof other === "string" ? other : "");
+      }
+      return cells;
+    } };
+  }
+  const rows = question.config?.rows;
+  if (wide && question.type.startsWith("matrix_") && rows?.length) {
+    return {
+      headers: rows.map(row => `${label} · ${row.label}`),
+      cells: (value?: SurveyAnswerValue) => rows.map(row => {
+        const raw = value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, row.id)
+          ? value[row.id] : undefined;
+        if (!raw?.length) return "";
+        return formatSurveyAnswer(question, raw);
+      }),
+    };
+  }
+  const file = question.type === "file" || question.type === "signature";
+  return {
+    headers: [label + (file ? " (count)" : "")],
+    cells: (value?: SurveyAnswerValue) => {
+      if (file) return [Array.isArray(value) ? String(value.length) : ""];
+      return [value === undefined ? "" : formatSurveyAnswer(question, value)];
+    },
+  };
+}
+
 export function surveyResponseCsv(
   responses: SurveyResponse[],
   questions: SurveyWorkflowQuestion[],
   anonymity: "anonymous" | "identified",
+  options: SurveyCsvOptions = { wide: false },
 ) {
   const identified = anonymity === "identified";
-  const columns = questions
-    .filter(q => !isSurveyPageElement(q))
-    .map((question, i) => ({ question, number: i + 1 }))
-    .filter(({ question }) => identified || !["email", "phone", "address"].includes(question.type));
+  const allowed = options.questionIds && new Set(options.questionIds);
+  const columns = surveyCsvQuestions(questions, anonymity)
+    .filter(({ question }) => !allowed || allowed.has(question.id))
+    .map(({ question, label }) => ({ id: question.id, ...columnGroup(question, label, options.wide) }));
   const header = csvRow([
     "response_id", "submitted_at_utc", "duration_seconds", "quality", "analysis",
     ...(identified ? ["submitter"] : []),
-    ...columns.map(({ question: q, number }) => `Q${number} ${q.title}${q.type === "file" || q.type === "signature" ? " (count)" : ""}`),
+    ...columns.flatMap(group => group.headers),
   ]);
   const rows = responses.map(response => {
-    const answers = new Map(response.answers.map(answer => [answer.questionId, answer.value]));
+    const { answers } = responseAnswers(response, questions);
     return csvRow([
       response.id, response.submittedAt, String(response.durationSeconds), response.quality, response.analysis ?? "included",
       ...(identified ? [response.submitter ?? ""] : []),
-      ...columns.map(({ question }) => {
-        const value = answers.get(question.id);
-        if (value === undefined) return "";
-        if (question.type === "file" || question.type === "signature") {
-          return Array.isArray(value) ? String(value.length) : "";
-        }
-        return formatSurveyAnswer(question, value);
-      }),
+      ...columns.flatMap(group => group.cells(answers.get(group.id))),
     ]);
   });
   return "\uFEFF" + [header, ...rows].join("\r\n") + "\r\n";

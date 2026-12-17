@@ -4,8 +4,12 @@ import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
 import { isValidSurveyResponse } from "@repo/contracts/survey-report";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
-import { ChartNoAxesColumn, Eye, FileSpreadsheet, List, Search } from "lucide-react";
-import { surveyResponseCsv } from "@/lib/survey/response-csv";
+import { ChartNoAxesColumn, Check, Eye, FileSpreadsheet, List, Search, SlidersHorizontal } from "lucide-react";
+import { surveyResponseCsv, type SurveyCsvOptions } from "@/lib/survey/response-csv";
+import {
+  emptyResponseFilter, filterSurveyResponses, responseAnswers, responseFilterIssue, responseScopeChanged, responseSearchMatch,
+} from "@/lib/survey/response-review";
+import { CsvSettings, ResponseFilters, ResponsePagination } from "./response-tools";
 import { ResponseSummary } from "./response-summary";
 import { formatSurveyAnswer, isSurveyPageElement } from "@repo/contracts/survey";
 import type { survey } from "@repo/contracts";
@@ -17,7 +21,7 @@ import { SurveyAttachmentMetadataSchema } from "@repo/contracts/survey";
 import { surveyResponseMarkdown } from "@/lib/survey/response-markdown";
 import { Input } from "@/components/ui/input";
 
-const PAGE_SIZE = 10;
+export { filterSurveyResponses };
 
 function downloadFile(contents: string, format: "csv" | "markdown") {
   const url = URL.createObjectURL(new Blob([contents], { type: `text/${format};charset=utf-8` }));
@@ -31,34 +35,6 @@ function downloadFile(contents: string, format: "csv" | "markdown") {
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-}
-
-export function filterSurveyResponses(
-  responses: survey.SurveyResponse[],
-  questionById: ReadonlyMap<string, survey.SurveyWorkflowQuestion>,
-  searchTerm: string,
-  quality: string,
-  identified = false,
-) {
-  return responses.filter(
-    (response) =>
-      (quality === "all" ||
-        (quality === "excluded"
-          ? response.analysis === "excluded"
-          : response.quality === quality && response.analysis !== "excluded")) &&
-      (!searchTerm ||
-        response.id.toLocaleLowerCase().includes(searchTerm) ||
-        (identified && (response.submitter ?? "").toLocaleLowerCase().includes(searchTerm)) ||
-        response.answers.some((answer) => {
-          const question = questionById.get(answer.questionId);
-          return Boolean(
-            question &&
-              formatSurveyAnswer(question, answer.value)
-                .toLocaleLowerCase()
-                .includes(searchTerm),
-          );
-        })),
-  );
 }
 
 export function LiveResponseList({
@@ -88,6 +64,12 @@ export function LiveResponseList({
   const [query, setQuery] = React.useState("");
   const [quality, setQuality] = React.useState("all");
   const [page, setPage] = React.useState(0);
+  const [pageSize, setPageSize] = React.useState(10);
+  const [filter, setFilter] = React.useState(emptyResponseFilter);
+  const [csvOptions, setCsvOptions] = React.useState<SurveyCsvOptions>({ wide: false });
+  const [panel, setPanel] = React.useState<"filters" | "csv" | null>(null);
+  const filterIssue = responseFilterIssue(filter);
+  const filterActive = filter.order !== emptyResponseFilter.order || responseScopeChanged(filter, emptyResponseFilter);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
   const [exclusionReason, setExclusionReason] = React.useState("");
@@ -100,18 +82,22 @@ export function LiveResponseList({
     [questions],
   );
   const filtered = React.useMemo(
-    () => filterSurveyResponses(responses, questionById, searchTerm, quality, anonymity === "identified"),
-    [responses, questionById, searchTerm, quality, anonymity],
+    () => filterSurveyResponses(responses, questionById, searchTerm, quality, anonymity === "identified", filter),
+    [responses, questionById, searchTerm, quality, anonymity, filter],
   );
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const actualPage = Math.min(page, pages - 1);
-  const visibleRows = filtered.slice(actualPage * PAGE_SIZE, (actualPage + 1) * PAGE_SIZE);
-  const exportRows = React.useMemo(() => {
-    if (!selectedIds.length) return filtered;
-    const checked = new Set(selectedIds);
-    return filtered.filter(response => checked.has(response.id));
-  }, [filtered, selectedIds]);
+  React.useEffect(() => {
+    if (page !== actualPage) setPage(actualPage);
+  }, [actualPage, page]);
+  const visibleRows = filtered.slice(actualPage * pageSize, (actualPage + 1) * pageSize);
+  const checked = React.useMemo(() => new Set(selectedIds), [selectedIds]);
+  const exportRows = React.useMemo(
+    () => checked.size ? filtered.filter(response => checked.has(response.id)) : filtered,
+    [filtered, checked],
+  );
   const item = visibleRows.find((r) => r.id === selected);
+  const itemView = React.useMemo(() => item ? responseAnswers(item, questions) : null, [item, questions]);
   React.useEffect(() => {
     if (selected && !item) {
       setSelected(null);
@@ -135,18 +121,18 @@ export function LiveResponseList({
     const index = filtered.findIndex(response => response.id === id);
     if (index < 0) return;
     focusDetails.current = true;
-    setPage(Math.floor(index / PAGE_SIZE));
+    setPage(Math.floor(index / pageSize));
     setExclusionReason("");
     setSelected(id);
   };
-  const selectedOnPage = visibleRows.filter(response => selectedIds.includes(response.id)).length;
+  const selectedOnPage = visibleRows.filter(response => checked.has(response.id)).length;
   const [exporting, setExporting] = React.useState(false);
   const exportResponses = async (format: "csv" | "markdown") => {
     setExporting(true);
     setDownloadError(null);
     try {
       if (format === "csv") {
-        downloadFile(surveyResponseCsv(exportRows, questions, anonymity), format);
+        downloadFile(surveyResponseCsv(exportRows, questions, anonymity, csvOptions), format);
         return;
       }
       const markdown = await surveyResponseMarkdown(exportRows, questions, (responseId, id) => {
@@ -189,24 +175,45 @@ export function LiveResponseList({
                     }}>{label}</Button>
                 )}
               </div>
-              <div className="relative w-full sm:max-w-xs">
-                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
-                <Input
-                  aria-label={t("survey.results.searchResponses")}
-                  placeholder={t("survey.results.searchPlaceholder")}
-                  className="pl-9"
-                  value={query}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setSelectedIds([]);
-                    setPage(0);
-                  }}
-                />
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:max-w-lg">
+                <div className="relative min-w-0 flex-1">
+                  <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
+                  <Input
+                    aria-label={t("survey.results.searchResponses")}
+                    placeholder={t("survey.results.searchPlaceholder")}
+                    className="pl-9"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setSelectedIds([]);
+                      setPage(0);
+                    }}
+                  />
+                </div>
+                <Button variant={filterActive ? "secondary" : "outline"} size="sm" aria-expanded={panel === "filters"}
+                  onClick={() => setPanel(panel === "filters" ? null : "filters")}>
+                  <SlidersHorizontal size={14} aria-hidden />{t("survey.results.filterTools")}
+                </Button>
               </div>
             </div>
+            {panel === "filters" && <ResponseFilters questions={questions} value={filter} onChange={next => {
+              if (responseScopeChanged(filter, next)) setSelectedIds([]);
+              setPage(0);
+              setFilter(next);
+            }} />}
+            {filterIssue && <p role="alert" className="text-12 text-destructive">{t(filterIssue)}</p>}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-12 text-muted-foreground">{t("survey.results.exportRange", { count: exportRows.length })}</p>
+              <p className="text-12 text-muted-foreground">
+                {filterActive && <span>{t("survey.results.filterActive")} · </span>}
+                <span>{checked.size
+                  ? t("survey.results.exportChecked", { total: filtered.length, count: exportRows.length })
+                  : t("survey.results.exportRange", { count: exportRows.length })}</span>
+              </p>
               <div className="flex flex-wrap gap-2">
+                <Button variant="ghost" size="sm" aria-expanded={panel === "csv"} onClick={() => setPanel(panel === "csv" ? null : "csv")}>
+                  {t("survey.results.csvSettings")}
+                  {(csvOptions.wide || csvOptions.questionIds) && <Check aria-hidden size={14} />}
+                </Button>
                 <Button variant="outline" size="sm" disabled={exportDisabled} onClick={() => void exportResponses("markdown")}>
                   {selectedIds.length ? t("survey.results.exportSelected") : t("survey.results.exportMarkdown")}
                 </Button>
@@ -216,6 +223,12 @@ export function LiveResponseList({
                 </Button>
               </div>
             </div>
+            {checked.size > exportRows.length && (
+              <p role="status" className="text-12 text-warning">
+                {t("survey.results.selectionChanged", { count: checked.size - exportRows.length })}
+              </p>
+            )}
+            {panel === "csv" && <CsvSettings questions={questions} anonymity={anonymity} value={csvOptions} onChange={setCsvOptions} />}
             <div className="space-y-1 text-12 text-muted-foreground">
               <p>{t(anonymity === "identified" ? "survey.results.identifiedCsv" : "survey.results.anonymousCsv")}</p>
               <p>{t("survey.results.markdownPrivacy")}</p>
@@ -238,34 +251,46 @@ export function LiveResponseList({
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleRows.map((r) => (
-                    <tr key={r.id} className={`border-b border-border last:border-0 transition-colors hover:bg-muted motion-reduce:transition-none ${selectedIds.includes(r.id) ? 'bg-accent' : selected === r.id ? 'bg-muted' : ''}`}>
-                      <td className="p-1 text-center"><label className="inline-flex size-10 cursor-pointer items-center justify-center"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={selectedIds.includes(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></label></td>
-                      <td className="hidden p-3 font-mono sm:table-cell">{r.id.slice(0, 12)}</td>
-                      <td className="pr-2">
-                        <span className="block break-all font-mono sm:hidden">{r.id.slice(0, 12)}</span>
-                        <time dateTime={r.submittedAt}>{new Date(r.submittedAt).toLocaleString(locale)}</time>
-                      </td>
-                      <td className="hidden sm:table-cell">{t("survey.results.seconds", { count: r.durationSeconds })}</td>
-                      <td className="pr-2">{r.analysis === "excluded" ? t("survey.results.excluded") : r.quality === "normal" ? t("survey.results.valid") : t("survey.results.review")}</td>
-                      <td className="pr-2 text-right">
-                        <Button
-                          size="xs"
-                          className="size-11 sm:h-6 sm:w-auto sm:min-h-0"
-                          aria-label={t("survey.results.viewResponse")}
-                          variant="outline"
-                          ref={selected === r.id ? selectedRowAction : undefined}
-                          onClick={() => {
-                            if (r.id === selected) detailsTitle.current?.focus();
-                            else { focusDetails.current = true; selectResponse(r.id); }
-                          }}
-                        >
-                          <Eye aria-hidden className="sm:hidden" size={16} />
-                          <span className="hidden sm:inline">{t("survey.results.viewResponse")}</span>
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
+                  {visibleRows.map((r) => {
+                    const match = searchTerm ? responseSearchMatch(r, questionById, searchTerm, anonymity === "identified",
+                      responseAnswers(r, questions).answers) : null;
+                    return <React.Fragment key={r.id}>
+                      <tr className={`border-b border-border last:border-0 transition-colors hover:bg-muted motion-reduce:transition-none ${checked.has(r.id) ? 'bg-accent' : selected === r.id ? 'bg-muted' : ''}`}>
+                        <td className="p-1 text-center"><label className="inline-flex size-10 cursor-pointer items-center justify-center"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={checked.has(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></label></td>
+                        <td className="hidden p-3 font-mono sm:table-cell">{r.id.slice(0, 12)}</td>
+                        <td className="pr-2">
+                          <span className="block break-all font-mono sm:hidden">{r.id.slice(0, 12)}</span>
+                          <time dateTime={r.submittedAt}>{new Date(r.submittedAt).toLocaleString(locale)}</time>
+                        </td>
+                        <td className="hidden sm:table-cell">{t("survey.results.seconds", { count: r.durationSeconds })}</td>
+                        <td className="pr-2">{r.analysis === "excluded" ? t("survey.results.excluded") : r.quality === "normal" ? t("survey.results.valid") : t("survey.results.review")}</td>
+                        <td className="pr-2 text-right">
+                          <Button
+                            size="xs"
+                            className="size-11 sm:h-6 sm:w-auto sm:min-h-0"
+                            aria-label={t("survey.results.viewResponse")}
+                            variant="outline"
+                            ref={selected === r.id ? selectedRowAction : undefined}
+                            onClick={() => {
+                              if (r.id === selected) detailsTitle.current?.focus();
+                              else { focusDetails.current = true; selectResponse(r.id); }
+                            }}
+                          >
+                            <Eye aria-hidden className="sm:hidden" size={16} />
+                            <span className="hidden sm:inline">{t("survey.results.viewResponse")}</span>
+                          </Button>
+                        </td>
+                      </tr>
+                      {match && <tr className="border-b border-border last:border-0">
+                        <td colSpan={6} className="px-3 py-2 text-muted-foreground">
+                          <div className="break-words [overflow-wrap:anywhere]">
+                            <span className="font-medium">{match.label || t("survey.results.submitter")}</span>
+                            {" · "}{match.before}<mark className="rounded-control bg-accent text-accent-foreground">{match.hit}</mark>{match.after}
+                          </div>
+                        </td>
+                      </tr>}
+                    </React.Fragment>;
+                  })}
                 </tbody>
               </table>
             </div>
@@ -275,25 +300,17 @@ export function LiveResponseList({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <p role="status" className="text-12 text-muted-foreground">{t("survey.results.selectedCount", { count: selectedIds.length ? exportRows.length : 0 })}</p>
+                {filtered.length > pageSize && (!checked.size || exportRows.length < filtered.length) && (
+                  <Button size="sm" variant="ghost" onClick={() => setSelectedIds(filtered.map(row => row.id))}>
+                    {t("survey.results.selectMatches", { count: filtered.length })}
+                  </Button>
+                )}
                 {selectedIds.length > 0 && (
                   <Button size="sm" variant="outline" onClick={() => setSelectedIds([])}>{t("survey.results.clearSelection")}</Button>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-              <Button
-                variant="outline"
-                disabled={actualPage === 0}
-                onClick={() => setPage(actualPage - 1)}
-              >{t("survey.results.previousPage")}</Button>
-              <span className="text-12">
-                {actualPage + 1} / {pages}
-              </span>
-              <Button
-                variant="outline"
-                disabled={actualPage >= pages - 1}
-                onClick={() => setPage(actualPage + 1)}
-              >{t("survey.results.nextPage")}</Button>
-              </div>
+              <ResponsePagination page={actualPage} pages={pages} size={pageSize} total={filtered.length}
+                onPage={setPage} onSize={size => { setPage(0); setPageSize(size); }} />
             </div>
           </div>
           {item && (
@@ -335,6 +352,9 @@ export function LiveResponseList({
                 </div>
               </div>
               <p className="mt-3 text-12 text-muted-foreground">{t("survey.results.responseMeta", { id: item.id, date: new Date(item.submittedAt).toLocaleString(locale), seconds: item.durationSeconds })}</p>
+              {anonymity === "identified" && item.submitter && (
+                <p className="mt-1 text-12">{t("survey.results.submitter")} · {item.submitter}</p>
+              )}
               {item.analysis === "excluded" ? (
                 <p className="mt-3 text-12 text-warning">{t("survey.results.reasonPrefix", { reason: item.exclusionReason ?? t("survey.results.notFilled") })}</p>
               ) : !readOnly && onAnalysis ? (
@@ -361,16 +381,17 @@ export function LiveResponseList({
               )}
               <ol className="mt-4 space-y-4">
                 {questions.filter(q => !isSurveyPageElement(q)).map((q, i) => {
-                  const answer = item.answers.find((a) => a.questionId === q.id);
+                  const skipped = itemView?.visible && !itemView.visible.has(q.id);
+                  const answer = itemView?.answers.get(q.id);
                   return (
                     <li key={q.id}>
                       <p className="text-12 font-medium">
                         {i + 1}. {q.title}
                       </p>
                       <p className="mt-1 whitespace-pre-wrap text-12 text-muted-foreground">
-                        {answer ? formatSurveyAnswer(q, answer.value) : t("survey.results.notFilled")}
+                        {skipped ? t("survey.results.skipped") : answer ? formatSurveyAnswer(q, answer) : t("survey.results.notFilled")}
                       </p>
-                      {(q.type === "file" || q.type === "signature") && Array.isArray(answer?.value) && answer.value.map((id, index) => {
+                      {(q.type === "file" || q.type === "signature") && Array.isArray(answer) && answer.map((id, index) => {
                         const label = downloading === id ? t("survey.results.downloading") : q.type === "signature" ? t("survey.results.downloadSignature") : t("survey.results.downloadAttachment", { index: index + 1 });
                         const failed = downloadError?.responseId === item.id && downloadError.attachmentId === id;
                         return <React.Fragment key={id}>
