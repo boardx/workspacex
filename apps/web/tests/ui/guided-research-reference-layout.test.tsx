@@ -271,3 +271,12 @@ describe("guided research reference layout", () => {
     expect(screen.getByTestId("guided-research-report-limitation")).toHaveTextContent("证据覆盖存在缺口");
   });
 });
+
+it("restores a deleted chapter and its original position", () => {
+  const runtime = runtimeFixture("outline");
+  runtime.outline = [runtime.outline[0]!, { ...runtime.outline[0]!, id: "extra", order: 2, enabled: true, title: "补充章节" }];
+  render(<ResearchChaptersWorkspace runtime={runtime} disabled={false} onSave={vi.fn()} onOptimize={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", {name: "删除章节"}));
+  fireEvent.click(screen.getByText("撤销删除"));
+  expect(screen.getByText("共 2 章")).toBeVisible();
+});
