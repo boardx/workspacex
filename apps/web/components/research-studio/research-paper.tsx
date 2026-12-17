@@ -52,7 +52,7 @@ export function ResearchPaper({ topic, view, select, open, close, output, histor
           <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-primary" />
         </label>
         {showTop && <button type="button" aria-label={t("research.canvas.top")} title={t("research.canvas.top")}
-          className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted"
+          className="grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted"
           onClick={() => {
             if (!paper.current) return;
             paper.current.scrollTop = 0;
