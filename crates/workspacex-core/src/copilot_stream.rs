@@ -21,6 +21,9 @@ use crate::local_api::now_iso8601;
 use crate::models::RECOMMENDED_LOCAL_MODEL;
 use crate::policy::{ByokConfig, RoutingPolicy};
 
+#[path = "attachment_extract.rs"]
+pub(crate) mod attachment_extract;
+
 const PLAN_BC_CLOUD_NOTICE: &str = "当前已选择套餐 B/C（WorkspaceX 云端模型）。请先登录 WorkspaceX 账号以使用官方云端模型，或切回套餐 A 使用本地模型 qwen3.5:4b。\n\nPlan B/C (WorkspaceX Cloud) is active. Please sign in to your WorkspaceX account to use official cloud models, or switch back to Plan A to use the local model qwen3.5:4b.";
 
 const PLAN_D_BYOK_NOTICE: &str = "当前已选择套餐 D（自定义 BYOK 模型），但尚未配置云端 API Key。请在右上角「模型管理」中填入 API Key（BYOK），或切回套餐 A 使用本地模型 qwen3.5:4b。\n\nPlan D (Custom BYOK) is active, but no cloud API key is configured. Please enter your API key in Model Settings, or switch back to Plan A to use the local model qwen3.5:4b.";
@@ -372,6 +375,8 @@ async fn resolve_route_target(
             }
 
             // WorkspaceX Cloud Server via signed-in user's cloud origin session.
+            // Public cloud ingress routes `/api/copilotkit/*` to the CopilotRuntime handler
+            // (`/api/copilotkit/agent/default/run`), which bridges internally to `/copilotkit/agui`.
             if has_real_session {
                 let cloud_origin = state.runtime_mode.read().await.cloud_origin.clone();
                 let origin = cloud_origin.trim().trim_end_matches('/');
@@ -379,7 +384,7 @@ async fn resolve_route_target(
                     let model = non_empty_trimmed(requested_model)
                         .unwrap_or_else(|| active_preset.default_cloud_model().to_string());
                     return StreamRouteTarget::WorkspaceXCloudAgui {
-                        agui_url: format!("{origin}/api/copilotkit/agui"),
+                        agui_url: format!("{origin}/api/copilotkit/agent/default/run"),
                         bearer,
                         model,
                         provider: "workspacex-cloud".to_string(),
@@ -831,10 +836,29 @@ async fn stream_from_workspacex_cloud_agui(
         req = req.header(header::AUTHORIZATION, auth);
     }
 
-    let resp = req
+    let mut resp = req
         .send()
         .await
         .map_err(|e| format!("Failed to reach WorkspaceX Cloud Server: {e}"))?;
+    if resp.status() == StatusCode::NOT_FOUND && agui_url.ends_with("/api/copilotkit/agent/default/run") {
+        let fallback_url = format!(
+            "{}/copilotkit/agui",
+            agui_url.trim_end_matches("/api/copilotkit/agent/default/run")
+        );
+        let mut retry_req = state
+            .client
+            .post(&fallback_url)
+            .timeout(Duration::from_secs(210))
+            .header(header::ACCEPT, "text/event-stream")
+            .json(raw_payload);
+        if let Some(auth) = bearer.map(str::trim).filter(|s| !s.is_empty()) {
+            retry_req = retry_req.header(header::AUTHORIZATION, auth);
+        }
+        resp = retry_req
+            .send()
+            .await
+            .map_err(|e| format!("Failed to reach WorkspaceX Cloud Server: {e}"))?;
+    }
     if !resp.status().is_success() {
         return Err(format!(
             "WorkspaceX Cloud Server returned HTTP {}",
@@ -864,7 +888,14 @@ async fn stream_from_workspacex_cloud_agui(
             }
             if let Ok(parsed) = serde_json::from_str::<Value>(payload_str) {
                 let ev_type = parsed.get("type").and_then(|v| v.as_str()).unwrap_or("");
-                if ev_type == "TEXT_MESSAGE_CONTENT" {
+                if ev_type == "RUN_ERROR" {
+                    let code = parsed
+                        .get("code")
+                        .or_else(|| parsed.get("message"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("CLOUD_RUN_ERROR");
+                    return Err(format!("Cloud run error ({code})"));
+                } else if ev_type == "TEXT_MESSAGE_CONTENT" {
                     if let Some(delta) = parsed.get("delta").and_then(|v| v.as_str()) {
                         if !delta.is_empty() {
                             accumulated.push_str(delta);
@@ -988,6 +1019,12 @@ pub(crate) async fn core_copilotkit_stream(
         .and_then(|m| m.get("content").and_then(|v| v.as_str()))
         .unwrap_or("")
         .to_string();
+    let (llm_messages, has_extracted_attachments) =
+        attachment_extract::augment_messages_with_attachments(
+            &messages,
+            &forwarded,
+            payload.get("attachments"),
+        );
 
     let policy = state.policy.get_policy().await;
     let alt_policy_json = read_alt_policy_file(&state.data_root_dir);
@@ -999,8 +1036,11 @@ pub(crate) async fn core_copilotkit_stream(
         .and_then(PlanPreset::parse);
     let forwarded_preset = forwarded
         .get("modelRoutingPolicy")
-        .or_else(|| forwarded.get("policyPreset"))
-        .and_then(|v| v.as_str())
+        .and_then(|v| {
+            v.as_str()
+                .or_else(|| v.get("preset").and_then(|p| p.as_str()))
+        })
+        .or_else(|| forwarded.get("policyPreset").and_then(|v| v.as_str()))
         .and_then(PlanPreset::parse);
     let alt_file_preset = alt_policy_json
         .as_ref()
@@ -1141,9 +1181,23 @@ pub(crate) async fn core_copilotkit_stream(
             return;
         }
 
+        let mut cloud_payload = payload_clone;
+        if has_extracted_attachments {
+            let has_server_att_ids = cloud_payload
+                .get("forwardedProps")
+                .and_then(|fp| fp.get("attachmentIds"))
+                .and_then(|ids| ids.as_array())
+                .is_some_and(|arr| !arr.is_empty());
+            if !has_server_att_ids {
+                if let Some(obj) = cloud_payload.as_object_mut() {
+                    obj.insert("messages".to_string(), Value::Array(llm_messages.clone()));
+                }
+            }
+        }
+
         let accumulated = match route {
             StreamRouteTarget::LocalOllama { model, .. } => {
-                match stream_from_ollama(&state_clone, &model, &messages, &message_id, &tx).await {
+                match stream_from_ollama(&state_clone, &model, &llm_messages, &message_id, &tx).await {
                     Ok(text) => text,
                     Err(err) => {
                         let fallback_msg = format!("本地模型暂不可用：{err}");
@@ -1172,7 +1226,7 @@ pub(crate) async fn core_copilotkit_stream(
                     &base_url,
                     api_key.as_deref(),
                     &model,
-                    &messages,
+                    &llm_messages,
                     &message_id,
                     &tx,
                 )
@@ -1208,24 +1262,26 @@ pub(crate) async fn core_copilotkit_stream(
                     &state_clone,
                     &agui_url,
                     bearer.as_deref(),
-                    &payload_clone,
+                    &cloud_payload,
                     &message_id,
                     &tx,
                 )
                 .await
                 {
                     Ok(text) if !text.is_empty() => text,
-                    _ => {
-                        let _ = send_sse(
-                            &tx,
-                            &json!({
-                                "type": "TEXT_MESSAGE_CONTENT",
-                                "messageId": message_id,
-                                "delta": PLAN_BC_CLOUD_NOTICE,
-                            }),
-                        )
-                        .await;
-                        PLAN_BC_CLOUD_NOTICE.to_string()
+                    Ok(_) => {
+                        let msg = "云端模型已完成调用，但未返回文本内容，请检查附件是否包含可提取的文字层后重试。".to_string();
+                        let _ = send_sse(&tx, &json!({ "type": "TEXT_MESSAGE_CONTENT", "messageId": message_id, "delta": &msg })).await;
+                        msg
+                    }
+                    Err(err) => {
+                        let msg = if bearer.is_some() {
+                            format!("云端模型服务暂时未能完成本次分析（{err}）。请稍后点击重试，或切回套餐 A 使用本地模型。")
+                        } else {
+                            PLAN_BC_CLOUD_NOTICE.to_string()
+                        };
+                        let _ = send_sse(&tx, &json!({ "type": "TEXT_MESSAGE_CONTENT", "messageId": message_id, "delta": &msg })).await;
+                        msg
                     }
                 }
             }

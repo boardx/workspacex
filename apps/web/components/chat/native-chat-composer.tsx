@@ -183,7 +183,7 @@ return (<div
                 <span className="shrink-0" data-testid="chat-task-workbench-composer-attach">
                   <ComposerIconButton
                     label={t("chatComposer.materials")}
-                    title={sessionToken === null ? t("chatComposer.materialsLogin") : t("chatComposer.materials")}
+                    title={t("chatComposer.materials")}
                     data-testid="chat-attachment-input"
                     aria-haspopup="dialog"
                     aria-expanded={attachOpen}

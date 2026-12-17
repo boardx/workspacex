@@ -3,6 +3,7 @@ import { assembleAidtRunReference } from "./aidt-context-reference";
 import type { AidtRunContextExecutionPort } from "../aidt-run-context/ports";
 import {CreditConsumptionError} from "../billing/credit-consumption";
 import {assembleAttachmentContext,assembleSummaryHistory,bindAssembledRootInput,type SummarySourceSnapshot} from "./root-source-assembly";
+import {hydrateRunAttachmentsWithPdfFallback} from "./pdf-text-fallback";
 import {rootSourceHash} from "./root-input-source-provenance";
 import type {RunAiAdmission} from "./priced-run-model";
 import { assertFrozenAgentSkillScope } from "./frozen-agent-skill-scope";
@@ -906,7 +907,8 @@ async function executeClaimed(
     publishStatusChange(deps, orgId, run.runId, "failed");
     return;
   }
-  const attachmentContext=assembleAttachmentContext(run,history);
+  const effectiveRun = await hydrateRunAttachmentsWithPdfFallback(deps.objects, orgId, run);
+  const attachmentContext=assembleAttachmentContext(effectiveRun,history);
   history=attachmentContext.history;
   const artifactContinuation = await deps.artifactContinuations?.prepare(orgId, run.runId);
   let userText = attachmentContext.user + (artifactContinuation ? `\n\n${artifactContinuation.instruction}` : "");
@@ -918,7 +920,7 @@ async function executeClaimed(
    * 位置在快照之前、模型调用之前：`visionNotice` 是 `userText` 的一部分，快照的
    * `estimatedTokens` 必须把它算进去，否则"这次到底喂了什么"这句话在这一格上就是错的。
    */
-  const vision = await gatherVisionImages(deps, orgId, run);
+  const vision = await gatherVisionImages(deps, orgId, effectiveRun);
   if (vision.notice !== null) {
     userText = userText.length > 0 ? `${userText}\n\n${vision.notice}` : vision.notice;
   }
@@ -1113,7 +1115,7 @@ async function executeClaimed(
         ...(deps.planLedger ? {
           onRemoteRunStarted: (remoteRunId: string, remoteThreadId?: string) => deps.planLedger!.recordRemoteRunId(orgId, run.runId, remoteRunId, remoteThreadId),
         } : {}),
-      }, {orgId,userId:run.requesterUserId,rootRunId:run.runId,runId:run.runId,attemptId:executionAttemptId,leaseEpoch:currentRunLease()?.epoch??0,origin:"root-model-input"}, run,attachmentContext.sourceHistory,summarySource,Boolean(deps.aiAdmission)),
+      }, {orgId,userId:effectiveRun.requesterUserId,rootRunId:effectiveRun.runId,runId:effectiveRun.runId,attemptId:executionAttemptId,leaseEpoch:currentRunLease()?.epoch??0,origin:"root-model-input"}, effectiveRun,attachmentContext.sourceHistory,summarySource,Boolean(deps.aiAdmission)),
       async (event) => {
         const stepStartedAt = deps.clock.now();
         const status: RunStepStatus = event.phase === "in_progress" ? "in_progress" : event.ok === false ? "failed" : "succeeded";

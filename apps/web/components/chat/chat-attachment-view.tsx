@@ -22,6 +22,7 @@ import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { apiUrl } from "@/lib/api-client";
 import { useAuthedImageSrc } from "@/lib/use-authed-image-src";
+import { getLocalAttachmentFile, isLocalAttachmentId } from "@/lib/chat-attachment-local-store";
 import { iconKindForMime, type AttachmentIconKind } from "@/lib/chat-attachment-format";
 import { ChatAttachmentSlidesPreview } from "./chat-attachment-slides-preview";
 
@@ -80,8 +81,21 @@ export function ChatAttachmentView({
   readonly onState?: (state: AttachmentViewHandle) => void;
 }): React.JSX.Element {
   const { t } = useI18n();
-  const contentUrl = apiUrl(`/chat/threads/${threadId}/attachments/${attachmentId}/content`);
-  const { src, failed } = useAuthedImageSrc(contentUrl);
+  const localFile = isLocalAttachmentId(attachmentId) ? getLocalAttachmentFile(attachmentId) : undefined;
+  const [localBlobUrl, setLocalBlobUrl] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!localFile || typeof URL.createObjectURL !== "function") {
+      setLocalBlobUrl(null);
+      return;
+    }
+    const next = URL.createObjectURL(localFile);
+    setLocalBlobUrl(next);
+    return () => { URL.revokeObjectURL(next); };
+  }, [localFile]);
+  const contentUrl = localFile ? null : apiUrl(`/chat/threads/${threadId}/attachments/${attachmentId}/content`);
+  const { src: authedSrc, failed: authedFailed } = useAuthedImageSrc(contentUrl);
+  const src = localBlobUrl ?? authedSrc;
+  const failed = localFile ? false : authedFailed;
   const mode = previewMode(iconKindForMime(mime), mime);
 
   const notify = React.useRef(onState);
