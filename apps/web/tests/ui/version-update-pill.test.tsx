@@ -716,8 +716,8 @@ describe("VersionUpdatePill runtime discrimination & direct desktop upgrade", ()
     expect(winArmOk.error).toBeUndefined();
   });
 
-  it("BL-020: rejects contradicting explicit filename vs URL filename arch across all 4 OS/arch pairs (macOS ARM64/x64, Windows ARM64/x64) and locks v0.3.24 fallback", () => {
-    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.24");
+  it("BL-020: rejects contradicting explicit filename vs URL filename arch across all 4 OS/arch pairs (macOS ARM64/x64, Windows ARM64/x64) and locks v0.3.25 fallback", () => {
+    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.25");
     const validSha = "d".repeat(64);
     const contradictingCases: Array<{
       platform: "macos" | "windows";

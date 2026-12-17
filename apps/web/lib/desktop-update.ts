@@ -15,7 +15,7 @@ import { translate } from "@/lib/i18n/messages";
 export const WORKSPACEX_FILES_BASE_URL = "https://files.workspacex.cn/workspacex";
 export const WORKSPACEX_UPDATE_MANIFEST_URL = `${WORKSPACEX_FILES_BASE_URL}/latest.json`;
 export const WORKSPACEX_CURRENT_VERSION =
-  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.24";
+  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.25";
 
 export type DesktopPlatform = "macos" | "windows" | "linux";
 export type DesktopArch = "arm64" | "x64";
@@ -832,6 +832,9 @@ export async function checkWorkspaceXUpdate(
         error: translate(locale, "shell.updater.err.bridgeEmptyResponse"),
       };
     } catch (err) {
+      // Fall back to the local core gateway HTTP endpoint when desktop IPC fails (e.g. Tauri ACL rejection).
+      const coreFallback = await probeLocalCoreUpdateGateway(locale);
+      if (coreFallback) return coreFallback;
       return {
         currentVersion: current.version,
         versionLabel: current.label,
