@@ -6,7 +6,7 @@ import {
   PATCH,
   POST,
   PUT,
-} from "@/app/_aidt/api/[[...path]]/route";
+} from "@/app/api/aidt-cloud/[[...path]]/route";
 
 function makeReq(url: string, init?: ConstructorParameters<typeof NextRequest>[1]): NextRequest {
   return new NextRequest(url, init);
