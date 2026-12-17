@@ -117,17 +117,21 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   }, []);
   const isGuest = isGuestWorkspaceSession(sessionToken);
   const [guestFallback, setGuestFallback] = React.useState(false);
-  const listEpoch = React.useRef(0);
+  // The list may briefly lag a successful permanent delete, even on a new request.
+  const deletedIds = React.useRef(new Set<string>());
   const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string } | null>(null);
   const [items, setItems] = React.useState<readonly TranscriptionHistoryItem[]>([]);
-  const [partialList, setPartialList] = React.useState(false);
+  const [listWarning, setListWarning] = React.useState<"rec.history.partial" | "rec.history.loadFailed" | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [operationError, setOperationError] = React.useState<string | null>(null);
   const [listRevision, setListRevision] = React.useState(0);
   const [activeTag, setActiveTag] = React.useState<ActiveTag>();
   const [tagsFailed, setTagsFailed] = React.useState(false);
-  const [tags, setTags] = React.useState<readonly string[]>([]);
+  const [tagOptions, setTags] = React.useState<readonly string[]>([]);
+  // The filter uses exact tag equality on both the server and the guest store.
+  const tags = React.useMemo(() => [...new Set(tagOptions)].sort(new Intl.Collator(locale).compare), [tagOptions, locale]);
+  const knownTags = React.useMemo(() => new Map(tags.map(tag => [tag, 0] as const)), [tags]);
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [query, setQuery] = React.useState("");
   const searchQuery = query.trim();
@@ -143,12 +147,17 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   const [createOpen, setCreateOpen] = React.useState(initialCreateOpen);
   const createOpener = React.useRef<HTMLButtonElement | null>(null);
   const openCreate: React.MouseEventHandler<HTMLButtonElement> = (event) => {
-    openRequest.current?.abort();
+    cancelDetailRead();
     createOpener.current = event.currentTarget;
     setCreateOpen(true);
   };
   const [openingId, setOpeningId] = React.useState<string | null>(null);
   const openRequest = React.useRef<AbortController | null>(null);
+  function cancelDetailRead() {
+    openRequest.current?.abort();
+    openRequest.current = null;
+    setOpeningId(null);
+  }
   React.useEffect(() => () => openRequest.current?.abort(), [sessionToken]);
   const [editItem, setEditItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [deleteItem, setDeleteItem] = React.useState<TranscriptionHistoryItem | null>(null);
@@ -189,41 +198,52 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   React.useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const epoch = listEpoch.current;
     const previous = loadedFilter.current;
     const sameFilter = previous && previous.token === sessionToken && previous.query === searchQuery && previous.tag === activeTag;
     setLoading(!sameFilter);
-    setPartialList(false);
+    if (!sameFilter) setListWarning(null);
     setLoadError(null);
     const input = {
       ...(searchQuery ? { query: searchQuery } : {}),
       ...(activeTag === undefined ? {} : { tag: activeTag }),
     };
-    void loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
+    const load = () => loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
       .then((result) => {
-        if (!active || listEpoch.current !== epoch) return;
+        if (!active) return;
         loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
         setGuestFallback(false);
-        setItems(result.items.map((entry) => toHistoryItem(entry, localeRef.current)));
-        setPartialList(result.partial);
+        setItems(result.items.filter(entry => !deletedIds.current.has(entry.sessionId))
+          .map((entry) => toHistoryItem(entry, localeRef.current)));
+        setListWarning(result.partial ? "rec.history.partial" : null);
       })
       .catch((error: unknown) => {
-        if (!active || listEpoch.current !== epoch) return;
+        if (!active) return;
         if (isGuest) {
           loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
           setGuestFallback(true);
           setLoadError(null);
-          setPartialList(false);
+          setListWarning(null);
           setItems(listGuestTranscriptions(input).map((entry) => toHistoryItem(entry, localeRef.current)));
           return;
         }
+        if (sameFilter && isTemporaryListError(error)) {
+          setListWarning("rec.history.loadFailed");
+          return;
+        }
+        loadedFilter.current = null;
+        setListWarning(null);
         setLoadError(error instanceof Error ? error.message : "TRANSCRIPTION_LIST_FAILED");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
+    // Hide mismatched results and cancel older requests immediately. Only delay typing.
+    const deferSearch = searchQuery && searchQuery !== previous?.query;
+    const timer = deferSearch ? window.setTimeout(() => void load(), 200) : undefined;
+    if (!deferSearch) void load();
     return () => {
       active = false;
+      window.clearTimeout(timer);
       controller.abort();
     };
   }, [activeTag, isGuest, listRevision, searchQuery, sessionToken]);
@@ -264,13 +284,15 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       setNotice({ key: "rec.notice.created", name: draft.name });
       replaceTranscriptionLocation(detail.sessionId);
       setActiveSession(detail);
-      await refreshTags();
+      void refreshTags();
       return;
     }
     const summary = await createPersonalTranscription({
       name: draft.name,
       tags: [...draft.tags],
     }, sessionToken);
+    // The original owner may have signed out or left while this POST was in flight.
+    if (!historyRef.current) return;
     setListRevision(current => current + 1);
     if (projectId) {
       try {
@@ -278,14 +300,17 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       } catch {
         setOperationError("PROJECT_LINK_FAILED");
       }
+      if (!historyRef.current) return;
     }
     setNotice({ key: "rec.notice.created", name: draft.name });
     replaceTranscriptionLocation(summary.sessionId);
     setActiveSession({ ...summary, content: "" });
-    await refreshTags();
+    void refreshTags();
   }
 
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
+    if (draft.name === item.title && draft.tags.length === item.tags.length &&
+        draft.tags.every((tag, index) => tag === item.tags[index])) return;
     if (guestFallback) {
       const updated = updateGuestTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] });
       if (updated) {
@@ -306,25 +331,25 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   }
 
   async function removeTranscription(item: TranscriptionHistoryItem) {
-    if (guestFallback) {
-      deleteGuestTranscription(item.id);
-      ++listEpoch.current;
-      setItems((current) => current.filter((entry) => entry.id !== item.id));
-      setNotice({ key: "rec.notice.deleted", name: item.title });
-      void refreshTags();
-      return;
+    if (guestFallback) deleteGuestTranscription(item.id);
+    else {
+      await deletePersonalTranscription(item.id, sessionToken);
+      deletedIds.current.add(item.id);
     }
-    await deletePersonalTranscription(item.id, sessionToken);
-    ++listEpoch.current;
+    setOperationError(null);
     setItems((current) => current.filter((entry) => entry.id !== item.id));
     setNotice({ key: "rec.notice.deleted", name: item.title });
+    setListRevision(current => current + 1);
     void refreshTags();
   }
 
   const stoppingHistory = React.useRef(new Set<string>());
+  const [stoppingIds, setStoppingIds] = React.useState<ReadonlySet<string>>(new Set());
   async function stopLegacyTranscription(item: TranscriptionHistoryItem) {
     if (stoppingHistory.current.has(item.id)) return;
+    cancelDetailRead();
     stoppingHistory.current.add(item.id);
+    setStoppingIds(new Set(stoppingHistory.current));
     setOperationError(null);
     try {
       const updated = guestFallback
@@ -339,6 +364,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_STOP_FAILED");
     } finally {
       stoppingHistory.current.delete(item.id);
+      setStoppingIds(new Set(stoppingHistory.current));
     }
   }
 
@@ -644,7 +670,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     <section ref={historyRef} data-testid="rec-history-page" className="min-h-full bg-background">
       <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
         <ProjectBreadcrumb projectId={projectId} sub="transcript" className="" />
-        <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t("rec.history.description")} count={loading || loadError || partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
+        <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t("rec.history.description")} count={loading || loadError || listWarning ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
         <div
           data-testid="rec-mic-readiness-banner"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-muted/40 px-3 py-2 text-12 text-muted-foreground"
@@ -665,31 +691,31 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         </div>
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
-        {partialList && <div role="alert" className="flex items-center gap-3 text-sm">{t("rec.history.partial")}<Button variant="outline" onClick={() => setListRevision(value => value + 1)}>{t("rec.history.reload")}</Button></div>}
+        {listWarning && <div role="alert" className="flex items-center gap-3 text-sm">{t(listWarning)}<Button variant="outline" onClick={() => { setListRevision(value => value + 1); focusSearch(); }}>{t("rec.history.reload")}</Button></div>}
         {notice && <p role="status" data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
         {tagsFailed && <div role="alert" data-testid="rec-history-tag-error" className="flex flex-wrap items-center gap-3 text-13">
           {t("rec.history.tagsFailed")}
           <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
         </div>}
         {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(operationError === "PROJECT_LINK_FAILED" ? "rec.history.projectLinkFailed" : "rec.history.operationFailed")}</p>}
-        <HistoryState openingId={openingId}
+        <HistoryState openingId={openingId} stoppingIds={stoppingIds}
           uiState={loadError ? "dep-failed" : loading && uiState === "default" ? "loading" : uiState}
           items={sort === "recent" ? items : [...items].reverse()}
           filtered={activeTag !== undefined || !!query.trim()}
           onRetry={() => { setListRevision((current) => current + 1); if (tagsFailed) void refreshTags(); focusSearch(); }}
           onClearFilters={() => { setQuery(""); setActiveTag(undefined); focusSearch(); }}
           onOpen={(item) => void openTranscription(item)}
-          onEdit={setEditItem}
+          onEdit={item => { cancelDetailRead(); setEditItem(item); }}
           onStop={(item) => void stopLegacyTranscription(item)}
-          onDelete={setDeleteItem}
+          onDelete={item => { cancelDetailRead(); setDeleteItem(item); }}
         />
       </div>
 
       <CreateTranscriptionDialog openerRef={createOpener} open={createOpen} onOpenChange={(open) => {
         setCreateOpen(open);
-        if (!open && new URLSearchParams(window.location.search).has("create")) replaceTranscriptionLocation(null);
-      }} onCreate={createTranscription} knownTags={new Map(tags.map((t) => [t, 0] as const))} />
-      {editItem && <EditTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, editItem.id)} initialName={editItem.title} initialTags={editItem.tags}
+        if (!open && historyRef.current && new URLSearchParams(window.location.search).has("create")) replaceTranscriptionLocation(null);
+      }} onCreate={createTranscription} knownTags={knownTags} />
+      {editItem && <EditTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, editItem.id)} initialName={editItem.title} initialTags={editItem.tags} knownTags={knownTags}
         onOpenChange={(open) => { if (!open) setEditItem(null); }}
         onSave={(draft) => saveMetadata(editItem, draft)} />}
       {deleteItem && <DeleteTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, deleteItem.id)} name={deleteItem.title}
@@ -729,9 +755,10 @@ function streamErrorKey(reason: string): MessageKey {
 }
 
 function HistoryState({
-  openingId, uiState, items, filtered, onRetry, onClearFilters, onOpen, onEdit, onStop, onDelete,
+  openingId, stoppingIds, uiState, items, filtered, onRetry, onClearFilters, onOpen, onEdit, onStop, onDelete,
 }: {
   openingId: string | null;
+  stoppingIds: ReadonlySet<string>;
   uiState: UiState;
   filtered: boolean;
   onRetry: () => void;
@@ -742,7 +769,10 @@ function HistoryState({
   onStop: (item: TranscriptionHistoryItem) => void;
   onDelete: (item: TranscriptionHistoryItem) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const dateFormat = React.useMemo(() => new Intl.DateTimeFormat(locale, {
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }), [locale]);
   if (uiState === "loading") {
     return (
       <div data-testid="loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>
@@ -769,34 +799,36 @@ function HistoryState({
   }
   return (
     <div data-testid="rec-history-grid" className={RESOURCE_GRID_CLASS}>
-      {items.map((item) => <HistoryCard loading={openingId === item.id} key={item.id} item={item} onOpen={onOpen} onEdit={onEdit} onStop={onStop} onDelete={onDelete} />)}
+      {items.map((item) => <HistoryCard loading={openingId === item.id} stopping={stoppingIds.has(item.id)}
+        dateFormat={dateFormat} key={item.id} item={item} onOpen={onOpen} onEdit={onEdit} onStop={onStop} onDelete={onDelete} />)}
     </div>
   );
 }
 
 function HistoryCard({
-  loading, item,
+  loading, stopping, dateFormat, item,
   onOpen, onEdit, onStop, onDelete,
 }: {
   loading: boolean;
+  stopping: boolean;
+  dateFormat: Intl.DateTimeFormat;
   item: TranscriptionHistoryItem;
   onOpen: (item: TranscriptionHistoryItem) => void;
   onEdit: (item: TranscriptionHistoryItem) => void;
   onStop: (item: TranscriptionHistoryItem) => void;
   onDelete: (item: TranscriptionHistoryItem) => void;
 }) {
-  const { t, locale } = useI18n();
-  const localeRef = React.useRef(locale);
-  localeRef.current = locale;
+  const { t } = useI18n();
+  const updatedAt = Date.parse(item.updatedAt);
   return (
     <StudioHistoryCard testId={`rec-history-card-${item.id}`} title={item.title}
       status={<Badge tone={item.status === "recording" ? "warning" : item.status === "failed" ? "danger" : "neutral"}>{item.status === "recording" ? t("rec.history.recording") : item.status === "failed" ? t("rec.history.failed") : (item.durationMs === undefined ? item.duration === "00:00" : item.durationMs === 0) ? t("rec.history.pending") : t("rec.history.resume")}</Badge>}
       description={t("rec.history.personal")} tags={item.tags}
-      metadata={<><span>{item.duration}</span><time dateTime={item.updatedAt}>{new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(item.updatedAt))}</time></>}
-      primaryAction={<WorkflowActionButton loading={loading} data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t("rec.history.open")}</WorkflowActionButton>}
+      metadata={<><span>{item.duration}</span>{Number.isFinite(updatedAt) && <time dateTime={item.updatedAt}>{dateFormat.format(updatedAt)}</time>}</>}
+      primaryAction={<WorkflowActionButton loading={loading || stopping} data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t(stopping ? "rec.workspace.stopping" : "rec.history.open")}</WorkflowActionButton>}
       management={
         <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
+          <DropdownMenu.Trigger asChild disabled={stopping}><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content align="end" className="z-50 min-w-32 rounded-md border border-border bg-card p-1 shadow-md">
             {item.status === "recording" && <DropdownMenu.Item data-testid={`rec-history-stop-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onStop(item)}><Square className="h-4 w-4" aria-hidden />{t("rec.history.stop")}</DropdownMenu.Item>}
             <DropdownMenu.Item data-testid={`rec-history-edit-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onEdit(item)}><Pencil className="h-4 w-4" aria-hidden />{t("rec.history.edit")}</DropdownMenu.Item>
@@ -829,6 +861,10 @@ export function toHistoryItem(item: PersonalTranscriptionSummary, locale: Locale
   };
 }
 
+function isTemporaryListError(error: unknown) {
+  return error instanceof TypeError || error instanceof ApiError && (error.status >= 500 || [408, 429].includes(error.status));
+}
+
 async function loadAllPersonalTranscriptions(
   input: { readonly query?: string; readonly tag?: string },
   sessionToken: string | null,
@@ -843,8 +879,7 @@ async function loadAllPersonalTranscriptions(
       page = await listPersonalTranscriptions(cursor === undefined ? input : { ...input, cursor }, sessionToken, signal);
     } catch (cause) {
       signal.throwIfAborted();
-      const temporary = cause instanceof TypeError || cause instanceof ApiError && (cause.status >= 500 || [408, 429].includes(cause.status));
-      if (items.size && temporary) return { items: [...items.values()], partial: true };
+      if (items.size && isTemporaryListError(cause)) return { items: [...items.values()], partial: true };
       throw cause;
     }
     signal.throwIfAborted();
