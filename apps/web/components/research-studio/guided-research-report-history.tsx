@@ -21,6 +21,19 @@ export function GuidedResearchReportHistory({ state, standalone = false }: { sta
   const savedAt = new Date(previous.createdAt);
   const label = Number.isNaN(savedAt.getTime()) ? null : savedAt.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
   const body = <>
+    {standalone && <div className="flex flex-wrap items-center gap-3 border-b pb-3">
+      <span className="rounded-full bg-muted px-3 py-1 text-sm">{t(previous.report ? "research.history.final" : previous.draft ? "research.history.draft" : "research.history.fragment")}</span>
+      {document.sections.length > 0 && <select aria-label={t("research.history.jump")} className="min-h-10 min-w-0 max-w-full rounded-lg border bg-card px-2 text-sm"
+        value="" onChange={event => {
+          const target = window.document.getElementById(event.target.value);
+          target?.scrollIntoView({ block: "start" });
+          target?.setAttribute("tabindex", "-1");
+          target?.focus({ preventScroll: true });
+        }}>
+        <option disabled value="">{t("research.history.jump")}</option>
+        {document.sections.map((section, index) => <option key={index} value={`previous-research-report-section-${index}`}>{index + 1}. {section.title}</option>)}
+      </select>}
+    </div>}
     <div className="mt-4 min-w-0 space-y-3 break-words"><p className="text-12 text-muted-foreground">{t(standalone ? "research.canvas.previous" : "research.history.savedAt")}{label ? <time dateTime={previous.createdAt}>{label}</time> : t("research.history.unknownTime")}</p>
       {previous.partial && <p className="text-12 text-muted-foreground" data-testid="previous-report-evidence-gap">{t("research.history.partial")}</p>}
       {!!previous.evidenceWarnings?.filter(warning => warning.reason === "invalid_model_evidence").length && <p className="text-12 text-muted-foreground" data-testid="previous-report-evidence-warning">{t("research.history.invalid", { count: previous.evidenceWarnings.filter(warning => warning.reason === "invalid_model_evidence").length })}</p>}
