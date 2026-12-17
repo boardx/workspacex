@@ -21,8 +21,9 @@ export function ImportLocal({ mode, title, onReview }: {
   const version = React.useRef(0);
   const editor = React.useRef<HTMLTextAreaElement>(null);
   React.useEffect(() => {
+    const revision = version;
     setReading(false);
-    return () => { version.current++; };
+    return () => { revision.current++; };
   }, [mode]);
   if (mode === "ai") return null;
   const sheet = mode === "table";
