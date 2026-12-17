@@ -30,7 +30,10 @@ it("appends the selected method without replacing the user's goal or silently tr
   const view = render(<ResearchMethod goal="赣南脐橙" limit={40000} disabled={false} change={change}/>);
   fireEvent.click(screen.getByText(/选择研究框架/));
   fireEvent.click(screen.getByText("企业 AI 转型咨询"));
+  const sample = screen.getByText(/报告节选/).closest("details")!;
+  expect(sample.open).toBe(false);
   fireEvent.click(screen.getByText("加入研究要求"));
+  expect(screen.getByTestId("research-method")).not.toHaveAttribute("open");
   expect(change.mock.calls[0]![0]).toMatch(/^赣南脐橙[\s\S]+人工复核/);
   view.rerender(<ResearchMethod goal="赣南脐橙" limit={10} disabled={false} change={change}/>);
   expect(screen.getByText("加入研究要求")).toBeDisabled();

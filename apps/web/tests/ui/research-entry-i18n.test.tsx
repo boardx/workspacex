@@ -124,7 +124,7 @@ describe("research entry locale is presentation-only", () => {
     api.create.mockImplementation(() => new Promise<GuidedResearchSession>(resolve => { finish = resolve; }));
     const navigate = vi.fn(); const brief = { topic: "", goal: "私有研究原文 {count}", timeRange: "2026", region: "中国", focus: "原始输入" };
     show(<ResearchIntake initialBrief={brief} session={null} workflow={null} onSession={vi.fn()} onWorkflow={vi.fn()} onNavigate={navigate} onPending={vi.fn()} />);
-    expect(screen.getByRole("heading", { name: "Tell AI what you want to research" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What would you like to research?" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Research goal" })).toHaveValue(brief.goal);
     fireEvent.click(screen.getByTestId("research-confirm-brief"));
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));

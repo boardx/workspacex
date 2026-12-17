@@ -1,4 +1,5 @@
 "use client";
+import { LayoutGrid } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
@@ -14,19 +15,19 @@ export function ResearchMethod({ goal, limit, disabled, change }: {
   const instruction = t(`research.review.${method}Plan` as const);
   const standard = t("research.review.standard");
   const next = [goal.trim(), instruction, goal.includes(standard) ? "" : standard].filter(Boolean).join("\n\n");
-  return <details className="rounded-lg border border-border p-3 text-sm" data-testid="research-method">
-    <summary className="cursor-pointer font-medium">{t("research.review.method")}</summary>
+  return <details className="text-sm" data-testid="research-method">
+    <summary className="cursor-pointer text-muted-foreground"><LayoutGrid aria-hidden className="size-4" />{t("research.review.method")}</summary>
     <div className="mt-3 flex flex-wrap gap-2">{methods.map(key =>
-      <button key={key} type="button" aria-pressed={method === key} className="rounded-md border px-3 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+      <button key={key} type="button" aria-pressed={method === key} className="research-method-choice rounded-full border px-3 py-2 transition-colors"
         onClick={() => select(key)}>{t(`research.review.${key}` as const)}</button>)}</div>
     <p className="my-3 leading-6">{instruction} {standard}</p>
-    <blockquote className="my-3 whitespace-pre-line border-l-2 border-primary bg-muted/30 p-3 leading-6">
-      <strong>{t("research.review.sample")}</strong>
+    <details className="my-3"><summary className="cursor-pointer text-muted-foreground">{t("research.review.sample")}</summary><blockquote className="mt-2 whitespace-pre-line border-l pl-4 leading-6">
+
       <p>{t(`research.review.${method}Example` as const)}</p>
-    </blockquote>
+    </blockquote></details>
     {goal.length <= limit && next.length > limit && <p role="alert">{t("research.review.limit")}</p>}
     <button type="button" className="rounded-md border px-3 py-2 disabled:bg-disabled disabled:text-disabled-foreground" disabled={disabled || !goal.trim() || next.length > limit || goal.includes(instruction)}
-      onClick={() => change(next)}>{t("research.review.apply")}</button>
+      onClick={(event) => { change(next); const panel = event.currentTarget.closest("details"); if (panel) { panel.open = false; panel.querySelector("summary")?.focus(); } }}>{t("research.review.apply")}</button>
   </details>;
 }
 
