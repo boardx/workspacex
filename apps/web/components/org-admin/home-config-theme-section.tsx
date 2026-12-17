@@ -145,7 +145,7 @@ export function HomeThemeSection({ orgId, form, onChange, assetBusy, onBusyChang
         })}
       </div>
       {Object.values(form.themeColors).some((value) => !isValidBannerColor(value)) && (
-        <p role="alert" id="home-theme-invalid" data-testid="err-themeColors" className="text-12 text-destructive">{t("homeConfig.themeInvalid")}</p>
+        <p role="alert" id="home-theme-invalid" data-testid="err-theme-colors" className="text-12 text-destructive">{t("homeConfig.themeInvalid")}</p>
       )}
       <div style={homeThemeStyle(form.themeColors)} className="rounded-xl bg-muted/50 p-4" data-testid="home-theme-preview">
         <p className="mb-3 text-12 font-semibold">{t("homeConfig.colorPreview")}</p>
