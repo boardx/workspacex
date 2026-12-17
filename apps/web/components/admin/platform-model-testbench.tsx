@@ -59,6 +59,7 @@ function TestbenchBody() {
   const [recoveryId, setRecoveryId] = React.useState("");
   const [acknowledgeHold, setAcknowledgeHold] = React.useState(false), [previous, setPrevious] = React.useState<{testId:string;orgId:string;record:PlatformModelTestRecord|null}[]>([]);
   const attempt = React.useRef<{ testId: string; orgId: string; modelId?: string; capability?: PlatformModelTestCapability } | null>(null), mounted = React.useRef(true), generation = React.useRef(0), orgGeneration = React.useRef(0);
+  const [historyError, setHistoryError] = React.useState<ModelTestbenchKey | null>(null);
   const operationBusy = React.useRef(false);
   const active = React.useRef<AbortController | null>(null), candidateAbort = React.useRef<AbortController | null>(null);
   const candidate = candidates?.find((row, index) => String(index) === selected);
@@ -160,12 +161,27 @@ function TestbenchBody() {
     active.current?.abort(); attempt.current = null; setRecord(null); setConfirmed(false); setAcknowledgeHold(false); setError(null);
     setRecoveryId(""); clearInputs();
   }
-  async function refreshPrevious(testId:string, previousOrgId:string) {
-    if(operationBusy.current)return; operationBusy.current=true;setBusy(true);setError(null);
-    const abort=new AbortController();active.current=abort;
-    try {const value=await getModelTest(testId,previousOrgId,abort.signal);if(value.testId!==testId||value.orgId!==previousOrgId)throw new Error("response_identity_mismatch");if(mounted.current)setPrevious(rows=>rows.map(row=>row.testId===testId&&row.orgId===previousOrgId?{...row,record:value}:row));}
-    catch(cause){if(!abort.signal.aborted&&mounted.current)setError(explain(cause));}
-    finally{operationBusy.current=false;if(mounted.current)setBusy(false);}
+  async function refreshPrevious(testId: string, previousOrgId: string) {
+    if (operationBusy.current) return;
+    operationBusy.current = true;
+    setBusy(true);
+    setHistoryError(null);
+    const abort = new AbortController();
+    active.current = abort;
+    try {
+      const value = await getModelTest(testId, previousOrgId, abort.signal);
+      if (value.testId !== testId || value.orgId !== previousOrgId) throw new Error("response_identity_mismatch");
+      if (mounted.current) {
+        setPrevious(rows => rows.map(row =>
+          row.testId === testId && row.orgId === previousOrgId ? { ...row, record: value } : row));
+      }
+    } catch (cause) {
+      // A history read must not stop polling or hide the current test's failure.
+      if (!abort.signal.aborted && mounted.current) setHistoryError(explain(cause));
+    } finally {
+      operationBusy.current = false;
+      if (mounted.current) setBusy(false);
+    }
   }
   function invalid(group: "input" | "bounds", key?: string) {
     return !parsed.success && parsed.error.issues.some(issue =>
@@ -220,7 +236,7 @@ function TestbenchBody() {
               {t("modelTestbench.previousOrganizations")}
             </Button>
             <span aria-live="polite" className="text-12 tabular-nums">{t("modelTestbench.orgPage", { page: directory.cursors.length + 1 })}</span>
-            <Button variant="outline" disabled={directoryLocked || queryEdited || !orgs.nextCursor}
+            <Button variant="outline" disabled={directoryLocked || queryEdited || !orgs.nextCursor || directory.cursors.includes(orgs.nextCursor)}
               onClick={() => { if (orgs.nextCursor) void loadOrganizations(directory.query, [...directory.cursors, orgs.nextCursor]); }}>
               {t("modelTestbench.nextOrganizations")}
             </Button>
@@ -273,7 +289,25 @@ function TestbenchBody() {
           {unsettled(record) && <label className="flex items-start gap-2 text-14 [&>input]:shrink-0"><Checkbox aria-label={t("modelTestbench.holdAria")} checked={acknowledgeHold} disabled={busy} onChange={event=>setAcknowledgeHold(event.target.checked)} />{t("modelTestbench.holdConsent")}</label>}
           <Button variant="outline" disabled={busy || (!!record && ["queued","dispatching"].includes(record.state)) || (unsettled(record) && !acknowledgeHold)} onClick={prepareAnother}>{t("modelTestbench.prepareAnother")}</Button>
         </>}
-        {previous.length > 0 && <section aria-label={t("modelTestbench.previous")} className="space-y-2"><h3 className="text-14 font-semibold">{t("modelTestbench.previous")}</h3>{previous.map(row=><div key={`${row.orgId}:${row.testId}`} className="rounded border p-3 text-12"><p className="break-all">{row.testId}</p><p className="break-all">{t("modelTestbench.orgIdentity", { orgId: row.orgId })}</p><p>{row.record ? t(states[row.record.state]) : t("modelTestbench.resultUnconfirmed")} · {row.record?.settlementState === "settled" ? t("modelTestbench.settled") : t("modelTestbench.reservationUnconfirmed")}</p><Button variant="outline" disabled={busy} onClick={()=>void refreshPrevious(row.testId,row.orgId)}>{t("modelTestbench.queryPrevious", { id: row.testId.slice(0,8) })}</Button></div>)}</section>}
+        {previous.length > 0 && (
+          <section aria-label={t("modelTestbench.previous")} className="space-y-2">
+            <h3 className="text-14 font-semibold">{t("modelTestbench.previous")}</h3>
+            {historyError && <p role="alert" className="text-destructive">{t(historyError)}</p>}
+            {previous.map(row => (
+              <div key={`${row.orgId}:${row.testId}`} className="rounded border p-3 text-12">
+                <p className="break-all">{row.testId}</p>
+                <p className="break-all">{t("modelTestbench.orgIdentity", { orgId: row.orgId })}</p>
+                <p>
+                  {row.record ? t(states[row.record.state]) : t("modelTestbench.resultUnconfirmed")} ·{" "}
+                  {row.record?.settlementState === "settled" ? t("modelTestbench.settled") : t("modelTestbench.reservationUnconfirmed")}
+                </p>
+                <Button variant="outline" disabled={busy} onClick={() => void refreshPrevious(row.testId, row.orgId)}>
+                  {t("modelTestbench.queryPrevious", { id: row.testId.slice(0, 8) })}
+                </Button>
+              </div>
+            ))}
+          </section>
+        )}
       </section>
     </div>
   </AdminScreen>;

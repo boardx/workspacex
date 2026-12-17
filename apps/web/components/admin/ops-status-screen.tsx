@@ -297,7 +297,9 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
     const start = new Date(bucket.from);
     const end = new Date(bucket.to);
     const sameDay = start.toDateString() === end.toDateString();
-    const range = `${date.format(start)} ${time.format(start)}–${sameDay ? "" : date.format(end) + " "}${time.format(end)}`;
+    const range = Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())
+      ? "—"
+      : `${date.format(start)} ${time.format(start)}–${sameDay ? "" : date.format(end) + " "}${time.format(end)}`;
     const status = bucket.status === "no_data" ? t("platformOps.uptime.noChecks")
       : bucket.status === "up" ? t("platformOps.uptime.up", { checks: bucket.checks })
       : t("platformOps.uptime.down", { down: bucket.downChecks, checks: bucket.checks });

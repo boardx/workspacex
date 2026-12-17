@@ -21,9 +21,12 @@ test("operator and organization admin can narrow and reset their own rosters on 
     }));
   }, { orgId, userId });
   const writes: string[] = [];
-  await page.route("**/api/**", async route => {
+  await page.route(url => url.pathname.startsWith("/api/") || url.origin === "http://localhost:3200", async route => {
     const request = route.request();
-    const path = new URL(request.url()).pathname.slice(4);
+    const path = new URL(request.url()).pathname.replace(/^\/api(?=\/)/, "");
+    if (path === "/platform/access") return route.fulfill({ json: {
+      platformOperator: true, platformSuperuser: true, platformAdmin: false,
+    } });
     if (path === "/identity/me") return route.fulfill({ json: {
       org: { id: orgId, name: "Directory", kind: "organization", team: null, modelPolicy: "any", avatarUrl: null },
       orgRole: "admin", teamId: null, projectRole: null, groupId: null, displayName: "Administrator", avatarUrl: null,

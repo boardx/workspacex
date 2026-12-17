@@ -356,3 +356,26 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
     expect(field("recovery-id")).toHaveValue(""); expect(mocks.get).toHaveBeenCalledTimes(2); noMutations();
   });
 });
+
+it("deduplicates recovery history and clears its lookup failure on retry", async () => {
+  mocks.get.mockResolvedValue(record({ testId: uuid, orgId: "org-a" }));
+  show();
+  await chooseOrg();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    fill("recovery-id", uuid);
+    fireEvent.click(screen.getByRole("button", { name: "恢复原测试（仅查询）" }));
+    await screen.findByText(raw);
+    fireEvent.click(screen.getByRole("button", { name: "准备新测试" }));
+  }
+  const history = within(screen.getByRole("region", { name: "之前测试" }));
+  const refresh = history.getByRole("button");
+  expect(history.getByText(/org-a/)).toBeVisible();
+  mocks.get.mockRejectedValueOnce(new TypeError("private"));
+  fireEvent.click(refresh);
+  expect(await history.findByRole("alert")).not.toHaveTextContent("private");
+  fireEvent.click(refresh);
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(history.queryByRole("alert")).toBeNull();
+  expect(mocks.get).toHaveBeenCalledTimes(4);
+  noMutations();
+});
