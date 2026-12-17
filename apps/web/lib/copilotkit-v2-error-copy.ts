@@ -93,6 +93,58 @@ function describeAidtContextError(raw: string, locale: Locale = "zh-CN"): string
  */
 
 
+export const EXTENDED_RUNTIME_ERROR_TEXT = {
+  AGENT_SKILL_SCOPE_VIOLATION: "当前临时挂载的技能超出了所选数字专家的权限范围，请移除后再试",
+  ATTACHMENT_EMPTY_OR_SCANNED:
+    "该 PDF 暂无可提取的内嵌文字层（可能为扫描件或纯图片版），请上传含文字层的文档或清晰截图后再试",
+  DOCUMENT_PARSE_EMPTY:
+    "该附件未检测到可提取的文字内容（可能为空文档或扫描件 PDF），请换用含文字层的文档后再试",
+  ATTACHMENT_TOO_LARGE:
+    "附件或对话上下文超出模型单次处理上限，请精简文档页数或分批提问",
+  FILE_TOO_LARGE:
+    "所选附件体积超出单文件限制，请压缩文档或拆分后重新上传",
+  ATTACHMENT_UNSUPPORTED_FORMAT:
+    "当前模型暂不支持直接读取该原始附件格式，请转换为 PDF、Markdown、CSV 或纯文本后再试",
+  FILE_TYPE_REJECTED:
+    "暂不支持该附件类型，请换用 PDF、TXT、Markdown、CSV、JSON 或 Office 文档",
+  LOCAL_RUNTIME_UNAVAILABLE:
+    "本地 AI 运行时暂未就绪，请在右上角「模型管理」检查本地模型状态，或切换至云端套餐",
+  LOCAL_RUNTIME_ERROR:
+    "本地 AI 模型执行时未返回结果，请检查本地模型状态或稍后重试",
+  SILENT_FALLBACK_FORBIDDEN:
+    "当前模型路由策略已阻止静默回退，请确认所选套餐的模型连接或登录状态",
+  MCP_INVOKE_FAILED:
+    "本地技能或工具执行未返回可用结果，请检查工具状态后重试",
+} as const;
+
+export const EXTENDED_RUNTIME_ERROR_TEXT_EN: Record<
+  keyof typeof EXTENDED_RUNTIME_ERROR_TEXT,
+  string
+> = {
+  AGENT_SKILL_SCOPE_VIOLATION:
+    "A temporarily mounted skill exceeds the selected agent's permitted scope. Remove it and try again",
+  ATTACHMENT_EMPTY_OR_SCANNED:
+    "This PDF has no extractable embedded text layer (likely a scanned image PDF). Upload a text-layered document or clear screenshot instead",
+  DOCUMENT_PARSE_EMPTY:
+    "No extractable text was found in this attachment (it may be empty or a scanned PDF). Try a text-layered document",
+  ATTACHMENT_TOO_LARGE:
+    "The attachment or conversation context exceeds the model's single-turn limit. Try a shorter document or split your questions",
+  FILE_TOO_LARGE:
+    "The selected attachment exceeds the maximum file size limit. Compress or split the file and re-upload",
+  ATTACHMENT_UNSUPPORTED_FORMAT:
+    "The current model cannot read this raw file format directly. Convert it to PDF, Markdown, CSV, or plain text and retry",
+  FILE_TYPE_REJECTED:
+    "This file format is not supported. Please upload a PDF, TXT, Markdown, CSV, JSON, or Office document",
+  LOCAL_RUNTIME_UNAVAILABLE:
+    "Local AI runtime is not ready. Check Model Settings in the top bar or switch to a cloud plan",
+  LOCAL_RUNTIME_ERROR:
+    "The local AI model did not return a usable response. Check your local model status and retry",
+  SILENT_FALLBACK_FORBIDDEN:
+    "Silent fallback is blocked by your current routing policy. Check your selected plan's connection or sign-in status",
+  MCP_INVOKE_FAILED:
+    "The local skill or tool did not return a usable result. Check tool status and try again",
+};
+
 /**
  * 这个码是不是 run 的**终态**错误码（`AgentRunError` 枚举里的一个）——只有它们在
  * `agent_runs` 上有对应的 `failure_reason`。传输层码与原始网络异常文案都不是。
@@ -123,8 +175,11 @@ export function describeCopilotkitV2RunError(
     return describeAgentRunFailure(code as AgentRunError, reason ?? null, locale);
   }
   const transportTable = locale === "en" ? TRANSPORT_ERROR_TEXT_EN : TRANSPORT_ERROR_TEXT;
+  const extendedTable =
+    locale === "en" ? EXTENDED_RUNTIME_ERROR_TEXT_EN : EXTENDED_RUNTIME_ERROR_TEXT;
   return (
     transportTable[code as keyof typeof TRANSPORT_ERROR_TEXT] ??
+    extendedTable[code as keyof typeof EXTENDED_RUNTIME_ERROR_TEXT] ??
     classifyTransportFailureMessage(code, locale) ??
     (locale === "en" ? getRunErrorGeneric("en") : RUN_ERROR_GENERIC)
   );
@@ -165,11 +220,69 @@ export function describeCopilotkitV2RunError(
 const TRANSPORT_TIMEOUT_MESSAGE_PATTERN =
   /timeout|timed out|headers timeout|body timeout|aborted|terminated|econnreset|epipe|socket hang up|network ?error|fetch failed|failed to fetch|load failed/i;
 
+const SCANNED_OR_EMPTY_ATTACHMENT_PATTERN =
+  /document_parse_empty|document_ocr_empty|pdf_no_text_layer|no extractable text|扫描件|无内嵌文字层/i;
+
+const OVERSIZED_ATTACHMENT_OR_CONTEXT_PATTERN =
+  /^HTTP 413\b|payload too large|request entity too large|context_length_exceeded|maximum context length|token limit exceeded|prompt is too long/i;
+
+const UNSUPPORTED_ATTACHMENT_MEDIA_PATTERN =
+  /document_parse_format_unsupported|document_ocr_format_unsupported|unsupported media type|application\/pdf.*(?:not supported|unsupported|invalid)|content part.*application\/pdf/i;
+
+const LOCAL_RUNTIME_OFFLINE_PATTERN =
+  /econnrefused|ollama endpoint unavailable|failed to reach local ollama|无法连接本地 AI 运行时|本地运行时(?:端点)?不可用/i;
+
+const AUTH_EXPIRED_HTTP_PATTERN =
+  /^HTTP 401\b|\bunauthenticated\b/i;
+
+const RATE_LIMIT_HTTP_PATTERN =
+  /^HTTP 429\b|rate limit exceeded|too many requests/i;
+
+const UPSTREAM_GATEWAY_HTTP_PATTERN =
+  /^HTTP 50[234]\b|bad gateway|service temporarily unavailable|gateway time-?out/i;
+
+const COPILOT_ROUTE_NOT_FOUND_PATTERN =
+  /^HTTP 404\b.*(?:copilotkit|agui)/i;
+
 export function classifyTransportFailureMessage(
   rawMessage: string | null | undefined,
   locale: Locale = "zh-CN",
 ): string | undefined {
   if (typeof rawMessage !== "string" || rawMessage.trim() === "") return undefined;
+  const extendedTable =
+    locale === "en" ? EXTENDED_RUNTIME_ERROR_TEXT_EN : EXTENDED_RUNTIME_ERROR_TEXT;
+  if (SCANNED_OR_EMPTY_ATTACHMENT_PATTERN.test(rawMessage)) {
+    return extendedTable.ATTACHMENT_EMPTY_OR_SCANNED;
+  }
+  if (OVERSIZED_ATTACHMENT_OR_CONTEXT_PATTERN.test(rawMessage)) {
+    return extendedTable.ATTACHMENT_TOO_LARGE;
+  }
+  if (UNSUPPORTED_ATTACHMENT_MEDIA_PATTERN.test(rawMessage)) {
+    return extendedTable.ATTACHMENT_UNSUPPORTED_FORMAT;
+  }
+  if (LOCAL_RUNTIME_OFFLINE_PATTERN.test(rawMessage)) {
+    return extendedTable.LOCAL_RUNTIME_UNAVAILABLE;
+  }
+  if (AUTH_EXPIRED_HTTP_PATTERN.test(rawMessage)) {
+    return locale === "en"
+      ? "Your sign-in session has expired or is missing. Sign in again or switch to Plan A for local models"
+      : "当前登录状态已过期或未登录，请重新登录账号，或切回套餐 A 使用本地模型";
+  }
+  if (RATE_LIMIT_HTTP_PATTERN.test(rawMessage)) {
+    return locale === "en"
+      ? "Too many requests to the model service. Please wait a few seconds and try again"
+      : "当前模型服务请求较密集，请稍候几秒后再试";
+  }
+  if (UPSTREAM_GATEWAY_HTTP_PATTERN.test(rawMessage)) {
+    return locale === "en"
+      ? "The cloud model service is temporarily busy or unreachable. Please retry shortly"
+      : "云端模型服务暂时繁忙或响应超时，请稍后点击重试";
+  }
+  if (COPILOT_ROUTE_NOT_FOUND_PATTERN.test(rawMessage)) {
+    return locale === "en"
+      ? "Chat runtime endpoint could not be reached. Refresh the page or check your model plan"
+      : "对话服务路由连接异常，请刷新页面或检查右上角模型套餐设置后重试";
+  }
   if (TRANSPORT_TIMEOUT_MESSAGE_PATTERN.test(rawMessage)) {
     return locale === "en"
       ? TRANSPORT_ERROR_TEXT_EN.AGENT_RUN_TIMEOUT

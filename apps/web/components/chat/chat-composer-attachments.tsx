@@ -26,6 +26,19 @@ import {
 import {
   formatBytes, iconKindForMime, WHITELIST_LABELS, type AttachmentIconKind,
 } from "@/lib/chat-attachment-format";
+import {
+  EXTRA_EXTRACTABLE_ACCEPT_EXTENSIONS,
+  extractAttachmentText,
+  inferCanonicalAttachmentMime,
+  isSupportedDocumentOrTextFile,
+  type AttachmentExtractionResult,
+} from "@/lib/chat-attachment-extractor";
+import {
+  createLocalAttachmentId,
+  getLocalAttachmentFile,
+  isLocalAttachmentId,
+  registerExtractedAttachment,
+} from "@/lib/chat-attachment-local-store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -46,6 +59,10 @@ function attachmentCopy(key: MessageKey, params?: MessageParams): { text: string
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.maxBytesPerFile;
 const MAX_ATTACHMENTS = ATTACHMENT_LIMITS.maxAttachmentsPerMessage;
 const WHITELIST = new Set<string>(ATTACHMENT_MIME_ALLOWLIST as readonly string[]);
+const FILE_INPUT_ACCEPT = [
+  ...(ATTACHMENT_MIME_ALLOWLIST as readonly string[]),
+  ...EXTRA_EXTRACTABLE_ACCEPT_EXTENSIONS,
+].join(",");
 
 const TYPE_ICON: Record<AttachmentIconKind, LucideIcon> = {
   pdf: FileText, doc: FileText, sheet: FileSpreadsheet, slides: Presentation,
@@ -81,6 +98,11 @@ export interface LiveAttachment {
   readonly remote?: ChatAttachment;
   /** 保留原 File 供重试。 */
   readonly file?: File;
+  /** 客户端预提取的可读文本（PDF / TXT / MD / CSV / JSON 等），供本地与云端兜底接地。 */
+  readonly extractedText?: string;
+  readonly extractedChars?: number;
+  readonly isScannedPdf?: boolean;
+  readonly isLocalFile?: boolean;
 }
 
 export interface BannerState {
@@ -236,9 +258,23 @@ export function useChatAttachments(opts: {
    * 列表里就多一条空的「新对话」。不传时行为与从前完全一样（`threadId` 为空就上传失败）。
    */
   resolveThreadId?: () => Promise<string>;
+  /** 访客 / 本地离线模式：无需云端建线程或 `/attachments` 上传，直接在本地解析文本并登记 `local_file_<uuid>`。 */
+  localOnly?: boolean;
+  /** 已登录态遇到 401 或网络离线 `TypeError` 时，平滑降级为本地附件并保留已解析文本。 */
+  fallbackToLocalOnUnauthorized?: boolean;
 }) {
-  const { threadId, bearer, resolveThreadId, canWrite = true } = opts;
+  const {
+    threadId,
+    bearer,
+    resolveThreadId,
+    canWrite = true,
+    localOnly = false,
+    fallbackToLocalOnUnauthorized = false,
+  } = opts;
   const canWriteRef = React.useRef(canWrite); canWriteRef.current = canWrite;
+  const localOnlyRef = React.useRef(localOnly); localOnlyRef.current = localOnly;
+  const fallbackToLocalRef = React.useRef(fallbackToLocalOnUnauthorized);
+  fallbackToLocalRef.current = fallbackToLocalOnUnauthorized;
   const [attachments, setAttachments] = React.useState<LiveAttachment[]>([]);
   /**
    * `pickFiles` 需要"当前有几个附件"来判数量上限，但不能靠把 `attachments` 塞进
@@ -275,6 +311,11 @@ export function useChatAttachments(opts: {
   const cancelUploaded = React.useCallback(async (localId: string) => {
     const origin = uploads.current.get(localId);
     if (!origin?.serverId || cancelling.current.has(localId)) return;
+    if (isLocalAttachmentId(origin.serverId)) {
+      setAttachments(cur => cur.filter(a => a.localId !== localId));
+      uploads.current.delete(localId); removals.current.delete(localId);
+      return;
+    }
     cancelling.current.add(localId);
     patch(localId, {removing: true, removalRequested: true, removalError: undefined, removalCopy: undefined});
     try {
@@ -288,29 +329,94 @@ export function useChatAttachments(opts: {
     } finally { cancelling.current.delete(localId); }
   }, [patch]);
 
+  const finalizeLocalAttachment = React.useCallback(async (
+    localId: string,
+    file: File,
+    extraction: AttachmentExtractionResult | null,
+  ) => {
+    if (!canWriteRef.current) return;
+    const localServerId = createLocalAttachmentId();
+    const resolvedMime = inferCanonicalAttachmentMime(file.name, file.type);
+    const hasReadableExtraction = Boolean(
+      extraction && (extraction.charCount > 0 || extraction.isScannedPdf),
+    );
+    const localRemote: ChatAttachment = {
+      id: localServerId,
+      filename: file.name,
+      mime: WHITELIST.has(resolvedMime) ? resolvedMime : "text/plain",
+      bytes: file.size,
+      createdAt: new Date().toISOString(),
+      ...(hasReadableExtraction ? { extractionStatus: "extracted" as const } : {}),
+    };
+    if (extraction) {
+      registerExtractedAttachment(localServerId, extraction, file);
+    }
+    uploads.current.set(localId, { threadId: threadId || "local-thread", serverId: localServerId });
+    patch(localId, {
+      status: "uploaded",
+      serverId: localServerId,
+      bytes: localRemote.bytes,
+      mime: localRemote.mime,
+      progress: 1,
+      remote: localRemote,
+      isLocalFile: true,
+      extractedText: extraction?.extractedText,
+      extractedChars: extraction?.charCount,
+      isScannedPdf: extraction?.isScannedPdf,
+    });
+    if (removals.current.has(localId)) await cancelUploaded(localId);
+  }, [cancelUploaded, patch, threadId]);
+
   const doUpload = React.useCallback(async (localId: string, file: File) => {
     if (!canWriteRef.current) return;
+    const extractionPromise = extractAttachmentText(file).catch(() => null);
+    if (localOnlyRef.current) {
+      const extraction = await extractionPromise;
+      await finalizeLocalAttachment(localId, file, extraction);
+      return;
+    }
     try {
       const targetThreadId = threadId !== "" ? threadId : await resolveThreadId?.();
       if (!canWriteRef.current) return;
       if (!targetThreadId) throw new Error("no thread to attach to");
       const uploadBearer = bearer !== undefined ? bearer : getStoredSessionToken() ?? undefined;
       uploads.current.set(localId, {threadId: targetThreadId, bearer: uploadBearer});
-      const uploaded: ChatAttachment = await uploadAttachment(
-        targetThreadId, file, uploadBearer,
-        (fraction) => patch(localId, { progress: fraction }),
-      );
+      const uploadFile =
+        file.type && !WHITELIST.has(file.type) && isSupportedDocumentOrTextFile(file.name, file.type)
+          ? new File([file], file.name, { type: "text/plain", lastModified: file.lastModified })
+          : file;
+      const [uploaded, extraction] = await Promise.all([
+        uploadAttachment(
+          targetThreadId, uploadFile, uploadBearer,
+          (fraction) => patch(localId, { progress: fraction }),
+        ),
+        extractionPromise,
+      ]);
+      if (extraction) {
+        registerExtractedAttachment(uploaded.id, extraction, file);
+      }
       uploads.current.set(localId, {threadId: targetThreadId, bearer: uploadBearer, serverId: uploaded.id});
       patch(localId, {
         status: "uploaded", serverId: uploaded.id, bytes: uploaded.bytes, mime: uploaded.mime,
         progress: 1, remote: uploaded,
+        extractedText: extraction?.extractedText,
+        extractedChars: extraction?.charCount,
+        isScannedPdf: extraction?.isScannedPdf,
       });
       if (removals.current.has(localId)) await cancelUploaded(localId);
     } catch (err) {
+      if (
+        fallbackToLocalRef.current &&
+        ((err instanceof ApiError && err.status === 401) || err instanceof TypeError)
+      ) {
+        const extraction = await extractionPromise;
+        await finalizeLocalAttachment(localId, file, extraction);
+        return;
+      }
       const { text, copy, retryable } = describeUploadError(err);
       patch(localId, { status: "error", error: text, errorCopy: copy, retryable });
     }
-  }, [threadId, bearer, patch, resolveThreadId, cancelUploaded]);
+  }, [threadId, bearer, patch, resolveThreadId, cancelUploaded, finalizeLocalAttachment]);
 
   /**
    * 选择/拖入文件：客户端预检（数量/大小/类型，只为快反馈，服务端仍权威）→ 逐个并发上传。
@@ -344,7 +450,7 @@ export function useChatAttachments(opts: {
         nextBanner = { kind: "oversize", ...attachmentCopy("chatAttachments.oversizeBanner", { name: file.name, limit: formatBytes(MAX_FILE_BYTES) }) };
         continue;
       }
-      if (file.type && !WHITELIST.has(file.type)) {
+      if (file.type && !WHITELIST.has(file.type) && !isSupportedDocumentOrTextFile(file.name, file.type)) {
         nextBanner = { kind: "type", ...attachmentCopy("chatAttachments.typeBanner", { name: file.name, types: WHITELIST_LABELS }) };
         continue;
       }
@@ -570,7 +676,7 @@ export function ChatAttachmentDock({
         ref={ctl.fileInputRef}
         type="file"
         multiple
-        accept={(ATTACHMENT_MIME_ALLOWLIST as readonly string[]).join(",")}
+        accept={FILE_INPUT_ACCEPT}
         className="hidden"
         data-testid="chat-attachment-file-input"
         disabled={disabled}
@@ -762,7 +868,7 @@ export function ChatSidebarUploadButton({
         ref={localInputRef}
         type="file"
         multiple
-        accept={(ATTACHMENT_MIME_ALLOWLIST as readonly string[]).join(",")}
+        accept={FILE_INPUT_ACCEPT}
         className="hidden"
         data-testid="chat-materials-upload-input"
         onChange={(e) => { ctl.pickFiles(e.target.files); e.target.value = ""; }}
@@ -787,8 +893,13 @@ export function ChatSidebarUploadButton({
 function ImageAttachmentThumb({
   att, threadId, onOpen, fallback,
 }: { att: ChatAttachment; threadId: string; onOpen: () => void; fallback: React.ReactNode }) {
-  const { src, failed } = useAuthedImageSrc(apiUrl(`/chat/threads/${threadId}/attachments/${att.id}/content`));
-  if (!src || failed) return <>{fallback}</>;
+  const localFile = isLocalAttachmentId(att.id) ? getLocalAttachmentFile(att.id) : undefined;
+  const localSrc = useLocalFileUrl(localFile);
+  const { src: authedSrc, failed } = useAuthedImageSrc(
+    localFile ? null : apiUrl(`/chat/threads/${threadId}/attachments/${att.id}/content`),
+  );
+  const src = localSrc ?? authedSrc;
+  if (!src || (!localSrc && failed)) return <>{fallback}</>;
   return (
     <button
       type="button"
@@ -1174,10 +1285,22 @@ function ComposerAttachmentChip({
   const isError = att.status === "error";
   const isUploading = att.status === "uploading";
   const percent = Math.round((att.progress ?? 0) * 100);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const errorText = att.errorCopy ? t(att.errorCopy.key, att.errorCopy.params) : att.error;
   const removalText = att.removalCopy ? t(att.removalCopy.key, att.removalCopy.params) : att.removalError;
   const statusWord = removalText ?? (att.removing ? t("chatAttachments.removing") : isUploading ? t("chatAttachments.uploading", { percent }) : isError ? t("chatAttachments.failedStatus", { reason: errorText ?? t("chatAttachments.unknownReason") }) : t("chatAttachments.ready"));
+  const hasParsedText =
+    att.status === "uploaded" &&
+    !att.isScannedPdf &&
+    ((att.extractedChars ?? 0) > 0 || att.remote?.extractionStatus === "extracted");
+  const parsedBadgeLabel =
+    locale === "en"
+      ? att.isScannedPdf
+        ? "Scanned PDF"
+        : "Parsed text"
+      : att.isScannedPdf
+        ? "扫描件"
+        : "已解析文字";
 
   return (
     <li
@@ -1233,7 +1356,19 @@ function ComposerAttachmentChip({
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-11 font-medium text-card-foreground">{att.filename}</span>
               <span className={`truncate text-9 ${isError ? "text-destructive" : "text-muted-foreground"}`}>
-                {isError ? errorText : isUploading ? t("chatAttachments.uploading", { percent }) : formatBytes(att.bytes)}
+                {isError ? errorText : isUploading ? t("chatAttachments.uploading", { percent }) : (
+                  <>
+                    {formatBytes(att.bytes)}
+                    {hasParsedText || (att.status === "uploaded" && att.isScannedPdf) ? (
+                      <span
+                        className="ml-1 text-primary"
+                        data-testid={`${idPrefix}-parsed-badge-${att.localId}`}
+                      >
+                        · {parsedBadgeLabel}
+                      </span>
+                    ) : null}
+                  </>
+                )}
               </span>
             </span>
           </>

@@ -87,6 +87,11 @@ import { detectComposerMention, type ComposerMention } from "@/lib/composer-ment
 
 import { useChatAttachments, type ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
 import {
+  buildForwardedAttachmentPayloads,
+  isLocalAttachmentId,
+} from "@/lib/chat-attachment-local-store";
+import type { ExtractedAttachmentPayload } from "@/lib/chat-attachment-extractor";
+import {
   getGuestThreadRecord,
   isGuestLocalSession,
   syncGuestThreadMessages,
@@ -986,11 +991,14 @@ function useCopilotKitV2PanelController({
     },
     onNothingSaved: () => setNotice({ key: "chatComposer.runtime.voiceEmpty" }),
   }));
+  const isLocalAttachmentMode = sessionToken === null || isGuestLocal;
   const attach = useChatAttachments({
     threadId: attachmentThreadId ?? "",
     canWrite: canWrite && !archived,
     bearer: sessionToken ?? undefined,
-    resolveThreadId: initialChatThreadId === null ? resolveAttachmentThreadId : undefined,
+    resolveThreadId: initialChatThreadId === null && !isLocalAttachmentMode ? resolveAttachmentThreadId : undefined,
+    localOnly: isLocalAttachmentMode,
+    fallbackToLocalOnUnauthorized: true,
   });
 
   /**
@@ -1346,7 +1354,10 @@ function useCopilotKitV2PanelController({
       // chat-parity-attachments (issue #2022) -- 本轮真实带出去的附件（服务端上传接口
       // 回的原始实体行）。`attachmentIds` 从同一份派生，不另数一遍。
       const sentAttachments = opts?.attachments ?? attach.uploadedAttachments;
-      const attachmentIds = sentAttachments.map((a) => a.id);
+      const allAttachmentIds = sentAttachments.map((a) => a.id);
+      const serverAttachmentIds = allAttachmentIds.filter((id) => !isLocalAttachmentId(id));
+      const hasLocalAttachment = allAttachmentIds.some((id) => isLocalAttachmentId(id));
+      const extractedAttachments = buildForwardedAttachmentPayloads(sentAttachments);
       lastSentRef.current = { text, attachments: sentAttachments, clientMessageId, hostContext: hostAttempt.context };
       // issue #4180 —— 这一条是本会话真的发出去的（不是重试复用同一个 id 的第二次登记也无妨，
       // Set 天然去重）。
@@ -1368,17 +1379,17 @@ function useCopilotKitV2PanelController({
        *   `opts.attachments` 原样传回来（见本回调 `opts` 的文档），走的还是同一批
        *   服务端 id，不需要重新上传。
        */
-      if (attachmentIds.length > 0) {
+      if (allAttachmentIds.length > 0) {
         setUserMessageAttachments((cur) => new Map(cur).set(clientMessageId, sentAttachments));
         if (!opts?.retry) attach.clear();
       }
       // 附件必须挂在它们实际所在的那条真实线程上（`acceptHumanMessage` 校验
-      // attachmentIds 归属），所以本轮一旦带了附件，chatThreadId 就必须是
+      // attachmentIds 归属），所以本轮一旦带了服务端附件，chatThreadId 就必须是
       // `attachmentThreadId`——即便这是 turn 1（DA-19g 原本"turn 1 不传"的前提是
-      // "还没有任何真实线程"，本轮已经因为附件而有了）。没有附件的路径完全不变。
-      let chatThreadId = chatThreadIdRef.current ?? (attachmentIds.length > 0 ? attachmentThreadId : null);
+      // "还没有任何真实线程"，本轮已经因为附件而有了）。没有服务端附件的路径完全不变。
+      let chatThreadId = chatThreadIdRef.current ?? (serverAttachmentIds.length > 0 ? attachmentThreadId : null);
       try {
-        if (!chatThreadId && projectId) chatThreadId = await resolveAttachmentThreadId();
+        if (!chatThreadId && projectId && !isLocalAttachmentMode) chatThreadId = await resolveAttachmentThreadId();
         if (!hostAttempt.isCurrent(chatThreadId)) return false;
         // DA-19g -- echo the resolved Chat thread id back on every turn AFTER the first
         // (see the `chatThreadIdRef` block above for why this is the fix, not a new
@@ -1388,6 +1399,8 @@ function useCopilotKitV2PanelController({
         // callback's own `opts` doc + `lastSentRef`'s head comment for why).
         const forwardedProps: {
           chatThreadId?: string; attachmentIds?: readonly string[]; clientMessageId: string;
+          attachments?: readonly ExtractedAttachmentPayload[];
+          hasLocalAttachment?: boolean;
           mountedSkillIds?: readonly string[];
           realtimeContext?: { readonly boardId: string; readonly selectedObjectIds: readonly string[] };
           modelRoutingPolicy?: {
@@ -1398,7 +1411,9 @@ function useCopilotKitV2PanelController({
           };
         } = { ...hostAttempt.forwardedProps, clientMessageId };
         if (chatThreadId !== null) forwardedProps.chatThreadId = chatThreadId;
-        if (attachmentIds.length > 0) forwardedProps.attachmentIds = attachmentIds;
+        if (serverAttachmentIds.length > 0) forwardedProps.attachmentIds = serverAttachmentIds;
+        if (extractedAttachments.length > 0) forwardedProps.attachments = extractedAttachments;
+        if (hasLocalAttachment) forwardedProps.hasLocalAttachment = true;
         if (realtimeContext) forwardedProps.realtimeContext = realtimeContext;
         const activePolicy = readCachedModelRoutingPolicy();
         const activeSlot =
@@ -1483,7 +1498,7 @@ function useCopilotKitV2PanelController({
         return acceptedRunEpoch.current > acceptedBefore;
       }
     },
-    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken,isGuestLocal,initialChatThreadId,threadId],
+    [attemptErrors, runTrace.liveSignal.generation, agent, copilotkit, attachmentPrompt, inputDraft, setInputDraft, attach, attachmentThreadId, onMessageSent, acceptedRunEpoch, projectId, resolveAttachmentThreadId, realtimeContext, sendIsBlocked, scrollMessagesToBottom, prepareHostSend,prepareHostAcceptance,cancelHostAcceptance,draftSession?.userId,draftSession?.sessionToken,isGuestLocal,isLocalAttachmentMode,initialChatThreadId,threadId],
 
   );
 
@@ -1676,9 +1691,8 @@ function useCopilotKitV2PanelController({
       话，常驻等于说两遍。改成用户「试图」发送（空输入按 Enter）时短暂出现一次；
       其余禁用理由（归档 / 运行中 / 上传中）仍然常驻，那些是用户猜不到的。
   */
-  // issue #2520 —— 附件线程改为第一次上传时按需建（见上面 `resolveAttachmentThreadId`），
-  // 📎 不再等预建完成，只看是否登录（未登录上传本来就要鉴权）。
-  const attachDisabled = !canWrite || archived || agent.isRunning || sessionToken === null;
+  // 访客/本地离线与登录态统一开放 📎 材料添加：未登录时走客户端即时解析与 `local_file_<uuid>`。
+  const attachDisabled = !canWrite || archived || agent.isRunning;
   const [attachOpen, setAttachOpen] = React.useState(false);
   React.useEffect(() => { if (attachDisabled) setAttachOpen(false); }, [attachDisabled]);
   const [emptySendHint, setEmptySendHint] = React.useState(false);

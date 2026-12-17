@@ -60,6 +60,12 @@ import { COPILOTKIT_V2_SELECTED_AGENT_HEADER } from "@/lib/copilotkit-v2-agent-h
 import { buildAguiAgentQuery } from "@/lib/copilotkit-v2-agent-query";
 import { buildAguiUrl } from "@/lib/copilotkit-v2-agui-url";
 import { buildGuestMcpTurn } from "@/lib/guest-mcp-turn";
+import {
+  extractAttachmentTextFromBytes,
+  formatAttachmentGroundingBlock,
+  MAX_EXTRACTED_ATTACHMENT_CHARS,
+  type ExtractedAttachmentPayload,
+} from "@/lib/chat-attachment-extractor";
 
 const BASE_PATH = "/api/copilotkit";
 const GUEST_BEARER = "Bearer guest-local-offline";
@@ -97,6 +103,96 @@ function isGuestLocalRequest(request: Request): boolean {
   if (auth === GUEST_BEARER) return true;
   if (!auth && resolveLocalCoreUrl() !== null) return true;
   return false;
+}
+
+function decodeBase64Bytes(b64: string): Uint8Array {
+  const clean = b64.includes(",") ? (b64.split(",")[1] ?? "") : b64;
+  const bin = Buffer.from(clean.trim(), "base64");
+  return new Uint8Array(bin.buffer, bin.byteOffset, bin.byteLength);
+}
+
+function resolveForwardedAttachments(
+  forwardedProps: Record<string, unknown>,
+  topLevelAttachments?: unknown,
+): ExtractedAttachmentPayload[] {
+  const rawList = Array.isArray(forwardedProps.attachments)
+    ? forwardedProps.attachments
+    : Array.isArray(topLevelAttachments)
+      ? topLevelAttachments
+      : [];
+  const out: ExtractedAttachmentPayload[] = [];
+  for (const raw of rawList.slice(0, 10)) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === "string" && item.id.trim() ? item.id.trim() : `att-${out.length + 1}`;
+    const filename =
+      typeof item.filename === "string" && item.filename.trim()
+        ? item.filename.trim()
+        : typeof item.name === "string" && item.name.trim()
+          ? item.name.trim()
+          : "attachment";
+    const mime =
+      typeof item.mime === "string" && item.mime.trim()
+        ? item.mime.trim()
+        : "application/octet-stream";
+    const bytes = typeof item.bytes === "number" && Number.isFinite(item.bytes) ? item.bytes : 0;
+    const pageCount =
+      typeof item.pageCount === "number" && Number.isFinite(item.pageCount)
+        ? item.pageCount
+        : undefined;
+    if (typeof item.extractedText === "string" && (item.extractedText.trim().length > 0 || item.isScannedPdf === true)) {
+      const sliced = item.extractedText.slice(0, MAX_EXTRACTED_ATTACHMENT_CHARS + 256);
+      out.push({
+        id,
+        filename,
+        mime,
+        bytes,
+        ...(pageCount !== undefined ? { pageCount } : {}),
+        charCount: typeof item.charCount === "number" ? item.charCount : sliced.length,
+        truncated: Boolean(item.truncated) || item.extractedText.length > sliced.length,
+        isScannedPdf: Boolean(item.isScannedPdf),
+        extractedText: sliced,
+      });
+      continue;
+    }
+    if (typeof item.contentBase64 === "string" && item.contentBase64.trim().length > 0) {
+      const decoded = decodeBase64Bytes(item.contentBase64);
+      const extracted = extractAttachmentTextFromBytes(decoded, filename, mime);
+      out.push({
+        id,
+        filename,
+        mime: extracted.mime,
+        bytes: bytes || decoded.byteLength,
+        ...(extracted.pageCount !== undefined ? { pageCount: extracted.pageCount } : {}),
+        charCount: extracted.charCount,
+        truncated: extracted.truncated,
+        isScannedPdf: extracted.isScannedPdf,
+        extractedText: extracted.extractedText,
+      });
+    }
+  }
+  return out;
+}
+
+function sameUrlOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
+
+function readForwardedPolicyPreset(forwardedProps: Record<string, unknown>): string | null {
+  const mrp = forwardedProps.modelRoutingPolicy;
+  if (typeof mrp === "string" && mrp.trim()) return mrp.trim();
+  if (typeof mrp === "object" && mrp !== null) {
+    const preset = (mrp as { preset?: unknown }).preset;
+    if (typeof preset === "string" && preset.trim()) return preset.trim();
+  }
+  if (typeof forwardedProps.policyPreset === "string" && forwardedProps.policyPreset.trim()) {
+    return forwardedProps.policyPreset.trim();
+  }
+  return null;
 }
 
 function encodeSseEvent(event: Record<string, unknown>): Uint8Array {
@@ -426,6 +522,25 @@ function createGuestLocalAguiFetch(
       }))
       .filter((m) => m.content.trim().length > 0);
 
+    const rawLastUserMessage = [...llmMessages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const resolvedAttachments = resolveForwardedAttachments(forwardedProps, body.attachments);
+    const attachmentGrounding = formatAttachmentGroundingBlock(resolvedAttachments);
+    if (attachmentGrounding.length > 0) {
+      let attachedToUser = false;
+      for (let idx = llmMessages.length - 1; idx >= 0; idx -= 1) {
+        if (llmMessages[idx]?.role === "user") {
+          llmMessages[idx] = {
+            role: "user",
+            content: `${llmMessages[idx]!.content}\n\n${attachmentGrounding}`,
+          };
+          attachedToUser = true;
+          break;
+        }
+      }
+      if (!attachedToUser) {
+        llmMessages.push({ role: "user", content: attachmentGrounding });
+      }
+    }
     const lastUserMessage = [...llmMessages].reverse().find((m) => m.role === "user")?.content ?? "";
 
     const events: Record<string, unknown>[] = [
@@ -515,7 +630,7 @@ function createGuestLocalAguiFetch(
         ? (forwardedProps.skillInvoke as { name?: string; arguments?: Record<string, unknown> })
         : null;
     const slashSkillMatch = /^\/(?:skill\s+)?([a-zA-Z0-9_.:/-]+)(?:\s+([\s\S]*))?$/.exec(
-      lastUserMessage.trim(),
+      rawLastUserMessage.trim(),
     );
 
     let toolToInvoke: { name: string; args: Record<string, unknown> } | null = null;
@@ -665,7 +780,7 @@ function createGuestLocalAguiFetch(
           capability: "text.generate",
           slotId: typeof forwardedProps.slotId === "string" ? forwardedProps.slotId : "chat.fast",
           preferredModelId: selectedModel ?? undefined,
-          hasLocalAttachment: Boolean(forwardedProps.hasLocalAttachment),
+          hasLocalAttachment: Boolean(forwardedProps.hasLocalAttachment) || resolvedAttachments.length > 0,
           ...runtimePolicyFields,
           input: {
             messages: mcpTurn?.input.messages ?? llmMessages,
@@ -834,9 +949,10 @@ function createGuestLocalAguiFetch(
  * route handler，不允许导出额外名字。
  */
 function aguiUrl(path: string): string {
+  const serverInternal = process.env.API_INTERNAL_URL?.trim().replace(/\/$/, "");
   return buildAguiUrl(path, {
     internalPort: process.env.APP_API_PORT,
-    apiBaseUrl: apiBaseUrl(),
+    apiBaseUrl: serverInternal || apiBaseUrl(),
     pathPrefix: process.env.NEXT_PUBLIC_API_PATH_PREFIX,
   });
 }
@@ -882,6 +998,110 @@ function resolveAgentQuery(request: Request): string {
  * 更大的问题——候选本身来自 `listCapabilities(orgId, "agent")`，已经按请求方所在 org
  * 过滤过，本层不需要也不应该重复这条判断。
  */
+function createAuthenticatedAguiFetch(
+  targetAguiUrl: string,
+  coreUrl: string | null,
+  request: Request,
+): HttpAgentFetchFn {
+  const authorization = request.headers.get("authorization");
+  const selectedModel =
+    request.headers.get("x-workspacex-selected-model")?.trim() ||
+    request.headers.get("x-workspacex-model")?.trim() ||
+    null;
+  const policyHeader = request.headers.get("x-workspacex-model-policy")?.trim() || null;
+
+  return async (url, init) => {
+    let parsedBody: Record<string, unknown> | null = null;
+    if (typeof init.body === "string" && init.body.trim().startsWith("{")) {
+      try {
+        parsedBody = JSON.parse(init.body) as Record<string, unknown>;
+      } catch {
+        parsedBody = null;
+      }
+    }
+    const forwardedProps =
+      parsedBody && typeof parsedBody.forwardedProps === "object" && parsedBody.forwardedProps !== null
+        ? (parsedBody.forwardedProps as Record<string, unknown>)
+        : {};
+    const forwardedPreset = readForwardedPolicyPreset(forwardedProps);
+
+    // Fix Desktop Tauri self-loop: when API_INTERNAL_URL points back to the local workspacex-core
+    // gateway (`http://127.0.0.1:<gw>/api`), fetching `${gw}/api/copilotkit/agui` loops back into
+    // Next.js `/api/copilotkit/[[...slug]]` (404) because `gateway.rs` routes `/api/copilotkit*`
+    // to the web sidecar. Route directly to `POST ${coreUrl}/api/copilotkit` (`core_copilotkit_stream`)
+    // instead, and also use `coreUrl` when Plan A (`local-only`), Plan D (`custom` BYOK), or local-only
+    // attachments are explicitly active on Desktop.
+    let targetPathLoopsCopilotPrefix = false;
+    try {
+      targetPathLoopsCopilotPrefix = new URL(targetAguiUrl).pathname.startsWith("/api/copilotkit/");
+    } catch {
+      targetPathLoopsCopilotPrefix = targetAguiUrl.includes("/api/copilotkit/");
+    }
+    const aguiLoopsIntoCore =
+      coreUrl !== null && (sameUrlOrigin(targetAguiUrl, coreUrl) || targetPathLoopsCopilotPrefix);
+    const explicitDesktopCorePreset =
+      coreUrl !== null &&
+      (forwardedPreset === "local-only" ||
+        forwardedPreset === "custom" ||
+        Boolean(forwardedProps.hasLocalAttachment));
+
+    if (coreUrl !== null && (aguiLoopsIntoCore || explicitDesktopCorePreset)) {
+      const headers = new Headers(init.headers);
+      headers.set("Content-Type", "application/json");
+      if (authorization) headers.set("Authorization", authorization);
+      if (policyHeader) {
+        headers.set("x-workspacex-model-policy", policyHeader);
+      } else if (forwardedPreset) {
+        headers.set("x-workspacex-model-policy", forwardedPreset);
+      }
+      if (selectedModel) headers.set("x-workspacex-selected-model", selectedModel);
+      return fetch(`${coreUrl}/api/copilotkit`, {
+        ...init,
+        method: "POST",
+        headers,
+      });
+    }
+
+    // For direct Cloud `/copilotkit/agui`: if there are local-only fallback attachments (`local_file_*`)
+    // that have no server `attachmentIds` in Postgres, inject their extracted text grounding into the
+    // outgoing turn payload so the cloud model still receives the document text.
+    if (parsedBody) {
+      const serverIds = new Set<string>(
+        Array.isArray(forwardedProps.attachmentIds)
+          ? forwardedProps.attachmentIds.filter((id): id is string => typeof id === "string")
+          : [],
+      );
+      const localOnlyAttachments = resolveForwardedAttachments(
+        forwardedProps,
+        parsedBody.attachments,
+      ).filter((att) => !serverIds.has(att.id));
+      if (localOnlyAttachments.length > 0 && Array.isArray(parsedBody.messages)) {
+        const grounding = formatAttachmentGroundingBlock(localOnlyAttachments);
+        if (grounding.length > 0) {
+          const nextMessages = [...parsedBody.messages];
+          for (let i = nextMessages.length - 1; i >= 0; i -= 1) {
+            const msg = nextMessages[i];
+            if (typeof msg === "object" && msg !== null && (msg as { role?: unknown }).role === "user") {
+              const prevContent =
+                typeof (msg as { content?: unknown }).content === "string"
+                  ? ((msg as { content: string }).content)
+                  : "";
+              nextMessages[i] = { ...msg, content: `${prevContent}\n\n${grounding}` };
+              break;
+            }
+          }
+          return fetch(url, {
+            ...init,
+            body: JSON.stringify({ ...parsedBody, messages: nextMessages }),
+          });
+        }
+      }
+    }
+
+    return fetch(url, init);
+  };
+}
+
 const agents: AgentsFactory = ({ request }) => {
   if (isGuestLocalRequest(request)) {
     const rawSelectedHeader = request.headers.get(COPILOTKIT_V2_SELECTED_AGENT_HEADER)?.trim() || null;
@@ -901,13 +1121,16 @@ const agents: AgentsFactory = ({ request }) => {
   }
   const agentQuery = resolveAgentQuery(request);
   const authorization = request.headers.get("authorization");
+  const targetUrl = aguiUrl(`/copilotkit/agui${agentQuery}`);
+  const coreUrl = resolveLocalCoreUrl();
   return {
     default: new HttpAgent({
-      url: aguiUrl(`/copilotkit/agui${agentQuery}`),
+      url: targetUrl,
       // 真实转发浏览器请求自带的 Authorization 头；未登录请求没有这个头，
       // 下游 `copilotkit-agui.controller.ts` 的 `assertPrincipal` 会如实 401，
       // 不在这一层伪造一个 header 掩盖过去。
       headers: authorization !== null ? { Authorization: authorization } : {},
+      fetch: createAuthenticatedAguiFetch(targetUrl, coreUrl, request),
     }),
   };
 };
