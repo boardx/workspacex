@@ -158,6 +158,7 @@ describe("F180 signed guided-research visual contract", () => {
     const search = render(<GuidedResearchFlow step="search" sessionId="grs-visual" />);
     await screen.findByTestId("research-flow-search");
     expect(search.container).not.toHaveTextContent("演示检索结果");
+    fireEvent.click(screen.getByRole("button", { name: /查看研究资料/ }));
     for (const sourceLink of within(screen.getByTestId("guided-research-source-evidence")).getAllByRole("link")) {
       expect(sourceLink).toHaveAttribute("href", "https://example.org/policy");
     }

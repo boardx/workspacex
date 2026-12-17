@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { ResearchLoading } from "./guided-research-presentation";
 import { ResearchIntake } from "./research-intake";
 import { GuidedResearchSixStepShell } from "./guided-research-six-step-shell";
 import { guidedResearchRoute } from "@/lib/guided-research-routes";
@@ -25,6 +26,7 @@ export function ResearchNewRoute() {
   const router = useRouter();
   const projectId = useSearchParams().get("projectId");
   const optionalSession = useOptionalSession();
+  const [navigating, startNavigation] = React.useTransition();
   const [dirty, setDirty] = useState(false);
 
   const hasStoredOrActiveSession = Boolean(
@@ -50,7 +52,7 @@ export function ResearchNewRoute() {
       onBack={() => router.push(withProjectId("/research", projectId))}
       onNavigate={() => undefined}
       main={
-        <ResearchIntake
+        navigating ? <ResearchLoading node="outline" /> : <ResearchIntake
           key={projectId}
           projectId={projectId}
           session={null}
@@ -70,7 +72,7 @@ export function ResearchNewRoute() {
           onWorkflow={() => undefined}
           onNavigate={(step, id) => {
             if (id) {
-              router.push(
+              startNavigation(() => router.push(
                 withProjectId(
                   guidedResearchRoute(
                     id,
@@ -86,7 +88,7 @@ export function ResearchNewRoute() {
                   ),
                   projectId,
                 ),
-              );
+              ));
             }
           }}
         />

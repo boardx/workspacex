@@ -86,15 +86,14 @@ export function ResearchLoading({ node }: { node: ResearchNode }) {
   const { t } = useI18n();
   const copy = loadingCopy[node];
   return (
-    <section data-testid="research-step-loading" aria-busy="true" className="min-w-0">
-      <div role="status" aria-live="polite" aria-atomic="true" className="flex items-start gap-3 rounded-lg border border-border bg-card p-5 text-card-foreground sm:p-6">
+    <section data-testid="research-step-loading" aria-busy="true" className="mx-auto w-full max-w-3xl px-3 pt-12">
+      <div role="status" aria-live="polite" aria-atomic="true" className="flex items-start gap-3 py-4 text-card-foreground">
         <Badge tone="primary" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full p-0">
           <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         </Badge>
         <div className="min-w-0 space-y-2">
           <h2 className="text-18 font-semibold tracking-tight text-background-foreground">{t(copy.title)}</h2>
           <p className="text-13 leading-relaxed text-muted-foreground">{t(copy.description)}</p>
-          <p className="text-12 text-muted-foreground">{t("research.loading.auto")}</p>
         </div>
       </div>
     </section>
