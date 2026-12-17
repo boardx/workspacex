@@ -115,23 +115,51 @@ function OrgAdminShell({
 
 /** `/org-admin/members` —— 成员，与 `/admin`（总览）平级。 */
 export function OrgMembersScreen() {
-  const { t } = useI18n();
-  const { session, identity } = useSession();
+  const { t, locale } = useI18n();
+  const { session, identity, status } = useSession();
   const orgId = session?.currentOrgId ?? null;
-  const isAdmin = identity?.orgRole === "admin";
+  const isGuestOrg = orgId === "guest-local-org" || session?.userId === "local-guest-user";
+  const isAdmin = identity?.orgRole === "admin" && !isGuestOrg;
   return (
     <OrgAdminShell active="org-members" icon={UserCog} title={t("orgMembers.members")}>
-      {orgId ? <MembersTab orgId={orgId} isAdmin={isAdmin} currentUserId={session?.userId ?? null} /> : <LoadingSkeleton rows={3} />}
+      {isGuestOrg || (status !== "loading" && !orgId) ? (
+        <div
+          data-testid="org-admin-auth-required"
+          className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground space-y-3"
+        >
+          <p className="font-medium text-foreground">
+            {locale === "en"
+              ? "Organization administrator permission required"
+              : "需要组织管理员权限"}
+          </p>
+          <p>
+            {locale === "en"
+              ? "Sign in with an organization administrator account to view and manage workspace members."
+              : "请使用具有组织管理员权限的 WorkspaceX 账号登录后查看和管理成员。"}
+          </p>
+          <a
+            href="/login?next=%2Forg-admin%2Fmembers"
+            className="inline-flex items-center rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            {locale === "en" ? "Sign in" : "前往登录"}
+          </a>
+        </div>
+      ) : orgId ? (
+        <MembersTab orgId={orgId} isAdmin={isAdmin} currentUserId={session?.userId ?? null} />
+      ) : (
+        <LoadingSkeleton rows={3} />
+      )}
     </OrgAdminShell>
   );
 }
 
 /** `/org-admin/invites` —— 邀请，与 `/admin`（总览）平级。 */
 export function OrgInvitesScreen() {
-  const { t } = useI18n();
-  const { session, identity } = useSession();
+  const { t, locale } = useI18n();
+  const { session, identity, status } = useSession();
   const orgId = session?.currentOrgId ?? null;
-  const isAdmin = identity?.orgRole === "admin";
+  const isGuestOrg = orgId === "guest-local-org" || session?.userId === "local-guest-user";
+  const isAdmin = identity?.orgRole === "admin" && !isGuestOrg;
   // 一次性激活链接（invite-link-and-reads delta ①）：这个屏现在是独立路由，路由切换
   // 本来就会卸载整个屏——"切走这个 tab 不销毁"的旧顾虑（见文件头历史注 D1）不再适用，
   // 但功能行为不能倒退：同一个屏内"关闭/覆盖"逻辑仍然维持，state 挂在这里（屏顶层）
@@ -141,7 +169,29 @@ export function OrgInvitesScreen() {
   const [sharedLinkReveal, setSharedLinkReveal] = React.useState<SharedLinkReveal | null>(null);
   return (
     <OrgAdminShell active="org-invites" icon={Mail} title={t("orgMembers.invitations")}>
-      {orgId ? (
+      {isGuestOrg || (status !== "loading" && !orgId) ? (
+        <div
+          data-testid="org-admin-invites-auth-required"
+          className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground space-y-3"
+        >
+          <p className="font-medium text-foreground">
+            {locale === "en"
+              ? "Organization administrator permission required"
+              : "需要组织管理员权限"}
+          </p>
+          <p>
+            {locale === "en"
+              ? "Sign in with an organization administrator account to manage organization invitations."
+              : "请使用具有组织管理员权限的 WorkspaceX 账号登录后管理组织邀请。"}
+          </p>
+          <a
+            href="/login?next=%2Forg-admin%2Finvites"
+            className="inline-flex items-center rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            {locale === "en" ? "Sign in" : "前往登录"}
+          </a>
+        </div>
+      ) : orgId ? (
         <InvitesTab
           orgId={orgId}
           isAdmin={isAdmin}

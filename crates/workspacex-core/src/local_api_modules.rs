@@ -101,7 +101,18 @@ pub(crate) async fn try_handle_module_request(
     }
     if matches!(
         segs.first().copied(),
-        Some("tasks" | "home" | "inbox" | "feedback" | "organizations")
+        Some(
+            "tasks"
+                | "home"
+                | "inbox"
+                | "feedback"
+                | "organizations"
+                | "workflow-instances"
+                | "workflows"
+                | "messaging"
+                | "mcp"
+                | "recordings"
+        )
     ) {
         return handle_home_inbox_feedback_routes(state, method, path, segs, query, locale, req)
             .await;
@@ -1500,6 +1511,110 @@ async fn handle_home_inbox_feedback_routes(
                 }
             }
         }
+    }
+
+    // GET /organizations/:orgId/members — local single-user workspace roster (prevents 404 on /tasks & /org-admin)
+    if *method == Method::GET && segs.len() == 3 && segs[0] == "organizations" && segs[2] == "members" {
+        let org_id = if segs[1].is_empty() { DEFAULT_LOCAL_ORG_ID } else { segs[1] };
+        let en = locale == "en";
+        return Some(
+            Json(json!({
+                "orgId": org_id,
+                "members": [{
+                    "id": "local-guest-user",
+                    "userId": "local-guest-user",
+                    "displayName": if en { "Local User" } else { "本机访客" },
+                    "email": "local@workspacex.local",
+                    "role": "member",
+                    "status": "active"
+                }],
+                "items": [{
+                    "id": "local-guest-user",
+                    "userId": "local-guest-user",
+                    "displayName": if en { "Local User" } else { "本机访客" },
+                    "email": "local@workspacex.local",
+                    "role": "member",
+                    "status": "active"
+                }],
+                "total": 1
+            }))
+            .into_response(),
+        );
+    }
+
+    // GET /workflow-instances & GET /workflows — local desktop read surface (prevents 404 on /workflows)
+    if *method == Method::GET && segs.len() == 1 && (segs[0] == "workflow-instances" || segs[0] == "workflows") {
+        return Some(
+            Json(json!({
+                "items": [],
+                "instances": [],
+                "workflows": [],
+                "total": 0,
+                "mode": "local-offline"
+            }))
+            .into_response(),
+        );
+    }
+
+    // GET /messaging/friends | /messaging/colleagues | /messaging/channels — local desktop read surface
+    if *method == Method::GET && segs.len() == 2 && segs[0] == "messaging"
+        && matches!(segs[1], "friends" | "colleagues" | "channels" | "conversations")
+    {
+        return Some(
+            Json(json!({
+                "items": [],
+                "friends": [],
+                "colleagues": [],
+                "channels": [],
+                "conversations": [],
+                "total": 0,
+                "mode": "local-offline"
+            }))
+            .into_response(),
+        );
+    }
+
+    // GET /mcp/servers — bridge to local MCP tools (prevents 404 on /chat MCP probe)
+    if *method == Method::GET && segs.len() == 2 && segs[0] == "mcp" && segs[1] == "servers" {
+        return Some(
+            Json(json!({
+                "servers": [{
+                    "id": "local-workspacex-mcp",
+                    "name": "WorkspaceX Local Tools",
+                    "transport": "local-builtin",
+                    "status": "connected",
+                    "enabled": true
+                }],
+                "items": [{
+                    "id": "local-workspacex-mcp",
+                    "name": "WorkspaceX Local Tools",
+                    "transport": "local-builtin",
+                    "status": "connected",
+                    "enabled": true
+                }],
+                "total": 1
+            }))
+            .into_response(),
+        );
+    }
+
+    // GET /recordings — alias for local_realtime_transcriptions list
+    if *method == Method::GET && segs.len() == 1 && segs[0] == "recordings" {
+        let mut items: Vec<Value> = Vec::new();
+        if let Ok(conn) = state.local_workspace.conn.lock() {
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT record_json FROM local_realtime_transcriptions ORDER BY updated_at DESC LIMIT 100",
+            ) {
+                if let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) {
+                    for raw in rows.flatten() {
+                        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+                            items.push(v);
+                        }
+                    }
+                }
+            }
+        }
+        return Some(Json(json!({ "items": items, "recordings": items, "total": items.len() })).into_response());
     }
 
     // GET /organizations/:orgId/home-config

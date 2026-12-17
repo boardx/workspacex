@@ -119,9 +119,12 @@ function SessionAppShell({
   // （路径 + 查询串）编码进 `?next=`，`LoginSessionGate` 与 `LoginForm` 登录
   // 成功后据此跳回原页——见 `lib/return-to.ts` 头注。
   const [guestMode, setGuestMode] = React.useState(false);
+  const [explicitGuestQuery, setExplicitGuestQuery] = React.useState(false);
 
   React.useEffect(() => {
-    const allowed = isGuestModeActive() || isGuestAllowedPath(window.location.pathname);
+    const hasGuestParam = new URLSearchParams(window.location.search).get("guest") === "1";
+    if (hasGuestParam) setExplicitGuestQuery(true);
+    const allowed = hasGuestParam || isGuestModeActive() || isGuestAllowedPath(window.location.pathname);
     if (allowed) {
       setGuestModeActive(true);
       setGuestMode(true);
@@ -140,7 +143,7 @@ function SessionAppShell({
     router.replace(next === DEFAULT_LANDING ? "/login" : `/login?next=${encodeURIComponent(next)}`);
   }, [router, session.status]);
 
-  if (session.status === "anonymous" && guestMode) {
+  if ((session.status === "anonymous" || (session.status === "loading" && explicitGuestQuery)) && guestMode) {
     const exitGuest = () => {
       setGuestModeActive(false);
       setGuestMode(false);
