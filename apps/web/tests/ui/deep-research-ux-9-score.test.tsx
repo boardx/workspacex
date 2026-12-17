@@ -122,6 +122,14 @@ describe("Deep Research Rounds 14-15: Source Workspace Filter, Badges & Direct L
 
     expect(screen.queryByTestId("research-source-description-src-1")).toBeNull();
     expect(screen.getByTestId("research-source-description-src-2")).toBeTruthy();
+    expect(screen.getByText("2.")).toBeVisible();
+    fireEvent.change(filterInput, { target: { value: "ＢＥＮＣＨ   example.net" } });
+    expect(screen.getByTestId("research-source-description-src-2")).toBeVisible();
+    fireEvent.change(filterInput, { target: { value: "missing-result" } });
+    expect(screen.getByText(/没有匹配的资料|No matching sources/)).toBeVisible();
+    fireEvent.keyDown(filterInput, { key: "Escape" });
+    expect(filterInput).toHaveFocus();
+    expect(screen.getByTestId("research-source-description-src-1")).toBeVisible();
   });
 });
 
