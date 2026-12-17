@@ -74,3 +74,17 @@ it("shows the latest durable saved count from progress while retaining the check
   expect(screen.getByTestId("research-report-validation-status")).toHaveTextContent("已保存 3 / 4 个章节");
   expect(screen.getByTestId("research-report-validation-status")).toHaveTextContent("报告尚未完成");
 });
+
+it("navigates enabled export actions and returns focus to the disclosure", () => {
+  render(<ResearchPrototypeReport document={{title: "阅读", summary: "摘要", sections: [], references: []}}
+    sources={0} disabled={false} onRegenerate={() => undefined}
+    fileActions={<><button>PDF</button><button disabled>Word</button><button>Markdown</button></>} />);
+  const trigger = screen.getByText("导出");
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  expect(screen.getByText("PDF")).toHaveFocus();
+  fireEvent.keyDown(screen.getByText("PDF"), { key: "ArrowDown" });
+  expect(screen.getByText("Markdown")).toHaveFocus();
+  fireEvent.click(screen.getByLabelText("关闭导出选项"));
+  expect(trigger).toHaveFocus();
+  expect(trigger.closest("details")).not.toHaveAttribute("open");
+});
