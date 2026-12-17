@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 「切到在线正式系统」 —— 本地版里切往在线工作区的入口，且先把代价说清楚再走。
+ * Switch to Cloud Workspace entry point from the Local Edition, with upfront trade-off disclosure.
  */
 import * as React from "react";
 import { ArrowRightLeft, ArrowUpRight, ExternalLink } from "lucide-react";
@@ -55,7 +55,7 @@ function getDesktopWorkspaceBridge(): DesktopWorkspaceBridge | null {
   return typeof desktop?.switchToOnlineWorkspace === "function" ? desktop : null;
 }
 
-export function EditionSwitch(): React.ReactElement {
+export function EditionSwitch({ compact = false }: { compact?: boolean } = {}): React.ReactElement {
   const cloudUrl = useCloudUrl();
   const { t, locale } = useI18n();
   const [open, setOpen] = React.useState(false);
@@ -119,9 +119,9 @@ export function EditionSwitch(): React.ReactElement {
         variant="ghost"
         data-testid="edition-switch-open"
         onClick={() => handleOpenChange(true)}
-        className="gap-1 text-11 font-medium"
+        className="gap-1 text-11 font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
-        {t("shell.editionSwitch.open")}
+        {t(compact ? "shell.editionSwitch.openCompact" : "shell.editionSwitch.open")}
         {hasDesktopSwitch ? (
           <ArrowRightLeft aria-hidden className="h-3 w-3" />
         ) : (

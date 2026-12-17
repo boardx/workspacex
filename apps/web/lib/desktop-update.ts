@@ -1,13 +1,16 @@
 /**
- * WorkspaceX Desktop 版本信息与自动检测更新模块
+ * WorkspaceX Desktop version metadata and automatic update detection module.
  *
- * 严格区分「桌面客户端」与「普通浏览器」运行环境：
- * - 普通浏览器（含未运行 workspacex-core 的本地开发页）：不检测客户端更新、不渲染升级提示、不发起 latest.json 请求。
- * - Tauri 2 桌面端（`window.__TAURI__.core.invoke`）：走 `check_for_update` / `download_update` / `get_update_status` / `install_update`。
- * - Electron 桌面端（`window.workspaceXDesktop`）：走原生流式下载 + SHA-256 校验 + 打开安装器。
- * - 本地 Rust Core Gateway（`127.0.0.1` / `localhost` 且 `/_core/update-check` 返回真实 `current_version`）：走 `/_core/update-*`。
- * - 按当前平台与 CPU 架构（`macos-arm64` / `macos-x64` / `windows-x64` / `windows-arm64`）自动选取唯一匹配构件，
- *   无适配构件或检查/下载/校验/安装失败时均显式报错，绝不静默伪造错误架构或回落到无效链接。
+ * Strictly separates desktop clients from standard web browsers:
+ * - Standard browsers (including local dev pages without workspacex-core): skip update checks,
+ *   render no upgrade badge, and never fetch latest.json.
+ * - Tauri 2 desktop (`window.__TAURI__.core.invoke`): uses check_for_update / download_update /
+ *   get_update_status / install_update.
+ * - Electron desktop (`window.workspaceXDesktop`): uses native streaming download + SHA-256
+ *   verification + installer launch.
+ * - Local Rust Core Gateway (127.0.0.1 / localhost with real current_version): uses /_core/update-*.
+ * - Selects the single matching artifact for the host OS and CPU arch (macos-arm64 / macos-x64 /
+ *   windows-x64 / windows-arm64) and reports errors explicitly without silent cross-arch fallback.
  */
 import type { Locale } from "@/lib/i18n/locale";
 import { translate } from "@/lib/i18n/messages";
@@ -15,7 +18,7 @@ import { translate } from "@/lib/i18n/messages";
 export const WORKSPACEX_FILES_BASE_URL = "https://files.workspacex.cn/workspacex";
 export const WORKSPACEX_UPDATE_MANIFEST_URL = `${WORKSPACEX_FILES_BASE_URL}/latest.json`;
 export const WORKSPACEX_CURRENT_VERSION =
-  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.25";
+  process.env.NEXT_PUBLIC_APP_VERSION?.trim() || "0.3.26";
 
 export type DesktopPlatform = "macos" | "windows" | "linux";
 export type DesktopArch = "arm64" | "x64";

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 零出网指示 —— 本地版标识条上那一格「本次启动出网 N 次」（backlog E4）。
+ * Zero-egress ledger indicator displayed in the Local Edition status bar (backlog E4).
  */
 import * as React from "react";
 import { ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
@@ -39,9 +39,11 @@ type Loaded = { status: "loading" } | { status: "error" } | { status: "ok"; ledg
 export function EgressLedgerIndicator({
   load = getEgressLedger,
   pollMs = EGRESS_LEDGER_POLL_MS,
+  compact = false,
 }: {
   load?: () => Promise<GetEgressLedgerOut>;
   pollMs?: number;
+  compact?: boolean;
 }): React.ReactElement {
   const { t, locale } = useI18n();
   const [state, setState] = React.useState<Loaded>({ status: "loading" });
@@ -69,9 +71,11 @@ export function EgressLedgerIndicator({
 
   if (state.status !== "ok") {
     return (
-      <span data-testid="egress-ledger" data-state={state.status} className="flex items-center gap-1 text-11 opacity-80">
-        <ShieldQuestion aria-hidden className="h-3.5 w-3.5 shrink-0" />
-        {state.status === "loading" ? t("shell.egress.loading") : t("shell.egress.error")}
+      <span data-testid="egress-ledger" data-state={state.status} className="flex items-center gap-1 text-11 text-muted-foreground">
+        <ShieldQuestion aria-hidden className="h-3 w-3 shrink-0" />
+        {state.status === "loading"
+          ? t(compact ? "shell.egress.compactLoading" : "shell.egress.loading")
+          : t(compact ? "shell.egress.compactError" : "shell.egress.error")}
       </span>
     );
   }
@@ -80,6 +84,10 @@ export function EgressLedgerIndicator({
   const verdict = egressLedgerState(counts);
   const Icon = verdict === "zero" || verdict === "on-request" ? ShieldCheck : ShieldAlert;
   const total = counts.onRequest + counts.refused + counts.export + counts.unexpected;
+  const verdictLabel =
+    compact && verdict === "zero"
+      ? t("shell.egress.compactZero")
+      : t(VERDICT_MESSAGE_KEYS[verdict]);
   return (
     <span className="relative flex items-center">
       <button
@@ -89,14 +97,14 @@ export function EgressLedgerIndicator({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex items-center gap-1 rounded-control px-1.5 py-0.5 text-11 font-medium transition-colors hover:bg-ai-tint-foreground/10",
+          "flex items-center gap-1 rounded-control px-1.5 py-0.5 text-11 font-medium transition-colors hover:bg-muted",
           TONE[verdict],
         )}
       >
-        <Icon aria-hidden className="h-3.5 w-3.5 shrink-0" />
-        <span data-testid="egress-ledger-label">{t(VERDICT_MESSAGE_KEYS[verdict])}</span>
-        {verdict !== "zero" && (
-          <span data-testid="egress-ledger-counts" className="opacity-80">
+        <Icon aria-hidden className="h-3 w-3 shrink-0" />
+        <span data-testid="egress-ledger-label">{verdictLabel}</span>
+        {!compact && verdict !== "zero" && (
+          <span data-testid="egress-ledger-counts" className="text-muted-foreground">
             {t("shell.egress.countsSummary", {
               onRequest: counts.onRequest,
               refused: counts.refused,

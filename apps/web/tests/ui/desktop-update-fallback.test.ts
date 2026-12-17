@@ -40,8 +40,8 @@ describe("desktop-update HTTP fallback when desktop bridge IPC fails", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults WORKSPACEX_CURRENT_VERSION to 0.3.25", () => {
-    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.25");
+  it("defaults WORKSPACEX_CURRENT_VERSION to 0.3.26", () => {
+    expect(WORKSPACEX_CURRENT_VERSION).toBe("0.3.26");
   });
 
   it("falls back cleanly to /_core/update-check when Tauri check_for_update rejects with ACL error", async () => {

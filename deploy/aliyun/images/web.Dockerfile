@@ -12,16 +12,22 @@ COPY shared ./shared
 COPY skills/localizations ./skills/localizations
 COPY skills/aidt-methods-candidates ./skills/aidt-methods-candidates
 COPY skills/aidt-methods/aidt-empathize/starter.json ./skills/aidt-methods/aidt-empathize/starter.json
+COPY apps/aidt-studio ./apps/aidt-studio
 COPY apps/web ./apps/web
 # Next typechecks the checked-in Playwright config and its external imports.
 # These fixtures stay in the builder; the runtime copies only standalone output.
 COPY tests/fixtures/cn-six-business ./tests/fixtures/cn-six-business
-RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter web...
+RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter web... --filter @workspacex/aidt-studio...
 ENV NEXT_PUBLIC_API_URL=/api API_INTERNAL_URL=http://api:3200
 ARG NEXT_PUBLIC_ENABLE_AIDT=1
 ARG NEXT_PUBLIC_ENABLE_PROJECT_MEMBER_CHAT=1
 ENV NEXT_PUBLIC_ENABLE_AIDT=${NEXT_PUBLIC_ENABLE_AIDT} NEXT_PUBLIC_ENABLE_PROJECT_MEMBER_CHAT=${NEXT_PUBLIC_ENABLE_PROJECT_MEMBER_CHAT}
 RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json \
+ && pnpm --filter @workspacex/aidt-studio build \
+ && rm -rf apps/web/public/_aidt \
+ && mkdir -p apps/web/public/_aidt \
+ && cp -r apps/aidt-studio/dist/. apps/web/public/_aidt/ \
+ && test -f apps/web/public/_aidt/index.html \
  && WORKSPACEX_RELEASE_BUILD=1 NODE_OPTIONS=--max-old-space-size=3072 pnpm --filter web build \
  && test -f apps/web/.next/standalone/apps/web/server.js \
  && node apps/web/scripts/assert-runtime-image-dependencies.mjs apps/web/.next/standalone
