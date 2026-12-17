@@ -1,4 +1,4 @@
-import { isSurveyCollectionWindowValid, SURVEY_COLLECTION_DEFAULT_DAYS, surveyCollectionAccessError } from "@repo/contracts/survey-collection-window";
+import { isSurveyCollectionWindowValid, surveyCollectionDeadline, surveyCollectionAccessError } from "@repo/contracts/survey-collection-window";
 import { isDeepStrictEqual } from "node:util";
 import { browserProof, browserProofHash } from './browser-proof';
 import {
@@ -369,7 +369,7 @@ export class SurveyService {
   ) {
     const now = this.now();
     const start = startsAt ? new Date(startsAt) : now;
-    const end = expiresAt ? new Date(expiresAt) : new Date(start.getTime() + SURVEY_COLLECTION_DEFAULT_DAYS * 86400000);
+    const end = expiresAt ? new Date(expiresAt) : surveyCollectionDeadline(start);
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || !isSurveyCollectionWindowValid(start.toISOString(), end.toISOString()))
       throw new SurveyError("invalid_collection_window");
     if (end.getTime() <= now.getTime())

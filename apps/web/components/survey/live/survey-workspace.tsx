@@ -45,6 +45,8 @@ import { MarkdownSurveyEditor } from "./markdown-survey-editor";
 import { SurveyAiProposal } from './ai-proposal';
 import { downloadReportMarkdown, surveyReportMarkdown } from "../report/report-markdown";
 import { CollectionOverview, RecentCollectionActivity } from "./collection-overview";
+import { CollectionInvitation } from "./collection-invitation";
+import { mayIdentifyParticipant } from "@/lib/survey/identifying-fields";
 import { SurveyShareCode } from "./share-code";
 import { useSurveyAutosave } from "./use-survey-autosave";
 import { SurveyDraftCopy } from "./survey-draft-copy";
@@ -469,6 +471,8 @@ export function LiveSurveyWorkspace({
   const collectionAccessError = selectedPublication ? surveyCollectionAccessError(selectedPublication, collectionNow) : null;
   const collectionExpired = collectionAccessError === "expired";
   const collectionPending = collectionAccessError === "not_started";
+  const shareable = selectedIsActive && !!selectedPublication?.token && selectedPublication.status === "collecting" && !collectionExpired;
+  const sensitiveFields = runtime?.anonymity === "anonymous" ? draft?.questions.filter(mayIdentifyParticipant) ?? [] : [];
   const collectionLabel = t(collectionStatusKey(selectedPublication, collectionNow));
   const selectStep = (next: string, targetQuestionId?: string) => {
     if (step !== next) setNotice("");
@@ -710,10 +714,10 @@ export function LiveSurveyWorkspace({
                   <section aria-label={t("survey.workspace.share")} className="space-y-4 rounded-lg border border-border bg-card p-4">
                     <div>
                       <h2 className="text-16 font-semibold">{t("survey.workspace.share")}</h2>
-                      <p className="mt-1 text-12 text-muted-foreground">{t("survey.workspace.shareHelp")}{" "}{selectedPublication.startsAt && <>{t("survey.workspace.shareStart", { date: new Date(selectedPublication.startsAt).toLocaleString(locale) })}</>}{t("survey.workspace.shareEnd", { date: new Date(selectedPublication.expiresAt).toLocaleString(locale) })}</p>
+                      <p className="mt-1 text-12 text-muted-foreground">{t(shareable ? "survey.workspace.shareHelp" : "survey.workspace.disabledLink")}{" "}{selectedPublication.startsAt && <>{t("survey.workspace.shareStart", { date: new Date(selectedPublication.startsAt).toLocaleString(locale) })}</>}{t("survey.workspace.shareEnd", { date: new Date(selectedPublication.expiresAt).toLocaleString(locale) })}</p>
                     </div>
                     <Input ref={responseLinkInput} aria-label={t("survey.workspace.responseLink")} readOnly value={link} />
-                    <div className="flex flex-wrap items-center gap-4">
+                    {shareable && <div className="flex flex-wrap items-center gap-4">
                       <SurveyShareCode link={link} />
                       <div className="flex flex-wrap gap-2">
                     <Button
@@ -738,7 +742,8 @@ export function LiveSurveyWorkspace({
                       rel="noreferrer"
                     >{t("survey.workspace.openForm")}</a>
                       </div>
-                    </div>
+                    </div>}
+                    {shareable && <CollectionInvitation key={link + locale} publication={selectedPublication} link={link} anonymity={runtime.anonymity} title={runtime.title} />}
                   </section>
                   {selectedIsActive && selectedPublication.status === "collecting" && (
                       <Button
@@ -772,6 +777,11 @@ export function LiveSurveyWorkspace({
                     {t("survey.workspace.anonymous")}
                   </label>
                   <p className="mt-2 text-12 text-muted-foreground">{t("survey.workspace.anonymousHelp")}</p>
+                  {sensitiveFields.length > 0 && (
+                    <p className="mt-3 break-words rounded-control bg-warning/10 p-3 text-13 text-warning">
+                      {t("survey.workspace.sensitiveFields", { fields: sensitiveFields.map(q => q.title).join(locale === "en" ? ", " : "、") })}
+                    </p>
+                  )}
                 </section>}
                 <SurveyCollectionSettingsEditor markdown={selectedPublication?.sourceSnapshot?.documents.publication.markdown ?? publicationMarkdown} locked={busy || !!selectedPublication} onChange={setPublicationMarkdown}/>
                 {selectedPublication && <div className="rounded-lg border border-border bg-card p-4 text-13"><h2 className="font-semibold">{t("survey.workspace.publishedSettings")}</h2><p className="mt-3">{t("survey.workspace.startPrefix")}{selectedPublication.startsAt ? new Date(selectedPublication.startsAt).toLocaleString(locale) : t("survey.workspace.immediate")}</p><p className="mt-2">{t("survey.workspace.endPrefix")}{new Date(selectedPublication.expiresAt).toLocaleString(locale)}</p><p className="mt-2">{t("survey.workspace.anonymousPrefix")}{runtime?.anonymity === "anonymous" ? t("survey.workspace.on") : t("survey.workspace.off")}</p><p className="mt-2 text-12 text-muted-foreground">{t("survey.workspace.frozenSettings")}</p></div>}

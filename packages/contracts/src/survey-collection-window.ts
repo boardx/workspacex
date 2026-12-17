@@ -1,5 +1,10 @@
 export const SURVEY_COLLECTION_DEFAULT_DAYS = 30;
 
+/** A collection day is an elapsed 24 hours, even across a time zone transition. */
+export function surveyCollectionDeadline(start: Date, days = SURVEY_COLLECTION_DEFAULT_DAYS): Date {
+  return new Date(start.getTime() + days * 86_400_000);
+}
+
 export function isSurveyCollectionWindowValid(startsAt: string, expiresAt: string): boolean {
   const start = Date.parse(startsAt);
   const end = Date.parse(expiresAt);

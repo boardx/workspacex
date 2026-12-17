@@ -1,5 +1,5 @@
 import { survey } from "@repo/contracts";
-import { surveyCollectionAccessError } from "@repo/contracts/survey-collection-window";
+import { surveyCollectionAccessError, surveyCollectionDeadline } from "@repo/contracts/survey-collection-window";
 import { SurveyMarkdownProposalSchema } from "@repo/contracts/survey-markdown-proposal";
 import { evaluateSurveyForPublish } from "@repo/contracts/survey-publish-readiness";
 import { createDefaultSurveyReportTemplate } from "@repo/contracts/survey-report";
@@ -521,7 +521,10 @@ function handleLocalSurveyRequest(
         }
         const expiresAt =
           sched.data.expiresAt ??
-          new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+          surveyCollectionDeadline(new Date(sched.data.startsAt ?? now)).toISOString();
+        if (Date.parse(expiresAt) <= Date.parse(now)) {
+          throw new SurveySystemError(surveyRuntimeMessages.endFuture);
+        }
         const token = makeId("guest-tok");
         const batchId = makeId("batch");
         const designMd =

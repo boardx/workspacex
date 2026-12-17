@@ -6,7 +6,7 @@ import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
 import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
 import * as React from "react";
-import { CalendarClock, CircleCheck, Shield, UserRound } from "lucide-react";
+import { CalendarClock, CircleCheck, Flag, Shield, UserRound } from "lucide-react";
 import type { survey } from "@repo/contracts";
 import type { SurveyCollectionSettings } from "@repo/contracts/survey-source";
 import { SurveySubmissionInputSchema } from "@repo/contracts/survey-runtime";
@@ -22,6 +22,9 @@ import { apiUrl } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { useSurveyUnsavedNavigation } from "@/lib/survey/use-unsaved-navigation";
+import { mayIdentifyParticipant } from "@/lib/survey/identifying-fields";
+import { AnswerReview } from "./answer-review";
 import { SurveyQuestionRenderer } from "./question-renderer";
 import type { SurveyUpload, SurveyRemoveUpload } from "./question-material";
 import { SurveySuccessMarkdown } from './success-markdown';
@@ -55,6 +58,21 @@ function SurveySession({ token }: { token: string }) {
   React.useEffect(() => {
     if (done && submittedHere.current) confirmation.current?.focus();
   }, [done]);
+  const [marked, setMarked] = React.useState<Set<string>>(() => new Set());
+  const [offline, setOffline] = React.useState(false);
+  React.useEffect(() => {
+    const disconnected = () => setOffline(true);
+    const connected = () => setOffline(false);
+    setOffline(navigator.onLine === false);
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", connected);
+    return () => {
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", connected);
+    };
+  }, []);
+  const dirty = pendingMaterialOperations > 0 || Object.values(answers).some(value => !isSurveyAnswerEmpty(value));
+  useSurveyUnsavedNavigation(!done && dirty, t("survey.public.leave"));
   const [page, setPage] = React.useState(0);
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
@@ -162,7 +180,7 @@ function SurveySession({ token }: { token: string }) {
       setPendingMaterialOperations(n => n - 1);
     }
   };
-  function focusQuestion(question: survey.SurveyWorkflowQuestion) {
+  function focusQuestion(question: survey.SurveyWorkflowQuestion, edit = false) {
     const targetPage = pages.findIndex(items => items.some(q => q.id === question.id));
     if (targetPage >= 0) setPage(targetPage);
     requestAnimationFrame(() => {
@@ -178,7 +196,8 @@ function SurveySession({ token }: { token: string }) {
       const id = invalid ? `answer-${question.id}-${invalid.id}` : `answer-${question.id}`;
       const element = document.getElementById(id);
       element?.scrollIntoView?.({ block: "center" });
-      element?.focus({ preventScroll: true });
+      const control = edit ? element?.querySelector<HTMLElement>("input:checked, textarea, select, input:not([type=hidden]):not([disabled])") : null;
+      (control ?? element)?.focus({ preventScroll: true });
     });
   }
   function validate(items: survey.SurveyWorkflowQuestion[]) {
@@ -205,7 +224,7 @@ function SurveySession({ token }: { token: string }) {
       if (validate(pages[currentPage]!)) navigatePage(currentPage + 1);
       return;
     }
-    if (!validate(visible)) return;
+    if (offline || !validate(visible)) return;
     locked.current = true;
     setBusy(true);
     setError(null);
@@ -295,6 +314,9 @@ function SurveySession({ token }: { token: string }) {
                 {data.responseLimitScope === "browser" && <span>{t("survey.public.limit")}</span>}
               </div>
               <p>{t("survey.public.privacy")}</p>
+              {data.anonymity === "anonymous" && questions.some(mayIdentifyParticipant) && (
+                <p className="text-warning">{t("survey.public.anonymousWarning")}</p>
+              )}
             </div>
           )}
         </header>
@@ -305,7 +327,11 @@ function SurveySession({ token }: { token: string }) {
             <SurveySuccessMarkdown markdown={data?.successMessageMarkdown ?? t("survey.public.success")} />
           </section>
         ) : data ? (
-          <form noValidate onSubmit={(event) => void submit(event)}>
+          <form noValidate onSubmit={(event) => void submit(event)} onKeyDown={event => {
+            const input = event.target;
+            if (event.key === "Enter" && !event.nativeEvent.isComposing && input instanceof HTMLInputElement &&
+              ["text", "number", "email", "tel", "url", "search"].includes(input.type)) event.preventDefault();
+          }}>
             <div className="sticky top-0 z-10 space-y-2 border-y border-border bg-card px-5 py-3 sm:px-9">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-13 tabular-nums">
                 <p className="font-medium">{t("survey.public.completed", { answered: completed.size, total: questions.length })}</p>
@@ -314,6 +340,7 @@ function SurveySession({ token }: { token: string }) {
                   {requiredStatus}
                 </p>
               </div>
+              {offline && <p className="text-13 text-warning" role="alert">{t("survey.public.offline")}</p>}
               {questions.length > 0 && (
                 <Progress label={t("survey.public.progress")} value={completed.size} max={questions.length} />
               )}
@@ -330,6 +357,7 @@ function SurveySession({ token }: { token: string }) {
                   return (
                     <div key={question.id} className="flex min-w-0 items-start gap-2 py-6 sm:gap-4">
                       {number !== undefined && (
+                        <div className="flex shrink-0 flex-col items-center gap-1">
                         <span aria-hidden="true" className={cn(
                           "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-control px-1 text-12 font-semibold tabular-nums",
                           errors[question.id]?.length ? "bg-destructive text-destructive-foreground"
@@ -337,6 +365,18 @@ function SurveySession({ token }: { token: string }) {
                         )}>
                           {number}
                         </span>
+                        <Button type="button" size="icon" variant="ghost" className="size-8 text-muted-foreground"
+                          aria-label={t(marked.has(question.id) ? "survey.public.unmark" : "survey.public.mark", { number })}
+                          aria-pressed={marked.has(question.id)}
+                          onClick={() => setMarked(previous => {
+                            const next = new Set(previous);
+                            if (next.has(question.id)) next.delete(question.id);
+                            else next.add(question.id);
+                            return next;
+                          })}>
+                          <Flag aria-hidden className={cn("size-4", marked.has(question.id) && "fill-primary text-primary")} />
+                        </Button>
+                        </div>
                       )}
                       <div className="min-w-0 flex-1 [&_input]:accent-primary [&_legend]:max-w-full max-sm:[&_input]:text-16 max-sm:[&_textarea]:text-16">
                         <SurveyQuestionRenderer
@@ -373,7 +413,9 @@ function SurveySession({ token }: { token: string }) {
                 </div>
               )}
               {error && <p role="alert" className="pb-4 text-13 text-destructive">{errorMessage}</p>}
-              <div className="flex flex-wrap justify-end gap-3 border-t border-border py-5">
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border py-5">
+                <AnswerReview questions={questions} answers={answers} names={attachmentNames} completed={completed} marked={marked}
+                  disabled={busy || !!pendingMaterialOperations} onNavigate={q => focusQuestion(q, true)} />
                 {currentPage > 0 && (
                   <Button type="button" size="lg" variant="outline" className="mr-auto"
                     onClick={() => navigatePage(currentPage - 1)} disabled={!!pendingMaterialOperations}>
@@ -385,7 +427,7 @@ function SurveySession({ token }: { token: string }) {
                     {t("survey.public.next")}
                   </Button>
                 ) : (
-                  <Button variant="primary" type="submit" size="lg" className="max-sm:flex-1" aria-busy={busy} disabled={busy || !!pendingMaterialOperations}>
+                  <Button variant="primary" type="submit" size="lg" className="max-sm:flex-1" aria-busy={busy} disabled={offline || busy || !!pendingMaterialOperations}>
                     {busy ? t("survey.public.submitting") : t("survey.public.submit")}
                   </Button>
                 )}

@@ -1,6 +1,17 @@
 import { SURVEY_PUBLISH_RECOMMENDATIONS } from "@/lib/survey/publish-readiness";
 import { studioSuiteBilingualEn, studioSuiteBilingualZhCN } from "./studio-suite-bilingual";
 export const surveyWorkspaceZhCN = {
+  "survey.workspace.quickWindow": "快捷截止",
+  "survey.workspace.days": "{count} 天",
+  "survey.workspace.days.one": "{count} 天",
+  "survey.workspace.defaultWindow": "恢复默认",
+  "survey.workspace.previewDeadline": "预计截止 {date}",
+  "survey.workspace.inviteTitle": "邀请你参加《{title}》",
+  "survey.workspace.copyInvitation": "复制邀请文案",
+  "survey.workspace.inviteCopied": "邀请文案已复制",
+  "survey.workspace.invitation": "邀请文案",
+  "survey.workspace.disabledLink": "此链接不再接收答卷，仅供核对。",
+  "survey.workspace.sensitiveFields": "这些题目可能识别填写人，请确认确有必要收集。涉及题目包括 {fields}。",
   ...studioSuiteBilingualZhCN,
   "survey.workspace.newReportDefault": "问卷分析报告",
   "survey.workspace.newFeedbackDefault": "请填写您的意见",
@@ -189,6 +200,17 @@ export const surveyWorkspaceZhCN = {
 } as const;
 
 export const surveyWorkspaceEn: Record<keyof typeof surveyWorkspaceZhCN, string> = {
+  "survey.workspace.quickWindow": "Close after",
+  "survey.workspace.days": "{count} days",
+  "survey.workspace.days.one": "{count} day",
+  "survey.workspace.defaultWindow": "Use default",
+  "survey.workspace.previewDeadline": "Estimated close · {date}",
+  "survey.workspace.inviteTitle": "You are invited to complete “{title}”",
+  "survey.workspace.copyInvitation": "Copy invitation",
+  "survey.workspace.inviteCopied": "Invitation copied",
+  "survey.workspace.invitation": "Invitation",
+  "survey.workspace.disabledLink": "This link no longer accepts responses. Retained for reference only.",
+  "survey.workspace.sensitiveFields": "These questions may identify respondents. Confirm they are necessary. Review {fields}.",
   ...studioSuiteBilingualEn,
   "survey.workspace.newReportDefault": "Survey analysis report",
   "survey.workspace.newFeedbackDefault": "Please share your feedback",
