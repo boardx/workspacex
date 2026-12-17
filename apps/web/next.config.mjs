@@ -226,6 +226,8 @@ const nextConfig = {
           { source: "/_aidt/:path*", destination: `${aidtOrigin}/:path*` },
         ]
       : [
+          { source: "/_aidt/api", destination: "/api/aidt-cloud" },
+          { source: "/_aidt/api/:path*", destination: "/api/aidt-cloud/:path*" },
           { source: "/_aidt", destination: "/_aidt/index.html" },
           { source: "/aidt-studio", destination: "/_aidt/index.html" },
           { source: "/aidt-studio/:path*", destination: "/_aidt/:path*" },
