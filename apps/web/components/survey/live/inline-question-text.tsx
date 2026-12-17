@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+export const InlineEditContext = React.createContext<((action: "start" | "finish" | "cancel") => void) | null>(null);
+
 /** Reading and editing share the same footprint; only the clicked field opens. */
 export function InlineQuestionText({ value, label, editLabel = label, placeholder, multiline = false, disabled = false, className = "", onSelect, onChange }: {
   value: string;
@@ -19,6 +21,8 @@ export function InlineQuestionText({ value, label, editLabel = label, placeholde
   onChange: (value: string) => void;
 }) {
   const { t } = useI18n();
+  const history = React.useContext(InlineEditContext);
+  const original = React.useRef(value);
   const [editing, setEditing] = React.useState(false);
   const ref = React.useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const readingRef = React.useRef<HTMLButtonElement>(null);
@@ -64,12 +68,18 @@ export function InlineQuestionText({ value, label, editLabel = label, placeholde
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
       onBlur: () => {
         if (composingRef.current) return;
+        history?.("finish");
         setEditing(false);
       },
       onKeyDown: (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Escape" || (event.key === "Enter" && (!multiline || !event.shiftKey || event.ctrlKey || event.metaKey))) {
           event.preventDefault();
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            if (history) history("cancel");
+            else if (value !== original.current) onChange(original.current);
+          } else history?.("finish");
           returnFocus.current = true;
           setEditing(false);
         }
@@ -79,7 +89,12 @@ export function InlineQuestionText({ value, label, editLabel = label, placeholde
   }
   return <button ref={readingRef} type="button" data-survey-inline-edit disabled={disabled} aria-label={editLabel}
     className={cn("min-h-9 w-full whitespace-pre-wrap break-words rounded-control border border-transparent px-2 py-1 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", !value && "text-muted-foreground", className)}
-    onClick={() => { onSelect?.(); setEditing(true); }}>
+    onClick={() => {
+      onSelect?.();
+      original.current = value;
+      history?.("start");
+      setEditing(true);
+    }}>
     {value || placeholder || t("survey.design.untitledQuestion")}
   </button>;
 }
