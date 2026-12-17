@@ -12,6 +12,7 @@ mod report_provenance;
 mod store;
 mod voice;
 mod workflow;
+mod wsx_policy;
 
 use axum::{
     extract::{DefaultBodyLimit, Path as AxumPath, Query, State},
@@ -44,6 +45,8 @@ fn vision_semaphore() -> &'static tokio::sync::Semaphore {
 }
 
 async fn api_health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let wsx_policy = wsx_policy::load_active_policy();
+    let wsx_gw = wsx_policy::resolve_wsx_gateway_url();
     Json(json!({
         "ok": true,
         "server": "aidt-rust",
@@ -51,7 +54,39 @@ async fn api_health(State(state): State<Arc<AppState>>) -> impl IntoResponse {
         "uptimeSecs": state.started_at.elapsed().as_secs(),
         "sttReady": voice::find_sensevoice_runtime(&state.store.root_dir).is_some(),
         "qwenReady": voice::find_qwen_runtime_with_models_dir(&state.store.root_dir, Some(&state.store.models_dir)).is_some(),
-        "formaReady": forma::find_forma_binary(&state.store.root_dir).is_some()
+        "formaReady": forma::find_forma_binary(&state.store.root_dir).is_some(),
+        "preset": wsx_policy.preset,
+        "useCloud": wsx_policy.use_cloud,
+        "effectiveModel": wsx_policy.effective_model,
+        "managedByWorkspaceX": true,
+        "workspaceXPolicy": wsx_policy.to_status_json(wsx_gw.as_deref()),
+    }))
+}
+
+async fn api_status(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let port: u16 = q.get("port").and_then(|s| s.parse().ok()).unwrap_or(11434);
+    let model = q.get("model").map(|s| s.as_str()).unwrap_or("");
+    let engine = ollama::check_engine(port, model).await;
+    let wsx_policy = wsx_policy::load_active_policy();
+    let wsx_gw = wsx_policy::resolve_wsx_gateway_url();
+    Json(json!({
+        "ok": true,
+        "server": "aidt-rust",
+        "version": env!("CARGO_PKG_VERSION"),
+        "uptimeSecs": state.started_at.elapsed().as_secs(),
+        "preset": wsx_policy.preset,
+        "useCloud": wsx_policy.use_cloud,
+        "effectiveModel": wsx_policy.effective_model,
+        "managedByWorkspaceX": true,
+        "workspaceXPolicy": wsx_policy.to_status_json(wsx_gw.as_deref()),
+        "engine": engine,
+        "sttReady": voice::find_sensevoice_runtime(&state.store.root_dir).is_some(),
+        "qwenReady": voice::find_qwen_runtime_with_models_dir(&state.store.root_dir, Some(&state.store.models_dir)).is_some(),
+        "sdcppReady": image::find_sdcpp_binary(&state.store.root_dir).is_some(),
+        "formaReady": forma::find_forma_binary(&state.store.root_dir).is_some(),
     }))
 }
 
@@ -8448,6 +8483,7 @@ async fn shutdown_signal() {
 pub(crate) fn build_app_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/api/health", get(api_health))
+        .route("/api/status", get(api_status))
         .route("/api/update/check", get(api_update_check))
         .route("/api/update/status", get(api_update_status))
         .route("/api/update/download", post(api_update_download))

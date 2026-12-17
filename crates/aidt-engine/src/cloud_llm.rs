@@ -116,7 +116,15 @@ pub fn parse_cloud_context_from_request(
     headers: &HeaderMap,
     body: &Value,
 ) -> Result<Option<AuthorizedCloudLlmContext>, (StatusCode, String)> {
-    parse_cloud_context_with_env(std::env::var("AIDT_CORE_GATEWAY_URL").ok().as_deref(), headers, body)
+    let env_gw = std::env::var("AIDT_CORE_GATEWAY_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            std::env::var("WSX_GATEWAY_URL")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+        });
+    parse_cloud_context_with_env(env_gw.as_deref(), headers, body)
 }
 
 fn parse_cloud_context_with_env(

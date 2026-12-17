@@ -261,6 +261,29 @@ pub async fn inspect_model_vision(port: u16, model: &str) -> (bool, usize) {
 }
 
 pub async fn check_engine(port: u16, preferred: &str) -> Value {
+    let wsx_policy = crate::wsx_policy::load_active_policy();
+    let wsx_gw = crate::wsx_policy::resolve_wsx_gateway_url();
+    let wsx_policy_json = wsx_policy.to_status_json(wsx_gw.as_deref());
+
+    // When WorkspaceX policy routes LLM to cloud via WSX_GATEWAY_URL, report ready directly.
+    if wsx_policy.use_cloud && wsx_gw.is_some() {
+        return json!({
+            "ok": true,
+            "installed": true,
+            "port": port,
+            "models": [],
+            "activeModel": wsx_policy.effective_model,
+            "vision": true,
+            "maxImages": 4,
+            "message": format!("WorkspaceX Cloud ({}) · {}", wsx_policy.preset, wsx_policy.effective_model),
+            "preset": wsx_policy.preset,
+            "useCloud": true,
+            "effectiveModel": wsx_policy.effective_model,
+            "managedByWorkspaceX": true,
+            "workspaceXPolicy": wsx_policy_json,
+        });
+    }
+
     if let Err(msg) = crate::isolation_guard::ensure_isolated_ollama_port_allowed(port) {
         let installed = find_ollama_binary().is_some();
         return json!({
@@ -271,7 +294,12 @@ pub async fn check_engine(port: u16, preferred: &str) -> Value {
             "activeModel": "",
             "vision": false,
             "maxImages": 0,
-            "message": msg
+            "message": msg,
+            "preset": wsx_policy.preset,
+            "useCloud": wsx_policy.use_cloud,
+            "effectiveModel": wsx_policy.effective_model,
+            "managedByWorkspaceX": true,
+            "workspaceXPolicy": wsx_policy_json,
         });
     }
     match list_local_models(port).await {
@@ -294,6 +322,11 @@ pub async fn check_engine(port: u16, preferred: &str) -> Value {
             } else {
                 format!("本地引擎就绪 · {active}")
             };
+            let effective_model = if !active.is_empty() {
+                active.clone()
+            } else {
+                wsx_policy.effective_model.clone()
+            };
             json!({
                 "ok": true,
                 "installed": true,
@@ -302,7 +335,12 @@ pub async fn check_engine(port: u16, preferred: &str) -> Value {
                 "activeModel": active,
                 "vision": vision,
                 "maxImages": max_images,
-                "message": msg
+                "message": msg,
+                "preset": wsx_policy.preset,
+                "useCloud": wsx_policy.use_cloud,
+                "effectiveModel": effective_model,
+                "managedByWorkspaceX": true,
+                "workspaceXPolicy": wsx_policy_json,
             })
         }
         Err(_) => {
@@ -319,7 +357,12 @@ pub async fn check_engine(port: u16, preferred: &str) -> Value {
                     format!("本机已安装 Ollama，但尚未启动（端口 {port}）")
                 } else {
                     "本机尚未安装 Ollama 引擎，请先下载安装 Ollama 后即可一键拉取本地模型".to_string()
-                }
+                },
+                "preset": wsx_policy.preset,
+                "useCloud": wsx_policy.use_cloud,
+                "effectiveModel": wsx_policy.effective_model,
+                "managedByWorkspaceX": true,
+                "workspaceXPolicy": wsx_policy_json,
             })
         }
     }
@@ -410,6 +453,29 @@ pub async fn generate_text(
             json_mode,
         )
         .await;
+    }
+    // Unified WorkspaceX model routing: route Plan B/C/D through WSX_GATEWAY_URL while keeping Plan A on local Ollama.
+    let wsx_policy = crate::wsx_policy::load_active_policy();
+    if wsx_policy.use_cloud {
+        if let Some(gw_url) = crate::wsx_policy::resolve_wsx_gateway_url() {
+            let sys_owned;
+            let effective_sys = match format.as_ref() {
+                Some(schema) if schema.is_object() => {
+                    sys_owned = format!(
+                        "{system}\n\nIMPORTANT: Output ONLY a valid JSON object matching this JSON Schema (no markdown fences, no commentary):\n{schema}"
+                    );
+                    sys_owned.as_str()
+                }
+                _ => system,
+            };
+            return crate::wsx_policy::execute_chat_via_wsx_gateway(
+                &gw_url,
+                &wsx_policy,
+                effective_sys,
+                user_prompt,
+            )
+            .await;
+        }
     }
     crate::isolation_guard::ensure_isolated_ollama_port_allowed(port)?;
     if model.trim().is_empty() {

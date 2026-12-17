@@ -387,6 +387,20 @@ fn resolve_aidt_user_data_root() -> PathBuf {
     home.join(".workspacex").join("aidt")
 }
 
+fn resolve_workspacex_data_dir() -> PathBuf {
+    if let Ok(explicit) = std::env::var("WORKSPACEX_DATA_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir());
+    home.join(".workspacex")
+}
+
 fn resolve_workspacex_models_dir() -> PathBuf {
     if let Ok(explicit) = std::env::var("WORKSPACEX_MODELS_DIR") {
         let trimmed = explicit.trim();
@@ -1142,6 +1156,7 @@ where
 
 fn build_aidt_engine_env(
     aidt_port: u16,
+    wsx_data_dir: &Path,
     workshops_dir: &Path,
     output_dir: &Path,
     models_dir: &Path,
@@ -1150,8 +1165,10 @@ fn build_aidt_engine_env(
     isolated_allowed_ollama_port: Option<u16>,
 ) -> Vec<(String, String)> {
     let models_dir_str = models_dir.to_string_lossy().to_string();
+    let wsx_data_dir_str = wsx_data_dir.to_string_lossy().to_string();
     let mut aidt_env = vec![
         ("AIDT_PORT".to_string(), aidt_port.to_string()),
+        ("WORKSPACEX_DATA_DIR".to_string(), wsx_data_dir_str),
         (
             "AIDT_DATA_DIR".to_string(),
             workshops_dir.to_string_lossy().to_string(),
@@ -1166,6 +1183,7 @@ fn build_aidt_engine_env(
             "AIDT_CORE_GATEWAY_URL".to_string(),
             gateway_url.to_string(),
         ),
+        ("WSX_GATEWAY_URL".to_string(), gateway_url.to_string()),
         ("AIDT_EMBEDDED_MODE".to_string(), "1".to_string()),
         ("AIDT_DISABLE_WEB_HOTFIX".to_string(), "1".to_string()),
     ];
@@ -1457,25 +1475,28 @@ pub fn run() {
     let spawn_attempted = bundled_aidt_engine.is_some();
     let aidt_process = if let Some((aidt_bin, aidt_port)) = bundled_aidt_engine {
         let _rt_guard = rt.enter();
-        let (workshops_dir, output_dir, models_dir) = if let Some(ref iso) = isolated_profile {
+        let (wsx_data_dir, workshops_dir, output_dir, models_dir) = if let Some(ref iso) = isolated_profile {
             if let Err(reason) = prepare_isolated_profile_dirs(iso) {
                 eprintln!("[tauri-isolation] {reason}");
                 std::process::exit(2);
             }
             (
+                iso.wsx_data_dir.clone(),
                 iso.aidt_workshops_dir.clone(),
                 iso.aidt_output_dir.clone(),
                 iso.models_dir.clone(),
             )
         } else {
+            let wsx_data_dir = resolve_workspacex_data_dir();
             let data_root = resolve_aidt_user_data_root();
             let workshops_dir = data_root.join("workshops");
             let output_dir = data_root.join("output");
             let models_dir = resolve_workspacex_models_dir();
+            let _ = std::fs::create_dir_all(&wsx_data_dir);
             let _ = std::fs::create_dir_all(&workshops_dir);
             let _ = std::fs::create_dir_all(&output_dir);
             let _ = std::fs::create_dir_all(&models_dir);
-            (workshops_dir, output_dir, models_dir)
+            (wsx_data_dir, workshops_dir, output_dir, models_dir)
         };
         let engine_cwd = aidt_static_cwd
             .as_ref()
@@ -1490,6 +1511,7 @@ pub fn run() {
             .or_else(|| aidt_bin.parent().map(PathBuf::from));
         let mut aidt_env = build_aidt_engine_env(
             aidt_port,
+            &wsx_data_dir,
             &workshops_dir,
             &output_dir,
             &models_dir,
@@ -2630,6 +2652,7 @@ mod tests {
         //    along with WORKSPACEX_MODELS_DIR, AIDT_MODELS_DIR, AIDT_CORE_GATEWAY_URL, and AIDT_ISOLATED_MODE.
         let unconfigured_map: std::collections::HashMap<String, String> = build_aidt_engine_env(
             18788,
+            &prof.wsx_data_dir,
             &prof.aidt_workshops_dir,
             &prof.aidt_output_dir,
             &prof.models_dir,
@@ -2640,6 +2663,10 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(
+            unconfigured_map.get("WORKSPACEX_DATA_DIR").map(String::as_str),
+            Some("/tmp/wsx-iso-aidt-env/workspacex")
+        );
+        assert_eq!(
             unconfigured_map.get("WORKSPACEX_MODELS_DIR").map(String::as_str),
             Some("/tmp/wsx-iso-aidt-env/models")
         );
@@ -2649,6 +2676,10 @@ mod tests {
         );
         assert_eq!(
             unconfigured_map.get("AIDT_CORE_GATEWAY_URL").map(String::as_str),
+            Some("http://127.0.0.1:19836")
+        );
+        assert_eq!(
+            unconfigured_map.get("WSX_GATEWAY_URL").map(String::as_str),
             Some("http://127.0.0.1:19836")
         );
         assert_eq!(
@@ -2666,6 +2697,7 @@ mod tests {
         // 3. Explicit non-11434 isolated Ollama port is forwarded to embedded aidt-engine.
         let allowed_map: std::collections::HashMap<String, String> = build_aidt_engine_env(
             18788,
+            &prof.wsx_data_dir,
             &prof.aidt_workshops_dir,
             &prof.aidt_output_dir,
             &prof.models_dir,
