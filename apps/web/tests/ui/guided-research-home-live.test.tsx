@@ -323,7 +323,7 @@ describe("F168 guided research home live data", () => {
       sessionId: "grs-new", node: "brief", action: "refine_source_policy", expectedVersion: 0,
       expectedRevision: persisted.planRevision,
       sourcePolicy: { ...persisted.sourcePolicy, mode: "open", revision: persisted.sourcePolicy.revision + 1 },
-    }));
+    }), undefined, undefined, undefined);
     expect(executeResearchRuntime.mock.invocationCallOrder[0]!).toBeLessThan(onStepChange.mock.invocationCallOrder[0]!);
   });
 
@@ -433,7 +433,7 @@ describe("F168 guided research home live data", () => {
     getResearchRuntime.mockResolvedValueOnce(runtimeFixture("research", "grs-recover"));
     render(<GuidedResearchFlow step="search" sessionId="grs-recover" />);
 
-    await waitFor(() => expect(getResearchRuntime).toHaveBeenCalledWith("grs-recover"));
+    await waitFor(() => expect(getResearchRuntime).toHaveBeenCalledWith("grs-recover", undefined));
     expect(await screen.findByTestId("research-flow-search")).toBeInTheDocument();
   });
 
@@ -499,7 +499,7 @@ it("returns a URL-opened report to history without reopening the stale session p
   expect(screen.queryByTestId("research-report-document")).not.toBeInTheDocument();
   expect(screen.queryByTestId("research-session-restore-loading")).not.toBeInTheDocument();
   view.rerender(<GuidedResearchFlow step="home" sessionId="grs-next" />);
-  await waitFor(() => expect(getResearchRuntime).toHaveBeenLastCalledWith("grs-next"));
+  await waitFor(() => expect(getResearchRuntime).toHaveBeenLastCalledWith("grs-next", undefined));
   expect(await screen.findByTestId("research-report-document")).toBeInTheDocument();
 });
 

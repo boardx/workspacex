@@ -28,7 +28,7 @@ it("uses cached step data plus changed fields when returning to another step", a
   render(<GuidedResearchLive sessionId={state.sessionId} initialNode="directions" visualStage="topic" onBack={vi.fn()} />);
   expect(await screen.findByTestId("research-plan-recovery")).toHaveTextContent(state.brief.goal);
   expect(getResearchRuntime).not.toHaveBeenCalled();
-  expect(getResearchRuntimeProgress).toHaveBeenCalledWith(state.sessionId, state.reportStream, undefined, state);
+  expect(getResearchRuntimeProgress).toHaveBeenCalledWith(state.sessionId, state.reportStream, undefined, state, undefined);
   expect(readResearchMemory(state.sessionId)?.runtime?.outline).toEqual(state.outline);
 });
 

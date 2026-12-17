@@ -4,7 +4,7 @@
 
 [data-canvas=true] [data-testid=research-flow-back] { border:0; background:transparent; box-shadow:none }
 .research-navigation { position:relative; z-index:30 }
-.research-navigation nav { position:absolute; right:0; top:100%; width:min(90vw,640px); padding:20px; background:white; border-radius:20px; box-shadow:0 4px 22px #0001 }
+.research-navigation nav { position:absolute; right:0; top:100%; width:min(86vw,218px); padding:8px; background:white; border-radius:16px; border:1px solid #e5e7eb; box-shadow:0 6px 24px #0001 }
 .research-split { display:grid; grid-template-columns:minmax(0,34fr) minmax(0,66fr); gap:3vw }
 .research-chat { display:flex; flex-direction:column; justify-content:space-between; min-width:0; padding:1rem 0 }
 .research-chat, .research-paper { height:calc(100dvh - 100px) }
@@ -17,15 +17,15 @@
 .research-composer textarea { border:0; box-shadow:none; resize:none; background:transparent; font-size:16px }
 .research-composer button { border-radius:100px; min-width:36px }
 @media(max-width:850px){
- .research-split { display:block }
- .research-chat { height:auto }
+ .research-split { display:flex; flex-direction:column; height:calc(100dvh - 88px); gap:6px }
+ .research-chat { display:contents }
  .research-split .research-chat { padding:0 }
  .research-split .research-chat > div:first-child > :not(button) { display:none }
  .research-split .research-chat button { padding:12px 18px }
- .research-split .research-composer { position:fixed; bottom:0; left:0; right:0; z-index:12 }
+ .research-split .research-composer { order:2; max-height:40dvh }
  .research-split .research-composer textarea { height:40px; min-height:40px }
- .research-paper { border-radius:24px; height:calc(100dvh - 280px); min-height:320px }
- [data-canvas=true] > main { padding-bottom:110px }
+ .research-paper { border-radius:24px; order:1; flex:1; min-height:200px }
+
 }
 .research-composer section textarea { background:transparent !important }
 .research-composer:has([data-expanded=false]) { position:relative }
@@ -34,9 +34,9 @@
 .research-composer [data-expanded=false] section > div:has(textarea) button { position:absolute; bottom:11px; right:16px }
 .research-composer [data-expanded=false] textarea { min-height:48px; height:48px }
 @media(max-width:850px){
- .research-split .research-composer:has([data-expanded=false]) { position:fixed }
+
  .research-split .research-composer:has([data-expanded=true]) { background:white; border-radius:24px 24px 0 0; box-shadow:0 -3px 20px #0001 }
- .research-paper { height:calc(100dvh - 344px) }
+
 }
 .research-chip { background:#eff4f9; color:#1e293b }
 .research-result { background:#dcf1ff; color:#0f172a }
@@ -58,7 +58,7 @@ button.research-start:hover { background:#93cdff }
  [data-canvas=true] > main { padding-top:24px }
  .research-split .research-chat { padding-top:64px }
  .research-chat, .research-paper { height:calc(100dvh - 48px) }
- .research-navigation nav { left:auto; right:auto; transform:translateX(-28%) }
+
  [data-canvas=true]:not(:has(.research-split)) > main { padding-top:84px }
 }
 .research-plan-assistant aside { left:0; right:auto; max-width:calc(100vw - 48px) }
@@ -82,3 +82,12 @@ button.research-start:hover { background:#93cdff }
  .research-tools > span:first-child { display:none }
  .research-tools > button { padding-inline:6px }
 }
+
+.research-navigation nav ol { display:block }
+.research-navigation nav li { display:block; width:100% }
+.research-navigation nav li > span[aria-hidden] { display:none }
+.research-navigation nav li > :is(a,button,span:not([aria-hidden])) { width:100%; justify-content:flex-start; padding:8px 12px; border-radius:10px }
+.research-notices:empty { display:none }
+.research-notices { margin:0 0 12px; display:grid; gap:8px; overflow-wrap:anywhere }
+.research-notices [role=alert] { font-size:13px; line-height:1.6; padding:8px 12px; background:#fff4f2; border-radius:12px }
+.research-composer [role=log] { padding:0 2px }

@@ -81,7 +81,11 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
       followLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop <= 8;
     }} className="my-4 min-h-32 min-w-0 flex-1 space-y-3 overflow-y-auto break-words" data-testid="research-skill-messages">
       {!compact && !messages.length && <div className="rounded-md bg-muted p-3 text-12"><p className="font-medium">{t("research.conversation.welcome")}</p><p className="mt-2">{t("research.conversation.welcomeDescription")}</p></div>}
-      {messages.map((item) => <div key={item.id} className="rounded-md bg-muted p-3 text-12"><span className="font-medium">{t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} · {t(`research.node.${item.node}`)}</span><p className="mt-1 whitespace-pre-wrap">{item.text}</p></div>)}
+      {messages.map((item) => compact ? (
+        <p key={item.id} className={item.role === "user"
+          ? "ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6"
+          : "whitespace-pre-wrap px-2 text-sm leading-6"}>{item.text}</p>
+      ) : <div key={item.id} className="rounded-md bg-muted p-3 text-12"><span className="font-medium">{t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} · {t(`research.node.${item.node}`)}</span><p className="mt-1 whitespace-pre-wrap">{item.text}</p></div>)}
       {proposal && <div className="rounded-md border border-primary p-3 text-12" data-testid="research-skill-suggestion"><p>{t("research.conversation.proposal", { label: t(`research.node.${node}`) })}</p><details className="my-2"><summary className="cursor-pointer">{t("research.conversation.viewSuggestion")}</summary><div className="max-h-48 overflow-auto py-2">{preview}</div></details><Button variant="primary" disabled={busy || proposalEdited} onClick={onApply}>{t(actions[proposal.action ?? "save"]!)}</Button>{proposalEdited && <p className="mt-2 text-muted-foreground">{t("research.conversation.edited")}</p>}</div>}
       {processing && <p role="status" className="flex items-center gap-2 text-12 text-muted-foreground"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{t("research.conversation.processing")}</p>}
 
