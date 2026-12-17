@@ -57,7 +57,7 @@ export function chapterBody(body: string, title: string) {
 }
 
 export function GuidedResearchReportDocument({ document, compact = false, provisional = false, historical = false, idPrefix = "", limitations, actions, fileActions, moreActions, onRegenerate, regenerateDisabled = false }: { document: ReportDocument; compact?: boolean; provisional?: boolean; historical?: boolean; idPrefix?: string; title?: string; limitations?: string; actions?: ReactNode; fileActions?: ReactNode; moreActions?: ReactNode; validationNotice?: ReactNode; onRegenerate?: () => void; regenerateDisabled?: boolean }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const headings = document.headings ?? C.guidedResearchReportFraming({ topic: document.title, goal: document.summary, focus: document.introduction ?? "" }).headings;
   const root = useRef<HTMLElement>(null);
   const [contentsOpen, setContentsOpen] = useState(false);
@@ -76,7 +76,7 @@ export function GuidedResearchReportDocument({ document, compact = false, provis
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined" || !root.current || anchors.length === 0) return;
     const targets = anchors
-      .map((a) => root.current?.querySelector(`#${CSS.escape(idPrefix ? `${idPrefix}-${a.id}` : a.id)}`))
+      .map((a) => root.current?.querySelector(`#${CSS.escape(idPrefix + a.id)}`))
       .filter((el): el is Element => Boolean(el));
     if (targets.length === 0) return;
     const observer = new IntersectionObserver(
@@ -90,14 +90,26 @@ export function GuidedResearchReportDocument({ document, compact = false, provis
     return () => observer.disconnect();
   }, [anchors, idPrefix]);
 
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [copying, setCopying] = useState(false);
+  useEffect(() => {
+    if (!copiedMode) return;
+    const timer = window.setTimeout(() => setCopiedMode(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedMode]);
+
   const handleCopy = async (mode: "markdown" | "bibtex") => {
+    setCopyFailed(false);
+    setCopiedMode(null);
+    setCopying(true);
     try {
       const text = mode === "markdown" ? formatReportAsMarkdown(document) : formatReferencesBibtex(document.references);
-      await navigator.clipboard?.writeText(text);
+      await navigator.clipboard.writeText(text);
       setCopiedMode(mode);
-      window.setTimeout(() => setCopiedMode((curr) => (curr === mode ? null : curr)), 2000);
     } catch {
-      /* Clipboard may be unavailable in restricted contexts */
+      setCopyFailed(true);
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -107,38 +119,40 @@ export function GuidedResearchReportDocument({ document, compact = false, provis
       {!provisional && (
         <div data-report-ui data-testid="research-report-metrics-bar" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-2">
-            <span>{metrics.wordCount.toLocaleString()} words</span>
+            <span>{t("research.history.words", { count: metrics.wordCount.toLocaleString(locale) })}</span>
             <span>·</span>
-            <span>~{metrics.readingMinutes} min read</span>
+            <span>{t("research.history.read", { count: metrics.readingMinutes })}</span>
             <span>·</span>
-            <span>{metrics.chapterCount} chapters</span>
+            <span>{t("research.history.chapters", { count: metrics.chapterCount })}</span>
             <span>·</span>
-            <span>{metrics.referenceCount} sources</span>
+            <span>{t("research.history.refs", { count: metrics.referenceCount })}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               data-report-ui
-              data-testid="research-copy-markdown"
+              disabled={copying} data-testid="research-copy-markdown"
               onClick={() => { void handleCopy("markdown"); }}
-              className="rounded-md border border-border bg-background px-2.5 py-1 text-11 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+              className="min-h-10 rounded-lg border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             >
-              {copiedMode === "markdown" ? "Copied Markdown" : "Copy Markdown"}
+              {copiedMode === "markdown" ? t("research.history.copied") : t("research.history.copy")} Markdown
             </button>
             {document.references.length > 0 && (
               <button
                 type="button"
                 data-report-ui
-                data-testid="research-copy-bibtex"
+                disabled={copying} data-testid="research-copy-bibtex"
                 onClick={() => { void handleCopy("bibtex"); }}
-                className="rounded-md border border-border bg-background px-2.5 py-1 text-11 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                className="min-h-10 rounded-lg border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
               >
-                {copiedMode === "bibtex" ? "Copied BibTeX" : "BibTeX"}
+                {copiedMode === "bibtex" ? t("research.history.copied") : t("research.history.copy")} BibTeX
               </button>
             )}
           </div>
         </div>
       )}
+      {copyFailed && <p role="alert" className="mt-2 text-sm text-destructive">{t("research.history.failed")}</p>}
+      <span role="status" className="sr-only">{copiedMode && t("research.history.copied") + " " + (copiedMode === "markdown" ? "Markdown" : "BibTeX")}</span>
       {!provisional && limitations && <p className="mt-3 rounded-md border border-destructive/40 bg-muted p-3 text-sm text-background-foreground" data-testid="research-report-limitations">{limitations}</p>}
     </header>
     {!compact && anchors.length > 0 && <nav aria-label={t("research.report.contentsLabel")} className="min-w-0 border-b border-border pb-5 xl:sticky xl:top-6 xl:col-start-1 xl:row-start-2 xl:max-h-[calc(100vh-5rem)] xl:self-start xl:overflow-y-auto xl:border-b-0 xl:border-r xl:pr-5"><div className="flex items-center justify-between"><h3 className="text-14 font-semibold">{t("research.report.contents")}</h3><button type="button" data-report-ui aria-expanded={contentsOpen} aria-controls={anchorId("research-report-contents")} onClick={() => setContentsOpen(!contentsOpen)} className="rounded-sm px-2 py-1 text-12 text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring xl:hidden">{t(contentsOpen ? "research.report.collapse" : "research.report.expand")}</button></div><ol id={anchorId("research-report-contents")} className={`${contentsOpen ? "block" : "hidden"} mt-4 space-y-2 text-12 leading-relaxed xl:block`}>{anchors.map((anchor) => { const fullId = anchorId(anchor.id); const isActive = activeAnchor === fullId; return <li key={anchor.id}><a href={`#${fullId}`} aria-current={isActive ? "location" : undefined} className={cn("block rounded-sm transition-colors hover:text-background-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring", "subsection" in anchor ? "pl-3 text-11" : "", isActive ? "font-semibold text-primary" : "text-muted-foreground")}>{anchor.title}</a></li>; })}</ol></nav>}

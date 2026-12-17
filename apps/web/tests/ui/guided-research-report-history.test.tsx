@@ -81,3 +81,22 @@ describe("continuous report history", () => {
     expect(markdown).toContain("## 1. 政策章节");
   });
 });
+
+it("shows a failed clipboard write and lets the reader retry", async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error("Denied")).mockResolvedValueOnce(undefined);
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    render(<GuidedResearchReportHistory standalone state={{ ...initial, reportPrevious: { ...previous, report: initial.report } }} />);
+    const copy = screen.getByTestId("research-copy-markdown");
+    fireEvent.click(copy);
+    expect(await screen.findByRole("alert")).toHaveTextContent("复制失败");
+    fireEvent.click(copy);
+    await screen.findByRole("button", { name: "已复制 Markdown" });
+    expect(screen.queryByText(/复制失败/)).toBeNull();
+    expect(writeText).toHaveBeenCalledTimes(2);
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
