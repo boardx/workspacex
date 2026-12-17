@@ -43,8 +43,8 @@ async function waitForTerminal(updater: ElectronDesktopUpdater, timeoutMs = 4000
 }
 
 describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
-  it("keeps fallback desktop version pinned to 0.3.25", async () => {
-    expect(WORKSPACEX_DESKTOP_FALLBACK_VERSION).toBe("0.3.25");
+  it("keeps fallback desktop version pinned to 0.3.26", async () => {
+    expect(WORKSPACEX_DESKTOP_FALLBACK_VERSION).toBe("0.3.26");
     const validSha = "a".repeat(64);
     const updater = new ElectronDesktopUpdater({
       downloadDir: makeTempDir(),
@@ -53,12 +53,12 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
       fetchImpl: vi.fn(async () =>
         new Response(
           JSON.stringify({
-            version: "0.3.25",
+            version: "0.3.26",
             platforms: {
               "macos-arm64": {
-                version: "0.3.25",
-                filename: "WorkspaceX-0.3.25-arm64.dmg",
-                url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-arm64.dmg",
+                version: "0.3.26",
+                filename: "WorkspaceX-0.3.26-arm64.dmg",
+                url: "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.26-arm64.dmg",
                 sha256: validSha,
               },
             },
@@ -69,14 +69,14 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
     });
 
     const check = await updater.checkForUpdates();
-    expect(check.currentVersion).toBe("0.3.25");
+    expect(check.currentVersion).toBe("0.3.26");
     expect(check.hasUpdate).toBe(false);
     expect(check.error).toBeUndefined();
   });
 
   it("enforces official update URL allowlist and rejects untrusted hosts", () => {
-    expect(parseTrustedUpdateUrl("https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-arm64.dmg")).toBe(
-      "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.25-arm64.dmg",
+    expect(parseTrustedUpdateUrl("https://files.workspacex.cn/workspacex/WorkspaceX-0.3.26-arm64.dmg")).toBe(
+      "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.26-arm64.dmg",
     );
     expect(parseTrustedUpdateUrl("http://files.workspacex.cn/workspacex/a.dmg")).toBeNull();
     expect(parseTrustedUpdateUrl("https://evil.example.com/payload.dmg")).toBeNull();
@@ -86,7 +86,7 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
   });
 
   it("streams download, verifies SHA-256, reuses verified file, and opens installer", async () => {
-    const payload = Buffer.from("WorkspaceX-v0.3.25-installer-binary-payload".repeat(64));
+    const payload = Buffer.from("WorkspaceX-v0.3.26-installer-binary-payload".repeat(64));
     const expectedSha = createHash("sha256").update(payload).digest("hex");
     let hits = 0;
 
@@ -882,25 +882,25 @@ describe("ElectronDesktopUpdater & Preload Lifecycle Bridge", () => {
       }
       updaterF.cancelDownload();
       // Start a brand-new download generation before stale openInstallerPath settles
-      const payloadV24 = Buffer.from("synthetic-v0.3.25-payload");
+      const payloadV24 = Buffer.from("synthetic-v0.3.26-payload");
       const shaV24 = createHash("sha256").update(payloadV24).digest("hex");
       const dirF = (updaterF as unknown as { downloadDir: string }).downloadDir;
-      writeFileSync(join(dirF, "WorkspaceX-0.3.25-arm64.dmg"), payloadV24);
+      writeFileSync(join(dirF, "WorkspaceX-0.3.26-arm64.dmg"), payloadV24);
       updaterF.downloadUpdate({
-        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.25-arm64.dmg`,
-        version: "0.3.25",
+        url: `http://127.0.0.1:${port}/WorkspaceX-0.3.26-arm64.dmg`,
+        version: "0.3.26",
         expectedSha256: shaV24,
       });
       const readyV24 = await waitForTerminal(updaterF);
       expect(readyV24.status).toBe("ready");
-      expect(readyV24.version).toBe("0.3.25");
+      expect(readyV24.version).toBe("0.3.26");
 
       rejectOpenF(new Error("late failure from previous generation"));
       const staleResF = await staleInstallF;
       expect(staleResF.ok).toBe(false);
       expect(staleResF.error).toBe("INSTALL_CANCELLED");
       expect(updaterF.getState().status).toBe("ready");
-      expect(updaterF.getState().version).toBe("0.3.25");
+      expect(updaterF.getState().version).toBe("0.3.26");
       expect(updaterF.getState().sha256).toBe(shaV24);
       expect(updaterF.getState().verified).toBe(true);
     } finally {

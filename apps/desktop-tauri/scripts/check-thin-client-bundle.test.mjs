@@ -633,7 +633,7 @@ test("inspects --tauri-conf bundle.resources and bundle.externalBin (clean passe
       srcTauri,
       "tauri.conf.json",
       JSON.stringify({
-        version: "0.3.25",
+        version: "0.3.26",
         identifier: "com.workspacex.local",
         bundle: {
           resources: {
@@ -656,7 +656,7 @@ test("inspects --tauri-conf bundle.resources and bundle.externalBin (clean passe
       srcTauri,
       "tauri-escape.conf.json",
       JSON.stringify({
-        version: "0.3.25",
+        version: "0.3.26",
         bundle: {
           resources: {
             "resources/linked-models": "linked-models",
@@ -679,7 +679,7 @@ test("inspects --tauri-conf bundle.resources and bundle.externalBin (clean passe
       srcTauri,
       "tauri-badbin.conf.json",
       JSON.stringify({
-        version: "0.3.25",
+        version: "0.3.26",
         bundle: {
           externalBin: ["binaries/sneaky", "binaries/missing-sidecar"],
         },
@@ -700,7 +700,7 @@ test("verifies --artifact installer size budget and SHA-256 digest", () => {
   const dir = makeTempDir("thin-client-artifact-");
   try {
     const payload = Buffer.alloc(512 * 1024, 0x5a);
-    const dmgPath = writeNested(dir, "WorkspaceX_0.3.25_aarch64.dmg", payload);
+    const dmgPath = writeNested(dir, "WorkspaceX_0.3.26_aarch64.dmg", payload);
     const expectedSha = createHash("sha256").update(payload).digest("hex");
 
     // 1. Clean artifact within budget & matching SHA-256 -> PASS
@@ -847,9 +847,9 @@ for (const badArgs of [
   });
 }
 
-test("assemble-isolated-macos-preview binds version 0.3.25 and renders isolated-preview.sb.tmpl with canonical realpaths", async () => {
+test("assemble-isolated-macos-preview binds version 0.3.26 and renders isolated-preview.sb.tmpl with canonical realpaths", async () => {
   const mod = await import("./assemble-isolated-macos-preview.mjs");
-  assert.equal(mod.PREVIEW_VERSION, "0.3.25");
+  assert.equal(mod.PREVIEW_VERSION, "0.3.26");
   if (process.platform === "win32") {
     // Darwin Seatbelt (.sb.tmpl) forbids Windows backslash drive paths by design.
     return;

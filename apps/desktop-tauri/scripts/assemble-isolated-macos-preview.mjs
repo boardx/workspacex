@@ -4,12 +4,12 @@
  * (`WorkspaceX-AIDT2283-Preview.app`) and renders its companion Darwin Seatbelt
  * sandbox profile (`WorkspaceX-AIDT2283-Preview.isolated.sb`) from `isolated-preview.sb.tmpl`
  * using canonicalized (`fs.realpathSync`) paths and Round 13's `sandbox-exec` verified
- * placeholders, strictly bound to version `0.3.25`.
+ * placeholders, strictly bound to version `0.3.26`.
  *
  * Guarantees:
  * - Strict offline build (`cargo build --release --offline`, zero downloads/installs).
  * - Never touches `/Applications/WorkspaceX.app`, `/Applications/AIDT.app`, or real `$HOME` data dirs.
- * - Uses distinct bundle identifier (`com.workspacex.local.aidt2283preview`) and `0.3.25` build ID.
+ * - Uses distinct bundle identifier (`com.workspacex.local.aidt2283preview`) and `0.3.26` build ID.
  * - Renders `isolated-preview.sb.tmpl` substituting `__REAL_USER_HOME__`, `__CORE_GATEWAY_PORT__`,
  *   `__AIDT_ENGINE_PORT__`, and `__WEB_STANDALONE_PORT__` with canonical `realpathSync` paths and
  *   validated isolated loopback ports (never host default ports `11434`, `3200`, or `3100`).
@@ -46,7 +46,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const PREVIEW_VERSION = "0.3.25";
+export const PREVIEW_VERSION = "0.3.26";
 export const PREVIEW_BUNDLE_IDENTIFIER = "com.workspacex.local.aidt2283preview";
 export const DENIED_HOST_SERVICE_PORTS = Object.freeze(new Set([11434, 3200, 3100]));
 

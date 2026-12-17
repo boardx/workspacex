@@ -53,10 +53,10 @@ use crate::voice;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct RuntimeModeState {
-    mode: String,
-    cloud_region: String,
-    cloud_origin: String,
+pub(crate) struct RuntimeModeState {
+    pub(crate) mode: String,
+    pub(crate) cloud_region: String,
+    pub(crate) cloud_origin: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -102,13 +102,13 @@ pub(crate) struct GatewayState {
     started_at: Instant,
     pub(crate) started_at_iso: String,
     gateway_url: String,
-    runtime_mode: RwLock<RuntimeModeState>,
+    pub(crate) runtime_mode: RwLock<RuntimeModeState>,
     pub(crate) knowledge: Arc<LocalKnowledgeStore>,
     pub(crate) memory: Arc<MemoryManager>,
     pub(crate) policy: Arc<PolicyStore>,
     pub(crate) local_workspace: Arc<crate::local_api::LocalWorkspaceStore>,
     models_dir: PathBuf,
-    data_root_dir: PathBuf,
+    pub(crate) data_root_dir: PathBuf,
     persist_runtime_mode: bool,
     updater: Arc<UpdateManager>,
     templates: Arc<dyn CanvasTemplateReadPort>,
@@ -120,7 +120,7 @@ pub(crate) struct GatewayState {
 }
 
 impl GatewayState {
-    fn is_isolated(&self) -> bool {
+    pub(crate) fn is_isolated(&self) -> bool {
         self.config.isolated_mode
             || self.isolated_mode.load(AtomicOrdering::SeqCst)
             || voice::is_isolated_mode()
@@ -136,7 +136,7 @@ impl GatewayState {
         Ok(ollama_base_url_for(&self.config))
     }
 
-    async fn is_default_local_api_3200_listening(&self) -> bool {
+    pub(crate) async fn is_default_local_api_3200_listening(&self) -> bool {
         let now = now_ms();
         let last = self.default_api_probe_at_ms.load(AtomicOrdering::Relaxed);
         if last > 0 && now.saturating_sub(last) < 3_000 {
@@ -2125,8 +2125,15 @@ async fn v1_runtime_policy(State(state): State<Arc<GatewayState>>) -> impl IntoR
 
 async fn v1_runtime_policy_post(
     State(state): State<Arc<GatewayState>>,
-    Json(raw): Json<Value>,
+    Json(mut raw): Json<Value>,
 ) -> impl IntoResponse {
+    if let Some(preset_val) = raw.get("preset").and_then(|v| v.as_str()).map(String::from) {
+        if let Some(canonical) = crate::copilot_stream::normalize_preset_alias(&preset_val) {
+            if let Some(obj) = raw.as_object_mut() {
+                obj.insert("preset".to_string(), json!(canonical));
+            }
+        }
+    }
     let req: PolicyUpdateRequest = match serde_json::from_value(raw) {
         Ok(r) => r,
         Err(e) => {
@@ -2593,7 +2600,7 @@ fn normalize_logical_api_subpath(path: &str) -> &str {
     }
 }
 
-fn has_real_cloud_bearer_token(headers: &axum::http::HeaderMap) -> bool {
+pub(crate) fn has_real_cloud_bearer_token(headers: &axum::http::HeaderMap) -> bool {
     let Some(raw) = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -3330,7 +3337,33 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/models/start-ollama", axum::routing::post(core_models_start_ollama))
         .route("/_core/models/chat", axum::routing::post(core_models_chat))
         .route(
+            "/_core/models/chat/stream",
+            axum::routing::post(crate::copilot_stream::core_models_chat_stream),
+        )
+        .route(
+            "/_core/models/title",
+            axum::routing::post(crate::copilot_stream::core_generate_thread_title),
+        )
+        .route(
+            "/_core/model-routing-policy",
+            get(v1_runtime_policy)
+                .put(v1_runtime_policy_post)
+                .post(v1_runtime_policy_post),
+        )
+        .route(
+            "/api/copilotkit",
+            axum::routing::post(crate::copilot_stream::core_copilotkit_stream),
+        )
+        .route(
             "/_core/audio/transcribe",
+            axum::routing::post(core_audio_transcribe).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/_core/asr/transcribe",
+            axum::routing::post(core_audio_transcribe).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/api/local-asr/transcribe",
             axum::routing::post(core_audio_transcribe).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route("/_core/audio/tts", axum::routing::post(core_audio_tts))

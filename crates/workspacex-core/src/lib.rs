@@ -1,5 +1,6 @@
 pub mod canvas_templates;
 pub mod config;
+pub mod copilot_stream;
 pub mod gateway;
 pub mod health;
 pub mod knowledge_store;
