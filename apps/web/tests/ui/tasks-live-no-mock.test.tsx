@@ -117,7 +117,7 @@ describe("/studio/research 不再对真实用户渲染 mock", () => {
   it("重定向到现行研究 Studio /research", async () => {
     const nav = await import("next/navigation");
     const { default: Page } = await import("@/app/studio/research/page");
-    Page();
+    Page({});
     await waitFor(() => expect(nav.redirect).toHaveBeenCalledWith("/research"));
   });
 });

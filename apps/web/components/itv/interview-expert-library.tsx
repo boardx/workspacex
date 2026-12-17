@@ -9,7 +9,7 @@ import { WorkflowActionButton as ActionButton, WorkflowActionBar } from '@/compo
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { loadCustomInterviewExperts, createCustomInterviewExpert } from '@/lib/interview-expert-library-api';
+import { loadCustomInterviewExperts, createCustomInterviewExpert } from '@/lib/itv-guest-runtime';
 import { INTERVIEW_PERSONAS, personaAnchorId } from '@/lib/interview-personas/persona-library';
 import { renderVirtualExpertSelection } from '@/lib/interview-virtual-expert';
 import { emptyExpertProfile,parseExpertProfileDraft,personaExpertFields } from '@/lib/interview-expert-profile';

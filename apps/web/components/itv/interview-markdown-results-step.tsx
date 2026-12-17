@@ -4,7 +4,7 @@ import * as React from "react";
 import { useInterviewSource } from "./interview-session-provider";
 import { interviewMarkdown } from "@repo/contracts";
 import { ApiError } from "@/lib/api-client";
-import { initializeInterviewMarkdown, loadInterviewMarkdown, confirmInterviewMarkdown, streamInterviewMarkdownReport, executeInterviewMarkdown, type InterviewMarkdownEnvelope } from "@/lib/interview-markdown-api";
+import { initializeInterviewMarkdown, loadInterviewMarkdown, confirmInterviewMarkdown, streamInterviewMarkdownReport, executeInterviewMarkdown, type InterviewMarkdownEnvelope } from "@/lib/itv-guest-runtime";
 import type { DigitalInterviewWorkflowView } from "@/lib/interview-api";
 import { WorkflowActionButton as ActionButton } from "@/components/research-studio/research-workflow-actions";
 import { InterviewRunsStep } from "./interview-runs-step";

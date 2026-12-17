@@ -5,9 +5,9 @@ import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { useInterviewRevalidation, useInterviewSessionValue, useInterviewSource } from "./interview-session-provider";
 import { interviewMarkdown } from "@repo/contracts";
-import { loadDigitalExperts, type DigitalExpertCatalogRow } from "@/lib/interview-api";
+import { loadDigitalExperts, type DigitalExpertCatalogRow } from "@/lib/itv-guest-runtime";
 import { initializeInterviewMarkdown, loadInterviewMarkdown, saveInterviewMarkdown, confirmInterviewMarkdown, generateInterviewMarkdown, previewVirtualExpertMarkdown,
-  type InterviewMarkdownEnvelope, type InterviewMarkdownDocument } from "@/lib/interview-markdown-api";
+  type InterviewMarkdownEnvelope, type InterviewMarkdownDocument } from "@/lib/itv-guest-runtime";
 import { getInterviewGenerationSession, subscribeInterviewGeneration, runInterviewGeneration, clearInterviewGenerationSession } from "@/lib/interview-generation-session";
 import { ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";

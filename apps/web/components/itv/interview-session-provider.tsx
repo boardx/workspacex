@@ -2,7 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { InterviewSessionCache } from "@/lib/interview-session-cache";
-import { loadInterviewMarkdown, type InterviewMarkdownEnvelope } from "@/lib/interview-markdown-api";
+import { loadInterviewMarkdown, type InterviewMarkdownEnvelope } from "@/lib/itv-guest-runtime";
 
 export const InterviewSessionContext = React.createContext<InterviewSessionCache | null>(null);
 const emptySubscribe = () => () => {};

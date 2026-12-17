@@ -52,6 +52,10 @@ export function SurveyQuestionSettings({
   ].includes(q.type);
   const showContent = mode !== "advanced";
   const showAdvanced = mode !== "content";
+  const stableOptionIds = React.useMemo(
+    () => q.options.map((_, i) => config.optionIds?.[i] ?? `${q.id}-opt-${i + 1}`),
+    [config.optionIds, q.id, q.options],
+  );
   function options(labels: string[], ids: string[]) {
     onChange({
       ...q,
@@ -201,13 +205,13 @@ export function SurveyQuestionSettings({
           </h3>
           {choices.map((choice, index) => (
             <div
-              key={choice.id}
+              key={stableOptionIds[index] ?? `${q.id}-opt-${index + 1}`}
               className={inline ? "group/option space-y-2 py-1" : "space-y-2 rounded-md border border-border p-2"}
             >
               <div className="flex gap-2">
                 {inline && <span aria-hidden="true" className="mt-3 size-4 shrink-0 rounded-full border border-border" />}
                 {inline ? <InlineQuestionText label={t("survey.design.optionNumber", { index: index + 1 })} editLabel={t("survey.design.editOption", { index: index + 1, label: choice.label })} value={choice.label}
-                  onChange={(value) => options(q.options.map((label, i) => i === index ? value : label), choices.map((item) => item.id))} /> : <Input
+                  onChange={(value) => options(q.options.map((label, i) => i === index ? value : label), stableOptionIds)} /> : <Input
                   aria-label={t("survey.design.optionNumber", { index: index + 1 })}
                   className={inline ? "border-transparent bg-transparent shadow-none transition-colors hover:border-border focus-visible:border-ring" : undefined}
                   value={choice.label}
@@ -216,7 +220,7 @@ export function SurveyQuestionSettings({
                       q.options.map((label, i) =>
                         i === index ? event.target.value : label,
                       ),
-                      choices.map((item) => item.id),
+                      stableOptionIds,
                     )
                   }
                 />}
@@ -228,9 +232,7 @@ export function SurveyQuestionSettings({
                   onClick={() =>
                     options(
                       q.options.filter((_, i) => i !== index),
-                      choices
-                        .filter((_, i) => i !== index)
-                        .map((item) => item.id),
+                      stableOptionIds.filter((_, i) => i !== index),
                     )
                   }
                 >
@@ -248,7 +250,7 @@ export function SurveyQuestionSettings({
             onClick={() =>
               options(
                 [...q.options, t("survey.design.newOption")],
-                [...choices.map((item) => item.id), crypto.randomUUID()],
+                [...stableOptionIds, crypto.randomUUID()],
               )
             }
           >

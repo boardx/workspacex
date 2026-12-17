@@ -17,7 +17,7 @@ import { WorkflowActionButton, WorkflowActionBar } from "./research-workflow-act
 import { ResearchLoading } from "./guided-research-presentation";
 import { GuidedResearchStepLayout } from "./guided-research-step-layout";
 import type { GuidedResearchCreateDraft } from "./create-guided-research-dialog";
-import { createGuidedResearchSession, getResearchRuntime, executeResearchRuntime, confirmResearchBrief, executeGuidedResearchNodeCommand, getGuidedResearchSession, type GuidedResearchSession, type GuidedResearchWorkflowProjection } from "@/lib/guided-research-api";
+import { createGuidedResearchSession, getResearchRuntime, executeResearchRuntime, confirmResearchBrief, executeGuidedResearchNodeCommand, getGuidedResearchSession, type GuidedResearchSession, type GuidedResearchWorkflowProjection } from "@/lib/research-guest-runtime";
 type Brief = GuidedResearchSession["brief"];
 type Step = "home" | "brief" | "directions" | "outline" | "search" | "report";
 const briefShape = researchContract.GuidedResearchBrief.shape;

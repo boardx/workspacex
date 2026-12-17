@@ -62,7 +62,8 @@ export function ResearchReview({ state }: {state: GuidedResearchRuntime}) {
 }
 
 export function ResearchDelivery({ report }: {report: ReportDocument}) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [copied, setCopied] = useState(false);
   function save(brief: boolean) {
     const markdown = researchReportMarkdown(brief ? {...report, sections: [], introduction: undefined} : report);
     const link = document.createElement("a");
@@ -71,7 +72,20 @@ export function ResearchDelivery({ report }: {report: ReportDocument}) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   }
+  async function copyFullMarkdown() {
+    const markdown = researchReportMarkdown(report);
+    try {
+      await navigator.clipboard?.writeText(markdown);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
   return <div className="flex flex-wrap justify-end gap-3 text-sm" data-testid="research-markdown-downloads">
+    <button type="button" data-testid="research-copy-markdown" className="rounded-md border px-3 py-2" onClick={() => void copyFullMarkdown()}>
+      {copied ? (locale === "en" ? "Copied Markdown" : "已复制 Markdown") : (locale === "en" ? "Copy Markdown" : "复制 Markdown")}
+    </button>
     {[true,false].map(brief => <button key={String(brief)} type="button" className="rounded-md border px-3 py-2" onClick={() => save(brief)}>
       {t(brief ? "research.review.brief" : "research.review.full")} ↓ Markdown</button>)}
   </div>;

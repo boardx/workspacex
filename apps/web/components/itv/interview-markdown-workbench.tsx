@@ -5,7 +5,7 @@ import { useInterviewSource } from "./interview-session-provider";
 import { withProjectId } from "@/components/project/project-links";
 import { useRouter } from "next/navigation";
 import type { DigitalInterviewWorkflowView } from "@/lib/interview-api";
-import { loadInterviewMarkdown, branchInterviewMarkdown, type InterviewMarkdownEnvelope } from "@/lib/interview-markdown-api";
+import { loadInterviewMarkdown, branchInterviewMarkdown, type InterviewMarkdownEnvelope } from "@/lib/itv-guest-runtime";
 import { WorkflowActionButton as ActionButton } from "@/components/research-studio/research-workflow-actions";
 import { InterviewWorkbenchHeader, INTERVIEW_WORKBENCH_STEPS } from "./interview-workbench-header";
 import { InterviewMarkdownPlanningStep } from "./interview-markdown-planning-step";

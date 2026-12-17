@@ -5,7 +5,7 @@ import * as React from "react";
 import { useInterviewRevalidation, useInterviewSessionValue } from "./interview-session-provider";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
-import { loadDigitalInterview, type DigitalInterviewWorkflowView } from "@/lib/interview-api";
+import { loadDigitalInterview, type DigitalInterviewWorkflowView } from "@/lib/itv-guest-runtime";
 import type { MockDigitalInterviewDraft } from "@/lib/mock/digital-interview-drafts";
 import { DigitalInterviewWorkflow, PersistentDigitalInterviewWorkflow, type WorkbenchStep } from "./digital-interview-workflow";
 import { InterviewMarkdownWorkbench } from "./interview-markdown-workbench";

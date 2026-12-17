@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { TagField, commitDraft } from "@/components/ui/tag-input";
 import { tagInputLimits, interview } from "@repo/contracts";
 import { ApiError } from "@/lib/api-client";
-import { createDigitalInterviewDraft, type InterviewScope } from "@/lib/interview-api";
+import { createDigitalInterviewDraft, type InterviewScope } from "@/lib/itv-guest-runtime";
 import { withProjectId } from "@/components/project/project-breadcrumb";
 const TAG_LIMITS = tagInputLimits(interview.DigitalInterviewDraftInput.shape.tags);
 

@@ -2,7 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { tagInputLimits, interview } from "@repo/contracts";
 import { StudioHistoryManagement } from "@/components/studio/studio-history-management";
-import { deleteDigitalInterview, updateDigitalInterviewMetadata, type DigitalInterviewHistoryRow } from "@/lib/interview-api";
+import { deleteDigitalInterview, updateDigitalInterviewMetadata, type DigitalInterviewHistoryRow } from "@/lib/itv-guest-runtime";
 import { deleteMockDigitalInterviewDraft, updateMockDigitalInterviewMetadata } from "@/lib/mock/digital-interview-drafts";
 export function InterviewHistoryCardActions({ item, onChanged }: { item: DigitalInterviewHistoryRow; onChanged: () => void }) {
   const { t } = useI18n();

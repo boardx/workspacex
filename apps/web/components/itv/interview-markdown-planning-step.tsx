@@ -8,7 +8,7 @@ import { useInterviewSource } from "./interview-session-provider";
 import { chatFileUpload } from "@repo/contracts";
 import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { initializeInterviewMarkdown, loadInterviewMarkdown, saveInterviewMarkdown, confirmInterviewMarkdown, generateInterviewMarkdown,
-  uploadInterviewMarkdownAttachment, type InterviewMarkdownEnvelope } from "@/lib/interview-markdown-api";
+  uploadInterviewMarkdownAttachment, type InterviewMarkdownEnvelope } from "@/lib/itv-guest-runtime";
 import { Button } from "@/components/ui/button";
 import { InterviewIntakeStep } from "./interview-intake-step";
 import { InterviewAnalysisStep } from "./interview-analysis-step";

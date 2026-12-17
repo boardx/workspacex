@@ -13,7 +13,7 @@ import {
   sendQuickDigitalInterviewMessage,
   startQuickDigitalInterview,
   type QuickDigitalInterview as QuickInterview,
-} from "@/lib/interview-api";
+} from "@/lib/itv-guest-runtime";
 import { findMockDigitalExpert } from "@/lib/mock/digital-expert-personas";
 
 export function QuickDigitalInterview(props: React.ComponentProps<typeof QuickInterviewSession>) {
