@@ -23,6 +23,7 @@ import {
   type OnboardingMilestone,
   type UserLifecycleStage,
 } from "@/lib/onboarding/user-journey";
+import { getStoredSessionToken } from "@/lib/api-client";
 import { flushOutboxToCloud, readPendingOutbox } from "@/lib/workspace-messaging/local-sync-outbox";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -139,9 +140,14 @@ export function OnboardingJourneyGuide({
     setClaiming(true);
     setClaimNotice(null);
     try {
+      const sessionToken = getStoredSessionToken();
+      if (!sessionToken || sessionToken === "guest-local-offline") {
+        setClaimNotice({ kind: "offline" });
+        return;
+      }
       const res = await flushOutboxToCloud({
         apiBaseUrl: "/api",
-        sessionToken: "session-cookie",
+        sessionToken,
         targetOrgId: orgId,
       });
       setPendingCount(readPendingOutbox().length);
@@ -192,48 +198,78 @@ export function OnboardingJourneyGuide({
         <SyncStatusPill />
 
         {isGuest && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="guest-core-quick-links">
             <Link
-              href="/studio/board"
-              onClick={() => handleToggleStep("first-canvas-or-3d")}
-              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              {t("shell.onboarding.quick.whiteboard")}
-            </Link>
-            <Link
-              href="/workspace/messages"
-              onClick={() => handleToggleStep("first-canvas-or-3d")}
-              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              {t("shell.onboarding.quick.space3d")}
-            </Link>
-            <Link
-              href="/aidt"
-              onClick={() => handleToggleStep("h2a-workflow")}
-              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              {t("shell.onboarding.quick.aidt")}
-            </Link>
-            <Link
-              href="/chat"
+              href="/chat?guest=1"
+              data-testid="guest-quick-chat"
               onClick={() => handleToggleStep("first-ai-chat")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
               {t("shell.onboarding.quick.aiChat")}
             </Link>
             <Link
-              href="/rec"
+              href="/research?guest=1"
+              data-testid="guest-quick-research"
               onClick={() => handleToggleStep("h2a-workflow")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
-              {t("shell.onboarding.quick.liveTranscription")}
+              {t("shell.onboarding.quick.deepResearch")}
             </Link>
             <Link
-              href="/itv"
+              href="/projects?guest=1"
+              data-testid="guest-quick-projects"
+              onClick={() => handleToggleStep("first-canvas-or-3d")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {t("shell.onboarding.quick.projectBrain")}
+            </Link>
+            <Link
+              href="/aidt/studio?guest=1"
+              data-testid="guest-quick-aidt"
+              onClick={() => handleToggleStep("h2a-workflow")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {t("shell.onboarding.quick.aidt")}
+            </Link>
+            <Link
+              href="/skill?guest=1"
+              data-testid="guest-quick-skill"
+              onClick={() => handleToggleStep("first-ai-chat")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {t("shell.onboarding.quick.skills")}
+            </Link>
+            <Link
+              href="/agent?guest=1"
+              data-testid="guest-quick-agent"
+              onClick={() => handleToggleStep("h2h-message-or-voice")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {t("shell.onboarding.quick.digitalExperts")}
+            </Link>
+            <Link
+              href="/itv?guest=1"
+              data-testid="guest-quick-interview"
               onClick={() => handleToggleStep("h2a-workflow")}
               className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
             >
               {t("shell.onboarding.quick.interview")}
+            </Link>
+            <Link
+              href="/studio/board?guest=1"
+              data-testid="guest-quick-board"
+              onClick={() => handleToggleStep("test-offline-save")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {t("shell.onboarding.quick.whiteboard")}
+            </Link>
+            <Link
+              href="/studio/survey?guest=1"
+              data-testid="guest-quick-survey"
+              onClick={() => handleToggleStep("h2a-workflow")}
+              className="rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {t("shell.onboarding.quick.survey")}
             </Link>
             <Link
               href="/register?claim=1"

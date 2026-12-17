@@ -5,7 +5,7 @@ import { projectWorkspaceHref } from "@/lib/project-aidt";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Bot, MessageSquarePlus, Presentation, Send, Sparkles } from "lucide-react";
+import { ArrowRight, Bot, Brain, Compass, MessageSquarePlus, Presentation, Sparkles } from "lucide-react";
 import { DigitalHumanPortrait } from "./digital-human-portrait";
 import { useOptionalFeedback } from "@/components/feedback/feedback-provider";
 import { QUICK_ACTION_CATALOG } from "@/lib/home-config-catalog";
@@ -53,12 +53,32 @@ export function QuickActionsGrid({ actions }: { actions: HomeConfig["quickAction
   );
 }
 
-/** Direct workspace shortcuts for Canvas whiteboard & Workspace Messaging / 3D Space when not already enabled in quickActions. */
+/** Direct core workflow shortcuts for Project Brain, AIDT 7-Step Studio, and Whiteboard when not already enabled in quickActions. */
 export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["quickActions"] }) {
   const { locale } = useI18n();
   const hasBoard = actions.some((a) => a.enabled && a.key === "board");
   const isZh = locale === "zh-CN";
   const entries = [
+    {
+      key: "project-brain",
+      href: "/project/new?mode=consulting",
+      testId: "home-quick-entry-project-brain",
+      icon: <Brain aria-hidden className="h-4 w-4" />,
+      label: isZh ? "AI 转型项目大脑" : "AI Transformation Project Brain",
+      description: isZh
+        ? "行业方法包、项目大脑问答与咨询路径编排"
+        : "Industry packs, Project Brain Q&A, and consulting workflow orchestration",
+    },
+    {
+      key: "aidt-studio",
+      href: "/aidt/studio",
+      testId: "home-quick-entry-aidt-studio",
+      icon: <Compass aria-hidden className="h-4 w-4" />,
+      label: isZh ? "AIDT 七步工作坊" : "AIDT 7-Step Studio",
+      description: isZh
+        ? "从洞察、定义、共创到原型的七步创新工作流"
+        : "Structured 7-step innovation studio from insight to prototype",
+    },
     ...(!hasBoard
       ? [{
           key: "canvas",
@@ -69,17 +89,9 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
           description: isZh ? "自由画布、推演白板与流程图协作" : "Visual whiteboard & collaborative diagram canvas",
         }]
       : []),
-    {
-      key: "messages",
-      href: "/workspace/messages",
-      testId: "home-quick-entry-messages",
-      icon: <Send aria-hidden className="h-4 w-4" />,
-      label: isZh ? "消息与 3D 空间" : "Messages & 3D Space",
-      description: isZh ? "工作区即时消息、语音房间与 3D 办公空间" : "Workspace messaging, voice huddles & 3D office space",
-    },
   ];
   return (
-    <ModuleEntryGrid label={isZh ? "协作直达" : "Workspace Shortcuts"} testId="home-collab-quick-entries" compact>
+    <ModuleEntryGrid label={isZh ? "核心工作流直达" : "Core Workflow Shortcuts"} testId="home-collab-quick-entries" compact>
       {entries.map((entry) => (
         <ModuleEntryCard
           key={entry.key}
@@ -94,7 +106,7 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
   );
 }
 
-/** 组织推荐的数字人（带头像）。点击 = 与该数字人开始一次新对话（`/chat?agent=`，已有深链）。 */
+/** Recommended organization agents. Clicking starts a new chat via `/chat?agent=`. */
 export function AgentsStrip({ agents }: { agents: HomeConfig["recommendedAgents"] }) {
   const { t } = useI18n();
   if (agents.length === 0) return null;
@@ -132,8 +144,8 @@ export function AgentsStrip({ agents }: { agents: HomeConfig["recommendedAgents"
 }
 
 /**
- * 组织推荐的能力。Skill 点击 → 新建对话并**自动挂载该 Skill**（不再跳后台 Skill 目录）；
- * 挂载失败时不假装成功：留在首页显示原因并给出已建好的空对话入口。
+ * Recommended organization capabilities. Clicking a Skill creates a new chat and mounts it;
+ * if mounting fails, stays on Home with an explicit notice and link to the new thread.
  */
 export function CapabilityRecommendations({ items }: { items: HomeConfig["recommendedCapabilities"] }) {
   const { t } = useI18n();
@@ -215,7 +227,7 @@ function TaskRow({ t }: { t: RenderedTaskCard }) {
   );
 }
 
-/** 「当前任务」栏：我的任务 + 进行中的项目。都是真实数据；没有就如实说没有。 */
+/** Current tasks section: my tasks + active projects from real data only. */
 export function CurrentTasksSection({ tasks, projects }: { tasks: Load<HomeTasks | null>; projects: Load<HomeProject[]> }) {
   const { t } = useI18n();
   const projectItems = projects.status === "ready" ? projects.items : [];
@@ -261,7 +273,7 @@ function Group<T>({
   load: Load<T[]>;
   render: (item: T) => React.ReactNode;
 }) {
-  // 拉不到 / 为空：整组不显示（不编占位）；整体空态由父级统一说。
+  // Hide empty or failed groups rather than fabricating placeholders; parent handles overall empty state.
   if (load.status !== "ready" || load.items.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
@@ -291,7 +303,7 @@ export function RecentWorkSection({ work }: { work: ReturnType<typeof useHomeWor
   );
 }
 
-/** 每个首页都有的「提交反馈」（不受组织配置影响，也不因配置加载失败而消失）。 */
+/** Product feedback entry row shown on every Home screen when FeedbackProvider is mounted. */
 export function FeedbackRow() {
   const { t } = useI18n();
   const feedback = useOptionalFeedback();
