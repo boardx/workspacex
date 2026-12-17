@@ -405,6 +405,8 @@ export function SurveyQuestionEditor({
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   ) : [];
+  const showToolbox = studioLayout && !locked;
+  const panelTitle = t(showToolbox ? "survey.design.toolbox" : "survey.design.outline");
   const outlineContent = <div className="min-w-0 space-y-4" data-testid="survey-question-outline">
           {!studioLayout && <h2 className="text-14 font-semibold">{t("survey.design.outline")}</h2>}
           <p className="text-12 text-muted-foreground">{t("survey.design.outlineCount", { count: questions.length })}</p>
@@ -420,7 +422,14 @@ export function SurveyQuestionEditor({
                   onClick={() => {
                     setId(q.id);
                     setPendingType(undefined);
-                    if (studioLayout) { outlineSelection.current = q.id; setOutlineOpen(false); }
+                    if (studioLayout && outlineOpen) {
+                      outlineSelection.current = q.id;
+                      setOutlineOpen(false);
+                    } else if (studioLayout) {
+                      const card = canvasRef.current?.querySelectorAll<HTMLElement>("[data-survey-question-id]")[questionIndex];
+                      card?.scrollIntoView?.({ block: "center" });
+                      card?.focus({ preventScroll: true });
+                    }
                   }}
                   className={`min-w-0 flex-1 break-words rounded-md p-3 text-left text-12 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${q.id === question?.id ? "bg-accent" : "hover:bg-muted"}`}
                 >
@@ -511,23 +520,16 @@ export function SurveyQuestionEditor({
         data-testid={studioLayout ? "survey-designer-grid" : undefined}
         className={`grid min-w-0 gap-4 ${studioLayout && preview ? "lg:h-full lg:min-h-0 lg:flex-1 lg:grid-cols-[14rem_minmax(0,1fr)_17rem] lg:overflow-hidden xl:grid-cols-[16rem_minmax(0,1fr)_19rem]" : preview ? "xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:grid-cols-[16rem_minmax(0,1fr)]"}`}
       >
-        <ResponsiveDesignerPanel title={t(studioLayout ? "survey.design.toolbox" : "survey.design.outline")} enabled={studioLayout} disabled={disabled}>
-        <aside data-testid={studioLayout ? "survey-designer-toolbox" : undefined} aria-label={t(studioLayout ? "survey.design.toolbox" : "survey.design.outline")} className="min-w-0 space-y-5 rounded-lg border border-border bg-card p-4 lg:h-full lg:overflow-y-auto survey-scrollbar">
-
-          {studioLayout && locked && <div className="space-y-3">
-            <h2 className="text-14 font-semibold">{t("survey.design.outline")}</h2>
-            {questions.map((item, ordinal) => <button type="button" key={item.id}
-              className={`flex w-full gap-2 rounded-md p-2 text-left text-13 hover:bg-muted ${item.id === question?.id ? "bg-accent font-medium" : ""}`}
-              onClick={() => {
-                setId(item.id);
-                const card = canvasRef.current?.querySelectorAll<HTMLElement>("[data-survey-question-id]")[ordinal];
-                card?.scrollIntoView?.({ block: "center" });
-              }}>
-              <span className="tabular-nums text-muted-foreground">{ordinal + 1}</span>
-              <span className="min-w-0 break-words">{item.title}</span>
-            </button>)}
-          </div>}
-          {studioLayout && !locked && <section aria-label={t("survey.design.toolbox")} className="space-y-3">
+        <ResponsiveDesignerPanel title={panelTitle} enabled={showToolbox} disabled={disabled}>
+        <aside data-testid={studioLayout ? "survey-designer-toolbox" : undefined} aria-label={panelTitle}
+          className={`min-w-0 space-y-5 rounded-lg border border-border bg-card p-4 lg:h-full lg:overflow-y-auto survey-scrollbar ${studioLayout && locked ? "hidden lg:block" : ""}`}>
+          {studioLayout && locked && !outlineOpen && (
+            <fieldset disabled={disabled} className="min-w-0 space-y-3">
+              <h2 className="text-14 font-semibold">{panelTitle}</h2>
+              {outlineContent}
+            </fieldset>
+          )}
+          {showToolbox && <section aria-label={t("survey.design.toolbox")} className="space-y-3">
             <div className="flex items-start justify-between gap-2"><h2 className="text-14 font-semibold">{t("survey.design.toolbox")}</h2><Button type="button" size="sm" variant="ghost" onClick={() => add("short")}>{t("survey.design.addQuestion")}</Button></div>
             <div className="relative">
               <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
