@@ -1,6 +1,8 @@
 "use client";
+import * as React from "react";
 import Link from "next/link";
 import { NativeChatComposer } from "./native-chat-composer";
+import { readCachedModelRoutingPolicy, subscribeModelPolicyChange, type ModelRoutingPolicy } from "@/lib/model-routing-policy";
 import { renderChatDisplayText, renderChatPhase } from "@/lib/chat-runtime-display";
 import { useI18n } from "@/lib/i18n/provider";
 import { ApiError } from "@/lib/api-client";
@@ -127,6 +129,28 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     visibleAttachmentOptions,
   } = props;
   const { t, locale } = useI18n();
+  const [activePolicy, setActivePolicy] = React.useState<ModelRoutingPolicy | null>(null);
+  React.useEffect(() => {
+    setActivePolicy(readCachedModelRoutingPolicy());
+    return subscribeModelPolicyChange(setActivePolicy);
+  }, []);
+  const activeModelHint = React.useMemo(() => {
+    const policy = activePolicy ?? readCachedModelRoutingPolicy();
+    if (policy.preset === "local-only") {
+      return t("bilingualR13R14.chat.route.planALocal", { model: policy.slots["chat.fast"].modelId || "qwen3.5:4b" });
+    }
+    if (policy.preset === "hybrid-cn") return t("bilingualR13R14.chat.route.planBCloud");
+    if (policy.preset === "hybrid-flagship") return t("bilingualR13R14.chat.route.planCCloud");
+    return t("bilingualR13R14.chat.route.planDCustom");
+  }, [activePolicy, t]);
+  const showThinkingBubble = React.useMemo(() => {
+    if (historyLoading || !runIsRunning) return false;
+    const lastMessage = projectedMessages[projectedMessages.length - 1];
+    if (!lastMessage) return true;
+    if (lastMessage.role !== "assistant") return true;
+    const content = typeof lastMessage.content === "string" ? lastMessage.content.trim() : "";
+    return content.length === 0;
+  }, [historyLoading, projectedMessages, runIsRunning]);
   const historyCause = historyError?.cause;
   if (historyCause instanceof ApiError && (historyCause.status === 403 || historyCause.status === 404)) {
     return (
@@ -367,6 +391,24 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
           )}
           {/* Keep the lifecycle anchor and announcement without a second visual progress panel.
               The subscriptions above still supply run controls, restore and inspector state. */}
+          {showThinkingBubble ? (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="chat-thinking-indicator"
+              className="mt-3 inline-flex items-center gap-3 rounded-card border border-border bg-muted/60 px-4 py-2.5 text-13 text-muted-foreground"
+            >
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70" />
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/40" />
+              </span>
+              <span className="font-medium text-foreground">{t("bilingualR13R14.chat.ux.thinking")}</span>
+              <span className="rounded-full border border-border bg-card px-2 py-0.5 text-11 text-muted-foreground">
+                {activeModelHint}
+              </span>
+            </div>
+          ) : null}
           {!historyLoading && runIsRunning ? (
             <span className="sr-only" role="status" data-testid="copilotkit-v2-running-indicator" data-run-id={interjectionRun.runId ?? undefined}>
               <span data-testid="copilotkit-v2-thinking-phase">{renderChatPhase(runPhaseLabel, runPhaseLabelOwned, locale) ?? t("chatComposer.running")}</span>

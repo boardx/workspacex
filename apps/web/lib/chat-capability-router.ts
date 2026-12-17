@@ -251,10 +251,13 @@ export function buildChatRoutePlan(input: {
   readonly cloudSelection?: ExecutorCloudSelectionContext;
 }): ChatRoutePlan {
   const locale: "zh" | "en" = input.locale === "en" ? "en" : "zh";
-  const slotId: ModelCapabilitySlotId = input.slotId ?? "chat.fast";
-  const hasLocalText = input.probe.availableCapabilities.includes("text.generate");
   const effectivePolicy =
     input.policy ?? createDefaultPolicyForPreset("local-only");
+  const isCloudPreset =
+    input.policy !== undefined && effectivePolicy.preset !== "local-only";
+  const slotId: ModelCapabilitySlotId =
+    input.slotId ?? (isCloudPreset ? "chat.reasoning" : "chat.fast");
+  const hasLocalText = input.probe.availableCapabilities.includes("text.generate");
   const localMeta = MODEL_CAPABILITY_SLOT_META[slotId];
 
   const resolvedAttachment: boolean | undefined =
@@ -380,8 +383,8 @@ export function buildChatRoutePlan(input: {
     };
   }
 
-  // 3. Default local-first routing across ALL 4 presets (A / B / C / D) and legacy modes.
-  // ZERO silent fallback from local → cloud when local is unavailable.
+  // 3. Policy-driven cloud routing for Plans B / C / D on normal text chat
+  //    (when no local attachment or sensitive document triggers privacyLock and budget is intact).
   const privacyLocked =
     (effectivePolicy.privacyLock.lockLocalAttachments &&
       resolvedAttachment === true) ||
@@ -391,6 +394,120 @@ export function buildChatRoutePlan(input: {
     input.policy !== undefined &&
     input.policy.budget.limitTokens !== null &&
     input.policy.budget.usedTokens >= input.policy.budget.limitTokens;
+
+  const activeSlot = effectivePolicy.slots[slotId];
+  if (
+    isCloudPreset &&
+    activeSlot.target === "cloud" &&
+    !privacyLocked &&
+    !budgetDowngraded
+  ) {
+    const preset = effectivePolicy.preset;
+    const isManagedCloudPreset =
+      preset === "hybrid-cn" || preset === "hybrid-flagship";
+
+    if (isManagedCloudPreset) {
+      const planCode = preset === "hybrid-cn" ? "B" : "C";
+      if (input.hasAuthenticatedSession && input.cloudAuthorized) {
+        return {
+          target: "cloud-api",
+          billingMode: "cloud-credit",
+          reasonCode: "CLOUD_PRIMARY",
+          modelId: activeSlot.modelId,
+          badgeLabel:
+            preset === "hybrid-cn"
+              ? locale === "zh"
+                ? "B · 云端均衡"
+                : "B · Cloud Balanced"
+              : locale === "zh"
+                ? "C · 全球旗舰"
+                : "C · Global Flagship",
+          recoveryAction: null,
+          errorMessage: null,
+          policyPreset: preset,
+          costTier: activeSlot.costTier,
+          costBadge: activeSlot.costBadge,
+          budgetDowngraded: false,
+          privacyLocked: false,
+          modeBadge: "explicit-cloud-authorized",
+          auditFlags: { ...LOCAL_DEFAULT_AUDIT_FLAGS },
+        };
+      }
+      return {
+        target: "blocked",
+        billingMode: "local-zero-credit",
+        reasonCode: !input.hasAuthenticatedSession
+          ? "SIGN_IN_REQUIRED"
+          : "CLOUD_AUTH_REQUIRED",
+        modelId: activeSlot.modelId,
+        badgeLabel:
+          locale === "zh"
+            ? `${planCode} · 需登录使用云端模型`
+            : `${planCode} · Sign in for Cloud Models`,
+        recoveryAction: !input.hasAuthenticatedSession
+          ? "sign-in"
+          : "open-model-manager",
+        errorMessage:
+          locale === "zh"
+            ? "请先登录 WorkspaceX 账号以使用官方云端模型。"
+            : "Sign in to your WorkspaceX account to use managed cloud models.",
+        policyPreset: preset,
+        costTier: activeSlot.costTier,
+        costBadge: activeSlot.costBadge,
+        budgetDowngraded: false,
+        privacyLocked: false,
+        modeBadge: "blocked-fail-closed",
+        auditFlags: { ...LOCAL_DEFAULT_AUDIT_FLAGS },
+      };
+    }
+
+    // Plan D (custom) uses user BYOK API keys.
+    const byokConfigured =
+      effectivePolicy.byok.enabled &&
+      (effectivePolicy.byok.apiKeyConfigured ||
+        Boolean(effectivePolicy.byok.endpoint));
+    if (byokConfigured) {
+      const modelId = effectivePolicy.byok.model || activeSlot.modelId;
+      return {
+        target: "cloud-api",
+        billingMode: "cloud-credit",
+        reasonCode: "CLOUD_PRIMARY",
+        modelId,
+        badgeLabel: locale === "zh" ? "D · 自定义模型" : "D · Custom Model",
+        recoveryAction: null,
+        errorMessage: null,
+        policyPreset: preset,
+        costTier: activeSlot.costTier,
+        costBadge: activeSlot.costBadge,
+        budgetDowngraded: false,
+        privacyLocked: false,
+        modeBadge: "explicit-cloud-authorized",
+        auditFlags: { ...LOCAL_DEFAULT_AUDIT_FLAGS },
+      };
+    }
+    return {
+      target: "blocked",
+      billingMode: "local-zero-credit",
+      reasonCode: "CLOUD_AUTH_REQUIRED",
+      modelId: activeSlot.modelId,
+      badgeLabel: locale === "zh" ? "D · 需配置云端 Key" : "D · Cloud Key Required",
+      recoveryAction: "open-model-manager",
+      errorMessage:
+        locale === "zh"
+          ? "请在模型管理中配置自定义云端 API Key。"
+          : "Configure your custom cloud API key in Model Manager.",
+      policyPreset: preset,
+      costTier: activeSlot.costTier,
+      costBadge: activeSlot.costBadge,
+      budgetDowngraded: false,
+      privacyLocked: false,
+      modeBadge: "blocked-fail-closed",
+      auditFlags: { ...LOCAL_DEFAULT_AUDIT_FLAGS },
+    };
+  }
+
+  // 4. Default local-first routing (Plan A, local slots, privacy-locked attachments, or budget downgrade).
+  // ZERO silent fallback from local -> cloud when local is unavailable.
 
   if (input.probe.healthy && hasLocalText) {
     const modelId = input.probe.readyTextModelId ?? localMeta.defaultLocalModel;

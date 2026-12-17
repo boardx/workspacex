@@ -237,9 +237,8 @@ describe("R13 Chat v2 bilingual localization", () => {
       </I18nProvider>,
     );
     expect(within(zhRender.getByTestId("route-zh")).getByTestId("chat-runtime-policy-pill").textContent).toContain(
-      "A·纯本地",
+      "A · 本地模型未就绪",
     );
-    expect(within(zhRender.getByTestId("route-zh")).getByRole("button", { name: "配置本地模型" })).toBeTruthy();
     cleanup();
 
     const enRender = render(
@@ -273,9 +272,8 @@ describe("R13 Chat v2 bilingual localization", () => {
     );
     const rootEn = enRender.getByTestId("route-en");
     expect(within(rootEn).getByTestId("chat-runtime-policy-pill").textContent).toContain(
-      "A · Local Only",
+      "A · Local Model Not Ready",
     );
-    expect(within(rootEn).getByRole("button", { name: "Setup Local Model" })).toBeTruthy();
     assertZeroCjkInSubtree(rootEn);
   });
 

@@ -86,19 +86,15 @@ import { type CopilotKitV2AgentOptionsState } from "@/lib/copilotkit-v2-agent-op
 import { detectComposerMention, type ComposerMention } from "@/lib/composer-mention-detection";
 
 import { useChatAttachments, type ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
-import { Button } from "@/components/ui/button";
-import { Mic, Square, Volume2 } from "lucide-react";
 import {
-  encodePcm16Wav16k,
   getGuestThreadRecord,
   isGuestLocalSession,
-  speakWithDigitalHuman,
   syncGuestThreadMessages,
-  transcribeLocalAudioWav,
 } from "@/lib/guest-chat-store";
 import {
   getGuestThreadMountedSkillIds,
 } from "@/lib/guest-skills-agents-store";
+import { readCachedModelRoutingPolicy } from "@/lib/model-routing-policy";
 
 // issue #2767 -- 接入 F08 的 ToolPermissionCard，退役 `copilotkit-v2-approval-dialog.tsx`
 // 的 `SendEmailApprovalDialog`（该组件的非交互分支曾经对"根本没停下来等人"的调用也弹
@@ -1031,6 +1027,7 @@ function useCopilotKitV2PanelController({
     getBaseText: () => inputDraftRef.current,
     onTranscript: (fullText) => setInputDraft(fullText),
     sessionToken: sessionToken ?? "",
+    locale: displayLocale,
     autoReconnect: true,
   });
   /*
@@ -1393,10 +1390,35 @@ function useCopilotKitV2PanelController({
           chatThreadId?: string; attachmentIds?: readonly string[]; clientMessageId: string;
           mountedSkillIds?: readonly string[];
           realtimeContext?: { readonly boardId: string; readonly selectedObjectIds: readonly string[] };
+          modelRoutingPolicy?: {
+            readonly preset: string;
+            readonly primaryModel: string;
+            readonly useCloudServer: boolean;
+            readonly byokEnabled: boolean;
+          };
         } = { ...hostAttempt.forwardedProps, clientMessageId };
         if (chatThreadId !== null) forwardedProps.chatThreadId = chatThreadId;
         if (attachmentIds.length > 0) forwardedProps.attachmentIds = attachmentIds;
         if (realtimeContext) forwardedProps.realtimeContext = realtimeContext;
+        const activePolicy = readCachedModelRoutingPolicy();
+        const activeSlot =
+          activePolicy.preset === "local-only"
+            ? activePolicy.slots["chat.fast"]
+            : activePolicy.slots["chat.reasoning"];
+        const useCloudServer =
+          activePolicy.preset === "hybrid-cn" ||
+          activePolicy.preset === "hybrid-flagship";
+        forwardedProps.modelRoutingPolicy = {
+          preset: activePolicy.preset,
+          primaryModel:
+            activePolicy.preset === "custom" &&
+            activePolicy.byok?.enabled &&
+            activePolicy.byok.model
+              ? activePolicy.byok.model
+              : activeSlot.modelId,
+          useCloudServer,
+          byokEnabled: Boolean(activePolicy.byok?.enabled),
+        };
         const activeMountedSkillIds =
           mountedSkillIdsRef.current.length > 0
             ? mountedSkillIdsRef.current
@@ -1844,195 +1866,6 @@ function useCopilotKitV2PanelController({
 
 export type CopilotKitV2PanelViewProps = ReturnType<typeof useCopilotKitV2PanelController>;
 
-function GuestLocalSkillsAndDigitalHumanBar({
-  view,
-}: {
-  readonly view: CopilotKitV2PanelViewProps;
-}): JSX.Element | null {
-  const { t } = useI18n();
-  const [autoSpeak, setAutoSpeak] = React.useState(false);
-  const [recording, setRecording] = React.useState(false);
-  const [voiceNotice, setVoiceNotice] = React.useState<ChatOwnedMessage | null>(null);
-  const [speaking, setSpeaking] = React.useState(false);
-  const lastSpokenIdRef = React.useRef<string | null>(null);
-  const audioRef = React.useRef<HTMLAudioElement | null>(null);
-  const captureRef = React.useRef<{
-    stream: MediaStream;
-    ctx: AudioContext;
-    processor: ScriptProcessorNode;
-    samples: Float32Array[];
-    timer: number;
-    baseText: string;
-  } | null>(null);
-
-  const playAssistantReply = React.useCallback(async (text: string) => {
-    if (!text.trim()) return;
-    setSpeaking(true);
-    try {
-      const res = await speakWithDigitalHuman(text);
-      if (res.ok && res.audioDataUrl) {
-        audioRef.current?.pause();
-        const audio = new Audio(res.audioDataUrl);
-        audioRef.current = audio;
-        audio.addEventListener("ended", () => setSpeaking(false), { once: true });
-        audio.addEventListener("error", () => setSpeaking(false), { once: true });
-        await audio.play().catch(() => setSpeaking(false));
-      } else {
-        setSpeaking(false);
-      }
-    } catch {
-      setSpeaking(false);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    if (!view.isGuestLocal || !autoSpeak || view.agent.isRunning) return;
-    const latest = [...view.projectedMessages]
-      .reverse()
-      .find((m) => m.role === "assistant" && typeof m.content === "string" && m.content.trim());
-    if (!latest || latest.id === lastSpokenIdRef.current) return;
-    lastSpokenIdRef.current = latest.id;
-    void playAssistantReply(String(latest.content));
-  }, [autoSpeak, playAssistantReply, view.agent.isRunning, view.isGuestLocal, view.projectedMessages]);
-
-  const flushCapture = React.useCallback(async (finalize: boolean) => {
-    const cap = captureRef.current;
-    if (!cap || cap.samples.length === 0) return;
-    const totalLen = cap.samples.reduce((acc, s) => acc + s.length, 0);
-    if (totalLen === 0) return;
-    const merged = new Float32Array(totalLen);
-    let offset = 0;
-    for (const chunk of cap.samples) {
-      merged.set(chunk, offset);
-      offset += chunk.length;
-    }
-    const wav = encodePcm16Wav16k(merged, cap.ctx.sampleRate);
-    const res = await transcribeLocalAudioWav(wav);
-    if (res.ok && res.text) {
-      const prefix = cap.baseText ? `${cap.baseText} ` : "";
-      view.setInputDraft(`${prefix}${res.text}`);
-      setVoiceNotice(
-        finalize
-          ? { key: "bilingualR13R14.chat.guest.transcribedBy", params: { engine: res.engine ?? "SenseVoice" } }
-          : { key: "bilingualR13R14.chat.guest.transcribingLive" },
-      );
-    } else if (finalize && res.error) {
-      setVoiceNotice({ key: "bilingualR13R14.chat.guest.transcribeNotice", params: { error: res.error } });
-    }
-  }, [view]);
-
-  const stopRecording = React.useCallback(async () => {
-    const cap = captureRef.current;
-    if (!cap) return;
-    window.clearInterval(cap.timer);
-    setRecording(false);
-    await flushCapture(true);
-    cap.processor.disconnect();
-    cap.stream.getTracks().forEach((t) => t.stop());
-    void cap.ctx.close().catch(() => undefined);
-    captureRef.current = null;
-  }, [flushCapture]);
-
-  const startRecording = React.useCallback(async () => {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setVoiceNotice({ key: "bilingualR13R14.chat.guest.micUnsupported" });
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx({ sampleRate: 16_000 });
-      const source = ctx.createMediaStreamSource(stream);
-      const processor = ctx.createScriptProcessor(4096, 1, 1);
-      const samples: Float32Array[] = [];
-      processor.onaudioprocess = (event) => {
-        const data = event.inputBuffer.getChannelData(0);
-        samples.push(new Float32Array(data));
-      };
-      source.connect(processor);
-      processor.connect(ctx.destination);
-      const baseText = view.inputDraft.trim();
-      const timer = window.setInterval(() => {
-        void flushCapture(false);
-      }, 3500);
-      captureRef.current = { stream, ctx, processor, samples, timer, baseText };
-      setRecording(true);
-      setVoiceNotice({ key: "bilingualR13R14.chat.guest.recordingSenseVoice" });
-    } catch {
-      setVoiceNotice({ key: "bilingualR13R14.chat.guest.micDenied" });
-    }
-  }, [flushCapture, view.inputDraft]);
-
-  React.useEffect(() => {
-    return () => {
-      const cap = captureRef.current;
-      if (cap) {
-        window.clearInterval(cap.timer);
-        cap.processor.disconnect();
-        cap.stream.getTracks().forEach((t) => t.stop());
-        void cap.ctx.close().catch(() => undefined);
-      }
-      audioRef.current?.pause();
-    };
-  }, []);
-
-  if (!view.isGuestLocal) return null;
-  const latestReply = [...view.projectedMessages]
-    .reverse()
-    .find((m) => m.role === "assistant" && typeof m.content === "string" && m.content.trim());
-
-  return (
-    <div
-      data-testid="guest-skills-digital-human-bar"
-      className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card px-3 py-2 text-11"
-    >
-      <Button
-        type="button"
-        size="xs"
-        variant={recording ? "destructive" : "outline"}
-        data-testid="guest-voice-mic-btn"
-        onClick={() => void (recording ? stopRecording() : startRecording())}
-      >
-        {recording ? <Square aria-hidden className="mr-1 h-3 w-3" /> : <Mic aria-hidden className="mr-1 h-3 w-3" />}
-        {recording ? t("bilingualR13R14.chat.guest.stopLocalVoice") : t("bilingualR13R14.chat.guest.localVoiceInput")}
-      </Button>
-
-      <Button
-        type="button"
-        size="xs"
-        variant={autoSpeak ? "primary" : "outline"}
-        data-testid="guest-digital-human-tts-toggle"
-        onClick={() => setAutoSpeak((v) => !v)}
-      >
-        <Volume2 aria-hidden className="mr-1 h-3 w-3" />
-        {autoSpeak ? t("bilingualR13R14.chat.guest.autoSpeakOn") : t("bilingualR13R14.chat.guest.autoSpeakOff")}
-      </Button>
-
-      {latestReply && (
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          data-testid="guest-digital-human-speak-btn"
-          disabled={speaking}
-          onClick={() => void playAssistantReply(String(latestReply.content))}
-        >
-          <Volume2 aria-hidden className="mr-1 h-3 w-3" />
-          {speaking ? t("bilingualR13R14.chat.guest.speaking") : t("bilingualR13R14.chat.guest.readReply")}
-        </Button>
-      )}
-
-      {voiceNotice && (
-        <span role="status" data-testid="guest-voice-status" className="ml-auto text-11 text-muted-foreground">
-          {t(voiceNotice.key, voiceNotice.params)}
-        </span>
-      )}
-    </div>
-  );
-}
-
 export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2PanelController>[0]): JSX.Element {
   const view = useCopilotKitV2PanelController(props);
   const conversation = React.useContext(ChatHostConversationContext);
@@ -2040,10 +1873,9 @@ export function CopilotKitV2PanelBody(props: Parameters<typeof useCopilotKitV2Pa
   const timeline = conversation?.target === null;
   const visibleIds = conversation?.visibleMessageIds?.(view.projectedMessages);
   const messages = visibleIds ? view.projectedMessages.filter(message => visibleIds.has(message.id)) : view.projectedMessages;
-  const guestControls = view.isGuestLocal ? <GuestLocalSkillsAndDigitalHumanBar view={view} /> : undefined;
   const streamSlots = visibleIds ? { ...view.streamSlots, lead: <>{view.streamSlots.lead}{contribution}</>, emptyState: undefined } : timeline ? { ...view.streamSlots, tail: <>{view.streamSlots.tail}{contribution}</> } : view.streamSlots;
   return <>
-    <CopilotKitV2PanelView {...view} workshopGuide={timeline && view.resolvedChatThreadId?.startsWith("thr_aidt_") ? contribution : undefined} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? guestControls : (contribution ?? guestControls)} />
+    <CopilotKitV2PanelView {...view} workshopGuide={timeline && view.resolvedChatThreadId?.startsWith("thr_aidt_") ? contribution : undefined} projectedMessages={messages} onLeaveUnavailableThread={props.onLeaveUnavailableThread} streamSlots={streamSlots} conversationControls={timeline || conversation?.target ? undefined : contribution} />
     {conversation?.target && createPortal(contribution, conversation.target)}
   </>;
 }

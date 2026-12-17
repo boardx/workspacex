@@ -102,18 +102,82 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
     ],
   );
 
-  const handleRecovery = () => {
-    if (plan.recoveryAction === "open-model-manager") props.onOpenModelManager?.();
-    else if (plan.recoveryAction === "authorize-cloud") props.onAuthorizeCloud?.();
-    else if (plan.recoveryAction === "sign-in") props.onSignIn?.();
+  const handlePillClick = () => {
+    if (plan.recoveryAction === "sign-in" && props.onSignIn) {
+      props.onSignIn();
+      return;
+    }
+    if (plan.recoveryAction === "authorize-cloud" && props.onAuthorizeCloud) {
+      props.onAuthorizeCloud();
+      return;
+    }
+    props.onOpenModelManager?.();
   };
 
+  const preset = plan.policyPreset ?? effectivePolicy?.preset ?? "local-only";
+  const pillLabel = React.useMemo(() => {
+    const model = plan.modelId ?? "qwen3.5:4b";
+    if (preset === "local-only") {
+      if (plan.target === "local-runtime") {
+        return labelLocale === "en"
+          ? `A · Local ${model}`
+          : t("bilingualR13R14.chat.route.planALocal", { model });
+      }
+      return labelLocale === "en"
+        ? "A · Local Model Not Ready"
+        : t("bilingualR13R14.chat.route.planALocalNotReady");
+    }
+    if (preset === "hybrid-cn") {
+      if (plan.target === "cloud-api") {
+        return labelLocale === "en"
+          ? "B · Cloud Balanced"
+          : t("bilingualR13R14.chat.route.planBCloud");
+      }
+      if (plan.target === "blocked") {
+        return labelLocale === "en"
+          ? "B · Sign in for Cloud Models"
+          : t("bilingualR13R14.chat.route.planBNeedsSignIn");
+      }
+      return labelLocale === "en"
+        ? `B · Local ${model}`
+        : t("bilingualR13R14.chat.route.planLocalFallback", { code: "B", model });
+    }
+    if (preset === "hybrid-flagship") {
+      if (plan.target === "cloud-api") {
+        return labelLocale === "en"
+          ? "C · Global Flagship"
+          : t("bilingualR13R14.chat.route.planCCloud");
+      }
+      if (plan.target === "blocked") {
+        return labelLocale === "en"
+          ? "C · Sign in for Cloud Models"
+          : t("bilingualR13R14.chat.route.planCNeedsSignIn");
+      }
+      return labelLocale === "en"
+        ? `C · Local ${model}`
+        : t("bilingualR13R14.chat.route.planLocalFallback", { code: "C", model });
+    }
+    if (plan.target === "cloud-api") {
+      return labelLocale === "en"
+        ? "D · Custom Model"
+        : t("bilingualR13R14.chat.route.planDCustom");
+    }
+    if (plan.target === "blocked") {
+      return labelLocale === "en"
+        ? "D · Cloud Key Required"
+        : t("bilingualR13R14.chat.route.planDNeedsKey");
+    }
+    return labelLocale === "en"
+      ? `D · Local ${model}`
+      : t("bilingualR13R14.chat.route.planLocalFallback", { code: "D", model });
+  }, [labelLocale, plan.modelId, plan.target, preset, t]);
+
   const statusTone =
-    plan.target === "local-runtime"
-      ? "border-primary/30 bg-primary/10 text-primary"
-      : plan.target === "cloud-api"
-        ? "border-border bg-muted/60 text-foreground"
-        : "border-destructive/40 bg-destructive/10 text-destructive";
+    plan.target === "blocked"
+      ? "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15"
+      : "border-border bg-card text-foreground hover:bg-muted";
+
+  const dotTone = plan.target === "blocked" ? "bg-destructive" : "bg-primary";
 
   return (
     <div
@@ -121,33 +185,18 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
       data-testid="chat-runtime-route-badge"
       data-target={plan.target}
       data-billing-mode={plan.billingMode}
-      data-policy-preset={plan.policyPreset ?? effectivePolicy?.preset ?? "local-only"}
+      data-policy-preset={preset}
     >
-      <span
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-medium ${statusTone}`}
-        title={plan.errorMessage ?? plan.badgeLabel}
+      <button
+        type="button"
+        data-testid="chat-runtime-policy-pill"
+        onClick={handlePillClick}
+        title={plan.errorMessage ?? pillLabel}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-12 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusTone}`}
       >
-        <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-        <span>{plan.badgeLabel}</span>
-      </span>
-
-      {effectivePolicy && !props.policy ? (
-        <span
-          data-testid="chat-runtime-policy-pill"
-          className="rounded-full border border-border bg-card px-2 py-0.5 text-11 text-muted-foreground"
-        >
-          {effectivePolicy.preset === "local-only"
-            ? (labelLocale === "en" ? "A · Local Only" : t("bilingualR13R14.chat.route.presetLocalOnly"))
-            : effectivePolicy.preset === "hybrid-cn"
-              ? (labelLocale === "en" ? "B · Balanced Hybrid" : t("bilingualR13R14.chat.route.presetHybridCn"))
-              : effectivePolicy.preset === "hybrid-flagship"
-                ? (labelLocale === "en" ? "C · Global Flagship" : t("bilingualR13R14.chat.route.presetHybridFlagship"))
-                : (labelLocale === "en" ? "D · Custom" : t("bilingualR13R14.chat.route.presetCustom"))}
-          {effectivePolicy.privacyLock.lockLocalAttachments
-            ? (labelLocale === "en" ? " · Privacy Lock" : t("bilingualR13R14.chat.route.privacyLockSuffix"))
-            : ""}
-        </span>
-      ) : null}
+        <span className={`h-1.5 w-1.5 rounded-full ${dotTone}`} aria-hidden="true" />
+        <span>{pillLabel}</span>
+      </button>
 
       {props.onSecurityModeChange ? (
         <div className="inline-flex items-center rounded-full border border-border bg-background p-0.5">
@@ -177,26 +226,6 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
             );
           })}
         </div>
-      ) : null}
-
-      {plan.recoveryAction ? (
-        <button
-          type="button"
-          onClick={handleRecovery}
-          className="rounded-full border border-destructive/40 bg-background px-2.5 py-0.5 text-11 font-medium text-foreground transition-colors duration-fast hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {plan.recoveryAction === "open-model-manager"
-            ? labelLocale === "zh-CN"
-              ? t("bilingualR13R14.chat.route.setupLocalModel")
-              : "Setup Local Model"
-            : plan.recoveryAction === "authorize-cloud"
-              ? labelLocale === "zh-CN"
-                ? t("bilingualR13R14.chat.route.authorizeCloud")
-                : "Authorize Cloud"
-              : labelLocale === "zh-CN"
-                ? t("bilingualR13R14.chat.route.signIn")
-                : "Sign In"}
-        </button>
       ) : null}
     </div>
   );

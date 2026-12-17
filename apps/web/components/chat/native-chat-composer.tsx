@@ -289,13 +289,7 @@ return (<div
                   onStart={voice.start}
                   onStop={voice.finish}
                   onResume={voice.start}
-                  onRequireSession={() => {
-                    if (sessionToken === null) {
-                      setError({ key: "chatComposer.voiceLogin" });
-                      return false;
-                    }
-                    return true;
-                  }}
+                  onRequireSession={() => true}
                   autoPause={voice.autoPause}
                   inline={{
                     pause: voice.pause,
