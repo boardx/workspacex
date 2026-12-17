@@ -152,7 +152,13 @@ export function OrgMenu({
   // 见文件头「组织头像的读路径」：URL 首选 identity（全员、零请求）；
   // admin-only 空补丁读只作为上传头像后（invalidateOrgAvatar）的刷新通道。
   const isOrgAdmin = identity.orgRole === "admin";
-  const adminCanRefresh = session?.status === "authenticated" && isOrgAdmin;
+  const rawToken = session?.session?.sessionToken;
+  const hasRealSessionToken =
+    typeof rawToken === "string" &&
+    rawToken.trim().length > 0 &&
+    rawToken !== "guest-local-offline" &&
+    rawToken !== "preview-token";
+  const adminCanRefresh = session?.status === "authenticated" && isOrgAdmin && hasRealSessionToken;
   const avatarUrl = useOrgAvatarUrl(identity.org.id, identity.org.avatarUrl, adminCanRefresh);
   // ⚠ 用 `apiUrl()` 拼，不许 `${apiBaseUrl()}${path}` 字符串拼接——后者会吃掉
   //   `NEXT_PUBLIC_API_PATH_PREFIX`（fullstack e2e 的同源代理前缀），实测 404。

@@ -25,7 +25,7 @@ const TAB_IDLE = "text-muted-foreground hover:bg-muted hover:text-background-for
 function MobileAppDirectory({ viewer, pathname }: { viewer: NavViewer; pathname: string }) {
   const { t } = useI18n();
   const session = useOptionalSession();
-  const access = usePlatformAccess(session?.session?.userId ?? null);
+  const access = usePlatformAccess(session?.session?.userId ?? null, session?.session?.sessionToken);
   const groups = localizeNavigation(navSegmentsForViewer({ ...viewer, platformOperator: access?.platformOperator }), t);
 
   return (

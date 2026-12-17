@@ -252,15 +252,24 @@ export async function listActiveHuddles(sessionToken: string, signal?: AbortSign
 }
 
 export async function readNotificationPreferences(sessionToken: string, signal?: AbortSignal): Promise<NotificationPreferences> {
+  const trimmed = sessionToken?.trim() ?? "";
+  if (!trimmed || trimmed === "guest-local-offline" || trimmed === "preview-token") {
+    return notifOps.getPreferences.out.parse({});
+  }
   const res = await apiRequest<unknown>(notifOps.getPreferences.path, { sessionToken, signal });
   return notifOps.getPreferences.out.parse(res);
 }
 
 export async function saveNotificationPreferences(sessionToken: string, prefs: NotificationPreferences): Promise<NotificationPreferences> {
+  const validated = notifOps.updatePreferences.in.parse(prefs);
+  const trimmed = sessionToken?.trim() ?? "";
+  if (!trimmed || trimmed === "guest-local-offline" || trimmed === "preview-token") {
+    return notifOps.updatePreferences.out.parse(validated);
+  }
   const res = await apiRequest<unknown>(notifOps.updatePreferences.path, {
     method: "PUT",
     sessionToken,
-    body: notifOps.updatePreferences.in.parse(prefs),
+    body: validated,
   });
   return notifOps.updatePreferences.out.parse(res);
 }

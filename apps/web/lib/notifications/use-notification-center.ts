@@ -8,6 +8,15 @@ import { playNotificationChime, showDesktopNotification } from "@/lib/workspace-
 const EMPTY: Notification[] = [];
 const DEFAULT_PREFS: NotificationPreferences = NotificationPreferences.parse({});
 
+function resolveAuthenticatedToken(token: string | null | undefined): string | null {
+  if (!token) return null;
+  const trimmed = token.trim();
+  if (trimmed.length === 0 || trimmed === "guest-local-offline" || trimmed === "preview-token") {
+    return null;
+  }
+  return token;
+}
+
 export interface LiveNotificationToast {
   id: string;
   kind: string;
@@ -22,6 +31,7 @@ export interface LiveNotificationToast {
  * 保留低频轮询作为断线兜底。
  */
 export function useNotificationCenter(sessionToken: string | null | undefined, options?: { pollMs?: number }) {
+  const activeToken = resolveAuthenticatedToken(sessionToken);
   const pollMs = options?.pollMs ?? 10000;
   const [state, setState] = React.useState<{ token: string; items: Notification[]; unreadCount: number; failed: boolean } | null>(null);
   const [preferences, setPreferences] = React.useState<NotificationPreferences>(DEFAULT_PREFS);
@@ -32,31 +42,34 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
   prefsRef.current = preferences;
 
   const refresh = React.useCallback(async () => {
-    if (!sessionToken) return;
+    if (!activeToken) return;
     const mine = ++generation.current;
     try {
       const result = operations.list.out.parse(
-        await apiRequest<unknown>(operations.list.path, { sessionToken, signal: AbortSignal.timeout(10000) }),
+        await apiRequest<unknown>(operations.list.path, { sessionToken: activeToken, signal: AbortSignal.timeout(10000) }),
       );
       if (generation.current === mine) {
-        setState({ token: sessionToken, items: result.notifications, unreadCount: result.unreadCount, failed: false });
+        setState({ token: activeToken, items: result.notifications, unreadCount: result.unreadCount, failed: false });
       }
     } catch {
       if (generation.current === mine) {
         setState((previous) => ({
-          token: sessionToken,
-          items: previous?.token === sessionToken ? previous.items : EMPTY,
-          unreadCount: previous?.token === sessionToken ? previous.unreadCount : 0,
+          token: activeToken,
+          items: previous?.token === activeToken ? previous.items : EMPTY,
+          unreadCount: previous?.token === activeToken ? previous.unreadCount : 0,
           failed: true,
         }));
       }
     }
-  }, [sessionToken]);
+  }, [activeToken]);
 
   React.useEffect(() => {
-    if (!sessionToken) return;
+    if (!activeToken) {
+      setPreferences(DEFAULT_PREFS);
+      return;
+    }
     let cancelled = false;
-    void apiRequest<unknown>(operations.getPreferences.path, { sessionToken, signal: AbortSignal.timeout(8000) })
+    void apiRequest<unknown>(operations.getPreferences.path, { sessionToken: activeToken, signal: AbortSignal.timeout(8000) })
       .then((res) => {
         if (!cancelled) setPreferences(operations.getPreferences.out.parse(res));
       })
@@ -64,10 +77,10 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
         // Preferences endpoint is optional on older backends/test mocks; fall back to defaults.
       });
     return () => { cancelled = true; };
-  }, [sessionToken]);
+  }, [activeToken]);
 
   React.useEffect(() => {
-    if (!sessionToken) return;
+    if (!activeToken) return;
     const counter = generation;
     void refresh();
     const timer = setInterval(() => void refresh(), pollMs);
@@ -79,7 +92,7 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
     let offEvent: (() => void) | null = null;
     if (typeof WebSocket !== "undefined") {
       try {
-        const acquired = acquireWorkspaceYjsClient(sessionToken);
+        const acquired = acquireWorkspaceYjsClient(activeToken);
         releaseYjs = acquired.release;
         offEvent = acquired.client.onEvent((event) => {
           if (event.type !== "notification-pushed") return;
@@ -115,18 +128,18 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
       releaseYjs?.();
       counter.current++;
     };
-  }, [sessionToken, pollMs, refresh]);
+  }, [activeToken, pollMs, refresh]);
 
   const markRead = React.useCallback(async (ids?: string[]) => {
-    if (!sessionToken) return;
+    if (!activeToken) return;
     setBusy(true);
     try {
       operations.markRead.out.parse(
-        await apiRequest<unknown>(operations.markRead.path, { method: "POST", body: ids?.length ? { ids } : {}, sessionToken }),
+        await apiRequest<unknown>(operations.markRead.path, { method: "POST", body: ids?.length ? { ids } : {}, sessionToken: activeToken }),
       );
       const readAt = new Date().toISOString();
       setState((previous) =>
-        previous?.token === sessionToken
+        previous?.token === activeToken
           ? {
               ...previous,
               items: previous.items.map((item) =>
@@ -140,34 +153,34 @@ export function useNotificationCenter(sessionToken: string | null | undefined, o
           : previous,
       );
     } catch {
-      setState((previous) => (previous?.token === sessionToken ? { ...previous, failed: true } : previous));
+      setState((previous) => (previous?.token === activeToken ? { ...previous, failed: true } : previous));
     } finally {
       setBusy(false);
     }
-  }, [sessionToken]);
+  }, [activeToken]);
 
   const updatePreferences = React.useCallback(async (next: NotificationPreferences) => {
     setPreferences(next);
-    if (!sessionToken) return;
+    if (!activeToken) return;
     try {
       const saved = operations.updatePreferences.out.parse(
         await apiRequest<unknown>(operations.updatePreferences.path, {
           method: "PUT",
           body: operations.updatePreferences.in.parse(next),
-          sessionToken,
+          sessionToken: activeToken,
         }),
       );
       setPreferences(saved);
     } catch {
       // keep optimistic state
     }
-  }, [sessionToken]);
+  }, [activeToken]);
 
   const dismissToast = React.useCallback(() => setToast(null), []);
 
-  const visible = state?.token === sessionToken && sessionToken ? state : null;
+  const visible = state?.token === activeToken && activeToken ? state : null;
   return {
-    loading: Boolean(sessionToken && !visible),
+    loading: Boolean(activeToken && !visible),
     items: visible?.items ?? EMPTY,
     unreadCount: visible?.unreadCount ?? 0,
     failed: visible?.failed ?? false,
