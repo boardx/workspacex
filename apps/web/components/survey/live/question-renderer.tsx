@@ -381,6 +381,7 @@ export function SurveyQuestionRenderer({
       </div>
     );
   } else if (q.type === "rating" || q.type === "nps") {
+    const nps = q.type === "nps";
     const minimum = config.min ?? (q.type === "nps" ? 0 : 1),
       maximum = config.max ?? (q.type === "nps" ? 10 : 5);
     const step = config.step && config.step > 0 ? config.step : 1;
@@ -389,7 +390,7 @@ export function SurveyQuestionRenderer({
       Math.floor((maximum - minimum) / step + 1e-8) + 1,
     );
     control = (
-      <div className="space-y-2">
+      <div className={nps ? "space-y-2 [container-type:inline-size]" : "space-y-2"}>
         {count > 101 ? (
           <Input
             type="number"
@@ -401,16 +402,19 @@ export function SurveyQuestionRenderer({
             onChange={(event) => onChange(event.target.value)}
           />
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className={nps ? "grid grid-cols-6 gap-1.5 [@container(min-width:31rem)]:grid-cols-11" : "flex flex-wrap gap-2"}>
             {Array.from({ length: count }, (_, index) =>
               Number((minimum + index * step).toFixed(10)),
             ).map((number) => (
               <label
                 key={number}
-                className="flex items-center gap-1 rounded-md border border-border p-2 text-13"
+                className={nps
+                  ? "relative flex min-h-11 items-center justify-center rounded-control border border-border text-14 tabular-nums hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:checked]:text-primary-foreground"
+                  : "flex items-center gap-1 rounded-md border border-border p-2 text-13"}
               >
                 <input
                   type="radio"
+                  className={nps ? "absolute inset-0 size-full cursor-pointer appearance-none rounded-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 forced-colors:checked:outline" : undefined}
                   name={q.id}
                   checked={scalar === String(number)}
                   onChange={() => onChange(String(number))}

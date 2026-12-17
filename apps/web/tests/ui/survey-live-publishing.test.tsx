@@ -169,6 +169,15 @@ describe("live survey trusted publishing", () => {
     expect(screen.queryByRole("button", { name: "停止回收" })).not.toBeInTheDocument();
     const metrics = screen.getByRole("region", { name: "回收数据" });
     expect(within(metrics).getByText("已收到答卷").parentElement).toHaveTextContent("1");
+    client.request.mockResolvedValue(published);
+    fireEvent.click(screen.getByRole("button", { name: /3. 查看答卷/ }));
+    const selector = await screen.findByRole("combobox", { name: "回收批次" });
+    expect(selector).toHaveValue("batch-1");
+    expect(screen.getByText(/历史批次只读/)).toBeVisible();
+    expect(screen.getByText("1 份答卷")).toBeVisible();
+    expect(screen.queryByText("分析报告（可选）")).toBeNull();
+    fireEvent.change(selector, { target: { value: "batch-2" } });
+    expect(screen.queryByText(/历史批次只读/)).toBeNull();
   });
 
   it("shows real valid-response counts and recent activity in the right column", async () => {
@@ -184,14 +193,13 @@ describe("live survey trusted publishing", () => {
     expect(within(metrics).getByText("有效答卷").parentElement).toHaveTextContent("1");
     expect(within(screen.getByRole("complementary", { name: "回收设置面板" })).getByRole("region", { name: "最近回收动态" })).toBeInTheDocument();
   });
-  it("persists the anonymous-fill setting before publication", async () => {
-    client.request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce(runtime({ version: 5, anonymity: "identified" }));
+  it("shows the immutable creation setting without making a rejected update", async () => {
+    client.request.mockResolvedValueOnce(runtime({ anonymity: "identified" }));
     render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="publish" />);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "匿名填写" }));
-    await waitFor(() => expect(client.request).toHaveBeenCalledWith("/surveys/survey-1", expect.objectContaining({
-      method: "PUT", body: expect.objectContaining({ expectedVersion: 4, anonymity: "identified" }),
-    }), expect.anything()));
-    expect(screen.getByRole("checkbox", { name: "匿名填写" })).not.toBeChecked();
+    const mode = await screen.findByRole("checkbox", { name: "匿名填写" });
+    expect(mode).not.toBeChecked();
+    expect(mode).toBeDisabled();
+    expect(client.request).toHaveBeenCalledTimes(1);
   });
   it("shows loading until the real runtime response arrives", async () => {
     let resolve!: (value: SurveyRuntime) => void;
@@ -243,8 +251,9 @@ describe("live survey trusted publishing", () => {
     client.request.mockResolvedValueOnce(runtime()).mockRejectedValueOnce(new client.BlockedError(blockers));
     render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="publish" />);
     fireEvent.click(await screen.findByRole("button", { name: "开始回收" }));
-    expect(await screen.findByTestId("survey-design-readiness")).toHaveTextContent("质量评分 55 / 100");
-    expect(screen.getByTestId("survey-design-readiness")).toHaveTextContent("预计完成率 75%");
+    expect(await screen.findByTestId("survey-design-readiness")).toHaveTextContent("共 1 题");
+    expect(screen.getByTestId("survey-design-readiness")).toHaveTextContent("必答 1 题");
+    expect(screen.queryByText(/预计完成率/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "定位并修复：为选项题补充可选择的答案" }));
     expect(screen.getByRole("button", { name: /1\. 设计问卷/ })).toHaveAttribute("aria-current", "step");
   });

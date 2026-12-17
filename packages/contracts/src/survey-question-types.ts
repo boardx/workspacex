@@ -404,6 +404,7 @@ function empty(value: SurveyAnswerValue | undefined): boolean {
           ))
   );
 }
+export { empty as isSurveyAnswerEmpty };
 function record(
   value: SurveyAnswerValue | undefined,
 ): value is Record<string, string | string[]> {

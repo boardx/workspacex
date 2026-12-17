@@ -37,13 +37,37 @@ it("measures time from loaded content and caps long-lived submissions at the API
   clock += 60_000;
   await act(async () => pending.resolve(published()));
   fireEvent.change(screen.getByRole("textbox", { name: rawQuestion }), { target: { value: "答案" } });
-  boundary.request.mockRejectedValueOnce(new Error("retry"));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "提交答卷" })));
-  expect(boundary.request.mock.calls[1]![1].body.durationSeconds).toBe(0);
   clock += 8 * 24 * 60 * 60 * 1000;
   boundary.request.mockResolvedValueOnce({ accepted: true });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "提交答卷" })));
-  expect(boundary.request.mock.calls[2]![1].body.durationSeconds).toBe(604800);
+  expect(boundary.request.mock.calls[1]![1].body.durationSeconds).toBe(604800);
+});
+it("does not count time spent waiting for the questionnaire to load", async () => {
+  const pending = deferred<ReturnType<typeof published>>();
+  boundary.request.mockReturnValueOnce(pending.promise);
+  await mount();
+  clock += 60_000;
+  await act(async () => pending.resolve(published()));
+  fireEvent.change(screen.getByRole("textbox", { name: rawQuestion }), { target: { value: "答案" } });
+  boundary.request.mockResolvedValueOnce({ accepted: true });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "提交答卷" })));
+  expect(boundary.request.mock.calls[1]![1].body.durationSeconds).toBe(0);
+});
+it("shows the actual disclosure and browser limit, including after a locale change", async () => {
+  boundary.request.mockResolvedValueOnce({ ...published(), anonymity: "identified", responseLimitScope: "browser" });
+  const { container } = await mount();
+  expect(screen.getByText("非匿名填写")).toBeVisible();
+  expect(screen.queryByText("匿名填写")).not.toBeInTheDocument();
+  expect(screen.getByText("每个浏览器限提交一次")).toBeVisible();
+  expect(container.querySelector("time")).toHaveAttribute("datetime", published().expiresAt);
+  language("en");
+  expect(screen.getByText("Not anonymous")).toBeVisible();
+  expect(screen.getByText("One response per browser")).toBeVisible();
+  expect(boundary.request).toHaveBeenCalledTimes(1);
+});
+it("never infers anonymity for a legacy publication that omits the mode", async () => {
+  await load();
+  expect(screen.queryByText(/匿名填写/)).not.toBeInTheDocument();
 });
 it("retains authored answers, focus, selection and pagination without writes on locale changes", async () => {
   await load(published([question(), question({ id: "break", type: "page_break", title: "原分页", order: 2, required: false }), question({ id: "last", title: "原末题 {count}", type: "single", order: 3, options: ["原选项 {name}", "Raw B"], config: { optionIds: ["a", "b"] } })]));
@@ -65,7 +89,9 @@ it("keeps a rejected submission and one pending explicit retry with the same ide
   fireEvent.click(screen.getByRole("button", { name: "Submit response" })); language("zh-CN"); language("en");
   expect(screen.getByRole("button", { name: "Submitting…" })).toBeDisabled(); expect(boundary.request).toHaveBeenCalledTimes(3);
   const retry = boundary.request.mock.calls[2]![1].body;
-  expect(retry.submissionId).toBe(first.submissionId); expect(retry.answers).toEqual([{ questionId: "raw-q", value: "用户原答案 {count}" }]); expect(first.durationSeconds).toBe(2); expect(retry.durationSeconds).toBe(5);
+  expect(first.answers).toEqual([{ questionId: "raw-q", value: "用户原答案 {count}" }]);
+  expect(first.durationSeconds).toBe(2);
+  expect(retry).toEqual(first);
   await act(async () => pending.resolve({ accepted: true })); expect(screen.getByRole("status")).toHaveTextContent("Submitted successfully. Thank you for participating."); language("zh-CN"); expect(screen.getByRole("status")).toHaveTextContent("提交成功，感谢您的参与。"); expect(boundary.request).toHaveBeenCalledTimes(3);
 });
 it("retains raw frozen success Markdown and an already-submitted state while controls change language", async () => {

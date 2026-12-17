@@ -14,9 +14,9 @@ describe("assessPublishReadiness", () => {
       ],
     });
 
-    expect(assessment.qualityScore).toBe(35);
+    expect(assessment.questionCount).toBe(1);
     expect(assessment.estimatedSeconds).toBe(20);
-    expect(assessment.predictedCompletionRate).toBe(55);
+    expect(assessment.requiredCount).toBe(1);
     expect(assessment.recommendations).toEqual([
       expect.objectContaining({ subjectId: "q1", code: "QUESTION_OPTIONS_EMPTY" }),
       expect.objectContaining({ subjectId: "q1", code: "LEADING_QUESTION" }),
@@ -29,9 +29,9 @@ describe("assessPublishReadiness", () => {
       questions: [],
       blockers: [{ code: "QUESTIONS_EMPTY", side: "survey", subjectId: "survey-1", missingFields: ["questions"] }],
     });
-    expect(assessment.qualityScore).toBeNull();
+    expect(assessment.questionCount).toBe(0);
     expect(assessment.estimatedSeconds).toBeNull();
-    expect(assessment.predictedCompletionRate).toBeNull();
+    expect(assessment.requiredCount).toBe(0);
     expect(assessment.recommendations).toEqual([
       expect.objectContaining({
         code: "QUESTIONS_EMPTY",

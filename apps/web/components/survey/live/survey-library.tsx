@@ -1,14 +1,16 @@
 "use client";
-import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { isSurveyPageElement } from "@repo/contracts/survey-question-types";
 import type { SurveyRuntime } from "@repo/contracts/survey-runtime";
+import { ApiError } from "@/lib/api-client";
+import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
+import { filterLibrary, readLibraryRows, STATUS_ORDER, summarizeSurvey } from "@/lib/survey/library-rows";
+import { useLibraryShare } from "./survey-library-share";
 import {
-  ArrowRight, Clock3, FileText,
-  MoreHorizontal, Plus, Search,
+  ArrowDownWideNarrow, Clock3, FileText,
+  MoreHorizontal, Plus, RefreshCw, Search,
 } from "lucide-react";
 import { surveyRequest, unwrapSurveyCollectionPayload } from "@/lib/survey/runtime-client";
 import { Button } from "@/components/ui/button";
@@ -16,13 +18,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
-import { aggregateTags, matchesQuery, matchesTags, searchPlaceholder } from "@/lib/tag-utils";
+import { aggregateTags } from "@/lib/tag-utils";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
-import { ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
+import { RESOURCE_PAGE_CLASS, ResourcePageHeader, ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
 import { ProjectBreadcrumb, withProjectId } from "@/components/project/project-breadcrumb";
 import { linkProjectResource } from "@/lib/live-project-resources";
 import { hasPendingAiImport } from "@/lib/survey/pending-ai-import";
-import { surveyAuthoringStatusMessageKey } from "@/lib/survey/status-copy";
+import { useCollectionClock } from "@/lib/survey/use-collection-clock";
+import type { MessageKey } from "@/lib/i18n/messages";
 import { surveyPath } from "@/lib/survey/paths";
 import { encodeSurveyCreationDraft } from "@/lib/survey/creation-draft";
 import { CreateSurveyDialog } from "./create-survey-dialog";
@@ -37,106 +40,113 @@ import {
   listGuestSurveys,
 } from "@/lib/guest-workspace-store";
 
-function statusFor(item: SurveyRuntime) {
-  if (item.publication?.status === "collecting") return { key: "survey.library.statusPublished", tone: "success" } as const;
-  if (item.publication) return { key: "survey.library.statusStopped", tone: "warning" } as const;
-  const key = surveyAuthoringStatusMessageKey(item.status);
-  return key ? { key, tone: "info" } as const : null;
-}
-
 function LibraryLoading() {
   const { t } = useI18n();
   return (
-    <div role="status" aria-label={t("survey.library.loading")} data-testid="survey-library-loading" className={RESOURCE_GRID_CLASS}>
-      <span className="sr-only">{t("survey.library.loading")}</span>
+    <div role="status" aria-label={t("survey.library.loading")} data-testid="survey-library-loading" className="divide-y divide-border rounded-card border border-border bg-card">
       {Array.from({ length: 4 }).map((_, index) => (
-        <div key={index} className="animate-pulse rounded-card border border-border bg-card p-4 shadow-sm">
-          <div className="h-4 w-2/3 rounded bg-muted" />
-          <div className="mt-2 h-3 w-1/3 rounded bg-muted" />
-          <div className="mt-4 h-3 w-full rounded bg-muted" />
-          <div className="mt-4 h-8 w-24 rounded bg-muted" />
+        <div key={index} className="space-y-3 p-4 motion-safe:animate-pulse">
+          <div className="h-4 w-1/3 rounded bg-muted" />
+          <div className="h-3 w-2/3 rounded bg-muted" />
         </div>
       ))}
     </div>
   );
 }
 
-function SurveyStatus({ item }: { item: SurveyRuntime }) {
-  const { t } = useI18n();
-  const status = statusFor(item);
-  if (!status) return null;
-  const tone = status.tone === "success" ? "success" : status.tone === "warning" ? "warning" : "primary";
-  return <Badge tone={tone} data-testid={`survey-status-${item.id}`}>{t(status.key)}</Badge>;
-}
-
-/** Survey card rendered with the standard `ResourceCard` layout. */
-function normalizeSurveyItem(raw: SurveyRuntime): SurveyRuntime {
-  return {
-    ...raw,
-    title: typeof raw.title === "string" ? raw.title : "",
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
-    tags: Array.isArray(raw.tags) ? raw.tags : [],
-    questions: Array.isArray(raw.questions) ? raw.questions : [],
-    responses: Array.isArray(raw.responses) ? raw.responses : [],
-  };
-}
-
-function SurveyCard({
-  item, busy, href, onOpen, onRemove, onResponses,
+function SurveyRow({
+  row, status, busy, allowCopy, question, href, onOpen, onRemove, onPublish, onResponses,
 }: {
-  item: SurveyRuntime;
+  row: ReturnType<typeof summarizeSurvey>;
+  status: MessageKey | null;
   busy: boolean;
+  allowCopy: boolean;
+  question?: string;
   href: string;
-  onOpen: (item: SurveyRuntime) => void;
-  onRemove: (item: SurveyRuntime) => void;
-  onResponses: (item: SurveyRuntime) => void;
+  onOpen: () => void;
+  onRemove: () => void;
+  onPublish: () => void;
+  onResponses: () => void;
 }) {
   const { t, locale } = useI18n();
-  const safeQuestions = Array.isArray(item.questions) ? item.questions : [];
-  const safeResponses = Array.isArray(item.responses) ? item.responses : [];
-  const questions = safeQuestions.filter(question => !isSurveyPageElement(question));
-  const includedResponses = safeResponses.filter((response) => response.analysis !== "excluded").length;
+  const { item, titles, review, responseCount, included } = row;
+  const share = useLibraryShare(item, allowCopy && !busy);
+  const hasHistory = (item.collectionBatches?.length ?? 0) > 1;
+  const collecting = status === "survey.library.statusPublished";
+  const pending = status === "survey.workspace.pending";
+  const showDeadline = collecting || status === "survey.workspace.expired";
+  const date = pending ? item.publication?.startsAt : showDeadline ? item.publication?.expiresAt : item.updatedAt;
+  const dateKey = pending ? "survey.library.starts" : showDeadline ? "survey.library.ends" : "survey.library.updated";
   return (
     <ResourceCard
+      layout="list"
+      density="compact"
+      className="h-auto rounded-none border-0 shadow-none transition-colors hover:bg-muted/30"
       headingLevel={2}
       testId={`survey-card-${item.id}`}
       title={
-        <Link
-          className="block break-words transition-colors hover:text-muted-foreground"
-          href={href}
-        >
+        <Link className="block break-words text-14 underline-offset-4 transition-colors hover:underline focus-visible:underline" href={href}>
           {item.title}
         </Link>
       }
-      subtitle={t("survey.library.summary", { questions: questions.length, responses: safeResponses.length, included: includedResponses })}
-      badges={<SurveyStatus item={item} />}
-      menu={
-        <Menu>
-          <MenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={t("survey.library.more", { name: item.title })}>
-              <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-            </Button>
-          </MenuTrigger>
-          <MenuContent align="end" sideOffset={4} className="w-36">
-            <MenuItem disabled={busy} onSelect={() => onRemove(item)} className="text-destructive data-[highlighted]:text-destructive">{t("survey.library.delete")}</MenuItem>
-          </MenuContent>
-        </Menu>
-      }
-      description={questions[0]?.title
-        ? t("survey.library.includesQuestion", { question: questions[0].title })
-        : t("survey.library.addQuestions")}
-      tags={<ResourceCardTags tags={item.tags ?? []} max={3} />}
-      meta={
-        <span className="inline-flex items-center gap-1.5">
-          <Clock3 aria-hidden="true" className="h-3.5 w-3.5" />
-          {t("survey.library.updated", { date: new Date(item.updatedAt).toLocaleString(locale) })}
-        </span>
+      subtitle={question && <span className="block truncate text-12" title={question}>{question}</span>}
+      badges={status && <Badge data-testid={`survey-status-${item.id}`}
+        tone={collecting ? "success" : pending ? "warning" : status === "survey.library.statusReady" ? "primary" : "neutral"}
+        className="text-11">{t(status)}</Badge>}
+      tags={
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {date && Number.isFinite(Date.parse(date)) && (
+            <time dateTime={date} className="inline-flex items-center gap-1 text-11 tabular-nums text-muted-foreground">
+              <Clock3 aria-hidden className="size-3" />
+              {t(dateKey, { date: new Date(date).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}
+            </time>
+          )}
+          {item.anonymity && <span className="text-11 text-muted-foreground">
+            {t(item.anonymity === "anonymous" ? "survey.public.anonymous" : "survey.public.identified")}
+          </span>}
+          {review > 0 && <Badge tone="warning" className="text-11">{t("survey.library.pendingCount", { count: review })}</Badge>}
+          <ResourceCardTags tags={item.tags ?? []} max={3} />
+          {share.notice}
+        </div>
       }
       actions={
-        <>
-          <Button variant="primary" size="sm" onClick={() => onOpen(item)}>{t(item.publication ? "survey.library.continueEditing" : "survey.library.continueDesigning")}</Button>
-          <Button variant="outline" size="sm" onClick={() => onResponses(item)}>{t("survey.library.responses")}</Button>
-        </>
+        <div className="flex w-full min-w-0 flex-col gap-2 sm:w-64 xl:w-auto xl:flex-row xl:items-center xl:gap-6">
+          <p className="sr-only">
+            {hasHistory && t("survey.library.currentBatch")} {t("survey.library.summary", { questions: titles.length, responses: responseCount, included })}
+          </p>
+          <div aria-hidden className="grid grid-cols-3 gap-1 text-center tabular-nums xl:w-64">
+            {([
+              ["survey.library.questions", titles.length],
+              [hasHistory ? "survey.library.currentBatch" : "survey.library.responseCount", responseCount],
+              ["survey.library.included", included],
+            ] as const).map(([key, value]) => (
+              <div key={key}>
+                <div className="text-16 font-semibold">{value}</div>
+                <div className="text-11 text-muted-foreground">{t(key)}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-1 sm:w-64">
+            <Button variant={item.publication ? "ghost" : "outline"} size="sm" className="px-2"
+              aria-label={t(item.publication ? "survey.library.viewDesign" : "survey.library.continueDesigning")}
+              onClick={onOpen}>{t(item.publication ? "survey.library.viewDesign" : "survey.library.design")}</Button>
+            <Button variant="ghost" size="sm" className="px-2" aria-label={t("survey.workspace.publishStep")}
+              onClick={onPublish}>{t("survey.library.publish")}</Button>
+            <Button variant={item.publication ? "outline" : "ghost"} size="sm" className="px-2" aria-label={t("survey.library.responses")}
+              onClick={onResponses}>{t("survey.library.openResponses")}</Button>
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label={t("survey.library.more", { name: item.title })}>
+                  <MoreHorizontal aria-hidden className="size-4" />
+                </Button>
+              </MenuTrigger>
+              <MenuContent align="end" sideOffset={4} className="min-w-40">
+                {share.action}
+                <MenuItem disabled={busy} onSelect={onRemove} className="text-destructive data-[highlighted]:text-destructive">{t("survey.library.delete")}</MenuItem>
+              </MenuContent>
+            </Menu>
+          </div>
+        </div>
       }
     />
   );
@@ -151,12 +161,22 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const [items, setItems] = React.useState<SurveyRuntime[]>([]);
   const [busy, setBusy] = React.useState(true);
   const [guestFallback, setGuestFallback] = React.useState(false);
+  const [skipped, setSkipped] = React.useState(0);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [stale, setStale] = React.useState(false);
+  const [unlinked, setUnlinked] = React.useState<SurveyRuntime | null>(null);
+  const [linking, setLinking] = React.useState(false);
+  const detached = React.useRef(new Set<string>());
   const [guestTitle, setGuestTitle] = React.useState("");
   const [error, setError] = React.useState<SurveyDisplayMessage | null>(null);
   const [deleteError, setDeleteError] = React.useState<{ title: string; reason: SurveyDisplayMessage } | null>(null);
   const [deleting, setDeleting] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
+  const [statusFilter, setStatusFilter] = React.useState<MessageKey | null>(null);
+  const [privacy, setPrivacy] = React.useState("");
+  const [reviewOnly, setReviewOnly] = React.useState(false);
+  const [sort, setSort] = React.useState("updated");
   const [creating, setCreating] = React.useState(initialCreateOpen);
   React.useEffect(() => {
     if (!initialCreateOpen) return;
@@ -168,42 +188,90 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   }, [initialCreateOpen]);
   const createControl = React.useRef<HTMLButtonElement>(null);
   const searchControl = React.useRef<HTMLInputElement>(null);
-  const refreshing = React.useRef(false);
+  const loading = React.useRef(false);
   const tagMap = React.useMemo(() => aggregateTags(items), [items]);
-  const filtering = Boolean(query.trim() || selectedTags.length);
-  const visibleItems = items
-    .filter((item) => matchesTags(item.tags ?? [], selectedTags) && matchesQuery(query, [item.title ?? ""], item.tags ?? []))
-    .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+  const rows = React.useMemo(() => items.map(summarizeSurvey), [items]);
+  const now = useCollectionClock(items.flatMap(item => item.publication ? [item.publication] : []));
+  const filtering = Boolean(query.trim() || selectedTags.length || statusFilter || privacy || reviewOnly);
+  const clearFilters = () => {
+    setQuery("");
+    setSelectedTags([]);
+    setStatusFilter(null);
+    setPrivacy("");
+    setReviewOnly(false);
+    searchControl.current?.focus();
+  };
+  const { matches, visibleItems } = filterLibrary(rows, {
+    query, tags: selectedTags, privacy, reviewOnly, statusFilter, sort, locale, now,
+  });
 
-  const refresh = React.useCallback(async (restoreFocus = false) => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    setBusy(true);
-    try {
-      const raw = await surveyRequest<unknown>("/surveys");
-      const list = unwrapSurveyCollectionPayload(raw)
-        .filter((entry): entry is SurveyRuntime => Boolean(entry && typeof entry === "object" && "id" in entry))
-        .map(normalizeSurveyItem);
-      setItems(list);
-      setGuestFallback(false);
-      setError(null);
-      setDeleteError(null);
-      if (restoreFocus) searchControl.current?.focus();
+  const loadRows = React.useCallback((entries: unknown[], local: boolean) => {
+    const result = readLibraryRows(entries);
+    if (entries.length && !result.items.length) {
+      setError({ key: "survey.library.invalidData" });
+      return;
     }
-    catch (reason) {
-      if (isGuest) {
-        setGuestFallback(true);
-        setItems(listGuestSurveys());
-        setError(null);
-        setDeleteError(null);
-      } else {
+    setItems(result.items);
+    setSkipped(result.skipped);
+    setGuestFallback(local);
+    setStale(false);
+    setError(null);
+    setDeleteError(null);
+  }, []);
+
+  const refresh = React.useCallback(async (mode: "load" | "retry" | "update" = "load") => {
+    if (loading.current) return;
+    loading.current = true;
+    if (mode === "update") setRefreshing(true);
+    else setBusy(true);
+    try {
+      const entries = unwrapSurveyCollectionPayload(await surveyRequest<unknown>("/surveys"));
+      if (!entries) {
+        setError({ key: "survey.library.invalidData" });
+        return;
+      }
+      loadRows(entries, false);
+      if (mode === "retry") searchControl.current?.focus();
+    } catch (reason) {
+      const cause = reason instanceof Error ? reason.cause : null;
+      const http = reason instanceof ApiError ? reason : cause instanceof ApiError ? cause : null;
+      const denied = (http && [401, 403].includes(http.status)) ||
+        (reason instanceof Error && reason.message === surveyRuntimeMessages.login);
+      if (isGuest && mode !== "update") loadRows(listGuestSurveys(), true);
+      else if (mode === "update" && !denied) setStale(true);
+      else {
+        setItems([]);
+        setUnlinked(null);
+        setStale(false);
         setError(surveyErrorMessage(reason, "survey.library.loadFailed"));
       }
+    } finally {
+      loading.current = false;
+      setRefreshing(false);
+      setBusy(false);
     }
-    finally { refreshing.current = false; setBusy(false); }
-  }, [isGuest]);
+  }, [isGuest, loadRows]);
 
   React.useEffect(() => { void refresh(); }, [refresh]);
+
+  const linkCreated = async (created: SurveyRuntime) => {
+    if (!projectId || linking) return;
+    setLinking(true);
+    try {
+      await linkProjectResource({ projectId, kind: "survey", resourceId: created.id });
+    } catch {
+      // The survey already exists. Retrying only the relationship avoids duplicate drafts.
+      detached.current.add(created.id);
+      setUnlinked(created);
+      setItems(previous => [created, ...previous.filter(item => item.id !== created.id)]);
+      return;
+    } finally {
+      setLinking(false);
+    }
+    detached.current.delete(created.id);
+    setUnlinked(null);
+    router.push(withProjectId(surveyPath(created.id, "design"), projectId));
+  };
 
   const remove = async (item: SurveyRuntime) => {
     if (deleting || !window.confirm(t("survey.library.deleteConfirm", { name: item.title }))) return;
@@ -212,7 +280,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     try {
       if (guestFallback) {
         deleteGuestSurvey(item.id);
-        setItems(listGuestSurveys());
+        loadRows(listGuestSurveys(), true);
         return;
       }
       await surveyRequest(`/surveys/${encodeURIComponent(item.id)}`, {
@@ -224,83 +292,150 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     finally { setDeleting(false); }
   };
 
+  const itemProject = (id: string) => detached.current.has(id) ? null : projectId;
   const destination = (item: SurveyRuntime) => {
     const pendingImport = !item.publication && hasPendingAiImport(item.id);
     return withProjectId(
-      pendingImport ? `/studio/survey/${item.id}?step=import&mode=ai` : surveyPath(item.id, "design"),
-      projectId,
+      pendingImport ? `/studio/survey/${encodeURIComponent(item.id)}?step=import&mode=ai` : surveyPath(item.id, "design"),
+      itemProject(item.id),
     );
   };
 
   return (
-    <main className={`${RESOURCE_PAGE_CLASS} space-y-6`}>
+    <main className={`${RESOURCE_PAGE_CLASS} space-y-4`}>
       <ProjectBreadcrumb projectId={projectId} sub="survey" className="" />
       <ResourcePageHeader title={t("survey.library.title")} action={
-        <Button ref={createControl} variant="primary" data-testid="survey-create-primary" onClick={() => setCreating(true)}>
+        <Button ref={createControl} variant="primary" data-testid="survey-create-primary" disabled={linking || !!unlinked} onClick={() => setCreating(true)}>
           <Plus aria-hidden className="size-4" />{t("survey.create.title")}
         </Button>
       } />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         <SurveyLibraryNav active="surveys" />
-
-        <section className="min-w-0 space-y-5" aria-label={t("survey.library.myList")} aria-busy={busy}>
-          <div className="relative w-full sm:max-w-md">
-            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input ref={searchControl} className="w-full pl-9" aria-label={t("survey.library.search")}
-              placeholder={searchPlaceholder(t("survey.library.business"), locale)}
-              value={query} onChange={(event) => setQuery(event.target.value)} />
+        {unlinked && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-card border border-warning/40 bg-card p-3 text-13">
+            <p className="min-w-0 flex-1 basis-52 break-words">{t("survey.library.failedLink", { name: unlinked.title })}</p>
+            <Button disabled={linking} variant="outline" onClick={() => router.push(surveyPath(unlinked.id, "design"))}>
+              {t("survey.library.openStandalone")}
+            </Button>
+            <Button disabled={linking} variant="primary" onClick={() => void linkCreated(unlinked)}>
+              {t("survey.library.retryLink")}
+            </Button>
+            <Button disabled={linking} variant="ghost" onClick={() => setUnlinked(null)}>{t("common.close")}</Button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <TagFilterBar tags={[...tagMap.entries()].map(([tag, count]) => ({ tag, count }))} selected={selectedTags} onChange={setSelectedTags} prefix="survey" business={t("survey.library.business")} maxVisible={7} />
-            {!busy && !error && <span role="status" aria-label={t("survey.library.countLabel")} className="ml-auto text-12 text-muted-foreground">
-              {filtering ? t("survey.library.matchedCount", { matched: visibleItems.length, total: items.length }) : t("survey.library.count", { count: items.length })}
-            </span>}
-          </div>
+        )}
 
+        <section className="min-w-0 space-y-4" aria-label={t("survey.library.myList")} aria-busy={busy || refreshing}>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full sm:min-w-52 sm:max-w-sm sm:flex-1">
+              <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input ref={searchControl} className="w-full pl-9" aria-label={t("survey.library.search")}
+                placeholder={t("survey.library.searchHint")}
+                value={query} onChange={event => setQuery(event.target.value)} />
+            </div>
+            {!busy && !error && !guestFallback && (
+              <Button variant="outline" size="icon" disabled={refreshing || deleting || linking}
+                aria-label={t(refreshing ? "survey.library.refreshing" : "survey.library.refresh")}
+                title={t("survey.library.refresh")} onClick={() => void refresh("update")}>
+                <RefreshCw aria-hidden className={refreshing ? "size-4 motion-safe:animate-spin" : "size-4"} />
+              </Button>
+            )}
+            {!busy && !error && items.length > 0 && <>
+              <label className="relative">
+                <ArrowDownWideNarrow aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <select aria-label={t("survey.library.sort")} value={sort} onChange={event => setSort(event.target.value)}
+                  className="h-9 rounded-control border border-border bg-card pl-9 pr-3 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <option value="updated">{t("survey.library.recent")}</option>
+                  <option value="responses">{t("survey.library.mostResponses")}</option>
+                  <option value="deadline">{t("survey.library.deadline")}</option>
+                  <option value="name">{t("survey.library.byName")}</option>
+                </select>
+              </label>
+              <select aria-label={t("survey.library.privacy")} value={privacy} onChange={event => setPrivacy(event.target.value)}
+                className="h-9 rounded-control border border-border bg-card px-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <option value="">{t("survey.library.allPrivacy")}</option>
+                <option value="anonymous">{t("survey.public.anonymous")}</option>
+                <option value="identified">{t("survey.public.identified")}</option>
+              </select>
+              <label className="inline-flex min-h-8 items-center gap-2 text-13">
+                <input type="checkbox" checked={reviewOnly} onChange={event => setReviewOnly(event.target.checked)} />
+                {t("survey.library.needsReview")}
+              </label>
+              <span role="status" aria-label={t("survey.library.countLabel")} className="ml-auto text-12 tabular-nums text-muted-foreground">
+                {filtering ? t("survey.library.matchedCount", { matched: visibleItems.length, total: items.length }) : t("survey.library.count", { count: items.length })}
+              </span>
+              {filtering && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("survey.library.clearFilters")}</Button>}
+            </>}
+          </div>
+          {!busy && !error && items.length > 0 && (
+            <div className="space-y-3">
+              <div role="group" aria-label={t("survey.library.filterStatus")} className="flex flex-wrap items-center gap-1">
+                {[null, ...STATUS_ORDER].map(status => {
+                  const count = status ? matches.filter(row => row.status === status).length : matches.length;
+                  const selected = statusFilter === status;
+                  if (status && !count && !selected) return null;
+                  return (
+                    <Button key={status ?? "all"} size="sm" variant={selected ? "secondary" : "ghost"}
+                      className={selected ? "bg-muted font-semibold" : undefined} aria-pressed={selected} onClick={() => setStatusFilter(status)}>
+                      {t(status ?? "survey.library.all")}
+                      <span className="text-11 tabular-nums text-muted-foreground">{count}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <TagFilterBar tags={[...tagMap.entries()].map(([tag, count]) => ({ tag, count }))} selected={selectedTags} onChange={setSelectedTags} prefix="survey" business={t("survey.library.business")} maxVisible={7} />
+            </div>
+          )}
+
+          {!busy && !error && stale && <p role="alert" className="rounded-control bg-warning-tint p-3 text-13 text-warning-tint-foreground">{t("survey.library.stale")}</p>}
+          {!busy && !error && skipped > 0 && <p role="alert" className="text-13 text-destructive">{t("survey.library.skipped", { count: skipped })}</p>}
           {error && <div role="alert" data-testid="err-survey-library" className="flex flex-col items-start gap-3 rounded-lg border border-destructive bg-card p-4 text-13 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 break-words"><p className="font-medium">{t("survey.library.loadFailed")}</p><p className="mt-1 text-muted-foreground">{displaySurveyMessage(error, t, locale)}</p></div>
-            <Button variant="outline" className="shrink-0" disabled={busy} onClick={() => void refresh(true)}>{t(busy ? "survey.library.reloading" : "survey.library.reload")}</Button>
+            <Button variant="outline" className="shrink-0" disabled={busy} onClick={() => void refresh("retry")}>{t(busy ? "survey.library.reloading" : "survey.library.reload")}</Button>
           </div>}
           {deleteError && <div role="alert" className="space-y-2 rounded-lg border border-destructive bg-card p-4 text-13">
             <p className="break-words font-medium">{t("survey.library.deleteFailedFor", { name: deleteError.title })}</p>
             <p className="text-muted-foreground">{displaySurveyMessage(deleteError.reason, t, locale)}</p>
-            <Button variant="outline" disabled={busy || deleting} onClick={() => void refresh(true)}>{t("survey.library.reload")}</Button>
+            <Button variant="outline" disabled={busy || deleting} onClick={() => void refresh("retry")}>{t("survey.library.reload")}</Button>
           </div>}
           {busy && <LibraryLoading />}
-          {!busy && !error && (
-            <div className={RESOURCE_GRID_CLASS}>
-              {visibleItems.map((item) => (
-                <SurveyCard
-                  key={item.id}
-                  item={item}
-                  busy={busy || deleting}
-                  href={destination(item)}
-                  onOpen={() => router.push(destination(item))}
-                  onRemove={(value) => void remove(value)}
-                  onResponses={(value) => router.push(withProjectId(surveyPath(value.id, "responses"), projectId))}
+          {!busy && !error && visibleItems.length > 0 && (
+            <div className="divide-y divide-border overflow-hidden rounded-card border border-border">
+              {visibleItems.map(({ row, status, question }) => (
+                <SurveyRow
+                  key={row.item.id}
+                  row={row}
+                  status={status}
+                  question={question}
+                  allowCopy={!isGuest && !stale}
+                  busy={deleting || refreshing || linking || row.item.id === unlinked?.id}
+                  href={destination(row.item)}
+                  onOpen={() => router.push(destination(row.item))}
+                  onRemove={() => void remove(row.item)}
+                  onPublish={() => router.push(withProjectId(surveyPath(row.item.id, "publish"), itemProject(row.item.id)))}
+                  onResponses={() => router.push(withProjectId(surveyPath(row.item.id, "responses"), itemProject(row.item.id)))}
                 />
               ))}
             </div>
           )}
 
           {!busy && !error && items.length > 0 && !filtering && (
-            <aside className="relative overflow-hidden rounded-xl border border-border bg-card p-5 shadow-sm">
-              <div className="relative z-10 max-w-md">
-                <p className="inline-flex rounded-full bg-muted px-3 py-1 text-11 text-muted-foreground">{t("survey.library.optionalReport")}</p>
-                <h2 className="mt-3 text-18 font-semibold">{t("survey.library.designReport")}</h2>
-                <Link href="/studio/survey?tab=reports" className="mt-5 inline-flex items-center gap-2 rounded-control border border-border px-4 py-2 text-13 font-medium transition-colors hover:bg-muted">{t("survey.library.createReport")}<ArrowRight aria-hidden="true" className="h-4 w-4" /></Link>
-              </div>
-            </aside>
+            <Link href="/studio/survey?tab=reports" className="inline-flex min-h-7 items-center text-12 text-muted-foreground underline-offset-4 transition-colors hover:underline">
+              {t("survey.library.createReport")}
+            </Link>
           )}
 
           {!busy && !error && items.length > 0 && visibleItems.length === 0 && (
-            <div role="status" className="space-y-4 rounded-xl border border-dashed border-border p-6 py-16 text-center text-muted-foreground"><p>{t("survey.library.noMatches")}</p><Button variant="outline" onClick={() => { setQuery(""); setSelectedTags([]); searchControl.current?.focus(); }}>{t("survey.library.clearFilters")}</Button></div>
+            <p role="status" className="rounded-card border border-dashed border-border px-4 py-12 text-center text-muted-foreground">{t("survey.library.noMatches")}</p>
           )}
           {!busy && !error && items.length === 0 && (
-            <div data-testid="empty" className="space-y-4 rounded-xl border border-dashed border-border p-6 py-16 text-center">
+            <div data-testid="empty" className="space-y-3 rounded-card border border-dashed border-border px-5 py-12 text-center">
+              <FileText aria-hidden className="mx-auto size-8 text-muted-foreground" />
               <h2 className="text-18 font-semibold">{t("survey.library.emptyTitle")}</h2>
-              <p className="text-14 text-muted-foreground">{t("survey.library.emptyHint")}</p>
+              <p className="text-14 text-muted-foreground">{t(guestFallback ? "survey.library.guestEmptyHint" : "survey.library.emptyHint")}</p>
+              {!guestFallback && <Button asChild variant="outline">
+                <Link href="/studio/survey?tab=modules">{t("survey.library.browseTemplates")}</Link>
+              </Button>}
             </div>
           )}
         </section>
@@ -326,7 +461,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                 createGuestSurvey({ title: trimmed });
                 setGuestTitle("");
                 setCreating(false);
-                setItems(listGuestSurveys());
+                loadRows(listGuestSurveys(), true);
               }}
             >
               <label className="block space-y-2 text-13">
@@ -351,16 +486,12 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
           </DialogContent>
         </Dialog>
       ) : (
-        <CreateSurveyDialog onReturnFocus={()=>{const control=createControl.current;if(control?.isConnected&&!control.disabled&&control.getAttribute("aria-disabled")!=="true")control.focus();}} knownTags={tagMap} open={creating} onOpenChange={setCreating} onCreated={async (id, mode, draft) => {
+        <CreateSurveyDialog onProjectCreated={projectId ? linkCreated : undefined} onReturnFocus={()=>{const control=createControl.current;if(control?.isConnected&&!control.disabled&&control.getAttribute("aria-disabled")!=="true")control.focus();}} knownTags={tagMap} open={creating} onOpenChange={setCreating} onCreated={async (id, mode, draft) => {
           if (mode === "ai" && draft) {
             router.push(withProjectId(`/studio/survey/new/import?draft=${encodeURIComponent(encodeSurveyCreationDraft(draft))}`, projectId));
             return;
           }
           if (!id) return;
-          if (projectId) {
-            try { await linkProjectResource({ projectId, kind: "survey", resourceId: id }); }
-            catch { /* Can be linked later from the project page. */ }
-          }
           router.push(withProjectId(surveyPath(id, "design"), projectId));
         }} />
       )}

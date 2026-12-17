@@ -210,6 +210,7 @@ it("paginates focused trial fill like the respondent form", () => {
   expect(within(trial).queryByRole("group", { name: "第二页问题 *" })).not.toBeInTheDocument();
   expect(within(trial).queryByText("分页")).not.toBeInTheDocument();
 
+  fireEvent.change(within(trial).getByRole("textbox", { name: "第一页问题" }), { target: { value: "已填写" } });
   fireEvent.click(within(trial).getByRole("button", { name: "下一页" }));
   expect(within(trial).getByText("第 2 / 2 页")).toHaveFocus();
   expect(within(trial).getByRole("group", { name: "第二页问题 *" })).toBeInTheDocument();
@@ -359,4 +360,15 @@ it("keeps a pending type change from being confirmed during autosave", () => {
   expect(confirm).toBeDisabled();
   fireEvent.click(confirm);
   expect(onChange).not.toHaveBeenCalled();
+});
+
+it("finds question types in the studio toolbox and starts an empty survey", () => {
+  const onChange = vi.fn();
+  render(<SurveyQuestionEditor studioLayout questions={[]} onChange={onChange} />);
+  const toolbox = screen.getByTestId("survey-designer-toolbox");
+  fireEvent.change(within(toolbox).getByLabelText("搜索题型"), { target: { value: "矩阵" } });
+  expect(within(toolbox).queryByTestId("add-question-short")).toBeNull();
+  expect(within(toolbox).getByTestId("add-question-matrix_single")).toBeVisible();
+  fireEvent.click(within(screen.getByTestId("survey-question-drop-zone")).getByTestId("quick-add-single"));
+  expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ type: "single" })]);
 });

@@ -2,7 +2,7 @@
 import { WorkflowActionBar, WorkflowActionButton } from "@/components/research-studio/research-workflow-actions";
 
 import * as React from "react";
-import { SurveyDraftInputSchema, SurveyRuntimeSchema } from "@repo/contracts/survey-runtime";
+import { SurveyDraftInputSchema, SurveyRuntimeSchema, type SurveyRuntime } from "@repo/contracts/survey-runtime";
 import { SurveyLibraryTemplateSchema, type SurveyLibraryTemplate } from "@repo/contracts/survey-template-library";
 import { Input } from "@/components/ui/input";
 import { TagField, commitDraft } from "@/components/ui/tag-input";
@@ -13,15 +13,20 @@ import { getBuiltinSurveyTemplates } from "@/lib/survey/builtin-templates";
 import type { SurveyCreationDraft } from "@/lib/survey/creation-draft";
 import { useI18n } from "@/lib/i18n/provider";
 import { displaySurveyMessage, surveyErrorMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
+import { SurveyTemplatePicker } from "./survey-template-picker";
+import { isSurveyPageElement } from "@repo/contracts/survey-question-types";
+
 const TAG_LIMITS = tagInputLimits(surveySource.SurveyTagsSchema);
 
-export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onReturnFocus}: {
+export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onReturnFocus,onProjectCreated}: {
   /** Existing tag vocabulary used for input suggestions. */
   knownTags?:ReadonlyMap<string,number>;
   onReturnFocus?:()=>void;
+  onProjectCreated?: (created: SurveyRuntime) => void;
   open:boolean;onOpenChange:(open:boolean)=>void;onCreated:(id:string|null,mode:"blank"|"ai"|"template",draft?:SurveyCreationDraft)=>void;
 }) {
   const { t, locale } = useI18n();
+  const [anonymous, setAnonymous] = React.useState(true);
   const [name,setName]=React.useState("");
   const [tags,setTags]=React.useState<readonly string[]>([]);
   const [pendingTag,setPendingTag]=React.useState("");
@@ -39,12 +44,16 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
   const lock=React.useRef(false);
   const navigated=React.useRef(false);
   const builtins=React.useMemo(()=>getBuiltinSurveyTemplates("question"),[]);
-  React.useEffect(()=>{if(open){navigated.current=false;setName("");setTags([]);setPendingTag("");setMode("blank");setSelected("");setError(null);}},[open]);
+  React.useEffect(()=>{if(open){navigated.current=false;setAnonymous(true);setName("");setTags([]);setPendingTag("");setMode("blank");setSelected("");setError(null);}},[open]);
   React.useEffect(()=>{
     if(!open || mode!=="template"){setLoading(false);return;}
     let active=true;setTemplates([]);setLoading(true);setLoadFailed(false);setError(null);
     void surveyRequest("/surveys/templates?kind=question").then(value=>{
       const unwrapped=unwrapSurveyCollectionPayload(value);
+      if (!unwrapped) {
+        if (active) { setLoadFailed(true); setError({key:"survey.create.invalidTemplateData"}); }
+        return;
+      }
       const parsed=SurveyLibraryTemplateSchema.array().safeParse(unwrapped);
       const rows=parsed.success
         ? parsed.data
@@ -53,16 +62,16 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
             .filter((res): res is { success: true; data: SurveyLibraryTemplate } => res.success)
             .map(res=>res.data);
       if(parsed.success && rows.some(row=>row.kind!=="question")){if(active){setLoadFailed(true);setError({key:"survey.create.invalidTemplateData"});}return;}
-      if(!parsed.success && Array.isArray(value) && value.length>0 && rows.length===0){if(active){setLoadFailed(true);setError({key:"survey.create.invalidTemplateData"});}return;}
-      if(active)setTemplates(rows.filter(row=>row.kind==="question" && row.questions.length>0));
+      if(!parsed.success && rows.length===0){if(active){setLoadFailed(true);setError({key:"survey.create.invalidTemplateData"});}return;}
+      if(active)setTemplates(rows.filter(row=>row.kind==="question" && row.questions.some(question => !isSurveyPageElement(question))));
     }).catch(e=>{if(active){setLoadFailed(true);setError(surveyErrorMessage(e,"survey.create.loadTemplatesFailed"));}}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[open,mode,loadAttempt]);
+  const source = [...builtins, ...templates].find(row => row.id === selected);
   const waitingForSelection=loading&&!builtins.some(template=>template.id===selected);
   function allTags(){return [...commitDraft(tags,pendingTag,TAG_LIMITS)];}
   async function create(event:React.FormEvent){
     event.preventDefault();if(lock.current||waitingForSelection)return;setError(null);
-    const source=[...builtins,...templates].find(row=>row.id===selected);
     if(mode==="template" && (!source || !source.questions.length)){setError({key:"survey.create.templateRequired"});templateSelect.current?.focus();return;}
     const parsed=SurveyDraftInputSchema.safeParse({title:name,tags:allTags(),
       questions:mode==="template" && source ? structuredClone(source.questions).map(question=>({...question,provenance:{source:"template",sourceId:source.id}})) : [],
@@ -72,11 +81,20 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
     if(mode==="ai"){
       navigated.current=true;
       onOpenChange(false);
-      onCreated(null,"ai",{name:parsed.data.title,tags:parsed.data.tags??[]});
+      onCreated(null,"ai",{name:parsed.data.title,tags:parsed.data.tags??[], ...(!anonymous ? { anonymity: "identified" } : {})});
       return;
     }
     lock.current=true;setBusy(true);
-    try{const created=await surveyRequest("/surveys",{method:"POST",body:parsed.data},SurveyRuntimeSchema);navigated.current=true;onOpenChange(false);onCreated(created.id,mode);}
+    try {
+      const created = await surveyRequest("/surveys", {
+        method: "POST",
+        body: anonymous ? parsed.data : { draft: parsed.data, anonymity: "identified" },
+      }, SurveyRuntimeSchema);
+      navigated.current = true;
+      onOpenChange(false);
+      if (onProjectCreated) onProjectCreated(created);
+      else onCreated(created.id, mode);
+    }
     catch(e){setError(surveyErrorMessage(e,"survey.create.failed"));}
     finally{lock.current=false;setBusy(false);}
   }
@@ -88,7 +106,26 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
       <fieldset disabled={busy} className="space-y-3"><legend className="mb-2 text-13 font-medium">{t("survey.create.chooseMode")}</legend><div className="grid gap-3 sm:grid-cols-3">
         {([ ["blank","survey.create.blank","survey.create.blankHint"],["ai","survey.create.ai","survey.create.aiHint"],["template","survey.create.template","survey.create.templateHint"] ] as const).map(([value,title,description])=><label key={value} className={`rounded-lg border p-4 ${mode===value?"border-primary bg-accent":"border-border"}`}><input type="radio" name="survey-create-mode" value={value} checked={mode===value} onChange={()=>{setMode(value);setLoading(value==="template");setError(null);}} /><span className="ml-2 font-medium">{t(title)}</span><p className="mt-2 text-12 text-muted-foreground">{t(description)}</p></label>)}
       </div></fieldset>
-      {mode==="template"&&<label className="block text-13">{t("survey.create.templateLabel")}<select ref={templateSelect} aria-invalid={templateInvalid || undefined} aria-describedby={templateInvalid ? templateErrorId : undefined} aria-label={t("survey.create.selectTemplate")} disabled={busy} value={selected} onChange={event=>{setSelected(event.target.value);if(error && "key" in error && error.key==="survey.create.templateRequired")setError(null);}} className="mt-2 w-full rounded-md border border-border bg-card p-2"><option value="">{t(loading?"survey.create.loadingTemplates":"survey.create.templatePlaceholder")}</option>{[...builtins,...templates].map(row=><option key={row.id} value={row.id}>{row.title}</option>)}</select></label>}
+      {mode === "template" && (
+        <SurveyTemplatePicker
+          builtins={builtins} templates={templates} source={source} selectRef={templateSelect}
+          loading={loading} busy={busy} errorId={templateInvalid ? templateErrorId : undefined}
+          adoptName={source && !name.trim() ? () => setName(source.title) : undefined}
+          onSelect={id => {
+            setSelected(id);
+            if (templateInvalid) setError(null);
+          }}
+        />
+      )}
+      <div className="rounded-lg border border-border bg-muted/30 p-4">
+        <label className="flex cursor-pointer items-center gap-2 text-13 font-medium">
+          <input type="checkbox" aria-describedby="survey-privacy-hint" disabled={busy} checked={anonymous} onChange={event => setAnonymous(event.target.checked)} />
+          {t("survey.workspace.anonymous")}
+        </label>
+        <p id="survey-privacy-hint" className="mt-1.5 text-12 leading-relaxed text-muted-foreground">
+          {t(anonymous ? "survey.workspace.anonymousHint" : "survey.workspace.collectPrivacy")}
+        </p>
+      </div>
       {error&&<p id={templateErrorId} role="alert" className="text-13 text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
       {mode==="template" && loadFailed && <WorkflowActionButton type="button" variant="outline" onClick={()=>setLoadAttempt(value=>value+1)}>{t("survey.templates.retry")}</WorkflowActionButton>}
       <WorkflowActionBar><WorkflowActionButton type="button" variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>{t("common.cancel")}</WorkflowActionButton><WorkflowActionButton type="submit" variant="primary" disabled={busy||!name.trim()||waitingForSelection}>{t(busy?"survey.create.creating":"survey.create.next")}</WorkflowActionButton></WorkflowActionBar>

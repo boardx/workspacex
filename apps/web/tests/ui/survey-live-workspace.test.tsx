@@ -321,6 +321,24 @@ describe('live survey workspace persistence',()=>{
   await flushAutosave();
   await waitFor(()=>expect(request).toHaveBeenCalledWith('/surveys/saved-survey/source',expect.objectContaining({body:expect.objectContaining({expectedVersion:5})}),expect.anything()));
  });
+ it('refreshes the draft and write version together when another tab saves a design', async () => {
+  request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce(runtime({ title: '另一个窗口的标题', version: 5 }));
+  render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="design" />);
+  await screen.findByDisplayValue('已保存问卷');
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.getByLabelText('问卷名称')).toHaveValue('另一个窗口的标题');
+  await flushAutosave();
+  expect(request).toHaveBeenCalledTimes(2);
+ });
+ it('blocks sharing after the response set changes even when the previous report met the sample threshold', async () => {
+  const report = { id:'r', title:'旧样本报告', sections:[], issues:[], sampleSummary:{total:8, included:8, excluded:0, pendingReview:0} };
+  request.mockResolvedValueOnce(runtime({report, reportBasisVersion:3, answerRevision:2, reportBasisAnswerRevision:1}));
+  render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="report" />);
+  expect(await screen.findByRole('button', {name:'导出 Word'})).toBeDisabled();
+  expect(screen.getByRole('button', {name:'导出 PDF'})).toBeDisabled();
+  expect(screen.getByRole('button', {name:'导出 Markdown'})).toBeDisabled();
+  expect(screen.queryByLabelText('报告 Markdown')).toBeNull();
+ });
  it('marks an older report stale while preserving it and clears the warning after generation returns',async()=>{
   const report={id:'report',title:'上次生成报告',sections:[{id:'s',title:'真实章节',blocks:[]}],issues:[]};
   request.mockResolvedValueOnce(runtime({report,reportBasisVersion:3,answerRevision:1,reportBasisAnswerRevision:0,reportGeneratedAt:'2026-09-19T10:00:00.000Z'})).mockResolvedValueOnce(runtime({version:5,answerRevision:1,reportBasisAnswerRevision:1,report:{...report,title:'新生成报告'},reportBasisVersion:4,reportGeneratedAt:'2026-09-20T10:00:00.000Z'}));
@@ -349,7 +367,7 @@ describe('live survey workspace persistence',()=>{
  });
  it('keeps the respondent collection link available while a small report is protected',async()=>{
   const report={id:'report',title:'受保护报告',issues:[],sampleSummary:{total:1,pendingReview:0,excluded:0,included:1},sections:[{id:'s',title:'章节',blocks:[]}]};
-  request.mockResolvedValueOnce(runtime({status:'collecting',report,publication:{token:'collecting-link',status:'collecting',version:4,expiresAt:'2026-10-20T10:00:00.000Z',questions:[{id:'q1',title:'真实问题',type:'single',chapterId:'general',order:1,required:true,options:['甲','乙']}]}}));
+  request.mockResolvedValueOnce(runtime({status:'collecting',report,publication:{token:'collecting-link',status:'collecting',version:4,expiresAt:new Date(Date.now()+86_400_000).toISOString(),questions:[{id:'q1',title:'真实问题',type:'single',chapterId:'general',order:1,required:true,options:['甲','乙']}]}}));
   render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="publish"/>);
   expect(await screen.findByLabelText('答题链接')).toHaveValue('http://localhost:3000/surveys/collecting-link');
   expect(screen.getByRole('button',{name:'复制答题链接'})).toBeEnabled();
@@ -362,6 +380,7 @@ describe('live survey workspace persistence',()=>{
   render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="publish"/>);
   expect(await screen.findByRole('heading',{name:'问卷已到截止时间'})).toBeInTheDocument();
   expect(screen.getByRole('region',{name:'问卷回收状态'})).toHaveTextContent('当前链接不再接受新答卷');
+  expect(screen.queryByRole('button',{name:'复制答题链接'})).not.toBeInTheDocument();
  });
  it('does not replace a failed load with prototype questions',async()=>{
   request.mockRejectedValueOnce(new Error('问卷不存在或无访问权限'));

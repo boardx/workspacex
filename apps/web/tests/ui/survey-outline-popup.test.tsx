@@ -28,7 +28,11 @@ it('keeps reordering inside the popup',()=>{
 });
 it('keeps the outline usable read-only while locked and disables its trigger during saving',()=>{
  const view=render(<SurveyQuestionEditor studioLayout locked questions={initial} onChange={vi.fn()} />);
+ const sidebar=screen.getByTestId('survey-designer-toolbox');
+ fireEvent.click(within(sidebar).getByRole('button',{name:'选择题目 2：城市'}));
+ expect(document.activeElement).toHaveAttribute('data-survey-question-id','q2');
  fireEvent.click(screen.getByRole('button',{name:'题目大纲'}));
+ expect(screen.getAllByTestId('survey-question-outline')).toHaveLength(1);
  expect(within(screen.getByRole('dialog')).queryByRole('button',{name:'上移题目：城市'})).not.toBeInTheDocument();
  view.unmount();render(<SurveyQuestionEditor studioLayout disabled questions={initial} onChange={vi.fn()} />);
  expect(screen.getByRole('button',{name:'题目大纲'})).toBeDisabled();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SurveyRuntimeSchema } from "./survey-runtime";
+import { SurveyRuntimeSchema, archiveSurveyBatchReport, currentSurveyReport, surveyBatchResponses } from "./survey-runtime";
 
 const publication = {
   token: "collection-token", status: "closed", version: 2,
@@ -28,6 +28,15 @@ describe("survey collection batch runtime contract", () => {
     expect(parsed.activeCollectionBatchId).toBe("batch-2");
     expect(parsed.collectionBatches).toHaveLength(2);
     expect(parsed.responses[0]?.collectionBatchId).toBe("batch-1");
+    parsed.responses.push({ ...parsed.responses[0]!, id: "unassigned", collectionBatchId: undefined });
+    expect(surveyBatchResponses(parsed)).toEqual([]);
+    expect(surveyBatchResponses(parsed, "batch-1").map(row => row.id)).toEqual(["answer-1"]);
+    parsed.report = { id: "old", title: "历史报告", sections: [], issues: [] };
+    expect(currentSurveyReport(parsed)).toBeNull();
+    expect(archiveSurveyBatchReport(parsed).some(batch => batch.reportSnapshot)).toBe(false);
+    parsed.reportCollectionBatchId = "batch-2";
+    expect(currentSurveyReport(parsed)).toBe(parsed.report);
+    expect(archiveSurveyBatchReport(parsed)[1]?.reportSnapshot?.report).toEqual(parsed.report);
   });
 
   it("continues to parse a legacy runtime that only has publication", () => {

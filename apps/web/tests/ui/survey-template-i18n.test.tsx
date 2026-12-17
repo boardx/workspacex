@@ -11,7 +11,10 @@ import { SurveyTemplateActions } from "@/components/survey/library/template-acti
 import { getBuiltinSurveyTemplates } from "@/lib/survey/builtin-templates";
 const request = vi.hoisted(() => vi.fn());
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
-vi.mock("@/lib/survey/runtime-client", () => ({ surveyRequest: request }));
+vi.mock("@/lib/survey/runtime-client", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/survey/runtime-client")>(),
+  surveyRequest: request,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 let setLocale: (locale: Locale) => void;
 function Driver() { setLocale = useI18n().setLocale; return null; }

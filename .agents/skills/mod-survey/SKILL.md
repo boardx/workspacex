@@ -44,6 +44,7 @@ description: 问卷创建、模板、题目编辑、发布、填写和结果分�
 ## 知识回流规则
 
 谁修改本模块，谁在 PR 中追加可验证经验；不删除旧条目，推翻时注明替代来源。
+- 2026-12-17 #8404 再次发布问卷时，使用 `surveyBatchResponses` 按批次取数，`archiveSurveyBatchReport` 保存上一批有明确归属的报告。答卷复核会改变 `answerRevision`，只比较问卷版本会漏掉过期报告。证据见 `apps/api/tests/survey/survey-runtime.test.ts` 与 `apps/web/tests/ui/survey-live-workspace.test.tsx`。
 - 2026-10-13：问卷 AI 导入可复用 `InterviewVoiceInput`，将 `onPreview` 仅投影到需求框，`onAppend` 落定后以函数式更新追加原文，`onBusyChange` 同时门控生成与文件/录音选择；不需要另造 ASR 或修改 proposal API。证据：issue #5660、`survey-inline-voice.test.tsx` 与 `survey-complete-flow.spec.ts` 的 inline 录音/保存链；受控浏览器音频与回环 ASR 不等于真人供应商证据。
 
 - #6420：项目新建问卷入口使用 `/studio/survey?create=1&projectId=…`，由问卷页面打开组织同款创建方式弹窗；不能直接跳 `/studio/survey/new` 而跳过方式选择。验证：project-resource-section 与 survey-live-library 的真实页面初始化回归。

@@ -11,6 +11,7 @@ import { platformModelCatalogEn } from "../namespaces/platform-model-catalog";
 import { telemetrySettingsEn } from "../namespaces/telemetry-settings";
 import { platformMembersEn } from "../namespaces/platform-members";
 import { surveyTemplatesEn } from "../namespaces/survey-templates";
+import { surveyInsightsEn } from "../namespaces/survey-insights";
 import { surveyResultsEn } from "../namespaces/survey-results";
 import { surveyPublicEn } from "../namespaces/survey-public";
 import { surveyWorkspaceEn } from "../namespaces/survey-workspace";
@@ -81,6 +82,7 @@ export const en: Record<keyof typeof zhCN, string> = {
   ...telemetrySettingsEn,
   ...platformMembersEn,
   ...surveyTemplatesEn,
+  ...surveyInsightsEn,
   ...surveyResultsEn,
   ...surveyPublicEn,
   ...surveyWorkspaceEn,

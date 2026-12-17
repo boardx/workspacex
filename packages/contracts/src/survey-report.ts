@@ -3,6 +3,7 @@ import { analyzeSurveySection } from "./survey-report-analysis";
 import { THRESHOLDS } from "./thresholds";
 import type { SurveyResponse, SurveyWorkflowQuestion } from "./survey";
 import {
+  isSurveyPageElement,
   surveyChoices,
   surveyQuestionStatistics,
   surveySelectedValues,
@@ -102,18 +103,59 @@ export const SurveyReportTemplateSchema = z
     }
   });
 export type SurveyReportTemplate = z.infer<typeof SurveyReportTemplateSchema>;
+/** Default report and dashboard sample. Explicit "all" blocks may include pending reviews. */
+export function isValidSurveyResponse(response: SurveyResponse) {
+  return response.analysis !== "excluded" && response.quality === "normal";
+}
+
+/** Duplicate answers cannot be used as branch triggers, even if the last one looks valid. */
+export function surveyReportSample(questions: SurveyWorkflowQuestion[], sample: SurveyResponse) {
+  const answers: Record<string, SurveyAnswerValue> = Object.create(null);
+  const duplicates = new Set<string>();
+  for (const { questionId, value } of sample.answers) {
+    if (Object.hasOwn(answers, questionId)) duplicates.add(questionId);
+    answers[questionId] = value;
+  }
+  for (const id of duplicates) delete answers[id];
+  const visible = new Set(visibleSurveyQuestions(questions, answers).map(q => q.id));
+  return { sample, answers, visible, duplicates };
+}
+
+export function surveyReportAnswer(
+  question: SurveyWorkflowQuestion, row: ReturnType<typeof surveyReportSample>,
+): { state: "skipped" | "missing" | "invalid" } | { state: "answered"; value: SurveyAnswerValue } {
+  if (!row.visible.has(question.id)) return { state: "skipped" };
+  if (row.duplicates.has(question.id)) return { state: "invalid" };
+  const raw = row.answers[question.id];
+  if (!hasAnswer(raw)) return { state: "missing" };
+  const value = acceptedAnswer(question, raw);
+  return hasAnswer(value) ? { state: "answered", value } : { state: "invalid" };
+}
+
 /** Default report projection used only when the author skipped optional template design. */
 export function createDefaultSurveyReportTemplate(title: string, questions: SurveyWorkflowQuestion[], responses?: SurveyResponse[]): SurveyReportTemplate {
-  return SurveyReportTemplateSchema.parse({id:'default-report',title:`${title}分析报告`,sections:[{
-    id:'default-answers',title:'答卷概览',blocks:questions.filter(question => !['description','page_break'].includes(question.type)).filter(question => !responses || responses.some(response => {
-      if (response.analysis === 'excluded' || response.quality !== 'normal') return false;
-      const matching = response.answers.filter(answer => answer.questionId === question.id);
-      const answers = Object.fromEntries(response.answers.map(answer => [answer.questionId, answer.value]));
-      return matching.length === 1 && acceptedAnswer(question, matching[0]!.value) !== undefined && visibleSurveyQuestions(questions, answers).some(visible => visible.id === question.id);
-    })).map(question => ({
-      id:`default-block-${question.id}`,title:question.title,type:'table',questionIds:[question.id],statistic:surveyQuestionStatistics(question)[0]!,samplePolicy:'valid',minGroupSize:8,
-    })),
-  }]});
+  const items = questions.filter(q => !isSurveyPageElement(q));
+  const answered = new Set<string>();
+  if (responses) {
+    for (const response of responses) {
+      if (!isValidSurveyResponse(response)) continue;
+      const row = surveyReportSample(questions, response);
+      for (const q of items) {
+        if (!answered.has(q.id) && surveyReportAnswer(q, row).state === "answered") answered.add(q.id);
+      }
+      if (answered.size === items.length) break;
+    }
+  }
+  return SurveyReportTemplateSchema.parse({
+    id: "default-report", title: `${title}分析报告`,
+    sections: [{
+      id: "default-answers", title: "答卷概览",
+      blocks: items.filter(q => !responses || answered.has(q.id)).map(q => ({
+        id: `default-block-${q.id}`, title: q.title, type: "table", questionIds: [q.id],
+        statistic: surveyQuestionStatistics(q)[0]!, samplePolicy: "valid", minGroupSize: SURVEY_REPORT_SHARE_MIN_SAMPLE,
+      })),
+    }],
+  });
 }
 export type SurveyReportBlock = z.infer<typeof SurveyReportBlockSchema>;
 export const SurveyReportRowSchema = z.object({
@@ -232,6 +274,24 @@ function acceptedAnswer(
   }
   return validateSurveyAnswer(question, value).length ? undefined : value;
 }
+/** Share option-id resolution with the report. Matrix rows and ranked items have separate scales. */
+export function surveyReportNumber(question: SurveyWorkflowQuestion, value: SurveyAnswerValue) {
+  if (typeof value !== "string" || !surveyQuestionStatistics(question).includes("mean")) return undefined;
+  const numeric = project(question, value, question.title)[0]?.numeric;
+  return Number.isFinite(numeric) ? numeric : undefined;
+}
+
+export function surveyNpsBreakdown(numbers: readonly number[]) {
+  const counts = { promoters: 0, passives: 0, detractors: 0 };
+  for (const score of numbers) {
+    if (!Number.isInteger(score) || score < 0 || score > 10) continue;
+    if (score >= 9) counts.promoters++;
+    else if (score <= 6) counts.detractors++;
+    else counts.passives++;
+  }
+  return counts;
+}
+
 function project(
   question: SurveyWorkflowQuestion,
   value: SurveyAnswerValue,
@@ -380,29 +440,8 @@ function compileBlock(
     return result;
   }
   const samples = responses
-    .filter(
-      (r) =>
-        r.analysis !== "excluded" &&
-        (block.samplePolicy === "all" || r.quality === "normal"),
-    )
-    .map((sample) => {
-      const counts = new Map<string, number>();
-      sample.answers.forEach((answer) =>
-        counts.set(answer.questionId, (counts.get(answer.questionId) ?? 0) + 1),
-      );
-      const answers = Object.fromEntries(
-        sample.answers
-          .filter((answer) => counts.get(answer.questionId) === 1)
-          .map((answer) => [answer.questionId, answer.value]),
-      );
-      return {
-        sample,
-        answers,
-        visible: new Set(
-          visibleSurveyQuestions(questions, answers).map((q) => q.id),
-        ),
-      };
-    });
+    .filter(r => block.samplePolicy === "all" ? r.analysis !== "excluded" : isValidSurveyResponse(r))
+    .map(sample => surveyReportSample(questions, sample));
   result.sampleSize = samples.length;
   if (!samples.length) issue("没有可用样本");
   for (const question of selected) {
@@ -426,16 +465,16 @@ function compileBlock(
       texts: string[];
     };
     const buckets = new Map<string, Bucket>();
-    for (const { sample, answers, visible } of samples) {
-      if (!visible.has(question.id)) continue;
-      const answer = acceptedAnswer(question, answers[question.id]);
-      if (!hasAnswer(answer)) continue;
+    for (const row of samples) {
+      const { sample } = row;
+      const accepted = surveyReportAnswer(question, row);
+      if (accepted.state !== "answered") continue;
+      const answer = accepted.value;
       let group: string | undefined;
       if (groupQuestion) {
-        if (!visible.has(groupQuestion.id)) continue;
-        const raw = acceptedAnswer(groupQuestion, answers[groupQuestion.id]);
-        if (!hasAnswer(raw)) continue;
-        group = formatSurveyAnswer(groupQuestion, raw);
+        const groupAnswer = surveyReportAnswer(groupQuestion, row);
+        if (groupAnswer.state !== "answered") continue;
+        group = formatSurveyAnswer(groupQuestion, groupAnswer.value);
       }
       const date =
         block.type === "line"
@@ -540,13 +579,10 @@ function compileBlock(
       }
       const numbers = bucket.values.map((row) => row.numeric!);
       let value = count;
-      if (block.statistic === "nps")
-        value =
-          (100 *
-            (numbers.filter((n) => n >= 9).length -
-              numbers.filter((n) => n <= 6).length)) /
-          count;
-      else if (block.statistic === "first_choice")
+      if (block.statistic === "nps") {
+        const { promoters, detractors } = surveyNpsBreakdown(numbers);
+        value = (100 * (promoters - detractors)) / count;
+      } else if (block.statistic === "first_choice")
         value = (100 * numbers.filter((n) => n === 1).length) / count;
       else if (block.statistic === "sum")
         value = numbers.reduce((sum, n) => sum + n, 0);
@@ -621,9 +657,9 @@ export function compileSurveyReport(
     issues,
     sampleSummary: {
       total: responses.length,
-      pendingReview: responses.filter((response) => response.quality === "review").length,
+      pendingReview: responses.filter((response) => response.quality === "review" && response.analysis !== "excluded").length,
       excluded: responses.filter((response) => response.analysis === "excluded").length,
-      included: responses.filter((response) => response.analysis !== "excluded" && response.quality === "normal").length,
+      included: responses.filter(isValidSurveyResponse).length,
     },
     warnings: sections.flatMap((section) =>
       section.blocks.flatMap((block) =>

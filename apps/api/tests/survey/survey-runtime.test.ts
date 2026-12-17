@@ -18,6 +18,14 @@ const org=toOrgId('org-a');
 const draft={title:'真实问卷',questions:[{id:'q1',order:1,chapterId:'s',title:'选择',type:'single',required:true,options:['甲','乙']}],template:{id:'template',title:'报告',sections:[{id:'s',title:'结果',blocks:[{id:'b',title:'分布',type:'bar',questionIds:['q1'],statistic:'distribution'}]}]}} as SurveyDraftInput;
 const answer:SurveySubmissionInput={submissionId:'request-00001',answers:[{questionId:'q1',value:'甲'}],durationSeconds:1,role:'未填写',companySize:'未填写'};
 describe('persistent survey lifecycle',()=>{
+  it.each(['anonymous', 'identified'] as const)('opens the public link with the actual %s mode', async (mode) => {
+    const { service } = setup();
+    const survey = await service.create(org, 'owner', draft, mode);
+    const published = await service.publish(org, 'owner', survey.id, survey.version);
+    const { data } = await service.openPublic(published.publication!.token);
+    expect(data).toMatchObject({ anonymity: mode, expiresAt: published.publication!.expiresAt });
+    expect(data).not.toHaveProperty('ownerId');
+  });
   it('isolates owner and tenant, enforces optimistic version',async()=>{const {service:s}=setup();const m=await s.create(org,'owner',draft);expect(await s.list(org,'other')).toEqual([]);await expect(s.get(org,'other',m.id)).rejects.toThrow('not_found');await expect(s.get(toOrgId('org-b'),'owner',m.id)).rejects.toThrow('not_found');await expect(s.save(org,'owner',m.id,9,draft)).rejects.toThrow('version_conflict');expect((await s.save(org,'owner',m.id,1,{...draft,title:'更新'})).version).toBe(2);});
   it('freezes published questions, validates submissions, and replays only identical receipt',async()=>{const {service:s}=setup();let m=await s.create(org,'owner',draft);m=await s.publish(org,'owner',m.id,m.version);const token=m.publication!.token;expect((await s.publicGet(token)).questions).toEqual(draft.questions);await expect(s.publicGet(token+'x')).rejects.toThrow('not_found');await expect(s.submit(token,{...answer,answers:[]})).rejects.toThrow('invalid_answers');const receipt=await s.submit(token,answer);expect(await s.submit(token,answer)).toEqual({...receipt,replayed:true});await expect(s.submit(token,{...answer,answers:[{questionId:'q1',value:'乙'}]})).rejects.toThrow('submission_conflict');m=await s.get(org,'owner',m.id);expect(m.responses).toHaveLength(1);await expect(s.save(org,'owner',m.id,m.version,{...draft,questions:[]})).rejects.toThrow('closed');});
   it('keeps accepted provenance in the publication snapshot while refusing recovered-response mutations',async()=>{const {service:s}=setup();const provenance={source:'question-library' as const,sourceId:'library-q1',certifiedAt:'2026-09-25T00:00:00.000Z'};let m=await s.create(org,'owner',{...draft,questions:[{...draft.questions[0]!,provenance}]});expect(m.questions[0]!.provenance?.certifiedAt).toBeUndefined();m=await s.publish(org,'owner',m.id,m.version);const published=await s.publicGet(m.publication!.token);expect(published.questions[0]!.provenance).toEqual({...provenance,certifiedAt:undefined});await s.submit(m.publication!.token,answer);await expect(s.save(org,'owner',m.id,m.version,{...draft,questions:[]})).rejects.toThrow('closed');expect((await s.publicGet(m.publication!.token)).questions[0]!.provenance).toEqual({...provenance,certifiedAt:undefined});});
@@ -89,6 +97,26 @@ describe('persistent survey lifecycle',()=>{
     await s.submit(m.publication!.token,{...answer,submissionId:'request-00002'});
     m=await s.get(org,'owner',m.id);
     expect(m.responses[1]!.collectionBatchId).toBe(m.collectionBatches![1]!.id);
+  });
+  it('separates successive report samples and refuses reviews on historical batches', async () => {
+    const { service } = setup();
+    let model = await service.create(org, 'owner', draft);
+    model = await service.publish(org, 'owner', model.id, model.version);
+    const old = await service.submit(model.publication!.token, answer);
+    model = await service.report(org, 'owner', model.id, model.version);
+    expect(model.report?.sampleSummary?.total).toBe(1);
+    model = await service.close(org, 'owner', model.id, model.version);
+    model = await service.republish(org, 'owner', model.id, model.version);
+    expect(model.report).toBeNull();
+    expect(model.collectionBatches?.[0]?.reportSnapshot?.report.sampleSummary?.total).toBe(1);
+    await expect(service.report(org, 'owner', model.id, model.version)).rejects.toThrow('invalid_report');
+    await expect(service.review(org, 'owner', model.id, model.version, old.responseId, 'review')).rejects.toThrow('not_found');
+    await expect(service.excludeFromAnalysis(org, 'owner', model.id, model.version, old.responseId, 'historical')).rejects.toThrow('not_found');
+    await service.submit(model.publication!.token, { ...answer, submissionId: 'submission-two' });
+    model = await service.report(org, 'owner', model.id, model.version);
+    expect(model.responses).toHaveLength(2);
+    expect(model.report?.sampleSummary).toMatchObject({ total: 1, included: 1 });
+    expect(model.reportCollectionBatchId).toBe(model.activeCollectionBatchId);
   });
   it('attributes untagged legacy responses to the hydrated publication batch',async()=>{
     const {service:s,rows}=setup();

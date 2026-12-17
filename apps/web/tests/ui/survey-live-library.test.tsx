@@ -2,24 +2,34 @@ import { act, fireEvent, render, screen, within, waitFor } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateSurveyDialog } from "@/components/survey/live/create-survey-dialog";
 import SurveyPage from "@/app/studio/survey/page";
+import { decodeSurveyCreationDraft } from "@/lib/survey/creation-draft";
 import { LiveSurveyLibrary } from "@/components/survey/live/survey-library";
 
 const request = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/survey/runtime-client", () => ({ surveyRequest: request }));
+vi.mock("@/lib/survey/runtime-client", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/survey/runtime-client")>(),
+  surveyRequest: request,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), useSearchParams: () => new URLSearchParams() }));
 
 const survey = (patch = {}) => ({
   id: "survey-1", title: "客户满意度", version: 1, status: "collecting", anonymity: "anonymous",
   answerRevision: 0, reportBasisAnswerRevision: null, updatedAt: "2026-09-27T10:00:00.000Z",
   questions: [{ id: "q1", title: "满意吗", type: "single", chapterId: "general", order: 1, required: true, options: ["是", "否"] }],
-  template: { id: "t1", title: "报告", sections: [] }, responses: [{ id: "r1" }], publication: { token: "token", status: "collecting", version: 1, expiresAt: "2026-10-01T00:00:00.000Z", questions: [] },
+  template: { id: "t1", title: "报告", sections: [] }, responses: [{ id: "r1" }], publication: { token: "token", status: "collecting", version: 1, expiresAt: "2099-10-01T00:00:00.000Z", questions: [] },
   report: null, reportBasisVersion: null, reportGeneratedAt: null, ...patch,
 });
 
 beforeEach(() => { request.mockReset(); push.mockReset(); window.localStorage.clear(); });
 
 describe("LiveSurveyLibrary", () => {
+  it("distinguishes a malformed payload from an empty library", async () => {
+    request.mockResolvedValueOnce({ items: null });
+    render(<LiveSurveyLibrary />);
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("heading", { name: "还没有问卷" })).not.toBeInTheDocument();
+  });
   it("creates a named draft with a pending tag and navigates only after persistence", async () => {
     request.mockResolvedValueOnce([]).mockResolvedValueOnce(survey({id:'created',title:'产品调研',tags:['产品'],publication:null}));
     render(<LiveSurveyLibrary />);await screen.findByRole('heading',{name:'还没有问卷'});
@@ -30,6 +40,39 @@ describe("LiveSurveyLibrary", () => {
     await waitFor(()=>expect(push).toHaveBeenCalledWith('/studio/survey/created/design'));
     expect(request).toHaveBeenLastCalledWith('/surveys',expect.objectContaining({method:'POST',body:expect.objectContaining({title:'产品调研',tags:['产品'],questions:[]})}),expect.anything());
   });
+  it("sends a non-anonymous draft only when deliberately selected", async () => {
+    request.mockResolvedValueOnce([]).mockResolvedValueOnce(survey({ id: "identified", publication: null }));
+    render(<LiveSurveyLibrary initialCreateOpen />);
+    await screen.findByRole("dialog", { name: "新建问卷" });
+    const privacy = screen.getByRole("checkbox", { name: "匿名填写" });
+    expect(privacy).toBeChecked();
+    fireEvent.click(privacy);
+    expect(privacy).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText("问卷名称"), { target: { value: "报名" } });
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/studio/survey/identified/design"));
+    expect(request).toHaveBeenLastCalledWith("/surveys", {
+      method: "POST", body: { draft: expect.objectContaining({ title: "报名" }), anonymity: "identified" },
+    }, expect.anything());
+  });
+
+  it("carries the explicit privacy choice into AI import without creating a draft prematurely", async () => {
+    request.mockResolvedValueOnce([]);
+    render(<LiveSurveyLibrary initialCreateOpen projectId="project-1" />);
+    await screen.findByRole("dialog", { name: "新建问卷" });
+    fireEvent.change(screen.getByLabelText("问卷名称"), { target: { value: "回访" } });
+    fireEvent.click(screen.getByRole("radio", { name: /AI智能创建/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "匿名填写" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    const url = new URL(push.mock.calls[0]![0], "http://localhost");
+    expect(url.searchParams.get("projectId")).toBe("project-1");
+    expect(decodeSurveyCreationDraft(url.searchParams.get("draft") ?? undefined)).toEqual({
+      name: "回访", tags: [], anonymity: "identified",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("routes AI creation to a separate import page without creating a draft first", async () => {
     request.mockResolvedValueOnce([]);
     render(<LiveSurveyLibrary />);await screen.findByRole('heading',{name:'还没有问卷'});
@@ -49,19 +92,107 @@ describe("LiveSurveyLibrary", () => {
     fireEvent.click(await screen.findByRole('button',{name:'继续设计'}));
     expect(push).toHaveBeenCalledWith('/studio/survey/survey-1?step=import&mode=ai&projectId=project-1');
   });
+  it("combines live collection windows with name and tag filters, and clears all constraints", async () => {
+    const current = survey().publication;
+    const shared = { title: "产品调研", tags: ["产品"] };
+    request.mockResolvedValueOnce({ items: [
+      survey({ ...shared, id: "current" }),
+      survey({ ...shared, id: "scheduled", publication: { ...current, startsAt: "2099-01-01T00:00:00.000Z" } }),
+      survey({ ...shared, id: "old", publication: { ...current, expiresAt: "2000-01-01T00:00:00.000Z" } }),
+      survey({ ...shared, id: "closed", publication: { ...current, status: "closed" } }),
+      survey({ ...shared, id: "draft", status: "draft", publication: null }),
+      survey({ ...shared, id: "ready", status: "ready", publication: null }),
+      survey({ id: "other-tag", title: "产品调研", tags: ["其他"] }),
+      survey({ id: "other-title", title: "客户体验", tags: ["产品"] }),
+    ] });
+    render(<LiveSurveyLibrary />);
+    const filters = within(await screen.findByRole("group", { name: "按状态筛选" }));
+    expect(screen.getByTestId("survey-status-scheduled")).toHaveTextContent("等待开始");
+    expect(screen.getByTestId("survey-status-old")).toHaveTextContent("已到截止时间");
+    expect(screen.getByTestId("survey-status-closed")).toHaveTextContent("已停止");
+    expect(filters.getByRole("button", { name: /发布中.*3/ })).toBeVisible();
+    fireEvent.click(screen.getByTestId("survey-tag-产品"));
+    fireEvent.change(screen.getByLabelText("搜索问卷"), { target: { value: "调研" } });
+    fireEvent.click(filters.getByRole("button", { name: /发布中.*1/ }));
+    expect(screen.getAllByRole("article")).toEqual([screen.getByTestId("survey-card-current")]);
+    fireEvent.click(filters.getByRole("button", { name: /待发布.*1/ }));
+    expect(screen.getAllByRole("article")).toEqual([screen.getByTestId("survey-card-ready")]);
+    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.getAllByRole("article")).toHaveLength(8);
+    expect(screen.getByLabelText("搜索问卷")).toHaveFocus();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("sorts by actual responses and preserves project context for publishing and reviewing", async () => {
+    request.mockResolvedValueOnce([
+      survey({ title: "A", updatedAt: "2026-10-01T00:00:00.000Z" }),
+      survey({ title: "B", id: "s/2", responses: [{ id: "r1" }, { id: "r2" }] }),
+    ]);
+    render(<LiveSurveyLibrary projectId="p/1" />);
+    const first = () => screen.getAllByRole("article")[0]!;
+    await screen.findByTestId("survey-card-survey-1");
+    expect(first()).toHaveTextContent("A");
+    fireEvent.change(screen.getByRole("combobox", { name: "问卷排序" }), { target: { value: "responses" } });
+    expect(first()).toHaveTextContent("B");
+    fireEvent.click(within(first()).getByRole("button", { name: "发布回收" }));
+    expect(push).toHaveBeenLastCalledWith("/studio/survey/s%2F2/publish?projectId=p%2F1");
+    fireEvent.click(within(first()).getByRole("button", { name: "查看答卷" }));
+    expect(push).toHaveBeenLastCalledWith("/studio/survey/s%2F2/responses?projectId=p%2F1");
+    fireEvent.change(screen.getByRole("combobox", { name: "问卷排序" }), { target: { value: "name" } });
+    expect(first()).toHaveTextContent("A");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows and sorts only the active batch, using the published questions", async () => {
+    const first = survey();
+    const current = survey({ id: "current", collectionBatches: [{ id: "a" }, { id: "b" }], activeCollectionBatchId: "b",
+      publication: { ...first.publication, questions: [...first.questions, { ...first.questions[0], id: "q2" }] },
+      responses: [
+        { id: "old", collectionBatchId: "a" }, { id: "unscoped" }, { id: "excluded", collectionBatchId: "b", analysis: "excluded" },
+      ] });
+    request.mockResolvedValueOnce([current, survey({ responses: [{ id: "r1" }, { id: "r2" }] })]);
+    render(<LiveSurveyLibrary />);
+    const row = await screen.findByTestId("survey-card-current");
+    expect(row).toHaveTextContent("本批次答卷");
+    expect(row).toHaveTextContent("2 个题目 · 1 份答卷（纳入分析 0）");
+    fireEvent.change(screen.getByRole("combobox", { name: "问卷排序" }), { target: { value: "responses" } });
+    expect(screen.getAllByRole("article")[0]).toBe(screen.getByTestId("survey-card-survey-1"));
+  });
+
+  it("moves a scheduled survey into collection and then out of an active filter without refetching", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-10-01T00:00:00.000Z"));
+      request.mockResolvedValueOnce([survey({ publication: {
+        ...survey().publication, startsAt: "2026-10-01T00:00:01.000Z", expiresAt: "2026-10-01T00:00:02.000Z",
+      } })]);
+      await act(async () => { render(<LiveSurveyLibrary />); });
+      expect(screen.getByTestId("survey-status-survey-1")).toHaveTextContent("等待开始");
+      act(() => { vi.advanceTimersByTime(1100); });
+      expect(screen.getByTestId("survey-status-survey-1")).toHaveTextContent("发布中");
+      fireEvent.click(screen.getByRole("button", { name: /发布中.*1/ }));
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(screen.getByText("没有符合筛选条件的问卷")).toBeVisible();
+      expect(screen.getByRole("button", { name: /发布中.*0/ })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+      expect(screen.getByTestId("survey-status-survey-1")).toHaveTextContent("已到截止时间");
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("searches actual persisted tags as well as survey names", async () => {
     request.mockResolvedValueOnce([survey({tags:['组织诊断']})]);render(<LiveSurveyLibrary />);
     await screen.findByTestId('survey-status-survey-1');fireEvent.change(screen.getByLabelText('搜索问卷'),{target:{value:'组织诊断'}});
     expect(screen.getByRole('link',{name:'客户满意度'})).toBeInTheDocument();
   });
-  it("counts included pending-review responses using the report sample basis", async () => {
+  it("excludes pending-review responses from the default report sample", async () => {
     request.mockResolvedValueOnce([survey({responses:[
       {id:"r1",quality:"normal",analysis:"included"},
       {id:"r2",quality:"review",analysis:"included"},
       {id:"r3",quality:"normal",analysis:"excluded"},
     ]})]);
     render(<LiveSurveyLibrary />);
-    expect(await screen.findByTestId("survey-card-survey-1")).toHaveTextContent("纳入分析 2");
+    expect(await screen.findByTestId("survey-card-survey-1")).toHaveTextContent("纳入分析 1");
   });
   it("keeps report navigation outside the resource collection", async () => {
     request.mockResolvedValueOnce([survey()]);
@@ -207,11 +338,11 @@ describe("LiveSurveyLibrary", () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(returnFocus).not.toHaveBeenCalled();
   });
-  it("filters by real tags and keeps templates optional without status filters", async () => {
+  it("filters by real tags and keeps templates available alongside the results", async () => {
     request.mockResolvedValueOnce([survey({tags:['客户调研']}),survey({id:'survey-2',title:'员工体验',tags:['员工体验'],publication:null,responses:[]})]);
     render(<LiveSurveyLibrary />);
     await screen.findByRole('link',{name:'员工体验'});
-    expect(screen.queryByRole('button',{name:/草稿.*筛选/})).not.toBeInTheDocument();
+    expect(screen.getByRole('group', {name:'按状态筛选'})).toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:/^客户调研/}));
     expect(screen.getByRole('link',{name:'客户满意度'})).toBeInTheDocument();
     expect(screen.queryByRole('link',{name:'员工体验'})).not.toBeInTheDocument();

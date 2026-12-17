@@ -10,7 +10,10 @@ import type { SurveyLibraryTemplate } from "@repo/contracts/survey-template-libr
 import { SurveyTemplateLibrary } from "@/components/survey/library/template-library";
 const request = vi.hoisted(() => vi.fn());
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
-vi.mock("@/lib/survey/runtime-client", () => ({ surveyRequest: request }));
+vi.mock("@/lib/survey/runtime-client", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/survey/runtime-client")>(),
+  surveyRequest: request,
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const row = (
   patch: Partial<SurveyLibraryTemplate> = {},
