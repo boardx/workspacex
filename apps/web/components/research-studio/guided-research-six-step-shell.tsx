@@ -140,7 +140,13 @@ export function GuidedResearchSixStepShell({
         <div className="flex items-center gap-3">
           {onBack && <WorkflowActionButton variant="outline" className="shrink-0" data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className="sr-only">{researchName?.trim() || t("research.home.create")}</h1>
-          {!hideSteps && <details className="research-navigation ml-auto"><summary className="cursor-pointer list-none rounded-full p-2 transition-colors hover:bg-muted" title={t("research.shell.steps")}><ListChecks className="size-5" aria-hidden /><span className="sr-only">{t("research.shell.steps")}</span></summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper">
+          {!hideSteps && <details className="research-navigation ml-auto"
+            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+            onKeyDown={event => {
+              if (event.key !== "Escape") return;
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            }}><summary className="cursor-pointer list-none rounded-full p-2 transition-colors hover:bg-muted" title={t("research.shell.steps")}><ListChecks className="size-5" aria-hidden /><span className="sr-only">{t("research.shell.steps")}</span></summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper">
           <ol className={cn(workspace.timeline, currentScreen === "report" && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1 max-sm:[&>li]:min-w-0 max-sm:[&>li]:justify-center max-sm:[&>li>span[aria-hidden]]:hidden")}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {
               const unlocked = availableScreens.includes(step.id);
@@ -160,6 +166,8 @@ export function GuidedResearchSixStepShell({
                   onClick={(event) => {
                     if (sessionId && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
                     event.preventDefault();
+                    const menu = event.currentTarget.closest("details");
+                    if (menu) menu.open = false;
                     if (!active) requestLeave(() => onNavigate(step.id));
                   }}
                 >

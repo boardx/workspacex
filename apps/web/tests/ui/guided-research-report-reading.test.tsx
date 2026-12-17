@@ -96,3 +96,24 @@ it("preserves report primary actions instead of hiding them with the completion 
   expect(screen.queryByTestId("research-report-document")).not.toBeInTheDocument();
   expect(executeResearchRuntime).not.toHaveBeenCalled();
 });
+
+it("keeps the finished report readable during a failed follow-up without offering to resume it", async () => {
+  const state = { ...runtimeFixture("report"), completed: true, busy: false, errorCode: null };
+  vi.mocked(getResearchRuntime).mockResolvedValue(state);
+  let respond!: (next: GuidedResearchRuntime) => void;
+  vi.mocked(executeResearchRuntime).mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+  render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+  const heading = await screen.findByRole("heading", { name: state.report!.title });
+  const input = screen.getByTestId("research-skill-input");
+  const text = "你能做什么";
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input).toHaveValue("");
+  expect(heading).toBeVisible();
+  respond({ ...state, version: state.version + 1, errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE",
+    messages: [{ id: "m1", role: "user", node: "report", text, createdAt: "2026-09-05" }] });
+  expect(await screen.findByText(text)).toBeVisible();
+  expect(input).toHaveValue("");
+  expect(heading).toBeVisible();
+  expect(screen.queryByText("继续生成")).toBeNull();
+});
