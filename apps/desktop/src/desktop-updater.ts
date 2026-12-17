@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 
-export const WORKSPACEX_DESKTOP_FALLBACK_VERSION = "0.3.27";
+export const WORKSPACEX_DESKTOP_FALLBACK_VERSION = "0.3.28";
 export const WORKSPACEX_UPDATE_MANIFEST_URL = "https://files.workspacex.cn/workspacex/latest.json";
 
 export type DesktopUpdatePhase = "idle" | "downloading" | "verifying" | "ready" | "installing" | "error";
