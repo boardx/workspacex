@@ -25,6 +25,7 @@ import {
 import type { UiState } from "@/lib/ui-state";
 import { openBoardxRealtimeAsr, type BoardxRealtimeAsrHandle } from "@/lib/BoardxRealtimeAsrClient";
 import { LiveRecordingError } from "@/lib/live-recording";
+import { readTranscriptForRecovery } from "@/lib/transcript-recovery";
 import { RealtimeReconnect, isRetryableTranscriptionError, transcriptionFailureReason } from "@/lib/realtime-reconnect";
 import type { RealtimeAsrFinalEvent, RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
 import type { RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
@@ -71,9 +72,19 @@ function replaceTranscriptionLocation(sessionId: string | null) {
  * - `initialSessionId`：`?session=<id>` 直达某条转写（项目页资源列表链过来）——转写没有独立详情路由，
  *   这里在挂载后按 id 读取并进入工作区。
  */
-export function TranscriptionHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null }: {
+type HistoryProps = {
   uiState: UiState; projectId?: string | null; initialCreateOpen?: boolean; initialSessionId?: string | null;
-}) {
+};
+
+export function TranscriptionHistory(props: HistoryProps) {
+  const session = useOptionalSession()?.session;
+  // Reset the entire recording lifetime on an identity change, but keep it on token refresh.
+  const owner = session ? JSON.stringify([session.currentOrgId, session.userId]) : "anonymous";
+  return <PersonalHistory key={owner} {...props} sessionToken={session?.sessionToken ?? null} />;
+}
+
+function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null, sessionToken }:
+  HistoryProps & { sessionToken: string | null }) {
   const { t, locale } = useI18n();
   const localeRef = React.useRef(locale);
   localeRef.current = locale;
@@ -104,21 +115,6 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       permStatus?.removeEventListener?.("change", handleChange);
     };
   }, []);
-  const sessionContext = useOptionalSession();
-  /**
-   * #1057 —— bearer 只有一条来源：真实 SessionProvider 的会话。
-   *
-   * 这里此前落到 `undefined`，而 `apiRequest` 把 `undefined` 定义为"调用方没表态"，
-   * 于是回落去读 `localStorage` 的 `wsx.sessionToken`（见 `api-client.ts` 的
-   * `opts.sessionToken !== undefined ? … : getStoredSessionToken()`）。结果是：真实会话
-   * 已经没有身份了，这一屏仍然带着上一位用户留下的陈旧 token 去问 API——页面看起来是
-   * 登录态，直到 `POST /recording/realtime-asr/sessions` 才报一个通用错误。
-   *
-   * `?? null` 把"没有会话"表达成显式的**不带 bearer**（fail-closed），与全仓其他真实
-   * 会话消费点一致（`chat-read-screen` / `copilotkit-v2-shell` / `rail-notifications`
-   * 都是 `session?.sessionToken ?? null`）。同一事实不得有第二处来源。
-   */
-  const sessionToken = sessionContext?.session?.sessionToken ?? null;
   const isGuest = isGuestWorkspaceSession(sessionToken);
   const [guestFallback, setGuestFallback] = React.useState(false);
   const listEpoch = React.useRef(0);
@@ -181,7 +177,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const receivedFinalIdsRef = React.useRef(new Set<string>());
   const generationRef = React.useRef(0);
   const openingRef = React.useRef(false);
-  const mountedRef = React.useRef(true);
+  const needsReadback = React.useRef(false);
   const abortRef = React.useRef<AbortController | null>(null);
   const restartRef = React.useRef<() => void>(() => undefined);
   const retryRef = React.useRef<RealtimeReconnect | null>(null);
@@ -374,7 +370,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function startRealtimeTranscription(automatic = false) {
     if (!activeSession || streamRef.current || stoppingRef.current || openingRef.current) return;
-    const recovering = automatic || reconnectableError;
+    const recovering = automatic || reconnectableError || needsReadback.current;
     if (!automatic) { retryRef.current!.begin(); if (!recovering) setConnectionNotice(null); }
     const generation = ++generationRef.current;
     const current = () => generation === generationRef.current;
@@ -392,10 +388,12 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       streamRef.current = null;
       const retryable = isRetryableTranscriptionError(reason);
       retryableFailure = retryable;
+      needsReadback.current = true;
       setStreamError(message);
       setReconnecting(retryable);
       if (retryable) setConnectionNotice("rec.error.interrupted");
-      if (!openingRef.current) retryRef.current!.failed(retryable);
+      if (!retryable) retryRef.current!.cancel();
+      else if (!openingRef.current) retryRef.current!.failed(true);
     };
     setStreamError(null);
     setReconnectableError(false);
@@ -406,8 +404,9 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     setStreamState("connecting");
     try {
       if (recovering) {
-        const saved = await readPersonalTranscription(activeSession.sessionId, sessionToken, abort.signal);
+        const saved = await readTranscriptForRecovery(activeSession.sessionId, sessionToken, abort.signal, "reconnect");
         if (!current()) return;
+        needsReadback.current = false;
         setActiveSession(saved);
       }
       const handle = await openBoardxRealtimeAsr(activeSession.sessionId, {
@@ -416,8 +415,13 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         deviceId: micDevices.selectedDeviceId ?? undefined,
         handlers: {
           onState: (state) => {
-            if (!current() || failed) return;
-            setStreamState(stoppingRef.current && state === "idle" ? "stopping" : state);
+            if (!current() || failed || stoppingRef.current) return;
+            if (state === "idle") {
+              // The server can complete independently, with no local stop click.
+              void refreshCompleted(activeSession.sessionId);
+              return;
+            }
+            setStreamState(state);
             if (state === "recording") { setReconnecting(false); setStreamError(null); retryRef.current!.connected(); }
           },
           onInterim: (text) => { if (current() && !failed) setInterimSegment(text); },
@@ -439,91 +443,107 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       const reason = transcriptionFailureReason(error);
       reportFailure(reason, streamErrorKey(error instanceof LiveRecordingError ? error.kind : reason));
     } finally {
-      openingRef.current = false;
       if (current()) {
-        if (failed) retryRef.current!.failed(retryableFailure);
-      } else if (mountedRef.current && stoppingRef.current) {
-        stoppingRef.current = false;
-        setStreamState("idle");
+        openingRef.current = false;
+        if (failed && retryableFailure) retryRef.current!.failed(true);
       }
     }
   }
   restartRef.current = () => void startRealtimeTranscription(true);
 
+  function cancelStartup() {
+    ++generationRef.current;
+    openingRef.current = false;
+    abortRef.current?.abort();
+    setInputLevel(0);
+    setInterimSegment("");
+    setFlowState("normal");
+    setStreamState("idle");
+    setStreamError(null);
+    setReconnectableError(false);
+  }
+
+  // A completed ASR handshake already confirms persistence. A failed GET
+  // leaves the confirmed text readable and the next capture resumable.
+  async function refreshCompleted(sessionId: string) {
+    const generation = ++generationRef.current;
+    const request = new AbortController();
+    abortRef.current = request;
+    retryRef.current!.cancel();
+    streamRef.current = null;
+    openingRef.current = false;
+    stoppingRef.current = true;
+    setStreamState("stopping");
+    setReconnecting(false);
+    setInterimSegment("");
+    setInputLevel(0);
+    setActiveSession(current => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
+    try {
+      const detail = await readTranscriptForRecovery(sessionId, sessionToken, request.signal, "completed");
+      if (generation !== generationRef.current) return;
+      setActiveSession(current => current?.sessionId === sessionId ? detail : current);
+      needsReadback.current = false;
+      setStreamError(null);
+      setListRevision(value => value + 1);
+    } catch {
+      if (generation !== generationRef.current) return;
+      needsReadback.current = true;
+      setStreamError("rec.error.refresh");
+    } finally {
+      if (generation === generationRef.current) {
+        setStreamState("idle");
+        stoppingRef.current = false;
+      }
+    }
+  }
+
   async function stopRealtimeTranscription() {
+    if (stoppingRef.current || !activeSession) return;
     retryRef.current!.cancel();
     setReconnecting(false);
-    if (openingRef.current) {
-      ++generationRef.current;
-      abortRef.current?.abort();
-      stoppingRef.current = true;
-      setStreamState("stopping");
-      setStreamError(null);
-      return;
-    }
     const handle = streamRef.current;
-    const sessionId = activeSession?.sessionId;
-    if (!handle && activeSession?.status === "recording") {
-      setStreamError(null);
-      setReconnectableError(false);
-      setStreamState("stopping");
-      try {
-        const updated = await stopPersonalTranscription(activeSession.sessionId, sessionToken);
-        setActiveSession((current) => current ? { ...current, ...updated } : current);
-        setListRevision((current) => current + 1);
-        setStreamState("idle");
-      } catch {
-        setStreamState("error");
-        setStreamError("rec.error.legacyStop");
-      }
+    if (!handle && (openingRef.current || reconnecting)) {
+      cancelStartup();
       return;
     }
-    if (!handle || !sessionId || stoppingRef.current) {
-      setStreamState("idle");
-      setStreamError(null);
-      return;
-    }
+    const { sessionId } = activeSession;
+    if (!handle && activeSession.status !== "recording") return;
+
+    const generation = generationRef.current;
     stoppingRef.current = true;
     setStreamError(null);
     setReconnectableError(false);
     setStreamState("stopping");
     setInputLevel(0);
     try {
-      await handle.stop();
+      if (handle) await handle.stop();
+      else {
+        // A legacy recording has no local stream. Its stop response owns the status.
+        const updated = guestFallback ? stopGuestTranscription(sessionId) : await stopPersonalTranscription(sessionId, sessionToken);
+        if (!updated) throw new Error("TRANSCRIPTION_STOP_FAILED");
+        setActiveSession(current => current?.sessionId === sessionId ? { ...current, ...updated } : current);
+        setListRevision(value => value + 1);
+        setStreamState("idle");
+        stoppingRef.current = false;
+        return;
+      }
     } catch (error) {
+      if (generation !== generationRef.current) return;
+      ++generationRef.current;
       setStreamState("error");
-      setStreamError(error instanceof Error && error.message === "FINISH_TIMEOUT"
+      setInterimSegment("");
+      if (handle) {
+        needsReadback.current = true;
+        setActiveSession(current => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
+      }
+      setStreamError(!handle ? "rec.error.legacyStop" : error instanceof Error && error.message === "FINISH_TIMEOUT"
         ? "rec.error.finishTimeout"
         : "rec.error.stopInterrupted");
       streamRef.current = null;
       stoppingRef.current = false;
       return;
     }
-    // A completed ASR handshake already confirms persistence. A failed GET must
-    // not turn that successful stop into a failed transcription.
-    setInterimSegment("");
-    setActiveSession((current) => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
-    try {
-      let updated: PersonalTranscriptionDetail | undefined;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          updated = await readPersonalTranscription(sessionId, sessionToken);
-          break;
-        } catch (error) {
-          if (attempt === 2) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
-        }
-      }
-      if (updated) setActiveSession((current) => current?.sessionId === sessionId ? updated : current);
-      setStreamError(null);
-      setListRevision((current) => current + 1);
-    } catch {
-      setStreamError("rec.error.refresh");
-    } finally {
-      setStreamState("idle");
-      streamRef.current = null;
-      stoppingRef.current = false;
-    }
+    if (generation === generationRef.current) await refreshCompleted(sessionId);
   }
 
   async function saveContent(content: string) {
@@ -544,35 +564,43 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }
 
   React.useEffect(() => {
-    mountedRef.current = true;
     const generationCounter = generationRef;
     const online = () => retryRef.current!.online();
     window.addEventListener("online", online);
     return () => {
       window.removeEventListener("online", online);
       retryRef.current!.cancel();
-      mountedRef.current = false;
       ++generationCounter.current;
       abortRef.current?.abort();
-      void streamRef.current?.stop().catch(() => undefined);
+      if (!stoppingRef.current) void streamRef.current?.stop().catch(() => undefined);
     };
   }, []);
 
   // `?session=<id>` 直达：只在挂载时读一次；读不到就留在列表并如实报错。
+  const openedLink = React.useRef<string | null>(null);
+  const currentSessionId = activeSession?.sessionId;
   React.useEffect(() => {
-    if (!initialSessionId || !sessionToken) return;
+    if (!initialSessionId || !sessionToken || openedLink.current === initialSessionId) return;
+    if (currentSessionId) {
+      openedLink.current = initialSessionId;
+      return;
+    }
     const request = new AbortController();
     openRequest.current?.abort();
     openRequest.current = request;
     readPersonalTranscription(initialSessionId, sessionToken, request.signal)
-      .then((detail) => { if (!request.signal.aborted) setActiveSession(detail); })
+      .then((detail) => {
+        if (request.signal.aborted) return;
+        openedLink.current = initialSessionId;
+        setActiveSession(detail);
+      })
       .catch((cause: unknown) => {
         if (request.signal.aborted) return;
         if (cause instanceof ApiError && cause.status === 404 && new URL(window.location.href).searchParams.get("session") === initialSessionId) replaceTranscriptionLocation(null);
         setOperationError("TRANSCRIPTION_READ_FAILED");
       });
     return () => request.abort();
-  }, [initialSessionId, sessionToken]);
+  }, [initialSessionId, sessionToken, currentSessionId]);
 
   useBrowserTitle(activeSession?.name || t("navigation.recording"));
 
@@ -602,11 +630,9 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       onBack={() => {
         if (streamRef.current || stoppingRef.current) return;
         retryRef.current!.cancel();
-        ++generationRef.current;
-        abortRef.current?.abort();
+        cancelStartup();
+        needsReadback.current = false;
         setReconnecting(false);
-        setStreamState("idle");
-        setStreamError(null);
         setConnectionNotice(null);
         returnFocusId.current = activeSession.sessionId;
         replaceTranscriptionLocation(null);
@@ -692,6 +718,9 @@ function streamErrorKey(reason: string): MessageKey {
     "TICKET_EXPIRED": "rec.error.TICKET_EXPIRED",
     "ASR_PROVIDER_UNAVAILABLE": "rec.error.ASR_PROVIDER_UNAVAILABLE",
     "CONNECTION_FAILED": "rec.error.CONNECTION_FAILED",
+    "AUDIO_BACKPRESSURE": "rec.error.AUDIO_BACKPRESSURE",
+    "START_TIMEOUT": "rec.error.START_TIMEOUT",
+    "FINISH_TIMEOUT": "rec.error.finishTimeout",
     "permission-denied": "rec.error.permission-denied",
     "no-microphone": "rec.error.no-microphone",
     "capture-failed": "rec.error.capture-failed",
