@@ -24,8 +24,8 @@ use crate::gateway::GatewayState;
 use crate::knowledge_store::EvidenceSearchRequest;
 use crate::runtime_v2::{invoke_capability_with_policy, CapabilityInvokePayload};
 
-const DEFAULT_LOCAL_ORG_ID: &str = "guest-local-org";
-const DEFAULT_LOCAL_MODEL: &str = "qwen3.5:4b";
+pub(crate) const DEFAULT_LOCAL_ORG_ID: &str = "guest-local-org";
+pub(crate) const DEFAULT_LOCAL_MODEL: &str = "qwen3.5:4b";
 const DEFAULT_COMMIT_SHA40: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 pub fn now_iso8601() -> String {
@@ -140,7 +140,7 @@ fn build_localized_display(
     })
 }
 
-fn json_err(status: StatusCode, reason_code: &str, message: &str) -> Response {
+pub(crate) fn json_err(status: StatusCode, reason_code: &str, message: &str) -> Response {
     (
         status,
         Json(json!({
@@ -233,13 +233,13 @@ const SEED_SKILLS: &[SeedSkillDef] = &[
     seed_skill!("skill-s014", "ver-s014-1", "S014", "Research", "medium", "多源证据交叉验证与冲突审计", "Multi-Source Evidence Cross-Validation", "核查不同信源间的口径差异、样本偏差与置信度等级，标记待人工裁决冲突", "Audit metric definitions, sample biases, and confidence levels across sources", "保留低置信度与反面证据并显式标注，防止研究结论以偏概全。", "Retains and labels low-confidence and counter-evidence items for rigorous conclusions.", &["证据审计", "交叉验证", "深度研究"], "你是研究证据审计员。请逐条核对输入材料的一致性：指出高置信共识、口径冲突项、低置信证据及需补充核实的数据缺口。"),
 ];
 
-struct OfficialExpertDef {
-    agent_id: &'static str, version_id: &'static str, role_ref: &'static str, abbr: &'static str,
-    avatar_key: &'static str, role_category: &'static str, name_zh: &'static str, name_en: &'static str,
-    role_label_zh: &'static str, role_label_en: &'static str, duty_zh: &'static str, duty_en: &'static str,
-    bio_zh: &'static str, bio_en: &'static str, advice_zh: &'static str, advice_en: &'static str,
-    tags_zh: &'static [&'static str], tags_en: &'static [&'static str], workflows: &'static [&'static str],
-    pinned_skills: &'static [(&'static str, &'static str)], allowed_targets: &'static [&'static str],
+pub(crate) struct OfficialExpertDef {
+    pub(crate) agent_id: &'static str, pub(crate) version_id: &'static str, pub(crate) role_ref: &'static str, pub(crate) abbr: &'static str,
+    pub(crate) avatar_key: &'static str, pub(crate) role_category: &'static str, pub(crate) name_zh: &'static str, pub(crate) name_en: &'static str,
+    pub(crate) role_label_zh: &'static str, pub(crate) role_label_en: &'static str, pub(crate) duty_zh: &'static str, pub(crate) duty_en: &'static str,
+    pub(crate) bio_zh: &'static str, pub(crate) bio_en: &'static str, pub(crate) advice_zh: &'static str, pub(crate) advice_en: &'static str,
+    pub(crate) tags_zh: &'static [&'static str], pub(crate) tags_en: &'static [&'static str], pub(crate) workflows: &'static [&'static str],
+    pub(crate) pinned_skills: &'static [(&'static str, &'static str)], pub(crate) allowed_targets: &'static [&'static str],
 }
 
 macro_rules! seed_expert {
@@ -248,7 +248,7 @@ macro_rules! seed_expert {
     };
 }
 
-const OFFICIAL_EXPERTS: &[OfficialExpertDef] = &[
+pub(crate) const OFFICIAL_EXPERTS: &[OfficialExpertDef] = &[
     seed_expert!("agent-d001", "ver-agent-d001-1", "D001", "D01", "dh-01-executive-strategy-partner", "executive", "高管战略合伙人", "Executive Strategy Partner", "首席战略幕僚", "Chief Strategy Advisor", "协助管理层拆解增长命题、评估资源配置取舍并输出一页式战略决策备忘录", "Helps executives frame growth theses, evaluate resource trade-offs, and draft decision memos", "15 年企业战略与投资并购顾问经验，擅长二阶竞争推演与经营复盘。", "15 years in corporate strategy and M&A advisory, specializing in wargaming and capital allocation.", "先明确『决定不做什么』的边界，再把资源集中到唯一可复利的突破口。", "Clarify what you explicitly choose NOT to do before concentrating resources on a compounding wedge.", &["战略", "经营复盘", "决策"], &["Strategy", "Executive", "Decisions"], &["W001", "W004", "W009", "W003"], &[("skill-s011", "ver-s011-1"), ("skill-s003", "ver-s003-1")], &["D002", "D003", "D007"]),
     seed_expert!("agent-d002", "ver-agent-d002-1", "D002", "D02", "dh-02-research-knowledge-analyst", "research", "研究与知识分析师", "Research & Knowledge Analyst", "深度研究专家", "Deep Research Specialist", "主导行业桌面研究、竞品拆解与多源证据交叉核验，沉淀可溯源研究报告", "Leads desk research, competitive teardowns, and multi-source evidence triangulation into traceable reports", "专注产业研究与知识图谱沉淀，严格区分事实证据、推论假设与争议缺口。", "Focused on industry intelligence and knowledge synthesis with strict separation of facts vs. assumptions.", "任何没有外部可核查出处的结论都只能作为待验证假设，不能直接当成决策依据。", "Any claim lacking traceable evidence remains a hypothesis rather than a decision-ready conclusion.", &["调研", "竞品", "知识库"], &["Research", "Competitive", "Knowledge"], &["W001", "W060", "W009", "W006", "W057"], &[("skill-s003", "ver-s003-1"), ("skill-s004", "ver-s004-1"), ("skill-s014", "ver-s014-1")], &["D001", "D003", "D011"]),
     seed_expert!("agent-d003", "ver-agent-d003-1", "D003", "D03", "dh-03-product-manager", "product", "产品总监", "Product Director", "产品架构负责人", "VP of Product", "定义产品路线图、核心用户场景、PRD 验收契约与商业化价值闭环", "Defines product roadmaps, core user journeys, PRD acceptance contracts, and value loops", "主导过多款 B2B 与 AI 原生 SaaS 从 0 到 1 与规模化增长，注重端到端可用性。", "Led multiple B2B and AI-native SaaS products from 0-to-1 launch to enterprise scale.", "先写清用户真实可见的端到端验收判据，再开始排期与编码。", "Define the user-visible end-to-end acceptance contract before committing engineering capacity.", &["产品", "PRD", "路线图"], &["Product", "PRD", "Roadmap"], &["W027", "W028", "W029", "W030", "W031", "W032"], &[("skill-s005", "ver-s005-1"), ("skill-s004", "ver-s004-1"), ("skill-s013", "ver-s013-1")], &["D002", "D011", "D007"]),
@@ -345,20 +345,21 @@ impl LocalWorkspaceStore {
         }
         conn.execute("INSERT OR IGNORE INTO local_capabilities VALUES ('model-qwen3.5-4b',?1,'model','Qwen3.5 4B (Local Ollama)','org-wide',1,'http://127.0.0.1:11434',NULL,NULL,NULL,NULL)", params![DEFAULT_LOCAL_ORG_ID])
             .map_err(|e| format!("seed local model capability failed: {e}"))?;
+        crate::local_api_modules::init_module_tables(&conn)?;
         Ok(())
     }
 
-    fn get_kv(&self, key: &str) -> Option<Value> {
+    pub(crate) fn get_kv(&self, key: &str) -> Option<Value> {
         self.query_json_one("SELECT value_json FROM kv_store WHERE key = ?1", key)
     }
 
-    fn query_json_one(&self, sql: &str, p1: &str) -> Option<Value> {
+    pub(crate) fn query_json_one(&self, sql: &str, p1: &str) -> Option<Value> {
         let conn = self.conn.lock().ok()?;
         let raw: String = conn.query_row(sql, params![p1], |r| r.get(0)).optional().ok()??;
         serde_json::from_str(&raw).ok()
     }
 
-    fn set_kv(&self, key: &str, val: &Value) -> Result<(), String> {
+    pub(crate) fn set_kv(&self, key: &str, val: &Value) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|_| "sqlite mutex poisoned".to_string())?;
         let s = serde_json::to_string(val).map_err(|e| e.to_string())?;
         conn.execute(
@@ -469,7 +470,7 @@ fn format_agent_directory_profile(ex: &OfficialExpertDef, locale: &str) -> Value
     })
 }
 
-fn format_digital_expert_catalog_row(ex: &OfficialExpertDef, locale: &str) -> Value {
+pub(crate) fn format_digital_expert_catalog_row(ex: &OfficialExpertDef, locale: &str) -> Value {
     let en = locale == "en";
     let (name, role_label, duty, bio, advice, domains) = if en {
         (ex.name_en, ex.role_label_en, ex.duty_en, ex.bio_en, ex.advice_en, ex.tags_en)
@@ -912,8 +913,15 @@ pub(crate) async fn handle_local_api_request(
     if method == Method::GET && path == "/notifications" {
         return Json(json!({ "notifications": [], "unreadCount": 0 })).into_response();
     }
+    if method == Method::POST && path == "/notifications/read" {
+        let _ = read_json_body(req).await;
+        return Json(json!({ "read": 0 })).into_response();
+    }
     if method == Method::POST && path == "/notifications/read-all" {
         return Json(json!({ "updatedCount": 0 })).into_response();
+    }
+    if method == Method::GET && segs.len() == 2 && segs[0] == "notifications" && segs[1] != "preferences" {
+        return json_err(StatusCode::NOT_FOUND, "NOTIFICATION_NOT_FOUND", "notification not found");
     }
     if path == "/notifications/preferences" {
         let def = json!({ "dndEnabled": false, "dndUntil": null, "desktopEnabled": false, "soundEnabled": true, "mutedKinds": [] });
@@ -949,17 +957,47 @@ pub(crate) async fn handle_local_api_request(
         return Json(json!({
             "org": { "id": DEFAULT_LOCAL_ORG_ID, "name": name, "kind": "personal-local", "team": null, "modelPolicy": "self-hosted-only", "avatarUrl": null },
             "guarantees": [
-                { "id": "G1", "statement": "本地空间文件与知识库默认存储在您的设备本机 SQLite 中。" },
-                { "id": "G2", "statement": "未经显式开启云端路由或登录在线账号，不会向外部云端静默回退。" },
-                { "id": "G3", "statement": "本机空间恒为单人私有空间，不开放外部成员邀请。" }
+                { "id": "local-model-only", "statement": "本地推理仅使用本机与自托管模型，不会静默回退至外部云端。" },
+                { "id": "no-mcp-egress", "statement": "本地空间默认禁止 MCP 工具向外部网络发送敏感数据。" },
+                { "id": "no-shared-storage", "statement": "本地空间文件与知识库仅存储在您的设备本机 SQLite，不进共享对象存储。" }
             ],
             "memberCount": 1, "canInvite": false, "storagePrefix": format!("local://{DEFAULT_LOCAL_ORG_ID}/")
         }))
         .into_response();
     }
     if method == Method::GET && path == "/identity/local-org/runtime" {
-        let endpoint = state.resolve_ollama_base_url().unwrap_or_else(|_| "http://127.0.0.1:11434".to_string());
-        return Json(json!({ "available": true, "endpoint": endpoint, "failure": null })).into_response();
+        let endpoint = match state.resolve_ollama_base_url() {
+            Ok(ep) => ep,
+            Err(reason) => {
+                return Json(json!({
+                    "available": false,
+                    "endpoint": "http://127.0.0.1:11434",
+                    "failure": reason
+                }))
+                .into_response();
+            }
+        };
+        let probe_url = format!("{}/api/tags", endpoint.trim_end_matches('/'));
+        let reachable = matches!(
+            state
+                .client
+                .get(&probe_url)
+                .timeout(std::time::Duration::from_millis(400))
+                .send()
+                .await,
+            Ok(resp) if resp.status().is_success()
+        );
+        let failure = if reachable {
+            Value::Null
+        } else {
+            json!(if locale == "en" {
+                format!("Local Ollama runtime at {endpoint} is not reachable. Start Ollama and retry.")
+            } else {
+                format!("本地推理运行时未就绪（{endpoint} 不可达）。请在本机启动 Ollama 后重试。")
+            })
+        };
+        return Json(json!({ "available": reachable, "endpoint": endpoint, "failure": failure }))
+            .into_response();
     }
     if method == Method::GET && path == "/identity/me" {
         let auth_hdr = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).map(str::trim).unwrap_or("");
@@ -984,7 +1022,7 @@ pub(crate) async fn handle_local_api_request(
         }
         return Json(out).into_response();
     }
-    if method == Method::PATCH && path == "/identity/me/profile" {
+    if method == Method::PATCH && (path == "/identity/me" || path == "/identity/me/profile") {
         let body = match read_json_body(req).await { Ok(b) => b, Err(r) => return r };
         let name = body.get("displayName").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).unwrap_or("本地访客");
         let _ = state.local_workspace.set_kv("identity.displayName", &json!(name));
@@ -1703,9 +1741,6 @@ pub(crate) async fn handle_local_api_request(
         };
         return Json(json!({ "suggestions": suggestions })).into_response();
     }
-    if method == Method::GET && path == "/chat/threads" {
-        return Json(json!({ "groups": [], "capabilities": ["thread.mutate", "composer.send"], "nextCursor": null })).into_response();
-    }
     if method == Method::POST && path == "/system/client-error-reports" {
         let _ = read_json_body(req).await;
         return Json(json!({ "ok": true })).into_response();
@@ -1845,6 +1880,14 @@ pub(crate) async fn handle_local_api_request(
                 return Json(json!({ "projectId": project_id, "allowedSources": allowed, "updatedAt": now, "updatedBy": "local-guest-user" })).into_response();
             }
         }
+    }
+
+    if let Some(resp) = crate::local_api_modules::try_handle_module_request(
+        state, &method, path, &segs, &query, locale, req,
+    )
+    .await
+    {
+        return resp;
     }
 
     json_err(StatusCode::NOT_FOUND, "LOCAL_API_ROUTE_NOT_FOUND", path)

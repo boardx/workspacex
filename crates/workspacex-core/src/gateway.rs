@@ -3026,6 +3026,20 @@ async fn dispatch_fallback(
     if is_api_path(&path) {
         if isolated {
             if state.config.api_upstream.trim().is_empty() {
+                // When bundled web-standalone is running as a validated isolated loopback
+                // upstream, serve `/api/*` via the 100% local SQLite backend with zero egress.
+                let has_trusted_isolated_web =
+                    state.config.web_upstream.as_deref().is_some_and(|u| {
+                        state
+                            .config
+                            .validated_isolated_upstream_for_mode(true, u, "web")
+                            .is_ok()
+                    });
+                if has_trusted_isolated_web {
+                    let api_subpath = normalize_logical_api_subpath(&path).to_string();
+                    return crate::local_api::handle_local_api_request(&state, req, &api_subpath)
+                        .await;
+                }
                 return (
                     StatusCode::SERVICE_UNAVAILABLE,
                     Json(json!({
@@ -3299,6 +3313,7 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/health", get(core_health))
         .route("/_core/status", get(core_status))
         .route("/_core/update-check", get(core_update_check))
+        .route("/_core/update/check", get(core_update_check))
         .route("/_core/update-status", get(core_update_status))
         .route("/_core/update-download", axum::routing::post(core_update_download))
         .route("/_core/update-install", axum::routing::post(core_update_install))
