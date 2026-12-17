@@ -222,6 +222,20 @@ function buildUrl(path: string, query?: Record<string, string | undefined>): str
 export async function apiRequest<T>(path: string, opts: ApiRequestOptions = {}): Promise<T> {
   if (opts.body !== undefined && opts.multipartBody !== undefined) throw new Error("Choose JSON or multipart body");
   const token = opts.sessionToken !== undefined ? opts.sessionToken : getStoredSessionToken();
+  // On cloud deployments (non-loopback hostnames), the synthetic `guest-local-offline` token is
+  // never accepted by `apps/api`; short-circuiting before `fetch` avoids noisy HTTP 401 console
+  // errors while preserving instant client-side guest fallback runtimes and Desktop loopback calls.
+  if (
+    token === "guest-local-offline" &&
+    typeof window !== "undefined" &&
+    window.location.hostname !== "127.0.0.1" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "::1"
+  ) {
+    throw new ApiError(401, "GUEST_LOCAL_OFFLINE", {
+      error: "Guest session uses local fallback.",
+    });
+  }
   const headers: Record<string, string> = { Accept: "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
