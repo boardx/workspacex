@@ -3,28 +3,34 @@ import { personalRealtimeTranscription as C } from "@repo/contracts";
 import { apiRequest, apiWebSocketUrl, waitForSocketOpen } from "./api-client";
 import { stopPersonalTranscription } from "./live-personal-transcriptions";
 import { startPcmAudioWorklet, type PcmAudioWorkletHandle } from "./PcmAudioWorklet";
+import type { RecordingFailure } from "./live-recording";
 import { pcm16Level } from "./pcm-audio-level";
-import { browserAudioFlowState, combinedFlowState, type RealtimeAsrFlowState } from "./realtime-asr-flow";
+import { createAudioBackpressureTracker, combinedFlowState, type RealtimeAsrFlowState } from "./realtime-asr-flow";
 import type {
   RealtimeAsrFinalEvent, RealtimeAsrFlowEvent, RealtimeAsrStreamError, RealtimeAsrStreamState, RealtimeAsrTicket,
 } from "./realtime-asr.types";
+
+type FailureReason = RealtimeAsrStreamError | "CONNECTION_FAILED" | RecordingFailure;
+type FlowEvent = RealtimeAsrFlowEvent | {
+  readonly type: "flow";
+  readonly state: RealtimeAsrFlowState;
+  readonly source: "browser";
+  readonly queuedMs: number;
+};
 
 export interface BoardxRealtimeAsrHandlers {
   onInterim(text: string): void;
   onFinal(event: RealtimeAsrFinalEvent): void;
   onLevel?(level: number): void;
-  onFlow?(event: RealtimeAsrFlowEvent | { readonly type: "flow"; readonly state: RealtimeAsrFlowState; readonly source: "browser"; readonly queuedMs: number }): void;
+  onFlow?(event: FlowEvent): void;
   onState(state: RealtimeAsrStreamState): void;
-  onError(reason: RealtimeAsrStreamError | "CONNECTION_FAILED"): void;
+  onError(reason: FailureReason): void;
 }
 
 export interface BoardxRealtimeAsrHandle {
   readonly captureId: string;
   stop(): Promise<void>;
 }
-
-/** One second of mono PCM16/16kHz; beyond this, "realtime" has already been lost. */
-const MAX_SOCKET_AUDIO_BACKLOG_BYTES = 32_000;
 
 export async function issuePersonalRealtimeAsrTicket(
   sessionId: string,
@@ -50,228 +56,230 @@ export async function openBoardxRealtimeAsr(
     readonly handlers: BoardxRealtimeAsrHandlers;
     readonly issueTicket?: (sessionId: string, sessionToken?: string | null, signal?: AbortSignal) => Promise<RealtimeAsrTicket>;
     readonly createSocket?: (url: string) => WebSocket;
-    readonly capture?: (options: { readonly deviceId?: string }) => Promise<PcmAudioWorkletHandle>;
+    readonly capture?: typeof startPcmAudioWorklet;
     readonly cleanupCapture?: (sessionId: string, sessionToken?: string | null, captureId?: string) => Promise<unknown>;
     readonly handshakeTimeoutMs?: number;
     readonly finishTimeoutMs?: number;
   },
 ): Promise<BoardxRealtimeAsrHandle> {
-  deps.handlers.onState("connecting");
   deps.signal?.throwIfAborted();
-  // Do not abort the reservation POST: cancellation cannot roll back a server commit.
-  // Retain a late response and release only that capture, never a newer session capture.
-  const ticketRequest = (deps.issueTicket ?? issuePersonalRealtimeAsrTicket)(sessionId, deps.sessionToken);
-  void ticketRequest.then(async (lateTicket) => {
-    if (deps.signal?.aborted) {
-      await (deps.cleanupCapture ?? stopPersonalTranscription)(sessionId, deps.sessionToken, lateTicket.captureId);
-    }
-  }).catch(() => undefined);
-  const ticket = await abortable(ticketRequest, deps.signal);
-  const url = new URL(apiWebSocketUrl(ticket.websocketPath));
-  url.searchParams.set(C.streamOperation.ticketQueryParameter, ticket.ticket);
-  const socket = (deps.createSocket ?? ((target) => new WebSocket(target)))(url.toString());
-  socket.binaryType = "arraybuffer";
-  const cleanupReservedCapture = async () => {
+  deps.handlers.onState("connecting");
+  const startupTimeoutMs = deps.handshakeTimeoutMs ?? 15_000;
+  const releaseReservation = async ({ captureId }: RealtimeAsrTicket) => {
+    // Never fall back to the unscoped stop endpoint for a malformed ticket.
+    if (!captureId) return;
     try {
-      await (deps.cleanupCapture ?? stopPersonalTranscription)(sessionId, deps.sessionToken, ticket.captureId);
+      const cleanup = deps.cleanupCapture ?? stopPersonalTranscription;
+      await abortable(cleanup(sessionId, deps.sessionToken, captureId), deps.signal, Math.min(1_500, startupTimeoutMs));
     } catch {
-      // Preserve the startup failure. The stop endpoint is best-effort recovery for the
-      // capture reserved when the ticket was issued; it must not mask the root cause.
+      // A failed or stalled recovery request must not mask the startup failure.
     }
   };
+
+  // Aborting the reservation POST cannot undo a server commit. Keep its eventual
+  // response so cancellation/timeout can release exactly that capture.
+  const ticketRequest = (deps.issueTicket ?? issuePersonalRealtimeAsrTicket)(sessionId, deps.sessionToken);
+  let ticket: RealtimeAsrTicket;
   try {
-    await abortable(waitForSocketOpen(socket, () => new Error("personal_realtime_asr_handshake_failed"), deps.handshakeTimeoutMs), deps.signal);
+    ticket = await abortable(ticketRequest, deps.signal, startupTimeoutMs);
   } catch (error) {
-    socket.close();
-    await abortable(cleanupReservedCapture(), deps.signal).catch(() => undefined);
+    void ticketRequest.then(releaseReservation, () => undefined);
     throw error;
   }
 
+  let connecting: WebSocket | undefined;
+  try {
+    deps.signal?.throwIfAborted();
+    const url = new URL(apiWebSocketUrl(ticket.websocketPath));
+    if (!ticket.captureId || !ticket.ticket || !ticket.websocketPath.startsWith("/") ||
+        url.origin !== new URL(apiWebSocketUrl("/")).origin || url.username || url.password) {
+      throw new Error("PROTOCOL_ERROR");
+    }
+    url.searchParams.set(C.streamOperation.ticketQueryParameter, ticket.ticket);
+    connecting = (deps.createSocket ?? ((target) => new WebSocket(target)))(url.toString());
+    connecting.binaryType = "arraybuffer";
+    await abortable(waitForSocketOpen(connecting, () => new Error("personal_realtime_asr_handshake_failed"), deps.handshakeTimeoutMs), deps.signal);
+  } catch (error) {
+    connecting?.close();
+    await releaseReservation(ticket);
+    if (error instanceof Error && error.message === "ws_handshake_timeout") throw new Error("START_TIMEOUT");
+    throw error;
+  }
+
+  const socket = connecting;
+  const microphoneStartup = new AbortController();
+  const backlog = createAudioBackpressureTracker();
+  let browserFlow: RealtimeAsrFlowState = "normal";
+  let upstreamFlow: RealtimeAsrFlowState = "normal";
+  function emitFlow(event: FlowEvent) {
+    const previous = combinedFlowState(browserFlow, upstreamFlow);
+    if (event.source === "browser") browserFlow = event.state;
+    else upstreamFlow = event.state;
+    if (combinedFlowState(browserFlow, upstreamFlow) !== previous) deps.handlers.onFlow?.(event);
+  }
+
+  let capture: PcmAudioWorkletHandle | undefined;
+  let captureStopped = false;
+  function stopCapture() {
+    if (!capture || captureStopped) return Promise.resolve();
+    // Flushing can synchronously publish a tail frame and re-enter failure cleanup.
+    captureStopped = true;
+    try { return capture.stop(); }
+    catch (error) { return Promise.reject(error); }
+  }
+
+  let readyResolve!: () => void;
+  let readyReject!: (error: Error) => void;
+  const providerReady = new Promise<void>((resolve, reject) => {
+    readyResolve = resolve;
+    readyReject = reject;
+  });
+  // A synchronous startup send failure may occur before we can await readiness.
+  void providerReady.catch(() => undefined);
   let completedResolve!: () => void;
   let completedReject!: (error: Error) => void;
   const completion = new Promise<void>((resolve, reject) => {
     completedResolve = resolve;
     completedReject = reject;
   });
-  // Errors may arrive before the user presses stop; retain the outcome without
-  // creating an unhandled rejection while no stop caller is waiting yet.
+  // The server may fail before the first stop caller starts awaiting this promise.
   void completion.catch(() => undefined);
-  let completed = false;
-  let browserFlow: RealtimeAsrFlowState = "normal";
-  let upstreamFlow: RealtimeAsrFlowState = "normal";
-  const emitFlow = () => deps.handlers.onFlow?.({ type: "flow", state: combinedFlowState(browserFlow, upstreamFlow), source: "browser", queuedMs: 0 });
+  let live = false;
   let stopping = false;
-  let stopPromise: Promise<void> | undefined;
-  let captureStop: Promise<void> | undefined;
-  let capture: PcmAudioWorkletHandle | undefined;
-  const stopCapture = () => capture ? captureStop ??= capture.stop() : Promise.resolve();
-  let startupTerminalError: Error | undefined;
-  let cleaningUp = false;
-  const releaseResources = () => {
-    if (cleaningUp) return;
-    cleaningUp = true;
+  let terminal = false;
+  let failure: Error | undefined;
+  let finishTimer: ReturnType<typeof setTimeout> | undefined;
+  function terminate(error?: Error, reason?: FailureReason) {
+    if (terminal) return;
+    terminal = true;
+    clearTimeout(finishTimer);
     deps.signal?.removeEventListener("abort", abortStartup);
-    deps.handlers.onLevel?.(0);
-    // Closing the transport must not depend on AudioContext.close succeeding.
+    failure = error ?? (live ? undefined : new Error("ASR completed before capture started"));
+    if (failure) {
+      readyReject(failure);
+      completedReject(failure);
+    } else {
+      completedResolve();
+    }
+    if (!live) microphoneStartup.abort();
     void stopCapture().catch(() => undefined);
     socket.close();
-  };
-  let readyResolve!: () => void;
-  let readyReject!: (error: Error) => void;
-  let readySettled = false;
-  const providerReady = new Promise<void>((resolve, reject) => {
-    readyResolve = () => { readySettled = true; resolve(); };
-    readyReject = (error) => { readySettled = true; reject(error); };
-  });
-  const abortStartup = () => {
-    const error = new Error("ASR_START_CANCELLED");
-    if (!readySettled) readyReject(error);
-    completedReject(error);
-    releaseResources();
-  };
+    deps.handlers.onLevel?.(0);
+    if (reason) {
+      deps.handlers.onState("error");
+      deps.handlers.onError(reason);
+    } else if (!failure) {
+      deps.handlers.onState("idle");
+    }
+  }
+  function abortStartup() { terminate(new Error("ASR_START_CANCELLED")); }
+  function connectionFailed() { terminate(new Error("CONNECTION_FAILED"), "CONNECTION_FAILED"); }
+
   deps.signal?.addEventListener("abort", abortStartup, { once: true });
   socket.addEventListener("message", (event) => {
+    if (terminal) return;
     const parsed = C.RealtimeAsrServerEvent.safeParse(safeJson(String(event.data)));
-    if (!parsed.success) {
-      startupTerminalError ??= new Error("invalid BoardX realtime ASR event");
-      deps.handlers.onError("CONNECTION_FAILED");
-      if (!readySettled) readyReject(new Error("invalid BoardX realtime ASR event"));
-      completedReject?.(new Error("invalid BoardX realtime ASR event"));
-      void releaseResources();
+    if (!parsed.success || (parsed.data.captureId !== null && parsed.data.captureId !== ticket.captureId)) {
+      terminate(new Error("PROTOCOL_ERROR"), "PROTOCOL_ERROR");
       return;
     }
     const frame = parsed.data;
-    if (frame.type === "ready") {
-      if (!readySettled) readyResolve();
-      return;
+    switch (frame.type) {
+      case "ready": return readyResolve();
+      case "interim": return deps.handlers.onInterim(frame.text);
+      case "final": return deps.handlers.onFinal(frame);
+      case "flow": return emitFlow(frame);
+      case "stopping":
+        if (!stopping) deps.handlers.onState("stopping");
+        return;
+      case "error":
+        notifyCreditFailure(frame.credit ?? { code: frame.reason });
+        return terminate(new Error(frame.reason), frame.reason);
+      case "completed": return terminate();
     }
-    if (frame.type === "interim") return deps.handlers.onInterim(frame.text);
-    if (frame.type === "final") return deps.handlers.onFinal(frame);
-    if (frame.type === "flow") { upstreamFlow = frame.state; emitFlow(); return; }
-    if (frame.type === "stopping") return deps.handlers.onState("stopping");
-    if (frame.type === "error") {
-      notifyCreditFailure(frame.credit ?? {code:frame.reason});
-      startupTerminalError ??= new Error(frame.reason);
-      deps.handlers.onState("error");
-      deps.handlers.onError(frame.reason);
-      if (!readySettled) readyReject(new Error(frame.reason));
-      completedReject?.(new Error(frame.reason));
-      void releaseResources();
-      return;
-    }
-    startupTerminalError ??= new Error("ASR completed before capture started");
-    completed = true;
-    deps.handlers.onState("idle");
-    completedResolve();
-    releaseResources();
   });
-  socket.addEventListener("close", () => {
-    if (completed || cleaningUp) return;
-    if (stopping) {
-      const error = new Error("ASR connection closed before completion");
-      startupTerminalError ??= error;
-      completedReject?.(error);
-      void releaseResources();
-      return;
-    }
-    const error = new Error("CONNECTION_FAILED");
-    startupTerminalError ??= error;
-    if (!readySettled) readyReject(error);
-    completedReject(error);
-    deps.handlers.onState("error");
-    deps.handlers.onError("CONNECTION_FAILED");
-    void releaseResources();
-  });
+  socket.addEventListener("close", connectionFailed);
+  socket.addEventListener("error", connectionFailed);
 
-  let readyTimer: ReturnType<typeof setTimeout> | undefined;
+  function publishFrame(frame: ArrayBuffer) {
+    if (terminal || socket.readyState !== socket.OPEN) return;
+    const nextFlow = backlog.observe(socket.bufferedAmount, frame.byteLength);
+    if (nextFlow.terminal) return terminate(new Error("AUDIO_BACKPRESSURE"), "AUDIO_BACKPRESSURE");
+    if (nextFlow.state !== browserFlow) {
+      emitFlow({ type: "flow", source: "browser", state: nextFlow.state, queuedMs: nextFlow.queuedMs });
+    }
+    deps.handlers.onLevel?.(pcm16Level(new Int16Array(frame)));
+    try { socket.send(frame); }
+    catch { connectionFailed(); }
+  }
+
   try {
     deps.signal?.throwIfAborted();
     socket.send(JSON.stringify({ type: "start" }));
-    readyTimer = setTimeout(() => { if (!readySettled) readyReject(new Error("START_TIMEOUT")); }, deps.handshakeTimeoutMs ?? 15_000);
-    await providerReady;
-    clearTimeout(readyTimer);
-    deps.signal?.throwIfAborted();
-    const acquiring = (deps.capture ?? startPcmAudioWorklet)({ deviceId: deps.deviceId }).then((acquired) => {
-      if (cleaningUp) {
-        void acquired.stop().catch(() => undefined);
-        throw startupTerminalError ?? new Error("ASR_START_CANCELLED");
-      }
+    await abortable(providerReady, deps.signal, startupTimeoutMs);
+    if (terminal) throw failure;
+    const acquiring = (deps.capture ?? startPcmAudioWorklet)({
+      deviceId: deps.deviceId, signal: microphoneStartup.signal,
+    }).then((acquired) => {
+      capture = acquired;
+      if (terminal) void stopCapture().catch(() => undefined);
       return acquired;
     });
-    capture = await abortable(acquiring, deps.signal);
-    if (cleaningUp || completed || socket.readyState !== socket.OPEN) {
-      try { await stopCapture(); } catch { /* Preserve the transport terminal cause. */ }
-      throw startupTerminalError ?? new Error("ASR connection terminated during microphone startup");
-    }
+    const acquired = await abortable(acquiring, microphoneStartup.signal);
+    if (terminal) throw failure;
+    if (socket.readyState !== socket.OPEN) throw new Error("CONNECTION_FAILED");
+    acquired.onError?.((error) => terminate(error, error.kind));
+    if (terminal) throw failure;
+    acquired.onFrame(publishFrame);
+    if (terminal) throw failure;
   } catch (error) {
-    releaseResources();
-    await abortable(cleanupReservedCapture(), deps.signal).catch(() => undefined);
-    throw error;
-  } finally {
-    clearTimeout(readyTimer);
+    const cause = failure ?? error;
+    terminate(cause instanceof Error ? cause : new Error("CONNECTION_FAILED"));
+    await releaseReservation(ticket);
+    throw cause;
   }
-
-  capture.onFrame((frame) => {
-    if (!completed && !cleaningUp && socket.readyState === socket.OPEN) {
-      deps.handlers.onLevel?.(pcm16Level(new Int16Array(frame)));
-      const nextFlow = browserAudioFlowState(browserFlow, socket.bufferedAmount);
-      if (nextFlow.state !== browserFlow) { browserFlow = nextFlow.state; emitFlow(); }
-      if (socket.bufferedAmount > MAX_SOCKET_AUDIO_BACKLOG_BYTES) {
-        const error = new Error("AUDIO_BACKPRESSURE");
-        deps.handlers.onState("error");
-        deps.handlers.onError("AUDIO_BACKPRESSURE");
-        completedReject(error);
-        releaseResources();
-        return;
-      }
-      socket.send(frame);
-    }
-  });
-  // Startup cancellation must not preempt the graceful stop handshake once live.
+  live = true;
+  // After startup the caller owns graceful tail delivery through stop().
   deps.signal?.removeEventListener("abort", abortStartup);
   deps.handlers.onState("recording");
 
   return {
     captureId: ticket.captureId,
-    stop: () => {
-      if (stopPromise) return stopPromise;
+    stop() {
+      if (terminal || stopping) return completion;
       stopping = true;
+      finishTimer = setTimeout(() => terminate(new Error("FINISH_TIMEOUT"), "FINISH_TIMEOUT"), deps.finishTimeoutMs ?? 30_000);
       deps.handlers.onState("stopping");
-      let timer: ReturnType<typeof setTimeout>;
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          const error = new Error("FINISH_TIMEOUT");
-          completedReject(error);
-          reject(error);
-        }, deps.finishTimeoutMs ?? 30_000);
+      void stopCapture().then(() => {
+        if (terminal) return;
+        if (socket.readyState !== socket.OPEN) return connectionFailed();
+        try { socket.send(JSON.stringify({ type: "stop" })); }
+        catch { connectionFailed(); }
+      }, (error: unknown) => {
+        terminate(error instanceof Error ? error : new Error("capture-failed"), "capture-failed");
       });
-      const finish = async () => {
-        if (!completed && !cleaningUp) {
-          await stopCapture();
-          if (!completed && !cleaningUp) {
-            if (socket.readyState !== socket.OPEN) throw new Error("CONNECTION_FAILED");
-            socket.send(JSON.stringify({ type: "stop" }));
-          }
-        }
-        await completion;
-      };
-      stopPromise = Promise.race([finish(), timeout]).finally(() => {
-        clearTimeout(timer);
-        releaseResources();
-      });
-      return stopPromise;
+      return completion;
     },
   };
 }
 
-/** The original handshake keeps its own timeout; cancellation must settle promptly. */
-function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) { void promise.catch(() => undefined); return Promise.reject(new Error("ASR_START_CANCELLED")); }
+/** Bound the caller's wait without discarding a late reservation or capture. */
+function abortable<T>(promise: Promise<T>, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
+  if (!signal && timeoutMs === undefined) return promise;
   return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(new Error("ASR_START_CANCELLED"));
-    signal.addEventListener("abort", abort, { once: true });
-    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    const timer = timeoutMs === undefined ? undefined : setTimeout(() => fail("START_TIMEOUT"), timeoutMs);
+    const abort = () => fail("ASR_START_CANCELLED");
+    function cleanup() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+    function fail(reason: string) {
+      cleanup();
+      reject(new Error(reason));
+    }
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    promise.then((value) => { cleanup(); resolve(value); }, (error) => { cleanup(); reject(error); });
   });
 }
 

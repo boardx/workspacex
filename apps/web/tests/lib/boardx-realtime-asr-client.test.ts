@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LiveRecordingError } from "@/lib/live-recording";
 import { openBoardxRealtimeAsr } from "@/lib/BoardxRealtimeAsrClient";
 
 class FakeSocket extends EventTarget {
@@ -260,7 +261,7 @@ describe("BoardxRealtimeAsrClient", () => {
     });
     await vi.waitFor(() => expect(socket!.sent).toContain(JSON.stringify({ type: "start" })));
     const handle = await opening;
-    expect(captureFactory).toHaveBeenCalledWith({ deviceId: "mic-external" });
+    expect(captureFactory).toHaveBeenCalledWith({ deviceId: "mic-external", signal: expect.any(AbortSignal) });
     expect(socket!.url).toContain("ticket=one-time");
     expect(socket!.sent[0]).toBe(JSON.stringify({ type: "start" }));
 
@@ -466,5 +467,197 @@ describe("BoardxRealtimeAsrClient", () => {
     })).rejects.toThrow("personal_realtime_asr_handshake_failed");
 
     expect(cleanupCapture).toHaveBeenCalledOnce();
+  });
+});
+
+// Exercise races at the transport boundary without using a real microphone or provider.
+describe("personal ASR transport lifecycle", () => {
+  const ticket = { captureId: "current", ticket: "once", expiresAt: "2026-12-18T08:00:00Z", websocketPath: "/stream" };
+  const complete = { type: "completed", captureId: ticket.captureId };
+
+  function setup(overrides: Partial<Parameters<typeof openBoardxRealtimeAsr>[1]> = {}, sendReady = true) {
+    const socket = new FakeSocket("ws://localhost/stream");
+    const handlers = {
+      onError: vi.fn(), onState: vi.fn(), onInterim: vi.fn(), onFinal: vi.fn(), onFlow: vi.fn(),
+    };
+    const cleanup = vi.fn(async () => undefined);
+    const stop = vi.fn(async () => undefined);
+    let publish!: (frame: ArrayBuffer) => void;
+    let failCapture!: (error: LiveRecordingError) => void;
+    const capture = vi.fn(async () => ({
+      sourceSampleRate: 48_000, stop,
+      onFrame(listener: typeof publish) { publish = listener; },
+      onError(listener: typeof failCapture) { failCapture = listener; },
+    }));
+    const createSocket = vi.fn(() => {
+      queueMicrotask(() => {
+        socket.open();
+        if (sendReady) queueMicrotask(() => socket.message({ type: "ready", captureId: ticket.captureId }));
+      });
+      return socket as unknown as WebSocket;
+    });
+    const opening = openBoardxRealtimeAsr("personal", {
+      sessionToken: "token",
+      issueTicket: async () => ticket,
+      createSocket, cleanupCapture: cleanup, handlers, capture, ...overrides,
+    });
+    return {
+      opening, socket, handlers, stop, cleanup, createSocket, capture,
+      frame: (bytes = 2_560) => publish(new ArrayBuffer(bytes)),
+      failCapture: (error: LiveRecordingError) => failCapture(error),
+    };
+  }
+
+  it("bounds a hung reservation and releases only its late capture", async () => {
+    let resolveTicket!: (value: typeof ticket) => void;
+    const { opening, cleanup, createSocket } = setup({
+      handshakeTimeoutMs: 20,
+      issueTicket: () => new Promise((resolve) => { resolveTicket = resolve; }),
+    });
+    await expect(opening).rejects.toThrow("START_TIMEOUT");
+    resolveTicket(ticket);
+    await vi.waitFor(() => expect(cleanup).toHaveBeenCalledWith("personal", "token", "current"));
+    expect(createSocket).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin paths before disclosing the ticket or audio", async () => {
+    const { opening, createSocket, cleanup } = setup({
+      issueTicket: async () => ({ ...ticket, websocketPath: "//outside.invalid/stream" }),
+    });
+    await expect(opening).rejects.toThrow("PROTOCOL_ERROR");
+    expect(createSocket).not.toHaveBeenCalled();
+    expect(cleanup).toHaveBeenCalledWith("personal", "token", "current");
+  });
+
+  it("releases a reservation if creating the socket throws and cleanup stalls", async () => {
+    const cleanupCapture = vi.fn(() => new Promise<never>(() => undefined));
+    const { opening } = setup({
+      createSocket: () => { throw new Error("blocked"); },
+      cleanupCapture, handshakeTimeoutMs: 20,
+    });
+    await expect(opening).rejects.toThrow("blocked");
+    expect(cleanupCapture).toHaveBeenCalledWith("personal", "token", "current");
+  });
+
+  it("does not wait for the provider timer after early completion", async () => {
+    const { opening, socket, capture } = setup({}, false);
+    const rejection = expect(opening).rejects.toThrow("completed before capture");
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+    socket.message(complete);
+    await rejection;
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("aborts unresolved capture when the provider fails without awaiting microphone permission", async () => {
+    let signal: AbortSignal | undefined;
+    const { opening, socket } = setup({
+      capture: (options) => {
+        signal = options?.signal;
+        return new Promise<never>(() => undefined);
+      },
+    });
+    const rejection = expect(opening).rejects.toThrow("ASR_PROVIDER_UNAVAILABLE");
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    socket.message({ type: "error", reason: "ASR_PROVIDER_UNAVAILABLE", captureId: ticket.captureId });
+    await rejection;
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("refuses a ready event from another capture", async () => {
+    const { opening, socket, capture } = setup({}, false);
+    const rejection = expect(opening).rejects.toThrow("PROTOCOL_ERROR");
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+    socket.message({ type: "ready", captureId: "other" });
+    await rejection;
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("keeps unrelated transcripts out of the current document", async () => {
+    const { opening, socket, handlers } = setup();
+    const handle = await opening;
+    socket.message({ type: "final", captureId: "other", segmentId: "private", ordinal: 1,
+      text: "unrelated", startMs: 0, endMs: 500 });
+    expect(handlers.onFinal).not.toHaveBeenCalled();
+    expect(handlers.onError).toHaveBeenCalledWith("PROTOCOL_ERROR");
+    await expect(handle.stop()).rejects.toThrow("PROTOCOL_ERROR");
+  });
+
+  it("preserves the first terminal state across delayed messages and stop calls", async () => {
+    const { opening, socket, handlers } = setup();
+    const handle = await opening;
+    socket.message(complete);
+    socket.message({ type: "interim", captureId: ticket.captureId, text: "late" });
+    socket.message({ type: "error", captureId: null, reason: "TICKET_INVALID" });
+    await handle.stop();
+    expect(handlers.onInterim).not.toHaveBeenCalled();
+    expect(handlers.onError).not.toHaveBeenCalled();
+    expect(handlers.onState.mock.calls.flat()).toEqual(["connecting", "recording", "idle"]);
+  });
+
+  it("surfaces microphone loss once and does not disguise it as a network error", async () => {
+    const { opening, failCapture, handlers, stop, socket } = setup();
+    const handle = await opening;
+    failCapture(new LiveRecordingError({ kind: "no-microphone", message: "device disconnected" }));
+    await expect(handle.stop()).rejects.toThrow("device disconnected");
+    expect(handlers.onError.mock.calls.flat()).toEqual(["no-microphone"]);
+    expect(handlers.onState).toHaveBeenLastCalledWith("error");
+    expect(stop).toHaveBeenCalledOnce();
+    expect(socket.readyState).toBe(3);
+  });
+
+  it.each(["write", "event"])("releases audio after a WebSocket %s failure", async (kind) => {
+    const { opening, socket, frame, stop, handlers } = setup();
+    const handle = await opening;
+    if (kind === "write") {
+      vi.spyOn(socket, "send").mockImplementation(() => { throw new Error("socket write failed"); });
+      frame();
+    } else {
+      socket.dispatchEvent(new Event("error"));
+    }
+    await expect(handle.stop()).rejects.toThrow("CONNECTION_FAILED");
+    expect(handlers.onError.mock.calls.flat()).toEqual(["CONNECTION_FAILED"]);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(socket.readyState).toBe(3);
+  });
+
+  it("admits exactly one second and rejects a frame two bytes beyond the budget", async () => {
+    const { opening, socket, frame, handlers } = setup();
+    const handle = await opening;
+    socket.bufferedAmount = 32_000 - 2_560;
+    frame();
+    expect(socket.sent).toHaveLength(2);
+    socket.bufferedAmount += 2;
+    frame();
+    expect(socket.sent).toHaveLength(2);
+    expect(handlers.onError).toHaveBeenCalledWith("AUDIO_BACKPRESSURE");
+    await expect(handle.stop()).rejects.toThrow("AUDIO_BACKPRESSURE");
+  });
+
+  it("preserves actual backlog and source and only reports recovery of both queues", async () => {
+    const { opening, socket, frame, handlers } = setup();
+    await opening;
+    socket.bufferedAmount = 12_800;
+    frame();
+    expect(handlers.onFlow).toHaveBeenLastCalledWith({ type: "flow", source: "browser", state: "slow", queuedMs: 400 });
+    socket.message({ type: "flow", captureId: "current", source: "upstream", state: "slow", queuedMs: 444 });
+    socket.bufferedAmount = 0;
+    frame();
+    expect(handlers.onFlow).toHaveBeenLastCalledWith(expect.objectContaining({ state: "slow" }));
+    const recovered = { type: "flow", captureId: "current", source: "upstream", state: "normal", queuedMs: 120 };
+    socket.message(recovered);
+    expect(handlers.onFlow).toHaveBeenLastCalledWith(recovered);
+    socket.message(complete);
+  });
+
+  it("keeps the first provider failure even if microphone shutdown stalls", async () => {
+    const { opening, socket, stop, handlers } = setup({ finishTimeoutMs: 150 });
+    stop.mockImplementation(() => new Promise<never>(() => undefined));
+    const handle = await opening;
+    const stopping = handle.stop();
+    socket.message({ type: "error", reason: "ASR_PROVIDER_UNAVAILABLE", captureId: ticket.captureId });
+    await expect(stopping).rejects.toThrow("ASR_PROVIDER_UNAVAILABLE");
+    expect(handle.stop()).toBe(stopping);
+    expect(handlers.onState).toHaveBeenLastCalledWith("error");
+    expect(stop).toHaveBeenCalledOnce();
   });
 });
