@@ -210,6 +210,7 @@ it("paginates focused trial fill like the respondent form", () => {
   expect(within(trial).queryByRole("group", { name: "第二页问题 *" })).not.toBeInTheDocument();
   expect(within(trial).queryByText("分页")).not.toBeInTheDocument();
 
+  fireEvent.change(within(trial).getByRole("textbox", { name: "第一页问题" }), { target: { value: "已填写" } });
   fireEvent.click(within(trial).getByRole("button", { name: "下一页" }));
   expect(within(trial).getByText("第 2 / 2 页")).toHaveFocus();
   expect(within(trial).getByRole("group", { name: "第二页问题 *" })).toBeInTheDocument();

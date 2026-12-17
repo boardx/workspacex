@@ -1,14 +1,17 @@
 "use client";
 import * as React from "react";
 import { displaySurveyDiagnostic } from "@/lib/survey/display-diagnostic";
-import { surveyQuestionPages } from "@/lib/survey/question-pages";
+import { QuestionOutline } from "./question-outline";
+import { editedQuestion, keepsChoiceOptions, moveQuestion, planQuestionRemoval } from "./question-operations";
+import { DevicePicker, SurveyTrial } from "./survey-trial";
 import { useI18n } from "@/lib/i18n/provider";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
 import { createDisplaySurveyQuestion, surveyQuestionTypeLabel, surveyQuestionTypeDescription } from "@/lib/survey/question-display";
-import { ArrowDown, ArrowUp, CalendarDays, Monitor, Smartphone, Tablet, Search, CircleDot, Copy, FileText, Grid2X2, Hash, ImageIcon, ListOrdered, Mail, MapPin, Phone, Plus, Redo2, SquareCheck, Star, Trash2, Undo2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarDays, Search, CircleDot, Copy, FileText, Grid2X2, Hash, ImageIcon, ListOrdered, Mail, MapPin, Phone, Plus, Redo2, SquareCheck, Star, Trash2, Undo2, Upload } from "lucide-react";
 import {
   SURVEY_QUESTION_TYPES,
   validateSurveyQuestion,
+  validateSurveyQuestionLogic,
   visibleSurveyQuestions,
   type SurveyQuestionType,
   type SurveyWorkflowQuestion,
@@ -19,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { moveItem } from "@/lib/survey/report-template";
 import { SurveyQuestionSettings } from "./question-settings";
 import { SurveyQuestionRenderer } from "./question-renderer";
 import { ResponsiveDesignerPanel } from "./responsive-designer-panel";
@@ -82,41 +84,24 @@ export function SurveyQuestionEditor({
   const typeControl = React.useRef<HTMLSelectElement>(null);
   const cancelType = React.useRef<HTMLButtonElement>(null);
   const [pendingType, setPendingType] = React.useState<SurveyQuestionType>();
-  const [deleted, setDeleted] = React.useState<{
-    question: SurveyWorkflowQuestion;
-    index: number;
-  }>();
+  const [deleted, setDeleted] = React.useState<SurveyWorkflowQuestion>();
+  const [removing, setRemoving] = React.useState<string>();
+  const [moveBlocked, setMoveBlocked] = React.useState<"canvas" | "settings" | false>(false);
+  const [dropIndex, setDropIndex] = React.useState<number>();
   const undoDeletion = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
     if (deleted && document.activeElement === document.body) undoDeletion.current?.focus();
   }, [deleted]);
   const [preview, setPreview] = React.useState(studioLayout);
   const [trialMode, setTrialMode] = React.useState(false);
-  const trialHeading = React.useRef<HTMLHeadingElement>(null);
   const trialTrigger = React.useRef<HTMLButtonElement>(null);
   const restoreTrialFocus = React.useRef(false);
-  const [trialAnswers, setTrialAnswers] = React.useState<Record<string, SurveyAnswerValue>>({});
   React.useEffect(() => {
-    if (trialMode) trialHeading.current?.focus();
-    else if (restoreTrialFocus.current) {
+    if (!trialMode && restoreTrialFocus.current) {
       restoreTrialFocus.current = false;
       trialTrigger.current?.focus();
     }
   }, [trialMode]);
-  const [trialPage, setTrialPage] = React.useState(0);
-  const trialPageIndicator = React.useRef<HTMLParagraphElement>(null);
-  const trialScroller = React.useRef<HTMLDivElement>(null);
-  const focusTrialPage = React.useRef(false);
-  function navigateTrialPage(page: number) {
-    focusTrialPage.current = true;
-    setTrialPage(page);
-  }
-  React.useLayoutEffect(() => {
-    if (!focusTrialPage.current) return;
-    focusTrialPage.current = false;
-    trialPageIndicator.current?.focus({ preventScroll: true });
-    if (trialScroller.current) trialScroller.current.scrollTop = 0;
-  }, [trialPage]);
   const [editing, setEditing] = React.useState(!overviewFirst);
   const focusAfterModeChange = React.useRef(false);
   const modeAction = React.useRef<HTMLButtonElement>(null);
@@ -143,6 +128,8 @@ export function SurveyQuestionEditor({
     setUndoStack([]);
     setRedoStack([]);
     setDeleted(undefined);
+    setRemoving(undefined);
+    setMoveBlocked(false);
   }, [questionsSignature]);
   React.useEffect(() => {
     if (!selectedQuestionId) {
@@ -164,7 +151,8 @@ export function SurveyQuestionEditor({
     revealInCanvas.current = null;
     target.scrollIntoView?.({ block: "center" });
     if (!document.querySelector('[role="dialog"]')) target.focus({ preventScroll: true });
-  }, [id, studioLayout, questions, selectedQuestionId]);
+  }, [id, studioLayout, questions, selectedQuestionId, trialMode]);
+  React.useEffect(() => setMoveBlocked(false), [id]);
   const question = questions.find((q) => q.id === id) ?? questions[0];
   const index = questions.findIndex((q) => q.id === question?.id);
   const normalize = (all: SurveyWorkflowQuestion[]) =>
@@ -175,8 +163,11 @@ export function SurveyQuestionEditor({
     onChange(all);
   };
   const change = (all: SurveyWorkflowQuestion[], recordHistory = true) => {
+    if (locked || disabled) return;
     const next = normalize(all);
     if (JSON.stringify(next) === JSON.stringify(questions)) return;
+    setDeleted(undefined);
+    setMoveBlocked(false);
     if (recordHistory) {
       setUndoStack((stack) => [...stack, snapshot(questions)].slice(-50));
       setRedoStack([]);
@@ -188,7 +179,9 @@ export function SurveyQuestionEditor({
   };
   const undo = () => {
     const previous = undoStack.at(-1);
-    if (!previous) return;
+    if (!previous || locked || disabled) return;
+    setDeleted(undefined);
+    setMoveBlocked(false);
     setUndoStack((stack) => stack.slice(0, -1));
     setRedoStack((stack) => [...stack, snapshot(questions)].slice(-50));
     const next = normalize(previous);
@@ -197,7 +190,9 @@ export function SurveyQuestionEditor({
   };
   const redo = () => {
     const nextSnapshot = redoStack.at(-1);
-    if (!nextSnapshot) return;
+    if (!nextSnapshot || locked || disabled) return;
+    setDeleted(undefined);
+    setMoveBlocked(false);
     setRedoStack((stack) => stack.slice(0, -1));
     setUndoStack((stack) => [...stack, snapshot(questions)].slice(-50));
     const next = normalize(nextSnapshot);
@@ -206,21 +201,49 @@ export function SurveyQuestionEditor({
   };
   const update = (next: SurveyWorkflowQuestion) => {
     const changed = JSON.stringify(next) !== JSON.stringify(questions.find((item) => item.id === next.id));
-    const provenance = changed && next.provenance?.certifiedAt
-      ? { ...next.provenance, certifiedAt: undefined }
-      : next.provenance;
-    change(questions.map((q) => (q.id === next.id ? { ...next, ...(provenance ? { provenance } : {}) } : q)));
+    if (changed) change(questions.map(q => q.id === next.id ? editedQuestion(next) : q));
   };
-  function add(type: SurveyQuestionType) {
-    const next = createQuestion(
-      type,
-      crypto.randomUUID(),
-      questions.length + 1,
-    );
+  const removal = removing ? planQuestionRemoval(questions, removing) : null;
+  function remove(targetId: string, confirmed = false) {
+    const item = questions.find(q => q.id === targetId);
+    if (!item || locked || disabled) return;
+    const { affected, next } = planQuestionRemoval(questions, targetId);
+    if (!confirmed && affected.length) {
+      setRemoving(targetId);
+      return;
+    }
+    change(next);
+    setRemoving(undefined);
+    setDeleted(item);
+    setId((next[questions.indexOf(item)] ?? next.at(-1))?.id);
+  }
+  function move(from: number, to: number) {
+    if (locked || disabled) return false;
+    const next = moveQuestion(questions, from, to);
+    if (!next) return false;
+    setId(questions[from]!.id);
+    if (!outlineOpen) revealInCanvas.current = questions[from]!.id;
+    change(next);
+    return true;
+  }
+  function add(type: SurveyQuestionType, position = questions.length, chapterId?: string) {
+    if (locked || disabled) return;
+    const next = createQuestion(type, crypto.randomUUID(), position + 1);
+    if (chapterId) next.chapterId = chapterId;
+    const items = [...questions];
+    items.splice(position, 0, next);
     revealInCanvas.current = next.id;
-    change([...questions, next]);
+    change(items);
     setId(next.id);
     setPicking(false);
+  }
+  function dropTarget(event: React.DragEvent) {
+    const card = (event.target as Element).closest<HTMLElement>("[data-survey-question-id]");
+    const index = questions.findIndex(item => item.id === card?.dataset.surveyQuestionId);
+    if (!card || index < 0) return { position: questions.length, chapterId: undefined };
+    const rect = card.getBoundingClientRect();
+    const after = event.clientY > rect.top + rect.height / 2;
+    return { position: index + Number(after), chapterId: questions[index]!.chapterId };
   }
   function handleToolDragStart(event: React.DragEvent<HTMLButtonElement>, type: SurveyQuestionType) {
     event.dataTransfer.effectAllowed = "copy";
@@ -229,6 +252,11 @@ export function SurveyQuestionEditor({
   }
   function changeType(type: SurveyQuestionType) {
     if (!question) return;
+    if (keepsChoiceOptions(question.type, type)) {
+      update({ ...question, type });
+      setPendingType(undefined);
+      return;
+    }
     const next = createQuestion(type, question.id, question.order);
     update({
       ...next,
@@ -242,65 +270,19 @@ export function SurveyQuestionEditor({
     });
     setPendingType(undefined);
   }
-  const issues = question ? validateSurveyQuestion(question) : [];
-  const normalizedOutlineSearch = outlineSearch.trim().toLocaleLowerCase();
-  const outlineQuestions = normalizedOutlineSearch
-    ? questions.filter((item) => `${item.order} ${item.title} ${item.chapterId}`.toLocaleLowerCase().includes(normalizedOutlineSearch))
-    : questions;
+  const issues = question ? [
+    ...validateSurveyQuestion(question),
+    ...validateSurveyQuestionLogic(question, index, questions),
+  ] : [];
   if (studioLayout && trialMode) {
-    const trialQuestions = visibleSurveyQuestions(questions, trialAnswers);
-    const trialPages = surveyQuestionPages(trialQuestions);
-    const currentTrialPage = Math.min(trialPage, trialPages.length - 1);
-    return (
-      <section aria-label={t("survey.design.trial")} className="flex min-h-0 flex-1 flex-col bg-muted/30 p-5 lg:h-full lg:overflow-hidden">
-        <div className="mx-auto flex w-full max-w-4xl shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-5 py-4">
-          <div>
-            <p className="text-12 font-medium text-muted-foreground">{t("survey.design.trialHint")}</p>
-            <h2 ref={trialHeading} tabIndex={-1} className="mt-1 text-18 font-semibold">{t("survey.design.trialMode")}</h2>
-          </div>
-          <Button type="button" variant="outline" onClick={() => { restoreTrialFocus.current = true; setTrialMode(false); setTrialPage(0); }}>
-            {t("survey.design.exitTrial")}
-          </Button>
-        </div>
-        <div ref={trialScroller} className="mx-auto w-full max-w-4xl flex-1 overflow-y-auto survey-scrollbar bg-background px-5 py-7">
-          <div className="mx-auto max-w-2xl space-y-7">
-            <header className="border-b border-border pb-6 text-center">
-              <h1 className="break-words text-20 font-semibold tracking-tight sm:text-24">{surveyTitle || t("survey.design.untitledSurvey")}</h1>
-              <p className="mt-2 text-12 text-muted-foreground">{t("survey.design.trialInstructions")}</p>
-            </header>
-            {trialPages.length > 1 && (
-              <p ref={trialPageIndicator} tabIndex={-1} className="text-12 text-muted-foreground" aria-live="polite">
-                {t("survey.design.pageCount", { page: currentTrialPage + 1, total: trialPages.length })}
-              </p>
-            )}
-            {trialPages[currentTrialPage]!.length ? trialPages[currentTrialPage]!.map((item) => (
-              <SurveyQuestionRenderer
-                key={`${item.id}-${item.type}`}
-                question={item}
-                value={trialAnswers[item.id]}
-                onChange={(value) => setTrialAnswers((current) => ({ ...current, [item.id]: value }))}
-              />
-            )) : (
-              <p className="py-16 text-center text-13 text-muted-foreground">{t("survey.design.trialEmpty")}</p>
-            )}
-            {trialPages.length > 1 && (
-              <div className="flex flex-wrap gap-3 border-t border-border pt-5">
-                {currentTrialPage > 0 && (
-                  <Button type="button" variant="outline" onClick={() => navigateTrialPage(currentTrialPage - 1)}>
-                    {t("survey.design.previousPage")}
-                  </Button>
-                )}
-                {currentTrialPage < trialPages.length - 1 && (
-                  <Button type="button" onClick={() => navigateTrialPage(currentTrialPage + 1)}>
-                    {t("survey.design.nextPage")}
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-    );
+    return <SurveyTrial key={questionsSignature} questions={questions} surveyTitle={surveyTitle}
+      device={previewDevice} onDevice={setPreviewDevice} onExit={target => {
+        if (target) {
+          revealInCanvas.current = target;
+          setId(target);
+        } else restoreTrialFocus.current = true;
+        setTrialMode(false);
+      }} />;
   }
   const openPicker = () => {
     setSearch("");
@@ -407,43 +389,20 @@ export function SurveyQuestionEditor({
   ) : [];
   const showToolbox = studioLayout && !locked;
   const panelTitle = t(showToolbox ? "survey.design.toolbox" : "survey.design.outline");
-  const outlineContent = <div className="min-w-0 space-y-4" data-testid="survey-question-outline">
-          {!studioLayout && <h2 className="text-14 font-semibold">{t("survey.design.outline")}</h2>}
-          <p className="text-12 text-muted-foreground">{t("survey.design.outlineCount", { count: questions.length })}</p>
-          <Input type="search" aria-label={t("survey.design.searchQuestions")} placeholder={t("survey.design.searchQuestionsHint")} value={outlineSearch} onChange={(event) => setOutlineSearch(event.target.value)} />
-          <ol className="space-y-1">
-            {outlineQuestions.map((q) => {
-              const questionIndex = questions.findIndex((item) => item.id === q.id);
-              return <li key={q.id} className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label={t("survey.design.selectQuestion", { index: q.order, title: q.title || t("survey.design.untitledQuestion") })}
-                  aria-current={q.id === question?.id ? "true" : undefined}
-                  onClick={() => {
-                    setId(q.id);
-                    setPendingType(undefined);
-                    if (studioLayout && outlineOpen) {
-                      outlineSelection.current = q.id;
-                      setOutlineOpen(false);
-                    } else if (studioLayout) {
-                      const card = canvasRef.current?.querySelectorAll<HTMLElement>("[data-survey-question-id]")[questionIndex];
-                      card?.scrollIntoView?.({ block: "center" });
-                      card?.focus({ preventScroll: true });
-                    }
-                  }}
-                  className={`min-w-0 flex-1 break-words rounded-md p-3 text-left text-12 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${q.id === question?.id ? "bg-accent" : "hover:bg-muted"}`}
-                >
-                  {q.type === "page_break" ? t("survey.design.sectionPrefix") : `${q.order}. `}
-                  {q.title || t("survey.design.untitledQuestion")}
-                </button>
-                {studioLayout && !locked && <div className="flex shrink-0">
-                  <Button type="button" size="xs" variant="ghost" aria-label={t("survey.design.moveQuestionUp", { title: q.title || t("survey.design.untitledQuestion") })} disabled={questionIndex === 0} onClick={() => { change(moveItem(questions, questionIndex, -1)); setId(q.id); }}><ArrowUp aria-hidden="true" className="h-3.5 w-3.5" /></Button>
-                  <Button type="button" size="xs" variant="ghost" aria-label={t("survey.design.moveQuestionDown", { title: q.title || t("survey.design.untitledQuestion") })} disabled={questionIndex === questions.length - 1} onClick={() => { change(moveItem(questions, questionIndex, 1)); setId(q.id); }}><ArrowDown aria-hidden="true" className="h-3.5 w-3.5" /></Button>
-                </div>}
-              </li>;
-            })}
-          </ol>
-  </div>;
+  const outlineContent = <QuestionOutline questions={questions} search={outlineSearch} onSearch={setOutlineSearch}
+    activeId={question?.id} studio={studioLayout} editable={studioLayout && !locked && !disabled}
+    onChange={change} onMove={move} onSelect={q => {
+      setId(q.id);
+      setPendingType(undefined);
+      if (studioLayout && outlineOpen) {
+        outlineSelection.current = q.id;
+        setOutlineOpen(false);
+      } else if (studioLayout) {
+        const card = canvasRef.current?.querySelectorAll<HTMLElement>("[data-survey-question-id]")[questions.indexOf(q)];
+        card?.scrollIntoView?.({ block: "center" });
+        card?.focus({ preventScroll: true });
+      }
+    }} />;
   return (
     <div className={studioLayout ? "flex min-h-0 flex-col gap-3 bg-muted/30 p-3 sm:px-5 lg:h-full lg:overflow-hidden" : "space-y-5 p-5"}>
       <div className={`flex flex-wrap items-center justify-between gap-3 ${studioLayout ? "shrink-0" : ""}`}>
@@ -467,13 +426,13 @@ export function SurveyQuestionEditor({
           </Dialog>}
           {studioLayout && !locked && (
             <>
-              <Button ref={trialTrigger} type="button" variant="secondary" onClick={() => { setTrialAnswers({}); setTrialPage(0); setTrialMode(true); }}>
+              <Button ref={trialTrigger} type="button" variant="secondary" disabled={disabled} onClick={() => setTrialMode(true)}>
                 {t("survey.design.trySurvey")}
               </Button>
-              <Button type="button" variant="secondary" aria-label={t("survey.design.undoLabel")} disabled={!undoStack.length} onClick={undo}>
+              <Button type="button" variant="secondary" aria-label={t("survey.design.undoLabel")} disabled={disabled || !undoStack.length} onClick={undo}>
                 <Undo2 aria-hidden="true" className="h-4 w-4" />{t("survey.design.undo")}
               </Button>
-              <Button type="button" variant="secondary" aria-label={t("survey.design.redoLabel")} disabled={!redoStack.length} onClick={redo}>
+              <Button type="button" variant="secondary" aria-label={t("survey.design.redoLabel")} disabled={disabled || !redoStack.length} onClick={redo}>
                 <Redo2 aria-hidden="true" className="h-4 w-4" />{t("survey.design.redo")}
               </Button>
             </>
@@ -504,15 +463,35 @@ export function SurveyQuestionEditor({
           )}
         </div>
       </div>
-      {deleted && !locked && !questions.some(item => item.id === deleted.question.id) && (
+      <Dialog open={!!removal} onOpenChange={open => { if (!open) setRemoving(undefined); }}>
+        <DialogContent role="alertdialog" hideClose className="max-h-[80dvh] overflow-y-auto">
+          <DialogTitle>{t("survey.design.removeLinked", {
+            title: questions.find(item => item.id === removing)?.title || t("survey.design.untitledQuestion"),
+          })}</DialogTitle>
+          <DialogDescription>{t("survey.design.removeImpact")}</DialogDescription>
+          <ul className="space-y-2 text-13">
+            {removal?.affected.map(({ item, conditions, jumps }) => (
+              <li key={item.id} className="break-words">
+                {item.order}. {item.title || t("survey.design.untitledQuestion")}
+                <div className="text-12 text-muted-foreground">{t("survey.design.removeRules", { conditions, jumps })}</div>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setRemoving(undefined)}>{t("common.cancel")}</Button>
+            <Button type="button" disabled={locked || disabled} onClick={() => { if (removing) remove(removing, true); }}>
+              {t("survey.design.removeConfirm")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {moveBlocked === "canvas" && <p role="alert" className="text-13 text-destructive">{t("survey.design.moveBlocked")}</p>}
+      {deleted && !locked && undoStack.length > 0 && !questions.some(item => item.id === deleted.id) && (
         <div role="status" className="flex flex-wrap items-center gap-2 text-12">
-          {t("survey.design.deletedQuestion", { title: deleted.question.title })}
+          {t("survey.design.deletedQuestion", { title: deleted.title })}
           <Button ref={undoDeletion} type="button" variant="outline" disabled={disabled} onClick={() => {
-            const next = [...questions];
-            next.splice(deleted.index, 0, deleted.question);
-            change(next);
-            setId(deleted.question.id);
-            setDeleted(undefined);
+            undo();
+            setId(deleted.id);
           }}>{t("survey.design.undoDelete")}</Button>
         </div>
       )}
@@ -546,7 +525,7 @@ export function SurveyQuestionEditor({
                     key={item.type} type="button" title={typeDescription(item.type)} draggable={!disabled}
                     data-testid={`add-question-${item.type}`}
                     onDragStart={(event) => handleToolDragStart(event, item.type)}
-                    onDragEnd={() => setDraggingType(null)}
+                    onDragEnd={() => { setDraggingType(null); setDropIndex(undefined); }}
                     onClick={() => add(item.type)}
                     className="flex min-h-10 min-w-0 cursor-grab items-center gap-1.5 rounded-md border border-border bg-card px-2 py-2 text-left text-12 font-medium transition-colors hover:border-primary/50 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
                   ><Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /><span className="min-w-0 break-words">{typeLabel(item.type)}</span></button>;
@@ -632,7 +611,7 @@ export function SurveyQuestionEditor({
           )}
           {question ? (
             <fieldset
-              disabled={locked}
+              disabled={locked || disabled}
               className="min-w-0 space-y-5 rounded-lg border border-border bg-card p-5"
             >
               {studioLayout && <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
@@ -700,13 +679,30 @@ export function SurveyQuestionEditor({
                   }
                 />
               </label>
+              {studioLayout && !locked && questions.length > 1 && (
+                <label className="block text-12">
+                  {t("survey.design.moveTo")}
+                  <select aria-label={t("survey.design.moveTo")} value={index + 1}
+                    className="mt-1 w-full rounded-md border border-border bg-background p-2"
+                    onChange={event => setMoveBlocked(move(index, Number(event.target.value) - 1) ? false : "settings")}>
+                    {questions.map((item, i) => (
+                      <option key={item.id} value={i + 1}>{i + 1}. {item.title || t("survey.design.untitledQuestion")}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {moveBlocked === "settings" && (
+                <p role="alert" className="text-13 text-destructive">{t("survey.design.moveBlocked")}</p>
+              )}
               <Dialog open={!!pendingType} onOpenChange={open => { if (!open) setPendingType(undefined); }}>
                 <DialogContent role="alertdialog" hideClose
                   onOpenAutoFocus={event => { event.preventDefault(); cancelType.current?.focus(); }}
                   onCloseAutoFocus={event => { event.preventDefault(); typeControl.current?.focus(); }}>
                   <DialogTitle>{t("survey.design.confirmTypeTitle")}</DialogTitle>
                   <DialogDescription>
-                    {pendingType && t("survey.design.confirmTypeHint", { type: typeLabel(pendingType), options: question.options.length, rows: question.config?.rows?.length ?? 0 })}
+                    {pendingType && (keepsChoiceOptions(question.type, pendingType)
+                      ? t("survey.design.keepChoices", { type: typeLabel(pendingType) })
+                      : t("survey.design.confirmTypeHint", { type: typeLabel(pendingType), options: question.options.length, rows: question.config?.rows?.length ?? 0 }))}
                   </DialogDescription>
                   <div className="flex gap-2">
                     <Button type="button" ref={cancelType} variant="outline" onClick={() => setPendingType(undefined)}>
@@ -737,7 +733,7 @@ export function SurveyQuestionEditor({
                   type="button"
                   variant="outline"
                   disabled={index === 0}
-                  onClick={() => change(moveItem(questions, index, -1))}
+                  onClick={() => setMoveBlocked(move(index, index - 1) ? false : "settings")}
                 >
                   {t("survey.design.moveUp")}
                 </Button>
@@ -745,7 +741,7 @@ export function SurveyQuestionEditor({
                   type="button"
                   variant="outline"
                   disabled={index === questions.length - 1}
-                  onClick={() => change(moveItem(questions, index, 1))}
+                  onClick={() => setMoveBlocked(move(index, index + 1) ? false : "settings")}
                 >
                   {t("survey.design.moveDown")}
                 </Button>
@@ -772,11 +768,7 @@ export function SurveyQuestionEditor({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => {
-                    setDeleted({ question, index });
-                    change(questions.filter((q) => q.id !== question.id));
-                    setId(questions[index + 1]?.id ?? questions[index - 1]?.id);
-                  }}
+                  onClick={() => remove(question.id)}
                 >
                   {t("survey.design.deleteQuestion")}
                 </Button>
@@ -793,21 +785,14 @@ export function SurveyQuestionEditor({
           <aside ref={canvasRef} data-testid={studioLayout ? "survey-designer-canvas-scroll" : undefined} aria-label={t("survey.design.livePreview")} className={`min-w-0 space-y-4 bg-muted/30 ${studioLayout ? 'lg:order-2 lg:h-full lg:overflow-y-auto survey-scrollbar' : 'rounded-lg border border-border bg-card p-4'}`}>
             <div role="region" aria-label={t("survey.design.designCanvas")} className="space-y-4">
             {studioLayout && <h2 className="sr-only">{t("survey.design.designCanvas")}</h2>}
-            <div className="sticky top-0 z-10 flex justify-center gap-1 border-b border-border bg-card py-1.5">
-              <Button type="button" size="sm" variant={previewDevice === "desktop" ? "secondary" : "ghost"} aria-pressed={previewDevice === "desktop"} onClick={() => setPreviewDevice("desktop")}>
-                <Monitor aria-hidden className="size-4" />{t("survey.design.desktop")}
-              </Button>
-              <Button type="button" size="sm" variant={previewDevice === "tablet" ? "secondary" : "ghost"} aria-pressed={previewDevice === "tablet"} onClick={() => setPreviewDevice("tablet")}>
-                <Tablet aria-hidden className="size-4" />{t("survey.design.tablet")}
-              </Button>
-              <Button type="button" size="sm" variant={previewDevice === "mobile" ? "secondary" : "ghost"} aria-pressed={previewDevice === "mobile"} onClick={() => setPreviewDevice("mobile")}>
-                <Smartphone aria-hidden className="size-4" />{t("survey.design.mobile")}
-              </Button>
+            <div className="sticky top-0 z-10 border-b border-border bg-card py-1.5">
+              <DevicePicker device={previewDevice} onDevice={setPreviewDevice} />
             </div>
             <div
               data-testid="survey-question-drop-zone"
               onDragOver={(event) => {
-                if (draggingType) {
+                if (draggingType && !disabled && !locked) {
+                  setDropIndex(dropTarget(event).position);
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "copy";
                 }
@@ -815,7 +800,11 @@ export function SurveyQuestionEditor({
               onDrop={(event) => {
                 event.preventDefault();
                 const type = event.dataTransfer.getData("application/x-survey-question-type") as SurveyQuestionType;
-                if (type && SURVEY_QUESTION_TYPES.some((item) => item.type === type)) add(type);
+                if (type && type === draggingType) {
+                  const target = dropTarget(event);
+                  add(type, target.position, target.chapterId);
+                }
+                setDropIndex(undefined);
                 setDraggingType(null);
               }}
               className={`mx-auto min-h-80 space-y-2 overflow-hidden rounded-lg border border-border bg-card pb-5 shadow-sm ${draggingType ? "ring-2 ring-ring" : ""} ${previewDevice === "mobile" ? "max-w-sm" : previewDevice === "tablet" ? "max-w-2xl" : "w-full max-w-4xl"}`}
@@ -846,7 +835,7 @@ export function SurveyQuestionEditor({
                         {t("survey.design.chapterCount", { count: questions.filter((item) => item.chapterId === q.chapterId).length })}
                       </span>
                     </div>}
-                  <section data-survey-question-id={studioLayout ? q.id : undefined} tabIndex={studioLayout ? -1 : undefined} onClick={studioLayout ? () => { setId(q.id); setPendingType(undefined); } : undefined} className={studioLayout ? `group scroll-mt-16 border-l-4 px-3 py-4 transition-colors sm:px-5 ${q.id === question?.id ? "border-primary bg-primary/5" : "border-transparent hover:bg-muted/40"}` : ""}>
+                  <section data-survey-question-id={studioLayout ? q.id : undefined} tabIndex={studioLayout ? -1 : undefined} onClick={studioLayout ? () => { setId(q.id); setPendingType(undefined); } : undefined} className={studioLayout ? `group scroll-mt-16 border-l-4 px-3 py-4 transition-colors sm:px-5 ${dropIndex === questionIndex ? "border-t-2 border-t-primary" : dropIndex === questions.length && questionIndex === questions.length - 1 ? "border-b-2 border-b-primary" : ""} ${q.id === question?.id ? "border-primary bg-primary/5" : "border-transparent hover:bg-muted/40"}` : ""}>
                     {studioLayout && <div className="mb-2 flex items-start gap-2">
                       <span aria-hidden="true" className="min-w-4 shrink-0 pt-2 text-destructive">{q.required ? "*" : ""}</span>
                       <span className="shrink-0 whitespace-nowrap pt-2 text-16 font-semibold tabular-nums">{String(questionIndex + 1).padStart(2, "0")}</span>
@@ -883,9 +872,9 @@ export function SurveyQuestionEditor({
                     {studioLayout && !locked && <div aria-label={t("survey.design.questionActions", { index: questionIndex + 1 })} className={`mt-3 flex flex-wrap justify-end gap-1 ${q.id === question?.id ? "" : "invisible group-hover:visible group-focus-within:visible"}`}>
                       <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.addAfter", { index: questionIndex + 1 })} disabled={disabled} onClick={(event) => { event.stopPropagation(); const next = createQuestion("short", crypto.randomUUID(), questionIndex + 2); next.chapterId = q.chapterId; const all = [...questions]; all.splice(questionIndex + 1, 0, next); change(all); setId(next.id); }}><Plus className="size-4" /></Button>
                       <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.copyOrdinal", { index: questionIndex + 1 })} disabled={disabled} onClick={(event) => { event.stopPropagation(); const copy = { ...structuredClone(q), id: crypto.randomUUID(), provenance: q.provenance ? { ...q.provenance, certifiedAt: undefined } : undefined }; const all = [...questions]; all.splice(questionIndex + 1, 0, copy); change(all); setId(copy.id); }}><Copy className="size-4" /></Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.moveUpOrdinal", { index: questionIndex + 1 })} disabled={disabled || questionIndex === 0} onClick={(event) => { event.stopPropagation(); change(moveItem(questions, questionIndex, -1)); setId(q.id); }}><ArrowUp className="size-4" /></Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.moveDownOrdinal", { index: questionIndex + 1 })} disabled={disabled || questionIndex === questions.length - 1} onClick={(event) => { event.stopPropagation(); change(moveItem(questions, questionIndex, 1)); setId(q.id); }}><ArrowDown className="size-4" /></Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.deleteOrdinal", { index: questionIndex + 1 })} disabled={disabled} onClick={(event) => { event.stopPropagation(); setDeleted({ question: q, index: questionIndex }); change(questions.filter((item) => item.id !== q.id)); setId(questions[questionIndex + 1]?.id ?? questions[questionIndex - 1]?.id); }}><Trash2 className="size-4" /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.moveUpOrdinal", { index: questionIndex + 1 })} disabled={disabled || questionIndex === 0} onClick={(event) => { event.stopPropagation(); setMoveBlocked(move(questionIndex, questionIndex - 1) ? false : "canvas"); }}><ArrowUp className="size-4" /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.moveDownOrdinal", { index: questionIndex + 1 })} disabled={disabled || questionIndex === questions.length - 1} onClick={(event) => { event.stopPropagation(); setMoveBlocked(move(questionIndex, questionIndex + 1) ? false : "canvas"); }}><ArrowDown className="size-4" /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label={t("survey.design.deleteOrdinal", { index: questionIndex + 1 })} disabled={disabled} onClick={(event) => { event.stopPropagation(); remove(q.id); }}><Trash2 className="size-4" /></Button>
                     </div>}
                   </section>
                 </React.Fragment>
