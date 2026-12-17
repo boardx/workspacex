@@ -260,7 +260,7 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
   };
   return (
     <GuidedResearchStepLayout>
-      {submitting ? <ResearchLoading node="directions" /> : <div className="research-intake mx-auto w-full max-w-3xl space-y-5" data-density="compact-step">
+      {submitting ? <ResearchLoading node="outline" /> : <div className="research-intake mx-auto w-full max-w-3xl space-y-5" data-density="compact-step">
       {sessionId && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("research.intake.regenerate")}</p>}
         <h2 className="text-center text-2xl font-medium tracking-tight sm:text-3xl">{t("research.canvas.prompt")}</h2>
         <div className="research-prompt space-y-3 rounded-3xl bg-card p-4 sm:p-6">

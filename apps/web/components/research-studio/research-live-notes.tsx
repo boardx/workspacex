@@ -17,20 +17,17 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
         {["w-1/2","w-full","w-full","w-3/5"].map((width,i) => <div key={i} className={`h-3 rounded-full bg-muted motion-safe:animate-pulse ${width}`} />)}
       </div>)}
     </div> : <>
-    <div className="flex items-center gap-4">
-      <Sparkles aria-hidden className="size-5 shrink-0" />
-      <h3 className="font-semibold">{t("research.notes.scopeTitle")}</h3>
-    </div>
-    <p className="ml-2 mt-3 break-words border-l pl-6 leading-7">{sections.map(section => section.title).join(" · ") || state.brief.topic}</p>
+    <Sparkles aria-hidden className="size-5" />
     {updates.length > 0 && <ol aria-label={t("research.notes.events")} className="ml-2 mt-6 space-y-5 break-words leading-7">{updates.map((event,i) => <li className="border-l pl-6" key={i}>{event.summary}</li>)}</ol>}
     {sections.map(section => {
       const tasks = rows.filter(r => r.task.sectionId === section.id);
       const records = Array.from(new Map(tasks.flatMap(r => r.records).map(source => [source.id, source])).values());
       const searches = [...new Set(tasks.flatMap(({task}) => task.searchAttempts?.map(attempt => attempt.query.trim()).filter(Boolean) ?? []))];
-      const missing = tasks.filter(row => !row.records.length);
+      const missing = tasks.filter(row => !row.records.length && row.task.status === "running").slice(0, 1);
+      if (!records.length && !missing.length) return null;
       return <section key={section.id} className="ml-2 mt-8 space-y-3 border-l pl-6">
         <h3 className="break-words font-semibold">{section.title}</h3>
-        <ul className="space-y-1 break-words leading-7">{section.questions.map((question,i) => <li key={i}>{question}</li>)}</ul>
+
         {searches.length > 0 && <details className="text-sm text-muted-foreground">
           <summary className="cursor-pointer">{t("research.notes.queries")} · {searches.length}</summary>
           <ul className="mt-2 list-disc space-y-1 break-words pl-5">{searches.map(query => <li key={query}>{query}</li>)}</ul>
