@@ -2782,6 +2782,12 @@ pub(crate) fn find_sdcpp_cli_binary_with_options(
             }
             #[cfg(not(windows))]
             {
+                #[cfg(target_os = "macos")]
+                {
+                    dirs.push(PathBuf::from(
+                        "/Applications/AIDT.app/Contents/Resources/sdcpp-runtime",
+                    ));
+                }
                 dirs.push(PathBuf::from("/opt/homebrew/bin"));
                 dirs.push(PathBuf::from("/usr/local/bin"));
             }
@@ -2933,6 +2939,33 @@ pub async fn install_sdcpp_cli_runtime(
             "alreadyInstalled": true,
             "binaryPath": target_bin.to_string_lossy(),
         }));
+    }
+
+    if let Some(existing_bin) = find_sdcpp_cli_binary(data_dir) {
+        if existing_bin != target_bin && existing_bin.is_file() {
+            let _ = fs::copy(&existing_bin, &target_bin);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if let Ok(meta) = fs::metadata(&target_bin) {
+                    let mut perms = meta.permissions();
+                    perms.set_mode(0o755);
+                    let _ = fs::set_permissions(&target_bin, perms);
+                }
+            }
+            let resolved = if target_bin.is_file() {
+                target_bin
+            } else {
+                existing_bin
+            };
+            return Ok(json!({
+                "ok": true,
+                "runtime_ready": true,
+                "runtimeReady": true,
+                "reusedLocal": true,
+                "binaryPath": resolved.to_string_lossy(),
+            }));
+        }
     }
 
     let download_url = resolve_sdcpp_release_download_url(client).await?;

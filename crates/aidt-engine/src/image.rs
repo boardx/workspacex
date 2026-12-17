@@ -189,6 +189,12 @@ fn find_sdcpp_binary_with_roots(
             }
             #[cfg(not(windows))]
             {
+                #[cfg(target_os = "macos")]
+                {
+                    dirs.push(PathBuf::from(
+                        "/Applications/AIDT.app/Contents/Resources/sdcpp-runtime",
+                    ));
+                }
                 dirs.push(PathBuf::from("/opt/homebrew/bin"));
                 dirs.push(PathBuf::from("/usr/local/bin"));
             }

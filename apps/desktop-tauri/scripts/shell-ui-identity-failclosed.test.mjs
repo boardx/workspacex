@@ -425,13 +425,13 @@ test("[NEGATIVE] Test 3: get_desktop_info & /_core/health agree on isolated_mode
   const env = await runShellUi({
     tauriInvoke: async (cmd) => {
       if (cmd === "get_desktop_info") {
-        return { isolated_mode: true, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+        return { isolated_mode: true, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
       }
       throw new Error(`Unexpected Tauri command: ${cmd}`);
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.28" });
       }
       if (url.includes("/v1/runtime/policy")) {
         return makeJsonResponse({ policy: { preset: "local-only" }, presets: [] });
@@ -590,10 +590,10 @@ test("[NEGATIVE] Test 8: tauri.core.invoke('open_in_browser') rejects -> MUST NO
   const env = await runShellUi({
     tauriInvoke: async (cmd) => {
       if (cmd === "get_desktop_info") {
-        return { isolated_mode: false, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+        return { isolated_mode: false, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
       }
       if (cmd === "check_for_update") {
-        return { ok: true, update_available: false, current_version: "0.3.27" };
+        return { ok: true, update_available: false, current_version: "0.3.28" };
       }
       if (cmd === "open_in_browser") {
         throw new Error("denied by Rust isolated guard");
@@ -602,7 +602,7 @@ test("[NEGATIVE] Test 8: tauri.core.invoke('open_in_browser') rejects -> MUST NO
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.28" });
       }
       if (url.includes("/v1/runtime/policy")) {
         return makeJsonResponse({ policy: { preset: "local-only" }, presets: [] });
@@ -638,7 +638,7 @@ test("[NEGATIVE] Test 9: isolatedMode=true with non-loopback aidt_studio_url -> 
       if (cmd === "get_desktop_info") {
         return {
           isolated_mode: true,
-          version: "0.3.27",
+          version: "0.3.28",
           gateway_url: "http://127.0.0.1:41234",
           aidt_studio_bundled: true,
           aidt_studio_url: "https://evil.example",
@@ -648,7 +648,7 @@ test("[NEGATIVE] Test 9: isolatedMode=true with non-loopback aidt_studio_url -> 
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.28" });
       }
       if (url.includes("/v1/runtime/policy")) {
         return makeJsonResponse({ policy: { preset: "local-only" }, presets: [] });
@@ -685,7 +685,7 @@ test("[NEGATIVE] Test 12: Manual probes & #install-all-default-btn blocked under
       expectedState: "isolated",
       tauriInvoke: async (cmd) => {
         if (cmd === "get_desktop_info") {
-          return { isolated_mode: true, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+          return { isolated_mode: true, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
         }
         throw new Error(`Unexpected Tauri command: ${cmd}`);
       },
@@ -701,7 +701,7 @@ test("[NEGATIVE] Test 12: Manual probes & #install-all-default-btn blocked under
       expectedState: "conflict",
       tauriInvoke: async (cmd) => {
         if (cmd === "get_desktop_info") {
-          return { isolated_mode: false, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+          return { isolated_mode: false, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
         }
         throw new Error(`Unexpected Tauri command: ${cmd}`);
       },
@@ -794,7 +794,7 @@ test("[NEGATIVE] Test 13: Navigation & auto-probe residuals blocked (delayed tim
         if (cmd === "get_desktop_info") {
           return {
             isolated_mode: true,
-            version: "0.3.27",
+            version: "0.3.28",
             gateway_url: "http://127.0.0.1:41234",
             aidt_studio_bundled: true,
             aidt_studio_url: "http://127.0.0.1:41234/aidt",
@@ -813,7 +813,7 @@ test("[NEGATIVE] Test 13: Navigation & auto-probe residuals blocked (delayed tim
       name: "conflict",
       tauriInvoke: async (cmd) => {
         if (cmd === "get_desktop_info") {
-          return { isolated_mode: true, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+          return { isolated_mode: true, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
         }
         throw new Error(`Unexpected Tauri command: ${cmd}`);
       },
@@ -855,13 +855,13 @@ test("[NEGATIVE] Test 14: Native vs Core identity conflict (native=true vs core=
   const env = await runShellUi({
     tauriInvoke: async (cmd) => {
       if (cmd === "get_desktop_info") {
-        return { isolated_mode: true, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+        return { isolated_mode: true, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
       }
       throw new Error(`Unexpected Tauri command: ${cmd}`);
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.28" });
       }
       throw new Error(`Unexpected fetch after conflict: ${url}`);
     },
@@ -884,13 +884,13 @@ test("[NEGATIVE] Test 15: Native vs Core identity conflict (native=false vs core
   const env = await runShellUi({
     tauriInvoke: async (cmd) => {
       if (cmd === "get_desktop_info") {
-        return { isolated_mode: false, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+        return { isolated_mode: false, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
       }
       throw new Error(`Unexpected Tauri command: ${cmd}`);
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.28" });
       }
       throw new Error(`Unexpected fetch after conflict: ${url}`);
     },
@@ -925,7 +925,7 @@ test("[NEGATIVE] Test 16: Native isolated_mode=false vs Core malformed / ok:fals
     const env = await runShellUi({
       tauriInvoke: async (cmd) => {
         if (cmd === "get_desktop_info") {
-          return { isolated_mode: false, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+          return { isolated_mode: false, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
         }
         throw new Error(`Unexpected Tauri command (${c.label}): ${cmd}`);
       },
@@ -958,16 +958,16 @@ test("[NEGATIVE] Test 17: Late /_core/status response contradicting Native isola
   const env = await runShellUi({
     tauriInvoke: async (cmd) => {
       if (cmd === "get_desktop_info") {
-        return { isolated_mode: false, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+        return { isolated_mode: false, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
       }
       if (cmd === "check_for_update") {
-        return { ok: true, update_available: false, current_version: "0.3.27" };
+        return { ok: true, update_available: false, current_version: "0.3.28" };
       }
       throw new Error(`Unexpected Tauri command: ${cmd}`);
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.28" });
       }
       if (url.includes("/v1/runtime/policy")) {
         return makeJsonResponse({ policy: { preset: "local-only" }, presets: [] });
@@ -1009,7 +1009,7 @@ test("[POSITIVE] Test 10: isolatedMode=true with isolated_models_ready=true expl
         return {
           isolated_mode: true,
           isolated_models_ready: true,
-          version: "0.3.27",
+          version: "0.3.28",
           gateway_url: "http://127.0.0.1:41234",
         };
       }
@@ -1017,7 +1017,7 @@ test("[POSITIVE] Test 10: isolatedMode=true with isolated_models_ready=true expl
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: true, version: "0.3.28" });
       }
       if (url.includes("/v1/runtime/policy")) {
         return makeJsonResponse({ policy: { preset: "local-only" }, presets: [] });
@@ -1046,16 +1046,16 @@ test("[POSITIVE] Test 11: get_desktop_info & /_core/health agree on isolated_mod
   const env = await runShellUi({
     tauriInvoke: async (cmd) => {
       if (cmd === "get_desktop_info") {
-        return { isolated_mode: false, version: "0.3.27", gateway_url: "http://127.0.0.1:41234" };
+        return { isolated_mode: false, version: "0.3.28", gateway_url: "http://127.0.0.1:41234" };
       }
       if (cmd === "check_for_update") {
-        return { ok: true, update_available: false, current_version: "0.3.27" };
+        return { ok: true, update_available: false, current_version: "0.3.28" };
       }
       throw new Error(`Unexpected Tauri command: ${cmd}`);
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.27" });
+        return makeJsonResponse({ ok: true, isolated_mode: false, version: "0.3.28" });
       }
       if (url.includes("/v1/runtime/policy")) {
         return makeJsonResponse({ policy: { preset: "hybrid-cn" }, presets: [] });
@@ -1079,8 +1079,8 @@ test("[POSITIVE] Test 11: get_desktop_info & /_core/health agree on isolated_mod
   // Identity state is normal
   assert.equal(env.getEl("local-web-notice").getAttribute("data-identity-state"), "normal");
 
-  // Version pill displays 0.3.27 and update controls are enabled
-  assert.equal(env.getEl("ver").textContent, "v0.3.27");
+  // Version pill displays 0.3.28 and update controls are enabled
+  assert.equal(env.getEl("ver").textContent, "v0.3.28");
   assert.equal(env.getEl("check-update-btn").disabled, false);
   assert.equal(env.getEl("ver-pill").disabled, false);
   assert.equal(env.getEl("login-btn").disabled, false);
@@ -1104,9 +1104,9 @@ test("[POSITIVE] Test 11: get_desktop_info & /_core/health agree on isolated_mod
 // ROUND 04: v0.3.22 + D5.6 + RC-03 CANCEL/DELETE + X02 DISK WARNING TESTS
 // ============================================================================
 
-test("[POSITIVE] Test 18: v0.3.27 baseline preserved (currentVer === '0.3.27', 8px progress CSS, Dec 2026 cloud labels, 5 tabs, D5.6 defaults & dynamic overview sizes)", async () => {
-  assert.match(SHELL_HTML, /<span id="ver">v0\.3\.27<\/span>/);
-  assert.match(SHELL_HTML, /let currentVer = "0\.3\.27";/);
+test("[POSITIVE] Test 18: v0.3.28 baseline preserved (currentVer === '0.3.28', 8px progress CSS, Dec 2026 cloud labels, 5 tabs, D5.6 defaults & dynamic overview sizes)", async () => {
+  assert.match(SHELL_HTML, /<span id="ver">v0\.3\.28<\/span>/);
+  assert.match(SHELL_HTML, /let currentVer = "0\.3\.28";/);
   assert.match(SHELL_HTML, /\.progress-track\s*\{[\s\S]*?height:\s*8px;[\s\S]*?min-height:\s*8px;/);
   assert.match(SHELL_HTML, /\.progress-bar\s*\{[\s\S]*?height:\s*8px;[\s\S]*?min-height:\s*8px;/);
   assert.match(SHELL_HTML, /claude-opus-5-5/);
@@ -1166,8 +1166,8 @@ test("[POSITIVE] Test 18: v0.3.27 baseline preserved (currentVer === '0.3.27', 8
     },
   });
 
-  // Built-in currentVer is 0.3.27
-  assert.equal(env.getEl("ver").textContent, "v0.3.27");
+  // Built-in currentVer is 0.3.28
+  assert.equal(env.getEl("ver").textContent, "v0.3.28");
 
   // Overview grid dynamically derives sizeLabel from catalog
   const overviewHtml = env.getEl("models-overview-grid").innerHTML;
