@@ -101,7 +101,18 @@ pub(crate) async fn try_handle_module_request(
     }
     if matches!(
         segs.first().copied(),
-        Some("tasks" | "home" | "inbox" | "feedback" | "organizations")
+        Some(
+            "tasks"
+                | "home"
+                | "inbox"
+                | "feedback"
+                | "organizations"
+                | "workflow-instances"
+                | "workflows"
+                | "messaging"
+                | "mcp"
+                | "recordings"
+        )
     ) {
         return handle_home_inbox_feedback_routes(state, method, path, segs, query, locale, req)
             .await;
