@@ -2,7 +2,7 @@
 /**
  * Cross-platform staging script for bundling the single-source AIDT Studio (v2.2.83+)
  * and Rust `aidt-engine` sidecar binary into `apps/desktop-tauri/src-tauri/resources/`
- * for WorkspaceX v0.3.24+.
+ * for WorkspaceX v0.3.25+.
  *
  * Thin-client guarantee:
  * - Default staging NEVER bundles local AI model weights or heavy local model runtimes
@@ -38,7 +38,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const WORKSPACEX_VERSION = "0.3.24";
+export const WORKSPACEX_VERSION = "0.3.25";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "..", "..", "..");

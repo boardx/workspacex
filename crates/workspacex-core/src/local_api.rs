@@ -1562,7 +1562,7 @@ pub(crate) async fn handle_local_api_request(
     }
 
     // ── 4. Deep Research (`/research/...`) ──────────────────────────────────
-    if path == "/research/guided-sessions" {
+    if path == "/research/guided-sessions" || path == "/research/guided/sessions" {
         if method == Method::GET {
             let mut items = Vec::new();
             if let Ok(conn) = state.local_workspace.conn.lock() {
@@ -1636,8 +1636,16 @@ pub(crate) async fn handle_local_api_request(
         .into_response();
     }
 
-    if segs.len() >= 3 && segs[0] == "research" && segs[1] == "guided-sessions" {
-        let session_id = segs[2];
+    let guided_sub: Option<&[&str]> = if segs.len() >= 3 && segs[0] == "research" && segs[1] == "guided-sessions" {
+        Some(&segs[2..])
+    } else if segs.len() >= 4 && segs[0] == "research" && segs[1] == "guided" && segs[2] == "sessions" {
+        Some(&segs[3..])
+    } else {
+        None
+    };
+
+    if let Some(sub) = guided_sub {
+        let session_id = sub[0];
         let loaded: Option<(Value, Value)> = state
             .local_workspace
             .conn
@@ -1646,7 +1654,7 @@ pub(crate) async fn handle_local_api_request(
             .and_then(|c| c.query_row("SELECT session_json, runtime_json FROM local_research_sessions WHERE session_id = ?1 AND archived = 0", params![session_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).optional().ok().flatten())
             .and_then(|(s_raw, r_raw)| Some((serde_json::from_str(&s_raw).ok()?, serde_json::from_str(&r_raw).ok()?)));
 
-        if segs.len() == 3 {
+        if sub.len() == 1 {
             if method == Method::GET {
                 return match loaded {
                     Some((sess, _)) => Json(sess).into_response(),
@@ -1667,7 +1675,7 @@ pub(crate) async fn handle_local_api_request(
         let Some((mut session, runtime)) = loaded else {
             return json_err(StatusCode::NOT_FOUND, "RESEARCH_NOT_FOUND", "session not found");
         };
-        if method == Method::PUT && segs.len() == 4 && segs[3] == "metadata" {
+        if method == Method::PUT && sub.len() == 2 && sub[1] == "metadata" {
             let body = match read_json_body(req).await { Ok(b) => b, Err(r) => return r };
             if let Some(t) = body.get("title").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
                 session["title"] = json!(t);
@@ -1682,14 +1690,14 @@ pub(crate) async fn handle_local_api_request(
             }
             return Json(session).into_response();
         }
-        if method == Method::GET && segs.len() == 4 && segs[3] == "runtime" {
+        if method == Method::GET && sub.len() == 2 && sub[1] == "runtime" {
             return Json(runtime).into_response();
         }
-        if method == Method::GET && segs.len() == 5 && segs[3] == "runtime" && segs[4] == "progress" {
+        if method == Method::GET && sub.len() == 3 && sub[1] == "runtime" && sub[2] == "progress" {
             return Json(build_runtime_progress(&runtime)).into_response();
         }
-        if method == Method::POST && segs.len() >= 5 && segs[3] == "runtime" && segs[4] == "commands" && (segs.len() == 5 || (segs.len() == 6 && segs[5] == "stream")) {
-            let is_stream = segs.len() == 6 && segs[5] == "stream";
+        if method == Method::POST && sub.len() >= 3 && sub[1] == "runtime" && sub[2] == "commands" && (sub.len() == 3 || (sub.len() == 4 && sub[3] == "stream")) {
+            let is_stream = sub.len() == 4 && sub[3] == "stream";
             let cmd = match read_json_body(req).await { Ok(b) => b, Err(r) => return r };
             let request_id = cmd.get("requestId").and_then(|v| v.as_str()).unwrap_or("req-local").to_string();
             let (updated_session, updated_runtime) = apply_research_runtime_command(state, session_id, session, runtime, &cmd).await;

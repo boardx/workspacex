@@ -464,7 +464,7 @@ test("R18 Shell Bilingual Test 1: #lang-btn toggle (zh-CN ⇄ en) leaves ZERO CJ
       if (cmd === "get_desktop_info") {
         return {
           isolated_mode: false,
-          version: "0.3.24",
+          version: "0.3.25",
           gateway_url: "http://127.0.0.1:41234",
           aidt_studio_bundled: true,
           aidt_version: "1.2.0",
@@ -475,7 +475,7 @@ test("R18 Shell Bilingual Test 1: #lang-btn toggle (zh-CN ⇄ en) leaves ZERO CJ
         return {
           ok: true,
           update_available: true,
-          current_version: "0.3.24",
+          current_version: "0.3.25",
           latest_version: "0.3.25",
           notes: "Multimodal runtime improvements",
           download_url: "https://workspacex.cn/WorkspaceX-0.3.25.dmg",
@@ -493,7 +493,7 @@ test("R18 Shell Bilingual Test 1: #lang-btn toggle (zh-CN ⇄ en) leaves ZERO CJ
     },
     fetchHandler: async (url) => {
       if (url.endsWith("/_core/health")) {
-        return makeJson({ ok: true, isolated_mode: false, version: "0.3.24" });
+        return makeJson({ ok: true, isolated_mode: false, version: "0.3.25" });
       }
       if (url.includes("/v1/runtime/policy")) {
         return makeJson({
@@ -613,22 +613,22 @@ test("R18 Shell Bilingual Test 2: Fail-closed banners & disabled controls render
     {
       name: "conflict",
       tauriInvoke: async (cmd) => {
-        if (cmd === "get_desktop_info") return { isolated_mode: false, version: "0.3.24", gateway_url: "http://127.0.0.1:41234" };
+        if (cmd === "get_desktop_info") return { isolated_mode: false, version: "0.3.25", gateway_url: "http://127.0.0.1:41234" };
         throw new Error(`Unexpected: ${cmd}`);
       },
       fetchHandler: async (url) => {
-        if (url.endsWith("/_core/health")) return makeJson({ ok: true, isolated_mode: true, version: "0.3.24" });
+        if (url.endsWith("/_core/health")) return makeJson({ ok: true, isolated_mode: true, version: "0.3.25" });
         throw new Error(`Unexpected: ${url}`);
       },
     },
     {
       name: "isolated",
       tauriInvoke: async (cmd) => {
-        if (cmd === "get_desktop_info") return { isolated_mode: true, version: "0.3.24", gateway_url: "http://127.0.0.1:41234" };
+        if (cmd === "get_desktop_info") return { isolated_mode: true, version: "0.3.25", gateway_url: "http://127.0.0.1:41234" };
         throw new Error(`Unexpected: ${cmd}`);
       },
       fetchHandler: async (url) => {
-        if (url.endsWith("/_core/health")) return makeJson({ ok: true, isolated_mode: true, version: "0.3.24" });
+        if (url.endsWith("/_core/health")) return makeJson({ ok: true, isolated_mode: true, version: "0.3.25" });
         if (url.includes("/v1/runtime/policy")) return makeJson({ policy: { preset: "local-only" }, presets: [] });
         if (url.includes("/v1/mcp/tools")) return makeJson({ tools: [] });
         throw new Error(`Unexpected: ${url}`);

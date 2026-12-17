@@ -105,7 +105,12 @@ struct ActorCtx { user_id: String, explicit_natural_person_id: Option<String>, e
 pub(crate) fn is_project_brain_route(method: &Method, segs: &[&str]) -> bool {
     if segs.len() < 3 || segs[0] != "projects" { return false; }
     let tail = &segs[2..];
-    if (tail == ["brain"] && *method == Method::GET) || (tail == ["brain", "bootstrap"] && *method == Method::POST) { return true; }
+    if (tail == ["brain"] && *method == Method::GET)
+        || (tail == ["brain", "canvas"] && *method == Method::GET)
+        || (tail == ["brain", "bootstrap"] && *method == Method::POST)
+    {
+        return true;
+    }
     let norm = if tail.len() >= 2 && tail[0] == "brain" { &tail[1..] } else { tail };
     matches!((method, norm),
         (&Method::GET, ["events" | "template-export"]) | (&Method::POST, ["ai-runs" | "artifacts"])
@@ -556,6 +561,36 @@ pub(crate) async fn handle_project_brain_request(state: &GatewayState, method: &
         append_event(&mut doc, &mut events, "engagement.bootstrapped", &actor.user_id, project_id, 1, boundary, json!({ "presetKey": preset_key, "planRev": 1, "selectedStepCount": selected_codes.len() }), &now);
         let out = json!({ "projectId": project_id, "boardId": board_id, "planRev": 1, "presetKey": preset_key, "selectedStepCodes": selected_codes, "latestSeq": doc.current.latest_seq, "bootstrappedAt": now });
         return finish_mutation(state, project_id, &mut doc, &events, "bootstrap", idem_key, &body, StatusCode::CREATED, out);
+    }
+
+    if *method == Method::GET && tail == ["brain", "canvas"] {
+        return match load_brain(state, project_id) {
+            Ok(Some((doc, _))) => Json(json!({
+                "projectId": doc.current.project_id,
+                "boardId": doc.current.board_id,
+                "bootstrapped": true,
+                "activeBoundary": doc.current.active_boundary,
+                "latestSeq": doc.current.latest_seq,
+                "notes": doc.current.notes,
+                "edges": doc.current.edges,
+                "comments": doc.current.comments,
+                "votes": doc.current.votes,
+            }))
+            .into_response(),
+            Ok(None) => Json(json!({
+                "projectId": project_id,
+                "boardId": format!("board-{project_id}"),
+                "bootstrapped": false,
+                "activeBoundary": "joint_project_room",
+                "latestSeq": 0,
+                "notes": [],
+                "edges": [],
+                "comments": [],
+                "votes": [],
+            }))
+            .into_response(),
+            Err(r) => r,
+        };
     }
 
     let Some((mut doc, mut events)) = (match load_brain(state, project_id) { Ok(v) => v, Err(r) => return r }) else { return brain_err(StatusCode::NOT_FOUND, "NOT_FOUND", None) };
