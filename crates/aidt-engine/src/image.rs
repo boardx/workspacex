@@ -116,6 +116,33 @@ async fn probe_image_health(port: u16) -> Option<Value> {
 
 pub fn find_sdcpp_binary(root_dir: &Path) -> Option<PathBuf> {
     let isolated = is_aidt_isolated_mode();
+    let wsx_data_dir = std::env::var("WORKSPACEX_DATA_DIR")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let home_dir = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    find_sdcpp_binary_with_roots(
+        root_dir,
+        wsx_data_dir.as_deref(),
+        home_dir.as_deref(),
+        isolated,
+        true,
+    )
+}
+
+fn find_sdcpp_binary_with_roots(
+    root_dir: &Path,
+    wsx_data_dir: Option<&Path>,
+    home_dir: Option<&Path>,
+    isolated: bool,
+    search_system_paths: bool,
+) -> Option<PathBuf> {
     let iso_roots = if isolated {
         crate::isolation_guard::allowed_isolated_roots(Some(root_dir), None)
     } else {
@@ -131,24 +158,44 @@ pub fn find_sdcpp_binary(root_dir: &Path) -> Option<PathBuf> {
         }
     }
     dirs.push(root_dir.join("sdcpp-runtime"));
+    dirs.push(root_dir.join("runtime"));
+    if let Some(wsx_dir) = wsx_data_dir {
+        dirs.push(wsx_dir.join("runtime"));
+        dirs.push(wsx_dir.join("sdcpp-runtime"));
+        dirs.push(wsx_dir.join("models").join("flux2-klein-4b").join("sdcpp-runtime"));
+        dirs.push(wsx_dir.join("models").join("flux2-klein-4b"));
+    }
     if !isolated {
+        if let Some(home) = home_dir {
+            let wsx_home = home.join(".workspacex");
+            dirs.push(wsx_home.join("runtime"));
+            dirs.push(wsx_home.join("sdcpp-runtime"));
+            dirs.push(wsx_home.join("models").join("flux2-klein-4b").join("sdcpp-runtime"));
+            dirs.push(wsx_home.join("models").join("flux2-klein-4b"));
+        }
         if let Some(p) = root_dir.parent() {
             dirs.push(p.join("sdcpp-runtime"));
         }
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(exe_dir) = exe.parent() {
-                dirs.push(exe_dir.join("sdcpp-runtime"));
-                dirs.push(exe_dir.to_path_buf());
-                if let Some(exe_parent) = exe_dir.parent() {
-                    dirs.push(exe_parent.join("sdcpp-runtime"));
-                    dirs.push(exe_parent.join("runtime"));
+        if search_system_paths {
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(exe_dir) = exe.parent() {
+                    dirs.push(exe_dir.join("sdcpp-runtime"));
+                    dirs.push(exe_dir.to_path_buf());
+                    if let Some(exe_parent) = exe_dir.parent() {
+                        dirs.push(exe_parent.join("sdcpp-runtime"));
+                        dirs.push(exe_parent.join("runtime"));
+                    }
                 }
+            }
+            #[cfg(not(windows))]
+            {
+                dirs.push(PathBuf::from("/opt/homebrew/bin"));
+                dirs.push(PathBuf::from("/usr/local/bin"));
             }
         }
     }
     dirs.push(root_dir.join("third_party").join("sdcpp-macos"));
     dirs.push(root_dir.join("third_party").join("sdcpp-win"));
-    dirs.push(root_dir.join("runtime"));
 
     let bin_names: &[&str] = if cfg!(windows) {
         &["sd-cli.exe", "sd.exe"]
@@ -167,7 +214,7 @@ pub fn find_sdcpp_binary(root_dir: &Path) -> Option<PathBuf> {
             }
         }
     }
-    if !isolated {
+    if !isolated && search_system_paths {
         if let Some(path_os) = std::env::var_os("PATH") {
             for dir in std::env::split_paths(&path_os) {
                 for name in bin_names {
@@ -2427,4 +2474,59 @@ pub fn cancel_running_generations() -> usize {
         }
     }
     pids.len()
+}
+
+#[cfg(test)]
+mod sdcpp_discovery_tests {
+    use super::*;
+
+    #[test]
+    fn finds_sd_cli_in_workspacex_runtime_and_flux_model_dirs() {
+        let base = std::env::temp_dir().join(format!("aidt-sdcpp-test-{}", uuid::Uuid::new_v4()));
+        let root_dir = base.join("aidt-root");
+        let wsx_dir = base.join("wsx-data");
+        let home_dir = base.join("home");
+        std::fs::create_dir_all(&root_dir).unwrap();
+        std::fs::create_dir_all(&wsx_dir).unwrap();
+        std::fs::create_dir_all(&home_dir).unwrap();
+
+        let bin_name = if cfg!(windows) { "sd-cli.exe" } else { "sd-cli" };
+
+        // 1. Empty dirs -> None
+        assert!(find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false).is_none());
+
+        // 2. ~/.workspacex/models/flux2-klein-4b/sdcpp-runtime/sd-cli
+        let home_flux_bin = home_dir
+            .join(".workspacex")
+            .join("models")
+            .join("flux2-klein-4b")
+            .join("sdcpp-runtime")
+            .join(bin_name);
+        std::fs::create_dir_all(home_flux_bin.parent().unwrap()).unwrap();
+        std::fs::write(&home_flux_bin, b"stub").unwrap();
+        assert_eq!(
+            find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false),
+            Some(home_flux_bin.clone())
+        );
+
+        // 3. {WORKSPACEX_DATA_DIR}/models/flux2-klein-4b/sd-cli takes precedence over ~/.workspacex
+        let wsx_flux_bin = wsx_dir.join("models").join("flux2-klein-4b").join(bin_name);
+        std::fs::create_dir_all(wsx_flux_bin.parent().unwrap()).unwrap();
+        std::fs::write(&wsx_flux_bin, b"stub").unwrap();
+        assert_eq!(
+            find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false),
+            Some(wsx_flux_bin.clone())
+        );
+
+        // 4. {WORKSPACEX_DATA_DIR}/runtime/sd-cli takes highest precedence
+        let wsx_runtime_bin = wsx_dir.join("runtime").join(bin_name);
+        std::fs::create_dir_all(wsx_runtime_bin.parent().unwrap()).unwrap();
+        std::fs::write(&wsx_runtime_bin, b"stub").unwrap();
+        assert_eq!(
+            find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false),
+            Some(wsx_runtime_bin)
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

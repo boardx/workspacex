@@ -8,7 +8,7 @@
  *
  * Guarantees:
  * - Never touches `~/.workspacex` or any real user data directory.
- * - Asserts version `0.3.26` on `/_core/health`, `/_core/update-check`,
+ * - Asserts version `0.3.27` on `/_core/health`, `/_core/update-check`,
  *   and `/_core/update/check`.
  * - Asserts zero `404 LOCAL_API_ROUTE_NOT_FOUND` responses and zero HTTP 5xx
  *   errors across all tested endpoints.
@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const EXPECTED_VERSION = "0.3.26";
+const EXPECTED_VERSION = "0.3.27";
 const ALLOWED_LOCAL_ORG_GUARANTEES = new Set([
   "local-model-only",
   "no-mcp-egress",

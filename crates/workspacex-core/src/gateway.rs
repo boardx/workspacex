@@ -599,6 +599,7 @@ async fn core_models_status(
 
     let ollama_url_opt = resolved_base.as_ref().ok().cloned();
     let ollama_error_opt = resolved_base.as_ref().err().copied();
+    let sd_cli_path = crate::models::find_sdcpp_cli_binary(&state.data_root_dir);
 
     Json(json!({
         "ok": true,
@@ -614,7 +615,39 @@ async fn core_models_status(
         "catalog": catalog,
         "modelsDir": state.models_dir.to_string_lossy(),
         "voice": voice_st,
+        "sd_cli_ready": sd_cli_path.is_some(),
+        "sdCliReady": sd_cli_path.is_some(),
+        "sdCliPath": sd_cli_path.as_ref().map(|p| p.to_string_lossy().to_string()),
     }))
+}
+
+async fn core_models_install_sd_cli(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    if state.is_isolated() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "ok": false,
+                "isolated_mode": true,
+                "errorCode": "ISOLATED_MODE_BLOCKED",
+                "error": "sd-cli runtime download is disabled in isolated preview mode",
+            })),
+        )
+            .into_response();
+    }
+    match crate::models::install_sdcpp_cli_runtime(&state.data_root_dir, &state.client).await {
+        Ok(payload) => Json(payload).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({
+                "ok": false,
+                "runtime_ready": false,
+                "runtimeReady": false,
+                "errorCode": "SD_CLI_INSTALL_FAILED",
+                "error": err,
+            })),
+        )
+            .into_response(),
+    }
 }
 
 async fn core_models_pull_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
@@ -3335,6 +3368,10 @@ pub async fn start_gateway_with_template_store(
         .route("/_core/models/pull/cancel", axum::routing::post(core_models_pull_cancel))
         .route("/_core/models/delete", axum::routing::post(core_models_delete))
         .route("/_core/models/start-ollama", axum::routing::post(core_models_start_ollama))
+        .route(
+            "/_core/models/runtime/sd-cli/install",
+            axum::routing::post(core_models_install_sd_cli),
+        )
         .route("/_core/models/chat", axum::routing::post(core_models_chat))
         .route(
             "/_core/models/chat/stream",
