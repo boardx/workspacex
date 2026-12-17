@@ -7,12 +7,12 @@ import { ResearchMaterials } from "./research-materials";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { research as researchContract } from "@repo/contracts";
-import { ArrowRight, Upload } from "lucide-react";
+import { ArrowRight, Upload, Telescope, SlidersHorizontal } from "lucide-react";
 import { InterviewVoiceInput } from "@/components/itv/interview-voice-input";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent } from "@/components/ui/card";
+
 import { WorkflowActionButton, WorkflowActionBar } from "./research-workflow-actions";
 import { ResearchLoading } from "./guided-research-presentation";
 import { GuidedResearchStepLayout } from "./guided-research-step-layout";
@@ -98,6 +98,8 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
     "aria-describedby": optionalErrors.includes(key) || (key === "topic" && missingTopic) ? `research-brief-${key}-error` : undefined,
   });
   const authSession = useOptionalSession()?.session;
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
   const [voicePreview, setVoicePreview] = React.useState("");
   const [voiceBusy, setVoiceBusy] = React.useState(false);
   const [importBusy, setImportBusy] = React.useState(false);
@@ -258,37 +260,36 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
   };
   return (
     <GuidedResearchStepLayout>
-      {submitting ? <ResearchLoading node="directions" /> : <div className="flex min-w-0 flex-col gap-4" data-density="compact-step">
+      {submitting ? <ResearchLoading node="directions" /> : <div className="research-intake mx-auto w-full max-w-3xl space-y-5" data-density="compact-step">
       {sessionId && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("research.intake.regenerate")}</p>}
-      <div className="min-w-0">
-        <Card className="flex rounded-xl"><CardContent className="flex w-full flex-col gap-3 p-4 sm:p-5">
-          <h2 className="text-xl font-bold">{t("research.intake.heading")}</h2>
-          <ResearchMethod goal={brief.goal} limit={goalLimit} disabled={submitting || voiceBusy || importBusy} change={goal => patch("goal", goal)} />
-          {!sessionId && <p className="text-sm text-muted-foreground">{t("research.intake.onlineRequired")}</p>}
-          {projectId && !sessionId && !onConfirmBrief && <ResearchMaterials projectId={projectId} ids={selected} change={setSelected} />}
-          <div className="flex min-h-56 flex-1 flex-col rounded-lg border border-border p-4">
-            <Textarea ref={goalInput} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-48 flex-1 resize-y border-0 p-0 text-sm leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <InterviewVoiceInput sessionToken={authSession?.sessionToken ?? ""} disabled={submitting || importBusy} onAppend={appendInput} onPreview={setVoicePreview} onBusyChange={setVoiceBusy} />
+        <h2 className="text-center text-2xl font-medium tracking-tight sm:text-3xl">{t("research.canvas.prompt")}</h2>
+        <div className="research-prompt space-y-3 rounded-3xl bg-card p-4 sm:p-6">
+            <Textarea ref={goalInput} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-28 w-full resize-y border-0 p-1 text-base leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
+          <div className="research-tools flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-2 text-sm"><Telescope className="size-4" aria-hidden />Deep Research</span>
+              <InterviewVoiceInput sessionToken={mounted ? authSession?.sessionToken ?? "" : ""} disabled={submitting || importBusy} onAppend={appendInput} onPreview={setVoicePreview} onBusyChange={setVoiceBusy} />
               <WorkflowActionButton ref={uploadButton} variant="outline" loading={importBusy} aria-describedby={inputError ? importErrorId : undefined} disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
               <input ref={fileInput} type="file" accept=".txt,.md,.markdown,.csv" aria-label={t("research.intake.uploadLabel")} hidden disabled={submitting || voiceBusy || importBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
-              <span className="ml-auto text-xs text-muted-foreground">{brief.goal.length} / {goalLimit}</span>
+            {brief.goal.length > 0 && <span className="ml-auto text-xs text-muted-foreground">{brief.goal.length} / {goalLimit}</span>}
+          <WorkflowActionBar className="ml-auto"><WorkflowActionButton variant="primary" className="research-start rounded-full transition-colors" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || missingTopic} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
             </div>
             {importedName && <p role="status" className="mt-2 break-words text-sm text-muted-foreground">{t("research.intake.importedFile", { name: importedName })}</p>}
             {inputError && <p id={importErrorId} role="alert" className="mt-2 text-sm text-destructive">{t(inputError)}</p>}
-          </div>
-          <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} className="text-sm"><summary className="cursor-pointer text-muted-foreground">{t("research.intake.details")}</summary><div className="mt-3 space-y-3">
+          {brief.goal.length > goalLimit && <p id="research-goal-error" role="alert" className="text-sm text-destructive">{t("research.intake.goalLimit", { count: goalLimit })}</p>}
+        </div>
+          {!sessionId && <p className="text-center text-xs text-muted-foreground">{t("research.intake.onlineRequired")}</p>}
+          {projectId && !sessionId && !onConfirmBrief && <ResearchMaterials projectId={projectId} ids={selected} change={setSelected} />}
+        <div className="research-options divide-y text-sm">
+          <ResearchMethod goal={brief.goal} limit={goalLimit} disabled={submitting || voiceBusy || importBusy} change={goal => patch("goal", goal)} />
+          <details open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} className="text-sm"><summary className="cursor-pointer text-muted-foreground"><SlidersHorizontal aria-hidden className="size-4" />{t("research.intake.details")}</summary><div className="mt-3 space-y-3">
           <Field label={t(optionalBriefLabels.topic)}><Input value={brief.topic} {...fieldConstraints("topic")} onChange={(event) => patch("topic", event.target.value)} data-testid="research-brief-topic" aria-label={t("research.intake.topic")} /></Field>
           <div className="grid gap-4 md:grid-cols-2"><Field label={t(optionalBriefLabels.timeRange)}><Input value={brief.timeRange} {...fieldConstraints("timeRange")} onChange={(event) => patch("timeRange", event.target.value)} data-testid="research-brief-time" aria-label={t("research.intake.timeRange")} /></Field><Field label={t(optionalBriefLabels.region)}><Input value={brief.region} {...fieldConstraints("region")} onChange={(event) => patch("region", event.target.value)} data-testid="research-brief-region" aria-label={t("research.intake.region")} /></Field></div>
           <Field label={t(optionalBriefLabels.focus)}><Textarea value={brief.focus} {...fieldConstraints("focus")} onChange={(event) => patch("focus", event.target.value)} data-testid="research-brief-focus" aria-label={t("research.intake.focus")} /></Field>
           </div></details>
+        </div>
           {missingTopic && <p id="research-brief-topic-error" role="alert" className="text-sm text-destructive">{t("research.intake.topicRequired")}</p>}
           {optionalErrors.map((key) => <p key={key} id={`research-brief-${key}-error`} role="alert" className="text-sm text-destructive">{t("research.intake.fieldLimit", { field: t(optionalBriefLabels[key]), count: briefShape[key].maxLength! })}</p>)}
           {submitFailed && <p className="text-sm text-destructive" ref={failureAlert} tabIndex={-1} role="alert" data-testid="err-research-create">{t("research.intake.createFailed")}</p>}
-          <WorkflowActionBar placement="footer"><WorkflowActionButton variant="primary" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || missingTopic} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
-          {brief.goal.length > goalLimit && <p id="research-goal-error" role="alert" className="text-sm text-destructive">{t("research.intake.goalLimit", { count: goalLimit })}</p>}
-        </CardContent></Card>
-      </div>
       </div>}
     </GuidedResearchStepLayout>
   );

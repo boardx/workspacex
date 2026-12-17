@@ -25,6 +25,7 @@ export function GuidedResearchSixStepShell({
   onBack,
   onNavigate,
   onHistoryNavigate,
+  hideSteps = false,
   main: content,
   assistant,
   assistantOpen: controlledAssistantOpen,
@@ -41,6 +42,7 @@ export function GuidedResearchSixStepShell({
   onBack?: () => void;
   onNavigate: (stage: GuidedResearchVisualStage, historyEntry?: "existing") => void;
   onHistoryNavigate?: (stage: GuidedResearchVisualStage) => void;
+  hideSteps?: boolean;
   main: React.ReactNode;
   assistant?: React.ReactNode;
   assistantOpen?: boolean;
@@ -138,7 +140,7 @@ export function GuidedResearchSixStepShell({
         <div className="flex items-center gap-3">
           {onBack && <WorkflowActionButton variant="outline" className="shrink-0" data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className="sr-only">{researchName?.trim() || t("research.home.create")}</h1>
-          <details className="research-navigation ml-auto"><summary className="cursor-pointer text-sm">{t("research.shell.steps")}</summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper">
+          {!hideSteps && <details className="research-navigation ml-auto"><summary className="cursor-pointer text-sm">{t("research.shell.steps")}</summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper">
           <ol className={cn(workspace.timeline, currentScreen === "report" && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1 max-sm:[&>li]:min-w-0 max-sm:[&>li]:justify-center max-sm:[&>li>span[aria-hidden]]:hidden")}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {
               const unlocked = availableScreens.includes(step.id);
@@ -172,7 +174,7 @@ export function GuidedResearchSixStepShell({
               </li>;
             })}
           </ol>
-          </nav></details>
+          </nav></details>}
         </div>
       </header>
       <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main">{main}</main>

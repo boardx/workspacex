@@ -63,3 +63,22 @@ button.research-start:hover { background:#93cdff }
 }
 .research-plan-assistant aside { left:0; right:auto; max-width:calc(100vw - 48px) }
 [data-canvas=true] main:has([data-testid=guided-research-import-panel]) { padding-bottom:16px }
+
+.research-intake { padding:clamp(48px,15vh,168px) 12px 48px }
+.research-prompt { border:1px solid #e3e5e8; box-shadow:0 3px 12px #2021240c }
+.research-prompt:focus-within { border-color:#b9cde4; box-shadow:0 4px 18px #20212412 }
+.research-prompt textarea { background:transparent !important; outline:none; box-shadow:none !important }
+.research-tools button { border:0; border-radius:24px; box-shadow:none }
+.research-tools > button { background:transparent }
+.research-tools > button:hover { background:#f0f2f5 }
+.research-options { margin-inline:12px }
+.research-options > details { padding-block:14px }
+.research-options > details > summary { display:flex; align-items:center; gap:10px; list-style:none }
+.research-options > details > summary::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin-left:auto; margin-right:6px }
+.research-options > details[open] > summary::after { transform:rotate(225deg) }
+.research-method-choice[aria-pressed=true] { background:#dcecff; color:#123b70; border-color:transparent }
+@media(max-width:640px) {
+ .research-intake { padding:40px 6px }
+ .research-tools > span:first-child { display:none }
+ .research-tools > button { padding-inline:6px }
+}

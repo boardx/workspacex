@@ -43,6 +43,7 @@ export function ResearchNewRoute() {
 
   const shell = (
     <GuidedResearchSixStepShell
+      hideSteps
       current="import"
       available={["import"]}
       hasUnsavedChanges={dirty}
