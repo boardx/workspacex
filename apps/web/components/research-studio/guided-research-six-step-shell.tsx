@@ -3,7 +3,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { withProjectId } from "@/components/project/project-links";
 import { useI18n } from "@/lib/i18n/provider";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ListChecks } from "lucide-react";
 import { researchWorkspaceStyle as workspace, ResearchWorkspaceStepIndicator } from "./research-workspace-style";
 import { ResearchFloatingAssistant } from "./research-floating-assistant";
 import { Button } from "@/components/ui/button";
@@ -140,7 +140,7 @@ export function GuidedResearchSixStepShell({
         <div className="flex items-center gap-3">
           {onBack && <WorkflowActionButton variant="outline" className="shrink-0" data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className="sr-only">{researchName?.trim() || t("research.home.create")}</h1>
-          {!hideSteps && <details className="research-navigation ml-auto"><summary className="cursor-pointer text-sm">{t("research.shell.steps")}</summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper">
+          {!hideSteps && <details className="research-navigation ml-auto"><summary className="cursor-pointer list-none rounded-full p-2 transition-colors hover:bg-muted" title={t("research.shell.steps")}><ListChecks className="size-5" aria-hidden /><span className="sr-only">{t("research.shell.steps")}</span></summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper">
           <ol className={cn(workspace.timeline, currentScreen === "report" && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1 max-sm:[&>li]:min-w-0 max-sm:[&>li]:justify-center max-sm:[&>li>span[aria-hidden]]:hidden")}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {
               const unlocked = availableScreens.includes(step.id);

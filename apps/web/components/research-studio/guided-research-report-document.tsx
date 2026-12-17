@@ -101,7 +101,7 @@ export function GuidedResearchReportDocument({ document, compact = false, provis
     }
   };
 
-  return <div className="space-y-6">{historical && <p className="text-12 text-muted-foreground">{t("research.report.history")}</p>}<article ref={root} className={cn(!compact && researchWorkspaceStyle.report, "mx-auto w-full")} data-testid={anchorId(provisional ? "research-report-preview-text" : "research-report-document")}>
+  return <div className="space-y-6">{historical && !compact && <p className="text-12 text-muted-foreground">{t("research.report.history")}</p>}<article ref={root} className={cn(!compact && researchWorkspaceStyle.report, "mx-auto w-full")} data-testid={anchorId(provisional ? "research-report-preview-text" : "research-report-document")}>
     <header className="min-w-0 break-words border-b border-border pb-6 pt-3 xl:col-start-2">
       <h2 className="text-24 font-semibold leading-relaxed tracking-tight sm:text-30">{document.title || t("research.node.report")}</h2>
       {!provisional && (

@@ -42,7 +42,7 @@ describe("research report stream UI", () => {
   it("keeps notes and live report ahead of supplementary progress before text arrives", async () => {
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...streaming(), reportTimeline: [{ id: "evidence", stage: "evidence", status: "running", attempts: 1 }] });
     render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
-    const previewStatus = await screen.findByText("正在组织报告内容，正文返回后将实时显示。");
+    const previewStatus = await screen.findByText("正在撰写报告…");
     const timeline = screen.getByTestId("research-execution-timeline");
     expect(screen.getByTestId("research-live-notes")).toHaveTextContent("研究问题与来源");
     expect(timeline).not.toBeVisible();
@@ -148,7 +148,7 @@ describe("research report stream UI", () => {
     expect(screen.getByText("待替换草稿")).toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(screen.queryByText("待替换草稿")).not.toBeInTheDocument();
-    expect(screen.getByText("正在组织报告内容，正文返回后将实时显示。")).toBeInTheDocument();
+    expect(screen.getByText("正在撰写报告…")).toBeInTheDocument();
     expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
   it("uses one combined generation command for terminal failed tasks without silently approving partial evidence", async () => {

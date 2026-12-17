@@ -62,7 +62,10 @@ it("translates saved report chrome and history without rewriting the report or r
   expect(report).toHaveTextContent(base.report!.title);
   expect(report).toHaveTextContent("执行摘要");
   expect(screen.getByTestId("guided-research-report-contents")).toHaveTextContent("Report contents");
+  const picker = screen.getByRole("combobox", { name: "Research view" });
+  fireEvent.change(picker, { target: { value: "history" } });
   expect(screen.getByTestId("research-report-history")).toHaveTextContent("上一版中文原报告");
+  fireEvent.change(picker, { target: { value: "output" } });
   const reads = api.read.mock.calls.length;
   change("zh-CN"); expect(report).toHaveTextContent("执行摘要");
   expect(screen.getByTestId("guided-research-report-contents")).toHaveTextContent("报告目录");

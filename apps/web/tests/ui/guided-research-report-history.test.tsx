@@ -1,6 +1,6 @@
 import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { GuidedResearchLive } from "@/components/research-studio/guided-research-live";
 import { GuidedResearchReportHistory, GuidedResearchEvidenceWarning } from "@/components/research-studio/guided-research-report-history";
 import { GuidedResearchReportDocument } from "@/components/research-studio/guided-research-report-document";
@@ -25,7 +25,9 @@ describe("continuous report history", () => {
     });
     render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
     await screen.findByTestId("research-flow-report");
-    expect(screen.getByTestId("research-report-history")).toHaveAttribute("open");
+    expect(screen.queryByTestId("research-report-history")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "研究视图" }), { target: { value: "history" } });
+    expect(screen.getByTestId("research-report-history")).toBeVisible();
     expect(screen.queryByTestId("research-report-evidence-gap")).not.toBeInTheDocument();
     expect(screen.queryByTestId("research-report-evidence-warning")).not.toBeInTheDocument();
   });
@@ -33,7 +35,9 @@ describe("continuous report history", () => {
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...initial, report: null, busy: true, leaseUntil: "2099-01-01T00:00:00Z", reportPrevious: previous, sources: [] });
     render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
     await screen.findByTestId("research-flow-report");
-    expect(screen.getByTestId("research-report-history")).toHaveAttribute("open");
+    expect(screen.queryByTestId("research-report-history")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "研究视图" }), { target: { value: "history" } });
+    expect(screen.getByTestId("research-report-history")).toBeVisible();
     expect(screen.getByTestId("research-report-history")).toHaveTextContent("旧结论");
     expect(previous.text).toContain("旧结论");
     expect(screen.queryByTestId("research-report")).not.toBeInTheDocument();
