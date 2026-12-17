@@ -25,14 +25,17 @@ import { LocalVoiceTurnControl } from "./local-voice-turn-control";
 import { PersonalDecisionDraft } from "./personal-decision-draft";
 import type { CopilotKitV2PanelViewProps } from "@/components/chat/copilotkit-v2-panel-body";
 
-export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "decisionDraftScope" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "projectId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice">;
+export type NativeChatComposerProps = Pick<CopilotKitV2PanelViewProps, "EMPTY_INPUT_REASON" | "actingAgentId" | "agent" | "agentOptions" | "archived" | "attach" | "attachDisabled" | "attachOpen" | "canWrite" | "cancellation" | "composerInputRef" | "composerMirrorRef" | "decisionDraftScope" | "emptySendHint" | "flashEmptySendHint" | "initialChatThreadId" | "inputDraft" | "interjectPending" | "isGuestLocal" | "onComposerScroll" | "onSelectAgent" | "onSkillMentionMounted" | "orgId" | "projectId" | "recomputeMention" | "runIsRunning" | "selectedAgentId" | "send" | "sendDisabled" | "sendDisabledReason" | "sendWhileRunning" | "serverQueue" | "sessionToken" | "setAttachOpen" | "setEmptySendHint" | "setError" | "setInputDraft" | "setMountedSkillIds" | "setMountedSkillsCount" | "setSkillOpenRequest" | "setSkillTrigger" | "skillMention" | "skillOpenRequest" | "skillTrigger" | "speech" | "threadId" | "voice">;
 
-export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, threadId, voice}: NativeChatComposerProps): JSX.Element {
+export function NativeChatComposer({EMPTY_INPUT_REASON, actingAgentId, agent, agentOptions, archived, attach, attachDisabled, attachOpen, canWrite, cancellation, composerInputRef, composerMirrorRef, decisionDraftScope, emptySendHint, flashEmptySendHint, initialChatThreadId, inputDraft, interjectPending, isGuestLocal, onComposerScroll, onSelectAgent, onSkillMentionMounted, orgId, projectId, recomputeMention, runIsRunning, selectedAgentId, send, sendDisabled, sendDisabledReason, sendWhileRunning, serverQueue, sessionToken, setAttachOpen, setEmptySendHint, setError, setInputDraft, setMountedSkillIds, setMountedSkillsCount, setSkillOpenRequest, setSkillTrigger, skillMention, skillOpenRequest, skillTrigger, speech, threadId, voice}: NativeChatComposerProps): JSX.Element {
   const focusedSkill = useContext(FocusedSkillNameContext);
   const { t } = useI18n();
   const edition = useEdition();
   const dictating = speech.listening || speech.connecting;
   const voiceDraftInProgress = dictating || voice.phase === "stopping" || voice.phase === "paused";
+  const effectiveSkillThreadId = initialChatThreadId ?? (isGuestLocal ? threadId : null);
+  const effectiveSkillSessionToken = sessionToken ?? (isGuestLocal ? "guest-local-offline" : null);
+  const effectiveSkillOrgId = orgId ?? (isGuestLocal ? "guest-local-org" : null);
 return (<div
           className={cn(
             chatComposerSurface,
@@ -200,17 +203,17 @@ return (<div
                   <ComposerIconButton
                     label={t("chatComposer.skills")}
                     title={
-                      initialChatThreadId === null || sessionToken === null
-                        ? t("chatComposer.skillsUnavailable", { reason: sessionToken === null ? t("chatComposer.loginRequired") : t("chatComposer.conversationRequired") })
+                      effectiveSkillThreadId === null || effectiveSkillSessionToken === null
+                        ? t("chatComposer.skillsUnavailable", { reason: effectiveSkillSessionToken === null ? t("chatComposer.loginRequired") : t("chatComposer.conversationRequired") })
                         : skillTrigger.mountedCount > 0 ? t("chatComposer.skillsMounted", { count: skillTrigger.mountedCount }) : t("chatComposer.skillsHint")
                     }
                     data-testid="chat-skill-mount"
                     data-mounted-count={skillTrigger.mountedCount}
                     data-placeholder-reason={
-                      sessionToken === null ? "login" : initialChatThreadId === null ? "no-thread" : undefined
+                      effectiveSkillSessionToken === null ? "login" : effectiveSkillThreadId === null ? "no-thread" : undefined
                     }
                     aria-haspopup="listbox"
-                    disabled={!canWrite || archived || initialChatThreadId === null || sessionToken === null || !skillTrigger.canOpen}
+                    disabled={!canWrite || archived || effectiveSkillThreadId === null || effectiveSkillSessionToken === null || !skillTrigger.canOpen}
                     badge={skillTrigger.mountedCount}
                     onClick={() => setSkillOpenRequest((n) => n + 1)}
                   >
@@ -238,13 +241,13 @@ return (<div
                     disabled={!canWrite || agentOptions.status !== "ready" || archived}
                   />
                 </span>
-                {initialChatThreadId !== null && orgId !== null && sessionToken !== null ? (
+                {effectiveSkillThreadId !== null && effectiveSkillOrgId !== null && effectiveSkillSessionToken !== null ? (
                   <ChatSkillMountPanel
                     variant="composer"
                     actingAgentId={actingAgentId}
-                    threadId={initialChatThreadId}
-                    orgId={orgId}
-                    bearer={sessionToken}
+                    threadId={effectiveSkillThreadId}
+                    orgId={effectiveSkillOrgId}
+                    bearer={effectiveSkillSessionToken}
                     mentionQuery={skillMention?.query ?? null}
                     /* issue #2046（CK-P2）——v2 轨道触发符 `/`（对齐 Claude Code），旧轨道缺省仍是 `#`。 */
                     mentionTriggerChar="/"
@@ -252,6 +255,7 @@ return (<div
                     openRequest={skillOpenRequest}
                     onTriggerStateChange={setSkillTrigger}
                     onMountsChange={setMountedSkillsCount}
+                    onMountedSkillIdsChange={setMountedSkillIds}
                   />
                 ) : null}
                 </>}

@@ -23,6 +23,13 @@ import { skillPickerDisplay } from "@/lib/skill-picker-display";
 import { skillTaskDescription } from "@/lib/skill-task-description";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { describeMessageFailure } from "@/lib/live-chat";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
+import {
+  fetchGuestSkillsWithLocalCoreFallback,
+  listGuestThreadSkillMounts,
+  mountGuestThreadSkill,
+  unmountGuestThreadSkill,
+} from "@/lib/guest-skills-agents-store";
 import { useChatPopoverSlot } from "./chat-popover-coordinator";
 
 /**
@@ -76,6 +83,7 @@ export function ChatSkillMountPanel({
   mentionTriggerChar = "#",
   onMentionMounted,
   onMountsChange,
+  onMountedSkillIdsChange,
   onMountsSnapshotChange,
   variant = "row",
   openRequest = 0,
@@ -131,6 +139,8 @@ export function ChatSkillMountPanel({
    * 单一事实源仍是这里的 `listThreadMounts`）。
    */
   onMountsChange?: (count: number) => void;
+  /** Forwards the active mounted skill IDs for request-level execution props. */
+  onMountedSkillIdsChange?: (skillIds: readonly string[]) => void;
   /**
    * D5（chat-main-fidelity-rubric.md）—— 把完整挂载列表（含 `mountedAt`/`removedAt`
    * 时间窗）与已解析的 skill 名称一并转发，供 `ChatLiveMessagePanel` 按「某条消息
@@ -148,6 +158,7 @@ export function ChatSkillMountPanel({
 }) {
   const hostSkillId = React.useContext(HostMountedSkillIdContext);
   const { t, locale } = useI18n();
+  const isGuestLocal = isGuestLocalSession(bearer);
   const [mounts, setMounts] = React.useState<readonly ThreadSkillMount[]>([]);
   const roleScopeKey = JSON.stringify([orgId, threadId, bearer, actingAgentId ?? null]);
   const liveScope = React.useRef(roleScopeKey);
@@ -156,6 +167,22 @@ export function ChatSkillMountPanel({
   const [roleScope, setRoleScope] = React.useState<{ key: string; versions: ReadonlyMap<string, ReadonlySet<string>>; pending: readonly PendingRoleSkill[]; general: boolean } | null>(null);
   const loadPool = React.useCallback(async () => {
     const key = roleScopeKey;
+    if (isGuestLocal) {
+      const items = await fetchGuestSkillsWithLocalCoreFallback(locale);
+      if (liveScope.current !== key) return;
+      const enabled = items.filter((item) => item.status === "已启用" || item.status === "草稿");
+      const versions = new Map<string, Set<string>>();
+      for (const item of enabled) {
+        if (item.currentVersionId) {
+          const pinned = versions.get(item.skillId) ?? new Set<string>();
+          pinned.add(item.currentVersionId);
+          versions.set(item.skillId, pinned);
+        }
+      }
+      setRoleScope({ key, versions, pending: [], general: true });
+      setRawPool(enabled);
+      return;
+    }
     const [items, profile] = await Promise.all([
       listSkills(orgId), actingAgentId ? getAgentDirectoryProfile(actingAgentId) : Promise.resolve(null),
     ]);
@@ -181,8 +208,18 @@ export function ChatSkillMountPanel({
     const pendingBindings = profile ? (profile as typeof profile & { pendingSkillBindings?: readonly PendingRoleSkill[] }).pendingSkillBindings ?? [] : [];
     setRoleScope({ key, versions, pending: pendingBindings, general });
     setRawPool(general ? enabled : enabled.filter((item) => versions.has(item.skillId)));
-  }, [actingAgentId, orgId, roleScopeKey]);
-  const scopedMounts = actingAgentId ? (roleScope?.key === roleScopeKey ? (roleScope.general ? mounts : mounts.filter((entry) => roleScope.versions.get(entry.skillId)?.has(entry.versionId))) : []) : mounts;
+  }, [actingAgentId, isGuestLocal, locale, orgId, roleScopeKey]);
+  const scopedMounts = React.useMemo(
+    () =>
+      actingAgentId
+        ? roleScope?.key === roleScopeKey
+          ? roleScope.general
+            ? mounts
+            : mounts.filter((entry) => roleScope.versions.get(entry.skillId)?.has(entry.versionId))
+          : []
+        : mounts,
+    [actingAgentId, mounts, roleScope, roleScopeKey],
+  );
 
   /**
    * ⚠ 服务端下发的乐观锁版本号，**不在客户端拼**（契约 `listThreadDeviations.out.version`）。
@@ -265,6 +302,14 @@ export function ChatSkillMountPanel({
     const requestGeneration = ++generation.current;
     setLoading(true);
     setFailure(null);
+    if (isGuestLocal) {
+      const localMounts = listGuestThreadSkillMounts(threadId);
+      if (generation.current !== requestGeneration) return;
+      setMounts(localMounts);
+      setVersion("guest-local-v1");
+      setLoading(false);
+      return;
+    }
     try {
       const view = await listThreadMounts(threadId, projectId, bearer);
       if (generation.current !== requestGeneration) return;
@@ -276,7 +321,7 @@ export function ChatSkillMountPanel({
     } finally {
       if (generation.current === requestGeneration) setLoading(false);
     }
-  }, [bearer, projectId, threadId]);
+  }, [bearer, isGuestLocal, projectId, threadId]);
 
   const latestReload = React.useRef(reload);
   latestReload.current = reload;
@@ -286,7 +331,10 @@ export function ChatSkillMountPanel({
 
   React.useEffect(() => {
     onMountsChange?.(scopedMounts.length);
-  }, [scopedMounts.length, onMountsChange]);
+    onMountedSkillIdsChange?.(
+      scopedMounts.filter((entry) => entry.removedAt === null).map((entry) => entry.skillId),
+    );
+  }, [scopedMounts, onMountsChange, onMountedSkillIdsChange]);
 
   React.useEffect(() => {
     if (!onMountsSnapshotChange) return;
@@ -378,6 +426,16 @@ export function ChatSkillMountPanel({
    */
   const mount = async (skillId: string) => {
     const item = currentPool.find((candidate) => candidate.skillId === skillId);
+    if (isGuestLocal) {
+      if (!item || pending || cleaning) return;
+      const viaMention = mentionOpenedRef.current;
+      setPicking(false);
+      const nextMounts = mountGuestThreadSkill(threadId, item);
+      setMounts(nextMounts);
+      mentionOpenedRef.current = false;
+      if (viaMention) onMentionMounted?.();
+      return;
+    }
     if (version === null || pending || cleaning || (actingAgentId && (!item || !roleScope?.versions.get(skillId)?.has(item.currentVersionId ?? "")))) return;
     const key = roleScopeKey;
     const viaMention = mentionOpenedRef.current;
@@ -405,6 +463,11 @@ export function ChatSkillMountPanel({
 
   const unmount = async (mountId: string) => {
     if (pending) return;
+    if (isGuestLocal) {
+      const nextMounts = unmountGuestThreadSkill(threadId, mountId);
+      setMounts(nextMounts);
+      return;
+    }
     setPending(true);
     setFailure(null);
     try {

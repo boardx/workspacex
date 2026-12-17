@@ -12,6 +12,7 @@ import { WorkSkillCatalog } from "@/components/skill/work-skill-catalog";
 import { useSession } from "@/components/session/session-provider";
 import { useI18n } from "@/lib/i18n/provider";
 import { agentChatHref } from "@/lib/agent-directory";
+import { isGuestModeActive } from "@/lib/guest-skills-agents-store";
 import type { AiCatalogKind } from "@/lib/ai-catalog-admin";
 
 
@@ -123,9 +124,15 @@ function OrganizationAiCatalogInner({
         />
       ) : kind === "agent" ? (
         <AgentDirectoryWorkspace
-          onStartChat={(id, prefill) =>
-            router.push(agentChatHref(id, prefill))
-          }
+          onStartChat={(id, prefill) => {
+            if (isGuestModeActive(session?.sessionToken)) {
+              const params = new URLSearchParams({ guest: "1", agentId: id });
+              if (prefill) params.set("prefill", prefill);
+              router.push(`/chat?${params.toString()}`);
+              return;
+            }
+            router.push(agentChatHref(id, prefill));
+          }}
         />
       ) : active === "catalog" ? (
         <CapabilityCatalogScreen kind="skill" />

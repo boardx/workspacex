@@ -4,6 +4,7 @@ import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
 import { DeniedState, LoadingSkeleton } from "@/components/work-stack/states";
 import { OfficialDigitalHumanPanel } from "@/components/admin/official-digital-human-panel";
+import { isGuestModeActive, listGuestOfficialDigitalExperts } from "@/lib/guest-skills-agents-store";
 import { AgentDirectory } from "./agent-directory";
 
 export function AgentDirectoryWorkspace({
@@ -23,6 +24,17 @@ export function AgentDirectoryWorkspace({
   }
   const revision = scope.current.revision;
   const [refresh, setRefresh] = React.useState({ revision: -1, value: 0 });
+  const isGuestLocal = isGuestModeActive(session?.sessionToken);
+  if (isGuestLocal) {
+    return (
+      <AgentDirectory
+        key={`guest-${revision}`}
+        fetchDirectory={async (filters) => listGuestOfficialDigitalExperts(filters)}
+        onStartChat={onStartChat}
+        canManageOfficial={false}
+      />
+    );
+  }
   if (!session) {
     return status === "anonymous"
       ? <DeniedState testid="agent-directory-session-denied" />

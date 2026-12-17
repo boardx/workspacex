@@ -47,6 +47,15 @@ import {
   type SkillDetail,
   type SkillListItem,
 } from "@/lib/live-skill";
+import {
+  GUEST_CORE_SKILLS,
+  fetchGuestSkillsWithLocalCoreFallback,
+  forkGuestSkillFromTemplate,
+  getGuestSkillDetail,
+  isGuestModeActive,
+  listGuestSkills,
+  runSkillTrialWithFallback,
+} from "@/lib/guest-skills-agents-store";
 
 /**
  * G2/G6（2026-08-14，人类实测：点开一张「从外部 URL 导入的 skill」卡片报
@@ -132,7 +141,8 @@ type LoadState =
 export function SkillCatalogLive() {
   const { session, identity } = useSession();
   const { locale, t } = useI18n();
-  const orgId = session?.currentOrgId ?? null;
+  const isGuestLocal = isGuestModeActive(session?.sessionToken);
+  const orgId = session?.currentOrgId ?? (isGuestLocal ? "guest-local-org" : null);
 
   if (orgId === null) {
     return (
@@ -145,7 +155,14 @@ export function SkillCatalogLive() {
     );
   }
 
-  return <Catalog orgId={orgId} orgName={currentOrganizationLabel(identity?.org.name, locale)} canManage={identity?.orgRole === "admin"} />;
+  return (
+    <Catalog
+      orgId={orgId}
+      orgName={isGuestLocal ? t("bilingualR13R14.skill.live.guestOrgName") : currentOrganizationLabel(identity?.org.name, locale)}
+      canManage={isGuestLocal || identity?.orgRole === "admin"}
+      isGuestLocal={isGuestLocal}
+    />
+  );
 }
 
 /**
@@ -173,7 +190,17 @@ type DetailState =
   | { readonly skillId: string; readonly status: "error"; readonly message: string }
   | { readonly skillId: string; readonly status: "ready"; readonly detail: SkillDetail };
 
-function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string; canManage: boolean }) {
+function Catalog({
+  orgId,
+  orgName,
+  canManage,
+  isGuestLocal = false,
+}: {
+  orgId: string;
+  orgName: string;
+  canManage: boolean;
+  isGuestLocal?: boolean;
+}) {
   const { locale, t } = useI18n();
   /**
    * 「编辑源码」目的地——人类反馈（2026-08-17）：点击「编辑」应该打开一个新的界面，
@@ -198,47 +225,52 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
   const [state, setState] = React.useState<LoadState>({ orgId, status: "loading" });
   const [pending, setPending] = React.useState<readonly PendingRow[]>([]);
   const [creating, setCreating] = React.useState(false);
-  // F192（design-delta `skill-model-a-b-convergence` 选项②）：默认 tab 从「完全新建
-  // （契约表单）」改成「从 GitHub 导入」——`form` 这条路径已经不存在了。
-  const [createMode, setCreateMode] = React.useState<CreateMode>("import");
+  const [createMode, setCreateMode] = React.useState<CreateMode>(isGuestLocal ? "market" : "import");
   const [notice, setNotice] = React.useState<string | null>(null);
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
   const [detailState, setDetailState] = React.useState<DetailState | null>(null);
 
-  /** 返回是否真的刷新成功——`SkillUrlImportPanel` 的 `onImported` 契约要求这个布尔值。 */
+  /** Returns whether the catalog refresh succeeded. */
   const load = React.useCallback(async (): Promise<boolean> => {
     if (currentOrgId.current !== orgId) return false;
     const request = ++generation.current;
     setState({ orgId, status: "loading" });
+    if (isGuestLocal) {
+      const guestRows = await fetchGuestSkillsWithLocalCoreFallback(locale);
+      if (request !== generation.current || currentOrgId.current !== orgId) return false;
+      setState({ orgId, status: "ready", rows: guestRows });
+      setPending((prev) => prev.filter((p) => p.afterRequest >= request));
+      return true;
+    }
     try {
       const rows = await listSkills(orgId, locale);
-      // 换组织后到达的旧响应不得覆盖新组织的真实请求（同 `capability-catalog-screen.tsx`）。
       if (request !== generation.current || currentOrgId.current !== orgId) return false;
       setState({ orgId, status: "ready", rows });
-      // 这次读取**发起于**编号 `request`：它只对更早的乐观行有发言权（见 `PendingRow`）。
       setPending((prev) => prev.filter((p) => p.afterRequest >= request));
       return true;
     } catch (error) {
       if (request !== generation.current || currentOrgId.current !== orgId) return false;
+      if (error instanceof ApiError && error.status === 401) {
+        setState({ orgId, status: "ready", rows: listGuestSkills(locale) });
+        return true;
+      }
       setState({ orgId, status: "error", message: describeError(error, locale) });
       return false;
     }
-  }, [orgId, locale]);
+  }, [orgId, locale, isGuestLocal]);
 
   React.useEffect(() => {
-    // 换组织 = 上一组织的提示与面板全部作废：它们说的是另一个组织发生过的事。
     setCreating(false);
-    setCreateMode("import");
+    setCreateMode(isGuestLocal ? "market" : "import");
     setNotice(null);
     setSelectedKey(null);
     setDetailState(null);
-    // 乐观行同理作废：它说的是另一个组织里刚发生的事。
     setPending([]);
     void load();
     return () => {
       generation.current += 1;
     };
-  }, [load]);
+  }, [load, isGuestLocal]);
 
   // 渲染期就按组织收口：effect 在 paint 之后才跑，只靠它会让新组织短暂继承旧组织的行。
   const visibleState: LoadState = React.useMemo(
@@ -301,6 +333,13 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
       setDetailState(null);
       return;
     }
+    if (isGuestLocal || selectedKey.startsWith("guest-")) {
+      const localDetail = getGuestSkillDetail(selectedKey, locale);
+      if (localDetail) {
+        setDetailState({ skillId: selectedKey, status: "ready", detail: localDetail });
+        return;
+      }
+    }
     let cancelled = false;
     setDetailState({ skillId: selectedKey, status: "loading" });
     getSkillDetail(selectedKey, locale)
@@ -308,12 +347,18 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
         if (!cancelled) setDetailState({ skillId: selectedKey, status: "ready", detail });
       })
       .catch((error) => {
-        if (!cancelled) setDetailState({ skillId: selectedKey, status: "error", message: describeError(error, locale) });
+        if (cancelled) return;
+        const localFallback = getGuestSkillDetail(selectedKey, locale);
+        if (localFallback) {
+          setDetailState({ skillId: selectedKey, status: "ready", detail: localFallback });
+          return;
+        }
+        setDetailState({ skillId: selectedKey, status: "error", message: describeError(error, locale) });
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedKey, selectedNeedsDetail, locale]);
+  }, [selectedKey, selectedNeedsDetail, locale, isGuestLocal]);
 
   function onStatusChanged(skillId: string, status: SkillListItem["status"]) {
     /**
@@ -366,7 +411,11 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
             <span className="text-14 font-semibold">{orgName}</span>
             <span className="font-mono text-10 text-muted-foreground">{t("bilingualR13R14.skill.live.orgId", { orgId })}</span>
           </div>
-          <Badge tone="outline">{t("bilingualR13R14.skill.live.realData")}</Badge>
+          <Badge tone="outline">
+            {isGuestLocal
+              ? t("bilingualR13R14.skill.live.guestLocalBadge")
+              : t("bilingualR13R14.skill.live.realData")}
+          </Badge>
         </div>
       }
       headerActions={canManage ?
@@ -500,7 +549,7 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
       {creating && canManage ? (
         <Modal
           title={t("bilingualR13R14.skill.live.modalTitle")}
-          subtitle={t("bilingualR13R14.skill.live.modalSubtitle")}
+          subtitle={t("bilingualR13R14.skill.live.modalSubtitleV2")}
           onClose={() => setCreating(false)}
           testid="skill-create-modal"
           width="lg"
@@ -510,7 +559,22 @@ function Catalog({ orgId, orgName, canManage }: { orgId: string; orgName: string
             {createMode === "import" ? (
               <SkillUrlImportPanel key={orgId} onImported={load} />
             ) : null}
-            {createMode === "market" ? <MarketPickUnavailable /> : null}
+            {createMode === "market" ? (
+              <CatalogTemplateForkPanel
+                onForked={(created) => {
+                  const afterRequest = generation.current;
+                  setPending((prev) => [{ afterRequest, row: created }, ...prev]);
+                  setState((prev) =>
+                    prev.orgId === orgId && prev.status === "ready"
+                      ? { ...prev, rows: [created, ...prev.rows.filter((r) => r.skillId !== created.skillId)] }
+                      : prev,
+                  );
+                  setNotice(t("bilingualR13R14.skill.live.forkSavedNotice", { name: created.name }));
+                  setCreating(false);
+                  setSelectedKey(created.skillId);
+                }}
+              />
+            ) : null}
           </div>
         </Modal>
       ) : null}
@@ -564,7 +628,7 @@ function CreateModeTabs({
   const { t } = useI18n();
   const tabs: readonly { id: CreateMode; label: string }[] = [
     { id: "import", label: t("bilingualR13R14.skill.live.modeImport") },
-    { id: "market", label: t("bilingualR13R14.skill.live.modeMarket") },
+    { id: "market", label: t("bilingualR13R14.skill.live.modeTemplateFork") },
   ];
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="skill-create-mode-tabs">
@@ -584,15 +648,95 @@ function CreateModeTabs({
   );
 }
 
-function MarketPickUnavailable() {
-  const { t } = useI18n();
+function CatalogTemplateForkPanel({
+  onForked,
+}: {
+  readonly onForked: (created: SkillListItem) => void;
+}) {
+  const { locale, t } = useI18n();
+  const [templateSkillId, setTemplateSkillId] = React.useState<string>(GUEST_CORE_SKILLS[0]!.skillId);
+  const selectedSeed = React.useMemo(
+    () => GUEST_CORE_SKILLS.find((item) => item.skillId === templateSkillId) ?? GUEST_CORE_SKILLS[0]!,
+    [templateSkillId],
+  );
+  const [name, setName] = React.useState<string>(() =>
+    locale === "en" ? `${selectedSeed.name.en} (Custom)` : `${selectedSeed.name.zh}（自定义）`,
+  );
+  const [promptTemplate, setPromptTemplate] = React.useState<string>(() =>
+    locale === "en" ? selectedSeed.promptTemplate.en : selectedSeed.promptTemplate.zh,
+  );
+
+  const handleTemplateChange = (nextId: string) => {
+    setTemplateSkillId(nextId);
+    const seed = GUEST_CORE_SKILLS.find((item) => item.skillId === nextId) ?? GUEST_CORE_SKILLS[0]!;
+    setName(locale === "en" ? `${seed.name.en} (Custom)` : `${seed.name.zh}（自定义）`);
+    setPromptTemplate(locale === "en" ? seed.promptTemplate.en : seed.promptTemplate.zh);
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const created = forkGuestSkillFromTemplate(
+      {
+        templateSkillId,
+        name,
+        promptTemplate,
+      },
+      locale,
+    );
+    onForked(created);
+  };
+
   return (
-    <Card data-testid="skill-create-market-unavailable">
-      <CardContent className="flex flex-col gap-1.5 pt-4">
-        <p className="text-12 font-medium">{t("bilingualR13R14.skill.live.marketUnavailableTitle")}</p>
-        <p className="text-11 leading-relaxed text-muted-foreground">
-          {t("bilingualR13R14.skill.live.marketUnavailableBody")}
-        </p>
+    <Card data-testid="skill-create-template-fork">
+      <CardContent className="flex flex-col gap-3 pt-4">
+        <div className="flex flex-col gap-1">
+          <p className="text-12 font-medium text-card-foreground">{t("bilingualR13R14.skill.live.forkHeading")}</p>
+          <p className="text-11 leading-relaxed text-muted-foreground">
+            {t("bilingualR13R14.skill.live.forkHint")}
+          </p>
+        </div>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <Field id="skill-fork-template" label={t("bilingualR13R14.skill.live.forkTemplateLabel")}>
+            <select
+              id="skill-fork-template"
+              data-testid="skill-fork-template-select"
+              value={templateSkillId}
+              onChange={(e) => handleTemplateChange(e.target.value)}
+              className="h-9 rounded-control border border-border bg-background px-2.5 text-12 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {GUEST_CORE_SKILLS.map((seed) => (
+                <option key={seed.skillId} value={seed.skillId}>
+                  {locale === "en" ? seed.name.en : seed.name.zh}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field id="skill-fork-name" label={t("bilingualR13R14.skill.live.forkNameLabel")}>
+            <Input
+              id="skill-fork-name"
+              data-testid="skill-fork-name-input"
+              value={name}
+              placeholder={t("bilingualR13R14.skill.live.forkNamePlaceholder")}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field id="skill-fork-prompt" label={t("bilingualR13R14.skill.live.forkPromptLabel")}>
+            <textarea
+              id="skill-fork-prompt"
+              data-testid="skill-fork-prompt-input"
+              rows={4}
+              value={promptTemplate}
+              placeholder={t("bilingualR13R14.skill.live.forkPromptPlaceholder")}
+              onChange={(e) => setPromptTemplate(e.target.value)}
+              className="w-full rounded-control border border-border bg-background px-2.5 py-2 text-12 text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </Field>
+          <div className="flex justify-end">
+            <Button type="submit" size="sm" variant="primary" data-testid="skill-fork-submit">
+              {t("bilingualR13R14.skill.live.forkSaveAction")}
+            </Button>
+          </div>
+        </form>
       </CardContent>
     </Card>
   );
@@ -626,6 +770,45 @@ function DetailBody({
 }) {
   const { locale, t } = useI18n();
   const { contract, gateResults } = detail;
+  const [trialInput, setTrialInput] = React.useState("");
+  const [trialRunning, setTrialRunning] = React.useState(false);
+  const [trialError, setTrialError] = React.useState<string | null>(null);
+  const [trialOutput, setTrialOutput] = React.useState<string | null>(detail.latestTrialRun?.output ?? null);
+  const [trialMode, setTrialMode] = React.useState<"api" | "local-fallback" | null>(null);
+
+  React.useEffect(() => {
+    setTrialOutput(detail.latestTrialRun?.output ?? null);
+    setTrialError(null);
+    setTrialMode(null);
+  }, [detail.skill.skillId, detail.latestTrialRun?.output]);
+
+  const handleTrialRun = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = trialInput.trim();
+    if (!trimmed) {
+      setTrialError(t("bilingualR13R14.skill.live.trialRunInputRequired"));
+      return;
+    }
+    setTrialRunning(true);
+    setTrialError(null);
+    try {
+      const result = await runSkillTrialWithFallback(
+        {
+          skillId: detail.skill.skillId,
+          versionId: detail.currentVersionId ?? detail.skill.currentVersionId ?? detail.skill.skillId,
+          sampleInput: trimmed,
+          skillName: detail.skill.name,
+          promptTemplate: contract.promptTemplate,
+        },
+        locale,
+      );
+      setTrialOutput(result.output);
+      setTrialMode(result.mode);
+    } finally {
+      setTrialRunning(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-3" data-testid="skill-detail-contract">
       <Block label={t("bilingualR13R14.skill.live.promptTemplate")} body={contract.promptTemplate} />
@@ -651,12 +834,54 @@ function DetailBody({
         </Badge>
       </div>
 
-      {detail.latestTrialRun === null ? (
+      <form
+        onSubmit={(e) => void handleTrialRun(e)}
+        className="flex flex-col gap-2 rounded-md border border-border-subtle bg-panel p-3"
+        data-testid="skill-trial-run-form"
+      >
+        <Label htmlFor="skill-trial-run-input">{t("bilingualR13R14.skill.live.trialRunTitle")}</Label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            id="skill-trial-run-input"
+            data-testid="skill-trial-run-input"
+            value={trialInput}
+            placeholder={t("bilingualR13R14.skill.live.trialRunPlaceholder")}
+            onChange={(e) => setTrialInput(e.target.value)}
+            disabled={trialRunning}
+            className="min-w-0 flex-1"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            variant="primary"
+            disabled={trialRunning}
+            data-testid="skill-trial-run-submit"
+          >
+            {trialRunning
+              ? t("bilingualR13R14.skill.live.trialRunRunning")
+              : t("bilingualR13R14.skill.live.trialRunSubmit")}
+          </Button>
+        </div>
+        {trialError ? (
+          <p role="alert" data-testid="skill-trial-run-error" className="text-11 text-destructive">
+            {trialError}
+          </p>
+        ) : null}
+        {trialMode === "local-fallback" ? (
+          <p className="text-10 text-muted-foreground">
+            {t("bilingualR13R14.skill.live.trialRunLocalNote")}
+          </p>
+        ) : null}
+      </form>
+
+      {trialOutput === null ? (
         <p data-testid="skill-detail-trialrun-empty" className="text-11 text-muted-foreground">
           {t("bilingualR13R14.skill.live.trialRunEmpty")}
         </p>
       ) : (
-        <Block label={t("bilingualR13R14.skill.live.trialRunOutput")} body={detail.latestTrialRun.output} />
+        <div data-testid="skill-detail-trialrun-output">
+          <Block label={t("bilingualR13R14.skill.live.trialRunOutput")} body={trialOutput} />
+        </div>
       )}
 
       <GatePanel detail={detail} onStatusChanged={onStatusChanged} />
