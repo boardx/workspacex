@@ -158,7 +158,7 @@ describe("F180 signed guided-research visual contract", () => {
     const search = render(<GuidedResearchFlow step="search" sessionId="grs-visual" />);
     await screen.findByTestId("research-flow-search");
     expect(search.container).not.toHaveTextContent("演示检索结果");
-    fireEvent.click(screen.getByRole("button", { name: /查看研究资料/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "研究视图" }), { target: { value: "sources" } });
     for (const sourceLink of within(screen.getByTestId("guided-research-source-evidence")).getAllByRole("link")) {
       expect(sourceLink).toHaveAttribute("href", "https://example.org/policy");
     }
@@ -177,7 +177,7 @@ describe("F180 signed guided-research visual contract", () => {
     await screen.findByTestId("research-flow-search");
     expect(screen.queryByRole("heading", { name: "研究检索进度" })).not.toBeInTheDocument();
     expect(screen.queryByText("查看全部来源与 Markdown")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText(/查看研究资料/));
+    fireEvent.change(screen.getByRole("combobox", { name: "研究视图" }), { target: { value: "sources" } });
     expect(screen.getByRole("list", { name: "已获取的研究资料" })).toBeVisible();
     expect(screen.getByTestId("guided-research-source-workspace")).toBeVisible();
 

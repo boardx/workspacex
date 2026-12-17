@@ -151,7 +151,7 @@ describe("step-aligned research transitions", () => {
     expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
 
-  it("keeps history out of other steps and available beside the current report", async () => {
+  it("keeps history separate and restores the current report from the view picker", async () => {
     const state = runtimeFixture("report");
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...state,
       progress: { stage: "searching", completed: 1, total: 2 },
@@ -164,7 +164,13 @@ describe("step-aligned research transitions", () => {
     view.unmount();
     render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()} />);
     await screen.findByTestId("research-report");
-    expect(screen.getByTestId("research-report-history")).toBeInTheDocument();
+    const picker = screen.getByRole("combobox", { name: "研究视图" });
+    expect(screen.queryByTestId("research-report-history")).not.toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: "history" } });
+    expect(screen.getByTestId("research-report-history")).toBeVisible();
+    expect(screen.getByTestId("research-report")).not.toBeVisible();
+    fireEvent.change(picker, { target: { value: "output" } });
+    expect(screen.getByTestId("research-report")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "研究报告" })).not.toBeInTheDocument();
     expect(screen.getByTestId("research-report-document").compareDocumentPosition(screen.getByTestId("research-report-actions")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
