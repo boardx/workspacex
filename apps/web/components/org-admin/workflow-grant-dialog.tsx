@@ -10,7 +10,7 @@ import {
 import { cn } from "@/lib/utils";
 import { capabilityLevelCopy, capabilityCopy } from "@/lib/workflow-capability-grant-copy";
 import type { SideEffectCap } from "@/lib/live-workflow-capability-grants";
-import { covers, type CapabilityRow } from "./workflow-grant-model";
+import { covers, type CapabilityRow, type WorkflowRow } from "./workflow-grant-model";
 
 const LEVELS = ["read", "write", "external_send"] as const;
 type Level = (typeof LEVELS)[number];
@@ -20,9 +20,10 @@ type Level = (typeof LEVELS)[number];
  * 选「只读」= 撤销授权（回到默认）；等级不变时确认按钮禁用，避免产生一条无意义的审计记录。
  */
 export function WorkflowGrantDialog({
-  row, busy, error, onCancel, onConfirm,
+  row, workflows, busy, error, onCancel, onConfirm,
 }: {
   row: CapabilityRow | null;
+  workflows: readonly WorkflowRow[];
   busy: boolean;
   error: string | null;
   onCancel: () => void;
@@ -38,12 +39,16 @@ export function WorkflowGrantDialog({
   const current = toLevel(row.current);
   const unchanged = level === current && row.grant.configured === (level !== "read");
   const revoking = level === "read";
-  const stillBlocked = row.uses.filter((u) => !covers(level, u.requiredCap));
-  const unblocked = row.uses.filter((u) => covers(level, u.requiredCap) && !covers(row.current, u.requiredCap));
+  // Changing a single grant cannot resolve a different blocked capability in the same workflow.
+  const blockedElsewhere = new Set(workflows
+    .filter((flow) => flow.items.some((item) => item.category !== row.category && !item.ok))
+    .map((flow) => flow.workflow.workflowId));
+  const stillBlocked = row.uses.filter((use) => blockedElsewhere.has(use.workflowId) || !covers(level, use.requiredCap));
+  const unblocked = row.blocked.filter((use) => !blockedElsewhere.has(use.workflowId) && covers(level, use.requiredCap));
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>
-      <DialogContent className="max-w-lg overflow-y-auto" data-testid="workflow-grant-dialog" closeTestId="workflow-grant-dialog-close">
+      <DialogContent hideClose={busy} aria-busy={busy} className="max-w-lg overflow-y-auto" data-testid="workflow-grant-dialog" closeTestId="workflow-grant-dialog-close">
         <DialogHeader>
           <DialogTitle className="text-16 font-semibold">{t("workflowGrants.dialogTitle", { label: copy.label })}</DialogTitle>
           <DialogDescription className="text-12 text-muted-foreground">
@@ -51,7 +56,7 @@ export function WorkflowGrantDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <fieldset className="flex flex-col gap-2">
+        <fieldset disabled={busy} className="flex flex-col gap-2">
           <legend className="mb-1 text-12 font-medium">{t("workflowGrants.levels")}</legend>
           {LEVELS.map((l) => (
             <label
@@ -87,7 +92,7 @@ export function WorkflowGrantDialog({
           ))}
         </fieldset>
 
-        <div className="flex flex-col gap-1.5 rounded-control bg-muted p-3 text-12" data-testid="workflow-grant-impact">
+        <div className="flex flex-col gap-1.5 rounded-control bg-muted p-3 text-12" aria-live="polite" data-testid="workflow-grant-impact">
           <p className="font-medium">{t("workflowGrants.impact")}</p>
           {unblocked.length > 0 ? (
             <p>{t("workflowGrants.unblocked", { titles: unblocked.map((u) => workflowDisplayName(u.workflowKey, u.title, locale)).join(t("workflowGrants.listSeparator")) })}</p>

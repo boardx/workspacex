@@ -1,6 +1,6 @@
 "use client";
 
-import { SURVEY_OTHER_OPTION_ID, surveyChoices, type SurveyWorkflowQuestion } from "@repo/contracts/survey";
+import { isSurveyPageElement, SURVEY_OTHER_OPTION_ID, surveyChoices, type SurveyWorkflowQuestion } from "@repo/contracts/survey";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/provider";
@@ -48,12 +48,51 @@ export function ResponseFilters({ questions, value, onChange }: {
         </label>
       </>}
       <label className={fieldStyle}>
+        {t("survey.results.check")}
+        <select className={selectStyle} value={value.check} onChange={e => onChange({ ...value, check: e.target.value })}>
+          <option value="">{t("survey.results.allChecks")}</option>
+          <option value="required">{t("survey.results.requiredIssue")}</option>
+          <option value="invalid">{t("survey.results.invalidIssue")}</option>
+          <option value="material">{t("survey.results.hasFiles")}</option>
+        </select>
+      </label>
+      <label className={fieldStyle}>
+        {t("survey.results.maxCompletion")}
+        <Input type="number" min={0} max={100} step="any" value={value.maxCompletion}
+          onChange={e => onChange({ ...value, maxCompletion: e.target.value })} />
+      </label>
+      <label className={fieldStyle}>
+        {t("survey.results.reviewQuestion")}
+        <select className={selectStyle} value={value.auditQuestion}
+          onChange={e => onChange({ ...value, auditQuestion: e.target.value, auditState: "" })}>
+          <option value="">{t("survey.results.anyQuestion")}</option>
+          {questions.filter(q => !isSurveyPageElement(q)).map((q, i) => <option key={q.id} value={q.id}>{i + 1}. {q.title}</option>)}
+        </select>
+      </label>
+      <label className={fieldStyle}>
+        {t("survey.results.reviewState")}
+        <select className={selectStyle} disabled={!value.auditQuestion} value={value.auditState}
+          onChange={e => onChange({ ...value, auditState: e.target.value })}>
+          <option value="">{t("survey.results.allChecks")}</option>
+          {(["answered", "missing", "invalid", "skipped"] as const).map(state => (
+            <option key={state} value={state}>{t(`survey.results.${state}`)}</option>
+          ))}
+        </select>
+      </label>
+      <label className={fieldStyle}>
+        {t("survey.results.reasonQuery")}
+        <Input type="search" placeholder={t("survey.results.reasonHint")} value={value.reason}
+          onChange={e => onChange({ ...value, reason: e.target.value })} />
+      </label>
+      <label className={fieldStyle}>
         {t("survey.results.sortBy")}
         <select className={selectStyle} value={value.order} onChange={e => onChange({ ...value, order: e.target.value })}>
           <option value="source">{t("survey.results.sortSource")}</option>
           <option value="newest">{t("survey.results.sortNewest")}</option>
           <option value="oldest">{t("survey.results.sortOldest")}</option>
           <option value="shortest">{t("survey.results.sortShortest")}</option>
+          <option value="leastComplete">{t("survey.results.lowFirst")}</option>
+          <option value="mostComplete">{t("survey.results.highFirst")}</option>
           <option value="longest">{t("survey.results.sortLongest")}</option>
         </select>
       </label>
@@ -74,6 +113,11 @@ export function CsvSettings({ questions, anonymity, value, onChange }: {
   const canExpand = fields.some(({ question: q }) => q.type === "multi" || q.type === "image_multi" || q.type.startsWith("matrix_"));
   return (
     <div className="space-y-3 rounded-control border border-border p-3 text-12">
+      <label className="flex items-center gap-2 font-medium">
+        <input type="checkbox" checked={!!value.audit} onChange={e => onChange({ ...value, audit: e.target.checked })} />
+        {t("survey.results.csvAudit")}
+      </label>
+      {value.audit && <p className="text-muted-foreground">{t("survey.results.csvAuditHelp")}</p>}
       {canExpand && <>
         <label className="flex items-center gap-2 font-medium">
           <input type="checkbox" checked={value.wide} onChange={e => onChange({ ...value, wide: e.target.checked })} />
@@ -83,7 +127,7 @@ export function CsvSettings({ questions, anonymity, value, onChange }: {
       </>}
       <div className="flex flex-wrap items-center gap-2">
         <span>{t("survey.results.csvCount", { count: fields.filter(field => selected.has(field.question.id)).length, total: fields.length })}</span>
-        <Button size="sm" variant="ghost" onClick={() => onChange({ wide: value.wide })}>{t("survey.results.csvAll")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => onChange({ ...value, questionIds: undefined })}>{t("survey.results.csvAll")}</Button>
         <Button size="sm" variant="ghost" onClick={() => onChange({ ...value, questionIds: [] })}>{t("survey.results.csvNone")}</Button>
       </div>
       <div className="survey-scrollbar grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">

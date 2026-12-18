@@ -106,6 +106,8 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
   const [inputError, setInputError] = React.useState<MessageKey | null>(null);
   const [importedName, setImportedName] = React.useState<string | null>(null);
   const uploadButton = React.useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = React.useState(false);
+  const [pasteError, setPasteError] = React.useState(false);
   const goalInput = React.useRef<HTMLTextAreaElement>(null);
   const importErrorId = React.useId();
   const refocusImport = React.useRef(false);
@@ -163,6 +165,7 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
   }, [submitFailed, submitting]);
   const patch = (key: keyof typeof brief, value: string) => {
     setSubmitFailed(false);
+    if (key === "goal") setPasteError(false);
     setBrief((current) => ({ ...current, [key]: value }));
   };
   const loadedBrief = React.useRef<{ id: string; value: string } | null>(null);
@@ -264,13 +267,37 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
       {sessionId && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("research.intake.regenerate")}</p>}
         <h2 className="text-center text-2xl font-medium tracking-tight sm:text-3xl">{t("research.canvas.prompt")}</h2>
         <div className="research-prompt space-y-3 rounded-3xl bg-card p-4 sm:p-6">
-            <Textarea ref={goalInput} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-28 w-full resize-y border-0 p-1 text-base leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
+            <Textarea ref={goalInput}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              onKeyDown={event => {
+                if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                event.preventDefault();
+                if (!missingTopic) void confirm();
+              }}
+              onPaste={event => {
+                const field = event.currentTarget;
+                const pasted = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+                if (field.value.length - field.selectionEnd + field.selectionStart + pasted.length > goalLimit) {
+                  event.preventDefault();
+                  setPasteError(true);
+                }
+              }}
+              style={expanded ? { height: "45dvh" } : undefined} value={voicePreview ? (brief.goal ? `${brief.goal}\n\n${voicePreview}` : voicePreview) : brief.goal} readOnly={voiceBusy || importBusy} maxLength={Math.max(goalLimit, brief.goal.length)} onChange={(event) => patch("goal", event.target.value)} data-testid="research-brief-goal" aria-label={t("research.intake.goal")} aria-invalid={brief.goal.length > goalLimit || undefined} aria-describedby={brief.goal.length > goalLimit ? "research-goal-error" : undefined} className="min-h-28 w-full overscroll-contain resize-y border-0 p-1 text-base leading-relaxed shadow-none focus-visible:ring-2" placeholder={t("research.intake.placeholder")} />
+          {pasteError && <p role="alert" className="text-sm text-destructive">{t("research.goal.paste")}</p>}
+          {!!brief.goal && !brief.goal.trim() && <p role="status" className="text-sm text-muted-foreground">{t("research.goal.blank")}</p>}
+          {(expanded || brief.goal.length > 100 || brief.goal.includes("\n")) && <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="hidden sm:inline">{t("research.goal.shortcut")}</span>
+            <button type="button" className="min-h-9 underline" aria-expanded={expanded} onClick={() => {
+              setExpanded(!expanded);
+              goalInput.current?.focus({ preventScroll: true });
+            }}>{t(expanded ? "research.goal.fold" : "research.goal.expand")}</button>
+          </div>}
           <div className="research-tools flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-2 text-sm"><Telescope className="size-4" aria-hidden />Deep Research</span>
               <InterviewVoiceInput sessionToken={mounted ? authSession?.sessionToken ?? "" : ""} disabled={submitting || importBusy} onAppend={appendInput} onPreview={setVoicePreview} onBusyChange={setVoiceBusy} />
-              <WorkflowActionButton ref={uploadButton} variant="outline" loading={importBusy} aria-describedby={inputError ? importErrorId : undefined} disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
+              <WorkflowActionButton ref={uploadButton} title={t("research.goal.format")} variant="outline" loading={importBusy} aria-describedby={inputError ? importErrorId : undefined} disabled={submitting || voiceBusy || importBusy} onClick={() => fileInput.current?.click()}><Upload className="mr-2 size-4" />{t(importBusy ? "research.intake.importing" : "research.intake.upload")}</WorkflowActionButton>
               <input ref={fileInput} type="file" accept=".txt,.md,.markdown,.csv" aria-label={t("research.intake.uploadLabel")} hidden disabled={submitting || voiceBusy || importBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importFile(file); }} />
-            {brief.goal.length > 0 && <span className="ml-auto text-xs text-muted-foreground">{brief.goal.length} / {goalLimit}</span>}
+            {brief.goal.length > 0 && <span className={brief.goal.length >= goalLimit * 0.9 ? "ml-auto text-xs font-semibold text-warning" : "ml-auto text-xs text-muted-foreground"}>{brief.goal.length} / {goalLimit}</span>}
           <WorkflowActionBar className="ml-auto"><WorkflowActionButton variant="primary" className="research-start rounded-full transition-colors" disabled={submitting || voiceBusy || importBusy || !briefValid || brief.goal.length > goalLimit || !brief.goal.trim() || missingTopic} onClick={() => void confirm()} data-testid="research-confirm-brief">{t(submitting ? "research.intake.creating" : "research.intake.next")}<ArrowRight className="size-4" aria-hidden /></WorkflowActionButton></WorkflowActionBar>
             </div>
             {importedName && <p role="status" className="mt-2 break-words text-sm text-muted-foreground">{t("research.intake.importedFile", { name: importedName })}</p>}

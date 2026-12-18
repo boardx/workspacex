@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { ApiError } from "@/lib/api-client";
@@ -191,4 +191,71 @@ describe("OrganizationToolsScreen (#7857 capability binding)", () => {
     fireEvent.click(screen.getByTestId("org-tools-grant-submit"));
     expect(await screen.findByTestId("org-tools-grant-error")).toHaveTextContent("This capability is not registered.");
   });
+});
+
+describe("Tool grant guardrails", () => {
+  const binding = {
+    category: "knowledge.search", toolRef: "mcp:kb-1", enabled: true, grantState: "granted",
+    updatedBy: "admin", updatedAt: "2026-12-14T00:00:00Z",
+  };
+
+  it("keeps writes locked when access is denied, then allows a read-only retry", async () => {
+    mocks.listOrgToolCapabilityGrants.mockRejectedValueOnce(new ApiError(403, null, {})).mockResolvedValue({ items: [] });
+    render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Organization admin permission");
+    expect(screen.getByTestId("org-tools-grant-submit")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
+    await screen.findByTestId("org-tools-grants-empty");
+    expect(screen.getByTestId("org-tools-grant-submit")).toBeEnabled();
+    expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
+  });
+
+  it("filters by reference, exposes the selected server and prevents duplicate or invalid writes", async () => {
+    mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [binding] });
+    render(<I18nProvider initialLocale="en"><OrganizationToolsScreen category={binding.category} /></I18nProvider>);
+    const search = await screen.findByRole("searchbox", { name: "Search tool bindings" });
+    fireEvent.change(search, { target: { value: "other" } });
+    expect(screen.queryByTestId("org-tools-grant-row")).toBeNull();
+    fireEvent.change(search, { target: { value: " KB-1 " } });
+    expect(screen.getByTestId("org-tools-grant-row")).toBeVisible();
+    const server = screen.getByTestId("org-tools-pick-server-kb-1");
+    fireEvent.click(server);
+    expect(server).toHaveAttribute("aria-pressed", "true");
+    const submit = screen.getByTestId("org-tools-grant-submit");
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByTestId("org-tools-grant-category"), { target: { value: "bad category" } });
+    fireEvent.click(submit);
+    expect(screen.getByTestId("org-tools-grant-error")).toHaveTextContent("valid capability category");
+    expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
+  });
+
+  it("keeps the active search available after a revocation drops the standing grants below four", async () => {
+    const rows = [1, 2, 3, 4].map((i) => ({
+      grantId: String(i), toolName: `tool-${i}`, grantedByUserId: null, grantedAt: binding.updatedAt,
+    }));
+    mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [] });
+    mocks.listStandingToolGrants.mockResolvedValueOnce(rows).mockResolvedValue(rows.slice(1));
+    render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+    fireEvent.change(await screen.findByTestId("standing-tool-grants-search"), { target: { value: "tool-1" } });
+    fireEvent.click(screen.getByTestId("standing-tool-grant-revoke"));
+    expect(await screen.findByText("No matching records")).toBeVisible();
+    fireEvent.change(screen.getByTestId("standing-tool-grants-search"), { target: { value: "" } });
+    expect(screen.getAllByTestId("standing-tool-grant-row")).toHaveLength(3);
+    expect(mocks.revokeStandingToolGrant).toHaveBeenCalledWith("1");
+  });
+});
+
+it("locks global refresh while revoking and skips session-dependent reads after leaving the organization", async () => {
+  let finish!: () => void;
+  mocks.revokeStandingToolGrant.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+  mocks.listStandingToolGrants.mockResolvedValue([{
+    grantId: "g1", toolName: "snapshot", grantedByUserId: null, grantedAt: "2026-11-03T00:00:00Z",
+  }]);
+  mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [] });
+  const page = render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+  fireEvent.click(await screen.findByTestId("standing-tool-grant-revoke"));
+  expect(screen.getByRole("button", { name: /Refresh/ })).toBeDisabled();
+  page.unmount();
+  await act(async () => finish());
+  expect(mocks.listStandingToolGrants).toHaveBeenCalledTimes(1);
 });

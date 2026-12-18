@@ -1,0 +1,81 @@
+"use client";
+
+import * as React from "react";
+import { ChevronsLeft, ChevronsRight } from "lucide-react";
+import { useI18n } from "@/lib/i18n/provider";
+import { Button } from "@/components/ui/button";
+
+export const selectStyle = "h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-3 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+export function matchesPeople(query: string) {
+  const words = query.trim().toLowerCase().split(/\s+/);
+  return (...values: string[]) => {
+    const text = values.join(" ").toLowerCase();
+    return words.every(word => text.includes(word));
+  };
+}
+
+export function usePeoplePage<T>(rows: readonly T[], filters: string[]) {
+  const { t } = useI18n();
+  const [page, setPage] = React.useState(1);
+  const [size, setSize] = React.useState(10);
+  const filterKey = JSON.stringify(filters);
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  React.useEffect(() => setPage(1), [filterKey, size]);
+  React.useEffect(() => setPage(previous => Math.min(previous, pages)), [pages]);
+  const currentPage = Math.min(page, pages);
+  const start = (currentPage - 1) * size;
+  const pagination = (
+    <nav aria-label={t("orgPeople.pagination")} className="flex flex-wrap items-center justify-end gap-2 py-2 text-13">
+      <span role="status" className="mr-auto text-12 tabular-nums text-muted-foreground">
+        {t("orgPeople.range", { from: rows.length ? start + 1 : 0, to: Math.min(start + size, rows.length), count: rows.length })}
+      </span>
+      <select className={selectStyle} aria-label={t("orgPeople.pageSize")} value={size} onChange={e => setSize(Number(e.target.value))}>
+        {[10, 25, 50].map(value => <option key={value} value={value}>{t("orgPeople.perPage", { value })}</option>)}
+      </select>
+      <div className="flex flex-wrap items-center gap-2">
+        {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.first")} disabled={currentPage === 1} onClick={() => setPage(1)}>
+          <ChevronsLeft aria-hidden className="h-4 w-4" />
+        </Button>}
+        <Button type="button" variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>{t("orgPeople.previous")}</Button>
+        <span className="tabular-nums">{currentPage} / {pages}</span>
+        <Button type="button" variant="outline" size="sm" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>{t("orgPeople.next")}</Button>
+        {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.last")} disabled={currentPage === pages} onClick={() => setPage(pages)}>
+          <ChevronsRight aria-hidden className="h-4 w-4" />
+        </Button>}
+      </div>
+    </nav>
+  );
+  return { visibleRows: rows.slice(start, start + size), pagination };
+}
+
+// Invalidate superseded reads and pending follow-up actions on unmount.
+export function useLatestRead() {
+  const version = React.useRef(0);
+  React.useEffect(() => () => { version.current += 1; }, []);
+  return React.useCallback(() => {
+    const ticket = ++version.current;
+    return () => ticket === version.current;
+  }, []);
+}
+
+export function useRevokeConfirmation() {
+  const [confirming, setConfirming] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const cancel = React.useRef<HTMLButtonElement>(null);
+  const restore = React.useRef(false);
+  React.useEffect(() => {
+    if (confirming) cancel.current?.focus();
+    else if (restore.current) trigger.current?.focus();
+    restore.current = confirming;
+  }, [confirming]);
+  return {
+    confirming, trigger, cancel, setConfirming,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === "Escape" && confirming && !cancel.current?.disabled) {
+        event.preventDefault();
+        setConfirming(false);
+      }
+    },
+  };
+}

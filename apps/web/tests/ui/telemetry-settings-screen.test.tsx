@@ -92,3 +92,33 @@ describe("D9 上报设置页", () => {
     expect(screen.queryByTestId("admin-telemetry-toggle-health")).toBeNull();
   });
 });
+
+it("retries only the failed panel, distinguishes unchanged consent, and wraps JSON without altering it", async () => {
+  let attempts = 0;
+  let reports = 0;
+  apiRequest.mockImplementation(async (path: string) => {
+    if (path === S && ++attempts === 1) throw new TypeError();
+    if (path === L) {
+      if (++reports === 1) return { last: null };
+      return { last: { attemptedAt: report.periodEnd, outcome: "sent", omittedForLackOfData: [], report } };
+    }
+    return { ...settings(), intervalSeconds: 7200 };
+  });
+  render(<TelemetrySettingsScreen state="default" />);
+  await screen.findByTestId("admin-telemetry-failed");
+  fireEvent.click(screen.getByText("刷新设置"));
+  const toggle = await screen.findByTestId("admin-telemetry-toggle-usage");
+  expect(toggle).toHaveAccessibleDescription(expect.stringContaining(T.TELEMETRY_CONSENT_COPY.usage.ifOff));
+  expect(screen.getByTestId("admin-telemetry-interval-note")).toHaveTextContent("2 小时");
+  expect(reports).toBe(1);
+  fireEvent.click(screen.getByText(T.TELEMETRY_CONSENT_COPY.usage.label));
+  await screen.findByText("服务器保留了原设置，请核对后重试。");
+  expect(toggle).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(screen.getByText("刷新报告"));
+  const body = await screen.findByTestId("admin-telemetry-last-body");
+  expect(body).toHaveClass("whitespace-pre-wrap");
+  fireEvent.click(screen.getByLabelText("自动换行"));
+  expect(body).toHaveClass("whitespace-pre");
+  expect(body.textContent).toBe(JSON.stringify(report, null, 2));
+  expect(attempts).toBe(2);
+});

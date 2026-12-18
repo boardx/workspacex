@@ -1,14 +1,17 @@
 "use client";
+import { OperatorSessionBoundary } from "./operator-session-boundary";
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { instanceTelemetry } from "@repo/contracts";
 import { AdminScreen } from "./admin-screen";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useOperatorPanel } from "./use-operator-panel";
 import { Toggle } from "@/components/ui/toggle";
 import { ApiError } from "@/lib/api-client";
 import { httpFailureText } from "@/lib/http-failure-text";
 import {
   getLastTelemetryReport, getTelemetrySettings, updateTelemetryConsent,
-  type LastTelemetryReportOut, type TelemetrySettingsOut,
 } from "@/lib/instance-telemetry";
 import type { UiState } from "@/lib/ui-state";
 import { useI18n } from "@/lib/i18n/provider";
@@ -78,7 +81,11 @@ function formatTime(iso: string, locale: Locale): string {
   });
 }
 
-export function TelemetrySettingsScreen({ state }: { state: UiState }) {
+export function TelemetrySettingsScreen(props: { state: UiState }) {
+  return <OperatorSessionBoundary><TelemetryBody {...props} /></OperatorSessionBoundary>;
+}
+
+function TelemetryBody({ state }: { state: UiState }) {
   const { t } = useI18n();
   return (
     <AdminScreen
@@ -100,33 +107,24 @@ export function TelemetrySettingsScreen({ state }: { state: UiState }) {
   );
 }
 
-type SettingsState =
-  | { kind: "loading" }
-  | { kind: "ready"; out: TelemetrySettingsOut }
-  | { kind: "failed"; cause: Failure };
-
 export function TelemetryConsentPanel() {
   const i18n = useI18n();
   const { t } = i18n;
-  const [settings, setSettings] = React.useState<SettingsState>({ kind: "loading" });
+  const { state: settings, reload, accept } = useOperatorPanel(getTelemetrySettings, failureCause);
+  const id = React.useId();
+  const [receipt, setReceipt] = React.useState<{ item: ConsentItem; changed: boolean } | null>(null);
   const [saving, setSaving] = React.useState<ConsentItem | null>(null);
   const [saveError, setSaveError] = React.useState<{ item: ConsentItem; cause: Failure } | null>(null);
 
-  React.useEffect(() => {
-    let cancelled = false;
-    getTelemetrySettings()
-      .then((out) => { if (!cancelled) setSettings({ kind: "ready", out }); })
-      .catch((err) => { if (!cancelled) setSettings({ kind: "failed", cause: failureCause(err) }); });
-    return () => { cancelled = true; };
-  }, []);
-
   const toggle = async (item: ConsentItem, next: boolean) => {
+    setReceipt(null);
     setSaving(item);
     setSaveError(null);
     try {
       // 只传要改的那一项——四项互相独立。成功后以服务端返回为准，不做乐观更新。
       const out = await updateTelemetryConsent({ [item]: next });
-      setSettings({ kind: "ready", out });
+      accept(out);
+      setReceipt({ item, changed: out.consent[item] === next });
     } catch (err) {
       setSaveError({ item, cause: failureCause(err) });
     } finally {
@@ -137,18 +135,24 @@ export function TelemetryConsentPanel() {
   return (
     <div className="flex min-w-0 flex-col gap-3 break-words rounded-lg border border-border bg-panel p-4" data-testid="admin-telemetry-consent">
       <div className="flex flex-col gap-0.5">
-        <h3 className="text-13 font-semibold">{t("telemetry.signals")}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-13 font-semibold">{t("telemetry.signals")}</h3>
+          <Button size="sm" variant="outline" disabled={saving !== null || settings.kind === "loading"}
+            onClick={() => { setSaveError(null); setReceipt(null); reload(); }}>
+            {t("telemetry.refreshSettings")}
+          </Button>
+        </div>
         <p className="text-11 text-muted-foreground" data-testid="admin-telemetry-interval-note">
-          {t("telemetry.interval", { interval: formatInterval(T.TELEMETRY_REPORT_INTERVAL_SECONDS, t) })}
+          {t("telemetry.interval", { interval: formatInterval(settings.kind === "ready" ? settings.out.intervalSeconds : T.TELEMETRY_REPORT_INTERVAL_SECONDS, t) })}
         </p>
       </div>
       {settings.kind === "loading" && (
-        <p className="flex items-center gap-1.5 text-12 text-muted-foreground" data-testid="admin-telemetry-loading">
+        <p role="status" className="flex items-center gap-1.5 text-12 text-muted-foreground" data-testid="admin-telemetry-loading">
           <Loader2 aria-hidden className="h-3 w-3 animate-spin" />{t("ui.loading")}
         </p>
       )}
       {settings.kind === "failed" && (
-        <p className="text-12 text-destructive" data-testid="admin-telemetry-failed">{failureText(settings.cause, i18n)}</p>
+        <p role="alert" className="text-12 text-destructive" data-testid="admin-telemetry-failed">{failureText(settings.cause, i18n)}</p>
       )}
       {settings.kind === "ready" && (
         <>
@@ -166,6 +170,8 @@ export function TelemetryConsentPanel() {
               return (
                 <li key={item} className="flex items-start gap-3 py-2.5" data-testid={`admin-telemetry-consent-${item}`}>
                   <Toggle
+                    id={`${id}-${item}`}
+                    aria-describedby={`${id}-${item}-off`}
                     checked={checked}
                     label={t(copy.label)}
                     disabled={saving !== null}
@@ -175,15 +181,20 @@ export function TelemetryConsentPanel() {
                   />
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <p className="text-12 font-medium text-card-foreground">
-                      {t(copy.label)}
+                      <label className="cursor-pointer" htmlFor={`${id}-${item}`}>{t(copy.label)}</label>
                       <span className="ml-1.5 text-11 font-normal text-muted-foreground">{t(checked ? "telemetry.on" : "telemetry.off")}</span>
                       {saving === item && <span className="ml-1.5 text-11 font-normal text-muted-foreground" role="status"><Loader2 aria-hidden className="mr-1 inline h-3 w-3 animate-spin" />{t("telemetry.saving")}</span>}
                     </p>
-                    <p className="text-11 text-muted-foreground" data-testid={`admin-telemetry-if-off-${item}`}>
+                    <p id={`${id}-${item}-off`} className="text-11 text-muted-foreground" data-testid={`admin-telemetry-if-off-${item}`}>
                       {t("telemetry.ifOff", { consequence: t(copy.ifOff) })}
                     </p>
+                    {receipt?.item === item && (
+                      <p role="status" className={receipt.changed ? "text-11 text-success" : "text-11 text-warning"}>
+                        {receipt.changed ? t("telemetry.persisted", { value: t(checked ? "telemetry.on" : "telemetry.off") }) : t("telemetry.unchanged")}
+                      </p>
+                    )}
                     {saveError?.item === item && (
-                      <p className="text-11 text-destructive" data-testid={`admin-telemetry-save-failed-${item}`}>
+                      <p role="alert" className="text-11 text-destructive" data-testid={`admin-telemetry-save-failed-${item}`}>
                         {t("telemetry.saveFailed", { value: t(checked ? "telemetry.on" : "telemetry.off"), reason: failureText(saveError.cause, i18n) })}
                       </p>
                     )}
@@ -198,39 +209,31 @@ export function TelemetryConsentPanel() {
   );
 }
 
-type LastState =
-  | { kind: "loading" }
-  | { kind: "ready"; out: LastTelemetryReportOut }
-  | { kind: "failed"; cause: Failure };
-
 function LastReportPanel() {
   const i18n = useI18n();
   const { t, locale } = i18n;
-  const [state, setState] = React.useState<LastState>({ kind: "loading" });
-
-  React.useEffect(() => {
-    let cancelled = false;
-    getLastTelemetryReport()
-      .then((out) => { if (!cancelled) setState({ kind: "ready", out }); })
-      .catch((err) => { if (!cancelled) setState({ kind: "failed", cause: failureCause(err) }); });
-    return () => { cancelled = true; };
-  }, []);
-
+  const { state, reload } = useOperatorPanel(getLastTelemetryReport, failureCause);
+  const [wrap, setWrap] = React.useState(true);
   const last = state.kind === "ready" ? state.out.last : null;
 
   return (
     <div className="flex min-w-0 flex-col gap-2 break-words rounded-lg border border-border bg-panel p-4" data-testid="admin-telemetry-last-report">
       <div className="flex flex-col gap-0.5">
-        <h3 className="text-13 font-semibold">{t("telemetry.lastHeading")}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-13 font-semibold">{t("telemetry.lastHeading")}</h3>
+          <Button size="sm" variant="outline" disabled={state.kind === "loading"} onClick={reload}>
+            {t("telemetry.refreshReport")}
+          </Button>
+        </div>
         <p className="text-11 text-muted-foreground">{t("telemetry.lastIntro")}</p>
       </div>
       {state.kind === "loading" && (
-        <p className="flex items-center gap-1.5 text-12 text-muted-foreground" data-testid="admin-telemetry-last-loading">
+        <p role="status" className="flex items-center gap-1.5 text-12 text-muted-foreground" data-testid="admin-telemetry-last-loading">
           <Loader2 aria-hidden className="h-3 w-3 animate-spin" />{t("ui.loading")}
         </p>
       )}
       {state.kind === "failed" && (
-        <p className="text-12 text-destructive" data-testid="admin-telemetry-last-failed">{failureText(state.cause, i18n)}</p>
+        <p role="alert" className="text-12 text-destructive" data-testid="admin-telemetry-last-failed">{failureText(state.cause, i18n)}</p>
       )}
       {state.kind === "ready" && last === null && (
         <p className="text-12 text-muted-foreground" data-testid="admin-telemetry-last-none">{t("telemetry.lastNone")}</p>
@@ -248,9 +251,14 @@ function LastReportPanel() {
           {last.report === null ? (
             <p className="text-12 text-muted-foreground" data-testid="admin-telemetry-last-no-body">{t("telemetry.noBody")}</p>
           ) : (
-            <pre className="max-h-96 overflow-auto rounded-md border border-border bg-card p-3 font-mono text-11 text-card-foreground" data-testid="admin-telemetry-last-body">
-              {JSON.stringify(last.report, null, 2)}
-            </pre>
+            <>
+              <Checkbox checked={wrap} onChange={(event) => setWrap(event.target.checked)} label={t("telemetry.wrap")} />
+              <pre tabIndex={0} role="region" aria-label={t("telemetry.reportPayload")}
+                className={`max-h-96 overflow-auto rounded-md border border-border bg-card p-3 font-mono text-11 text-card-foreground ${wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre"}`}
+                data-testid="admin-telemetry-last-body">
+                {JSON.stringify(last.report, null, 2)}
+              </pre>
+            </>
           )}
         </div>
       )}

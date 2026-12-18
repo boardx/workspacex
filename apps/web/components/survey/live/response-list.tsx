@@ -5,6 +5,7 @@ import { isValidSurveyResponse } from "@repo/contracts/survey-report";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { ChartNoAxesColumn, Check, Eye, FileSpreadsheet, List, Search, SlidersHorizontal } from "lucide-react";
+import { downloadSurveyFile } from "@/lib/survey/survey-export";
 import { surveyResponseCsv, type SurveyCsvOptions } from "@/lib/survey/response-csv";
 import {
   emptyResponseFilter, filterSurveyResponses, responseAnswers, responseFilterIssue, responseScopeChanged, responseSearchMatch,
@@ -12,7 +13,8 @@ import {
 import { CsvSettings, ResponseFilters, ResponsePagination } from "./response-tools";
 import type { AnalysisBatch } from "./summary-comparisons";
 import { ResponseSummary } from "./response-summary";
-import { formatSurveyAnswer, isSurveyPageElement } from "@repo/contracts/survey";
+import { ResponseQuestionReview } from "./response-question-review";
+import { formatSurveyAnswer } from "@repo/contracts/survey";
 import type { survey } from "@repo/contracts";
 import { Button } from "@/components/ui/button";
 import { guestAwareSurveyRequest as surveyRequest } from "@/lib/survey-guest-runtime";
@@ -23,20 +25,6 @@ import { surveyResponseMarkdown } from "@/lib/survey/response-markdown";
 import { Input } from "@/components/ui/input";
 
 export { filterSurveyResponses };
-
-function downloadFile(contents: string, format: "csv" | "markdown") {
-  const url = URL.createObjectURL(new Blob([contents], { type: `text/${format};charset=utf-8` }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = format === "csv" ? "survey-responses.csv" : "survey-responses.md";
-  document.body.appendChild(anchor);
-  try {
-    anchor.click();
-  } finally {
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-}
 
 export function LiveResponseList({
   surveyId,
@@ -111,6 +99,8 @@ export function LiveResponseList({
     if (item?.analysis === "excluded") setExclusionReason("");
   }, [item?.analysis]);
   const selectedIndex = filtered.findIndex((r) => r.id === selected);
+  const nextReview = item && filtered.find((response, index) => index > selectedIndex &&
+    response.quality === "review" && response.analysis !== "excluded");
   const detailsTitle = React.useRef<HTMLHeadingElement>(null);
   const focusDetails = React.useRef(false);
   React.useEffect(() => {
@@ -135,14 +125,14 @@ export function LiveResponseList({
     setDownloadError(null);
     try {
       if (format === "csv") {
-        downloadFile(surveyResponseCsv(exportRows, questions, anonymity, csvOptions), format);
+        downloadSurveyFile(surveyResponseCsv(exportRows, questions, anonymity, csvOptions), format);
         return;
       }
       const markdown = await surveyResponseMarkdown(exportRows, questions, (responseId, id) => {
         if (!surveyId) throw new Error(surveyRuntimeMessages.attachmentAccess);
         return surveyRequest(`/surveys/${encodeURIComponent(surveyId)}/responses/${encodeURIComponent(responseId)}/attachments/${encodeURIComponent(id)}/metadata`, {}, SurveyAttachmentMetadataSchema);
       });
-      downloadFile(markdown, format);
+      downloadSurveyFile(markdown, format);
     } catch (error) {
       setDownloadError({ responseId: "export", error: error instanceof Error ? error : surveyRuntimeMessages.attachmentFallback });
     } finally {
@@ -215,7 +205,7 @@ export function LiveResponseList({
               <div className="flex flex-wrap gap-2">
                 <Button variant="ghost" size="sm" aria-expanded={panel === "csv"} onClick={() => setPanel(panel === "csv" ? null : "csv")}>
                   {t("survey.results.csvSettings")}
-                  {(csvOptions.wide || csvOptions.questionIds) && <Check aria-hidden size={14} />}
+                  {(csvOptions.audit || csvOptions.wide || csvOptions.questionIds) && <Check aria-hidden size={14} />}
                 </Button>
                 <Button variant="outline" size="sm" disabled={exportDisabled} onClick={() => void exportResponses("markdown")}>
                   {selectedIds.length ? t("survey.results.exportSelected") : t("survey.results.exportMarkdown")}
@@ -330,6 +320,9 @@ export function LiveResponseList({
               </div>
               <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <div className="flex min-w-0 flex-wrap gap-2">
+                  {!readOnly && nextReview && <Button variant="outline" disabled={busy} onClick={() => selectResponse(nextReview.id)}>
+                    {t("survey.results.nextReview")}
+                  </Button>}
                   {!readOnly && <Button
                     disabled={busy}
                     variant="primary"
@@ -382,15 +375,12 @@ export function LiveResponseList({
                   </ol>
                 </section>
               )}
-              <ol className="mt-4 space-y-4">
-                {questions.filter(q => !isSurveyPageElement(q)).map((q, i) => {
+              {itemView && <ResponseQuestionReview key={item.id} questions={questions} view={itemView}>
+                {q => {
                   const skipped = itemView?.visible && !itemView.visible.has(q.id);
                   const answer = itemView?.answers.get(q.id);
                   return (
-                    <li key={q.id}>
-                      <p className="text-12 font-medium">
-                        {i + 1}. {q.title}
-                      </p>
+                    <>
                       <p className="mt-1 whitespace-pre-wrap text-12 text-muted-foreground">
                         {skipped ? t("survey.results.skipped") : answer ? formatSurveyAnswer(q, answer) : t("survey.results.notFilled")}
                       </p>
@@ -410,10 +400,10 @@ export function LiveResponseList({
                           {failed && <p role="alert" className="mt-2 text-12 text-destructive">{displaySurveyRuntimeError(downloadError.error, t, locale)}</p>}
                         </React.Fragment>;
                       })}
-                    </li>
+                    </>
                   );
-                })}
-              </ol>
+                }}
+              </ResponseQuestionReview>}
             </section>
           )}
         </>

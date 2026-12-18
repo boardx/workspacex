@@ -9,6 +9,7 @@ import type { PlatformMemberRow, PlatformMembershipRow } from "@/lib/live-platfo
 
 const viewer = vi.hoisted(() => ({ id: "ops" }));
 vi.mock("@/components/session/session-provider", () => ({
+  useSession: () => ({ status: "authenticated", session: { userId: viewer.id } }),
   useOptionalSession: () => ({ session: { userId: viewer.id } }),
 }));
 const rawName = "林可 {previous} {next}";

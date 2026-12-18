@@ -8,6 +8,7 @@ export interface TranscriptStats {
 export interface TranscriptHighlightPart {
   readonly text: string;
   readonly match: boolean;
+  readonly active?: boolean;
 }
 
 export interface TranscriptSearchResult {
@@ -20,15 +21,17 @@ export function computeTranscriptStats(content: string): TranscriptStats {
   if (!trimmed) {
     return { wordCount: 0, characterCount: 0, paragraphCount: 0, readingMinutes: 0 };
   }
-  const cjk = trimmed.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g)?.length ?? 0;
-  const latin = trimmed
-    .replace(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g, " ")
-    .match(/[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*/g)?.length ?? 0;
-  const wordCount = cjk + latin;
+  // Keep the existing one-word-per-Han-character convention. Count other
+  // scripts as runs, including combining marks and internal apostrophes.
+  const han = /\p{Script=Han}/gu;
+  const otherWords = trimmed.replace(han, " ").match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:[-'’][\p{L}\p{N}\p{M}]+)*/gu);
+  const wordCount = (trimmed.match(han)?.length ?? 0) + (otherWords?.length ?? 0);
+  let characterCount = 0;
+  for (let i = 0; i < trimmed.length; characterCount++) i += trimmed.codePointAt(i)! > 0xffff ? 2 : 1;
   const paragraphs = trimmed.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   return {
     wordCount,
-    characterCount: trimmed.length,
+    characterCount,
     paragraphCount: paragraphs.length,
     readingMinutes: Math.max(1, Math.ceil(wordCount / 240)),
   };
@@ -38,30 +41,42 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Safe case-insensitive in-transcript search returning match count and highlight slices. */
-export function searchTranscriptMatches(content: string, query: string): TranscriptSearchResult {
+/** Keep offsets separate so moving to the next match never re-scans the transcript. */
+export function transcriptMatchOffsets(content: string, query: string): number[] {
   const needle = query.trim();
-  if (!needle || !content) {
-    return { matchCount: 0, parts: content ? [{ text: content, match: false }] : [] };
-  }
-  const regex = new RegExp(`(${escapeRegExp(needle)})`, "gi");
-  const rawParts = content.split(regex);
-  let matchCount = 0;
+  if (!needle || !content) return [];
+  const regex = new RegExp(escapeRegExp(needle), "giu");
+  const offsets: number[] = [];
+  let hit: RegExpExecArray | null;
+  while ((hit = regex.exec(content))) offsets.push(hit.index);
+  return offsets;
+}
+
+/** Keep the entire text selectable, with a bounded window of highlights around the active hit. */
+export function searchTranscriptMatches(
+  content: string,
+  query: string,
+  active = 0,
+  offsets = transcriptMatchOffsets(content, query),
+): TranscriptSearchResult {
+  const width = query.trim().length;
   const parts: TranscriptHighlightPart[] = [];
-  for (let i = 0; i < rawParts.length; i++) {
-    const text = rawParts[i]!;
-    if (!text) continue;
-    const isMatch = i % 2 === 1;
-    if (isMatch) matchCount++;
-    parts.push({ text, match: isMatch });
+  const first = Math.max(0, Math.min(active - 50, offsets.length - 101));
+  let cursor = 0;
+  for (let index = first; index < Math.min(first + 101, offsets.length); index++) {
+    const offset = offsets[index]!;
+    if (cursor < offset) parts.push({ text: content.slice(cursor, offset), match: false });
+    cursor = offset + width;
+    parts.push({ text: content.slice(offset, cursor), match: true, active: index === active });
   }
-  return { matchCount, parts };
+  if (cursor < content.length) parts.push({ text: content.slice(cursor), match: false });
+  return { matchCount: offsets.length, parts };
 }
 
 export function formatPersonalTranscriptMarkdown(name: string, content: string, updatedAt?: string): string {
   const lines = [`# ${name.trim() || "Transcript"}`];
   if (updatedAt) lines.push("", `_Updated: ${updatedAt}_`);
-  lines.push("", content.trim(), "");
+  lines.push("", content.endsWith("\n") ? content : content + "\n");
   return lines.join("\n");
 }
 
@@ -100,7 +115,13 @@ export function triggerTextDownload(filename: string, content: string, mimeType:
   anchor.href = url;
   anchor.download = filename;
   document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  try {
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  } finally {
+    anchor.remove();
+  }
 }

@@ -17,6 +17,7 @@ import { PlatformMembersScreen } from "@/components/admin/platform-members-scree
 
 const sessionMock = vi.hoisted(() => ({ userId: null as string | null }));
 vi.mock("@/components/session/session-provider", () => ({
+  useSession: () => ({ status: "authenticated", session: { userId: sessionMock.userId } }),
   useOptionalSession: () => (sessionMock.userId ? { session: { userId: sessionMock.userId } } : null),
 }));
 
@@ -212,5 +213,90 @@ describe("PlatformMembersScreen · 平台管理员（platform-admin-role delta�
     await screen.findByTestId("admin-platform-member-u-ops-superuser");
     expect(screen.queryByTestId("admin-platform-member-u-ops-admin-badge")).toBeNull();
     expect(screen.queryByTestId("admin-platform-member-u-ops-admin-toggle")).toBeNull();
+  });
+});
+
+describe("platform roster search and consistency", () => {
+  async function pick(name: RegExp, option: string) {
+    fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
+  }
+  it("combines account and same-organization role criteria locally and restores keyboard focus on reset", async () => {
+    fetchMock.mockImplementation(routed());
+    render(<PlatformMembersScreen state="default" />);
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "  Ｌ@X.test    远洋  " } });
+    expect(screen.getByText("林可")).toBeInTheDocument();
+    expect(screen.queryByText("运维")).toBeNull();
+    await pick(/组织角色筛选/, "管理员");
+    expect(screen.getByText(/没有符合条件/)).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "u-linke org-B" } });
+    expect(screen.getByText("林可")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(screen.getByText("运维")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains local account filters across refresh and supports reverse registration order", async () => {
+    fetchMock.mockImplementation(routed());
+    render(<PlatformMembersScreen state="default" />);
+    await screen.findByRole("searchbox");
+    await pick(/排序，/, "最新注册优先");
+    expect(screen.getByTestId("admin-platform-members-list").firstElementChild).toHaveTextContent("林可");
+    await pick(/账号筛选/, "无正式组织");
+    fireEvent.click(screen.getByTestId("admin-platform-members-reload"));
+    expect(await screen.findByText("运维")).toBeInTheDocument();
+    expect(screen.queryByText("林可")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the previous operator's list immediately when the session changes, including bare 403s", async () => {
+    sessionMock.userId = "u-ops";
+    fetchMock.mockImplementation(routed());
+    const view = render(<PlatformMembersScreen state="default" />);
+    await screen.findByText("林可");
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, 403));
+    sessionMock.userId = "not-ops";
+    view.rerender(<PlatformMembersScreen state="default" />);
+    expect(screen.queryByText("林可")).toBeNull();
+    expect(await screen.findByTestId("admin-platform-members-forbidden")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("fails closed when a list is malformed", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ members: [{ displayName: "malformed" }] }));
+    render(<PlatformMembersScreen state="default" />);
+    await screen.findByTestId("admin-platform-members-failed");
+    expect(screen.queryByText("malformed")).toBeNull();
+  });
+
+  it("blocks refresh while writing and rejects a receipt for a different user", async () => {
+    sessionMock.userId = "u-ops";
+    fetchMock.mockImplementation(routed({ grantAdmin: () => jsonResponse({ userId: "u-ops", platformAdmin: true }) }));
+    render(<PlatformMembersScreen state="default" />);
+    const toggle = await screen.findByTestId("admin-platform-member-u-linke-admin-toggle");
+    expect(toggle).toHaveAccessibleName(/林可.*l@x.test/);
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("admin-platform-members-reload")).toBeDisabled();
+    expect(screen.getByRole("searchbox")).toBeDisabled();
+    expect(await screen.findByRole("alert")).toHaveTextContent("未能核对变更结果");
+    expect(toggle).toHaveTextContent("设为平台管理员");
+    expect(screen.getByTestId("admin-platform-members-reload")).toBeEnabled();
+    expect(screen.queryByTestId("admin-platform-members-banner")).toBeNull();
+  });
+
+  it("rejects a role receipt for the wrong organization", async () => {
+    fetchMock.mockImplementation(routed({ setRole: () => jsonResponse({
+      userId: "u-linke", orgId: "org-b", previousOrgRole: "consultant", orgRole: "admin",
+    }) }));
+    render(<PlatformMembersScreen state="default" />);
+    const trigger = await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role-option-admin"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("未能核对变更结果");
+    expect(trigger).toHaveTextContent("成员");
+    expect(screen.queryByTestId("admin-platform-members-banner")).toBeNull();
   });
 });

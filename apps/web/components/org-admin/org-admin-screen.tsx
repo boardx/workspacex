@@ -11,6 +11,7 @@ type LocalizedNotice = { tone: "success" | "error"; text: Feedback };
 import { AlertTriangle, Ban, Camera, ChevronDown, Copy, Mail, RotateCcw, Send, Settings, UserCog } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminNav } from "@/components/admin/admin-nav";
+import { useAuthenticatedSessionScope } from "@/lib/authenticated-session-scope";
 import { useSession } from "@/components/session/session-provider";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -20,14 +21,14 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRad
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { StateShell, type UiState } from "@/components/state/state-shell";
-import { ApiError, apiUrl } from "@/lib/api-client";
+import { ApiError, apiUrl, getStoredSessionToken } from "@/lib/api-client";
 import { useAuthedImageSrc } from "@/lib/use-authed-image-src";
 import { invalidateOrgAvatar } from "@/components/shell/org-menu";
 import { contractFieldIssues } from "@/lib/auth";
-import { buildActivationLink } from "@/lib/activation-link";
+import { matchesPeople, selectStyle, usePeoplePage, useLatestRead, useRevokeConfirmation } from "./people-controls";
 import { type OrgRole } from "@/lib/identity";
-import { AssignableOrgRole } from "@repo/contracts/identity";
-import { auth as authContract } from "@repo/contracts";
+import { AssignableOrgRole, OrgRole as OrgRoleSchema } from "@repo/contracts/identity";
+import { auth as authContract, orgAdmin } from "@repo/contracts";
 import { SharedInviteLinksSection, type SharedLinkReveal } from "@/components/org-admin/shared-invite-links";
 import { StandingToolGrantsSection } from "@/components/org-admin/standing-tool-grants";
 import { KnowledgeExtractionToggleSection } from "@/components/org-admin/knowledge-extraction-toggle";
@@ -103,9 +104,12 @@ function OrgAdminShell({
   title: string;
   children: React.ReactNode;
 }) {
+  const scope = useAuthenticatedSessionScope();
+  const { session, identity } = useSession();
+  const key = JSON.stringify([scope, session?.currentOrgId, session?.userId, identity?.orgRole]);
   return (
     <AppShell previewRole={null} left={<AdminNav active={active} />}>
-      <OrganizationContent testId="org-admin-screen">
+      <OrganizationContent key={key} testId="org-admin-screen">
         <OrganizationPageHeader title={title} icon={Icon} />
         {children}
       </OrganizationContent>
@@ -160,13 +164,6 @@ export function OrgInvitesScreen() {
   const orgId = session?.currentOrgId ?? null;
   const isGuestOrg = orgId === "guest-local-org" || session?.userId === "local-guest-user";
   const isAdmin = identity?.orgRole === "admin" && !isGuestOrg;
-  // 一次性激活链接（invite-link-and-reads delta ①）：这个屏现在是独立路由，路由切换
-  // 本来就会卸载整个屏——"切走这个 tab 不销毁"的旧顾虑（见文件头历史注 D1）不再适用，
-  // 但功能行为不能倒退：同一个屏内"关闭/覆盖"逻辑仍然维持，state 挂在这里（屏顶层）
-  // 而不是更深的子组件，好处只是少一层 prop 传递，不是别的语义。
-  const [oneTimeLink, setOneTimeLink] = React.useState<OneTimeLink | null>(null);
-  // 共享链接的一次性明文展示（shared-invite-links delta）：同一条 D1 纪律。
-  const [sharedLinkReveal, setSharedLinkReveal] = React.useState<SharedLinkReveal | null>(null);
   return (
     <OrgAdminShell active="org-invites" icon={Mail} title={t("orgMembers.invitations")}>
       {isGuestOrg || (status !== "loading" && !orgId) ? (
@@ -192,14 +189,7 @@ export function OrgInvitesScreen() {
           </a>
         </div>
       ) : orgId ? (
-        <InvitesTab
-          orgId={orgId}
-          isAdmin={isAdmin}
-          oneTimeLink={oneTimeLink}
-          onOneTimeLink={setOneTimeLink}
-          sharedLinkReveal={sharedLinkReveal}
-          onSharedLinkReveal={setSharedLinkReveal}
-        />
+        <InvitesTab orgId={orgId} isAdmin={isAdmin} />
       ) : (
         <LoadingSkeleton rows={3} />
       )}
@@ -246,9 +236,9 @@ function describeFailureFor(failure: unknown, notFoundHint: string, forbiddenHin
     if (failure.status === 401) return t("orgMembers.yourSessionHasExpiredHTTP401SignInAgain");
     if (failure.status === 403) return t("orgMembers.httpForbidden", { hint: forbiddenHint });
     if (failure.status === 404) return t("orgMembers.httpNotFound", { hint: notFoundHint });
-    return t("orgMembers.httpFailure", { reason: failure.reasonCode ?? t("orgMembers.operationFailed"), status: failure.status });
+    return t(failure.status >= 500 ? "common.http.server" : "orgMembers.theOperationFailedTryAgainLater");
   }
-  return failure instanceof Error ? failure.message : t("orgMembers.couldNotLoadTryAgainLater");
+  return t("orgMembers.couldNotLoadTryAgainLater");
 }
 
 /* ═══════════════════════════════ 成员（#363，真实数据） ═══════════════════════════════ */
@@ -276,17 +266,18 @@ function describeRoleChangeFailure(failure: unknown, t: Translator): string {
       case "NO_ORG_MEMBERSHIP":
         return t("orgMembers.onlyOrganizationAdministratorsCanChangeMemberRoles");
       default:
-        return t("orgMembers.httpFailure", { reason: failure.reasonCode ?? t("orgMembers.operationFailed"), status: failure.status });
+        return t(failure.status >= 500 ? "common.http.server" : "orgMembers.theOperationFailedTryAgainLater");
     }
   }
-  return failure instanceof Error ? failure.message : t("orgMembers.theOperationFailedTryAgainLater");
+  return t("orgMembers.theOperationFailedTryAgainLater");
 }
 
 function OrgRolePicker({
-  orgId, userId, current, onChanged,
+  orgId, userId, name, current, onChanged,
 }: {
   orgId: string;
   userId: string;
+  name: string;
   current: OrgRole;
   onChanged: (userId: string, next: OrgRole, previous: OrgRole) => void;
 }) {
@@ -296,7 +287,7 @@ function OrgRolePicker({
 
   const handleSelect = async (id: string) => {
     const next = id as OrgRole;
-    if (next === current) return;
+    if (busy || next === current) return;
     setBusy(true);
     setError(null);
     try {
@@ -310,7 +301,7 @@ function OrgRolePicker({
   };
 
   return (
-    <div className="flex basis-full items-center gap-1.5 sm:basis-auto">
+    <div className="flex min-w-0 basis-full flex-col items-start gap-1.5 sm:basis-auto" aria-busy={busy}>
       <div className="w-full sm:w-32">
         <PopoverSelect
           value={current}
@@ -318,11 +309,13 @@ function OrgRolePicker({
           onSelect={(id) => void handleSelect(id)}
           disabled={busy}
           testid={`org-admin-member-${userId}-org-role`}
-          ariaLabel={t("orgMembers.organizationRole")}
+          ariaLabel={t("orgPeople.roleFor", { name })}
+          fallbackLabel={t(`role.${current}`)}
+          describedBy={error !== null ? `role-error-${userId}` : undefined}
         />
       </div>
       {error !== null && (
-        <span role="alert" className="text-10 text-destructive" data-testid={`org-admin-member-${userId}-org-role-error`}>
+        <span role="alert" id={`role-error-${userId}`} className="break-words text-12 text-destructive" data-testid={`org-admin-member-${userId}-org-role-error`}>
           {describeRoleChangeFailure(error, t)}
         </span>
       )}
@@ -334,7 +327,7 @@ function OrgRolePicker({
 type MembersTabProps = { orgId: string; isAdmin: boolean; currentUserId?: string | null };
 
 export function MembersTab(props: MembersTabProps) {
-  return <MembersTabContent key={props.orgId} {...props} />;
+  return <MembersTabContent key={JSON.stringify([props.orgId, props.currentUserId, props.isAdmin])} {...props} />;
 }
 function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
   const { t, locale } = useI18n();
@@ -345,19 +338,24 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
   const [roleFilter, setRoleFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
 
+  const startRead = useLatestRead();
   const load = React.useCallback(async () => {
+    const isCurrent = startRead();
     setState("loading");
     setFailureMessage(null);
     try {
       const result = await listOrgMembers(orgId);
+      if (!isCurrent()) return;
       setOut(result);
       setState(result.members.length === 0 ? "empty" : "default");
     } catch (err) {
+      if (!isCurrent()) return;
+      setOut(null);
       setFailureMessage(err);
-      setState("dep-failed");
+      setState(err instanceof ApiError && err.status === 403 ? "denied" : "dep-failed");
     }
 
-  }, [orgId]);
+  }, [orgId, startRead]);
 
   React.useEffect(() => {
     void load();
@@ -381,12 +379,15 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
   };
 
 
-  const filteredMembers = (out?.members ?? []).filter(m => (!query || `${m.displayName} ${m.email}`.toLowerCase().includes(query.toLowerCase())) && (roleFilter === "all" || m.orgRole === roleFilter) && (statusFilter === "all" || m.status === statusFilter));
-  const [page, setPage] = React.useState(1);
-  React.useEffect(() => setPage(1), [query, roleFilter, statusFilter, orgId]);
-  const pages = Math.max(1, Math.ceil(filteredMembers.length / 10));
-  const currentPage = Math.min(page, pages);
-  React.useEffect(() => setPage(previous => Math.min(previous, pages)), [pages]);
+  const matches = matchesPeople(query);
+  const filteredMembers = (out?.members ?? []).filter(m =>
+    matches(m.displayName, m.email) &&
+    (roleFilter === "all" || m.orgRole === roleFilter) &&
+    (statusFilter === "all" || m.status === statusFilter),
+  );
+  const { visibleRows, pagination } = usePeoplePage(filteredMembers, [query, roleFilter, statusFilter]);
+  // Legacy roles are readable and filterable. Only assignable roles may be written.
+  const roles = OrgRoleSchema.options.filter(role => role === roleFilter || AssignableOrgRole.safeParse(role).success || out?.members.some(m => m.orgRole === role));
   return (
     <div className="flex flex-col gap-3 pt-3">
       {/*
@@ -416,42 +417,42 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
           <OrganizationStatCard label={t("orgMembers.suspended")} value={out.members.filter(m => m.status === "suspended").length} />
         </div>
         <div className="flex flex-wrap gap-3 rounded-xl border border-border bg-card p-4">
-          <Input className="min-w-0 flex-1" aria-label={t("orgPeople.searchMembers")} placeholder={t("orgPeople.searchMembers")} value={query} onChange={e => setQuery(e.target.value)} />
-          <select className="rounded-md border border-border bg-background px-3 text-13" aria-label={t("orgMembers.organizationRole")} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
-            <option value="all">{t("orgPeople.allRoles")}</option>{orgRoleOptions(t).map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+          <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchMembers")} placeholder={t("orgPeople.searchMembers")} value={query} onChange={e => setQuery(e.target.value)} />
+          <select className={selectStyle} aria-label={t("orgMembers.organizationRole")} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
+            <option value="all">{t("orgPeople.allRoles")}</option>{roles.map(role => <option key={role} value={role}>{t(`role.${role}`)}</option>)}
           </select>
-          <select className="rounded-md border border-border bg-background px-3 text-13" aria-label={t("orgPeople.status")} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+          <select className={selectStyle} aria-label={t("orgPeople.status")} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
             <option value="all">{t("orgPeople.allStatuses")}</option><option value="active">{t("orgPeople.active")}</option><option value="suspended">{t("orgMembers.suspended")}</option>
           </select>
+          {(query || roleFilter !== "all" || statusFilter !== "all") && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setRoleFilter("all"); setStatusFilter("all"); }}>
+              {t("orgPeople.reset")}
+            </Button>
+          )}
         </div>
       </>}
       <StateShell
         state={state}
         emptyHint={t("orgMembers.thisOrganizationHasNoOtherMembers")}
+        denial={{ layer: "organization", reason: t("orgMembers.memberListForbidden") }}
         depFailure={{ what: failureMessage !== null ? describeFailureFor(failureMessage, t("orgMembers.organizationUnavailable"), t("orgMembers.memberListForbidden"), t) : t("orgMembers.theMemberListIsTemporarilyUnavailable"), retry: load }}
       >
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <div className="hidden grid-cols-[minmax(200px,1fr)_160px_120px_160px] gap-4 border-b border-border bg-muted/30 px-5 py-3 text-12 text-muted-foreground sm:grid" aria-hidden="true"><span>{t("orgMembers.members")}</span><span>{t("orgMembers.organizationRole")}</span><span>{t("orgPeople.status")}</span><span>{t("orgMembers.joined")}</span></div>
+        <div className="hidden grid-cols-[minmax(160px,1fr)_140px_96px_135px] gap-4 border-b border-border bg-muted/30 px-5 py-3 text-12 text-muted-foreground xl:grid" aria-hidden="true"><span>{t("orgMembers.members")}</span><span>{t("orgMembers.organizationRole")}</span><span>{t("orgPeople.status")}</span><span>{t("orgMembers.joined")}</span></div>
         <ul className="flex flex-col divide-y divide-border" data-testid="org-admin-member-list">
-          {filteredMembers.slice((currentPage - 1) * 10, currentPage * 10).map((m) => (
-            <li key={m.userId} className="flex flex-wrap items-center gap-4 px-5 py-4 sm:grid sm:grid-cols-[minmax(200px,1fr)_160px_120px_160px]" data-testid={`org-admin-member-${m.userId}`}>
+          {visibleRows.map((m) => (
+            <li key={m.userId} className="flex flex-wrap items-center gap-4 px-5 py-4 xl:grid xl:grid-cols-[minmax(160px,1fr)_140px_96px_135px]" data-testid={`org-admin-member-${m.userId}`}>
               <div className="flex min-w-0 items-center gap-3"><Avatar initials={m.displayName.slice(0, 1)} size="sm" />
-              {/*
-                F15 复核发现（issue #1877）：这个 flex 子项此前没有 `flex-1`，长显示名
-                （如种子数据里的 "SSP E2E Org Admin Keyboard Target"）在窄视口下会把
-                自己撑到内容宽度，导致整行在 `flex-wrap` 下被挤到换行——角色徽章跟着
-                掉到下一行，视觉上显得七零八落。技术上没有违反任何间距/颜色规则，
-                纯粹是这一项该收缩时没收缩。加 `flex-1` 后它会先吃掉其余兄弟元素
-                （角色/加入日期）排完后剩下的空间，多余文字交给已有的
-                `truncate` 省略号处理，不再触发整行换行。
-              */}
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-13 font-medium" data-testid={`org-admin-member-${m.userId}-name`}>{m.displayName}</span>
-                <span className="truncate text-10 text-muted-foreground">{m.email}</span>
-              </div>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="break-words text-13 font-medium" data-testid={`org-admin-member-${m.userId}-name`}>
+                    {m.displayName}
+                    {m.userId === currentUserId && <Badge tone="outline" className="ml-2">{t("orgPeople.self")}</Badge>}
+                  </span>
+                  <span className="break-all text-12 text-muted-foreground">{m.email}</span>
+                </div>
               </div>
               {isAdmin && m.userId !== currentUserId ? (
-                <OrgRolePicker orgId={orgId} userId={m.userId} current={m.orgRole} onChanged={handleOrgRoleChanged} />
+                <OrgRolePicker orgId={orgId} userId={m.userId} name={m.displayName || m.email} current={m.orgRole} onChanged={handleOrgRoleChanged} />
               ) : (
                 <Badge tone={m.orgRole === "admin" ? "danger" : "neutral"} className="ml-1">
                   {t(`role.${m.orgRole}`)}
@@ -470,7 +471,7 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
           {filteredMembers.length === 0 && <li className="p-8 text-center text-13 text-muted-foreground">{t("orgPeople.noMatches")}</li>}
         </ul>
         </div>
-        <PeoplePagination page={currentPage} pages={pages} onChange={setPage} />
+        {pagination}
       </StateShell>
     </div>
   );
@@ -529,7 +530,7 @@ function describeInviteFailure(failure: unknown, t: Translator, locale: Locale =
  */
 // export 供 shared-invite-links.tsx 复用——同一份弹层单选实现不许出现第二份副本。
 export function PopoverSelect({
-  value, options, onSelect, disabled, testid, ariaLabel,
+  value, options, onSelect, disabled, testid, ariaLabel, fallbackLabel, describedBy,
 }: {
   value: string;
   options: ReadonlyArray<{ id: string; label: string }>;
@@ -537,10 +538,12 @@ export function PopoverSelect({
   disabled?: boolean;
   testid: string;
   ariaLabel: string;
+  fallbackLabel?: string;
+  describedBy?: string;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
-  const currentLabel = options.find((o) => o.id === value)?.label ?? value;
+  const currentLabel = options.find((o) => o.id === value)?.label ?? fallbackLabel ?? value;
 
   // Portalled, collision-aware content escapes the members table's scroll clipping.
   // aria-disabled preserves trigger focus while a role update is pending (#1930).
@@ -550,6 +553,7 @@ export function PopoverSelect({
         <Button
           type="button" size="xs" variant="outline" data-testid={testid}
           aria-disabled={disabled}
+          aria-describedby={describedBy}
           aria-label={t("orgMembers.currentSelection", { label: ariaLabel, value: currentLabel })}
           onPointerDown={(event) => { if (disabled) event.preventDefault(); }}
           className={cn(
@@ -683,14 +687,18 @@ export function InviteMemberForm({
   onFailed: (text: string) => void;
   /** Internal screen feedback remains translatable; legacy string callbacks stay compatible. */
   onNotice?: (notice: LocalizedNotice) => void;
-  /** 签发成功且响应带一次性 token 时回调（invite-link-and-reads delta ①）。 */
-  onLink: (link: OneTimeLink) => void;
+  /** Legacy API compatibility only. Individual tokens are delivered by email. */
+  onLink?: (link: OneTimeLink) => void;
 }) {
   const { t, locale } = useI18n();
   const [email, setEmail] = React.useState("");
   const orgRole = "consultant" as const;
   const [submitting, setSubmitting] = React.useState(false);
   const [fieldError, setFieldError] = React.useState<Feedback | null>(null);
+  const emailRef = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (fieldError && !submitting) emailRef.current?.focus();
+  }, [fieldError, submitting]);
 
   function report(tone: "success" | "error", text: Feedback) {
     if (onNotice) onNotice({ tone, text });
@@ -700,12 +708,13 @@ export function InviteMemberForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     const trimmed = email.trim();
     if (trimmed.length === 0) {
       setFieldError(() => (t: Translator) => t("orgMembers.emailIsRequired"));
       return;
     }
-    if (!trimmed.includes("@")) {
+    if (!/^[^\s@]+@[^\s@]+$/.test(trimmed)) {
       setFieldError(() => (t: Translator) => t("orgMembers.invalidEmail", { email: trimmed }));
       return;
     }
@@ -748,10 +757,16 @@ export function InviteMemberForm({
       data-testid="org-admin-invite-form"
     >
       <div className="flex flex-wrap items-start gap-2">
-        <div className="flex min-w-52 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Label htmlFor="org-admin-invite-email">{t("orgMembers.inviteeEmail")}</Label>
           <Input
             id="org-admin-invite-email"
+            ref={emailRef}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            aria-describedby={fieldError ? "err-invite-email" : undefined}
             type="email"
             value={email}
             onChange={(e) => {
@@ -764,13 +779,13 @@ export function InviteMemberForm({
             aria-invalid={fieldError !== null}
           />
           {fieldError ? (
-            <p role="alert" data-testid="err-invite-email" className="text-10 text-destructive">{fieldError(t, locale)}</p>
+            <p role="alert" id="err-invite-email" data-testid="err-invite-email" className="break-all text-12 text-destructive">{fieldError(t, locale)}</p>
           ) : null}
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-10 text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-12 text-muted-foreground">
           {t("invitation.ordinaryMemberNote")}</p>
         <Button
           type="submit"
@@ -788,21 +803,32 @@ export function InviteMemberForm({
 }
 
 function InviteRow({
-  orgId, invite, onChanged, onSucceeded, onFailed,
+  orgId, invite, onChanged, onSucceeded, onFailed, deadline, onResent,
 }: {
   orgId: string;
   invite: ListOrgInvitesOut["invites"][number];
-  /** 当前登录用户 id——判「这条邀请是不是我发起的」（delta ②）。 */
-  currentUserId: string | null;
+  deadline: number;
+  onResent: (seconds: number) => void;
   onChanged: () => void;
   onSucceeded: (text: Feedback) => void;
   onFailed: (text: Feedback) => void;
-  onLink: (link: OneTimeLink) => void;
 }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = React.useState(false);
-  const [confirmingRevoke, setConfirmingRevoke] = React.useState(false);
+  const { confirming: confirmingRevoke, setConfirming: setConfirmingRevoke, trigger, cancel, onKeyDown } = useRevokeConfirmation();
 
+  // Store deadlines in the list so they survive filtering, but only re-render
+  // visible rows that are actually cooling down.
+  const [clock, setClock] = React.useState(Date.now);
+  const cooldown = Math.max(0, Math.ceil((deadline - clock) / 1000));
+  const coolingDown = cooldown > 0;
+  React.useEffect(() => {
+    if (!coolingDown) return;
+    setClock(Date.now());
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [coolingDown, deadline]);
+  const resendLabel = coolingDown ? t("orgPeople.cooldown", { seconds: cooldown }) : t("orgMembers.resend");
   const canResend = ["pending", "send-failed", "awaiting-review"].includes(invite.status);
   const canRevoke = canResend;
 
@@ -814,7 +840,7 @@ function InviteRow({
       onChanged();
     } catch (err) {
       onFailed((t, locale) => describeInviteFailure(err, t, locale));
-      if (err instanceof ApiError && (err.reasonCode === "VERSION_CHANGED" || err.reasonCode === "MAIL_UNAVAILABLE")) onChanged();
+      if (err instanceof ApiError && (err.reasonCode === "VERSION_CHANGED" || err.reasonCode === "MAIL_UNAVAILABLE" || err.reasonCode === "INVITE_NOT_FOUND" || err.status === 403)) onChanged();
     } finally {
       setBusy(false);
       setConfirmingRevoke(false);
@@ -822,33 +848,37 @@ function InviteRow({
   }
 
   return (
-    <li className="flex flex-col gap-3 px-5 py-4" data-testid={`org-admin-invite-${invite.inviteId}`}>
-      <div className="grid items-center gap-4 xl:grid-cols-[minmax(160px,1fr)_140px_minmax(100px,1fr)_140px_170px]">
-        <span className="truncate text-13 font-medium">{invite.email}</span>
+    <li onKeyDown={onKeyDown} className="flex flex-col gap-3 px-5 py-4" data-testid={`org-admin-invite-${invite.inviteId}`}>
+      <div className="grid min-w-0 items-center gap-3 xl:grid-cols-[minmax(130px,1fr)_auto_minmax(90px,1fr)_auto_minmax(130px,auto)]">
+        <span className="break-all text-13 font-medium">{invite.email}</span>
         <Badge tone={invite.status === "pending" ? "warning" : invite.status === "used" ? "primary" : invite.status === "revoked" ? "outline" : "danger"}>
           {inviteStatusLabel(invite.status, t)}
         </Badge>
-        <span className="text-10 text-muted-foreground">{t("orgMembers.invitedBy", { name: invite.invitedBy })}</span>
-        <span className="ml-auto text-10 text-muted-foreground" data-testid={`org-admin-invite-${invite.inviteId}-expires`}>
-          {new Date(invite.expiresAt).toLocaleDateString(locale)} {t("orgMembers.expires")}</span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {canResend && (
+        <span className="break-words text-12 text-muted-foreground">{t("orgMembers.invitedBy", { name: invite.invitedBy })}</span>
+        <span className="text-12 text-muted-foreground" data-testid={`org-admin-invite-${invite.inviteId}-expires`}>
+          <time dateTime={invite.expiresAt}>{new Date(invite.expiresAt).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" })}</time> {t("orgMembers.expires")}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {canResend && !confirmingRevoke && (
             <Button
-              type="button" size="xs" variant="ghost" disabled={busy}
+              type="button" size="xs" variant="ghost" disabled={busy || cooldown > 0}
+              aria-label={`${resendLabel} ${invite.email}`}
               onClick={() =>
                 run(async () => {
                   const out = await resendOrgInvite(orgId, invite.inviteId);
+                  onResent(out.cooldownSec);
                   return (t) => t("orgMembers.invitationResent", { email: invite.email, seconds: out.cooldownSec });
                 })
               }
               data-testid={`org-admin-invite-${invite.inviteId}-resend`}
             >
               <RotateCcw aria-hidden className="h-3 w-3" />
-              {t("orgMembers.resend")}</Button>
+              {resendLabel}</Button>
           )}
           {canRevoke && !confirmingRevoke && (
             <Button
               type="button" size="xs" variant="ghost" disabled={busy}
+              ref={trigger}
+              aria-label={`${t("orgMembers.revoke")} ${invite.email}`}
               className="text-destructive"
               onClick={() => setConfirmingRevoke(true)}
               data-testid={`org-admin-invite-${invite.inviteId}-revoke`}
@@ -864,7 +894,7 @@ function InviteRow({
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5"
           data-testid={`org-admin-invite-${invite.inviteId}-revoke-confirm`}
         >
-          <div className="flex items-center gap-1.5 text-11 text-destructive">
+          <div className="flex min-w-0 items-center gap-1.5 break-all text-12 text-destructive">
             <AlertTriangle aria-hidden className="h-3.5 w-3.5 shrink-0" />
             <span>{t("orgMembers.revokeTheInvitationTo")}{invite.email} {t("orgMembers.itsActivationLinkWillStopWorkingImmediatelyTheInvitee")}</span>
           </div>
@@ -883,6 +913,7 @@ function InviteRow({
             </Button>
             <Button
               type="button" size="xs" variant="ghost" disabled={busy}
+              ref={cancel}
               onClick={() => setConfirmingRevoke(false)}
               data-testid={`org-admin-invite-${invite.inviteId}-revoke-confirm-no`}
             >
@@ -894,48 +925,41 @@ function InviteRow({
   );
 }
 
-function InvitesTab(props: React.ComponentProps<typeof InvitesTabContent>) {
-  return <InvitesTabContent key={props.orgId} {...props} />;
-}
-function InvitesTabContent({
-  orgId, isAdmin, oneTimeLink, onOneTimeLink, sharedLinkReveal, onSharedLinkReveal,
-}: {
-  orgId: string;
-  isAdmin: boolean;
-  /** 共享链接一次性明文（shared-invite-links delta），同 oneTimeLink 的挂载层纪律。 */
-  sharedLinkReveal: SharedLinkReveal | null;
-  onSharedLinkReveal: (reveal: SharedLinkReveal | null) => void;
-  /**
-   * 一次性激活链接（delta ①）：state 由 `OrgAdminScreen` 持有（见其注释：切标签页不销毁，
-   * 复核 D1）。只存在于内存里；换一条会覆盖上一条——上一条已经展示过它唯一的一次机会，
-   * 而同屏堆多条会诱导「回来再抄」的错误预期。
-   */
-  oneTimeLink: OneTimeLink | null;
-  onOneTimeLink: (link: OneTimeLink | null) => void;
-}) {
+function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
+  // E-mail invitations no longer return bearer links. Keep only the shared
+  // reveal in this tenant/user-scoped subtree, including across list refreshes.
+  const [sharedLinkReveal, setSharedLinkReveal] = React.useState<SharedLinkReveal | null>(null);
   const { t, locale } = useI18n();
   const { session } = useSession();
   const [state, setState] = React.useState<UiState>("loading");
   const [failureMessage, setFailureMessage] = React.useState<unknown>(null);
   const [out, setOut] = React.useState<ListOrgInvitesOut | null>(null);
   const [banner, setBanner] = React.useState<LocalizedNotice | null>(null);
-
+  const [deadlines, setDeadlines] = React.useState<Record<string, number>>({});
+  const startRead = useLatestRead();
   const load = React.useCallback(async () => {
+    const isCurrent = startRead();
     setState("loading");
     setFailureMessage(null);
     try {
       const result = await listOrgInvites(orgId);
+      if (!isCurrent()) return;
       setOut(result);
       setState(result.invites.length === 0 ? "empty" : "default");
     } catch (err) {
-      if (err instanceof ApiError && err.status === 403) {
+      if (!isCurrent()) return;
+      setOut(null);
+      if (err instanceof ApiError && (err.status === 403 || err.status === 401)) {
+        setFailureMessage(err);
+        setSharedLinkReveal(null);
+        setBanner(null);
         setState("denied");
         return;
       }
       setFailureMessage(err);
       setState("dep-failed");
     }
-  }, [orgId]);
+  }, [orgId, startRead]);
 
   React.useEffect(() => {
     void load();
@@ -949,12 +973,15 @@ function InvitesTabContent({
 
   const [inviteQuery, setInviteQuery] = React.useState("");
   const [inviteStatus, setInviteStatus] = React.useState("all");
-  const filteredInvites = (out?.invites ?? []).filter(inv => inv.email.toLowerCase().includes(inviteQuery.toLowerCase()) && (inviteStatus === "all" || inv.status === inviteStatus));
-  const [page, setPage] = React.useState(1);
-  React.useEffect(() => setPage(1), [inviteQuery, inviteStatus, orgId]);
-  const pages = Math.max(1, Math.ceil(filteredInvites.length / 10));
-  const currentPage = Math.min(page, pages);
-  React.useEffect(() => setPage(previous => Math.min(previous, pages)), [pages]);
+  const [mine, setMine] = React.useState(false);
+  const matches = matchesPeople(inviteQuery);
+  const filteredInvites = (out?.invites ?? []).filter(inv =>
+    matches(inv.email, inv.invitedBy) &&
+    (!mine || inv.invitedByUserId === session?.userId) &&
+    (inviteStatus === "all" || inv.status === inviteStatus),
+  );
+  const { visibleRows, pagination } = usePeoplePage(filteredInvites, [inviteQuery, inviteStatus, String(mine)]);
+  const canManage = isAdmin && state !== "denied";
   return (
     <div className="flex flex-col gap-3 pt-3">
       {out && <div className="grid gap-4 sm:grid-cols-3">
@@ -962,18 +989,26 @@ function InvitesTabContent({
         <OrganizationStatCard label={t("orgMembers.pendingAcceptance")} value={out.invites.filter(i => i.status === "pending").length} />
         <OrganizationStatCard label={t("orgMembers.used")} value={out.invites.filter(i => i.status === "used").length} />
       </div>}
-      <div className="flex flex-wrap gap-3 rounded-xl border border-border bg-card p-4">
-        <Input className="min-w-0 flex-1" aria-label={t("orgPeople.searchMembers")} placeholder={t("orgPeople.searchMembers")} value={inviteQuery} onChange={e => setInviteQuery(e.target.value)} />
-        <select className="rounded-md border border-border bg-background px-3 text-13" aria-label={t("orgPeople.status")} value={inviteStatus} onChange={e => setInviteStatus(e.target.value)}>
+      {out && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">
+        <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchInvites")} placeholder={t("orgPeople.searchInvites")} value={inviteQuery} onChange={e => setInviteQuery(e.target.value)} />
+        <select className={selectStyle} aria-label={t("orgPeople.status")} value={inviteStatus} onChange={e => setInviteStatus(e.target.value)}>
           <option value="all">{t("orgPeople.allStatuses")}</option>{Object.entries(INVITE_STATUS_KEYS).map(([status, key]) => <option key={status} value={status}>{t(key)}</option>)}
         </select>
-      </div>
+        {session?.userId && <label className="flex items-center gap-2 text-13">
+          <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t("orgPeople.mine")}
+        </label>}
+        {(inviteQuery || inviteStatus !== "all" || mine) && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setInviteQuery(""); setInviteStatus("all"); setMine(false); }}>
+            {t("orgPeople.reset")}
+          </Button>
+        )}
+      </div>}
       <p className="text-11 text-muted-foreground">
         {t("orgMembers.sentInvitationsAndTheirStatusOnlyOrganizationAdministratorsCan")}</p>
 
       {/* 表单跟随标签页同一权限判定：非 admin 会在下方 StateShell 看到真实 403 的无权限态，
           这里就不再渲染一个必然失败的表单（发起邀请后端仅 admin 可做）。 */}
-      {isAdmin && (
+      {canManage && (
         <InviteMemberForm
           orgId={orgId}
           onSucceeded={(text) => {
@@ -982,11 +1017,9 @@ function InvitesTabContent({
           }}
           onFailed={(text) => setBanner({ tone: "error", text: () => text })}
           onNotice={(notice) => { setBanner(notice); void load(); }}
-          onLink={onOneTimeLink}
         />
       )}
 
-      {oneTimeLink && <OneTimeActivationLink link={oneTimeLink} onDismiss={() => onOneTimeLink(null)} />}
 
       {banner ? (
         <div
@@ -1006,16 +1039,19 @@ function InvitesTabContent({
         state={state}
         emptyHint={t("orgMembers.noInvitationsHaveBeenSentYet")}
         depFailure={{ what: failureMessage !== null ? describeFailureFor(failureMessage, t("orgMembers.organizationUnavailable"), t("orgMembers.inviteListForbidden"), t) : t("orgMembers.theInvitationListIsTemporarilyUnavailable"), retry: load }}
-        denial={{ layer: "organization", reason: t("orgMembers.onlyOrganizationAdministratorsCanViewInvitationsYouAreNot") }}
+        denial={{ layer: "organization", reason: t(failureMessage instanceof ApiError && failureMessage.status === 401 ? "common.http.auth" : "orgMembers.onlyOrganizationAdministratorsCanViewInvitationsYouAreNot") }}
       >
         <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card" data-testid="org-admin-invite-list">
-          {filteredInvites.slice((currentPage - 1) * 10, currentPage * 10).map((inv) => (
+          {visibleRows.map((inv) => (
             <InviteRow
               key={inv.inviteId}
               orgId={orgId}
               invite={inv}
-              currentUserId={session?.userId ?? null}
-              onLink={onOneTimeLink}
+              deadline={deadlines[inv.inviteId] ?? 0}
+              onResent={seconds => {
+                const now = Date.now();
+                setDeadlines(previous => ({ ...previous, [inv.inviteId]: now + seconds * 1000 }));
+              }}
               onChanged={() => void load()}
               onSucceeded={(text) => setBanner({ tone: "success", text })}
               onFailed={(text) => setBanner({ tone: "error", text })}
@@ -1023,14 +1059,14 @@ function InvitesTabContent({
           ))}
           {filteredInvites.length === 0 && <li className="p-8 text-center text-13 text-muted-foreground">{t("orgPeople.noMatches")}</li>}
         </ul>
-        <PeoplePagination page={currentPage} pages={pages} onChange={setPage} />
+        {pagination}
       </StateShell>
-      {isAdmin && (
+      {canManage && (
         <SharedInviteLinksSection
           orgId={orgId}
           currentUserId={session?.userId ?? null}
           reveal={sharedLinkReveal}
-          onReveal={onSharedLinkReveal}
+          onReveal={setSharedLinkReveal}
         />
       )}
       {!isAdmin && state !== "denied" && (
@@ -1042,7 +1078,8 @@ function InvitesTabContent({
 
 /* ═══════════════════════════════ 组织资料（#363，仅 admin） ═══════════════════════════════ */
 
-const DESCRIPTION_MAX = 500;
+const DESCRIPTION_MAX = orgAdmin.operations.updateOrganization.in.shape.description.unwrap().maxLength!;
+const avatarSchema = orgAdmin.operations.uploadOrgAvatar.in.shape;
 
 /*
  * 组织头像的受鉴权拉取（原 useAuthedImageSrc）已提升到 `lib/use-authed-image-src.ts`
@@ -1059,12 +1096,25 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [invalidFields, setInvalidFields] = React.useState<Record<string, Feedback>>({});
+  const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState<Feedback | null>(null);
   const [avatarUploading, setAvatarUploading] = React.useState(false);
   const [avatarError, setAvatarError] = React.useState<Feedback | null>(null);
   const [avatarSavedNotice, setAvatarSavedNotice] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const nameRef = React.useRef<HTMLInputElement>(null);
+  const descriptionRef = React.useRef<HTMLTextAreaElement>(null);
+  const startWrite = useLatestRead();
+  const writing = saving || avatarUploading;
+  React.useEffect(() => {
+    if (!avatarSavedNotice) return;
+    const timeout = window.setTimeout(() => setAvatarSavedNotice(false), 2500);
+    return () => window.clearTimeout(timeout);
+  }, [avatarSavedNotice]);
 
+  const startRead = useLatestRead();
   const load = React.useCallback(async () => {
+    const isCurrent = startRead();
     setState("loading");
     setFailureMessage(null);
     try {
@@ -1076,11 +1126,13 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
       // 不经过 session 缓存，恰好是缓存失效后的刷新路径。两条读路径服务两种角色，
       // 不是同一事实的第二份声明（URL 拼装的单一事实源在后端 avatarUrlFor）。
       const result = await updateOrganization({ orgId });
+      if (!isCurrent()) return;
       setProfile(result);
       setName(result.name);
       setDescription(result.description ?? "");
       setState("default");
     } catch (err) {
+      if (!isCurrent()) return;
       if (err instanceof ApiError && err.status === 403) {
         setState("denied");
         return;
@@ -1088,7 +1140,7 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
       setFailureMessage(() => (currentT: Translator) => describeFailureFor(err, currentT("orgProfile.notFound"), currentT("orgProfile.forbidden"), currentT));
       setState("dep-failed");
     }
-  }, [orgId]);
+  }, [orgId, startRead]);
 
   React.useEffect(() => {
     void load();
@@ -1096,8 +1148,30 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
 
   const dirty = profile !== null && (name.trim() !== profile.name || description !== (profile.description ?? ""));
 
+  React.useEffect(() => {
+    if (!dirty || state === "denied") return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [dirty, state]);
+
+  function discard() {
+    if (!profile || writing) return;
+    setName(profile.name);
+    setDescription(profile.description ?? "");
+    setState("default");
+    setInvalidFields({});
+    setSaveError(null);
+    nameRef.current?.focus();
+  }
+
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!profile || !dirty || writing) return;
+    setSaveError(null);
     const trimmed = name.trim();
     // D4：只收当次真正违反的字段——不是无条件把两条校验文案都传给 StateShell，
     // 否则简介明明合规也会跟着弹出「简介不能超过 500 字」（实测：44/500 字也弹）。
@@ -1107,12 +1181,19 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
     if (Object.keys(violations).length > 0) {
       setInvalidFields(violations);
       setState("invalid");
+      (violations.name ? nameRef.current : descriptionRef.current)?.focus();
       return;
     }
-    setState("loading");
-    setFailureMessage(null);
+    setSaving(true);
+    setState("default");
+    const isCurrent = startWrite();
     try {
-      const out = await updateOrganization({ orgId, name: trimmed, description });
+      const out = await updateOrganization({
+        orgId,
+        ...(trimmed === profile.name ? {} : { name: trimmed }),
+        ...(description === (profile.description ?? "") ? {} : { description }),
+      });
+      if (!isCurrent()) return;
       setProfile(out);
       setName(out.name);
       setDescription(out.description ?? "");
@@ -1121,34 +1202,50 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
       // （同一份 session-provider 机制：`updateDisplayName` 改自己姓名时的先例）。
       updateOrgName(orgId, out.name);
     } catch (err) {
-      setFailureMessage(() => (currentT: Translator) => describeFailureFor(err, currentT("orgProfile.notFound"), currentT("orgProfile.forbidden"), currentT));
-      setState("dep-failed");
+      if (!isCurrent()) return;
+      if (err instanceof ApiError && err.status === 403) {
+        setState("denied");
+        return;
+      }
+      // Retry the write from the retained draft. A fresh profile read would discard it.
+      setSaveError(() => (currentT: Translator) => describeFailureFor(err, currentT("orgProfile.notFound"), currentT("orgProfile.forbidden"), currentT));
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleAvatarPick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = "";
-    if (!file) return;
+    if (!file || writing) return;
     setAvatarError(null);
     setAvatarSavedNotice(false);
+    if (!avatarSchema.sizeBytes.safeParse(file.size).success || !avatarSchema.contentType.safeParse(file.type).success) {
+      setAvatarError(() => (currentT: Translator) => currentT("orgPeople.avatarInvalid"));
+      return;
+    }
     setAvatarUploading(true);
+    const isCurrent = startWrite();
     try {
+      const sessionToken = getStoredSessionToken();
       const uploaded = await uploadOrgAvatar({ orgId, file });
+      if (!isCurrent() || getStoredSessionToken() !== sessionToken) return;
       const out = await updateOrganization({ orgId, avatarArtifactId: uploaded.orgAvatarArtifactId });
-      setProfile(out);
+      if (!isCurrent()) return;
+      // Preserve the text baseline: the avatar response can include edits from another admin.
+      setProfile(previous => previous && { ...previous, avatarUrl: out.avatarUrl });
       // 左上角组织菜单也显示这张头像（2026-08-11 信息架构调整）——同下面 updateOrgName
       // 的道理：同一个事实两处显示，不许等整页 reload 才同步。
       invalidateOrgAvatar(orgId);
       // D5：图片本身要靠鉴权 fetch 异步拉回来才显示（见 `useAuthedImageSrc`），中间那段
       // 时间用户不该完全没反馈——补一条显式的成功提示，2.5s 后自动收起。
       setAvatarSavedNotice(true);
-      window.setTimeout(() => setAvatarSavedNotice(false), 2500);
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.reasonCode === "FILE_TOO_LARGE") setAvatarError(() => (currentT: Translator) => currentT("orgProfile.avatarTooLarge"));
+        if (err.status === 403) setState("denied");
+        else if (err.reasonCode === "FILE_TOO_LARGE") setAvatarError(() => (currentT: Translator) => currentT("orgProfile.avatarTooLarge"));
         else if (err.reasonCode === "UNSUPPORTED_CONTENT_TYPE") setAvatarError(() => (currentT: Translator) => currentT("orgProfile.avatarType"));
-        else setAvatarError(() => (currentT: Translator) => currentT("orgProfile.avatarApiFailed", { reason: err.reasonCode ?? err.status }));
+        else setAvatarError(() => (currentT: Translator) => currentT("orgProfile.avatarFailed"));
       } else if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
         // 2026-08-11 devapp 实测：请求可能永远不返回（见 live-org-admin.ts 的硬超时）。
         // 超时必须给出明确反馈，不许停在「上传中…」。
@@ -1171,9 +1268,8 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
   return (
     <div className="flex flex-col gap-6 pt-3">
       <StateShell
-        state={state}
+        state={state === "invalid" ? "default" : state}
         skeletonRows={4}
-        errors={Object.fromEntries(Object.entries(invalidFields).map(([field, message]) => [field, message(t)]))}
         depFailure={{ what: failureMessage ? failureMessage(t) : t("orgProfile.unavailable"), retry: load }}
         denial={{ layer: "organization", reason: t("orgProfile.denied") }}
         successMessage={t("state.saved")}
@@ -1192,13 +1288,15 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
               <Avatar initials={(profile?.name ?? t("ui.organization")).slice(0, 1)} size="lg" />
             )}
             <div className="flex min-w-0 flex-col gap-2">
-              <h2 className="truncate text-24 font-semibold">{profile?.name}</h2>
-              {profile?.description && <p className="text-13 text-muted-foreground">{profile.description}</p>}
+              <h2 className="break-words text-24 font-semibold">{profile?.name}</h2>
+              {profile?.description && <p className="whitespace-pre-wrap break-words text-13 text-muted-foreground">{profile.description}</p>}
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
-                className="sr-only"
+                accept={avatarSchema.contentType.options.join(",")}
+                hidden
+                disabled={writing}
+                aria-label={t("orgProfile.changeAvatar")}
                 onChange={handleAvatarPick}
                 data-testid="org-admin-avatar-file-input"
               />
@@ -1206,14 +1304,15 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
                 type="button"
                 size="xs"
                 variant="outline"
-                disabled={avatarUploading}
+                disabled={writing}
+                aria-describedby="org-avatar-help"
                 onClick={() => fileInputRef.current?.click()}
                 data-testid="org-admin-avatar-upload"
               >
                 <Camera aria-hidden className="h-3 w-3" />
                 {avatarUploading ? t("orgProfile.avatarUploading") : t("orgProfile.changeAvatar")}
               </Button>
-              <p className="text-10 text-muted-foreground">{t("orgProfile.avatarHelp")}</p>
+              <p id="org-avatar-help" className="text-12 text-muted-foreground">{t("orgProfile.avatarHelp")}</p>
               {avatarSavedNotice && (
                 <p role="status" data-testid="org-admin-avatar-saved" className="text-10 text-success">
                   {t("orgProfile.avatarSaved")}
@@ -1227,51 +1326,69 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
             </div>
           </div>
 
-          <form className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6" onSubmit={handleSave} data-testid="org-admin-profile-form">
+          <form className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6" onSubmit={handleSave} noValidate aria-busy={saving} data-testid="org-admin-profile-form">
             <h2 className="border-b border-border pb-4 text-16 font-semibold">{t("orgPeople.basicSettings")}</h2>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="org-admin-name">{t("orgProfile.name")}</Label>
               <Input
                 id="org-admin-name"
+                ref={nameRef}
+                required
                 value={name}
-                disabled={state === "loading"}
+                disabled={saving}
+                aria-describedby={state === "invalid" && invalidFields.name ? "org-name-error" : undefined}
                 onChange={(e) => {
                   setName(e.currentTarget.value);
+                  setSaveError(null);
                   if (state !== "default") setState("default");
                 }}
                 data-testid="org-admin-name-input"
                 aria-invalid={state === "invalid" && name.trim().length === 0}
               />
+              {state === "invalid" && invalidFields.name && (
+                <p id="org-name-error" role="alert" data-testid="err-name" className="text-12 text-destructive">{invalidFields.name(t)}</p>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="org-admin-description">{t("orgProfile.description")}</Label>
               <Textarea
                 id="org-admin-description"
+                ref={descriptionRef}
                 value={description}
-                disabled={state === "loading"}
+                aria-describedby={state === "invalid" && invalidFields.description ? "org-description-help org-description-error" : "org-description-help"}
+                disabled={saving}
                 maxLength={DESCRIPTION_MAX}
                 onChange={(e) => {
                   setDescription(e.currentTarget.value);
+                  setSaveError(null);
                   if (state !== "default") setState("default");
                 }}
                 data-testid="org-admin-description-input"
                 aria-invalid={state === "invalid" && description.length > DESCRIPTION_MAX}
               />
-              <p className="text-10 text-muted-foreground">
+              {state === "invalid" && invalidFields.description && (
+                <p id="org-description-error" role="alert" data-testid="err-description" className="text-12 text-destructive">{invalidFields.description(t)}</p>
+              )}
+              <p id="org-description-help" className="text-12 text-muted-foreground">
                 {t("orgProfile.descriptionHelp", { count: description.length, max: DESCRIPTION_MAX })}
               </p>
             </div>
 
-            <div className="flex justify-end border-t border-border pt-5">
+            {saveError && <p role="alert" className="break-words text-12 text-destructive">{saveError(t)}</p>}
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
+              {dirty && <>
+                <span className="mr-auto text-12 text-muted-foreground">{t("orgPeople.dirty")}</span>
+                <Button type="button" variant="outline" size="sm" disabled={writing} onClick={discard}>{t("orgPeople.discard")}</Button>
+              </>}
               <Button
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={state === "loading" || !dirty}
+                disabled={writing || !dirty}
                 data-testid="org-admin-profile-save"
               >
-                {state === "loading" ? t("common.saving") : t("common.save")}
+                {saving ? t("common.saving") : t("common.save")}
               </Button>
             </div>
           </form>
@@ -1279,9 +1396,4 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
       </StateShell>
     </div>
   );
-}
-
-function PeoplePagination({page, pages, onChange}: {page: number; pages: number; onChange: (page: number) => void}) {
-  const {t} = useI18n();
-  return <nav aria-label={t("orgPeople.pagination")} className="flex items-center justify-end gap-3 py-3 text-13"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>{t("orgPeople.previous")}</Button><span>{page} / {pages}</span><Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onChange(page + 1)}>{t("orgPeople.next")}</Button></nav>;
 }

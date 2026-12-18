@@ -6,6 +6,8 @@ import { CheckCircle2, CircleAlert, History, KeyRound, LocateFixed, SearchX } fr
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { useSession } from "@/components/session/session-provider";
+import { useAuthenticatedSessionScope } from "@/lib/authenticated-session-scope";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StateShell, type UiState } from "@/components/state/state-shell";
@@ -21,7 +23,7 @@ import { WorkflowGrantDialog } from "./workflow-grant-dialog";
 import { capabilityRows, workflowRows, type CapabilityRow } from "./workflow-grant-model";
 
 import { OrganizationContent, OrganizationPageHeader, OrganizationStatCard } from "./organization-content";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 type View = "capability" | "workflow";
 
@@ -33,11 +35,18 @@ type View = "capability" | "workflow";
  * （`?workflow=<key>` 聚焦该工作流）。每次授予 / 撤销都由服务端写审计，列在页面底部。
  */
 export function WorkflowGrantsScreen() {
-  const { locale, t } = useI18n();
   const { session, identity } = useSession();
-  const isAdmin = identity?.orgRole === "admin";
+  const scope = useAuthenticatedSessionScope();
   const me = session?.userId ?? null;
   const orgId = session?.currentOrgId ?? null;
+  const isAdmin = identity?.orgRole === "admin" && !!orgId;
+  return <GrantsForOrganization key={JSON.stringify([scope, orgId, me, isAdmin])} orgId={orgId} me={me} isAdmin={isAdmin} />;
+}
+
+function GrantsForOrganization({ orgId, me, isAdmin }: {
+  orgId: string | null; me: string | null; isAdmin: boolean;
+}) {
+  const { locale, t } = useI18n();
   const memberNames = useOrgMemberNames(isAdmin ? orgId : null);
 
   const [state, setState] = React.useState<UiState>("loading");
@@ -58,40 +67,55 @@ export function WorkflowGrantsScreen() {
     if (key) { setFocusWorkflow(key); setView("workflow"); }
   }, []);
 
+  const readVersion = React.useRef(0);
   const load = React.useCallback(async () => {
+    const version = ++readVersion.current;
     setState("loading");
     setFailure(null);
     try {
-      setData(await listWorkflowCapabilityGrants());
+      const result = await listWorkflowCapabilityGrants();
+      if (readVersion.current !== version) return;
+      setData(result);
       setState("default");
     } catch (err) {
+      if (readVersion.current !== version) return;
       setFailure(() => err);
       setState("dep-failed");
     }
   }, []);
 
-  React.useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+  React.useEffect(() => {
+    if (isAdmin) void load();
+    return () => { readVersion.current += 1; };
+  }, [isAdmin, load]);
 
   // 深链落点：数据到位后把匹配的工作流卡片滚到视口并拿到焦点（横幅「去授权」进来的人一眼看到它）。
-  const focusedId = data && focusWorkflow ? resolveFocus(workflowRows(data), focusWorkflow)?.workflow.workflowId ?? null : null;
+  const caps = React.useMemo(() => data ? capabilityRows(data) : [], [data]);
+  const flows = React.useMemo(() => data ? workflowRows(data) : [], [data]);
+  const focused = focusWorkflow ? resolveFocus(flows, focusWorkflow) : null;
+  const focusedId = focused?.workflow.workflowId;
+  const autoFocused = React.useRef(false);
   React.useEffect(() => {
-    if (!focusedId || view !== "workflow") return;
+    if (!focusedId || view !== "workflow" || autoFocused.current) return;
+    autoFocused.current = true;
     const el = document.getElementById(`workflow-grants-card-${focusedId}`);
-    el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    el?.scrollIntoView?.({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     el?.focus({ preventScroll: true });
   }, [focusedId, view]);
 
   async function confirm(level: "read" | "write" | "external_send") {
-    if (!editing) return;
+    if (!editing || busy) return;
+    const version = readVersion.current;
     setBusy(true);
     setDialogError(null);
     try {
       if (level === "read") await revokeWorkflowCapabilityGrant(editing.category);
       else await setWorkflowCapabilityGrant(editing.category, level);
+      if (version !== readVersion.current) return;
       setEditing(null);
       setNotice({ category: editing.category, level });
       // 重新拉一次：另一位管理员可能同时改了别的项，本地推断会和服务端不一致。
-      setData(await listWorkflowCapabilityGrants());
+      await load();
     } catch (err) {
       setDialogError({ raw: err });
     } finally {
@@ -109,14 +133,29 @@ export function WorkflowGrantsScreen() {
     );
   }
 
-  const caps = data ? capabilityRows(data) : [];
-  const flows = data ? workflowRows(data) : [];
-  const filteredCaps = caps.filter(row=>status==="all"||(status==="blocked"?row.blocked.length>0:row.blocked.length===0)).filter(row=>capabilityCopy(row.category,locale).label.toLowerCase().includes(query.toLowerCase()));
-  const blockedFlows = flows.filter((f) => !f.ready).length;
-  const focused = focusWorkflow ? resolveFocus(flows, focusWorkflow) : null;
+  const search = query.trim().toLowerCase();
+  const filteredCaps = caps.filter((row) => {
+    if (status !== "all" && (status === "blocked") !== (row.blocked.length > 0)) return false;
+    if (!search) return true;
+    const copy = capabilityCopy(row.category, locale);
+    return [row.category, copy.label, copy.allows].some((value) => value.toLowerCase().includes(search))
+      || row.uses.some((use) => [use.workflowId, use.workflowKey, workflowDisplayName(use.workflowKey, use.title, locale)]
+        .some((value) => value.toLowerCase().includes(search)));
+  });
+  const blockedFlows = flows.filter((flow) => !flow.ready).length;
+
+  function edit(row: CapabilityRow) {
+    setDialogError(null);
+    setNotice(null);
+    setEditing(row);
+  }
 
   return (
     <GrantsShell>
+      {notice ? (
+        <p role="status" data-testid="workflow-grants-notice" className="rounded-control border border-border bg-card px-3 py-2 text-12">{t(notice.level === "read" ? "workflowGrants.noticeRevoked" : "workflowGrants.noticeGranted", { label: capabilityCopy(notice.category, locale).label, level: capabilityLevelCopy(notice.level, locale).label })}</p>
+      ) : null}
+
       <StateShell state={state} skeletonRows={4} depFailure={{ what: state === "dep-failed" ? describeWorkflowGrantFailure(failure, locale) : t("workflowGrants.unavailable"), retry: () => void load() }}>
         {data ? (
           <div className="flex flex-col gap-6">
@@ -141,60 +180,102 @@ export function WorkflowGrantsScreen() {
               </div>
             </div>
 
-            {notice ? (
-              <p role="status" data-testid="workflow-grants-notice" className="rounded-control border border-border bg-card px-3 py-2 text-12">{t(notice.level === "read" ? "workflowGrants.noticeRevoked" : "workflowGrants.noticeGranted", { label: capabilityCopy(notice.category, locale).label, level: capabilityLevelCopy(notice.level, locale).label })}</p>
-            ) : null}
+            <Tabs value={view} onValueChange={(key) => setView(key === "workflow" ? "workflow" : "capability")} className="min-w-0">
+              <TabsList aria-label={t("workflowGrants.view")} className="flex flex-wrap gap-1">
+                {([["capability", t("workflowGrants.byCapability")], ["workflow", t("workflowGrants.byWorkflow")]] as const).map(([key, label]) => (
+                  <TabsTrigger key={key} value={key} onClick={() => setView(key)} data-testid={`workflow-grants-tab-${key}`} className="px-3 py-2">
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
 
-            <div role="tablist" aria-label={t("workflowGrants.view")} className="flex gap-1 border-b border-border">
-              {([["capability", t("workflowGrants.byCapability")], ["workflow", t("workflowGrants.byWorkflow")]] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  id={`workflow-grants-tab-${key}`}
-                  aria-selected={view === key}
-                  aria-controls={`workflow-grants-panel-${key}`}
-                  onClick={() => setView(key)}
-                  data-testid={`workflow-grants-tab-${key}`}
-                  className={cn(
-                    "-mb-px border-b-2 px-3 py-2 text-12 font-medium transition-colors duration-fast",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    view === key ? "border-primary text-card-foreground" : "border-transparent text-muted-foreground hover:text-card-foreground",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+              {view === "workflow" && focusWorkflow ? (
+                focused ? (
+                  <p role="status" data-testid="workflow-grants-focus-chip" className="mt-3 inline-flex max-w-full items-center gap-1.5 break-all rounded-control border border-primary bg-card px-2 py-1 text-12">
+                    <LocateFixed aria-hidden className="h-3.5 w-3.5 text-primary" />
+                    {t("workflowGrants.located", { title: workflowDisplayName(focused.workflow.workflowKey, focused.workflow.title, locale) })}
+                  </p>
+                ) : (
+                  <p role="alert" data-testid="workflow-grants-focus-missing" className="mt-3 inline-flex max-w-full items-center gap-1.5 break-all rounded-control border border-warning bg-warning-tint px-2 py-1 text-12 text-warning-tint-foreground">
+                    <SearchX aria-hidden className="h-3.5 w-3.5" />
+                    {t("workflowGrants.missing")}
+                  </p>
+                )
+              ) : null}
 
-            {view === "workflow" && focusWorkflow ? (
-              focused ? (
-                <p role="status" data-testid="workflow-grants-focus-chip" className="inline-flex w-fit items-center gap-1.5 rounded-control border border-primary bg-card px-2 py-1 text-12">
-                  <LocateFixed aria-hidden className="h-3.5 w-3.5 text-primary" />
-                  {t("workflowGrants.located", { title: workflowDisplayName(focused.workflow.workflowKey, focused.workflow.title, locale) })}
-                </p>
-              ) : (
-                <p role="alert" data-testid="workflow-grants-focus-missing" className="inline-flex w-fit items-center gap-1.5 rounded-control border border-warning bg-warning-tint px-2 py-1 text-12 text-warning-tint-foreground">
-                  <SearchX aria-hidden className="h-3.5 w-3.5" />
-                  {t("workflowGrants.missing")}
-                </p>
-              )
-            ) : null}
-
-            {view === "capability" ? (
-              <section role="tabpanel" id="workflow-grants-panel-capability" aria-labelledby="workflow-grants-tab-capability">
+              <TabsContent value="capability">
                 {caps.length === 0 ? (
                   <p className="text-12 text-muted-foreground" data-testid="workflow-grants-empty">{t("workflowGrants.empty")}</p>
                 ) : (
-                  <div className="overflow-x-auto rounded-xl border border-border">
-                    <input value={query} onChange={e=>setQuery(e.target.value)} aria-label={t("orgControlsRedesign.searchCapabilities")} placeholder={t("orgControlsRedesign.searchCapabilities")} className="m-4 min-w-0 max-w-full rounded-md border border-input bg-background px-3 py-2 text-14" />
-                    <select value={status} onChange={e=>setStatus(e.target.value)} aria-label={t("orgControlsRedesign.status")} className="m-4 min-w-0 max-w-full rounded-md border border-input bg-background px-3 py-2 text-14"><option value="all">{t("orgControlsRedesign.all")}</option><option value="ready">{t("workflowGrants.ready")}</option><option value="blocked">{t("workflowGrants.blocked")}</option></select>
-                    <table className="w-full text-left text-13"><thead className="bg-muted text-muted-foreground"><tr><th className="px-4 py-3">{t("workflowGrants.capability")}</th><th className="px-4 py-3">{t("orgControlsRedesign.status")}</th><th className="px-4 py-3">{t("orgControlsRedesign.workflows")}</th><th className="px-4 py-3">{t("orgControlsRedesign.actions")}</th></tr></thead><tbody>{filteredCaps.map(row=><tr key={row.category} data-testid={`workflow-grant-row-${row.category}`} className="border-t border-border"><td className="px-4 py-4"><p className="font-medium">{capabilityCopy(row.category,locale).label}</p><p className="mt-1 text-12 text-muted-foreground">{capabilityCopy(row.category,locale).allows}</p></td><td className="px-4 py-4"><Badge data-testid="workflow-grant-current">{t("workflowGrants.currentLevel",{level:capabilityLevelCopy(row.current,locale).label})}</Badge></td><td className="px-4 py-4">{row.uses.length}</td><td className="px-4 py-4"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>setDetails(row)}>{t("orgControlsRedesign.details")}</Button><Button size="sm" data-testid="workflow-grant-edit" onClick={()=>{setDialogError(null);setNotice(null);setEditing(row);}}>{t(row.current!=="read"&&row.current!=="none"?"workflowGrants.adjust":"workflowGrants.grant")}</Button></div></td></tr>)}{filteredCaps.length===0&&<tr><td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">{t("orgControlsRedesign.noMatches")}</td></tr>}</tbody></table>
+                  <div className="rounded-xl border border-border">
+                    <div className="flex flex-wrap items-center gap-2 p-4">
+                      <input
+                        type="search"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        aria-label={t("orgControlsRedesign.searchCapabilities")}
+                        placeholder={t("orgControlsRedesign.searchCapabilities")}
+                        className="min-w-0 max-w-full flex-1 basis-48 rounded-md border border-input bg-background px-3 py-2 text-14"
+                      />
+                      <select
+                        value={status}
+                        onChange={(event) => setStatus(event.target.value)}
+                        aria-label={t("orgControlsRedesign.status")}
+                        className="min-w-0 max-w-full rounded-md border border-input bg-background px-3 py-2 text-14"
+                      >
+                        <option value="all">{t("orgControlsRedesign.all")}</option>
+                        <option value="ready">{t("workflowGrants.ready")}</option>
+                        <option value="blocked">{t("workflowGrants.blocked")}</option>
+                      </select>
+                      {query || status !== "all" ? (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setStatus("all"); }}>
+                          {t("workbenchHome.clearFilters")}
+                        </Button>
+                      ) : null}
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[34rem] text-left text-13" aria-label={t("orgControlsRedesign.capabilities")}>
+                        <thead className="bg-muted text-muted-foreground"><tr>
+                          <th scope="col" className="px-4 py-3">{t("workflowGrants.capability")}</th>
+                          <th scope="col" className="px-4 py-3">{t("orgControlsRedesign.status")}</th>
+                          <th scope="col" className="px-4 py-3">{t("orgControlsRedesign.workflows")}</th>
+                          <th scope="col" className="px-4 py-3">{t("orgControlsRedesign.actions")}</th>
+                        </tr></thead>
+                        <tbody>
+                          {filteredCaps.map((row) => {
+                            const copy = capabilityCopy(row.category, locale);
+                            const action = t(row.grant.configured ? "workflowGrants.adjust" : "workflowGrants.grant");
+                            return (
+                              <tr key={row.category} data-testid={`workflow-grant-row-${row.category}`} className="border-t border-border">
+                                <th scope="row" className="px-4 py-4 text-left">
+                                  <p className="font-medium">{copy.label}</p>
+                                  <p className="mt-1 text-12 font-normal text-muted-foreground">{copy.allows}</p>
+                                </th>
+                                <td className="px-4 py-4">
+                                  <Badge data-testid="workflow-grant-current">{t("workflowGrants.currentLevel", { level: capabilityLevelCopy(row.current, locale).label })}</Badge>
+                                  {row.blocked.length > 0 && <p className="mt-1 text-12 text-warning-tint-foreground">{t("workflowGrants.blocked")}</p>}
+                                </td>
+                                <td className="px-4 py-4">{row.uses.length}</td>
+                                <td className="px-4 py-4">
+                                  <div className="flex flex-wrap gap-2">
+                                    <Button size="sm" variant="outline" onClick={() => setDetails(row)}>{t("orgControlsRedesign.details")}</Button>
+                                    <Button size="sm" aria-label={t("workflowGrants.editLabel", { action, label: copy.label })} data-testid="workflow-grant-edit" onClick={() => edit(row)}>{action}</Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {filteredCaps.length === 0 && (
+                            <tr><td colSpan={4} className="px-4 py-8 text-center text-muted-foreground"><span role="status">{t("orgControlsRedesign.noMatches")}</span></td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
-              </section>
-            ) : (
-              <section role="tabpanel" id="workflow-grants-panel-workflow" aria-labelledby="workflow-grants-tab-workflow">
+              </TabsContent>
+              <TabsContent value="workflow">
+                {flows.length === 0 && <p className="text-12 text-muted-foreground">{t("workflowGrants.empty")}</p>}
                 <ul className="flex flex-col gap-3">
                   {flows.map((f) => {
                     const isFocused = focused === f;
@@ -210,7 +291,7 @@ export function WorkflowGrantsScreen() {
                         isFocused ? "border-primary ring-2 ring-ring ring-offset-2 ring-offset-background focus:outline-none focus-visible:ring-2 focus-visible:ring-ring" : "border-border")}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-13 font-semibold">{workflowDisplayName(f.workflow.workflowKey, f.workflow.title, locale)}</h3>
+                        <h3 className="break-all text-13 font-semibold">{workflowDisplayName(f.workflow.workflowKey, f.workflow.title, locale)}</h3>
                         {f.ready ? <Badge tone="success">{t("workflowGrants.ready")}</Badge> : <Badge tone="warning">{t("workflowGrants.blocked")}</Badge>}
                       </div>
                       <ul className="flex flex-col gap-1.5">
@@ -218,13 +299,13 @@ export function WorkflowGrantsScreen() {
                           const row = caps.find((c) => c.category === i.category);
                           return (
                             <li key={i.category} className="flex flex-wrap items-center justify-between gap-2 text-12">
-                              <span className="flex items-center gap-2">
+                              <span className="flex flex-wrap items-center gap-2">
                                 {i.ok ? <CheckCircle2 aria-hidden className="h-3.5 w-3.5 text-success" /> : <CircleAlert aria-hidden className="h-3.5 w-3.5 text-warning-tint-foreground" />}
                                 <span>{capabilityCopy(i.category, locale).label}</span>
                                 <span className="text-muted-foreground">{t("workflowGrants.requiredCurrent", { required: capabilityLevelCopy(i.requiredCap, locale).label, current: capabilityLevelCopy(i.current, locale).label })}</span>
                               </span>
                               {!i.ok && row ? (
-                                <Button size="xs" variant="outline" onClick={() => { setDialogError(null); setNotice(null); setEditing(row); }}>{t("workflowGrants.authorize")}</Button>
+                                <Button size="xs" variant="outline" onClick={() => edit(row)}>{t("workflowGrants.authorize")}</Button>
                               ) : null}
                             </li>
                           );
@@ -234,27 +315,50 @@ export function WorkflowGrantsScreen() {
                     );
                   })}
                 </ul>
-              </section>
-            )}
+              </TabsContent>
+            </Tabs>
 
             <AuditTrail entries={data.audit} me={me} names={memberNames} />
           </div>
         ) : null}
       </StateShell>
 
-      <Dialog open={details!==null} onOpenChange={open=>{if(!open)setDetails(null);}}><DialogContent className="inset-y-0 left-auto right-0 h-dvh max-h-dvh w-full max-w-xl translate-x-0 translate-y-0 overflow-y-auto rounded-none"><DialogTitle className="pr-8 text-24 font-semibold">{details ? capabilityCopy(details.category,locale).label : ""}</DialogTitle>{details&&<><p className="text-13 text-muted-foreground">{capabilityCopy(details.category,locale).allows}</p><h3 className="text-16 font-semibold">{t("workflowGrants.uses")}</h3><ul className="space-y-3">{details.uses.map(u=><li key={u.workflowId} className="rounded-lg border border-border p-4"><p className="font-medium">{workflowDisplayName(u.workflowKey,u.title,locale)}</p><p className="mt-1 text-12 text-muted-foreground">{t("workflowGrants.requires",{level:capabilityLevelCopy(u.requiredCap,locale).label})}</p></li>)}</ul><AuditTrail entries={data?.audit.filter(e=>e.capabilityCategory===details.category)??[]} me={me} names={memberNames}/></>}</DialogContent></Dialog>
-      <WorkflowGrantDialog row={editing} busy={busy} error={dialogError === null ? null : describeWorkflowGrantFailure(dialogError.raw, locale)} onCancel={() => setEditing(null)} onConfirm={(l) => void confirm(l)} />
+      <Dialog open={details !== null} onOpenChange={(open) => { if (!open) setDetails(null); }}>
+        <DialogContent className="inset-y-0 left-auto right-0 h-dvh max-h-dvh w-full max-w-xl translate-x-0 translate-y-0 overflow-y-auto rounded-none">
+          <DialogTitle className="pr-8 text-24 font-semibold">{details ? capabilityCopy(details.category, locale).label : ""}</DialogTitle>
+          {details && (
+            <>
+              <DialogDescription>{capabilityCopy(details.category, locale).allows}</DialogDescription>
+              <h3 className="text-16 font-semibold">{t("workflowGrants.uses")}</h3>
+              <ul className="space-y-3">
+                {details.uses.map((use) => (
+                  <li key={use.workflowId} className="rounded-lg border border-border p-4">
+                    <p className="break-words font-medium">{workflowDisplayName(use.workflowKey, use.title, locale)}</p>
+                    <p className="mt-1 text-12 text-muted-foreground">
+                      {t("workflowGrants.requires", { level: capabilityLevelCopy(use.requiredCap, locale).label })}
+                      {t(details.blocked.includes(use) ? "workflowGrants.blockedSr" : "workflowGrants.readySr")}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <AuditTrail entries={data?.audit.filter((event) => event.capabilityCategory === details.category) ?? []} me={me} names={memberNames} />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <WorkflowGrantDialog workflows={flows} row={editing} busy={busy} error={dialogError === null ? null : describeWorkflowGrantFailure(dialogError.raw, locale)} onCancel={() => setEditing(null)} onConfirm={(l) => void confirm(l)} />
     </GrantsShell>
   );
 }
 
 function AuditTrail({ entries, me, names }: { entries: readonly WorkflowCapabilityAuditEntry[]; me: string | null; names: ReadonlyMap<string, string> }) {
   const { locale, t } = useI18n();
+  const titleId = React.useId();
   return (
-    <section className="flex flex-col gap-2" aria-labelledby="workflow-grants-audit-title" data-testid="workflow-grants-audit">
+    <section className="flex flex-col gap-2" aria-labelledby={titleId} data-testid="workflow-grants-audit">
       <div className="flex items-center gap-2">
         <History aria-hidden className="h-4 w-4 text-muted-foreground" />
-        <h2 id="workflow-grants-audit-title" className="text-14 font-semibold">{t("workflowGrants.audit")}</h2>
+        <h2 id={titleId} className="text-14 font-semibold">{t("workflowGrants.audit")}</h2>
       </div>
       {entries.length === 0 ? (
         <p className="text-12 text-muted-foreground" data-testid="workflow-grants-audit-empty">{t("workflowGrants.auditEmpty")}</p>
@@ -316,5 +420,6 @@ const AUDIT_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 };
 function formatAuditTime(iso: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, AUDIT_TIME_OPTIONS).format(new Date(iso));
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat(locale, AUDIT_TIME_OPTIONS).format(date);
 }

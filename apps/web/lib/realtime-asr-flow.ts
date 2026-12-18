@@ -59,12 +59,15 @@ export function createAudioBackpressureTracker() {
   let slowTransitions = 0;
   let terminalReached = false;
   return {
-    observe(bufferedBytes: number): BackpressureObservation {
+    observe(bufferedBytes: number, nextFrameBytes = 0): BackpressureObservation {
       const next = browserAudioFlowState(state, bufferedBytes);
       if (state === "normal" && next.state === "slow") slowTransitions++;
       state = next.state;
       if (next.queuedMs > peakQueuedMs) peakQueuedMs = next.queuedMs;
-      const terminal = next.queuedMs >= BROWSER_TERMINAL_BACKLOG_MS;
+      // Queue display rounds to milliseconds. Admission uses exact bytes, including
+      // the pending frame, so the last valid partial frame still fits at the limit.
+      const limit = PCM16_MONO_BYTES_PER_SECOND * BROWSER_TERMINAL_BACKLOG_MS / 1_000;
+      const terminal = bufferedBytes >= limit || bufferedBytes + nextFrameBytes > limit;
       if (terminal) terminalReached = true;
       return { state, queuedMs: next.queuedMs, terminal };
     },

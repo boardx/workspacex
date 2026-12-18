@@ -266,3 +266,99 @@ it("retains original skill identifiers, snapshots and notes after switching loca
   expect(screen.getByTestId("home-config-picker-skill-raw-skill-id")).toHaveTextContent("Added · " + name);
   expect(screen.getByRole("button", { name: "Remove " + name })).toBeVisible(); expect(api.skills).toHaveBeenCalledTimes(1);
 });
+
+it("keeps a rejected draft visible and retries the same write without replacing the draft", async () => {
+  api.save.mockRejectedValueOnce(new TypeError("offline"));
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title");
+  fireEvent.change(title, { target: { value: "Draft" } });
+  fireEvent.click(screen.getByTestId("home-config-save"));
+  expect(await screen.findByTestId("home-config-save-error")).toBeVisible();
+  expect(title).toHaveValue("Draft");
+  fireEvent.click(screen.getByTestId("home-config-save"));
+  expect(await screen.findByTestId("saved")).toBeVisible();
+  expect(api.get).toHaveBeenCalledTimes(1);
+  expect(api.save.mock.calls[1]).toEqual(api.save.mock.calls[0]);
+  fireEvent.change(screen.getByTestId("home-config-title"), { target: { value: "Another" } });
+  expect(screen.queryByTestId("saved")).toBeNull();
+});
+
+it("returns to the invalid field on appearance, then clears feedback as soon as it is fixed", async () => {
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title");
+  fireEvent.change(title, { target: { value: "  " } });
+  fireEvent.click(screen.getByTestId("home-config-tab-layout"));
+  fireEvent.click(screen.getByTestId("home-config-save"));
+  expect(title).toHaveFocus();
+  expect(title).toHaveAccessibleDescription("Title is required");
+  fireEvent.change(title, { target: { value: "Valid title" } });
+  expect(screen.queryByText("Title is required")).toBeNull();
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it("prevents incomplete banner saves and preserves edits made while the file is uploading", async () => {
+  let finish!: (value: { bannerImageArtifactId: string; bannerImageUrl: string }) => void;
+  api.banner.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title");
+  pickBanner(new File(["bytes"], "image.png", { type: "image/png" }));
+  fireEvent.change(title, { target: { value: "Typed while uploading" } });
+  expect(screen.getByTestId("home-config-save")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("home-config-tab-preview"));
+  expect(screen.getByTestId("home-config-preview-save")).toBeDisabled();
+  await act(async () => finish({ bannerImageArtifactId: "new-artifact", bannerImageUrl: "/raw/new-artifact" }));
+  fireEvent.click(screen.getByTestId("home-config-preview-save"));
+  expect(api.save).toHaveBeenCalledWith(config.orgId, expect.objectContaining({
+    title: "Typed while uploading", bannerImageArtifactId: "new-artifact",
+  }));
+  await waitFor(() => expect(screen.getByTestId("home-config-preview-status")).toHaveTextContent("Saved"));
+});
+
+it("blocks invalid uploads and ignores inactive custom colors when determining whether to save", async () => {
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  await screen.findByTestId("home-config-title");
+  pickBanner(new File(["text"], "bad.txt", { type: "text/plain" }));
+  expect(screen.getByTestId("home-config-banner-upload-error")).toBeVisible();
+  pickBanner(new File([], "empty.png", { type: "image/png" }));
+  expect(api.banner).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId("home-config-banner-preset-custom"));
+  fireEvent.click(screen.getByTestId("home-config-banner-preset-ocean"));
+  expect(screen.getByTestId("home-config-save")).toBeDisabled();
+});
+
+it("retries an unavailable recommendation catalog in place, using the organization directory", async () => {
+  api.agents.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce([]);
+  render(<Form>{(form, onChange) => <RecommendedAgentsSection form={form} onChange={onChange} />}</Form>, { wrapper: Locale });
+  fireEvent.click(screen.getByTestId("home-config-add-agent"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load");
+  expect(screen.getByRole("link")).toHaveAttribute("href", "/org-admin/agent?screen=public");
+  fireEvent.click(screen.getByRole("button", { name: /Retry/i }));
+  await waitFor(() => expect(api.agents).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByTestId("home-config-picker")).toBeNull();
+});
+
+it("navigates home configuration with arrow keys and preserves the working draft", async () => {
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title");
+  fireEvent.change(title, { target: { value: "keep this" } });
+  const appearance = screen.getByTestId("home-config-tab-edit");
+  appearance.focus();
+  fireEvent.keyDown(appearance, { key: "ArrowRight" });
+  await waitFor(() => expect(screen.getByTestId("home-config-tab-content")).toHaveFocus());
+  expect(screen.getByTestId("home-config-tab-content")).toHaveAttribute("aria-selected", "true");
+  expect(title).toHaveValue("keep this");
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it("does not assign an uploaded logo after the editor has left the organization", async () => {
+  let finish!: (value: { orgAvatarArtifactId: string }) => void;
+  api.avatar.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const page = render(<HomeConfigScreen />, { wrapper: Locale });
+  const file = new File(["raw"], "logo.png", { type: "image/png" });
+  fireEvent.change(await screen.findByTestId("home-logo-file"), { target: { files: [file] } });
+  await waitFor(() => expect(api.avatar).toHaveBeenCalledTimes(1));
+  page.unmount();
+  await act(async () => finish({ orgAvatarArtifactId: "old-asset" }));
+  expect(api.orgUpdate).not.toHaveBeenCalled();
+});

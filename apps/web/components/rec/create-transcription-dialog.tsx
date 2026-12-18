@@ -48,6 +48,7 @@ export function CreateTranscriptionDialog({
   const [tags, setTags] = React.useState<readonly string[]>([]);
   const [tagDraft, setTagDraft] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
+  const pending = React.useRef(false);
   const [submitError, setSubmitError] = React.useState(false);
   const errorRef = React.useRef<HTMLParagraphElement>(null);
   React.useEffect(() => { if (submitError) errorRef.current?.focus(); }, [submitError]);
@@ -75,7 +76,8 @@ export function CreateTranscriptionDialog({
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextName = name.trim();
-    if (!nextName || submitting) return;
+    if (!nextName || pending.current) return;
+    pending.current = true;
     nameTouched.current = true;
     const submittedTags = commitDraft(tags, tagDraft, TAG_LIMITS);
     setSubmitting(true);
@@ -87,12 +89,13 @@ export function CreateTranscriptionDialog({
     } catch {
       setSubmitError(true);
     } finally {
+      pending.current = false;
       setSubmitting(false);
     }
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={next => { if (!submitting) changeOpen(next); }}>
+    <Dialog.Root open={open} onOpenChange={next => { if (!pending.current) changeOpen(next); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-background-foreground/35 backdrop-blur-sm animate-in fade-in" />
         <Dialog.Content

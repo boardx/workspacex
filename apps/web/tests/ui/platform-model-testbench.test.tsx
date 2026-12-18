@@ -98,3 +98,63 @@ describe("platform model testbench live API interaction",()=>{
  });
 
 });
+
+describe("testbench organization and draft ownership", () => {
+  it("binds cursors to submitted queries and drops a selection that is no longer visible", async () => {
+    mocks.orgs.mockResolvedValueOnce({ organizations: [org("org-a")], nextCursor: "after-a" })
+      .mockResolvedValueOnce({ organizations: [org("org-b")], nextCursor: null });
+    await prepare();
+    fillText();
+    const search = screen.getByLabelText("搜索测试组织");
+    const next = screen.getByText("下一页组织");
+    fireEvent.change(search, { target: { value: "other" } });
+    expect(next).toBeDisabled();
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(next);
+    await screen.findByText("第 2 页");
+    expect(mocks.orgs).toHaveBeenLastCalledWith("", "after-a");
+    expect(screen.queryByText("发起一次真实测试")).toBeNull();
+    fireEvent.click(screen.getByText("上一页组织"));
+    await screen.findByText("第 1 页");
+    expect(mocks.orgs).toHaveBeenLastCalledWith("", undefined);
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it("retries model discovery without dispatching or resetting the selected organization", async () => {
+    mocks.candidates.mockRejectedValueOnce(new TypeError("private"));
+    render(<PlatformModelTestbench />);
+    await chooseOrg();
+    fireEvent.click(await screen.findByText("重新读取模型"));
+    await screen.findByText(/Configured model/);
+    expect(mocks.candidates).toHaveBeenCalledTimes(2);
+    expect(mocks.orgs).toHaveBeenCalledTimes(1);
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it("preserves the active model on reselect and clears bounds and consent across organizations", async () => {
+    await prepare();
+    fillText();
+    fireEvent.click(screen.getByText(/Configured model/));
+    expect(screen.getByLabelText("测试提示词")).toHaveValue("non-confidential test");
+    await chooseOrg("org-b");
+    fireEvent.click(await screen.findByText(/Configured model/));
+    for (const name of [/最大费用/, /超时上限/, "最大输出 Token", "测试提示词"]) {
+      expect(screen.getByLabelText(name)).toHaveValue("");
+    }
+    expect(screen.getByLabelText("确认非机密输入与费用上限")).not.toBeChecked();
+  });
+
+  it("describes invalid bounds without silently truncating or coercing a paid limit", async () => {
+    await prepare();
+    fillText();
+    const timeout = screen.getByLabelText(/超时上限/);
+    const cost = screen.getByLabelText(/最大费用/);
+    fireEvent.change(timeout, { target: { value: "1e3" } });
+    fireEvent.change(cost, { target: { value: "0.0000001" } });
+    expect(timeout).toHaveAccessibleDescription(/整数毫秒/);
+    expect(cost).toHaveAccessibleDescription(/六位小数/);
+    expect(cost).toHaveValue("0.0000001");
+    fireEvent.click(screen.getByLabelText("确认非机密输入与费用上限"));
+    expect(screen.getByText("发起一次真实测试")).toBeDisabled();
+  });
+});

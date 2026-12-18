@@ -222,3 +222,55 @@ describe("OPS-1 运营状态屏——服务可用性", () => {
     expect(failed.textContent).toContain("仅平台运维");
   });
 });
+
+describe("platform operator diagnostics", () => {
+  it("uses both contract validators, locks the address and prevents repeat submissions", async () => {
+    let done!: (value: unknown) => void;
+    const pending = new Promise((resolve) => { done = resolve; });
+    apiRequest.mockImplementation(async (path: string) => path === "/system/mail/test" ? pending : {});
+    render(<OpsStatusScreen state="default" />);
+    for (const id of ["test-mail-to", "reset-throttle-email"]) {
+      const input = screen.getByTestId(`admin-ops-status-${id}`);
+      fireEvent.change(input, { target: { value: "bad@address" } });
+      fireEvent.submit(input.closest("form")!);
+      expect(input).toHaveAccessibleDescription("请填写有效的邮箱地址。");
+    }
+    expect(apiRequest.mock.calls.flat()).not.toContain("/auth/password-reset/inspect-throttle");
+    const field = screen.getByTestId("admin-ops-status-test-mail-to");
+    fireEvent.change(field, { target: { value: "ops@example.org" } });
+    fireEvent.submit(field.closest("form")!);
+    fireEvent.submit(field.closest("form")!);
+    expect(apiRequest.mock.calls.filter(([path]) => path === "/system/mail/test")).toHaveLength(1);
+    expect(field).toHaveAttribute("readonly");
+    done({ sentTo: "ops@example.org", subject: "Test", sentAt: "2026-12-15T15:24:33Z", providerMessageId: null });
+    expect(await screen.findByTestId("admin-ops-status-test-mail-sent")).toHaveTextContent(":33");
+    expect(field).not.toHaveAttribute("readonly");
+  });
+
+  it("isolates uptime failure, refresh and interval filters from the operator's draft", async () => {
+    let reads = 0;
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path !== "/system/uptime") return {};
+      if (++reads === 1) throw new Error("sensitive provider detail");
+      return {
+        configured: true, target: null, windowHours: 24, bucketMinutes: 15, availabilityPercent: null,
+        totalChecks: 1, upChecks: 1, buckets: [
+          { from: "2026-09-04T00:00:00Z", to: "2026-09-04T00:15:00Z", checks: 1, downChecks: 0, status: "up" },
+          { from: "2026-09-04T00:15:00Z", to: "2026-09-04T00:30:00Z", checks: 0, downChecks: 0, status: "no_data" },
+        ],
+      };
+    });
+    render(<OpsStatusScreen state="default" />);
+    const input = screen.getByTestId("admin-ops-status-test-mail-to");
+    fireEvent.change(input, { target: { value: "draft@example.org" } });
+    expect(await screen.findByTestId("admin-ops-status-uptime-failed")).not.toHaveTextContent("sensitive");
+    fireEvent.click(screen.getByText("刷新可用性"));
+    expect(await screen.findByTestId("admin-ops-status-uptime-percent")).toHaveTextContent("暂无百分比");
+    expect(screen.getByText("无记录时段 1 个")).toBeVisible();
+    fireEvent.click(screen.getByText("查看分时明细"));
+    expect(screen.getByRole("list", { name: "查看分时明细" }).children).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText("仅显示中断或无记录时段"));
+    expect(screen.getByRole("list", { name: "查看分时明细" }).children).toHaveLength(2);
+    expect(input).toHaveValue("draft@example.org");
+  });
+});

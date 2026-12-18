@@ -4,9 +4,12 @@ import { useI18n } from "@/lib/i18n/provider";
 import Image from "next/image";
 import {
   surveyChoices,
+  validateSurveyAnswer,
   type SurveyWorkflowQuestion,
   type SurveyAnswerValue,
 } from "@repo/contracts/survey-question-types";
+import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
+import { participantFieldIssues, selectionAtLimit } from "@/lib/survey/participant-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -27,6 +30,7 @@ type Props = {
   shuffleSeed?: string;
   showDescription?: boolean;
   showTitle?: boolean;
+  participant?: boolean;
 };
 const choiceRowClass = "flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-3 text-13 has-[:checked]:border-primary has-[:checked]:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring";
 
@@ -41,6 +45,7 @@ export function SurveyQuestionRenderer({
   shuffleSeed = "preview",
   showDescription = true,
   showTitle = true,
+  participant = false,
 }: Props) {
   const { t, locale } = useI18n();
   const config = q.config ?? {};
@@ -71,6 +76,48 @@ export function SurveyQuestionRenderer({
         (a, b) => priority(a.id) - priority(b.id) || a.id.localeCompare(b.id),
       )
     : choices;
+  const [query, setQuery] = React.useState("");
+  const searchInput = React.useRef<HTMLInputElement>(null);
+  const searchable = participant && choices.length >= 10 &&
+    ["single", "multi", "image_single", "image_multi", "dropdown"].includes(q.type);
+  const term = searchable ? query.trim().toLocaleLowerCase() : "";
+  const matches = (name: string) => name.toLocaleLowerCase().includes(term);
+  const visibleChoices = term ? orderedChoices.filter(item =>
+    matches(item.label) || selected.includes(item.id) || selected.includes(item.label),
+  ) : orderedChoices;
+  const partErrors = new Map<string, string>();
+  if (participant && errors.length) {
+    for (const [id, issue] of participantFieldIssues(q, value)) {
+      partErrors.set(id, issue.missing
+        ? t("survey.answer.dynamic.required", { label: issue.label })
+        : displaySurveyAnswerMessage(q, issue.message, t));
+    }
+  }
+  const localMessages = new Set(partErrors.values());
+  const messages = errors.filter(message => !localMessages.has(message));
+  function partAttributes(id: string) {
+    return partErrors.has(id) ? { "aria-invalid": true, "aria-describedby": `part-error-${q.id}-${id}` } : {};
+  }
+  function partError(id: string) {
+    return partErrors.has(id) && (
+      <span id={`part-error-${q.id}-${id}`} className="mt-1 block text-12 text-destructive">{partErrors.get(id)}</span>
+    );
+  }
+  function choiceStatus(items: string[]) {
+    if (!participant || (config.minSelections === undefined && config.maxSelections === undefined)) return null;
+    const limited = config.maxSelections !== undefined && items.length >= config.maxSelections &&
+      !items.some(id => config.exclusiveOptionIds?.includes(id));
+    return (
+      <p className="text-13 text-muted-foreground" aria-live="polite">
+        {[
+          t("survey.public.choiceCount", { count: items.length }),
+          config.minSelections && t("survey.public.choiceMin", { count: config.minSelections }),
+          config.maxSelections && t("survey.public.choiceMax", { count: config.maxSelections }),
+          limited && t("survey.public.choiceLimit"),
+        ].filter(Boolean).join(" · ")}
+      </p>
+    );
+  }
   const label = q.title || t("survey.design.untitledQuestion");
   const controlClass =
     "w-full rounded-md border border-input bg-background p-2 text-13";
@@ -139,7 +186,8 @@ export function SurveyQuestionRenderer({
     const multi = q.type === "multi" || q.type === "image_multi";
     control = (
       <div className="space-y-2">
-        {orderedChoices.map((choice) => (
+        {multi && choiceStatus(selected)}
+        {visibleChoices.map((choice) => (
           <label
             key={choice.id}
             className={choiceRowClass}
@@ -148,6 +196,7 @@ export function SurveyQuestionRenderer({
               type={multi ? "checkbox" : "radio"}
               name={q.id}
               value={choice.id}
+              disabled={participant && multi && selectionAtLimit(q, selected, choice.id)}
               checked={
                 selected.includes(choice.id) || selected.includes(choice.label)
               }
@@ -175,6 +224,7 @@ export function SurveyQuestionRenderer({
                 type={multi ? "checkbox" : "radio"}
                 name={q.id}
                 checked={selected.includes("__other__")}
+                disabled={participant && multi && selectionAtLimit(q, selected, "__other__")}
                 onChange={() => select("__other__", multi)}
               />
               {t("survey.design.other")}
@@ -199,7 +249,7 @@ export function SurveyQuestionRenderer({
         onChange={(event) => select(event.target.value, false)}
       >
         <option value="">{t("survey.design.choose")}</option>
-        {orderedChoices.map((choice) => (
+        {visibleChoices.map((choice) => (
           <option key={choice.id} value={choice.id}>
             {choice.label}
           </option>
@@ -225,6 +275,7 @@ export function SurveyQuestionRenderer({
           <fieldset
             key={row.id}
             id={`answer-${q.id}-${row.id}`}
+            {...partAttributes(row.id)}
             tabIndex={-1}
             className="min-w-0 rounded-md border border-border p-4"
           >
@@ -232,10 +283,12 @@ export function SurveyQuestionRenderer({
               {row.label}
               {(row.required ?? q.required) ? " *" : ""}
             </legend>
+            {q.type === "matrix_multi" && choiceStatus(Array.isArray(record[row.id]) ? record[row.id] as string[] : [])}
             {q.type === "matrix_input" ? (
               <Input
                 minLength={config.minLength}
                 maxLength={config.maxLength}
+                {...partAttributes(row.id)}
                 aria-label={t("survey.design.fieldLabel", { title: label, field: row.label })}
                 value={
                   typeof record[row.id] === "string"
@@ -246,6 +299,7 @@ export function SurveyQuestionRenderer({
               />
             ) : q.type === "matrix_dropdown" ? (
               <select
+                {...partAttributes(row.id)}
                 aria-label={t("survey.design.fieldLabel", { title: label, field: row.label })}
                 className={controlClass}
                 value={
@@ -272,6 +326,8 @@ export function SurveyQuestionRenderer({
                     <input
                       type={q.type === "matrix_multi" ? "checkbox" : "radio"}
                       name={`${q.id}-${row.id}`}
+                      disabled={participant && q.type === "matrix_multi" && Array.isArray(record[row.id]) &&
+                        selectionAtLimit(q, record[row.id] as string[], choice.id)}
                       checked={
                         q.type === "matrix_multi"
                           ? Array.isArray(record[row.id]) &&
@@ -307,6 +363,7 @@ export function SurveyQuestionRenderer({
                 ))}
               </div>
             )}
+            {partError(row.id)}
           </fieldset>
         ))}
       </div>
@@ -320,6 +377,7 @@ export function SurveyQuestionRenderer({
             {(field.required ?? q.required) ? " *" : ""}
             <Input
               id={`answer-${q.id}-${field.id}`}
+              {...partAttributes(field.id)}
               minLength={config.minLength}
               maxLength={config.maxLength}
               aria-label={t("survey.design.fieldLabel", { title: label, field: field.label })}
@@ -330,6 +388,7 @@ export function SurveyQuestionRenderer({
               }
               onChange={(event) => patch(field.id, event.target.value)}
             />
+            {partError(field.id)}
           </label>
         ))}
       </div>
@@ -439,7 +498,7 @@ export function SurveyQuestionRenderer({
           aria-label={label}
           min={config.min ?? 0}
           max={config.max ?? 100}
-          step={config.step ?? 1}
+          step={config.step ?? (participant ? "any" : 1)}
           value={scalar || config.min || 0}
           onChange={(event) => onChange(event.target.value)}
           onPointerUp={(event) => onChange(event.currentTarget.value)}
@@ -457,6 +516,14 @@ export function SurveyQuestionRenderer({
               onChange(event.currentTarget.value);
           }}
         />
+        {participant && (
+          <label className="flex flex-wrap items-center gap-2 text-13">
+            {t("survey.public.exactLabel")}
+            <Input type="number" className="w-32" aria-label={t("survey.public.exact", { title: label })}
+              min={config.min ?? 0} max={config.max ?? 100} step={config.step ?? "any"} value={scalar}
+              onChange={event => onChange(event.target.value)} />
+          </label>
+        )}
         <p className="text-13" aria-live="polite">
           {scalar === ""
             ? t("survey.design.sliderUnset")
@@ -495,15 +562,27 @@ export function SurveyQuestionRenderer({
                 setDragged(undefined);
               }}
               onKeyDown={(event) => {
+                if (event.target instanceof HTMLSelectElement) return;
                 if (event.key === "ArrowUp" || event.key === "ArrowDown") {
                   event.preventDefault();
                   reorder(id, index + (event.key === "ArrowUp" ? -1 : 1), event.currentTarget);
                 }
               }}
             >
-              <span className="min-w-0 flex-1 break-words">
+              <span className={participant && ids.length >= 4
+                ? "w-full min-w-0 break-words sm:flex-1"
+                : "min-w-0 flex-1 break-words"}>
                 {index + 1}. {choices.find((choice) => choice.id === id)?.label}
               </span>
+              {participant && ids.length >= 4 && (
+                <select className="h-9 rounded-control border border-input bg-background px-2 text-13"
+                  aria-label={t("survey.public.rankTarget", { label: choices.find(choice => choice.id === id)?.label ?? "" })}
+                  value={index + 1} onChange={e => reorder(id, Number(e.target.value) - 1)}>
+                  {ids.map((_, i) => (
+                    <option key={i} value={i + 1}>{t("survey.public.rankPosition", { rank: i + 1 })}</option>
+                  ))}
+                </select>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -544,6 +623,10 @@ export function SurveyQuestionRenderer({
     );
     const allocated = Number(total.toPrecision(15));
     const remaining = (config.total ?? 100) - allocated;
+    const empty = choices.filter(choice => !String(record[choice.id] ?? "").trim());
+    const last = participant && config.total !== undefined && empty.length === 1 ? empty[0] : undefined;
+    const candidate = last ? { ...record, [last.id]: String(Number(remaining.toPrecision(15))) } : undefined;
+    const invalid = candidate && validateSurveyAnswer(q, candidate).length > 0;
     const formatter = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
     const quantity = (amount: number) => `${formatter.format(amount)}${config.unit ?? ""}`;
     control = (
@@ -569,6 +652,15 @@ export function SurveyQuestionRenderer({
         <p aria-live="polite" className="text-13">
           {t(remaining < 0 ? "survey.design.allocationOver" : "survey.design.allocationStatus", { total: quantity(allocated), remaining: quantity(Math.abs(remaining)) })}
         </p>
+        {last && candidate && (
+          <div className="space-y-1">
+            <Button type="button" variant="outline" className="h-auto max-w-full whitespace-normal"
+              disabled={invalid} onClick={() => onChange(candidate)}>
+              {t("survey.public.fillBalance", { label: last.label })}
+            </Button>
+            {invalid && <p className="text-12 text-muted-foreground">{t("survey.public.invalidBalance")}</p>}
+          </div>
+        )}
       </div>
     );
   } else if (q.type === "file" || q.type === "signature") {
@@ -630,10 +722,10 @@ export function SurveyQuestionRenderer({
       id={`answer-${q.id}`}
       tabIndex={-1}
       aria-invalid={errors.length ? true : undefined}
-      aria-describedby={errors.length ? `error-${q.id}` : undefined}
+      aria-describedby={messages.length ? `error-${q.id}` : undefined}
       className="min-w-0 space-y-3"
     >
-      <legend className={showTitle ? "mb-3 break-words text-14 font-medium" : "sr-only"}>
+      <legend id={participant ? `answer-title-${q.id}` : undefined} className={showTitle ? "mb-3 break-words text-14 font-medium" : "sr-only"}>
         {label}
         {q.required ? " *" : ""}
       </legend>
@@ -642,15 +734,33 @@ export function SurveyQuestionRenderer({
           {config.description}
         </p>
       )}
+      {searchable && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Input ref={searchInput} type="search" autoComplete="off" className="min-w-0"
+              aria-label={t("survey.public.searchChoices", { title: label })}
+              placeholder={t("survey.public.searchChoices", { title: label })}
+              value={query} onChange={e => setQuery(e.target.value)} />
+            {query && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setQuery(""); searchInput.current?.focus(); }}>
+                {t("survey.public.clearSearch")}
+              </Button>
+            )}
+          </div>
+          {term && !orderedChoices.some(item => matches(item.label)) && (
+            <p role="status" className="text-13 text-muted-foreground">{t("survey.public.noChoices")}</p>
+          )}
+        </div>
+      )}
       {control}
       {["scale", "matrix_scale"].includes(q.type) && (config.lowLabel || config.highLabel) && (
         <div className="flex justify-between gap-3 text-12 text-muted-foreground">
           <span>{config.lowLabel}</span><span>{config.highLabel}</span>
         </div>
       )}
-      {errors.length > 0 && (
+      {messages.length > 0 && (
         <ul id={`error-${q.id}`} className="space-y-1 text-12 text-destructive">
-          {errors.map((message, index) => (
+          {messages.map((message, index) => (
             <li key={index}>{message}</li>
           ))}
         </ul>

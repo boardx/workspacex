@@ -1,13 +1,13 @@
-import { LiveRecordingError, classifyMediaError } from "./live-recording";
+import { LiveRecordingError, TARGET_SAMPLE_RATE, classifyMediaError } from "./live-recording";
 
 export const PCM_WORKLET_PROCESSOR_NAME = "boardx-pcm16-processor";
-export const PCM_TARGET_SAMPLE_RATE = 16_000;
+export const PCM_TARGET_SAMPLE_RATE = TARGET_SAMPLE_RATE;
 export const PCM_FRAME_DURATION_MS = 80;
 export const PCM_FRAME_BYTES = PCM_TARGET_SAMPLE_RATE * 2 * PCM_FRAME_DURATION_MS / 1_000;
 
 /**
  * Combines tiny AudioWorklet render quanta into transport-sized PCM frames.
- * The worklet normally emits about 84 bytes every 2.7ms at a 48kHz source;
+ * A 48 kHz source produces about 84 bytes per 2.7 ms render quantum;
  * forwarding those chunks one-for-one would create hundreds of WebSocket
  * messages per second.
  */
@@ -59,24 +59,27 @@ export class PcmFrameBatcher {
   }
 }
 
-/** Pure conversion helper shared by the worklet algorithm and deterministic tests. */
+/** One-shot reference conversion for comparison with the streaming worklet. */
 export function downsampleToPcm16Le(
   channels: readonly Float32Array[],
   sourceRate: number,
   targetRate = PCM_TARGET_SAMPLE_RATE,
 ): ArrayBuffer {
-  if (channels.length === 0 || channels[0]?.length === 0 || sourceRate <= 0 || targetRate <= 0) {
+  if (channels.length === 0 || channels[0]?.length === 0 ||
+      !Number.isFinite(sourceRate) || !Number.isFinite(targetRate) || sourceRate <= 0 || targetRate <= 0) {
     return new ArrayBuffer(0);
   }
   const inputLength = Math.min(...channels.map((channel) => channel.length));
-  const ratio = sourceRate / targetRate;
-  const outputLength = Math.floor(inputLength / Math.max(1, ratio));
+  const outputLength = Math.ceil(inputLength * targetRate / sourceRate);
   const bytes = new ArrayBuffer(outputLength * 2);
   const view = new DataView(bytes);
   for (let index = 0; index < outputLength; index += 1) {
-    const sourceIndex = Math.min(inputLength - 1, Math.floor(index * ratio));
+    const sourceIndex = Math.min(inputLength - 1, Math.floor(index * sourceRate / targetRate));
     let mono = 0;
-    for (const channel of channels) mono += channel[sourceIndex] ?? 0;
+    for (const channel of channels) {
+      const sample = channel[sourceIndex]!;
+      if (Number.isFinite(sample)) mono += sample;
+    }
     mono = Math.max(-1, Math.min(1, mono / channels.length));
     const pcm = mono < 0 ? Math.round(mono * 0x8000) : Math.round(mono * 0x7fff);
     view.setInt16(index * 2, pcm, true);
@@ -89,62 +92,50 @@ export const PCM_AUDIO_WORKLET_SOURCE = `
 class BoardxPcm16Processor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.sourceIndex = 0;
-    this.pendingBuffer = new ArrayBuffer(${PCM_FRAME_BYTES});
-    this.pending = new Uint8Array(this.pendingBuffer);
+    this.phase = 0;
+    this.pending = new DataView(new ArrayBuffer(${PCM_FRAME_BYTES}));
     this.pendingLength = 0;
     this.accepting = true;
     this.port.onmessage = (event) => {
-      if (event.data?.type !== "stop") return;
+      if (event.data?.type !== "stop" || !this.accepting) return;
       this.accepting = false;
-      this.flush();
+      if (this.pendingLength) {
+        const tail = this.pending.buffer.slice(0, this.pendingLength);
+        this.port.postMessage(tail, [tail]);
+      }
       this.port.postMessage({ type: "flushed" });
     };
   }
-  flush() {
-    if (this.pendingLength === 0) return;
-    const tail = this.pendingBuffer.slice(0, this.pendingLength);
-    this.pendingBuffer = new ArrayBuffer(${PCM_FRAME_BYTES});
-    this.pending = new Uint8Array(this.pendingBuffer);
-    this.pendingLength = 0;
-    this.port.postMessage(tail, [tail]);
-  }
-  emit(bytes) {
-    let offset = 0;
-    while (offset < bytes.byteLength) {
-      const length = Math.min(${PCM_FRAME_BYTES} - this.pendingLength, bytes.byteLength - offset);
-      this.pending.set(bytes.subarray(offset, offset + length), this.pendingLength);
-      this.pendingLength += length;
-      offset += length;
+  process(inputs) {
+    if (!this.accepting) return false;
+    const channels = inputs[0];
+    if (!channels || !channels.length) return true;
+    let inputLength = channels[0].length;
+    for (let i = 1; i < channels.length; i++) inputLength = Math.min(inputLength, channels[i].length);
+
+    // Integer ticks preserve the same sampling positions across arbitrary render
+    // quantum boundaries, even at 44.1 kHz. Repeat samples for low-rate inputs.
+    const limit = inputLength * ${PCM_TARGET_SAMPLE_RATE};
+    while (this.phase < limit) {
+      const sourceIndex = Math.floor(this.phase / ${PCM_TARGET_SAMPLE_RATE});
+      let mono = 0;
+      for (let i = 0; i < channels.length; i++) {
+        const sample = channels[i][sourceIndex];
+        if (Number.isFinite(sample)) mono += sample;
+      }
+      mono = Math.max(-1, Math.min(1, mono / channels.length));
+      const pcm = Math.round(mono * (mono < 0 ? 0x8000 : 0x7fff));
+      this.pending.setInt16(this.pendingLength, pcm, true);
+      this.pendingLength += 2;
       if (this.pendingLength === ${PCM_FRAME_BYTES}) {
-        const frame = this.pendingBuffer;
-        this.pendingBuffer = new ArrayBuffer(${PCM_FRAME_BYTES});
-        this.pending = new Uint8Array(this.pendingBuffer);
+        const frame = this.pending.buffer;
+        this.pending = new DataView(new ArrayBuffer(${PCM_FRAME_BYTES}));
         this.pendingLength = 0;
         this.port.postMessage(frame, [frame]);
       }
+      this.phase += sampleRate;
     }
-  }
-  process(inputs) {
-    if (!this.accepting) return true;
-    const channels = inputs[0];
-    if (!channels || channels.length === 0 || channels[0].length === 0) return true;
-    const inputLength = Math.min(...channels.map((channel) => channel.length));
-    const ratio = sampleRate / ${PCM_TARGET_SAMPLE_RATE};
-    const values = [];
-    while (this.sourceIndex < inputLength) {
-      const sourceIndex = Math.min(inputLength - 1, Math.floor(this.sourceIndex));
-      let mono = 0;
-      for (const channel of channels) mono += channel[sourceIndex] || 0;
-      mono = Math.max(-1, Math.min(1, mono / channels.length));
-      values.push(mono < 0 ? Math.round(mono * 0x8000) : Math.round(mono * 0x7fff));
-      this.sourceIndex += Math.max(1, ratio);
-    }
-    this.sourceIndex -= inputLength;
-    const bytes = new ArrayBuffer(values.length * 2);
-    const view = new DataView(bytes);
-    for (let index = 0; index < values.length; index += 1) view.setInt16(index * 2, values[index], true);
-    if (bytes.byteLength > 0) this.emit(new Uint8Array(bytes));
+    this.phase -= limit;
     return true;
   }
 }
@@ -154,16 +145,68 @@ registerProcessor("${PCM_WORKLET_PROCESSOR_NAME}", BoardxPcm16Processor);
 export interface PcmAudioWorkletHandle {
   readonly sourceSampleRate: number;
   onFrame(listener: (frame: ArrayBuffer) => void): void;
+  onError?(listener: (error: LiveRecordingError) => void): void;
   stop(): Promise<void>;
 }
 
+const GRAPH_SETUP_TIMEOUT_MS = 10_000;
+const FLUSH_TIMEOUT_MS = 250;
+
+function release(action: () => void) {
+  try { action(); } catch { /* One already-disconnected resource must not prevent track shutdown. */ }
+}
+
+function missingInput() {
+  return new LiveRecordingError({ kind: "no-microphone", message: "没有找到可用的麦克风设备。" });
+}
+
+function captureFailure(cause: string) {
+  return new LiveRecordingError({
+    kind: "capture-failed", message: "麦克风采音失败，请检查设备后重试。", cause,
+  });
+}
+
 export async function startPcmAudioWorklet(
-  options: { readonly deviceId?: string } = {},
+  options: { readonly deviceId?: string; readonly signal?: AbortSignal } = {},
 ): Promise<PcmAudioWorkletHandle> {
+  const { signal } = options;
+  signal?.throwIfAborted();
   if (!globalThis.navigator?.mediaDevices?.getUserMedia) {
     throw new LiveRecordingError({ kind: "capture-failed", message: "当前浏览器不支持麦克风采音。" });
   }
-  let stream: MediaStream;
+  const AudioContextConstructor = globalThis.AudioContext
+    ?? (globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextConstructor || typeof AudioWorkletNode === "undefined") {
+    throw new LiveRecordingError({ kind: "capture-failed", message: "当前浏览器不支持 AudioWorklet 采音。" });
+  }
+
+  const frames = new Set<(frame: ArrayBuffer) => void>();
+  const cleanup: Array<() => void> = [];
+  let disposed = false;
+  let live = false;
+  let terminalError: LiveRecordingError | undefined;
+  let notifyError: ((error: LiveRecordingError) => void) | undefined;
+  let stopPromise: Promise<void> | undefined;
+  let setupTimer: ReturnType<typeof setTimeout> | undefined;
+  let interrupt!: (reason: unknown) => void;
+  const interrupted = new Promise<never>((_, reject) => { interrupt = reject; });
+  const cancel = () => interrupt(signal?.reason);
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    frames.clear();
+    for (const action of cleanup.reverse()) release(action);
+    cleanup.length = 0;
+  };
+  const fail = (error: LiveRecordingError) => {
+    if (disposed || stopPromise || terminalError) return;
+    terminalError = error;
+    if (!live) { interrupt(error); return; }
+    dispose();
+    notifyError?.(error);
+  };
+
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
     const audio: MediaTrackConstraints = {
       channelCount: 1,
@@ -171,81 +214,102 @@ export async function startPcmAudioWorklet(
       noiseSuppression: true,
       ...(options.deviceId ? { deviceId: { exact: options.deviceId } } : {}),
     };
-    stream = await globalThis.navigator.mediaDevices.getUserMedia({ audio });
-  } catch (error) {
-    throw new LiveRecordingError(classifyMediaError(error));
-  }
-  if (stream.getAudioTracks().length === 0) {
-    stream.getTracks().forEach((track) => track.stop());
-    throw new LiveRecordingError({ kind: "no-microphone", message: "没有找到可用的麦克风设备。" });
-  }
+    // getUserMedia has no AbortSignal. Always retain ownership of a late grant.
+    const permission = navigator.mediaDevices.getUserMedia({ audio }).then((stream) => {
+      const stopTracks = () => stream.getTracks().forEach((track) => release(() => track.stop()));
+      if (disposed) stopTracks();
+      else cleanup.push(stopTracks);
+      return stream;
+    });
+    const stream = await Promise.race([permission, interrupted]);
+    signal?.throwIfAborted();
+    const track = stream.getAudioTracks()[0];
+    if (!track || track.readyState === "ended") throw missingInput();
+    const ended = () => fail(missingInput());
+    track.addEventListener?.("ended", ended);
+    cleanup.push(() => track.removeEventListener?.("ended", ended));
 
-  const AudioContextConstructor = globalThis.AudioContext
-    ?? (globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioContextConstructor || typeof AudioWorkletNode === "undefined") {
-    stream.getTracks().forEach((track) => track.stop());
-    throw new LiveRecordingError({ kind: "capture-failed", message: "当前浏览器不支持 AudioWorklet 采音。" });
-  }
+    // Only bound graph construction, never the user's microphone permission prompt.
+    setupTimer = setTimeout(() => interrupt(captureFailure("audio-setup-timeout")), GRAPH_SETUP_TIMEOUT_MS);
+    const context = new AudioContextConstructor();
+    cleanup.push(() => {
+      if (context.state !== "closed") void context.close().catch(() => undefined);
+    });
+    if (context.state !== "running") await Promise.race([context.resume(), interrupted]);
+    if (context.state !== "running") throw captureFailure("audio-context-not-running");
 
-  const context = new AudioContextConstructor();
-  const source = context.createMediaStreamSource(stream);
-  const moduleUrl = URL.createObjectURL(new Blob([PCM_AUDIO_WORKLET_SOURCE], { type: "text/javascript" }));
-  try {
-    await context.audioWorklet.addModule(moduleUrl);
-  } catch (error) {
-    source.disconnect();
-    stream.getTracks().forEach((track) => track.stop());
-    await context.close();
-    throw new LiveRecordingError(classifyMediaError(error));
-  } finally {
-    URL.revokeObjectURL(moduleUrl);
-  }
-
-  const node = new AudioWorkletNode(context, PCM_WORKLET_PROCESSOR_NAME, {
-    numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
-  });
-  const silentGain = context.createGain();
-  silentGain.gain.value = 0;
-  source.connect(node);
-  node.connect(silentGain);
-  silentGain.connect(context.destination);
-  const listeners = new Set<(frame: ArrayBuffer) => void>();
-  const emit = (frame: ArrayBuffer) => {
-    for (const listener of listeners) listener(frame);
-  };
-  let flushResolve: (() => void) | undefined;
-  node.port.onmessage = (event: MessageEvent<ArrayBuffer | { type?: unknown }>) => {
-    if (event.data instanceof ArrayBuffer) {
-      if (event.data.byteLength > 0) emit(event.data);
-      return;
+    const moduleUrl = URL.createObjectURL(new Blob([PCM_AUDIO_WORKLET_SOURCE], { type: "text/javascript" }));
+    try {
+      await Promise.race([context.audioWorklet.addModule(moduleUrl), interrupted]);
+    } finally {
+      URL.revokeObjectURL(moduleUrl);
     }
-    if (event.data?.type === "flushed") flushResolve?.();
-  };
-  let stopped = false;
+    signal?.throwIfAborted();
+    if (terminalError) throw terminalError;
 
-  return {
-    sourceSampleRate: context.sampleRate,
-    onFrame: (listener) => listeners.add(listener),
-    stop: async () => {
-      if (stopped) return;
-      stopped = true;
+    const source = context.createMediaStreamSource(stream);
+    let detached = false;
+    const detach = () => {
+      if (!detached) source.disconnect();
+      detached = true;
+    };
+    cleanup.push(detach);
+    const node = new AudioWorkletNode(context, PCM_WORKLET_PROCESSOR_NAME, {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+    });
+    cleanup.push(() => node.disconnect());
+    cleanup.push(() => { node.port.onmessage = null; node.port.close?.(); });
+    const processorFailed = () => fail(captureFailure("processorerror"));
+    node.addEventListener?.("processorerror", processorFailed);
+    cleanup.push(() => node.removeEventListener?.("processorerror", processorFailed));
+
+    let flushed: (() => void) | undefined;
+    node.port.onmessage = (event: MessageEvent<ArrayBuffer | { type?: unknown }>) => {
+      const data = event.data;
+      if (data instanceof ArrayBuffer) {
+        if (data.byteLength) for (const listener of frames) listener(data);
+      } else if (data?.type === "flushed") flushed?.();
+    };
+    const silentGain = context.createGain();
+    cleanup.push(() => silentGain.disconnect());
+    silentGain.gain.value = 0;
+    source.connect(node);
+    node.connect(silentGain);
+    silentGain.connect(context.destination);
+    live = true;
+
+    const stop = async () => {
+      if (disposed) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
+        release(detach);
         await new Promise<void>((resolve) => {
-          flushResolve = resolve;
-          source.disconnect();
+          flushed = resolve;
+          timer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
           node.port.postMessage({ type: "stop" });
-          setTimeout(resolve, 250);
         });
       } finally {
-        flushResolve = undefined;
-        node.port.onmessage = null;
-        node.disconnect();
-        silentGain.disconnect();
-        stream.getTracks().forEach((track) => track.stop());
-        // Tail delivery and track shutdown have already completed. A browser racing
-        // AudioContext closure must not prevent the server stop/receipt handshake.
-        if (context.state !== "closed") await context.close().catch(() => undefined);
+        clearTimeout(timer);
+        flushed = undefined;
+        dispose();
       }
-    },
-  };
+    };
+    return {
+      sourceSampleRate: context.sampleRate,
+      onFrame: (listener) => { if (!disposed) frames.add(listener); },
+      onError: (listener) => {
+        if (terminalError) listener(terminalError);
+        else if (!disposed) notifyError = listener;
+      },
+      stop: () => stopPromise ??= stop(),
+    };
+  } catch (error) {
+    dispose();
+    signal?.throwIfAborted();
+    if (error instanceof LiveRecordingError) throw error;
+    throw new LiveRecordingError(classifyMediaError(error));
+  } finally {
+    clearTimeout(setupTimer);
+    signal?.removeEventListener("abort", cancel);
+  }
 }

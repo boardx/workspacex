@@ -1,16 +1,20 @@
 "use client";
+import { OperatorSessionBoundary } from "./operator-session-boundary";
 import * as React from "react";
+import { auth, systemErrorLogs } from "@repo/contracts";
 import { useI18n } from "@/lib/i18n/provider";
 import { ConsumptionSettingsPanel } from "./consumption-settings-panel";
 import { Loader2 } from "lucide-react";
 import { AdminScreen } from "./admin-screen";
 import { PlatformExtractionSettingPanel } from "./platform-extraction-setting-panel";
 import { ConsolidationSettingPanel, ExtractionSloPanel } from "./memory-ops-panels";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 import { sendTestEmail, type SendTestEmailOut } from "@/lib/live-system-errors";
 import { inspectPasswordResetThrottle, type InspectPasswordResetThrottleOut } from "@/lib/auth";
-import { getServiceUptimeStatus, type GetServiceUptimeStatusOut } from "@/lib/system-uptime";
+import { useOperatorPanel } from "./use-operator-panel";
+import { getServiceUptimeStatus, type UptimeBucket } from "@/lib/system-uptime";
 import { translate } from "@/lib/i18n/messages";
 import type { Locale } from "@/lib/i18n/locale";
 import type { UiState } from "@/lib/ui-state";
@@ -44,7 +48,11 @@ import type { UiState } from "@/lib/ui-state";
  * 2026-09-27（issue #4365，S8）紧挨着它加「记忆抽取 SLO」（p95 延迟 / 失败率 / 卡住的租约，超阈值出横幅）与
  * 「记忆整合（整个部署）」开关（默认关），见 `memory-ops-panels.tsx` 头注。
  */
-export function OpsStatusScreen({ state }: { state: UiState }) {
+export function OpsStatusScreen(props: { state: UiState }) {
+  return <OperatorSessionBoundary><OperationsBody {...props} /></OperatorSessionBoundary>;
+}
+
+function OperationsBody({ state }: { state: UiState }) {
   const { t } = useI18n();
   return (
     <AdminScreen
@@ -72,22 +80,75 @@ export function OpsStatusScreen({ state }: { state: UiState }) {
 }
 
 // Keep connection failures semantic so a locale change never needs to replay an operation.
-function describeFailure(err: unknown): string | { kind: "network" } {
+function describeFailure(err: unknown): string | { kind: "network" | "unknown" } {
   if (err instanceof ApiError) return err.reasonCode ?? `http_${err.status}`;
   if (err instanceof TypeError) return { kind: "network" };
-  return String(err);
+  return { kind: "unknown" };
 }
 
 function failureReason(reason: ReturnType<typeof describeFailure>, locale: Locale): string {
-  return typeof reason === "string" ? reason : translate(locale, "platformOps.network");
+  return typeof reason === "string" ? reason : translate(locale, reason.kind === "network" ? "platformOps.network" : "platformOps.failed");
 }
 
-/** 设计稿的时间格式：`2026/9/2 11:20`。 */
+/** 冷却以秒计，显示到分钟可能让管理员过早重试。 */
 function formatTime(iso: string): string {
   const d = new Date(iso);
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}:${String(d.getSeconds()).padStart(2, "0")}`;
+}
+
+function DiagnosticEmailForm({ action, pending, onEdit, run }: {
+  action: "mail" | "throttle";
+  pending: boolean;
+  onEdit: () => void;
+  run: (email: string) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const id = React.useId();
+  const [email, setEmail] = React.useState("");
+  const [invalid, setInvalid] = React.useState(false);
+  const inFlight = React.useRef(false);
+  const mail = action === "mail";
+  const target = email.trim();
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (inFlight.current || pending) return;
+    const valid = mail
+      ? systemErrorLogs.operations.sendTestEmail.in.safeParse(target ? { to: target } : {})
+      : auth.operations.inspectPasswordResetThrottle.in.safeParse({ email: target });
+    if (!valid.success) {
+      setInvalid(true);
+      return;
+    }
+    inFlight.current = true;
+    try { await run(target); } finally { inFlight.current = false; }
+  };
+
+  return (
+    <form noValidate onSubmit={submit} aria-label={t(mail ? "platformOps.mail.title" : "platformOps.throttle.title")}>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={email} readOnly={pending} required={!mail} autoComplete="off"
+          onChange={(e) => { setEmail(e.target.value); setInvalid(false); onEdit(); }}
+          placeholder={t(mail ? "platformOps.mail.placeholder" : "platformOps.throttle.placeholder")}
+          aria-label={t(mail ? "platformOps.mail.recipient" : "platformOps.throttle.email")}
+          aria-invalid={invalid} aria-describedby={invalid ? id : undefined}
+          type="email"
+          data-testid={mail ? "admin-ops-status-test-mail-to" : "admin-ops-status-reset-throttle-email"}
+          className="h-8 w-80 max-w-full rounded-md border border-border-subtle bg-card px-2.5 text-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <Button type="submit" size="sm" variant="primary" disabled={pending || (!mail && !target)}
+          data-testid={mail ? "admin-ops-status-test-mail-send" : "admin-ops-status-reset-throttle-check"}>
+          {pending && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
+          {pending ? t(mail ? "platformOps.mail.sending" : "platformOps.throttle.checking")
+            : t(mail ? "platformOps.mail.send" : "platformOps.throttle.check")}
+        </Button>
+      </div>
+      {invalid && <p role="alert" id={id} className="mt-1 text-12 text-destructive">{t("platformOps.invalidEmail")}</p>}
+    </form>
+  );
 }
 
 type TestMailState =
@@ -108,10 +169,9 @@ type TestMailState =
  */
 function TestMailPanel() {
   const { t, locale } = useI18n();
-  const [to, setTo] = React.useState("");
   const [state, setState] = React.useState<TestMailState>({ kind: "idle" });
 
-  const send = async () => {
+  const send = async (to: string) => {
     setState({ kind: "sending" });
     try {
       const out = await sendTestEmail(to);
@@ -132,23 +192,9 @@ function TestMailPanel() {
         <h3 className="text-13 font-semibold">{t("platformOps.mail.title")}</h3>
         <p className="text-11 text-muted-foreground">{t("platformOps.mail.intro")}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={to}
-          onChange={(e) => { setTo(e.target.value); if (state.kind !== "sending") setState({ kind: "idle" }); }}
-          placeholder={t("platformOps.mail.placeholder")}
-          aria-label={t("platformOps.mail.recipient")}
-          type="email"
-          data-testid="admin-ops-status-test-mail-to"
-          className="h-8 w-80 max-w-full rounded-md border border-border-subtle bg-card px-2.5 text-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <Button size="sm" variant="primary" disabled={state.kind === "sending"} onClick={() => void send()} data-testid="admin-ops-status-test-mail-send">
-          {state.kind === "sending" && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
-          {t("platformOps.mail.send")}
-        </Button>
-      </div>
+      <DiagnosticEmailForm action="mail" pending={state.kind === "sending"} onEdit={() => setState({ kind: "idle" })} run={send} />
       {state.kind === "sent" && (
-        <p className="text-12 text-card-foreground" data-testid="admin-ops-status-test-mail-sent">
+        <p role="status" className="break-words text-12 text-card-foreground" data-testid="admin-ops-status-test-mail-sent">
           {t("platformOps.mail.sentTo")}<span className="font-medium">{state.out.sentTo}</span>{t("platformOps.mail.time", { time: formatTime(state.out.sentAt) })}
           {state.out.providerMessageId !== null && (
             <span className="text-muted-foreground">{t("platformOps.mail.receipt")}<code className="font-mono text-11">{state.out.providerMessageId}</code></span>
@@ -157,7 +203,7 @@ function TestMailPanel() {
         </p>
       )}
       {state.kind === "failed" && (
-        <p className="text-12 text-destructive" data-testid="admin-ops-status-test-mail-failed">
+        <p role="alert" className="break-words text-12 text-destructive" data-testid="admin-ops-status-test-mail-failed">
           {state.reasonCode === "NOT_PLATFORM_SUPERUSER"
             ? t("platformOps.functionDenied")
             : state.reasonCode === "MAIL_NOT_CONFIGURED"
@@ -184,12 +230,9 @@ type ThrottleState =
  */
 function PasswordResetThrottlePanel() {
   const { t, locale } = useI18n();
-  const [email, setEmail] = React.useState("");
   const [state, setState] = React.useState<ThrottleState>({ kind: "idle" });
 
-  const check = async () => {
-    const target = email.trim();
-    if (target === "") return;
+  const check = async (target: string) => {
     setState({ kind: "checking" });
     try {
       const out = await inspectPasswordResetThrottle(target);
@@ -205,29 +248,16 @@ function PasswordResetThrottlePanel() {
         <h3 className="text-13 font-semibold">{t("platformOps.throttle.title")}</h3>
         <p className="text-11 text-muted-foreground">{t("platformOps.throttle.intro")}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={email}
-          onChange={(e) => { setEmail(e.target.value); if (state.kind !== "checking") setState({ kind: "idle" }); }}
-          placeholder={t("platformOps.throttle.placeholder")}
-          aria-label={t("platformOps.throttle.email")}
-          type="email"
-          data-testid="admin-ops-status-reset-throttle-email"
-          className="h-8 w-80 max-w-full rounded-md border border-border-subtle bg-card px-2.5 text-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <Button size="sm" variant="primary" disabled={state.kind === "checking" || email.trim() === ""} onClick={() => void check()} data-testid="admin-ops-status-reset-throttle-check">
-          {state.kind === "checking" && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
-          {t("platformOps.throttle.check")}
-        </Button>
-      </div>
+      <DiagnosticEmailForm action="throttle" pending={state.kind === "checking"} onEdit={() => setState({ kind: "idle" })} run={check} />
       {state.kind === "ready" && (
-        <div className="flex flex-col gap-1 text-12 text-card-foreground" data-testid="admin-ops-status-reset-throttle-result">
+        <div role="status" className="flex flex-col gap-1 break-words text-12 text-card-foreground" data-testid="admin-ops-status-reset-throttle-result">
           {!state.out.registered ? (
             <p data-testid="admin-ops-status-reset-throttle-unregistered">
               <span className="font-medium">{state.email}</span>{t("platformOps.throttle.unregisteredBeforeTag")}<code className="font-mono text-11">{t("platformOps.throttle.tag")}</code>{t("platformOps.throttle.unregisteredAfterTag")}
             </p>
           ) : (
             <>
+              <p className="font-medium">{t("platformOps.throttle.for", { email: state.email })}</p>
               <p>
                 {t("platformOps.throttle.issued")}<span className="font-medium tabular-nums">{state.out.issuedInLast24h}</span>
                 {" / "}
@@ -248,7 +278,7 @@ function PasswordResetThrottlePanel() {
         </div>
       )}
       {state.kind === "failed" && (
-        <p className="text-12 text-destructive" data-testid="admin-ops-status-reset-throttle-failed">
+        <p role="alert" className="break-words text-12 text-destructive" data-testid="admin-ops-status-reset-throttle-failed">
           {state.reasonCode === "NOT_PLATFORM_SUPERUSER"
             ? t("platformOps.functionDenied")
             : t("platformOps.lookupFailed", { reason: failureReason(state.reasonCode, locale) })}
@@ -258,61 +288,84 @@ function PasswordResetThrottlePanel() {
   );
 }
 
-type UptimeState =
-  | { kind: "loading" }
-  | { kind: "ready"; out: GetServiceUptimeStatusOut }
-  | { kind: "failed"; reasonCode: ReturnType<typeof describeFailure> };
+function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
+  const { t, locale } = useI18n();
+  const [problemsOnly, setProblemsOnly] = React.useState(true);
+  const date = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const intervals = buckets.map((bucket) => {
+    const start = new Date(bucket.from);
+    const end = new Date(bucket.to);
+    const sameDay = start.toDateString() === end.toDateString();
+    const range = Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())
+      ? "—"
+      : `${date.format(start)} ${time.format(start)}–${sameDay ? "" : date.format(end) + " "}${time.format(end)}`;
+    const status = bucket.status === "no_data" ? t("platformOps.uptime.noChecks")
+      : bucket.status === "up" ? t("platformOps.uptime.up", { checks: bucket.checks })
+      : t("platformOps.uptime.down", { down: bucket.downChecks, checks: bucket.checks });
+    return { ...bucket, label: `${range} · ${status}` };
+  });
+  const visible = problemsOnly ? intervals.filter((b) => b.status !== "up") : intervals;
+  const gaps = intervals.filter((b) => b.status === "no_data").length;
 
-function formatBucketRange(from: string, to: string): string {
-  const f = new Date(from); const t = new Date(to);
-  const hm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return `${f.toLocaleDateString()} ${hm(f)}–${hm(t)}`;
+  return (
+    <>
+      <div aria-hidden="true" className="flex h-4 w-full gap-px overflow-hidden rounded-sm" data-testid="admin-ops-status-uptime-bar">
+        {intervals.map((b) => (
+          <div key={b.from} title={b.label}
+            data-testid={`admin-ops-status-uptime-segment-${b.status === "no_data" ? "empty" : b.status}`}
+            className={`h-full flex-1 ${b.status === "up" ? "bg-success" : b.status === "down" ? "bg-destructive" : "bg-muted"}`}
+          />
+        ))}
+      </div>
+      {gaps > 0 && <p className="text-12 text-muted-foreground">{t("platformOps.uptime.gaps", { count: gaps })}</p>}
+      <details className="text-12">
+        <summary className="cursor-pointer py-1 font-medium">{t("platformOps.uptime.details")}</summary>
+        <Checkbox className="my-2" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)}
+          label={t("platformOps.uptime.problems")} />
+        {visible.length === 0 ? <p role="status">{t("platformOps.uptime.allClear")}</p> : (
+          <ol tabIndex={0} aria-label={t("platformOps.uptime.details")} className="max-h-64 divide-y divide-border overflow-y-auto tabular-nums">
+            {visible.map((b) => <li key={b.from} className={b.status === "down" ? "py-1 text-destructive" : "py-1"}>{b.label}</li>)}
+          </ol>
+        )}
+      </details>
+    </>
+  );
 }
 
-/**
- * 「服务可用性」——见文件头 2026-09-04（issue #2645）一节。2026-09-14 起看的是**最近
- * 24 小时**：bar 按 15 分钟一格等分成 96 桶（绿=这段全部可用，红=这段至少断过一次，
- * 灰=这段没有探活记录），从左（旧）到右（新）；下面一行给出窗口内精确到小数点后两位
- * 的可用性百分比。加载一次即可——这是运维自查面板，不需要轮询刷新，人要看最新状态
- * 刷新一下整个屏即可，同 `PasswordResetThrottlePanel`/`TestMailPanel` 的既有取舍。
- */
 function ServiceUptimePanel() {
   const { t, locale } = useI18n();
-  const [state, setState] = React.useState<UptimeState>({ kind: "loading" });
-
-  React.useEffect(() => {
-    let cancelled = false;
-    setState({ kind: "loading" });
-    getServiceUptimeStatus()
-      .then((out) => { if (!cancelled) setState({ kind: "ready", out }); })
-      .catch((err) => { if (!cancelled) setState({ kind: "failed", reasonCode: describeFailure(err) }); });
-    return () => { cancelled = true; };
-  }, []);
+  const { state, reload } = useOperatorPanel(getServiceUptimeStatus, describeFailure);
 
   const downBuckets = state.kind === "ready" && Array.isArray(state.out.buckets) ? state.out.buckets.filter((b) => b.status === "down").length : 0;
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="admin-ops-status-uptime">
       <div className="flex flex-col gap-0.5">
-        <h3 className="text-13 font-semibold">{t("platformOps.uptime.title")}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-13 font-semibold">{t("platformOps.uptime.title")}</h3>
+          <Button variant="outline" size="sm" disabled={state.kind === "loading"} onClick={reload}>
+            {t("platformOps.uptime.refresh")}
+          </Button>
+        </div>
         <p className="text-11 text-muted-foreground">
           {t("platformOps.uptime.intro", { hours: state.kind === "ready" ? state.out.windowHours : 24, minutes: state.kind === "ready" ? state.out.bucketMinutes : 15 })}
         </p>
         {state.kind === "ready" && state.out.target !== null && (
-          <p className="text-11 text-muted-foreground" data-testid="admin-ops-status-uptime-target">
+          <p className="break-all text-11 text-muted-foreground" data-testid="admin-ops-status-uptime-target">
             {t("platformOps.uptime.target")}<code className="font-mono text-11">{state.out.target}</code>
           </p>
         )}
       </div>
       {state.kind === "loading" && (
-        <p className="flex items-center gap-1.5 text-12 text-muted-foreground" data-testid="admin-ops-status-uptime-loading">
+        <p role="status" className="flex items-center gap-1.5 text-12 text-muted-foreground" data-testid="admin-ops-status-uptime-loading">
           <Loader2 aria-hidden className="h-3 w-3 animate-spin" />{t("platformOps.loading")}</p>
       )}
       {state.kind === "failed" && (
-        <p className="text-12 text-destructive" data-testid="admin-ops-status-uptime-failed">
-          {state.reasonCode === "NOT_PLATFORM_SUPERUSER"
+        <p role="alert" className="break-words text-12 text-destructive" data-testid="admin-ops-status-uptime-failed">
+          {state.cause === "NOT_PLATFORM_SUPERUSER"
             ? t("platformOps.functionDenied")
-            : t("platformOps.lookupFailed", { reason: failureReason(state.reasonCode, locale) })}
+            : t("platformOps.lookupFailed", { reason: failureReason(state.cause, locale) })}
         </p>
       )}
       {state.kind === "ready" && !state.out.configured && (
@@ -327,18 +380,9 @@ function ServiceUptimePanel() {
       )}
       {state.kind === "ready" && state.out.configured && state.out.totalChecks > 0 && (
         <div className="flex flex-col gap-1.5">
-          <div className="flex h-4 w-full gap-px overflow-hidden rounded-sm" data-testid="admin-ops-status-uptime-bar">
-            {state.out.buckets.map((b) => (
-              <div
-                key={b.from}
-                title={`${formatBucketRange(b.from, b.to)} · ${b.status === "no_data" ? t("platformOps.uptime.noChecks") : b.status === "up" ? t("platformOps.uptime.up", { checks: b.checks }) : t("platformOps.uptime.down", { down: b.downChecks, checks: b.checks })}`}
-                data-testid={`admin-ops-status-uptime-segment-${b.status === "no_data" ? "empty" : b.status}`}
-                className={`h-full flex-1 ${b.status === "up" ? "bg-success" : b.status === "down" ? "bg-destructive" : "bg-muted"}`}
-              />
-            ))}
-          </div>
-          <p className="text-12 text-card-foreground" data-testid="admin-ops-status-uptime-percent">
-            {t("platformOps.uptime.availability")}<span className="font-medium tabular-nums">{state.out.availabilityPercent?.toFixed(2)}%</span>
+          <UptimeTimeline buckets={state.out.buckets} />
+          <p role="status" className="text-12 text-card-foreground" data-testid="admin-ops-status-uptime-percent">
+            {t("platformOps.uptime.availability")}<span className="font-medium tabular-nums">{state.out.availabilityPercent === null ? t("platformOps.uptime.unavailable") : `${state.out.availabilityPercent.toFixed(2)}%`}</span>
             <span className="ml-1 text-muted-foreground">
               {t("platformOps.uptime.summary", { hours: state.out.windowHours, checks: state.out.totalChecks, up: state.out.upChecks, interruptions: downBuckets > 0 ? t("platformOps.uptime.interruptions", { count: downBuckets }) : "" })}
             </span>

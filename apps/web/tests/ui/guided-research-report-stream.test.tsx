@@ -359,6 +359,30 @@ describe("terminal stream recovery", () => {
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
   });
+  it("unlocks follow-up input when polling finishes before the POST", async () => {
+    const report = { title: "旧报告", summary: "旧摘要", sections: [] };
+    vi.mocked(getResearchRuntime).mockResolvedValue({ ...idleReport, report });
+    vi.mocked(executeResearchRuntime).mockImplementation(async (input, callback) => {
+      callback?.({ type: "snapshot", state: { ...streaming(input.requestId), report } });
+      return new Promise<Runtime>(() => {});
+    });
+    vi.mocked(getResearchRuntimeProgress).mockResolvedValue(progressOf({ ...idleReport, version: 9, report, busy: false }));
+    render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("menuitem", { name: "修改报告" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "研究对话" }), { target: { value: "保留我的报告修改" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送研究消息" }));
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(2001); });
+    const box = screen.getByRole("textbox", { name: "研究对话" });
+    expect(box).toBeEnabled();
+    expect(box).toHaveValue("");
+    fireEvent.change(box, { target: { value: "下一条消息" } });
+    expect(screen.getByRole("button", { name: "发送研究消息" })).toBeEnabled();
+  });
+
   it.each(["failed", "hanging"])("synchronizes a retained message draft on terminal progress after %s recovery", async (mode) => {
     const recovery = mode === "hanging" ? new Promise<Runtime>(() => {}) : Promise.reject(new Error("offline"));
     recovery.catch(() => undefined);
