@@ -24,6 +24,7 @@ it("rejects unknown archive references instead of showing an empty historical so
 });
 it("negotiates compact progress only alongside complete baseline fingerprints", async () => {
   vi.mocked(apiRequest).mockResolvedValue({ type: "patch", sessionId: "s", version: 2, revision: 3, changes: {}, removed: [] });
-  await getResearchRuntimeProgress("s", undefined, undefined, state);
-  expect(apiRequest).toHaveBeenCalledWith(expect.stringContaining("compactSources=true"));
+  const signal = new AbortController().signal;
+  await getResearchRuntimeProgress("s", undefined, undefined, state, signal);
+  expect(apiRequest).toHaveBeenCalledWith(expect.stringContaining("compactSources=true"), { signal });
 });

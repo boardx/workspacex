@@ -95,3 +95,60 @@ button.research-start:hover { background:#93cdff }
 .research-notices { margin:0 0 12px; display:grid; gap:8px; overflow-wrap:anywhere }
 .research-notices [role=alert] { font-size:13px; line-height:1.6; padding:8px 12px; background:#fff4f2; border-radius:12px }
 .research-composer [role=log] { padding:0 2px }
+
+/* Report workspace: keep the action bar outside the document scroll flow. */
+.canvas-tools,.canvas-tools button,.canvas-tools>div>button,.canvas-material button { display:flex;align-items:center;gap:8px }
+.canvas-tools { flex-shrink:0 }
+.canvas-tools>div { position:relative }
+.canvas-tools svg,.canvas-material svg { width:17px;height:17px;flex:none }
+.canvas-tools button,.canvas-material button { transition:background-color .15s;min-height:36px;font-size:14px;text-align:left;padding:6px 14px;border-radius:24px }
+.canvas-tools .canvas-share>button { background:#e9eef6;color:#444746 }
+.canvas-tools .canvas-create>button { background:#c2e7ff;color:#004a77 }
+.canvas-tools button:hover,.canvas-material button:hover,.canvas-tools button[aria-expanded=true] { background:#dae5ef;color:#202124 }
+.canvas-tools button:disabled,.canvas-material button:disabled { opacity:.5 }
+.canvas-pop,.canvas-tools output { position:absolute;top:100%;right:0;max-height:calc(100dvh - 140px);overflow:auto;overscroll-behavior:contain;background:#f0f4f9;color:#202124;border-radius:16px;box-shadow:0 2px 7px #0003,0 1px 2px #0002;padding:8px 0;width:278px }
+.canvas-tools output { padding:14px 22px;right:32px }
+.canvas-contents .canvas-pop { width:min(400px,33vw) }
+.canvas-pop button { width:100%;justify-content:flex-start;min-height:40px;border-radius:0;overflow-wrap:anywhere }
+.canvas-contents .canvas-pop button { min-height:48px }
+.canvas-contents .canvas-chapter { padding-left:32px }
+.canvas-pop fieldset { margin:4px 16px 12px;border:1px solid #70757a;border-radius:8px;padding:0 10px 6px }
+.canvas-pop fieldset:focus-within { outline:2px solid #0b57d0 }
+.canvas-pop legend { color:#0b57d0;font-size:12px;padding:0 4px }
+.canvas-pop input { background:transparent;outline:none;width:100% }
+.canvas-pop [data-formats] { display:flex;flex-direction:column;gap:4px;padding:4px }
+.canvas-pop [data-formats] button { white-space:normal;height:auto }
+.canvas-material button:not([aria-label]) { background:#e9eef6;color:#202124 }
+.research-paper>header>div { min-height:36px }
+@media(min-width:851px){
+ [data-canvas=true]:has(.research-split)>header { width:52px;top:24px }
+ [data-canvas=true]:has(.research-split)>header>div:last-child { flex-direction:column;padding:0;gap:16px }
+ [data-canvas=true]:has(.research-split) .research-navigation { margin:0 }
+ .research-split .research-chat { padding:0;justify-content:flex-start }
+ [data-canvas=true]:has(.research-split) [data-testid=research-flow-back] { font-size:0;width:40px;gap:0;padding:0 }
+ [data-canvas=true]:has(.research-split) .research-navigation nav { left:0;right:auto }
+ [data-canvas=true]:has(.research-split)>main { padding:24px 2.8vw 0 76px }
+ .research-split {grid-template-columns:minmax(0,calc(37.25vw - 108px)) minmax(0,1fr);gap:32px}
+ .research-split .research-paper { height:calc(100dvh - 62px);border-radius:40px }
+ .research-chat>div:first-child { padding:4px clamp(10px,2vw,36px) 16px;flex-shrink:1;max-height:48% }
+ .research-chat .research-result { border-radius:28px;padding:22px;gap:16px;min-height:100px }
+ .research-split .research-composer { padding:0 0 12px;max-height:none;flex:1;min-height:0;display:flex;flex-direction:column }
+ .research-composer [data-testid=guided-research-six-step-assistant] { min-height:150px;flex:1 }
+ .research-composer [data-testid=research-skill-messages] { max-height:none;padding-inline:clamp(10px,2vw,36px);font-size:16px;line-height:1.65 }
+ .research-composer [data-testid=research-skill-messages] p {font-size:16px;line-height:1.65}
+ .research-composer [data-expanded=false] section>div:has(textarea) { margin-top:auto;padding:14px 22px 48px;border-radius:32px }
+}
+@media(max-width:1150px){
+ .research-paper>header>div { flex-wrap:wrap }
+ .canvas-tools { gap:4px }
+ .canvas-tools button { padding-inline:9px;font-size:13px;gap:4px }
+ .canvas-pop { max-height:48dvh }
+}
+@media(max-width:850px){
+ .research-paper>header>div>span {flex-basis:100%}
+ .canvas-tools>div {position:static}
+ .canvas-tools .canvas-pop {width:min(95%,360px);right:2%;max-height:38dvh}
+ .research-paper>header>div {gap:0}
+ .research-paper>header>div>button:last-child {margin-left:auto}
+}
+.canvas-tools .canvas-pop[hidden] { display:none }

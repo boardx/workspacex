@@ -46,6 +46,18 @@ export function ResearchLiveNotes({state}: {state: GuidedResearchRuntime}) {
         {records.filter((source, i) => source.presentation?.summary?.trim() && records.findIndex(other => other.presentation?.summary?.trim() === source.presentation?.summary?.trim()) === i).slice(0, 2).map(source => source.presentation && <p key={source.id} className="break-words leading-7">
           {source.presentation.summary}
         </p>)}
+        {records.length > 0 && <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-2">
+          {records.map(source => {
+            const host = extractHostname(source.url);
+            const title = source.presentation?.title || source.title;
+            return <a key={source.id} href={source.url} title={title} target="_blank" rel="noreferrer"
+              className="research-chip flex min-w-0 items-center gap-2 rounded-full px-3 py-2 text-sm transition-colors hover:bg-accent">
+              <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-card uppercase">{host?.[0]}</span>
+              <span className="max-w-[40%] shrink-0 truncate text-muted-foreground">{host}</span>
+              <span className="truncate">{title}</span>
+            </a>;
+          })}
+        </div>}
         {(records.length > 0 || searches.length > 0) && <details className="group space-y-3">
           <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-2 rounded-full research-chip px-3 py-2 text-xs font-medium transition-colors hover:bg-accent">
             <span aria-hidden className="flex -space-x-1">
