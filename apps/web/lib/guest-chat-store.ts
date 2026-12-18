@@ -254,6 +254,252 @@ export function syncGuestThreadMessages(
   return threadId;
 }
 
+const summarizedGuestThreadIds = new Set<string>();
+const summarizingGuestThreadIds = new Set<string>();
+let hydratedThreadsFromCore = false;
+let hydratingThreadsPromise: Promise<boolean> | null = null;
+
+/**
+ * Hydrate local guest chat threads from workspacex-core SQLite (`GET /api/chat/threads`)
+ * so historical desktop chats survive port changes, cache clears, and app updates (UB-17).
+ */
+export async function hydrateGuestThreadsFromCore(options?: {
+  readonly baseUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly storage?: Storage;
+  readonly force?: boolean;
+}): Promise<boolean> {
+  if (hydratedThreadsFromCore && !options?.force) return false;
+  if (hydratingThreadsPromise && !options?.force) return hydratingThreadsPromise;
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function") return false;
+
+  const task = (async () => {
+    try {
+      const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
+      const resp = await fetchFn(`${base}/api/chat/threads`, {
+        method: "GET",
+        headers: { Authorization: "Bearer guest-local-offline" },
+      });
+      if (!resp.ok) return false;
+      const data = (await resp.json()) as {
+        groups?: Array<{
+          cards?: Array<{
+            id?: string;
+            title?: string;
+            pinned?: boolean;
+            lastActivityAt?: string;
+          }>;
+        }>;
+      };
+      const cards = (data.groups ?? []).flatMap((g) => g.cards ?? []);
+      hydratedThreadsFromCore = true;
+      const coreIds = new Set(cards.map((c) => c.id).filter((id): id is string => Boolean(id)));
+
+      const existing = readRecords(options?.storage);
+      const byId = new Map(existing.map((r) => [r.id, r]));
+      let changed = false;
+
+      // Remove polluted non-guest / AIDT-internal / test threads that no longer belong to guest-local.
+      for (const [id, rec] of Array.from(byId.entries())) {
+        const isPolluted =
+          rec.title.startsWith("当前环节：") ||
+          rec.title.startsWith("请根据以下已确认的工作坊六步成果") ||
+          id.startsWith("live-stream-proof-") ||
+          id.startsWith("aidt-") ||
+          (rec.messages.length === 0 && !coreIds.has(id));
+        if (isPolluted) {
+          byId.delete(id);
+          changed = true;
+        }
+      }
+
+      for (const card of cards) {
+        if (!card.id || byId.has(card.id)) continue;
+        const ts = card.lastActivityAt || new Date().toISOString();
+        byId.set(card.id, {
+          id: card.id,
+          title: card.title?.trim() || "本地离线对话",
+          pinned: Boolean(card.pinned),
+          createdAt: ts,
+          updatedAt: ts,
+          messages: [],
+        });
+        changed = true;
+      }
+      if (changed) {
+        const merged = Array.from(byId.values()).sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt),
+        );
+        writeRecords(merged, options?.storage);
+      }
+      return changed;
+    } catch {
+      return false;
+    } finally {
+      hydratingThreadsPromise = null;
+    }
+  })();
+
+  hydratingThreadsPromise = task;
+  return task;
+}
+
+/**
+ * Hydrate messages for a single thread from workspacex-core SQLite (`GET /api/chat/threads/:id`)
+ * when the thread was restored from SQLite and has no localStorage messages yet.
+ */
+export async function hydrateGuestThreadDetailFromCore(
+  threadId: string,
+  options?: {
+    readonly baseUrl?: string;
+    readonly fetchImpl?: typeof fetch;
+    readonly storage?: Storage;
+  },
+): Promise<GetThreadOut | null> {
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function" || !threadId) return null;
+  try {
+    const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
+    const resp = await fetchFn(`${base}/api/chat/threads/${encodeURIComponent(threadId)}`, {
+      method: "GET",
+      headers: { Authorization: "Bearer guest-local-offline" },
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      thread?: { id?: string; title?: string; createdAt?: string; updatedAt?: string };
+      messages?: Array<{
+        id?: string;
+        authorKind?: string;
+        text?: string;
+        createdAt?: string;
+      }>;
+    };
+    const rawMsgs = Array.isArray(data.messages) ? data.messages : [];
+    const normalized: GuestChatMessage[] = rawMsgs
+      .filter((m) => typeof m.text === "string" && m.text.trim().length > 0)
+      .map((m, idx) => ({
+        id: m.id || `sqlite-msg-${idx}`,
+        role: m.authorKind === "human" ? "user" : "assistant",
+        content: m.text!,
+        createdAt: m.createdAt || new Date().toISOString(),
+      }));
+    const records = readRecords(options?.storage);
+    const idx = records.findIndex((r) => r.id === threadId);
+    const now = data.thread?.updatedAt || new Date().toISOString();
+    const title = data.thread?.title?.trim() || records[idx]?.title || "本地离线对话";
+    if (idx >= 0) {
+      records[idx] = {
+        ...records[idx]!,
+        title,
+        updatedAt: now,
+        messages: normalized.length > 0 ? normalized : records[idx]!.messages,
+      };
+      writeRecords(records, options?.storage);
+    } else {
+      writeRecords(
+        [
+          {
+            id: threadId,
+            title,
+            pinned: false,
+            createdAt: data.thread?.createdAt || now,
+            updatedAt: now,
+            messages: normalized,
+          },
+          ...records,
+        ],
+        options?.storage,
+      );
+    }
+    return getGuestThread(threadId, options?.storage);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Asynchronously summarize a guest/local thread title via `POST /_core/models/title`
+ * (local Ollama first, automatic cloud fallback in workspacex-core).
+ * Never blocks message streaming and never overwrites a user-renamed title.
+ */
+export async function summarizeAndApplyGuestThreadTitle(
+  threadId: string,
+  messages: ReadonlyArray<{ readonly role: string; readonly content?: unknown }>,
+  options?: {
+    readonly baseUrl?: string;
+    readonly fetchImpl?: typeof fetch;
+    readonly storage?: Storage;
+  },
+): Promise<string | null> {
+  if (!threadId || summarizedGuestThreadIds.has(threadId) || summarizingGuestThreadIds.has(threadId)) {
+    return null;
+  }
+  const userMsg = messages.find(
+    (m) => m.role === "user" && typeof m.content === "string" && m.content.trim().length > 0,
+  );
+  if (!userMsg || typeof userMsg.content !== "string") {
+    return null;
+  }
+  const firstUser = userMsg.content.trim();
+  const assistantMsg = messages.find(
+    (m) => m.role === "assistant" && typeof m.content === "string" && m.content.trim().length > 0,
+  );
+  const firstAssistant =
+    assistantMsg && typeof assistantMsg.content === "string" ? assistantMsg.content.trim() : undefined;
+
+  const existing = getGuestThreadRecord(threadId, options?.storage);
+  const expectedRawPrefix = firstUser.slice(0, 28);
+  if (
+    existing &&
+    existing.title !== "本地离线对话" &&
+    existing.title !== "新对话" &&
+    existing.title !== expectedRawPrefix
+  ) {
+    summarizedGuestThreadIds.add(threadId);
+    return null;
+  }
+
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function") return null;
+
+  summarizingGuestThreadIds.add(threadId);
+  try {
+    const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
+    const resp = await fetchFn(`${base}/_core/models/title`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        threadId,
+        text: firstUser,
+        ...(firstAssistant ? { assistantText: firstAssistant } : {}),
+        messages: [
+          { role: "user", content: firstUser },
+          ...(firstAssistant ? [{ role: "assistant", content: firstAssistant }] : []),
+        ],
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      title?: string;
+      summarized?: boolean;
+    };
+    const nextTitle = typeof data.title === "string" ? data.title.trim() : "";
+    if (!data.ok || !nextTitle) return null;
+    summarizedGuestThreadIds.add(threadId);
+    if (existing && nextTitle !== existing.title) {
+      renameGuestThread(threadId, nextTitle, options?.storage);
+      return nextTitle;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    summarizingGuestThreadIds.delete(threadId);
+  }
+}
+
 export async function fetchLocalMcpTools(options?: {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;

@@ -83,7 +83,14 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
       <nav aria-label={t("aidtHost.home.navAria")} className={styles.navigation}><Link href="/aidt">{t("aidtHost.home.navLobby")}</Link><Link aria-current={!step && search.get("view") !== "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}`}>{t("aidtHost.home.navProjectOverview")}</Link><Link aria-current={!step && search.get("view") === "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}?view=review`}>{t("aidtHost.home.navOutcomeReview")}</Link></nav>
       <div className="flex shrink-0 items-center gap-2">
         <QuickLanguageToggle testId="aidt-project-language-toggle" className="min-h-9 min-w-9 rounded-control px-2 text-12" />
-        {current?.error === null && isAidtProject(current.project) && <AidtProjectSettings key={key} projectId={projectId} readOnly={current.overview?.status !== "active" || current.project?.readOnlyReason !== null} />}
+        {current?.error === null && isAidtProject(current.project) && (
+          <AidtProjectSettings
+            key={key}
+            projectId={projectId}
+            readOnly={current.overview?.status !== "active" || current.project?.readOnlyReason !== null}
+            defaultOpen={search.get("members") === "1"}
+          />
+        )}
       </div>
     </header>}
     {!session || !hasIdentity ? <p role="status" className="p-4">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-project-loading" className="p-4">{t("aidtHost.workspace.loadingProject")}</p> : current.error === "denied" ? <AidtProjectOrgAccess key={JSON.stringify([key, session.orgIds])} projectId={projectId} session={session} /> : current.error === "failed" ? <div role="alert" className="p-4" data-testid="aidt-project-error"><p>{t("aidtHost.workspace.readProjectFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : !isAidtProject(current.project) ? <p role="alert" data-testid="aidt-profile-required" className="p-4">{t("aidtHost.workspace.notAidtSpace")}</p> : <GuideSnapshotContext.Provider value={guideSnapshots}><ProjectAidt key={entity.success ? `${step}:${entity.data}` : "stage"} activeEntityId={entity.success ? entity.data : undefined} projectId={projectId} projectName={current.overview?.name} sub={step ? `aidt-${step}` : "aidt"} canWrite={current.overview?.status === "active" && current.project?.readOnlyReason === null} /></GuideSnapshotContext.Provider>}

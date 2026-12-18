@@ -265,14 +265,21 @@ export function createFabricObject(object: BoardFabricObject): TaggedFabricObjec
     const { lineStyle, label, startStyle, endStyle } = object.connector;
     const path = resolveConnectorPath(object.connector.automaticPath ?? object.connector);
     const { start, end } = path;
-    const dash = lineStyle === "dashed" ? [10, 7] : lineStyle === "dotted" ? [2, 6] : undefined;
     const stroke = object.style.stroke ?? "#29261E";
-    const line = new Path(connectorPathToSvg(path), { fill: "", stroke, strokeWidth: object.connector.strokeWidth ?? WHITEBOARD_CONNECTOR_LIMITS.defaultStrokeWidth, strokeDashArray: dash, selectable: false, evented: false });
+    const strokeWidth = object.connector.strokeWidth ?? WHITEBOARD_CONNECTOR_LIMITS.defaultStrokeWidth;
+    const tipScale = Math.max(1, strokeWidth / WHITEBOARD_CONNECTOR_LIMITS.defaultStrokeWidth);
+    const dash =
+      lineStyle === "dashed"
+        ? [10 * tipScale, 7 * tipScale]
+        : lineStyle === "dotted"
+          ? [Math.max(2, strokeWidth), Math.max(6, strokeWidth * 2.5)]
+          : undefined;
+    const line = new Path(connectorPathToSvg(path), { fill: "", stroke, strokeWidth, strokeDashArray: dash, selectable: false, evented: false });
     const tips: FabricObject[] = [];
     const tip = (style: typeof startStyle, x: number, y: number, angle: number) => {
-      if (style === "circle") return new Circle({ left: x, top: y, radius: 5, fill: stroke, originX: "center", originY: "center" });
-      if (style === "diamond") return new Rect({ left: x, top: y, width: 9, height: 9, angle: 45, fill: stroke, originX: "center", originY: "center" });
-      if (style === "arrow") return new Triangle({ left: x, top: y, width: 10, height: 12, angle, fill: stroke, originX: "center", originY: "center" });
+      if (style === "circle") return new Circle({ left: x, top: y, radius: 5 * tipScale, fill: stroke, originX: "center", originY: "center" });
+      if (style === "diamond") return new Rect({ left: x, top: y, width: 9 * tipScale, height: 9 * tipScale, angle: 45, fill: stroke, originX: "center", originY: "center" });
+      if (style === "arrow") return new Triangle({ left: x, top: y, width: 10 * tipScale, height: 12 * tipScale, angle, fill: stroke, originX: "center", originY: "center" });
       return null;
     };
     const startDirection = sampleConnectorPath(path, 0).tangent, endDirection = sampleConnectorPath(path, 1).tangent;

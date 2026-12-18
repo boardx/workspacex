@@ -34,11 +34,20 @@ export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtC
       ? t("aidtHost.courseEntry.showingCount", { count: visible.length })
       : search ? t("aidtHost.courseEntry.noMatchQuery", { query: query.trim() }) : t("aidtHost.courseEntry.noGroupsInCourse")}</p>
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label={t("aidtHost.courseEntry.myGroupsAria")} data-testid="aidt-course-group-list">
-    {visible.map(({ project, members }) => <li key={project.id} className="min-w-0"><a href={aidtHref(project.id)} data-testid={`aidt-project-${project.id}`} className="flex h-full min-h-44 flex-col gap-4 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm transition-all hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <h3 className="break-words text-20 font-semibold tracking-tight">{project.name}</h3>
-      {projectContract.readAidtCourseTags(project.tags).map(label => <span key={label} className="max-w-full self-start break-words rounded-full bg-muted px-2 py-1 text-12">{label}</span>)}
-      <p className="break-words text-12 text-muted-foreground" data-testid={`aidt-group-members-${project.id}`}>{t("aidtHost.courseEntry.membersPrefix", { names: members.map(member => member.displayName).join(memberSeparator) })}</p>
-      <p className="mt-auto flex items-center justify-between text-13 text-muted-foreground">{project.readOnlyReason === "org-disabled" ? t("aidtHost.courseEntry.orgDisabledReadOnly") : project.status === "archived" || project.readOnlyReason === "archived" ? t("aidtHost.courseEntry.archivedReadOnly") : t("aidtHost.courseEntry.enterGroup")}<span aria-hidden>↗</span></p>
-    </a></li>)}
+    {visible.map(({ project, members }) => <li key={project.id} className="min-w-0">
+      <div className="flex h-full min-h-44 flex-col gap-4 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-sm transition-all hover:border-primary">
+        <a href={aidtHref(project.id)} data-testid={`aidt-project-${project.id}`} className="flex flex-1 flex-col gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <h3 className="break-words text-20 font-semibold tracking-tight">{project.name}</h3>
+          {projectContract.readAidtCourseTags(project.tags).map(label => <span key={label} className="max-w-full self-start break-words rounded-full bg-muted px-2 py-1 text-12">{label}</span>)}
+          <p className="break-words text-12 text-muted-foreground" data-testid={`aidt-group-members-${project.id}`}>{t("aidtHost.courseEntry.membersPrefix", { names: members.map(member => member.displayName).join(memberSeparator) })}</p>
+          <p className="mt-auto flex items-center justify-between text-13 text-muted-foreground">{project.readOnlyReason === "org-disabled" ? t("aidtHost.courseEntry.orgDisabledReadOnly") : project.status === "archived" || project.readOnlyReason === "archived" ? t("aidtHost.courseEntry.archivedReadOnly") : t("aidtHost.courseEntry.enterGroup")}<span aria-hidden>↗</span></p>
+        </a>
+        <div className="flex items-center justify-between border-t border-border-subtle pt-3">
+          <a href={`${aidtHref(project.id)}?members=1`} data-testid={`aidt-group-invite-${project.id}`} className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-12 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {t("aidtHost.members.quickManage")}
+          </a>
+        </div>
+      </div>
+    </li>)}
   </ul></section>;
 }

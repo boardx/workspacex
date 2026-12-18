@@ -637,7 +637,7 @@ export function VersionUpdatePill({
             </button>
           </div>
 
-          {state?.notes && (
+          {hasUpdate && state?.notes && (
             <p className="mt-2.5 rounded-lg border border-border-subtle bg-muted/40 p-2 text-11 leading-relaxed text-muted-foreground">
               {state.notes}
             </p>
@@ -648,7 +648,7 @@ export function VersionUpdatePill({
               <CheckCircle2 aria-hidden className="h-3.5 w-3.5 text-primary" />
               {checkError
                 ? t("shell.updater.latestUnavailable")
-                : t("shell.updater.latestVersion", { version: targetVersion })}
+                : t("shell.updater.latestVersion", { version: hasUpdate ? targetVersion : shortVersion })}
             </span>
             <button
               type="button"

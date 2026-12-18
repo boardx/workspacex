@@ -35,7 +35,15 @@ const SEARCH_THRESHOLD = 8;
  *   服务端 `decideNonWorkshopMemberAccess` 才是判定，403 如实显示。
  * 每次写成功后**重新拉一次列表**，不在本地 append / patch（本仓一贯纪律）。
  */
-export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { projectId: string; readOnly?: boolean }) {
+export function ProjectCollaboratorsPanel({
+  projectId,
+  readOnly = false,
+  variant = "default",
+}: {
+  projectId: string;
+  readOnly?: boolean;
+  variant?: "default" | "aidt";
+}) {
   const { locale, t } = useI18n();
   const session = useOptionalSession();
   const orgId = session?.session?.currentOrgId ?? null;
@@ -94,7 +102,8 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
   const actionError = actionErrorCause === null ? null : describeFailure(actionErrorCause, locale);
   const memberIds = new Set((members ?? []).map((m) => m.userId));
   const candidates = orgRoster.filter((m) => !memberIds.has(m.userId));
-  const roleLabel = (r: NonWorkshopMemberRole) => t(`projBilingual.collab.role.${r}`);
+  const roleLabel = (r: NonWorkshopMemberRole) =>
+    variant === "aidt" ? t(`aidtHost.members.role.${r}`) : t(`projBilingual.collab.role.${r}`);
   const roleOptions = NON_WORKSHOP_MEMBER_ROLES.map((r) => ({ value: r, label: roleLabel(r) }));
 
   const [search, setSearch] = React.useState("");
@@ -146,6 +155,19 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
 
   return (
     <section data-testid="project-collaborators-panel">
+      {variant === "aidt" && members !== undefined && (
+        <div
+          role="status"
+          data-testid={canManage ? "aidt-member-admin-banner" : "aidt-member-readonly-notice"}
+          className={`mb-3 rounded-xl border px-3.5 py-2.5 text-12 leading-relaxed ${
+            canManage
+              ? "border-primary/25 bg-primary/5 text-foreground"
+              : "border-border bg-muted/60 text-muted-foreground"
+          }`}
+        >
+          {canManage ? t("aidtHost.members.adminBanner") : t("aidtHost.members.memberReadonlyBanner")}
+        </div>
+      )}
       <SectionTitle meta={t("projBilingual.collab.meta")}>{t("projBilingual.collab.title")}</SectionTitle>
       <Card>
         {loadError !== null ? (
@@ -197,7 +219,16 @@ export function ProjectCollaboratorsPanel({ projectId, readOnly = false }: { pro
           <p className="border-t border-border px-3.5 py-2 text-12 text-destructive" data-testid="project-collaborators-action-error">{actionError}</p>
         )}
       </Card>
-      {canManage && <div className="mt-5"><ProjectInviteCard projectId={projectId} nameTab={nameTab} /></div>}
+      {canManage && (
+        <div className="mt-5 space-y-3">
+          {variant === "aidt" && (
+            <p className="rounded-lg border border-border-subtle bg-muted/40 px-3 py-2 text-11 leading-relaxed text-muted-foreground" data-testid="aidt-invite-role-guide">
+              {t("aidtHost.members.inviteRoleGuide")}
+            </p>
+          )}
+          <ProjectInviteCard projectId={projectId} nameTab={nameTab} />
+        </div>
+      )}
     </section>
   );
 }

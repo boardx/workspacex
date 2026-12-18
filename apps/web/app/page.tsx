@@ -7,5 +7,8 @@ import { redirect } from "next/navigation";
  * `/home` (the org home page, `DEFAULT_LANDING`) after SessionProvider has hydrated it.
  */
 export default function HomePage(): never {
+  if (process.env.NEXT_PUBLIC_EDITION === "local") {
+    redirect("/home?guest=1");
+  }
   redirect("/login");
 }

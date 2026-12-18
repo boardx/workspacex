@@ -98,6 +98,10 @@ return (<div
                     setInputDraft(draft);
                     if (emptySendHint) setEmptySendHint(false);
                   }}
+                  onSend={(draft) => {
+                    if (emptySendHint) setEmptySendHint(false);
+                    void send(draft);
+                  }}
                   focusComposer={() => composerInputRef.current?.focus()}
                 />
               </div>

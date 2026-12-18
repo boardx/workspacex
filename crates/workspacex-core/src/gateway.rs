@@ -1921,17 +1921,10 @@ async fn core_audio_transcribe(
     }
 
     let lang = body.language.as_deref().unwrap_or("auto");
-    match voice::transcribe_local_audio_with_lang(
-        &state.data_root_dir,
-        &state.models_dir,
-        raw_b64,
-        lang,
-    )
-    .await
-    {
-        Ok(text) => Json(json!({
+    match transcribe_audio_local_first_with_aliyun_fallback(&state, raw_b64, lang).await {
+        Ok((engine, text)) => Json(json!({
             "ok": true,
-            "engine": voice::STT_ENGINE_ID,
+            "engine": engine,
             "text": text,
         }))
         .into_response(),
@@ -1956,6 +1949,500 @@ async fn core_audio_transcribe(
                 })),
             )
                 .into_response()
+        }
+    }
+}
+
+/// Local-first STT (`qwen3-asr-0.6b-int8` / `sensevoice-small-int8` via `sherpa-onnx-offline`)
+/// with automatic fallback to Aliyun DashScope (`qwen-audio-turbo`) when local ASR is unavailable
+/// and a DashScope API key is configured (never falls back to cloud in isolated mode).
+async fn transcribe_audio_local_first_with_aliyun_fallback(
+    state: &Arc<GatewayState>,
+    raw_b64: &str,
+    lang: &str,
+) -> Result<(&'static str, String), voice::VoiceError> {
+    match voice::transcribe_local_audio_with_lang(
+        &state.data_root_dir,
+        &state.models_dir,
+        raw_b64,
+        lang,
+    )
+    .await
+    {
+        Ok(text) => return Ok((voice::STT_ENGINE_ID, text)),
+        Err(local_err) => {
+            if state.is_isolated() {
+                return Err(local_err);
+            }
+            let api_key = std::env::var("DASHSCOPE_API_KEY")
+                .ok()
+                .or_else(|| std::env::var("ALIYUN_DASHSCOPE_API_KEY").ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let Some(key) = api_key else {
+                return Err(local_err);
+            };
+            let data_uri = format!("data:audio/wav;base64,{raw_b64}");
+            let payload = json!({
+                "model": "qwen-audio-turbo",
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        { "type": "input_audio", "input_audio": { "data": data_uri, "format": "wav" } },
+                        { "type": "text", "text": "请将这段语音准确转写为纯文本，不要添加任何解释或前后缀。" }
+                    ]
+                }]
+            });
+            match state
+                .updater_client
+                .post("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+                .bearer_auth(key)
+                .timeout(Duration::from_secs(30))
+                .json(&payload)
+                .send()
+                .await
+            {
+                Ok(resp) if resp.status().is_success() => {
+                    let body: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+                    let text = body
+                        .pointer("/choices/0/message/content")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    Ok(("aliyun-dashscope-asr", text))
+                }
+                _ => Err(local_err),
+            }
+        }
+    }
+}
+
+fn pcm16le_to_wav(pcm: &[u8], sample_rate: u32, channels: u16) -> Vec<u8> {
+    let data_len = pcm.len() as u32;
+    let byte_rate = sample_rate * (channels as u32) * 2;
+    let block_align = channels * 2;
+    let mut wav = Vec::with_capacity(44 + pcm.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36u32.saturating_add(data_len)).to_le_bytes());
+    wav.extend_from_slice(b"WAVE");
+    wav.extend_from_slice(b"fmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&channels.to_le_bytes());
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&byte_rate.to_le_bytes());
+    wav.extend_from_slice(&block_align.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    wav.extend_from_slice(pcm);
+    wav
+}
+
+fn persist_local_realtime_segment(state: &Arc<GatewayState>, session_id: &str, segment_text: &str, duration_ms: u64, mark_idle: bool) {
+    let Some(mut rec) = state.local_workspace.query_json_one(
+        "SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1",
+        session_id,
+    ) else {
+        return;
+    };
+    let trimmed = segment_text.trim();
+    if !trimmed.is_empty() {
+        let existing = rec.get("content").and_then(|v| v.as_str()).unwrap_or("");
+        let next_content = if existing.trim().is_empty() {
+            trimmed.to_string()
+        } else {
+            format!("{existing}\n{trimmed}")
+        };
+        rec["content"] = json!(next_content);
+    }
+    let prev_dur = rec.get("durationMs").and_then(|v| v.as_u64()).unwrap_or(0);
+    rec["durationMs"] = json!(prev_dur.max(duration_ms));
+    if mark_idle {
+        rec["status"] = json!("idle");
+    }
+    let now = crate::local_api::now_iso8601();
+    rec["updatedAt"] = json!(now);
+    if let Ok(conn) = state.local_workspace.conn.lock() {
+        let _ = conn.execute(
+            "UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3",
+            rusqlite::params![rec.to_string(), now, session_id],
+        );
+    }
+}
+
+async fn run_local_flux2_image_generate(
+    data_root_dir: &std::path::Path,
+    prompt: &str,
+    out_path: &std::path::Path,
+) -> Result<(), String> {
+    let sd_cli = crate::models::find_sdcpp_cli_binary(data_root_dir).ok_or_else(|| {
+        "本机未安装 stable-diffusion.cpp (sd-cli) 生图运行时，请在「模型管理」点击安装 sd-cli（~10 MB）。"
+            .to_string()
+    })?;
+    let primary_models_dir = data_root_dir.join("models");
+    let mut model_dirs = vec![primary_models_dir.join("flux2-klein-4b")];
+    for extra_root in crate::config::legacy_models_search_dirs(&primary_models_dir) {
+        model_dirs.push(extra_root.join("flux2-klein-4b"));
+        model_dirs.push(extra_root.join("flux-2-klein-4b"));
+    }
+    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+        let trimmed = home.trim();
+        if !trimmed.is_empty() {
+            let home_path = std::path::PathBuf::from(trimmed);
+            model_dirs.push(home_path.join(".workspacex").join("models").join("flux2-klein-4b"));
+            model_dirs.push(
+                home_path
+                    .join("Library")
+                    .join("Application Support")
+                    .join("AIDT")
+                    .join("models")
+                    .join("flux2-klein-4b"),
+            );
+        }
+    }
+    let found_dir = model_dirs.into_iter().find(|d| {
+        d.join("flux-2-klein-4b-Q4_K_M.gguf").exists()
+            && d.join("flux2-vae.safetensors").exists()
+            && d.join("Qwen3-4B-Instruct-2507-Q4_K_M.gguf").exists()
+    });
+    let Some(dir) = found_dir else {
+        return Err(
+            "本机尚未下载完整的 FLUX.2 Klein 4B 模型包，请在「模型管理 → 多模态本地模型管理」下载 flux2-klein-4b。"
+                .to_string(),
+        );
+    };
+
+    let diffusion = dir.join("flux-2-klein-4b-Q4_K_M.gguf");
+    let vae = dir.join("flux2-vae.safetensors");
+    let llm = dir.join("Qwen3-4B-Instruct-2507-Q4_K_M.gguf");
+    let out_owned = out_path.to_path_buf();
+    let prompt_owned = prompt.to_string();
+
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(&sd_cli)
+            .arg("--diffusion-model")
+            .arg(&diffusion)
+            .arg("--vae")
+            .arg(&vae)
+            .arg("--llm")
+            .arg(&llm)
+            .arg("-p")
+            .arg(&prompt_owned)
+            .arg("-W")
+            .arg("512")
+            .arg("-H")
+            .arg("512")
+            .arg("--steps")
+            .arg("4")
+            .arg("--cfg-scale")
+            .arg("1.0")
+            .arg("--diffusion-fa")
+            .arg("-o")
+            .arg(&out_owned)
+            .output()
+    })
+    .await
+    .map_err(|e| format!("sd-cli 任务异常: {e}"))?
+    .map_err(|e| format!("无法启动 sd-cli: {e}"))?;
+
+    if !output.status.success() || !out_path.exists() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let tail: String = stderr.chars().rev().take(240).collect::<String>().chars().rev().collect();
+        return Err(format!("FLUX.2 本地生图执行失败: {}", tail.trim()));
+    }
+    Ok(())
+}
+
+async fn core_models_image_generate(
+    State(state): State<Arc<GatewayState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let prompt = body
+        .get("prompt")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("");
+    if prompt.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "prompt is required" })),
+        )
+            .into_response();
+    }
+
+    let policy = state.policy.get_policy().await;
+    let effective_preset = body
+        .get("policyPreset")
+        .and_then(|v| v.as_str())
+        .or_else(|| headers.get("x-workspacex-model-policy").and_then(|v| v.to_str().ok()))
+        .unwrap_or(&policy.preset)
+        .to_string();
+    let slot = policy.slots.get("image.generate");
+    let prefer_local = effective_preset == "local-only"
+        || slot.map(|s| s.target == "local").unwrap_or(true);
+    let allow_cloud_fallback_to_local =
+        policy.fallback_rules.on_cloud_unavailable == "fallback-local"
+            || policy.fallback_rules.on_cloud_unavailable == "fallback_local";
+
+    let images_dir = state.data_root_dir.join("generated-images");
+    let _ = std::fs::create_dir_all(&images_dir);
+    let filename = format!("img-{}.png", uuid::Uuid::new_v4().simple());
+    let out_path = images_dir.join(&filename);
+
+    if prefer_local {
+        match run_local_flux2_image_generate(&state.data_root_dir, prompt, &out_path).await {
+            Ok(()) => {
+                return Json(json!({
+                    "ok": true,
+                    "imageUrl": format!("/_core/generated-images/{filename}"),
+                    "model": "flux2-klein-4b",
+                    "provider": "sd-cli",
+                    "target": "local",
+                    "policyPreset": effective_preset,
+                    "fallbackUsed": false
+                }))
+                .into_response();
+            }
+            Err(err) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "error": err,
+                        "model": "flux2-klein-4b",
+                        "target": "local",
+                        "policyPreset": effective_preset
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    let mut cloud_error = "云端生图服务未配置或未登录（Plan B/C 需登录云端账号或配置 API Key）".to_string();
+    if !state.config.isolated_mode {
+        if let Ok(openai_key) = std::env::var("OPENAI_API_KEY") {
+            let key = openai_key.trim();
+            if !key.is_empty() {
+                let model = slot
+                    .map(|s| s.model_id.as_str())
+                    .filter(|m| !m.is_empty())
+                    .unwrap_or("gpt-image-1");
+                if let Ok(resp) = state
+                    .client
+                    .post("https://api.openai.com/v1/images/generations")
+                    .bearer_auth(key)
+                    .timeout(Duration::from_secs(90))
+                    .json(&json!({ "model": model, "prompt": prompt, "size": "1024x1024", "response_format": "b64_json" }))
+                    .send()
+                    .await
+                {
+                    if resp.status().is_success() {
+                        if let Ok(parsed) = resp.json::<Value>().await {
+                            if let Some(b64) = parsed
+                                .get("data")
+                                .and_then(|d| d.as_array())
+                                .and_then(|a| a.first())
+                                .and_then(|item| item.get("b64_json"))
+                                .and_then(|v| v.as_str())
+                            {
+                                use base64::Engine as _;
+                                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                                    if std::fs::write(&out_path, &bytes).is_ok() {
+                                        return Json(json!({
+                                            "ok": true,
+                                            "imageUrl": format!("/_core/generated-images/{filename}"),
+                                            "model": model,
+                                            "provider": "openai",
+                                            "target": "cloud",
+                                            "policyPreset": effective_preset,
+                                            "fallbackUsed": false
+                                        }))
+                                        .into_response();
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        cloud_error = format!("云端生图接口返回 HTTP {}", resp.status().as_u16());
+                    }
+                }
+            }
+        }
+    }
+
+    if allow_cloud_fallback_to_local {
+        if run_local_flux2_image_generate(&state.data_root_dir, prompt, &out_path)
+            .await
+            .is_ok()
+        {
+            return Json(json!({
+                "ok": true,
+                "imageUrl": format!("/_core/generated-images/{filename}"),
+                "model": "flux2-klein-4b",
+                "provider": "sd-cli",
+                "target": "local",
+                "policyPreset": effective_preset,
+                "fallbackUsed": true,
+                "fallbackReason": cloud_error
+            }))
+            .into_response();
+        }
+    }
+
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({
+            "ok": false,
+            "error": cloud_error,
+            "policyPreset": effective_preset
+        })),
+    )
+        .into_response()
+}
+
+async fn core_serve_generated_image(
+    State(state): State<Arc<GatewayState>>,
+    axum::extract::Path(filename): axum::extract::Path<String>,
+) -> impl IntoResponse {
+    if !filename.ends_with(".png")
+        || !filename
+            .trim_end_matches(".png")
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let path = state.data_root_dir.join("generated-images").join(&filename);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(axum::http::header::CONTENT_TYPE, "image/png")
+            .header(axum::http::header::CACHE_CONTROL, "public, max-age=86400")
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn ws_local_realtime_asr(
+    ws: WebSocketUpgrade,
+    axum::extract::Path((session_id, capture_id)): axum::extract::Path<(String, String)>,
+    State(state): State<Arc<GatewayState>>,
+) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| handle_local_realtime_asr_socket(socket, state, session_id, capture_id))
+}
+
+async fn handle_local_realtime_asr_socket(
+    mut socket: axum::extract::ws::WebSocket,
+    state: Arc<GatewayState>,
+    session_id: String,
+    capture_id: String,
+) {
+    use axum::extract::ws::Message as WsMsg;
+    use base64::Engine;
+
+    const CHUNK_BYTES_3S: usize = 96_000; // 16kHz * 2 bytes * 3s
+    const MIN_FLUSH_BYTES: usize = 3_200; // 100ms minimum audio
+    let mut pcm_buf: Vec<u8> = Vec::with_capacity(CHUNK_BYTES_3S + 8192);
+    let mut total_pcm_bytes: u64 = 0;
+    let mut seg_start_ms: u64 = 0;
+    let mut ordinal: u64 = 0;
+    let mut started = false;
+
+    while let Some(Ok(msg)) = socket.recv().await {
+        match msg {
+            WsMsg::Text(txt) => {
+                let parsed: Value = serde_json::from_str(&txt).unwrap_or_else(|_| json!({}));
+                match parsed.get("type").and_then(|v| v.as_str()) {
+                    Some("start") => {
+                        started = true;
+                        let ready = json!({ "type": "ready", "captureId": capture_id }).to_string();
+                        if socket.send(WsMsg::Text(ready.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some("stop") => {
+                        let stopping = json!({ "type": "stopping", "captureId": capture_id }).to_string();
+                        let _ = socket.send(WsMsg::Text(stopping.into())).await;
+                        let end_ms = (total_pcm_bytes * 1000) / 32_000;
+                        if pcm_buf.len() >= MIN_FLUSH_BYTES {
+                            let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
+                            pcm_buf.clear();
+                            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+                            if let Ok((_engine, text)) = transcribe_audio_local_first_with_aliyun_fallback(&state, &b64, "auto").await {
+                                let clean = text.trim();
+                                if !clean.is_empty() {
+                                    ordinal += 1;
+                                    let seg_id = format!("seg-{capture_id}-{ordinal}");
+                                    persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
+                                    let ev = json!({
+                                        "type": "final",
+                                        "captureId": capture_id,
+                                        "segmentId": seg_id,
+                                        "ordinal": ordinal,
+                                        "text": clean,
+                                        "startMs": seg_start_ms,
+                                        "endMs": end_ms.max(seg_start_ms)
+                                    })
+                                    .to_string();
+                                    let _ = socket.send(WsMsg::Text(ev.into())).await;
+                                }
+                            }
+                        }
+                        persist_local_realtime_segment(&state, &session_id, "", end_ms, true);
+                        let done = json!({ "type": "completed", "captureId": capture_id }).to_string();
+                        let _ = socket.send(WsMsg::Text(done.into())).await;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            WsMsg::Binary(bytes) => {
+                if !started {
+                    continue;
+                }
+                pcm_buf.extend_from_slice(&bytes);
+                total_pcm_bytes = total_pcm_bytes.saturating_add(bytes.len() as u64);
+                if pcm_buf.len() >= CHUNK_BYTES_3S {
+                    let end_ms = (total_pcm_bytes * 1000) / 32_000;
+                    let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
+                    pcm_buf.clear();
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+                    if let Ok((_engine, text)) = transcribe_audio_local_first_with_aliyun_fallback(&state, &b64, "auto").await {
+                        let clean = text.trim();
+                        if !clean.is_empty() {
+                            ordinal += 1;
+                            let seg_id = format!("seg-{capture_id}-{ordinal}");
+                            persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
+                            let ev = json!({
+                                "type": "final",
+                                "captureId": capture_id,
+                                "segmentId": seg_id,
+                                "ordinal": ordinal,
+                                "text": clean,
+                                "startMs": seg_start_ms,
+                                "endMs": end_ms.max(seg_start_ms)
+                            })
+                            .to_string();
+                            if socket.send(WsMsg::Text(ev.into())).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    seg_start_ms = end_ms;
+                }
+            }
+            WsMsg::Close(_) => {
+                let end_ms = (total_pcm_bytes * 1000) / 32_000;
+                persist_local_realtime_segment(&state, &session_id, "", end_ms, true);
+                break;
+            }
+            _ => {}
         }
     }
 }
@@ -3140,10 +3627,12 @@ async fn dispatch_fallback(
         let mode_snapshot = state.runtime_mode.read().await.clone();
 
         // Explicit user cloud auth/sync requests (/auth/login, /auth/register, /sync/*, invites)
-        // must always reach the configured cloud_origin even when the user starts in local-only
-        // mode, so desktop users can sign in and switch to Plan B/C online models seamlessly.
-        let is_explicit_auth_or_sync = is_cloud_route && !mode_snapshot.cloud_origin.trim().is_empty();
-        if is_explicit_auth_or_sync || (has_real_cloud_token && mode_snapshot.mode != "local-only") {
+        // AND any request carrying a real authenticated cloud Bearer token (e.g. /identity/me,
+        // /organizations/*, /billing/*) must reach the configured cloud_origin so signed-in desktop
+        // users immediately see their real profile & organizations instead of "本地访客" (UB-28).
+        let has_cloud_origin =
+            !state.config.isolated_mode && !mode_snapshot.cloud_origin.trim().is_empty();
+        if has_cloud_origin && (is_cloud_route || has_real_cloud_token) {
             return proxy_cloud_api_request(
                 &state.updater_client,
                 &mode_snapshot.cloud_origin,
@@ -3230,7 +3719,13 @@ pub async fn start_gateway_with_template_store(
     templates: Arc<dyn CanvasTemplateReadPort>,
 ) -> io::Result<GatewayHandle> {
     let bind_addr = format!("{}:{}", config.bind_host, config.bind_port);
-    let listener = TcpListener::bind(&bind_addr).await?;
+    let listener = match TcpListener::bind(&bind_addr).await {
+        Ok(l) => l,
+        Err(err) if config.bind_port > 0 && err.kind() == io::ErrorKind::AddrInUse => {
+            TcpListener::bind(format!("{}:0", config.bind_host)).await?
+        }
+        Err(err) => return Err(err),
+    };
     let addr = listener.local_addr()?;
     let gateway_url = format!("http://127.0.0.1:{}", addr.port());
 
@@ -3386,6 +3881,14 @@ pub async fn start_gateway_with_template_store(
             axum::routing::post(crate::copilot_stream::core_generate_thread_title),
         )
         .route(
+            "/_core/models/image/generate",
+            axum::routing::post(core_models_image_generate),
+        )
+        .route(
+            "/_core/generated-images/{filename}",
+            axum::routing::get(core_serve_generated_image),
+        )
+        .route(
             "/_core/model-routing-policy",
             get(v1_runtime_policy)
                 .put(v1_runtime_policy_post)
@@ -3406,6 +3909,14 @@ pub async fn start_gateway_with_template_store(
         .route(
             "/api/local-asr/transcribe",
             axum::routing::post(core_audio_transcribe).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
+            get(ws_local_realtime_asr),
+        )
+        .route(
+            "/api/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
+            get(ws_local_realtime_asr),
         )
         .route("/_core/audio/tts", axum::routing::post(core_audio_tts))
         .route("/_core/voice/status", get(core_voice_status))

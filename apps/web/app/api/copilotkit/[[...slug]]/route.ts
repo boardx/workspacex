@@ -477,6 +477,8 @@ function resolveMountedSkills(
 function createGuestLocalAguiFetch(
   selectedModel: string | null,
   selectedAgentId: string | null = null,
+  policyHeader: string | null = null,
+  authorization: string | null = null,
 ): HttpAgentFetchFn {
   return async (_url, init) => {
     const coreUrl = resolveLocalCoreUrl() ?? DEFAULT_LOCAL_CORE_URL;
@@ -727,6 +729,106 @@ function createGuestLocalAguiFetch(
       }
     }
 
+    // 1b. Image-generation skill auto-routing (UB-26):
+    // When user asks to generate/draw an image, invoke the `image-generate` skill via workspacex-core
+    // (`POST /_core/models/image/generate`) following active Plan A/B/C/D routing (local FLUX.2 Klein 4B / cloud + fallback).
+    const wantsImageGenerate =
+      !toolToInvoke &&
+      !explicitSkill &&
+      (/(?:生成|画|绘制|创作|做)一?[张幅个只份]?(?:关于|显示|展示)?[\s\S]{0,24}(?:图片|插画|海报|配图|图)|(?:generate|create|draw|make)\s+(?:an?\s+)?(?:image|picture|illustration|photo)/i.test(
+        rawLastUserMessage.trim(),
+      ));
+
+    if (wantsImageGenerate) {
+      const resolvedPresetForImage =
+        readForwardedPolicyPreset(forwardedProps) ??
+        (policyHeader && VALID_POLICY_PRESETS.has(policyHeader) ? policyHeader : undefined);
+      const imageToolCallId = `call-img-${crypto.randomUUID()}`;
+      events.push(
+        {
+          type: EventType.TOOL_CALL_START,
+          toolCallId: imageToolCallId,
+          toolCallName: "image-generate",
+          parentMessageId: assistantMessageId,
+        },
+        {
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: imageToolCallId,
+          delta: JSON.stringify({
+            prompt: rawLastUserMessage.trim(),
+            policyPreset: resolvedPresetForImage ?? "local-only",
+          }),
+        },
+        {
+          type: EventType.TOOL_CALL_END,
+          toolCallId: imageToolCallId,
+        },
+      );
+      try {
+        const imgResp = await fetch(`${coreUrl}/_core/models/image/generate`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(resolvedPresetForImage ? { "x-workspacex-model-policy": resolvedPresetForImage } : {}),
+            ...(authorization ? { Authorization: authorization } : {}),
+          },
+          body: JSON.stringify({
+            prompt: rawLastUserMessage.trim(),
+            ...(resolvedPresetForImage ? { policyPreset: resolvedPresetForImage } : {}),
+          }),
+          signal: init.signal,
+        });
+        const imgData = (await imgResp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          imageUrl?: string;
+          model?: string;
+          provider?: string;
+          target?: string;
+          policyPreset?: string;
+          fallbackUsed?: boolean;
+          error?: string;
+        };
+        events.push({
+          type: EventType.TOOL_CALL_RESULT,
+          messageId: `tool-msg-${crypto.randomUUID()}`,
+          toolCallId: imageToolCallId,
+          content: JSON.stringify(imgData),
+          role: "tool",
+        });
+        const replyMarkdown =
+          imgResp.ok && imgData.ok && imgData.imageUrl
+            ? `![${rawLastUserMessage.trim().slice(0, 48)}](${imgData.imageUrl})\n\n> 已调用生图技能（\`image-generate\`）· 模型：\`${imgData.model ?? "flux2-klein-4b"}\`（${imgData.target === "cloud" ? "云端" : "本机"}${imgData.fallbackUsed ? " · 云端不可用已回退本机" : ""}）`
+            : `已触发「生图技能（image-generate）」，但当前未能完成出图：${imgData.error ?? `HTTP ${imgResp.status}`}。`;
+        events.push(
+          { type: EventType.TEXT_MESSAGE_START, messageId: assistantMessageId, role: "assistant" },
+          { type: EventType.TEXT_MESSAGE_CONTENT, messageId: assistantMessageId, delta: replyMarkdown },
+          { type: EventType.TEXT_MESSAGE_END, messageId: assistantMessageId },
+          { type: EventType.RUN_FINISHED, threadId, runId },
+        );
+        return guestEventStream(events);
+      } catch (imgErr) {
+        const errText = imgErr instanceof Error ? imgErr.message : "IMAGE_GENERATE_FAILED";
+        events.push(
+          {
+            type: EventType.TOOL_CALL_RESULT,
+            messageId: `tool-msg-${crypto.randomUUID()}`,
+            toolCallId: imageToolCallId,
+            content: JSON.stringify({ ok: false, error: errText }),
+            role: "tool",
+          },
+          { type: EventType.TEXT_MESSAGE_START, messageId: assistantMessageId, role: "assistant" },
+          {
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId: assistantMessageId,
+            delta: `已触发「生图技能（image-generate）」，但连接本地生图运行时失败（${errText}）。`,
+          },
+          { type: EventType.TEXT_MESSAGE_END, messageId: assistantMessageId },
+          { type: EventType.RUN_FINISHED, threadId, runId },
+        );
+        return guestEventStream(events);
+      }
+    }
+
     // 2. Call workspacex-core (/v1/runtime/execute -> fallback /_core/models/chat) with think: false
     let assistantText = "";
     let runtimeError: { message: string; code: string } | null = null;
@@ -771,6 +873,206 @@ function createGuestLocalAguiFetch(
     const basePrompt = mcpTurn?.input.prompt ?? lastUserMessage;
     const effectivePrompt =
       injectedSystemPrompt.length > 0 ? `${injectedSystemPrompt}\n\n${basePrompt}` : basePrompt;
+
+    // 2.0 Hard fail-closed for Plan B / C on unauthenticated guest sessions:
+    // never silently fall back to local `qwen3.5:4b` when user explicitly selected cloud Plan B/C.
+    const resolvedGuestPolicyPreset =
+      readForwardedPolicyPreset(forwardedProps) ??
+      (policyHeader && VALID_POLICY_PRESETS.has(policyHeader) ? policyHeader : undefined);
+    const hasRealCloudBearer =
+      Boolean(authorization) &&
+      authorization?.trim() !== "Bearer guest-local-offline";
+    if (
+      (resolvedGuestPolicyPreset === "hybrid-cn" ||
+        resolvedGuestPolicyPreset === "hybrid-flagship") &&
+      !hasRealCloudBearer
+    ) {
+      const planCode = resolvedGuestPolicyPreset === "hybrid-flagship" ? "C" : "B";
+      const authNotice = `当前已选择套餐 ${planCode}（WorkspaceX 远端云端模型），本机尚未登录 WorkspaceX 账号。请先登录或免费注册后再使用远端模型，系统不会默认回退到本地模型。\n\nPlan ${planCode} (WorkspaceX Cloud) is selected, but you are not signed in. Please sign in or register first—silent fallback to the local model is disabled.`;
+      events.push(
+        {
+          type: EventType.TEXT_MESSAGE_START,
+          messageId: assistantMessageId,
+          role: "assistant",
+        },
+        {
+          type: EventType.TEXT_MESSAGE_CONTENT,
+          messageId: assistantMessageId,
+          delta: authNotice,
+        },
+        {
+          type: EventType.TEXT_MESSAGE_END,
+          messageId: assistantMessageId,
+        },
+        {
+          type: EventType.RUN_FINISHED,
+          threadId,
+          runId,
+        },
+      );
+      return guestEventStream(events);
+    }
+
+    // 2a. Prefer real token-by-token SSE streaming via workspacex-core `POST /_core/models/chat/stream`
+    // unless the caller explicitly set `cloudAuthorized: false` on a non-local policy (handled by `/v1/runtime/execute` fail-closed gate).
+    const allowCoreStreaming =
+      forwardedCloudAuthorized !== false ||
+      forwardedExecutionMode === "local-only" ||
+      forwardedPolicyPreset === "local-only" ||
+      Boolean(mcpTurn);
+
+    if (allowCoreStreaming) {
+      const streamHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      };
+      if (authorization) {
+        streamHeaders.Authorization = authorization;
+      }
+      const effectiveStreamPolicy =
+        mcpTurn || forwardedExecutionMode === "local-only"
+          ? "local-only"
+          : (policyHeader ?? forwardedPolicyPreset ?? null);
+      if (effectiveStreamPolicy) {
+        streamHeaders["x-workspacex-model-policy"] = effectiveStreamPolicy;
+      }
+      if (selectedModel) {
+        streamHeaders["x-workspacex-selected-model"] = selectedModel;
+      }
+      try {
+        const streamResp = await fetch(`${coreUrl}/_core/models/chat/stream`, {
+          method: "POST",
+          headers: streamHeaders,
+          body: JSON.stringify({
+            threadId,
+            runId,
+            model: selectedModel ?? undefined,
+            messages: mcpTurn?.input.messages ?? llmMessages,
+            forwardedProps: {
+              ...forwardedProps,
+              chatThreadId,
+              ...(effectiveStreamPolicy ? { policyPreset: effectiveStreamPolicy } : {}),
+              hasLocalAttachment:
+                Boolean(forwardedProps.hasLocalAttachment) || resolvedAttachments.length > 0,
+            },
+          }),
+          signal: init.signal,
+        });
+        const respCt = streamResp.headers.get("content-type") ?? "";
+        if (streamResp.ok && respCt.includes("text/event-stream") && streamResp.body) {
+          const upstreamBody = streamResp.body;
+          const encoder = new TextEncoder();
+          const decoder = new TextDecoder();
+          const sseStream = new ReadableStream<Uint8Array>({
+            async start(controller) {
+              for (const ev of events) {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
+              }
+              const reader = upstreamBody.getReader();
+              let buffer = "";
+              let sawRunFinished = false;
+              let sawRunError = false;
+              try {
+                while (true) {
+                  const { value, done } = await reader.read();
+                  if (done) break;
+                  buffer += decoder.decode(value, { stream: true });
+                  let nlIdx = buffer.indexOf("\n");
+                  while (nlIdx !== -1) {
+                    const rawLine = buffer.slice(0, nlIdx).trim();
+                    buffer = buffer.slice(nlIdx + 1);
+                    nlIdx = buffer.indexOf("\n");
+                    if (!rawLine.startsWith("data:")) continue;
+                    const dataStr = rawLine.slice(5).trim();
+                    if (!dataStr || dataStr === "[DONE]") continue;
+                    try {
+                      const ev = JSON.parse(dataStr) as Record<string, unknown>;
+                      const evType = ev.type;
+                      if (
+                        evType === EventType.RUN_STARTED ||
+                        evType === "RUN_STARTED" ||
+                        ((evType === EventType.CUSTOM || evType === "CUSTOM") &&
+                          ev.name === "chat_thread_id")
+                      ) {
+                        continue;
+                      }
+                      if (evType === EventType.RUN_FINISHED || evType === "RUN_FINISHED") {
+                        sawRunFinished = true;
+                      }
+                      if (evType === EventType.RUN_ERROR || evType === "RUN_ERROR") {
+                        sawRunError = true;
+                      }
+                      controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
+                    } catch {
+                      // Skip malformed SSE frames without aborting the stream.
+                    }
+                  }
+                }
+                const tail = buffer.trim();
+                if (tail.startsWith("data:")) {
+                  const dataStr = tail.slice(5).trim();
+                  if (dataStr && dataStr !== "[DONE]") {
+                    try {
+                      const ev = JSON.parse(dataStr) as Record<string, unknown>;
+                      if (ev.type === EventType.RUN_FINISHED || ev.type === "RUN_FINISHED") {
+                        sawRunFinished = true;
+                      }
+                      if (ev.type === EventType.RUN_ERROR || ev.type === "RUN_ERROR") {
+                        sawRunError = true;
+                      }
+                      if (
+                        ev.type !== EventType.RUN_STARTED &&
+                        ev.type !== "RUN_STARTED" &&
+                        !(
+                          (ev.type === EventType.CUSTOM || ev.type === "CUSTOM") &&
+                          ev.name === "chat_thread_id"
+                        )
+                      ) {
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
+                      }
+                    } catch {
+                      /* ignore trailing partial frame */
+                    }
+                  }
+                }
+                if (!sawRunFinished && !sawRunError) {
+                  controller.enqueue(
+                    encoder.encode(
+                      `data: ${JSON.stringify({ type: EventType.RUN_FINISHED, threadId, runId })}\n\n`,
+                    ),
+                  );
+                }
+              } catch (streamErr) {
+                const msg =
+                  streamErr instanceof Error ? streamErr.message : "LOCAL_STREAM_INTERRUPTED";
+                controller.enqueue(
+                  encoder.encode(
+                    `data: ${JSON.stringify({ type: EventType.RUN_ERROR, code: "LOCAL_STREAM_INTERRUPTED", message: msg })}\n\n`,
+                  ),
+                );
+              } finally {
+                try {
+                  reader.releaseLock();
+                } catch {
+                  /* ignore */
+                }
+                controller.close();
+              }
+            },
+          });
+          return new Response(sseStream, {
+            status: 200,
+            headers: {
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform",
+              "X-Accel-Buffering": "no",
+            },
+          });
+        }
+      } catch {
+        // Fall back to `/v1/runtime/execute` when streaming endpoint is unavailable (e.g., unit test stubs).
+      }
+    }
 
     try {
       const execResp = await fetch(`${coreUrl}/v1/runtime/execute`, {
@@ -1112,10 +1414,12 @@ const agents: AgentsFactory = ({ request }) => {
     const isModelTag = rawSelectedHeader !== null && rawSelectedHeader.includes(":");
     const selectedModel = explicitModelHeader ?? (isModelTag ? rawSelectedHeader : null);
     const selectedAgentId = isModelTag ? null : rawSelectedHeader;
+    const policyHeader = request.headers.get("x-workspacex-model-policy")?.trim() || null;
+    const authorization = request.headers.get("authorization");
     return {
       default: new HttpAgent({
         url: "http://127.0.0.1/guest-agui",
-        fetch: createGuestLocalAguiFetch(selectedModel, selectedAgentId),
+        fetch: createGuestLocalAguiFetch(selectedModel, selectedAgentId, policyHeader, authorization),
       }),
     };
   }

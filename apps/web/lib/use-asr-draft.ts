@@ -339,7 +339,251 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
     startingRef.current = true;
     setStatus("connecting");
 
-    // Local-first path 1: Native Browser / WKWebView Web Speech API (zero login required across all plans).
+    // Local-first path 1 (AIDT Voice Algorithm Parity — UB-18):
+    // On Desktop / Local Edition, prefer local Qwen3-ASR 0.6B INT8 (`/_core/audio/transcribe` with Aliyun fallback)
+    // using AIDT's exact audio pipeline: echoCancellation/noiseSuppression/autoGainControl, native AudioContext,
+    // zero-gain mute sink, RMS VAD (> 0.016), ~170ms pre-roll (2 frames), and 1.0s silence turn segmentation.
+    const preferLocalCoreAsr =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      (process.env.NEXT_PUBLIC_EDITION === "local" || isGuestOrNoSession);
+
+    if (preferLocalCoreAsr) {
+      void (async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+            video: false,
+          });
+          if (!current()) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const ctx = new AudioCtx();
+          if (ctx.state === "suspended") {
+            await Promise.race([
+              ctx.resume().catch(() => undefined),
+              new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
+            ]);
+          }
+          const source = ctx.createMediaStreamSource(stream);
+          const frameSize = 2048;
+          const processor = ctx.createScriptProcessor(frameSize, 1, 1);
+          const mute = ctx.createGain();
+          mute.gain.value = 0;
+
+          const sampleRate = ctx.sampleRate;
+          let preRoll: Float32Array[] = [];
+          let chunks: Float32Array[] = [];
+          let heardSpeech = false;
+          let silenceFrames = 0;
+          let speechFrames = 0;
+          let maxRmsSeen = 0;
+          let consecutiveFailures = 0;
+          let inFlightCount = 0;
+          let transcribeChain: Promise<void> = Promise.resolve();
+          // Low-latency streaming VAD (UB-24): flush every ~3.0s during continuous speech or ~450ms breath pause.
+          const maxContinuousFrames = Math.ceil((3.0 * sampleRate) / frameSize);
+          const silenceEndFrames = Math.ceil((0.45 * sampleRate) / frameSize);
+          const preRollMaxFrames = Math.max(2, Math.round((0.17 * sampleRate) / frameSize));
+          const silenceWarnTimer = window.setTimeout(() => {
+            if (!current() || discardRef.current) return;
+            if (maxRmsSeen < 0.002 && committedRef.current === "") {
+              setError("未检测到麦克风声音，请检查系统麦克风权限、输入设备或是否静音。");
+            }
+          }, 5000);
+
+          const callTranscribeWithTimeout = async (
+            wav: Blob,
+          ): Promise<{ readonly ok: boolean; readonly text: string; readonly error?: string }> => {
+            const timeoutPromise = new Promise<{ ok: false; text: string; error: string }>(
+              (resolve) =>
+                window.setTimeout(
+                  () => resolve({ ok: false, text: "", error: "TRANSCRIBE_TIMEOUT" }),
+                  15_000,
+                ),
+            );
+            return Promise.race([transcribeLocalAudioWav(wav), timeoutPromise]);
+          };
+
+          const enqueueTranscribe = (merged: Float32Array): Promise<void> => {
+            if (merged.length < sampleRate * 0.25) return transcribeChain;
+            const wav = encodePcm16Wav16k(merged, sampleRate);
+            inFlightCount += 1;
+            if (current() && !discardRef.current && partialRef.current === "") {
+              partialRef.current = "…";
+              setSegments({
+                baseText: baseTextRef.current,
+                committedText: committedRef.current,
+                partialText: "…",
+              });
+            }
+            transcribeChain = transcribeChain.then(async () => {
+              try {
+                if (!current() || discardRef.current) return;
+                let res = await callTranscribeWithTimeout(wav);
+                // One automatic retry on transient local ASR failure/timeout
+                if (!res.ok && current() && !discardRef.current) {
+                  res = await callTranscribeWithTimeout(wav);
+                }
+                if (!current() || discardRef.current) return;
+                if (res.ok) {
+                  consecutiveFailures = 0;
+                  const seg = sanitizeAsrSegment(res.text);
+                  if (seg) {
+                    setError(null);
+                    committedRef.current = appendTranscript(committedRef.current, seg);
+                    partialRef.current = inFlightCount > 1 ? "…" : "";
+                    setSegments({
+                      baseText: baseTextRef.current,
+                      committedText: committedRef.current,
+                      partialText: partialRef.current,
+                    });
+                    onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
+                  }
+                } else {
+                  consecutiveFailures += 1;
+                  setError(
+                    res.error === "TRANSCRIBE_TIMEOUT"
+                      ? "本地语音转写超时，请缩短单句时长或检查模型状态。"
+                      : `语音转写失败（${res.error ?? "服务暂不可用"}），请检查「模型管理」中的语音模型或重试。`,
+                  );
+                  if (consecutiveFailures >= 3) {
+                    setStatus("error");
+                  }
+                }
+              } finally {
+                inFlightCount = Math.max(0, inFlightCount - 1);
+                if (inFlightCount === 0 && current() && !discardRef.current && partialRef.current === "…") {
+                  partialRef.current = "";
+                  setSegments({
+                    baseText: baseTextRef.current,
+                    committedText: committedRef.current,
+                    partialText: "",
+                  });
+                }
+              }
+            });
+            return transcribeChain;
+          };
+
+          const flushCurrentSpeech = (): Promise<void> => {
+            if (chunks.length === 0) return transcribeChain;
+            const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+            const merged = new Float32Array(totalLen);
+            let offset = 0;
+            for (const c of chunks) {
+              merged.set(c, offset);
+              offset += c.length;
+            }
+            chunks = [];
+            preRoll = [];
+            heardSpeech = false;
+            silenceFrames = 0;
+            speechFrames = 0;
+            if (totalLen > sampleRate * 0.25) {
+              return enqueueTranscribe(merged);
+            }
+            return transcribeChain;
+          };
+
+          processor.onaudioprocess = (event) => {
+            if (!current() || discardRef.current) return;
+            const block = event.inputBuffer.getChannelData(0);
+            let sum = 0;
+            for (let i = 0; i < block.length; i++) {
+              const v = block[i] ?? 0;
+              sum += v * v;
+            }
+            const rms = Math.sqrt(sum / Math.max(1, block.length));
+            if (rms > maxRmsSeen) maxRmsSeen = rms;
+            setLevel(Math.min(1, rms * 8));
+
+            if (rms > 0.016) {
+              if (!heardSpeech && preRoll.length > 0) {
+                chunks.push(...preRoll);
+                preRoll = [];
+              }
+              heardSpeech = true;
+              silenceFrames = 0;
+              speechFrames += 1;
+              chunks.push(new Float32Array(block));
+              // Auto-flush every ~3.0s during continuous speech for low-latency progressive text.
+              if (speechFrames >= maxContinuousFrames) {
+                void flushCurrentSpeech();
+              }
+            } else if (heardSpeech) {
+              chunks.push(new Float32Array(block));
+              silenceFrames += 1;
+              // ~450ms natural breath pause flushes the phrase immediately.
+              if (silenceFrames >= silenceEndFrames) {
+                void flushCurrentSpeech();
+              }
+            } else {
+              // Keep ~170ms pre-roll buffer so initial consonant is never clipped
+              preRoll.push(new Float32Array(block));
+              if (preRoll.length > preRollMaxFrames) preRoll.shift();
+            }
+          };
+
+          source.connect(processor);
+          processor.connect(mute);
+          mute.connect(ctx.destination);
+
+          startingRef.current = false;
+          handleRef.current = {
+            stop: async () => {
+              window.clearTimeout(silenceWarnTimer);
+              try {
+                processor.disconnect();
+                mute.disconnect();
+                stream.getTracks().forEach((track) => track.stop());
+                void ctx.close().catch(() => undefined);
+                if (!discardRef.current) {
+                  await Promise.race([
+                    flushCurrentSpeech(),
+                    new Promise<void>((resolve) => window.setTimeout(resolve, 12_000)),
+                  ]);
+                }
+              } finally {
+                if (current()) {
+                  handleRef.current = null;
+                  stoppingRef.current = false;
+                  if (discardRef.current) onTranscriptRef.current(baseTextRef.current);
+                  setSegments((s) => ({ ...s, partialText: "" }));
+                  setLevel(0);
+                  setStatus((cur) => (cur === "error" || cur === "denied" ? cur : "idle"));
+                }
+              }
+            },
+          };
+          setStatus("listening");
+        } catch (err) {
+          if (!current()) return;
+          startingRef.current = false;
+          handleRef.current = null;
+          setLevel(0);
+          const errName = (err as { name?: string })?.name ?? "";
+          if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+            setStatus("denied");
+            setError("未获得麦克风权限，请在浏览器或系统设置中允许访问麦克风。");
+          } else {
+            setStatus("error");
+            setError("无法启动本地麦克风录音，请检查麦克风权限或手动输入。");
+          }
+        }
+      })();
+      return;
+    }
+
+    // Local-first path 2: Browser Web Speech API fallback (web browser edition without local Core ASR).
     if (SpeechRecognitionCtor) {
       try {
         const recognition = new SpeechRecognitionCtor();

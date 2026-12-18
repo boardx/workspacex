@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Wifi, WifiOff, RefreshCw, Sparkles, Circle } from "lucide-react";
+import { Wifi, WifiOff, RefreshCw, Sparkles, Circle, Bot } from "lucide-react";
 import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEdition } from "@/lib/edition";
 import { cn } from "@/lib/utils";
+import { getDigitalExpertProfile, isDigitalExpertUser } from "@/lib/workspace-messaging/digital-experts";
 import type { YjsConnectionState } from "@/lib/workspace-messaging/yjs-client";
 
 export const PRESENCE_META: Record<
@@ -55,6 +56,8 @@ export function UserPresenceAvatar({
   className?: string;
 }) {
   const meta = PRESENCE_META[presence] ?? PRESENCE_META.offline;
+  const isExpert = isDigitalExpertUser(userId, displayName);
+  const expertProfile = isExpert ? getDigitalExpertProfile(userId, displayName) : null;
   const dims =
     size === "xs"
       ? "h-6 w-6 text-[10px]"
@@ -63,18 +66,40 @@ export function UserPresenceAvatar({
         : size === "lg"
           ? "h-11 w-11 text-base"
           : "h-8 w-8 text-xs";
+  const iconDims =
+    size === "xs"
+      ? "h-3.5 w-3.5"
+      : size === "sm"
+        ? "h-4 w-4"
+        : size === "lg"
+          ? "h-5 w-5"
+          : "h-4 w-4";
   const dotDims = size === "lg" ? "h-3 w-3" : "h-2.5 w-2.5";
   const initials = (displayName || userId).trim().slice(0, 2).toUpperCase();
 
   return (
-    <span className={cn("relative inline-flex shrink-0 items-center justify-center", className)}>
+    <span
+      className={cn("relative inline-flex shrink-0 items-center justify-center", className)}
+      data-actor-kind={isExpert ? "digital-expert" : "human"}
+    >
       {avatarUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={avatarUrl}
           alt={displayName}
-          className={cn("rounded-full object-cover", dims)}
+          className={cn(isExpert ? "rounded-xl" : "rounded-full", "object-cover", dims)}
         />
+      ) : isExpert ? (
+        <span
+          className={cn(
+            "inline-flex items-center justify-center rounded-xl bg-gradient-to-br font-semibold text-primary-foreground shadow-xs ring-1 ring-primary/30 select-none",
+            dims,
+            expertProfile?.accentGradient ?? "from-primary to-primary/80",
+          )}
+          aria-hidden="true"
+        >
+          <Bot className={iconDims} />
+        </span>
       ) : (
         <span
           className={cn(
@@ -89,12 +114,12 @@ export function UserPresenceAvatar({
       )}
       {showDot && (
         <span
-          title={meta.label}
-          aria-label={meta.label}
+          title={isExpert ? "AI 数字专家 · 随时待命" : meta.label}
+          aria-label={isExpert ? "AI 数字专家 · 随时待命" : meta.label}
           className={cn(
             "absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-background",
             dotDims,
-            meta.dotClass,
+            isExpert ? "bg-primary" : meta.dotClass,
           )}
         />
       )}

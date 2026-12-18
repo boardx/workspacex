@@ -14,7 +14,6 @@ import {
   Quote,
   SendHorizontal,
   Sparkles,
-  Video,
   X,
 } from "lucide-react";
 import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
@@ -505,76 +504,8 @@ export function MessageComposer({
         </div>
       )}
 
-      <div className="rounded-xl border border-border bg-card focus-within:border-primary/60 focus-within:ring-1 focus-within:ring-primary/30">
-        {/* Formatting & AI Toolbar */}
-        <div className="flex flex-wrap items-center gap-0.5 border-b border-border/60 px-2 py-1">
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="加粗" aria-label="加粗" onClick={() => wrapSelection("*".repeat(2))}>
-            <Bold className="h-3.5 w-3.5" />
-          </Button>
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="斜体" aria-label="斜体" onClick={() => wrapSelection("*")}>
-            <Italic className="h-3.5 w-3.5" />
-          </Button>
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="行内代码" aria-label="行内代码" onClick={() => wrapSelection("`")}>
-            <Code className="h-3.5 w-3.5" />
-          </Button>
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="引用" aria-label="引用" onClick={() => wrapSelection("> ", "")}>
-            <Quote className="h-3.5 w-3.5" />
-          </Button>
-          <div className="mx-1 h-4 w-px bg-border" />
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="提及同事 (@)" aria-label="提及同事" onClick={() => handleChange(`${text}${text.endsWith(" ") || !text ? "" : " "}@`)}>
-            <AtSign className="h-3.5 w-3.5" />
-          </Button>
-          <Button type="button" size="icon" variant="ghost" className="h-7 w-7" title="插入链接卡片" aria-label="插入链接卡片" onClick={() => setAddingLink((v) => !v)}>
-            <Link2 className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7"
-            title="附加协作白板卡片"
-            aria-label="附加协作白板卡片"
-            onClick={() =>
-              setAttachments((prev) => [...prev, { kind: "whiteboard", title: "3D 讨论室共享白板", subtitle: "点击右侧 Huddle / 3D 空间实时协同" }])
-            }
-          >
-            <Presentation className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant={dictating ? "primary" : "ghost"}
-            className="h-7 w-7"
-            title="语音听写转文字"
-            aria-label="语音听写转文字"
-            onClick={toggleVoiceDictation}
-          >
-            {dictating ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-          </Button>
-          {onRewriteDraft && (
-            <Button
-              type="button"
-              size="sm"
-              variant={showRewrite ? "secondary" : "ghost"}
-              className="h-7 gap-1 px-2 text-xs text-primary transition-colors hover:text-primary/80"
-              onClick={() => setShowRewrite((v) => !v)}
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden />AI 润色
-            </Button>
-          )}
-          <div className="flex-1" />
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 gap-1 px-2 text-xs text-primary transition-colors hover:text-primary/80"
-            onClick={() => onSlashCommand.onStartHuddle("3d")}
-          >
-            <Video className="h-3.5 w-3.5" aria-hidden />3D 会议
-          </Button>
-        </div>
-
-        <div className="flex items-end gap-2 p-2">
+      <div className="rounded-2xl border border-border bg-card shadow-xs transition-all focus-within:border-primary/45 focus-within:shadow-sm">
+        <div className="px-3.5 pb-1 pt-2.5">
           <textarea
             ref={textareaRef}
             rows={2}
@@ -595,16 +526,73 @@ export function MessageComposer({
             placeholder={placeholder}
             aria-label={placeholder}
             data-testid="workspace-message-input"
-            className={cn(
-              "max-h-36 min-h-[2.5rem] flex-1 resize-none rounded-md bg-transparent px-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring placeholder:text-muted-foreground",
-            )}
+            className="max-h-40 min-h-[2.75rem] w-full resize-none rounded-lg bg-transparent text-sm leading-relaxed text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/25 placeholder:text-muted-foreground/75"
           />
+        </div>
+
+        {/* Sleek Single-Row Action Bar */}
+        <div className="flex flex-wrap items-center gap-0.5 border-t border-border/50 px-2.5 py-1.5">
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground" title="加粗" aria-label="加粗" onClick={() => wrapSelection("*".repeat(2))}>
+            <Bold className="h-3.5 w-3.5" />
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground" title="斜体" aria-label="斜体" onClick={() => wrapSelection("*")}>
+            <Italic className="h-3.5 w-3.5" />
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground" title="行内代码" aria-label="行内代码" onClick={() => wrapSelection("`")}>
+            <Code className="h-3.5 w-3.5" />
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground" title="引用" aria-label="引用" onClick={() => wrapSelection("> ", "")}>
+            <Quote className="h-3.5 w-3.5" />
+          </Button>
+          <div className="mx-1 h-3.5 w-px bg-border/80" />
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground" title="提及同事或数字专家 (@)" aria-label="提及同事" onClick={() => handleChange(`${text}${text.endsWith(" ") || !text ? "" : " "}@`)}>
+            <AtSign className="h-3.5 w-3.5" />
+          </Button>
+          <Button type="button" size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground" title="插入链接卡片" aria-label="插入链接卡片" onClick={() => setAddingLink((v) => !v)}>
+            <Link2 className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground"
+            title="附加协作白板卡片"
+            aria-label="附加协作白板卡片"
+            onClick={() =>
+              setAttachments((prev) => [...prev, { kind: "whiteboard", title: "协作白板", subtitle: "点击顶部白板模式实时协同" }])
+            }
+          >
+            <Presentation className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant={dictating ? "primary" : "ghost"}
+            className="h-7 w-7 text-muted-foreground transition-colors hover:text-foreground"
+            title="语音听写转文字"
+            aria-label="语音听写转文字"
+            onClick={toggleVoiceDictation}
+          >
+            {dictating ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+          </Button>
+          {onRewriteDraft && (
+            <Button
+              type="button"
+              size="sm"
+              variant={showRewrite ? "secondary" : "ghost"}
+              className="h-7 gap-1 rounded-lg px-2 text-xs text-primary transition-colors hover:bg-primary/10 hover:text-primary/80"
+              onClick={() => setShowRewrite((v) => !v)}
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden />AI 润色
+            </Button>
+          )}
+          <div className="flex-1" />
           {onScheduleSend && (
             <Button
               type="button"
               size="icon"
               variant="ghost"
-              className="h-8 w-8 shrink-0"
+              className="h-7 w-7 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
               disabled={disabled || !text.trim()}
               title="定时发送"
               aria-label="定时发送"
@@ -616,11 +604,12 @@ export function MessageComposer({
           <Button
             type="button"
             size="sm"
+            variant="primary"
             disabled={disabled || !text.trim()}
             onClick={submit}
             data-testid="workspace-message-send"
             aria-label="发送消息"
-            className="h-8 shrink-0 gap-1"
+            className="h-7 shrink-0 gap-1 rounded-lg px-3 text-xs"
           >
             <SendHorizontal className="h-3.5 w-3.5" aria-hidden />发送
           </Button>

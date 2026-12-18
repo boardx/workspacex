@@ -87,6 +87,7 @@ import { ProjectResourceSection, projectResourceHref, describeProjectResourceFai
 import { ProjectEvidenceSection } from "@/components/project/project-evidence-section";
 import type { ProjectResearchSub } from "@/components/project/project-links";
 
+import { AidtProjectSettings } from "./aidt-project-settings";
 import { AidtArtifactShelf } from "./aidt-artifact-shelf";
 import { AidtStageHistory } from "./aidt-stage-history";
 import { readAidtTestGroups, resetAidtTestRound } from "../lib/aidt-test-groups";
@@ -627,6 +628,7 @@ export function ProjectAidt({ projectId, projectName, sub, canWrite, activeProto
         <Link href={aidtHref(projectId)} className="inline-flex min-h-11 items-center gap-2 rounded-control px-2 py-1 text-13 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden size={16} />{t("aidtHost.project.backToOverview")}</Link>
         <h1 className="border-l border-border pl-3 text-16 font-semibold">{t("aidtHost.project.stepHeading", { num: hasSummary ? "07" : String(step.id).padStart(2, "0"), title: hasSummary ? t("aidtHost.stepTitle.7") : stepDisplayTitle })}</h1>
         {!hasSummary && advance}
+        <AidtProjectSettings projectId={projectId} readOnly={!canWrite} />
         <WorkshopShareStep key={directoryHref} href={directoryHref} />
       </header>
       {showEntryCanvas
