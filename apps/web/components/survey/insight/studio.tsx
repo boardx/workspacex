@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { recentRange } from "@/lib/survey/local-range";
+import { useEffect, useRef, useMemo, useState, type ReactNode } from "react";
 import { BriefcaseBusiness, CalendarDays, ChartColumn, FileChartColumn, RefreshCw } from "lucide-react";
 import { SURVEY_REPORT_SHARE_MIN_SAMPLE as minimum } from "@repo/contracts/survey-report";
 import { Button } from "@/components/ui/button";
@@ -52,16 +53,37 @@ export function InsightStudio({
   const draft = active === "dashboard" ? undefined : drafts[active];
   const scope = [
     batchVersion ? "v" + batchVersion : "",
-    [...new Set([data.timeline[0]?.date, data.timeline.at(-1)?.date])].filter(Boolean).join(" – "),
+    [...new Set([range.from || data.timeline[0]?.date, range.until || data.timeline.at(-1)?.date])]
+      .filter(Boolean)
+      .join(" – "),
   ]
     .filter(Boolean)
     .join(" · ");
   const invalid = !!range.until && range.from > range.until;
   const enough = data.valid >= minimum && !invalid;
-  const change = (field: "from" | "until", v: string) => {
-    setRange({ ...range, [field]: v });
-    setDrafts({});
+  const picker = useRef<HTMLDetailsElement>(null);
+  const latest = useMemo(
+    () => responses.reduce((time, r) => Math.max(time, Date.parse(r.submittedAt)), -Infinity),
+    [responses],
+  );
+  useEffect(() => {
+    const outside = (e: PointerEvent) => {
+      if (picker.current?.open && !picker.current.contains(e.target as Node)) picker.current.open = false;
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, []);
+  const closeRange = () => {
+    if (!picker.current) return;
+    picker.current.open = false;
+    picker.current.querySelector("summary")?.focus();
   };
+  function applyRange(from: string, until: string, close = true) {
+    if (close) closeRange();
+    if (from === range.from && until === range.until) return;
+    setRange({ from, until });
+    setDrafts({});
+  }
   return (
     <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -90,7 +112,13 @@ export function InsightStudio({
         {active === "dashboard" ? (
           <div className="flex max-w-full flex-wrap items-center gap-2">
             {batchPicker}
-            <details className="relative">
+            <details
+              className="relative"
+              ref={picker}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") closeRange();
+              }}
+            >
               <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md border border-border bg-card px-3 text-13">
                 <CalendarDays aria-hidden className="size-4" />
                 {range.from || range.until
@@ -98,6 +126,26 @@ export function InsightStudio({
                   : say("全部日期", "All dates")}
               </summary>
               <div className="absolute left-0 z-20 mt-1 grid w-56 max-w-[75vw] gap-3 rounded-lg border border-border bg-card p-4 shadow-lg sm:left-auto sm:right-0">
+                {Number.isFinite(latest) && (
+                  <div className="grid gap-1 text-12">
+                    {say("截至本批次最后提交日", "Through last submission")}
+                    <div className="flex gap-1">
+                      {[7, 30].map((n) => (
+                        <Button
+                          size="sm"
+                          key={n}
+                          variant="outline"
+                          onClick={() => {
+                            const dates = recentRange(latest, n);
+                            applyRange(dates.from, dates.to);
+                          }}
+                        >
+                          {en ? "Last " + n + " days" : "近 " + n + " 天"}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {(["from", "until"] as const).map((field, index) => (
                   <label key={field} className="grid gap-1 text-12">
                     {index ? say("截止日期", "End date") : say("起始日期", "Start date")}
@@ -106,18 +154,15 @@ export function InsightStudio({
                       type="date"
                       aria-label={index ? say("截止日期", "End date") : say("起始日期", "Start date")}
                       value={range[field]}
-                      onChange={(e) => change(field, e.target.value)}
+                      onChange={(e) =>
+                        field === "from"
+                          ? applyRange(e.target.value, range.until, false)
+                          : applyRange(range.from, e.target.value, false)
+                      }
                     />
                   </label>
                 ))}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setRange({ from: "", until: "" });
-                    setDrafts({});
-                  }}
-                >
+                <Button size="sm" variant="outline" onClick={() => applyRange("", "")}>
                   {say("清除日期", "Clear range")}
                 </Button>
               </div>
@@ -162,7 +207,7 @@ export function InsightStudio({
               {say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}
             </p>
           ) : (
-            <Dashboard data={data} en={en} />
+            <Dashboard data={data} en={en} onScope={(day) => applyRange(day, day)} />
           )}
           {!enough && !invalid && (
             <p className="text-13 text-muted-foreground">
