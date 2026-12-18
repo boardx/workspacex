@@ -1,42 +1,88 @@
 "use client";
+
 import * as React from "react";
-import { isSurveyPageElement } from "@repo/contracts/survey-question-types";
+import { CheckCircle2, FileText, LayoutTemplate } from "lucide-react";
+import { isSurveyPageElement, surveyChoices } from "@repo/contracts/survey-question-types";
 import { useI18n } from "@/lib/i18n/provider";
 import { matchesQuery } from "@/lib/tag-utils";
-import type { BuiltinSurveyTemplate } from "@/lib/survey/builtin-templates";
+import { displaySurveyMessage } from "@/lib/survey/display-message";
+import { surveyQuestionTypeLabel } from "@/lib/survey/question-display";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { copySurveyTemplate, useSurveyTemplates } from "./use-survey-templates";
 
-type Template = BuiltinSurveyTemplate;
+type Picker = ReturnType<typeof useSurveyTemplates>;
+type Template = Picker["builtins"][number];
+
+function details(entry: Template) {
+  return entry.questions.filter(question => !isSurveyPageElement(question));
+}
+
+function TemplatePreview({ source, adoptName }: { source: Template; adoptName?: () => void }) {
+  const { t, locale } = useI18n();
+  const questions = details(source);
+  return <section aria-label={t("survey.create.templatePreview")} className="flex min-w-0 flex-col rounded-container border border-border text-12">
+    <header className="space-y-1.5 border-b border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="font-medium text-primary">{t("survey.create.templatePreview")}</span>
+        <span className="text-muted-foreground">{t("survey.create.templateSize", {
+          count: questions.length, required: questions.filter(q => q.required).length,
+        })}</span>
+      </div>
+      <h3 className="break-words text-14 font-semibold">{source.title}</h3>
+      {source.description && <p className="break-words text-muted-foreground">{source.description}</p>}
+      {adoptName && <Button type="button" size="sm" variant="outline" onClick={adoptName}>{t("survey.create.useName")}</Button>}
+    </header>
+    <ol key={source.id} tabIndex={0} className="survey-scrollbar max-h-60 flex-1 divide-y divide-border overflow-y-auto break-words px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+      {questions.map((q, index) => <li key={q.id} className="space-y-1.5 py-3">
+        {q.chapterId && q.chapterId !== questions[index-1]?.chapterId && <p className="font-semibold text-primary">{q.chapterId}</p>}
+        <div className="flex items-start justify-between gap-2">
+          <strong className="min-w-0 text-13 font-medium">Q{index+1}　{q.title}{q.required && <span className="ml-1 text-destructive">*</span>}</strong>
+          <span className="shrink-0 text-muted-foreground">{surveyQuestionTypeLabel(q.type, t)}</span>
+        </div>
+        <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
+          {surveyChoices(q).map(({ id, label }) => {
+            const target = q.config?.jumpTo?.find(rule => rule.optionId === id)?.targetId;
+            const position = target ? questions.findIndex(other => other.id === target) : -1;
+            return <li key={id}>· {label}{position >= 0 && <span className="ml-1 text-primary">→ Q{position+1}</span>}</li>;
+          })}
+        </ul>
+        {q.config?.visibleWhen?.length ? <span className="text-primary">{locale === "en" ? "Conditional question" : "按条件显示"}</span> : null}
+      </li>)}
+    </ol>
+  </section>;
+}
+
 export function SurveyTemplatePicker({
-  builtins, templates, source, onSelect, selectRef, loading, busy, errorId, adoptName,
-}: {
-  builtins: Template[];
-  templates: Template[];
-  source?: Template;
-  onSelect: (selected: string) => void;
+  builtins, templates, source, onSelect, selectRef, loading, busy, errorId, adoptName, loadError, retry,
+}: Picker & {
   selectRef: React.RefObject<HTMLSelectElement>;
-  loading: boolean;
   busy: boolean;
   errorId?: string;
   adoptName?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [query, setQuery] = React.useState("");
+  const [groupFilter, setGroupFilter] = React.useState("");
   const search = React.useRef<HTMLInputElement>(null);
-  const matches = (entry: Template, value = query) => matchesQuery(value, [entry.title, entry.description]);
+  const matches = (entry: Template, value = query) => matchesQuery(value, [
+    entry.title, entry.description, ...entry.questions.map(question => question.title),
+  ]);
   const groups = [
-    ["survey.create.builtinGroup", builtins.filter(entry => matches(entry))],
-    ["survey.create.libraryGroup", templates.filter(entry => matches(entry))],
+    ["survey.create.builtinGroup", builtins],
+    ["survey.create.libraryGroup", templates],
   ] as const;
-  const empty = groups.every(([, entries]) => !entries.length);
-  const questions = source?.questions.filter(question => !isSurveyPageElement(question)) ?? [];
+  const filtered = groups.map(([group, entries]) => ({
+    group, entries: !groupFilter || groupFilter === group ? entries.filter(item => matches(item)) : [],
+  }));
+  const empty = filtered.every(({ entries }) => !entries.length);
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-2">
-      <legend className="mb-2 text-13 font-medium">{t("survey.create.templateLabel")}</legend>
+    <fieldset disabled={busy} className="min-w-0 space-y-3">
+      <legend className="sr-only">{t("survey.create.templateLabel")}</legend>
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <Input ref={search} type="search" value={query} aria-label={t("survey.create.searchTemplates")}
-          placeholder={t("survey.create.templateQuery")} onChange={event => {
+          placeholder={locale === "en" ? "Search templates or questions" : "搜索模板或题目"} onChange={event => {
             const next = event.target.value;
             if (source && !matches(source, next)) onSelect("");
             setQuery(next);
@@ -45,35 +91,85 @@ export function SurveyTemplatePicker({
           aria-label={t("survey.create.selectTemplate")} value={source?.id ?? ""} onChange={event => onSelect(event.target.value)}
           className="h-9 w-full min-w-0 rounded-control border border-border bg-card px-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <option value="">{t(loading ? "survey.create.loadingTemplates" : "survey.create.templatePlaceholder")}</option>
-          {groups.map(([group, entries]) => entries.length > 0 && (
+          {filtered.map(({ group, entries }) => entries.length > 0 && (
             <optgroup key={group} label={t(group)}>
               {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.title}</option>)}
             </optgroup>
           ))}
         </select>
       </div>
-      {!loading && empty && query && (
-        <div role="status" className="flex flex-wrap items-center gap-2 text-13">
-          {t("survey.create.noTemplates")}
-          <Button size="sm" type="button" variant="outline" onClick={() => { setQuery(""); search.current?.focus(); }}>
-            {t("survey.create.resetQuery")}
-          </Button>
-        </div>
-      )}
-      {source && (
-        <section aria-label={t("survey.create.templatePreview")} className="space-y-2 rounded-lg border border-border p-3 text-12">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold">{t("survey.create.templateSize", {
-              count: questions.length, required: questions.filter(question => question.required).length,
-            })}</p>
-            {adoptName && <Button type="button" size="sm" variant="outline" onClick={adoptName}>{t("survey.create.useName")}</Button>}
+      {loadError && <div role="alert" className="flex flex-wrap items-center gap-2 text-13 text-destructive">
+        {displaySurveyMessage(loadError, t, locale)}
+        <Button type="button" variant="outline" onClick={retry}>{t("survey.templates.retry")}</Button>
+      </div>}
+      <div className="grid min-w-0 gap-3 md:grid-cols-2">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap gap-1">
+            <Button type="button" size="sm" variant={!groupFilter ? "secondary" : "ghost"}
+              aria-pressed={!groupFilter} onClick={() => setGroupFilter("")}>{locale === "en" ? "All" : "全部"}</Button>
+            {groups.map(([group, entries]) => <Button key={group} type="button" size="sm"
+              variant={groupFilter === group ? "secondary" : "ghost"} aria-pressed={groupFilter === group} onClick={() => {
+                setGroupFilter(group);
+                if (source && !entries.includes(source)) onSelect("");
+              }}>{t(group)} · {entries.length}</Button>)}
           </div>
-          {source.description && <p className="break-words text-muted-foreground">{source.description}</p>}
-          <ol tabIndex={0} className="survey-scrollbar max-h-32 list-decimal space-y-1 overflow-y-auto break-words pl-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {questions.map(question => <li key={question.id}>{question.title}</li>)}
-          </ol>
-        </section>
-      )}
+          {!loading && empty && (
+            <div role="status" className="flex flex-wrap items-center gap-2 text-13">
+              {t("survey.create.noTemplates")}
+              <Button size="sm" type="button" variant="outline" onClick={() => { setQuery(""); setGroupFilter(""); search.current?.focus(); }}>
+                {t("survey.create.resetQuery")}
+              </Button>
+            </div>
+          )}
+          <div className="survey-scrollbar grid max-h-44 min-w-0 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2 md:max-h-80">
+            {filtered.map(({ group, entries }) => entries.map(entry => {
+              const selected = entry.id === source?.id;
+              const Icon = group === "survey.create.builtinGroup" ? LayoutTemplate : FileText;
+              return <button key={entry.id} type="button" aria-pressed={selected} onClick={() => onSelect(entry.id)}
+                className={`space-y-1.5 rounded-container border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? "border-primary bg-accent" : "border-border hover:border-primary"}`}>
+                <span className="flex items-center gap-2 text-12 text-muted-foreground">
+                  <Icon className="size-4 text-primary" aria-hidden/>
+                  {t("survey.workspace.questionCount", { count: details(entry).length })}
+                  {selected && <CheckCircle2 className="ml-auto size-4 text-primary" aria-hidden/>}
+                </span>
+                <strong className="block break-words text-14 font-semibold">{entry.title}</strong>
+                <span className="line-clamp-2 break-words text-12 text-muted-foreground">{entry.description}</span>
+              </button>;
+            }))}
+          </div>
+        </div>
+        {source ? <TemplatePreview source={source} adoptName={adoptName}/> :
+          <div className="hidden place-content-center rounded-container border border-dashed border-border text-center text-13 text-muted-foreground md:grid">
+            <LayoutTemplate aria-hidden className="mx-auto mb-2 size-6"/>{t("survey.create.templatePlaceholder")}
+          </div>}
+      </div>
     </fieldset>
   );
+}
+
+export function SurveyTemplateDialog({ open, onOpenChange, onApply }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onApply: (draft: ReturnType<typeof copySurveyTemplate>) => void;
+}) {
+  const { t, locale } = useI18n();
+  const picker = useSurveyTemplates(open);
+  const selectRef = React.useRef<HTMLSelectElement>(null);
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="max-h-[92dvh] max-w-5xl gap-3 p-4 sm:p-6">
+      <DialogTitle>{t("survey.create.template")}</DialogTitle>
+      <DialogDescription>{locale === "en" ? "Copy questions and report settings into this draft. The template stays unchanged." : "复制题目和报告设置到当前草稿，保留原模板。"}</DialogDescription>
+      <div className="survey-scrollbar min-h-0 overflow-auto p-1">
+        <SurveyTemplatePicker {...picker} selectRef={selectRef} busy={false}/>
+      </div>
+      <footer className="flex justify-end gap-2 border-t border-border pt-3">
+        <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+        <Button variant="primary" disabled={!picker.source} onClick={() => {
+          if (!picker.source) return;
+          onApply(copySurveyTemplate(picker.source));
+          onOpenChange(false);
+        }}>{locale === "en" ? "Use template" : "使用此模板"}</Button>
+      </footer>
+    </DialogContent>
+  </Dialog>;
 }

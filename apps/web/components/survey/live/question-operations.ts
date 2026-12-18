@@ -1,9 +1,7 @@
-import {
-  type SurveyQuestionType,
-  type SurveyWorkflowQuestion as Question,
-} from "@repo/contracts/survey-question-types";
+import type { SurveyWorkflowQuestion as Question } from "@repo/contracts/survey-question-types";
+import type { DisplayType } from "@/lib/survey/question-display";
 
-export const keepsChoiceOptions = (from: SurveyQuestionType, to: SurveyQuestionType) =>
+export const keepsChoiceOptions = (from: DisplayType, to: DisplayType) =>
   (from === "single" && to === "dropdown") || (from === "dropdown" && to === "single");
 
 export function editedQuestion(question: Question): Question {

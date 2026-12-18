@@ -1,0 +1,178 @@
+"use client";
+
+import * as React from "react";
+import {
+  AlignLeft, AlignJustify, ArrowDownToLine, Banknote, CalendarClock, CalendarDays,
+  ChartPie, ChevronDown, CircleDot, Clock, Columns2, CreditCard, FileText, Gauge,
+  GitBranch, Grid2X2, Hash, ImageIcon, Images, Link2, ListOrdered, ListPlus, Mail,
+  MapPin, PanelTop, PenLine, Percent, Phone, Plus, Rows2, Ruler, Search, SearchX,
+  SlidersHorizontal, SquareCheck, Star, Table, Table2, Upload, X,
+} from "lucide-react";
+import { SURVEY_QUESTION_TYPES } from "@repo/contracts/survey-question-types";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { translate } from "@/lib/i18n/messages";
+import { useI18n } from "@/lib/i18n/provider";
+import { surveyQuestionTypeLabel, surveyQuestionTypeDescription, type DisplayType } from "@/lib/survey/question-display";
+
+export const questionTypeIcons = {
+  single: CircleDot, multi: SquareCheck, short: AlignLeft, open: AlignJustify,
+  dropdown: ChevronDown, image_single: ImageIcon, image_multi: Images, ranking: ListOrdered,
+  rating: Star, scale: Ruler, nps: Gauge, slider: SlidersHorizontal,
+  matrix_single: Rows2, matrix_multi: Columns2, matrix_scale: Grid2X2, multiple_text: ListPlus,
+  number: Hash, percentage: Percent, amount: Banknote, payment: CreditCard,
+  date: CalendarDays, time: Clock, datetime: CalendarClock,
+  phone: Phone, email: Mail, url: Link2, address: MapPin, cascade: GitBranch,
+  matrix_input: Table, matrix_dropdown: Table2, allocation: ChartPie, file: Upload,
+  signature: PenLine, description: FileText, page_break: PanelTop,
+} satisfies Record<DisplayType, typeof CircleDot>;
+
+type Category = { zh: string; en: string; types: DisplayType[]; tint: string };
+const groups: Category[] = [
+  { zh: "常用题型", en: "Basics", types: ["single", "multi", "short", "open"], tint: "bg-accent text-accent-foreground" },
+  { zh: "选择排序", en: "Choices", types: ["dropdown", "image_single", "image_multi", "ranking"], tint: "bg-warning-tint text-warning-tint-foreground" },
+  { zh: "评分量表", en: "Scales", types: ["rating", "scale", "nps", "slider"], tint: "bg-ai-tint text-ai-tint-foreground" },
+  { zh: "矩阵填空", en: "Matrices", types: ["matrix_single", "matrix_multi", "matrix_scale", "multiple_text"], tint: "bg-ai-tint text-ai-tint-foreground" },
+  { zh: "数字金额", en: "Numbers", types: ["number", "percentage", "amount", "payment"], tint: "bg-success/10 text-success" },
+  { zh: "日期时间", en: "Date & time", types: ["date", "time", "datetime"], tint: "bg-success/10 text-success" },
+  { zh: "联系信息", en: "Contact", types: ["phone", "email", "url"], tint: "bg-muted text-muted-foreground" },
+];
+const primaryTypes = new Set(groups.flatMap(g => g.types));
+const categories = [...groups, {
+  zh: "更多题型", en: "More", tint: "bg-muted text-muted-foreground",
+  types: SURVEY_QUESTION_TYPES.map(item => item.type).filter(type => !primaryTypes.has(type)),
+}];
+export const libraryTypes = categories.flatMap(group => group.types);
+
+const keywords: Partial<Record<DisplayType, string>> = {
+  single: "单选题", multi: "多选题", short: "填空 简答", open: "问答 留言 反馈",
+  scale: "态度 同意度 李克特 likert", nps: "净推荐值 净推荐分 推荐度",
+  image_single: "图文 方案", image_multi: "图文 方案", matrix_scale: "矩阵评分",
+  amount: "货币 支付 价格 交易 花费 人民币 元 消费 预算 currency price budget",
+  payment: "交易 微信 支付宝 现金 银行卡 wechat alipay cash card",
+  url: "网站 网址 url link", ranking: "排名 先后 次序", phone: "联系方式 电话 手机号",
+  email: "电子信箱", number: "订单 数量", slider: "滑杆 评分 滑条", rating: "打分 满意度 星级",
+};
+const normalize = (text: string) => text.toLowerCase().replace(/\s/g, "");
+const searchIndex = new Map(libraryTypes.map(type => [type, normalize([
+  type, keywords[type], ...(["zh-CN", "en"] as const).flatMap(locale => [
+    translate(locale, `survey.design.type.${type}.label`),
+    translate(locale, `survey.design.type.${type}.description`),
+  ]),
+].join(" "))]));
+export function matchesQuestionType(type: DisplayType, query: string) {
+  return searchIndex.get(type)?.includes(normalize(query));
+}
+
+export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert, onCloseFocus }: {
+  open: boolean;
+  onOpenChange: (value: boolean) => void;
+  after?: { order: number; chapterId: string };
+  disabled: boolean;
+  onInsert: (type: DisplayType) => void;
+  onCloseFocus: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const en = locale === "en";
+  const [query, setQuery] = React.useState("");
+  const [category, setCategory] = React.useState("");
+  const input = React.useRef<HTMLInputElement>(null);
+  const grid = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) { setCategory(""); setQuery(""); }
+  }, [open]);
+  React.useEffect(() => { if (grid.current) grid.current.scrollTop = 0; }, [category, query]);
+  const results = categories.filter(group => !category || group.en === category).map(group => ({
+    ...group, types: group.types.filter(type =>
+      matchesQuestionType(type, query) || normalize(group.zh + group.en).includes(normalize(query))),
+  })).filter(group => group.types.length);
+  const visible = results.flatMap(group => group.types);
+  const ordinal = after ? `Q${String(after.order).padStart(2, "0")}` : "";
+  const chapter = !after?.chapterId || after.chapterId === "general" ? t("survey.design.ungrouped") : after.chapterId;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="kind-library" closeTestId="close-palette"
+        className="max-h-[90dvh] max-w-5xl gap-0 overflow-hidden rounded-xl p-0"
+        onOpenAutoFocus={event => {
+          if (window.matchMedia?.("(pointer: coarse)").matches) {
+            event.preventDefault();
+            grid.current?.focus();
+          }
+        }}
+        onCloseAutoFocus={event => { event.preventDefault(); onCloseFocus(); }}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 sm:px-6 sm:py-5 sm:pr-14">
+          <div className="min-w-0 flex-1 basis-56">
+            <div className="flex flex-wrap items-center gap-2 pr-6">
+              <DialogTitle className="text-18">{en ? "Add question" : "添加题目"}</DialogTitle>
+              <span aria-live="polite" className="rounded-control bg-muted px-2 py-1 text-11 text-muted-foreground">
+                {visible.length === libraryTypes.length ? visible.length : `${visible.length} / ${libraryTypes.length}`}{en ? " types" : " 种题型"}
+              </span>
+            </div>
+            <DialogDescription className="mt-1 flex items-center gap-1 text-12">
+              <ArrowDownToLine aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{after
+                ? (en ? `Insert after ${ordinal} in “${chapter}”` : `插入到 ${ordinal} 之后，沿用「${chapter}」章节`)
+                : (en ? "Add the first question" : "添加第一道题目")}</span>
+            </DialogDescription>
+          </div>
+          <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
+            <div className="relative min-w-0 flex-1">
+              <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input ref={input} className="pl-9 pr-9 text-13 sm:w-60" data-testid="kind-search"
+                aria-label={t("survey.design.searchTypesHint")} placeholder={t("survey.design.searchTypesHint")}
+                value={query} onChange={event => setQuery(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && !disabled && visible.length === 1) {
+                    event.preventDefault();
+                    onInsert(visible[0]!);
+                  }
+                }} />
+              {query && <Button type="button" data-testid="clear-kind" aria-label={en ? "Clear search" : "清空搜索"}
+                size="icon" variant="ghost" className="absolute right-1 top-1/2 -translate-y-1/2"
+                onClick={() => { setQuery(""); input.current?.focus(); }}><X className="size-4" /></Button>}
+            </div>
+            <select value={category} onChange={event => setCategory(event.target.value)}
+              aria-label={en ? "Question category" : "题型分类"} data-testid="kind-filter"
+              className="h-9 max-w-[42%] rounded-control border border-border bg-card px-2 text-13">
+              <option value="">{en ? "All types" : "全部分类"}</option>
+              {categories.map(group => <option key={group.en} value={group.en}>{en ? group.en : group.zh}</option>)}
+            </select>
+          </div>
+        </div>
+        <div ref={grid} tabIndex={-1} className="survey-scrollbar min-h-0 divide-y divide-border overflow-y-auto overscroll-contain px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5">
+          {results.map(group => (
+            <section key={group.en} aria-label={en ? group.en : group.zh}
+              className="grid min-w-0 items-center gap-1 py-2 lg:grid-cols-[5rem_minmax(0,1fr)]">
+              <h3 className="px-2 py-1 text-12 font-medium text-muted-foreground">{en ? group.en : group.zh}</h3>
+              <div className="grid min-w-0 gap-1 sm:grid-cols-2 lg:grid-cols-4">
+                {group.types.map(type => {
+                  const Icon = questionTypeIcons[type];
+                  return (
+                    <button key={type} type="button" disabled={disabled} data-testid={`add-kind-${type}`}
+                      onClick={() => onInsert(type)}
+                      className="group flex min-h-14 min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-disabled-foreground lg:min-h-16">
+                      <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${group.tint}`}><Icon aria-hidden className="size-5" strokeWidth={1.75} /></span>
+                      <span className="min-w-0 flex-1 break-words">
+                        <span className="block text-13 font-semibold">{surveyQuestionTypeLabel(type, t)}</span>
+                        <span className="mt-0.5 block text-11 text-muted-foreground">{surveyQuestionTypeDescription(type, t)}</span>
+                      </span>
+                      <Plus aria-hidden className="invisible size-3.5 shrink-0 text-accent-foreground transition-colors group-hover:visible group-focus-visible:visible" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          {!visible.length && <div className="flex flex-col items-center gap-4 py-12 text-muted-foreground">
+            <SearchX aria-hidden className="size-7" />
+            <p role="status" className="text-14">{t("survey.design.noMatchingTypes")}</p>
+            <Button type="button" variant="outline" onClick={() => {
+              setQuery(""); setCategory(""); input.current?.focus();
+            }}>{en ? "View all types" : "查看全部题型"}</Button>
+          </div>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

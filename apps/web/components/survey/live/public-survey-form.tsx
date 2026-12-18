@@ -1,5 +1,5 @@
 "use client";
-import { surveyQuestionPages } from "@/lib/survey/question-pages";
+import { pageForItems, surveyQuestionPages } from "@/lib/survey/question-pages";
 import { useI18n } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
@@ -75,6 +75,7 @@ function SurveySession({ token }: { token: string }) {
   const dirty = pendingMaterialOperations > 0 || Object.values(answers).some(value => !isSurveyAnswerEmpty(value));
   useSurveyUnsavedNavigation(!done && dirty, t("survey.public.leave"));
   const [page, setPage] = React.useState(0);
+  const [singleStep, setSingleStep] = React.useState(false);
   const [submissionId] = React.useState(() => crypto.randomUUID());
   const uploadSession = React.useRef<Promise<string>>();
   const uploadToken = React.useRef<string>();
@@ -104,7 +105,7 @@ function SurveySession({ token }: { token: string }) {
     };
   }, [token, loadAttempt]);
   const visible = visibleSurveyQuestions(data?.questions ?? [], answers);
-  const pages = surveyQuestionPages(visible);
+  const pages = surveyQuestionPages(visible, singleStep);
   const questions = visible.filter(q => !isSurveyPageElement(q));
   const numbers = new Map(questions.map((q, index) => [q.id, index + 1]));
   const completed = new Set(questions.filter(q =>
@@ -114,6 +115,7 @@ function SurveySession({ token }: { token: string }) {
   const remaining = required.filter(q => !completed.has(q.id)).length;
   const invalidQuestions = questions.filter(q => errors[q.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
+  const stepQuestion = singleStep && pages[currentPage]?.find(q => !isSurveyPageElement(q));
   const [returnPoint, setReturnPoint] = React.useState<{ index: number; ids: Set<string> }>();
   const originalPage = returnPoint ? pages.findIndex(items => items.some(q => returnPoint.ids.has(q.id))) : -1;
   const returnPage = originalPage >= 0 ? originalPage : Math.min(returnPoint?.index ?? currentPage, pages.length - 1);
@@ -126,7 +128,7 @@ function SurveySession({ token }: { token: string }) {
       pageBody.current?.scrollIntoView?.({ block: "start" });
       focusAfterNavigation.current = false;
     }
-  }, [currentPage]);
+  }, [currentPage, singleStep]);
 
   function navigatePage(next: number) {
     setReturnPoint(undefined);
@@ -314,6 +316,16 @@ function SurveySession({ token }: { token: string }) {
                 {data.responseLimitScope === "browser" && <span>{t("survey.public.limit")}</span>}
               </div>
               <p>{t("survey.public.privacy")}</p>
+              {data.questions.filter(q => !isSurveyPageElement(q)).length > 1 && (
+                <Button type="button" variant="outline" disabled={busy || !!pendingMaterialOperations}
+                  onClick={() => {
+                    const nextPages = surveyQuestionPages(visible, !singleStep);
+                    setSingleStep(!singleStep);
+                    navigatePage(pageForItems(nextPages, pages[currentPage]!));
+                  }}>
+                  {t(singleStep ? "survey.public.byPage" : "survey.public.singleStep")}
+                </Button>
+              )}
               {data.anonymity === "anonymous" && questions.some(mayIdentifyParticipant) && (
                 <p className="text-warning">{t("survey.public.anonymousWarning")}</p>
               )}
@@ -340,7 +352,7 @@ function SurveySession({ token }: { token: string }) {
                   {requiredStatus}
                 </p>
               </div>
-              {pages.length > 1 && (
+              {pages.length > 1 && !singleStep && (
                 <div className="flex flex-wrap items-center gap-2">
                   <select aria-label={t("survey.public.directory")} value={currentPage}
                     className="h-9 min-w-0 max-w-full rounded-control border border-input bg-background px-2 text-13"
@@ -367,9 +379,11 @@ function SurveySession({ token }: { token: string }) {
               )}
             </div>
             <fieldset ref={pageBody} disabled={busy} className="min-w-0 scroll-mt-36 px-5 sm:px-9">
-              {pages.length > 1 && (
+              {(singleStep || pages.length > 1) && (
                 <p ref={pageIndicator} tabIndex={-1} className="mt-5 text-13 font-medium text-muted-foreground" aria-live="polite">
-                  {t("survey.public.page", { page: currentPage + 1, count: pages.length })}
+                  {stepQuestion
+                    ? t("survey.public.stepCount", { index: numbers.get(stepQuestion.id)!, count: questions.length })
+                    : t("survey.public.page", { page: currentPage + 1, count: pages.length })}
                 </p>
               )}
               <div className="divide-y divide-border">
@@ -417,8 +431,9 @@ function SurveySession({ token }: { token: string }) {
                             }
                           }}
                         />
-                        {!question.required && !isSurveyAnswerEmpty(answers[question.id]) &&
-                          ["single", "image_single", "scale", "nps", "rating", "slider", "ranking", "matrix_single", "matrix_scale"].includes(question.type) && (
+                        {!isSurveyAnswerEmpty(answers[question.id]) &&
+                          (singleStep ? !["file", "signature"].includes(question.type)
+                            : !question.required && ["single", "image_single", "scale", "nps", "rating", "slider", "ranking", "matrix_single", "matrix_scale"].includes(question.type)) && (
                             <Button type="button" variant="ghost" size="sm" className="mt-2 text-muted-foreground"
                               aria-describedby={`answer-title-${question.id}`}
                               onClick={() => {
@@ -430,7 +445,7 @@ function SurveySession({ token }: { token: string }) {
                                 setErrors(current => ({ ...current, [question.id]: [] }));
                                 document.getElementById(`answer-${question.id}`)?.focus();
                               }}>
-                              {t("survey.public.clearChoice")}
+                              {t(singleStep ? "survey.public.clearAnswer" : "survey.public.clearChoice")}
                             </Button>
                           )}
                       </div>
@@ -457,12 +472,12 @@ function SurveySession({ token }: { token: string }) {
                 {currentPage > 0 && (
                   <Button type="button" size="lg" variant="outline" className="mr-auto"
                     onClick={() => navigatePage(currentPage - 1)} disabled={!!pendingMaterialOperations}>
-                    {t("survey.public.previous")}
+                    {t(singleStep ? "survey.public.previousQuestion" : "survey.public.previous")}
                   </Button>
                 )}
                 {currentPage < pages.length - 1 ? (
                   <Button variant="primary" type="submit" size="lg" className="max-sm:flex-1" disabled={!!pendingMaterialOperations}>
-                    {t("survey.public.next")}
+                    {t(singleStep ? "survey.public.nextQuestion" : "survey.public.next")}
                   </Button>
                 ) : (
                   <Button variant="primary" type="submit" size="lg" className="max-sm:flex-1" aria-busy={busy} disabled={offline || busy || !!pendingMaterialOperations}>

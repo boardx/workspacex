@@ -2,6 +2,7 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import Image from "next/image";
+import { ArrowDown, ArrowUp, LockKeyhole, Star } from "lucide-react";
 import {
   surveyChoices,
   validateSurveyAnswer,
@@ -9,6 +10,7 @@ import {
   type SurveyAnswerValue,
 } from "@repo/contracts/survey-question-types";
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
+import { cn } from "@/lib/utils";
 import { participantFieldIssues, selectionAtLimit } from "@/lib/survey/participant-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,9 +32,20 @@ type Props = {
   shuffleSeed?: string;
   showDescription?: boolean;
   showTitle?: boolean;
+  showRequiredMark?: boolean;
   participant?: boolean;
 };
-const choiceRowClass = "flex min-h-11 min-w-0 items-center gap-3 rounded-md border border-border px-3 py-3 text-13 has-[:checked]:border-primary has-[:checked]:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring";
+const choiceRowClass = "flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-control border border-border px-3 py-3 text-14 hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring";
+
+function StarChoice({ label, filled }: { label: string; filled: boolean }) {
+  return (
+    <>
+      <span className="sr-only">{label}</span>
+      <Star aria-hidden className={filled ? "size-6 fill-brand-warm text-warning" : "size-6 text-warning"} />
+    </>
+  );
+}
+const starClass = "flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control hover:bg-muted has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring";
 
 export function SurveyQuestionRenderer({
   question: q,
@@ -45,6 +58,7 @@ export function SurveyQuestionRenderer({
   shuffleSeed = "preview",
   showDescription = true,
   showTitle = true,
+  showRequiredMark = true,
   participant = false,
 }: Props) {
   const { t, locale } = useI18n();
@@ -184,25 +198,17 @@ export function SurveyQuestionRenderer({
     ["single", "multi", "image_single", "image_multi", "scale"].includes(q.type)
   ) {
     const multi = q.type === "multi" || q.type === "image_multi";
+    const pictures = q.type === "image_single" || q.type === "image_multi";
+    const columns = config.optionColumns ?? (pictures ? 2 : 1);
     control = (
       <div className="space-y-2">
         {multi && choiceStatus(selected)}
-        {visibleChoices.map((choice) => (
-          <label
-            key={choice.id}
-            className={choiceRowClass}
-          >
-            <input
-              type={multi ? "checkbox" : "radio"}
-              name={q.id}
-              value={choice.id}
-              disabled={participant && multi && selectionAtLimit(q, selected, choice.id)}
-              checked={
-                selected.includes(choice.id) || selected.includes(choice.label)
-              }
-              onChange={() => select(choice.id, multi)}
-            />
-            <span className="min-w-0 break-words">
+        <div className={columns === 2 ? "grid grid-cols-2 gap-2" : "space-y-2"}>
+          {visibleChoices.map((choice) => (
+            <label
+              key={choice.id}
+              className={cn(choiceRowClass, pictures && "flex-wrap content-start gap-2 p-2")}
+            >
               {config.images?.[choice.id]?.url.trim() && (
                 <Image
                   unoptimized
@@ -210,13 +216,26 @@ export function SurveyQuestionRenderer({
                   height={320}
                   src={config.images[choice.id]!.url}
                   alt={config.images[choice.id]!.alt}
-                  className="mb-2 max-h-40 max-w-full rounded-md object-contain"
+                  className={pictures ? "aspect-video max-h-40 w-full rounded-control object-contain" : "max-h-24 max-w-[40%] rounded-control object-contain"}
                 />
               )}
-              {choice.label}
-            </span>
-          </label>
-        ))}
+              <input
+                className="size-4 shrink-0 accent-accent-foreground"
+                type={multi ? "checkbox" : "radio"}
+                name={q.id}
+                value={choice.id}
+                disabled={participant && multi && selectionAtLimit(q, selected, choice.id)}
+                checked={
+                  selected.includes(choice.id) || selected.includes(choice.label)
+                }
+                onChange={() => select(choice.id, multi)}
+              />
+              <span className="min-w-0 flex-1 break-words">
+                {choice.label}
+              </span>
+            </label>
+          ))}
+        </div>
         {config.other && (
           <>
             <label className={choiceRowClass}>
@@ -269,6 +288,8 @@ export function SurveyQuestionRenderer({
         </div>
       );
   } else if (q.type.startsWith("matrix_")) {
+    const stars = q.type === "matrix_scale" && choices.length <= 5 &&
+      choices.every((choice, index) => choice.label === String(index + 1));
     control = (
       <div className="space-y-4">
         {(config.rows ?? []).map((row) => (
@@ -277,7 +298,7 @@ export function SurveyQuestionRenderer({
             id={`answer-${q.id}-${row.id}`}
             {...partAttributes(row.id)}
             tabIndex={-1}
-            className="min-w-0 rounded-md border border-border p-4"
+            className={stars ? "min-w-0 border-b border-border pb-2" : "min-w-0 rounded-md border border-border p-4"}
           >
             <legend className="px-1 text-13">
               {row.label}
@@ -317,13 +338,14 @@ export function SurveyQuestionRenderer({
                 ))}
               </select>
             ) : (
-              <div className="flex flex-wrap gap-3">
-                {choices.map((choice) => (
+              <div className={stars ? "flex flex-wrap justify-between" : "flex flex-wrap gap-3"}>
+                {choices.map((choice, index) => (
                   <label
                     key={choice.id}
-                    className="flex items-center gap-2 text-13"
+                    className={stars ? starClass : "flex min-h-9 cursor-pointer items-center gap-2 text-13"}
                   >
                     <input
+                      className={stars ? "sr-only" : "size-4 accent-accent-foreground"}
                       type={q.type === "matrix_multi" ? "checkbox" : "radio"}
                       name={`${q.id}-${row.id}`}
                       disabled={participant && q.type === "matrix_multi" && Array.isArray(record[row.id]) &&
@@ -358,7 +380,7 @@ export function SurveyQuestionRenderer({
                         );
                       }}
                     />
-                    {choice.label}
+                    {stars ? <StarChoice label={choice.label} filled={choices.findIndex(c => c.id === record[row.id]) >= index} /> : choice.label}
                   </label>
                 ))}
               </div>
@@ -448,6 +470,7 @@ export function SurveyQuestionRenderer({
       0,
       Math.floor((maximum - minimum) / step + 1e-8) + 1,
     );
+    const stars = !nps && minimum === 1 && step === 1 && count <= 5;
     control = (
       <div className={nps ? "space-y-2 [container-type:inline-size]" : "space-y-2"}>
         {count > 101 ? (
@@ -469,16 +492,17 @@ export function SurveyQuestionRenderer({
                 key={number}
                 className={nps
                   ? "relative flex min-h-11 items-center justify-center rounded-control border border-border text-14 tabular-nums hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:checked]:text-primary-foreground"
-                  : "flex items-center gap-1 rounded-md border border-border p-2 text-13"}
+                  : stars ? starClass : "flex items-center gap-1 rounded-md border border-border p-2 text-13"}
               >
                 <input
                   type="radio"
-                  className={nps ? "absolute inset-0 size-full cursor-pointer appearance-none rounded-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 forced-colors:checked:outline" : undefined}
+                  className={nps ? "absolute inset-0 size-full cursor-pointer appearance-none rounded-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 forced-colors:checked:outline" : stars ? "sr-only" : undefined}
                   name={q.id}
                   checked={scalar === String(number)}
                   onChange={() => onChange(String(number))}
                 />
-                {q.type === "rating" ? t("survey.design.stars", { count: number }) : number}
+                {stars ? <StarChoice label={t("survey.design.stars", { count: number })} filled={Number(scalar) >= number} />
+                  : q.type === "rating" ? t("survey.design.stars", { count: number }) : number}
               </label>
             ))}
           </div>
@@ -552,7 +576,7 @@ export function SurveyQuestionRenderer({
               draggable
               tabIndex={0}
               aria-label={t("survey.design.rankingPosition", { label: choices.find((choice) => choice.id === id)?.label ?? "", index: index + 1 })}
-              className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-13 focus-visible:ring-2 focus-visible:ring-ring"
+              className={`flex flex-wrap items-center gap-2 rounded-control border p-2 text-13 focus-visible:ring-2 focus-visible:ring-ring ${Array.isArray(value) ? "border-accent-foreground bg-accent" : "border-border"}`}
               onDragStart={() => setDragged(id)}
               onDragEnd={() => setDragged(undefined)}
               onDragOver={(event) => event.preventDefault()}
@@ -569,9 +593,7 @@ export function SurveyQuestionRenderer({
                 }
               }}
             >
-              <span className={participant && ids.length >= 4
-                ? "w-full min-w-0 break-words sm:flex-1"
-                : "min-w-0 flex-1 break-words"}>
+              <span className="min-w-0 flex-1 break-words">
                 {index + 1}. {choices.find((choice) => choice.id === id)?.label}
               </span>
               {participant && ids.length >= 4 && (
@@ -591,7 +613,7 @@ export function SurveyQuestionRenderer({
                 disabled={!index}
                 onClick={(event) => reorder(id, index - 1, event.currentTarget.closest("li"))}
               >
-                {t("survey.design.moveUp")}
+                <ArrowUp className="size-4" aria-hidden />
               </Button>
               <Button
                 type="button"
@@ -601,7 +623,7 @@ export function SurveyQuestionRenderer({
                 disabled={index === ids.length - 1}
                 onClick={(event) => reorder(id, index + 1, event.currentTarget.closest("li"))}
               >
-                {t("survey.design.moveDown")}
+                <ArrowDown className="size-4" aria-hidden />
               </Button>
             </li>
           ))}
@@ -690,7 +712,9 @@ export function SurveyQuestionRenderer({
       />
     );
   } else {
-    const type =
+    // Numeric presets keep the typed string so partially filled and invalid decimals are never silently cleared by the browser.
+    const decimal = config.preset === "amount" || config.preset === "percentage";
+    const type = decimal ? "text" : config.preset === "url" ? "url" :
       (
         {
           number: "number",
@@ -702,9 +726,14 @@ export function SurveyQuestionRenderer({
         } as Record<string, string>
       )[q.type] ?? "text";
     control = (
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        {config.preset === "amount" && ["元", "CNY"].includes(config.unit ?? "") && <span aria-hidden>¥</span>}
         <Input
+          className="min-w-0 flex-1"
           aria-label={label}
+          inputMode={decimal || type === "number" ? "decimal" : type === "url" ? "url" : undefined}
+          placeholder={config.preset === "amount" ? "0.00" : config.preset === "percentage"
+            ? t("survey.public.percentageHint") : type === "url" ? "https://example.com" : undefined}
           type={type}
           value={scalar}
           min={config.min}
@@ -713,7 +742,7 @@ export function SurveyQuestionRenderer({
           maxLength={config.maxLength}
           onChange={(event) => onChange(event.target.value)}
         />
-        {config.unit && <span className="text-13">{config.unit}</span>}
+        {config.unit && <span className="max-w-[40%] break-words text-13">{config.unit}</span>}
       </div>
     );
   }
@@ -727,7 +756,7 @@ export function SurveyQuestionRenderer({
     >
       <legend id={participant ? `answer-title-${q.id}` : undefined} className={showTitle ? "mb-3 break-words text-14 font-medium" : "sr-only"}>
         {label}
-        {q.required ? " *" : ""}
+        {q.required && showRequiredMark ? " *" : ""}
       </legend>
       {showDescription && config.description && (
         <p className="whitespace-pre-wrap text-13 text-muted-foreground">
@@ -753,6 +782,12 @@ export function SurveyQuestionRenderer({
         </div>
       )}
       {control}
+      {(config.preset === "payment" || config.preset === "amount") && (
+        <p className="flex items-start gap-2 text-12 text-muted-foreground">
+          <LockKeyhole aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {t("survey.public.noPayment")}
+        </p>
+      )}
       {["scale", "matrix_scale"].includes(q.type) && (config.lowLabel || config.highLabel) && (
         <div className="flex justify-between gap-3 text-12 text-muted-foreground">
           <span>{config.lowLabel}</span><span>{config.highLabel}</span>

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createSurveyQuestion,
   surveyChoices,
+  SURVEY_QUESTION_PRESETS,
   SURVEY_QUESTION_TYPES,
 } from "@repo/contracts/survey-question-types";
 import type { SurveyAnswerValue } from "@repo/contracts/survey-question-types";
@@ -120,6 +121,35 @@ const reportTemplate = (...questionIds: string[]) => ({
   ],
 });
 describe("real survey question type lifecycle", () => {
+  it.each([
+    ["amount", "28.80", "28.801"],
+    ["percentage", "83.5", "101"],
+    ["url", "https://example.org/products", "javascript:void(0)"],
+    ["payment", "q1-option-1", "unknown-channel"],
+  ] as const)("preserves %s through publication and validates each submitted value", async (preset, valid, invalid) => {
+    const { service } = setup();
+    const question = createSurveyQuestion(SURVEY_QUESTION_PRESETS[preset], "q1", 1);
+    question.config = { preset, optionIds: question.config?.optionIds };
+    const draft = await service.create(org, "owner", {
+      title: "消费调研",
+      questions: [question],
+      template: reportTemplate(question.id),
+    });
+    const published = await service.publish(org, "owner", draft.id, draft.version);
+    expect(published.questions[0]?.config?.preset).toBe(preset);
+    const submit = (value: string) => service.submit(published.publication!.token, {
+      submissionId: "guest-0001",
+      answers: [{ questionId: question.id, value }],
+      durationSeconds: 10,
+      role: "未填写",
+      companySize: "未填写",
+    });
+    await expect(submit(invalid)).rejects.toThrow("invalid_answers");
+    await submit(valid);
+    const saved = await service.get(org, "owner", draft.id);
+    expect(saved.responses).toHaveLength(1);
+    expect(saved.responses[0]?.answers[0]?.value).toBe(valid);
+  });
   for (const entry of SURVEY_QUESTION_TYPES.filter(
     (e) => !["description", "page_break"].includes(e.type),
   )) {

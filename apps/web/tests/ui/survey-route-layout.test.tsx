@@ -77,7 +77,8 @@ describe("Survey route layout", () => {
     />);
 
     expect(screen.getByLabelText("问卷名称")).toHaveValue("未命名问卷");
-    expect(screen.getByRole("navigation", { name: "问卷工作流" }).querySelectorAll("button")).toHaveLength(3);
+    expect(screen.getByRole("navigation", { name: "问卷工作流" }).querySelectorAll("button")).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "4. 分析与报告" })).toBeVisible();
     expect(screen.queryByTestId("survey-workflow-steps")).not.toBeInTheDocument();
   });
 

@@ -121,12 +121,13 @@ for (const width of [320, 390, 768]) {
   });
 }
 
-test("手机工具箱关闭后焦点和视口落在刚添加的题目上", async ({ page }) => {
+test("手机题型库关闭后焦点和视口落在刚添加的题目上", async ({ page }) => {
   await openDesigner(page, 390, 844);
-  await page.getByRole("button", { name: "打开题型工具箱" }).click();
-  const toolbox = page.getByRole("dialog", { name: "题型工具箱" });
-  await toolbox.getByTestId("add-question-short").click();
-  await toolbox.getByRole("button", { name: "关闭", exact: true }).click();
+  await page.getByRole("button", { name: "在末尾添加题目" }).click();
+  const toolbox = page.getByRole("dialog", { name: "添加题目" });
+  await toolbox.getByTestId("add-kind-short").click();
+  await expect(toolbox).toBeHidden();
+  await expect(page.locator("[data-survey-question-id]")).toHaveCount(11);
   const added = page.locator("[data-survey-question-id]").nth(10);
   await expect(added).toBeFocused();
   await expect(added).toBeInViewport();

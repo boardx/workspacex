@@ -9,7 +9,9 @@ import { useI18n } from "@/lib/i18n/provider";
 import { WorkflowActionBar, WorkflowActionButton } from "@/components/research-studio/research-workflow-actions";
 
 import * as React from "react";
-import { MoreHorizontal } from "lucide-react";
+import { SurveyTemplateDialog } from "./survey-template-picker";
+import { InsightStudio } from "../insight/studio";
+import { MoreHorizontal, ArrowLeft, Sparkles, LayoutGrid } from "lucide-react";
 import { parseSurveyDesignMarkdown, serializeSurveyDesignMarkdown, serializeSurveyReportTemplateMarkdown } from "@repo/contracts/survey-source";
 import { useSurveyUnsavedNavigation } from "@/lib/survey/use-unsaved-navigation";
 import { useRouter } from "next/navigation";
@@ -63,6 +65,7 @@ const STEPS = [
   ["design", "survey.workspace.designStep"],
   ["publish", "survey.workspace.publishStep"],
   ["responses", "survey.workspace.responsesStep"],
+  ["report", "survey.workspace.reportStep"],
 ] as const;
 const IMPORT_STEPS = [["import", "survey.workspace.importStep"], ...STEPS] as const;
 function collectionStatusKey(publication: SurveyRuntime["publication"], now: number): MessageKey {
@@ -104,6 +107,7 @@ export function LiveSurveyWorkspace({
   const latestDraftRef = React.useRef<SurveyDraftInput | null>(null);
   latestDraftRef.current = draft;
   const [operation, setOperation] = React.useState<"idle" | "saving" | "processing">("idle");
+  const [templateOpen, setTemplateOpen] = React.useState(false);
   const [generatingReport, setGeneratingReport] = React.useState(false);
   const [secondaryActionsOpen, setSecondaryActionsOpen] = React.useState(false);
   const secondaryActions = React.useRef<HTMLDivElement>(null);
@@ -245,7 +249,7 @@ export function LiveSurveyWorkspace({
     };
     window.addEventListener("focus", reload);
     document.addEventListener("visibilitychange", reload);
-    if (previousCollectionStep.current !== step && step === "responses") void reload();
+    if (previousCollectionStep.current !== step && (step === "responses" || step === "report")) void reload();
     previousCollectionStep.current = step;
     const timer = window.setInterval(reload, 15_000);
     return () => {
@@ -459,7 +463,7 @@ export function LiveSurveyWorkspace({
   const reportShareBlockedReason = report
     ? surveyReportShareBlockedReason(report)
     : undefined;
-  const hasImportStep = creationMode === "ai" || initialStep === "import";
+  const hasImportStep = creationMode === "ai" || initialStep === "import" || step === "import";
   const workflowSteps = (hasImportStep ? IMPORT_STEPS : STEPS).map(([id, key]) => [id, t(key)] as const);
   React.useEffect(() => {
     if (surveyId === "new") return;
@@ -511,14 +515,16 @@ export function LiveSurveyWorkspace({
           <Button
             variant="ghost"
             className="px-2"
+            aria-label={projectId ? t("survey.workspace.backProject") : t("survey.workspace.backList")}
+            title={projectId ? t("survey.workspace.backProject") : t("survey.workspace.backList")}
             onClick={() => {
               if (!dirty || window.confirm(t("survey.workspace.backConfirm")))
                 router.push(projectId ? projectResearchHref(projectId, "survey") : "/studio/survey");
             }}
           >
-            {projectId ? t("survey.workspace.backProject") : t("survey.workspace.backList")}
+            <ArrowLeft aria-hidden className="size-4" />
           </Button>
-          <div className="order-last min-w-0 basis-full sm:order-none sm:min-w-40 sm:flex-1 xl:min-w-0">
+          <div className="min-w-0 flex-1">
             <Input
               aria-label={t("survey.workspace.name")}
               className="max-w-xl border-transparent bg-transparent text-18 font-semibold shadow-none focus-visible:border-border"
@@ -529,7 +535,7 @@ export function LiveSurveyWorkspace({
                 draft && (() => { const next = { ...draft, title: e.target.value }; setDraft(next); setMarkdown((text) => text.replace(/^#\s+.*$/m, () => `# ${e.target.value}`)); })()
               }
             />
-            <p className="pl-3 text-11 text-muted-foreground">
+            <p className="truncate pl-3 text-11 text-muted-foreground">
               {operation === "saving" ? step === "design" ? t("survey.workspace.autosaving") : t("survey.workspace.saving") : dirty
                 ? t("survey.workspace.unsaved")
                 : runtime
@@ -540,10 +546,18 @@ export function LiveSurveyWorkspace({
         </div>
         <WorkflowTimeline
           steps={workflowSteps}
-          activeStep={step === "template" ? "design" : step === "report" ? "responses" : step}
+          activeStep={step === "template" ? "design" : step}
           onSelect={(next) => step === "design" && next === "publish" ? openPublish() : selectStep(next)}
         />
         <div className="contents xl:flex xl:items-center xl:justify-end xl:gap-3">
+          {step === "design" && draft && !runtime?.publication && <div className="flex items-center gap-1">
+            {!draft.questions.length && <Button variant="ghost" className="px-2" disabled={busy || !projectedInSync} aria-label={t("survey.workspace.useTemplate")} title={t("survey.workspace.useTemplate")} onClick={() => setTemplateOpen(true)}>
+              <LayoutGrid aria-hidden className="size-4" /><span className="hidden xl:inline">{t("survey.workspace.useTemplate")}</span>
+            </Button>}
+            <Button variant="ghost" className="px-2 text-primary" disabled={busy || !projectedInSync} aria-label={t("survey.workspace.aiIterate")} title={t("survey.workspace.aiIterate")} onClick={() => selectStep("import")}>
+              <Sparkles aria-hidden className="size-4" /><span className="hidden sm:inline">{t("survey.workspace.aiIterate")}</span>
+            </Button>
+          </div>}
           <div ref={secondaryActions} className="ml-auto sm:relative" onKeyDown={event => {
             if (secondaryActionsOpen && event.key === "Escape" && secondaryActions.current?.contains(event.target as Node)) {
               event.preventDefault();
@@ -578,6 +592,12 @@ export function LiveSurveyWorkspace({
           </Button>}
         </div>
       </header>
+      {draft && !draft.questions.length && !runtime?.publication && templateOpen && <SurveyTemplateDialog open onOpenChange={setTemplateOpen} onApply={({ questions, template }) => {
+        const next = { ...draft, questions, template };
+        setDraft(next);
+        setMarkdown(serializeSurveyDesignMarkdown(next));
+        setTemplateOpen(false);
+      }}/>}
       {error && (
         <div
           role="alert"
@@ -629,7 +649,7 @@ export function LiveSurveyWorkspace({
         <fieldset disabled={blockingBusy} className={`min-w-0 ${step === "design" ? "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden" : ""}`}>
           {step === "import" && (<section className="mx-auto max-w-6xl space-y-5 p-5" aria-label={t("survey.workspace.importRegion")}>
             <div><h1 className="text-24 font-semibold">{t("survey.workspace.importStep")}</h1><p className="mt-1 text-13 text-muted-foreground">{t("survey.workspace.importHelp")}</p></div>
-            <SurveyAiProposal locked={!!runtime?.publication} onApply={text=>{
+            <SurveyAiProposal currentDesign={draft.questions.length ? serializeSurveyDesignMarkdown(draft) : undefined} locked={!!runtime?.publication} onApply={text=>{
               const result=parseSurveyDesignMarkdown(text);if(!result.ok)return;
               const canonical=result.draft.tags===undefined&&draft.tags?.length
                 ? serializeSurveyDesignMarkdown({...result.draft,tags:draft.tags}) : text;
@@ -655,7 +675,13 @@ export function LiveSurveyWorkspace({
             <fieldset disabled={!projectedInSync} className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
             {!projectedInSync && <p className="px-5 text-12 text-muted-foreground">{t("survey.workspace.applyBeforeEditing")}</p>}
             <SurveyQuestionEditor
+              onTitleChange={title => {
+                const next = { ...draft, title };
+                setDraft(next);
+                setMarkdown(serializeSurveyDesignMarkdown(next));
+              }}
               studioLayout
+              singleStepTrial
               surveyTitle={draft.title}
               disabled={blockingBusy || !projectedInSync}
               questions={draft.questions}
@@ -884,8 +910,17 @@ export function LiveSurveyWorkspace({
               </div>
             </details>}
           </>)}
-          {step === "report" && (
-            <section className="mx-auto max-w-5xl space-y-5 p-5">
+          {step === "report" && <>
+            <InsightStudio
+              key={[runtime?.id, selectedBatch?.id, selectedPublication?.version].join("/")}
+              title={selectedPublication?.sourceSnapshot?.compiled.title ?? draft.title}
+              batchPicker={batchPicker}
+              batchVersion={selectedPublication?.version}
+              questions={selectedPublication?.questions ?? []}
+              responses={selectedResponses}
+              onRefresh={runtime ? refresh : undefined}
+            >
+            {selectedIsActive && <section className="space-y-5 rounded-xl border border-border bg-card p-4 sm:p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="w-full text-20 font-semibold sm:w-auto sm:flex-1">{t("survey.workspace.analysisReport")}</h1>
                 <Button variant="primary" aria-busy={generatingReport} onClick={() => void execute(async () => {
@@ -964,8 +999,9 @@ export function LiveSurveyWorkspace({
                 </div>
                 </div>
               )}
-            </section>
-          )}
+            </section>}
+            </InsightStudio>
+          </>}
         </fieldset>
       )}
     </main>
