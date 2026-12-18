@@ -4,7 +4,7 @@ import * as React from 'react';
 import { ImportReviewDialog, type ImportProgress } from "./import-review-dialog";
 import { ImportLocal, type ImportMode } from "./import-local";
 import type { SurveyCreationDraft } from "@/lib/survey/creation-draft";
-import { ProposalExamples, revisionText, type ProposalVersion } from "./proposal-iterations";
+import { ProposalExamples, revisionText, sendOnShortcut, type ProposalVersion } from "./proposal-iterations";
 import { Paperclip, FileText, Sparkles, X } from 'lucide-react';
 import { InterviewVoiceInput } from '@/components/itv/interview-voice-input';
 import { getStoredSessionToken } from '@/lib/api-client';
@@ -14,6 +14,9 @@ import { guestAwareSurveyRequest as surveyRequest } from '@/lib/survey-guest-run
 import { listPersonalTranscriptions,type PersonalTranscriptionSummary } from '@/lib/live-personal-transcriptions';
 import { useI18n } from '@/lib/i18n/provider';
 import { displaySurveyMessage, surveyErrorMessage, type SurveyDisplayMessage } from '@/lib/survey/display-message';
+
+const fileExtensions = [".md", ".markdown", ".txt", ".pdf", ".docx"];
+
 export function SurveyAiProposal({
   locked, onApply, storageKey, currentDesign, initialText = "", destination, progress, storageUnavailable = false, onRestart,
 }: {
@@ -69,6 +72,9 @@ export function SurveyAiProposal({
   },[]);
   const displayedText=[text,voicePreview].filter(Boolean).join('\n\n');
   const initialRequest = currentDesign && useDesign ? revisionText(currentDesign, text, locale === "en") : text;
+  const requestLength = voicePreview
+    ? (currentDesign && useDesign ? revisionText(currentDesign, displayedText, locale === "en") : displayedText).trim().length
+    : initialRequest.trim().length;
   const overLimit = initialRequest.trim().length > SURVEY_PROPOSAL_TEXT_MAX_CHARS;
   React.useEffect(() => {
     if (!storageKey) return;
@@ -130,11 +136,19 @@ export function SurveyAiProposal({
   }
   const fileRevision=React.useRef(0);
   function upload(selected:File|undefined){
-    const version=++fileRevision.current;setFile(null);setError(null);setReading(false);setTranscriptionId('');setRecordingName('');
     if(!selected)return;
+    const version = ++fileRevision.current;
+    setError(null);
+    setReading(false);
     if(selected.size>SURVEY_PROPOSAL_FILE_MAX_BYTES){setError({key:'survey.import.fileTooLarge',params:{max:SURVEY_PROPOSAL_FILE_MAX_BYTES/1024}});return;}
+    if (!selected.size) { setError({ key: "survey.import.readFailed" }); return; }
+    if (!fileExtensions.some(suffix => selected.name.toLowerCase().endsWith(suffix))) {
+      setError({ key: "survey.import.fileTypes", params: { max: SURVEY_PROPOSAL_FILE_MAX_BYTES / 1024 } });
+      return;
+    }
+    // A cancelled or failed replacement leaves the prior source intact.
     setReading(true);const reader=new FileReader();reader.onload=()=>{if(version!==fileRevision.current)return;setReading(false);
-      const result=String(reader.result);setRestoredSource(false);setFile({name:selected.name,base64:result.slice(result.indexOf(',')+1)});setTranscriptionId('');};
+      const result=String(reader.result);setRestoredSource(false);setFile({name:selected.name,base64:result.slice(result.indexOf(',')+1)});setTranscriptionId('');setRecordingName('');};
     reader.onerror=()=>{if(version===fileRevision.current){setReading(false);setError({key:'survey.import.readFailed'});}};reader.readAsDataURL(selected);
   }
   const revision=React.useRef(0);const abort=React.useRef<AbortController|null>(null);
@@ -160,9 +174,11 @@ export function SurveyAiProposal({
       if (id !== revision.current || controller.signal.aborted) return;
       // Keep the last twenty proposals in memory. Only the selected draft is recoverable.
       const number = (versions.at(-1)?.number ?? 0) + 1;
-      setVersions([...versions.slice(-19), {
+      const history = versions.slice(-19).map(version =>
+        version === base ? { ...version, pendingChange: "" } : version);
+      setVersions([...history, {
         number, proposal: result, markdown: result.markdown, request: change ?? text,
-        basedOn: base?.number,
+        basedOn: base?.number, baseMarkdown: base?.markdown,
       }]);
       setSelected(number);
       setLocalSource("");
@@ -193,6 +209,7 @@ export function SurveyAiProposal({
   }
   if (locked) return null;
   const disabled = busy || voiceBusy || reading || applying;
+  const canGenerate = !disabled && !overLimit && !!(text.trim() || transcriptionId || file);
   const completedSave = progress === "saved" || progress === "changed";
   const cannotStore = storageFailed || storageUnavailable;
   return <section aria-label={t("survey.import.section")} className="min-w-0 space-y-4">
@@ -235,9 +252,13 @@ export function SurveyAiProposal({
         {locale === "en" ? "Include the current questionnaire in this AI request" : "基于当前问卷修改（将问卷内容一并发给 AI）"}
       </label>}
       <div role="group" aria-label={t("survey.import.inputGroup")} data-testid="survey-intake-composer" className="rounded-container border border-border bg-card shadow-sm focus-within:border-ring focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring">
-        <textarea ref={input} aria-label={t("survey.import.requirements")} maxLength={SURVEY_PROPOSAL_TEXT_MAX_CHARS} disabled={busy||voiceBusy} value={displayedText} onChange={event=>setText(event.target.value)} className="min-h-36 w-full resize-y rounded-t-lg border-0 bg-transparent p-4 text-14 leading-relaxed outline-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:min-h-44" placeholder={t("survey.import.placeholder")}/>
+        <textarea ref={input} aria-label={t("survey.import.requirements")} maxLength={SURVEY_PROPOSAL_TEXT_MAX_CHARS}
+          disabled={busy||voiceBusy} value={displayedText} onChange={event=>setText(event.target.value)}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          onKeyDown={event => sendOnShortcut(event, () => { if (canGenerate && !reviewing) void generate(); })}
+          className="min-h-36 w-full resize-y rounded-t-lg border-0 bg-transparent p-4 text-14 leading-relaxed outline-none focus-visible:ring-0 focus-visible:ring-offset-0 sm:min-h-44" placeholder={t("survey.import.placeholder")}/>
         <div className="flex flex-wrap items-start gap-2 px-3 pb-3">
-          <input ref={fileInput} aria-label={t("survey.import.upload")} type="file" accept=".md,.markdown,.txt,.pdf,.docx" disabled={busy||voiceBusy} onChange={event=>{const selected=event.currentTarget.files?.[0];event.currentTarget.value='';upload(selected);}} className="sr-only" tabIndex={-1}/>
+          <input ref={fileInput} aria-label={t("survey.import.upload")} type="file" accept={fileExtensions.join(",")} disabled={busy||voiceBusy} onChange={event=>{const selected=event.currentTarget.files?.[0];event.currentTarget.value='';upload(selected);}} className="sr-only" tabIndex={-1}/>
           <Button variant="outline" disabled={busy||reading||voiceBusy} title={t("survey.import.fileTypes",{max:SURVEY_PROPOSAL_FILE_MAX_BYTES/1024})} onClick={()=>fileInput.current?.click()}><Paperclip className="mr-2 size-4" aria-hidden/>{t("survey.import.addFile")}</Button>
           <InterviewVoiceInput compact sessionToken={sessionToken} disabled={busy||reading||applying} onPreview={setVoicePreview} onAppend={appendVoice} onBusyChange={setVoiceBusy}/>
           <Button variant="outline" aria-expanded={!!recordings} disabled={busy||reading||voiceBusy||loadingRecordings} onClick={()=>void chooseRecording()}>{t("survey.import.chooseRecording")}</Button>
@@ -248,7 +269,7 @@ export function SurveyAiProposal({
             <span className="truncate" title={recordingName}>{recordingName}</span>
             <button type="button" aria-label={t("survey.import.removeRecording",{name:recordingName})} disabled={busy||reading||voiceBusy} onClick={()=>{setTranscriptionId('');setRecordingName('');}} className="shrink-0 rounded-sm p-1 focus-visible:ring-2 focus-visible:ring-ring"><X className="size-4" aria-hidden/></button>
           </span>}
-          <span className="ml-auto self-center whitespace-nowrap px-1 text-12 text-muted-foreground" aria-label={t("survey.import.characterCount")}>{displayedText.trim().length.toLocaleString(locale)} / {SURVEY_PROPOSAL_TEXT_MAX_CHARS.toLocaleString(locale)}</span>
+          <span className="ml-auto self-center whitespace-nowrap px-1 text-12 text-muted-foreground" aria-label={t("survey.import.characterCount")}>{requestLength.toLocaleString(locale)} / {SURVEY_PROPOSAL_TEXT_MAX_CHARS.toLocaleString(locale)}</span>
         </div>
         {recordings && <section aria-label={t("survey.import.recordings")} className="flex flex-wrap gap-2 border-t border-border p-3">
           {recordings.map(item => <Button key={item.sessionId} className="h-auto min-h-9 max-w-full whitespace-normal break-all text-left" variant="outline" disabled={busy || voiceBusy || reading || loadingRecordings} onClick={() => {
@@ -265,13 +286,15 @@ export function SurveyAiProposal({
       </label>}
       {restoredSource && <p role="status" className="text-13">{t("survey.import.reselect")}</p>}
     </div>
-    <WorkflowActionBar placement="footer">{busy?<WorkflowActionButton variant="outline" onClick={cancel}>{t("survey.import.cancel")}</WorkflowActionButton>:null}<WorkflowActionButton variant="primary" disabled={busy||reading||voiceBusy||overLimit||(!text.trim()&&!transcriptionId&&!file)} onClick={()=>void generate()}>{t(busy?'survey.import.generating':'survey.import.generate')}</WorkflowActionButton></WorkflowActionBar>
+    <WorkflowActionBar placement="footer">{busy?<WorkflowActionButton variant="outline" onClick={cancel}>{t("survey.import.cancel")}</WorkflowActionButton>:null}<WorkflowActionButton variant="primary" disabled={!canGenerate} onClick={()=>void generate()}>{t(busy?'survey.import.generating':'survey.import.generate')}</WorkflowActionButton></WorkflowActionBar>
     {!disabled && !displayedText && !file && !transcriptionId && !useDesign &&
       <ProposalExamples onSelect={value => { setText(value); input.current?.focus(); }}/>}
     </div>
     {reviewing && <ImportReviewDialog proposal={proposal}
       iterations={active && !completedSave ? {
         versions, active, busy, cancel, onRevise: change => void generate(change),
+        onChangeRequest: pendingChange => setVersions(current => current.map(item =>
+          item.number === selected ? { ...item, pendingChange } : item)),
         onSelect: number => { setSelected(number); setError(null); },
       } : undefined} destination={destination} original={proposal?.markdown ?? localSource}
       markdown={markdown} onChange={setMarkdown} progress={progress} applying={applying} storageFailed={cannotStore}

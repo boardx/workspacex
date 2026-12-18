@@ -4,9 +4,11 @@ import * as React from "react";
 import { CheckCircle2, FileText, LayoutTemplate } from "lucide-react";
 import { isSurveyPageElement, surveyChoices } from "@repo/contracts/survey-question-types";
 import { useI18n } from "@/lib/i18n/provider";
-import { matchesQuery } from "@/lib/tag-utils";
+import { translate } from "@/lib/i18n/messages";
+import { matchesQuery, normalizeTag } from "@/lib/tag-utils";
 import { displaySurveyMessage } from "@/lib/survey/display-message";
 import { surveyQuestionTypeLabel } from "@/lib/survey/question-display";
+import { surveyQuestionPages } from "@/lib/survey/question-pages";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -19,9 +21,25 @@ function details(entry: Template) {
   return entry.questions.filter(question => !isSurveyPageElement(question));
 }
 
+function searchFields(entry: Template) {
+  const fields = new Set([entry.title, entry.description]);
+  for (const q of entry.questions) {
+    fields.add(q.title).add(q.chapterId);
+    for (const label of q.options) fields.add(label);
+    const type = q.config?.preset ?? q.type;
+    for (const locale of ["zh-CN", "en"] as const) {
+      fields.add(surveyQuestionTypeLabel(type, key => translate(locale, key)));
+    }
+  }
+  return [...fields].map(value => value.normalize("NFKC"));
+}
+
 function TemplatePreview({ source, adoptName }: { source: Template; adoptName?: () => void }) {
   const { t, locale } = useI18n();
   const questions = details(source);
+  const pages = surveyQuestionPages(source.questions).length;
+  const logic = questions.filter(q => q.config?.jumpTo?.length || q.config?.visibleWhen?.length).length;
+  const report = source.template;
   return <section aria-label={t("survey.create.templatePreview")} className="flex min-w-0 flex-col rounded-container border border-border text-12">
     <header className="space-y-1.5 border-b border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -32,6 +50,15 @@ function TemplatePreview({ source, adoptName }: { source: Template; adoptName?: 
       </div>
       <h3 className="break-words text-14 font-semibold">{source.title}</h3>
       {source.description && <p className="break-words text-muted-foreground">{source.description}</p>}
+      {(pages > 1 || logic > 0) && <p className="text-muted-foreground">{locale === "en"
+        ? `${pages} page(s) · ${logic} question(s) with logic`
+        : `${pages} 页 · ${logic} 道题含逻辑规则`}</p>}
+      {report.sections.length > 0 && <details key={source.id} className="break-words">
+        <summary className="cursor-pointer text-primary">{locale === "en" ? "Included report" : "配套报告"} · {report.title}</summary>
+        <ol className="survey-scrollbar max-h-20 list-decimal overflow-auto pl-5 text-muted-foreground">
+          {report.sections.map(section => <li key={section.id}>{section.title}</li>)}
+        </ol>
+      </details>}
       {adoptName && <Button type="button" size="sm" variant="outline" onClick={adoptName}>{t("survey.create.useName")}</Button>}
     </header>
     <ol key={source.id} tabIndex={0} className="survey-scrollbar max-h-60 flex-1 divide-y divide-border overflow-y-auto break-words px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
@@ -66,23 +93,34 @@ export function SurveyTemplatePicker({
   const [query, setQuery] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState("");
   const search = React.useRef<HTMLInputElement>(null);
-  const matches = (entry: Template, value = query) => matchesQuery(value, [
-    entry.title, entry.description, ...entry.questions.map(question => question.title),
-  ]);
+  const index = React.useMemo(() => new Map(
+    [...builtins, ...templates].map(entry => [entry, searchFields(entry)] as const)
+  ), [builtins, templates]);
+  const matches = (entry: Template, value = query) => {
+    if (!value.trim()) return true;
+    const fields = index.get(entry) ?? [];
+    return normalizeTag(value.normalize("NFKC")).split(" ").every(term => matchesQuery(term, fields));
+  };
   const groups = [
-    ["survey.create.builtinGroup", builtins],
-    ["survey.create.libraryGroup", templates],
+    ["survey.create.builtinGroup", builtins.filter(entry => matches(entry))],
+    ["survey.create.libraryGroup", templates.filter(entry => matches(entry))],
   ] as const;
-  const filtered = groups.map(([group, entries]) => ({
-    group, entries: !groupFilter || groupFilter === group ? entries.filter(item => matches(item)) : [],
-  }));
-  const empty = filtered.every(({ entries }) => !entries.length);
+  const filtered = groups.filter(([group]) => !groupFilter || groupFilter === group);
+  const results = filtered.flatMap(([, entries]) => entries);
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-3">
       <legend className="sr-only">{t("survey.create.templateLabel")}</legend>
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <Input ref={search} type="search" value={query} aria-label={t("survey.create.searchTemplates")}
-          placeholder={locale === "en" ? "Search templates or questions" : "搜索模板或题目"} onChange={event => {
+          placeholder={locale === "en" ? "Search templates, questions or choices" : "搜索模板、题型、题目或选项"}
+          onKeyDown={event => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            if (results.length === 1) {
+              onSelect(results[0]!.id);
+              selectRef.current?.focus();
+            }
+          }} onChange={event => {
             const next = event.target.value;
             if (source && !matches(source, next)) onSelect("");
             setQuery(next);
@@ -91,7 +129,7 @@ export function SurveyTemplatePicker({
           aria-label={t("survey.create.selectTemplate")} value={source?.id ?? ""} onChange={event => onSelect(event.target.value)}
           className="h-9 w-full min-w-0 rounded-control border border-border bg-card px-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <option value="">{t(loading ? "survey.create.loadingTemplates" : "survey.create.templatePlaceholder")}</option>
-          {filtered.map(({ group, entries }) => entries.length > 0 && (
+          {filtered.map(([group, entries]) => entries.length > 0 && (
             <optgroup key={group} label={t(group)}>
               {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.title}</option>)}
             </optgroup>
@@ -113,7 +151,7 @@ export function SurveyTemplatePicker({
                 if (source && !entries.includes(source)) onSelect("");
               }}>{t(group)} · {entries.length}</Button>)}
           </div>
-          {!loading && empty && (
+          {!loading && !results.length && (
             <div role="status" className="flex flex-wrap items-center gap-2 text-13">
               {t("survey.create.noTemplates")}
               <Button size="sm" type="button" variant="outline" onClick={() => { setQuery(""); setGroupFilter(""); search.current?.focus(); }}>
@@ -122,7 +160,7 @@ export function SurveyTemplatePicker({
             </div>
           )}
           <div className="survey-scrollbar grid max-h-44 min-w-0 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2 md:max-h-80">
-            {filtered.map(({ group, entries }) => entries.map(entry => {
+            {filtered.map(([group, entries]) => entries.map(entry => {
               const selected = entry.id === source?.id;
               const Icon = group === "survey.create.builtinGroup" ? LayoutTemplate : FileText;
               return <button key={entry.id} type="button" aria-pressed={selected} onClick={() => onSelect(entry.id)}

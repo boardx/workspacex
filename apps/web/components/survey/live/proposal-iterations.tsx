@@ -40,6 +40,9 @@ export function ProposalExamples({ onSelect }: { onSelect: (prompt: string) => v
 export type ProposalVersion = {
   number: number;
   basedOn?: number;
+  // Snapshot the exact text sent to the model. The parent version can be edited later.
+  baseMarkdown?: string;
+  pendingChange?: string;
   request: string;
   proposal: SurveyMarkdownProposal;
   markdown: string;
@@ -49,10 +52,17 @@ export type Iterations = {
   versions: ProposalVersion[];
   active: ProposalVersion;
   onSelect: (version: number) => void;
+  onChangeRequest: (value: string) => void;
   onRevise: (instructions: string) => void;
   busy: boolean;
   cancel: () => void;
 };
+
+export function sendOnShortcut(event: React.KeyboardEvent<HTMLTextAreaElement>, send: () => void) {
+  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat) send();
+}
 
 // Each round explicitly includes only the chosen revision and the next change.
 // Keep text within the same contract as single-turn requests, without truncation.
@@ -73,17 +83,55 @@ function VersionSummary({ markdown }: { markdown: string }) {
   return count === undefined ? null : <span className="text-muted-foreground">{t("survey.workspace.questionCount", { count })}</span>;
 }
 
-export function ProposalIterations({ versions, active, onSelect, onRevise, busy, cancel }: Iterations) {
+function QuestionChanges({ version }: { version: ProposalVersion }) {
+  const { locale } = useI18n();
+  const en = locale === "en";
+  const { baseMarkdown, markdown } = version;
+  const changes = React.useMemo(() => {
+    if (!baseMarkdown) return;
+    const before = parseSurveyDesignMarkdown(baseMarkdown);
+    const after = parseSurveyDesignMarkdown(markdown);
+    if (!before.ok || !after.ok) return;
+    const previous = new Map(before.draft.questions.filter(q => !isSurveyPageElement(q)).map(q => [q.id, q]));
+    const edits: { kind: "added" | "changed" | "removed"; title: string; id: string }[] = [];
+    for (const question of after.draft.questions) {
+      if (isSurveyPageElement(question)) continue;
+      const old = previous.get(question.id);
+      previous.delete(question.id);
+      // Inserting a question increments order for everything below it.
+      if (!old || JSON.stringify({ ...old, order: question.order }) !== JSON.stringify(question)) {
+        edits.push({ id: question.id, kind: old ? "changed" : "added", title: question.title });
+      }
+    }
+    for (const { title, id } of previous.values()) edits.push({ id, title, kind: "removed" });
+    return edits;
+  }, [baseMarkdown, markdown]);
+  if (!changes?.length) return null;
+  const labels = en ? { added: "Added", changed: "Changed", removed: "Removed" }
+    : { added: "新增", changed: "修改", removed: "移除" };
+  return <details className="rounded-control border border-border px-3 py-2 text-12">
+    <summary className="cursor-pointer text-primary">{en ? "Question changes" : "题目变更"} · {changes.length}</summary>
+    <ul className="survey-scrollbar mt-2 max-h-32 space-y-1.5 overflow-auto">
+      {changes.map(edit => <li key={edit.id} className="flex gap-2">
+        <span className="shrink-0 text-muted-foreground">{labels[edit.kind]}</span>
+        <span className="min-w-0 break-words">{edit.id} · {edit.title}</span>
+      </li>)}
+    </ul>
+  </details>;
+}
+
+export function ProposalIterations({ versions, active, onSelect, onRevise, onChangeRequest, busy, cancel }: Iterations) {
   const { t, locale } = useI18n();
   const en = locale === "en";
-  const [change, setChange] = React.useState("");
+  const change = active.pendingChange ?? "";
   const input = React.useRef<HTMLTextAreaElement>(null);
   const history = React.useRef<HTMLDivElement>(null);
   const label = (n: number) => en ? `Version ${n}` : `第 ${n} 版`;
-  const tooLong = revisionText(active.markdown, change, en).trim().length > SURVEY_PROPOSAL_TEXT_MAX_CHARS;
+  const remaining = SURVEY_PROPOSAL_TEXT_MAX_CHARS - revisionText(active.markdown, change, en).trim().length;
+  const tooLong = remaining < 0;
+  const canSend = !busy && !tooLong && !!change.trim();
   const latestVersion = versions.at(-1)?.number;
   React.useEffect(() => {
-    setChange("");
     if (history.current) history.current.scrollTop = history.current.scrollHeight;
   }, [latestVersion]);
   const suggestions = en ? ["Add an overall rating", "Make question 2 optional", "Shorten to 5 questions"]
@@ -105,25 +153,30 @@ export function ProposalIterations({ versions, active, onSelect, onRevise, busy,
             <ClipboardList aria-hidden className="size-4"/>
             <span className="font-medium">{label(version.number)}</span>
             <VersionSummary markdown={version.markdown}/>
+            {version.proposal.markdown !== version.markdown && <span className="text-12">{en ? "Edited" : "已手改"}</span>}
             {selected && <Check aria-hidden className="ml-auto size-4"/>}
           </button>
         </div>;
       })}
     </div>
+    <QuestionChanges key={active.number} version={active}/>
     <div className="space-y-2">
       {!change && <div className="flex flex-wrap gap-1">{suggestions.map(suggestion =>
         <Button type="button" key={suggestion} size="sm" variant="secondary" className="bg-accent text-accent-foreground" disabled={busy} onClick={() => {
-          setChange(suggestion); input.current?.focus();
+          onChangeRequest(suggestion); input.current?.focus();
         }}>{suggestion}</Button>)}</div>}
       <div className="rounded-container border border-border bg-card p-3 focus-within:ring-2 focus-within:ring-ring">
         <textarea ref={input} rows={3} maxLength={SURVEY_PROPOSAL_TEXT_MAX_CHARS}
-          aria-label={en ? "Requested changes" : "修改要求"} value={change} disabled={busy} onChange={event => setChange(event.target.value)}
+          aria-label={en ? "Requested changes" : "修改要求"} value={change} disabled={busy} onChange={event => onChangeRequest(event.target.value)}
+          aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={event => sendOnShortcut(event, () => { if (canSend) onRevise(change.trim()); })}
           placeholder={en ? "Describe how to revise the selected version" : "描述想如何调整题目、题型或选项"}
           className="w-full resize-y bg-transparent text-13 leading-relaxed outline-none focus-visible:ring-0"/>
         <div className="flex flex-wrap items-center justify-between gap-1">
-          <span className="text-12 text-muted-foreground">{en ? "Based on" : "基于"} {label(active.number)}</span>
+          <span className="text-12 text-muted-foreground">{en ? "Based on" : "基于"} {label(active.number)}
+            {!tooLong && <> · {en ? `${remaining.toLocaleString(locale)} left` : `剩余 ${remaining.toLocaleString(locale)} 字符`}</>}
+          </span>
           {busy ? <Button type="button" variant="outline" onClick={cancel}>{t("survey.import.cancel")}</Button> :
-            <Button type="button" variant="primary" disabled={!change.trim() || tooLong} onClick={() => onRevise(change.trim())}>
+            <Button type="button" variant="primary" disabled={!canSend} onClick={() => onRevise(change.trim())}>
               {en ? "Send changes" : "发送修改"}
             </Button>}
         </div>
