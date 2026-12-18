@@ -151,6 +151,12 @@ export function GuidedResearchLive(props: { sessionId: string; researchName?: st
   // A new credential or research gets a fresh component before it can render old data.
   return <GuidedResearchLiveSession key={JSON.stringify([getResearchMemoryScope(), props.sessionId])} {...props} />;
 }
+type FollowUp = { text: string; previousIds: Set<string> };
+
+function hasRecordedFollowUp(state: Runtime, turn: FollowUp) {
+  return state.messages.some(item => item.role === "user" && item.text.trim() === turn.text && !turn.previousIds.has(item.id));
+}
+
 function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetry, initialNode, visualStage: routeStage }: { sessionId: string; researchName?: string; onBack: () => void; onLoadRetry?: () => void; initialNode?: Command["node"]; visualStage?: GuidedResearchVisualStage }) {
   const { t } = useI18n();
   const cacheScope = getResearchMemoryScope();
@@ -171,7 +177,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const [draft, setDraft] = React.useState<Draft | null>(() => cachedRuntime ? readResearchMemory(sessionId, cacheScope)?.drafts?.[initialTarget] ?? draftOf(cachedRuntime, initialTarget) : null);
   const draftRef = React.useRef(draft); draftRef.current = draft;
   const dirtyEditor = React.useRef(false);
-  const [followUp, setFollowUp] = React.useState<string>();
+  const [followUp, setFollowUp] = React.useState<FollowUp>();
   const [message, setMessage] = React.useState("");
   const [reportAssistantOpen, setReportAssistantOpen] = React.useState(false);
   const [reportMarkdownOpen, setReportMarkdownOpen] = React.useState(false);
@@ -383,8 +389,8 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
               else setDraft(draftOf(next, nodeRef.current));
             }
           }
-          if (followUp && !next.errorCode) {
-            setMessage(value => value.trim() === followUp ? "" : value);
+          if (followUp && (!next.errorCode || hasRecordedFollowUp(next, followUp))) {
+            setMessage(value => value.trim() === followUp.text ? "" : value);
           }
           messageDraft.current = null;
         }
@@ -436,11 +442,16 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     const isCurrent = () => sessionRef.current === sessionId && sessionGeneration.current === generation;
     const approvedAction = action === "apply" ? state.proposal?.action : action;
     const requestNode = extra.node ?? node;
-    setFollowUp(action === "message" && requestNode === "report" ? extra.message : undefined);
+    setFollowUp(action === "message" && requestNode === "report" && extra.message
+      ? { text: extra.message, previousIds: new Set(state.messages.map(item => item.id)) } : undefined);
     setPendingNode(requestNode);
     const following = action === "prepare_plan" ? "outline" : action === "generate_report" && requestNode === "outline" ? "research" : (approvedAction === "confirm" || approvedAction === "complete") && requestNode !== "report" ? steps[steps.indexOf(requestNode) + 1] : undefined;
     const recoveryState = state;
-    const recoveryDraft = extra.draft ?? draft;
+    const submittedDraft = extra.draft ?? draft;
+    // A saved report is already durable. Only an unsaved edit needs draft recovery.
+    const recoveryDraft = action === "message" && state.completed && requestNode === "report"
+      && submittedDraft?.node === "report" && JSON.stringify(submittedDraft.value) === JSON.stringify(state.report)
+      ? null : submittedDraft;
     messageDraft.current = action === "message" && recoveryDraft ? { draft: recoveryDraft, node: requestNode } : null;
     if (following) { setLoadingNode(following); setChaptersOpen(false); }
     else if (["generate", "start", "retry"].includes(approvedAction ?? action)) setLoadingNode(requestNode);
@@ -637,7 +648,8 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       if (historyEntry !== "existing") window.history.pushState({}, "", withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId")));
     }
   };
-  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} pendingText={asking ? message.trim() : undefined} message={asking ? "" : message} onMessageChange={setMessage} busy={busy} processing={asking || (processing && !reportVisible)}
+  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} pendingText={asking && followUp && !hasRecordedFollowUp(state, followUp) ? followUp.text : undefined}
+    failed={Boolean(state.errorCode)} message={asking ? "" : message} onMessageChange={setMessage} busy={busy} processing={asking || (processing && !reportVisible)}
     onSend={(text) => { if (text.trim()) void run("message", { message: text.trim(), ...(draft ? { draft } : {}) }); }}
     proposal={proposal} proposalEdited={proposalEdited} onApply={() => void run("apply", { proposalId: proposal?.id })}
     preview={proposal ? <ProposalPreview draft={proposal.draft} /> : null} />;
@@ -677,7 +689,7 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
         {reportVisible && !chaptersOpen && <>
           <div className={activityOpen ? "research-split" : "mx-auto max-w-2xl"}>
             <aside className="research-chat">
-              <div className="space-y-6 overflow-y-auto p-3">
+              <div className="space-y-4 overflow-y-auto p-3">
                 <p className="ml-auto w-fit max-w-full break-words rounded-3xl bg-muted px-5 py-3">{state.brief.topic}</p>
                 <details className="text-sm text-muted-foreground">
                   <summary className="cursor-pointer font-medium">{t("research.stage.plan")} · {state.outline.filter(item => item.enabled).length}</summary>

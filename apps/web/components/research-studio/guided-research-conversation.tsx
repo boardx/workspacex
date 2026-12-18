@@ -31,8 +31,9 @@ const actions: Record<string, MessageKey> = {
   complete: "research.conversation.action.complete",
 };
 
-export function GuidedResearchConversation({ node, messages, message, onMessageChange, busy, processing, onSend, proposal, proposalEdited, onApply, preview, pendingText, compact = false, embedded = false }: {
+export function GuidedResearchConversation({ node, messages, message, onMessageChange, busy, processing, onSend, proposal, proposalEdited, onApply, preview, pendingText, failed, compact = false, embedded = false }: {
   pendingText?: string;
+  failed?: boolean;
   compact?: boolean;
   embedded?: boolean;
   node: Runtime["currentNode"]; messages: Runtime["messages"]; message: string; onMessageChange: (value: string) => void;
@@ -83,6 +84,7 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
     onMessageChange(message.trim() ? `${message}\n${prompt}` : prompt);
     composer.current?.focus();
   }
+  const last = messages.at(-1);
   function send() {
     if (busy || tooLong || !message.trim()) return;
     followLatest.current = true;
@@ -104,7 +106,9 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
       ) : <div key={item.id} className="rounded-md bg-muted p-3 text-12"><span className="font-medium">{t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} · {t(`research.node.${item.node}`)}</span><p className="mt-1 whitespace-pre-wrap">{item.text}</p></div>)}
       {proposal && <div className="rounded-md border border-primary p-3 text-12" data-testid="research-skill-suggestion"><p>{t("research.conversation.proposal", { label: t(`research.node.${node}`) })}</p><details className="my-2"><summary className="cursor-pointer">{t("research.conversation.viewSuggestion")}</summary><div className="max-h-48 overflow-auto py-2">{preview}</div></details><Button variant="primary" disabled={busy || proposalEdited} onClick={onApply}>{t(actions[proposal.action ?? "save"]!)}</Button>{proposalEdited && <p className="mt-2 text-muted-foreground">{t("research.conversation.edited")}</p>}</div>}
       {compact && pendingText && <p className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6">{pendingText}</p>}
-      {processing && <p role="status" className="flex items-center gap-2 text-12 text-muted-foreground"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{t("research.conversation.processing")}</p>}
+      {compact && failed && !busy && !message && last?.role === "user" && last.node === node &&
+        <button type="button" className="text-sm underline" onClick={() => insertPrompt(last.text)}>{t("research.conversation.restore")}</button>}
+      {processing && <p role="status" className="flex items-center gap-2 text-12 text-muted-foreground"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{t(compact && node === "report" ? "research.conversation.answering" : "research.conversation.processing")}</p>}
 
     </div>
     <p className="mb-2 text-12 font-medium">{t("research.conversation.current", { label: t(`research.node.${node}`) })}</p>

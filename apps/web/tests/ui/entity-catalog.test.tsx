@@ -53,9 +53,9 @@ describe("EntityCatalog · 卡片目录壳", () => {
   it("标签由行汇总并带数量；多选是「且」；「全部」清空", () => {
     render(<Harness rows={ROWS} />);
     const filters = screen.getByTestId("t-tag-filters");
-    expect(within(filters).getByTestId("t-tag-enabled").textContent).toContain("已启用 2");
-    expect(within(filters).getByTestId("t-tag-disabled").textContent).toContain("已停用 1");
-    expect(within(filters).getByTestId("t-tag-team-only").textContent).toContain("team-only 1");
+    expect(within(filters).getByTestId("t-tag-enabled")).toHaveAccessibleName(/^已启用\s*2$/);
+    expect(within(filters).getByTestId("t-tag-disabled")).toHaveAccessibleName(/^已停用\s*1$/);
+    expect(within(filters).getByTestId("t-tag-team-only")).toHaveAccessibleName(/^team-only\s*1$/);
 
     fireEvent.click(screen.getByTestId("t-tag-enabled"));
     let list = screen.getByTestId("t-list");
@@ -63,7 +63,7 @@ describe("EntityCatalog · 卡片目录壳", () => {
     expect(list.textContent).toContain("摘要器");
     expect(list.textContent).not.toContain("翻译器");
     // 数量基于全部行，不随已选标签变化。
-    expect(screen.getByTestId("t-tag-disabled").textContent).toContain("已停用 1");
+    expect(screen.getByTestId("t-tag-disabled")).toHaveAccessibleName(/^已停用\s*1$/);
 
     fireEvent.click(screen.getByTestId("t-tag-team-only"));
     list = screen.getByTestId("t-list");

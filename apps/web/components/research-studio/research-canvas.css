@@ -134,7 +134,7 @@ button.research-start:hover { background:#93cdff }
  .research-chat .research-result { border-radius:28px;padding:22px;gap:16px;min-height:100px }
  .research-split .research-composer { padding:0 0 12px;max-height:none;flex:1;min-height:0;display:flex;flex-direction:column }
  .research-composer [data-testid=guided-research-six-step-assistant] { min-height:150px;flex:1 }
- .research-composer [data-testid=research-skill-messages] { max-height:none;padding-inline:clamp(10px,2vw,36px);font-size:16px;line-height:1.65 }
+ .research-composer [data-testid=research-skill-messages] { max-height:none;margin-top:0;padding-inline:clamp(10px,2vw,36px);font-size:16px;line-height:1.65 }
  .research-composer [data-testid=research-skill-messages] p {font-size:16px;line-height:1.65}
  .research-composer [data-expanded=false] section>div:has(textarea) { margin-top:auto;padding:14px 22px 48px;border-radius:32px }
 }
@@ -152,3 +152,10 @@ button.research-start:hover { background:#93cdff }
  .research-paper>header>div>button:last-child {margin-left:auto}
 }
 .canvas-tools .canvas-pop[hidden] { display:none }
+@media(min-width:851px) {
+  .research-chat:has([role=log] > *) { justify-content:flex-start }
+  .research-chat:has([role=log] > *) .research-composer { flex:1; min-height:0; max-height:none; display:flex; flex-direction:column }
+  .research-composer [data-testid=guided-research-six-step-assistant] { flex:1; min-height:0 }
+  .research-composer [data-testid=research-skill-messages] { max-height:none; margin-top:0 }
+}
+.canvas-contents button[aria-pressed=true] { background:#dae5ef;font-weight:600 }

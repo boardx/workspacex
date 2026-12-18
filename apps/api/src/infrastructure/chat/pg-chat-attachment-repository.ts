@@ -73,9 +73,9 @@ export class PgChatAttachmentRepository implements AttachmentCommandRepository {
     const row = await this.db.withTenant(orgId, async (s) => {
       const r = await s.query<{
         id: string; storage_ref: string; filename: string; mime: string;
-        bytes: string; created_at: string; extraction_status?:string; extraction_error?:string|null;
+        bytes: string; created_at: string; extraction_status?:string; extraction_error?:string|null; extracted_excerpt?:string|null;
       }>(
-        `SELECT a.id,a.storage_ref,a.filename,a.mime,a.bytes,a.created_at::text AS created_at,a.extraction_status,a.extraction_error
+        `SELECT a.id,a.storage_ref,a.filename,a.mime,a.bytes,a.created_at::text AS created_at,a.extraction_status,a.extraction_error,a.extracted_excerpt
            FROM chat_message_attachments a LEFT JOIN chat_messages cm
              ON cm.org_id=a.org_id AND cm.thread_id=a.thread_id AND cm.id=a.message_id
           WHERE a.org_id = $1 AND a.thread_id = $2 AND a.id = $3 AND a.cancelled_at IS NULL
@@ -87,7 +87,9 @@ export class PgChatAttachmentRepository implements AttachmentCommandRepository {
       // bytes 是 bigint（pg 回字符串）——转成 number（≤25MB 远在安全整数内）。
       return {
         id: hit.id, orgId, threadId, storageRef: hit.storage_ref, filename: hit.filename,
-        mime: hit.mime, bytes: Number(hit.bytes), createdAt: hit.created_at, ...attachmentExtractionPresentation(hit.extraction_status,hit.extraction_error),
+        mime: hit.mime, bytes: Number(hit.bytes), createdAt: hit.created_at,
+        ...attachmentExtractionPresentation(hit.extraction_status,hit.extraction_error),
+        ...(hit.extracted_excerpt ? { extractedExcerpt: hit.extracted_excerpt } : {}),
       } satisfies AttachmentRow;
     });
     return guard({ kind: "project", id: `personal:${threadId}` }, row);
@@ -115,9 +117,9 @@ export class PgChatAttachmentRepository implements AttachmentCommandRepository {
     return this.db.withTenant(orgId, async (s) => {
       const r = await s.query<{
         id: string; storage_ref: string; filename: string; mime: string;
-        bytes: string; created_at: string; extraction_status?:string; extraction_error?:string|null; message_id: string;
+        bytes: string; created_at: string; extraction_status?:string; extraction_error?:string|null; extracted_excerpt?:string|null; message_id: string;
       }>(
-        `SELECT a.id,a.storage_ref,a.filename,a.mime,a.bytes,a.created_at::text AS created_at,a.extraction_status,a.extraction_error,a.message_id
+        `SELECT a.id,a.storage_ref,a.filename,a.mime,a.bytes,a.created_at::text AS created_at,a.extraction_status,a.extraction_error,a.extracted_excerpt,a.message_id
            FROM chat_message_attachments a LEFT JOIN chat_messages cm
              ON cm.org_id=a.org_id AND cm.thread_id=a.thread_id AND cm.id=a.message_id
           WHERE a.org_id = $1 AND a.thread_id = $2 AND a.message_id IS NOT NULL
@@ -127,7 +129,10 @@ export class PgChatAttachmentRepository implements AttachmentCommandRepository {
       );
       return r.rows.map((hit) => ({
         id: hit.id, orgId, threadId, storageRef: hit.storage_ref, filename: hit.filename,
-        mime: hit.mime, bytes: Number(hit.bytes), createdAt: hit.created_at, ...attachmentExtractionPresentation(hit.extraction_status,hit.extraction_error), messageId: hit.message_id,
+        mime: hit.mime, bytes: Number(hit.bytes), createdAt: hit.created_at,
+        ...attachmentExtractionPresentation(hit.extraction_status,hit.extraction_error),
+        ...(hit.extracted_excerpt ? { extractedExcerpt: hit.extracted_excerpt } : {}),
+        messageId: hit.message_id,
       } satisfies SentAttachmentRow));
     });
   }

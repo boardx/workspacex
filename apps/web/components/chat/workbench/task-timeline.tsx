@@ -39,7 +39,10 @@ export const renderExecutionTool = (entry: TraceEntry) => {
 };
 type TraceContext = { hiddenFailureKeys?: ReadonlySet<string>; setFailureHidden?: (key: string, hidden: boolean) => void; failureScope?: string; retryFailureRunId?: string | null; onRetryFailure?: () => void; events: TraceStore; messageRuns: Readonly<Record<string, string>>; toolCallMessageIds?: ReadonlySet<string>; resolvePersistedMessageId?: (messageId: string) => string | null; isSettledMessageId?: (messageId: string) => boolean; expanded?: Record<string, boolean>; toggle?: (runId: string, value: boolean) => void;
   /** issue #3399 ② —— 未被采纳的插话必须有一条真的能把它发出去的路径。 */
-  onResendInterjection?: (text: string) => void };
+  onResendInterjection?: (text: string) => void;
+  /** UB-45: persist painted body keys across child re-mounts during live streaming. */
+  paintedBodiesRef?: React.MutableRefObject<Set<string>>;
+};
 const TraceContext = React.createContext<TraceContext & { anchors?: Readonly<Record<string, string>> }>({ events: {}, messageRuns: {} });
 /**
  * 每个 run 的执行轨迹面板挂在哪条消息下——**唯一**一份事实。
@@ -71,8 +74,17 @@ export function resolveTraceAnchors(
   }
   return anchors;
 }
+function isSubstantiveStreamedContent(content: unknown): boolean {
+  if (typeof content !== "string") return false;
+  const trimmed = content.trim();
+  if (trimmed.length >= 160) return true;
+  if (trimmed.includes("\n\n")) return true;
+  if (/^#{1,6}\s/m.test(trimmed)) return true;
+  return false;
+}
+
 function TraceAssistant(props: React.ComponentProps<typeof CopilotChatAssistantMessage>): JSX.Element {
-  const { hiddenFailureKeys, setFailureHidden, failureScope, retryFailureRunId, onRetryFailure, events, messageRuns, anchors, expanded, toggle, onResendInterjection, resolvePersistedMessageId, isSettledMessageId } = React.useContext(TraceContext);
+  const { hiddenFailureKeys, setFailureHidden, failureScope, retryFailureRunId, onRetryFailure, events, messageRuns, anchors, expanded, toggle, onResendInterjection, resolvePersistedMessageId, isSettledMessageId, paintedBodiesRef } = React.useContext(TraceContext);
   const runId = messageRuns[props.message.id];
   const trace = runId ? events[runId] : undefined;
   const failureKey = runId && trace ? failureTraceKey(failureScope, runId, trace) : null;
@@ -80,19 +92,27 @@ function TraceAssistant(props: React.ComponentProps<typeof CopilotChatAssistantM
   // 锚点从 context 读（永远是最新的一份），不再从可能被 memo 冻住的 `props.messages` 里重算。
   const isAnchor = runId !== undefined && anchors?.[runId] === props.message.id;
   // A journal poll can discover a tool boundary while the live wire is still streaming.
-  // Preserve a body already painted for this bubble until the run resolves its final identity.
-  // Historical progress and bubbles first seen after classification remain collapsed.
-  const paintedBody = React.useRef<string | null>(null);
+  // Preserve a body already painted for this bubble until the run settles (UB-45).
+  // Short single-line progress notes still collapse once final_message arrives;
+  // substantive multi-paragraph / heading content stays visible throughout streaming so
+  // earlier sections never vanish mid-stream and suddenly reappear at RUN_FINISHED.
+  const localPaintedBody = React.useRef<string | null>(null);
   const bodyKey = JSON.stringify([runId, props.message.id]);
-  const awaitingFinalIdentity = props.isRunning && !trace?.some((event) => event.kind === "final_message");
+  const wasPainted = paintedBodiesRef?.current.has(bodyKey) || localPaintedBody.current === bodyKey;
+  const hasFinalMessage = Boolean(trace?.some((event) => event.kind === "final_message"));
+  const awaitingFinalIdentity = props.isRunning && !hasFinalMessage;
+  const preserveLiveStreamedBody = Boolean(
+    props.isRunning && wasPainted && (awaitingFinalIdentity || isSubstantiveStreamedContent(props.message.content)),
+  );
   const hideProgress = Boolean(trace && progressMessageIds(trace, resolvePersistedMessageId).has(props.message.id)
     && !isSettledMessageId?.(props.message.id)
-    && !(awaitingFinalIdentity && paintedBody.current === bodyKey));
+    && !preserveLiveStreamedBody);
   React.useLayoutEffect(() => {
     if (!hideProgress && typeof props.message.content === "string" && props.message.content.length > 0) {
-      paintedBody.current = bodyKey;
+      localPaintedBody.current = bodyKey;
+      paintedBodiesRef?.current.add(bodyKey);
     }
-  }, [bodyKey, hideProgress, props.message.content]);
+  }, [bodyKey, hideProgress, paintedBodiesRef, props.message.content]);
   return <>
     {runId && trace?.length && isAnchor ? <RunTracePanel hidden={hiddenFailure} onHiddenChange={setFailureHidden} failureScope={failureScope} onRetryFailure={retryFailureRunId === runId ? onRetryFailure : undefined} runId={runId} events={trace} renderTool={renderExecutionTool} running={props.isRunning && !trace.some((event) => event.kind === "final_message")} expanded={expanded?.[runId] ?? false} onExpandedChange={(value) => toggle?.(runId, value)} /> : null}
     {trace && isAnchor && !hiddenFailure ? <RunInterjections events={trace} readHistory={runId ? expanded?.[runId] : false} onResend={onResendInterjection} /> : null}
@@ -123,8 +143,9 @@ export function TaskTimeline({ failureScope, retryFailureRunId, onRetryFailure, 
   }, []);
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
   const toggle = React.useCallback((runId: string, state: boolean) => setExpanded((previous) => ({ ...previous, [runId]: state })), []);
+  const paintedBodiesRef = React.useRef<Set<string>>(new Set());
   const anchors = React.useMemo(() => resolveTraceAnchors(props.messages, messageRuns, toolCallMessageIds), [props.messages, messageRuns, toolCallMessageIds]);
-  const value = React.useMemo(() => ({ hiddenFailureKeys, setFailureHidden, failureScope, retryFailureRunId, onRetryFailure, events, messageRuns, anchors, expanded, toggle, onResendInterjection, resolvePersistedMessageId, isSettledMessageId }), [hiddenFailureKeys, setFailureHidden, failureScope, retryFailureRunId, onRetryFailure, events, messageRuns, anchors, expanded, toggle, onResendInterjection, resolvePersistedMessageId, isSettledMessageId]);
+  const value = React.useMemo(() => ({ hiddenFailureKeys, setFailureHidden, failureScope, retryFailureRunId, onRetryFailure, events, messageRuns, anchors, expanded, toggle, onResendInterjection, resolvePersistedMessageId, isSettledMessageId, paintedBodiesRef }), [hiddenFailureKeys, setFailureHidden, failureScope, retryFailureRunId, onRetryFailure, events, messageRuns, anchors, expanded, toggle, onResendInterjection, resolvePersistedMessageId, isSettledMessageId]);
   // 同一份事实的另一面：有锚点的 run 由 inline 槽画，没锚点的才由 fallback 槽画。
   const displayed = new Set(Object.keys(anchors));
   return <TraceContext.Provider value={value}>

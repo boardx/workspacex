@@ -55,6 +55,7 @@ export interface AttachmentRow extends Pick<PublicAttachment,"extractionStatus"|
   readonly mime: string;
   readonly bytes: number;
   readonly createdAt: string;
+  readonly extractedExcerpt?: string | null;
 }
 
 export interface AttachmentCommandRepository {
@@ -126,6 +127,7 @@ export interface UploadedAttachment extends Pick<PublicAttachment,"extractionSta
   readonly mime: string;
   readonly bytes: number;
   readonly createdAt: string;
+  readonly extractedExcerpt?: string | null;
 }
 
 export async function uploadAttachment(
@@ -178,9 +180,18 @@ export async function uploadAttachment(
 
   // Extraction may have synchronously failed on credit admission. Read the persisted
   // outcome through the same permission decision; a failed read never undoes the upload.
-  let extractionState:Pick<PublicAttachment,"extractionStatus"|"extractionError">={};
-  try { const row=discloseDecided(await deps.attachments.findById(input.orgId,input.threadId,id),outcome.base);
-    if(isDisclosed(row)&&row.payload?.extractionStatus!==undefined)extractionState={extractionStatus:row.payload.extractionStatus,extractionError:row.payload.extractionError};
+  let extractionState: Pick<PublicAttachment,"extractionStatus"|"extractionError"> & { extractedExcerpt?: string | null } = {};
+  try {
+    const row = discloseDecided(await deps.attachments.findById(input.orgId, input.threadId, id), outcome.base);
+    if (isDisclosed(row) && row.payload) {
+      if (row.payload.extractionStatus !== undefined) {
+        extractionState = {
+          extractionStatus: row.payload.extractionStatus,
+          extractionError: row.payload.extractionError,
+          ...(row.payload.extractedExcerpt ? { extractedExcerpt: row.payload.extractedExcerpt } : {}),
+        };
+      }
+    }
   } catch { /* Uploaded bytes remain available; unknown parsing state stays absent. */ }
   return { id, filename: input.filename, mime: input.mime, bytes: byteLen, createdAt, ...extractionState };
 }

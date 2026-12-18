@@ -24,10 +24,10 @@ type Props = React.PropsWithChildren<{
 export function ResearchPaper({ report, files, prompt, topic, view, select, open, close, output, history, sources, writing, children }: Props) {
   const { t } = useI18n();
   const views: [PaperView, string][] = [];
-  if (output) views.push(["output",t("research.canvas.output")]);
-  views.push(["activity",t("research.notes.activity")]);
-  if (sources) views.push(["sources",t("research.canvas.materials")+" · "+sources]);
-  if (history) views.push(["history",t("research.canvas.history")]);
+  if (output) views.push(["output", t("research.canvas.output")]);
+  views.push(["activity", t("research.notes.activity")]);
+  if (sources > 0) views.push(["sources", `${t("research.canvas.materials")} · ${sources}`]);
+  if (history) views.push(["history", t("research.canvas.history")]);
   const paper = React.useRef<HTMLElement>(null);
   const [showTop, setShowTop] = React.useState(false);
   const offsets = React.useRef<Partial<Record<PaperView, number>>>({});
@@ -50,7 +50,7 @@ export function ResearchPaper({ report, files, prompt, topic, view, select, open
     <header className="sticky top-0 z-10 bg-card px-2 py-3 sm:px-8">
       <div className="flex items-center gap-1 sm:gap-3">
         <span title={topic} className="min-w-0 flex-1 truncate font-medium">{topic}</span>
-        <ResearchCanvasTools report={report} files={files} prompt={prompt} views={views} select={select}/>
+        <ResearchCanvasTools view={view} report={report} files={files} prompt={prompt} views={views} select={select}/>
         <label className="sr-only">
           <select aria-label={t("research.canvas.view")} value={view} tabIndex={-1}
             onChange={event => select(event.target.value as PaperView)}>

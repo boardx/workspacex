@@ -79,7 +79,19 @@ function countTemplateKeys(
 function segment(text: string): Segment[] {
   const blocks = extractMermaidBlocks(text).filter((b) => isRenderableFence(b.lang));
   if (blocks.length === 0) return [{ kind: "md", text, key: "md-0" }];
-  const templateKeyCounts = countTemplateKeys(blocks);
+  // Deduplicate back-to-back identical closed canvas/mermaid fences emitted twice consecutively
+  // in the same message with no prose in between (UB-38), while preserving intentional separate sections.
+  const dedupedBlocks = blocks.filter((b, idx) => {
+    if (!b.closed || idx === 0) return true;
+    const prev = blocks[idx - 1]!;
+    if (!prev.closed) return true;
+    const gapText = text.slice(prev.end, b.start).trim();
+    if (gapText.length > 0) return true;
+    const prevSig = `${prev.lang}:${prev.code.replace(/\s+/g, " ").trim()}`;
+    const currSig = `${b.lang}:${b.code.replace(/\s+/g, " ").trim()}`;
+    return prevSig !== currSig;
+  });
+  const templateKeyCounts = countTemplateKeys(dedupedBlocks);
   const out: Segment[] = [];
   let cursor = 0;
   blocks.forEach((b, i) => {
@@ -87,14 +99,17 @@ function segment(text: string): Segment[] {
       const chunk = text.slice(cursor, b.start);
       if (chunk.trim().length > 0) out.push({ kind: "md", text: chunk, key: `md-${i}` });
     }
-    if (isCanvasFenceLang(b.lang)) {
-      const checked = checkCanvasFence(b.code, b.lang);
-      out.push({
-        kind: "canvas", code: b.code, lang: b.lang, key: `cvs-${i}`, closed: b.closed,
-        templateKeyAmbiguous: checked.ok && (templateKeyCounts.get(checked.key) ?? 0) > 1,
-      });
-    } else {
-      out.push({ kind: "mermaid", code: b.code, key: `mmd-${i}`, closed: b.closed });
+    const kept = dedupedBlocks.includes(b);
+    if (kept) {
+      if (isCanvasFenceLang(b.lang)) {
+        const checked = checkCanvasFence(b.code, b.lang);
+        out.push({
+          kind: "canvas", code: b.code, lang: b.lang, key: `cvs-${i}`, closed: b.closed,
+          templateKeyAmbiguous: checked.ok && (templateKeyCounts.get(checked.key) ?? 0) > 1,
+        });
+      } else {
+        out.push({ kind: "mermaid", code: b.code, key: `mmd-${i}`, closed: b.closed });
+      }
     }
     cursor = b.end;
   });

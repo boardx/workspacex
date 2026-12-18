@@ -11,6 +11,7 @@ type Format = keyof typeof formats;
 type Props = {
   report: ReportDocument | null;
   files: React.ReactNode;
+  view: PaperView;
   views: [PaperView, string][];
   select: (view: PaperView) => void;
   prompt: (value: string) => void;
@@ -74,7 +75,7 @@ function Material({ report, format }: { report: ReportDocument; format: Format }
   </>;
 }
 
-export function ResearchCanvasTools({report, files, views, select, prompt}:Props) {
+export function ResearchCanvasTools({report, files, view, views, select, prompt}:Props) {
   const { t } = useI18n();
   const [menu, setMenu] = React.useState("");
   const [format, setFormat] = React.useState<Format>();
@@ -115,7 +116,9 @@ export function ResearchCanvasTools({report, files, views, select, prompt}:Props
   }
   return <div className="canvas-tools" ref={root}>
     {dropdown("contents",<>
-      {views.map(([v,label])=><button key={v} onClick={()=>jump(v)}>{label}</button>)}
+      <div role="group" aria-label={t("research.canvas.view")}>
+        {views.map(([v,label]) => <button key={v} aria-pressed={v === view} onClick={() => jump(v)}>{label}</button>)}
+      </div>
       {report && <><hr/><button onClick={()=>jump("output","summary")}>{report.title}</button>
         {report.sections.map((s,i)=><button className="canvas-chapter" key={s.sectionId} onClick={()=>jump("output","section-"+i)}>{s.title}</button>)}</>}
     </>)}

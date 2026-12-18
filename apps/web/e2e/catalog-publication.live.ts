@@ -100,7 +100,7 @@ async function available(
       new URL(r.url()).pathname.endsWith(endpoint) &&
       r.request().method() === "GET",
   );
-  await page.goto("/org-admin/" + kind);
+  await page.goto("/org-admin/" + kind + "?screen=library");
   expect((await ready).ok()).toBe(true);
   const search = page.getByTestId(
     kind === "agent" ? "agent-directory-search" : "skill-catalog-search",
@@ -208,7 +208,7 @@ for (const kind of ["agent", "skill"] as const) {
           .fill("Unsubmitted change " + name);
         await editor.getByRole("button", { name: "保存草稿" }).click();
         await expect(editor).toBeHidden();
-        await reviewer.page.goto("/platform-admin/" + kind);
+        await reviewer.page.goto("/platform-admin/" + kind + "?screen=reviews");
         const review = reviewer.page.locator("article").filter({
           has: reviewer.page.getByRole("heading", { name, exact: true }),
         });
