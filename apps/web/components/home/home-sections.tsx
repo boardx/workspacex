@@ -20,7 +20,7 @@ import type { HomeProject, HomeTasks, Load, useHomeWork } from "./use-home-work"
 import { ModuleEntryCard, ModuleEntryGrid } from "@/components/ui/module-entry-card";
 
 const TILE =
-  "group flex flex-col gap-2 rounded-card border border-border-subtle bg-card p-4 shadow-sm transition-shadow duration-fast hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "group flex flex-col gap-2 rounded-card border border-border-subtle bg-card p-4 shadow-sm transition-all duration-fast hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function SectionTitle({ children, href, hrefLabel }: { children: React.ReactNode; href?: string; hrefLabel?: string }) {
   const { t } = useI18n();
@@ -105,12 +105,13 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
       data-testid="home-collab-quick-entries"
       className="grid gap-4 md:grid-cols-2"
     >
-      {entries.map((entry) => (
+      {entries.map((entry, idx) => (
         <Link
           key={entry.key}
           href={entry.href}
           data-testid={entry.testId}
-          className="group relative flex min-w-0 flex-col overflow-hidden rounded-container border border-border bg-card text-card-foreground shadow-sm transition-all duration-fast hover:border-primary/60 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ animationDelay: `${String(idx * 90)}ms` }}
+          className="wx-home-fade-up group relative flex min-w-0 flex-col overflow-hidden rounded-container border border-border bg-card text-card-foreground shadow-sm transition-all duration-base hover:-translate-y-1 hover:border-primary/60 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div className="relative h-40 w-full overflow-hidden bg-inverse sm:h-44">
             {/* eslint-disable-next-line @next/next/no-img-element -- bespoke AI workflow artwork */}
