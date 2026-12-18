@@ -333,13 +333,14 @@ describe("per-question direct/context repair feedback", () => {
   });
 });
 describe("report conversation regeneration", () => {
-  function setup(message: string, fail: boolean | "references" = false, draftOnly = false) {
+  function setup(message: string, fail: boolean | "references" = false, draftOnly = false, reply?: string) {
     const f = fixture(); const old = { title: "Previous report", summary: "Saved summary", sections: ["b", "a"].map((id) => ({ sectionId: id, body: body(`source-${id}`), sourceIds: [`source-${id}`] })) };
     if (draftOnly) f.state.reportDraft = old; else f.state.report = old;
     const contexts: any[] = [];
     const store: GuidedRuntimeStore = { read: async () => f.state, claim: async () => { f.state.errorCode = null; return { state: f.state, replay: false }; }, write: async (_actor, _request, state) => { f.writes.push(structuredClone(state)); } };
     const model: ModelCallPort = { complete: async (input) => {
       const c = JSON.parse(input.user); contexts.push(c);
+      if (reply && c.instruction) return { text: JSON.stringify({ assistantMessage: reply }) };
       if (!c.reportStage && !c.researchStage) return { text: JSON.stringify({ assistantMessage: "Edited", action: "save", value: { ...old, summary: "Invalid [[source:unavailable]]" } }) };
       if (fail === true && c.reportStage) throw new Error("generation unavailable");
       if (fail === "references" && ["chapter", "chapter_revision"].includes(c.reportStage)) return { text: JSON.stringify({ sectionId: c.section.id, body: body("unavailable"), sourceIds: ["unavailable"] }) };
@@ -350,6 +351,23 @@ describe("report conversation regeneration", () => {
     const session = { sessionId: "s", brief: f.state.brief, directions: { versions: [] }, outline: { versions: [] }, sourceCount: 0, status: "draft", resumeStage: "brief" } as any;
     return { ...f, contexts, old, service, actor, session, run: () => service.execute(actor, session, { sessionId: "s", requestId: "regen", node: "report", action: "message", message, draft: { node: "report", value: { ...old, title: "Unsaved title" } }, expectedVersion: 4 }, (event) => f.events.push(event)) };
   }
+  it("answers a report question without requiring a report draft", async () => {
+    const f = setup("你能做什么？", false, false, "我可以解释报告结论。");
+    f.state.completed = true;
+    const result = await f.run();
+    expect(result.messages.map(m => m.text)).toEqual(["你能做什么？", "我可以解释报告结论。"]);
+    expect(result.report).toEqual(f.old);
+    expect(result.completed).toBe(true);
+    expect(result.proposal).toBeNull();
+  });
+  it("requires approval before regenerating a completed report", async () => {
+    const f = setup("重新生成报告");
+    f.state.completed = true;
+    const result = await f.run();
+    expect(result.proposal?.action).toBe("generate");
+    expect(result.report).toEqual(f.old);
+    expect(f.contexts).toHaveLength(0);
+  });
   it.each(["重新生成报告", "请重新生成报告", "重新生成", "regenerate report", "Please regenerate the report."])("regenerates explicit %s through the durable report pipeline", async (message) => {
     const f = setup(message); const result = await f.run();
     expect(result.errorCode).toBeNull(); expect(result.report?.title).toBe("Evidence-based findings"); expect(result.proposal).toBeNull();

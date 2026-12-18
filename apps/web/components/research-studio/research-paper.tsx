@@ -18,6 +18,11 @@ type Props = React.PropsWithChildren<{
 
 export function ResearchPaper({ topic, view, select, open, close, output, history, sources, writing, children }: Props) {
   const { t } = useI18n();
+  const views: [PaperView, string][] = [];
+  if (output) views.push(["output", t("research.canvas.output")]);
+  views.push(["activity", t("research.notes.activity")]);
+  if (sources > 0) views.push(["sources", `${t("research.canvas.materials")} · ${sources}`]);
+  if (history) views.push(["history", t("research.canvas.history")]);
   const paper = React.useRef<HTMLElement>(null);
   const [showTop, setShowTop] = React.useState(false);
   const offsets = React.useRef<Partial<Record<PaperView, number>>>({});
@@ -40,14 +45,18 @@ export function ResearchPaper({ topic, view, select, open, close, output, histor
     <header className="sticky top-0 z-10 border-b border-border bg-card px-2 py-2 sm:px-6">
       <div className="flex items-center gap-1 sm:gap-3">
         <span title={topic} className="min-w-0 flex-1 truncate font-medium">{topic}</span>
-        <label className="relative shrink-0">
+        <div role="group" aria-label={t("research.canvas.view")} className="hidden shrink-0 items-center gap-1 xl:flex">
+          {views.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key}
+            onClick={() => select(key)}
+            className="min-h-11 rounded-full px-3 text-sm text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground">
+            {label}
+          </button>)}
+        </div>
+        <label className="relative shrink-0 xl:hidden">
           <select aria-label={t("research.canvas.view")} value={view}
             className="min-h-11 cursor-pointer appearance-none rounded-full bg-muted py-2 pl-4 pr-9 text-sm font-medium focus-visible:outline-primary"
             onChange={event => select(event.target.value as PaperView)}>
-            {output && <option value="output">{t("research.canvas.output")}</option>}
-            <option value="activity">{t("research.notes.activity")}</option>
-            {sources > 0 && <option value="sources">{t("research.canvas.materials")} · {sources}</option>}
-            {history && <option value="history">{t("research.canvas.history")}</option>}
+            {views.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
           <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-primary" />
         </label>
