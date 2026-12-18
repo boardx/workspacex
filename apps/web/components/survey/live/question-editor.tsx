@@ -25,7 +25,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { SurveyQuestionSettings } from "./question-settings";
 import { SurveyQuestionRenderer } from "./question-renderer";
 import { ResponsiveDesignerPanel } from "./responsive-designer-panel";
-import { InlineQuestionText } from "./inline-question-text";
+import { InlineQuestionText, InlineEditContext } from "./inline-question-text";
+import { choiceChangePlan } from "./question-choice-edit";
+import { ChoiceChangeConfirmation } from "./choice-edit-tools";
 const questionTypeIcons: Partial<Record<SurveyQuestionType, typeof CircleDot>> = {
   single: CircleDot,
   multi: SquareCheck,
@@ -84,6 +86,12 @@ export function SurveyQuestionEditor({
   const typeControl = React.useRef<HTMLSelectElement>(null);
   const cancelType = React.useRef<HTMLButtonElement>(null);
   const [pendingType, setPendingType] = React.useState<SurveyQuestionType>();
+  const [pendingChoice, setPendingChoice] = React.useState<ReturnType<typeof choiceChangePlan>>();
+  const inlineBefore = React.useRef<{
+    original: SurveyWorkflowQuestion[];
+    undo: SurveyWorkflowQuestion[][];
+    redo: SurveyWorkflowQuestion[][];
+  }>();
   const [deleted, setDeleted] = React.useState<SurveyWorkflowQuestion>();
   const [removing, setRemoving] = React.useState<string>();
   const [moveBlocked, setMoveBlocked] = React.useState<"canvas" | "settings" | false>(false);
@@ -129,6 +137,8 @@ export function SurveyQuestionEditor({
     setRedoStack([]);
     setDeleted(undefined);
     setRemoving(undefined);
+    setPendingChoice(undefined);
+    inlineBefore.current = undefined;
     setMoveBlocked(false);
   }, [questionsSignature]);
   React.useEffect(() => {
@@ -167,6 +177,7 @@ export function SurveyQuestionEditor({
     const next = normalize(all);
     if (JSON.stringify(next) === JSON.stringify(questions)) return;
     setDeleted(undefined);
+    setPendingChoice(undefined);
     setMoveBlocked(false);
     if (recordHistory) {
       setUndoStack((stack) => [...stack, snapshot(questions)].slice(-50));
@@ -178,9 +189,11 @@ export function SurveyQuestionEditor({
     if (!all.some((item) => item.id === id)) setId(all[0]?.id);
   };
   const undo = () => {
+    inlineBefore.current = undefined;
     const previous = undoStack.at(-1);
     if (!previous || locked || disabled) return;
     setDeleted(undefined);
+    setPendingChoice(undefined);
     setMoveBlocked(false);
     setUndoStack((stack) => stack.slice(0, -1));
     setRedoStack((stack) => [...stack, snapshot(questions)].slice(-50));
@@ -189,9 +202,11 @@ export function SurveyQuestionEditor({
     emit(next);
   };
   const redo = () => {
+    inlineBefore.current = undefined;
     const nextSnapshot = redoStack.at(-1);
     if (!nextSnapshot || locked || disabled) return;
     setDeleted(undefined);
+    setPendingChoice(undefined);
     setMoveBlocked(false);
     setRedoStack((stack) => stack.slice(0, -1));
     setUndoStack((stack) => [...stack, snapshot(questions)].slice(-50));
@@ -199,9 +214,29 @@ export function SurveyQuestionEditor({
     restoreSelection(next);
     emit(next);
   };
+  const inlineEdit = (action: "start" | "finish" | "cancel") => {
+    if (action === "start") {
+      inlineBefore.current = { original: questions, undo: undoStack, redo: redoStack };
+      return;
+    }
+    const before = inlineBefore.current;
+    inlineBefore.current = undefined;
+    if (action !== "cancel" || !before || disabled || locked) return;
+    setUndoStack(before.undo);
+    setRedoStack(before.redo);
+    if (surveyQuestionsContentSignature(before.original) !== questionsSignature) emit(before.original);
+  };
   const update = (next: SurveyWorkflowQuestion) => {
-    const changed = JSON.stringify(next) !== JSON.stringify(questions.find((item) => item.id === next.id));
-    if (changed) change(questions.map(q => q.id === next.id ? editedQuestion(next) : q));
+    if (locked || disabled) return;
+    const current = questions.find(item => item.id === next.id);
+    if (!current || JSON.stringify(next) === JSON.stringify(current)) return;
+    if (current.type === next.type && (current.options !== next.options || current.config?.other !== next.config?.other)) {
+      const plan = choiceChangePlan(questions, current, next);
+      if (plan.needsConfirmation) setPendingChoice(plan);
+      else change(plan.updated);
+      return;
+    }
+    change(questions.map(q => q.id === next.id ? editedQuestion(next) : q));
   };
   const removal = removing ? planQuestionRemoval(questions, removing) : null;
   function remove(targetId: string, confirmed = false) {
@@ -404,6 +439,7 @@ export function SurveyQuestionEditor({
       }
     }} />;
   return (
+    <InlineEditContext.Provider value={inlineEdit}>
     <div className={studioLayout ? "flex min-h-0 flex-col gap-3 bg-muted/30 p-3 sm:px-5 lg:h-full lg:overflow-hidden" : "space-y-5 p-5"}>
       <div className={`flex flex-wrap items-center justify-between gap-3 ${studioLayout ? "shrink-0" : ""}`}>
 
@@ -463,6 +499,10 @@ export function SurveyQuestionEditor({
           )}
         </div>
       </div>
+      <ChoiceChangeConfirmation plan={pendingChoice} disabled={disabled || locked}
+        onCancel={() => setPendingChoice(undefined)} onConfirm={() => {
+          if (pendingChoice && !disabled && !locked) change(pendingChoice.updated);
+        }} />
       <Dialog open={!!removal} onOpenChange={open => { if (!open) setRemoving(undefined); }}>
         <DialogContent role="alertdialog" hideClose className="max-h-[80dvh] overflow-y-auto">
           <DialogTitle>{t("survey.design.removeLinked", {
@@ -885,5 +925,6 @@ export function SurveyQuestionEditor({
         )}
       </div>
     </div>
+    </InlineEditContext.Provider>
   );
 }

@@ -3,6 +3,7 @@ import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import {
   SURVEY_UPLOAD_ALLOWED_EXTENSIONS,
+  SURVEY_OTHER_OPTION_ID,
   surveyChoices,
   canTriggerSurveyCondition,
   type SurveyWorkflowQuestion,
@@ -11,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { InlineQuestionText } from "./inline-question-text";
+import { BulkLabels, PositionEditor } from "./choice-edit-tools";
+import { moveEntry, pastedOptionIds } from "./question-choice-edit";
 type Config = NonNullable<SurveyWorkflowQuestion["config"]>;
 export function SurveyQuestionSettings({
   question: q,
@@ -31,10 +34,21 @@ export function SurveyQuestionSettings({
   const config = q.config ?? {};
   const focusField = React.useRef<string | null>(null);
   const addField = React.useRef<HTMLButtonElement>(null);
-  const [bulk, setBulk] = React.useState<string | null>(null);
-  const bulkText = bulk ?? q.options.join("\n");
-  const patch = (next: Partial<Config>) =>
-    onChange({ ...q, config: { ...config, ...next } });
+  const [blockedSelection, setBlockedSelection] = React.useState(false);
+  const conflict = (settings: Config) =>
+    (settings.minSelections ?? 0) > 1 && !!settings.exclusiveOptionIds?.length;
+  const patch = (next: Partial<Config>) => {
+    const updated = { ...config, ...next };
+    if ("minSelections" in next || "exclusiveOptionIds" in next) {
+      const removing = (updated.exclusiveOptionIds?.length ?? 0) < (config.exclusiveOptionIds?.length ?? 0);
+      if (!removing && conflict(updated)) {
+        setBlockedSelection(true);
+        return;
+      }
+      setBlockedSelection(false);
+    }
+    onChange({ ...q, config: updated });
+  };
   const choices = surveyChoices(q);
   const hasChoices = [
     "single",
@@ -52,10 +66,7 @@ export function SurveyQuestionSettings({
   ].includes(q.type);
   const showContent = mode !== "advanced";
   const showAdvanced = mode !== "content";
-  const stableOptionIds = React.useMemo(
-    () => q.options.map((_, i) => config.optionIds?.[i] ?? `${q.id}-opt-${i + 1}`),
-    [config.optionIds, q.id, q.options],
-  );
+  const stableOptionIds = choices.map(choice => choice.id);
   function options(labels: string[], ids: string[]) {
     onChange({
       ...q,
@@ -63,6 +74,7 @@ export function SurveyQuestionSettings({
       config: {
         ...config,
         optionIds: ids,
+        jumpTo: config.jumpTo?.filter(rule => ids.includes(rule.optionId)),
         exclusiveOptionIds: config.exclusiveOptionIds?.filter((id) =>
           ids.includes(id),
         ),
@@ -183,6 +195,17 @@ export function SurveyQuestionSettings({
       >
         {t(key === "rows" ? "survey.design.addRow" : "survey.design.addField")}
       </Button>
+      <BulkLabels kind={key} existing={(config[key] ?? []).map(field => field.label)}
+        onApply={labels => {
+          const added = labels.map(label => ({ id: crypto.randomUUID(), label, required: q.required }));
+          focusField.current = added[0]?.id ?? null;
+          patch({ [key]: [...(config[key] ?? []), ...added] });
+        }} />
+      <PositionEditor kind={key} labels={(config[key] ?? []).map(field => field.label)}
+        onMove={(from, to) => {
+          focusField.current = config[key]![from]!.id;
+          patch({ [key]: moveEntry(config[key]!, from, to) });
+        }} />
     </div>
   );
   return (
@@ -256,37 +279,15 @@ export function SurveyQuestionSettings({
           >
             {t("survey.design.addOption")}
           </Button>
-          <details className="text-12">
-            <summary className="cursor-pointer py-2">{t("survey.design.bulkOptions")}</summary>
-            <Textarea
-              aria-label={t("survey.design.bulkOptionsInput")}
-              value={bulkText}
-              onChange={(event) => setBulk(event.target.value)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!bulkText.trim()}
-              onClick={() => {
-                const labels = bulkText.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-                const used = new Set<string>();
-                const matched = labels.map(label => {
-                  const choice = choices.find(item => item.label === label && !used.has(item.id));
-                  if (choice) used.add(choice.id);
-                  return choice?.id;
-                });
-                const ids = matched.map((match, index) => {
-                  if (match) return match;
-                  const previous = choices[index]?.id;
-                  return previous && !used.has(previous) ? previous : crypto.randomUUID();
-                });
-                options(labels, ids);
-                setBulk(null);
-              }}
-            >
-              {t("survey.design.applyOptions")}
-            </Button>
-          </details>
+          <BulkLabels kind="choices" existing={q.options} onApply={(values, append) => {
+            if (append) {
+              options([...q.options, ...values], [...stableOptionIds, ...values.map(() => crypto.randomUUID())]);
+            } else {
+              options(values, pastedOptionIds(q, questions, values));
+            }
+          }} />
+          <PositionEditor kind="choices" labels={q.options}
+            onMove={(from, to) => options(moveEntry(q.options, from, to), moveEntry(stableOptionIds, from, to))} />
         </div>
       )}
       {q.type.startsWith("matrix_") && fields("rows", t("survey.design.matrixRow"))}
@@ -354,6 +355,13 @@ export function SurveyQuestionSettings({
                 {numeric("minSelections", t("survey.design.minSelections"))}
                 {numeric("maxSelections", t("survey.design.maxSelections"))}
               </div>
+              {(blockedSelection || conflict(config)) && (
+                <div role="alert" className="space-y-2 rounded-control bg-muted p-2 text-12">
+                  <p>{t("survey.design.exclusiveConflict")}</p>
+                  {(config.minSelections ?? 0) > 1 && <Button type="button" variant="outline" size="sm"
+                    onClick={() => patch({minSelections: 1})}>{t("survey.design.repairExclusive")}</Button>}
+                </div>
+              )}
               <fieldset>
                 <legend className="text-12">{t("survey.design.exclusiveOptions")}</legend>
                 {choices.map((choice) => (
@@ -531,11 +539,24 @@ function RuleSettings({
   const choices = surveyChoices(q);
   const available = choices.filter(choice => !config.jumpTo?.some(rule => rule.optionId === choice.id));
   const selectClass =
-    "min-w-0 rounded-md border border-border bg-background p-2 text-12";
+    "min-w-0 max-w-full rounded-md border border-border bg-background p-2 text-12";
+  const defaultRule = (trigger: SurveyWorkflowQuestion) => ({
+    questionId: trigger.id,
+    operator: ["multi", "image_multi", "ranking"].includes(trigger.type) ? "includes" as const : "equals" as const,
+    value: surveyChoices(trigger)[0]?.id ?? "",
+  });
   return (
     <div className="space-y-4">
       <h3 className="text-13 font-medium">{t("survey.design.conditions")}</h3>
-      {(config.visibleWhen ?? []).map((rule, index) => (
+      {(config.visibleWhen ?? []).map((rule, index) => {
+        const trigger = previous.find(item => item.id === rule.questionId);
+        const answers = trigger ? surveyChoices(trigger) : [];
+        if (trigger?.config?.other) answers.push({ id: SURVEY_OTHER_OPTION_ID, label: t("survey.design.other") });
+        const selected = answers.find(item => item.id === rule.value || item.label === rule.value);
+        const updateAnswer = (value: string) => patch({
+          visibleWhen: config.visibleWhen!.map((item, i) => i === index ? { ...item, value } : item),
+        });
+        return (
         <div key={index} className="flex flex-wrap gap-2">
           <select
             aria-label={t("survey.design.conditionQuestion", { index: index + 1 })}
@@ -545,14 +566,14 @@ function RuleSettings({
               const trigger = previous.find(question => question.id === event.target.value);
               if (trigger) patch({
                 visibleWhen: config.visibleWhen!.map((item, i) => i === index
-                  ? { ...item, questionId: trigger.id, value: surveyChoices(trigger)[0]?.id ?? "" }
+                  ? { ...defaultRule(trigger), operator: item.operator }
                   : item),
               });
             }}
           >
             {previous.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.title}
+                {item.order}. {item.title}
               </option>
             ))}
           </select>
@@ -577,18 +598,22 @@ function RuleSettings({
             <option value="notEquals">{t("survey.design.notEquals")}</option>
             <option value="includes">{t("survey.design.includes")}</option>
           </select>
-          <Input
-            aria-label={t("survey.design.conditionAnswer", { index: index + 1 })}
-            placeholder={t("survey.design.conditionAnswerHint")}
-            value={rule.value}
-            onChange={(event) =>
-              patch({
-                visibleWhen: config.visibleWhen!.map((item, i) =>
-                  i === index ? { ...item, value: event.target.value } : item,
-                ),
-              })
-            }
-          />
+          {answers.length > 0 && (
+            <select className={selectClass} value={selected?.id ?? ""}
+              aria-label={t("survey.design.pickCondition", {index:index + 1})}
+              onChange={event => updateAnswer(event.target.value)}>
+              {!selected && <option value="" disabled>{t("survey.design.pickValidOption")}</option>}
+              {answers.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          )}
+          <label className="grid w-full min-w-0 gap-1 text-12 text-muted-foreground">
+            {answers.length > 0 && t("survey.design.conditionAnswerHint")}
+            <Input
+              aria-label={t("survey.design.conditionAnswer", { index: index + 1 })}
+              value={rule.value}
+              onChange={event => updateAnswer(event.target.value)}
+            />
+          </label>
           <Button
             type="button"
             variant="outline"
@@ -601,7 +626,8 @@ function RuleSettings({
             {t("survey.design.deleteCondition")}
           </Button>
         </div>
-      ))}
+        );
+      })}
       <Button
         type="button"
         variant="outline"
@@ -610,11 +636,7 @@ function RuleSettings({
           patch({
             visibleWhen: [
               ...(config.visibleWhen ?? []),
-              {
-                questionId: previous[0]!.id,
-                operator: "equals",
-                value: surveyChoices(previous[0]!)[0]?.id ?? "",
-              },
+              defaultRule(previous[0]!),
             ],
           })
         }
@@ -624,6 +646,16 @@ function RuleSettings({
       {!!q.options.length && (
         <>
           <h3 className="text-13 font-medium">{t("survey.design.jumps")}</h3>
+          {["multi", "image_multi", "ranking"].includes(q.type) && (config.jumpTo?.length ?? 0) > 1 && (
+            <div className="rounded-control bg-muted/50 p-2 text-12">
+              <p className="text-muted-foreground">{t("survey.design.jumpPriority")}</p>
+              <PositionEditor kind="jumps" labels={config.jumpTo!.map(rule => {
+                const choice = choices.find(item => item.id === rule.optionId);
+                const target = following.find(item => item.id === rule.targetId);
+                return `${choice?.label ?? rule.optionId} → ${target?.order ?? ""}. ${target?.title ?? rule.targetId}`;
+              })} onMove={(from, to) => patch({ jumpTo: moveEntry(config.jumpTo!, from, to) })} />
+            </div>
+          )}
           {(config.jumpTo ?? []).map((rule, index) => (
             <div key={index} className="flex flex-wrap gap-2">
               <select
@@ -662,7 +694,7 @@ function RuleSettings({
               >
                 {following.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.title}
+                    {item.order}. {item.title}
                   </option>
                 ))}
               </select>

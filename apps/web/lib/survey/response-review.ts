@@ -3,8 +3,11 @@ import {
   type SurveyResponse, type SurveyWorkflowQuestion,
 } from "@repo/contracts/survey";
 
+import { assessResponse, matchesExclusionReason } from "./response-assessment";
+
 type Questions = ReadonlyMap<string, SurveyWorkflowQuestion>;
 export const emptyResponseFilter = {
+  check: "", maxCompletion: "", auditQuestion: "", auditState: "", reason: "",
   from: "", to: "", min: "", max: "", questionId: "", optionId: "", order: "source",
 };
 export type ResponseFilter = typeof emptyResponseFilter;
@@ -12,10 +15,15 @@ export type ResponseFilter = typeof emptyResponseFilter;
 // Reordering a selection must not change its membership.
 export function responseScopeChanged(a: ResponseFilter, b: ResponseFilter) {
   return a.from !== b.from || a.to !== b.to || a.min !== b.min || a.max !== b.max ||
-    a.questionId !== b.questionId || a.optionId !== b.optionId;
+    a.questionId !== b.questionId || a.optionId !== b.optionId ||
+    a.check !== b.check || a.maxCompletion !== b.maxCompletion || a.reason !== b.reason ||
+    a.auditQuestion !== b.auditQuestion || a.auditState !== b.auditState;
 }
 
-export function responseFilterIssue({ from, to, min, max }: ResponseFilter) {
+export function responseFilterIssue({ from, to, min, max, maxCompletion }: ResponseFilter) {
+  if (maxCompletion && (!Number.isFinite(Number(maxCompletion)) || Number(maxCompletion) < 0 || Number(maxCompletion) > 100)) {
+    return "survey.results.completionError";
+  }
   if (from && to && from > to) return "survey.results.dateError";
   if ([min, max].some(value => value && (!Number.isSafeInteger(Number(value)) || Number(value) < 0)) ||
       (min && max && Number(min) > Number(max))) return "survey.results.durationError";
@@ -23,9 +31,10 @@ export function responseFilterIssue({ from, to, min, max }: ResponseFilter) {
 
 // Match the report's duplicate handling before resolving which branch was visible.
 export function responseAnswers(response: SurveyResponse, questions: SurveyWorkflowQuestion[]) {
-  const { answers: unique, visible } = surveyReportSample(questions, response);
+  const sample = surveyReportSample(questions, response);
+  const { answers: unique, visible } = sample;
   const answers = new Map(Object.entries(unique).filter(([id]) => visible.has(id)));
-  return { answers, visible };
+  return { answers, visible, sample };
 }
 
 function localDay(iso: string) {
@@ -70,6 +79,10 @@ export function filterSurveyResponses(
   const questions = [...questionById.values()];
   const target = questionById.get(filter.questionId);
   const { from, to, min, max, order } = filter;
+  const ranked = order === "leastComplete" || order === "mostComplete";
+  const scores = new Map<SurveyResponse, number | null>();
+  const reason = filter.reason.trim().toLocaleLowerCase();
+  const inspect = ranked || filter.maxCompletion || filter.check || filter.auditState;
   const filtered = responses.filter(response => {
     if (quality === "excluded" ? response.analysis !== "excluded" :
         quality !== "all" && (response.analysis === "excluded" || response.quality !== quality)) return false;
@@ -78,8 +91,18 @@ export function filterSurveyResponses(
       if ((from && day < from) || (to && day > to)) return false;
     }
     if ((min && response.durationSeconds < Number(min)) || (max && response.durationSeconds > Number(max))) return false;
-    if (!filter.questionId && !searchTerm) return true;
-    const { answers } = responseAnswers(response, questions);
+    if (reason && !matchesExclusionReason(response, reason)) return false;
+    if (!filter.questionId && !searchTerm && !inspect) return true;
+    const { answers, sample } = responseAnswers(response, questions);
+    if (inspect) {
+      const audit = assessResponse(questions, sample, filter.auditQuestion);
+      if (filter.check === "required" && !audit.missingRequired) return false;
+      if (filter.check === "invalid" && !audit.invalid) return false;
+      if (filter.check === "material" && !audit.material) return false;
+      if (filter.auditState && filter.auditState !== audit.target) return false;
+      if (filter.maxCompletion && (audit.completion === null || audit.completion > Number(filter.maxCompletion) / 100)) return false;
+      if (ranked) scores.set(response, audit.completion);
+    }
     if (filter.questionId) {
       if (!target) return false;
       const selected = surveySelectedValues(target, answers.get(target.id)).filter(Boolean);
@@ -89,6 +112,11 @@ export function filterSurveyResponses(
       !!responseSearchMatch(response, questionById, searchTerm, identified, answers);
   });
   if (order === "source") return filtered;
+  if (ranked) return filtered.sort((a, b) => {
+    const left = scores.get(a), right = scores.get(b);
+    if (left == null || right == null) return Number(left == null) - Number(right == null);
+    return order === "leastComplete" ? left - right : right - left;
+  });
   const metric = (row: SurveyResponse) => order === "newest" || order === "oldest"
     ? Date.parse(row.submittedAt) : row.durationSeconds;
   const direction = order === "newest" || order === "longest" ? -1 : 1;

@@ -2,17 +2,10 @@ import {
   formatSurveyAnswer, isSurveyPageElement, surveyChoices, surveySelectedValues, SURVEY_OTHER_OPTION_ID,
   type SurveyResponse, type SurveyWorkflowQuestion, type SurveyAnswerValue,
 } from "@repo/contracts/survey";
+import { assessResponse } from "./response-assessment";
 import { responseAnswers } from "./response-review";
 
-function csvCell(raw: string): string {
-  // Spreadsheet apps can trim leading whitespace and controls before evaluating formulas.
-  const value = /^[\s\p{Cc}]*[=+@\-＝＋＠－]/u.test(raw) ? "'" + raw : raw;
-  return '"' + value.replaceAll('"', '""') + '"';
-}
-
-function csvRow(values: string[]): string {
-  return values.map(csvCell).join(",");
-}
+import { csvRow } from "./survey-export";
 
 // Preserve even author-defined suffixes like "Experience (2)" when resolving collisions.
 function distinctHeaders(headers: string[]) {
@@ -30,7 +23,7 @@ function distinctHeaders(headers: string[]) {
   });
 }
 
-export type SurveyCsvOptions = { wide: boolean; questionIds?: string[] };
+export type SurveyCsvOptions = { wide: boolean; audit?: boolean; questionIds?: string[] };
 export function surveyCsvQuestions(questions: SurveyWorkflowQuestion[], anonymity: "anonymous" | "identified") {
   return questions
     .filter(q => !isSurveyPageElement(q))
@@ -91,13 +84,19 @@ export function surveyResponseCsv(
   const header = csvRow([
     "response_id", "submitted_at_utc", "duration_seconds", "quality", "analysis",
     ...(identified ? ["submitter"] : []),
+    ...(options.audit ? ["eligible", "answered", "missing_required", "invalid", "skipped", "completion_pct"] : []),
     ...distinctHeaders(columns.flatMap(group => group.headers)),
   ]);
   const rows = responses.map(response => {
-    const { answers } = responseAnswers(response, questions);
+    const { answers, sample } = responseAnswers(response, questions);
+    const stats = options.audit ? assessResponse(questions, sample) : null;
     return csvRow([
       response.id, response.submittedAt, String(response.durationSeconds), response.quality, response.analysis ?? "included",
       ...(identified ? [response.submitter ?? ""] : []),
+      ...(stats ? [
+        stats.eligible, stats.answered, stats.missingRequired, stats.invalid, stats.skipped,
+        stats.completion === null ? "" : Math.round(stats.completion * 10000) / 100,
+      ].map(String) : []),
       ...columns.flatMap(group => group.cells(answers.get(group.id))),
     ]);
   });
