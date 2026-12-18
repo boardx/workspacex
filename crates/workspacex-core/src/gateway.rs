@@ -3618,10 +3618,12 @@ async fn dispatch_fallback(
         let mode_snapshot = state.runtime_mode.read().await.clone();
 
         // Explicit user cloud auth/sync requests (/auth/login, /auth/register, /sync/*, invites)
-        // must always reach the configured cloud_origin even when the user starts in local-only
-        // mode, so desktop users can sign in and switch to Plan B/C online models seamlessly.
-        let is_explicit_auth_or_sync = is_cloud_route && !mode_snapshot.cloud_origin.trim().is_empty();
-        if is_explicit_auth_or_sync || (has_real_cloud_token && mode_snapshot.mode != "local-only") {
+        // AND any request carrying a real authenticated cloud Bearer token (e.g. /identity/me,
+        // /organizations/*, /billing/*) must reach the configured cloud_origin so signed-in desktop
+        // users immediately see their real profile & organizations instead of "本地访客" (UB-28).
+        let has_cloud_origin =
+            !state.config.isolated_mode && !mode_snapshot.cloud_origin.trim().is_empty();
+        if has_cloud_origin && (is_cloud_route || has_real_cloud_token) {
             return proxy_cloud_api_request(
                 &state.updater_client,
                 &mode_snapshot.cloud_origin,
