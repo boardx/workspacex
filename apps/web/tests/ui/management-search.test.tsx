@@ -1,0 +1,129 @@
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ManagementFrame } from "@/components/admin/management-frame";
+import { ManagementSearch } from "@/components/admin/management-search";
+import { I18nProvider } from "@/lib/i18n/provider";
+import { MOCK_ORGS, type Identity } from "@/lib/identity";
+import type { AdminModuleKey } from "@/lib/admin-nav-metadata";
+
+const permissions = vi.hoisted(() => ({ platformOperator: false }));
+vi.mock("@/lib/live-platform-access", () => ({ usePlatformAccess: () => permissions }));
+vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: () => null }));
+
+beforeEach(() => { permissions.platformOperator = false; window.sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+function search(role = "admin", platformOperator = false) {
+  render(<I18nProvider initialLocale="zh-CN"><ManagementSearch active="org-agent" orgRole={role} platformOperator={platformOperator} /></I18nProvider>);
+  fireEvent.click(screen.getByTestId("management-find"));
+  return screen.getByRole("combobox");
+}
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+const options = () => screen.queryAllByRole("option");
+const current = () => screen.getByRole("option", { selected: true });
+
+describe("管理模块查找", () => {
+  it("按角色过滤后才搜索，普通成员仅看见两个目录", () => {
+    const input = search("consultant");
+    expect(options().map(n => n.getAttribute("href"))).toEqual(["/org-admin/agent", "/org-admin/skill"]);
+    type(input, "成员");
+    expect(options()).toHaveLength(0);
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    const list = screen.getByRole("listbox");
+    list.scrollTop = 100;
+    fireEvent.click(screen.getByRole("button", { name: "清空模块搜索" }));
+    expect(list.scrollTop).toBe(0);
+    expect(input).toHaveFocus();
+    expect(options()).toHaveLength(2);
+  });
+  it("按当前范围排序，同名目录区分平台和组织，支持中英文及路径", () => {
+    const input = search("admin", true);
+    expect(options()).toHaveLength(26);
+    type(input, "ＡＧＥＮＴ");
+    expect(options()).toHaveLength(2);
+    expect(current()).toHaveAttribute("href", "/org-admin/agent");
+    expect(current()).toHaveTextContent("当前页");
+    type(input, "平台 skill");
+    expect(options()).toHaveLength(1);
+    expect(current()).toHaveAttribute("href", "/platform-admin/skill");
+    type(input, "/canvas/template-admin");
+    expect(current()).toHaveTextContent("画布模板");
+    type(input, "members");
+    expect(current()).toHaveAttribute("href", "/org-admin/members");
+  });
+  it("键盘循环选择，输入法确认不会误触跳页", () => {
+    const field = search("admin", true);
+    type(field,"Agent");
+    fireEvent.keyDown(field, { key: "ArrowUp" });
+    expect(field).toHaveAttribute("aria-activedescendant", current().id);
+    expect(current()).toHaveAttribute("href", "/platform-admin/agent");
+    const onClick = vi.fn((e: Event) => e.preventDefault());
+    current().addEventListener("click", onClick);
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true, keyCode: 229 });
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(current()).toHaveAttribute("href", "/org-admin/agent");
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+  it("快捷键不打断编辑，关闭之后清空旧检索", async () => {
+    render(<><textarea aria-label="编辑" /><ManagementSearch active="overview" orgRole="admin" platformOperator={false} /></>);
+    const cmd = { key: "k", metaKey: true };
+    fireEvent.keyDown(screen.getByLabelText("编辑"),cmd);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(document.body, cmd);
+    const field = screen.getByRole("combobox");
+    expect(field).toHaveFocus();
+    expect(options()).toHaveLength(11);
+    type(field,"platform-admin");
+    expect(options()).toHaveLength(0);
+    fireEvent.keyDown(field,{key:"Escape"});
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.keyDown(document.body, { key: "K", ctrlKey: true });
+    expect(screen.getByRole("combobox")).toHaveValue("");
+  });
+});
+
+const identity: Identity = {
+  displayName:"管理员", avatarUrl:null, orgRole:"admin", org:MOCK_ORGS[0]!,
+  projectRole:null,projectName:null,groupName:null,
+};
+function Nav({ active }: { active: AdminModuleKey }) { return <span>{active}</span>; }
+function shell(active: AdminModuleKey) {
+  return <ManagementFrame identity={identity} account={null} organization={null} navigation={<Nav active={active} />}>
+    <p>page</p>
+  </ManagementFrame>;
+}
+describe("管理框架", () => {
+  it("同一标签内跨页保留折叠选择，切换范围独立记忆", () => {
+    permissions.platformOperator=true;
+    const first=render(shell("org-members"));
+    fireEvent.click(screen.getByTestId("shell-left-collapse"));
+    first.unmount();
+    const other=render(shell("org-tools"));
+    expect(screen.getByTestId("shell-left-expand")).toBeVisible();
+    other.rerender(shell("platform"));
+    expect(screen.getByTestId("shell-left-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("admin-scope-org")).toHaveAttribute("href","/org-admin/members");
+  });
+  it("受限环境仍能折叠，长列表返回顶部并将焦点交给内容区", () => {
+    vi.spyOn(Storage.prototype,"getItem").mockImplementation(() => { throw Error("disabled"); });
+    vi.spyOn(Storage.prototype,"setItem").mockImplementation(() => { throw Error("disabled"); });
+    render(shell("org-skill"));
+    fireEvent.click(screen.getByTestId("shell-left-collapse"));
+    expect(screen.getByTestId("shell-left-expand")).toBeVisible();
+    const main=screen.getByRole("main",{name:"Skill 目录"});
+    fireEvent.scroll(main,{target:{scrollTop:901}});
+    fireEvent.click(screen.getByRole("button",{name:"返回页面顶部"}));
+    expect(main.scrollTop).toBe(0);
+    expect(main).toHaveFocus();
+    expect(screen.queryByRole("button",{name:"返回页面顶部"})).toBeNull();
+  });
+  it("未获平台权限时不显示平台导航或搜索", () => {
+    render(shell("platform"));
+    expect(screen.queryByTestId("management-find")).toBeNull();
+    expect(within(screen.getByTestId("shell-left-panel")).queryByText("platform")).toBeNull();
+  });
+});

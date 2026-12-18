@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   allowed: true,
   checking: false,
   list: vi.fn(),
+  orgs: vi.fn(),
   detail: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@/components/session/session-provider", () => ({
 vi.mock("@/lib/live-platform-access", () => ({
   usePlatformAccess: () => mocks.checking ? undefined : ({ platformOperator: mocks.allowed }),
 }));
+vi.mock("@/lib/live-platform-organizations", () => ({ listPlatformOrganizations: mocks.orgs }));
 vi.mock("@/lib/ai-catalog-admin", () => ({
   listPublicationReviews: mocks.reviews,
   decidePublicationReview: mocks.decide,
@@ -40,6 +42,7 @@ vi.mock("@/lib/ai-catalog-admin", () => ({
   updatePlatformAiCatalogEntry: mocks.update,
   setPlatformAiCatalogState: mocks.state,
 }));
+import { CatalogPublicationReviews } from "@/components/admin/catalog-publication-reviews";
 import { PlatformAiCatalog } from "@/components/admin/platform-ai-catalog";
 const row = {
   orgId: PLATFORM_CATALOG_ORG_ID,
@@ -380,4 +383,189 @@ it("checks the audience before publishing and never submits a cancelled change",
   fireEvent.click(dialog().getByRole("button", { name: "确认提交" }));
   await waitFor(() => expect(screen.queryByTestId("ai-catalog-publish-confirmation")).toBeNull());
   expect(mocks.state).toHaveBeenCalledWith(expect.objectContaining({ id: row.id }), "publish", { audience: "all" });
+});
+
+describe("目录查找与浏览", () => {
+  const entries = [
+    { ...row, id: "ten", name: "Brief 10", versionId: "V-780", description: "Analysis across teams", published: true },
+    { ...row, id: "two", name: "Brief 2", versionId: "V-781", description: "Team review", enabled: false, published: true },
+    { ...row, id: "one", name: "Brief 1", versionId: "V-782", authoredByMe: false },
+  ];
+  const list = () => within(screen.getByTestId("platform-agent-list"));
+  const detail = () => within(screen.getByTestId("platform-agent-detail"));
+  const search = () => screen.getByRole("searchbox");
+  async function open() {
+    mocks.list.mockResolvedValue({ entries, nextCursor: null });
+    render(<PlatformAiCatalog kind="agent" />);
+    await screen.findByTestId("platform-agent-list");
+  }
+  it("searches full-width terms across the description, name and version, and clears only text on Escape", async () => {
+    await open();
+    fireEvent.change(screen.getByTestId("platform-agent-status"), { target: { value: "已发布" } });
+    fireEvent.change(search(), { target: { value: "  REVIEW  ｂｒｉｅｆ   v-781" } });
+    expect(list().getAllByRole("button")).toHaveLength(1);
+    expect(list().getByText("Brief 2")).toBeInTheDocument();
+    fireEvent.keyDown(search(), { key: "Escape" });
+    expect(search()).toHaveValue("");
+    expect(list().getAllByRole("button")).toHaveLength(2);
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+  });
+  it("combines availability with publication and authorship and restores focus after clearing all filters", async () => {
+    await open();
+    fireEvent.change(screen.getByTestId("platform-agent-availability"), { target: { value: "disabled" } });
+    expect(list().getAllByRole("button")).toHaveLength(1);
+    expect(list().getByText("已停用")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("platform-agent-source"), { target: { value: "其他作者" } });
+    expect(screen.getByTestId("platform-agent-no-match")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "清空筛选" }));
+    expect(search()).toHaveFocus();
+    expect(list().getAllByRole("button")).toHaveLength(3);
+    fireEvent.change(screen.getByTestId("platform-agent-availability"), { target: { value: "unavailable" } });
+    expect(list().getByText("Brief 1")).toBeInTheDocument();
+  });
+  it("sorts by localized numeric names and retains the selected item and its position", async () => {
+    await open();
+    fireEvent.click(list().getByText("Brief 10"));
+    fireEvent.click(screen.getByRole("button", { name: "按名称升序排列" }));
+    expect(list().getAllByRole("button")[0]).toHaveTextContent("Brief 1");
+    expect(detail().getByText("3 / 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "按名称降序排列" }));
+    expect(detail().getByText("1 / 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "恢复目录默认顺序" }));
+    expect(list().getAllByRole("button")[0]).toHaveTextContent("Brief 10");
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+  });
+  it("keeps IME and input shortcuts isolated, navigates results, opens and closes with focus restoration", async () => {
+    await open();
+    const rows = list().getAllByRole("button");
+    fireEvent.keyDown(search(), { key: "Enter", isComposing: true });
+    expect(screen.queryByTestId("platform-agent-detail")).toBeNull();
+    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    expect(rows[0]).toHaveFocus();
+    fireEvent.keyDown(rows[0]!, { key: "End" });
+    expect(rows[2]).toHaveFocus();
+    fireEvent.keyDown(rows[2]!, { key: "ArrowUp" });
+    expect(rows[1]).toHaveFocus();
+    fireEvent.keyDown(rows[1]!, { key: "Home" });
+    expect(rows[0]).toHaveFocus();
+    fireEvent.keyDown(search(), { key: "Enter" });
+    await waitFor(() => expect(screen.getByTestId("platform-agent-detail")).toHaveFocus());
+    fireEvent.keyDown(detail().getByRole("combobox"), { key: "Escape" });
+    expect(detail().getByText("Brief 10")).toBeInTheDocument();
+    fireEvent.click(detail().getByRole("button", { name: "下一个条目" }));
+    fireEvent.keyDown(screen.getByTestId("platform-agent-detail"), { key: "Escape" });
+    await waitFor(() => expect(rows[1]).toHaveFocus());
+  });
+  it("keeps selection on refresh only while the same item exists", async () => {
+    await open();
+    fireEvent.click(list().getByText("Brief 2"));
+    mocks.list.mockResolvedValueOnce({ entries: [{ ...entries[1], name: "After refresh" }], nextCursor: null });
+    fireEvent.click(screen.getByTestId("platform-agent-refresh"));
+    await waitFor(() => expect(detail().getByText("After refresh")).toBeInTheDocument());
+    mocks.list.mockResolvedValueOnce({ entries: [entries[0]], nextCursor: null });
+    fireEvent.click(screen.getByTestId("platform-agent-refresh"));
+    await screen.findByText("Brief 10");
+    expect(screen.queryByTestId("platform-agent-detail")).toBeNull();
+  });
+});
+
+describe("编辑与发布保护", () => {
+  async function create(kind: "agent" | "skill" = "agent", importing = false) {
+    mocks.list.mockResolvedValue({ entries: [], nextCursor: null });
+    render(<PlatformAiCatalog kind={kind} />);
+    await screen.findByTestId(`platform-${kind}-empty`);
+    fireEvent.click(screen.getByRole("button", { name: importing ? "导入" : "新建" }));
+    return within(screen.getByTestId("ai-catalog-editor"));
+  }
+
+  it("requires meaningful names and Skill content, focuses the first invalid field and protects dirty changes", async () => {
+    const editor = await create("skill");
+    for (const label of ["名称", "稳定名称", "SKILL.md 内容"]) {
+      fireEvent.change(editor.getByLabelText(label), { target: { value: "   " } });
+    }
+    fireEvent.click(editor.getByRole("button", { name: "保存草稿" }));
+    expect(editor.getAllByRole("alert")).toHaveLength(3);
+    expect(editor.getByLabelText("名称")).toHaveFocus();
+    expect(mocks.create).not.toHaveBeenCalled();
+    fireEvent.change(editor.getByLabelText("名称"), { target: { value: "Keep this" } });
+    fireEvent.click(editor.getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
+    expect(editor.getByLabelText("名称")).toHaveValue("Keep this");
+    fireEvent.click(screen.getByTestId("ai-catalog-editor-close"));
+    fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
+    expect(screen.queryByTestId("ai-catalog-editor")).toBeNull();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an oversized model ID or instructions without truncating the draft", async () => {
+    const editor = await create();
+    fireEvent.change(editor.getByLabelText("名称"), { target: { value: "Agent" } });
+    fireEvent.change(editor.getByLabelText("模型 ID（可选）"), { target: { value: "a".repeat(256) } });
+    fireEvent.change(editor.getByLabelText("角色指令"), { target: { value: "x".repeat(100001) } });
+    fireEvent.click(editor.getByRole("button", { name: "保存草稿" }));
+    expect(editor.getAllByRole("alert")).toHaveLength(2);
+    expect(editor.getByLabelText("角色指令")).toHaveValue("x".repeat(100001));
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("disables editing while parsing, names the file and retains input after an invalid import", async () => {
+    const editor = await create("agent", true);
+    const file = editor.getByLabelText("从 Agent JSON 导入");
+    const choose = (content: unknown) => fireEvent.change(file, { target: { files: [content] } });
+    choose({ name: "example.json", size: 1024, text: async () => JSON.stringify({ name: "From file", instructions: "Answer" }) });
+    expect(editor.getByLabelText("名称")).toBeDisabled();
+    expect(editor.getByRole("button", { name: "保存草稿" })).toBeDisabled();
+    expect(await editor.findByText(/example.json/, {}, { timeout: 15000 })).toBeInTheDocument();
+    expect(editor.getByLabelText("名称")).toHaveValue("From file");
+    choose({ name: "bad.json", size: 1, text: async () => "{" });
+    expect(await editor.findByRole("alert")).toHaveTextContent("JSON");
+    expect(editor.getByLabelText("名称")).toHaveValue("From file");
+    choose({ size: 4100001 });
+    expect(editor.getByRole("alert")).toHaveTextContent("4100000");
+  });
+
+  it("preserves selected recipients across searches and shows exact recipients and version before publication", async () => {
+    const entry = { ...row, versionId: "immutable-v1" };
+    mocks.list.mockResolvedValue({ entries: [entry], nextCursor: null });
+    const org = { orgId: "org-a", name: "North" };
+    mocks.orgs.mockResolvedValueOnce({ organizations: [org, org, { orgId: PLATFORM_CATALOG_ORG_ID, name: "Hidden" }], nextCursor: null });
+    mocks.orgs.mockResolvedValueOnce({ organizations: [], nextCursor: null });
+    render(<PlatformAiCatalog kind="agent" />);
+    fireEvent.click(await screen.findByText(row.name));
+    fireEvent.change(screen.getByLabelText("管理范围"), { target: { value: "organizations" } });
+    const checkbox = await screen.findByRole("checkbox");
+    fireEvent.click(checkbox);
+    fireEvent.click(within(screen.getByTestId("platform-agent-list")).getByText(row.name));
+    expect(checkbox).toBeChecked();
+    fireEvent.change(screen.getByLabelText("搜索组织"), { target: { value: "South" } });
+    expect(await screen.findByText("没有匹配的组织。", {}, { timeout: 10000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "发布" }));
+    const dialog = screen.getByTestId("ai-catalog-publish-confirmation");
+    expect(dialog).toHaveTextContent("org-a");
+    expect(dialog).toHaveTextContent("North");
+    expect(dialog).toHaveTextContent("immutable-v1");
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "清空选择" }));
+    expect(screen.getByRole("button", { name: "发布" })).toBeDisabled();
+    expect(mocks.state).not.toHaveBeenCalled();
+  });
+
+  it("searches immutable reviews by submitter and version without replacing the typed return reason", async () => {
+    mocks.reviews.mockResolvedValue([{
+      id: "req-a", kind: "agent", submittedBy: "writer-a", submittedAt: "2026-12-10T12:00:00Z",
+      orgId: "org-x", entityId: "agent-x", versionId: "v-900", status: "pending",
+      definition: { kind: "agent", input: { name: "Spec", instructions: "Review content" } },
+    }]);
+    render(<CatalogPublicationReviews kind="agent" />);
+    const reason = await screen.findByLabelText("审核理由（必填）");
+    fireEvent.change(reason, { target: { value: "Explain scope" } });
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "mismatch" } });
+    expect(screen.queryByText("Review content")).toBeNull();
+    fireEvent.change(search, { target: { value: "v-900 WRITER-A" } });
+    expect(screen.getByLabelText("审核理由（必填）")).toHaveValue("Explain scope");
+    expect(screen.getByText("writer-a")).toBeVisible();
+    expect(mocks.reviews).toHaveBeenCalledTimes(1);
+    mocks.reviews.mockResolvedValue([]);
+  });
 });

@@ -157,6 +157,9 @@ describe("OrganizationToolsScreen (#7857 capability binding)", () => {
 
     expect(await screen.findByTestId("org-tools-readiness-badge")).toHaveAttribute("data-readiness-state", "denied");
     fireEvent.click(await screen.findByTestId("org-tools-grant-delete"));
+    expect(mocks.deleteOrgToolCapabilityGrant).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toHaveTextContent("mcp:kb-1");
+    fireEvent.click(screen.getByTestId("org-tools-confirm-delete"));
 
     await waitFor(() => {
       expect(mocks.deleteOrgToolCapabilityGrant).toHaveBeenCalledWith({
@@ -222,6 +225,7 @@ describe("Tool grant guardrails", () => {
     const server = screen.getByTestId("org-tools-pick-server-kb-1");
     fireEvent.click(server);
     expect(server).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/This binding already exists/)).toBeVisible();
     const submit = screen.getByTestId("org-tools-grant-submit");
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByTestId("org-tools-grant-category"), { target: { value: "bad category" } });
@@ -233,6 +237,10 @@ describe("Tool grant guardrails", () => {
   it("filters the list and opens an edit form without changing an existing grant", async () => {
     mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [binding] });
     render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Grant decision" }), {target:{value:"denied"}});
+    expect(screen.queryByTestId("org-tools-grant-row")).toBeNull();
+    fireEvent.click(screen.getByRole("button", {name:"Clear filters"}));
+    expect(screen.getByTestId("org-tools-grant-row")).toBeVisible();
     fireEvent.change(await screen.findByRole("combobox", { name: "Status" }), { target: { value: "disabled" } });
     expect(screen.queryByTestId("org-tools-grant-row")).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "all" } });

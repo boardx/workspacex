@@ -59,3 +59,16 @@ it("opens the governance consent panel from the reporting page deep link", () =>
     window.history.replaceState(null, "", "/");
   }
 });
+
+it("finds module names in either language and preserves the selected group across category changes", () => {
+  render(<PlatformConfigurationScreen state="default" />);
+  const search = screen.getByRole("searchbox", { name: "搜索模块" });
+  fireEvent.change(search, { target: { value: "diagnostics" } });
+  fireEvent.click(screen.getByRole("button", { name: "运行诊断" }));
+  expect(screen.getByRole("link")).toHaveAttribute("href", "/platform-admin/ops-status");
+  fireEvent.change(search, { target: { value: "no-match" } });
+  fireEvent.click(screen.getByRole("button", { name: "清空搜索" }));
+  fireEvent.click(screen.getByRole("button", { name: "系统配置" }));
+  fireEvent.click(screen.getByRole("button", { name: "模块配置" }));
+  expect(screen.getByRole("button", { name: "运行诊断" })).toHaveAttribute("aria-pressed", "true");
+});

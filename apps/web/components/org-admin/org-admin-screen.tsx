@@ -336,8 +336,14 @@ function MemberCredits({member,orgId}:{member:MemberCreditQuotaSnapshot["members
   const { t, locale } = useI18n();
   if (!member) return <><span>—</span><span>—</span></>;
   return <>
-    <span className="text-12 tabular-nums">{member.usedCredits.toLocaleString(locale)} / {member.monthlyLimit.toLocaleString(locale)}</span>
+    <span className="min-w-0 break-words text-12 tabular-nums">
+      <span className="xl:sr-only">{t("orgPeople.credits")} </span>
+      {member.usedCredits.toLocaleString(locale)} / {member.monthlyLimit.toLocaleString(locale)}
+      {member.heldCredits > 0 && <span className="block text-muted-foreground">{t("orgPeople.held", { count: member.heldCredits.toLocaleString(locale) })}</span>}
+      {member.usedCredits + member.heldCredits >= member.monthlyLimit && <span className="block text-warning">{t("orgPeople.limitReached")}</span>}
+    </span>
     <Link className="flex items-center gap-1 py-1 text-12 font-medium text-accent-foreground transition-colors duration-fast hover:underline"
+      aria-label={t("orgPeople.personalCredits", { name: member.displayName || member.email })}
       href={{pathname:"/admin/members",query:{org:orgId,member:member.userId}}}>
       {t("orgPeople.adjust")}<ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
     </Link>
@@ -355,17 +361,23 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
   const [failureMessage, setFailureMessage] = React.useState<unknown>(null);
   const [out, setOut] = React.useState<ListOrgMembersOut | null>(null);
   const [query, setQuery] = React.useState("");
-  const showCredits = isAdmin && !!currentUserId && out !== null;
+  const showCredits = isAdmin && !!currentUserId && out !== null && state === "default";
+  const [creditFailed, setCreditFailed] = React.useState(false);
+  const [retry, retryCredits] = React.useReducer((n: number) => n + 1, 0);
+  const [sort, setSort] = React.useState("default");
+  const [selfOnly, setSelfOnly] = React.useState(false);
   const [credits, setCredits] = React.useState<MemberCreditQuotaSnapshot | null>(null);
   // Credit data is supplementary. It must never prevent the roster from loading.
   React.useEffect(() => {
+    setCreditFailed(false);
+    setCredits(null);
     if (!showCredits) return;
     let active = true;
     void getMemberCreditQuotas(orgId).then(snapshot => {
       if (active && snapshot?.enterprise) setCredits(snapshot);
-    }).catch(() => { if (active) setCredits(null); });
+    }).catch(() => { if (active) setCreditFailed(true); });
     return () => { active = false; };
-  }, [orgId, showCredits]);
+  }, [orgId, showCredits, retry]);
   const quotaById = React.useMemo(() => new Map(credits?.members.map(m => [m.userId, m])), [credits]);
   const [roleFilter, setRoleFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
@@ -413,11 +425,14 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
 
   const matches = matchesPeople(query);
   const filteredMembers = (out?.members ?? []).filter(m =>
-    matches(m.displayName, m.email) &&
+    matches(m.displayName, m.email, m.userId) &&
+    (!selfOnly || m.userId === currentUserId) &&
     (roleFilter === "all" || m.orgRole === roleFilter) &&
     (statusFilter === "all" || m.status === statusFilter),
   );
-  const { visibleRows, pagination } = usePeoplePage(filteredMembers, [query, roleFilter, statusFilter]);
+  if (sort === "name") filteredMembers.sort((a, b) => a.displayName.localeCompare(b.displayName, locale, { numeric: true }));
+  if (sort === "recent") filteredMembers.sort((a, b) => Date.parse(b.joinedAt) - Date.parse(a.joinedAt));
+  const { visibleRows, pagination } = usePeoplePage(filteredMembers, [query, roleFilter, statusFilter, sort, String(selfOnly)]);
   // Legacy roles are readable and filterable. Only assignable roles may be written.
   const roles = OrgRoleSchema.options.filter(role => role === roleFilter || AssignableOrgRole.safeParse(role).success || out?.members.some(m => m.orgRole === role));
   return (
@@ -447,6 +462,9 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
           <OrganizationCount label={t("orgMembers.members")} value={out.members.length} />
           <OrganizationCount label={t("role.admin")} value={out.members.filter(m => m.orgRole === "admin").length} />
           <OrganizationCount label={t("orgMembers.suspended")} value={out.members.filter(m => m.status === "suspended").length} />
+          <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={state === "loading"} onClick={() => void load()}>
+            <RotateCcw className="size-3.5" aria-hidden />{t("orgPeople.refreshMembers")}
+          </Button>
         </div>
         <div className="flex flex-wrap gap-3">
           <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchMembers")} placeholder={t("orgPeople.searchMembers")} value={query} onChange={e => setQuery(e.target.value)} />
@@ -456,12 +474,24 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
           <select className={selectStyle} aria-label={t("orgPeople.status")} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
             <option value="all">{t("orgPeople.allStatuses")}</option><option value="active">{t("orgPeople.active")}</option><option value="suspended">{t("orgMembers.suspended")}</option>
           </select>
-          {(query || roleFilter !== "all" || statusFilter !== "all") && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setRoleFilter("all"); setStatusFilter("all"); }}>
+          <select className={selectStyle} aria-label={t("orgPeople.sortMembers")} value={sort} onChange={e => setSort(e.currentTarget.value)}>
+            <option value="default">{t("orgPeople.original")}</option>
+            <option value="name">{t("orgPeople.byName")}</option>
+            <option value="recent">{t("orgPeople.recent")}</option>
+          </select>
+          {currentUserId && <label className="flex items-center gap-2 text-13">
+            <input type="checkbox" checked={selfOnly} onChange={e => setSelfOnly(e.currentTarget.checked)} />{t("orgPeople.thisAccount")}
+          </label>}
+          {(query || roleFilter !== "all" || statusFilter !== "all" || selfOnly || sort !== "default") && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setRoleFilter("all"); setStatusFilter("all"); setSort("default"); setSelfOnly(false); }}>
               {t("orgPeople.reset")}
             </Button>
           )}
         </div>
+        {creditFailed && <div role="status" className="flex flex-wrap items-center gap-2 text-12 text-muted-foreground">
+          {t("orgPeople.creditUnavailable")}
+          <Button type="button" size="sm" variant="outline" onClick={retryCredits}>{t("orgPeople.retryCredits")}</Button>
+        </div>}
       </>}
       <StateShell
         state={state}
@@ -713,13 +743,15 @@ const orgRoleOptions = (t: Translator): ReadonlyArray<{ id: OrgRole; label: stri
 
 // export 仅供 `tests/ui/org-admin-invite-form-novalidate.test.tsx` 机械钉 noValidate（两次复发的 bug），别在别处 import。
 export function InviteMemberForm({
-  orgId, onSucceeded, onFailed, onNotice,
+  orgId, onSucceeded, onFailed, onNotice, pendingEmails, onFind,
 }: {
   orgId: string;
   onSucceeded: (text: string) => void;
   onFailed: (text: string) => void;
   /** Internal screen feedback remains translatable; legacy string callbacks stay compatible. */
   onNotice?: (notice: LocalizedNotice) => void;
+  pendingEmails?: readonly string[];
+  onFind?: (email: string) => void;
   /** Legacy API compatibility only. Individual tokens are delivered by email. */
   onLink?: (link: OneTimeLink) => void;
 }) {
@@ -729,6 +761,7 @@ export function InviteMemberForm({
   const [submitting, setSubmitting] = React.useState(false);
   const [fieldError, setFieldError] = React.useState<Feedback | null>(null);
   const emailRef = React.useRef<HTMLInputElement>(null);
+  const existing = pendingEmails?.find(value => value.toLowerCase() === email.trim().toLowerCase());
   React.useEffect(() => {
     if (fieldError && !submitting) emailRef.current?.focus();
   }, [fieldError, submitting]);
@@ -799,7 +832,7 @@ export function InviteMemberForm({
             autoCapitalize="none"
             spellCheck={false}
             required
-            aria-describedby={fieldError ? "err-invite-email" : undefined}
+            aria-describedby={fieldError ? "err-invite-email" : existing ? "pending-email" : undefined}
             type="email"
             value={email}
             onChange={(e) => {
@@ -811,6 +844,10 @@ export function InviteMemberForm({
             data-testid="org-admin-invite-email"
             aria-invalid={fieldError !== null}
           />
+          {existing && !fieldError && <div id="pending-email" role="status" className="flex flex-wrap items-center gap-1 text-12 text-warning">
+            {t("orgPeople.pendingExists")}
+            <Button variant="ghost" size="sm" type="button" onClick={() => onFind?.(existing)}>{t("orgPeople.viewExisting")}</Button>
+          </div>}
           {fieldError ? (
             <p role="alert" id="err-invite-email" data-testid="err-invite-email" className="break-all text-12 text-destructive">{fieldError(t, locale)}</p>
           ) : null}
@@ -836,10 +873,11 @@ export function InviteMemberForm({
 }
 
 function InviteRow({
-  orgId, invite, onChanged, onSucceeded, onFailed, deadline, onResent,
+  orgId, invite, onChanged, onSucceeded, onFailed, deadline, onResent, canManage,
 }: {
   orgId: string;
   invite: ListOrgInvitesOut["invites"][number];
+  canManage: boolean;
   deadline: number;
   onResent: (seconds: number) => void;
   onChanged: () => void;
@@ -862,7 +900,7 @@ function InviteRow({
     return () => window.clearInterval(timer);
   }, [coolingDown, deadline]);
   const resendLabel = coolingDown ? t("orgPeople.cooldown", { seconds: cooldown }) : t("orgMembers.resend");
-  const canResend = ["pending", "send-failed", "awaiting-review"].includes(invite.status);
+  const canResend = canManage && ["pending", "send-failed", "awaiting-review"].includes(invite.status);
   const canRevoke = canResend;
 
   async function run(action: () => Promise<Feedback>) {
@@ -1005,6 +1043,7 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
     return () => clearTimeout(t);
   }, [banner]);
 
+  const [inviteSort, setInviteSort] = React.useState("default");
   const [inviteQuery, setInviteQuery] = React.useState("");
   const [inviteStatus, setInviteStatus] = React.useState("all");
   const [mine, setMine] = React.useState(false);
@@ -1012,9 +1051,11 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const filteredInvites = (out?.invites ?? []).filter(inv =>
     matches(inv.email, inv.invitedBy) &&
     (!mine || inv.invitedByUserId === session?.userId) &&
-    (inviteStatus === "all" || inv.status === inviteStatus),
+    (inviteStatus === "all" || inv.status === inviteStatus ||
+      (inviteStatus === "attention" && (inv.status === "send-failed" || inv.status === "awaiting-review"))),
   );
-  const { visibleRows, pagination } = usePeoplePage(filteredInvites, [inviteQuery, inviteStatus, String(mine)]);
+  if (inviteSort === "expiry") filteredInvites.sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
+  const { visibleRows, pagination } = usePeoplePage(filteredInvites, [inviteQuery, inviteStatus, String(mine), inviteSort]);
   const canManage = isAdmin && state !== "denied";
   React.useEffect(() => {
     if (canManage && new URLSearchParams(window.location.search).get("compose") === "1") {
@@ -1024,10 +1065,13 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const view = canManage ? inviteTab : "email";
   return (
     <div className="flex flex-col gap-3 pt-3">
-      {out && <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+      {out && view === "email" && <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
         <OrganizationCount label={t("orgMembers.invitations")} value={out.invites.length} />
         <OrganizationCount label={t("orgMembers.pendingAcceptance")} value={out.invites.filter(i => i.status === "pending").length} />
         <OrganizationCount label={t("orgMembers.used")} value={out.invites.filter(i => i.status === "used").length} />
+        <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={state === "loading"} onClick={() => void load()}>
+          <RotateCcw className="size-3.5" aria-hidden />{t("orgPeople.refreshInvites")}
+        </Button>
       </div>}
       <Tabs value={view} onValueChange={setInviteTab}>
         {canManage && <TabsList className="flex w-full flex-wrap gap-2">
@@ -1038,13 +1082,19 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
       {out && <div className="flex flex-wrap items-center gap-3">
         <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchInvites")} placeholder={t("orgPeople.searchInvites")} value={inviteQuery} onChange={e => setInviteQuery(e.target.value)} />
         <select className={selectStyle} aria-label={t("orgPeople.status")} value={inviteStatus} onChange={e => setInviteStatus(e.target.value)}>
-          <option value="all">{t("orgPeople.allStatuses")}</option>{Object.entries(INVITE_STATUS_KEYS).map(([status, key]) => <option key={status} value={status}>{t(key)}</option>)}
+          <option value="all">{t("orgPeople.allStatuses")}</option>
+          <option value="attention">{t("orgPeople.actionNeeded")}</option>
+          {Object.entries(INVITE_STATUS_KEYS).map(([status, key]) => <option key={status} value={status}>{t(key)}</option>)}
+        </select>
+        <select className={selectStyle} aria-label={t("orgPeople.sortInvites")} value={inviteSort} onChange={e => setInviteSort(e.currentTarget.value)}>
+          <option value="default">{t("orgPeople.original")}</option>
+          <option value="expiry">{t("orgPeople.soonest")}</option>
         </select>
         {session?.userId && <label className="flex items-center gap-2 text-13">
           <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t("orgPeople.mine")}
         </label>}
-        {(inviteQuery || inviteStatus !== "all" || mine) && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => { setInviteQuery(""); setInviteStatus("all"); setMine(false); }}>
+        {(inviteQuery || inviteStatus !== "all" || mine || inviteSort !== "default") && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setInviteQuery(""); setInviteStatus("all"); setMine(false); setInviteSort("default"); }}>
             {t("orgPeople.reset")}
           </Button>
         )}
@@ -1057,6 +1107,8 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
       {canManage && (
         <InviteMemberForm
           orgId={orgId}
+          pendingEmails={out?.invites.filter(i => i.status === "pending").map(i => i.email)}
+          onFind={email => { setInviteQuery(email); setInviteStatus("pending"); setMine(false); }}
           onSucceeded={(text) => {
             setBanner({ tone: "success", text: () => text });
             void load();
@@ -1093,6 +1145,7 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
               key={inv.inviteId}
               orgId={orgId}
               invite={inv}
+              canManage={canManage}
               deadline={deadlines[inv.inviteId] ?? 0}
               onResent={seconds => {
                 const now = Date.now();

@@ -415,14 +415,9 @@ function AddModelDrawer({
 
   const contextWindowNum = Number(contextWindow);
   const unitPriceNum = Number(unitPrice);
-  const canSubmit =
-    name.trim().length > 0 &&
-    vendor.trim().length > 0 &&
-    Number.isInteger(contextWindowNum) &&
-    contextWindowNum > 0 &&
-    Number.isFinite(unitPriceNum) &&
-    unitPriceNum >= 0 &&
-    !submitting;
+  const contextValid = Number.isSafeInteger(contextWindowNum) && contextWindowNum > 0;
+  const priceValid = unitPrice.trim() !== "" && Number.isFinite(unitPriceNum) && unitPriceNum >= 0;
+  const canSubmit = !!name.trim() && !!vendor.trim() && contextValid && priceValid && !submitting;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -459,7 +454,7 @@ function AddModelDrawer({
       testid="admin-model-panel"
       title={t("model.add")}
       subtitle={t("model.registerSubtitle")}
-      onClose={onClose}
+      onClose={() => { if (!submitting) onClose(); }}
       footer={
         <>
           <Button size="sm" variant="ghost" onClick={onClose} disabled={submitting} data-testid="admin-model-panel-cancel">
@@ -477,12 +472,13 @@ function AddModelDrawer({
         </>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3" aria-busy={submitting} onChange={() => setError(null)}>
         <div className="flex gap-1.5" data-testid="admin-model-field-kind">
           <Button
             size="xs"
             variant={kind === "closed-api" ? "primary" : "outline"}
-            onClick={() => setKind("closed-api")}
+            aria-pressed={kind === "closed-api"}
+            onClick={() => { setError(null); setKind("closed-api"); }}
             disabled={submitting}
             data-testid="admin-model-field-kind-closed-api"
           >
@@ -491,7 +487,8 @@ function AddModelDrawer({
           <Button
             size="xs"
             variant={kind === "self-hosted" ? "primary" : "outline"}
-            onClick={() => setKind("self-hosted")}
+            aria-pressed={kind === "self-hosted"}
+            onClick={() => { setError(null); setKind("self-hosted"); }}
             disabled={submitting}
             data-testid="admin-model-field-kind-self-hosted"
           >
@@ -500,6 +497,8 @@ function AddModelDrawer({
         </div>
         <Field
           id="admin-model-field-name"
+          required
+          aria-invalid={name !== "" && !name.trim()}
           label={t("model.name")}
           placeholder={t("model.namePlaceholder")}
           value={name}
@@ -508,12 +507,15 @@ function AddModelDrawer({
         />
         <Field
           id="admin-model-field-vendor"
+          required
+          aria-invalid={vendor !== "" && !vendor.trim()}
           label={t("model.vendor")}
           placeholder={t("model.vendorPlaceholder")}
           value={vendor}
           onChange={(e) => setVendor(e.currentTarget.value)}
           disabled={submitting}
         />
+        {(!name.trim() || !vendor.trim()) && <p className="text-12 text-muted-foreground">{t("model.requiredIdentity")}</p>}
         <Field
           id="admin-model-field-endpoint"
           label={t("model.endpoint")}
@@ -544,9 +546,12 @@ function AddModelDrawer({
           testIdPrefix="admin-model-tag"
           emptyHint={t("model.tagHint")}
         />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field
             id="admin-model-field-context"
+            required
+            aria-invalid={!contextValid}
+            aria-describedby={contextValid ? undefined : "model-context-error"}
             label={t("model.contextInput")}
             type="number"
             min={1}
@@ -559,18 +564,23 @@ function AddModelDrawer({
             label={t("model.priceInput")}
             type="number"
             min={0}
-            step="0.001"
+            required
+            aria-invalid={!priceValid}
+            aria-describedby={priceValid ? undefined : "model-price-error"}
+            step="any"
             value={unitPrice}
             onChange={(e) => setUnitPrice(e.currentTarget.value)}
             disabled={submitting}
           />
         </div>
+        {!contextValid && <p role="alert" className="text-12 text-destructive" id="model-context-error">{t("model.invalidContext")}</p>}
+        {!priceValid && <p role="alert" className="text-12 text-destructive" id="model-price-error">{t("model.invalidPrice")}</p>}
         <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 p-2.5">
           <ShieldCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
           <p className="text-11">{t("model.confidentialWarning")}</p>
         </div>
         {error && (
-          <p className="text-11 text-destructive" data-testid="admin-model-panel-error">
+          <p className="break-words text-11 text-destructive" role="alert" data-testid="admin-model-panel-error">
             {t("model.registrationFailed", { reason: failureText(error.reason, t) })}
           </p>
         )}

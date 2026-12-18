@@ -110,9 +110,11 @@ test("platform and organization Agent and Skill management share the same catalo
       await expect(page.getByRole("dialog").getByTestId("admin-nav")).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(menu).toBeFocused();
-      await search.fill("待办");
+      await search.fill("待办 会议");
       await expect(list.getByRole("button")).toHaveCount(1);
-      await list.getByRole("button").click();
+      await search.press("ArrowDown");
+      await expect(list.getByRole("button")).toBeFocused();
+      await page.keyboard.press("Enter");
       await expect(detail.getByRole("heading")).toHaveText("会议纪要");
       expect(await catalog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await page.screenshot({ path: info.outputPath(`${prefix}-mobile.png`) });

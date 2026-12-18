@@ -83,6 +83,7 @@ function OperationsBody({ state }: { state: UiState }) {
           <PasswordResetThrottlePanel />
         </TabsContent>
         <TabsContent value="cost" forceMount className="mt-5 min-w-0 space-y-4 data-[state=inactive]:hidden">
+          <p className="text-13 text-muted-foreground">{t("platformOps.marketNote")}</p>
           <ConsumptionSettingsPanel market="cn" />
           <PlatformLink href="/platform-admin/configuration">{t("platformOps.usageLink")}</PlatformLink>
         </TabsContent>
@@ -126,6 +127,7 @@ function DiagnosticEmailForm({ action, pending, onEdit, run }: {
   const [email, setEmail] = React.useState("");
   const [invalid, setInvalid] = React.useState(false);
   const inFlight = React.useRef(false);
+  const input = React.useRef<HTMLInputElement>(null);
   const mail = action === "mail";
   const target = email.trim();
 
@@ -137,6 +139,7 @@ function DiagnosticEmailForm({ action, pending, onEdit, run }: {
       : auth.operations.inspectPasswordResetThrottle.in.safeParse({ email: target });
     if (!valid.success) {
       setInvalid(true);
+      input.current?.focus();
       return;
     }
     inFlight.current = true;
@@ -147,6 +150,7 @@ function DiagnosticEmailForm({ action, pending, onEdit, run }: {
     <form noValidate onSubmit={submit} aria-label={t(mail ? "platformOps.mail.title" : "platformOps.throttle.title")}>
       <div className="flex flex-wrap items-center gap-2">
         <input
+          ref={input} spellCheck={false} autoCapitalize="none" autoCorrect="off"
           value={email} readOnly={pending} required={!mail} autoComplete="off"
           onChange={(e) => { setEmail(e.target.value); setInvalid(false); onEdit(); }}
           placeholder={t(mail ? "platformOps.mail.placeholder" : "platformOps.throttle.placeholder")}
@@ -162,6 +166,10 @@ function DiagnosticEmailForm({ action, pending, onEdit, run }: {
           {pending ? t(mail ? "platformOps.mail.sending" : "platformOps.throttle.checking")
             : t(mail ? "platformOps.mail.send" : "platformOps.throttle.check")}
         </Button>
+        {email && <Button type="button" size="sm" variant="outline" disabled={pending}
+          onClick={() => { setEmail(""); setInvalid(false); onEdit(); input.current?.focus(); }}>
+          {t(mail ? "platformOps.clearMail" : "platformOps.clearThrottle")}
+        </Button>}
       </div>
       {invalid && <p role="alert" id={id} className="mt-1 text-12 text-destructive">{t("platformOps.invalidEmail")}</p>}
     </form>
@@ -237,7 +245,7 @@ function TestMailPanel() {
 type ThrottleState =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "ready"; email: string; out: InspectPasswordResetThrottleOut }
+  | { kind: "ready"; email: string; out: InspectPasswordResetThrottleOut; checkedAt: string }
   | { kind: "failed"; reasonCode: ReturnType<typeof describeFailure> };
 
 /**
@@ -253,7 +261,7 @@ function PasswordResetThrottlePanel() {
     setState({ kind: "checking" });
     try {
       const out = await inspectPasswordResetThrottle(target);
-      setState({ kind: "ready", email: target, out });
+      setState({ kind: "ready", email: target, out, checkedAt: new Date().toISOString() });
     } catch (err) {
       setState({ kind: "failed", reasonCode: describeFailure(err) });
     }
@@ -268,6 +276,7 @@ function PasswordResetThrottlePanel() {
       <DiagnosticEmailForm action="throttle" pending={state.kind === "checking"} onEdit={() => setState({ kind: "idle" })} run={check} />
       {state.kind === "ready" && (
         <div role="status" className="flex flex-col gap-1 break-words text-12 text-card-foreground" data-testid="admin-ops-status-reset-throttle-result">
+          <p className="text-12 text-muted-foreground">{t("platformOps.cooldownAsOf", { time: formatTime(state.checkedAt) })}</p>
           {!state.out.registered ? (
             <p data-testid="admin-ops-status-reset-throttle-unregistered">
               <span className="font-medium">{state.email}</span>{t("platformOps.throttle.unregisteredBeforeTag")}<code className="font-mono text-11">{t("platformOps.throttle.tag")}</code>{t("platformOps.throttle.unregisteredAfterTag")}
@@ -309,9 +318,10 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
   const { t, locale } = useI18n();
   const [cursor, setCursor] = React.useState(buckets.length - 1);
   const [problemsOnly, setProblemsOnly] = React.useState(true);
+  const [downOnly, setDownOnly] = React.useState(false);
   const date = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const intervals = buckets.map((bucket) => {
+  const intervals = buckets.map((bucket, index) => {
     const start = new Date(bucket.from);
     const end = new Date(bucket.to);
     const sameDay = start.toDateString() === end.toDateString();
@@ -321,9 +331,12 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
     const status = bucket.status === "no_data" ? t("platformOps.uptime.noChecks")
       : bucket.status === "up" ? t("platformOps.uptime.up", { checks: bucket.checks })
       : t("platformOps.uptime.down", { down: bucket.downChecks, checks: bucket.checks });
-    return { ...bucket, range, label: `${range} · ${status}` };
+    return { ...bucket, index, range, label: `${range} · ${status}` };
   });
-  const visible = problemsOnly ? intervals.filter((b) => b.status !== "up") : intervals;
+  const problems = intervals.filter(b => b.status !== "up");
+  const previous = problems.filter(b => b.index < cursor).at(-1);
+  const next = problems.find(b => b.index > cursor);
+  const visible = downOnly ? problems.filter(b => b.status === "down") : problemsOnly ? problems : intervals;
   const gaps = intervals.filter((b) => b.status === "no_data").length;
 
   return (
@@ -346,16 +359,33 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
         <div className="flex justify-between gap-2 text-11 tabular-nums text-muted-foreground" aria-hidden>
           <span>{intervals[0]?.range}</span><span className="text-right">{intervals.at(-1)?.range}</span>
         </div>
-        <p className="my-2 rounded-control bg-panel px-3 py-2 text-13 font-medium tabular-nums" data-testid="uptime-selection">{intervals[cursor]?.label}</p>
+        <p className="my-2 rounded-control bg-panel px-3 py-2 text-13 font-medium tabular-nums" data-testid="uptime-selection" aria-live="polite">
+          {intervals[cursor]?.label}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" disabled={!previous} onClick={() => previous && setCursor(previous.index)}>{t("platformOps.previousIssue")}</Button>
+          <Button variant="outline" size="sm" disabled={!next} onClick={() => next && setCursor(next.index)}>{t("platformOps.nextIssue")}</Button>
+          <Button variant="ghost" size="sm" disabled={cursor === intervals.length - 1} onClick={() => setCursor(intervals.length - 1)}>{t("platformOps.latest")}</Button>
+          <span className="text-12 text-muted-foreground">{t("platformOps.timeZone", { zone: time.resolvedOptions().timeZone })}</span>
+        </div>
       </>}
       {gaps > 0 && <p className="text-12 text-muted-foreground">{t("platformOps.uptime.gaps", { count: gaps })}</p>}
       <details className="mt-2 border-t border-border pt-3 text-13">
         <summary className="cursor-pointer py-1 font-medium">{t("platformOps.uptime.details")}</summary>
-        <Checkbox className="my-2" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)}
-          label={t("platformOps.uptime.problems")} />
-        {visible.length === 0 ? <p role="status">{t("platformOps.uptime.allClear")}</p> : (
+        <div className="my-2 flex flex-wrap gap-3">
+          <Checkbox checked={problemsOnly} onChange={event => { setProblemsOnly(event.target.checked); setDownOnly(false); }}
+            label={t("platformOps.uptime.problems")} />
+          <Checkbox checked={downOnly} onChange={event => { setDownOnly(event.target.checked); if (event.target.checked) setProblemsOnly(true); }}
+            label={t("platformOps.downOnly")} />
+        </div>
+        {visible.length === 0 ? <p role="status">{t(downOnly ? "platformOps.noDown" : "platformOps.uptime.allClear")}</p> : (
           <ol tabIndex={0} aria-label={t("platformOps.uptime.details")} className="max-h-64 divide-y divide-border overflow-y-auto tabular-nums">
-            {visible.map((b) => <li key={b.from} className={b.status === "down" ? "py-1 text-destructive" : "py-1"}>{b.label}</li>)}
+            {visible.map(b => <li key={b.from}>
+              <button type="button" aria-pressed={cursor === b.index} onClick={() => setCursor(b.index)}
+                className="w-full rounded-control p-2 text-left transition-colors duration-fast hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:font-semibold">
+                <span className={b.status === "down" ? "text-destructive" : undefined}>{b.label}</span>
+              </button>
+            </li>)}
           </ol>
         )}
       </details>

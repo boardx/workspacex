@@ -15,7 +15,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const getLocalOrg = vi.fn();
 const getLocalRuntimeStatus = vi.fn();
@@ -145,4 +145,29 @@ describe("#1172 「我的本地」真栈", () => {
       expect(code, `${rel} 仍在读 mockIdentity()`).not.toMatch(/\bmockIdentity\s*\(/);
     }
   });
+});
+
+it("运行时查询失败时保留模型与成员，点击重试只重新检测运行时", async () => {
+  arrange({models:[model("local","模型","http://localhost:11434")]});
+  getLocalRuntimeStatus.mockRejectedValueOnce(new Error("private detail"));
+  render(<LocalOrgLive/>);
+  expect(await screen.findByTestId("local-org-model-local")).toBeVisible();
+  const alert=await screen.findByRole("alert");
+  expect(alert).not.toHaveTextContent("private detail");
+  fireEvent.click(screen.getByRole("button"));
+  await waitFor(()=>expect(screen.queryByRole("alert")).toBeNull());
+  expect(getLocalRuntimeStatus).toHaveBeenCalledTimes(2);
+  expect(listCapabilities).toHaveBeenCalledTimes(1);
+});
+
+it("本机筛选排除已禁用、局域网和云端模型，支持端点检索", async () => {
+  arrange({models:[model("local","甲","http://localhost:11434"), {...model("off","乙","http://localhost:3000"),enabled:false}, model("remote","丙","https://example.org")]});
+  render(<LocalOrgLive/>);
+  expect(await screen.findByTestId("local-org-model-off")).toHaveAttribute("data-disabled","true");
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.queryByTestId("local-org-model-remote")).toBeNull();
+  expect(screen.queryByTestId("local-org-model-off")).toBeNull();
+  expect(screen.getByTestId("local-org-model-local")).toBeVisible();
+  fireEvent.change(screen.getByRole("searchbox"),{target:{value:"3000"}});
+  expect(screen.queryByTestId("local-org-model-local")).toBeNull();
 });

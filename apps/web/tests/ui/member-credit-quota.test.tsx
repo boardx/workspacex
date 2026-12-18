@@ -19,7 +19,7 @@ it('shows true fractional credits and default monthly limit, switches language w
 });
 it('saves explicit zero and rejects blank, negative and fractional limits',async()=>{
  show();fireEvent.click(await screen.findByTestId('member-credit-adjust-u'));
- for(const invalid of ['', '-1', '1.5']){fireEvent.change(screen.getByTestId('member-credit-limit'),{target:{value:invalid}});fireEvent.click(screen.getByTestId('member-credit-save'));expect(api.setMemberCreditQuota).not.toHaveBeenCalled();}
+ for(const invalid of ['', '-1', '1.5', '1e2', '0x10']){fireEvent.change(screen.getByTestId('member-credit-limit'),{target:{value:invalid}});fireEvent.click(screen.getByTestId('member-credit-save'));expect(api.setMemberCreditQuota).not.toHaveBeenCalled();}
  fireEvent.change(screen.getByTestId('member-credit-limit'),{target:{value:'0'}});fireEvent.click(screen.getByTestId('member-credit-save'));
  await waitFor(()=>expect(api.setMemberCreditQuota).toHaveBeenCalledWith('org','u',0));
 });
@@ -73,16 +73,18 @@ it('paginates members and resets to matching results after filtering',async()=>{
 
 it('previews every member despite filtering and supports skipping or overriding conflicts',async()=>{
  const alice={...snapshot.members[0],usedCredits:2000,heldCredits:0};
- const bob={...alice,userId:'b',displayName:'Bob',usedCredits:500,heldCredits:0};
+ const bob={...alice,userId:'b',displayName:'Bob',email:'bob@example.test',usedCredits:500,heldCredits:0};
  api.getMemberCreditQuotas.mockResolvedValue({...snapshot,members:[alice,bob]});
  api.setMemberCreditQuotas.mockResolvedValue({updated:2});
  show();await screen.findByTestId('member-credit-usage-u');
  fireEvent.change(screen.getByLabelText('Search members by name or email'),{target:{value:'Alice'}});
  fireEvent.click(screen.getByRole('button',{name:'Adjust limits in bulk'}));
+ expect(screen.getByText(/applies to all 2 members/)).toBeTruthy();
  fireEvent.change(document.getElementById('batch-credit-limit')!,{target:{value:'1000'}});
  fireEvent.click(screen.getByRole('button',{name:'Preview'}));
  expect(screen.getByText(/1 of 2 members will be updated/)).toBeTruthy();
  expect(api.setMemberCreditQuotas).not.toHaveBeenCalled();
+ expect(screen.getByText(/Members skipped: 1/)).toBeTruthy();
  const exception=screen.getByLabelText('New limit for Alice (optional)');
  fireEvent.change(exception,{target:{value:'1999'}});
  expect(screen.getByRole('button',{name:'Save'})).toBeDisabled();
@@ -91,6 +93,7 @@ it('previews every member despite filtering and supports skipping or overriding 
  await waitFor(()=>expect(api.setMemberCreditQuotas).toHaveBeenCalledWith('org',[
   {userId:'u',monthlyLimit:2000},{userId:'b',monthlyLimit:1000},
  ]));
+ expect(await screen.findByText(/Members updated: 2/)).toBeTruthy();
 });
 
 it.each([
@@ -106,8 +109,20 @@ it.each([
     await screen.findByTestId("member-credit-adjust-u");
     if (opens) expect(await screen.findByTestId("member-credit-limit")).toHaveValue("5000");
     else expect(screen.queryByTestId("member-credit-limit")).toBeNull();
+    if(search.endsWith('missing'))expect(await screen.findByText(/Member not found/)).toBeTruthy();
     expect(api.setMemberCreditQuota).not.toHaveBeenCalled();
   } finally {
     window.history.replaceState(null, "", previous);
   }
+});
+
+it('explains outstanding holds, filters by quota source and resets the search',async()=>{
+ show();await screen.findByTestId('member-credit-usage-u');
+ expect(screen.getByRole('progressbar',{name:'Credits spent by Alice'})).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Status'),{target:{value:'held'}});
+ expect(screen.getByText('Reserved 3.21')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Status'),{target:{value:'override'}});
+ expect(screen.queryByTestId('member-credit-usage-u')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
+ expect(screen.getByTestId('member-credit-usage-u')).toBeTruthy();
 });

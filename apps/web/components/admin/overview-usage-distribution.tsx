@@ -1,4 +1,5 @@
 "use client";
+import { usageShareLabel } from "./ai-usage-read";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OrganizationSection } from "@/components/org-admin/organization-content";
@@ -11,15 +12,14 @@ const COLORS = ["brand-ink", "success", "ai", "warning", "muted-foreground", "br
 function ModelBreakdown({ usage }: { usage: GetUsageReportOut }) {
   const { t, locale } = useI18n();
   const number = new Intl.NumberFormat(locale);
-  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
+
   let previous = 0;
   const rows = usage.distribution.map((model, index) => {
     const color = "hsl(var(--" + COLORS[index % COLORS.length] + "))";
     const from = previous;
     const share = usage.totalTokens ? Math.min(1, Math.max(0, model.tokens / usage.totalTokens)) : 0;
     previous = Math.min(100, previous + share * 100);
-    const amount = share > 0 && share < 0.001 ? "<" + percent.format(0.001)
-      : share > 0.999 && share < 1 ? ">" + percent.format(0.999) : percent.format(share);
+    const amount = usageShareLabel(share, locale);
     return { ...model, color, amount, segment: color + " " + from + "% " + previous + "%" };
   });
   return (
@@ -68,7 +68,7 @@ export function OverviewUsageDistribution({ usage, error, window: usageWindow, o
     <Button size="icon" variant="ghost" aria-label={t("orgOverviewRedesign.refresh")} disabled={!usage && !error}
       onClick={onRefresh}><RefreshCw aria-hidden className="h-4 w-4" /></Button>
   </>}>
-    {error ? <p role="alert" className="p-5 text-13 text-muted-foreground">{t("adminOverview.dependencyFailure")}</p>
+    {error ? <p role="alert" data-testid="admin-overview-load-failed" className="p-5 text-13 text-muted-foreground">{t("orgPeople.usageUnavailable")}</p>
       : !usage ? <div data-testid="admin-overview-usage-loading" className="m-5 h-44 animate-pulse rounded-lg bg-muted/50" />
       : usage.distribution.length === 0 ? <p className="px-5 py-10 text-center text-13 text-muted-foreground" data-testid="admin-overview-model-usage-empty">{t("orgOverviewRedesign.noModels")}</p>
       : <ModelBreakdown usage={usage} />}

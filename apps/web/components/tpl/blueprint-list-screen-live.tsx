@@ -61,7 +61,10 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
   const [query, setQuery] = React.useState("");
   const [state, setState] = React.useState<BlueprintFilter>("all");
   const [order, setOrder] = React.useState("default");
+  const [duration, setDuration] = React.useState("");
+  const filtering = Boolean(query.trim() || duration || state !== "all");
   function resetFilters() {
+    setDuration("");
     setQuery("");
     setState("all");
   }
@@ -79,39 +82,61 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
   const [newName, setNewName] = React.useState("");
   const [createError, setCreateError] = React.useState<string | null>(null);
   const [createBusy, setCreateBusy] = React.useState(false);
+  const [copying, setCopying] = React.useState<string | null>(null);
+  const [created, setCreated] = React.useState<{ id: string; name: string } | null>(null);
+  const [copyError, setCopyError] = React.useState<string | null>(null);
+  const request = React.useRef<symbol | null>(null);
+  const newButton = React.useRef<HTMLButtonElement>(null);
+  const nameInput = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (creating) nameInput.current?.focus(); }, [creating]);
+  const closeCreate = () => {
+    setCreating(false);
+    setCreateError(null);
+    setNewName("");
+    newButton.current?.focus();
+  };
 
   const refresh = React.useCallback(async (org: string) => {
     if (org === "") return;
+    const ticket = Symbol();
+    request.current = ticket;
     setListBusy(true);
     setListError(null);
     try {
       const out = await listBlueprints(org);
-      setRows([...out]);
+      if (request.current === ticket) {
+        setRows([...out]);
+        setDuration(previous => out.some(row => row.durationTier === previous) ? previous : "");
+      }
     } catch (e) {
-      setListError(describeError(e));
-      setRows(null);
+      if (request.current === ticket) setListError(describeError(e));
     } finally {
-      setListBusy(false);
+      if (request.current === ticket) setListBusy(false);
     }
   }, []);
 
   React.useEffect(() => {
     setRows(null);
     void refresh(orgId);
+    return () => { request.current = null; };
   }, [orgId, refresh]);
 
   const submitCreate = async () => {
-    if (createBusy) return;
+    if (createBusy || copying) return;
     if (newName.trim() === "") {
       setCreateError("名称不能为空");
+      nameInput.current?.focus();
       return;
     }
+    setCreated(null);
+    setCopyError(null);
     setCreateBusy(true);
     setCreateError(null);
     try {
-      await createBlueprint({ orgId, name: newName.trim(), origin: "blank", sourceId: null });
-      setCreating(false);
-      setNewName("");
+      const name = newName.trim();
+      const out = await createBlueprint({ orgId, name, origin: "blank", sourceId: null });
+      setCreated({ id: out.blueprintId, name });
+      closeCreate();
       resetFilters();
       await refresh(orgId);
     } catch (e) {
@@ -122,26 +147,37 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
   };
 
   const copyOne = async (source: BlueprintRow) => {
+    if (copying || createBusy) return;
+    setCopying(source.blueprintId);
+    setCopyError(null);
+    setCreated(null);
+    const name = blueprintI18n("blueprintFlow.copyName", { name: source.name });
     try {
-      await createBlueprint({
+      const out = await createBlueprint({
         orgId,
-        name: blueprintI18n("blueprintFlow.copyName", { name: source.name }),
+        name,
         origin: "copy",
         sourceId: source.blueprintId,
       });
+      setCreated({ id: out.blueprintId, name });
       resetFilters();
       await refresh(orgId);
     } catch (e) {
-      setListError(describeError(e));
+      setCopyError(source.name + " · " + localizeBlueprintCopy(blueprintI18n, describeError(e)));
+    } finally {
+      setCopying(null);
     }
   };
 
-  const term = query.trim().toLocaleLowerCase(locale);
+  const term = query.normalize("NFKC").trim().toLocaleLowerCase(locale);
+  const tiers = Array.from(new Set((rows ?? []).map(row => row.durationTier)));
+  const hasDuration = duration !== "";
   const visible = (rows ?? []).filter(row =>
-    (state === "all" || state === row.state) &&
-    [row.name, row.blueprintId].some(value => value.toLocaleLowerCase(locale).includes(term)),
+    (state === "all" || state === row.state) && (!hasDuration || row.durationTier === duration) &&
+    [row.name, row.blueprintId].some(value => value.normalize("NFKC").toLocaleLowerCase(locale).includes(term)),
   );
-  if (order === "name") visible.sort((a,b) => a.name.localeCompare(b.name, locale));
+  if (order === "name") visible.sort((a,b) => a.name.localeCompare(b.name, locale, { numeric: true, sensitivity: "base" }));
+  if (order === "uses") visible.sort((a,b) => b.appliedProjectCount - a.appliedProjectCount);
   if (order === "version") visible.sort((a,b) => b.versionNumber - a.versionNumber);
 
   return (
@@ -152,7 +188,7 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
           <p className="text-13 text-muted-foreground">{blueprintI18n("blueprintFlow.templateInfo")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="primary" data-testid="tpl-live-new" onClick={() => { setCreating(true); setCreateError(null); }}>
+          <Button size="sm" variant="primary" ref={newButton} aria-expanded={creating} data-testid="tpl-live-new" onClick={() => { setCreating(true); nameInput.current?.focus(); }}>
             <Plus aria-hidden className="h-4 w-4" />{blueprintI18n("blueprintFlow.newTemplate")}
           </Button>
           <Button size="sm" variant="outline" data-testid="tpl-live-refresh" onClick={() => refresh(orgId)} disabled={listBusy}>
@@ -176,16 +212,28 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
             value={query} onChange={event => setQuery(event.target.value)}
             placeholder={blueprintI18n("blueprintFlow.findTemplate")} aria-label={blueprintI18n("blueprintFlow.findTemplate")} />
         </label>
+        {(tiers.length > 1 || hasDuration) && (
+          <select className="h-9 max-w-full rounded-control border bg-card px-2 text-13" data-testid="tpl-live-duration"
+            value={hasDuration ? duration : ""} onChange={event => setDuration(event.target.value)}
+            aria-label={blueprintI18n("blueprintFlow.filterByDuration")}>
+            <option value="">{blueprintI18n("blueprintFlow.durationFilter")}</option>
+            {tiers.map(tier => <option key={tier} value={tier}>{localizeBlueprintCopy(blueprintI18n, DURATION_TIER_LABEL[tier])}</option>)}
+          </select>
+        )}
         <select className="h-9 min-w-0 rounded-control border bg-background px-2 text-13"
           data-testid="tpl-live-sort" value={order} onChange={event => setOrder(event.target.value)}
           aria-label={blueprintI18n("blueprintFlow.templateOrder")}>
           <option value="default">{blueprintI18n("blueprintFlow.defaultSort")}</option>
           <option value="name">{blueprintI18n("blueprintFlow.nameSort")}</option>
+          <option value="uses">{blueprintI18n("blueprintFlow.mostUsed")}</option>
           <option value="version">{blueprintI18n("blueprintFlow.versionSort")}</option>
         </select>
         <TemplateViewSwitch module="blueprint" value={viewMode} onChange={setViewMode} />
+        {filtering && visible.length > 0 && <Button variant="ghost" size="sm" onClick={resetFilters} data-testid="tpl-live-reset">
+          {blueprintI18n("aiCatalog.clearFilters")}
+        </Button>}
         <span aria-live="polite" className="ml-auto text-12 tabular-nums text-muted-foreground" data-testid="tpl-live-stats">
-          {rows === null ? (listBusy ? blueprintI18n("brain.loading") : "—") : blueprintI18n("blueprintFlow.value1Items", { value1: String(visible.length) })}
+          {rows === null ? (listBusy ? blueprintI18n("brain.loading") : "—") : filtering ? blueprintI18n("blueprintFlow.matchesOf", { count: visible.length, total: rows.length }) : blueprintI18n("blueprintFlow.value1Items", { value1: String(visible.length) })}
         </span>
       </div>
 
@@ -193,31 +241,46 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
         <Card data-testid="tpl-live-create-form">
           <CardContent className="flex flex-col gap-2 p-3">
             <Label htmlFor="tpl-live-new-name">{blueprintI18n("blueprintFlow.startFromBlankTemplateName")}</Label>
-            <div className="flex items-center gap-2">
+            <form className="flex flex-wrap items-center gap-2"
+              onSubmit={event => { event.preventDefault(); void submitCreate(); }}
+              onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing && !createBusy) closeCreate(); }}>
               <Input
+                className="min-w-0 flex-1 basis-full sm:basis-64" ref={nameInput} readOnly={createBusy}
+                aria-invalid={!!createError} aria-describedby={createError ? "tpl-live-create-error" : undefined}
                 id="tpl-live-new-name"
                 value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+                onChange={(e) => { setNewName(e.target.value); setCreateError(null); }}
                 placeholder={blueprintI18n("blueprintFlow.eGClientCoCreationWorkshop")}
                 data-testid="tpl-live-new-name"
               />
-              <Button size="sm" variant="primary" onClick={() => void submitCreate()} disabled={createBusy} data-testid="tpl-live-create-submit">
+              <Button size="sm" variant="primary" type="submit" disabled={createBusy || copying !== null} data-testid="tpl-live-create-submit">
                 {createBusy ? blueprintI18n("itv.create.pending") : blueprintI18n("projects.create")}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => { setCreating(false); setCreateError(null); }} disabled={createBusy}>{blueprintI18n("aboutMemory.cancel")}</Button>
-            </div>
+              <Button size="sm" variant="ghost" type="button" onClick={closeCreate} disabled={createBusy}>{blueprintI18n("aboutMemory.cancel")}</Button>
+            </form>
             {createError !== null && (
-              <p className="text-11 text-destructive" data-testid="tpl-live-create-error">{localizeBlueprintCopy(blueprintI18n, createError)}</p>
+              <p className="text-11 text-destructive" role="alert" id="tpl-live-create-error" data-testid="tpl-live-create-error">{localizeBlueprintCopy(blueprintI18n, createError)}</p>
             )}
           </CardContent>
         </Card>
       )}
 
+      {created && <div role="status" className="flex flex-wrap items-center gap-2 rounded-control border bg-card p-3 text-13" data-testid="tpl-live-created">
+        <span className="min-w-0 flex-1 break-words">{blueprintI18n("blueprintFlow.templateSaved", { name: created.name })}</span>
+        <Button size="sm" variant="outline" asChild>
+          <Link href={`/tpl/designer?blueprintId=${encodeURIComponent(created.id)}`}>{blueprintI18n("blueprintFlow.editDesign")}</Link>
+        </Button>
+      </div>}
+      {copyError && <p className="break-words text-13 text-destructive" role="alert" data-testid="tpl-live-copy-error">{copyError}</p>}
       {listError !== null && (
-        <p className="text-12 text-destructive" data-testid="tpl-live-list-error">{localizeBlueprintCopy(blueprintI18n, listError)}</p>
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-13 text-destructive" data-testid="tpl-live-list-error">
+          {localizeBlueprintCopy(blueprintI18n, listError)}
+          {rows !== null && <span>{blueprintI18n("blueprintFlow.previousRows")}</span>}
+          <Button variant="outline" size="sm" data-testid="tpl-live-retry" onClick={() => void refresh(orgId)}>{blueprintI18n("blueprintFlow.retryList")}</Button>
+        </div>
       )}
 
-      <div data-testid="admin-blueprint-view-container">
+      <div data-testid="admin-blueprint-view-container" aria-busy={listBusy}>
         {rows === null ? (
           <div className="rounded-lg border border-dashed border-border py-10 text-center text-12 text-muted-foreground" data-testid="tpl-live-empty">
             {listBusy ? blueprintI18n("brain.loading") : listError !== null ? blueprintI18n("orgMembers.loadFailed") : blueprintI18n("blueprintFlow.noTemplatesYet")}
@@ -232,13 +295,15 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
         ) : viewMode === "card" ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="tpl-live-grid">
             {visible.map((row) => (
-              <BlueprintLiveCard key={row.blueprintId} row={row} onCopy={() => void copyOne(row)} />
+              <BlueprintLiveCard key={row.blueprintId} row={row} onCopy={() => void copyOne(row)}
+                busy={copying === row.blueprintId} disabled={createBusy || copying !== null} />
             ))}
           </div>
         ) : (
           <div className="flex flex-col gap-2" data-testid="tpl-live-list">
             {visible.map((row) => (
-              <BlueprintLiveListRow key={row.blueprintId} row={row} onCopy={() => void copyOne(row)} />
+              <BlueprintLiveListRow key={row.blueprintId} row={row} onCopy={() => void copyOne(row)}
+                busy={copying === row.blueprintId} disabled={createBusy || copying !== null} />
             ))}
           </div>
         )}
@@ -266,7 +331,9 @@ function AgendaPreview({ row }: { row: BlueprintRow }) {
   );
 }
 
-function BlueprintLiveCard({ row, onCopy }: { row: BlueprintRow; onCopy: () => void }) {
+type RowProps = { row: BlueprintRow; onCopy: () => void; busy: boolean; disabled: boolean };
+
+function BlueprintLiveCard({ row, onCopy, busy, disabled }: RowProps) {
  const { t: blueprintI18n } = useI18n();
 
   return (
@@ -304,8 +371,9 @@ function BlueprintLiveCard({ row, onCopy }: { row: BlueprintRow; onCopy: () => v
               BP-01 起就真实可用（真库测试覆盖）。两者是契约里两条不同的复制路径
               （同类历史：#991 T9 也记过一次「同一件事两个入口」），本屏用现成能跑的
               那条，不等未实现的 `copyBlueprint` 落地。 */}
-          <Button size="sm" variant="outline" onClick={onCopy} data-testid="tpl-live-card-copy">
-            <Copy aria-hidden className="h-3 w-3" />{blueprintI18n("codeFence.copy")}</Button>
+          <Button size="sm" variant="outline" onClick={onCopy} disabled={disabled} aria-busy={busy}
+            aria-label={blueprintI18n("blueprintFlow.copyTemplate", { name: row.name })} data-testid="tpl-live-card-copy">
+            <Copy aria-hidden className="h-3 w-3" />{blueprintI18n(busy ? "blueprintFlow.copying" : "codeFence.copy")}</Button>
           {/* availableActions 由服务端派生（BP-01 头注：前端不得自行决定能不能删/归档）。
               archive/delete/rollback 三项对应的端点还没实现，BP-01 至今恒返回空数组，
               这不是本屏漏画。 */}
@@ -316,14 +384,16 @@ function BlueprintLiveCard({ row, onCopy }: { row: BlueprintRow; onCopy: () => v
 }
 
 /** 列表视图行——与卡片同一份字段，仅布局从网格换成单列横排（人类原话：「卡片也可以切换为列表」）。 */
-function BlueprintLiveListRow({ row, onCopy }: { row: BlueprintRow; onCopy: () => void }) {
+function BlueprintLiveListRow({ row, onCopy, busy, disabled }: RowProps) {
  const { t: blueprintI18n } = useI18n();
 
   return (
     <Card data-testid={`tpl-live-list-row-${row.blueprintId}`}>
       <CardContent className="flex flex-wrap items-center gap-3 p-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <span className="truncate text-14 font-semibold" data-testid="tpl-live-card-name">{row.name}</span>
+        <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-2 sm:basis-44">
+          <Link href={`/tpl/designer?blueprintId=${encodeURIComponent(row.blueprintId)}`} title={row.name}
+            aria-label={blueprintI18n("blueprintFlow.openTemplate", { name: row.name })}
+            className="truncate text-14 font-semibold underline-offset-4 transition-colors duration-fast hover:underline" data-testid="tpl-live-card-name">{row.name}</Link>
           <Badge tone="neutral" className={row.state === "published" ? "bg-success/10 text-success" : undefined} data-testid="tpl-live-card-state">
             {localizeBlueprintCopy(blueprintI18n, BLUEPRINT_STATE_LABEL[row.state])}
             {row.state === "published" ? ` v${row.versionNumber}` : ""}
@@ -340,8 +410,9 @@ function BlueprintLiveListRow({ row, onCopy }: { row: BlueprintRow; onCopy: () =
             <Pencil aria-hidden className="h-3 w-3" />{blueprintI18n("blueprintFlow.editDesign")}
           </Link>
         </Button>
-        <Button size="xs" variant="outline" onClick={onCopy} data-testid="tpl-live-card-copy">
-          <Copy aria-hidden className="h-3 w-3" />{blueprintI18n("codeFence.copy")}</Button>
+        <Button size="xs" variant="outline" onClick={onCopy} disabled={disabled} aria-busy={busy}
+            aria-label={blueprintI18n("blueprintFlow.copyTemplate", { name: row.name })} data-testid="tpl-live-card-copy">
+          <Copy aria-hidden className="h-3 w-3" />{blueprintI18n(busy ? "blueprintFlow.copying" : "codeFence.copy")}</Button>
       </CardContent>
     </Card>
   );

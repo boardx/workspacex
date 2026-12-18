@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { ADMIN_NAV, ADMIN_SCOPE_META, type AdminModuleKey } from "@/lib/admin-nav-metadata";
-import { LIVE_COUNT_KEYS } from "@/lib/live-admin-nav-counts";
 import type { AdminNavCountSource } from "@/lib/admin-nav-counts";
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { QueryClientTestWrapper } from "../render-with-query";
@@ -89,7 +88,7 @@ it("keeps the live count query and its result when the sidebar locale changes", 
   render(<AdminNav active="agent" />, { wrapper: Harness });
   const count = screen.getByTestId("admin-nav-feedback-drafts-count");
   await waitFor(() => expect(count).toHaveTextContent("4"));
-  expect(requests).toHaveBeenCalledTimes(LIVE_COUNT_KEYS.length);
+  expect(requests).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("admin-nav-skill-count")).toHaveTextContent("—");
   expect(screen.getByTestId("admin-nav-agent-count")).toHaveTextContent("—");
   expect(screen.getByTestId("admin-nav-mcp-count")).toHaveTextContent("—");
@@ -97,5 +96,5 @@ it("keeps the live count query and its result when the sidebar locale changes", 
   expect(screen.getByRole("navigation", { name: "平台后台模块" })).toBeVisible();
   expect(screen.getByTestId("admin-nav-feedback-drafts-count")).toBe(count);
   expect(count).toHaveAccessibleName(expect.stringContaining("共 4 项"));
-  expect(requests).toHaveBeenCalledTimes(LIVE_COUNT_KEYS.length);
+  expect(requests).toHaveBeenCalledTimes(1);
 });

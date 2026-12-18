@@ -65,6 +65,13 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
   const [assetBusy, setAssetBusy] = React.useState(false);
   const [validationAttempt, setValidationAttempt] = React.useState(0);
   const [tab, setTab] = React.useState("edit");
+  const [confirmReset, setConfirmReset] = React.useState(false);
+  const previousTab = React.useRef("edit");
+  function selectTab(next: string) {
+    if (next !== "preview") previousTab.current = next;
+    setConfirmReset(false);
+    setTab(next);
+  }
   const formRef = React.useRef<HTMLFormElement>(null);
   const dirty = config !== null && form !== null && isFormDirty(toFormState(config), form);
   const saving = saveState === "saving";
@@ -96,6 +103,7 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
   }, [dirty]);
 
   function change(next: HomeConfigFormState) {
+    setConfirmReset(false);
     setSaveState("idle");
     setFailure(null);
     setForm(next);
@@ -104,11 +112,12 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
   async function save() {
     if (!form || saving || assetBusy || !dirty) return;
     if (Object.keys(validateForm(form, locale)).length) {
-      setTab("edit");
+      selectTab("edit");
       setValidationAttempt((value) => value + 1);
       return;
     }
     setFailure(null);
+    setConfirmReset(false);
     setSaveState("saving");
     try {
       const saved = await updateHomeConfig(orgId, toUpdateInput(form));
@@ -151,14 +160,26 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
         <span role={feedback.ok ? "status" : "alert"} data-testid={feedback.ok ? "saved" : "home-config-save-error"} className={feedback.ok ? "text-12 text-success" : "text-12 text-destructive"}>{feedback.text}</span>
       )}
       {dirty && !saving && <span className="text-11 text-muted-foreground">{t("homeConfig.unsaved")}</span>}
+      {dirty && !saving && !assetBusy && config && (confirmReset ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-12">{t("orgPeople.discardWarning")}</span>
+          <Button size="sm" variant="outline" onClick={() => setConfirmReset(false)}>{t("adminCommon.cancel")}</Button>
+          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => {
+            change(toFormState(config));
+            setValidationAttempt(0);
+          }}>{t("orgPeople.discard")}</Button>
+        </div>
+      ) : (
+        <Button size="sm" variant="ghost" onClick={()=>setConfirmReset(true)}>{t("orgPeople.restore")}</Button>
+      ))}
       <Button type="submit" form="home-config-editor" variant="primary" disabled={!dirty || saving || assetBusy} data-testid="home-config-save">
         {saving ? t("common.saving") : failure ? t("state.retry") : t("common.save")}
       </Button>
     </>}>
-      <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+      <Tabs value={tab} onValueChange={selectTab} className="min-w-0">
         <TabsList aria-label={t("homeConfig.views")} className="flex flex-wrap gap-1" data-testid="home-config-tabs">
           {([["edit", t("homeConfig.appearance")], ["content", t("homeConfig.content")], ["layout", t("homeConfig.layout")], ["preview", t("homeConfig.preview")]] as const).map(([key, label]) => (
-            <TabsTrigger key={key} value={key} onClick={() => setTab(key)} data-testid={`home-config-tab-${key}`} className="px-2 py-2 sm:px-3">
+            <TabsTrigger key={key} value={key} onClick={() => selectTab(key)} data-testid={`home-config-tab-${key}`} className="px-2 py-2 sm:px-3">
               {label}
             </TabsTrigger>
           ))}
@@ -193,7 +214,7 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
               title={t("orgPeople.livePreview")}
               description={dirty ? t("homeConfig.previewDirty") : t("homeConfig.previewSaved")}
               actions={
-                <Button type="button" variant="outline" size="sm" onClick={() => setTab("preview")} data-testid="home-config-open-preview">
+                <Button type="button" variant="outline" size="sm" onClick={() => selectTab("preview")} data-testid="home-config-open-preview">
                   <Eye aria-hidden className="h-3.5 w-3.5" />{t("homeConfig.preview")}
                 </Button>
               }
@@ -212,7 +233,7 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
             form={form} orgId={orgId} displayName={displayName} dirty={dirty}
             invalid={Object.keys(violations).length > 0}
             saving={saving} assetBusy={assetBusy} status={feedback}
-            onBack={() => setTab("edit")} onSave={() => void save()}
+            onBack={() => selectTab(previousTab.current)} onSave={() => void save()}
           />
         </TabsContent>
       </Tabs>

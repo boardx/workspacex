@@ -43,7 +43,7 @@ export function AiCatalogList({
       authorOf={list.prefix.startsWith("public") ? undefined : row => t(row.authoredByMe ? "aiCatalog.mine" : "aiCatalog.others")}
       availabilityOf={list.prefix.startsWith("public") ? undefined : row => !row.enabled ? "disabled" : row.published ? "enabled" : "unavailable"}
       searchPlaceholder={t("aiCatalog.searchEntries")}
-      searchTextOf={row => [row.id, row.name, row.workSkillId, title(row), description(row)].join(" ")}
+      searchTextOf={row => [row.id, row.versionId, row.name, row.workSkillId, title(row), description(row)].join(" ")}
       tagsOf={() => []}
       emptyState={<p>{emptyLabel ?? t("aiCatalog.empty")}</p>}
       renderCard={row => ({
@@ -60,7 +60,7 @@ export function AiCatalogList({
       detailTitle={title}
       renderDetail={row => (
         <div className="space-y-4">
-          {description(row) && <p className="text-13 leading-relaxed">{description(row)}</p>}
+          {description(row) && <p className="whitespace-pre-wrap break-words text-13 leading-relaxed">{description(row)}</p>}
           {renderDetail(row)}
         </div>
       )}

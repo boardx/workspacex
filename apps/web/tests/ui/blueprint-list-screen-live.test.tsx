@@ -74,6 +74,63 @@ describe("BP-05 /tpl/list：登录 → 真实列表（无编造字段）", () =>
     vi.unstubAllGlobals();
   });
 
+  it("keeps rows during a failed refresh and retries in place", async () => {
+    render(<BlueprintListScreenLive />);
+    const original = await screen.findByTestId("tpl-live-card-bp-real-1");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ reasonCode: "UPSTREAM_UNAVAILABLE" }, 503));
+    fireEvent.click(screen.getByTestId("tpl-live-refresh"));
+    await screen.findByTestId("tpl-live-list-error");
+    expect(original).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tpl-live-retry"));
+    await waitFor(() => expect(screen.getByTestId("admin-blueprint-view-container")).toHaveAttribute("aria-busy", "false"));
+    expect(screen.queryByTestId("tpl-live-list-error")).toBeNull();
+  });
+
+  it("filters by duration and sorts numbered templates and usage without refetch", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([
+      { ...REAL_ROW, name: "Plan 10", appliedProjectCount: 4 },
+      { ...REAL_ROW, blueprintId: "other/id", name: "Plan 2", durationTier: "one-day" },
+    ]));
+    render(<BlueprintListScreenLive />);
+    await screen.findByTestId("tpl-live-card-bp-real-1");
+    fireEvent.click(screen.getByTestId("admin-blueprint-view-toggle-list"));
+    fireEvent.change(screen.getByTestId("tpl-live-sort"), {target:{ value:"name" }});
+    expect(screen.getAllByTestId("tpl-live-card-name")[0]).toHaveAttribute("href", "/tpl/designer?blueprintId=other%2Fid");
+    fireEvent.change(screen.getByTestId("tpl-live-sort"), {target:{ value:"uses" }});
+    expect(screen.getAllByTestId("tpl-live-card-name")[0]).toHaveTextContent("Plan 10");
+    fireEvent.change(screen.getByTestId("tpl-live-duration"), {target:{ value:"one-day" }});
+    fireEvent.change(screen.getByTestId("tpl-live-search"), {target:{ value:"Ｐｌａｎ" }});
+    expect(screen.getByTestId("tpl-live-card-name")).toHaveTextContent("Plan 2");
+    fireEvent.click(screen.getByTestId("tpl-live-reset"));
+    expect(screen.getAllByTestId("tpl-live-card-name")).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("focuses new template name, clears stale validation, cancels and returns focus", async () => {
+    render(<BlueprintListScreenLive />);
+    await screen.findByTestId("tpl-live-card-bp-real-1");
+    fireEvent.click(screen.getByTestId("tpl-live-new"));
+    const field = screen.getByTestId("tpl-live-new-name");
+    expect(field).toHaveFocus();
+    fireEvent.submit(field.closest("form")!);
+    expect(field).toHaveAttribute("aria-invalid","true");
+    fireEvent.change(field,{ target:{ value:"暂存" } });
+    expect(field).toHaveAttribute("aria-invalid","false");
+    fireEvent.keyDown(field,{ key:"Escape" });
+    expect(screen.getByTestId("tpl-live-new")).toHaveFocus();
+    expect(postCalls).toHaveLength(0);
+  });
+
+  it("guards repeated copy and links directly to the returned template even when refresh lags", async () => {
+    render(<BlueprintListScreenLive />);
+    const copy = await screen.findByTestId("tpl-live-card-copy");
+    fireEvent.click(copy);
+    expect(copy).toBeDisabled();
+    fireEvent.click(copy);
+    expect((await screen.findByTestId("tpl-live-created")).querySelector("a")).toHaveAttribute("href", "/tpl/designer?blueprintId=bp-real-2");
+    expect(postCalls).toHaveLength(1);
+  });
+
   it("search and status survive changing layout, with the designer still reachable", async () => {
     render(<BlueprintListScreenLive />);
     await screen.findByTestId("tpl-live-card-bp-real-1");

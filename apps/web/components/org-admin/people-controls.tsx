@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 export const selectStyle = "h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-3 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function matchesPeople(query: string) {
-  const words = query.trim().toLowerCase().split(/\s+/);
+  const words = query.normalize("NFKC").trim().toLowerCase().split(/\s+/);
   return (...values: string[]) => {
-    const text = values.join(" ").toLowerCase();
+    const text = values.join(" ").normalize("NFKC").toLowerCase();
     return words.every(word => text.includes(word));
   };
 }

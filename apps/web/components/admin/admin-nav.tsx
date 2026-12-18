@@ -164,8 +164,13 @@ export function AdminNav({
   //   `useSession` 会直接抛。没有会话 ⇒ 拿不到 orgId ⇒ 计数「—」，这本身就是诚实的答案。
   const { t } = useI18n();
   const session = useOptionalSession();
-  const liveSources = useLiveAdminNavCounts(session?.session?.currentOrgId ?? null, ALL_NAV_KEYS);
   const resolvedScope: AdminScope = scope ?? ADMIN_MODULE_SCOPE[active];
+  // Only the platform feedback badge has a visible live count. Do not fetch
+  // unrelated organization capabilities when opening a management page.
+  const liveSources = useLiveAdminNavCounts(
+    resolvedScope === "platform" && !countSources ? session?.session?.currentOrgId ?? null : null,
+    ALL_NAV_KEYS,
+  );
   const counts = { ...resolveAdminNavCounts(countSources ?? liveSources), ...(resolvedScope === "platform" && !countSources ? { agent: "—" as const, skill: "—" as const } : {}) };
   const scopeTitle = t(resolvedScope === "org" ? "navigation.admin" : "navigation.platform-admin");
   // 「能力域 · 全生命周期」二级组是组织后台的东西（束的现行屏全部是组织级），平台面不画。
@@ -182,7 +187,7 @@ export function AdminNav({
       aria-label={t("adminNavigation.modules", { title: scopeTitle })}
       data-testid="admin-nav"
       data-admin-scope={resolvedScope}
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-3"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-3 py-3 [@media(max-height:540px)]:flex-none [@media(max-height:540px)]:overflow-visible"
     >
       <div className="sr-only">
         <span className="text-13 font-semibold" data-testid="admin-nav-title">{scopeTitle}</span>
@@ -203,10 +208,11 @@ export function AdminNav({
               <Link
                 key={item.key}
                 href={item.href}
+                title={label}
                 data-testid={ADMIN_NAV_TESTID[item.key]}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex min-h-10 items-center gap-2.5 rounded-control px-3 py-2 text-14 transition-colors md:min-h-9 md:py-1.5",
+                  "flex min-h-11 items-center gap-2.5 rounded-control px-3 py-2 text-14 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-9 md:py-1.5",
                   isActive
                     ? "bg-accent font-semibold text-accent-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-background-foreground",
@@ -216,6 +222,7 @@ export function AdminNav({
                 <span className="flex-1 truncate">{label}</span>
                 <span
                   data-testid={`${ADMIN_NAV_TESTID[item.key]}-count`}
+                  aria-hidden={countUnavailable && !countSources && item.key !== "feedback-drafts" ? true : undefined}
                   aria-label={countUnavailable ? t("adminNavigation.count.unavailable", { label }) : t("adminNavigation.count.available", { label, count })}
                   title={countUnavailable ? t("adminNavigation.count.description", { label }) : undefined}
                   className={countUnavailable || !count ? "sr-only" : "rounded-control bg-muted px-1.5 text-11 tabular-nums text-muted-foreground"}

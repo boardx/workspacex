@@ -7,11 +7,15 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { useI18n } from "@/lib/i18n/provider";
 import { httpFailureText } from "@/lib/http-failure-text";
 import { localOrgGuaranteeKey, localOrgStartupHint } from "@/lib/i18n/namespaces/local-org";
+import { useUsageRead } from "./ai-usage-read";
+import { matchesPeople } from "@/components/org-admin/people-controls";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
-import { listCapabilities, type CapabilityListing } from "@/lib/live-capabilities";
+import { listCapabilities } from "@/lib/live-capabilities";
 import {
   getLocalOrg, getLocalRuntimeStatus,
-  type GetLocalOrgOut, type GetLocalRuntimeStatusOut,
+  type GetLocalOrgOut,
 } from "@/lib/live-identity";
 import { LOCAL_ORG_GUARANTEES, LOCAL_RUNTIME_STARTUP_HINT, isLocalModelEndpoint, localOrgCloudDisabledReason } from "@/lib/identity";
 
@@ -38,38 +42,29 @@ import { LOCAL_ORG_GUARANTEES, LOCAL_RUNTIME_STARTUP_HINT, isLocalModelEndpoint,
  * 端点是事实，云端与否是推导——所以这里不读任何分类字段，也不自己认「什么是云端」。
  */
 
-type Loaded = {
-  readonly org: GetLocalOrgOut;
-  readonly models: readonly CapabilityListing[];
-  readonly runtime: GetLocalRuntimeStatusOut;
-};
+const getModels = (id: string) => listCapabilities(id, "model");
 
 export function LocalOrgLive() {
   const { locale, t } = useI18n();
   // 所有者就是当前登录的人（本地组织恒为单人）。名字读会话里已解析的 identity，
   // 不用 `mockIdentity()`——那是这一屏最后一处 mock 读点。
   const ownerDisplayName = useOptionalSession()?.identity?.displayName ?? t("localOrg.self");
-  const [data, setData] = React.useState<Loaded | null>(null);
+  const [org, setOrg] = React.useState<GetLocalOrgOut | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-
+  const [query, setQuery] = React.useState("");
+  const [localOnly, setLocalOnly] = React.useState(false);
+  const models = useUsageRead(org?.org.id ?? null, getModels);
+  const runtime = useUsageRead(org?.org.id ?? null, getLocalRuntimeStatus);
+  const matches = matchesPeople(query);
+  const filtered = models.data?.filter(m => matches(m.name, m.id, m.endpoint ?? "") &&
+    (!localOnly || (m.enabled && m.endpoint !== null && isLocalModelEndpoint(m.endpoint))));
   React.useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      try {
-        const org = await getLocalOrg();
-        // 运行时状态刻意**不**包在自己的 try 里：它挂了会返回 200 + available:false，
-        // 真读不到就是真读不到，兜成「就绪」会让依赖失败态永远显示不出来。
-        const [models, runtime] = await Promise.all([
-          listCapabilities(org.org.id, "model"),
-          getLocalRuntimeStatus(org.org.id),
-        ]);
-        if (!cancelled) setData({ org, models, runtime });
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof ApiError ? (err.reasonCode ?? `http_${err.status}`) : String(err));
-        }
-      }
-    })();
+    void getLocalOrg().then(result => {
+      if (!cancelled) setOrg(result);
+    }, err => {
+      if (!cancelled) setError(err instanceof ApiError ? (err.reasonCode ?? "http_" + err.status) : "unknown");
+    });
     return () => { cancelled = true; };
   }, []);
 
@@ -79,7 +74,7 @@ export function LocalOrgLive() {
       ? t("localOrg.localOnlyError")
       : error?.match(/^http_(\d+)$/)
         ? httpFailureText(Number(error.slice(5)), locale)
-        : error;
+        : t("orgPeople.localFailure");
 
   return (
     <>
@@ -88,9 +83,9 @@ export function LocalOrgLive() {
         <div className="flex items-center gap-1.5">
           <User aria-hidden className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-14 font-semibold">{t("localOrg.members")}</h2>
-          {data && (
+          {org && (
             <span className="text-11 text-muted-foreground" data-testid="local-org-member-count">
-              {t("localOrg.memberCount", { count: data.org.memberCount })}
+              {t("localOrg.memberCount", { count: org.memberCount })}
             </span>
           )}
         </div>
@@ -122,29 +117,46 @@ export function LocalOrgLive() {
                 {t("localOrg.loadFailed", { error: errorText ?? error })}
               </p>
             )}
-            {data?.models.length === 0 && (
+            {!error && !models.data && !models.error && <p role="status" className="py-2 text-12 text-muted-foreground">{t("localOrg.loading")}</p>}
+            {models.error && <div role="alert" className="flex flex-wrap items-center gap-2 py-2 text-12">
+              {t("orgPeople.modelsFailed")}
+              <Button variant="outline" size="sm" onClick={models.refresh}>{t("adminCommon.retry")}</Button>
+            </div>}
+            {!!models.data?.length && <div className="flex flex-wrap items-center gap-3 border-b border-border py-3">
+              <Input type="search" className="min-w-0 flex-1 basis-48" aria-label={t("orgPeople.modelSearch")}
+                placeholder={t("orgPeople.modelSearch")} value={query} onChange={e=>setQuery(e.currentTarget.value)} />
+              <label className="flex items-center gap-2 text-13">
+                <input type="checkbox" checked={localOnly} onChange={e=>setLocalOnly(e.currentTarget.checked)} />
+                {t("orgPeople.onDeviceOnly")}
+              </label>
+            </div>}
+            {!!models.data?.length && !filtered?.length && <p role="status" className="py-5 text-center text-13">{t("orgControlsRedesign.noMatches")}</p>}
+            {models.data?.length === 0 && (
               // ⚠ F15 V1：组织没配模型就是空的。产品代码里不存在内置默认清单，
               //   `lint-no-builtin-capabilities` 把 `lib/mock/` 之外的清单形状当违规。
               <p className="py-2 text-12 text-muted-foreground" data-testid="local-org-models-empty">
                 {t("localOrg.modelsEmpty")}
               </p>
             )}
-            {(data?.models ?? []).map((m) => {
+            {filtered?.map((m) => {
               // 判定用契约的函数，界面不自己认「什么是云端」；endpoint 为 null 的能力不是模型，按非本机处理
               const local = m.endpoint !== null && isLocalModelEndpoint(m.endpoint);
               return (
                 <div
                   key={m.id}
                   data-testid={`local-org-model-${m.id}`}
-                  data-disabled={local ? undefined : "true"}
+                  data-disabled={local && m.enabled ? undefined : "true"}
                   className="flex flex-wrap items-center gap-2 border-b border-border-subtle py-2.5 last:border-0"
                 >
-                  <span className={local ? "text-13 font-medium" : "text-13 font-medium text-disabled-foreground"}>
+                  <span className={local && m.enabled ? "break-all text-13 font-medium" : "break-all text-13 font-medium text-disabled-foreground"}>
                     {m.name}
                   </span>
                   <code className="break-all text-11 text-muted-foreground">{m.endpoint ?? "—"}</code>
                   {local ? (
-                    <Badge tone="outline">{t("localOrg.onDevice")}</Badge>
+                    <>
+                      <Badge tone="outline">{t("localOrg.onDevice")}</Badge>
+                      {!m.enabled && <Badge tone="neutral">{t("orgPeople.bindingDisabled")}</Badge>}
+                    </>
                   ) : (
                     <>
                       <Badge tone="outline">
@@ -179,23 +191,28 @@ export function LocalOrgLive() {
         </div>
         <Card>
           <CardContent className="flex flex-col gap-1.5 pt-3">
-            {data ? (
+            {runtime.data ? (
               <>
                 <div className="flex items-center gap-2">
-                  <Badge tone="outline">{data.runtime.available ? t("localOrg.ready") : t("localOrg.notReady")}</Badge>
-                  <code className="break-all text-11 text-muted-foreground">{data.runtime.endpoint}</code>
+                  <Badge tone="outline">{runtime.data.available ? t("localOrg.ready") : t("localOrg.notReady")}</Badge>
+                  <code className="break-all text-11 text-muted-foreground">{runtime.data.endpoint}</code>
                 </div>
-                {!data.runtime.available && (
+                {!runtime.data.available && (
                   // ⚠ 启动指引，不是「稍后重试」，也没有任何切换到云端的入口。
                   //   文案取契约常量：服务端在 200 body 里也带一份 startupHint，
                   //   已知契约指引只做显示翻译；未知服务端指引保持原样，不改写。
                   <p className="text-12 text-muted-foreground" data-testid="local-org-runtime-hint">
-                    {localOrgStartupHint(t, data.runtime.failure?.startupHint ?? LOCAL_RUNTIME_STARTUP_HINT)}
+                    {localOrgStartupHint(t, runtime.data.failure?.startupHint ?? LOCAL_RUNTIME_STARTUP_HINT)}
                   </p>
                 )}
               </>
+            ) : runtime.error ? (
+              <div role="alert" className="flex flex-wrap items-center gap-2 text-12">
+                {t("orgPeople.runtimeFailed")}
+                <Button size="sm" variant="outline" onClick={runtime.refresh}>{t("adminCommon.retry")}</Button>
+              </div>
             ) : (
-              <p className="text-12 text-muted-foreground">{t("localOrg.loading")}</p>
+              <p className="text-12 text-muted-foreground">{error ? errorText : t("localOrg.loading")}</p>
             )}
           </CardContent>
         </Card>

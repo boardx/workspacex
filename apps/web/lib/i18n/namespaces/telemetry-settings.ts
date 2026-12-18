@@ -1,6 +1,12 @@
 import { instanceTelemetry as T } from "@repo/contracts";
 
 export const telemetrySettingsZhCN = {
+  "telemetry.changeSummary": "此次变更从「{from}」调整为「{to}」。",
+  "telemetry.compare": "上次报告对应的同意项",
+  "telemetry.compact": "紧凑格式",
+  "telemetry.reportVersion": "产品版本 {version}",
+  "telemetry.reportPeriod": "统计截至 {time}",
+  "telemetry.onNote": "将在下个周期包含这类信号中已有的数据。",
   "telemetry.confirmOn": "开启{signal}上报？",
   "telemetry.confirmOff": "关闭{signal}上报？",
   "telemetry.scope": "设置影响整个部署，将在下个上报周期生效。",
@@ -57,6 +63,12 @@ export const telemetrySettingsZhCN = {
 } as const;
 
 export const telemetrySettingsEn = {
+  "telemetry.changeSummary": "This changes the signal from {from} to {to}.",
+  "telemetry.compare": "Consent at report time",
+  "telemetry.compact": "Compact JSON",
+  "telemetry.reportVersion": "Product version {version}",
+  "telemetry.reportPeriod": "Period ending {time}",
+  "telemetry.onNote": "Available data for this signal will be included from the next cycle.",
   "telemetry.confirmOn": "Enable reporting for {signal}?",
   "telemetry.confirmOff": "Disable reporting for {signal}?",
   "telemetry.scope": "The change applies to this deployment starting with the next reporting cycle.",

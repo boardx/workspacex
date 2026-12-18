@@ -280,3 +280,26 @@ describe("platform operator diagnostics", () => {
     expect(input).toHaveValue("draft@example.org");
   });
 });
+
+it("navigates interruptions separately from missing checks and can return to current status", async () => {
+  apiRequest.mockImplementation(async (path: string) => path === "/system/uptime" ? {
+    configured: true, target: null, windowHours: 24, bucketMinutes: 15, availabilityPercent: 50, totalChecks: 2, upChecks: 1,
+    buckets: [
+      { from: "2026-09-04T00:00:00Z", to: "2026-09-04T00:15:00Z", checks: 1, downChecks: 1, status: "down" },
+      { from: "2026-09-04T00:15:00Z", to: "2026-09-04T00:30:00Z", checks: 0, downChecks: 0, status: "no_data" },
+      { from: "2026-09-04T00:30:00Z", to: "2026-09-04T00:45:00Z", checks: 1, downChecks: 0, status: "up" },
+    ],
+  } : {});
+  render(<OpsStatusScreen state="default" />);
+  const slider = await screen.findByRole("slider");
+  fireEvent.click(screen.getByRole("button", { name: "上个异常时段" }));
+  expect(slider).toHaveValue("1");
+  fireEvent.click(screen.getByText("查看分时明细"));
+  fireEvent.click(screen.getByLabelText("仅看中断"));
+  const list = screen.getByRole("list", { name: "查看分时明细" });
+  expect(list.children).toHaveLength(1);
+  fireEvent.click(list.querySelector("button")!);
+  expect(slider).toHaveValue("0");
+  fireEvent.click(screen.getByRole("button", { name: "回到最新" }));
+  expect(slider).toHaveValue("2");
+});

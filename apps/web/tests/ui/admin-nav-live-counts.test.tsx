@@ -108,3 +108,11 @@ describe("F3 · 取不到时的行为（I-24）", () => {
     expect(resolved.skill).toBe("—");
   });
 });
+
+it("组织导航不为不可见的计数读取组织能力或个人反馈", () => {
+  const requests = vi.fn();
+  vi.stubGlobal("fetch", requests);
+  render(<AdminNav active="org-members" />, { wrapper: QueryClientTestWrapper });
+  expect(screen.getByTestId("admin-nav-org-members")).toBeInTheDocument();
+  expect(requests).not.toHaveBeenCalled();
+});

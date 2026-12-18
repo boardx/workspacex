@@ -252,6 +252,14 @@ test("organization and platform catalogs use concise cards and reachable details
     });
     await expect(editor.getByLabel("名称", { exact: true })).toHaveValue("test-import");
     await editor.getByRole("button", { name: "取消" }).click();
+    const discard = page.getByTestId("ai-catalog-discard-confirmation");
+    await expect(discard.getByRole("button", { name: "继续编辑" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(discard).toBeHidden();
+    await expect(editor.getByLabel("名称", { exact: true })).toHaveValue("test-import");
+    await editor.getByRole("button", { name: "取消" }).click();
+    await discard.getByRole("button", { name: "放弃修改", exact: true }).click();
+    await expect(editor).toBeHidden();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(
       page.getByText(titleOf(kind), { exact: true }).first(),

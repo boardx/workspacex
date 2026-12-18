@@ -9,6 +9,7 @@ import {Card,CardContent} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Avatar} from '@/components/ui/avatar';
+import {matchesPeople, useLatestRead} from '@/components/org-admin/people-controls';
 import {AdminModal,Field} from './panel';
 type Member=MemberCreditQuotaSnapshot['members'][number];
 export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
@@ -27,10 +28,19 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
  const [error,setError]=React.useState<unknown>(null);
  const [invalid,setInvalid]=React.useState(false);
  const [saving,setSaving]=React.useState(false);
+ const [savedCount,setSavedCount]=React.useState<number|null>(null);
+ const [missingMember,setMissingMember]=React.useState(false);
+ const beginRead=useLatestRead();
+ function updateDraft(e:React.ChangeEvent<HTMLInputElement>){
+  setDraft(e.target.value);
+  setError(null);setInvalid(false);
+ }
  const load=React.useCallback(async()=>{
+  const isLatest=beginRead();
   setLoadError(null);setData(null);
-  try{setData(await getMemberCreditQuotas(orgId));}catch(e){setLoadError(e);}
- },[orgId]);
+  try{const fresh=await getMemberCreditQuotas(orgId);if(isLatest())setData(fresh);}
+  catch(e){if(isLatest())setLoadError(e);}
+ },[orgId,beginRead]);
  const targetChecked=React.useRef(false);
  React.useEffect(()=>{setEditing(null);setBatchOpen(false);void load();},[load]);
  React.useEffect(()=>{
@@ -41,9 +51,10 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
   if(params.get('org')!==orgId)return;
   const member=data.members.find(m=>m.userId===params.get('member'));
   if(member){setEditing(member);setDraft(String(member.monthlyLimit));}
+  else if(params.get('member'))setMissingMember(true);
  },[data,orgId]);
  const fmt=(n:number)=>n.toLocaleString(locale,{maximumFractionDigits:2});
- const parseLimit=(value:string)=>MemberMonthlyCreditLimit.safeParse(value.trim()===''?NaN:Number(value));
+ const parseLimit=(value:string)=>MemberMonthlyCreditLimit.safeParse(/^\d+$/.test(value.trim())?Number(value):NaN);
  const committed=(member:Member)=>(Math.round(member.usedCredits*100)+Math.round(member.heldCredits*100))/100;
  const minimum=(member:Member)=>Math.ceil(committed(member));
  const conflicts=previewLimit===null?[]:(data?.members??[]).filter(member=>minimum(member)>previewLimit);
@@ -70,7 +81,7 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
   }
   if(!updates.length||invalidException)return;
   setSaving(true);setError(null);
-  try{await setMemberCreditQuotas(orgId,updates);setBatchOpen(false);await load();}
+  try{const {updated}=await setMemberCreditQuotas(orgId,updates);setSavedCount(updated);setBatchOpen(false);await load();}
   catch(e){
    setError(e);
    if(e instanceof ApiError&&(e.status===409||e.status===404)){
@@ -81,10 +92,10 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
  }
  async function save(){
   if(!editing||saving)return;
-  const parsed=MemberMonthlyCreditLimit.safeParse(draft.trim()===''?NaN:Number(draft));
+  const parsed=parseLimit(draft);
   if(!parsed.success){setInvalid(true);return;}
   setSaving(true);setInvalid(false);setError(null);
-  try{await setMemberCreditQuota(orgId,editing.userId,parsed.data);setEditing(null);await load();}
+  try{await setMemberCreditQuota(orgId,editing.userId,parsed.data);setSavedCount(1);setEditing(null);await load();}
   catch(e){setError(e);}finally{setSaving(false);}
  }
  if(loadError)return <Card><CardContent className="flex items-center gap-2 p-3 text-12"><span>{t('adminMemberQuotas.creditLoadError')}: {memberFailure(loadError,locale)}</span><Button size="xs" variant="outline" onClick={()=>void load()}>{t('adminCommon.retry')}</Button></CardContent></Card>;
@@ -95,15 +106,25 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
    <p className="text-12 text-muted-foreground">{t('adminMemberQuotas.creditUnavailable')}</p>
   </CardContent>
  </Card>;
- const filteredMembers=data.members.filter(m=>`${m.displayName} ${m.email}`.toLowerCase().includes(query.toLowerCase())).filter(m=>status==='all'||(status==='exhausted' ? committed(m)>=m.monthlyLimit : committed(m)<m.monthlyLimit));
+ const matches=matchesPeople(query);
+ const filteredMembers=data.members.filter(m=>{
+  if(!matches(m.displayName,m.email,m.userId))return false;
+  if(status==='override')return m.overridden;
+  if(status==='held')return m.heldCredits>0;
+  if(status==='exhausted')return committed(m)>=m.monthlyLimit;
+  if(status==='available')return committed(m)<m.monthlyLimit;
+  return true;
+ });
  const pages=Math.max(1,Math.ceil(filteredMembers.length/10));
  const currentPage=Math.min(page,pages);
  const visibleMembers=filteredMembers.slice((currentPage-1)*10,currentPage*10);
  return <section className="flex flex-col gap-3" data-testid="admin-member-credit-quotas">
   <div className="flex flex-wrap items-center justify-between gap-2">
    <h2 className="text-14 font-semibold">{t('adminMemberQuotas.creditTitle')}</h2>
-   <Button size="sm" variant="primary" disabled={!data.members.length} onClick={()=>{setDraft(String(data.defaultMonthlyLimit));setPreviewLimit(null);setError(null);setInvalid(false);setBatchOpen(true);}}>{t('adminMemberQuotas.batchTitle')}</Button>
+   <Button size="sm" variant="primary" disabled={!data.members.length} onClick={()=>{setSavedCount(null);setDraft(String(data.defaultMonthlyLimit));setPreviewLimit(null);setError(null);setInvalid(false);setBatchOpen(true);}}>{t('adminMemberQuotas.batchTitle')}</Button>
   </div>
+  {missingMember&&<p role="alert" className="text-13 text-destructive">{t('orgPeople.missingMember')}</p>}
+  {savedCount!==null&&<p role="status" className="text-13">{t('orgPeople.quotaComplete',{count:savedCount})}</p>}
   <p className="text-12 text-muted-foreground">{t('adminMemberQuotas.creditDefault',{amount:fmt(data.defaultMonthlyLimit)})}</p>
   <p className="text-11 text-muted-foreground">{t('adminMemberQuotas.creditMonth',{month:data.month})}</p>
   <dl className="flex flex-wrap gap-x-6 gap-y-1 text-12 text-muted-foreground">
@@ -111,7 +132,9 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
    <div className="flex gap-2"><dt>{t('orgControlsRedesign.members')}</dt><dd>{data.members.length}</dd></div>
    <div className="flex gap-2"><dt>{t('orgControlsRedesign.used')}</dt><dd>{fmt(data.members.reduce((n,m)=>n+m.usedCredits,0))}</dd></div>
   </dl>
-  <div className="flex flex-wrap gap-3"><input className="min-w-0 flex-1 basis-52 rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.searchMembers')} placeholder={t('orgControlsRedesign.searchMembers')} value={query} onChange={e=>setQuery(e.target.value)} /><select className="rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.status')} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{t('orgControlsRedesign.all')}</option><option value="available">{t('orgControlsRedesign.available')}</option><option value="exhausted">{t('orgControlsRedesign.exhausted')}</option></select></div>
+  <div className="flex flex-wrap gap-3"><input className="min-w-0 flex-1 basis-52 rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.searchMembers')} placeholder={t('orgControlsRedesign.searchMembers')} value={query} onChange={e=>setQuery(e.target.value)} /><select className="rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.status')} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{t('orgControlsRedesign.all')}</option><option value="available">{t('orgControlsRedesign.available')}</option><option value="exhausted">{t('orgControlsRedesign.exhausted')}</option><option value="override">{t('orgPeople.hasOverride')}</option><option value="held">{t('orgPeople.onlyReserved')}</option></select>
+   {(status!=='all'||query)&&<Button size="sm" variant="ghost" onClick={()=>{setStatus('all');setQuery('');}}>{t('orgPeople.reset')}</Button>}
+  </div>
   <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[42rem] text-left text-13 tabular-nums"><thead className="bg-muted/40 text-muted-foreground"><tr>{(['members','used','remaining','status','actions'] as const).map(k=><th key={k} className="px-4 py-3 font-medium">{t(`orgControlsRedesign.${k}`)}</th>)}</tr></thead><tbody>{visibleMembers.map(m=>{
    const remaining=Math.max(0,m.monthlyLimit-committed(m));
    return <tr key={m.userId} className="border-t border-border transition-colors hover:bg-muted/20">
@@ -122,12 +145,13 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
     </td>
     <td className="px-4 py-3">
      <span data-testid={`member-credit-usage-${m.userId}`}>{t('adminMemberQuotas.creditUsage',{used:fmt(m.usedCredits),limit:fmt(m.monthlyLimit)})}</span>
+     {m.heldCredits>0&&<p className="text-12 text-muted-foreground">{t('orgPeople.held',{count:fmt(m.heldCredits)})}</p>}
      <progress className={`mt-2 block h-1.5 w-full ${remaining === 0 ? 'accent-destructive' : 'accent-accent-foreground'}`}
-       max={Math.max(1,m.monthlyLimit)} value={Math.min(m.monthlyLimit,m.usedCredits)} aria-label={t('orgControlsRedesign.used')} />
+       max={Math.max(1,m.monthlyLimit)} value={Math.min(m.monthlyLimit,m.usedCredits)} aria-label={t('orgPeople.memberUsage',{name:m.displayName})} />
     </td>
     <td className="px-4 py-3">{fmt(remaining)}</td>
-    <td className="px-4 py-3"><Badge tone={remaining>0?'success':'danger'}>{t(remaining>0?'orgControlsRedesign.available':'orgControlsRedesign.exhausted')}</Badge></td>
-    <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={()=>{setEditing(m);setDraft(String(m.monthlyLimit));setError(null);setInvalid(false);}} data-testid={`member-credit-adjust-${m.userId}`}>{t('adminMemberQuotas.adjust')}</Button></td>
+    <td className="px-4 py-3"><Badge tone={remaining>0?'success':'danger'}>{t(remaining>0?'orgControlsRedesign.available':'orgControlsRedesign.exhausted')}</Badge>{m.overridden&&<p className="mt-1 text-12 text-muted-foreground">{t('orgPeople.hasOverride')}</p>}</td>
+    <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={()=>{setSavedCount(null);setEditing(m);setDraft(String(m.monthlyLimit));setError(null);setInvalid(false);}} data-testid={`member-credit-adjust-${m.userId}`}>{t('adminMemberQuotas.adjust')}</Button></td>
    </tr>;
   })}{filteredMembers.length===0&&<tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">{t('orgControlsRedesign.noMatches')}</td></tr>}</tbody></table></div>
   {pages>1&&<div className="flex flex-wrap items-center justify-end gap-3 text-13"><span>{t('orgControlsRedesign.page',{page:currentPage,total:pages})}</span><Button size="sm" variant="outline" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>{t('orgControlsRedesign.previous')}</Button><Button size="sm" variant="outline" disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>{t('orgControlsRedesign.next')}</Button></div>}
@@ -136,14 +160,18 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
    {previewLimit!==null&&<Button size="sm" variant="outline" disabled={saving} onClick={()=>setPreviewLimit(null)}>{t('adminMemberQuotas.batchBack')}</Button>}
    <Button variant="primary" size="sm" disabled={saving||(previewLimit!==null&&(!updates.length||invalidException))} onClick={()=>void saveBatch()}>{t(previewLimit===null?'adminMemberQuotas.batchPreview':'adminCommon.save')}</Button>
   </>}>
-   {previewLimit===null?<Field id="batch-credit-limit" label={t('adminMemberQuotas.creditLabel')} value={draft} inputMode="numeric" onChange={e=>setDraft(e.target.value)}/>:<>
+   {filteredMembers.length<data.members.length&&<p className="text-13 font-medium">{t('orgPeople.scopeWarning',{count:data.members.length})}</p>}
+   {previewLimit===null?<Field id="batch-credit-limit" label={t('adminMemberQuotas.creditLabel')} value={draft} inputMode="numeric" disabled={saving} aria-invalid={invalid} onChange={updateDraft}/>:<>
     <p>{t('adminMemberQuotas.batchSummary',{total:data.members.length,updated:updates.length,amount:fmt(previewLimit)})}</p>
+    {updates.length<data.members.length&&<p role="status">{t('orgPeople.skipped',{count:data.members.length-updates.length})}</p>}
     {conflicts.length>0&&<p>{t('adminMemberQuotas.batchConflict')}</p>}
     <ul className="max-h-64 space-y-3 overflow-y-auto">
      {conflicts.map((member,index)=><li key={member.userId}>
       <p>{member.displayName} · {member.email}</p>
       <p className="text-12 text-muted-foreground">{t('adminMemberQuotas.minimum',{amount:fmt(minimum(member))})}</p>
-      <Field id={`batch-credit-exception-${index}`} label={t('adminMemberQuotas.batchException',{name:member.displayName})} value={exceptions[member.userId]??''} inputMode="numeric" onChange={e=>setExceptions(values=>({...values,[member.userId]:e.target.value}))}/>
+      <Field id={`batch-credit-exception-${index}`} label={t('adminMemberQuotas.batchException',{name:member.displayName})} value={exceptions[member.userId]??''} inputMode="numeric" disabled={saving}
+       aria-invalid={!!exceptions[member.userId]?.trim()&&!updates.some(m=>m.userId===member.userId)}
+       onChange={e=>{const value=e.currentTarget.value;setError(null);setExceptions(values=>({...values,[member.userId]:value}));}}/>
      </li>)}
     </ul>
    </>}
@@ -153,7 +181,7 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
   {editing&&<AdminModal title={t('adminMemberQuotas.adjustTitle',{name:editing.displayName})} testid="member-credit-quota-modal" onClose={()=>{if(!saving)setEditing(null);}} footer={<><Button size="sm" variant="ghost" disabled={saving} onClick={()=>setEditing(null)}>{t('adminCommon.cancel')}</Button><Button variant="primary" size="sm" disabled={saving} onClick={()=>void save()} data-testid="member-credit-save">{t('adminCommon.save')}</Button></>}>
    <p className="break-all text-13">{editing.email}</p>
    <p className="text-12 text-muted-foreground">{t('adminMemberQuotas.minimum',{amount:fmt(minimum(editing))})}</p>
-   <Field id="member-credit-limit" label={t('adminMemberQuotas.creditLabel')} value={draft} inputMode="numeric" onChange={e=>setDraft(e.target.value)} data-testid="member-credit-limit"/>
+   <Field id="member-credit-limit" label={t('adminMemberQuotas.creditLabel')} value={draft} inputMode="numeric" disabled={saving} aria-invalid={invalid} onChange={updateDraft} data-testid="member-credit-limit"/>
    {invalid&&<p role="alert" className="text-12 text-destructive">{t('adminMemberQuotas.invalid')}</p>}
    {error!=null&&<p role="alert" className="text-12 text-destructive">{quotaError(error)}</p>}
   </AdminModal>}

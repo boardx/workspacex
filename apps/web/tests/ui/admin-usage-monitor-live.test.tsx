@@ -172,5 +172,7 @@ describe("F161 用量监控 —— 每个窗口一次真实请求", () => {
 
     await waitFor(() => expect(screen.getByTestId("admin-usage-matrix")).toBeTruthy());
     expect(screen.queryByTestId("admin-usage-load-failed")).toBeNull();
+    expect(await screen.findByTestId("admin-usage-events-failed")).toBeTruthy();
+    expect(screen.queryByTestId("admin-usage-events-empty")).toBeNull();
   });
 });

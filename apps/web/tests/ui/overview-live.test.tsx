@@ -250,6 +250,8 @@ it("shows membership separately and changes the actual usage window", async () =
  expect(screen.getByTestId("admin-overview-model-usage").textContent).toContain("model-a");
  fireEvent.click(screen.getByRole("button",{name:/^本周$/}));
  await waitFor(()=>expect(getUsageReport).toHaveBeenCalledWith("org-1","week"));
+ expect(queryProvenance).toHaveBeenCalledTimes(1);
+ expect(listOrgMembers).toHaveBeenCalledTimes(1);
  await waitFor(()=>expect(screen.getByTestId("admin-overview-metric-tokens").textContent).toContain("20"));
  expect(screen.getByRole("button",{name:/^本周$/})).toHaveAttribute("aria-pressed","true");
 });
@@ -268,4 +270,30 @@ it("links to the matching reporting window and distinguishes an empty distributi
   fireEvent.click(screen.getByRole("button", {name:"本周"}));
   await waitFor(() => expect(screen.getByTestId("admin-overview-metric-tokens").closest("a")).toHaveAttribute("href", "/admin/members?tab=usage&window=week"));
   expect(screen.getByTestId("admin-overview-metric-anomaly").closest("a")).toHaveAttribute("href", "/admin/members?tab=policy");
+});
+
+it("用量失败仍可查询活动，刷新限额只重试限额请求", async () => {
+  arrange({fails:true, events:[event("e1","u1","project-created")], limitEventsFail:true});
+  render(<OverviewLive />);
+  await screen.findByTestId("admin-activity-e1");
+  expect(screen.getByTestId("admin-overview-metric-total-members")).toHaveTextContent("5");
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(search,{target:{value:"u2"}});
+  expect(screen.queryByTestId("admin-activity-e1")).toBeNull();
+  fireEvent.change(search,{target:{value:"  成员１ "}});
+  expect(screen.getByTestId("admin-activity-e1")).toBeTruthy();
+  listLimitEvents.mockResolvedValue({events:[limitEvent()]});
+  fireEvent.click(screen.getByRole("button",{name:"刷新限额事件"}));
+  expect(await screen.findByTestId("admin-overview-anomaly-ev-1")).toBeTruthy();
+  expect(listOrgMembers).toHaveBeenCalledTimes(1);
+  expect(getUsageReport).toHaveBeenCalledTimes(1);
+});
+
+it("成员名册读取失败时不将事务操作人标记为已离开组织", async () => {
+  arrange({events:[event("e1","u1","project-created")]});
+  listOrgMembers.mockRejectedValueOnce(new Error("roster"));
+  render(<OverviewLive />);
+  const row=await screen.findByTestId("admin-activity-e1");
+  expect(row).toHaveTextContent("u1");
+  expect(row).toHaveTextContent("身份待核实");
 });

@@ -65,9 +65,9 @@ export type LiveCounts = Partial<Record<LiveCountKey, number>>;
  * 读真实计数。**每一项独立捕获**——一类失败不能连累另一类
  * （与 `resolveAdminNavCounts` 逐项求值同一条纪律）。
  */
-export async function fetchLiveAdminNavCounts(orgId: string): Promise<LiveCounts> {
+export async function fetchLiveAdminNavCounts(orgId: string, requested: readonly LiveCountKey[] = LIVE_COUNT_KEYS): Promise<LiveCounts> {
   const entries = await Promise.all(
-    LIVE_COUNT_KEYS.map(async (key) => {
+    requested.map(async (key) => {
       try {
         return [key, await LIVE_COUNT_FETCHERS[key](orgId)] as const;
       } catch {
@@ -121,7 +121,7 @@ export function useLiveAdminNavCounts(
 ): Record<AdminModuleKey, AdminNavCountSource> {
   const { data } = useQuery({
     queryKey: queryKeys.adminNavCounts.all(orgId),
-    queryFn: () => fetchLiveAdminNavCounts(orgId as string),
+    queryFn: () => fetchLiveAdminNavCounts(orgId as string, ["feedback-drafts"]),
     enabled: orgId !== null,
   });
 

@@ -16,6 +16,32 @@ async function chooseOrg(name="org-a") {const trigger=await screen.findByRole("b
 async function prepare(capability="text") {mocks.candidates.mockResolvedValue([model(capability)]);render(<PlatformModelTestbench/>);await chooseOrg();fireEvent.click(await screen.findByRole("button",{name:/Configured model/}));fireEvent.change(screen.getByLabelText(/最大费用/),{target:{value:"100"}});fireEvent.change(screen.getByLabelText(/超时上限/),{target:{value:"1000"}});}
 function fillText() {fireEvent.change(screen.getByLabelText("测试提示词"),{target:{value:"non-confidential test"}});fireEvent.change(screen.getByLabelText("最大输出 Token"),{target:{value:"16"}});fireEvent.click(screen.getByLabelText("确认非机密输入与费用上限"));}
 describe("platform model testbench live API interaction",()=>{
+ it("keeps candidate identity after filtering and blocks a hidden choice until reviewed", async () => {
+   mocks.candidates.mockResolvedValue([model("text", false), { ...model(), modelId: "target-id", displayName: "Target" }]);
+   render(<PlatformModelTestbench />);
+   await chooseOrg();
+   fireEvent.click(await screen.findByText("仅可测试"));
+   expect(screen.queryByText("org-model")).toBeNull();
+   fireEvent.click(screen.getByRole("button", { name: /Target/ }));
+   expect(screen.getByText(/已选 Target/)).toHaveTextContent("target-id");
+   fireEvent.change(screen.getByLabelText("按模型名称、标识或能力筛选"), { target: { value: "other" } });
+   expect(screen.getByText("没有符合筛选条件的模型")).toBeInTheDocument();
+   expect(screen.getByLabelText("确认非机密输入与费用上限")).toBeDisabled();
+   fireEvent.click(screen.getByText("重置模型筛选"));
+   expect(screen.getByRole("button", { name: /Target/ })).toHaveAttribute("aria-pressed", "true");
+   expect(mocks.candidates).toHaveBeenCalledTimes(1);
+   expect(mocks.start).not.toHaveBeenCalled();
+ });
+ it("revokes consent while a different organization query is pending", async () => {
+   await prepare(); fillText();
+   fireEvent.change(screen.getByLabelText("搜索测试组织"), { target: { value: "org-b" } });
+   expect(screen.getByText("发起一次真实测试")).toBeDisabled();
+   fireEvent.click(screen.getByText("还原搜索条件"));
+   expect(screen.getByLabelText("确认非机密输入与费用上限")).not.toBeChecked();
+   expect(mocks.start).not.toHaveBeenCalled();
+   expect(mocks.orgs).toHaveBeenCalledTimes(1);
+ });
+
  it("uses a catalog link only after choosing an organization, without starting or authorizing a call",async()=>{
   window.history.replaceState(null, "", "/platform-admin/model-tests?modelId=org-model");
   try {

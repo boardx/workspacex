@@ -906,6 +906,24 @@ describe("2026-08-22 模板管理可用性改进", () => {
     await waitFor(() => expect(screen.getByTestId("tpladmin-card-persona-3")).toBeInTheDocument());
   });
 
+  it("组合标签和名称搜索，重置条件不丢列表模式", async () => {
+    const fetcher = vi.fn(async () => jsonResponse({ templates: [
+      template({ key:"persona", displayName:"用户画像", version:3, tags:["AIDT"] }),
+      template({ key:"plan", displayName:"项目计划", version:1 }),
+    ] }));
+    vi.stubGlobal("fetch", fetcher);
+    renderApp(<TemplateAdmin previewRole="facilitator" />);
+    await screen.findByTestId("tpladmin-card-persona-3");
+    fireEvent.change(screen.getByTestId("tpladmin-search"), { target: { value:"画像 ＡＩＤＴ" } });
+    expect(screen.getByTestId("tpladmin-card-persona-3")).toBeInTheDocument();
+    expect(screen.queryByTestId("tpladmin-card-plan-1")).toBeNull();
+    fireEvent.click(screen.getByTestId("admin-canvasadmin-view-toggle-list"));
+    fireEvent.click(screen.getByTestId("tpladmin-clear-filters"));
+    expect(screen.getByTestId("tpladmin-search")).toHaveValue("");
+    expect(screen.getByTestId("admin-canvasadmin-view-toggle-list")).toHaveAttribute("aria-pressed","true");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("① 搜不到任何模板时显示「没有匹配」空态，不是「组织里没有模板」那句", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ templates: [template()] })));
     renderApp(<TemplateAdmin previewRole="facilitator" />);

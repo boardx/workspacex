@@ -342,12 +342,22 @@ export function TemplateAdmin({
   const observer = previewRole === "observer";
   const readOnly = !canManage || observer;
 
-  // #1：搜索按名字/key，纯前端在当前状态筛选结果内再过滤一层——不额外发请求，
+  // 在当前状态匹配名称、标识和标签，不额外请求模板。
   // 服务端的 `filter` 仍是唯一的状态筛选真相源，这里只加一层文本匹配。
-  const trimmedQuery = query.trim().toLowerCase();
-  const textMatched = trimmedQuery === ""
-    ? allRows
-    : allRows.filter((t) => t.displayName.toLowerCase().includes(trimmedQuery) || t.key.toLowerCase().includes(trimmedQuery));
+  const terms = query.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const textMatched = !terms.length ? allRows : allRows.filter(row => {
+    const values = [row.displayName, row.key, ...tagsOf(row)].map(value => value.normalize("NFKC").toLowerCase());
+    return terms.every(term => values.some(value => value.includes(term)));
+  });
+  const resetFilters = () => {
+    setTagFilter("");
+    setQueryState("");
+    setLatestOnly(false);
+    const next = canManage ? "all" : "published";
+    setFilterState(next);
+    syncUrl({ q: "", filter: next });
+  };
+  const hasFilters = Boolean(terms.length || tagFilter || latestOnly || (canManage && filter !== "all"));
 
   /**
    * R2（`Design.pdf` §3.2）：筛选条的标签**由现有模板的 tags 汇总得到**，不是写死的
@@ -358,10 +368,17 @@ export function TemplateAdmin({
   const tagCounts = React.useMemo(() => {
     const counts = new Map<string, number>();
     for (const t of allRows) {
-      for (const tag of tagsOf(t)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      for (const tag of new Set(tagsOf(t))) {
+        if (tag.trim()) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
     }
     return counts;
   }, [allRows]);
+
+  // A rename can remove the last matching tag. Do not leave an invisible filter behind.
+  React.useEffect(() => {
+    if (visibleState.status === "ready" && tagFilter && !tagCounts.has(tagFilter)) setTagFilter("");
+  }, [visibleState.status, tagFilter, tagCounts]);
 
   const queried = tagFilter === ""
     ? textMatched
@@ -394,13 +411,18 @@ export function TemplateAdmin({
     [rows, sortBy],
   );
 
+  const archiveRequest = React.useRef(0);
   async function openArchive(row: CanvasTemplate) {
+    const current = ++archiveRequest.current;
+    const list = generation.current;
+    const stale = () => current !== archiveRequest.current || generation.current !== list || currentSourceKey.current !== sourceKey;
     setActionError(null);
     setNotice(null);
     try {
       const out = await archiveCanvasTemplate({ key: row.key, version: row.version, confirmed: false });
-      setArchiving({ row, stillBoundSegmentCount: out.stillBoundSegmentCount });
+      if (!stale()) setArchiving({ row, stillBoundSegmentCount: out.stillBoundSegmentCount });
     } catch (error) {
+      if (stale()) return;
       // 预检失败就**不开**确认框：一个数字来路不明的确认框比没有确认框更危险。
       setArchiving(null);
       setActionError(describeError(error));
@@ -691,10 +713,10 @@ export function TemplateAdmin({
             <Input
               type="search"
               className="h-9 w-full pl-8 text-13"
-              placeholder="按名字或 key 搜索…"
+              placeholder={translate("blueprintFlow.canvasSearch")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="按名字或 key 搜索模板"
+              aria-label={translate("blueprintFlow.canvasSearch")}
               data-testid="tpladmin-search"
             />
           </label>
@@ -724,6 +746,9 @@ export function TemplateAdmin({
               {translate("blueprintFlow.currentOnly")}
             </Button>
           )}
+          {hasFilters && <Button size="sm" variant="ghost" onClick={resetFilters} data-testid="tpladmin-clear-filters">
+            {translate("aiCatalog.clearFilters")}
+          </Button>}
           <TemplateViewSwitch module="canvasadmin" value={layout} onChange={view => { setLayout(view); syncUrl({view}); }} />
           {visibleState.status === "ready" && (
             <span className="ml-auto text-12 tabular-nums text-muted-foreground" aria-live="polite">
@@ -754,12 +779,6 @@ export function TemplateAdmin({
           />
         </div>
       )}
-      {tagFilter !== "" && rows.length === 0 && allRows.length > 0 && (
-        <p className="border-b border-border-subtle bg-panel px-4 py-1 text-10 text-muted-foreground" data-testid="tpladmin-tag-filter-empty">
-          这个标签下暂无匹配的模板，请切换标签。
-        </p>
-      )}
-
       <div className="min-w-0">
         {visibleState.status === "loading" && (
           <p className="text-12 text-muted-foreground" data-testid="tpladmin-loading">正在读取模板注册表…</p>
@@ -780,10 +799,9 @@ export function TemplateAdmin({
         {visibleState.status === "ready" && rows.length === 0 && allRows.length > 0 && (
           // #1：搜不到 ≠ 模板库为空——用不同的空态文案，别让用户以为要去新建一个。
           <div className="flex flex-col gap-1 rounded-lg border border-dashed border-border p-6" data-testid="tpladmin-search-empty">
-            <p className="text-13 font-medium">没有名字或 key 匹配「{query.trim()}」的模板</p>
-            <p className="text-11 text-muted-foreground">
-              当前筛选下共有 {allRows.length} 个模板，清空搜索框可以看到全部。
-            </p>
+            <p className="break-words text-13 font-medium" role="status">{translate("blueprintFlow.noCanvasMatch")}</p>
+            {tagFilter && <Button variant="outline" size="sm" className="self-start" data-testid="tpladmin-tag-filter-empty"
+              onClick={() => setTagFilter("")}>{translate("aiCatalog.clearFilters")} · {tagFilter}</Button>}
           </div>
         )}
 
