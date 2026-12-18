@@ -254,6 +254,91 @@ export function syncGuestThreadMessages(
   return threadId;
 }
 
+const summarizedGuestThreadIds = new Set<string>();
+const summarizingGuestThreadIds = new Set<string>();
+
+/**
+ * Asynchronously summarize a guest/local thread title via `POST /_core/models/title`
+ * (local Ollama first, automatic cloud fallback in workspacex-core).
+ * Never blocks message streaming and never overwrites a user-renamed title.
+ */
+export async function summarizeAndApplyGuestThreadTitle(
+  threadId: string,
+  messages: ReadonlyArray<{ readonly role: string; readonly content?: unknown }>,
+  options?: {
+    readonly baseUrl?: string;
+    readonly fetchImpl?: typeof fetch;
+    readonly storage?: Storage;
+  },
+): Promise<string | null> {
+  if (!threadId || summarizedGuestThreadIds.has(threadId) || summarizingGuestThreadIds.has(threadId)) {
+    return null;
+  }
+  const userMsg = messages.find(
+    (m) => m.role === "user" && typeof m.content === "string" && m.content.trim().length > 0,
+  );
+  if (!userMsg || typeof userMsg.content !== "string") {
+    return null;
+  }
+  const firstUser = userMsg.content.trim();
+  const assistantMsg = messages.find(
+    (m) => m.role === "assistant" && typeof m.content === "string" && m.content.trim().length > 0,
+  );
+  const firstAssistant =
+    assistantMsg && typeof assistantMsg.content === "string" ? assistantMsg.content.trim() : undefined;
+
+  const existing = getGuestThreadRecord(threadId, options?.storage);
+  const expectedRawPrefix = firstUser.slice(0, 28);
+  if (
+    existing &&
+    existing.title !== "本地离线对话" &&
+    existing.title !== "新对话" &&
+    existing.title !== expectedRawPrefix
+  ) {
+    summarizedGuestThreadIds.add(threadId);
+    return null;
+  }
+
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function") return null;
+
+  summarizingGuestThreadIds.add(threadId);
+  try {
+    const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
+    const resp = await fetchFn(`${base}/_core/models/title`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        threadId,
+        text: firstUser,
+        ...(firstAssistant ? { assistantText: firstAssistant } : {}),
+        messages: [
+          { role: "user", content: firstUser },
+          ...(firstAssistant ? [{ role: "assistant", content: firstAssistant }] : []),
+        ],
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      title?: string;
+      summarized?: boolean;
+    };
+    const nextTitle = typeof data.title === "string" ? data.title.trim() : "";
+    if (!data.ok || !nextTitle) return null;
+    summarizedGuestThreadIds.add(threadId);
+    if (existing && nextTitle !== existing.title) {
+      renameGuestThread(threadId, nextTitle, options?.storage);
+      return nextTitle;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    summarizingGuestThreadIds.delete(threadId);
+  }
+}
+
 export async function fetchLocalMcpTools(options?: {
   readonly baseUrl?: string;
   readonly fetchImpl?: typeof fetch;

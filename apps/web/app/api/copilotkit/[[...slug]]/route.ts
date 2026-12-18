@@ -477,6 +477,8 @@ function resolveMountedSkills(
 function createGuestLocalAguiFetch(
   selectedModel: string | null,
   selectedAgentId: string | null = null,
+  policyHeader: string | null = null,
+  authorization: string | null = null,
 ): HttpAgentFetchFn {
   return async (_url, init) => {
     const coreUrl = resolveLocalCoreUrl() ?? DEFAULT_LOCAL_CORE_URL;
@@ -771,6 +773,167 @@ function createGuestLocalAguiFetch(
     const basePrompt = mcpTurn?.input.prompt ?? lastUserMessage;
     const effectivePrompt =
       injectedSystemPrompt.length > 0 ? `${injectedSystemPrompt}\n\n${basePrompt}` : basePrompt;
+
+    // 2a. Prefer real token-by-token SSE streaming via workspacex-core `POST /_core/models/chat/stream`
+    // unless the caller explicitly set `cloudAuthorized: false` on a non-local policy (handled by `/v1/runtime/execute` fail-closed gate).
+    const allowCoreStreaming =
+      forwardedCloudAuthorized !== false ||
+      forwardedExecutionMode === "local-only" ||
+      forwardedPolicyPreset === "local-only" ||
+      Boolean(mcpTurn);
+
+    if (allowCoreStreaming) {
+      const streamHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      };
+      if (authorization) {
+        streamHeaders.Authorization = authorization;
+      }
+      const effectiveStreamPolicy =
+        mcpTurn || forwardedExecutionMode === "local-only"
+          ? "local-only"
+          : (policyHeader ?? forwardedPolicyPreset ?? null);
+      if (effectiveStreamPolicy) {
+        streamHeaders["x-workspacex-model-policy"] = effectiveStreamPolicy;
+      }
+      if (selectedModel) {
+        streamHeaders["x-workspacex-selected-model"] = selectedModel;
+      }
+      try {
+        const streamResp = await fetch(`${coreUrl}/_core/models/chat/stream`, {
+          method: "POST",
+          headers: streamHeaders,
+          body: JSON.stringify({
+            threadId,
+            runId,
+            model: selectedModel ?? undefined,
+            messages: mcpTurn?.input.messages ?? llmMessages,
+            forwardedProps: {
+              ...forwardedProps,
+              chatThreadId,
+              ...(effectiveStreamPolicy ? { policyPreset: effectiveStreamPolicy } : {}),
+              hasLocalAttachment:
+                Boolean(forwardedProps.hasLocalAttachment) || resolvedAttachments.length > 0,
+            },
+          }),
+          signal: init.signal,
+        });
+        const respCt = streamResp.headers.get("content-type") ?? "";
+        if (streamResp.ok && respCt.includes("text/event-stream") && streamResp.body) {
+          const upstreamBody = streamResp.body;
+          const encoder = new TextEncoder();
+          const decoder = new TextDecoder();
+          const sseStream = new ReadableStream<Uint8Array>({
+            async start(controller) {
+              for (const ev of events) {
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
+              }
+              const reader = upstreamBody.getReader();
+              let buffer = "";
+              let sawRunFinished = false;
+              let sawRunError = false;
+              try {
+                while (true) {
+                  const { value, done } = await reader.read();
+                  if (done) break;
+                  buffer += decoder.decode(value, { stream: true });
+                  let nlIdx = buffer.indexOf("\n");
+                  while (nlIdx !== -1) {
+                    const rawLine = buffer.slice(0, nlIdx).trim();
+                    buffer = buffer.slice(nlIdx + 1);
+                    nlIdx = buffer.indexOf("\n");
+                    if (!rawLine.startsWith("data:")) continue;
+                    const dataStr = rawLine.slice(5).trim();
+                    if (!dataStr || dataStr === "[DONE]") continue;
+                    try {
+                      const ev = JSON.parse(dataStr) as Record<string, unknown>;
+                      const evType = ev.type;
+                      if (
+                        evType === EventType.RUN_STARTED ||
+                        evType === "RUN_STARTED" ||
+                        ((evType === EventType.CUSTOM || evType === "CUSTOM") &&
+                          ev.name === "chat_thread_id")
+                      ) {
+                        continue;
+                      }
+                      if (evType === EventType.RUN_FINISHED || evType === "RUN_FINISHED") {
+                        sawRunFinished = true;
+                      }
+                      if (evType === EventType.RUN_ERROR || evType === "RUN_ERROR") {
+                        sawRunError = true;
+                      }
+                      controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
+                    } catch {
+                      // Skip malformed SSE frames without aborting the stream.
+                    }
+                  }
+                }
+                const tail = buffer.trim();
+                if (tail.startsWith("data:")) {
+                  const dataStr = tail.slice(5).trim();
+                  if (dataStr && dataStr !== "[DONE]") {
+                    try {
+                      const ev = JSON.parse(dataStr) as Record<string, unknown>;
+                      if (ev.type === EventType.RUN_FINISHED || ev.type === "RUN_FINISHED") {
+                        sawRunFinished = true;
+                      }
+                      if (ev.type === EventType.RUN_ERROR || ev.type === "RUN_ERROR") {
+                        sawRunError = true;
+                      }
+                      if (
+                        ev.type !== EventType.RUN_STARTED &&
+                        ev.type !== "RUN_STARTED" &&
+                        !(
+                          (ev.type === EventType.CUSTOM || ev.type === "CUSTOM") &&
+                          ev.name === "chat_thread_id"
+                        )
+                      ) {
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
+                      }
+                    } catch {
+                      /* ignore trailing partial frame */
+                    }
+                  }
+                }
+                if (!sawRunFinished && !sawRunError) {
+                  controller.enqueue(
+                    encoder.encode(
+                      `data: ${JSON.stringify({ type: EventType.RUN_FINISHED, threadId, runId })}\n\n`,
+                    ),
+                  );
+                }
+              } catch (streamErr) {
+                const msg =
+                  streamErr instanceof Error ? streamErr.message : "LOCAL_STREAM_INTERRUPTED";
+                controller.enqueue(
+                  encoder.encode(
+                    `data: ${JSON.stringify({ type: EventType.RUN_ERROR, code: "LOCAL_STREAM_INTERRUPTED", message: msg })}\n\n`,
+                  ),
+                );
+              } finally {
+                try {
+                  reader.releaseLock();
+                } catch {
+                  /* ignore */
+                }
+                controller.close();
+              }
+            },
+          });
+          return new Response(sseStream, {
+            status: 200,
+            headers: {
+              "Content-Type": "text/event-stream; charset=utf-8",
+              "Cache-Control": "no-cache, no-transform",
+              "X-Accel-Buffering": "no",
+            },
+          });
+        }
+      } catch {
+        // Fall back to `/v1/runtime/execute` when streaming endpoint is unavailable (e.g., unit test stubs).
+      }
+    }
 
     try {
       const execResp = await fetch(`${coreUrl}/v1/runtime/execute`, {
@@ -1112,10 +1275,12 @@ const agents: AgentsFactory = ({ request }) => {
     const isModelTag = rawSelectedHeader !== null && rawSelectedHeader.includes(":");
     const selectedModel = explicitModelHeader ?? (isModelTag ? rawSelectedHeader : null);
     const selectedAgentId = isModelTag ? null : rawSelectedHeader;
+    const policyHeader = request.headers.get("x-workspacex-model-policy")?.trim() || null;
+    const authorization = request.headers.get("authorization");
     return {
       default: new HttpAgent({
         url: "http://127.0.0.1/guest-agui",
-        fetch: createGuestLocalAguiFetch(selectedModel, selectedAgentId),
+        fetch: createGuestLocalAguiFetch(selectedModel, selectedAgentId, policyHeader, authorization),
       }),
     };
   }

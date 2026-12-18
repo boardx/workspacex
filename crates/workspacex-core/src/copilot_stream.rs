@@ -1350,9 +1350,37 @@ pub(crate) async fn core_models_chat_stream(
     core_copilotkit_stream(State(state), headers, Json(raw_body)).await
 }
 
+fn clean_generated_title(raw: &str) -> Option<String> {
+    let mut filter = ThinkTagFilter::default();
+    let mut stripped = filter.push(raw);
+    stripped.push_str(&filter.finish());
+    let cleaned = stripped
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("")
+        .trim_start_matches(|c: char| c == '#' || c == '-' || c == '*' || c.is_whitespace())
+        .trim_start_matches("标题：")
+        .trim_start_matches("标题:")
+        .trim_start_matches("Title:")
+        .trim()
+        .trim_matches(|c| {
+            c == '"' || c == '\'' || c == '「' || c == '」' || c == '《' || c == '》' || c == '`'
+        })
+        .trim_end_matches(|c| c == '。' || c == '.' || c == '！' || c == '!' || c == '？' || c == '?')
+        .trim()
+        .to_string();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned.chars().take(48).collect())
+    }
+}
+
 /// Local-first thread title generation across ALL routing plans (A/B/C/D).
-/// Always prefers the local Ollama model first and falls back to a deterministic
-/// local heuristic without sending title requests to cloud providers.
+/// Always tries the local Ollama model first; when local inference fails or is unavailable
+/// (and not in strict isolated mode), falls back to a configured cloud model (BYOK / DashScope / OpenAI)
+/// before finally falling back to a deterministic local heuristic.
 pub(crate) async fn core_generate_thread_title(
     State(state): State<Arc<GatewayState>>,
     Json(body): Json<Value>,
@@ -1372,6 +1400,24 @@ pub(crate) async fn core_generate_thread_title(
         })
         .unwrap_or_default();
 
+    let assistant_hint = body
+        .get("assistantText")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            body.get("messages")
+                .and_then(|v| v.as_array())
+                .and_then(|arr| {
+                    arr.iter()
+                        .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("assistant"))
+                        .and_then(|m| m.get("content").and_then(|c| c.as_str()))
+                })
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+
     if seed_text.is_empty() {
         return (
             StatusCode::BAD_REQUEST,
@@ -1380,7 +1426,20 @@ pub(crate) async fn core_generate_thread_title(
             .into_response();
     }
 
+    let summary_input = match assistant_hint {
+        Some(reply) => format!(
+            "用户消息：{}\n助手回复摘要：{}",
+            seed_text.chars().take(320).collect::<String>(),
+            reply.chars().take(240).collect::<String>()
+        ),
+        None => seed_text.chars().take(400).collect::<String>(),
+    };
+
+    let system_prompt = "请为这段对话生成一个简短精准的标题（中文不超过14个字，英文不超过8个词；不要复述整句原话，不要引号，不要末尾标点，不要任何解释，只输出标题本身）。";
+
     let policy = state.policy.get_policy().await;
+    let alt_policy_json = read_alt_policy_file(&state.data_root_dir);
+    let alt_byok = alt_policy_json.as_ref().and_then(extract_alt_byok);
     let local_model = policy
         .slots
         .get("chat.fast")
@@ -1389,8 +1448,11 @@ pub(crate) async fn core_generate_thread_title(
         .unwrap_or_else(|| RECOMMENDED_LOCAL_MODEL.to_string());
 
     let mut generated_title: Option<String> = None;
+    let mut used_model = local_model.clone();
     let mut provider = "local-heuristic";
+    let mut target = "local";
 
+    // 1. Always try local Ollama first.
     if let Ok(ollama_base) = state.resolve_ollama_base_url() {
         let url = format!("{ollama_base}/api/chat");
         let resp = state
@@ -1400,14 +1462,8 @@ pub(crate) async fn core_generate_thread_title(
             .json(&json!({
                 "model": local_model,
                 "messages": [
-                    {
-                        "role": "system",
-                        "content": "Generate a concise conversation title (under 16 words, no quotes, same language as the user)."
-                    },
-                    {
-                        "role": "user",
-                        "content": seed_text.chars().take(400).collect::<String>()
-                    }
+                    { "role": "system", "content": system_prompt },
+                    { "role": "user", "content": summary_input }
                 ],
                 "stream": false,
                 "think": false
@@ -1423,23 +1479,118 @@ pub(crate) async fn core_generate_thread_title(
                         .and_then(|m| m.get("content"))
                         .and_then(|c| c.as_str())
                         .unwrap_or("");
-                    let cleaned = raw
-                        .lines()
-                        .next()
-                        .unwrap_or("")
-                        .trim()
-                        .trim_matches(|c| c == '"' || c == '\'' || c == '「' || c == '」')
-                        .trim()
-                        .to_string();
-                    if !cleaned.is_empty() {
-                        generated_title = Some(cleaned.chars().take(48).collect());
+                    if let Some(cleaned) = clean_generated_title(raw) {
+                        generated_title = Some(cleaned);
                         provider = "ollama";
+                        target = "local";
                     }
                 }
             }
         }
     }
 
+    // 2. Fallback to cloud model when local model is unavailable (unless isolated mode is active).
+    if generated_title.is_none() && !state.config.isolated_mode {
+        let mut cloud_candidate: Option<(String, String, String, &'static str)> = None;
+
+        if policy.byok.enabled {
+            if let Some(key) = non_empty_trimmed(policy.byok.api_key.as_deref()) {
+                let base = non_empty_trimmed(policy.byok.endpoint.as_deref())
+                    .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+                let model = non_empty_trimmed(policy.byok.model.as_deref())
+                    .unwrap_or_else(|| "gpt-4o-mini".to_string());
+                cloud_candidate = Some((base, key, model, "byok"));
+            }
+        }
+        if cloud_candidate.is_none() {
+            if let Some(alt) = alt_byok.as_ref().filter(|b| b.enabled) {
+                if let Some(key) = non_empty_trimmed(alt.api_key.as_deref()) {
+                    let base = non_empty_trimmed(alt.endpoint.as_deref())
+                        .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+                    let model = non_empty_trimmed(alt.model.as_deref())
+                        .unwrap_or_else(|| "gpt-4o-mini".to_string());
+                    cloud_candidate = Some((base, key, model, "byok"));
+                }
+            }
+        }
+        if cloud_candidate.is_none() {
+            if let Some(key) = std::env::var("DASHSCOPE_API_KEY")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+            {
+                let base = std::env::var("DASHSCOPE_BASE_URL")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "https://dashscope.aliyuncs.com/compatible-mode/v1".to_string());
+                let model = std::env::var("DASHSCOPE_TITLE_MODEL")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "qwen-turbo".to_string());
+                cloud_candidate = Some((base, key, model, "dashscope"));
+            }
+        }
+        if cloud_candidate.is_none() {
+            if let Some(key) = std::env::var("OPENAI_API_KEY")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+            {
+                let base = std::env::var("OPENAI_BASE_URL")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+                cloud_candidate = Some((base, key, "gpt-4o-mini".to_string(), "openai"));
+            }
+        }
+
+        if let Some((base_url, api_key, cloud_model, cloud_provider)) = cloud_candidate {
+            let chat_url = format_openai_chat_completions_url(&base_url);
+            let resp = state
+                .client
+                .post(&chat_url)
+                .bearer_auth(&api_key)
+                .timeout(Duration::from_secs(12))
+                .json(&json!({
+                    "model": cloud_model,
+                    "messages": [
+                        { "role": "system", "content": system_prompt },
+                        { "role": "user", "content": summary_input }
+                    ],
+                    "stream": false,
+                    "temperature": 0.2,
+                    "max_tokens": 48
+                }))
+                .send()
+                .await;
+
+            if let Ok(r) = resp {
+                if r.status().is_success() {
+                    if let Ok(parsed) = r.json::<Value>().await {
+                        let raw = parsed
+                            .get("choices")
+                            .and_then(|c| c.as_array())
+                            .and_then(|arr| arr.first())
+                            .and_then(|first| first.get("message"))
+                            .and_then(|m| m.get("content"))
+                            .and_then(|c| c.as_str())
+                            .unwrap_or("");
+                        if let Some(cleaned) = clean_generated_title(raw) {
+                            generated_title = Some(cleaned);
+                            used_model = cloud_model;
+                            provider = cloud_provider;
+                            target = "cloud";
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let summarized = generated_title.is_some();
     let final_title = generated_title.unwrap_or_else(|| {
         let first_line = seed_text.lines().next().unwrap_or(&seed_text).trim();
         first_line.chars().take(32).collect()
@@ -1457,9 +1608,10 @@ pub(crate) async fn core_generate_thread_title(
     Json(json!({
         "ok": true,
         "title": final_title,
-        "model": local_model,
+        "model": used_model,
         "provider": provider,
-        "target": "local",
+        "target": target,
+        "summarized": summarized,
     }))
     .into_response()
 }

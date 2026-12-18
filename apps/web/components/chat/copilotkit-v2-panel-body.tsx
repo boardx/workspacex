@@ -94,6 +94,7 @@ import type { ExtractedAttachmentPayload } from "@/lib/chat-attachment-extractor
 import {
   getGuestThreadRecord,
   isGuestLocalSession,
+  summarizeAndApplyGuestThreadTitle,
   syncGuestThreadMessages,
 } from "@/lib/guest-chat-store";
 import {
@@ -874,6 +875,11 @@ function useCopilotKitV2PanelController({
           if (currentThreadId) {
             syncGuestThreadMessages(currentThreadId, agent.messages);
             onMessageSent?.();
+            void summarizeAndApplyGuestThreadTitle(currentThreadId, agent.messages).then(
+              (summarizedTitle) => {
+                if (summarizedTitle) onMessageSent?.();
+              },
+            );
           }
           return;
         }
@@ -1451,6 +1457,11 @@ function useCopilotKitV2PanelController({
         if (isGuestLocal) {
           const guestTid = chatThreadIdRef.current ?? initialChatThreadId ?? threadId;
           syncGuestThreadMessages(guestTid, agent.messages);
+          void summarizeAndApplyGuestThreadTitle(guestTid, agent.messages).then(
+            (summarizedTitle) => {
+              if (summarizedTitle) onMessageSent?.();
+            },
+          );
         }
         if (!hostAttempt.isCurrent(chatThreadId)) return false;
         // issue #2046（CK-P1）—— run settle 后通知外壳刷新右栏「材料」/「产物」
