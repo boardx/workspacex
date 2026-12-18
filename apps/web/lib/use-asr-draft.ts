@@ -374,7 +374,8 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             ]);
           }
           const source = ctx.createMediaStreamSource(stream);
-          const processor = ctx.createScriptProcessor(4096, 1, 1);
+          const frameSize = 2048;
+          const processor = ctx.createScriptProcessor(frameSize, 1, 1);
           const mute = ctx.createGain();
           mute.gain.value = 0;
 
@@ -386,8 +387,12 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           let speechFrames = 0;
           let maxRmsSeen = 0;
           let consecutiveFailures = 0;
+          let inFlightCount = 0;
           let transcribeChain: Promise<void> = Promise.resolve();
-          const maxContinuousFrames = Math.ceil((8.0 * sampleRate) / 4096);
+          // Low-latency streaming VAD (UB-24): flush every ~3.0s during continuous speech or ~450ms breath pause.
+          const maxContinuousFrames = Math.ceil((3.0 * sampleRate) / frameSize);
+          const silenceEndFrames = Math.ceil((0.45 * sampleRate) / frameSize);
+          const preRollMaxFrames = Math.max(2, Math.round((0.17 * sampleRate) / frameSize));
           const silenceWarnTimer = window.setTimeout(() => {
             if (!current() || discardRef.current) return;
             if (maxRmsSeen < 0.002 && committedRef.current === "") {
@@ -411,37 +416,58 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           const enqueueTranscribe = (merged: Float32Array): Promise<void> => {
             if (merged.length < sampleRate * 0.25) return transcribeChain;
             const wav = encodePcm16Wav16k(merged, sampleRate);
+            inFlightCount += 1;
+            if (current() && !discardRef.current && partialRef.current === "") {
+              partialRef.current = "…";
+              setSegments({
+                baseText: baseTextRef.current,
+                committedText: committedRef.current,
+                partialText: "…",
+              });
+            }
             transcribeChain = transcribeChain.then(async () => {
-              if (!current() || discardRef.current) return;
-              let res = await callTranscribeWithTimeout(wav);
-              // One automatic retry on transient local ASR failure/timeout
-              if (!res.ok && current() && !discardRef.current) {
-                res = await callTranscribeWithTimeout(wav);
-              }
-              if (!current() || discardRef.current) return;
-              if (res.ok) {
-                consecutiveFailures = 0;
-                const seg = sanitizeAsrSegment(res.text);
-                if (seg) {
-                  setError(null);
-                  committedRef.current = appendTranscript(committedRef.current, seg);
+              try {
+                if (!current() || discardRef.current) return;
+                let res = await callTranscribeWithTimeout(wav);
+                // One automatic retry on transient local ASR failure/timeout
+                if (!res.ok && current() && !discardRef.current) {
+                  res = await callTranscribeWithTimeout(wav);
+                }
+                if (!current() || discardRef.current) return;
+                if (res.ok) {
+                  consecutiveFailures = 0;
+                  const seg = sanitizeAsrSegment(res.text);
+                  if (seg) {
+                    setError(null);
+                    committedRef.current = appendTranscript(committedRef.current, seg);
+                    partialRef.current = inFlightCount > 1 ? "…" : "";
+                    setSegments({
+                      baseText: baseTextRef.current,
+                      committedText: committedRef.current,
+                      partialText: partialRef.current,
+                    });
+                    onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
+                  }
+                } else {
+                  consecutiveFailures += 1;
+                  setError(
+                    res.error === "TRANSCRIBE_TIMEOUT"
+                      ? "本地语音转写超时，请缩短单句时长或检查模型状态。"
+                      : `语音转写失败（${res.error ?? "服务暂不可用"}），请检查「模型管理」中的语音模型或重试。`,
+                  );
+                  if (consecutiveFailures >= 3) {
+                    setStatus("error");
+                  }
+                }
+              } finally {
+                inFlightCount = Math.max(0, inFlightCount - 1);
+                if (inFlightCount === 0 && current() && !discardRef.current && partialRef.current === "…") {
                   partialRef.current = "";
                   setSegments({
                     baseText: baseTextRef.current,
                     committedText: committedRef.current,
                     partialText: "",
                   });
-                  onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
-                }
-              } else {
-                consecutiveFailures += 1;
-                setError(
-                  res.error === "TRANSCRIBE_TIMEOUT"
-                    ? "本地语音转写超时，请缩短单句时长或检查模型状态。"
-                    : `语音转写失败（${res.error ?? "服务暂不可用"}），请检查「模型管理」中的语音模型或重试。`,
-                );
-                if (consecutiveFailures >= 3) {
-                  setStatus("error");
                 }
               }
             });
@@ -489,21 +515,21 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
               silenceFrames = 0;
               speechFrames += 1;
               chunks.push(new Float32Array(block));
-              // Auto-flush every ~8s during continuous speech so text appears progressively and never stalls.
+              // Auto-flush every ~3.0s during continuous speech for low-latency progressive text.
               if (speechFrames >= maxContinuousFrames) {
                 void flushCurrentSpeech();
               }
             } else if (heardSpeech) {
               chunks.push(new Float32Array(block));
               silenceFrames += 1;
-              // ~1.0s of silence completes a natural phrase (same as AIDT voice.ts)
-              if (silenceFrames >= Math.ceil((1.0 * sampleRate) / 4096)) {
+              // ~450ms natural breath pause flushes the phrase immediately.
+              if (silenceFrames >= silenceEndFrames) {
                 void flushCurrentSpeech();
               }
             } else {
               // Keep ~170ms pre-roll buffer so initial consonant is never clipped
               preRoll.push(new Float32Array(block));
-              if (preRoll.length > 2) preRoll.shift();
+              if (preRoll.length > preRollMaxFrames) preRoll.shift();
             }
           };
 
