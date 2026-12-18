@@ -213,10 +213,10 @@ export function buildCustomizableAvatar(
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true }));
   sprite.name = "avatar-nameplate";
-  sprite.scale.set(1.85, 0.45, 1);
-  sprite.position.set(0, 1.98, 0);
+  sprite.scale.set(0.95, 0.24, 1);
+  sprite.position.set(0, 1.92, 0);
   root.add(sprite);
 
   return root;

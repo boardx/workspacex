@@ -159,21 +159,38 @@ type ActiveTarget =
   | { kind: "spatial_office"; scopeKind: "personal" | "room"; scopeId: string; title: string }
   | { kind: "saved" };
 
+const LOCAL_AI_COLLEAGUES: readonly WorkspaceColleague[] = [
+  { userId: "local-ai-strategist", displayName: "AI 战略顾问", avatarUrl: null, presence: "online" },
+  { userId: "local-ai-researcher", displayName: "AI 深度研究员", avatarUrl: null, presence: "online" },
+  { userId: "local-ai-architect", displayName: "AI 产品架构师", avatarUrl: null, presence: "online" },
+  { userId: "local-ai-growth", displayName: "AI 增长运营官", avatarUrl: null, presence: "online" },
+];
+
 export function WorkspaceFriendsScreen() {
   const edition = useEdition();
-  const session = useOptionalSession()?.session;
+  const sessionCtx = useOptionalSession();
+  const session = sessionCtx?.session;
+  const identity = sessionCtx?.identity;
   const isLocalOnly =
     edition === "local" || !session || session.sessionToken === "guest-local-offline";
+  const resolvedDisplayName = (() => {
+    const fromIdentity = identity?.displayName?.trim();
+    if (fromIdentity && fromIdentity !== "guest-local-user") return fromIdentity;
+    if (
+      session?.userId &&
+      session.userId !== "guest-local-user" &&
+      !/^u-[0-9a-f]{8,}/i.test(session.userId)
+    ) {
+      return session.userId;
+    }
+    return "本地用户";
+  })();
   return (
     <WorkspaceMessagingHub
       key={session ? `${session.currentOrgId}:${session.userId}` : "local-first:workspace"}
       sessionToken={session?.sessionToken ?? ""}
       selfUserId={session?.userId ?? "local-user"}
-      selfDisplayName={
-        session?.userId && !/^u-[0-9a-f]{8,}/i.test(session.userId)
-          ? session.userId
-          : "本地用户"
-      }
+      selfDisplayName={resolvedDisplayName}
       localOnly={isLocalOnly}
     />
   );
@@ -403,6 +420,16 @@ function WorkspaceMessagingHub({
 
   // Load colleagues
   React.useEffect(() => {
+    if (localOnly) {
+      const q = query.trim().toLowerCase();
+      const filtered = q
+        ? LOCAL_AI_COLLEAGUES.filter((c) => c.displayName.toLowerCase().includes(q))
+        : [...LOCAL_AI_COLLEAGUES];
+      setCatalog(filtered);
+      setNextDirectoryCursor(null);
+      setSearchError(false);
+      return;
+    }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       void readWorkspaceColleagues(sessionToken, query.trim(), directoryCursor, controller.signal)
@@ -420,10 +447,15 @@ function WorkspaceMessagingHub({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, directoryCursor, sessionToken, revision]);
+  }, [query, directoryCursor, sessionToken, revision, localOnly]);
 
   // Load friends
   React.useEffect(() => {
+    if (localOnly) {
+      setFriends([]);
+      setFriendsError(false);
+      return;
+    }
     const controller = new AbortController();
     void readWorkspaceFriends(sessionToken, controller.signal)
       .then((result) => {
@@ -435,7 +467,7 @@ function WorkspaceMessagingHub({
         if (!controller.signal.aborted) setFriendsError(true);
       });
     return () => controller.abort();
-  }, [revision, sessionToken]);
+  }, [revision, sessionToken, localOnly]);
 
   // Load channels, direct rooms, active huddles (Local-First: immediate local hydration + cloud sync)
   const refreshRooms = React.useCallback(async () => {
@@ -654,6 +686,12 @@ function WorkspaceMessagingHub({
   }
 
   const handleOpenDm = async (peer: WorkspaceColleague) => {
+    if (localOnly) {
+      setTarget({ kind: "direct", roomId: `local-dm-${peer.userId}`, peer });
+      setHuddleExpanded(false);
+      setDrawer(null);
+      return;
+    }
     try {
       const room = await openDirectRoom(sessionToken, peer.userId);
       setTarget({ kind: "direct", roomId: room.roomId, peer });
@@ -692,6 +730,57 @@ function WorkspaceMessagingHub({
       };
       const updated = await appendLocalMessage(activeRoomId, localMsg);
       setMessages(updated);
+      // Local AI Digital Colleague auto-reply via local Ollama (`POST /_core/models/chat`)
+      if (target?.kind === "direct" && target.peer.userId.startsWith("local-ai-")) {
+        const peer = target.peer;
+        void fetch("/_core/models/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "qwen3.5:4b",
+            think: false,
+            stream: false,
+            messages: [
+              {
+                role: "system",
+                content: `你是 WorkspaceX 本地团队中的「${peer.displayName}」。请用简洁、专业、直接可落地的中文回复同事消息。`,
+              },
+              { role: "user", content: payload.text },
+            ],
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then(async (data: { message?: { content?: string }; text?: string; reply?: string } | null) => {
+            const raw = (data?.message?.content ?? data?.text ?? data?.reply ?? "")
+              .replace(/<think>[\s\S]*?<\/think>/gi, "")
+              .trim();
+            if (!raw) return;
+            const replyMsg: WorkspaceMessage = {
+              messageId: crypto.randomUUID(),
+              roomId: activeRoomId,
+              authorUserId: peer.userId,
+              authorDisplayName: peer.displayName,
+              authorAvatarUrl: null,
+              sequence: updated.length + 1,
+              text: raw,
+              createdAt: new Date().toISOString(),
+              editedAt: null,
+              deletedAt: null,
+              parentMessageId: null,
+              replyCount: 0,
+              lastReplyAt: null,
+              pinnedAt: null,
+              pinnedByUserId: null,
+              mentionedUserIds: [],
+              reactions: [],
+              attachments: [],
+              saved: false,
+            };
+            const nextMsgs = await appendLocalMessage(activeRoomId, replyMsg);
+            setMessages(nextMsgs);
+          })
+          .catch(() => undefined);
+      }
       return;
     }
     const outboxItem: OutboxMessage = {
@@ -1083,6 +1172,20 @@ function WorkspaceMessagingHub({
               )}
             </h2>
             {friendsError ? <p role="alert" className="px-1.5 text-xs text-destructive">{t("workspaceFriends.relationsFailed")}</p> : null}
+            {localOnly && visibleFriends.length === 0 ? (
+              <div
+                data-testid="workspace-friends-local-hint"
+                className="mx-1 rounded-control border border-border bg-muted/40 p-2.5 text-11 text-muted-foreground"
+              >
+                <p>当前为本地独立账户，已内置 4 位本地 AI 数字同事；登录云端账号后可邀请真实团队同事并跨端同步。</p>
+                <a
+                  href="/login?next=/workspace/messages"
+                  className="mt-1.5 inline-flex items-center font-medium text-primary transition-colors duration-fast hover:text-primary/80"
+                >
+                  登录 / 免费注册 →
+                </a>
+              </div>
+            ) : null}
             <ul className="space-y-0.5">
               {visibleFriends.map((friend) => (
                 <li key={friend.relationId}>

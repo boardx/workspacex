@@ -383,18 +383,47 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           let chunks: Float32Array[] = [];
           let heardSpeech = false;
           let silenceFrames = 0;
+          let speechFrames = 0;
+          let maxRmsSeen = 0;
+          let consecutiveFailures = 0;
           let transcribeChain: Promise<void> = Promise.resolve();
+          const maxContinuousFrames = Math.ceil((8.0 * sampleRate) / 4096);
+          const silenceWarnTimer = window.setTimeout(() => {
+            if (!current() || discardRef.current) return;
+            if (maxRmsSeen < 0.002 && committedRef.current === "") {
+              setError("未检测到麦克风声音，请检查系统麦克风权限、输入设备或是否静音。");
+            }
+          }, 5000);
+
+          const callTranscribeWithTimeout = async (
+            wav: Blob,
+          ): Promise<{ readonly ok: boolean; readonly text: string; readonly error?: string }> => {
+            const timeoutPromise = new Promise<{ ok: false; text: string; error: string }>(
+              (resolve) =>
+                window.setTimeout(
+                  () => resolve({ ok: false, text: "", error: "TRANSCRIBE_TIMEOUT" }),
+                  15_000,
+                ),
+            );
+            return Promise.race([transcribeLocalAudioWav(wav), timeoutPromise]);
+          };
 
           const enqueueTranscribe = (merged: Float32Array): Promise<void> => {
             if (merged.length < sampleRate * 0.25) return transcribeChain;
             const wav = encodePcm16Wav16k(merged, sampleRate);
             transcribeChain = transcribeChain.then(async () => {
               if (!current() || discardRef.current) return;
-              const res = await transcribeLocalAudioWav(wav);
+              let res = await callTranscribeWithTimeout(wav);
+              // One automatic retry on transient local ASR failure/timeout
+              if (!res.ok && current() && !discardRef.current) {
+                res = await callTranscribeWithTimeout(wav);
+              }
               if (!current() || discardRef.current) return;
-              if (res.ok && res.text) {
+              if (res.ok) {
+                consecutiveFailures = 0;
                 const seg = sanitizeAsrSegment(res.text);
                 if (seg) {
+                  setError(null);
                   committedRef.current = appendTranscript(committedRef.current, seg);
                   partialRef.current = "";
                   setSegments({
@@ -403,6 +432,16 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
                     partialText: "",
                   });
                   onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
+                }
+              } else {
+                consecutiveFailures += 1;
+                setError(
+                  res.error === "TRANSCRIBE_TIMEOUT"
+                    ? "本地语音转写超时，请缩短单句时长或检查模型状态。"
+                    : `语音转写失败（${res.error ?? "服务暂不可用"}），请检查「模型管理」中的语音模型或重试。`,
+                );
+                if (consecutiveFailures >= 3) {
+                  setStatus("error");
                 }
               }
             });
@@ -422,6 +461,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             preRoll = [];
             heardSpeech = false;
             silenceFrames = 0;
+            speechFrames = 0;
             if (totalLen > sampleRate * 0.25) {
               return enqueueTranscribe(merged);
             }
@@ -437,6 +477,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
               sum += v * v;
             }
             const rms = Math.sqrt(sum / Math.max(1, block.length));
+            if (rms > maxRmsSeen) maxRmsSeen = rms;
             setLevel(Math.min(1, rms * 8));
 
             if (rms > 0.016) {
@@ -446,7 +487,12 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
               }
               heardSpeech = true;
               silenceFrames = 0;
+              speechFrames += 1;
               chunks.push(new Float32Array(block));
+              // Auto-flush every ~8s during continuous speech so text appears progressively and never stalls.
+              if (speechFrames >= maxContinuousFrames) {
+                void flushCurrentSpeech();
+              }
             } else if (heardSpeech) {
               chunks.push(new Float32Array(block));
               silenceFrames += 1;
@@ -468,20 +514,28 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           startingRef.current = false;
           handleRef.current = {
             stop: async () => {
-              processor.disconnect();
-              mute.disconnect();
-              stream.getTracks().forEach((track) => track.stop());
-              void ctx.close().catch(() => undefined);
-              if (!discardRef.current) {
-                await flushCurrentSpeech();
+              window.clearTimeout(silenceWarnTimer);
+              try {
+                processor.disconnect();
+                mute.disconnect();
+                stream.getTracks().forEach((track) => track.stop());
+                void ctx.close().catch(() => undefined);
+                if (!discardRef.current) {
+                  await Promise.race([
+                    flushCurrentSpeech(),
+                    new Promise<void>((resolve) => window.setTimeout(resolve, 12_000)),
+                  ]);
+                }
+              } finally {
+                if (current()) {
+                  handleRef.current = null;
+                  stoppingRef.current = false;
+                  if (discardRef.current) onTranscriptRef.current(baseTextRef.current);
+                  setSegments((s) => ({ ...s, partialText: "" }));
+                  setLevel(0);
+                  setStatus((cur) => (cur === "error" || cur === "denied" ? cur : "idle"));
+                }
               }
-              if (!current()) return;
-              handleRef.current = null;
-              stoppingRef.current = false;
-              if (discardRef.current) onTranscriptRef.current(baseTextRef.current);
-              setSegments((s) => ({ ...s, partialText: "" }));
-              setLevel(0);
-              setStatus("idle");
             },
           };
           setStatus("listening");
