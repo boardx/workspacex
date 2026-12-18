@@ -26,6 +26,8 @@ export const surveyDiagnosticCatalogue = {
   allocation: ["请设置分配总额", "Set an allocation total."],
   pageRequired: ["页面元素不能设为必答", "Page elements cannot be required."],
   configuration: ["题目配置格式不正确", "Question configuration is invalid."],
+  amountBounds: ["金额范围不能小于零", "Amount limits cannot be negative."],
+  percentageBounds: ["百分比范围必须在 0 至 100 之间", "Percentage limits must be between 0 and 100."],
   metadataFence: ["元数据代码块缺少结束标记", "The metadata code block is missing its closing marker."],
   metadataJson: ["元数据必须是有效 JSON", "Metadata must be valid JSON."],
   surveyHeading: ["问卷需要一级标题", "The survey needs a level-one heading."],

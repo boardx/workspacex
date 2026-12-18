@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { Plus, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import {
   SURVEY_UPLOAD_ALLOWED_EXTENSIONS,
@@ -22,13 +23,15 @@ export function SurveyQuestionSettings({
   mode = "all",
   inline = false,
   showDescription = true,
+  showTools = true,
 }: {
   question: SurveyWorkflowQuestion;
   questions: SurveyWorkflowQuestion[];
   onChange: (q: SurveyWorkflowQuestion) => void;
-  mode?: "all" | "content" | "advanced";
+  mode?: "all" | "content" | "advanced" | "logic";
   inline?: boolean;
   showDescription?: boolean;
+  showTools?: boolean;
 }) {
   const { t } = useI18n();
   const config = q.config ?? {};
@@ -49,6 +52,7 @@ export function SurveyQuestionSettings({
     }
     onChange({ ...q, config: updated });
   };
+  if (mode === "logic") return <RuleSettings question={q} questions={questions} patch={patch} />;
   const choices = surveyChoices(q);
   const hasChoices = [
     "single",
@@ -65,7 +69,9 @@ export function SurveyQuestionSettings({
     "allocation",
   ].includes(q.type);
   const showContent = mode !== "advanced";
-  const showAdvanced = mode !== "content";
+  const showAdvanced = mode === "all" || (mode === "advanced" && (
+    hasChoices || ["short", "open", "multiple_text", "matrix_input", "number", "rating", "nps", "slider", "file"].includes(q.type)
+  ));
   const stableOptionIds = choices.map(choice => choice.id);
   function options(labels: string[], ids: string[]) {
     onChange({
@@ -209,11 +215,11 @@ export function SurveyQuestionSettings({
     </div>
   );
   return (
-    <div className="space-y-5">
+    <div className={inline ? "space-y-2" : "space-y-5"}>
       {showContent && <>
       {showDescription && <label className="block text-12">
         {!inline && t("survey.design.description")}
-        {inline ? <InlineQuestionText label={t("survey.design.description")} placeholder={t("survey.design.addDescription")} multiline value={config.description ?? ""} onChange={(description) => patch({ description })} /> : <Textarea
+        {inline ? <InlineQuestionText className="min-h-7 text-12 text-muted-foreground" label={t("survey.design.description")} placeholder={t("survey.design.addDescription")} multiline value={config.description ?? ""} onChange={(description) => patch({ description })} /> : <Textarea
           aria-label={t("survey.design.description")}
           placeholder={inline ? t("survey.design.addDescription") : undefined}
           className={inline ? "min-h-8 resize-none border-transparent bg-transparent shadow-none transition-colors hover:border-border focus-visible:border-ring" : undefined}
@@ -222,18 +228,21 @@ export function SurveyQuestionSettings({
         />}
       </label>}
       {hasChoices && (
-        <div className="space-y-2">
+        <div className={inline ? "space-y-1" : "space-y-2"}>
           <h3 className={inline ? "sr-only" : "text-13 font-medium"}>
             {q.type.startsWith("matrix_") ? t("survey.design.matrixOptions") : t("survey.design.options")}
           </h3>
+          <div className={inline && config.optionColumns === 2 && ["single", "multi"].includes(q.type)
+            ? "grid grid-cols-2 gap-x-4 gap-y-1"
+            : "space-y-2"}>
           {choices.map((choice, index) => (
             <div
               key={stableOptionIds[index] ?? `${q.id}-opt-${index + 1}`}
-              className={inline ? "group/option space-y-2 py-1" : "space-y-2 rounded-md border border-border p-2"}
+              className={inline ? "group/option space-y-1" : "space-y-2 rounded-md border border-border p-2"}
             >
-              <div className="flex gap-2">
-                {inline && <span aria-hidden="true" className="mt-3 size-4 shrink-0 rounded-full border border-border" />}
-                {inline ? <InlineQuestionText label={t("survey.design.optionNumber", { index: index + 1 })} editLabel={t("survey.design.editOption", { index: index + 1, label: choice.label })} value={choice.label}
+              <div className="flex min-w-0 items-start gap-1">
+                {inline && <span aria-hidden="true" className={`mt-2.5 size-4 shrink-0 border border-input ${q.type === "multi" ? "rounded-sm" : "rounded-full"}`} />}
+                {inline ? <InlineQuestionText className="min-w-0 flex-1" label={t("survey.design.optionNumber", { index: index + 1 })} editLabel={t("survey.design.editOption", { index: index + 1, label: choice.label })} value={choice.label}
                   onChange={(value) => options(q.options.map((label, i) => i === index ? value : label), stableOptionIds)} /> : <Input
                   aria-label={t("survey.design.optionNumber", { index: index + 1 })}
                   className={inline ? "border-transparent bg-transparent shadow-none transition-colors hover:border-border focus-visible:border-ring" : undefined}
@@ -247,10 +256,10 @@ export function SurveyQuestionSettings({
                     )
                   }
                 />}
-                <Button
-                  type="button"
+                {showTools && <Button
+                  type="button" size={inline ? "icon" : "md"}
                   variant={inline ? "ghost" : "outline"}
-                  className={inline ? "invisible group-hover/option:visible group-focus-within/option:visible" : undefined}
+                  className={inline ? "size-6 shrink-0 self-center [@media(hover:hover)]:invisible transition-colors group-hover/option:visible group-focus-within/option:visible" : undefined}
                   aria-label={t("survey.design.deleteOption", { index: index + 1 })}
                   onClick={() =>
                     options(
@@ -259,17 +268,20 @@ export function SurveyQuestionSettings({
                     )
                   }
                 >
-                  {t("survey.design.delete")}
-                </Button>
+                  {inline ? <X aria-hidden className="size-4" /> : t("survey.design.delete")}
+                </Button>}
               </div>
               {q.type.startsWith("image_") && (
                 <ImageSettings id={choice.id} config={config} patch={patch} />
               )}
             </div>
           ))}
+          </div>
+          {showTools && <div className={inline ? "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground [&>details[open]]:w-full" : "space-y-2"}>
           <Button
             type="button"
-            variant="outline"
+            variant={inline ? "ghost" : "outline"}
+            className={inline ? "px-1 text-12 text-accent-foreground" : undefined}
             onClick={() =>
               options(
                 [...q.options, t("survey.design.newOption")],
@@ -277,7 +289,7 @@ export function SurveyQuestionSettings({
               )
             }
           >
-            {t("survey.design.addOption")}
+            {inline && <Plus aria-hidden className="size-3.5" />}{t("survey.design.addOption")}
           </Button>
           <BulkLabels kind="choices" existing={q.options} onApply={(values, append) => {
             if (append) {
@@ -288,6 +300,7 @@ export function SurveyQuestionSettings({
           }} />
           <PositionEditor kind="choices" labels={q.options}
             onMove={(from, to) => options(moveEntry(q.options, from, to), moveEntry(stableOptionIds, from, to))} />
+          </div>}
         </div>
       )}
       {q.type.startsWith("matrix_") && fields("rows", t("survey.design.matrixRow"))}
@@ -367,7 +380,7 @@ export function SurveyQuestionSettings({
                 {choices.map((choice) => (
                   <label
                     key={choice.id}
-                    className="mr-3 inline-flex items-center gap-1 text-12"
+                    className="mr-3 inline-flex max-w-full items-center gap-1 break-all text-12"
                   >
                     <input
                       type="checkbox"
@@ -468,7 +481,7 @@ export function SurveyQuestionSettings({
               </fieldset>
             </div>
           )}
-          <RuleSettings question={q} questions={questions} patch={patch} />
+          {mode === "all" && <RuleSettings question={q} questions={questions} patch={patch} />}
         </div>
       </details>}
     </div>
@@ -529,7 +542,7 @@ function RuleSettings({
   questions: SurveyWorkflowQuestion[];
   patch: (config: Partial<Config>) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const config = q.config ?? {},
     index = questions.findIndex((item) => item.id === q.id),
     previous = questions
@@ -557,7 +570,7 @@ function RuleSettings({
           visibleWhen: config.visibleWhen!.map((item, i) => i === index ? { ...item, value } : item),
         });
         return (
-        <div key={index} className="flex flex-wrap gap-2">
+        <div key={index} className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border border-border bg-muted/30 p-3">
           <select
             aria-label={t("survey.design.conditionQuestion", { index: index + 1 })}
             className={selectClass}
@@ -628,6 +641,9 @@ function RuleSettings({
         </div>
         );
       })}
+      {!previous.length && <p className="text-12 text-muted-foreground">
+        {locale === "en" ? "No previous question can trigger a condition." : "前面还没有可用作显示条件的题目。"}
+      </p>}
       <Button
         type="button"
         variant="outline"
@@ -657,7 +673,8 @@ function RuleSettings({
             </div>
           )}
           {(config.jumpTo ?? []).map((rule, index) => (
-            <div key={index} className="flex flex-wrap gap-2">
+            <div key={index} className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border border-border bg-muted/30 p-3">
+              <span className="text-12 font-medium">{locale === "en" ? "If selected" : "如果选择"}</span>
               <select
                 aria-label={t("survey.design.jumpOption", { index: index + 1 })}
                 className={selectClass}
@@ -678,6 +695,7 @@ function RuleSettings({
                   </option>
                 ))}
               </select>
+              <span className="text-12 font-medium">{locale === "en" ? "Jump to" : "跳转至"}</span>
               <select
                 aria-label={t("survey.design.jumpTarget", { index: index + 1 })}
                 className={selectClass}
@@ -711,6 +729,9 @@ function RuleSettings({
               </Button>
             </div>
           ))}
+          {!following.length && <p className="text-12 text-muted-foreground">
+            {locale === "en" ? "Add a later question to create a jump." : "添加后续题目后，可设置跳转目标。"}
+          </p>}
           <Button
             type="button"
             variant="outline"

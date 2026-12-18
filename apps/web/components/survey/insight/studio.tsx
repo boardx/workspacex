@@ -1,0 +1,361 @@
+"use client";
+
+import { useMemo, useState, type ReactNode } from "react";
+import { BriefcaseBusiness, CalendarDays, ChartColumn, FileChartColumn, RefreshCw } from "lucide-react";
+import { SURVEY_REPORT_SHARE_MIN_SAMPLE as minimum } from "@repo/contracts/survey-report";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useI18n } from "@/lib/i18n/provider";
+import type { AnalysisBatch } from "@/lib/survey/summary-measures";
+import { analyze, type Insights } from "./analysis";
+import { Dashboard } from "./dashboard";
+import { buildPaper, reportNames, type Draft, type ReportOptions } from "./paper";
+import type { ReportKind } from "./types";
+import { Reader } from "./reader";
+
+type Props = AnalysisBatch & {
+  title: string;
+  batchVersion?: number;
+  batchPicker: ReactNode;
+  children: ReactNode;
+  onRefresh?: () => void;
+};
+const icons = { survey: FileChartColumn, consulting: BriefcaseBusiness, dashboard: ChartColumn };
+const kinds = ["survey", "consulting"] as const;
+
+export function InsightStudio({
+  title,
+  batchVersion,
+  batchPicker,
+  children,
+  onRefresh,
+  questions,
+  responses,
+}: Props) {
+  const { locale } = useI18n(),
+    en = locale === "en";
+  const say = (zh: string, english: string) => (en ? english : zh);
+  const [range, setRange] = useState({ from: "", until: "" });
+  const data = useMemo(
+    () => analyze({ questions, responses }, en, range.from, range.until),
+    [questions, responses, en, range],
+  );
+  const [active, setActive] = useState<ReportKind | "dashboard">("dashboard");
+  const [creating, setCreating] = useState<ReportKind>();
+  const [drafts, setDrafts] = useState<Partial<Record<ReportKind, Draft>>>({});
+  const names = { ...reportNames(en), dashboard: say("数据看板", "Dashboard") };
+  const draft = active === "dashboard" ? undefined : drafts[active];
+  const scope = [
+    batchVersion ? "v" + batchVersion : "",
+    [...new Set([data.timeline[0]?.date, data.timeline.at(-1)?.date])].filter(Boolean).join(" – "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const invalid = !!range.until && range.from > range.until;
+  const enough = data.valid >= minimum && !invalid;
+  const change = (field: "from" | "until", v: string) => {
+    setRange({ ...range, [field]: v });
+    setDrafts({});
+  };
+  return (
+    <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="flex max-w-full flex-wrap gap-1" aria-label={say("分析视图", "Analysis view")}>
+          {(["dashboard", ...kinds] as const).map((id) => {
+            const Icon = icons[id];
+            return (
+              <Button
+                key={id}
+                size="sm"
+                variant="ghost"
+                aria-pressed={active === id}
+                className={
+                  active === id
+                    ? "bg-accent px-2 text-accent-foreground sm:px-3"
+                    : "px-2 text-muted-foreground sm:px-3"
+                }
+                onClick={() => (id !== "dashboard" && !drafts[id] ? setCreating(id) : setActive(id))}
+              >
+                <Icon aria-hidden className="hidden size-4 sm:block" />
+                {names[id]}
+              </Button>
+            );
+          })}
+        </nav>
+        {active === "dashboard" ? (
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            {batchPicker}
+            <details className="relative">
+              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md border border-border bg-card px-3 text-13">
+                <CalendarDays aria-hidden className="size-4" />
+                {range.from || range.until
+                  ? [range.from || "…", range.until || "…"].join(" – ")
+                  : say("全部日期", "All dates")}
+              </summary>
+              <div className="absolute left-0 z-20 mt-1 grid w-56 max-w-[75vw] gap-3 rounded-lg border border-border bg-card p-4 shadow-lg sm:left-auto sm:right-0">
+                {(["from", "until"] as const).map((field, index) => (
+                  <label key={field} className="grid gap-1 text-12">
+                    {index ? say("截止日期", "End date") : say("起始日期", "Start date")}
+                    <Input
+                      className="h-9 w-full text-12"
+                      type="date"
+                      aria-label={index ? say("截止日期", "End date") : say("起始日期", "Start date")}
+                      value={range[field]}
+                      onChange={(e) => change(field, e.target.value)}
+                    />
+                  </label>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setRange({ from: "", until: "" });
+                    setDrafts({});
+                  }}
+                >
+                  {say("清除日期", "Clear range")}
+                </Button>
+              </div>
+            </details>
+            {onRefresh && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={say("刷新分析数据", "Refresh analysis")}
+                onClick={onRefresh}
+              >
+                <RefreshCw aria-hidden className="size-4" />
+              </Button>
+            )}
+            <Button size="sm" variant="primary" disabled={!enough} onClick={() => setCreating("survey")}>
+              <FileChartColumn aria-hidden className="size-4" />
+              {say("生成图文报告", "Create illustrated report")}
+            </Button>
+          </div>
+        ) : (
+          <span className="text-12 text-muted-foreground">
+            {say(
+              "报告保留至离开此页、切换范围或答卷更新。请及时导出。",
+              "Export before leaving, changing scope or refreshing responses.",
+            )}
+          </span>
+        )}
+      </div>
+      {draft ? (
+        <Reader
+          key={draft.paper.kind}
+          draft={draft}
+          onChange={(d) => setDrafts({ ...drafts, [d.paper.kind]: d })}
+          onCreate={() => setCreating(draft.paper.kind)}
+          onBack={() => setActive("dashboard")}
+        />
+      ) : (
+        <>
+          {invalid ? (
+            <p role="alert">
+              {say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}
+            </p>
+          ) : (
+            <Dashboard data={data} en={en} />
+          )}
+          {!enough && !invalid && (
+            <p className="text-13 text-muted-foreground">
+              {say(
+                "至少需要 " + minimum + " 份有效答卷才可生成图文报告。",
+                "Illustrated reports require " + minimum + " valid responses.",
+              )}
+            </p>
+          )}
+          {children}
+        </>
+      )}
+      {creating && (
+        <ReportDialog
+          data={data}
+          scope={scope}
+          enabled={enough}
+          title={title}
+          initial={creating}
+          en={en}
+          close={() => setCreating(undefined)}
+          onSave={(options) => {
+            const next = buildPaper(data, options, scope, en);
+            setDrafts({ ...drafts, [options.kind]: next });
+            setActive(options.kind);
+            setCreating(undefined);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ReportDialog({
+  data,
+  scope,
+  enabled,
+  title,
+  initial,
+  en,
+  close,
+  onSave,
+}: {
+  data: Insights;
+  scope: string;
+  enabled: boolean;
+  title: string;
+  initial: ReportKind;
+  en: boolean;
+  close: () => void;
+  onSave: (options: ReportOptions) => void;
+}) {
+  const say = (zh: string, english: string) => (en ? english : zh);
+  const [kind, setKind] = useState(initial);
+  const [name, setName] = useState<string>();
+  const [audience, setAudience] = useState<string>();
+  const [cost, setCost] = useState(""),
+    [margin, setMargin] = useState("");
+  const questions = data.measures.filter((q) => q.base >= minimum);
+  const [focus, setFocus] = useState(
+    questions.find((q) => q.multiple)?.id ??
+      questions.find((q) => q.options.length)?.id ??
+      questions[0]?.id ??
+      "",
+  );
+  const names = reportNames(en);
+  const reportTitle = name ?? title + " · " + names[kind];
+  const reader =
+    audience ??
+    (kind === "survey"
+      ? say("市场研究团队", "Research team")
+      : say("管理层与业务负责人", "Executive sponsors"));
+  const scenario = kind === "consulting" && !!(cost || margin);
+  const validCost = !scenario || [cost, margin].every((v) => /^[1-9]\d{0,6}$/.test(v));
+  const info =
+    kind === "survey"
+      ? say(
+          "呈现研究方法、题目分布、交叉分析和后续研究。",
+          "Methods, distributions, co-selections and further research.",
+        )
+      : say(
+          "比较方案，设计试点，测算成本并明确复盘条件。",
+          "Alternatives, pilot design, break-even and decision rules.",
+        );
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent className="max-w-2xl overflow-y-auto p-5 sm:p-7">
+        <DialogTitle>{say("生成图文报告", "Create illustrated report")}</DialogTitle>
+        <DialogDescription className="rounded-lg bg-muted p-3 text-13 leading-6">
+          {enabled
+            ? scope +
+              " · " +
+              say(
+                "有效答卷 " + data.valid + " 份，未纳入 " + (data.pending + data.excluded) + " 份。",
+                data.valid + " valid, " + (data.pending + data.excluded) + " omitted.",
+              )
+            : say(
+                "需要至少 " + minimum + " 份有效答卷，请检查回收进度和筛选日期。",
+                "At least " + minimum + " valid responses required. Check dates or collect more.",
+              )}
+        </DialogDescription>
+        <div className="grid grid-cols-2 gap-3">
+          {kinds.map((id) => {
+            const Icon = icons[id];
+            return (
+              <button
+                type="button"
+                key={id}
+                aria-pressed={id === kind}
+                onClick={() => setKind(id)}
+                className={
+                  id === kind
+                    ? "rounded-xl border border-accent-foreground bg-accent p-4 text-left text-accent-foreground"
+                    : "rounded-xl border border-border p-4 text-left"
+                }
+              >
+                <Icon aria-hidden className="mb-2 size-5" />
+                <strong className="text-14">{names[id]}</strong>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-13 text-muted-foreground">{info}</p>
+        <label className="grid gap-2 text-13 font-medium">
+          {say("报告标题", "Report title")}
+          <Input maxLength={240} value={reportTitle} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="grid gap-2 text-13 font-medium">
+          {say("阅读对象", "Audience")}
+          <Input maxLength={80} value={reader} onChange={(e) => setAudience(e.target.value)} />
+        </label>
+        {questions.length > 0 && (
+          <label className="grid min-w-0 gap-2 text-13 font-medium">
+            {say("重点分析题目", "Focus question")}
+            <select
+              className="h-10 w-full min-w-0 rounded-md border border-border bg-card px-2"
+              value={focus}
+              onChange={(e) => setFocus(e.target.value)}
+            >
+              {questions.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === "consulting" && (
+          <>
+            <div className="grid gap-3 text-13 sm:grid-cols-2">
+              <label>
+                {say("新增固定成本（元，选填）", "Fixed cost (CNY, optional)")}
+                <Input inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} />
+              </label>
+              <label>
+                {say("单次净贡献（元，选填）", "Unit contribution (CNY, optional)")}
+                <Input inputMode="numeric" value={margin} onChange={(e) => setMargin(e.target.value)} />
+              </label>
+            </div>
+            {!validCost && (
+              <p role="alert" className="text-12 text-destructive">
+                {say(
+                  "请同时输入两项 1 至 9,999,999 的整数，或全部留空。",
+                  "Enter two whole numbers between 1 and 9,999,999 or leave both blank.",
+                )}
+              </p>
+            )}
+          </>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-12 text-muted-foreground">
+            {say(
+              "只在当前页面保留，同类新报告将覆盖原稿。",
+              "Session only. Replaces the current draft of this type.",
+            )}
+          </span>
+          <Button
+            variant="primary"
+            disabled={!enabled || !validCost || !reportTitle.trim() || !reader.trim()}
+            onClick={() =>
+              onSave({
+                kind,
+                title: reportTitle.trim(),
+                audience: reader.trim(),
+                focus,
+                ...(scenario ? { cost: Number(cost), margin: Number(margin) } : {}),
+              })
+            }
+          >
+            {en ? "Generate " + names[kind] : "生成" + names[kind]}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

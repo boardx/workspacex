@@ -227,12 +227,13 @@ describe('live survey workspace persistence',()=>{
   expect(screen.getByLabelText('问卷名称')).toHaveValue('我的修改');
   expect(screen.getByRole('button',{name:'确认保留本地版本'})).toBeEnabled();
  });
- it('keeps only the three primary steps for ordinary design',async()=>{
+ it('offers four primary steps with direct access to analysis',async()=>{
   request.mockResolvedValueOnce(runtime());
   render(<LiveSurveyWorkspace surveyId="saved-survey"/>);
   await screen.findByDisplayValue('已保存问卷');
   const workflow=screen.getByRole('navigation',{name:'问卷工作流'});
-  expect(workflow.querySelectorAll('button')).toHaveLength(3);
+  expect(workflow.querySelectorAll('button')).toHaveLength(4);
+  expect(screen.getByRole('button',{name:'4. 分析与报告'})).toBeVisible();
   expect(screen.getByRole('button',{name:'1. 设计问卷'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'2. 发布回收'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'3. 查看答卷'})).toBeInTheDocument();
@@ -268,11 +269,12 @@ describe('live survey workspace persistence',()=>{
   fireEvent.click(screen.getByRole('button',{name:'设计报告模板（可选）'}));
   expect(trigger).toHaveAttribute('aria-expanded','false');
  });
- it('uses a four-step AI import flow and enters a clean designer after applying Markdown',async()=>{
+ it('uses an AI import step before the four primary steps and enters a clean designer after applying Markdown',async()=>{
   request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce({markdown:'# AI 草稿\n\n## feedback [open]\n请描述体验\n',execution:{id:'85f6e172-8b43-4a75-a917-0e91742d1e8c',provider:'test',modelId:'model',generatedAt:'2026-09-28T00:00:00.000Z'},source:{kind:'text',sha256:'a'.repeat(64)}});
   render(<LiveSurveyWorkspace surveyId="saved-survey" initialStep="import" creationMode="ai"/>);
   expect(await screen.findByRole('region',{name:'导入内容步骤'})).toBeInTheDocument();
-  expect(screen.getByRole('navigation',{name:'问卷工作流'}).querySelectorAll('button')).toHaveLength(4);
+  expect(screen.getByRole('navigation',{name:'问卷工作流'}).querySelectorAll('button')).toHaveLength(5);
+  expect(screen.getByRole('button',{name:'5. 分析与报告'})).toBeVisible();
   fireEvent.change(screen.getByLabelText('问卷需求'),{target:{value:'客户体验'}});
   fireEvent.click(screen.getByRole('button',{name:'生成问卷'}));
   await screen.findByLabelText('AI 提案 Markdown');

@@ -42,5 +42,43 @@ function messages(items: readonly (Metadata & { type: SurveyQuestionType })[]): 
     [`survey.design.type.${item.type}.description`, item.description],
   ])) as MetadataMessages;
 }
-export const surveyQuestionMetadataZhCN = messages(SURVEY_QUESTION_TYPES);
-export const surveyQuestionMetadataEn = messages(SURVEY_QUESTION_TYPES.map(({ type }) => ({ type, ...english[type] })));
+export const surveyQuestionMetadataZhCN = {
+  ...messages(SURVEY_QUESTION_TYPES),
+  "survey.design.type.amount.label": "金额",
+  "survey.design.type.amount.description": "实付金额或预算",
+  "survey.design.type.percentage.label": "百分比",
+  "survey.design.type.percentage.description": "0 至 100 的占比",
+  "survey.design.type.url.label": "网址",
+  "survey.design.type.url.description": "填写网页链接",
+  "survey.design.type.payment.label": "支付方式",
+  "survey.design.type.payment.description": "付款渠道偏好",
+  "survey.design.preset.amount": "最近一次购买，您实际支付了多少元？",
+  "survey.design.preset.percentage": "线上购物约占您当月消费总额的百分之几？",
+  "survey.design.preset.url": "您浏览的产品网页地址是什么？",
+  "survey.design.preset.payment": "最近一次购买，您通过哪种方式付款？",
+  "survey.design.payment.wechat": "微信支付",
+  "survey.design.payment.alipay": "支付宝",
+  "survey.design.payment.card": "银行卡",
+  "survey.design.payment.cash": "现金",
+  "survey.design.payment.other": "其他",
+};
+export const surveyQuestionMetadataEn: typeof surveyQuestionMetadataZhCN = {
+  ...messages(SURVEY_QUESTION_TYPES.map(({ type }) => ({ type, ...english[type] }))),
+  "survey.design.type.amount.label": "Amount",
+  "survey.design.type.amount.description": "Payment amount or budget",
+  "survey.design.type.percentage.label": "Percentage",
+  "survey.design.type.percentage.description": "A percentage from 0 to 100",
+  "survey.design.type.url.label": "URL",
+  "survey.design.type.url.description": "Enter a website link",
+  "survey.design.type.payment.label": "Payment method",
+  "survey.design.type.payment.description": "Preferred payment channel",
+  "survey.design.preset.amount": "How much did you pay for your last purchase in CNY?",
+  "survey.design.preset.percentage": "What percentage of your monthly spending is online?",
+  "survey.design.preset.url": "What is the URL of the product page you viewed?",
+  "survey.design.preset.payment": "How did you pay for your last purchase?",
+  "survey.design.payment.wechat": "WeChat Pay",
+  "survey.design.payment.alipay": "Alipay",
+  "survey.design.payment.card": "Bank card",
+  "survey.design.payment.cash": "Cash",
+  "survey.design.payment.other": "Other",
+};

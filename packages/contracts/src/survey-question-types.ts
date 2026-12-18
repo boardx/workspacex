@@ -34,6 +34,15 @@ export const SurveyQuestionTypeSchema = z.enum([
   "page_break",
 ]);
 export type SurveyQuestionType = z.infer<typeof SurveyQuestionTypeSchema>;
+/** Presets keep the existing answer shapes and report aggregations. */
+const SurveyQuestionPresetSchema = z.enum(["amount", "percentage", "payment", "url"]);
+export type SurveyQuestionPreset = z.infer<typeof SurveyQuestionPresetSchema>;
+export const SURVEY_QUESTION_PRESETS = {
+  amount: "number",
+  percentage: "number",
+  payment: "single",
+  url: "short",
+} as const satisfies Record<SurveyQuestionPreset, SurveyQuestionType>;
 export const SURVEY_UPLOAD_MAX_BYTES = 8 * 1024 * 1024;
 export const SURVEY_UPLOAD_MAX_FILES = 10;
 export const SURVEY_UPLOAD_ALLOWED_EXTENSIONS = [
@@ -62,6 +71,8 @@ const field = z.object({
   required: z.boolean().optional(),
 });
 export const SurveyQuestionConfigSchema = z.object({
+  preset: SurveyQuestionPresetSchema.optional(),
+  optionColumns: z.union([z.literal(1), z.literal(2)]).optional(),
   description: z.string().max(20000).optional(),
   optionIds: z.array(z.string().min(1).max(200)).max(100).optional(),
   images: z
@@ -298,6 +309,12 @@ export function validateSurveyQuestion(q: SurveyWorkflowQuestion): string[] {
     choices = surveyChoices(q),
     ids = choices.map((item) => item.id);
   if (!q.title.trim()) errors.push("请填写题目标题");
+  if (c.preset && SURVEY_QUESTION_PRESETS[c.preset] !== q.type)
+    errors.push("题目配置格式不正确");
+  if (c.preset === "amount" && [c.min, c.max].some(n => n !== undefined && n < 0))
+    errors.push("金额范围不能小于零");
+  if (c.preset === "percentage" && [c.min, c.max].some(n => n !== undefined && (n < 0 || n > 100)))
+    errors.push("百分比范围必须在 0 至 100 之间");
   if (choiceTypes.has(q.type) && q.options.length < 2)
     errors.push("至少配置两个选项");
   if (!unique(ids) || ids.includes(SURVEY_OTHER_OPTION_ID))
@@ -608,10 +625,19 @@ export function validateSurveyAnswer(
     } else if (surveySelectedValues(q, value).includes(SURVEY_OTHER_OPTION_ID))
       errors.push("其他选项必须附带说明");
     errors.push(...choice(selected, multiTypes.has(q.type), "答案", !!c.other));
-  } else if (numericTypes.has(q.type)) errors.push(...number(value));
-  else if (textTypes.has(q.type)) {
+  } else if (numericTypes.has(q.type)) {
+    if (c.preset === "amount" && (typeof value !== "string" ||
+      !/^\d+(?:\.\d{1,2})?$/.test(value.trim()) || !Number.isFinite(Number(value))))
+      errors.push("请输入非负金额，最多保留两位小数。");
+    else if (c.preset === "percentage" && (typeof value !== "string" ||
+      !finiteNumber(value) || Number(value) < 0 || Number(value) > 100))
+      errors.push("请输入 0 至 100 之间的百分比。");
+    else errors.push(...number(value));
+  } else if (textTypes.has(q.type)) {
     errors.push(...text(value));
     if (typeof value === "string") {
+      if (c.preset === "url" && !validWebAddress(value.trim()))
+        errors.push("请输入以 http:// 或 https:// 开头的有效网址。");
       if (q.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
         errors.push("邮箱格式不正确");
       if (
@@ -631,6 +657,14 @@ export function validateSurveyAnswer(
     }
   }
   return errors;
+}
+function validWebAddress(value: string) {
+  if (!/^https?:\/\/[^\s/\\][^\s\\]*$/i.test(value)) return false;
+  try {
+    return Boolean(new URL(value).hostname);
+  } catch {
+    return false;
+  }
 }
 function validDate(value: string) {
   return (

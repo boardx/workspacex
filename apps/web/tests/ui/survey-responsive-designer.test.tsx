@@ -294,6 +294,7 @@ it("preserves undo and redo through schema-normalized autosave but resets on gen
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
   };
   fireEvent.click(screen.getByRole("button", { name: /^新增题目$/ }));
+  fireEvent.click(screen.getByTestId("add-kind-short"));
   expectCount(2);
   expect(screen.getByRole("button", { name: "撤销最近修改" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "撤销最近修改" }));
@@ -303,6 +304,7 @@ it("preserves undo and redo through schema-normalized autosave but resets on gen
   expectCount(2);
   expect(screen.getByRole("button", { name: "撤销最近修改" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: /^新增题目$/ }));
+  fireEvent.click(screen.getByTestId("add-kind-short"));
   expectCount(3);
   fireEvent.click(screen.getByRole("button", { name: "撤销最近修改" }));
   expectCount(2);
@@ -366,6 +368,7 @@ it("finds question types in the studio toolbox and starts an empty survey", () =
   const onChange = vi.fn();
   render(<SurveyQuestionEditor studioLayout questions={[]} onChange={onChange} />);
   const toolbox = screen.getByTestId("survey-designer-toolbox");
+  fireEvent.click(within(toolbox).getByRole("button", { name: "题型工具箱" }));
   fireEvent.change(within(toolbox).getByLabelText("搜索题型"), { target: { value: "矩阵" } });
   expect(within(toolbox).queryByTestId("add-question-short")).toBeNull();
   expect(within(toolbox).getByTestId("add-question-matrix_single")).toBeVisible();

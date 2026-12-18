@@ -1,6 +1,6 @@
 import type { SurveyWorkflowQuestion } from "@repo/contracts/survey-question-types";
 
-export function surveyQuestionPages(questions: SurveyWorkflowQuestion[]): SurveyWorkflowQuestion[][] {
+export function surveyQuestionPages(questions: SurveyWorkflowQuestion[], singleStep = false): SurveyWorkflowQuestion[][] {
   const pages: SurveyWorkflowQuestion[][] = [[]];
   for (const question of questions) {
     const page = pages[pages.length - 1]!;
@@ -8,5 +8,26 @@ export function surveyQuestionPages(questions: SurveyWorkflowQuestion[]): Survey
     else if (page.length) pages.push([]);
   }
   if (pages.length > 1 && !pages.at(-1)?.length) pages.pop();
-  return pages;
+  if (!singleStep) return pages;
+  // Keep introductory text with the question it precedes, without moving it across a page break.
+  return pages.flatMap(page => {
+    const steps: SurveyWorkflowQuestion[][] = [];
+    let pending: SurveyWorkflowQuestion[] = [];
+    for (const question of page) {
+      pending.push(question);
+      if (question.type !== "description") {
+        steps.push(pending);
+        pending = [];
+      }
+    }
+    if (!steps.length) return [pending];
+    steps[steps.length - 1]!.push(...pending);
+    return steps;
+  });
+}
+
+/** Switch layouts without losing the current question or its answers. */
+export function pageForItems(pages: SurveyWorkflowQuestion[][], current: SurveyWorkflowQuestion[]) {
+  const anchor = current.find(q => q.type !== "description") ?? current[0];
+  return anchor ? Math.max(0, pages.findIndex(page => page.includes(anchor))) : 0;
 }
