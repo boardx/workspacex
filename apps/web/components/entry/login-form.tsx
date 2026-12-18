@@ -21,6 +21,11 @@ import { apiRequest } from "@/lib/api-client";
 import { auth as AuthContract } from "@repo/contracts";
 import { useSession } from "@/components/session/session-provider";
 import { sanitizeReturnTo } from "@/lib/return-to";
+import { useEdition } from "@/lib/edition";
+import { WORKSPACEX_UPDATE_MANIFEST_URL } from "@/lib/desktop-update";
+
+const FALLBACK_MACOS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.29-arm64.dmg";
+const FALLBACK_WINDOWS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.29-x64.exe";
 
 /**
  * Login form (UC-1.1 R3/R8) -- all seven UI states route through StateShell.
@@ -38,10 +43,33 @@ import { sanitizeReturnTo } from "@/lib/return-to";
 
 export function LoginForm({ state, next, children }: { state: UiState; next?: string; children?: React.ReactNode }) {
   const { t, locale } = useI18n();
+  const edition = useEdition();
   const session = useSession();
   // SSR controls must not accept edits before React can preserve their values.
   const [hydrated, setHydrated] = React.useState(false);
-  React.useEffect(() => setHydrated(true), []);
+  const [desktopDownloadUrl, setDesktopDownloadUrl] = React.useState<string>(FALLBACK_MACOS_DOWNLOAD_URL);
+  React.useEffect(() => {
+    setHydrated(true);
+    if (edition === "local") return;
+    const isWindows = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
+    setDesktopDownloadUrl(isWindows ? FALLBACK_WINDOWS_DOWNLOAD_URL : FALLBACK_MACOS_DOWNLOAD_URL);
+    let active = true;
+    void fetch(WORKSPACEX_UPDATE_MANIFEST_URL, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((manifest: { platforms?: { macos?: { url?: string }; windows?: { url?: string } } } | null) => {
+        if (!active || !manifest?.platforms) return;
+        const resolved = isWindows ? manifest.platforms.windows?.url : manifest.platforms.macos?.url;
+        if (typeof resolved === "string" && /^https:\/\/files\.workspacex\.cn\//i.test(resolved)) {
+          setDesktopDownloadUrl(resolved);
+        }
+      })
+      .catch(() => {
+        /* keep fallback installer URL */
+      });
+    return () => {
+      active = false;
+    };
+  }, [edition]);
   const [showPwd, setShowPwd] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [email, setEmail] = React.useState(state === "invalid" ? LOGIN_BRAND.sampleEmail : "");
@@ -94,7 +122,25 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
               {t("ui.resettingYourPasswordSignsOutAllDevicesAndInvalidatesYourOldPassword")}</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (resetSubmitting) return;
+              setResetSubmitting(true);
+              setResetFailed(false);
+              try {
+                await requestPasswordReset(resetEmail);
+                // Always enter the sent state on resolve regardless of whether the email exists.
+                setResetSent(true);
+              } catch {
+                // Do not inspect error status or reasonCode to avoid enumeration side channels.
+                setResetFailed(true);
+              } finally {
+                setResetSubmitting(false);
+              }
+            }}
+          >
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="login-reset-email">{t("ui.accountEmail")}</Label>
               <Input
@@ -107,23 +153,10 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
               />
             </div>
             <Button
+              type="submit"
               variant="primary"
               size="lg"
               disabled={resetSubmitting}
-              onClick={async () => {
-                setResetSubmitting(true);
-                setResetFailed(false);
-                try {
-                  await requestPasswordReset(resetEmail);
-                  // Always enter the sent state on resolve regardless of whether the email exists.
-                  setResetSent(true);
-                } catch {
-                  // Do not inspect error status or reasonCode to avoid enumeration side channels.
-                  setResetFailed(true);
-                } finally {
-                  setResetSubmitting(false);
-                }
-              }}
               data-testid="login-forgot-submit"
             >
               {resetSubmitting ? t("ui.sending") : t("ui.sendResetLink")}
@@ -135,19 +168,58 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             ) : null}
             <p className="text-11 text-muted-foreground">
               {t("ui.waitSecondsBetweenRequestsLimitPerDay")}</p>
-          </div>
+          </form>
         )}
       </div>
     );
   }
 
+  const handleLoginSubmit = async () => {
+    if (!hydrated || submitting) return;
+    setSubmitting(true);
+    setLoginError(null);
+    setVerificationNeeded(false);
+    setResendStatus(null);
+    try {
+      const out = await login(email, password);
+      await session.startSession(out);
+      // Redirect to sanitized `?next=` deep link or default landing route after login.
+      // Use a document navigation after the session's atomic localStorage commit.
+      // It prevents a stale RSC prefetch from racing the new bearer/current-org pair.
+      window.location.assign(sanitizeReturnTo(next));
+    } catch (e) {
+      // Expand safe reasonCodes (unverified / locked); keep credential mismatch generic
+      // and fall back to unavailable for transport or dependency failures.
+      if (isLoginRejected(e)) {
+        setLoginError("ui.incorrectEmailOrPassword");
+      } else if (isEmailNotVerified(e)) {
+        setVerificationNeeded(true);
+        setLoginError("ui.verifyYourEmailBeforeSigningInPleaseCheckYourInbox");
+      } else if (isAccountLocked(e)) {
+        setLoginError("auth.locked");
+      } else {
+        setLoginError("ui.signInIsUnavailablePleaseTryAgainLater");
+      }
+      setSubmitting(false);
+    }
+  };
+
   const form = (
-    <div className="flex flex-col gap-5" data-testid="login-form">
+    <form
+      noValidate
+      className="flex flex-col gap-5"
+      data-testid="login-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void handleLoginSubmit();
+      }}
+    >
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="login-email">{t("ui.accountEmail")}</Label>
         <Input
           id="login-email"
           type="email"
+          autoComplete="email"
           placeholder={LOGIN_BRAND.sampleEmail}
           value={email}
           onChange={(e) => setEmail(e.currentTarget.value)}
@@ -170,9 +242,16 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
           <Input
             id="login-password"
             type={showPwd ? "text" : "password"}
+            autoComplete="current-password"
             placeholder={t("ui.enterPassword")}
             value={password}
             onChange={(e) => setPassword(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void handleLoginSubmit();
+              }
+            }}
             className="pr-10"
             disabled={!hydrated || submitting}
             data-testid="login-password"
@@ -191,41 +270,11 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       </div>
 
       <Button
+        type="submit"
         variant="primary"
         size="lg"
         data-testid="login-submit"
         disabled={!hydrated || submitting}
-        onClick={async () => {
-          if (!hydrated || submitting) return;
-          setSubmitting(true);
-          setLoginError(null);
-          setVerificationNeeded(false);
-          setResendStatus(null);
-          try {
-            const out = await login(email, password);
-            await session.startSession(out);
-            // Redirect to sanitized `?next=` deep link or default landing route after login.
-            // Use a document navigation after the session's atomic localStorage commit.
-            // It prevents a stale RSC prefetch from racing the new bearer/current-org pair.
-            window.location.assign(sanitizeReturnTo(next));
-          } catch (e) {
-            // Expand safe reasonCodes (unverified / locked); keep credential mismatch generic
-            // and fall back to unavailable for transport or dependency failures.
-            if (isLoginRejected(e)) {
-              setLoginError("ui.incorrectEmailOrPassword");
-            } else if (isEmailNotVerified(e)) {
-              setVerificationNeeded(true);
-              setLoginError("ui.verifyYourEmailBeforeSigningInPleaseCheckYourInbox");
-            } else if (isAccountLocked(e)) {
-              setLoginError(
-                "auth.locked",
-              );
-            } else {
-              setLoginError("ui.signInIsUnavailablePleaseTryAgainLater");
-            }
-            setSubmitting(false);
-          }
-        }}
       >
         {submitting ? t("ui.signingIn") : t("ui.signIn")}
       </Button>
@@ -237,7 +286,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
 
       {verificationNeeded && (
         <div className="flex flex-col gap-2">
-          <Button variant="primary" data-testid="login-verification-resend" disabled={submitting || resending || resendCooling}
+          <Button type="button" variant="primary" data-testid="login-verification-resend" disabled={submitting || resending || resendCooling}
             onClick={async () => {
               if (resending || resendCooling) return;
               setResending(true);
@@ -272,6 +321,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         {AUTH_PROVIDERS_LATER.filter((p) => locale === "zh-CN" || p.id !== "feishu").map((p) => (
           <Button
             key={p.id}
+            type="button"
             variant="outline"
             disabled
             title={t("ui.comingSoon")}
@@ -330,18 +380,20 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             return `Region: ${isLocal ? "Local" : isCn ? "China" : "Global"}`;
           })()}
         </span>
-        <a
-          href="https://files.workspacex.cn/workspacex/"
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="login-desktop-download"
-          className="inline-flex items-center gap-1 font-medium text-brand-ink underline-offset-4 transition-colors duration-base hover:underline"
-        >
-          <Download aria-hidden className="h-3.5 w-3.5" />
-          {locale === "zh-CN" ? "下载桌面客户端" : "Download Desktop App"}
-        </a>
+        {edition !== "local" && (
+          <a
+            href={desktopDownloadUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="login-desktop-download"
+            className="inline-flex items-center gap-1 font-medium text-brand-ink underline-offset-4 transition-colors duration-base hover:underline"
+          >
+            <Download aria-hidden className="h-3.5 w-3.5" />
+            {locale === "zh-CN" ? "下载桌面客户端" : "Download Desktop App"}
+          </a>
+        )}
       </div>
-    </div>
+    </form>
   );
 
   return (

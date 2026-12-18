@@ -27,7 +27,7 @@ export default function SkillPage({
 }: {
   searchParams: { state?: string; as?: string; org?: string; screen?: string };
 }) {
-  if (!searchParams.state && !searchParams.as && (!searchParams.screen || ["library", "catalog", "work-catalog", "public"].includes(searchParams.screen))) {
+  if (!searchParams.state && !searchParams.as && (!searchParams.screen || ["library", "catalog", "work-catalog", "public", "manage", "drafts", "reviews"].includes(searchParams.screen))) {
     return <OrganizationAiCatalog kind="skill" initialScreen={searchParams.screen} standalone />;
   }
   const uiState = resolvePreviewState(searchParams.state);

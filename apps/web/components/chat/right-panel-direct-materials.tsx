@@ -1,0 +1,436 @@
+"use client";
+
+import * as React from "react";
+import {
+  Check, ChevronDown, ChevronUp, Copy, Eye, File as FileIcon, FileImage,
+  FileSpreadsheet, FileText, Loader2, Plus, Presentation, ScanText, Trash2,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/provider";
+import { apiRequest } from "@/lib/api-client";
+import { uploadAttachment, type ChatAttachment } from "@/lib/live-chat";
+import { formatBytes, iconKindForMime, type AttachmentIconKind } from "@/lib/chat-attachment-format";
+
+export interface RightPanelMaterialItem {
+  readonly id: string;
+  readonly filename: string;
+  readonly mime: string;
+  readonly bytes: number;
+  readonly createdAt: string;
+  readonly uploadState: "uploading" | "ready" | "error";
+  readonly uploadError?: string | null;
+  readonly extractionStatus?: "pending" | "processing" | "extracted" | "failed" | "unsupported";
+  readonly extractionError?: string | null;
+  readonly extractedExcerpt?: string | null;
+}
+
+interface ExtractionPollResponse {
+  readonly id: string;
+  readonly extractionStatus?: "pending" | "processing" | "extracted" | "failed" | "unsupported";
+  readonly extractionError?: string | null;
+  readonly extractedExcerpt?: string | null;
+}
+
+const STORAGE_PREFIX = "wsx.rightPanelMaterials.";
+const MAX_LOCAL_ITEMS = 25;
+
+const TYPE_ICON: Record<AttachmentIconKind, LucideIcon> = {
+  pdf: FileText,
+  doc: FileText,
+  sheet: FileSpreadsheet,
+  slides: Presentation,
+  image: FileImage,
+  text: FileText,
+  file: FileIcon,
+};
+
+function storageKey(threadId: string): string {
+  return `${STORAGE_PREFIX}${threadId}`;
+}
+
+function readStoredMaterials(threadId: string): RightPanelMaterialItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(storageKey(threadId));
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is RightPanelMaterialItem =>
+        Boolean(item && typeof item === "object" && typeof (item as RightPanelMaterialItem).id === "string"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredMaterials(threadId: string, items: readonly RightPanelMaterialItem[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const persistable = items.filter((item) => item.uploadState === "ready").slice(0, MAX_LOCAL_ITEMS);
+    window.localStorage.setItem(storageKey(threadId), JSON.stringify(persistable));
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+async function extractTextLocally(file: File): Promise<string | null> {
+  if (file.type.startsWith("text/") || /\.(txt|md|markdown|csv|json|xml|yaml|yml|log)$/i.test(file.name)) {
+    try {
+      const text = await file.text();
+      return text.trim().slice(0, 4000) || null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function useRightPanelDirectMaterials(
+  threadId: string | null,
+  bearer?: string,
+) {
+  const [items, setItems] = React.useState<RightPanelMaterialItem[]>([]);
+  const mountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!threadId) {
+      setItems([]);
+      return;
+    }
+    setItems(readStoredMaterials(threadId));
+  }, [threadId]);
+
+  const updateItem = React.useCallback(
+    (targetId: string, patch: Partial<RightPanelMaterialItem>) => {
+      setItems((prev) => {
+        const next = prev.map((it) => (it.id === targetId ? { ...it, ...patch } : it));
+        if (threadId) writeStoredMaterials(threadId, next);
+        return next;
+      });
+    },
+    [threadId],
+  );
+
+  const pollExtraction = React.useCallback(
+    async (activeThreadId: string, attachmentId: string) => {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1800));
+        if (!mountedRef.current) return;
+        try {
+          const res = await apiRequest<ExtractionPollResponse>(
+            `/chat/threads/${encodeURIComponent(activeThreadId)}/attachments/${encodeURIComponent(attachmentId)}/extraction`,
+            { method: "GET", sessionToken: bearer },
+          );
+          if (!mountedRef.current) return;
+          updateItem(attachmentId, {
+            extractionStatus: res.extractionStatus ?? "pending",
+            extractionError: res.extractionError ?? null,
+            extractedExcerpt: res.extractedExcerpt ?? null,
+          });
+          if (
+            res.extractionStatus === "extracted" ||
+            res.extractionStatus === "failed" ||
+            res.extractionStatus === "unsupported"
+          ) {
+            return;
+          }
+        } catch {
+          return;
+        }
+      }
+    },
+    [bearer, updateItem],
+  );
+
+  const uploadFiles = React.useCallback(
+    async (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0 || !threadId) return;
+      const files = Array.from(fileList);
+      for (const file of files) {
+        const tempId = `rp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const optimistic: RightPanelMaterialItem = {
+          id: tempId,
+          filename: file.name,
+          mime: file.type || "application/octet-stream",
+          bytes: file.size,
+          createdAt: new Date().toISOString(),
+          uploadState: "uploading",
+          extractionStatus: "processing",
+        };
+        setItems((prev) => [optimistic, ...prev]);
+
+        try {
+          const uploaded = (await uploadAttachment(threadId, file, bearer)) as ChatAttachment & {
+            extractedExcerpt?: string | null;
+          };
+          if (!mountedRef.current) return;
+          const localExcerpt = uploaded.extractedExcerpt ?? (await extractTextLocally(file));
+          const nextStatus: NonNullable<RightPanelMaterialItem["extractionStatus"]> =
+            uploaded.extractionStatus ??
+            (localExcerpt ? "extracted" : "pending");
+          const readyItem: RightPanelMaterialItem = {
+            id: uploaded.id,
+            filename: uploaded.filename,
+            mime: uploaded.mime,
+            bytes: uploaded.bytes,
+            createdAt: uploaded.createdAt,
+            uploadState: "ready",
+            extractionStatus: nextStatus,
+            extractionError: uploaded.extractionError ?? null,
+            extractedExcerpt: localExcerpt,
+          };
+          setItems((prev) => {
+            const next = prev.map((it) => (it.id === tempId ? readyItem : it));
+            writeStoredMaterials(threadId, next);
+            return next;
+          });
+          if (nextStatus === "pending" || String(nextStatus) === "processing") {
+            void pollExtraction(threadId, uploaded.id);
+          }
+        } catch (err) {
+          if (!mountedRef.current) return;
+          const localExcerpt = await extractTextLocally(file);
+          if (localExcerpt) {
+            const localReady: RightPanelMaterialItem = {
+              id: tempId,
+              filename: file.name,
+              mime: file.type || "application/octet-stream",
+              bytes: file.size,
+              createdAt: new Date().toISOString(),
+              uploadState: "ready",
+              extractionStatus: "extracted",
+              extractedExcerpt: localExcerpt,
+            };
+            setItems((prev) => {
+              const next = prev.map((it) => (it.id === tempId ? localReady : it));
+              writeStoredMaterials(threadId, next);
+              return next;
+            });
+          } else {
+            const msg = err instanceof Error ? err.message : "上传失败";
+            updateItem(tempId, {
+              uploadState: "error",
+              uploadError: msg,
+              extractionStatus: "failed",
+            });
+          }
+        }
+      }
+    },
+    [bearer, pollExtraction, threadId, updateItem],
+  );
+
+  const removeItem = React.useCallback(
+    (id: string) => {
+      setItems((prev) => {
+        const next = prev.filter((it) => it.id !== id);
+        if (threadId) writeStoredMaterials(threadId, next);
+        return next;
+      });
+    },
+    [threadId],
+  );
+
+  return { items, uploadFiles, removeItem };
+}
+
+export function RightPanelDirectUploadButton({
+  onUploadFiles,
+  disabled,
+}: {
+  onUploadFiles: (files: FileList | null) => void;
+  disabled?: boolean;
+}) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const label = isZh
+    ? "直接上传文件到右侧资料区并自动 OCR / 文本转录"
+    : "Upload files directly to this panel with automatic OCR & text extraction";
+
+  return (
+    <span className="inline-flex items-center">
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="h-7 w-7 rounded-md"
+        data-testid="chat-materials-upload-trigger"
+        aria-label={label}
+        title={label}
+        disabled={disabled}
+        onClick={() => inputRef.current?.click()}
+      >
+        <Plus aria-hidden className="h-4 w-4" />
+      </Button>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.gif"
+        className="hidden"
+        data-testid="chat-materials-upload-input"
+        onChange={(e) => {
+          onUploadFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+    </span>
+  );
+}
+
+export function RightPanelMaterialCard({
+  item,
+  onPreview,
+  onRemove,
+}: {
+  item: RightPanelMaterialItem;
+  onPreview?: () => void;
+  onRemove?: () => void;
+}) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
+  const [expanded, setExpanded] = React.useState(false);
+  const [copied, setCopied] = React.useState(false);
+  const Icon = TYPE_ICON[iconKindForMime(item.mime)];
+  const isImage = item.mime.startsWith("image/");
+
+  const statusBadge = (() => {
+    if (item.uploadState === "uploading") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-info/15 px-2 py-0.5 text-10 font-medium text-info">
+          <Loader2 aria-hidden className="h-2.5 w-2.5 animate-spin" />
+          {isZh ? "上传中…" : "Uploading…"}
+        </span>
+      );
+    }
+    if (item.uploadState === "error") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-10 font-medium text-destructive">
+          {isZh ? "上传失败" : "Upload failed"}
+        </span>
+      );
+    }
+    if (item.extractionStatus === "processing" || item.extractionStatus === "pending") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-10 font-medium text-warning">
+          <Loader2 aria-hidden className="h-2.5 w-2.5 animate-spin" />
+          {isZh ? (isImage ? "OCR 转录中…" : "文本提取中…") : (isImage ? "Running OCR…" : "Extracting text…")}
+        </span>
+      );
+    }
+    if (item.extractionStatus === "extracted") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-10 font-medium text-success">
+          <ScanText aria-hidden className="h-2.5 w-2.5" />
+          {isZh ? (isImage ? "OCR 已转录" : "文本已转录") : (isImage ? "OCR Ready" : "Text Extracted")}
+        </span>
+      );
+    }
+    if (item.extractionStatus === "failed") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-destructive/15 px-2 py-0.5 text-10 font-medium text-destructive">
+          {isZh ? "转录未完成" : "OCR Failed"}
+        </span>
+      );
+    }
+    return null;
+  })();
+
+  const handleCopy = () => {
+    if (!item.extractedExcerpt) return;
+    void navigator.clipboard?.writeText(item.extractedExcerpt);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div
+      className="flex flex-col gap-2 rounded-card border border-border-subtle bg-card p-2.5 text-left transition-colors duration-fast hover:border-primary/40"
+      data-testid={`right-panel-material-${item.id}`}
+    >
+      <div className="flex items-start gap-2">
+        <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground" aria-hidden>
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-12 font-medium text-foreground" title={item.filename}>
+            {item.filename}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span className="text-10 text-muted-foreground">{formatBytes(item.bytes)}</span>
+            {statusBadge}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onPreview && item.uploadState === "ready" ? (
+            <button
+              type="button"
+              onClick={onPreview}
+              title={isZh ? "预览文件" : "Preview file"}
+              aria-label={isZh ? "预览文件" : "Preview file"}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Eye aria-hidden className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+          {onRemove ? (
+            <button
+              type="button"
+              onClick={onRemove}
+              title={isZh ? "移除" : "Remove"}
+              aria-label={isZh ? "移除" : "Remove"}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Trash2 aria-hidden className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {item.uploadError ? (
+        <p className="text-11 text-destructive">{item.uploadError}</p>
+      ) : null}
+
+      {item.extractedExcerpt ? (
+        <div className="rounded-md border border-border-subtle bg-muted/40 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="inline-flex items-center gap-1 text-11 font-medium text-foreground transition-colors duration-fast hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ScanText aria-hidden className="h-3 w-3 text-primary" />
+              <span>{isZh ? "OCR / 文本转录内容" : "OCR / Extracted Text"}</span>
+              {expanded ? <ChevronUp aria-hidden className="h-3 w-3" /> : <ChevronDown aria-hidden className="h-3 w-3" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-10 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {copied ? <Check aria-hidden className="h-3 w-3 text-success" /> : <Copy aria-hidden className="h-3 w-3" />}
+              <span>{copied ? (isZh ? "已复制" : "Copied") : (isZh ? "复制" : "Copy")}</span>
+            </button>
+          </div>
+          <p
+            className={`mt-1.5 whitespace-pre-wrap break-words text-11 leading-relaxed text-muted-foreground ${
+              expanded ? "max-h-64 overflow-y-auto" : "line-clamp-3"
+            }`}
+          >
+            {item.extractedExcerpt}
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}

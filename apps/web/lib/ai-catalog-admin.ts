@@ -52,25 +52,30 @@ export async function enablePublicAiCatalog(
 export type AiCatalogDetail = z.infer<typeof C.Detail>;
 const entityPath = (path: string, row: Pick<AiCatalogEntry, "kind" | "id">) =>
   path.replace(":kind", row.kind).replace(":id", encodeURIComponent(row.id));
-export async function getPlatformAiCatalogEntry(
+async function getCatalogDetail(
+  path: string,
   row: AiCatalogEntry,
+  orgId: AiCatalogEntry["orgId"],
 ): Promise<AiCatalogDetail> {
+  if (row.orgId !== orgId) throw new Error("catalog_detail_scope_mismatch");
+  const entityType = row.entityType ?? row.kind;
   const detail = C.Detail.parse(
-    await apiRequest<unknown>(
-      entityPath(C.operations.detailPlatform.path, row),
-      {
-        query: row.entityType ? { entityType: row.entityType } : {},
-      },
-    ),
+    await apiRequest<unknown>(entityPath(path, row), {
+      query: row.entityType ? { entityType } : {},
+    }),
   );
   if (
-    detail.entry.orgId !== row.orgId ||
+    detail.entry.orgId !== orgId ||
     detail.entry.id !== row.id ||
     detail.entry.kind !== row.kind ||
-    (row.entityType && detail.entry.entityType !== row.entityType)
+    (detail.entry.entityType ?? detail.entry.kind) !== entityType ||
+    detail.definition.kind !== entityType
   )
     throw new Error("catalog_detail_scope_mismatch");
   return detail;
+}
+export function getPlatformAiCatalogEntry(row: AiCatalogEntry) {
+  return getCatalogDetail(C.operations.detailPlatform.path, row, row.orgId);
 }
 export async function createPlatformAiCatalogEntry(
   definition: AiCatalogWrite,
@@ -163,8 +168,8 @@ export function authorCatalog(orgId: string) {
           query: { kind, ...(cursor ? { cursor } : {}) },
         }),
       ),
-    detail: async (row: AiCatalogEntry) =>
-      C.Detail.parse(await apiRequest(item(C.operations.orgDetail.path, row))),
+    detail: (row: AiCatalogEntry) =>
+      getCatalogDetail(orgPath(C.operations.orgDetail.path, orgId), row, orgId),
     create: async (definition: AiCatalogWrite) =>
       C.Entry.parse(
         await apiRequest(orgPath(C.operations.orgCreate.path, orgId), {

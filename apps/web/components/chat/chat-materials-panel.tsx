@@ -10,6 +10,7 @@ import { formatBytes, iconKindForMime, type AttachmentIconKind } from "@/lib/cha
 import { ChatAttachmentPreviewModal } from "@/components/chat/chat-attachment-preview-modal";
 import { ChatPanelSkeleton } from "@/components/chat/chat-panel-skeleton";
 import { ChatAttachmentBanner, ChatSidebarUploadButton, type ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
+import { RightPanelDirectUploadButton, RightPanelMaterialCard, type RightPanelMaterialItem } from "@/components/chat/right-panel-direct-materials";
 import type { ChatAttachment, ListThreadAttachmentsOut } from "@/lib/live-chat";
 
 /**
@@ -50,6 +51,7 @@ import type { ChatAttachment, ListThreadAttachmentsOut } from "@/lib/live-chat";
 export function ChatMaterialsPanel({
   hasSelection, threadId, materials, loading, error, onRetry, uploadCtl,
   uploadNotice = null, readOnlyReason = null, pendingCount = 0, uploadingCount = 0, dropActive = false,
+  directItems = [], onDirectUpload, onRemoveDirect,
 }: {
   hasSelection: boolean;
   threadId: string | null;
@@ -71,6 +73,10 @@ export function ChatMaterialsPanel({
   uploadingCount?: number;
   /** issue #3347 —— 整条右栏正在被拖拽悬停（落区在 `ChatTaskInspector` 根节点）。 */
   dropActive?: boolean;
+  /** UB-47: files uploaded directly to the right panel with live OCR / text extraction. */
+  directItems?: readonly RightPanelMaterialItem[];
+  onDirectUpload?: (files: FileList | null) => void;
+  onRemoveDirect?: (id: string) => void;
 }) {
   const { t } = useI18n();
   const [previewing, setPreviewing] = React.useState<ChatAttachment | null>(null);
@@ -79,7 +85,9 @@ export function ChatMaterialsPanel({
       <div className="flex items-center gap-2 border-b border-border-subtle p-3">
         <FileText aria-hidden className="h-4 w-4 text-muted-foreground" />
         <h2 className="flex-1 text-12 font-medium">{materials ? t("chatInspector.materials.count", { count: materials.items.length }) : t("chatInspector.materials")}</h2>
-        {uploadCtl ? (
+        {onDirectUpload ? (
+          <RightPanelDirectUploadButton onUploadFiles={onDirectUpload} disabled={!hasSelection || readOnlyReason !== null} />
+        ) : uploadCtl ? (
           <ChatSidebarUploadButton ctl={uploadCtl} disabled={!hasSelection || readOnlyReason !== null} />
         ) : null}
       </div>
@@ -140,9 +148,29 @@ export function ChatMaterialsPanel({
           </Button>
         </div>
       ) : null}
+      {directItems.length > 0 ? (
+        <div className="flex flex-col gap-2 px-3 pt-3" data-testid="chat-materials-direct-list">
+          {directItems.map((item) => (
+            <RightPanelMaterialCard
+              key={item.id}
+              item={item}
+              onPreview={threadId ? () => {
+                requestOpenFileInRightPanel({
+                  id: `material:${item.id}`,
+                  title: item.filename,
+                  threadId,
+                  attachmentId: item.id,
+                  mime: item.mime,
+                });
+              } : undefined}
+              onRemove={onRemoveDirect ? () => onRemoveDirect(item.id) : undefined}
+            />
+          ))}
+        </div>
+      ) : null}
       {materials ? (
         <div className="flex flex-col gap-2 p-3">
-          {materials.items.length === 0 ? (
+          {materials.items.length === 0 && directItems.length === 0 ? (
             <p className="text-12 text-muted-foreground" data-testid="chat-materials-empty">
               {t("chatInspector.materials.empty")}
             </p>

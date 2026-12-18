@@ -166,7 +166,7 @@ test("organization and platform catalogs use concise cards and reachable details
   });
   for (const kind of ["agent", "skill"] as const) {
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto(`/org-admin/${kind}`);
+    await page.goto(`/org-admin/${kind}?screen=library`);
     await expect(page.getByTestId("rail-admin")).toHaveCount(1);
     await expect(page.getByTestId("rail-agent-directory")).toHaveCount(0);
     await expect(page.getByTestId("rail-work-skill-catalog")).toHaveCount(0);
@@ -239,7 +239,7 @@ test("organization and platform catalogs use concise cards and reachable details
     await expect(detail.getByRole("heading", { name: titleOf(kind) })).toBeVisible();
     await page.getByRole("button", { name: "发布审核", exact: true }).click();
     await expect(page.getByRole("button", { name: "待审核", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "平台目录", exact: true }).last().click();
+    await page.getByRole("button", { name: "全部条目", exact: true }).last().click();
     await page.getByRole("button", { name: "导入", exact: true }).click();
     const editor = page.getByTestId("ai-catalog-editor");
     await editor.locator('input[type="file"]').setInputFiles({

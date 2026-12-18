@@ -1,6 +1,7 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,6 +12,7 @@ import {
 import { PLATFORM_CATALOG_ORG_ID } from "@repo/contracts/ai-catalog-admin";
 const mocks = vi.hoisted(() => ({
   allowed: true,
+  checking: false,
   list: vi.fn(),
   detail: vi.fn(),
   create: vi.fn(),
@@ -19,11 +21,15 @@ const mocks = vi.hoisted(() => ({
   reviews: vi.fn(async () => [] as unknown[]),
   decide: vi.fn(),
 }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/components/session/session-provider", () => ({
-  useSession: () => ({ session: { userId: "operator", sessionToken: "t", currentOrgId: null } }),
+  useSession: () => ({ status: "authenticated", session: { userId: "operator", sessionToken: "t", currentOrgId: null } }),
 }));
 vi.mock("@/lib/live-platform-access", () => ({
-  usePlatformAccess: () => ({ platformOperator: mocks.allowed }),
+  usePlatformAccess: () => mocks.checking ? undefined : ({ platformOperator: mocks.allowed }),
 }));
 vi.mock("@/lib/ai-catalog-admin", () => ({
   listPublicationReviews: mocks.reviews,
@@ -45,12 +51,14 @@ const row = {
   avatarUrl: null,
   scope: "organization" as const,
   published: false,
+  authoredByMe: true,
   enabled: true,
 };
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.allowed = true;
+  mocks.checking = false;
 });
 function setup() {
   mocks.list.mockResolvedValue({ entries: [row], nextCursor: null });
@@ -189,7 +197,7 @@ it("requires scoped confirmation before disabling and allows retry after failure
   expect(mocks.state).toHaveBeenLastCalledWith(expect.objectContaining({ id: row.id }), "disable");
   fireEvent.click(await screen.findByTestId(`platform-agent-row-agent:${row.id}`));
   expect(await screen.findByText("已停用")).toBeTruthy();
-  expect(screen.getByText("已发布")).toBeTruthy();
+  expect(within(screen.getByTestId("platform-agent-detail")).getByText("已发布")).toBeVisible();
 });
 
 it("shows legacy Skill contracts as explicitly read-only definitions", async () => {
@@ -263,8 +271,9 @@ it("reviews the submitted immutable version and refreshes the review queue", asy
     id: "review-1", kind: "agent", versionId: "frozen-version", entityId: "original-agent",
     orgId:"tenant", status:"pending", definition:{kind:"agent",input:{name:"Submitted name",description:"Submitted description",instructions:"Frozen prompt"}}
   };
-  mocks.reviews.mockResolvedValueOnce([submission]).mockResolvedValueOnce([{...submission,status:"approved"}]);
+  mocks.reviews.mockResolvedValueOnce([submission]).mockResolvedValueOnce([submission]).mockResolvedValueOnce([{...submission,status:"approved"}]);
   render(<PlatformAiCatalog kind="agent" />);
+  fireEvent.click(screen.getByRole("button", { name: "发布审核" }));
   expect(await screen.findByText("Frozen prompt")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button",{name:"审核通过"}));
   await waitFor(()=>expect(mocks.decide).toHaveBeenCalledWith("review-1",{decision:"approve"}));
@@ -281,8 +290,9 @@ it("shows the returned reason and the reviewer's decision after reload", async (
     definition:{kind:"agent",input:{name:"Review this",description:"Definition",instructions:"Frozen prompt"}},
   };
   const returned = {...pending,status:"rejected",reviewedAt:"2026-12-13T11:00:00Z",reviewedBy:"reviewer-b",rejectionReason:"Clarify intended use"};
-  mocks.reviews.mockResolvedValueOnce([pending]).mockResolvedValueOnce([returned]);
+  mocks.reviews.mockResolvedValueOnce([pending]).mockResolvedValueOnce([pending]).mockResolvedValueOnce([returned]);
   render(<PlatformAiCatalog kind="agent"/>);
+  fireEvent.click(screen.getByRole("button", { name: "发布审核" }));
   const reject=await screen.findByRole("button",{name:"退回"});
   expect(reject).toBeDisabled();
   fireEvent.change(screen.getByRole("textbox",{name:"审核理由（必填）"}),{target:{value:" Clarify intended use "}});
@@ -293,4 +303,63 @@ it("shows the returned reason and the reviewer's decision after reload", async (
   expect(await screen.findByText("Clarify intended use")).toBeVisible();
   expect(screen.getByText("reviewer-b")).toBeVisible();
   expect(document.querySelector('time[datetime="2026-12-13T11:00:00Z"]')).toBeTruthy();
+});
+
+it("keeps both management endpoints closed until platform access is confirmed", async () => {
+  setup();
+  mocks.checking = true;
+  render(<PlatformAiCatalog kind="agent" />);
+  expect(mocks.reviews).not.toHaveBeenCalled();
+  expect(mocks.list).not.toHaveBeenCalled();
+  mocks.checking = false;
+  fireEvent.click(screen.getByRole("button", { name: /重试/ }));
+  expect(await screen.findByText(row.name)).toBeVisible();
+});
+
+it.each([false, undefined])("does not offer mutations without explicit authorship (%s)", async authoredByMe => {
+  mocks.list.mockResolvedValue({ entries: [{ ...row, authoredByMe }], nextCursor: null });
+  render(<PlatformAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByText(row.name));
+  const detail = within(screen.getByTestId("platform-agent-detail"));
+  expect(detail.getByRole("button", { name: "查看正文" })).toBeVisible();
+  expect(detail.queryByRole("button", { name: /停用|编辑|发布/ })).toBeNull();
+  expect(detail.queryByRole("combobox")).toBeNull();
+});
+
+it.each(["agent", "skill"] as const)("filters %s drafts using ownership and the current version", async kind => {
+  const pending = { ...row, kind, reviewStatus: "pending", hasDraft: true };
+  mocks.list.mockResolvedValue({
+    entries: [
+      pending,
+      { ...row, kind, id: "owned", name: "Own draft" },
+      { ...row, kind, id: "other", name: "Another author", authoredByMe: false },
+      { ...row, kind, id: "published", name: "Published entry", published: true },
+    ],
+    nextCursor: null,
+  });
+  render(<PlatformAiCatalog kind={kind} />);
+  await screen.findByText("Published entry");
+  fireEvent.click(screen.getByRole("button", { name: "我的草稿" }));
+  const list = within(screen.getByTestId(`platform-${kind}-list`));
+  expect(list.getByText("Own draft")).toBeVisible();
+  expect(list.queryByText("Another author")).toBeNull();
+  expect(list.queryByText("Published entry")).toBeNull();
+  expect(Boolean(list.queryByText(row.name))).toBe(kind === "agent");
+  expect(mocks.list).toHaveBeenCalledTimes(1);
+});
+
+it("ignores a late preview after changing to drafts", async () => {
+  setup();
+  let finish!: (result: unknown) => void;
+  mocks.detail.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<PlatformAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByText(row.name));
+  fireEvent.click(screen.getByRole("button", { name: "查看正文" }));
+  fireEvent.click(screen.getByRole("button", { name: "我的草稿" }));
+  await act(async () => {
+    finish({ entry: row, definition: { kind: "agent", input: { instructions: "Old entry" } } });
+  });
+  expect(screen.queryByTestId("catalog-preview")).toBeNull();
+  expect(screen.queryByTestId("platform-agent-detail")).toBeNull();
+  expect(screen.getByRole("button", { name: "新建" })).toBeEnabled();
 });

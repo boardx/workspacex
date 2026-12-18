@@ -729,14 +729,164 @@ function createGuestLocalAguiFetch(
       }
     }
 
+    // 1a. Offline/local Canvas Template skill routing (UB-37):
+    // When user asks for a Persona / Empathy Map / Journey Map / BMC / SWOT / HMW / Canvas,
+    // instruct the local model to emit ONE valid ```canvas fenced block so ChatCanvasFabric
+    // renders the interactive workshop canvas preview (with Maximize & Insert to Board).
+    const trimmedUserPrompt = rawLastUserMessage.trim();
+    const detectedCanvasTemplate: { key: string; name: string; schemaHint: string } | null = (() => {
+      if (toolToInvoke || explicitSkill) return null;
+      if (/用户画像|人物画像|\bpersona\b/i.test(trimmedUserPrompt)) {
+        return {
+          key: "persona",
+          name: "用户画像卡 (Persona)",
+          schemaHint: [
+            "请直接输出且仅输出一个 ```canvas 代码块（不要重复输出第二个代码块），格式必须严格如下：",
+            "```canvas",
+            "模板: persona",
+            "姓名: <中文姓名>",
+            "性别: <男/女>",
+            "年龄: <如 34 岁>",
+            "区域: <城市>",
+            "教育水平: <学历>",
+            "职位: <职位>",
+            "行业: <行业>",
+            "家庭情况: <简短描述>",
+            "收入水平: <年薪或月薪区间>",
+            "",
+            "## 用户描述",
+            "- <便签1>",
+            "- <便签2>",
+            "- <便签3>",
+            "",
+            "## 目标和需求",
+            "- <便签1>",
+            "- <便签2>",
+            "- <便签3>",
+            "",
+            "## 行为与偏好",
+            "- <便签1>",
+            "- <便签2>",
+            "- <便签3>",
+            "",
+            "## 痛点和挑战",
+            "- <便签1>",
+            "- <便签2>",
+            "- <便签3>",
+            "",
+            "## 动机",
+            "- <便签1>",
+            "- <便签2>",
+            "- <便签3>",
+            "",
+            "## 影响因素",
+            "- <便签1>",
+            "- <便签2>",
+            "- <便签3>",
+            "```",
+          ].join("\n"),
+        };
+      }
+      if (/同理心地图|empathy\s*map/i.test(trimmedUserPrompt)) {
+        return {
+          key: "empathy-map",
+          name: "同理心地图 (Empathy Map)",
+          schemaHint: [
+            "请直接输出且仅输出一个 ```canvas 代码块（不要重复输出第二个代码块），格式如下：",
+            "```canvas",
+            "模板: empathy-map",
+            "## 听到什么",
+            "- <要点>",
+            "## 看到什么",
+            "- <要点>",
+            "## 说和做",
+            "- <要点>",
+            "## 所思所感",
+            "- <要点>",
+            "## 痛点",
+            "- <要点>",
+            "## 收获",
+            "- <要点>",
+            "```",
+          ].join("\n"),
+        };
+      }
+      if (/用户旅程|客户旅程|journey\s*map/i.test(trimmedUserPrompt)) {
+        return {
+          key: "journey-map",
+          name: "用户旅程图 (Journey Map)",
+          schemaHint:
+            "请直接输出且仅输出一个 ```canvas 代码块，首行写 `模板: journey-map`，随后按阶段用 `## 阶段名` 与 `- 要点` 组织便签。",
+        };
+      }
+      if (/商业模式画布|商业画布|business\s*model\s*canvas|\bbmc\b/i.test(trimmedUserPrompt)) {
+        return {
+          key: "bmc",
+          name: "商业模式画布 (BMC)",
+          schemaHint:
+            "请直接输出且仅输出一个 ```canvas 代码块，首行写 `模板: bmc`，随后用 `## 客户细分`、`## 价值主张`、`## 渠道通路`、`## 客户关系`、`## 收入来源`、`## 核心资源`、`## 关键业务`、`## 重要合作`、`## 成本结构` 与 `- 便签要点` 填写。",
+        };
+      }
+      if (/\bswot\b|优势劣势分析/i.test(trimmedUserPrompt)) {
+        return {
+          key: "swot",
+          name: "SWOT 分析画布",
+          schemaHint:
+            "请直接输出且仅输出一个 ```canvas 代码块，首行写 `模板: swot`，包含 `## 优势`、`## 劣势`、`## 机会`、`## 威胁` 四个分区与 `- 便签要点`。",
+        };
+      }
+      return null;
+    })();
+
+    if (detectedCanvasTemplate) {
+      const canvasToolCallId = `call-canvas-${crypto.randomUUID()}`;
+      events.push(
+        {
+          type: EventType.TOOL_CALL_START,
+          toolCallId: canvasToolCallId,
+          toolCallName: "wx_canvas_update",
+          parentMessageId: assistantMessageId,
+        },
+        {
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: canvasToolCallId,
+          delta: JSON.stringify({
+            templateKey: detectedCanvasTemplate.key,
+            templateName: detectedCanvasTemplate.name,
+            mode: "local-canvas-template",
+          }),
+        },
+        {
+          type: EventType.TOOL_CALL_END,
+          toolCallId: canvasToolCallId,
+        },
+        {
+          type: EventType.TOOL_CALL_RESULT,
+          messageId: `tool-msg-${crypto.randomUUID()}`,
+          toolCallId: canvasToolCallId,
+          content: JSON.stringify({
+            ok: true,
+            templateKey: detectedCanvasTemplate.key,
+            templateName: detectedCanvasTemplate.name,
+          }),
+          role: "tool",
+        },
+      );
+      llmMessages.unshift({
+        role: "system",
+        content: `你是 WorkspaceX 画布协作助手。用户要求生成「${detectedCanvasTemplate.name}」。\n${detectedCanvasTemplate.schemaHint}\n严格遵守围栏语法，每个分区提供 2-4 条简洁、具体、可直接贴在白板便签上的中文内容，禁止在回复中输出重复的第二个 canvas 代码块。`,
+      });
+    }
+
     // 1b. Image-generation skill auto-routing (UB-26):
     // When user asks to generate/draw an image, invoke the `image-generate` skill via workspacex-core
     // (`POST /_core/models/image/generate`) following active Plan A/B/C/D routing (local FLUX.2 Klein 4B / cloud + fallback).
     const wantsImageGenerate =
       !toolToInvoke &&
       !explicitSkill &&
+      !detectedCanvasTemplate &&
       (/(?:生成|画|绘制|创作|做)一?[张幅个只份]?(?:关于|显示|展示)?[\s\S]{0,24}(?:图片|插画|海报|配图|图)|(?:generate|create|draw|make)\s+(?:an?\s+)?(?:image|picture|illustration|photo)/i.test(
-        rawLastUserMessage.trim(),
+        trimmedUserPrompt,
       ));
 
     if (wantsImageGenerate) {

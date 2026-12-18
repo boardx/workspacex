@@ -6,7 +6,7 @@ import SkillPage from "@/app/skill/page";
 describe("legacy production catalog links", () => {
   it("keeps the Agent directory outside the administration shell", () =>
     expect(AgentPage({}).props).toMatchObject({ kind: "agent", standalone: true }));
-  it.each(["library", "catalog", "work-catalog"])(
+  it.each(["library", "catalog", "work-catalog", "manage", "drafts", "reviews"])(
     "preserves the %s Skill directory link",
     (screen) =>
       expect(SkillPage({ searchParams: { screen, org: "org-a" } }).props)

@@ -76,7 +76,7 @@ describe("selected role-card directory", () => {
   it("task chip reaches the existing prefill route for the exact agent without importing or sending", async () => {
     const agentId = "product%literal&question?";
     mocks.list.mockResolvedValue([role(agentId)]);
-    render(<AgentDirectoryPage />);
+    render(<AgentDirectoryPage searchParams={{ screen: "library" }} />);
     fireEvent.click(await screen.findByTestId("agent-card-" + agentId));
     const card = screen.getByTestId("agent-card-detail-" + agentId);
     fireEvent.click(within(card).getByRole("button", { name: "起草产品需求" }));

@@ -219,7 +219,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
         </div>
       </div>
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col items-stretch justify-center gap-4 p-2 sm:p-5 lg:flex-row">
-        <div ref={scroller} tabIndex={-1} className={`survey-scrollbar mx-auto w-full min-w-0 overflow-y-auto bg-background shadow-sm ${device === "mobile" ? "max-w-sm rounded-3xl border-4 border-border" : device === "tablet" ? "max-w-2xl rounded-container border border-border" : "max-w-4xl rounded-container border border-border"}`}>
+        <div ref={scroller} tabIndex={-1} className={`relative survey-scrollbar mx-auto w-full min-w-0 overflow-y-auto bg-background shadow-sm ${device === "mobile" ? "max-w-sm rounded-3xl border-4 border-border" : device === "tablet" ? "max-w-2xl rounded-container border border-border" : "max-w-4xl rounded-container border border-border"}`}>
           <div className="flex min-h-full flex-col gap-5 break-words px-5 pt-6">
             {intro && !complete && (hasCitrusCover(title) ? (
               <div className="-mx-5 -mt-6 flex justify-center overflow-hidden bg-warning-tint">
