@@ -10,7 +10,7 @@ import { skillCatalogDescription, skillCatalogTitle } from "@/lib/skill-catalog-
 import { EntityCatalog, type EntityCatalogProps } from "./entity-catalog";
 
 type ListProps = Pick<EntityCatalogProps<AiCatalogEntry>,
-  "prefix" | "description" | "headerActions" | "notices" | "status" | "rows" |
+  "prefix" | "tabs" | "description" | "headerActions" | "notices" | "status" | "rows" |
   "keyOf" | "onRefresh" | "selectedKey" | "onSelect" | "renderDetail" | "statusOf"
 > & {
   kind: AiCatalogKind;
@@ -40,6 +40,9 @@ export function AiCatalogList({
       rowList
       title={t(kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle")}
       sourceOf={source}
+      authorOf={list.prefix.startsWith("public") ? undefined : row => t(row.authoredByMe ? "aiCatalog.mine" : "aiCatalog.others")}
+      availabilityOf={list.prefix.startsWith("public") ? undefined : row => !row.enabled ? "disabled" : row.published ? "enabled" : "unavailable"}
+      searchPlaceholder={t("aiCatalog.searchEntries")}
       searchTextOf={row => [row.id, row.name, row.workSkillId, title(row), description(row)].join(" ")}
       tagsOf={() => []}
       emptyState={<p>{emptyLabel ?? t("aiCatalog.empty")}</p>}
@@ -47,7 +50,7 @@ export function AiCatalogList({
         title: title(row),
         description: description(row),
         leading: (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+          <span className={kind === "skill" ? "flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground" : "flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"}>
             {row.avatarUrl || isAvatarKey(row.avatarKey ?? null) ? (
               <Avatar initials={row.name.slice(0, 1)} src={row.avatarUrl} avatarKey={row.avatarKey} className="size-10" />
             ) : kind === "agent" ? <Bot aria-hidden /> : <Boxes aria-hidden />}

@@ -71,7 +71,7 @@ function assertEnglish(container: HTMLElement, authored: readonly string[] = raw
   for (const value of [...authored].sort((a, b) => b.length - a.length)) copy = copy.split(value).join("");
   expect(copy).not.toMatch(/[\u3400-\u9fff]/);
 }
-async function ready() { await screen.findByTestId(`admin-model-card-${hosted.modelId}`); await screen.findByRole("button", { name: new RegExp(candidate.displayName.replace(/[{}]/g, "\\$&")) }); }
+async function ready() { await screen.findByTestId(`admin-model-card-${hosted.modelId}`); fireEvent.click(screen.getByTestId("core-configure")); await screen.findByRole("button", { name: new RegExp(candidate.displayName.replace(/[{}]/g, "\\$&")) }); }
 function openRegistration() { fireEvent.click(screen.getByTestId("admin-model-add")); return screen.getByTestId("admin-model-panel"); }
 function fillRegistration() {
   changeField("name", "  新模型 {name}  "); changeField("vendor", "  原厂 {vendor}  ");
@@ -99,8 +99,8 @@ describe("platform model catalog complete localization", () => {
     show(); await ready();
     const notice = screen.getByTestId("admin-model-mixed-notice");
     // Assert the joined DOM text, including both boundaries around the strong element.
-    const english = "The list and Register model use the real backend and show the models actually registered by this organization. Enable/disable switches and the five admission assessments are still a local demo (the corresponding contract operations have no controller routes). Actions show feedback but are not persisted; refreshing or another administrator's view will not reflect them.";
-    const chinese = "下方列表与「接入模型」都打真实后端——这个组织真的接入了什么模型，就显示什么。启用/停用开关与五项测试判读仍是本地演示（对应契约操作还没有接 controller 路由）：点了会有提示，但不会持久化，刷新页面或另一位管理员看到的状态不会变。";
+    const english = "Registration and core model settings are saved. Activation and admission checks are a local demo and are not saved.";
+    const chinese = "模型接入和核心模型设置会保存。启停与准入判读仅供本地演示，刷新后重置。";
     const paragraph = notice.querySelector("p");
     expect(paragraph).not.toBeNull();
     expect(paragraph?.textContent).toBe(english);
@@ -349,10 +349,26 @@ describe("core model configuration within the mounted page", () => {
     expect(sdk.saveCore).toHaveBeenCalledTimes(1); expect(sdk.core).toHaveBeenCalledTimes(1); expect(sdk.candidates).toHaveBeenCalledTimes(1);
   });
 
+  it("summarizes the current core model and keeps the draft through collapse without rereading", async () => {
+    show();
+    const toggle = await screen.findByTestId("core-configure");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await screen.findByText(/Using the system default model/);
+    fireEvent.click(toggle);
+    const panel = screen.getByTestId("org-core-model-panel");
+    fireEvent.change(within(panel).getByRole("textbox"), { target: { value: "draft" } });
+    fireEvent.click(toggle);
+    expect(within(panel).queryByRole("textbox")).toBeNull();
+    fireEvent.click(toggle);
+    expect(within(panel).getByRole("textbox")).toHaveValue("draft");
+    expect(sdk.core).toHaveBeenCalledTimes(1);
+    expect(sdk.saveCore).not.toHaveBeenCalled();
+  });
+
   it("localizes unavailable saved binding and empty candidates without inventing a default", async () => {
     sdk.core.mockResolvedValue({ version: 7, selection: { ...binding, configRevision: "old-binding" }, updatedBy: "raw-admin", reason: "raw-reason" });
     sdk.candidates.mockResolvedValue([]); show();
-    const panel = await screen.findByTestId("org-core-model-panel"); await within(panel).findByTestId("empty");
+    const panel = await screen.findByTestId("org-core-model-panel"); fireEvent.click(within(panel).getByTestId("core-configure")); await within(panel).findByTestId("empty");
     expect(panel).toHaveTextContent("formal-{id}"); expect(panel).toHaveTextContent(/unavailable|deployment.*changed/i);
     expect(within(panel).getByRole("button", { name: /save.*core/i })).toBeDisabled(); assertEnglish(panel);
     language("zh-CN"); expect(panel).toHaveTextContent("当前配置不可用，或部署配置已变化");

@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import {ChevronDown} from "lucide-react";
 import {SetInput} from "@repo/contracts/organization-core-model";
 import {Button} from "@/components/ui/button";
 import {Textarea} from "@/components/ui/textarea";
@@ -18,14 +19,15 @@ function failureKey(error:unknown) {
 }
 const sameBinding=(state:NonNullable<OrgCoreModelState["selection"]>,candidate:OrgCoreModelCandidate)=>state.modelId===candidate.modelId&&state.modelProvider===candidate.modelProvider&&state.runtimeModelId===candidate.runtimeModelId&&state.configRevision===candidate.configRevision;
 /** Selection is audited configuration only; it never tests or automatically activates a supplier. */
-export function OrgCoreModelPanel({orgId}:{orgId:string}) {
+export function OrgCoreModelPanel({orgId,initiallyCollapsed=false}:{orgId:string;initiallyCollapsed?:boolean}) {
  const {t}=useI18n();
  const activeOrg=React.useRef(orgId),generation=React.useRef(0),mounted=React.useRef(true),controller=React.useRef<AbortController|null>(null);
  if(activeOrg.current!==orgId){activeOrg.current=orgId;generation.current++;}
  const [loadedOrg,setLoadedOrg]=React.useState<string|null>(null),[state,setState]=React.useState<OrgCoreModelState|null>(null),[candidates,setCandidates]=React.useState<OrgCoreModelCandidate[]>([]);
  const [modelId,setModelId]=React.useState(""),[reason,setReason]=React.useState(""),[loading,setLoading]=React.useState(true),[busy,setBusy]=React.useState(false);
  const [error,setError]=React.useState<ReturnType<typeof failureKey>|"core.conflict"|null>(null),[readFailed,setReadFailed]=React.useState(false),[conflict,setConflict]=React.useState(false),[saved,setSaved]=React.useState(false);
- const reasonId=React.useId();
+ const reasonId=React.useId(),editorId=React.useId();
+ const [expanded,setExpanded]=React.useState(!initiallyCollapsed);
  const abortCurrentLoad=React.useCallback(()=>controller.current?.abort(),[]);
  const load=React.useCallback(async(preserveDraft:boolean)=>{
   controller.current?.abort();const requestController=new AbortController();controller.current=requestController;
@@ -63,17 +65,29 @@ export function OrgCoreModelPanel({orgId}:{orgId:string}) {
    if(cause instanceof ApiError&&cause.reasonCode==="CORE_MODEL_UNAVAILABLE")setCandidates(rows=>rows.map(row=>row.modelId===modelId?{...row,available:false,reason:"CORE_MODEL_UNAVAILABLE"}:row));
   }}finally{if(ownsResponse())setBusy(false);}
  }
- return <section aria-label={t("core.title")} className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-4 text-card-foreground" data-testid="org-core-model-panel">
-  <div className="space-y-2"><h2 className="text-16 font-semibold">{t("core.title")}</h2><p className="text-13 text-muted-foreground">{t("core.intro")}</p><p className="text-13 text-muted-foreground">{t("core.warning")}</p></div>
+ return <section aria-label={t("core.title")} className="min-w-0 space-y-3 rounded-lg border border-border bg-card px-4 py-3 text-card-foreground" data-testid="org-core-model-panel">
+  <div className="flex flex-wrap items-center gap-3">
+   <h2 className="text-14 font-semibold">{t("core.title")}</h2>
+   {visibleState&&!readFailed&&<p className="min-w-0 break-words text-13 text-muted-foreground">
+    {visibleState.selection?t("core.current",{name:configuredCandidate?.displayName??visibleState.selection.modelId}):t("core.unconfigured")}
+   </p>}
+   <div className="ml-auto flex flex-wrap items-center gap-2">
+    <Button size="sm" variant="ghost" disabled={busy||loading} onClick={()=>void load(true)}>{t(conflict?"core.refreshDraft":"core.refresh")}</Button>
+    <Button size="sm" variant="outline" onClick={()=>setExpanded(open=>!open)} aria-expanded={expanded} aria-controls={editorId} data-testid="core-configure">
+     {t(expanded?"core.collapse":"core.configure")}
+     <ChevronDown className={expanded?"h-4 w-4 rotate-180":"h-4 w-4"} aria-hidden/>
+    </Button>
+   </div>
+  </div>
   {loading&&<p role="status" data-testid="loading">{t("core.loading")}</p>}
   {error&&<p role="alert" className="text-13 text-destructive" data-testid="err-core-model">{t(error)}</p>}
   {saved&&<p role="status" className="text-13">{t("core.saved")}</p>}
-  <Button variant="outline" disabled={busy||loading} onClick={()=>void load(true)}>{t(conflict?"core.refreshDraft":"core.refresh")}</Button>
-  {visibleState&&!readFailed&&<>
-   <div className="space-y-1 rounded-lg border border-border p-3">
-    <p className="text-14 font-medium">{visibleState.selection?t("core.current",{name:configuredCandidate?.displayName??visibleState.selection.modelId}):t("core.unconfigured")}</p>
+  {visibleState?.selection&&!readFailed&&!configuredCandidate&&!loading&&<p role="status" className="text-13 text-destructive">{t("core.changed")}</p>}
+  <div hidden={!expanded} id={editorId} className="min-w-0 space-y-4 border-t border-border pt-3">
+   <div className="space-y-1 text-13 text-muted-foreground"><p>{t("core.intro")}</p><p>{t("core.warning")}</p></div>
+   {visibleState&&!readFailed&&<>
+   <div className="space-y-1">
     <p className="text-13 text-muted-foreground">{t("core.version",{version:visibleState.version})}</p>
-    {visibleState.selection&&!configuredCandidate&&!loading&&<p role="status" className="text-13 text-destructive">{t("core.changed")}</p>}
     {visibleState.updatedBy&&<p className="text-13 text-muted-foreground">{t("core.updatedBy",{name:visibleState.updatedBy})}</p>}
     {visibleState.reason&&<p className="break-words text-13 text-muted-foreground">{t("core.lastReason",{reason:visibleState.reason})}</p>}
    </div>
@@ -89,6 +103,7 @@ export function OrgCoreModelPanel({orgId}:{orgId:string}) {
    {modelId&&<p className="break-words text-13">{t("core.draft",{name:selectedCandidate?.displayName??modelId})}{!selectedCandidate?.available?t("core.draftUnavailable"):""}</p>}
    <div className="space-y-2"><Label htmlFor={reasonId}>{t("core.reason")}</Label><Textarea id={reasonId} value={reason} maxLength={500} disabled={busy||loading} onChange={event=>{setReason(event.target.value);setSaved(false);}} placeholder={t("core.reasonPlaceholder")}/></div>
    <Button variant="primary" disabled={!canSave} onClick={()=>void save()}>{t(busy?"common.saving":"core.save")}</Button>
-  </>}
+   </>}
+  </div>
  </section>;
 }

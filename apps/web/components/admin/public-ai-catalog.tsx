@@ -17,7 +17,7 @@ import {
 import { AiCatalogList } from "./ai-catalog-list";
 import { Button } from "@/components/ui/button";
 
-export function PublicAiCatalog({ kind }: { kind: AiCatalogKind }) {
+export function PublicAiCatalog({ kind, tabs }: { kind: AiCatalogKind; tabs?: React.ReactNode }) {
   const { session, identity } = useSession();
   if (!session) return null;
   return (
@@ -26,6 +26,7 @@ export function PublicAiCatalog({ kind }: { kind: AiCatalogKind }) {
       orgId={session.currentOrgId}
       token={session.sessionToken}
       kind={kind}
+      tabs={tabs}
       canEnable={identity?.orgRole === "admin"}
     />
   );
@@ -35,7 +36,9 @@ function PublicCatalogScope({
   token,
   kind,
   canEnable,
+  tabs,
 }: {
+  tabs?: React.ReactNode;
   orgId: string;
   token: string;
   kind: AiCatalogKind;
@@ -201,6 +204,7 @@ function PublicCatalogScope({
   return (
     <>
       <AiCatalogList
+        tabs={tabs}
         kind={kind}
         currentOrgId={orgId}
         statusOf={row => t(row.enabled

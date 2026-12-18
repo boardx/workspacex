@@ -306,3 +306,22 @@ it("离开组织后才收到写回执时，不再以新会话加载权限清单"
   await act(async () => finish());
   expect(api.listWorkflowCapabilityGrants).toHaveBeenCalledTimes(1);
 });
+
+it("从阻断提醒筛选工作流，切换到变更记录不会写入权限", async () => {
+  const snapshot = data({ "artifact.write": "write" });
+  snapshot.workflows.push({
+    workflowId: "W032", workflowKey: "roadmap-review", title: "Roadmap review",
+    capabilities: [{ capabilityCategory: "artifact.write", requiredCap: "write", stageIds: ["persist"] }],
+  });
+  api.listWorkflowCapabilityGrants.mockResolvedValue(snapshot);
+  render(<OrgAdminWorkflowGrantsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "查看受影响的工作流" }));
+  expect(screen.getByTestId("workflow-grants-workflow-W029")).toBeVisible();
+  expect(screen.queryByTestId("workflow-grants-workflow-W032")).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByTestId("workflow-grants-workflow-W032")).toBeVisible();
+  fireEvent.click(screen.getByTestId("workflow-grants-tab-audit"));
+  expect(screen.getByTestId("workflow-grants-audit-empty")).toBeVisible();
+  expect(api.setWorkflowCapabilityGrant).not.toHaveBeenCalled();
+  expect(api.revokeWorkflowCapabilityGrant).not.toHaveBeenCalled();
+});

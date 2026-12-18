@@ -179,6 +179,8 @@ test("model pool preserves actual read results and registration drafts across la
     await expect(panel.getByTestId("err-core-model")).toHaveCount(0);
     await expect(panel.getByRole("heading", { name: "Organization core model", exact: true })).toBeVisible();
     await expect(panel.getByRole("button", { name: EN.refresh, exact: true })).toBeEnabled();
+    await expect(panel.getByTestId("core-configure")).toHaveAttribute("aria-expanded", "false");
+    await panel.getByTestId("core-configure").click();
     await expect(panel).toContainText("Saving the selection does not test a model or enable a provider.");
     await expect(panel).toContainText(`Configuration version ${core.version}`);
     if (!candidates.length) await expect(panel.getByTestId("empty")).toBeVisible();

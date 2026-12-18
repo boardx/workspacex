@@ -92,6 +92,7 @@ it("rejects out-of-range or exponential limits and does not revoke an old link i
   api.links.mockResolvedValue({ links: [{ ...link, status: "pending-review" }] });
   api.create.mockResolvedValue({ status: "pending-review", linkToken: null });
   render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  fireEvent.click(byId("org-shared-tab"));
   const input = await screen.findByTestId("org-admin-shared-link-max-uses");
   for (const value of ["1e4", "2147483648", "-1", "1.5"]) {
     fireEvent.change(input, { target: { value } });
@@ -108,6 +109,7 @@ it("rejects out-of-range or exponential limits and does not revoke an old link i
 it("filters links by status and creator, removes the revealed secret on revoke or tenant switch", async () => {
   api.links.mockResolvedValue({ links: [link, { ...link, linkId: "other", createdBy: "Kelly", status: "exhausted" }] });
   const view = render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  fireEvent.click(byId("org-shared-tab"));
   const creator = await screen.findByLabelText("Search creator");
   fireEvent.change(creator, { target: { value: "  kelly  " } });
   expect(screen.queryByTestId("org-admin-shared-link-alpha-link")).toBeNull();
@@ -178,6 +180,7 @@ it("does not continue a pending link replacement with a different organization's
     finish = () => resolve({ status: "active", linkId: "other", linkToken: "secret" });
   }));
   const view = render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  fireEvent.click(byId("org-shared-tab"));
   fireEvent.click(await screen.findByTestId("org-admin-shared-link-alpha-link-replace"));
   api.org = "beta";
   view.rerender(<OrgInvitesScreen />);
@@ -188,6 +191,7 @@ it("does not continue a pending link replacement with a different organization's
 
 it("removes a previously revealed shared link when a write reports lost access", async () => {
   render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  fireEvent.click(byId("org-shared-tab"));
   fireEvent.click(await screen.findByTestId("org-admin-shared-link-create"));
   await screen.findByTestId("org-admin-shared-link-url");
   api.create.mockRejectedValueOnce(new ApiError(403, "PROJECT_ROLE_INSUFFICIENT", {}));

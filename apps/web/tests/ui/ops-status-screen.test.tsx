@@ -190,6 +190,9 @@ describe("OPS-1 运营状态屏——服务可用性", () => {
     expect(screen.getAllByTestId("admin-ops-status-uptime-segment-down")).toHaveLength(1);
     expect(screen.getAllByTestId("admin-ops-status-uptime-segment-empty")).toHaveLength(1);
     expect(bar.children).toHaveLength(4);
+    const timeline = screen.getByRole("slider", { name: "服务可用性时间线" });
+    fireEvent.change(timeline, { target: { value: "0" } });
+    expect(timeline).toHaveAttribute("aria-valuetext", screen.getByTestId("uptime-selection").textContent ?? "");
     expect(screen.getByTestId("admin-ops-status-uptime-target").textContent).toContain("https://dev.example.test/");
     const percent = screen.getByTestId("admin-ops-status-uptime-percent");
     expect(percent.textContent).toContain("66.67%");
@@ -262,7 +265,10 @@ describe("platform operator diagnostics", () => {
     });
     render(<OpsStatusScreen state="default" />);
     const input = screen.getByTestId("admin-ops-status-test-mail-to");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "邮件诊断" }), { button: 0 });
+    expect(input).toBeVisible();
     fireEvent.change(input, { target: { value: "draft@example.org" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "服务可用性" }), { button: 0 });
     expect(await screen.findByTestId("admin-ops-status-uptime-failed")).not.toHaveTextContent("sensitive");
     fireEvent.click(screen.getByText("刷新可用性"));
     expect(await screen.findByTestId("admin-ops-status-uptime-percent")).toHaveTextContent("暂无百分比");

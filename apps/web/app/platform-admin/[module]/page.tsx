@@ -71,7 +71,7 @@ export default function PlatformAdminModulePage({
   const previewRole = resolvePreviewRole(searchParams.as);
 
   return (
-    <AppShell previewRole={previewRole} left={<AdminNav active={key} scope="platform" />}>
+    <AppShell management previewRole={previewRole} left={<AdminNav active={key} scope="platform" />}>
       <Screen state={state} />
     </AppShell>
   );

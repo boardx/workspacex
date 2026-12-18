@@ -2,7 +2,9 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { UiState } from "@/lib/ui-state";
-import { useSession } from "@/components/session/session-provider";
+import { QueryClientContext } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query-keys";
+import { useOptionalSession, useSession } from "@/components/session/session-provider";
 import { useFeedback } from "@/components/feedback/feedback-provider";
 import { DesignLoopDraftsScreen } from "@/components/design-loop/drafts-screen";
 import { DesignLoopInboxScreen } from "@/components/design-loop/inbox-screen";
@@ -19,10 +21,25 @@ import { DesignWorkbenchHome } from "@/components/design-loop/workbench-screen";
 export function FeedbackDraftsScreen({ state }: { state: UiState }) {
   const router = useRouter();
   const feedback = useFeedback();
+  const client = React.useContext(QueryClientContext);
+  const orgId = useOptionalSession()?.session?.currentOrgId;
+  const refreshCount = () => {
+    if (orgId) void client?.invalidateQueries({ queryKey: queryKeys.adminNavCounts.all(orgId) });
+  };
+  const [savedDraft, setSavedDraft] = React.useState<string | null>(null);
   return (
     <DesignLoopDraftsScreen
+      key={savedDraft}
       state={state}
-      onNewDraft={() => feedback.openFeedback({ target: { kind: "product" }, targetLabel: null })}
+      onNewDraft={() => feedback.openFeedback({
+        target: { kind: "product" },
+        targetLabel: null,
+        onDraftSaved: (id) => {
+          setSavedDraft(id);
+          refreshCount();
+        },
+      })}
+      onDraftRemoved={refreshCount}
       onSubmitted={(feedbackId) => router.push(`/platform-admin/inbox?open=${encodeURIComponent(feedbackId)}`)}
     />
   );

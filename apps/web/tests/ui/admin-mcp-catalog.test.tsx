@@ -72,6 +72,16 @@ describe("MCP 服务器屏：真实数据的卡片目录 + 面板", () => {
     listMcpServers.mockResolvedValue([CRM, DEEPWIKI]);
   });
 
+  it("combines connection and authorization filters without rediscovery", async () => {
+    render(<McpScreen state="default" />);
+    await screen.findByTestId("admin-mcp-card-crm");
+    fireEvent.change(screen.getByTestId("admin-mcp-status"), { target: { value: "已连接" } });
+    expect(screen.queryByTestId("admin-mcp-card-crm")).toBeNull();
+    fireEvent.change(screen.getByTestId("admin-mcp-source"), { target: { value: "全体成员" } });
+    expect(screen.getByTestId("admin-mcp-no-match")).toBeInTheDocument();
+    expect(listMcpServers).toHaveBeenCalledTimes(1);
+  });
+
   it("① 列表只来自 listMcpServers；示例服务器、演示黄条、默认隔离开关都不在", async () => {
     render(<McpScreen state="default" />);
     const list = await screen.findByTestId("admin-mcp-list");

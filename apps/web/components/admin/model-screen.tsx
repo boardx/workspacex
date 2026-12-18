@@ -1,7 +1,8 @@
 "use client";
 import { TagField, commitDraft } from "@/components/ui/tag-input";
 import * as React from "react";
-import { Plus, ShieldCheck, FlaskConical, Check, Ban } from "lucide-react";
+import Link from "next/link";
+import { Plus, ShieldCheck, FlaskConical, Check, Ban, Cpu } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { OrgCoreModelPanel } from "./org-core-model-panel";
@@ -91,6 +92,9 @@ export function ModelScreen({ state }: { state: UiState }) {
   const [enabled, setEnabled] = React.useState<Record<string, boolean>>({});
   const [tested, setTested] = React.useState<Set<string>>(new Set());
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    setSelectedKey(new URLSearchParams(window.location.search).get("modelId"));
+  }, []);
   const [addOpen, setAddOpen] = React.useState(false);
   const [testOf, setTestOf] = React.useState<ModelPoolRow | null>(null);
   const [disableOf, setDisableOf] = React.useState<ModelPoolRow | null>(null);
@@ -150,7 +154,7 @@ export function ModelScreen({ state }: { state: UiState }) {
   function renderStatusBadge(m: ModelPoolRow) {
     const s = statusOf(m);
     return (
-      <Badge tone={s === "untested" ? "warning" : s === "enabled" ? "primary" : "outline"} data-testid={`admin-model-status-${m.modelId}`}>
+      <Badge tone={s === "untested" ? "warning" : s === "enabled" ? "primary" : "outline"} className={s === "enabled" ? "bg-success/10 text-success" : undefined} data-testid={`admin-model-status-${m.modelId}`}>
         {t(STATUS_LABEL[s])}
       </Badge>
     );
@@ -187,6 +191,13 @@ export function ModelScreen({ state }: { state: UiState }) {
       hideOrgIdentity
       moduleLabel={t("model.module")}
       title={t("model.title")}
+      titleAside={state === "default" ? (
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/platform-admin/model-tests">
+            <FlaskConical aria-hidden className="h-4 w-4" />{t("adminNavigation.item.model-tests")}
+          </Link>
+        </Button>
+      ) : null}
       noticeOverride={<ModelScreenNotice />}
       intro={t("model.intro")}
       emptyHint={t("model.emptyHint")}
@@ -196,12 +207,12 @@ export function ModelScreen({ state }: { state: UiState }) {
       successMessage={t("model.success")}
     >
       <Tabs value={catalogTab} onValueChange={setCatalogTab}>
-        <TabsList aria-label={t("model.scope")}>
+        <TabsList className="w-full flex-wrap gap-3" aria-label={t("model.scope")}>
           <TabsTrigger value="organization">{t("model.organization")}</TabsTrigger>
           <TabsTrigger value="bailian">{t("model.public")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="organization">
-          {session?.currentOrgId ? <OrgCoreModelPanel key={session.currentOrgId} orgId={session.currentOrgId} /> : null}
+        <TabsContent value="organization" className="mt-5 min-w-0 space-y-5">
+          {session?.currentOrgId ? <OrgCoreModelPanel initiallyCollapsed key={session.currentOrgId} orgId={session.currentOrgId} /> : null}
       <EntityCatalog<ModelPoolRow>
         prefix="admin-model"
         title={t("model.pool")}
@@ -214,6 +225,9 @@ export function ModelScreen({ state }: { state: UiState }) {
         }
         rows={rows}
         keyOf={(m) => m.modelId}
+        sourceOf={(m) => m.vendor}
+        statusOf={(m) => t(STATUS_LABEL[statusOf(m)])}
+        cardFilters={{ source: t("model.allVendors"), status: t("model.allStates") }}
         searchTextOf={searchTextOf}
         tagsOf={tagsOf}
         cardTestId={(m) => `admin-model-card-${m.modelId}`}
@@ -227,21 +241,20 @@ export function ModelScreen({ state }: { state: UiState }) {
         emptyState={t("model.empty")}
         searchPlaceholder={t("model.search")}
         renderCard={(m) => ({
-          title: <span className="font-mono">{m.displayName}</span>,
-          subtitle: `${t(KIND_LABEL[m.kind])} · ${m.vendor} · ${tagsLabel(m)}`,
-          badges: (
-            <>
-              {renderStatusBadge(m)}
+          leading: <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-brand-ink">
+            <Cpu aria-hidden className="h-5 w-5" />
+          </span>,
+          title: m.displayName,
+          subtitle: `${t(KIND_LABEL[m.kind])} · ${m.vendor}`,
+          badges: renderStatusBadge(m),
+          children: (
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-12 text-muted-foreground">
+              <span className="col-span-2 w-fit max-w-full break-words rounded-control bg-muted px-2 py-1">{tagsLabel(m)}</span>
               {m.kind === "self-hosted" && (
-                <Badge tone="ai" data-testid={`admin-model-confidential-${m.modelId}`}>
-                  <ShieldCheck aria-hidden className="h-3 w-3" />
-                  {t("model.confidential")}
+                <Badge tone="ai" className="col-span-2 w-fit" data-testid={`admin-model-confidential-${m.modelId}`}>
+                  <ShieldCheck aria-hidden className="h-3 w-3" />{t("model.confidential")}
                 </Badge>
               )}
-            </>
-          ),
-          children: (
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-11 text-muted-foreground">
               <span>{t("model.context", { value: contextLabel(m) })}</span>
               <span data-testid={`admin-model-price-${m.modelId}`}>{priceLabel(m, t)}</span>
               <span className="col-span-2" data-testid={`admin-model-key-status-${m.modelId}`}>
@@ -277,8 +290,13 @@ export function ModelScreen({ state }: { state: UiState }) {
               <KV k={t("model.compliance")} v={m.complianceAttrs.length > 0 ? m.complianceAttrs.join("、") : t("model.none")} />
               <KV k={t("model.confidentialMaterials")} v={t(m.kind === "self-hosted" ? "model.confidentialAllowed" : "model.confidentialDenied")} />
             </div>
+            <Button asChild variant="primary" data-testid="admin-model-run">
+              <Link href={`/platform-admin/model-tests?modelId=${encodeURIComponent(m.modelId)}`}>
+                <FlaskConical aria-hidden className="h-4 w-4" />{t("adminNavigation.item.model-tests")}
+              </Link>
+            </Button>
             <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-panel p-3">
-              <span className="text-10 uppercase tracking-wide text-muted-foreground">{t("model.localOperations")}</span>
+              <span className="text-12 font-medium text-muted-foreground">{t("model.localOperations")}</span>
               <div className="flex flex-wrap items-center gap-3">
                 {renderSwitch(m)}
                 {!isUntested(m) && isOn(m) && (
@@ -362,22 +380,9 @@ export function ModelScreen({ state }: { state: UiState }) {
 function ModelScreenNotice() {
   const { t } = useI18n();
   return (
-    <div
-      data-testid="admin-model-mixed-notice"
-      className="flex items-start gap-2.5 rounded-md border border-border-subtle bg-panel p-3"
-    >
-      <FlaskConical aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-12 font-medium">{t("model.noticeTitle")}</span>
-          <Badge tone="outline">{t("model.noticeBadge")}</Badge>
-        </div>
-        <p className="text-11 text-muted-foreground">
-          {t("model.noticeBefore")}
-          <strong className="font-medium text-background-foreground">{t("model.noticeStrong")}</strong>
-          {t("model.noticeAfter")}
-        </p>
-      </div>
+    <div data-testid="admin-model-mixed-notice" className="flex items-center gap-2 rounded-control bg-muted px-3 py-2 text-12 text-muted-foreground">
+      <FlaskConical aria-hidden className="h-4 w-4 shrink-0" />
+      <p>{t("model.noticeBefore")}<strong className="font-medium text-background-foreground">{t("model.noticeStrong")}</strong>{t("model.noticeAfter")}</p>
     </div>
   );
 }

@@ -172,20 +172,25 @@ export function AdminNav({
   const secondLevelVisible = resolvedScope === "org" && (!session || session.identity?.orgRole === "admin")
     ? ADMIN_SECOND_LEVEL.filter((item) => !MERGED_SECOND_LEVEL_KEYS.has(item.key))
     : [];
+  const navRef = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [active]);
   return (
     <nav
+      ref={navRef}
       aria-label={t("adminNavigation.modules", { title: scopeTitle })}
       data-testid="admin-nav"
       data-admin-scope={resolvedScope}
-      className="flex flex-col gap-4 p-3"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-3"
     >
-      <div className="flex flex-col gap-0.5 px-1">
+      <div className="sr-only">
         <span className="text-13 font-semibold" data-testid="admin-nav-title">{scopeTitle}</span>
         <span className="text-11 text-muted-foreground">{t(`adminNavigation.scope.${resolvedScope}.intro`)}</span>
       </div>
       {adminNavForViewer(resolvedScope, session?.identity?.orgRole).map((group) => (
-        <div key={group.group} className="flex flex-col gap-1">
-          <span className="select-none px-1 text-10 font-medium uppercase tracking-wide text-muted-foreground">
+        <div key={group.group} className="flex shrink-0 flex-col gap-0.5">
+          <span className={cn("select-none px-2 pb-1 text-11 font-medium text-muted-foreground", group.items[0]?.key === "overview" && "sr-only")}>
             {adminNavigationGroupKeys[group.group] ? t(adminNavigationGroupKeys[group.group]!) : group.group}
           </span>
           {group.items.map((item) => {
@@ -201,9 +206,9 @@ export function AdminNav({
                 data-testid={ADMIN_NAV_TESTID[item.key]}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-12 transition-all duration-200",
+                  "flex min-h-10 items-center gap-2.5 rounded-control px-3 py-2 text-14 transition-colors md:min-h-9 md:py-1.5",
                   isActive
-                    ? "bg-card font-medium text-background-foreground shadow-sm"
+                    ? "bg-accent font-semibold text-accent-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-background-foreground",
                 )}
               >
@@ -212,29 +217,8 @@ export function AdminNav({
                 <span
                   data-testid={`${ADMIN_NAV_TESTID[item.key]}-count`}
                   aria-label={countUnavailable ? t("adminNavigation.count.unavailable", { label }) : t("adminNavigation.count.available", { label, count })}
-                  /**
-                   * #881：告诉用户「—」是什么意思。
-                   *
-                   * 本 issue 把 agent/skill 接上真实计数后，其余项从"有一个 mock 数字"
-                   * 变成「—」——这是用户可见的变化，不解释就会被当成故障。
-                   * ⚠ 这句话只说**事实**（这一项还没接真实数据源），不承诺什么时候接，
-                   *   也不假装它是 0。
-                   */
                   title={countUnavailable ? t("adminNavigation.count.description", { label }) : undefined}
-                  /*
-                   * 2026-09-22：`scripts/audit-text-contrast.mjs` 量出这一支只有 2.55:1，低于 AA。
-                   * 这是**刻意**的弱化——它要和「接了真实数据源的数字」在视觉上分得开，而含义由
-                   * 上面那个 `title` 承担（#881 的原意）。所以不是提高对比度，而是把例外**声明**出来：
-                   * 审计器据这个属性单独计数并打印理由，不再混进「不通过」。
-                   * ⚠ 只对 `countUnavailable` 那一支声明；接了真实计数的那一支必须照常过 AA。
-                   */
-                  data-contrast-exempt={countUnavailable
-                    ? "占位符「—」故意弱化，以便与接了真实数据源的数字区分；含义由 title 说明（#881）"
-                    : undefined}
-                  className={cn(
-                    "shrink-0 text-11 tabular-nums",
-                    countUnavailable ? "text-muted-foreground/60" : "text-muted-foreground",
-                  )}
+                  className={countUnavailable || !count ? "sr-only" : "rounded-control bg-muted px-1.5 text-11 tabular-nums text-muted-foreground"}
                 >
                   {count}
                 </span>
@@ -247,8 +231,8 @@ export function AdminNav({
       {/* #593 后台二级模块 —— 说明见本文件头注「#593」一节。2026-08-11：五个真合并的重复项
           已从这里过滤掉（`MERGED_SECOND_LEVEL_KEYS`），这一组现在只剩「组织成员」一项。 */}
       {secondLevelVisible.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="select-none px-1 text-10 font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="flex shrink-0 flex-col gap-0.5">
+          <span className="select-none px-2 pb-1 text-11 font-medium text-muted-foreground">
             {t("adminNavigation.secondary.title")}
           </span>
           {secondLevelVisible.map((item) => {

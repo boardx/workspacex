@@ -24,7 +24,7 @@ export function OrganizationAiCatalog({
   standalone?: boolean;
 }) {
   return (
-    <AppShell
+    <AppShell management={!standalone}
       previewRole={null}
       left={
         standalone ? undefined : (

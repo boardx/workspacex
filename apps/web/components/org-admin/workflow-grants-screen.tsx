@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
-import { CheckCircle2, CircleAlert, History, KeyRound, LocateFixed, SearchX } from "lucide-react";
+import { CheckCircle2, CircleAlert, History, LocateFixed, SearchX } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { useSession } from "@/components/session/session-provider";
@@ -22,10 +22,10 @@ import { findBuiltinWorkflow, workflowDisplayName } from "@/lib/workflow-display
 import { WorkflowGrantDialog } from "./workflow-grant-dialog";
 import { capabilityRows, workflowRows, type CapabilityRow } from "./workflow-grant-model";
 
-import { OrganizationContent, OrganizationPageHeader, OrganizationStatCard } from "./organization-content";
+import { OrganizationContent, OrganizationPageHeader, OrganizationCount } from "./organization-content";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
-type View = "capability" | "workflow";
+type View = "capability" | "workflow" | "audit";
 
 /**
  * `/org-admin/workflow-grants` —— 工作流权限授予（组织 admin）。
@@ -56,6 +56,7 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
   const [query, setQuery] = React.useState("");
   const [details, setDetails] = React.useState<CapabilityRow | null>(null);
   const [view, setView] = React.useState<View>("capability");
+  const [blockedOnly, setBlockedOnly] = React.useState(false);
   const [focusWorkflow, setFocusWorkflow] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<CapabilityRow | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -159,18 +160,18 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
       <StateShell state={state} skeletonRows={4} depFailure={{ what: state === "dep-failed" ? describeWorkflowGrantFailure(failure, locale) : t("workflowGrants.unavailable"), retry: () => void load() }}>
         {data ? (
           <div className="flex flex-col gap-6">
-            <div className="grid gap-4 sm:grid-cols-3"><OrganizationStatCard label={t("orgControlsRedesign.capabilities")} value={caps.length} /><OrganizationStatCard label={t("orgControlsRedesign.workflows")} value={flows.length} /><OrganizationStatCard label={t("workflowGrants.blocked")} value={blockedFlows} /></div>
+            <div className="flex flex-wrap gap-x-5 gap-y-2"><OrganizationCount label={t("orgControlsRedesign.capabilities")} value={caps.length} /><OrganizationCount label={t("orgControlsRedesign.workflows")} value={flows.length} /><OrganizationCount label={t("workflowGrants.blocked")} value={blockedFlows} /></div>
             <div
               data-testid="workflow-grants-summary"
               className={cn(
-                "flex items-start gap-3 rounded-lg border p-4",
+                "flex flex-wrap items-center gap-3 rounded-lg border p-4",
                 blockedFlows > 0 ? "border-warning bg-warning-tint text-warning-tint-foreground" : "border-border bg-card",
               )}
             >
               {blockedFlows > 0
                 ? <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
                 : <CheckCircle2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-success" />}
-              <div className="flex flex-col gap-0.5">
+              <div className="flex min-w-0 flex-1 basis-52 flex-col gap-0.5">
                 <p className="text-13 font-medium">
                   {blockedFlows > 0
                     ? t("workflowGrants.summaryBlocked", { total: flows.length, count: blockedFlows })
@@ -178,18 +179,19 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                 </p>
                 <p className="text-12 opacity-80">{t("workflowGrants.summaryHint")}</p>
               </div>
+              {blockedFlows > 0 && <Button size="sm" variant="outline" onClick={() => { setBlockedOnly(true); setView("workflow"); }}>{t("orgPeople.viewBlocked")}</Button>}
             </div>
 
-            <Tabs value={view} onValueChange={(key) => setView(key === "workflow" ? "workflow" : "capability")} className="min-w-0">
+            <Tabs value={view} onValueChange={(key) => setView(key === "audit" ? "audit" : key === "workflow" ? "workflow" : "capability")} className="min-w-0">
               <TabsList aria-label={t("workflowGrants.view")} className="flex flex-wrap gap-1">
-                {([["capability", t("workflowGrants.byCapability")], ["workflow", t("workflowGrants.byWorkflow")]] as const).map(([key, label]) => (
+                {([["capability", t("workflowGrants.byCapability")], ["workflow", t("workflowGrants.byWorkflow")], ["audit",t("workflowGrants.audit")]] as const).map(([key, label]) => (
                   <TabsTrigger key={key} value={key} onClick={() => setView(key)} data-testid={`workflow-grants-tab-${key}`} className="px-3 py-2">
                     {label}
                   </TabsTrigger>
                 ))}
               </TabsList>
 
-              {view === "workflow" && focusWorkflow ? (
+              {view === "workflow" && focusWorkflow && !(blockedOnly && focused?.ready) ? (
                 focused ? (
                   <p role="status" data-testid="workflow-grants-focus-chip" className="mt-3 inline-flex max-w-full items-center gap-1.5 break-all rounded-control border border-primary bg-card px-2 py-1 text-12">
                     <LocateFixed aria-hidden className="h-3.5 w-3.5 text-primary" />
@@ -234,30 +236,30 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                       ) : null}
                     </div>
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[34rem] text-left text-13" aria-label={t("orgControlsRedesign.capabilities")}>
-                        <thead className="bg-muted text-muted-foreground"><tr>
+                      <table className="w-full text-left text-13 max-md:block md:min-w-[34rem]" aria-label={t("orgControlsRedesign.capabilities")}>
+                        <thead className="bg-muted text-muted-foreground max-md:sr-only"><tr>
                           <th scope="col" className="px-4 py-3">{t("workflowGrants.capability")}</th>
                           <th scope="col" className="px-4 py-3">{t("orgControlsRedesign.status")}</th>
                           <th scope="col" className="px-4 py-3">{t("orgControlsRedesign.workflows")}</th>
                           <th scope="col" className="px-4 py-3">{t("orgControlsRedesign.actions")}</th>
                         </tr></thead>
-                        <tbody>
+                        <tbody className="max-md:block">
                           {filteredCaps.map((row) => {
                             const copy = capabilityCopy(row.category, locale);
                             const action = t(row.grant.configured ? "workflowGrants.adjust" : "workflowGrants.grant");
                             return (
-                              <tr key={row.category} data-testid={`workflow-grant-row-${row.category}`} className="border-t border-border">
-                                <th scope="row" className="px-4 py-4 text-left">
+                              <tr key={row.category} data-testid={`workflow-grant-row-${row.category}`} className="border-t border-border max-md:grid max-md:grid-cols-2 max-md:gap-3 max-md:p-4">
+                                <th scope="row" className="text-left max-md:col-span-2 md:px-4 md:py-4">
                                   <p className="font-medium">{copy.label}</p>
                                   <p className="mt-1 text-12 font-normal text-muted-foreground">{copy.allows}</p>
                                 </th>
-                                <td className="px-4 py-4">
+                                <td className="md:px-4 md:py-4">
                                   <Badge data-testid="workflow-grant-current">{t("workflowGrants.currentLevel", { level: capabilityLevelCopy(row.current, locale).label })}</Badge>
                                   {row.blocked.length > 0 && <p className="mt-1 text-12 text-warning-tint-foreground">{t("workflowGrants.blocked")}</p>}
                                 </td>
-                                <td className="px-4 py-4">{row.uses.length}</td>
-                                <td className="px-4 py-4">
-                                  <div className="flex flex-wrap gap-2">
+                                <td className="max-md:text-right md:px-4 md:py-4"><span className="mr-2 text-muted-foreground md:hidden">{t("orgControlsRedesign.workflows")}</span>{row.uses.length}</td>
+                                <td className="max-md:col-span-2 md:px-4 md:py-4">
+                                  <div className="flex flex-wrap gap-2 max-md:justify-end">
                                     <Button size="sm" variant="outline" onClick={() => setDetails(row)}>{t("orgControlsRedesign.details")}</Button>
                                     <Button size="sm" aria-label={t("workflowGrants.editLabel", { action, label: copy.label })} data-testid="workflow-grant-edit" onClick={() => edit(row)}>{action}</Button>
                                   </div>
@@ -275,9 +277,16 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                 )}
               </TabsContent>
               <TabsContent value="workflow">
+                <label className="mb-3 flex items-center gap-2 text-13">
+                  <input type="checkbox" checked={blockedOnly} onChange={e => setBlockedOnly(e.target.checked)} />
+                  {t("workflowGrants.blocked")}
+                </label>
+                {blockedOnly && flows.length > 0 && blockedFlows === 0 && (
+                  <p role="status" className="py-6 text-center text-13 text-muted-foreground">{t("orgControlsRedesign.noMatches")}</p>
+                )}
                 {flows.length === 0 && <p className="text-12 text-muted-foreground">{t("workflowGrants.empty")}</p>}
                 <ul className="flex flex-col gap-3">
-                  {flows.map((f) => {
+                  {flows.filter(flow=>!blockedOnly || !flow.ready).map((f) => {
                     const isFocused = focused === f;
                     return (
                     <li
@@ -316,9 +325,10 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                   })}
                 </ul>
               </TabsContent>
+              <TabsContent forceMount value="audit" hidden={view !== "audit"}>
+                <AuditTrail entries={data.audit} me={me} names={memberNames} />
+              </TabsContent>
             </Tabs>
-
-            <AuditTrail entries={data.audit} me={me} names={memberNames} />
           </div>
         ) : null}
       </StateShell>
@@ -396,9 +406,9 @@ function AuditTrail({ entries, me, names }: { entries: readonly WorkflowCapabili
 function GrantsShell({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
   return (
-    <AppShell previewRole={null} left={<AdminNav active="workflow-grants" />}>
+    <AppShell management previewRole={null} left={<AdminNav active="workflow-grants" />}>
       <OrganizationContent testId="workflow-grants-screen">
-        <OrganizationPageHeader title={t("workflowGrants.title")} description={t("workflowGrants.intro")} icon={KeyRound}/>
+        <OrganizationPageHeader title={t("workflowGrants.title")} description={t("workflowGrants.intro")} />
         {children}
       </OrganizationContent>
     </AppShell>

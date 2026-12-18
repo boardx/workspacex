@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 
 const sessionStatus = vi.hoisted(() => ({ current: "anonymous" as string }));
 vi.mock("@/components/session/session-provider", () => ({
+  GuestSessionProvider: () => <div data-testid="guest-workspace" />,
   useOptionalSession: () => ({ status: sessionStatus.current }),
 }));
 
@@ -30,7 +31,7 @@ describe("SessionAppShell 匿名跳转带 next", () => {
   it("刷新 /canvas/template-admin 时，跳转带上原路径的 ?next=", async () => {
     setUrl("/canvas/template-admin");
     render(
-      <AppShell previewRole={null}>
+      <AppShell management previewRole={null}>
         <div>content</div>
       </AppShell>,
     );
@@ -42,20 +43,16 @@ describe("SessionAppShell 匿名跳转带 next", () => {
     );
   });
 
-  it("在默认落点 /home 上匿名时跳 /login，不附带多余的 next", async () => {
-    setUrl("/home");
-    render(
-      <AppShell previewRole={null}>
-        <div>content</div>
-      </AppShell>,
-    );
-
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
+  it.each(["/platform-admin/agent", "/org-admin/skill"])("访客模式下仍要求登录并保留后台深链 %s", async path => {
+    setUrl(path, "?guest=1");
+    render(<AppShell management previewRole={null}><div>content</div></AppShell>);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent(path + "?guest=1")}`));
   });
 
-  it("计费页匿名访问仍要求登录，并保留返回路径", async () => {
-    setUrl("/billing");
-    render(<AppShell previewRole={null}><div>billing content</div></AppShell>);
-    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent("/billing")}`));
+  it.each(["/home", "/billing", "/canvas"])("普通访客入口 %s 不受后台登录要求影响", async path => {
+    setUrl(path);
+    const view = render(<AppShell previewRole={null}><div>content</div></AppShell>);
+    expect(await view.findByTestId("guest-workspace")).toBeVisible();
+    expect(replace).not.toHaveBeenCalled();
   });
 });

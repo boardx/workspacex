@@ -97,19 +97,19 @@ test.describe("keyboard org-admin：org-admin 核心任务全键盘可达", () =
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/org-admin\/profile$/);
     await expect(page.getByTestId("org-admin-screen")).toBeVisible();
-    await expect(page.getByTestId("rail-admin")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("admin-nav-org-profile")).toHaveAttribute("aria-current", "page");
 
     const desktopViewport = page.viewportSize();
     if (!desktopViewport) throw new Error("The organization navigation test requires a viewport.");
     await page.setViewportSize({ width: 320, height: 640 });
-    const appsButton = page.getByTestId("mobile-apps");
+    const appsButton = page.getByTestId("admin-mobile-menu");
     await appsButton.focus();
     await page.keyboard.press("Enter");
 
-    const directory = page.getByTestId("mobile-app-directory");
+    const directory = page.getByRole("dialog");
     await expect(directory).toBeVisible();
-    await expect(directory.getByTestId("mobile-app-admin")).toHaveAttribute("aria-current", "page");
-    await expect(directory.getByTestId("mobile-app-platform-admin")).toHaveCount(0);
+    await expect(directory.getByTestId("admin-nav-org-profile")).toHaveAttribute("aria-current", "page");
+    await expect(directory.getByTestId("admin-scope-platform")).toHaveCount(0);
     await expect.poll(() => page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )).toBe(0);

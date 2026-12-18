@@ -8,11 +8,15 @@ import type { Locale } from "@/lib/i18n/locale";
 type Translator = (key: MessageKey, params?: MessageParams) => string;
 type Feedback = (t: Translator, locale?: Locale) => string;
 type LocalizedNotice = { tone: "success" | "error"; text: Feedback };
-import { AlertTriangle, Ban, Camera, ChevronDown, Copy, Mail, RotateCcw, Send, Settings, UserCog } from "lucide-react";
+import { ArrowUpRight, UserPlus, AlertTriangle, Ban, Camera, ChevronDown, Copy, Mail, RotateCcw, Send } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { useAuthenticatedSessionScope } from "@/lib/authenticated-session-scope";
 import { useSession } from "@/components/session/session-provider";
+import Link from "next/link";
+import { getMemberCreditQuotas } from "@/lib/live-member-credit-quota";
+import type { MemberCreditQuotaSnapshot } from "@repo/contracts/member-credit-quota";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +36,7 @@ import { auth as authContract, orgAdmin } from "@repo/contracts";
 import { SharedInviteLinksSection, type SharedLinkReveal } from "@/components/org-admin/shared-invite-links";
 import { StandingToolGrantsSection } from "@/components/org-admin/standing-tool-grants";
 import { KnowledgeExtractionToggleSection } from "@/components/org-admin/knowledge-extraction-toggle";
-import { OrganizationContent, OrganizationPageHeader, OrganizationStatCard } from "./organization-content";
+import { OrganizationContent, OrganizationPageHeader, OrganizationCount } from "./organization-content";
 import { cn } from "@/lib/utils";
 import {
   listOrgMembers, listOrgInvites,
@@ -97,10 +101,10 @@ import {
 
 /** 三个独立屏共用——`AppShell` + `AdminNav` + 标题区的外壳。 */
 function OrgAdminShell({
-  active, icon: Icon, title, children,
+  active, title, actions, children,
 }: {
   active: "org-members" | "org-invites" | "org-profile";
-  icon: typeof Settings;
+  actions?: React.ReactNode;
   title: string;
   children: React.ReactNode;
 }) {
@@ -108,9 +112,9 @@ function OrgAdminShell({
   const { session, identity } = useSession();
   const key = JSON.stringify([scope, session?.currentOrgId, session?.userId, identity?.orgRole]);
   return (
-    <AppShell previewRole={null} left={<AdminNav active={active} />}>
+    <AppShell management previewRole={null} left={<AdminNav active={active} />}>
       <OrganizationContent key={key} testId="org-admin-screen">
-        <OrganizationPageHeader title={title} icon={Icon} />
+        <OrganizationPageHeader title={title} actions={actions} />
         {children}
       </OrganizationContent>
     </AppShell>
@@ -125,7 +129,11 @@ export function OrgMembersScreen() {
   const isGuestOrg = orgId === "guest-local-org" || session?.userId === "local-guest-user";
   const isAdmin = identity?.orgRole === "admin" && !isGuestOrg;
   return (
-    <OrgAdminShell active="org-members" icon={UserCog} title={t("orgMembers.members")}>
+    <OrgAdminShell active="org-members" title={t("orgOverviewRedesign.members")}
+      actions={isAdmin && <>
+        <Button asChild variant="outline"><Link href="/org-admin/invites"><Mail aria-hidden className="h-4 w-4" />{t("orgPeople.inviteRecords")}</Link></Button>
+        <Button asChild variant="primary"><Link href="/org-admin/invites?compose=1"><UserPlus aria-hidden className="h-4 w-4" />{t("adminMemberQuotas.invite")}</Link></Button>
+      </>}>
       {isGuestOrg || (status !== "loading" && !orgId) ? (
         <div
           data-testid="org-admin-auth-required"
@@ -165,7 +173,7 @@ export function OrgInvitesScreen() {
   const isGuestOrg = orgId === "guest-local-org" || session?.userId === "local-guest-user";
   const isAdmin = identity?.orgRole === "admin" && !isGuestOrg;
   return (
-    <OrgAdminShell active="org-invites" icon={Mail} title={t("orgMembers.invitations")}>
+    <OrgAdminShell active="org-invites" title={t("orgMembers.invitations")}>
       {isGuestOrg || (status !== "loading" && !orgId) ? (
         <div
           data-testid="org-admin-invites-auth-required"
@@ -204,7 +212,7 @@ export function OrgProfileScreen() {
   const orgId = session?.currentOrgId ?? null;
   const isAdmin = identity?.orgRole === "admin";
   return (
-    <OrgAdminShell active="org-profile" icon={Settings} title={t("adminNavigation.item.org-profile")}>
+    <OrgAdminShell active="org-profile" title={t("adminNavigation.item.org-profile")}>
       {orgId ? <OrgProfileTab orgId={orgId} /> : <LoadingSkeleton rows={4} />}
       {/* issue #3068 —— 「以后都允许」此前无任何撤销路径，卡片文案却承诺"下次弹出改选
           拒绝以撤销"（那个弹层再也不会出现）。这里是那句文案现在指向的真实入口；
@@ -324,6 +332,18 @@ function OrgRolePicker({
 }
 
 /** 导出供测试直接渲染，不必连 `useSession` 一起 mock 出整个 `OrgAdminScreen`。 */
+function MemberCredits({member,orgId}:{member:MemberCreditQuotaSnapshot["members"][number] | undefined;orgId:string}) {
+  const { t, locale } = useI18n();
+  if (!member) return <><span>—</span><span>—</span></>;
+  return <>
+    <span className="text-12 tabular-nums">{member.usedCredits.toLocaleString(locale)} / {member.monthlyLimit.toLocaleString(locale)}</span>
+    <Link className="flex items-center gap-1 py-1 text-12 font-medium text-accent-foreground transition-colors duration-fast hover:underline"
+      href={{pathname:"/admin/members",query:{org:orgId,member:member.userId}}}>
+      {t("orgPeople.adjust")}<ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
+    </Link>
+  </>;
+}
+
 type MembersTabProps = { orgId: string; isAdmin: boolean; currentUserId?: string | null };
 
 export function MembersTab(props: MembersTabProps) {
@@ -335,6 +355,18 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
   const [failureMessage, setFailureMessage] = React.useState<unknown>(null);
   const [out, setOut] = React.useState<ListOrgMembersOut | null>(null);
   const [query, setQuery] = React.useState("");
+  const showCredits = isAdmin && !!currentUserId && out !== null;
+  const [credits, setCredits] = React.useState<MemberCreditQuotaSnapshot | null>(null);
+  // Credit data is supplementary. It must never prevent the roster from loading.
+  React.useEffect(() => {
+    if (!showCredits) return;
+    let active = true;
+    void getMemberCreditQuotas(orgId).then(snapshot => {
+      if (active && snapshot?.enterprise) setCredits(snapshot);
+    }).catch(() => { if (active) setCredits(null); });
+    return () => { active = false; };
+  }, [orgId, showCredits]);
+  const quotaById = React.useMemo(() => new Map(credits?.members.map(m => [m.userId, m])), [credits]);
   const [roleFilter, setRoleFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
 
@@ -411,12 +443,12 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
         </div>
       ) : null}
       {out && <>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <OrganizationStatCard label={t("orgMembers.members")} value={out.members.length} />
-          <OrganizationStatCard label={t("role.admin")} value={out.members.filter(m => m.orgRole === "admin").length} />
-          <OrganizationStatCard label={t("orgMembers.suspended")} value={out.members.filter(m => m.status === "suspended").length} />
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <OrganizationCount label={t("orgMembers.members")} value={out.members.length} />
+          <OrganizationCount label={t("role.admin")} value={out.members.filter(m => m.orgRole === "admin").length} />
+          <OrganizationCount label={t("orgMembers.suspended")} value={out.members.filter(m => m.status === "suspended").length} />
         </div>
-        <div className="flex flex-wrap gap-3 rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-wrap gap-3">
           <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchMembers")} placeholder={t("orgPeople.searchMembers")} value={query} onChange={e => setQuery(e.target.value)} />
           <select className={selectStyle} aria-label={t("orgMembers.organizationRole")} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
             <option value="all">{t("orgPeople.allRoles")}</option>{roles.map(role => <option key={role} value={role}>{t(`role.${role}`)}</option>)}
@@ -438,10 +470,10 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
         depFailure={{ what: failureMessage !== null ? describeFailureFor(failureMessage, t("orgMembers.organizationUnavailable"), t("orgMembers.memberListForbidden"), t) : t("orgMembers.theMemberListIsTemporarilyUnavailable"), retry: load }}
       >
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <div className="hidden grid-cols-[minmax(160px,1fr)_140px_96px_135px] gap-4 border-b border-border bg-muted/30 px-5 py-3 text-12 text-muted-foreground xl:grid" aria-hidden="true"><span>{t("orgMembers.members")}</span><span>{t("orgMembers.organizationRole")}</span><span>{t("orgPeople.status")}</span><span>{t("orgMembers.joined")}</span></div>
+        <div className={`hidden gap-4 border-b border-border bg-muted/30 px-5 py-3 text-12 text-muted-foreground xl:grid ${credits ? "grid-cols-[minmax(140px,1fr)_125px_70px_126px_150px_110px]" : "grid-cols-[minmax(160px,1fr)_140px_96px_135px]"}`} aria-hidden="true"><span>{t("orgMembers.members")}</span><span>{t("orgMembers.organizationRole")}</span><span>{t("orgPeople.status")}</span><span>{t("orgMembers.joined")}</span>{credits && <><span>{t("orgPeople.credits")}</span><span>{t("orgControlsRedesign.actions")}</span></>}</div>
         <ul className="flex flex-col divide-y divide-border" data-testid="org-admin-member-list">
           {visibleRows.map((m) => (
-            <li key={m.userId} className="flex flex-wrap items-center gap-4 px-5 py-4 xl:grid xl:grid-cols-[minmax(160px,1fr)_140px_96px_135px]" data-testid={`org-admin-member-${m.userId}`}>
+            <li key={m.userId} className={`flex flex-wrap items-center gap-4 px-5 py-4 transition-colors duration-fast hover:bg-muted/20 xl:grid ${credits ? "xl:grid-cols-[minmax(140px,1fr)_125px_70px_126px_150px_110px]" : "xl:grid-cols-[minmax(160px,1fr)_140px_96px_135px]"}`} data-testid={`org-admin-member-${m.userId}`}>
               <div className="flex min-w-0 items-center gap-3"><Avatar initials={m.displayName.slice(0, 1)} size="sm" />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="break-words text-13 font-medium" data-testid={`org-admin-member-${m.userId}-name`}>
@@ -454,18 +486,19 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
               {isAdmin && m.userId !== currentUserId ? (
                 <OrgRolePicker orgId={orgId} userId={m.userId} name={m.displayName || m.email} current={m.orgRole} onChanged={handleOrgRoleChanged} />
               ) : (
-                <Badge tone={m.orgRole === "admin" ? "danger" : "neutral"} className="ml-1">
+                <Badge tone={m.orgRole === "admin" ? "primary" : "neutral"} className="ml-1 justify-self-start">
                   {t(`role.${m.orgRole}`)}
                 </Badge>
               )}
-              <span><Badge tone={m.status === "suspended" ? "outline" : "neutral"}>{m.status === "suspended" ? t("orgMembers.suspended") : t("orgPeople.active")}</Badge></span>
+              <span><Badge tone={m.status === "suspended" ? "outline" : "success"}>{m.status === "suspended" ? t("orgMembers.suspended") : t("orgPeople.active")}</Badge></span>
               {/* F15 复核：同上，加入日期在窄屏也让位——basis-full 独占一行，
                   sm 起再回到行尾 ml-auto 贴右对齐。 */}
               <span
-                className="basis-full text-right text-10 text-muted-foreground sm:ml-auto sm:basis-auto"
+                className="text-12 text-muted-foreground"
                 data-testid={`org-admin-member-${m.userId}-joined`}
               >
-                {new Date(m.joinedAt).toLocaleDateString(locale)} {t("orgMembers.joined")}</span>
+                {new Date(m.joinedAt).toLocaleDateString(locale)} <span className="xl:hidden">{t("orgMembers.joined")}</span></span>
+              {credits && <MemberCredits member={quotaById.get(m.userId)} orgId={orgId} />}
             </li>
           ))}
           {filteredMembers.length === 0 && <li className="p-8 text-center text-13 text-muted-foreground">{t("orgPeople.noMatches")}</li>}
@@ -935,6 +968,7 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const [failureMessage, setFailureMessage] = React.useState<unknown>(null);
   const [out, setOut] = React.useState<ListOrgInvitesOut | null>(null);
   const [banner, setBanner] = React.useState<LocalizedNotice | null>(null);
+  const [inviteTab, setInviteTab] = React.useState("email");
   const [deadlines, setDeadlines] = React.useState<Record<string, number>>({});
   const startRead = useLatestRead();
   const load = React.useCallback(async () => {
@@ -982,14 +1016,26 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   );
   const { visibleRows, pagination } = usePeoplePage(filteredInvites, [inviteQuery, inviteStatus, String(mine)]);
   const canManage = isAdmin && state !== "denied";
+  React.useEffect(() => {
+    if (canManage && new URLSearchParams(window.location.search).get("compose") === "1") {
+      document.getElementById("org-admin-invite-email")?.focus();
+    }
+  }, [canManage]);
+  const view = canManage ? inviteTab : "email";
   return (
     <div className="flex flex-col gap-3 pt-3">
-      {out && <div className="grid gap-4 sm:grid-cols-3">
-        <OrganizationStatCard label={t("orgMembers.invitations")} value={out.invites.length} />
-        <OrganizationStatCard label={t("orgMembers.pendingAcceptance")} value={out.invites.filter(i => i.status === "pending").length} />
-        <OrganizationStatCard label={t("orgMembers.used")} value={out.invites.filter(i => i.status === "used").length} />
+      {out && <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <OrganizationCount label={t("orgMembers.invitations")} value={out.invites.length} />
+        <OrganizationCount label={t("orgMembers.pendingAcceptance")} value={out.invites.filter(i => i.status === "pending").length} />
+        <OrganizationCount label={t("orgMembers.used")} value={out.invites.filter(i => i.status === "used").length} />
       </div>}
-      {out && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">
+      <Tabs value={view} onValueChange={setInviteTab}>
+        {canManage && <TabsList className="flex w-full flex-wrap gap-2">
+          <TabsTrigger value="email" onClick={()=>setInviteTab("email")}>{t("orgPeople.emailInvites")}</TabsTrigger>
+          <TabsTrigger value="shared" onClick={()=>setInviteTab("shared")} data-testid="org-shared-tab">{t("orgSharedInvites.title")}</TabsTrigger>
+        </TabsList>}
+        <TabsContent forceMount hidden={view !== "email"} value="email" className={view === "email" ? "flex flex-col gap-4" : "hidden"}>
+      {out && <div className="flex flex-wrap items-center gap-3">
         <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchInvites")} placeholder={t("orgPeople.searchInvites")} value={inviteQuery} onChange={e => setInviteQuery(e.target.value)} />
         <select className={selectStyle} aria-label={t("orgPeople.status")} value={inviteStatus} onChange={e => setInviteStatus(e.target.value)}>
           <option value="all">{t("orgPeople.allStatuses")}</option>{Object.entries(INVITE_STATUS_KEYS).map(([status, key]) => <option key={status} value={status}>{t(key)}</option>)}
@@ -1061,6 +1107,8 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         </ul>
         {pagination}
       </StateShell>
+        </TabsContent>
+        <TabsContent forceMount hidden={view !== "shared"} value="shared">
       {canManage && (
         <SharedInviteLinksSection
           orgId={orgId}
@@ -1069,6 +1117,8 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
           onReveal={setSharedLinkReveal}
         />
       )}
+        </TabsContent>
+      </Tabs>
       {!isAdmin && state !== "denied" && (
         <p className="text-10 text-muted-foreground">{t("orgMembers.youAreNotAnOrganizationAdministratorIfContentAppears")}</p>
       )}
@@ -1266,7 +1316,7 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
   const { src: avatarSrc } = useAuthedImageSrc(avatarUrl);
 
   return (
-    <div className="flex flex-col gap-6 pt-3">
+    <div className="flex flex-col gap-6">
       <StateShell
         state={state === "invalid" ? "default" : state}
         skeletonRows={4}
@@ -1274,58 +1324,7 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
         denial={{ layer: "organization", reason: t("orgProfile.denied") }}
         successMessage={t("state.saved")}
       >
-        <div className="flex flex-col gap-6">
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-6" data-testid="org-admin-avatar-block">
-            {avatarSrc ? (
-              // eslint-disable-next-line @next/next/no-img-element -- 组织头像来自后端 object store，非 Next 静态资源
-              <img
-                src={avatarSrc}
-                alt={t("orgProfile.avatarAlt", { name: profile?.name ?? t("ui.organization") })}
-                className="h-9 w-9 rounded-full object-cover"
-                data-testid="org-admin-avatar-image"
-              />
-            ) : (
-              <Avatar initials={(profile?.name ?? t("ui.organization")).slice(0, 1)} size="lg" />
-            )}
-            <div className="flex min-w-0 flex-col gap-2">
-              <h2 className="break-words text-24 font-semibold">{profile?.name}</h2>
-              {profile?.description && <p className="whitespace-pre-wrap break-words text-13 text-muted-foreground">{profile.description}</p>}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={avatarSchema.contentType.options.join(",")}
-                hidden
-                disabled={writing}
-                aria-label={t("orgProfile.changeAvatar")}
-                onChange={handleAvatarPick}
-                data-testid="org-admin-avatar-file-input"
-              />
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={writing}
-                aria-describedby="org-avatar-help"
-                onClick={() => fileInputRef.current?.click()}
-                data-testid="org-admin-avatar-upload"
-              >
-                <Camera aria-hidden className="h-3 w-3" />
-                {avatarUploading ? t("orgProfile.avatarUploading") : t("orgProfile.changeAvatar")}
-              </Button>
-              <p id="org-avatar-help" className="text-12 text-muted-foreground">{t("orgProfile.avatarHelp")}</p>
-              {avatarSavedNotice && (
-                <p role="status" data-testid="org-admin-avatar-saved" className="text-10 text-success">
-                  {t("orgProfile.avatarSaved")}
-                </p>
-              )}
-              {avatarError && (
-                <p role="alert" data-testid="org-admin-avatar-error" className="text-10 text-destructive">
-                  {avatarError(t)}
-                </p>
-              )}
-            </div>
-          </div>
-
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)]">
           <form className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6" onSubmit={handleSave} noValidate aria-busy={saving} data-testid="org-admin-profile-form">
             <h2 className="border-b border-border pb-4 text-16 font-semibold">{t("orgPeople.basicSettings")}</h2>
             <div className="flex flex-col gap-1.5">
@@ -1392,6 +1391,64 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
               </Button>
             </div>
           </form>
+          <aside className="flex min-w-0 flex-col gap-4">
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <h2 className="px-5 py-4 text-16 font-semibold">{t("orgPeople.preview")}</h2>
+            <div className="h-24 bg-gradient-to-br from-success to-accent-foreground" aria-hidden />
+          <div className="flex min-w-0 flex-col items-start gap-3 px-5 pb-5" data-testid="org-admin-avatar-block">
+            {avatarSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element -- 组织头像来自后端 object store，非 Next 静态资源
+              <img
+                src={avatarSrc}
+                alt={t("orgProfile.avatarAlt", { name: profile?.name ?? t("ui.organization") })}
+                className="-mt-6 h-14 w-14 rounded-xl border-2 border-card object-cover"
+                data-testid="org-admin-avatar-image"
+              />
+            ) : (
+              <div className="-mt-5"><Avatar initials={(name || t("ui.organization")).slice(0, 1)} size="lg" /></div>
+            )}
+            <div className="flex w-full min-w-0 flex-col gap-2">
+              <h2 className="break-words text-16 font-semibold">{name}</h2>
+              {description && <p className="whitespace-pre-wrap break-words text-13 text-muted-foreground">{description}</p>}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={avatarSchema.contentType.options.join(",")}
+                hidden
+                disabled={writing}
+                aria-label={t("orgProfile.changeAvatar")}
+                onChange={handleAvatarPick}
+                data-testid="org-admin-avatar-file-input"
+              />
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={writing}
+                aria-describedby="org-avatar-help"
+                onClick={() => fileInputRef.current?.click()}
+                data-testid="org-admin-avatar-upload"
+              >
+                <Camera aria-hidden className="h-3 w-3" />
+                {avatarUploading ? t("orgProfile.avatarUploading") : t("orgProfile.changeAvatar")}
+              </Button>
+              <p id="org-avatar-help" className="text-12 text-muted-foreground">{t("orgProfile.avatarHelp")}</p>
+              {avatarSavedNotice && (
+                <p role="status" data-testid="org-admin-avatar-saved" className="text-10 text-success">
+                  {t("orgProfile.avatarSaved")}
+                </p>
+              )}
+              {avatarError && (
+                <p role="alert" data-testid="org-admin-avatar-error" className="text-10 text-destructive">
+                  {avatarError(t)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          </div>
+          <Button asChild variant="outline"><Link href="/org-admin/home-config">{t("adminNavigation.item.home-config")}<ArrowUpRight aria-hidden className="h-4 w-4"/></Link></Button>
+          </aside>
         </div>
       </StateShell>
     </div>

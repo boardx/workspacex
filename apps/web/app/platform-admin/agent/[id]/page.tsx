@@ -32,7 +32,7 @@ export default function AgentEditRoutePage({
   // 同 `platform-admin/skill/[id]/page.tsx` 的 `?from=` 纪律——见那边的头注。
   const backHref = safeRelativePath(searchParams.from) ?? undefined;
   return (
-    <AppShell previewRole={previewRole} left={<AdminNav active="agent" />}>
+    <AppShell management previewRole={previewRole} left={<AdminNav active="agent" />}>
       {/* WF08：Agent 面上的「运行 Workflow」入口；无运行权限时自身不渲染。 */}
       <WorkflowRunEntry agentId={params.id} />
       <CapabilityEditPage

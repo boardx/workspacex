@@ -250,7 +250,11 @@ export function FeedbackDialog({
     setDetail(next);
   }, []);
   const mountedRef = React.useRef(true);
-  React.useEffect(() => () => { mountedRef.current = false; }, []);
+  React.useEffect(() => {
+    // StrictMode 在首次挂载时会重放 effect，重新挂载后仍应接收整理结果。
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const draftGenerationRef = React.useRef(0);
   const prevDraftKeyRef = React.useRef(draftKey);
   React.useEffect(() => {

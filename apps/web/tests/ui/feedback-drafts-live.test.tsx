@@ -12,6 +12,7 @@
  *   ⑦ B1：左栏「反馈草稿」徽标读 `GET /feedback/drafts/count`；读不到显示「—」，不是 0。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { feedbackLoop } from "@repo/contracts";
 
@@ -33,6 +34,9 @@ vi.mock("@/lib/live-asr-draft", async (importOriginal) => ({
 
 import { ApiError } from "@/lib/api-client";
 import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
+import { FeedbackProvider } from "@/components/feedback/feedback-provider";
+import { FeedbackDraftsScreen } from "@/components/admin/design-loop-screens";
+import { ManagementContext } from "@/components/admin/management-context";
 import { DesignLoopDraftsScreen } from "@/components/design-loop/drafts-screen";
 import type { FeedbackDraft } from "@/lib/live-feedback";
 
@@ -246,6 +250,38 @@ const draft = (over: Partial<FeedbackDraft> = {}): FeedbackDraft => ({
 });
 
 describe("④ B1：草稿列表三态", () => {
+  it("平台管理从空列表新建草稿，保存后关闭弹窗并在原页显示服务端返回的草稿", async () => {
+    const saved = draft({ title: "收件箱筛选建议" });
+    let created = false;
+    apiRequest.mockImplementation(async (path: string, opts?: { method?: string }) => {
+      if (path === "/feedback/structure-draft") throw new Error("ai unavailable");
+      if (path !== "/feedback/drafts") throw new Error(`unexpected ${path}`);
+      if (opts?.method === "POST") {
+        created = true;
+        return { draftId: saved.id };
+      }
+      return { items: created ? [saved] : [] };
+    });
+    render(
+      <StrictMode>
+        <ManagementContext.Provider value>
+          <FeedbackProvider><FeedbackDraftsScreen state="default" /></FeedbackProvider>
+        </ManagementContext.Provider>
+      </StrictMode>,
+    );
+    await screen.findByTestId("empty");
+    const initialReads = callsTo("/feedback/drafts", "GET").length;
+    fireEvent.click(screen.getByTestId("drafts-new"));
+    await proceedToReview();
+    fireEvent.click(screen.getByTestId("feedback-save-draft"));
+
+    expect((await screen.findByTestId("draft-card-d1")).textContent).toContain(saved.title);
+    expect(screen.queryByTestId("feedback-dialog")).toBeNull();
+    expect(callsTo("/feedback/drafts", "POST")).toHaveLength(1);
+    expect(callsTo("/feedback/drafts", "GET").length).toBeGreaterThan(initialReads);
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
   it("读取中 ⇒ loading；回空 ⇒ empty（不是失败）", async () => {
     let resolve!: (v: unknown) => void;
     apiRequest.mockReturnValue(new Promise((r) => { resolve = r; }));
@@ -494,4 +530,20 @@ describe("迭代 34：草稿是他唯一的那一份", () => {
     expect(btn.textContent).toContain("提交给团队");
     expect(btn.getAttribute("title")).toContain("看得到");
   });
+});
+
+it("management filters private drafts by tag and kind, and cancel keeps the draft private", async () => {
+  apiRequest.mockResolvedValue({ items: [draft({ tags: ["SearchTag"] }), draft({ id: "d2", kind: "需求" })] });
+  render(<ManagementContext.Provider value><DesignLoopDraftsScreen /></ManagementContext.Provider>);
+  fireEvent.change(await screen.findByTestId("drafts-search"), { target: { value: "searchtag" } });
+  expect(screen.queryByTestId("draft-card-d2")).toBeNull();
+  fireEvent.change(screen.getByTestId("drafts-filter"), { target: { value: "需求" } });
+  expect(screen.queryByTestId("draft-card-d1")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(screen.getByTestId("draft-card-d2")).toBeVisible();
+  fireEvent.click(screen.getByTestId("draft-submit-d1"));
+  expect(screen.getByTestId("drafts-submit-confirm")).toHaveTextContent("提交后团队可在收件箱查看");
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.queryByTestId("drafts-submit-confirm")).toBeNull();
+  expect(callsTo("/feedback/drafts/d1/submit", "POST")).toHaveLength(0);
 });

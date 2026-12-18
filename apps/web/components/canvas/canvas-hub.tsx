@@ -44,6 +44,7 @@ interface CanvasHubProps {
   initialConflict: boolean;
   /** #9（2026-08-22 可用性改进轮）：`template-admin` 屏筛选/视图/搜索词的 URL 初值。 */
   tplFilter?: string;
+  tplView?: string;
   tplQuery?: string;
   /** 排序档位的 URL 初值——同上，见 `template-admin.tsx` 的 `SortBy`。 */
   tplSort?: string;
@@ -63,7 +64,7 @@ function PlatformTemplateHub({ userId, ...props }: CanvasHubProps & { userId: st
   const access = usePlatformAccess(userId);
   if (props.screen === "template-editor" && !access?.platformOperator) {
     return (
-      <AppShell previewRole={props.previewRole} hideTopBar>
+      <AppShell management previewRole={props.previewRole} hideTopBar>
         <p className="p-6 text-13 text-muted-foreground" role="status" data-testid="tpladmin-restricted">
           仅平台管理员可以管理画布模板。
         </p>
@@ -75,7 +76,7 @@ function PlatformTemplateHub({ userId, ...props }: CanvasHubProps & { userId: st
 
 function CanvasScreenContent({
   previewRole, uiState, screen, initialConflict,
-  tplFilter, tplQuery, tplSort, canManageTemplates = false,
+  tplFilter, tplView, tplQuery, tplSort, canManageTemplates = false,
 }: CanvasHubProps & { canManageTemplates?: boolean }) {
   // 编辑器屏用画布三区左右栏；模板库屏用后台通用侧栏；其余屏是全宽单栏（各自内部布局）
   const isEditor = screen === "editor";
@@ -85,6 +86,7 @@ function CanvasScreenContent({
     <AppShell
       previewRole={previewRole}
       // 模板管理沿用平台后台侧栏，不显示当前组织的顶栏。
+      management={screen === "template-admin" || screen === "template-editor"}
       hideTopBar={isTemplateAdmin}
       left={
         isEditor ? <CanvasLeftPanel />
@@ -102,6 +104,7 @@ function CanvasScreenContent({
               canManage={canManageTemplates}
               previewRole={previewRole}
               initialFilter={tplFilter}
+              initialView={tplView}
               initialQuery={tplQuery}
               initialSort={tplSort}
             />

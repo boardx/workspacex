@@ -44,7 +44,7 @@ export default function CanvasScreenPage({
   if (!isCanvasScreen(params.screen)) notFound();
 
   const uiState = resolvePreviewState(searchParams.state);
-  const previewRole = resolvePreviewRole(searchParams.as);
+  const previewRole = params.screen === "template-admin" && !searchParams.as ? null : resolvePreviewRole(searchParams.as);
   const initialConflict = searchParams.conflict === "on" || searchParams.conflict === "1";
 
   return (
@@ -54,6 +54,7 @@ export default function CanvasScreenPage({
       screen={params.screen}
       initialConflict={initialConflict}
       tplFilter={searchParams.filter}
+      tplView={searchParams.view}
       tplQuery={searchParams.q}
       tplSort={searchParams.sort}
     />

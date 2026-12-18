@@ -7,6 +7,7 @@ import { defaultPanelWidth, readPanelWidth, writePanelWidth } from "@/lib/chat-w
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
+import { ManagementFrame } from "@/components/admin/management-frame";
 import { IconRail } from "./icon-rail";
 import { OrgMenu } from "./org-menu";
 import { PersonalMenu } from "./personal-menu";
@@ -60,7 +61,7 @@ import {
  *   录音/agent run」的真实信号，所以不再在这一层渲染任何等价内容，也不留占位符。
  */
 export function AppShell({
-  identity, previewRole, left, right, children, hideRoleSwitcher, hideTopBar, fullscreen,
+  identity, previewRole, left, right, children, hideRoleSwitcher, hideTopBar, fullscreen, management,
 }: {
   /** Legacy prototype screens may still provide an explicit projection; authenticated routes omit it. */
   identity?: Identity;
@@ -74,6 +75,7 @@ export function AppShell({
   hideTopBar?: boolean;
   /** Canvas workspace: retain session gating while removing navigation chrome. */
   fullscreen?: boolean;
+  management?: boolean;
 }) {
   const session = useOptionalSession();
   // `ShellBusyProvider` 包在最外：壳层要读的那个数字由 `children` 里正在跑的那一方登记
@@ -81,7 +83,7 @@ export function AppShell({
   if (identity) {
     return (
       <ShellBusyProvider>
-        <ShellChrome identity={identity} previewRole={previewRole} left={left} right={right} hideRoleSwitcher={hideRoleSwitcher} hideTopBar={hideTopBar} fullscreen={fullscreen}>
+        <ShellChrome identity={identity} previewRole={previewRole} left={left} right={right} hideRoleSwitcher={hideRoleSwitcher} hideTopBar={hideTopBar} fullscreen={fullscreen} management={management}>
           {children}
         </ShellChrome>
       </ShellBusyProvider>
@@ -90,7 +92,7 @@ export function AppShell({
   if (!session) throw new Error("Authenticated AppShell requires SessionProvider");
   return (
     <ShellBusyProvider>
-      <SessionAppShell session={session} previewRole={previewRole} left={left} right={right} hideRoleSwitcher={hideRoleSwitcher} hideTopBar={hideTopBar} fullscreen={fullscreen}>
+      <SessionAppShell session={session} previewRole={previewRole} left={left} right={right} hideRoleSwitcher={hideRoleSwitcher} hideTopBar={hideTopBar} fullscreen={fullscreen} management={management}>
         {children}
       </SessionAppShell>
     </ShellBusyProvider>
@@ -98,7 +100,7 @@ export function AppShell({
 }
 
 function SessionAppShell({
-  session, previewRole, left, right, children, hideRoleSwitcher, hideTopBar, fullscreen,
+  session, previewRole, left, right, children, hideRoleSwitcher, hideTopBar, fullscreen, management,
 }: {
   session: SessionContextValue;
   previewRole: ProjectRole | null;
@@ -109,6 +111,7 @@ function SessionAppShell({
   hideTopBar?: boolean;
   /** Canvas workspace: retain session gating while removing navigation chrome. */
   fullscreen?: boolean;
+  management?: boolean;
 }) {
   const { t, locale } = useI18n();
   const router = useRouter();
@@ -122,6 +125,8 @@ function SessionAppShell({
   const [explicitGuestQuery, setExplicitGuestQuery] = React.useState(false);
 
   React.useEffect(() => {
+    // Management routes require a session even when entered from a guest-enabled workspace.
+    if (management) return;
     const hasGuestParam = new URLSearchParams(window.location.search).get("guest") === "1";
     if (hasGuestParam) setExplicitGuestQuery(true);
     const allowed = hasGuestParam || isGuestModeActive() || isGuestAllowedPath(window.location.pathname);
@@ -129,11 +134,11 @@ function SessionAppShell({
       setGuestModeActive(true);
       setGuestMode(true);
     }
-  }, []);
+  }, [management]);
 
   React.useEffect(() => {
     if (session.status !== "anonymous") return;
-    if (isGuestModeActive() || isGuestAllowedPath(window.location.pathname)) {
+    if (!management && (isGuestModeActive() || isGuestAllowedPath(window.location.pathname))) {
       setGuestModeActive(true);
       setGuestMode(true);
       return;
@@ -141,9 +146,9 @@ function SessionAppShell({
     const current = `${window.location.pathname}${window.location.search}`;
     const next = sanitizeReturnTo(current);
     router.replace(next === DEFAULT_LANDING ? "/login" : `/login?next=${encodeURIComponent(next)}`);
-  }, [router, session.status]);
+  }, [management, router, session.status]);
 
-  if ((session.status === "anonymous" || (session.status === "loading" && explicitGuestQuery)) && guestMode) {
+  if ((session.status === "anonymous" || (session.status === "loading" && explicitGuestQuery)) && guestMode && !management) {
     const exitGuest = () => {
       setGuestModeActive(false);
       setGuestMode(false);
@@ -169,7 +174,7 @@ function SessionAppShell({
           right={right}
           hideRoleSwitcher={hideRoleSwitcher}
           hideTopBar={hideTopBar}
-          fullscreen={fullscreen}
+          fullscreen={fullscreen} management={management}
           isGuestSession
           organizations={[{ id: guestIdentity.org.id, label: guestIdentity.org.name }]}
           onLogout={exitGuest}
@@ -209,7 +214,7 @@ function SessionAppShell({
       right={right}
       hideRoleSwitcher={hideRoleSwitcher}
       hideTopBar={hideTopBar}
-      fullscreen={fullscreen}
+      fullscreen={fullscreen} management={management}
       organizations={organizations}
       onSwitchOrganization={async (orgId) => {
         const destination = isAidtModuleEnabled() && /^\/aidt(?:\/|$)/.test(window.location.pathname) ? "/aidt" : "/projects";
@@ -244,7 +249,7 @@ function SessionState({ testId, children }: { testId: string; children: React.Re
  * `window.location.assign` 那条原型分支，不是用户真正走的那条。
  */
 export function ShellChrome({
-  identity, left, right, children, fullscreen,
+  identity, left, right, children, fullscreen, management,
   organizations, onSwitchOrganization, onLogout, isGuestSession = false,
 }: {
   identity: Identity;
@@ -256,6 +261,7 @@ export function ShellChrome({
   hideTopBar?: boolean;
   /** Canvas workspace: retain session gating while removing navigation chrome. */
   fullscreen?: boolean;
+  management?: boolean;
   organizations?: ReadonlyArray<{ id: string; label: string }>;
   onSwitchOrganization?: (orgId: string) => Promise<void>;
   onLogout?: () => void;
@@ -428,6 +434,17 @@ export function ShellChrome({
         键盘用户要按 113 次 Tab 才能开始打字。见该组件头注。
       */}
       <SkipToContent />
+      {management && left ? (
+        <ManagementFrame
+          navigation={left}
+          identity={identity}
+          account={<PersonalMenu avatarInitial={identity.displayName.slice(0, 1)} onLogout={onLogout} />}
+          organization={<OrgMenu identity={identity} organizations={effectiveOrganizations}
+            onSelect={handleSwitchOrganization} switching={switching} />}
+        >
+          {children}
+        </ManagementFrame>
+      ) : <>
       {!fullscreen && <div className="hidden md:flex">
         <IconRail
           identity={identity}
@@ -551,6 +568,7 @@ export function ShellChrome({
           feedback={<FeedbackButton target={{ kind: "product" }} targetLabel={null} testid="mobile-feedback" />}
         />}
       </div>
+      </>}
       {/*
         切换的三段体感挂在壳层最外层，不挂在组织菜单里：菜单一点就关，
         而这三样东西要在菜单消失之后、跨越一次换页继续说话。

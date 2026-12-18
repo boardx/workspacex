@@ -74,6 +74,19 @@ describe("BP-05 /tpl/list：登录 → 真实列表（无编造字段）", () =>
     vi.unstubAllGlobals();
   });
 
+  it("search and status survive changing layout, with the designer still reachable", async () => {
+    render(<BlueprintListScreenLive />);
+    await screen.findByTestId("tpl-live-card-bp-real-1");
+    fireEvent.change(screen.getByTestId("tpl-live-search"), { target: { value: "蓝本" } });
+    fireEvent.click(screen.getByTestId("tpl-live-filter-published"));
+    expect(screen.getByTestId("tpl-live-no-results")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tpl-live-filter-draft"));
+    fireEvent.click(screen.getByTestId("admin-blueprint-view-toggle-list"));
+    expect(screen.getByTestId("tpl-live-search")).toHaveValue("蓝本");
+    expect(screen.getByTestId("tpl-live-card-edit")).toHaveAttribute("href", "/tpl/designer?blueprintId=bp-real-1");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("按 provider 的 current-org 自动拉取真实列表，只渲染契约有的字段", async () => {
     render(<BlueprintListScreenLive />);
     const card = await screen.findByTestId("tpl-live-card-bp-real-1");

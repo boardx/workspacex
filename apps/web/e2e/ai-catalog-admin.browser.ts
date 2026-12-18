@@ -66,8 +66,9 @@ test("organization and platform catalogs use concise cards and reachable details
   let releasePage: (() => void) | undefined;
   const errors: string[] = [];
   page.on("pageerror", (error) => { errors.push(error.message); console.error("catalog browser runtime", error.stack); });
-  await page.route("http://localhost:3200/**", async (route) => {
+  await page.route(url => url.pathname.startsWith("/api/") || url.origin === "http://localhost:3200", async (route) => {
     const url = new URL(route.request().url());
+    url.pathname = url.pathname.replace(/^\/api\//, "/");
     let body: unknown = [];
     if (url.pathname === "/identity/me")
       body = {
@@ -167,7 +168,7 @@ test("organization and platform catalogs use concise cards and reachable details
   for (const kind of ["agent", "skill"] as const) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/org-admin/${kind}?screen=library`);
-    await expect(page.getByTestId("rail-admin")).toHaveCount(1);
+    await expect(page.getByTestId(`admin-nav-org-${kind}`)).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("rail-agent-directory")).toHaveCount(0);
     await expect(page.getByTestId("rail-work-skill-catalog")).toHaveCount(0);
     await expect(

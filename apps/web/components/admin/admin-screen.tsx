@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { ManagementContext } from "./management-context";
 import { AdminHeader } from "./admin-header";
 import { SampleConfigNotice } from "./sample-config-notice";
 import { StateShell, StatePreviewSwitcher } from "@/components/state/state-shell";
@@ -59,23 +60,24 @@ export function AdminScreen({
   /** 标题行右侧的一小块（例如「N 条异常」的状态胶囊）。不传就不占位。 */
   titleAside?: React.ReactNode;
 }) {
+  const managed = React.useContext(ManagementContext);
   return (
-    <div className={contentHeader ? "mx-auto flex min-w-0 w-full max-w-screen-2xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8" : "flex flex-col gap-5 p-6"}>
-      {contentHeader ?? <><AdminHeader moduleLabel={moduleLabel} hideOrgIdentity={hideOrgIdentity} />
+    <div className="mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-5 px-4 py-5 sm:px-6 lg:gap-6 lg:px-9 lg:py-8">
+      {contentHeader ?? <>{!managed && <AdminHeader moduleLabel={moduleLabel} hideOrgIdentity={hideOrgIdentity} />}
 
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-20 font-semibold tracking-tight">{title}</h1>
+          <h1 className="text-24 font-semibold tracking-tight md:text-30">{title}</h1>
           <p className="text-13 text-muted-foreground">{intro}</p>
         </div>
-        {titleAside !== undefined && <div className="shrink-0">{titleAside}</div>}
+        {titleAside !== undefined && <div className="flex max-w-full flex-wrap gap-2">{titleAside}</div>}
       </div>
 
       </>}
 
       {liveBacked ? null : (noticeOverride ?? <SampleConfigNotice />)}
 
-      {!liveBacked && <StatePreviewSwitcher current={state} />}
+      {!liveBacked && !managed && <StatePreviewSwitcher current={state} />}
 
       <StateShell
         state={state}

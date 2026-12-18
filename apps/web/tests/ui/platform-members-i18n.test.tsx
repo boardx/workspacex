@@ -54,6 +54,7 @@ const roleId = (org = "a") => `admin-platform-member-target-org-${org}-role`;
 async function choose(role: string, org = "a") {
   fireEvent.pointerDown(await screen.findByTestId(roleId(org)), {button:0,ctrlKey:false,pointerType:"mouse"});
   fireEvent.click(await screen.findByTestId(`${roleId(org)}-option-${role}`));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
 }
 function requests() { return fetchMock.mock.calls.map(([url, init]) => ({ path: new URL(String(url), "http://localhost").pathname.replace(/^\/api/, ""), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined })); }
 async function flush() { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); }
@@ -139,13 +140,13 @@ describe("platform members complete localization", () => {
   it("keeps grant/revoke pending across switches, translates each success and sends canonical bodies once", async () => {
     let reply = deferred(); route(() => reply.promise); show();
     const toggle = await screen.findByTestId("admin-platform-member-target-admin-toggle");
-    fireEvent.click(toggle); switchTo("zh-CN"); expect(toggle).toBeDisabled(); fireEvent.click(toggle);
+    fireEvent.click(toggle); fireEvent.click(screen.getByTestId("platform-change-confirm")); switchTo("zh-CN"); expect(toggle).toBeDisabled(); fireEvent.click(toggle);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await act(async () => reply.resolve(json({ userId: "target", platformAdmin: true })));
     expect(await screen.findByTestId("admin-platform-member-target-admin-badge")).toHaveTextContent("平台管理员");
     switchTo("en"); expect(screen.getByTestId("admin-platform-members-banner")).toHaveTextContent(/platform administrator/i);
     expect(toggle).toHaveTextContent(/revoke/i);
-    reply = deferred(); fireEvent.click(toggle); switchTo("zh-CN"); expect(toggle).toBeDisabled();
+    reply = deferred(); fireEvent.click(toggle); fireEvent.click(screen.getByTestId("platform-change-confirm")); switchTo("zh-CN"); expect(toggle).toBeDisabled();
     await act(async () => reply.resolve(json({ userId: "target", platformAdmin: false })));
     switchTo("en"); expect(screen.queryByTestId("admin-platform-member-target-admin-badge")).toBeNull();
     expect(screen.getByTestId("admin-platform-members-banner")).toHaveTextContent(/revoked|removed/i);
@@ -170,6 +171,7 @@ describe("platform members complete localization", () => {
     route(() => json({ reasonCode: "NOT_PLATFORM_SUPERUSER" }, 403));
     fetchMock.mockImplementationOnce(() => Promise.resolve(json(data))); show();
     fireEvent.click(await screen.findByTestId("admin-platform-member-target-admin-toggle"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
     const error = await screen.findByTestId("admin-platform-member-target-admin-error");
     expect(error).toHaveTextContent(/only.*platform superuser/i);
     switchTo("zh-CN"); expect(error).toHaveTextContent(/只有平台超管/);
@@ -180,6 +182,7 @@ describe("platform members complete localization", () => {
   it("describes a removed account separately from a removed organization membership", async () => {
     route(() => json({ reasonCode: "MEMBER_NOT_FOUND" }, 404)); show();
     fireEvent.click(await screen.findByTestId("admin-platform-member-target-admin-toggle"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
     const error = await screen.findByTestId("admin-platform-member-target-admin-error");
     expect(error).toHaveTextContent(/account.*(no longer|exist)|no longer.*account/i);
     expect(error).toHaveTextContent(/refresh/i);

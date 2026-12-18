@@ -37,7 +37,7 @@ import { FeedbackDialog } from "@/components/feedback/feedback-dialog";
 import { FeedbackProvider } from "@/components/feedback/feedback-provider";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
 import type { FeedbackTarget } from "@/lib/live-feedback";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import type { AsrDraftStreamHandlers } from "@/lib/live-asr-draft";
 
 afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
@@ -627,6 +627,9 @@ describe("issue #2637 ④ / 2026-09-04 —— 录音状态与 chat composer 同�
   // `feedback-voice-connecting`/`feedback-voice-listening`/`feedback-voice-stop` 等）。
   it("connecting 不假装在听；listening 音量条随真实 level；停止后进入 stopping/整理中", async () => {
     stubCaptureSupport();
+    // 无会话会走本地录音。此用例验证已登录反馈弹窗的流式语音状态。
+    const previous = localStorage.getItem(SESSION_TOKEN_STORAGE_KEY);
+    localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "feedback-stream-test");
     let handlers: AsrDraftStreamHandlers | null = null;
     // `await Promise.resolve()` before `onFinished()` matters: a synchronous mock would
     // resolve `finish()` in the same tick as `stop()` is called, collapsing the observable
@@ -667,6 +670,8 @@ describe("issue #2637 ④ / 2026-09-04 —— 录音状态与 chat composer 同�
       fireEvent.click(screen.getByTestId("feedback-voice-stop"));
       await screen.findByTestId("feedback-voice-stopping");
     } finally {
+      if (previous === null) localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+      else localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, previous);
       vi.unstubAllGlobals();
     }
   });

@@ -179,6 +179,7 @@ for (const kind of ["agent", "skill"] as const) {
         await colleague.page
           .getByRole("button", { name: "发布", exact: true })
           .click();
+        await colleague.page.getByTestId("ai-catalog-publish-confirmation").getByRole("button", { name: "确认提交" }).click();
         await expect(
           colleague.page.getByText("操作已完成", { exact: true }),
         ).toBeVisible();
@@ -192,6 +193,7 @@ for (const kind of ["agent", "skill"] as const) {
         await author.page
           .getByRole("button", { name: "提交全平台审核", exact: true })
           .click();
+        await author.page.getByTestId("ai-catalog-publish-confirmation").getByRole("button", { name: "确认提交" }).click();
         await expect(
           author.page.getByText("此版本已提交平台审核。"),
         ).toBeVisible();
@@ -251,6 +253,7 @@ for (const kind of ["agent", "skill"] as const) {
         await author.page
           .getByRole("button", { name: "提交全平台审核", exact: true })
           .click();
+        await author.page.getByTestId("ai-catalog-publish-confirmation").getByRole("button", { name: "确认提交" }).click();
         await expect(
           author.page.getByText("此版本已提交平台审核。"),
         ).toBeVisible();
@@ -320,6 +323,7 @@ for (const kind of ["agent", "skill"] as const) {
         }
         await org.check();
         await page.getByRole("button", { name: "发布", exact: true }).click();
+        await page.getByTestId("ai-catalog-publish-confirmation").getByRole("button", { name: "确认提交" }).click();
         await expect(
           page.getByText("操作已完成", { exact: true }),
         ).toBeVisible();
@@ -344,6 +348,7 @@ for (const kind of ["agent", "skill"] as const) {
         await findEntry(page, prefix, name, true);
         await page.getByLabel("管理范围").selectOption("all");
         await page.getByRole("button", { name: "发布", exact: true }).click();
+        await page.getByTestId("ai-catalog-publish-confirmation").getByRole("button", { name: "确认提交" }).click();
         await expect(
           page.getByText("操作已完成", { exact: true }),
         ).toBeVisible();

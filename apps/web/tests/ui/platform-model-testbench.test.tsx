@@ -16,6 +16,31 @@ async function chooseOrg(name="org-a") {const trigger=await screen.findByRole("b
 async function prepare(capability="text") {mocks.candidates.mockResolvedValue([model(capability)]);render(<PlatformModelTestbench/>);await chooseOrg();fireEvent.click(await screen.findByRole("button",{name:/Configured model/}));fireEvent.change(screen.getByLabelText(/最大费用/),{target:{value:"100"}});fireEvent.change(screen.getByLabelText(/超时上限/),{target:{value:"1000"}});}
 function fillText() {fireEvent.change(screen.getByLabelText("测试提示词"),{target:{value:"non-confidential test"}});fireEvent.change(screen.getByLabelText("最大输出 Token"),{target:{value:"16"}});fireEvent.click(screen.getByLabelText("确认非机密输入与费用上限"));}
 describe("platform model testbench live API interaction",()=>{
+ it("uses a catalog link only after choosing an organization, without starting or authorizing a call",async()=>{
+  window.history.replaceState(null, "", "/platform-admin/model-tests?modelId=org-model");
+  try {
+    render(<PlatformModelTestbench/>);
+    expect(mocks.candidates).not.toHaveBeenCalled();
+    await chooseOrg();
+    expect(await screen.findByLabelText("测试提示词")).toHaveValue("");
+    expect(screen.getByLabelText("确认非机密输入与费用上限")).not.toBeChecked();
+    expect(mocks.start).not.toHaveBeenCalled();
+  } finally { window.history.replaceState(null, "", "/"); }
+ });
+
+ it.each([model("text", false), { ...model(), modelProvider: null }])("does not select an unavailable linked candidate (%#)",async row=>{
+  window.history.replaceState(null, "", "/platform-admin/model-tests?modelId=org-model");
+  try {
+    mocks.candidates.mockResolvedValue([row]);
+    render(<PlatformModelTestbench/>);
+    await chooseOrg();
+    expect(await screen.findByText(/当前组织无法测试 org-model/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Configured model/ })).toBeDisabled();
+    expect(screen.queryByLabelText("测试提示词")).toBeNull();
+    expect(mocks.start).not.toHaveBeenCalled();
+  } finally { window.history.replaceState(null, "", "/"); }
+ });
+
  it("requires explicit bounds/consent and synchronously prevents duplicate paid starts",async()=>{
   await prepare();const start=screen.getByRole("button",{name:"发起一次真实测试"});expect(start).toBeDisabled();fillText();
   let resolve!:(value:PlatformModelTestRecord)=>void;mocks.start.mockImplementation(()=>new Promise<PlatformModelTestRecord>(done=>{resolve=done;}));fireEvent.click(start);fireEvent.click(start);

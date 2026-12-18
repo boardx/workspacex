@@ -1,7 +1,7 @@
 "use client";
 import { skillCatalogTitle } from "@/lib/skill-catalog-copy";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
-import { Upload, Plus } from "lucide-react";
+import { Check, Copy, Upload, Plus } from "lucide-react";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import {
@@ -30,7 +30,9 @@ export function ManagedAiCatalog({
   orgId,
   kind,
   draftsOnly,
+  tabs,
 }: {
+  tabs?: React.ReactNode;
   kind: AiCatalogKind;
   orgId: string | null;
   draftsOnly: boolean;
@@ -60,11 +62,13 @@ export function ManagedAiCatalog({
   function statusOf(row: AiCatalogEntry) {
     if (draftsOnly && row.kind === "agent" && row.hasDraft) return t("aiCatalog.pendingVersion");
     if (row.reviewStatus === "pending") return t("aiCatalog.pending");
+    if (row.published && row.hasDraft) return t("aiCatalog.newDraft");
     if (row.published) return t("aiCatalog.published");
     return t(row.reviewStatus === "rejected" ? "aiCatalog.returned" : "aiCatalog.draft");
   }
   const [selected, setSelected] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<AiCatalogDetail | null>(null);
+  const [publishEntry, setPublishEntry] = React.useState<AiCatalogEntry | null>(null);
   const [disableEntry, setDisableEntry] = React.useState<AiCatalogEntry | null>(
     null,
   );
@@ -75,6 +79,8 @@ export function ManagedAiCatalog({
   const selectEntry = React.useCallback((key: string | null) => {
     detailRequest.current++;
     setSelected(key);
+    setPublishEntry(null);
+    setDisableEntry(null);
     setTargets([]);
     setAudience(orgId ? "internal" : "all");
   }, [orgId]);
@@ -209,6 +215,7 @@ export function ManagedAiCatalog({
       else await setPlatformAiCatalogState(row, action);
       if (request === generation.current) {
         if (action === "disable") setDisableEntry(null);
+        else setPublishEntry(null);
         setNotice(
           orgId && audience === "all"
             ? "aiCatalog.submitted"
@@ -240,6 +247,7 @@ export function ManagedAiCatalog({
   return (
     <>
       <AiCatalogList
+        tabs={tabs}
         key={draftsOnly ? "drafts" : "manage"}
         kind={kind}
         currentOrgId={orgId}
@@ -259,23 +267,23 @@ export function ManagedAiCatalog({
         emptyLabel={draftsOnly ? t(page.nextCursor ? "aiCatalog.noLoadedDrafts" : "aiCatalog.noDrafts") : undefined}
         headerActions={
           <>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => openEditor(true)}>
+            <Button variant="outline" disabled={busy} onClick={() => openEditor(true)}>
               <Upload aria-hidden className="size-4" />{t("aiCatalog.import")}
             </Button>
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => openEditor(false)}>
+            <Button variant="primary" disabled={busy} onClick={() => openEditor(false)}>
               <Plus aria-hidden className="size-4" />{t("aiCatalog.new")}
             </Button>
           </>
         }
         notices={
           <>
-            {error && status !== "error" && !disableEntry && !creating && !editing ? <p role="alert">{error}</p> : null}
+            {error && status !== "error" && !publishEntry && !disableEntry && !creating && !editing ? <p role="alert">{error}</p> : null}
             {notice ? <p role="status">{t(notice)}</p> : null}
           </>
         }
         renderDetail={(row) => (
           <>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-12 text-muted-foreground">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 border-y py-4 text-13 text-muted-foreground [&>dd]:break-all [&>dd]:text-right [&>dd]:font-medium [&>dd]:text-foreground">
               <dt>{t("aiCatalog.publicationStatus")}</dt>
               <dd>
                 {t(row.published ? "aiCatalog.published" : "aiCatalog.draft")}
@@ -300,15 +308,13 @@ export function ManagedAiCatalog({
               <dt>{t("aiCatalog.availabilityStatus")}</dt>
               <dd>
                 {t(
-                  row.enabled
-                    ? "aiCatalog.stateEnabled"
-                    : "aiCatalog.stateDisabled",
+                  !row.enabled ? "aiCatalog.stateDisabled" : row.published ? "aiCatalog.stateEnabled" : "aiCatalog.unavailable",
                 )}
               </dd>
               <dt>{t("aiCatalog.id")}</dt>
-              <dd>{row.id}</dd>
+              <dd><EntryIdentifier key={row.id} value={row.id} label={t("aiCatalog.id")} /></dd>
               <dt>{t("aiCatalog.version")}</dt>
-              <dd>{row.versionId ?? "—"}</dd>
+              <dd>{row.versionId ? <EntryIdentifier key={row.versionId} value={row.versionId} label={t("aiCatalog.version")} /> : "—"}</dd>
             </dl>
             {row.entityType === "skill-contract" ? (
               <>
@@ -362,7 +368,7 @@ export function ManagedAiCatalog({
                       <Button
                         variant="primary"
                         disabled={busy || !row.enabled || (audience === "organizations" && !targets.length)}
-                        onClick={() => void changeState(row, "publish")}
+                        onClick={() => { setError(null); setPublishEntry(row); }}
                       >
                         {t(author && audience === "all" ? "aiCatalog.submitGlobal" : "aiCatalog.publish")}
                       </Button>
@@ -389,6 +395,33 @@ export function ManagedAiCatalog({
           <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words p-4 text-13">
             {preview.definition.kind === "agent" ? preview.definition.input.instructions : preview.definition.kind === "skill" ? preview.definition.input.content : preview.definition.input.declaration?.promptTemplate ?? preview.definition.input.description}
           </pre>
+        </AdminModal>
+      )}
+      {publishEntry && (
+        <AdminModal
+          title={t("aiCatalog.publishScope")}
+          testid="ai-catalog-publish-confirmation"
+          onClose={() => { if (!busy) { setPublishEntry(null); setError(null); } }}
+          footer={
+            <>
+              <Button variant="outline" disabled={busy} onClick={() => { setPublishEntry(null); setError(null); }}>
+                {t("aiCatalog.cancel")}
+              </Button>
+              <Button variant="primary" disabled={busy} onClick={() => void changeState(publishEntry, "publish")}>
+                {t("aiCatalog.confirmSubmit")}
+              </Button>
+            </>
+          }
+        >
+          <p className="break-words font-medium">
+            {kind === "skill" ? skillCatalogTitle(publishEntry.name, publishEntry.workSkillId, locale) : publishEntry.name}
+          </p>
+          <p className="mt-2 text-14 text-muted-foreground">
+            {audience === "organizations"
+              ? t("aiCatalog.selectedImpact", { count: targets.length })
+              : t(audience === "internal" ? "aiCatalog.internalImpact" : author ? "aiCatalog.reviewImpact" : "aiCatalog.globalImpact")}
+          </p>
+          {error && <p role="alert" className="mt-3 text-destructive">{error}</p>}
         </AdminModal>
       )}
       {disableEntry ? (
@@ -501,5 +534,32 @@ export function ManagedAiCatalog({
         </AdminModal>
       ) : null}
     </>
+  );
+}
+
+function EntryIdentifier({ label, value }: { label: string; value: string }) {
+  const { t } = useI18n();
+  const [result, setResult] = React.useState<"copied" | "failed" | null>(null);
+  React.useEffect(() => {
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [result]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult("copied");
+    } catch {
+      setResult("failed");
+    }
+  }
+  return (
+    <span className="flex min-w-0 flex-wrap items-center justify-end gap-1">
+      <code className={result === "failed" ? "select-all" : "min-w-0 flex-1 truncate"} title={value}>{value}</code>
+      <button type="button" className="rounded p-1 transition-colors duration-fast hover:bg-muted" aria-label={t("aiCatalog.copy", { label })} onClick={() => void copy()}>
+        {result === "copied" ? <Check aria-hidden className="size-3.5 text-success" /> : <Copy aria-hidden className="size-3.5" />}
+      </button>
+      {result && <span role="status" className={result === "copied" ? "sr-only" : "text-destructive"}>{t(result === "copied" ? "aiCatalog.copied" : "aiCatalog.copyFailed")}</span>}
+    </span>
   );
 }

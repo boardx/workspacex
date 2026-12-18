@@ -88,10 +88,10 @@ export function expectedAssetNavKeys(
 
 /** `ADMIN_NAV` 里「AI 能力」组**实际**画出来的项键。 */
 export function actualAssetNavKeys(
-  nav: { group: string; items: { key: string }[] }[] = ADMIN_NAV,
+  nav: { group: string; scope?: string; items: { key: string }[] }[] = ADMIN_NAV,
   group: string = AI_CAPABILITY_GROUP,
 ): string[] {
-  return nav.filter((g) => g.group === group).flatMap((g) => g.items.map((i) => i.key));
+  return nav.filter((g) => g.group === group && g.scope !== "org").flatMap((g) => g.items.map((i) => i.key));
 }
 
 /**

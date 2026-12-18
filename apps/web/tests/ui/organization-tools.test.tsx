@@ -46,6 +46,8 @@ it("shows Tools in organization navigation and refreshes capability readiness in
 
   expect(screen.getByRole("link", { name: /Tools/ })).toHaveAttribute("href", "/org-admin/tools");
   expect(await screen.findByText("This organization has no enabled tool configured for this capability.")).toBeVisible();
+  fireEvent.click(screen.getByTestId("org-tools-connections-tab"));
+  expect(screen.getByTestId("organization-tools-connections")).toBeVisible();
   expect(screen.getByText("QA tools")).toBeVisible();
   expect(api.readiness).toHaveBeenCalledWith("skill-13");
   fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));

@@ -81,7 +81,7 @@ export function TagFilterBar({
           onClick={() => toggle(o.tag)}
         >
           <span className="min-w-0 whitespace-normal break-words leading-tight">{o.label ?? o.tag}</span>
-          {o.count !== undefined ? <span className="shrink-0 text-10 opacity-70">{String(o.count)}</span> : null}
+          {o.count !== undefined ? <span className="shrink-0 text-10 opacity-70"> {String(o.count)}</span> : null}
         </Button>
       ))}
       {mode === "multi" && selected.length > 1 ? (

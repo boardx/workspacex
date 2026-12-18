@@ -4,7 +4,6 @@ import type { Locale } from "@/lib/i18n/locale";
 import { translate } from "@/lib/i18n/messages";
 import { useI18n } from "@/lib/i18n/provider";
 import { ImagePlus, Trash2 } from "lucide-react";
-import { HomeBanner } from "@/components/home/home-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,7 +34,10 @@ export function BasicFieldsSection({ form, onChange, errors = {} }: Props & { er
         const InputControl = field === "bannerTagline" ? Textarea : Input;
         return (
           <div key={field} className="flex flex-col gap-1.5">
-            <Label htmlFor={id}>{label}</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={id}>{label}</Label>
+              <span className="shrink-0 text-11 tabular-nums text-muted-foreground">{form[field].length} / {maxLength}</span>
+            </div>
             <InputControl
               id={id}
               data-testid={id}
@@ -56,7 +58,7 @@ export function BasicFieldsSection({ form, onChange, errors = {} }: Props & { er
   );
 }
 
-/** 横幅：配色预设 + 自定义 #RRGGBB + 上传图片，底部是与成员所见同一组件的实时预览。 */
+/** 横幅：配色预设 + 自定义 #RRGGBB + 上传图片。 */
 export function BannerSection({ orgId, form, onChange, assetBusy, onBusyChange }: Props & HomeAssetProps) {
   const { t, locale } = useI18n();
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -193,20 +195,6 @@ export function BannerSection({ orgId, form, onChange, assetBusy, onBusyChange }
         {uploadError !== null ? <p role="alert" className="text-11 text-destructive" data-testid="home-config-banner-upload-error">{uploadError(locale)}</p> : null}
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label>{t("homeConfig.bannerPreview")}</Label>
-        <HomeBanner
-          orgId={orgId}
-          title={form.title.trim() || t("homeConfig.titleFallback")}
-          greeting={t("homeConfig.greeting")}
-          headline={form.bannerHeadline.trim()}
-          tagline={form.bannerTagline}
-          preset={form.bannerPreset}
-          color={custom && customValid ? form.bannerColorInput : null}
-          imageUrl={form.bannerImageUrl}
-          className="py-6"
-        />
-      </div>
     </section>
   );
 }

@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { ManagementContext } from "@/components/admin/management-context";
 import type { Locale } from "@/lib/i18n/locale";
 import { translate } from "@/lib/i18n/messages";
 import { useI18n } from "@/lib/i18n/provider";
@@ -7,6 +9,7 @@ import { inboxStageLabel, inboxKindLabel, type InboxMessage } from "@/lib/design
 import * as React from "react";
 import { LayoutList, Columns3, Search, ShieldAlert, PlugZap, Lock, CloudOff, Eye, ChevronUp, ChevronDown, Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ResourcePageHeader } from "@/components/ui/resource-card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { UiState } from "@/lib/ui-state";
@@ -174,7 +177,8 @@ export function DesignLoopInboxScreen({
    */
   onOpenLinked?: (targetId: string) => void;
 }) {
-  const { locale } = useI18n();
+  const managed = React.useContext(ManagementContext);
+  const { locale, t } = useI18n();
   const [view, setView] = React.useState<"board" | "list">("board");
   const [kindFilter, setKindFilter] = React.useState<KindFilter>("all");
   /**
@@ -781,7 +785,15 @@ export function DesignLoopInboxScreen({
   }
 
   return (
-    <div className="flex h-full flex-col" data-testid="design-loop-inbox">
+    <div className={cn("flex h-full min-w-0 flex-col", managed && "mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:px-9 lg:py-8")} data-testid="design-loop-inbox">
+      {managed && <ResourcePageHeader title={t("adminNavigation.item.inbox")} description={t("adminNavigation.inboxIntro")} action={
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/platform-admin/design-workbench" className="rounded-control border px-3 py-2 text-13 transition-colors duration-fast hover:bg-muted">
+            {t("adminNavigation.item.design-workbench")}
+          </Link>
+          {onNewFeedback && <Button size="sm" variant="primary" onClick={onNewFeedback} data-testid="inbox-new-feedback">{translate(locale, "inbox.createAndTriageFeedback")}</Button>}
+        </div>
+      } />}
       {open === null && savedRecovery}
       {saved !== null && (
         <div
@@ -808,8 +820,8 @@ export function DesignLoopInboxScreen({
         </div>
       )}
       {/* 工具条：视图切换 + 类型 chip + 归档箱 + 搜索 */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        {onNewFeedback && <Button size="sm" variant="primary" onClick={onNewFeedback} data-testid="inbox-new-feedback">{translate(locale, "inbox.createAndTriageFeedback")}</Button>}
+      <div className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-border py-3", !managed && "px-4")}>
+        {!managed && onNewFeedback && <Button size="sm" variant="primary" onClick={onNewFeedback} data-testid="inbox-new-feedback">{translate(locale, "inbox.createAndTriageFeedback")}</Button>}
         <div className="flex items-center gap-0.5 rounded-control border border-border p-0.5">
           <ViewToggle active={view === "board" && !archivedView} disabled={archivedView} onClick={() => setView("board")} testid="inbox-view-board" icon={Columns3} label={translate(locale, "inbox.board")} />
           <ViewToggle active={view === "list" || archivedView} onClick={() => setView("list")} testid="inbox-view-list" icon={LayoutList} label={translate(locale, "inbox.list")} />
@@ -947,12 +959,12 @@ export function DesignLoopInboxScreen({
             {translate(locale, "inbox.dragCardsBetweenColumnsToChangeStatusKeyboardUsers")}</p>
           {/* 2026-09-08 ②——看板容器 `min-h-0 flex-1` 吃满屏幕剩余高度，四列等高；**每一列自己滚动**
               （列头固定在列顶），卡片再多也只在列的底色范围内滚，不会堆出列外。
-              B6.5 响应式（U8）：md 以下四列横向可滚（列容器自己 overflow-x-auto，页面不横向溢出），
-              md 及以上四列并排——这里的横向滚动是写出来的设计（data-allow-x-scroll），不是从 computed style 猜的放行。 */}
+              B6.5 响应式（U8）：xl 以下四列横向可滚（列容器自己 overflow-x-auto，页面不横向溢出），
+              xl 及以上四列并排——这里的横向滚动是写出来的设计（data-allow-x-scroll），不是从 computed style 猜的放行。 */}
           <div
-            className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4 md:grid md:grid-cols-4"
+            className={cn("flex min-h-0 flex-1 gap-3 overflow-x-auto py-4 xl:grid xl:grid-cols-4", !managed && "px-4")}
             data-testid="inbox-board"
-            data-allow-x-scroll="看板四列在 md 以下横向滚动是设计，不是内容被裁"
+            data-allow-x-scroll="看板四列在 xl 以下横向滚动是设计，不是内容被裁"
           >
             {INBOX_STAGE_ORDER.map((col) => {
               // 列内展示顺序：`boardOrder` 升序（`board-reorder.ts`）——跨列拖拽只改 `stage`，
@@ -989,7 +1001,7 @@ export function DesignLoopInboxScreen({
                     dropInColumn(id, null);
                   }}
                   className={cn(
-                    "flex min-h-0 w-64 shrink-0 flex-col rounded-card border border-transparent bg-panel transition-colors duration-fast md:w-auto",
+                    "flex min-h-0 w-64 shrink-0 flex-col rounded-card border border-transparent bg-panel transition-colors duration-fast xl:w-auto",
                     dragOver === col && "border-primary bg-ai-tint/30",
                   )}
                 >

@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { Plus, Plug, Wrench, RefreshCw, ShieldAlert } from "lucide-react";
+import { useI18n } from "@/lib/i18n/provider";
 import { AdminScreen } from "./admin-screen";
 import { McpRemoteDiscoverPanel } from "./mcp-remote-discover-panel";
 import { AdminDrawer, KV, Toast } from "./panel";
@@ -68,6 +69,7 @@ const REVIEW_TONE: Record<ListedMcpServer["reviewStatus"], "neutral" | "danger" 
 };
 
 export function McpScreen({ state }: { state: UiState }) {
+  const { t } = useI18n();
   const [servers, setServers] = React.useState<ServersState>({ status: "loading" });
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
   const [connecting, setConnecting] = React.useState(false);
@@ -116,7 +118,7 @@ export function McpScreen({ state }: { state: UiState }) {
       moduleLabel="MCP"
       title="MCP 服务器"
       liveBacked
-      intro="连接远程 MCP 服务器、发现真实工具。授权范围回答「谁能通过 agent 调用这台服务器的工具」，与 Agent/Skill 页的可见性范围是两个维度；评审状态与授权范围正交。端点与鉴权 token 仅组织管理员可见。"
+      intro={t("mcp.intro")}
       emptyHint="还没有连接任何 MCP 服务器"
       errors={{ endpoint: "工具发现失败：端点握手成功但未返回工具清单；服务器保持已隔离，不放行" }}
       depFailure="工具发现与连接状态监测依赖 MCP 网关；网关不可达，无法确认工具数与连接状态。"
@@ -125,7 +127,7 @@ export function McpScreen({ state }: { state: UiState }) {
     >
       <EntityCatalog<ListedMcpServer>
         prefix="admin-mcp"
-        title="已连接的服务器"
+        title="服务器目录"
         status={
           servers.status === "ready"
             ? { kind: "ready" }
@@ -135,6 +137,9 @@ export function McpScreen({ state }: { state: UiState }) {
         }
         rows={rows}
         keyOf={(r) => r.serverId}
+        sourceOf={(r) => r.authScope}
+        statusOf={(r) => r.connectionStatus}
+        cardFilters={{ source: t("mcp.allScopes"), status: t("mcp.allStates") }}
         searchTextOf={searchTextOf}
         tagsOf={tagsOf}
         cardTestId={(r) => `admin-mcp-card-${r.serverId}`}
@@ -146,11 +151,16 @@ export function McpScreen({ state }: { state: UiState }) {
         }
         onRefresh={() => void refresh()}
         emptyState="本组织还没有连接过任何 MCP 服务器——用「连接服务器」填端点并发现工具，成功后会出现在这里。"
-        searchPlaceholder="按服务器标识、名称或描述搜索…"
+        searchPlaceholder={t("mcp.search")}
         renderCard={(r) => ({
-          leading: <Plug aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />,
+          leading: <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-ai-tint text-ai-tint-foreground">
+            <Plug aria-hidden className="h-5 w-5" />
+          </span>,
+          badges: <Badge tone={CONN_TONE[r.connectionStatus]}
+            className={r.connectionStatus === "已连接" ? "bg-success/10 text-success" : undefined}
+            data-testid={`admin-mcp-conn-${r.serverId}`}>{r.connectionStatus}</Badge>,
           title: r.name || r.serverId,
-          subtitle: <span className="font-mono">{r.serverId} · {r.endpointHint}</span>,
+          subtitle: <span className="break-all">{r.serverId} · {r.endpointHint}</span>,
           description: r.description || undefined,
           children: (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -160,7 +170,6 @@ export function McpScreen({ state }: { state: UiState }) {
                 <ShieldAlert aria-hidden className="h-3 w-3" />
                 评审 · {r.reviewStatus}
               </Badge>
-              <Badge tone={CONN_TONE[r.connectionStatus]} data-testid={`admin-mcp-conn-${r.serverId}`}>{r.connectionStatus}</Badge>
             </div>
           ),
           meta: (
@@ -197,7 +206,7 @@ export function McpScreen({ state }: { state: UiState }) {
         <AdminDrawer
           testid="admin-mcp-panel"
           title="连接远程 MCP 服务器"
-          subtitle="真实链路：后端用官方 SDK 连上去、调用 tools/list。发现成功即落库并出现在列表里。"
+          subtitle="连接成功后，服务器与发现的工具将保存到当前组织。"
           onClose={() => setConnecting(false)}
           width="lg"
         >

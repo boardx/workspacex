@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { ManagementContext } from "@/components/admin/management-context";
 import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -104,6 +106,7 @@ export function DesignWorkbenchHome({
   /** 迭代 16（#3773 R7）：`justCreated` = 这一次是刚建出来的，调用方据它决定是否自动开画。 */
   onOpenProject?: (id: string, justCreated?: boolean) => void;
 }) {
+  const managed = React.useContext(ManagementContext);
   const { locale, t } = useI18n();
   const [queryInput, setQueryInput] = React.useState("");
   const [query, setQuery] = React.useState("");
@@ -372,11 +375,16 @@ export function DesignWorkbenchHome({
   }
 
   return (
-    <div className={`${RESOURCE_PAGE_CLASS} flex min-h-full flex-col`} data-testid="design-workbench">
+    <div className={`${managed ? "mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:px-9 lg:py-8" : RESOURCE_PAGE_CLASS} flex min-h-full flex-col`} data-testid="design-workbench">
       <ResourcePageHeader title={t("workbenchHome.title")} description={t("workbenchHome.intro")} action={
-        <Button variant="primary" size="md" onClick={() => startCreate("mobile")} data-testid="workbench-new">
+        <div className="flex flex-wrap items-center gap-2">
+          {managed && <Link className="rounded-control border px-3 py-2 text-13 transition-colors duration-fast hover:bg-muted" href="/platform-admin/inbox">
+            {t("adminNavigation.item.inbox")}
+          </Link>}
+          <Button variant="primary" size="md" onClick={() => startCreate("mobile")} data-testid="workbench-new">
           <Plus aria-hidden className="size-4" />{t("workbenchHome.newDesign")}
-        </Button>
+          </Button>
+        </div>
       } />
 
       {/*
