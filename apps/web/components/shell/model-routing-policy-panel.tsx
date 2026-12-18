@@ -599,7 +599,7 @@ export function ModelRoutingPolicyPanel({
 
   return (
     <div data-testid="model-policy-panel" className="flex flex-col gap-4 text-foreground">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+      <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card/95 px-1 pb-3 pt-1 backdrop-blur-sm">
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -641,6 +641,18 @@ export function ModelRoutingPolicyPanel({
             <RefreshCw aria-hidden className="mr-1 h-3 w-3" />
             {t("shell.modelPolicy.refresh")}
           </Button>
+          {activeTab === "policy" && (
+            <Button
+              type="button"
+              size="xs"
+              variant="primary"
+              data-testid="policy-save-btn-top"
+              disabled={saving}
+              onClick={() => void handleSavePolicy()}
+            >
+              {saving ? t("shell.modelPolicy.saving") : t("shell.modelPolicy.save")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1058,7 +1070,7 @@ export function ModelRoutingPolicyPanel({
             </div>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card/95 px-1 py-3 backdrop-blur-sm">
             <Button
               type="button"
               variant="outline"

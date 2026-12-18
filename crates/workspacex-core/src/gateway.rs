@@ -3139,7 +3139,11 @@ async fn dispatch_fallback(
         let is_cloud_route = is_cloud_auth_or_sync_subpath(&api_subpath);
         let mode_snapshot = state.runtime_mode.read().await.clone();
 
-        if (has_real_cloud_token || is_cloud_route) && mode_snapshot.mode != "local-only" {
+        // Explicit user cloud auth/sync requests (/auth/login, /auth/register, /sync/*, invites)
+        // must always reach the configured cloud_origin even when the user starts in local-only
+        // mode, so desktop users can sign in and switch to Plan B/C online models seamlessly.
+        let is_explicit_auth_or_sync = is_cloud_route && !mode_snapshot.cloud_origin.trim().is_empty();
+        if is_explicit_auth_or_sync || (has_real_cloud_token && mode_snapshot.mode != "local-only") {
             return proxy_cloud_api_request(
                 &state.updater_client,
                 &mode_snapshot.cloud_origin,
