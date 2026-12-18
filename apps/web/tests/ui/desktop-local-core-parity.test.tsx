@@ -72,23 +72,8 @@ vi.mock("@/components/admin/admin-nav", () => ({
   AdminNav: () => <nav data-testid="mock-admin-nav" />,
 }));
 
-vi.mock("@/components/admin/platform-ai-catalog", () => ({
-  PlatformCatalogScope: ({
-    orgId,
-    token,
-    kind,
-  }: {
-    orgId: string;
-    token: string;
-    kind: string;
-  }) => (
-    <div
-      data-testid="platform-catalog-scope"
-      data-org-id={orgId}
-      data-token={token}
-      data-kind={kind}
-    />
-  ),
+vi.mock("@/components/admin/managed-ai-catalog", () => ({
+  ManagedAiCatalog: () => <div data-testid="managed-catalog-probe" />,
 }));
 
 vi.mock("@/components/skill/skill-catalog-live", () => ({
@@ -288,19 +273,20 @@ describe("Desktop Local Core Parity (R04-R06: Routes, Catalog, Chat Experts/Skil
     const skillProbe = screen.getByTestId("skill-catalog-live-probe");
     expect(skillProbe.getAttribute("data-org-id")).toBe("guest-local-org");
     expect(skillProbe.getAttribute("data-token")).toBe("guest-local-offline");
-    expect(skillProbe.getAttribute("data-role")).toBe("admin");
+    expect(skillProbe.getAttribute("data-role")).toBe("consultant");
     skillView.unmount();
 
     window.history.replaceState({}, "", "/agent");
     const agentView = render(
       <I18nProvider initialLocale="zh-CN">
-        <OrganizationAiCatalog kind="agent" initialScreen="manage" />
+        <OrganizationAiCatalog kind="agent" initialScreen="manage" standalone />
       </I18nProvider>,
     );
-    const manageProbe = screen.getByTestId("platform-catalog-scope");
-    expect(manageProbe.getAttribute("data-org-id")).toBe("guest-local-org");
-    expect(manageProbe.getAttribute("data-token")).toBe("guest-local-offline");
-    expect(manageProbe.getAttribute("data-kind")).toBe("agent");
+    expect(screen.queryByTestId("managed-catalog-probe")).toBeNull();
+    const agentProbe = screen.getByTestId("agent-directory-probe");
+    expect(agentProbe.getAttribute("data-org-id")).toBe("guest-local-org");
+    expect(agentProbe.getAttribute("data-token")).toBe("guest-local-offline");
+    expect(agentProbe.getAttribute("data-role")).toBe("consultant");
     agentView.unmount();
   });
 

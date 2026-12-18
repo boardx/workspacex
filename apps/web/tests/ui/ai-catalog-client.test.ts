@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const request = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api-client", () => ({ apiRequest: request }));
 import {
+  authorCatalog,
   createPlatformAiCatalogEntry,
   getPlatformAiCatalogEntry,
   listPlatformAiCatalog,
@@ -53,6 +54,63 @@ it("rejects a detail response belonging to a different organization", async () =
   );
 });
 
+it("loads the selected legacy Skill from the authoring organization", async () => {
+  request.mockResolvedValue({ entry, definition });
+  await expect(authorCatalog("org-b").detail(entry)).resolves.toEqual({
+    entry,
+    definition,
+  });
+  expect(request).toHaveBeenCalledWith(
+    "/organizations/org-b/ai-catalog/skill/same-id",
+    { query: { entityType: "skill-contract" } },
+  );
+});
+
+it("rejects a row retained from a previous organization before requesting it", async () => {
+  await expect(authorCatalog("org-c").detail(entry)).rejects.toThrow(
+    "catalog_detail_scope_mismatch",
+  );
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  { orgId: "org-c" },
+  { kind: "agent" },
+  { id: "other-id" },
+  { entityType: "skill" },
+])("rejects mismatched organization detail metadata %j", async (override) => {
+  request.mockResolvedValue({ entry: { ...entry, ...override }, definition });
+  await expect(authorCatalog("org-b").detail(entry)).rejects.toThrow(
+    "catalog_detail_scope_mismatch",
+  );
+});
+
+it("rejects a same-ID ordinary Skill body returned for a legacy Skill", async () => {
+  request.mockResolvedValue({
+    entry,
+    definition: {
+      kind: "skill",
+      input: { name: "Other", stableName: "other", description: "", content: "# Other" },
+    },
+  });
+  await expect(authorCatalog("org-b").detail(entry)).rejects.toThrow(
+    "catalog_detail_scope_mismatch",
+  );
+});
+
+it("accepts an ordinary Agent detail without optional entity metadata", async () => {
+  const agent = { ...entry, kind: "agent" as const, entityType: undefined };
+  const body = {
+    kind: "agent",
+    input: { name: "Helper", description: "", instructions: "Help", modelId: null },
+  };
+  request.mockResolvedValue({ entry: agent, definition: body });
+  await expect(authorCatalog("org-b").detail(agent)).resolves.toEqual({
+    entry: agent,
+    definition: body,
+  });
+});
+
 it("paginates the platform catalog without an organization", async () => {
   request.mockResolvedValue({ entries: [entry], nextCursor: null });
   await listPlatformAiCatalog("skill", "page-2");
@@ -77,7 +135,6 @@ it.each(["publish", "disable"] as const)("uses the platform endpoint to %s an en
 });
 
 it.each(["internal", "all"] as const)("publishes from the author organization to %s", async audience => {
-  const {authorCatalog} = await import("@/lib/ai-catalog-admin");
   const skill = {...entry, entityType:"skill" as const};
   request.mockResolvedValue(skill);
   await authorCatalog("org-b").publish(skill,{audience});

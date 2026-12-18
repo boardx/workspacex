@@ -145,3 +145,18 @@ it("enables an offered exact Skill dependency on explicit request before retryin
   expect(await screen.findByText("本组织已启用")).toBeVisible();
   expect(state.enable.mock.calls[2]?.[2]).toBe(state.enable.mock.calls[0]?.[2]);
 });
+
+it("distinguishes an available upgrade from a disabled entry in the list and filters", async () => {
+  state.role = "consultant";
+  const older = page();
+  older.entries[0]!.tenantEnabled = true;
+  state.list.mockResolvedValue(older);
+  render(<PublicAiCatalog kind="agent" />);
+  const list = await screen.findByTestId("public-agent-list");
+  expect(list).toHaveTextContent("可升级");
+  expect(list).not.toHaveTextContent("已停用");
+  fireEvent.change(screen.getByRole("combobox", { name: "使用状态" }), { target: { value: "可升级" } });
+  fireEvent.click(screen.getByText("Public agent"));
+  expect(screen.getByText("请联系组织管理员升级")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "升级到此版本" })).toBeNull();
+});

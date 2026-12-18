@@ -1,13 +1,8 @@
 "use client";
-import {
-  skillCatalogDescription,
-  skillCatalogTitle,
-} from "@/lib/skill-catalog-copy";
 import { MissingSkill } from "@repo/contracts/ai-catalog-admin";
 import type { z } from "zod";
 import { ApiError } from "@/lib/api-client";
 import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
-import { Bot, Boxes } from "lucide-react";
 import * as React from "react";
 import { useSession } from "@/components/session/session-provider";
 import { useI18n } from "@/lib/i18n/provider";
@@ -19,9 +14,7 @@ import {
   type AiCatalogKind,
   type AiCatalogPage,
 } from "@/lib/ai-catalog-admin";
-import { EntityCatalog } from "./entity-catalog";
-import { isAvatarKey } from "@/lib/interview-expert-avatar";
-import { Avatar } from "@/components/ui/avatar";
+import { AiCatalogList } from "./ai-catalog-list";
 import { Button } from "@/components/ui/button";
 
 export function PublicAiCatalog({ kind }: { kind: AiCatalogKind }) {
@@ -207,14 +200,14 @@ function PublicCatalogScope({
   }
   return (
     <>
-      <EntityCatalog
-        rowList
-        statusOf={row => t(row.enabled ? "aiCatalog.stateEnabled" : "aiCatalog.stateDisabled")}
-        sourceOf={row => row.orgId && row.orgId !== "org-platform" ? row.orgId : t("aiCatalog.platform")}
-        prefix={`public-${kind}`}
-        title={t(
-          kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle",
+      <AiCatalogList
+        kind={kind}
+        currentOrgId={orgId}
+        statusOf={row => t(row.enabled
+          ? "aiCatalog.stateEnabled"
+          : row.tenantEnabled ? "aiCatalog.upgradeAvailable" : "aiCatalog.stateDisabled"
         )}
+        prefix={`public-${kind}`}
         description={t("aiCatalog.publicIntro")}
         status={
           status === "error"
@@ -223,14 +216,9 @@ function PublicCatalogScope({
         }
         rows={page.entries}
         keyOf={keyOf}
-        searchTextOf={(row) =>
-          `${row.name} ${kind === "skill" ? skillCatalogTitle(row.name, row.workSkillId) : ""} ${kind === "skill" ? (skillCatalogDescription(row.workSkillId, row.description) ?? "") : row.description}`
-        }
-        tagsOf={() => []}
         selectedKey={selected}
         onSelect={setSelected}
         onRefresh={() => setRefresh((n) => n + 1)}
-        emptyState={<p>{t("aiCatalog.empty")}</p>}
         notices={
           <>
             {error && status !== "error" ? <p role="alert">{error}</p> : null}
@@ -239,40 +227,11 @@ function PublicCatalogScope({
             ) : null}
           </>
         }
-        renderCard={(row) => ({
-          title:
-            kind === "skill"
-              ? skillCatalogTitle(row.name, row.workSkillId)
-              : row.name,
-          description:
-            kind === "skill"
-              ? skillCatalogDescription(row.workSkillId, row.description)
-              : row.description || kind,
-          leading:
-            row.avatarUrl || isAvatarKey(row.avatarKey ?? null) ? (
-              <Avatar
-                initials={row.name.slice(0, 1)}
-                src={row.avatarUrl}
-                avatarKey={row.avatarKey}
-                className="h-10 w-10"
-              />
-            ) : kind === "agent" ? <Bot /> : <Boxes />,
-        })}
-        detailTitle={(row) =>
-          kind === "skill"
-            ? skillCatalogTitle(row.name, row.workSkillId)
-            : row.name
-        }
         renderDetail={(row) => (
-          <div className="space-y-4">
-            <p>
-              {kind === "skill"
-                ? skillCatalogDescription(row.workSkillId, row.description)
-                : row.description}
-            </p>
-            <dl className="text-12 text-muted-foreground">
+          <>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-12 text-muted-foreground">
               <dt>{t("aiCatalog.version")}</dt>
-              <dd>{row.versionId}</dd>
+              <dd>{row.versionId ?? "—"}</dd>
             </dl>
             {canEnable &&
               dependencies?.agent === keyOf(row) && (
@@ -313,7 +272,7 @@ function PublicCatalogScope({
                 )}
               </Button>
             ) : (
-              <p>{t("aiCatalog.adminEnable")}</p>
+              <p>{t(row.tenantEnabled ? "aiCatalog.adminUpgrade" : "aiCatalog.adminEnable")}</p>
             )}
             {canEnable && (row.tenantEnabled || row.enabled) && (
               <Button
@@ -324,7 +283,7 @@ function PublicCatalogScope({
                 {t("aiCatalog.disable")}
               </Button>
             )}
-          </div>
+          </>
         )}
       />
       {page.nextCursor ? (

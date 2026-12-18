@@ -37,7 +37,7 @@ test("official cards keep inline metadata and truthful activation feedback on de
     else if(path.endsWith("/count"))body={count:0};
     await route.fulfill({status,headers:{"content-type":"application/json","access-control-allow-origin":"http://localhost:3199","access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type,authorization"},body:JSON.stringify(body)});
   });
-  await page.setViewportSize({width:1440,height:1000}); await page.goto("/org-admin/agent");
+  await page.setViewportSize({width:1440,height:1000}); await page.goto("/org-admin/agent?screen=library");
   await page.getByRole("button",{name:"官方角色",exact:true}).click();
   await expect(page.getByTestId("official-role-status-D003")).toHaveText("待启用");
   const card=page.getByTestId("official-role-card-D003");

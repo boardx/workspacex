@@ -1,4 +1,14 @@
 export const aiCatalogAdminZhCN = {
+  "aiCatalog.accessUnknown": "暂未确认平台管理权限",
+  "aiCatalog.upgradeAvailable": "可升级",
+  "aiCatalog.adminUpgrade": "请联系组织管理员升级",
+  "aiCatalog.noMatch": "没有符合筛选条件的条目",
+  "aiCatalog.allEntries": "全部条目",
+  "aiCatalog.orgIntro": "管理本组织创建的 Agent 与 Skill。",
+  "aiCatalog.currentOrg": "本组织",
+  "aiCatalog.noDrafts": "暂无个人草稿",
+  "aiCatalog.noLoadedDrafts": "当前页没有个人草稿，可加载更多条目。",
+  "aiCatalog.clearFilters": "清空筛选",
   "aiCatalog.myDrafts": "我的草稿",
   "aiCatalog.import": "导入",
   "aiCatalog.source": "来源",
@@ -112,6 +122,16 @@ export const aiCatalogAdminZhCN = {
 export const aiCatalogAdminEn: {
   [K in keyof typeof aiCatalogAdminZhCN]: string;
 } = {
+  "aiCatalog.accessUnknown": "Platform access has not been confirmed.",
+  "aiCatalog.upgradeAvailable": "Update available",
+  "aiCatalog.adminUpgrade": "Ask your organization administrator to upgrade.",
+  "aiCatalog.noMatch": "No entries match your filters.",
+  "aiCatalog.allEntries": "All entries",
+  "aiCatalog.orgIntro": "Manage Agents and Skills created in this organization.",
+  "aiCatalog.currentOrg": "This organization",
+  "aiCatalog.noDrafts": "You have no drafts yet.",
+  "aiCatalog.noLoadedDrafts": "No drafts on this page. Load more entries to continue.",
+  "aiCatalog.clearFilters": "Clear filters",
   "aiCatalog.myDrafts": "My drafts",
   "aiCatalog.import": "Import",
   "aiCatalog.source": "Source",
