@@ -7,6 +7,12 @@ import type {
   BannerPreset, HomeConfig, HomeSections, QuickActionKey, RecommendedAgent, RecommendedCapability, UpdateHomeConfigIn,
 } from "@/lib/live-home-config";
 
+export interface HomeAssetProps {
+  orgId: string;
+  assetBusy?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+}
+
 /** 后台表单的本地状态。`bannerColorInput` 是输入框里的原始文本（可能还不合法）。 */
 export interface HomeConfigFormState {
   themeColors: ThemeColors;
@@ -55,7 +61,7 @@ export function toFormState(config: HomeConfig): HomeConfigFormState {
 }
 
 export function isFormDirty(baseline: HomeConfigFormState, form: HomeConfigFormState): boolean {
-  return JSON.stringify(baseline) !== JSON.stringify(form);
+  return JSON.stringify(toUpdateInput(baseline)) !== JSON.stringify(toUpdateInput(form));
 }
 
 /** 表单 → 提交体前的校验。返回「字段 → 人话」；空对象 = 通过。 */

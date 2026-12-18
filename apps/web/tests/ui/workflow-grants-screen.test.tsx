@@ -3,7 +3,7 @@
  * API 层替换为桩；页面、对话框、视图模型是真的。
  */
 import * as React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkflowCapabilityGrantsOut } from "@/lib/live-workflow-capability-grants";
 import { ApiError } from "@/lib/api-client";
@@ -13,13 +13,13 @@ const api = vi.hoisted(() => ({
   setWorkflowCapabilityGrant: vi.fn(),
   revokeWorkflowCapabilityGrant: vi.fn(),
 }));
-const sessionState = vi.hoisted(() => ({ orgRole: "admin" as string }));
+const sessionState = vi.hoisted(() => ({ orgRole: "admin" as string, orgId: "org-1" }));
 
 vi.mock("@/lib/live-workflow-capability-grants", () => api);
 const orgApi = vi.hoisted(() => ({ listOrgMembers: vi.fn() }));
 vi.mock("@/lib/live-org-admin", () => orgApi);
 vi.mock("@/components/session/session-provider", () => ({
-  useSession: () => ({ session: { userId: "u-admin", currentOrgId: "org-1" }, identity: { orgRole: sessionState.orgRole } }),
+  useSession: () => ({ session: { userId: "u-admin", currentOrgId: sessionState.orgId }, identity: { orgRole: sessionState.orgRole } }),
 }));
 vi.mock("@/components/shell/app-shell", () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -47,6 +47,7 @@ function data(grants: Partial<Record<string, "read" | "write">> = {}, audit: Wor
 
 beforeEach(() => {
   sessionState.orgRole = "admin";
+  sessionState.orgId = "org-1";
   for (const f of Object.values(api)) f.mockReset();
   orgApi.listOrgMembers.mockReset().mockResolvedValue({ members: [
     { userId: "u-admin", displayName: "王管理", email: "admin@x", orgRole: "admin", teamId: null, joinedAt: "2026-01-01T00:00:00Z", status: "active" },
@@ -105,8 +106,8 @@ describe("工作流权限授予页", () => {
   });
 
   it("授予：打开确认框（预选工作流所需等级、展示影响）→ 确认 → 调用 API → 刷新并提示", async () => {
-    api.listWorkflowCapabilityGrants.mockResolvedValueOnce(data())
-      .mockResolvedValueOnce(data({ "artifact.write": "write" }, [
+    api.listWorkflowCapabilityGrants.mockResolvedValueOnce(data({ "notify.inapp": "write" }))
+      .mockResolvedValueOnce(data({ "artifact.write": "write", "notify.inapp": "write" }, [
         { eventId: "e1", capabilityCategory: "artifact.write", action: "granted", fromCap: "read", toCap: "write", actorId: "u-admin", at: "2026-09-30T01:00:00Z" },
       ]));
     api.setWorkflowCapabilityGrant.mockResolvedValue({});
@@ -225,4 +226,83 @@ describe("工作流权限授予页", () => {
     fireEvent.click(screen.getByRole("button", { name: /重试/ }));
     expect(await screen.findByTestId("workflow-grant-row-artifact.write")).toBeTruthy();
   });
+});
+
+it("同一工作流还缺另一项能力时，不承诺单次授予就能完成", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValue(data());
+  render(<OrgAdminWorkflowGrantsPage />);
+  fireEvent.click(within(await screen.findByTestId("workflow-grant-row-artifact.write")).getByTestId("workflow-grant-edit"));
+  const impact = await screen.findByTestId("workflow-grant-impact");
+  expect(impact).toHaveTextContent("会在对应步骤暂停");
+  expect(impact).not.toHaveTextContent("可以继续运行");
+  expect(api.setWorkflowCapabilityGrant).not.toHaveBeenCalled();
+});
+
+it("切换组织会清掉原组织待确认权限并重新读取清单", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValueOnce(data()).mockResolvedValue({ grants: [], workflows: [], audit: [] });
+  const page = render(<OrgAdminWorkflowGrantsPage />);
+  fireEvent.click(within(await screen.findByTestId("workflow-grant-row-artifact.write")).getByTestId("workflow-grant-edit"));
+  expect(screen.getByRole("dialog")).toBeVisible();
+  sessionState.orgId = "org-2";
+  page.rerender(<OrgAdminWorkflowGrantsPage />);
+  expect(await screen.findByTestId("workflow-grants-empty")).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(api.listWorkflowCapabilityGrants).toHaveBeenCalledTimes(2);
+  expect(api.setWorkflowCapabilityGrant).not.toHaveBeenCalled();
+});
+
+it("授予成功、重读失败时显示回执和重试，重试仅拉取清单", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValueOnce(data()).mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValue(data({ "artifact.write": "write" }));
+  render(<OrgAdminWorkflowGrantsPage />);
+  fireEvent.click(within(await screen.findByTestId("workflow-grant-row-artifact.write")).getByTestId("workflow-grant-edit"));
+  fireEvent.click(screen.getByTestId("workflow-grant-confirm"));
+  expect(await screen.findByTestId("dep-failed")).toBeVisible();
+  expect(screen.getByTestId("workflow-grants-notice")).toHaveTextContent("已授予");
+  fireEvent.click(screen.getByTestId("dep-failed-retry"));
+  expect(await screen.findByTestId("workflow-grant-row-artifact.write")).toHaveTextContent("可写入");
+  expect(api.setWorkflowCapabilityGrant).toHaveBeenCalledTimes(1);
+  expect(api.listWorkflowCapabilityGrants).toHaveBeenCalledTimes(3);
+});
+
+it("可按分类标识和关联工作流搜索，能一键清除复合筛选", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValue(data({ "artifact.write": "write" }));
+  render(<OrgAdminWorkflowGrantsPage />);
+  const search = await screen.findByLabelText("搜索能力");
+  fireEvent.change(search, { target: { value: " ARTIFACT.write " } });
+  expect(screen.queryByTestId("workflow-grant-row-notify.inapp")).toBeNull();
+  fireEvent.change(search, { target: { value: "w029" } });
+  expect(screen.getByTestId("workflow-grant-row-notify.inapp")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("状态"), { target: { value: "blocked" } });
+  expect(screen.queryByTestId("workflow-grant-row-artifact.write")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选条件" }));
+  expect(search).toHaveValue("");
+  expect(screen.getByTestId("workflow-grant-row-artifact.write")).toBeVisible();
+});
+
+it("左右键切换工作流视图，审计时间损坏时表格仍可操作", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValue(data({}, [
+    { eventId: "old", capabilityCategory: "artifact.write", actorId: "u-admin", action: "revoked", fromCap: "write", toCap: "read", at: "not-a-date" },
+  ]));
+  render(<OrgAdminWorkflowGrantsPage />);
+  const initial = await screen.findByTestId("workflow-grants-tab-capability");
+  expect(screen.getByTestId("workflow-grants-audit-row")).toHaveTextContent("—");
+  initial.focus();
+  fireEvent.keyDown(initial, { key: "ArrowRight" });
+  await waitFor(() => expect(screen.getByTestId("workflow-grants-tab-workflow")).toHaveFocus());
+  expect(screen.getByTestId("workflow-grants-workflow-W029")).toBeVisible();
+  expect(api.setWorkflowCapabilityGrant).not.toHaveBeenCalled();
+});
+
+it("离开组织后才收到写回执时，不再以新会话加载权限清单", async () => {
+  let finish!: () => void;
+  api.setWorkflowCapabilityGrant.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+  api.listWorkflowCapabilityGrants.mockResolvedValue(data());
+  const page = render(<OrgAdminWorkflowGrantsPage />);
+  fireEvent.click(within(await screen.findByTestId("workflow-grant-row-artifact.write")).getByTestId("workflow-grant-edit"));
+  fireEvent.click(screen.getByTestId("workflow-grant-confirm"));
+  expect(screen.getByTestId("workflow-grant-level-read")).toBeDisabled();
+  page.unmount();
+  await act(async () => finish());
+  expect(api.listWorkflowCapabilityGrants).toHaveBeenCalledTimes(1);
 });

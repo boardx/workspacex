@@ -93,14 +93,17 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
   });
 
   it("retains organization search and cursor protocol while retranslating empty results", async () => {
-    mocks.orgs.mockResolvedValueOnce({ ...organizations, nextCursor: "cursor-原值" }).mockResolvedValue({ organizations: [], nextCursor: null });
+    mocks.orgs.mockResolvedValueOnce(organizations).mockResolvedValueOnce({ ...organizations, nextCursor: "cursor-原值" }).mockResolvedValue({ organizations: [], nextCursor: null });
     show(); await screen.findByRole("button", { name: "下一页组织" });
     const search = screen.getByLabelText("搜索测试组织"); fireEvent.change(search, { target: { value: raw } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "下一页组织" })).toBeEnabled());
+    expect(mocks.orgs).toHaveBeenLastCalledWith(raw, undefined);
     fireEvent.click(screen.getByRole("button", { name: "下一页组织" }));
     await screen.findByText("没有匹配组织，请调整搜索。"); language("en");
     expect(search).toHaveValue(raw); expect(mocks.orgs).toHaveBeenLastCalledWith(raw, "cursor-原值");
     expect(screen.getByText(/no.*matching.*organi/i)).toBeInTheDocument();
-    expect(mocks.orgs).toHaveBeenCalledTimes(2); noMutations();
+    expect(mocks.orgs).toHaveBeenCalledTimes(3); noMutations();
   });
 
   it("keeps deferred organization and candidate reads owned through locale switches without abort/reload", async () => {
@@ -115,7 +118,7 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
     language("zh-CN"); expect(signal.aborted).toBe(false);
     await act(async () => { candidatesRead.resolve([]); }); language("en");
     expect(englishOrgLoading).toMatch(/loading.*organi/i); expect(englishModelLoading).toMatch(/verif|check|loading.*model/i);
-    expect(within(screen.getByRole("region", { name: /prepare.*test/i })).getByTestId("empty")).toHaveTextContent(/no.*(?:testable|test).*model/i);
+    expect(within(screen.getByRole("region", { name: /prepare.*test/i })).getByTestId("empty")).toHaveTextContent(/no enabled standalone models with configured credentials.*test.*budget/i);
     expect(mocks.orgs).toHaveBeenCalledTimes(1); expect(mocks.candidates).toHaveBeenCalledTimes(1); noMutations();
   });
 
@@ -215,7 +218,7 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
     if (source === "organizations") mocks.orgs.mockRejectedValue(failure); else mocks.candidates.mockRejectedValue(failure);
     show(); if (source === "candidates") await chooseOrg();
     const alert = await screen.findByRole("alert"); const chinese = alert.textContent; language("en");
-    expect(alert).toHaveTextContent(/service.*(?:unavailable|contract).*query.*(?:original|existing)/i);
+    expect(alert).toHaveTextContent(/service.*unavailable.*retry.*lookup/i);
     expect(document.body).not.toHaveTextContent("PRIVATE_NETWORK_DETAIL");
     expect(screen.queryByText(/no.*matching.*organi|no.*testable.*model/i)).toBeNull();
     language("zh-CN"); expect(alert.textContent).toBe(chinese);
@@ -352,4 +355,27 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
     expect(history).toHaveAccessibleName(/previous.*tests/i); expect(history).toHaveTextContent(uuid); expect(history).toHaveTextContent(/succeeded|successful/i); expect(history).toHaveTextContent(/settled/i);
     expect(field("recovery-id")).toHaveValue(""); expect(mocks.get).toHaveBeenCalledTimes(2); noMutations();
   });
+});
+
+it("deduplicates recovery history and clears its lookup failure on retry", async () => {
+  mocks.get.mockResolvedValue(record({ testId: uuid, orgId: "org-a" }));
+  show();
+  await chooseOrg();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    fill("recovery-id", uuid);
+    fireEvent.click(screen.getByRole("button", { name: "恢复原测试（仅查询）" }));
+    await screen.findByText(raw);
+    fireEvent.click(screen.getByRole("button", { name: "准备新测试" }));
+  }
+  const history = within(screen.getByRole("region", { name: "之前测试" }));
+  const refresh = history.getByRole("button");
+  expect(history.getByText(/org-a/)).toBeVisible();
+  mocks.get.mockRejectedValueOnce(new TypeError("private"));
+  fireEvent.click(refresh);
+  expect(await history.findByRole("alert")).not.toHaveTextContent("private");
+  fireEvent.click(refresh);
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(history.queryByRole("alert")).toBeNull();
+  expect(mocks.get).toHaveBeenCalledTimes(4);
+  noMutations();
 });

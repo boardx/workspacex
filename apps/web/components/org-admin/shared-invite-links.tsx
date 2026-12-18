@@ -9,31 +9,28 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StateShell, type UiState } from "@/components/state/state-shell";
-import { ApiError } from "@/lib/api-client";
+import { ApiError, getStoredSessionToken } from "@/lib/api-client";
 import { buildSharedInviteLink } from "@/lib/activation-link";
 import {
   createOrgInviteLink, listOrgInviteLinks, revokeOrgInviteLink,
   type ListOrgInviteLinksOut,
 } from "@/lib/live-org-admin";
 import { useI18n } from "@/lib/i18n/provider";
+import { matchesPeople, selectStyle, useLatestRead, useRevokeConfirmation } from "./people-controls";
 import { PopoverSelect } from "./org-admin-screen";
 
 /**
  * 「共享邀请链接」区块（shared-invite-links delta，人类 2026-08-13 三条拍板）——
  * 挂在 `/org-admin` 邀请标签页下方。
  *
- * Slack/Discord 式：一个链接谁点谁能加入。建链选角色/有效期（默认 7 天）/人数上限
- * （默认无上限）；admin 级链接进「待复核」，另一位管理员批准后才签发（拍板③，
- * 发起人视角无自批按钮——照单人邀请消灭死按钮的先例）。
- *
- * 一次性明文展示块与 #953 同一纪律：链接明文只在建链/批准那一次响应里存在，
- * 服务端只存 hash——关闭后**连服务端也给不出来**，只能作废重建。
- * reveal state 由父层（OrgAdminScreen）持有：切标签页不销毁（复核 D1 的同一坑）。
+ * New links grant ordinary membership. Legacy pending-review links can be replaced.
+ * Link secrets live in the parent tenant/user scope only until dismissed or revoked.
  */
 
 type Expiry = z.infer<typeof orgAdmin.OrgInviteLinkExpiry>;
 
 export type SharedLinkReveal = {
+  readonly linkId?: string;
   readonly url: string;
   readonly orgRole: string;
   /** created = 建链即签发；approved = 双人复核批准后签发。 */
@@ -94,9 +91,9 @@ function describeLinkFailure(failure: unknown, t: ReturnType<typeof useI18n>["t"
         return t("orgSharedInvites.membership");
     }
     if (failure.status === 401) return t("orgSharedInvites.unauthorized");
-    return t("orgSharedInvites.httpFailure", { reason: failure.reasonCode ?? t("orgSharedInvites.operationFailed"), status: failure.status });
+    return t(failure.status >= 500 ? "common.http.server" : "orgSharedInvites.failed");
   }
-  return failure instanceof Error ? failure.message : t("orgSharedInvites.failed");
+  return t("orgSharedInvites.failed");
 }
 
 /** 一次性链接展示块（#953 四态纪律：展示 / 已复制 / 复制失败降级 / 关闭消失）。 */
@@ -104,15 +101,23 @@ function SharedLinkRevealBlock({ reveal, onDismiss }: { reveal: SharedLinkReveal
   const { t } = useI18n();
   const [copyState, setCopyState] = React.useState<"idle" | "copied" | "failed">("idle");
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const reset = React.useRef<number | undefined>(undefined);
+  const startCopy = useLatestRead();
+  React.useEffect(() => () => window.clearTimeout(reset.current), []);
   const roleLabel = roleLabelFor(reveal.orgRole, t);
 
   async function copy() {
+    const isCurrent = startCopy();
+    window.clearTimeout(reset.current);
     try {
       await navigator.clipboard.writeText(reveal.url);
+      if (!isCurrent()) return;
       setCopyState("copied");
-      window.setTimeout(() => setCopyState((s) => (s === "copied" ? "idle" : s)), 2500);
+      reset.current = window.setTimeout(() => setCopyState("idle"), 2500);
     } catch {
+      if (!isCurrent()) return;
       setCopyState("failed");
+      inputRef.current?.focus();
       inputRef.current?.select();
     }
   }
@@ -166,28 +171,35 @@ function SharedLinkRevealBlock({ reveal, onDismiss }: { reveal: SharedLinkReveal
   );
 }
 
+// max_uses is a PostgreSQL integer in 20260813100000_shared_org_invite_links.sql.
+const MAX_LINK_USES = 2 ** 31 - 1;
+
 function CreateLinkForm({
-  orgId, onCreated, onFailed,
+  orgId, onCreated, onFailed, onDenied,
 }: {
   orgId: string;
-  onCreated: (out: { status: string; linkToken: string | null; orgRole: string }, notice: Feedback) => void;
+  onCreated: (out: { linkId: string; linkToken: string; orgRole: string }, notice: Feedback) => void;
   onFailed: (msg: Feedback) => void;
+  onDenied: (error: ApiError) => void;
 }) {
   const { t } = useI18n();
   const orgRole = "consultant" as const;
   const [expiry, setExpiry] = React.useState<Expiry>("7d"); // 拍板②：默认 7 天
   const [maxUsesRaw, setMaxUsesRaw] = React.useState(""); // 空 = 无上限（拍板②默认）
   const [fieldError, setFieldError] = React.useState(false);
+  const usesRef = React.useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     let maxUses: number | null = null;
     const trimmed = maxUsesRaw.trim();
     if (trimmed.length > 0) {
       const n = Number(trimmed);
-      if (!Number.isInteger(n) || n <= 0) {
+      if (!/^\d+$/.test(trimmed) || n <= 0 || n > MAX_LINK_USES) {
         setFieldError(true);
+        usesRef.current?.focus();
         return;
       }
       maxUses = n;
@@ -195,15 +207,22 @@ function CreateLinkForm({
     setFieldError(false);
     setSubmitting(true);
     try {
+      const sessionToken = getStoredSessionToken();
       const out = await createOrgInviteLink({ orgId, orgRole, expiry, maxUses });
+      if (getStoredSessionToken() !== sessionToken) return;
+      if (out.status !== "active" || !out.linkToken) {
+        onFailed(t => t("orgPeople.linkUnavailable"));
+        return;
+      }
       setMaxUsesRaw("");
-      const notice: Feedback = (t) =>
-        out.status === "pending-review"
-          ? t("invitation.needsResend")
-          : t("orgSharedInvites.createdNotice", { expiry: expiryLabelFor(expiry, t), limit: maxUses === null ? t("orgSharedInvites.unlimitedNotice") : t("orgSharedInvites.limitNotice", { count: maxUses }) });
-      onCreated({ status: out.status, linkToken: out.linkToken, orgRole }, notice);
+      const notice: Feedback = (t) => t("orgSharedInvites.createdNotice", {
+        expiry: expiryLabelFor(expiry, t),
+        limit: maxUses === null ? t("orgSharedInvites.unlimitedNotice") : t("orgSharedInvites.limitNotice", { count: maxUses }),
+      });
+      onCreated({ linkId: out.linkId, linkToken: out.linkToken, orgRole }, notice);
     } catch (err) {
-      onFailed((t) => describeLinkFailure(err, t));
+      if (isDenied(err)) onDenied(err);
+      else onFailed((t) => describeLinkFailure(err, t));
     } finally {
       setSubmitting(false);
     }
@@ -221,7 +240,7 @@ function CreateLinkForm({
           <Label id="org-admin-shared-link-expiry-label">{t("orgSharedInvites.expiry")}</Label>
           <PopoverSelect
             value={expiry}
-            options={["1d", "7d", "30d"].map((id) => ({ id, label: expiryLabelFor(id, t) }))}
+            options={orgAdmin.OrgInviteLinkExpiry.options.map((id) => ({ id, label: expiryLabelFor(id, t) }))}
             onSelect={(id) => setExpiry(id as Expiry)}
             disabled={submitting}
             testid="org-admin-shared-link-expiry"
@@ -233,6 +252,8 @@ function CreateLinkForm({
           <Input
             id="org-admin-shared-link-max-uses"
             inputMode="numeric"
+            ref={usesRef}
+            aria-describedby={fieldError ? "err-shared-link-max-uses" : undefined}
             value={maxUsesRaw}
             onChange={(e) => {
               setMaxUsesRaw(e.currentTarget.value);
@@ -246,10 +267,10 @@ function CreateLinkForm({
         </div>
       </div>
       {fieldError ? (
-        <p role="alert" data-testid="err-shared-link-max-uses" className="text-10 text-destructive">{t("orgSharedInvites.invalidMaxUses")}</p>
+        <p role="alert" id="err-shared-link-max-uses" data-testid="err-shared-link-max-uses" className="text-12 text-destructive">{t("orgPeople.linkMax", { max: MAX_LINK_USES })}</p>
       ) : null}
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-10 text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-12 text-muted-foreground">
           {t("orgSharedInvites.joinNote")}
         </p>
         <Button type="submit" size="sm" variant="primary" disabled={submitting} data-testid="org-admin-shared-link-create">
@@ -262,11 +283,13 @@ function CreateLinkForm({
 }
 
 function LinkRow({
-  orgId, link, onChanged, onSucceeded, onFailed, onReveal,
+  orgId, link, onChanged, onSucceeded, onFailed, onReveal, onRevoked, onDenied, active,
 }: {
   orgId: string;
   link: ListOrgInviteLinksOut["links"][number];
-  currentUserId: string | null;
+  onRevoked: () => void;
+  onDenied: (error: ApiError) => void;
+  active: () => boolean;
   onChanged: () => void;
   onSucceeded: (text: Feedback) => void;
   onFailed: (text: Feedback) => void;
@@ -274,7 +297,7 @@ function LinkRow({
 }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = React.useState(false);
-  const [confirmingRevoke, setConfirmingRevoke] = React.useState(false);
+  const { confirming: confirmingRevoke, setConfirming: setConfirmingRevoke, trigger, cancel, onKeyDown } = useRevokeConfirmation();
 
   const canRevoke = link.status === "active" || link.status === "pending-review";
   const roleLabel = roleLabelFor(link.orgRole, t);
@@ -284,12 +307,23 @@ function LinkRow({
     setBusy(true);
     try {
       const text = await action();
+      if (!active()) return;
       onSucceeded(text);
       onChanged();
     } catch (err) {
-      onFailed((t) => err instanceof Error && err.message === "replacement-revoke-failed"
-        ? t("invitation.linkReplacementPartial") : describeLinkFailure(err, t));
-      if (err instanceof ApiError && err.reasonCode === "VERSION_CHANGED") onChanged();
+      if (!active()) return;
+      if (isDenied(err)) {
+        onDenied(err);
+        return;
+      }
+      if (err instanceof Error && err.message === "replacement-revoke-failed") {
+        onFailed(t => t("invitation.linkReplacementPartial"));
+      } else if (err instanceof Error && err.message === "replacement-missing") {
+        onFailed(t => t("orgPeople.linkUnavailable"));
+      } else {
+        onFailed(t => describeLinkFailure(err, t));
+      }
+      if (err instanceof ApiError && (err.reasonCode === "VERSION_CHANGED" || err.reasonCode === "INVITE_NOT_FOUND")) onChanged();
     } finally {
       setBusy(false);
       setConfirmingRevoke(false);
@@ -297,7 +331,7 @@ function LinkRow({
   }
 
   return (
-    <li className="flex flex-col gap-2 px-3 py-2" data-testid={`org-admin-shared-link-${link.linkId}`}>
+    <li onKeyDown={onKeyDown} className="flex flex-col gap-2 px-3 py-2" data-testid={`org-admin-shared-link-${link.linkId}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Link2 aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="text-13 font-medium">{roleLabel}</span>
@@ -306,22 +340,29 @@ function LinkRow({
         </Badge>
         <span className="text-10 text-muted-foreground">
           {expiryLabel}
-          {link.expiresAt !== null ? t("orgSharedInvites.expiresAt", { date: new Date(link.expiresAt).toLocaleDateString(locale) }) : t("invitation.needsResend")}
+          {link.expiresAt !== null ? t("orgSharedInvites.expiresAt", { date: new Date(link.expiresAt).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) }) : t("invitation.needsResend")}
         </span>
         <span className="text-10 text-muted-foreground" data-testid={`org-admin-shared-link-${link.linkId}-used`}>
           {t("orgSharedInvites.joinedCount", { count: link.usedCount, limit: link.maxUses !== null ? ` / ${link.maxUses}` : "" })}
         </span>
-        <span className="text-10 text-muted-foreground">{t("orgSharedInvites.createdBy", { name: link.createdBy })}</span>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {link.status === "pending-review" && (
+        <span className="break-all text-12 text-muted-foreground">{t("orgSharedInvites.createdBy", { name: link.createdBy })}</span>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {link.status === "pending-review" && !confirmingRevoke && (
             <Button type="button" size="xs" variant="outline" disabled={busy}
               data-testid={`org-admin-shared-link-${link.linkId}-replace`}
               onClick={() => run(async () => {
+                const sessionToken = getStoredSessionToken();
                 const out = await createOrgInviteLink({ orgId, orgRole: "consultant", expiry: link.expiry, maxUses: link.maxUses });
-                if (out.linkToken) onReveal({ url: buildSharedInviteLink(out.linkToken, window.location.origin), orgRole: "consultant", kind: "created" });
+                if (!active() || getStoredSessionToken() !== sessionToken) throw new Error("scope-changed");
+                if (out.status !== "active" || !out.linkToken) {
+                  onChanged();
+                  throw new Error("replacement-missing");
+                }
+                onReveal({ linkId: out.linkId, url: buildSharedInviteLink(out.linkToken, window.location.origin), orgRole: "consultant", kind: "created" });
                 try {
                   await revokeOrgInviteLink(orgId, link.linkId);
-                } catch {
+                } catch (failure) {
+                  if (isDenied(failure)) throw failure;
                   onChanged();
                   throw new Error("replacement-revoke-failed");
                 }
@@ -333,6 +374,7 @@ function LinkRow({
           {canRevoke && !confirmingRevoke && (
             <Button
               type="button" size="xs" variant="ghost" disabled={busy}
+              ref={trigger}
               className="text-destructive"
               onClick={() => setConfirmingRevoke(true)}
               data-testid={`org-admin-shared-link-${link.linkId}-revoke`}
@@ -361,6 +403,7 @@ function LinkRow({
               onClick={() =>
                 run(async () => {
                   await revokeOrgInviteLink(orgId, link.linkId);
+                  onRevoked();
                   return (t) => t("orgSharedInvites.revokedNotice", { role: roleLabelFor(link.orgRole, t) });
                 })
               }
@@ -370,6 +413,7 @@ function LinkRow({
             </Button>
             <Button
               type="button" size="xs" variant="ghost" disabled={busy}
+              ref={cancel}
               onClick={() => setConfirmingRevoke(false)}
               data-testid={`org-admin-shared-link-${link.linkId}-revoke-confirm-no`}
             >
@@ -382,12 +426,16 @@ function LinkRow({
   );
 }
 
+function isDenied(error: unknown): error is ApiError & { status: 401 | 403 } {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 export function SharedInviteLinksSection({
   orgId, currentUserId, reveal, onReveal,
 }: {
   orgId: string;
   currentUserId: string | null;
-  /** 一次性明文展示 state 由 OrgAdminScreen 持有（切标签页存活，见文件头）。 */
+  /** Scoped to the current organization and signed-in administrator. */
   reveal: SharedLinkReveal | null;
   onReveal: (reveal: SharedLinkReveal | null) => void;
 }) {
@@ -397,22 +445,57 @@ export function SharedInviteLinksSection({
   const [out, setOut] = React.useState<ListOrgInviteLinksOut | null>(null);
   const [banner, setBanner] = React.useState<{ tone: "success" | "error"; text: Feedback } | null>(null);
 
+  const [creator, setCreator] = React.useState("");
+  const [status, setStatus] = React.useState("all");
+  const [mine, setMine] = React.useState(false);
+  const matches = matchesPeople(creator);
+  const filtered = out?.links.filter(link => matches(link.createdBy) &&
+    (!mine || currentUserId === link.createdByUserId) &&
+    (status === "all" || status === link.status));
+  const startRead = useLatestRead();
+  // Keep linked writes alive across row filtering, but not after a session
+  // transition or a definitive rejection from the service.
+  const mounted = React.useRef(true);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const active = React.useCallback(() => mounted.current, []);
+  const deny = React.useCallback((error: ApiError) => {
+    mounted.current = false;
+    startRead();
+    setOut(null);
+    setFailureMessage(error);
+    setState("denied");
+  }, [startRead]);
+
   const load = React.useCallback(async () => {
+    if (!active()) return;
+    const isCurrent = startRead();
     setState("loading");
     setFailureMessage(null);
     try {
       const result = await listOrgInviteLinks(orgId);
+      if (!isCurrent()) return;
       setOut(result);
       setState(result.links.length === 0 ? "empty" : "default");
     } catch (err) {
-      if (err instanceof ApiError && err.status === 403) {
-        setState("denied");
+      if (!isCurrent()) return;
+      setOut(null);
+      if (isDenied(err)) {
+        deny(err);
         return;
       }
       setFailureMessage(err);
       setState("dep-failed");
     }
-  }, [orgId]);
+  }, [orgId, startRead, active, deny]);
+
+  // A revoked, expired or exhausted link should no longer be offered for copying.
+  React.useEffect(() => {
+    const target = reveal?.linkId && out?.links.find(link => link.linkId === reveal.linkId);
+    if (reveal && (state === "denied" || (target && target.status !== "active"))) onReveal(null);
+  }, [state, out, reveal, onReveal]);
 
   React.useEffect(() => {
     void load();
@@ -434,25 +517,26 @@ export function SharedInviteLinksSection({
         {t("orgSharedInvites.description")}
       </p>
 
-      <CreateLinkForm
+      {state !== "denied" && <CreateLinkForm
         orgId={orgId}
+        onDenied={deny}
         onCreated={(created, notice) => {
+          if (!active()) return;
           setBanner({ tone: "success", text: notice });
-          if (created.linkToken !== null) {
-            onReveal({
-              url: buildSharedInviteLink(created.linkToken, window.location.origin),
-              orgRole: created.orgRole,
-              kind: "created",
-            });
-          }
+          onReveal({
+            linkId: created.linkId,
+            url: buildSharedInviteLink(created.linkToken, window.location.origin),
+            orgRole: created.orgRole,
+            kind: "created",
+          });
           void load();
         }}
         onFailed={(text) => setBanner({ tone: "error", text })}
-      />
+      />}
 
-      {reveal && <SharedLinkRevealBlock reveal={reveal} onDismiss={() => onReveal(null)} />}
+      {state !== "denied" && reveal && <SharedLinkRevealBlock key={reveal.linkId} reveal={reveal} onDismiss={() => onReveal(null)} />}
 
-      {banner ? (
+      {state !== "denied" && banner ? (
         <div
           role={banner.tone === "error" ? "alert" : "status"}
           data-testid="org-admin-shared-link-banner"
@@ -470,15 +554,31 @@ export function SharedInviteLinksSection({
         state={state}
         emptyHint={t("orgSharedInvites.empty")}
         depFailure={{ what: failureMessage ? describeLinkFailure(failureMessage, t) : t("orgSharedInvites.unavailable"), retry: load }}
-        denial={{ layer: "organization", reason: t("orgSharedInvites.denied") }}
+        denial={{ layer: "organization", reason: t(failureMessage instanceof ApiError && failureMessage.status === 401 ? "common.http.auth" : "orgSharedInvites.denied") }}
       >
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <Input type="search" className="flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.linkCreator")} placeholder={t("orgPeople.linkCreator")} value={creator} onChange={e => setCreator(e.target.value)} />
+          <select className={selectStyle} value={status} onChange={e => setStatus(e.target.value)} aria-label={t("orgPeople.linkFilter")}>
+            <option value="all">{t("orgPeople.allStatuses")}</option>
+            {orgAdmin.OrgInviteLinkStatus.options.map(option => <option key={option} value={option}>{statusLabelFor(option, t)}</option>)}
+          </select>
+          {currentUserId && <label className="flex items-center gap-2 text-13">
+            <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t("orgPeople.mine")}
+          </label>}
+          {(creator || mine || status !== "all") && <Button variant="ghost" size="sm" type="button" onClick={() => { setCreator(""); setMine(false); setStatus("all"); }}>
+            {t("orgPeople.reset")}
+          </Button>}
+        </div>
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border" data-testid="org-admin-shared-link-list">
-          {out?.links.map((link) => (
+          {filtered?.length === 0 && <li role="status" className="p-5 text-center text-13 text-muted-foreground">{t("orgPeople.noMatches")}</li>}
+          {filtered?.map((link) => (
             <LinkRow
               key={link.linkId}
               orgId={orgId}
               link={link}
-              currentUserId={currentUserId}
+              onDenied={deny}
+              active={active}
+              onRevoked={() => { if (reveal?.linkId === link.linkId) onReveal(null); }}
               onReveal={onReveal}
               onChanged={() => void load()}
               onSucceeded={(text) => setBanner({ tone: "success", text })}
