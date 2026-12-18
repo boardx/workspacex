@@ -25,6 +25,7 @@ import {
 import type { UiState } from "@/lib/ui-state";
 import { openBoardxRealtimeAsr, type BoardxRealtimeAsrHandle } from "@/lib/BoardxRealtimeAsrClient";
 import { LiveRecordingError } from "@/lib/live-recording";
+import { readTranscriptForRecovery } from "@/lib/transcript-recovery";
 import { RealtimeReconnect, isRetryableTranscriptionError, transcriptionFailureReason } from "@/lib/realtime-reconnect";
 import type { RealtimeAsrFinalEvent, RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
 import type { RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
@@ -71,9 +72,19 @@ function replaceTranscriptionLocation(sessionId: string | null) {
  * - `initialSessionId`：`?session=<id>` 直达某条转写（项目页资源列表链过来）——转写没有独立详情路由，
  *   这里在挂载后按 id 读取并进入工作区。
  */
-export function TranscriptionHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null }: {
+type HistoryProps = {
   uiState: UiState; projectId?: string | null; initialCreateOpen?: boolean; initialSessionId?: string | null;
-}) {
+};
+
+export function TranscriptionHistory(props: HistoryProps) {
+  const session = useOptionalSession()?.session;
+  // Reset the entire recording lifetime on an identity change, but keep it on token refresh.
+  const owner = session ? JSON.stringify([session.currentOrgId, session.userId]) : "anonymous";
+  return <PersonalHistory key={owner} {...props} sessionToken={session?.sessionToken ?? null} />;
+}
+
+function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null, sessionToken }:
+  HistoryProps & { sessionToken: string | null }) {
   const { t, locale } = useI18n();
   const localeRef = React.useRef(locale);
   localeRef.current = locale;
@@ -104,34 +115,23 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       permStatus?.removeEventListener?.("change", handleChange);
     };
   }, []);
-  const sessionContext = useOptionalSession();
-  /**
-   * #1057 —— bearer 只有一条来源：真实 SessionProvider 的会话。
-   *
-   * 这里此前落到 `undefined`，而 `apiRequest` 把 `undefined` 定义为"调用方没表态"，
-   * 于是回落去读 `localStorage` 的 `wsx.sessionToken`（见 `api-client.ts` 的
-   * `opts.sessionToken !== undefined ? … : getStoredSessionToken()`）。结果是：真实会话
-   * 已经没有身份了，这一屏仍然带着上一位用户留下的陈旧 token 去问 API——页面看起来是
-   * 登录态，直到 `POST /recording/realtime-asr/sessions` 才报一个通用错误。
-   *
-   * `?? null` 把"没有会话"表达成显式的**不带 bearer**（fail-closed），与全仓其他真实
-   * 会话消费点一致（`chat-read-screen` / `copilotkit-v2-shell` / `rail-notifications`
-   * 都是 `session?.sessionToken ?? null`）。同一事实不得有第二处来源。
-   */
-  const sessionToken = sessionContext?.session?.sessionToken ?? null;
   const isGuest = isGuestWorkspaceSession(sessionToken);
   const [guestFallback, setGuestFallback] = React.useState(false);
-  const listEpoch = React.useRef(0);
+  // The list may briefly lag a successful permanent delete, even on a new request.
+  const deletedIds = React.useRef(new Set<string>());
   const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string } | null>(null);
   const [items, setItems] = React.useState<readonly TranscriptionHistoryItem[]>([]);
-  const [partialList, setPartialList] = React.useState(false);
+  const [listWarning, setListWarning] = React.useState<"rec.history.partial" | "rec.history.loadFailed" | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [operationError, setOperationError] = React.useState<string | null>(null);
   const [listRevision, setListRevision] = React.useState(0);
   const [activeTag, setActiveTag] = React.useState<ActiveTag>();
   const [tagsFailed, setTagsFailed] = React.useState(false);
-  const [tags, setTags] = React.useState<readonly string[]>([]);
+  const [tagOptions, setTags] = React.useState<readonly string[]>([]);
+  // The filter uses exact tag equality on both the server and the guest store.
+  const tags = React.useMemo(() => [...new Set(tagOptions)].sort(new Intl.Collator(locale).compare), [tagOptions, locale]);
+  const knownTags = React.useMemo(() => new Map(tags.map(tag => [tag, 0] as const)), [tags]);
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [query, setQuery] = React.useState("");
   const searchQuery = query.trim();
@@ -147,12 +147,17 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const [createOpen, setCreateOpen] = React.useState(initialCreateOpen);
   const createOpener = React.useRef<HTMLButtonElement | null>(null);
   const openCreate: React.MouseEventHandler<HTMLButtonElement> = (event) => {
-    openRequest.current?.abort();
+    cancelDetailRead();
     createOpener.current = event.currentTarget;
     setCreateOpen(true);
   };
   const [openingId, setOpeningId] = React.useState<string | null>(null);
   const openRequest = React.useRef<AbortController | null>(null);
+  function cancelDetailRead() {
+    openRequest.current?.abort();
+    openRequest.current = null;
+    setOpeningId(null);
+  }
   React.useEffect(() => () => openRequest.current?.abort(), [sessionToken]);
   const [editItem, setEditItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [deleteItem, setDeleteItem] = React.useState<TranscriptionHistoryItem | null>(null);
@@ -181,7 +186,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   const receivedFinalIdsRef = React.useRef(new Set<string>());
   const generationRef = React.useRef(0);
   const openingRef = React.useRef(false);
-  const mountedRef = React.useRef(true);
+  const needsReadback = React.useRef(false);
   const abortRef = React.useRef<AbortController | null>(null);
   const restartRef = React.useRef<() => void>(() => undefined);
   const retryRef = React.useRef<RealtimeReconnect | null>(null);
@@ -193,41 +198,52 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   React.useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const epoch = listEpoch.current;
     const previous = loadedFilter.current;
     const sameFilter = previous && previous.token === sessionToken && previous.query === searchQuery && previous.tag === activeTag;
     setLoading(!sameFilter);
-    setPartialList(false);
+    if (!sameFilter) setListWarning(null);
     setLoadError(null);
     const input = {
       ...(searchQuery ? { query: searchQuery } : {}),
       ...(activeTag === undefined ? {} : { tag: activeTag }),
     };
-    void loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
+    const load = () => loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
       .then((result) => {
-        if (!active || listEpoch.current !== epoch) return;
+        if (!active) return;
         loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
         setGuestFallback(false);
-        setItems(result.items.map((entry) => toHistoryItem(entry, localeRef.current)));
-        setPartialList(result.partial);
+        setItems(result.items.filter(entry => !deletedIds.current.has(entry.sessionId))
+          .map((entry) => toHistoryItem(entry, localeRef.current)));
+        setListWarning(result.partial ? "rec.history.partial" : null);
       })
       .catch((error: unknown) => {
-        if (!active || listEpoch.current !== epoch) return;
+        if (!active) return;
         if (isGuest) {
           loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
           setGuestFallback(true);
           setLoadError(null);
-          setPartialList(false);
+          setListWarning(null);
           setItems(listGuestTranscriptions(input).map((entry) => toHistoryItem(entry, localeRef.current)));
           return;
         }
+        if (sameFilter && isTemporaryListError(error)) {
+          setListWarning("rec.history.loadFailed");
+          return;
+        }
+        loadedFilter.current = null;
+        setListWarning(null);
         setLoadError(error instanceof Error ? error.message : "TRANSCRIPTION_LIST_FAILED");
       })
       .finally(() => {
         if (active) setLoading(false);
       });
+    // Hide mismatched results and cancel older requests immediately. Only delay typing.
+    const deferSearch = searchQuery && searchQuery !== previous?.query;
+    const timer = deferSearch ? window.setTimeout(() => void load(), 200) : undefined;
+    if (!deferSearch) void load();
     return () => {
       active = false;
+      window.clearTimeout(timer);
       controller.abort();
     };
   }, [activeTag, isGuest, listRevision, searchQuery, sessionToken]);
@@ -268,13 +284,15 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       setNotice({ key: "rec.notice.created", name: draft.name });
       replaceTranscriptionLocation(detail.sessionId);
       setActiveSession(detail);
-      await refreshTags();
+      void refreshTags();
       return;
     }
     const summary = await createPersonalTranscription({
       name: draft.name,
       tags: [...draft.tags],
     }, sessionToken);
+    // The original owner may have signed out or left while this POST was in flight.
+    if (!historyRef.current) return;
     setListRevision(current => current + 1);
     if (projectId) {
       try {
@@ -282,14 +300,17 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       } catch {
         setOperationError("PROJECT_LINK_FAILED");
       }
+      if (!historyRef.current) return;
     }
     setNotice({ key: "rec.notice.created", name: draft.name });
     replaceTranscriptionLocation(summary.sessionId);
     setActiveSession({ ...summary, content: "" });
-    await refreshTags();
+    void refreshTags();
   }
 
   async function saveMetadata(item: TranscriptionHistoryItem, draft: NewTranscriptionDraft) {
+    if (draft.name === item.title && draft.tags.length === item.tags.length &&
+        draft.tags.every((tag, index) => tag === item.tags[index])) return;
     if (guestFallback) {
       const updated = updateGuestTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] });
       if (updated) {
@@ -310,25 +331,25 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }
 
   async function removeTranscription(item: TranscriptionHistoryItem) {
-    if (guestFallback) {
-      deleteGuestTranscription(item.id);
-      ++listEpoch.current;
-      setItems((current) => current.filter((entry) => entry.id !== item.id));
-      setNotice({ key: "rec.notice.deleted", name: item.title });
-      void refreshTags();
-      return;
+    if (guestFallback) deleteGuestTranscription(item.id);
+    else {
+      await deletePersonalTranscription(item.id, sessionToken);
+      deletedIds.current.add(item.id);
     }
-    await deletePersonalTranscription(item.id, sessionToken);
-    ++listEpoch.current;
+    setOperationError(null);
     setItems((current) => current.filter((entry) => entry.id !== item.id));
     setNotice({ key: "rec.notice.deleted", name: item.title });
+    setListRevision(current => current + 1);
     void refreshTags();
   }
 
   const stoppingHistory = React.useRef(new Set<string>());
+  const [stoppingIds, setStoppingIds] = React.useState<ReadonlySet<string>>(new Set());
   async function stopLegacyTranscription(item: TranscriptionHistoryItem) {
     if (stoppingHistory.current.has(item.id)) return;
+    cancelDetailRead();
     stoppingHistory.current.add(item.id);
+    setStoppingIds(new Set(stoppingHistory.current));
     setOperationError(null);
     try {
       const updated = guestFallback
@@ -343,6 +364,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       setOperationError(error instanceof Error ? error.message : "TRANSCRIPTION_STOP_FAILED");
     } finally {
       stoppingHistory.current.delete(item.id);
+      setStoppingIds(new Set(stoppingHistory.current));
     }
   }
 
@@ -374,7 +396,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
 
   async function startRealtimeTranscription(automatic = false) {
     if (!activeSession || streamRef.current || stoppingRef.current || openingRef.current) return;
-    const recovering = automatic || reconnectableError;
+    const recovering = automatic || reconnectableError || needsReadback.current;
     if (!automatic) { retryRef.current!.begin(); if (!recovering) setConnectionNotice(null); }
     const generation = ++generationRef.current;
     const current = () => generation === generationRef.current;
@@ -392,10 +414,12 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       streamRef.current = null;
       const retryable = isRetryableTranscriptionError(reason);
       retryableFailure = retryable;
+      needsReadback.current = true;
       setStreamError(message);
       setReconnecting(retryable);
       if (retryable) setConnectionNotice("rec.error.interrupted");
-      if (!openingRef.current) retryRef.current!.failed(retryable);
+      if (!retryable) retryRef.current!.cancel();
+      else if (!openingRef.current) retryRef.current!.failed(true);
     };
     setStreamError(null);
     setReconnectableError(false);
@@ -406,8 +430,9 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     setStreamState("connecting");
     try {
       if (recovering) {
-        const saved = await readPersonalTranscription(activeSession.sessionId, sessionToken, abort.signal);
+        const saved = await readTranscriptForRecovery(activeSession.sessionId, sessionToken, abort.signal, "reconnect");
         if (!current()) return;
+        needsReadback.current = false;
         setActiveSession(saved);
       }
       const handle = await openBoardxRealtimeAsr(activeSession.sessionId, {
@@ -416,8 +441,13 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         deviceId: micDevices.selectedDeviceId ?? undefined,
         handlers: {
           onState: (state) => {
-            if (!current() || failed) return;
-            setStreamState(stoppingRef.current && state === "idle" ? "stopping" : state);
+            if (!current() || failed || stoppingRef.current) return;
+            if (state === "idle") {
+              // The server can complete independently, with no local stop click.
+              void refreshCompleted(activeSession.sessionId);
+              return;
+            }
+            setStreamState(state);
             if (state === "recording") { setReconnecting(false); setStreamError(null); retryRef.current!.connected(); }
           },
           onInterim: (text) => { if (current() && !failed) setInterimSegment(text); },
@@ -439,91 +469,107 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       const reason = transcriptionFailureReason(error);
       reportFailure(reason, streamErrorKey(error instanceof LiveRecordingError ? error.kind : reason));
     } finally {
-      openingRef.current = false;
       if (current()) {
-        if (failed) retryRef.current!.failed(retryableFailure);
-      } else if (mountedRef.current && stoppingRef.current) {
-        stoppingRef.current = false;
-        setStreamState("idle");
+        openingRef.current = false;
+        if (failed && retryableFailure) retryRef.current!.failed(true);
       }
     }
   }
   restartRef.current = () => void startRealtimeTranscription(true);
 
+  function cancelStartup() {
+    ++generationRef.current;
+    openingRef.current = false;
+    abortRef.current?.abort();
+    setInputLevel(0);
+    setInterimSegment("");
+    setFlowState("normal");
+    setStreamState("idle");
+    setStreamError(null);
+    setReconnectableError(false);
+  }
+
+  // A completed ASR handshake already confirms persistence. A failed GET
+  // leaves the confirmed text readable and the next capture resumable.
+  async function refreshCompleted(sessionId: string) {
+    const generation = ++generationRef.current;
+    const request = new AbortController();
+    abortRef.current = request;
+    retryRef.current!.cancel();
+    streamRef.current = null;
+    openingRef.current = false;
+    stoppingRef.current = true;
+    setStreamState("stopping");
+    setReconnecting(false);
+    setInterimSegment("");
+    setInputLevel(0);
+    setActiveSession(current => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
+    try {
+      const detail = await readTranscriptForRecovery(sessionId, sessionToken, request.signal, "completed");
+      if (generation !== generationRef.current) return;
+      setActiveSession(current => current?.sessionId === sessionId ? detail : current);
+      needsReadback.current = false;
+      setStreamError(null);
+      setListRevision(value => value + 1);
+    } catch {
+      if (generation !== generationRef.current) return;
+      needsReadback.current = true;
+      setStreamError("rec.error.refresh");
+    } finally {
+      if (generation === generationRef.current) {
+        setStreamState("idle");
+        stoppingRef.current = false;
+      }
+    }
+  }
+
   async function stopRealtimeTranscription() {
+    if (stoppingRef.current || !activeSession) return;
     retryRef.current!.cancel();
     setReconnecting(false);
-    if (openingRef.current) {
-      ++generationRef.current;
-      abortRef.current?.abort();
-      stoppingRef.current = true;
-      setStreamState("stopping");
-      setStreamError(null);
-      return;
-    }
     const handle = streamRef.current;
-    const sessionId = activeSession?.sessionId;
-    if (!handle && activeSession?.status === "recording") {
-      setStreamError(null);
-      setReconnectableError(false);
-      setStreamState("stopping");
-      try {
-        const updated = await stopPersonalTranscription(activeSession.sessionId, sessionToken);
-        setActiveSession((current) => current ? { ...current, ...updated } : current);
-        setListRevision((current) => current + 1);
-        setStreamState("idle");
-      } catch {
-        setStreamState("error");
-        setStreamError("rec.error.legacyStop");
-      }
+    if (!handle && (openingRef.current || reconnecting)) {
+      cancelStartup();
       return;
     }
-    if (!handle || !sessionId || stoppingRef.current) {
-      setStreamState("idle");
-      setStreamError(null);
-      return;
-    }
+    const { sessionId } = activeSession;
+    if (!handle && activeSession.status !== "recording") return;
+
+    const generation = generationRef.current;
     stoppingRef.current = true;
     setStreamError(null);
     setReconnectableError(false);
     setStreamState("stopping");
     setInputLevel(0);
     try {
-      await handle.stop();
+      if (handle) await handle.stop();
+      else {
+        // A legacy recording has no local stream. Its stop response owns the status.
+        const updated = guestFallback ? stopGuestTranscription(sessionId) : await stopPersonalTranscription(sessionId, sessionToken);
+        if (!updated) throw new Error("TRANSCRIPTION_STOP_FAILED");
+        setActiveSession(current => current?.sessionId === sessionId ? { ...current, ...updated } : current);
+        setListRevision(value => value + 1);
+        setStreamState("idle");
+        stoppingRef.current = false;
+        return;
+      }
     } catch (error) {
+      if (generation !== generationRef.current) return;
+      ++generationRef.current;
       setStreamState("error");
-      setStreamError(error instanceof Error && error.message === "FINISH_TIMEOUT"
+      setInterimSegment("");
+      if (handle) {
+        needsReadback.current = true;
+        setActiveSession(current => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
+      }
+      setStreamError(!handle ? "rec.error.legacyStop" : error instanceof Error && error.message === "FINISH_TIMEOUT"
         ? "rec.error.finishTimeout"
         : "rec.error.stopInterrupted");
       streamRef.current = null;
       stoppingRef.current = false;
       return;
     }
-    // A completed ASR handshake already confirms persistence. A failed GET must
-    // not turn that successful stop into a failed transcription.
-    setInterimSegment("");
-    setActiveSession((current) => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
-    try {
-      let updated: PersonalTranscriptionDetail | undefined;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          updated = await readPersonalTranscription(sessionId, sessionToken);
-          break;
-        } catch (error) {
-          if (attempt === 2) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
-        }
-      }
-      if (updated) setActiveSession((current) => current?.sessionId === sessionId ? updated : current);
-      setStreamError(null);
-      setListRevision((current) => current + 1);
-    } catch {
-      setStreamError("rec.error.refresh");
-    } finally {
-      setStreamState("idle");
-      streamRef.current = null;
-      stoppingRef.current = false;
-    }
+    if (generation === generationRef.current) await refreshCompleted(sessionId);
   }
 
   async function saveContent(content: string) {
@@ -544,35 +590,43 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
   }
 
   React.useEffect(() => {
-    mountedRef.current = true;
     const generationCounter = generationRef;
     const online = () => retryRef.current!.online();
     window.addEventListener("online", online);
     return () => {
       window.removeEventListener("online", online);
       retryRef.current!.cancel();
-      mountedRef.current = false;
       ++generationCounter.current;
       abortRef.current?.abort();
-      void streamRef.current?.stop().catch(() => undefined);
+      if (!stoppingRef.current) void streamRef.current?.stop().catch(() => undefined);
     };
   }, []);
 
   // `?session=<id>` 直达：只在挂载时读一次；读不到就留在列表并如实报错。
+  const openedLink = React.useRef<string | null>(null);
+  const currentSessionId = activeSession?.sessionId;
   React.useEffect(() => {
-    if (!initialSessionId || !sessionToken) return;
+    if (!initialSessionId || !sessionToken || openedLink.current === initialSessionId) return;
+    if (currentSessionId) {
+      openedLink.current = initialSessionId;
+      return;
+    }
     const request = new AbortController();
     openRequest.current?.abort();
     openRequest.current = request;
     readPersonalTranscription(initialSessionId, sessionToken, request.signal)
-      .then((detail) => { if (!request.signal.aborted) setActiveSession(detail); })
+      .then((detail) => {
+        if (request.signal.aborted) return;
+        openedLink.current = initialSessionId;
+        setActiveSession(detail);
+      })
       .catch((cause: unknown) => {
         if (request.signal.aborted) return;
         if (cause instanceof ApiError && cause.status === 404 && new URL(window.location.href).searchParams.get("session") === initialSessionId) replaceTranscriptionLocation(null);
         setOperationError("TRANSCRIPTION_READ_FAILED");
       });
     return () => request.abort();
-  }, [initialSessionId, sessionToken]);
+  }, [initialSessionId, sessionToken, currentSessionId]);
 
   useBrowserTitle(activeSession?.name || t("navigation.recording"));
 
@@ -602,11 +656,9 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
       onBack={() => {
         if (streamRef.current || stoppingRef.current) return;
         retryRef.current!.cancel();
-        ++generationRef.current;
-        abortRef.current?.abort();
+        cancelStartup();
+        needsReadback.current = false;
         setReconnecting(false);
-        setStreamState("idle");
-        setStreamError(null);
         setConnectionNotice(null);
         returnFocusId.current = activeSession.sessionId;
         replaceTranscriptionLocation(null);
@@ -618,7 +670,7 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
     <section ref={historyRef} data-testid="rec-history-page" className="min-h-full bg-background">
       <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
         <ProjectBreadcrumb projectId={projectId} sub="transcript" className="" />
-        <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t("rec.history.description")} count={loading || loadError || partialList ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
+        <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t("rec.history.description")} count={loading || loadError || listWarning ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
         <div
           data-testid="rec-mic-readiness-banner"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-muted/40 px-3 py-2 text-12 text-muted-foreground"
@@ -639,31 +691,31 @@ export function TranscriptionHistory({ uiState, projectId = null, initialCreateO
         </div>
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
-        {partialList && <div role="alert" className="flex items-center gap-3 text-sm">{t("rec.history.partial")}<Button variant="outline" onClick={() => setListRevision(value => value + 1)}>{t("rec.history.reload")}</Button></div>}
+        {listWarning && <div role="alert" className="flex items-center gap-3 text-sm">{t(listWarning)}<Button variant="outline" onClick={() => { setListRevision(value => value + 1); focusSearch(); }}>{t("rec.history.reload")}</Button></div>}
         {notice && <p role="status" data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
         {tagsFailed && <div role="alert" data-testid="rec-history-tag-error" className="flex flex-wrap items-center gap-3 text-13">
           {t("rec.history.tagsFailed")}
           <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
         </div>}
         {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(operationError === "PROJECT_LINK_FAILED" ? "rec.history.projectLinkFailed" : "rec.history.operationFailed")}</p>}
-        <HistoryState openingId={openingId}
+        <HistoryState openingId={openingId} stoppingIds={stoppingIds}
           uiState={loadError ? "dep-failed" : loading && uiState === "default" ? "loading" : uiState}
           items={sort === "recent" ? items : [...items].reverse()}
           filtered={activeTag !== undefined || !!query.trim()}
           onRetry={() => { setListRevision((current) => current + 1); if (tagsFailed) void refreshTags(); focusSearch(); }}
           onClearFilters={() => { setQuery(""); setActiveTag(undefined); focusSearch(); }}
           onOpen={(item) => void openTranscription(item)}
-          onEdit={setEditItem}
+          onEdit={item => { cancelDetailRead(); setEditItem(item); }}
           onStop={(item) => void stopLegacyTranscription(item)}
-          onDelete={setDeleteItem}
+          onDelete={item => { cancelDetailRead(); setDeleteItem(item); }}
         />
       </div>
 
       <CreateTranscriptionDialog openerRef={createOpener} open={createOpen} onOpenChange={(open) => {
         setCreateOpen(open);
-        if (!open && new URLSearchParams(window.location.search).has("create")) replaceTranscriptionLocation(null);
-      }} onCreate={createTranscription} knownTags={new Map(tags.map((t) => [t, 0] as const))} />
-      {editItem && <EditTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, editItem.id)} initialName={editItem.title} initialTags={editItem.tags}
+        if (!open && historyRef.current && new URLSearchParams(window.location.search).has("create")) replaceTranscriptionLocation(null);
+      }} onCreate={createTranscription} knownTags={knownTags} />
+      {editItem && <EditTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, editItem.id)} initialName={editItem.title} initialTags={editItem.tags} knownTags={knownTags}
         onOpenChange={(open) => { if (!open) setEditItem(null); }}
         onSave={(draft) => saveMetadata(editItem, draft)} />}
       {deleteItem && <DeleteTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, deleteItem.id)} name={deleteItem.title}
@@ -692,6 +744,9 @@ function streamErrorKey(reason: string): MessageKey {
     "TICKET_EXPIRED": "rec.error.TICKET_EXPIRED",
     "ASR_PROVIDER_UNAVAILABLE": "rec.error.ASR_PROVIDER_UNAVAILABLE",
     "CONNECTION_FAILED": "rec.error.CONNECTION_FAILED",
+    "AUDIO_BACKPRESSURE": "rec.error.AUDIO_BACKPRESSURE",
+    "START_TIMEOUT": "rec.error.START_TIMEOUT",
+    "FINISH_TIMEOUT": "rec.error.finishTimeout",
     "permission-denied": "rec.error.permission-denied",
     "no-microphone": "rec.error.no-microphone",
     "capture-failed": "rec.error.capture-failed",
@@ -700,9 +755,10 @@ function streamErrorKey(reason: string): MessageKey {
 }
 
 function HistoryState({
-  openingId, uiState, items, filtered, onRetry, onClearFilters, onOpen, onEdit, onStop, onDelete,
+  openingId, stoppingIds, uiState, items, filtered, onRetry, onClearFilters, onOpen, onEdit, onStop, onDelete,
 }: {
   openingId: string | null;
+  stoppingIds: ReadonlySet<string>;
   uiState: UiState;
   filtered: boolean;
   onRetry: () => void;
@@ -713,7 +769,10 @@ function HistoryState({
   onStop: (item: TranscriptionHistoryItem) => void;
   onDelete: (item: TranscriptionHistoryItem) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const dateFormat = React.useMemo(() => new Intl.DateTimeFormat(locale, {
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }), [locale]);
   if (uiState === "loading") {
     return (
       <div data-testid="loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>
@@ -740,34 +799,36 @@ function HistoryState({
   }
   return (
     <div data-testid="rec-history-grid" className={RESOURCE_GRID_CLASS}>
-      {items.map((item) => <HistoryCard loading={openingId === item.id} key={item.id} item={item} onOpen={onOpen} onEdit={onEdit} onStop={onStop} onDelete={onDelete} />)}
+      {items.map((item) => <HistoryCard loading={openingId === item.id} stopping={stoppingIds.has(item.id)}
+        dateFormat={dateFormat} key={item.id} item={item} onOpen={onOpen} onEdit={onEdit} onStop={onStop} onDelete={onDelete} />)}
     </div>
   );
 }
 
 function HistoryCard({
-  loading, item,
+  loading, stopping, dateFormat, item,
   onOpen, onEdit, onStop, onDelete,
 }: {
   loading: boolean;
+  stopping: boolean;
+  dateFormat: Intl.DateTimeFormat;
   item: TranscriptionHistoryItem;
   onOpen: (item: TranscriptionHistoryItem) => void;
   onEdit: (item: TranscriptionHistoryItem) => void;
   onStop: (item: TranscriptionHistoryItem) => void;
   onDelete: (item: TranscriptionHistoryItem) => void;
 }) {
-  const { t, locale } = useI18n();
-  const localeRef = React.useRef(locale);
-  localeRef.current = locale;
+  const { t } = useI18n();
+  const updatedAt = Date.parse(item.updatedAt);
   return (
     <StudioHistoryCard testId={`rec-history-card-${item.id}`} title={item.title}
       status={<Badge tone={item.status === "recording" ? "warning" : item.status === "failed" ? "danger" : "neutral"}>{item.status === "recording" ? t("rec.history.recording") : item.status === "failed" ? t("rec.history.failed") : (item.durationMs === undefined ? item.duration === "00:00" : item.durationMs === 0) ? t("rec.history.pending") : t("rec.history.resume")}</Badge>}
       description={t("rec.history.personal")} tags={item.tags}
-      metadata={<><span>{item.duration}</span><time dateTime={item.updatedAt}>{new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(item.updatedAt))}</time></>}
-      primaryAction={<WorkflowActionButton loading={loading} data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t("rec.history.open")}</WorkflowActionButton>}
+      metadata={<><span>{item.duration}</span>{Number.isFinite(updatedAt) && <time dateTime={item.updatedAt}>{dateFormat.format(updatedAt)}</time>}</>}
+      primaryAction={<WorkflowActionButton loading={loading || stopping} data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t(stopping ? "rec.workspace.stopping" : "rec.history.open")}</WorkflowActionButton>}
       management={
         <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
+          <DropdownMenu.Trigger asChild disabled={stopping}><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content align="end" className="z-50 min-w-32 rounded-md border border-border bg-card p-1 shadow-md">
             {item.status === "recording" && <DropdownMenu.Item data-testid={`rec-history-stop-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onStop(item)}><Square className="h-4 w-4" aria-hidden />{t("rec.history.stop")}</DropdownMenu.Item>}
             <DropdownMenu.Item data-testid={`rec-history-edit-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onEdit(item)}><Pencil className="h-4 w-4" aria-hidden />{t("rec.history.edit")}</DropdownMenu.Item>
@@ -800,6 +861,10 @@ export function toHistoryItem(item: PersonalTranscriptionSummary, locale: Locale
   };
 }
 
+function isTemporaryListError(error: unknown) {
+  return error instanceof TypeError || error instanceof ApiError && (error.status >= 500 || [408, 429].includes(error.status));
+}
+
 async function loadAllPersonalTranscriptions(
   input: { readonly query?: string; readonly tag?: string },
   sessionToken: string | null,
@@ -814,8 +879,7 @@ async function loadAllPersonalTranscriptions(
       page = await listPersonalTranscriptions(cursor === undefined ? input : { ...input, cursor }, sessionToken, signal);
     } catch (cause) {
       signal.throwIfAborted();
-      const temporary = cause instanceof TypeError || cause instanceof ApiError && (cause.status >= 500 || [408, 429].includes(cause.status));
-      if (items.size && temporary) return { items: [...items.values()], partial: true };
+      if (items.size && isTemporaryListError(cause)) return { items: [...items.values()], partial: true };
       throw cause;
     }
     signal.throwIfAborted();

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RecApp } from "@/components/rec/rec-app";
+import { ApiError } from "@/lib/api-client";
 import { mockIdentity } from "@/lib/identity";
 
 // These regressions exercise recording behavior; authentication belongs to shell tests.
@@ -16,6 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const api = vi.hoisted(() => ({
+  orgId: "org-yuanyang",
   create: vi.fn(),
   list: vi.fn(),
   read: vi.fn(),
@@ -43,7 +45,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/session/session-provider", () => ({
-  useOptionalSession: () => ({ session: { sessionToken: "session-token", currentOrgId: "org-yuanyang" } }),
+  useOptionalSession: () => ({ session: { sessionToken: "session-token", userId: "rec-user", currentOrgId: api.orgId } }),
 }));
 
 vi.mock("@/lib/live-personal-transcriptions", () => ({
@@ -76,6 +78,7 @@ const EUROPE = {
 } as const;
 
 beforeEach(() => {
+  api.orgId = "org-yuanyang";
   api.create.mockReset();
   api.list.mockReset();
   api.read.mockReset();
@@ -121,7 +124,7 @@ beforeEach(() => {
 });
 
 function renderHistory() {
-  render(
+  return render(
     <RecApp
       identity={mockIdentity("org-yuanyang", null)}
       uiState="default"
@@ -412,7 +415,7 @@ describe("实时转录历史工作台", () => {
     fireEvent.click(screen.getByTestId("rec-live-toggle"));
 
     await waitFor(() => expect(api.stopAsr).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(api.read).toHaveBeenCalledWith("europe-entry", "session-token"));
+    await waitFor(() => expect(api.read).toHaveBeenCalledWith("europe-entry", "session-token", expect.any(AbortSignal)));
     expect(screen.getByTestId("rec-live-content")).toHaveTextContent("已持久化的尾部结果");
   });
 
@@ -726,5 +729,127 @@ describe("实时转录历史工作台", () => {
 
     expect(screen.getByTestId("rec-prep")).toBeVisible();
     expect(screen.queryByTestId("rec-history-page")).not.toBeInTheDocument();
+  });
+});
+
+describe("personal transcription recovery boundaries", () => {
+  async function beginCapture() {
+    const view = renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onState("recording"));
+    api.read.mockClear();
+    return view;
+  }
+
+  it("releases a server-completed capture, refreshes its tail and allows recording again", async () => {
+    await beginCapture();
+    api.read.mockResolvedValue({ ...EUROPE, content: "服务端确认的尾句" });
+    act(() => { api.handlers!.onInterim("未确认"); api.handlers!.onState("idle"); });
+    expect(await screen.findByText("服务端确认的尾句")).toBeVisible();
+    expect(screen.queryByTestId("rec-live-interim")).toBeNull();
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.openAsr).toHaveBeenCalledTimes(2));
+    expect(api.stopAsr).not.toHaveBeenCalled();
+  });
+
+  it("expires a stalled completion read, preserving the final and ignoring a late response", async () => {
+    await beginCapture();
+    let release!: (value: unknown) => void;
+    api.read.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByTestId("rec-live-toggle"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(api.read.mock.calls[0]?.[2]?.aborted).toBe(true);
+      expect(screen.getByTestId("rec-live-toggle")).toBeEnabled();
+      expect(screen.getByTestId("rec-live-error")).toHaveTextContent("转录已停止");
+      await act(async () => release({ ...EUROPE, content: "迟到读回" }));
+      expect(screen.getByTestId("rec-live-content")).not.toHaveTextContent("迟到读回");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("does not retry denied reads after a successful stop", async () => {
+    await beginCapture();
+    api.read.mockRejectedValue(new ApiError(403, "FORBIDDEN", {}));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    expect(await screen.findByTestId("rec-live-error")).toHaveTextContent("转录已停止");
+    expect(api.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts the final read when leaving the route without sending stop twice", async () => {
+    const view = await beginCapture();
+    api.read.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.read).toHaveBeenCalledTimes(1));
+    view.unmount();
+    expect(api.read.mock.calls[0]?.[2]?.aborted).toBe(true);
+    expect(api.stopAsr).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops late callbacks after a failed stop before the next capture", async () => {
+    await beginCapture();
+    const old = api.handlers!;
+    api.stopAsr.mockRejectedValue(new Error("FINISH_TIMEOUT"));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    expect(await screen.findByTestId("rec-live-error")).toHaveTextContent("未及时确认");
+    act(() => {
+      old.onFinal({ captureId: "capture-live", segmentId: "late", ordinal: 4, text: "过期尾句", startMs: 0, endMs: 1 });
+      old.onError("CONNECTION_FAILED");
+    });
+    expect(screen.getByTestId("rec-live-content")).not.toHaveTextContent("过期尾句");
+    expect(screen.queryByText("正在重连")).toBeNull();
+  });
+
+  it("shows device guidance instead of offering to reconnect to a missing microphone", async () => {
+    await beginCapture();
+    act(() => api.handlers!.onError("no-microphone"));
+    expect(screen.getByTestId("rec-live-error")).toHaveTextContent("未找到可用麦克风");
+    expect(screen.queryByTestId("rec-live-reconnect-dialog")).toBeNull();
+  });
+
+  it("explains audio backlog instead of reporting a generic startup failure", async () => {
+    await beginCapture();
+    act(() => api.handlers!.onError("AUDIO_BACKPRESSURE"));
+    expect(screen.getByTestId("rec-live-error")).toHaveTextContent("音频积压");
+  });
+
+  it("recovers a stalled reconnect read without opening a socket against stale text", async () => {
+    await beginCapture();
+    api.read.mockImplementationOnce(() => new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      act(() => api.handlers!.onError("CONNECTION_FAILED"));
+      await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+      expect(api.read.mock.calls[0]?.[2]?.aborted).toBe(true);
+      expect(api.read).toHaveBeenCalledTimes(2);
+      expect(api.openAsr).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("clears a stale recording status when a resumed capture fails to stop", async () => {
+    await beginCapture();
+    act(() => api.handlers!.onError("CONNECTION_FAILED"));
+    api.read.mockResolvedValue({ ...EUROPE, status: "recording", content: "恢复正文" });
+    await waitFor(() => expect(api.openAsr).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    act(() => api.handlers!.onState("recording"));
+    api.stopAsr.mockRejectedValue(new Error("FINISH_TIMEOUT"));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    await screen.findByTestId("rec-live-error");
+    expect(screen.getByTestId("rec-live-toggle")).toHaveTextContent("继续转录");
+  });
+
+  it("isolates the active capture and visible content on organization change", async () => {
+    const view = await beginCapture();
+    const old = api.handlers!;
+    api.orgId = "org-next";
+    api.list.mockResolvedValue({ items: [], nextCursor: null });
+    view.rerender(<RecApp identity={mockIdentity("org-next", null)} uiState="default" screen="live"
+      carrier="interview" view="facilitator" qs={{}} />);
+    act(() => old.onInterim("旧组织"));
+    expect(screen.queryByTestId("rec-live-workspace")).toBeNull();
+    expect(api.stopAsr).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("rec-history-empty")).toBeVisible();
   });
 });

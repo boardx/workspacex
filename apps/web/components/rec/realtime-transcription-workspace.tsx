@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ArrowDown, ArrowLeft, Check, Copy, Download, Mic, Pencil, Search, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Check, ChevronDown, ChevronUp, Copy, Download, Mic, Pencil, Search, X } from "lucide-react";
 import { personalRealtimeTranscription as C } from "@repo/contracts";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   computeTranscriptStats,
   formatPersonalTranscriptMarkdown,
   searchTranscriptMatches,
+  transcriptMatchOffsets,
   triggerTextDownload,
 } from "@/lib/transcript-workspace-tools";
 
@@ -158,6 +159,8 @@ function TranscriptionSession({
     return () => window.removeEventListener("beforeunload", protect);
   }, [dirtyDraft, captureReturnBlocked]);
   const [saving, setSaving] = React.useState(false);
+  const savePending = React.useRef(false);
+  const [downloadFailed, setDownloadFailed] = React.useState(false);
   const [saveError, setSaveError] = React.useState<MessageKey | null>(null);
   const [copiedText, setCopiedText] = React.useState<string | null>(null);
   const [copyError, setCopyError] = React.useState<MessageKey | null>(null);
@@ -173,7 +176,7 @@ function TranscriptionSession({
   const canStop = recording || streamState === "connecting";
   const activeInterim = streamState === "error" ? "" : interimSegment;
   const visibleContent = [session.content, activeInterim].filter(Boolean).join(session.content && activeInterim ? " " : "");
-  const copyText = editing ? draft : visibleContent;
+  const copyText = editing ? draft : session.content;
   const copied = copiedText === copyText;
   React.useEffect(() => {
     if (copiedText === null) return;
@@ -183,6 +186,9 @@ function TranscriptionSession({
   const followingRef = React.useRef(true);
   const [scrolledAway, setScrolledAway] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [matchIndex, setMatchIndex] = React.useState(0);
+  const searchCountId = React.useId();
+  const activeMark = React.useRef<HTMLElement>(null);
   const [elapsedMs, setElapsedMs] = React.useState(0);
   const elapsedRef = React.useRef(0);
   React.useEffect(() => {
@@ -202,29 +208,55 @@ function TranscriptionSession({
     return () => window.clearInterval(timer);
   }, [streamState]);
   const transcriptStats = React.useMemo(() => computeTranscriptStats(copyText), [copyText]);
+  const matches = React.useMemo(() => transcriptMatchOffsets(session.content, searchQuery), [session.content, searchQuery]);
+  const activeIndex = Math.max(0, Math.min(matchIndex, matches.length - 1));
   const searchResult = React.useMemo(
-    () => searchTranscriptMatches(session.content, searchQuery),
-    [session.content, searchQuery],
+    () => searchTranscriptMatches(session.content, searchQuery, activeIndex, matches),
+    [session.content, searchQuery, activeIndex, matches],
   );
+  function moveMatch(step: number) {
+    if (matches.length) setMatchIndex((activeIndex + step + matches.length) % matches.length);
+  }
+  function changeSearch(value: string) {
+    setSearchQuery(value);
+    setMatchIndex(0);
+  }
   React.useEffect(() => { followingRef.current = true; setScrolledAway(false); }, [session.sessionId]);
   const transcriptScrollRef = React.useRef<HTMLDivElement>(null);
   const followTranscript = streamState === "recording" || streamState === "stopping";
+  const browsingMatches = !editing && matches.length > 0;
   React.useEffect(() => {
     const body = transcriptScrollRef.current;
-    if (followTranscript && followingRef.current && body) body.scrollTop = body.scrollHeight;
-  }, [followTranscript, visibleContent, session.sessionId]);
+    if (followTranscript && !browsingMatches && followingRef.current && body) body.scrollTop = body.scrollHeight;
+  }, [followTranscript, browsingMatches, visibleContent, session.sessionId]);
+  React.useEffect(() => {
+    const body = transcriptScrollRef.current;
+    const mark = activeMark.current;
+    if (!browsingMatches || !body || !mark) return;
+    // Move only the transcript viewport, leaving the shell and keyboard focus in place.
+    const viewport = body.getBoundingClientRect();
+    const hit = mark.getBoundingClientRect();
+    if (hit.top < viewport.top || hit.bottom > viewport.bottom) {
+      body.scrollTop += hit.top - viewport.top - (body.clientHeight - hit.height) / 2;
+    }
+  }, [browsingMatches, activeIndex, searchQuery]);
 
   function exportTranscript(format: "md" | "txt") {
     if (!copyText) return;
     const safeName = (session.name || "transcript").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 80);
-    if (format === "md") {
-      triggerTextDownload(
-        `${safeName}.md`,
-        formatPersonalTranscriptMarkdown(session.name, copyText, session.updatedAt),
-        "text/markdown;charset=utf-8",
-      );
-    } else {
-      triggerTextDownload(`${safeName}.txt`, `${copyText.trim()}\n`, "text/plain;charset=utf-8");
+    setDownloadFailed(false);
+    try {
+      if (format === "md") {
+        triggerTextDownload(
+          `${safeName}.md`,
+          formatPersonalTranscriptMarkdown(session.name, copyText, session.updatedAt),
+          "text/markdown;charset=utf-8",
+        );
+      } else {
+        triggerTextDownload(`${safeName}.txt`, copyText, "text/plain;charset=utf-8");
+      }
+    } catch {
+      setDownloadFailed(true);
     }
   }
 
@@ -243,9 +275,11 @@ function TranscriptionSession({
     }
   }
 
+  const saveBlocked = saving || changedDuringEdit || recording || busy;
   async function saveContent() {
-    if (!onSaveContent || changedDuringEdit) return;
+    if (!onSaveContent || saveBlocked || savePending.current) return;
     if (draft === session.content) { setEditing(false); return; }
+    savePending.current = true;
     setSaving(true);
     setSaveError(null);
     try {
@@ -254,6 +288,7 @@ function TranscriptionSession({
     } catch {
       setSaveError("rec.workspace.saveFailed");
     } finally {
+      savePending.current = false;
       setSaving(false);
     }
   }
@@ -338,6 +373,7 @@ function TranscriptionSession({
 
         {editing && !canStop && <p id="rec-edit-capture-hint" className="text-12 text-muted-foreground">{t("rec.workspace.editCaptureHint")}</p>}
         {returnBlocked && <p id="rec-return-hint" className="text-12 text-muted-foreground">{returnHint}</p>}
+        {downloadFailed && <p role="alert" className="text-12 text-destructive">{t("rec.workspace.downloadFailed")}</p>}
         {copyError && <p role="alert" data-testid="rec-live-copy-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(copyError)}</p>}
         {(errorMessage || saveError) && <p role="alert" data-testid="rec-live-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{errorMessage || (saveError ? t(saveError) : null)}</p>}
         {projectLinkFailed && <p role="alert" data-testid="rec-project-link-error" className="text-12 text-destructive">{t("rec.history.projectLinkFailed")}</p>}
@@ -360,6 +396,7 @@ function TranscriptionSession({
                   )}
                 </div>
                 <p data-testid="rec-live-reading-hint" className="mt-1 text-12 text-muted-foreground">{editing ? t("rec.workspace.editHint") : recording || busy ? t("rec.workspace.recordingHint") : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint")}</p>
+                {activeInterim && <p className="text-12 text-muted-foreground">{t("rec.workspace.confirmedOnly")}</p>}
               </div>
               <div className={`grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center ${editing ? "grid-cols-1" : "grid-cols-2"}`}>
                 <WorkflowActionButton data-testid="rec-live-copy" type="button" variant="outline"
@@ -386,13 +423,24 @@ function TranscriptionSession({
               </div>
             </div>
             {!editing && session.content && (
-              <div className="mt-3 flex items-center gap-2">
-                <div className="relative flex-1">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="relative min-w-32 flex-1">
                   <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     type="search"
                     value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
+                    onChange={(event) => changeSearch(event.target.value)}
+                    aria-describedby={searchQuery.trim() ? searchCountId : undefined}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        moveMatch(event.shiftKey ? -1 : 1);
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        changeSearch("");
+                      }
+                    }}
                     placeholder={t("studioSuite.rec.searchPlaceholder")}
                     aria-label={t("studioSuite.rec.searchAria")}
                     data-testid="rec-live-search"
@@ -400,9 +448,21 @@ function TranscriptionSession({
                   />
                 </div>
                 {searchQuery.trim() && (
-                  <span data-testid="rec-live-search-count" className="shrink-0 text-11 text-muted-foreground tabular-nums">
-                    {t("studioSuite.rec.searchMatches", { count: searchResult.matchCount })}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span id={searchCountId} role="status" data-testid="rec-live-search-count" className="text-11 text-muted-foreground tabular-nums">
+                      {matches.length > 1
+                        ? t("rec.workspace.matchPosition", { index: activeIndex + 1, total: matches.length })
+                        : t("studioSuite.rec.searchMatches", { count: matches.length })}
+                    </span>
+                    {matches.length > 1 && <>
+                      <Button type="button" size="icon" variant="ghost" aria-label={t("rec.workspace.previousMatch")} onClick={() => moveMatch(-1)}>
+                        <ChevronUp aria-hidden className="h-4 w-4" />
+                      </Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label={t("rec.workspace.nextMatch")} onClick={() => moveMatch(1)}>
+                        <ChevronDown aria-hidden className="h-4 w-4" />
+                      </Button>
+                    </>}
+                  </div>
                 )}
               </div>
             )}
@@ -413,9 +473,10 @@ function TranscriptionSession({
               {changedDuringEdit && <p role="alert" className="text-sm text-destructive">{t("rec.workspace.editConflict")}</p>}
               <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
                     event.preventDefault();
-                    if (!saving && !changedDuringEdit) void saveContent();
+                    void saveContent();
                   } else if (event.key === "Escape" && !saving) {
                     event.preventDefault();
                     setSaveError(null);
@@ -427,7 +488,7 @@ function TranscriptionSession({
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>
                   <X aria-hidden className="h-4 w-4" />{t("common.cancel")}
                 </WorkflowActionButton>
-                <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saving || changedDuringEdit} loading={saving}
+                <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saveBlocked} loading={saving}
                   onClick={() => void saveContent()}>{saving ? t("rec.workspace.saving") : t("studio.save")}</WorkflowActionButton>
               </WorkflowActionBar>
             </div>
@@ -445,7 +506,8 @@ function TranscriptionSession({
                   {searchQuery.trim()
                     ? searchResult.parts.map((part, i) =>
                         part.match
-                          ? <mark key={i} className="rounded bg-accent px-0.5 text-accent-foreground">{part.text}</mark>
+                          ? <mark key={i} ref={part.active ? activeMark : undefined} aria-current={part.active || undefined}
+                              className={part.active ? "rounded bg-primary text-primary-foreground" : "rounded bg-accent text-accent-foreground"}>{part.text}</mark>
                           : <React.Fragment key={i}>{part.text}</React.Fragment>,
                       )
                     : session.content}
@@ -453,13 +515,14 @@ function TranscriptionSession({
                   {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground">{activeInterim}</span>}
                 </p>
               </div>
-              {followTranscript && scrolledAway && (
+              {followTranscript && (scrolledAway || browsingMatches) && (
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
                   data-testid="rec-live-jump-latest"
                   onClick={() => {
+                    changeSearch("");
                     followingRef.current = true;
                     setScrolledAway(false);
                     if (transcriptScrollRef.current) {
