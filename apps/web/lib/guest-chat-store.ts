@@ -277,7 +277,10 @@ export async function hydrateGuestThreadsFromCore(options?: {
   const task = (async () => {
     try {
       const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
-      const resp = await fetchFn(`${base}/api/chat/threads`, { method: "GET" });
+      const resp = await fetchFn(`${base}/api/chat/threads`, {
+        method: "GET",
+        headers: { Authorization: "Bearer guest-local-offline" },
+      });
       if (!resp.ok) return false;
       const data = (await resp.json()) as {
         groups?: Array<{
@@ -291,11 +294,26 @@ export async function hydrateGuestThreadsFromCore(options?: {
       };
       const cards = (data.groups ?? []).flatMap((g) => g.cards ?? []);
       hydratedThreadsFromCore = true;
-      if (cards.length === 0) return false;
+      const coreIds = new Set(cards.map((c) => c.id).filter((id): id is string => Boolean(id)));
 
       const existing = readRecords(options?.storage);
       const byId = new Map(existing.map((r) => [r.id, r]));
       let changed = false;
+
+      // Remove polluted non-guest / AIDT-internal / test threads that no longer belong to guest-local.
+      for (const [id, rec] of Array.from(byId.entries())) {
+        const isPolluted =
+          rec.title.startsWith("当前环节：") ||
+          rec.title.startsWith("请根据以下已确认的工作坊六步成果") ||
+          id.startsWith("live-stream-proof-") ||
+          id.startsWith("aidt-") ||
+          (rec.messages.length === 0 && !coreIds.has(id));
+        if (isPolluted) {
+          byId.delete(id);
+          changed = true;
+        }
+      }
+
       for (const card of cards) {
         if (!card.id || byId.has(card.id)) continue;
         const ts = card.lastActivityAt || new Date().toISOString();
@@ -345,6 +363,7 @@ export async function hydrateGuestThreadDetailFromCore(
     const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
     const resp = await fetchFn(`${base}/api/chat/threads/${encodeURIComponent(threadId)}`, {
       method: "GET",
+      headers: { Authorization: "Bearer guest-local-offline" },
     });
     if (!resp.ok) return null;
     const data = (await resp.json()) as {

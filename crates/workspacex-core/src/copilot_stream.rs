@@ -548,6 +548,7 @@ impl ThinkTagFilter {
 
 fn persist_assistant_reply_sqlite(
     state: &GatewayState,
+    owner_id: &str,
     thread_id: &str,
     run_id: &str,
     message_id: &str,
@@ -558,11 +559,19 @@ fn persist_assistant_reply_sqlite(
     if thread_id.trim().is_empty() || trimmed.is_empty() {
         return;
     }
+    // Never pollute Chat sidebar with internal AIDT workshop step prompts.
+    let first_trimmed = first_user_text.trim();
+    if thread_id.starts_with("aidt-")
+        || first_trimmed.starts_with("当前环节：")
+        || first_trimmed.starts_with("请根据以下已确认的工作坊六步成果")
+    {
+        return;
+    }
     let now = now_iso8601();
-    let title: String = if first_user_text.trim().is_empty() {
+    let title: String = if first_trimmed.is_empty() {
         trimmed.chars().take(40).collect()
     } else {
-        first_user_text.trim().chars().take(40).collect()
+        first_trimmed.chars().take(40).collect()
     };
     let record = json!({
         "id": message_id,
@@ -577,8 +586,8 @@ fn persist_assistant_reply_sqlite(
     });
     if let Ok(conn) = state.local_workspace.conn.lock() {
         let _ = conn.execute(
-            "INSERT OR IGNORE INTO local_chat_threads VALUES (?1,NULL,?2,0,1,'private',0,?3,?3)",
-            params![thread_id, title, now],
+            "INSERT OR IGNORE INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id) VALUES (?1,NULL,?2,0,1,'private',0,?3,?3,?4)",
+            params![thread_id, title, now, owner_id],
         );
         let _ = conn.execute(
             "INSERT OR REPLACE INTO local_chat_messages VALUES (?1,?2,?3,?4)",
@@ -1087,6 +1096,7 @@ pub(crate) async fn core_copilotkit_stream(
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
     let state_clone = Arc::clone(&state);
     let payload_clone = payload.clone();
+    let chat_owner_id = crate::local_api_modules::resolve_chat_owner_id(&headers);
 
     tokio::spawn(async move {
         let message_id = format!("msg-{}", Uuid::new_v4().simple());
@@ -1310,6 +1320,7 @@ pub(crate) async fn core_copilotkit_stream(
 
         persist_assistant_reply_sqlite(
             &state_clone,
+            &chat_owner_id,
             &chat_thread_id,
             &run_id,
             &message_id,

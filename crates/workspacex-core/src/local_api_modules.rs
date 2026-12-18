@@ -9,11 +9,12 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::{header, Method, StatusCode};
+use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::gateway::GatewayState;
@@ -34,12 +35,16 @@ pub(crate) fn init_module_tables(conn: &Connection) -> Result<(), String> {
          CREATE TABLE IF NOT EXISTS local_realtime_transcriptions (session_id TEXT PRIMARY KEY, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS local_whiteboards (board_id TEXT PRIMARY KEY, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS local_whiteboard_tags (tag_id TEXT PRIMARY KEY, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);
-         CREATE TABLE IF NOT EXISTS local_chat_threads (thread_id TEXT PRIMARY KEY, project_id TEXT, title TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, visibility_scope TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS local_chat_threads (thread_id TEXT PRIMARY KEY, project_id TEXT, title TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, visibility_scope TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, owner_id TEXT NOT NULL DEFAULT 'guest-local');
          CREATE TABLE IF NOT EXISTS local_chat_messages (message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, record_json TEXT NOT NULL, created_at TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS local_feedback_items (feedback_id TEXT PRIMARY KEY, status TEXT NOT NULL, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS local_feedback_drafts (draft_id TEXT PRIMARY KEY, record_json TEXT NOT NULL, updated_at TEXT NOT NULL);",
     )
     .map_err(|e| format!("init local_api_modules schema failed: {e}"))?;
+    let _ = conn.execute(
+        "ALTER TABLE local_chat_threads ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest-local'",
+        [],
+    );
 
     // Seed built-in survey templates when empty.
     let now = now_iso8601();
@@ -1124,6 +1129,38 @@ async fn handle_whiteboard_and_canvas_routes(
 
 // ── D09: Chat Thread Persistence & Plan Control ─────────────────────────────
 
+/// Derive a strict per-account owner namespace for `local_chat_threads` so guest-local
+/// chats and authenticated cloud-account chats never leak across accounts (UB-19).
+pub(crate) fn resolve_chat_owner_id(headers: &HeaderMap) -> String {
+    if let Some(uid) = headers
+        .get("x-workspacex-user-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "guest-local-user")
+    {
+        return format!("user:{uid}");
+    }
+    let Some(raw_auth) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+    else {
+        return "guest-local".to_string();
+    };
+    let token = raw_auth
+        .strip_prefix("Bearer ")
+        .or_else(|| raw_auth.strip_prefix("bearer "))
+        .unwrap_or(raw_auth)
+        .trim();
+    if token.is_empty() || token == "guest-local-offline" {
+        return "guest-local".to_string();
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(token.as_bytes());
+    let digest = format!("{:x}", hasher.finalize());
+    format!("cloud:{}", &digest[..16])
+}
+
 async fn handle_chat_and_plan_routes(
     state: &Arc<GatewayState>,
     method: &Method,
@@ -1133,6 +1170,8 @@ async fn handle_chat_and_plan_routes(
     locale: &str,
     req: Request,
 ) -> Option<Response> {
+    let owner_id = resolve_chat_owner_id(req.headers());
+
     // GET /chat/threads
     if *method == Method::GET && path == "/chat/threads" {
         let q_f = query.get("q").map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
@@ -1141,9 +1180,9 @@ async fn handle_chat_and_plan_routes(
         let mut recent_cards = Vec::new();
         if let Ok(conn) = state.local_workspace.conn.lock() {
             if let Ok(mut stmt) = conn.prepare(
-                "SELECT thread_id, title, pinned, visibility_scope, archived, updated_at FROM local_chat_threads ORDER BY pinned DESC, updated_at DESC",
+                "SELECT thread_id, title, pinned, visibility_scope, archived, updated_at FROM local_chat_threads WHERE owner_id = ?1 ORDER BY pinned DESC, updated_at DESC",
             ) {
-                if let Ok(rows) = stmt.query_map([], |r| {
+                if let Ok(rows) = stmt.query_map(params![owner_id], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
@@ -1218,7 +1257,7 @@ async fn handle_chat_and_plan_routes(
                     .unwrap_or(if locale == "en" { "New Local Chat" } else { "新建本地对话" });
                 let vis = body.get("visibilityScope").and_then(|v| v.as_str()).unwrap_or("private");
                 if let Ok(conn) = state.local_workspace.conn.lock() {
-                    let _ = conn.execute("INSERT INTO local_chat_threads VALUES (?1,?2,?3,0,1,?4,0,?5,?5)", params![tid, project_id, title, vis, now]);
+                    let _ = conn.execute("INSERT INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id) VALUES (?1,?2,?3,0,1,?4,0,?5,?5,?6)", params![tid, project_id, title, vis, now, owner_id]);
                 }
                 return Some(
                     Json(json!({ "threadId": tid, "version": 1, "auditEventId": audit_id, "impactScope": null }))
@@ -1320,7 +1359,7 @@ async fn handle_chat_and_plan_routes(
                 "createdAt": now
             });
             if let Ok(conn) = state.local_workspace.conn.lock() {
-                let _ = conn.execute("INSERT OR IGNORE INTO local_chat_threads VALUES (?1,NULL,?2,0,1,'private',0,?3,?3)", params![thread_id, text.chars().take(40).collect::<String>(), now]);
+                let _ = conn.execute("INSERT OR IGNORE INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id) VALUES (?1,NULL,?2,0,1,'private',0,?3,?3,?4)", params![thread_id, text.chars().take(40).collect::<String>(), now, owner_id]);
                 let _ = conn.execute("INSERT INTO local_chat_messages VALUES (?1,?2,?3,?4)", params![msg_id, thread_id, message.to_string(), now]);
                 let _ = conn.execute("UPDATE local_chat_threads SET updated_at = ?1 WHERE thread_id = ?2", params![now, thread_id]);
             }
