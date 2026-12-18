@@ -25,15 +25,18 @@ type Device = keyof typeof deviceIcons;
 type Preview = { device: Device; onDevice: (device: Device) => void };
 
 export function DevicePicker({ device, onDevice }: Preview) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <div className="flex flex-wrap justify-center gap-1">
       {(["desktop", "tablet", "mobile"] as const).map(size => {
         const Icon = deviceIcons[size];
         return (
-          <Button key={size} type="button" size="sm" variant={device === size ? "secondary" : "ghost"}
-            aria-pressed={device === size} onClick={() => onDevice(size)}>
-            <Icon aria-hidden className="size-4" />{t(`survey.design.${size}`)}
+          <Button key={size} type="button" size="sm" variant="ghost" className={`px-1.5 sm:px-2.5 ${device === size ? "bg-card text-accent-foreground shadow-sm ring-1 ring-border" : ""}`}
+            title={t(`survey.design.${size}`)} aria-pressed={device === size} onClick={() => onDevice(size)}>
+            <Icon aria-hidden className="size-4" />
+            <span className={locale === "en" ? "sr-only sm:not-sr-only lg:sr-only xl:not-sr-only" : undefined}>
+              {t(`survey.design.${size}`)}
+            </span>
           </Button>
         );
       })}
@@ -148,7 +151,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, onExit }
         <DevicePicker device={device} onDevice={onDevice} />
         <Button type="button" variant="outline" onClick={() => onExit()}>{t("survey.design.exitTrial")}</Button>
       </div>
-      <div ref={scroller} tabIndex={-1} className={`mx-auto w-full flex-1 overflow-y-auto survey-scrollbar bg-background px-4 py-6 ${device === "mobile" ? "max-w-sm" : device === "tablet" ? "max-w-2xl" : "max-w-4xl"}`}>
+      <div ref={scroller} tabIndex={-1} className={`relative mx-auto w-full flex-1 overflow-y-auto survey-scrollbar bg-background px-4 py-6 ${device === "mobile" ? "max-w-sm" : device === "tablet" ? "max-w-2xl" : "max-w-4xl"}`}>
         <div className="mx-auto space-y-6">
           <header className="border-b border-border pb-5 text-center">
             <h1 className="break-words text-20 font-semibold tracking-tight sm:text-24">{surveyTitle || t("survey.design.untitledSurvey")}</h1>
