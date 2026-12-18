@@ -136,9 +136,11 @@ export class AiCatalogAdminController {
     @Param("orgId") org: string,
     @Param("kind", new ZodBodyPipe(C.Kind)) kind: string,
     @Param("id") id: string,
+    @Query(new ZodBodyPipe(C.operations.orgDetail.in))
+    query: z.infer<typeof C.operations.orgDetail.in>,
   ) {
     await this.service.authorizeAuthoring(p, org);
-    return this.service.detail(org, kind, id, {}, p.userId);
+    return this.service.detail(org, kind, id, query, p.userId);
   }
   @Post(C.operations.orgCreate.path)
   async orgCreate(

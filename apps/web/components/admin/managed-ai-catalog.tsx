@@ -1,0 +1,505 @@
+"use client";
+import { skillCatalogTitle } from "@/lib/skill-catalog-copy";
+import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
+import { Upload, Plus } from "lucide-react";
+import * as React from "react";
+import { useI18n } from "@/lib/i18n/provider";
+import {
+  authorCatalog,
+  type CatalogAudience,
+  createPlatformAiCatalogEntry,
+  getPlatformAiCatalogEntry,
+  listPlatformAiCatalog,
+  setPlatformAiCatalogState,
+  updatePlatformAiCatalogEntry,
+  type AiCatalogDetail,
+  type AiCatalogEntry,
+  type AiCatalogKind,
+  type AiCatalogPage,
+  type AiCatalogWrite,
+} from "@/lib/ai-catalog-admin";
+import { CatalogOrganizationPicker } from "./catalog-organization-picker";
+import { CatalogReviewAudit } from "./catalog-publication-reviews";
+import { AiCatalogList } from "./ai-catalog-list";
+import { AdminModal } from "./panel";
+import { PlatformLegacySkillActions } from "./platform-legacy-skill-actions";
+import { AiCatalogDefinitionForm } from "./ai-catalog-definition-form";
+import { Button } from "@/components/ui/button";
+
+export function ManagedAiCatalog({
+  orgId,
+  kind,
+  draftsOnly,
+}: {
+  kind: AiCatalogKind;
+  orgId: string | null;
+  draftsOnly: boolean;
+}) {
+  const { t, locale } = useI18n();
+  const author = React.useMemo(
+    () => (orgId === null ? null : authorCatalog(orgId)),
+    [orgId],
+  );
+  const [audience, setAudience] = React.useState<CatalogAudience["audience"]>(
+    orgId ? "internal" : "all",
+  );
+  const [targets, setTargets] = React.useState<string[]>([]);
+  const [page, setPage] = React.useState<AiCatalogPage>({
+    entries: [],
+    nextCursor: null,
+  });
+  const [status, setStatus] = React.useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<
+    "aiCatalog.saved" | "aiCatalog.operationDone" | "aiCatalog.submitted" | null
+  >(null);
+  const [refresh, setRefresh] = React.useState(0);
+  const [importing, setImporting] = React.useState(false);
+  function statusOf(row: AiCatalogEntry) {
+    if (draftsOnly && row.kind === "agent" && row.hasDraft) return t("aiCatalog.pendingVersion");
+    if (row.reviewStatus === "pending") return t("aiCatalog.pending");
+    if (row.published) return t("aiCatalog.published");
+    return t(row.reviewStatus === "rejected" ? "aiCatalog.returned" : "aiCatalog.draft");
+  }
+  const [selected, setSelected] = React.useState<string | null>(null);
+  const [editing, setEditing] = React.useState<AiCatalogDetail | null>(null);
+  const [disableEntry, setDisableEntry] = React.useState<AiCatalogEntry | null>(
+    null,
+  );
+  const [creating, setCreating] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const generation = React.useRef(0);
+  const detailRequest = React.useRef(0);
+  const selectEntry = React.useCallback((key: string | null) => {
+    detailRequest.current++;
+    setSelected(key);
+    setTargets([]);
+    setAudience(orgId ? "internal" : "all");
+  }, [orgId]);
+  // Switching tabs keeps the loaded pages but drops the old selection and publication target.
+  React.useEffect(() => {
+    selectEntry(null);
+  }, [draftsOnly, selectEntry]);
+  const invalidateRequests = React.useCallback(() => {
+    generation.current++;
+  }, []);
+  const keyOf = (row: AiCatalogEntry) =>
+    `${row.entityType ?? row.kind}:${row.id}`;
+  React.useEffect(() => {
+    const request = ++generation.current;
+    setStatus("loading");
+    setSelected(null);
+    setEditing(null);
+    setCreating(false);
+    setBusy(false);
+    setError(null);
+    void (author?.list ?? listPlatformAiCatalog)(kind).then(
+      (result) => {
+        if (request === generation.current) {
+          setPage(result);
+          setStatus("ready");
+        }
+      },
+      () => {
+        if (request === generation.current) {
+          setError(t("aiCatalog.failed"));
+          setStatus("error");
+        }
+      },
+    );
+    return invalidateRequests;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [author, kind, refresh, invalidateRequests]);
+  const moreRequest = React.useRef<number | null>(null);
+  async function more() {
+    if (!page.nextCursor || busy || moreRequest.current === generation.current)
+      return;
+    const cursor = page.nextCursor;
+    setError(null);
+    moreRequest.current = generation.current;
+    const request = generation.current;
+    setBusy(true);
+    try {
+      const result = await (author?.list ?? listPlatformAiCatalog)(
+        kind,
+        page.nextCursor,
+      );
+      if (request === generation.current)
+        setPage((current) => {
+          const entries = new Map(
+            current.entries.map((row) => [keyOf(row), row]),
+          );
+          for (const row of result.entries) entries.set(keyOf(row), row);
+          return {
+            entries: [...entries.values()],
+            nextCursor: result.nextCursor === cursor ? null : result.nextCursor,
+          };
+        });
+    } catch (failure) {
+      if (request === generation.current)
+        setError(aiCatalogFailureText(failure, t));
+    } finally {
+      if (moreRequest.current === request) moreRequest.current = null;
+      if (request === generation.current) setBusy(false);
+    }
+  }
+  const [preview, setPreview] = React.useState<AiCatalogDetail | null>(null);
+  async function edit(row: AiCatalogEntry, readOnly = false) {
+    const request = generation.current;
+    const ticket = ++detailRequest.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await (author?.detail ?? getPlatformAiCatalogEntry)(row);
+      if (request !== generation.current || ticket !== detailRequest.current) return;
+      if (readOnly) setPreview(result);
+      else setEditing(result);
+    } catch (failure) {
+      if (request === generation.current && ticket === detailRequest.current)
+        setError(aiCatalogFailureText(failure, t));
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  }
+  async function save(definition: AiCatalogWrite) {
+    if (busy) return;
+    const request = generation.current;
+    const current = editing;
+    if (current?.definition.kind === "skill-contract") return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (current)
+        await (author?.update ?? updatePlatformAiCatalogEntry)(
+          current.entry,
+          definition,
+        );
+      else await (author?.create ?? createPlatformAiCatalogEntry)(definition);
+      if (request !== generation.current) return;
+      setEditing(null);
+      setCreating(false);
+      setNotice("aiCatalog.saved");
+      setRefresh((n) => n + 1);
+    } catch (failure) {
+      if (request === generation.current)
+        setError(aiCatalogFailureText(failure, t));
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  }
+  async function changeState(
+    row: AiCatalogEntry,
+    action: "publish" | "disable",
+  ) {
+    if (busy || !row.authoredByMe || (author && action === "disable")) return;
+    const request = generation.current;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const publication = {
+        audience,
+        ...(audience === "organizations" ? { targetOrgIds: targets } : {}),
+      };
+      if (author) await author.publish(row, publication);
+      else if (action === "publish")
+        await setPlatformAiCatalogState(row, action, publication);
+      else await setPlatformAiCatalogState(row, action);
+      if (request === generation.current) {
+        if (action === "disable") setDisableEntry(null);
+        setNotice(
+          orgId && audience === "all"
+            ? "aiCatalog.submitted"
+            : "aiCatalog.operationDone",
+        );
+        setRefresh((n) => n + 1);
+      }
+    } catch (failure) {
+      if (request === generation.current)
+        setError(aiCatalogFailureText(failure, t));
+    } finally {
+      if (request === generation.current) setBusy(false);
+    }
+  }
+  function openEditor(fromFile: boolean) {
+    setImporting(fromFile);
+    setCreating(true);
+    setError(null);
+    setNotice(null);
+  }
+  const rows = draftsOnly
+    ? page.entries.filter(row => {
+        if (!row.authoredByMe) return false;
+        // An Agent may have a newer, private draft while its frozen version is under review.
+        if (row.kind === "agent" && row.hasDraft) return true;
+        return row.reviewStatus !== "pending" && (!row.published || row.hasDraft);
+      })
+    : page.entries;
+  return (
+    <>
+      <AiCatalogList
+        key={draftsOnly ? "drafts" : "manage"}
+        kind={kind}
+        currentOrgId={orgId}
+        statusOf={statusOf}
+        prefix={`${orgId ? "org-author" : "platform"}-${kind}`}
+        description={t(orgId ? "aiCatalog.orgIntro" : "aiCatalog.platformIntro")}
+        status={
+          status === "error"
+            ? { kind: "error", message: error ?? t("aiCatalog.failed") }
+            : { kind: status }
+        }
+        rows={rows}
+        keyOf={keyOf}
+        selectedKey={selected}
+        onSelect={selectEntry}
+        onRefresh={() => setRefresh((n) => n + 1)}
+        emptyLabel={draftsOnly ? t(page.nextCursor ? "aiCatalog.noLoadedDrafts" : "aiCatalog.noDrafts") : undefined}
+        headerActions={
+          <>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => openEditor(true)}>
+              <Upload aria-hidden className="size-4" />{t("aiCatalog.import")}
+            </Button>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => openEditor(false)}>
+              <Plus aria-hidden className="size-4" />{t("aiCatalog.new")}
+            </Button>
+          </>
+        }
+        notices={
+          <>
+            {error && status !== "error" && !disableEntry && !creating && !editing ? <p role="alert">{error}</p> : null}
+            {notice ? <p role="status">{t(notice)}</p> : null}
+          </>
+        }
+        renderDetail={(row) => (
+          <>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-12 text-muted-foreground">
+              <dt>{t("aiCatalog.publicationStatus")}</dt>
+              <dd>
+                {t(row.published ? "aiCatalog.published" : "aiCatalog.draft")}
+                {row.hasDraft && (row.published || row.kind === "agent") ? (
+                  <span className="ml-2">{t("aiCatalog.pendingVersion")}</span>
+                ) : null}
+              </dd>
+              {row.reviewStatus && (
+                <>
+                  <dt>{t("aiCatalog.reviews")}</dt>
+                  <dd>
+                    {t(
+                      row.reviewStatus === "pending"
+                        ? "aiCatalog.pending"
+                        : row.reviewStatus === "approved"
+                          ? "aiCatalog.approved"
+                          : "aiCatalog.returned",
+                    )}
+                  </dd>
+                </>
+              )}
+              <dt>{t("aiCatalog.availabilityStatus")}</dt>
+              <dd>
+                {t(
+                  row.enabled
+                    ? "aiCatalog.stateEnabled"
+                    : "aiCatalog.stateDisabled",
+                )}
+              </dd>
+              <dt>{t("aiCatalog.id")}</dt>
+              <dd>{row.id}</dd>
+              <dt>{t("aiCatalog.version")}</dt>
+              <dd>{row.versionId ?? "—"}</dd>
+            </dl>
+            {row.entityType === "skill-contract" ? (
+              <>
+                <p className="text-13 text-muted-foreground">{t("aiCatalog.legacy")}</p>
+                <Button variant="outline" disabled={busy} onClick={() => void edit(row)}>
+                  {t("aiCatalog.details")}
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={busy} onClick={() => void edit(row, true)}>
+                    {t("aiCatalog.viewBody")}
+                  </Button>
+                  {row.authoredByMe && (
+                    <Button variant="outline" disabled={busy} onClick={() => void edit(row)}>
+                      {t("aiCatalog.edit")}
+                    </Button>
+                  )}
+                  {!author && row.authoredByMe && row.enabled && (
+                    <Button
+                      className="ml-auto text-destructive"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        setError(null);
+                        setDisableEntry(row);
+                      }}
+                    >
+                      {t("aiCatalog.disable")}
+                    </Button>
+                  )}
+                </div>
+                {row.authoredByMe && (
+                  <div className="space-y-2 border-t pt-4">
+                    <p className="text-12 font-medium">{t("aiCatalog.target")}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        className="h-9 min-w-0 max-w-full flex-1 rounded-control border bg-background px-3 text-13"
+                        aria-label={t("aiCatalog.target")}
+                        disabled={busy}
+                        value={audience}
+                        onChange={event => setAudience(event.target.value as CatalogAudience["audience"])}
+                      >
+                        {author && <option value="internal">{t("aiCatalog.organization")}</option>}
+                        <option value="all">
+                          {t(author ? "aiCatalog.submitGlobal" : "aiCatalog.allOrganizations")}
+                        </option>
+                        {!author && <option value="organizations">{t("aiCatalog.selectedOrgs")}</option>}
+                      </select>
+                      <Button
+                        variant="primary"
+                        disabled={busy || !row.enabled || (audience === "organizations" && !targets.length)}
+                        onClick={() => void changeState(row, "publish")}
+                      >
+                        {t(author && audience === "all" ? "aiCatalog.submitGlobal" : "aiCatalog.publish")}
+                      </Button>
+                    </div>
+                    {!author && audience === "organizations" && (
+                      <CatalogOrganizationPicker value={targets} onChange={setTargets} />
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+            {row.reviewAudit && <CatalogReviewAudit audit={row.reviewAudit} />}
+          </>
+        )}
+      />
+      {status === "ready" && page.nextCursor ? (
+        <Button variant="outline" disabled={busy} onClick={() => void more()}>
+          {t("aiCatalog.more")}
+        </Button>
+      ) : null}
+
+      {preview && (
+        <AdminModal title={preview.entry.name} testid="catalog-preview" onClose={() => setPreview(null)} width="lg">
+          <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words p-4 text-13">
+            {preview.definition.kind === "agent" ? preview.definition.input.instructions : preview.definition.kind === "skill" ? preview.definition.input.content : preview.definition.input.declaration?.promptTemplate ?? preview.definition.input.description}
+          </pre>
+        </AdminModal>
+      )}
+      {disableEntry ? (
+        <AdminModal
+          title={t("aiCatalog.confirmDisableTitle")}
+          subtitle={t("aiCatalog.confirmDisableDescription")}
+          testid="ai-catalog-disable-confirmation"
+          onClose={() => {
+            if (!busy) {
+              setDisableEntry(null);
+              setError(null);
+            }
+          }}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setDisableEntry(null);
+                  setError(null);
+                }}
+              >
+                {t("aiCatalog.cancel")}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void changeState(disableEntry, "disable")}
+              >
+                {t("aiCatalog.confirmDisable")}
+              </Button>
+            </>
+          }
+        >
+          <p className="font-medium">
+            {kind === "skill"
+              ? skillCatalogTitle(disableEntry.name, disableEntry.workSkillId, locale)
+              : disableEntry.name}
+          </p>
+          {disableEntry.versionId ? (
+            <p>
+              {t("aiCatalog.version")}: {disableEntry.versionId}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="mt-3 text-destructive">
+              {error}
+            </p>
+          ) : null}
+        </AdminModal>
+      ) : null}
+      {creating || editing ? (
+        <AdminModal
+          title={creating && importing ? t(kind === "agent" ? "aiCatalog.importAgent" : "aiCatalog.importSkill") : t(
+            editing?.definition.kind === "skill-contract"
+              ? "aiCatalog.details"
+              : editing
+                ? "aiCatalog.edit"
+                : "aiCatalog.new",
+          )}
+          testid="ai-catalog-editor"
+          onClose={() => {
+            if (!busy) {
+              setCreating(false);
+              setEditing(null);
+            }
+          }}
+          width="lg"
+        >
+          {editing?.definition.kind === "skill-contract" ? (
+            <div className="space-y-3">
+              <p>{t("aiCatalog.legacy")}</p>
+              <p>{editing.definition.input.description}</p>
+              {!orgId && editing.definition.input.versionId ? (
+                <PlatformLegacySkillActions
+                  key={editing.definition.input.versionId}
+                  versionId={editing.definition.input.versionId}
+                  versionState={editing.definition.input.versionState ?? null}
+                  onChanged={() => {
+                    setEditing(null);
+                    setNotice("aiCatalog.operationDone");
+                    setRefresh((value) => value + 1);
+                  }}
+                />
+              ) : null}
+              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-md bg-muted p-4 text-12">
+                {JSON.stringify(editing.definition.input, null, 2)}
+              </pre>
+            </div>
+          ) : (
+            <AiCatalogDefinitionForm
+              key={editing ? keyOf(editing.entry) : `new:${kind}`}
+              kind={kind}
+              initial={editing?.definition}
+              importing={creating && importing}
+              busy={busy}
+              onSave={(definition) => void save(definition)}
+              onCancel={() => {
+                setCreating(false);
+                setEditing(null);
+              }}
+            />
+          )}
+          {error ? (
+            <p role="alert" className="p-4">
+              {error}
+            </p>
+          ) : null}
+        </AdminModal>
+      ) : null}
+    </>
+  );
+}

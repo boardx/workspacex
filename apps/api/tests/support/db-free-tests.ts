@@ -29,7 +29,7 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/project/create-project-aidt-profile.test.ts",
   "tests/project/list-projects-repo-shape.test.ts",
   "tests/project/tags-repo-guard.test.ts",
-  // Pure HTTP-query Zod pipes; no controller instance, database fixture or app bootstrap.
+  // HTTP-query pipes and controller with a stub service, no database fixture or app bootstrap.
   "tests/ai-catalog/query-validation.test.ts",
   // Express transport only; no Nest app, tenant/database fixture or PostgreSQL.
   "tests/ai-catalog/body-limit.test.ts",
