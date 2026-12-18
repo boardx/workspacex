@@ -5,13 +5,7 @@
  */
 import * as React from "react";
 import { ArrowRightLeft, ArrowUpRight, ExternalLink } from "lucide-react";
-import {
-  CAPABILITY_AVAILABILITY_LABEL,
-  CLOUD_SWITCH_NOTES,
-  capabilitiesMissingIn,
-  type CapabilityAvailabilityValue,
-  type EditionCapabilityId,
-} from "@repo/contracts/deployment";
+import { CLOUD_SWITCH_NOTES } from "@repo/contracts/deployment";
 import { useCloudUrl } from "@/lib/edition";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -24,14 +18,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
-const GAINED = capabilitiesMissingIn("local");
-
-const AVAILABILITY_KEYS: Record<CapabilityAvailabilityValue, MessageKey> = {
-  full: "shell.edition.availability.full",
-  limited: "shell.edition.availability.limited",
-  absent: "shell.edition.availability.absent",
-};
 
 const SWITCH_NOTE_KEYS: Record<(typeof CLOUD_SWITCH_NOTES)[number]["id"], MessageKey> = {
   "data-stays": "shell.editionSwitch.note.data-stays",
@@ -142,30 +128,31 @@ export function EditionSwitch({ compact = false }: { compact?: boolean } = {}): 
           <ul data-testid="edition-switch-notes" className="space-y-1.5">
             {CLOUD_SWITCH_NOTES.map((note) => (
               <li key={note.id} data-testid={`edition-switch-note-${note.id}`} className="text-12 text-muted-foreground">
-                {locale === "en" ? t(SWITCH_NOTE_KEYS[note.id]) : note.statement}
+                {t(SWITCH_NOTE_KEYS[note.id])}
               </li>
             ))}
           </ul>
 
-          <div className="rounded-card border border-border-subtle bg-muted/40 p-2">
-            <p className="mb-1 text-11 font-medium text-card-foreground">
+          <div className="rounded-card border border-border-subtle bg-muted/40 p-2.5">
+            <p className="mb-1.5 text-11 font-medium text-card-foreground">
               {t("shell.editionSwitch.gainedHeading")}
             </p>
-            <ul data-testid="edition-switch-gains">
-              {GAINED.map((row) => {
-                const capNameKey = `shell.edition.cap.${row.id as EditionCapabilityId}.name` as MessageKey;
-                const availLabel =
-                  locale === "en"
-                    ? t(AVAILABILITY_KEYS[row.local])
-                    : CAPABILITY_AVAILABILITY_LABEL[row.local];
-                return (
-                  <li key={row.id} data-testid={`edition-switch-gain-${row.id}`} className="text-11 text-muted-foreground">
-                    {locale === "en" ? t(capNameKey) : row.capability}
-                    <span className="mx-1 opacity-70">·</span>
-                    {t("shell.edition.localState", { state: availLabel })}
-                  </li>
-                );
-              })}
+            <ul data-testid="edition-switch-gains" className="space-y-1 text-11 text-muted-foreground">
+              <li>
+                {locale === "en"
+                  ? "Official cloud reasoning & image models directly inside the desktop client (Plan B / Plan C, zero BYOK)"
+                  : "在桌面客户端内直接启用官方云端模型（模式 B / C，无需自带 Key）"}
+              </li>
+              <li>
+                {locale === "en"
+                  ? "Cross-device cloud sync for chats, AIDT workshops, projects, surveys, and whiteboards"
+                  : "对话、AIDT 工作坊、项目大脑、问卷与白板的跨端云同步"}
+              </li>
+              <li>
+                {locale === "en"
+                  ? "Team collaboration, member invitations, organization RBAC, and shared knowledge graph"
+                  : "多人实时协同、成员邀请、组织权限管理与共享组织大脑"}
+              </li>
             </ul>
           </div>
 
