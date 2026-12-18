@@ -3,7 +3,8 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ArrowDown, ArrowLeft, Check, ChevronDown, ChevronUp, Copy, Download, Mic, Pencil, Search, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, BrainCircuit, Check, ChevronDown, ChevronUp, Copy, Download, Mic, Pencil, Search, X } from "lucide-react";
+import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 import { personalRealtimeTranscription as C } from "@repo/contracts";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -74,7 +75,10 @@ function TranscriptionSession({
   selectedDeviceId?: string | null;
   onSelectDevice?: (deviceId: string | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === "zh-CN";
+  const [distillingBrain, setDistillingBrain] = React.useState(false);
+  const [distilledBrainCount, setDistilledBrainCount] = React.useState<number | null>(null);
   const recording = reconnecting || streamState === "recording" || streamState === "stopping" || session.status === "recording";
   const busy = streamState === "connecting" || streamState === "stopping";
   const [checkingMic, setCheckingMic] = React.useState(false);
@@ -413,6 +417,33 @@ function TranscriptionSession({
                     <Button data-testid="rec-live-export-txt" type="button" size="sm" variant="outline"
                       disabled={!copyText} onClick={() => exportTranscript("txt")}>
                       <Download aria-hidden className="mr-1 h-3.5 w-3.5" />.txt
+                    </Button>
+                    <Button
+                      data-testid="rec-live-distill-brain"
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!copyText || recording || busy || distillingBrain}
+                      onClick={() => {
+                        setDistillingBrain(true);
+                        void distillModuleInsightsToBrain({
+                          sourceKind: "transcript",
+                          sourceRef: session.sessionId,
+                          sourceTitle: session.name,
+                          text: copyText,
+                        })
+                          .then((res) => {
+                            if (res.ok) setDistilledBrainCount(res.claimsWritten);
+                          })
+                          .finally(() => setDistillingBrain(false));
+                      }}
+                    >
+                      <BrainCircuit aria-hidden className="mr-1 h-3.5 w-3.5" />
+                      {distillingBrain
+                        ? (isZh ? "沉淀中…" : "Saving…")
+                        : distilledBrainCount !== null
+                          ? (isZh ? `已入脑 (${distilledBrainCount})` : `Saved (${distilledBrainCount})`)
+                          : (isZh ? "沉淀至大脑" : "Save to Brain")}
                     </Button>
                   </>
                 )}

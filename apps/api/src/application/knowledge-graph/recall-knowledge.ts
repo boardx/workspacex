@@ -70,7 +70,7 @@ export async function recallThreadKnowledge(
  * 向量通道一轮的时间上限（嵌入问题 + HNSW 查询）。超过就按故障降级：这一轮只用字面 + 图，并告诉用户可能不完整——
  * 记忆不能拖住回答的首字（06-UX R3-8 / E10）。
  */
-export const KG_VECTOR_RECALL_TIMEOUT_MS = 400;
+export const KG_VECTOR_RECALL_TIMEOUT_MS = 1200;
 
 /**
  * S9（#4366）向量通道：没实现 / 没配置 ⇒ undefined（未启用，不提醒）；成功 ⇒ 命中；失败或超时 ⇒ null（故障，降级）。

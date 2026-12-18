@@ -30,7 +30,7 @@ import { isGuestWorkspaceSession, loadGuestPersonalBrain } from "@/lib/guest-wor
  * 数据来自 `GET /knowledge-graph/personal` 与 `GET /knowledge-graph/me/overview`，
  * 当前组织切换时重读。
  */
-export function BrainScreen() {
+export function BrainScreen({ initialTab = "personal" }: { initialTab?: "personal" | "sessions" | "shared" | "edge" } = {}) {
   const { session } = useSession();
   if (!session) throw new Error("BrainScreen requires an authenticated session");
   const isGuest = isGuestWorkspaceSession(session.sessionToken);
@@ -48,15 +48,25 @@ export function BrainScreen() {
     }
     return refresh();
   }, [isGuest, refresh, state.status]);
-  return <BrainView state={effectiveState} reload={reload} refresh={effectiveRefresh} />;
+  return <BrainView state={effectiveState} reload={reload} refresh={effectiveRefresh} initialTab={initialTab} />;
 }
 
 /** 与取数分开，方便对每一种状态单独渲染（组件测试直接喂状态）。 */
-export function BrainView({ state, reload, refresh }: { state: BrainData; reload: () => void; refresh: () => Promise<PersonalKnowledge> }) {
+export function BrainView({
+  state,
+  reload,
+  refresh,
+  initialTab = "personal",
+}: {
+  state: BrainData;
+  reload: () => void;
+  refresh: () => Promise<PersonalKnowledge>;
+  initialTab?: "personal" | "sessions" | "shared" | "edge";
+}) {
   const { t, locale } = useI18n();
   const edition = useEdition();
   const isLocalDesktop = edition === "local";
-  const [tab, setTab] = React.useState("personal");
+  const [tab, setTab] = React.useState<string>(initialTab === "edge" && !isLocalDesktop ? "personal" : initialTab);
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-5" data-testid="brain-screen">

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/components/session/session-provider";
 import { isScopeOpen, countByKind, ORGANIZATION_BRAIN_HREF, ORGANIZATION_BRAIN_SETUP_HREF } from "@/lib/brain-view";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import { useI18n } from "@/lib/i18n/provider";
 import { fetchOrgKnowledge, knowledgeGraphErrorCode, type OrgKnowledge } from "@/lib/knowledge-graph-api";
 import { ClaimTimeBadges } from "@/components/chat/knowledge/claim-time-badges";
@@ -21,7 +22,10 @@ export function OrganizationMemoryScreen({ claimId, setup }: { claimId?: string;
   const orgId = session?.currentOrgId;
   const currentIdentity = identity?.org.id === orgId ? identity : null;
   const name = currentIdentity?.org.name;
-  const canPublish = currentIdentity?.orgRole === "lead" || currentIdentity?.orgRole === "admin";
+  const canPublish =
+    currentIdentity?.orgRole === "lead" ||
+    currentIdentity?.orgRole === "admin" ||
+    isGuestLocalSession(session?.sessionToken);
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-5" data-testid="brain-organization">

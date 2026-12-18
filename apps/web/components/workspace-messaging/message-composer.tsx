@@ -20,6 +20,7 @@ import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/provider";
 import type { MessageAttachmentCard, WorkspaceMessage } from "@/lib/workspace-messaging/api";
 import {
   readRoomDraft,
@@ -114,12 +115,12 @@ export function parseSlashCommand(
   }
 }
 
-const TONE_OPTIONS: readonly { id: AiRewriteTone; label: string }[] = [
-  { id: "professional", label: "更专业" },
-  { id: "concise", label: "更简洁" },
-  { id: "friendly", label: "更亲和" },
-  { id: "bilingual", label: "中英双语" },
-  { id: "bullets", label: "结构化要点" },
+const TONE_OPTIONS: readonly { id: AiRewriteTone; label: string; labelEn: string }[] = [
+  { id: "professional", label: "更专业", labelEn: "Professional" },
+  { id: "concise", label: "更简洁", labelEn: "Concise" },
+  { id: "friendly", label: "更亲和", labelEn: "Friendly" },
+  { id: "bilingual", label: "中英双语", labelEn: "Bilingual" },
+  { id: "bullets", label: "结构化要点", labelEn: "Bullet Points" },
 ];
 
 export function MessageComposer({
@@ -169,6 +170,8 @@ export function MessageComposer({
     onRemind?: (title: string) => void;
   };
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const [text, setText] = React.useState(() => (roomId ? readRoomDraft(roomId) : ""));
   const [mentionedIds, setMentionedIds] = React.useState<Set<string>>(() => new Set());
   const [mentionQuery, setMentionQuery] = React.useState<string | null>(null);
@@ -422,7 +425,7 @@ export function MessageComposer({
       {/* AI Rewrite Popover */}
       {showRewrite && onRewriteDraft && (
         <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/30 bg-popover p-2 text-xs shadow-sm">
-          <span className="font-medium text-primary">AI 润色：</span>
+          <span className="font-medium text-primary">{isZh ? "AI 润色：" : "AI Rewrite:"}</span>
           {TONE_OPTIONS.map((opt) => (
             <Button
               key={opt.id}
@@ -441,7 +444,7 @@ export function MessageComposer({
                   .finally(() => setRewriting(false));
               }}
             >
-              {opt.label}
+              {isZh ? opt.label : opt.labelEn}
             </Button>
           ))}
         </div>
@@ -450,15 +453,15 @@ export function MessageComposer({
       {/* Schedule Popover */}
       {showSchedule && onScheduleSend && (
         <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-popover p-2 text-xs shadow-sm">
-          <span className="font-medium">定时发送：</span>
+          <span className="font-medium">{isZh ? "定时发送：" : "Schedule:"}</span>
           <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!text.trim()} onClick={() => void scheduleAt(30)}>
-            30 分钟后
+            {isZh ? "30 分钟后" : "In 30m"}
           </Button>
           <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!text.trim()} onClick={() => void scheduleAt(60)}>
-            1 小时后
+            {isZh ? "1 小时后" : "In 1h"}
           </Button>
           <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" disabled={!text.trim()} onClick={() => void scheduleAt(60 * 12)}>
-            明天上午
+            {isZh ? "明天上午" : "Tomorrow AM"}
           </Button>
         </div>
       )}

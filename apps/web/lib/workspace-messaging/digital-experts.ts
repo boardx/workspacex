@@ -68,8 +68,74 @@ export const LOCAL_DIGITAL_EXPERTS: readonly DigitalExpertProfile[] = [
   },
 ] as const;
 
+export const LOCAL_DIGITAL_EXPERTS_EN: readonly DigitalExpertProfile[] = [
+  {
+    userId: "local-ai-strategist",
+    displayName: "AI Strategy Advisor",
+    roleTitle: "Enterprise AI Transformation & Strategy Expert",
+    specialty: "Strategy · Business Models · 90-Day Roadmaps",
+    badgeLabel: "Digital Expert",
+    engineLabel: "Local AI · Always Ready",
+    accentGradient: "from-primary to-primary/80",
+    starterPrompts: [
+      "Evaluate three high-ROI AI transformation entry points for our team",
+      "Draft a 90-day AI capability rollout roadmap",
+      "Analyze the biggest operational bottleneck in our workflow",
+    ],
+  },
+  {
+    userId: "local-ai-researcher",
+    displayName: "AI Deep Researcher",
+    roleTitle: "Industry Insights & Competitive Analysis Expert",
+    specialty: "Market Briefs · Teardowns · Evidence Synthesis",
+    badgeLabel: "Digital Expert",
+    engineLabel: "Local AI · Always Ready",
+    accentGradient: "from-info to-primary",
+    starterPrompts: [
+      "Compare three mainstream enterprise AI collaboration architectures",
+      "Draft an in-depth customer discovery interview guide",
+      "Distill core insights and counter-evidence from our research notes",
+    ],
+  },
+  {
+    userId: "local-ai-architect",
+    displayName: "AI Product Architect",
+    roleTitle: "Product Experience & Systems Architecture Expert",
+    specialty: "PRD Review · System Design · UX Optimization",
+    badgeLabel: "Digital Expert",
+    engineLabel: "Local AI · Always Ready",
+    accentGradient: "from-success to-info",
+    starterPrompts: [
+      "Review information architecture and UX bottlenecks in this flow",
+      "Design a resilient local-first + cloud sync architecture",
+      "Break down an ambiguous goal into verifiable acceptance criteria",
+    ],
+  },
+  {
+    userId: "local-ai-growth",
+    displayName: "AI Growth Lead",
+    roleTitle: "Customer Conversion & Growth Strategy Expert",
+    specialty: "Acquisition · Activation & Retention · GTM",
+    badgeLabel: "Digital Expert",
+    engineLabel: "Local AI · Always Ready",
+    accentGradient: "from-warning to-primary",
+    starterPrompts: [
+      "Design a B2B cold-start and lighthouse customer conversion plan",
+      "Optimize first-3-minute activation experience for new users",
+      "Draft a value-focused outreach email for enterprise decision makers",
+    ],
+  },
+] as const;
+
+export function getLocalizedDigitalExperts(locale?: string): readonly DigitalExpertProfile[] {
+  return locale === "en" ? LOCAL_DIGITAL_EXPERTS_EN : LOCAL_DIGITAL_EXPERTS;
+}
+
 const EXPERT_BY_ID = new Map<string, DigitalExpertProfile>(
   LOCAL_DIGITAL_EXPERTS.map((item) => [item.userId, item]),
+);
+const EXPERT_BY_ID_EN = new Map<string, DigitalExpertProfile>(
+  LOCAL_DIGITAL_EXPERTS_EN.map((item) => [item.userId, item]),
 );
 
 const EXPERT_ID_PATTERN = /^(local-ai-|ai-|agent-|bot-|digital-expert-|workspacex-ai)/i;
@@ -88,23 +154,41 @@ export function isDigitalExpertUser(userId?: string | null, displayName?: string
 export function getDigitalExpertProfile(
   userId?: string | null,
   displayName?: string | null,
+  locale?: string,
 ): DigitalExpertProfile | null {
-  if (userId && EXPERT_BY_ID.has(userId)) {
-    return EXPERT_BY_ID.get(userId) ?? null;
+  const isEn = locale === "en";
+  const map = isEn ? EXPERT_BY_ID_EN : EXPERT_BY_ID;
+  if (userId && map.has(userId)) {
+    return map.get(userId) ?? null;
   }
   if (!isDigitalExpertUser(userId, displayName)) return null;
-  return {
-    userId: userId || "ai-expert",
-    displayName: displayName || "AI 数字专家",
-    roleTitle: "WorkspaceX 智能数字专家",
-    specialty: "实时协作 · 专业分析 · 知识问答",
-    badgeLabel: "数字专家",
-    engineLabel: "AI 引擎在线",
-    accentGradient: "from-primary to-primary/80",
-    starterPrompts: [
-      "总结当前讨论的关键结论与待办",
-      "从专业角度给出三条可执行建议",
-      "帮我检查这个方案的潜在风险",
-    ],
-  };
+  return isEn
+    ? {
+        userId: userId || "ai-expert",
+        displayName: displayName || "AI Digital Expert",
+        roleTitle: "WorkspaceX Intelligent Digital Expert",
+        specialty: "Real-Time Collaboration · Analysis · Knowledge Q&A",
+        badgeLabel: "Digital Expert",
+        engineLabel: "AI Engine Online",
+        accentGradient: "from-primary to-primary/80",
+        starterPrompts: [
+          "Summarize key takeaways and action items from this thread",
+          "Provide three actionable recommendations",
+          "Audit potential risks in this proposal",
+        ],
+      }
+    : {
+        userId: userId || "ai-expert",
+        displayName: displayName || "AI 数字专家",
+        roleTitle: "WorkspaceX 智能数字专家",
+        specialty: "实时协作 · 专业分析 · 知识问答",
+        badgeLabel: "数字专家",
+        engineLabel: "AI 引擎在线",
+        accentGradient: "from-primary to-primary/80",
+        starterPrompts: [
+          "总结当前讨论的关键结论与待办",
+          "从专业角度给出三条可执行建议",
+          "帮我检查这个方案的潜在风险",
+        ],
+      };
 }

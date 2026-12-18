@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Headphones, Mic, MicOff, PhoneOff, Radio, Settings2, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 import type { VoiceMeshState } from "@/lib/workspace-messaging/webrtc-voice-mesh";
 
@@ -27,6 +28,8 @@ export function RoomVoicePill({
   onSelectInput: (deviceId: string) => void;
   onLeave: () => void;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const [showDevices, setShowDevices] = React.useState(false);
 
   if (!voiceState.joined) {
@@ -40,7 +43,7 @@ export function RoomVoicePill({
         className="h-8 gap-1.5 rounded-full border-primary/40 bg-primary/5 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
       >
         <Headphones className="h-3.5 w-3.5" aria-hidden />
-        <span>加入实时语音</span>
+        <span>{isZh ? "加入实时语音" : "Join Live Voice"}</span>
       </Button>
     );
   }
@@ -59,7 +62,7 @@ export function RoomVoicePill({
         />
         <span className="max-w-28 truncate">{roomName}</span>
         <span className="text-[10px] text-muted-foreground">
-          {voiceState.rttMs > 0 ? `${voiceState.rttMs}ms` : "WebRTC 就绪"}
+          {voiceState.rttMs > 0 ? `${voiceState.rttMs}ms` : isZh ? "WebRTC 就绪" : "WebRTC Ready"}
         </span>
       </span>
 
@@ -82,10 +85,10 @@ export function RoomVoicePill({
         variant={voiceState.muted ? "outline" : "primary"}
         className="h-6 gap-1 rounded-full px-2 text-[11px]"
         onClick={onToggleMute}
-        aria-label={voiceState.muted ? "取消静音" : "静音"}
+        aria-label={voiceState.muted ? (isZh ? "取消静音" : "Unmute") : (isZh ? "静音" : "Mute")}
       >
         {voiceState.muted ? <MicOff className="h-3 w-3" /> : <Mic className="h-3 w-3" />}
-        <span>{voiceState.muted ? "已静音" : "发言中"}</span>
+        <span>{voiceState.muted ? (isZh ? "已静音" : "Muted") : (isZh ? "发言中" : "Live")}</span>
       </Button>
 
       <Button
@@ -93,8 +96,8 @@ export function RoomVoicePill({
         size="icon"
         variant={voiceState.spatialAudioEnabled ? "secondary" : "ghost"}
         className="h-6 w-6 rounded-full"
-        title={voiceState.spatialAudioEnabled ? "3D 空间音频已开启" : "已切换普通立体声"}
-        aria-label="切换 3D 空间音频"
+        title={voiceState.spatialAudioEnabled ? (isZh ? "3D 空间音频已开启" : "3D spatial audio on") : (isZh ? "已切换普通立体声" : "Stereo audio")}
+        aria-label={isZh ? "切换 3D 空间音频" : "Toggle 3D spatial audio"}
         onClick={onToggleSpatial}
       >
         {voiceState.spatialAudioEnabled ? <Volume2 className="h-3 w-3 text-primary" /> : <VolumeX className="h-3 w-3" />}
@@ -105,8 +108,8 @@ export function RoomVoicePill({
         size="icon"
         variant="ghost"
         className="h-6 w-6 rounded-full"
-        title="切换麦克风设备"
-        aria-label="切换麦克风设备"
+        title={isZh ? "切换麦克风设备" : "Switch microphone"}
+        aria-label={isZh ? "切换麦克风设备" : "Switch microphone"}
         onClick={() => setShowDevices((v) => !v)}
       >
         <Settings2 className="h-3 w-3" />
@@ -117,8 +120,8 @@ export function RoomVoicePill({
         size="icon"
         variant="destructive"
         className="h-6 w-6 rounded-full"
-        title="挂断语音"
-        aria-label="挂断语音"
+        title={isZh ? "挂断语音" : "Leave voice"}
+        aria-label={isZh ? "挂断语音" : "Leave voice"}
         onClick={onLeave}
       >
         <PhoneOff className="h-3 w-3" />
@@ -127,14 +130,17 @@ export function RoomVoicePill({
       {showDevices && (
         <div
           role="dialog"
-          aria-label="选择语音输入设备"
+          aria-label={isZh ? "选择语音输入设备" : "Select audio input device"}
           className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-border bg-popover p-2.5 text-xs shadow-lg"
         >
           <p className="mb-1.5 flex items-center gap-1 font-semibold text-foreground">
-            <Radio className="h-3.5 w-3.5 text-primary" />麦克风设备（支持回声消除）
+            <Radio className="h-3.5 w-3.5 text-primary" />
+            {isZh ? "麦克风设备（支持回声消除）" : "Microphone (Echo Cancellation)"}
           </p>
           {voiceState.availableInputs.length === 0 ? (
-            <p className="text-[11px] text-muted-foreground">使用系统默认音频输入设备。</p>
+            <p className="text-[11px] text-muted-foreground">
+              {isZh ? "使用系统默认音频输入设备。" : "Using system default audio input."}
+            </p>
           ) : (
             <ul className="space-y-1">
               {voiceState.availableInputs.map((dev) => (

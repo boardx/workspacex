@@ -24,8 +24,8 @@ import { sanitizeReturnTo } from "@/lib/return-to";
 import { useEdition } from "@/lib/edition";
 import { WORKSPACEX_UPDATE_MANIFEST_URL } from "@/lib/desktop-update";
 
-const FALLBACK_MACOS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.29-arm64.dmg";
-const FALLBACK_WINDOWS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.29-x64.exe";
+const FALLBACK_MACOS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.31-arm64.dmg";
+const FALLBACK_WINDOWS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.31-x64.exe";
 
 /**
  * Login form (UC-1.1 R3/R8) -- all seven UI states route through StateShell.

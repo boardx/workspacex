@@ -1,35 +1,22 @@
 "use client";
 
 import * as React from "react";
-import dynamic from "next/dynamic";
 import {
   ArrowLeft,
-  Bookmark,
   Box,
   Building2,
-  Compass,
   Hash,
-  Headphones,
   Info,
   ListTodo,
   Lock,
   MessageSquare,
-  MessageSquarePlus,
   Pin,
-  Plus,
   Presentation,
-  RefreshCw,
-  Search,
   Sparkles,
-  Star,
-  UserCheck,
-  UsersRound,
-  Video,
 } from "lucide-react";
 import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
 import { useEdition } from "@/lib/edition";
 import { useI18n } from "@/lib/i18n/provider";
@@ -76,17 +63,22 @@ import {
 } from "@/lib/workspace-messaging/api";
 import { useRoomTypingIndicators, useWorkspaceYjs, useWorkspaceYjsEvent } from "@/lib/workspace-messaging/use-workspace-yjs";
 import { cn } from "@/lib/utils";
-import { SelfPresencePicker, UserPresenceAvatar, YjsConnectionBadge } from "./presence-badge";
+import { UserPresenceAvatar } from "./presence-badge";
 import { MessageTimeline, type OutboxMessage } from "./message-timeline";
 import { MessageComposer } from "./message-composer";
-import { ThreadAndDetailsDrawer, type RightDrawerView } from "./thread-and-details-drawer";
+import type { RightDrawerView } from "./thread-and-details-drawer";
 import { HuddleStage } from "./huddle-stage";
-import { CreateChannelDialog, QuickSwitcherDialog } from "./quick-switcher-dialog";
-import { AiCopilotPanel, type AiPanelTab } from "./ai-copilot-panel";
-import { AvatarCustomizerDialog } from "./avatar-customizer";
-import { SpaceConfiguratorDrawer } from "./space-configurator";
+import type { AiPanelTab } from "./ai-copilot-panel";
 import { RoomVoicePill } from "./room-voice-pill";
 import { LocalFirstBoardStage } from "./local-first-board-stage";
+import { WorkspaceLeftDirectory } from "./workspace-left-directory";
+import {
+  WorkspaceColleagueProfileView,
+  WorkspaceMessagingDrawersAndDialogs,
+  WorkspaceMessagingEmptyView,
+  WorkspaceSavedMessagesView,
+  WorkspaceSpatialStage,
+} from "./workspace-secondary-views";
 import {
   appendLocalMessage,
   buildFallbackLocalSpaceConfig,
@@ -114,18 +106,6 @@ import {
 } from "@/lib/workspace-messaging/spatial-3d-api";
 import { workspaceSpatial3d as S } from "@repo/contracts";
 import { useYjsHuddleWhiteboard } from "@/lib/workspace-messaging/use-workspace-yjs";
-
-const SpatialOfficeView = dynamic(
-  () => import("./spatial-office-view").then((m) => m.SpatialOfficeView),
-  {
-    ssr: false,
-    loading: () => (
-      <div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">
-        正在载入 3D 智能办公空间…
-      </div>
-    ),
-  },
-);
 import {
   getDigitalExpertProfile,
   isDigitalExpertUser,
@@ -172,6 +152,7 @@ const LOCAL_AI_COLLEAGUES: readonly WorkspaceColleague[] = LOCAL_DIGITAL_EXPERTS
 }));
 
 export function WorkspaceFriendsScreen() {
+  const { locale } = useI18n();
   const edition = useEdition();
   const sessionCtx = useOptionalSession();
   const session = sessionCtx?.session;
@@ -180,7 +161,10 @@ export function WorkspaceFriendsScreen() {
     edition === "local" || !session || session.sessionToken === "guest-local-offline";
   const resolvedDisplayName = (() => {
     const fromIdentity = identity?.displayName?.trim();
-    if (fromIdentity && fromIdentity !== "guest-local-user") return fromIdentity;
+    if (fromIdentity && fromIdentity !== "guest-local-user") {
+      if (locale === "en" && fromIdentity === "本地用户") return "Local User";
+      return fromIdentity;
+    }
     if (
       session?.userId &&
       session.userId !== "guest-local-user" &&
@@ -188,7 +172,7 @@ export function WorkspaceFriendsScreen() {
     ) {
       return session.userId;
     }
-    return "本地用户";
+    return locale === "en" ? "Local User" : "本地用户";
   })();
   return (
     <WorkspaceMessagingHub
@@ -212,7 +196,8 @@ function WorkspaceMessagingHub({
   selfDisplayName: string;
   localOnly?: boolean;
 }) {
-  const { t } = useI18n();
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const { client: yjsClient, connectionState, presenceMap } = useWorkspaceYjs(localOnly ? null : sessionToken);
   const [roomViewMode, setRoomViewMode] = React.useState<"chat" | "board" | "3d">(() => {
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "3d") {
@@ -270,7 +255,7 @@ function WorkspaceMessagingHub({
         kind: "spatial_office",
         scopeKind: "personal",
         scopeId: selfUserId,
-        title: "3D 智能会议与办公空间",
+        title: isZh ? "3D 智能会议与办公空间" : "3D Intelligent Meeting & Office Space",
       };
     }
     return null;
@@ -842,523 +827,79 @@ function WorkspaceMessagingHub({
 
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden bg-background" data-testid="workspace-messaging-hub">
-      {/* Left Slack-Style Navigation Sidebar */}
-      <aside
-        className={cn(
-          "flex h-full w-full shrink-0 flex-col border-r border-border bg-panel md:w-72 lg:w-80",
-          target && "hidden md:flex",
-        )}
-      >
-        <div className="shrink-0 space-y-2 border-b border-border px-3 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-base font-semibold tracking-tight">{t("navigation.workspace-messaging")}</h1>
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                className="h-7 w-7"
-                title="快速跳转与搜索 (Cmd+K)"
-                aria-label="快速跳转与搜索"
-                onClick={() => setQuickSwitcherOpen(true)}
-              >
-                <Search className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="h-7 px-2 text-xs"
-                disabled={busy}
-                onClick={reload}
-              >
-                <RefreshCw className="mr-1 h-3 w-3" aria-hidden />
-                {t("workspaceFriends.refresh")}
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <YjsConnectionBadge state={connectionState} onReconnect={() => yjsClient?.reconnectNow()} />
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
-              onClick={() => {
-                setTarget({ kind: "saved" });
-                setHuddleExpanded(false);
-              }}
-            >
-              <Bookmark className="h-3 w-3" aria-hidden />已收藏
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            <Button
-              type="button"
-              size="sm"
-              variant={target?.kind === "spatial_office" && target.scopeKind === "personal" && target.scopeId === selfUserId ? "primary" : "outline"}
-              className="h-7 gap-1 px-2 text-[11px]"
-              data-testid="open-my-3d-office-btn"
-              onClick={() => {
-                setHuddleExpanded(false);
-                setDrawer(null);
-                setAiPanelTab(null);
-                setTarget({ kind: "spatial_office", scopeKind: "personal", scopeId: selfUserId, title: "我的 3D 办公空间" });
-              }}
-            >
-              <Building2 className="h-3.5 w-3.5" aria-hidden />我的 3D 空间
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 gap-1 px-2 text-[11px]"
-              onClick={() => setAvatarDialogOpen(true)}
-            >
-              <UserCheck className="h-3.5 w-3.5" aria-hidden />定制 Avatar
-            </Button>
-          </div>
-
-          <Input
-            aria-label={t("workspaceFriends.search")}
-            placeholder={t("workspaceFriends.search")}
-            value={query}
-            maxLength={160}
-            className="h-8 text-xs"
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setDirectoryCursor(undefined);
-            }}
-          />
-        </div>
-
-        {/* Scrollable Sidebar Lists */}
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
-          {/* Active Huddles / 3D Rooms */}
-          {activeHuddles.length > 0 && (
-            <section>
-              <h2 className="mb-1.5 flex items-center gap-1.5 px-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
-                <Headphones className="h-3.5 w-3.5" aria-hidden />进行中的 3D / Huddle ({activeHuddles.length})
-              </h2>
-              <div className="space-y-1">
-                {activeHuddles.map((h) => (
-                  <button
-                    key={h.huddleId}
-                    type="button"
-                    onClick={() => void handleStartOrJoinHuddle(h.roomId, h.mode)}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-primary/15"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-foreground">{h.title}</div>
-                      <div className="text-[10px] text-muted-foreground">{h.participants.length} 人在房间内</div>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground">加入</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Channels Section */}
-          <section>
-            <div className="mb-1 flex items-center justify-between px-1.5">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">频道</h2>
-              <div className="flex items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => setShowPublicDirectory((v) => !v)}
-                  title={showPublicDirectory ? "仅显示已加入频道" : "浏览所有公开频道"}
-                  aria-label="浏览公开频道"
-                  className={cn(
-                    "rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground",
-                    showPublicDirectory && "bg-muted text-foreground",
-                  )}
-                >
-                  <Compass className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCreateChannelOpen(true)}
-                  title="新建频道"
-                  aria-label="新建频道"
-                  data-testid="create-channel-button"
-                  className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-            {channels.length === 0 ? (
-              <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={() => setCreateChannelOpen(true)}
-                  className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-                >
-                  <Plus className="h-3.5 w-3.5" />创建第一个团队频道
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void bootstrapStarterChannels()}
-                  className="flex w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />一键初始化 Slack 常用频道
-                </button>
-              </div>
-            ) : (
-              <ul className="space-y-0.5">
-                {[...channels].sort((a, b) => Number(starredRoomIds.includes(b.roomId)) - Number(starredRoomIds.includes(a.roomId))).map((ch) => {
-                  const selected = target?.kind === "channel" && target.roomId === ch.roomId;
-                  const starred = starredRoomIds.includes(ch.roomId);
-                  return (
-                    <li key={ch.roomId}>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTarget({ kind: "channel", roomId: ch.roomId });
-                            setHuddleExpanded(false);
-                            setDrawer(null);
-                          }}
-                          className={cn(
-                            "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors",
-                            selected ? "bg-secondary font-semibold text-foreground" : "text-foreground/85 hover:bg-muted",
-                          )}
-                        >
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            {starred ? (
-                              <Star className="h-3 w-3 shrink-0 fill-warning text-warning" />
-                            ) : ch.kind === "private_channel" ? (
-                              <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            ) : (
-                              <Hash className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            )}
-                            <span className="truncate">{ch.name}</span>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-1">
-                            {ch.activeHuddleCount > 0 && <Headphones className="h-3 w-3 text-primary" />}
-                            {ch.unreadCount > 0 && (
-                              <span className="min-w-4 rounded-full bg-destructive px-1.5 text-center text-[10px] font-semibold text-destructive-foreground">
-                                {ch.unreadCount > 99 ? "99+" : ch.unreadCount}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={starred ? "取消星标" : "置顶星标"}
-                          onClick={() => toggleStarRoom(ch.roomId)}
-                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-warning"
-                        >
-                          <Star className={cn("h-3 w-3", starred && "fill-warning text-warning")} />
-                        </button>
-                        {!ch.isMember && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="h-6 px-2 text-[10px]"
-                            onClick={() => void joinChannel(sessionToken, ch.roomId).then(() => refreshRooms())}
-                          >
-                            加入
-                          </Button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          {/* Direct Messages Section */}
-          {directRooms.length > 0 && (
-            <section>
-              <h2 className="mb-1 px-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">私聊</h2>
-              <ul className="space-y-0.5">
-                {directRooms.map((dm) => {
-                  const selected = target?.kind === "direct" && target.roomId === dm.roomId;
-                  return (
-                    <li key={dm.roomId}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTarget({ kind: "direct", roomId: dm.roomId, peer: dm.peer });
-                          setHuddleExpanded(false);
-                          setDrawer(null);
-                        }}
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors",
-                          selected ? "bg-secondary" : "hover:bg-muted",
-                        )}
-                      >
-                        <UserPresenceAvatar
-                          userId={dm.peer.userId}
-                          displayName={dm.peer.displayName}
-                          avatarUrl={dm.peer.avatarUrl}
-                          presence={presenceFor(dm.peer.userId)}
-                          size="sm"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="truncate text-xs font-medium">{dm.peer.displayName}</span>
-                            {dm.unreadCount > 0 && (
-                              <span className="min-w-4 rounded-full bg-destructive px-1.5 text-center text-[10px] font-semibold text-destructive-foreground">
-                                {dm.unreadCount}
-                              </span>
-                            )}
-                          </div>
-                          {dm.lastMessage && (
-                            <p className="truncate text-[11px] text-muted-foreground">{dm.lastMessage.text}</p>
-                          )}
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {/* Digital Experts Section (explicitly separated from human employees) */}
-          {(() => {
-            const digitalExperts = catalog.filter((peer) => isDigitalExpertUser(peer.userId, peer.displayName));
-            const humanColleagues = catalog.filter((peer) => !isDigitalExpertUser(peer.userId, peer.displayName));
-            return (
-              <>
-                {digitalExperts.length > 0 && (
-                  <section
-                    data-testid="workspace-digital-experts-section"
-                    className="rounded-xl border border-primary/20 bg-primary/[0.03] p-2"
-                  >
-                    <div className="mb-1.5 flex items-center justify-between px-1">
-                      <h2 className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-primary">
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                        <span>数字专家 ({digitalExperts.length})</span>
-                      </h2>
-                      <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-primary">
-                        AI
-                      </span>
-                    </div>
-                    <ul className="space-y-1">
-                      {digitalExperts.map((peer) => {
-                        const selected = activeColleague?.userId === peer.userId && target?.kind !== "channel";
-                        const profile = getDigitalExpertProfile(peer.userId, peer.displayName);
-                        return (
-                          <li key={peer.userId}>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              data-testid={`workspace-colleague-${peer.userId}`}
-                              onClick={() => {
-                                setFailure(null);
-                                void handleOpenDm(peer);
-                              }}
-                              className={cn(
-                                "flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors",
-                                selected
-                                  ? "bg-primary/15 text-foreground shadow-xs ring-1 ring-primary/30"
-                                  : "hover:bg-primary/10",
-                              )}
-                            >
-                              <UserPresenceAvatar
-                                userId={peer.userId}
-                                displayName={peer.displayName}
-                                avatarUrl={peer.avatarUrl}
-                                presence="online"
-                                size="sm"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="truncate text-xs font-semibold text-foreground">{peer.displayName}</span>
-                                  <span className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.2 text-[9px] font-medium text-primary">
-                                    AI
-                                  </span>
-                                </div>
-                                {profile && (
-                                  <p className="truncate text-[10px] text-muted-foreground">{profile.specialty}</p>
-                                )}
-                              </div>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                )}
-
-                {/* Human Colleagues / Team Employees Directory (preserves existing data-testid contracts) */}
-                <section data-testid="workspace-human-colleagues-section">
-                  <div className="mb-1 flex items-center justify-between px-1.5">
-                    <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {t("workspaceFriends.colleagues")} · 员工 ({humanColleagues.length})
-                    </h2>
-                  </div>
-                  {searchError ? <p role="alert" className="px-1.5 text-xs text-destructive">{t("workspaceFriends.directoryFailed")}</p> : null}
-                  {humanColleagues.length === 0 ? (
-                    <div
-                      data-testid="workspace-friends-local-hint"
-                      className="mx-1 rounded-xl border border-dashed border-border bg-muted/30 p-2.5 text-11 text-muted-foreground"
-                    >
-                      <p>
-                        {localOnly
-                          ? "当前为本地独立空间，暂未接入真实团队员工；上方数字专家可随时本地对话。"
-                          : "暂无可显示的团队员工。"}
-                      </p>
-                      {localOnly && (
-                        <a
-                          href="/login?next=/workspace/messages"
-                          className="mt-1.5 inline-flex items-center font-medium text-primary transition-colors duration-fast hover:text-primary/80"
-                        >
-                          登录云端邀请真实同事 →
-                        </a>
-                      )}
-                    </div>
-                  ) : (
-                    <ul className="space-y-0.5">
-                      {humanColleagues.map((peer) => {
-                        const selected = activeColleague?.userId === peer.userId && target?.kind !== "channel";
-                        return (
-                          <li key={peer.userId}>
-                            <Button
-                              type="button"
-                              variant={selected ? "secondary" : "ghost"}
-                              disabled={busy}
-                              className="h-9 w-full justify-between gap-2 px-2"
-                              data-testid={`workspace-colleague-${peer.userId}`}
-                              onClick={() => {
-                                setTarget({ kind: "colleague", peer });
-                                setFailure(null);
-                                setHuddleExpanded(false);
-                              }}
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <UserPresenceAvatar
-                                  userId={peer.userId}
-                                  displayName={peer.displayName}
-                                  avatarUrl={peer.avatarUrl}
-                                  presence={presenceFor(peer.userId)}
-                                  size="xs"
-                                />
-                                <span className="truncate text-xs">{peer.displayName}</span>
-                              </span>
-                              <span className="shrink-0 rounded-full border border-border bg-muted/60 px-1.5 py-0.5 text-[9px] text-muted-foreground">
-                                员工
-                              </span>
-                            </Button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  {nextDirectoryCursor ? (
-                    <Button size="sm" variant="ghost" className="mt-1 h-7 text-xs" onClick={() => setDirectoryCursor(nextDirectoryCursor)}>
-                      {t("workspaceFriends.moreColleagues")}
-                    </Button>
-                  ) : null}
-                </section>
-              </>
-            );
-          })()}
-
-          {/* Friends & Pending Requests (preserves existing data-testid contracts) */}
-          {(!localOnly || visibleFriends.length > 0 || friendsError) && (
-          <section className="border-t border-border pt-3">
-            <h2 className="mb-1 flex items-center justify-between px-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              <span>{t("workspaceFriends.relations")}</span>
-              {pendingIncomingCount > 0 && (
-                <span className="rounded-full bg-warning/20 px-1.5 text-[10px] font-semibold text-warning">
-                  {pendingIncomingCount} 待处理
-                </span>
-              )}
-            </h2>
-            {friendsError ? <p role="alert" className="px-1.5 text-xs text-destructive">{t("workspaceFriends.relationsFailed")}</p> : null}
-            <ul className="space-y-0.5">
-              {visibleFriends.map((friend) => (
-                <li key={friend.relationId}>
-                  <Button
-                    type="button"
-                    variant={activeColleague?.userId === friend.peer.userId ? "secondary" : "ghost"}
-                    disabled={busy}
-                    className="h-9 w-full justify-between gap-2 px-2"
-                    data-testid={`workspace-friend-${friend.peer.userId}`}
-                    onClick={() => {
-                      setTarget({ kind: "colleague", peer: friend.peer });
-                      setFailure(null);
-                      setHuddleExpanded(false);
-                    }}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <UserPresenceAvatar
-                        userId={friend.peer.userId}
-                        displayName={friend.peer.displayName}
-                        avatarUrl={friend.peer.avatarUrl}
-                        presence={presenceFor(friend.peer.userId)}
-                        size="xs"
-                      />
-                      <span className="truncate text-xs">{friend.peer.displayName}</span>
-                    </span>
-                    {friend.state === "pending" ? (
-                      <span className="shrink-0 text-[10px] text-muted-foreground">
-                        {t(friend.direction === "incoming" ? "workspaceFriends.received" : "workspaceFriends.sentShort")}
-                      </span>
-                    ) : null}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          )}
-        </div>
-
-        {/* Mini Picture-in-Picture Huddle Bar when minimized */}
-        {joinedHuddle && !huddleExpanded && (
-          <div className="shrink-0 border-t border-primary/30 bg-primary/10 px-3 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-foreground">{joinedHuddle.title}</p>
-                <p className="text-[10px] text-muted-foreground">{joinedHuddle.participants.length} 人在 3D 会议中</p>
-              </div>
-              <div className="flex items-center gap-1">
-                <Button type="button" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setHuddleExpanded(true)}>
-                  展开
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  className="h-6 px-2 text-[11px]"
-                  onClick={() => void leaveHuddle(sessionToken, joinedHuddle.roomId).then(() => setJoinedHuddle(null))}
-                >
-                  退出
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Self Presence Footer */}
-        <div className="shrink-0 border-t border-border p-2">
-          <SelfPresencePicker
-            userId={selfUserId}
-            displayName={selfDisplayName}
-            presence={joinedHuddle ? "in_huddle" : selfStatus.presence}
-            statusEmoji={selfStatus.statusEmoji}
-            statusText={selfStatus.statusText}
-            onChange={(next) => {
-              setSelfStatus(next);
-              yjsClient?.updatePresence(next.presence, {
-                statusEmoji: next.statusEmoji,
-                statusText: next.statusText,
-                activeRoomId,
-              });
-            }}
-          />
-        </div>
-      </aside>
+      <WorkspaceLeftDirectory
+        target={target}
+        onSelectTarget={(next) => {
+          setTarget(next);
+          setHuddleExpanded(false);
+          if (next.kind === "channel" || next.kind === "direct" || next.kind === "spatial_office") {
+            setDrawer(null);
+          }
+          if (next.kind === "spatial_office") {
+            setAiPanelTab(null);
+          }
+        }}
+        busy={busy}
+        onReload={reload}
+        onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
+        connectionState={connectionState}
+        onReconnectYjs={() => yjsClient?.reconnectNow()}
+        selfUserId={selfUserId}
+        selfDisplayName={selfDisplayName}
+        onOpenAvatarDialog={() => setAvatarDialogOpen(true)}
+        query={query}
+        onQueryChange={(nextQ) => {
+          setQuery(nextQ);
+          setDirectoryCursor(undefined);
+        }}
+        activeHuddles={activeHuddles}
+        onStartOrJoinHuddle={(roomId, mode) => void handleStartOrJoinHuddle(roomId, mode)}
+        channels={channels}
+        showPublicDirectory={showPublicDirectory}
+        onTogglePublicDirectory={() => setShowPublicDirectory((v) => !v)}
+        onOpenCreateChannel={() => setCreateChannelOpen(true)}
+        onBootstrapStarterChannels={() => void bootstrapStarterChannels()}
+        starredRoomIds={starredRoomIds}
+        onToggleStarRoom={toggleStarRoom}
+        onJoinChannel={(roomId) => void joinChannel(sessionToken, roomId).then(() => refreshRooms())}
+        directRooms={directRooms}
+        catalog={catalog}
+        activeColleagueId={activeColleague?.userId ?? null}
+        onOpenDm={(peer) => {
+          setFailure(null);
+          void handleOpenDm(peer);
+        }}
+        onSelectHumanColleague={(peer) => {
+          setTarget({ kind: "colleague", peer });
+          setFailure(null);
+          setHuddleExpanded(false);
+        }}
+        searchError={searchError}
+        localOnly={localOnly}
+        nextDirectoryCursor={nextDirectoryCursor ?? undefined}
+        onLoadMoreColleagues={(cursor) => setDirectoryCursor(cursor)}
+        visibleFriends={visibleFriends}
+        friendsError={friendsError}
+        pendingIncomingCount={pendingIncomingCount}
+        presenceFor={presenceFor}
+        joinedHuddle={joinedHuddle}
+        huddleExpanded={huddleExpanded}
+        onExpandHuddle={() => setHuddleExpanded(true)}
+        onLeaveHuddle={(roomId) => void leaveHuddle(sessionToken, roomId).then(() => setJoinedHuddle(null))}
+        selfStatus={{
+          presence: selfStatus.presence === "in_huddle" ? "online" : selfStatus.presence,
+          statusEmoji: selfStatus.statusEmoji,
+          statusText: selfStatus.statusText,
+        }}
+        onChangeSelfStatus={(next) => {
+          setSelfStatus(next);
+          yjsClient?.updatePresence(next.presence, {
+            statusEmoji: next.statusEmoji,
+            statusText: next.statusText,
+            activeRoomId,
+          });
+        }}
+      />
 
       {/* Main Stage */}
       <main className={cn("flex min-w-0 flex-1 flex-col", !target && "hidden md:flex")}>
@@ -1409,7 +950,7 @@ function WorkspaceMessagingHub({
                   size="icon"
                   variant="ghost"
                   className="h-8 w-8 md:hidden"
-                  aria-label="返回列表"
+                  aria-label={isZh ? "返回列表" : "Back to directory"}
                   onClick={() => setTarget(null)}
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -1430,7 +971,9 @@ function WorkspaceMessagingHub({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 className="truncate text-sm font-semibold">
-                      {target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? "频道"}
+                      {target.kind === "direct"
+                        ? getDigitalExpertProfile(target.peer.userId, target.peer.displayName, locale)?.displayName ?? target.peer.displayName
+                        : activeChannel?.name ?? (isZh ? "频道" : "Channel")}
                     </h2>
                     {target.kind === "direct" &&
                       (isDigitalExpertUser(target.peer.userId, target.peer.displayName) ? (
@@ -1438,26 +981,29 @@ function WorkspaceMessagingHub({
                           data-testid="header-digital-expert-badge"
                           className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"
                         >
-                          <Sparkles className="h-2.5 w-2.5" aria-hidden />数字专家
+                          <Sparkles className="h-2.5 w-2.5" aria-hidden />
+                          {isZh ? "数字专家" : "Digital Expert"}
                         </span>
                       ) : (
                         <span
                           data-testid="header-human-employee-badge"
                           className="inline-flex shrink-0 items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
                         >
-                          团队员工
+                          {isZh ? "团队员工" : "Staff"}
                         </span>
                       ))}
                   </div>
                   {target.kind === "direct" ? (
                     (() => {
-                      const expertProfile = getDigitalExpertProfile(target.peer.userId, target.peer.displayName);
+                      const expertProfile = getDigitalExpertProfile(target.peer.userId, target.peer.displayName, locale);
                       return expertProfile ? (
                         <p className="truncate text-[11px] text-muted-foreground">
                           {expertProfile.roleTitle} · {expertProfile.engineLabel}
                         </p>
                       ) : (
-                        <p className="truncate text-[11px] text-muted-foreground">真实团队同事 · 端到端协作</p>
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {isZh ? "真实团队同事 · 端到端协作" : "Team member · End-to-end collaboration"}
+                        </p>
                       );
                     })()
                   ) : activeChannel?.topic ? (
@@ -1468,7 +1014,7 @@ function WorkspaceMessagingHub({
 
               <div className="flex flex-wrap items-center gap-1.5">
                 {/* Unified Room Stage Switcher: Chat | Local-First Board | 3D Steelcase Space */}
-                <div className="flex items-center gap-0.5 rounded-full border border-border bg-muted/60 p-0.5" role="tablist" aria-label="房间模式切换">
+                <div className="flex items-center gap-0.5 rounded-full border border-border bg-muted/60 p-0.5" role="tablist" aria-label={isZh ? "房间模式切换" : "Room mode"}>
                   <button
                     type="button"
                     role="tab"
@@ -1479,7 +1025,7 @@ function WorkspaceMessagingHub({
                       roomViewMode === "chat" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <MessageSquare className="h-3.5 w-3.5" aria-hidden />聊天
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden />{isZh ? "聊天" : "Chat"}
                   </button>
                   <button
                     type="button"
@@ -1491,7 +1037,7 @@ function WorkspaceMessagingHub({
                       roomViewMode === "board" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <Presentation className="h-3.5 w-3.5" aria-hidden />本地白板
+                    <Presentation className="h-3.5 w-3.5" aria-hidden />{isZh ? "本地白板" : "Board"}
                   </button>
                   <button
                     type="button"
@@ -1503,13 +1049,13 @@ function WorkspaceMessagingHub({
                       roomViewMode === "3d" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <Building2 className="h-3.5 w-3.5" aria-hidden />3D 空间
+                    <Building2 className="h-3.5 w-3.5" aria-hidden />{isZh ? "3D 空间" : "3D Space"}
                   </button>
                 </div>
 
                 {/* Persistent Live WebRTC Voice Pill (works seamlessly across Chat | Board | 3D) */}
                 <RoomVoicePill
-                  roomName={target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? "房间语音"}
+                  roomName={target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? (isZh ? "房间语音" : "Room Voice")}
                   voiceState={voiceState}
                   onJoin={() => void voiceMeshRef.current?.join(catalog.map((c) => c.userId))}
                   onToggleMute={() => void voiceMeshRef.current?.setMuted(!voiceState.muted)}
@@ -1528,7 +1074,7 @@ function WorkspaceMessagingHub({
                     setAiPanelTab((cur) => (cur === "digest" ? null : "digest"));
                   }}
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />AI 副驾
+                  <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden />{isZh ? "AI 副驾" : "AI Copilot"}
                 </Button>
                 <Button
                   type="button"
@@ -1552,15 +1098,15 @@ function WorkspaceMessagingHub({
                   onClick={() => void handleStartOrJoinHuddle(target.roomId, "3d")}
                 >
                   <Box className="h-3.5 w-3.5" aria-hidden />
-                  <span>{activeRoomHuddle ? `加入 3D 会议 (${activeRoomHuddle.participants.length})` : "发起 3D 会议"}</span>
+                  <span>{activeRoomHuddle ? (isZh ? `加入 3D 会议 (${activeRoomHuddle.participants.length})` : `Join 3D Huddle (${activeRoomHuddle.participants.length})`) : (isZh ? "发起 3D 会议" : "Start 3D Huddle")}</span>
                 </Button>
                 <Button
                   type="button"
                   size="icon"
                   variant={drawer?.kind === "pins" ? "secondary" : "ghost"}
                   className="h-8 w-8"
-                  title="置顶消息"
-                  aria-label="置顶消息"
+                  title={isZh ? "置顶消息" : "Pinned messages"}
+                  aria-label={isZh ? "置顶消息" : "Pinned messages"}
                   onClick={() => setDrawer((cur) => (cur?.kind === "pins" ? null : { kind: "pins" }))}
                 >
                   <Pin className="h-4 w-4" />
@@ -1571,8 +1117,8 @@ function WorkspaceMessagingHub({
                     size="icon"
                     variant={drawer?.kind === "channel_info" ? "secondary" : "ghost"}
                     className="h-8 w-8"
-                    title="频道详情与成员"
-                    aria-label="频道详情与成员"
+                    title={isZh ? "频道详情与成员" : "Channel details"}
+                    aria-label={isZh ? "频道详情与成员" : "Channel details"}
                     onClick={() => setDrawer((cur) => (cur?.kind === "channel_info" ? null : { kind: "channel_info" }))}
                   >
                     <Info className="h-4 w-4" />
@@ -1583,78 +1129,62 @@ function WorkspaceMessagingHub({
 
             {roomViewMode === "board" ? (
               <LocalFirstBoardStage
-                roomName={target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? "本地白板"}
+                roomName={target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? (isZh ? "本地白板" : "Local Board")}
                 objects={spatialBoardObjects}
                 syncState={localSyncState}
                 onObjectsChange={updateRoomBoardObjects}
               />
             ) : roomViewMode === "3d" && spaceConfig ? (
-              <div className="flex min-h-0 flex-1">
-                <div className="min-w-0 flex-1">
-                  <SpatialOfficeView
-                    spaceConfig={spaceConfig}
-                    myAvatar={myAvatar}
-                    selfUserId={selfUserId}
-                    selfDisplayName={selfDisplayName}
-                    selfSpeaking={voiceState.speaking}
-                    onSelfPositionChange={(pos) => {
-                      const peerPosMap = new Map(
-                        catalog.slice(0, 6).map((c, idx) => [c.userId, { x: Math.cos(idx * 1.1) * 2.4, z: Math.sin(idx * 1.1) * 1.8 }]),
-                      );
-                      voiceMeshRef.current?.updateSpatialPositions(pos, peerPosMap, spaceConfig.socialRadiusMeters);
-                    }}
-                    peers={catalog.slice(0, 6).map((col, idx) => ({
-                      userId: col.userId,
-                      displayName: col.displayName,
-                      x: Math.cos(idx * 1.1) * 2.4,
-                      z: Math.sin(idx * 1.1) * 1.8,
-                      yaw: -idx * 1.1,
-                      avatar: S.AvatarConfig.parse({ outfitColor: ["#2563eb", "#0f766e", "#b45309", "#4f46e5", "#be123c", "#3b6e66"][idx % 6] }),
-                      speaking: presenceFor(col.userId) === "in_huddle",
-                    }))}
-                    boardObjects={spatialBoardObjects}
-                    telemetry={{
-                      onlineCount: Math.max(1, [...presenceMap.values()].filter((p) => p.presence !== "offline").length),
-                      activeChannels: channels.length,
-                      openActions: actionItems.filter((a) => a.status === "open").length,
-                      completedActions: actionItems.filter((a) => a.status === "done").length,
-                      unreadTotal: channels.reduce((s, c) => s + c.unreadCount, 0) + directRooms.reduce((s, d) => s + d.unreadCount, 0),
-                      aiSummaryText: aiDigest?.summary,
-                    }}
-                    yjsClient={yjsClient}
-                    roomId={target.roomId}
-                    onOpenSpaceConfigurator={() => setSpaceConfigOpen((v) => !v)}
-                    onOpenAvatarStudio={() => setAvatarDialogOpen(true)}
-                  />
-                </div>
-                {spaceConfigOpen && (
-                  <SpaceConfiguratorDrawer
-                    config={spaceConfig}
-                    onSave={async (next) => {
-                      const full: SpatialOfficeConfig = { ...next };
-                      setSpaceConfig(full);
-                      void writeLocalSpaceConfig(full);
-                      if (!localOnly) {
-                        const saved = await saveSpaceConfig(sessionToken, next);
-                        setSpaceConfig(saved);
-                      }
-                    }}
-                    onAiDesign={async (prompt) => {
-                      if (localOnly) {
-                        const fallback = buildFallbackLocalSpaceConfig("room", target.roomId);
-                        setSpaceConfig(fallback);
-                        void writeLocalSpaceConfig(fallback);
-                        return { config: fallback, rationale: "Local-First 本地模式已为你切换空间模板。" };
-                      }
-                      const res = await aiDesignSpatialOffice(sessionToken, "room", target.roomId, prompt);
-                      setSpaceConfig(res.config);
-                      void writeLocalSpaceConfig(res.config);
-                      return res;
-                    }}
-                    onClose={() => setSpaceConfigOpen(false)}
-                  />
-                )}
-              </div>
+              <WorkspaceSpatialStage
+                spaceConfig={spaceConfig}
+                myAvatar={myAvatar}
+                selfUserId={selfUserId}
+                selfDisplayName={selfDisplayName}
+                selfSpeaking={voiceState.speaking}
+                onSelfPositionChange={(pos) => {
+                  const peerPosMap = new Map(
+                    catalog.slice(0, 6).map((c, idx) => [c.userId, { x: Math.cos(idx * 1.1) * 2.4, z: Math.sin(idx * 1.1) * 1.8 }]),
+                  );
+                  voiceMeshRef.current?.updateSpatialPositions(pos, peerPosMap, spaceConfig.socialRadiusMeters);
+                }}
+                catalog={catalog}
+                presenceFor={presenceFor}
+                boardObjects={spatialBoardObjects}
+                telemetry={{
+                  onlineCount: Math.max(1, [...presenceMap.values()].filter((p) => p.presence !== "offline").length),
+                  activeChannels: channels.length,
+                  openActions: actionItems.filter((a) => a.status === "open").length,
+                  completedActions: actionItems.filter((a) => a.status === "done").length,
+                  unreadTotal: channels.reduce((s, c) => s + c.unreadCount, 0) + directRooms.reduce((s, d) => s + d.unreadCount, 0),
+                  aiSummaryText: aiDigest?.summary,
+                }}
+                yjsClient={yjsClient}
+                roomId={target.roomId}
+                spaceConfigOpen={spaceConfigOpen}
+                onToggleSpaceConfigurator={setSpaceConfigOpen}
+                onOpenAvatarStudio={() => setAvatarDialogOpen(true)}
+                onSaveConfig={async (next) => {
+                  const full: SpatialOfficeConfig = { ...next };
+                  setSpaceConfig(full);
+                  void writeLocalSpaceConfig(full);
+                  if (!localOnly) {
+                    const saved = await saveSpaceConfig(sessionToken, next);
+                    setSpaceConfig(saved);
+                  }
+                }}
+                onAiDesign={async (prompt) => {
+                  if (localOnly) {
+                    const fallback = buildFallbackLocalSpaceConfig("room", target.roomId);
+                    setSpaceConfig(fallback);
+                    void writeLocalSpaceConfig(fallback);
+                    return { config: fallback, rationale: isZh ? "Local-First 本地模式已为你切换空间模板。" : "Switched spatial template in Local-First mode." };
+                  }
+                  const res = await aiDesignSpatialOffice(sessionToken, "room", target.roomId, prompt);
+                  setSpaceConfig(res.config);
+                  void writeLocalSpaceConfig(res.config);
+                  return res;
+                }}
+              />
             ) : (
             <>
             <MessageTimeline
@@ -1738,7 +1268,7 @@ function WorkspaceMessagingHub({
               externalEditMessageId={externalEditMessageId}
               activeExpert={
                 target.kind === "direct"
-                  ? getDigitalExpertProfile(target.peer.userId, target.peer.displayName)
+                  ? getDigitalExpertProfile(target.peer.userId, target.peer.displayName, locale)
                   : null
               }
               aiThinking={aiThinking}
@@ -1751,8 +1281,8 @@ function WorkspaceMessagingHub({
               roomId={activeRoomId ?? undefined}
               placeholder={
                 target.kind === "direct"
-                  ? `发消息给 ${target.peer.displayName}…`
-                  : `发消息到 #${activeChannel?.name ?? "频道"}…`
+                  ? (isZh ? `发消息给 ${target.peer.displayName}…` : `Message ${target.peer.displayName}…`)
+                  : (isZh ? `发消息到 #${activeChannel?.name ?? "频道"}…` : `Message #${activeChannel?.name ?? "channel"}…`)
               }
               candidates={mentionCandidates}
               typingNames={typingNames}
@@ -1846,288 +1376,190 @@ function WorkspaceMessagingHub({
           </>
         ) : target?.kind === "spatial_office" && spaceConfig ? (
           <div className="flex h-full min-h-0 flex-1">
-            <div className="min-w-0 flex-1">
-              <SpatialOfficeView
-                spaceConfig={spaceConfig}
-                myAvatar={myAvatar}
-                selfUserId={selfUserId}
-                selfDisplayName={selfDisplayName}
-                peers={catalog.slice(0, 6).map((col, idx) => ({
-                  userId: col.userId,
-                  displayName: col.displayName,
-                  x: Math.cos(idx * 1.1) * 2.4,
-                  z: Math.sin(idx * 1.1) * 1.8,
-                  yaw: -idx * 1.1,
-                  avatar: S.AvatarConfig.parse({ outfitColor: ["#2563eb", "#0f766e", "#b45309", "#4f46e5", "#be123c", "#3b6e66"][idx % 6] }),
-                  speaking: presenceFor(col.userId) === "in_huddle",
-                }))}
-                boardObjects={spatialBoardObjects}
-                telemetry={{
-                  onlineCount: Math.max(1, [...presenceMap.values()].filter((p) => p.presence !== "offline").length),
-                  activeChannels: channels.length,
-                  openActions: actionItems.filter((a) => a.status === "open").length,
-                  completedActions: actionItems.filter((a) => a.status === "done").length,
-                  unreadTotal: channels.reduce((s, c) => s + c.unreadCount, 0) + directRooms.reduce((s, d) => s + d.unreadCount, 0),
-                  aiSummaryText: aiDigest?.summary,
-                }}
-                yjsClient={yjsClient}
-                roomId={target.scopeId}
-                onOpenSpaceConfigurator={() => setSpaceConfigOpen((v) => !v)}
-                onOpenAvatarStudio={() => setAvatarDialogOpen(true)}
-              />
-            </div>
-            {spaceConfigOpen && (
-              <SpaceConfiguratorDrawer
-                config={spaceConfig}
-                onSave={async (next) => {
-                  const saved = await saveSpaceConfig(sessionToken, next);
-                  setSpaceConfig(saved);
-                }}
-                onAiDesign={async (prompt) => {
-                  const res = await aiDesignSpatialOffice(sessionToken, spatialScopeKind, spatialScopeId, prompt);
-                  setSpaceConfig(res.config);
-                  return res;
-                }}
-                onClose={() => setSpaceConfigOpen(false)}
-              />
-            )}
+            <WorkspaceSpatialStage
+              spaceConfig={spaceConfig}
+              myAvatar={myAvatar}
+              selfUserId={selfUserId}
+              selfDisplayName={selfDisplayName}
+              catalog={catalog}
+              presenceFor={presenceFor}
+              boardObjects={spatialBoardObjects}
+              telemetry={{
+                onlineCount: Math.max(1, [...presenceMap.values()].filter((p) => p.presence !== "offline").length),
+                activeChannels: channels.length,
+                openActions: actionItems.filter((a) => a.status === "open").length,
+                completedActions: actionItems.filter((a) => a.status === "done").length,
+                unreadTotal: channels.reduce((s, c) => s + c.unreadCount, 0) + directRooms.reduce((s, d) => s + d.unreadCount, 0),
+                aiSummaryText: aiDigest?.summary,
+              }}
+              yjsClient={yjsClient}
+              roomId={target.scopeId}
+              spaceConfigOpen={spaceConfigOpen}
+              onToggleSpaceConfigurator={setSpaceConfigOpen}
+              onOpenAvatarStudio={() => setAvatarDialogOpen(true)}
+              onSaveConfig={async (next) => {
+                const saved = await saveSpaceConfig(sessionToken, next);
+                setSpaceConfig(saved);
+              }}
+              onAiDesign={async (prompt) => {
+                const res = await aiDesignSpatialOffice(sessionToken, spatialScopeKind, spatialScopeId, prompt);
+                setSpaceConfig(res.config);
+                return res;
+              }}
+            />
           </div>
         ) : target?.kind === "colleague" ? (
-          <section className="flex-1 p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-              <div className="flex items-center gap-3">
-                <UserPresenceAvatar
-                  userId={target.peer.userId}
-                  displayName={target.peer.displayName}
-                  avatarUrl={target.peer.avatarUrl}
-                  presence={presenceFor(target.peer.userId)}
-                  size="lg"
-                />
-                <div>
-                  <h2 className="break-words text-xl font-semibold">{target.peer.displayName}</h2>
-                  <p className="text-xs text-muted-foreground">可直接开启私聊、发起 3D 协作讨论或管理好友关系</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="sm" onClick={() => void handleOpenDm(target.peer)}>
-                  <MessageSquarePlus className="mr-1.5 h-4 w-4" />发私聊
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setHuddleExpanded(false);
-                    setTarget({
-                      kind: "spatial_office",
-                      scopeKind: "personal",
-                      scopeId: target.peer.userId,
-                      title: `${target.peer.displayName} 的 3D 办公室`,
-                    });
-                  }}
-                >
-                  <Building2 className="mr-1.5 h-4 w-4" />拜访 3D 办公室
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void openDirectRoom(sessionToken, target.peer.userId)
-                      .then((room) => handleStartOrJoinHuddle(room.roomId, "3d"))
-                      .catch(() => {})
-                  }
-                >
-                  <Video className="mr-1.5 h-4 w-4" />3D 会议
-                </Button>
-                {!friends ? (
-                  <Button disabled>{t(friendsError ? "workspaceFriends.actionUnavailable" : "workspaceFriends.loading")}</Button>
-                ) : selectedRelation?.state === "accepted" ? (
-                  <p className="text-sm text-muted-foreground" role="status">{t("workspaceFriends.accepted")}</p>
-                ) : incoming ? (
-                  <>
-                    <Button disabled={busy} onClick={() => void changeFriendship("accept")}>{t("workspaceFriends.accept")}</Button>
-                    <Button variant="ghost" disabled={busy} onClick={() => void changeFriendship("decline")}>{t("workspaceFriends.decline")}</Button>
-                  </>
-                ) : outgoing ? (
-                  <>
-                    <p className="text-sm text-muted-foreground" role="status">{t("workspaceFriends.sent")}</p>
-                    <Button variant="ghost" disabled={busy} onClick={() => void changeFriendship("withdraw")}>{t("workspaceFriends.withdraw")}</Button>
-                  </>
-                ) : (
-                  <Button disabled={busy} onClick={() => void changeFriendship()}>{t("workspaceFriends.add")}</Button>
-                )}
-              </div>
-            </div>
-            {failure ? (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                {t(failure === "stale" ? "workspaceFriends.stale" : "workspaceFriends.actionFailed")}
-              </p>
-            ) : null}
-          </section>
+          <WorkspaceColleagueProfileView
+            peer={target.peer}
+            presence={presenceFor(target.peer.userId)}
+            friends={friends}
+            friendsError={friendsError}
+            selectedRelation={selectedRelation}
+            incoming={Boolean(incoming)}
+            outgoing={Boolean(outgoing)}
+            busy={busy}
+            failure={failure}
+            onOpenDm={() => void handleOpenDm(target.peer)}
+            onVisit3dOffice={(title) => {
+              setHuddleExpanded(false);
+              setTarget({
+                kind: "spatial_office",
+                scopeKind: "personal",
+                scopeId: target.peer.userId,
+                title,
+              });
+            }}
+            onStart3dMeeting={() =>
+              void openDirectRoom(sessionToken, target.peer.userId)
+                .then((room) => handleStartOrJoinHuddle(room.roomId, "3d"))
+                .catch(() => {})
+            }
+            onChangeFriendship={(decision) => void changeFriendship(decision)}
+          />
         ) : target?.kind === "saved" ? (
-          <section className="flex-1 overflow-y-auto p-6">
-            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold">
-              <Bookmark className="h-5 w-5 text-warning" />已收藏的消息 ({savedMessages.length})
-            </h2>
-            {savedMessages.length === 0 ? (
-              <p className="text-sm text-muted-foreground">暂无收藏消息。悬停任意消息点击书签图标即可收藏。</p>
-            ) : (
-              <div className="space-y-2.5">
-                {savedMessages.map((msg) => (
-                  <div key={msg.messageId} className="rounded-xl border border-border bg-card p-3.5">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span className="font-semibold text-foreground">{msg.authorDisplayName ?? msg.authorUserId}</span>
-                      <span>{new Date(msg.createdAt).toLocaleString()}</span>
-                    </div>
-                    <p className="mt-1.5 whitespace-pre-wrap text-sm">{msg.text}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <WorkspaceSavedMessagesView savedMessages={savedMessages} />
         ) : (
-          <section className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <div className="max-w-md space-y-4">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                <UsersRound className="h-6 w-6" aria-hidden />
-              </div>
-              <h2 className="text-lg font-semibold text-foreground">WorkspaceX 实时协作消息中心</h2>
-              <p className="text-sm text-muted-foreground">{t("workspaceFriends.choose")}</p>
-              <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
-                <Button type="button" variant="outline" className="justify-start gap-2" onClick={() => setCreateChannelOpen(true)}>
-                  <Plus className="h-4 w-4" />新建团队频道
-                </Button>
-                <Button type="button" variant="outline" className="justify-start gap-2" onClick={() => setQuickSwitcherOpen(true)}>
-                  <Search className="h-4 w-4" />快速跳转 (Cmd+K)
-                </Button>
-              </div>
-            </div>
-          </section>
+          <WorkspaceMessagingEmptyView
+            onOpenCreateChannel={() => setCreateChannelOpen(true)}
+            onOpenQuickSwitcher={() => setQuickSwitcherOpen(true)}
+          />
         )}
       </main>
 
-      {/* Right AI Copilot / Action Items / Polls / Shortcuts Drawer */}
-      {aiPanelTab && activeRoomId && !drawer && (
-        <AiCopilotPanel
-          activeTab={aiPanelTab}
-          onTabChange={setAiPanelTab}
-          digest={aiDigest}
-          digestLoading={aiDigestLoading}
-          actionItems={actionItems}
-          polls={roomPolls}
-          selfUserId={selfUserId}
-          onGenerateDigest={async () => {
-            setAiDigestLoading(true);
-            try {
-              const res = await summarizeRoomWithAi(sessionToken, activeRoomId, { kind: "catchup" });
-              setAiDigest(res);
-            } finally {
-              setAiDigestLoading(false);
-            }
-          }}
-          onExtractActions={async () => {
-            const res = await extractRoomActionsWithAi(sessionToken, activeRoomId, { persist: true });
-            setActionItems((prev) => [...res.items, ...prev]);
-            setAiPanelTab("actions");
-          }}
-          onCreateAction={async (title, dueDate) => {
-            const created = await createRoomActionItem(sessionToken, activeRoomId, { title, dueDate: dueDate ?? null });
-            setActionItems((prev) => [created, ...prev]);
-          }}
-          onToggleAction={async (actionId, status) => {
-            const updated = await updateRoomActionItem(sessionToken, activeRoomId, actionId, { status });
-            setActionItems((prev) => prev.map((a) => (a.actionId === actionId ? updated : a)));
-          }}
-          onJumpToMessage={(messageId) => {
-            setHighlightedMessageId(messageId);
-            setTimeout(() => setHighlightedMessageId(null), 4_000);
-          }}
-          onCreatePoll={async (question, options) => {
-            const created = await createRoomPoll(sessionToken, activeRoomId, question, options);
-            setRoomPolls((prev) => [created, ...prev]);
-          }}
-          onVotePoll={async (pollId, optionId) => {
-            const updated = await voteInRoomPoll(sessionToken, activeRoomId, pollId, optionId);
-            setRoomPolls((prev) => prev.map((p) => (p.pollId === pollId ? updated : p)));
-          }}
-          onClose={() => setAiPanelTab(null)}
-        />
-      )}
-
-      {/* Right Thread / Pins / Channel Governance / Profile Drawer */}
-      {drawer && (
-        <ThreadAndDetailsDrawer
-          view={drawer}
-          channel={activeChannel}
-          members={channelMembers}
-          pinnedMessages={pinnedMessages}
-          threadReplies={threadReplies}
-          allColleagues={catalog}
-          presenceFor={presenceFor}
-          onClose={() => setDrawer(null)}
-          onSendThreadReply={(parentId, text) => {
-            if (!activeRoomId) return;
-            void sendRoomMessage(sessionToken, activeRoomId, {
-              clientMessageId: crypto.randomUUID(),
-              text,
-              parentMessageId: parentId,
-            }).then((sent) => {
-              setThreadReplies((prev) => [...prev, sent]);
-              void refreshActiveMessages(activeRoomId);
-            });
-          }}
-          onUnpin={(messageId) => {
-            if (!activeRoomId) return;
-            void pinRoomMessage(sessionToken, activeRoomId, messageId, false).then(() => {
-              setPinnedMessages((prev) => prev.filter((m) => m.messageId !== messageId));
-              void refreshActiveMessages(activeRoomId);
-            });
-          }}
-          onUpdateChannel={async (patch) => {
-            if (!activeRoomId) return;
-            await updateChannel(sessionToken, activeRoomId, patch);
-            await refreshRooms();
-          }}
-          onInviteMember={async (userId) => {
-            if (!activeRoomId) return;
-            const added = await inviteChannelMember(sessionToken, activeRoomId, userId);
-            setChannelMembers((prev) => [...prev.filter((m) => m.userId !== added.userId), added]);
-          }}
-          onChangeNotificationMode={async (mode) => {
-            if (!activeRoomId) return;
-            await setRoomNotificationMode(sessionToken, activeRoomId, mode);
-            await refreshRooms();
-          }}
-          onLeaveChannel={async () => {
-            if (!activeRoomId) return;
-            await leaveChannel(sessionToken, activeRoomId);
-            setDrawer(null);
-            setTarget(null);
-            await refreshRooms();
-          }}
-          onStartDm={(userId) => {
-            const peer = catalog.find((c) => c.userId === userId) ?? {
-              userId,
-              displayName: userId,
-              avatarUrl: null,
-              presence: presenceFor(userId),
-            };
-            void handleOpenDm(peer);
-          }}
-          onStartHuddle={() => {
-            if (activeRoomId) void handleStartOrJoinHuddle(activeRoomId, "3d");
-          }}
-        />
-      )}
-
-      {/* Dialogs */}
-      <QuickSwitcherDialog
-        open={quickSwitcherOpen}
-        onOpenChange={setQuickSwitcherOpen}
+      <WorkspaceMessagingDrawersAndDialogs
+        aiPanelTab={aiPanelTab}
+        onAiTabChange={setAiPanelTab}
+        activeRoomId={activeRoomId}
+        drawer={drawer}
+        onCloseDrawer={() => setDrawer(null)}
+        aiDigest={aiDigest}
+        aiDigestLoading={aiDigestLoading}
+        actionItems={actionItems}
+        roomPolls={roomPolls}
+        selfUserId={selfUserId}
+        onGenerateDigest={async () => {
+          if (!activeRoomId) return;
+          setAiDigestLoading(true);
+          try {
+            const res = await summarizeRoomWithAi(sessionToken, activeRoomId, { kind: "catchup" });
+            setAiDigest(res);
+          } finally {
+            setAiDigestLoading(false);
+          }
+        }}
+        onExtractActions={async () => {
+          if (!activeRoomId) return;
+          const res = await extractRoomActionsWithAi(sessionToken, activeRoomId, { persist: true });
+          setActionItems((prev) => [...res.items, ...prev]);
+          setAiPanelTab("actions");
+        }}
+        onCreateAction={async (title, dueDate) => {
+          if (!activeRoomId) return;
+          const created = await createRoomActionItem(sessionToken, activeRoomId, { title, dueDate: dueDate ?? null });
+          setActionItems((prev) => [created, ...prev]);
+        }}
+        onToggleAction={async (actionId, status) => {
+          if (!activeRoomId) return;
+          const updated = await updateRoomActionItem(sessionToken, activeRoomId, actionId, { status });
+          setActionItems((prev) => prev.map((a) => (a.actionId === actionId ? updated : a)));
+        }}
+        onJumpToMessageInRoom={(messageId) => {
+          setHighlightedMessageId(messageId);
+          setTimeout(() => setHighlightedMessageId(null), 4_000);
+        }}
+        onCreatePoll={async (question, options) => {
+          if (!activeRoomId) return;
+          const created = await createRoomPoll(sessionToken, activeRoomId, question, options);
+          setRoomPolls((prev) => [created, ...prev]);
+        }}
+        onVotePoll={async (pollId, optionId) => {
+          if (!activeRoomId) return;
+          const updated = await voteInRoomPoll(sessionToken, activeRoomId, pollId, optionId);
+          setRoomPolls((prev) => prev.map((p) => (p.pollId === pollId ? updated : p)));
+        }}
+        onCloseAiPanel={() => setAiPanelTab(null)}
+        activeChannel={activeChannel}
+        channelMembers={channelMembers}
+        pinnedMessages={pinnedMessages}
+        threadReplies={threadReplies}
+        catalog={catalog}
+        presenceFor={presenceFor}
+        onSendThreadReply={(parentId, text) => {
+          if (!activeRoomId) return;
+          void sendRoomMessage(sessionToken, activeRoomId, {
+            clientMessageId: crypto.randomUUID(),
+            text,
+            parentMessageId: parentId,
+          }).then((sent) => {
+            setThreadReplies((prev) => [...prev, sent]);
+            void refreshActiveMessages(activeRoomId);
+          });
+        }}
+        onUnpin={(messageId) => {
+          if (!activeRoomId) return;
+          void pinRoomMessage(sessionToken, activeRoomId, messageId, false).then(() => {
+            setPinnedMessages((prev) => prev.filter((m) => m.messageId !== messageId));
+            void refreshActiveMessages(activeRoomId);
+          });
+        }}
+        onUpdateChannel={async (patch) => {
+          if (!activeRoomId) return;
+          await updateChannel(sessionToken, activeRoomId, patch);
+          await refreshRooms();
+        }}
+        onInviteMember={async (userId) => {
+          if (!activeRoomId) return;
+          const added = await inviteChannelMember(sessionToken, activeRoomId, userId);
+          setChannelMembers((prev) => [...prev.filter((m) => m.userId !== added.userId), added]);
+        }}
+        onChangeNotificationMode={async (mode) => {
+          if (!activeRoomId) return;
+          await setRoomNotificationMode(sessionToken, activeRoomId, mode);
+          await refreshRooms();
+        }}
+        onLeaveChannel={async () => {
+          if (!activeRoomId) return;
+          await leaveChannel(sessionToken, activeRoomId);
+          setDrawer(null);
+          setTarget(null);
+          await refreshRooms();
+        }}
+        onStartDm={(userId) => {
+          const peer = catalog.find((c) => c.userId === userId) ?? {
+            userId,
+            displayName: userId,
+            avatarUrl: null,
+            presence: presenceFor(userId),
+          };
+          void handleOpenDm(peer);
+        }}
+        onStartHuddle={() => {
+          if (activeRoomId) void handleStartOrJoinHuddle(activeRoomId, "3d");
+        }}
+        quickSwitcherOpen={quickSwitcherOpen}
+        onQuickSwitcherOpenChange={setQuickSwitcherOpen}
         channels={channels}
         directRooms={directRooms}
-        colleagues={catalog}
         onSelectChannel={(ch) => {
           setTarget({ kind: "channel", roomId: ch.roomId });
           setHuddleExpanded(false);
@@ -2138,29 +1570,23 @@ function WorkspaceMessagingHub({
         }}
         onSelectColleague={(col) => void handleOpenDm(col)}
         onSearchMessages={async (q) => (await searchWorkspaceMessages(sessionToken, q)).items}
-        onJumpToMessage={(roomId, messageId) => {
+        onJumpToMessageAcrossRooms={(roomId, messageId) => {
           setTarget({ kind: "channel", roomId });
           setHighlightedMessageId(messageId);
           setTimeout(() => setHighlightedMessageId(null), 4_000);
         }}
-      />
-
-      <CreateChannelDialog
-        open={createChannelOpen}
-        onOpenChange={setCreateChannelOpen}
-        onCreate={async (input) => {
+        createChannelOpen={createChannelOpen}
+        onCreateChannelOpenChange={setCreateChannelOpen}
+        onCreateChannel={async (input) => {
           const created = await createChannel(sessionToken, input);
           await refreshRooms();
           setTarget({ kind: "channel", roomId: created.roomId });
           setHuddleExpanded(false);
         }}
-      />
-
-      <AvatarCustomizerDialog
-        open={avatarDialogOpen}
-        onOpenChange={setAvatarDialogOpen}
-        avatar={myAvatar}
-        onSave={async (next) => {
+        avatarDialogOpen={avatarDialogOpen}
+        onAvatarDialogOpenChange={setAvatarDialogOpen}
+        myAvatar={myAvatar}
+        onSaveAvatar={async (next) => {
           const saved = await saveMyAvatar(sessionToken, next);
           setMyAvatar(saved);
         }}

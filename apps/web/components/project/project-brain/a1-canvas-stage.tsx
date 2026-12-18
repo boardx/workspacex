@@ -121,6 +121,7 @@ export function A1CanvasStage({
   const [edgeKind, setEdgeKind] = React.useState<BoardEdgeKind>("conflict");
   const [linkingFromNoteId, setLinkingFromNoteId] = React.useState<string | null>(null);
   const [newNoteComposing, setNewNoteComposing] = React.useState(false);
+  const [pdfExportedNotice, setPdfExportedNotice] = React.useState(false);
 
   const stageRef = React.useRef<HTMLDivElement | null>(null);
   const panDragRef = React.useRef<{ startX: number; startY: number; originPanX: number; originPanY: number } | null>(
@@ -246,6 +247,8 @@ export function A1CanvasStage({
       locale: isEn ? "en" : "zh-CN",
       workshopCardId,
     });
+    setPdfExportedNotice(true);
+    window.setTimeout(() => setPdfExportedNotice(false), 2400);
     onPdfExported?.(bytes);
   }
 
@@ -462,7 +465,11 @@ export function A1CanvasStage({
             className="inline-flex h-7 items-center gap-1 rounded-control border px-2.5 text-11 font-semibold transition-colors"
           >
             <Download aria-hidden className="h-3.5 w-3.5" />
-            <span>{isEn ? "Export A1 Landscape PDF" : "导出 A1 横版 PDF (841×594mm)"}</span>
+            <span>
+              {pdfExportedNotice
+                ? (isEn ? "Exported A1 PDF" : "已导出 A1 PDF")
+                : (isEn ? "Export A1 Landscape PDF" : "导出 A1 横版 PDF (841×594mm)")}
+            </span>
           </button>
         </div>
       </div>

@@ -889,6 +889,29 @@ async fn apply_research_runtime_command(
     (session, runtime)
 }
 
+fn percent_decode_segment(raw: &str) -> String {
+    if !raw.contains('%') {
+        return raw.to_string();
+    }
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hi = (bytes[i + 1] as char).to_digit(16);
+            let lo = (bytes[i + 2] as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hi, lo) {
+                out.push(((h << 4) | l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_string())
+}
+
 pub(crate) async fn handle_local_api_request(
     state: &Arc<GatewayState>,
     req: Request,
@@ -902,7 +925,13 @@ pub(crate) async fn handle_local_api_request(
     let query = parse_query_map(raw_query.as_deref());
     let locale = resolve_locale(&query, &req);
     let path = if api_subpath.is_empty() { "/" } else if api_subpath.len() > 1 { api_subpath.trim_end_matches('/') } else { api_subpath };
-    let segs: Vec<&str> = path.trim_start_matches('/').split('/').filter(|s| !s.is_empty()).collect();
+    let decoded_segs: Vec<String> = path
+        .trim_start_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(percent_decode_segment)
+        .collect();
+    let segs: Vec<&str> = decoded_segs.iter().map(String::as_str).collect();
 
     // ── 1. Global Shell & Identity ──────────────────────────────────────────
     if method == Method::GET && path == "/healthz" {

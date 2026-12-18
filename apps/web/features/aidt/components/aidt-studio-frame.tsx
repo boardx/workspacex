@@ -51,7 +51,7 @@ const STUDIO_VIEWS = [
 
 export const DEFAULT_AIDT_CLOUD_MODELS: readonly AidtCloudModelOption[] = [
   { id: "qwen-max", label: "Qwen Max", provider: "Alibaba Cloud" },
-  { id: "qwen4-max", label: "Qwen4 Max (国内主力)", provider: "Alibaba Cloud" },
+  { id: "qwen4-max", label: "Qwen4 Max (Flagship)", provider: "Alibaba Cloud" },
   { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", provider: "DeepSeek" },
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "Anthropic" },
   { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", provider: "OpenAI" },

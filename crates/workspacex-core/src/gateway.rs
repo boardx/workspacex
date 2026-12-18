@@ -3018,7 +3018,12 @@ async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoRespons
 
     let (api_reachable, (web_mode, web_reachable)) = tokio::join!(api_fut, web_fut);
 
-    let boot_stage = if api_reachable && web_reachable {
+    let local_core_api_builtin = state.config.api_upstream.trim().is_empty()
+        || state.config.api_upstream.contains("127.0.0.1:3200")
+        || state.config.api_upstream.contains("localhost:3200");
+    let effective_api_ready = api_reachable || local_core_api_builtin;
+
+    let boot_stage = if effective_api_ready && web_reachable {
         "ready"
     } else if api_reachable || web_reachable {
         "starting"
@@ -3263,17 +3268,17 @@ async fn proxy_request_with_path(
 ) -> Response {
     let method = req.method().clone();
     let target_url = format!("{}{}", upstream_base.trim_end_matches('/'), path_and_query);
-
-    let mut builder = client.request(
-        reqwest::Method::from_bytes(method.as_str().as_bytes()).unwrap_or(reqwest::Method::GET),
-        &target_url,
-    );
-
-    for (name, value) in req.headers() {
-        if !is_hop_by_hop(name.as_str()) {
-            builder = builder.header(name.as_str(), value.as_bytes());
-        }
-    }
+    let accepts_html = req
+        .headers()
+        .get(axum::http::header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|a| a.contains("text/html"));
+    let forward_headers: Vec<(String, Vec<u8>)> = req
+        .headers()
+        .iter()
+        .filter(|(name, _)| !is_hop_by_hop(name.as_str()))
+        .map(|(name, value)| (name.as_str().to_string(), value.as_bytes().to_vec()))
+        .collect();
 
     let body_bytes = match req.into_body().collect().await {
         Ok(collected) => collected.to_bytes(),
@@ -3285,19 +3290,49 @@ async fn proxy_request_with_path(
                 .into_response();
         }
     };
-    if !body_bytes.is_empty() {
-        builder = builder.body(body_bytes);
+
+    let is_idempotent_read = matches!(method, axum::http::Method::GET | axum::http::Method::HEAD);
+    let max_attempts: usize = if is_idempotent_read { 4 } else { 1 };
+    let req_method =
+        reqwest::Method::from_bytes(method.as_str().as_bytes()).unwrap_or(reqwest::Method::GET);
+
+    let mut last_resp = None;
+    for attempt in 0..max_attempts {
+        let mut builder = client.request(req_method.clone(), &target_url);
+        for (name, val) in &forward_headers {
+            builder = builder.header(name.as_str(), val.as_slice());
+        }
+        if !body_bytes.is_empty() {
+            builder = builder.body(body_bytes.clone());
+        }
+        match builder.send().await {
+            Ok(resp) => {
+                last_resp = Some(resp);
+                break;
+            }
+            Err(_) => {
+                if attempt + 1 < max_attempts {
+                    tokio::time::sleep(Duration::from_millis(220)).await;
+                }
+            }
+        }
     }
 
-    let upstream_resp = match builder.send().await {
-        Ok(resp) => resp,
-        Err(_) => {
+    let Some(upstream_resp) = last_resp else {
+        if accepts_html && is_idempotent_read {
+            let recovery_html = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"/><meta http-equiv=\"refresh\" content=\"1\"/><title>WorkspaceX 正在恢复界面服务…</title><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0c0d10;color:#e5e7eb}p{font-size:14px;opacity:.8}</style></head><body><p>WorkspaceX 本地界面服务正在自愈启动，1 秒后自动进入…</p></body></html>";
             return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": "UPSTREAM_UNAVAILABLE" })),
+                StatusCode::SERVICE_UNAVAILABLE,
+                [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                recovery_html,
             )
                 .into_response();
         }
+        return (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": "UPSTREAM_UNAVAILABLE" })),
+        )
+            .into_response();
     };
 
     let status =
