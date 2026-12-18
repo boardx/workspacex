@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ArrowDown, ArrowUp, LockKeyhole, Star } from "lucide-react";
 import {
   surveyChoices,
+  surveySelectedValues,
   validateSurveyAnswer,
   type SurveyWorkflowQuestion,
   type SurveyAnswerValue,
@@ -27,6 +28,7 @@ type Props = {
   onChange: (value: SurveyAnswerValue) => void;
   errors?: string[];
   upload?: SurveyUpload;
+  onPreparationChange?: (active: boolean) => void;
   removeUpload?: SurveyRemoveUpload;
   attachmentNames?: Record<string, string>;
   shuffleSeed?: string;
@@ -53,6 +55,7 @@ export function SurveyQuestionRenderer({
   onChange,
   errors = [],
   upload,
+  onPreparationChange,
   removeUpload,
   attachmentNames,
   shuffleSeed = "preview",
@@ -67,18 +70,13 @@ export function SurveyQuestionRenderer({
   const scalar = typeof value === "string" ? value : "";
   const record =
     value && !Array.isArray(value) && typeof value === "object" ? value : {};
-  const selected = Array.isArray(value)
-    ? value
-    : typeof value === "string"
-      ? [value]
-      : Array.isArray(record.selected)
-        ? record.selected
-        : typeof record.selected === "string"
-          ? [record.selected]
-          : [];
+  const selected = value !== undefined && ["single", "multi", "image_single", "image_multi", "scale", "dropdown"].includes(q.type)
+    ? surveySelectedValues(q, value) : [];
+  const en = locale === "en";
   const patch = (key: string, next: string | string[]) =>
     onChange({ ...record, [key]: next });
   const [dragged, setDragged] = React.useState<string>();
+  const [moved, setMoved] = React.useState<string>();
   const priority = (id: string) => {
     let hash = 2166136261;
     for (const char of `${shuffleSeed}:${q.id}:${id}`)
@@ -94,11 +92,12 @@ export function SurveyQuestionRenderer({
   const searchInput = React.useRef<HTMLInputElement>(null);
   const searchable = participant && choices.length >= 10 &&
     ["single", "multi", "image_single", "image_multi", "dropdown"].includes(q.type);
-  const term = searchable ? query.trim().toLocaleLowerCase() : "";
-  const matches = (name: string) => name.toLocaleLowerCase().includes(term);
-  const visibleChoices = term ? orderedChoices.filter(item =>
-    matches(item.label) || selected.includes(item.id) || selected.includes(item.label),
-  ) : orderedChoices;
+  const normalize = (text: string) => text.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  const term = searchable ? normalize(query) : "";
+  const matches = term ? new Set(orderedChoices.filter(item => normalize(item.label).includes(term)).map(item => item.id)) : null;
+  const visibleChoices = matches
+    ? orderedChoices.filter(item => matches.has(item.id) || selected.includes(item.id))
+    : orderedChoices;
   const partErrors = new Map<string, string>();
   if (participant && errors.length) {
     for (const [id, issue] of participantFieldIssues(q, value)) {
@@ -109,6 +108,19 @@ export function SurveyQuestionRenderer({
   }
   const localMessages = new Set(partErrors.values());
   const messages = errors.filter(message => !localMessages.has(message));
+  const textEntry = participant && ["short", "open"].includes(q.type);
+  const maxLength = config.maxLength ?? 20000;
+  const showLimit = textEntry && ((config.minLength ?? 0) > 0 || maxLength <= 1000 || scalar.length >= maxLength - 100);
+  const describedBy = [
+    showDescription && config.description && `description-${q.id}`,
+    showLimit && `limit-${q.id}`,
+    messages.length && `error-${q.id}`,
+  ].filter(Boolean).join(" ");
+  const inputAttributes = participant ? {
+    "aria-invalid": errors.length ? true : undefined,
+    "aria-required": q.required || undefined,
+    "aria-describedby": describedBy || undefined,
+  } : {};
   function partAttributes(id: string) {
     return partErrors.has(id) ? { "aria-invalid": true, "aria-describedby": `part-error-${q.id}-${id}` } : {};
   }
@@ -165,7 +177,8 @@ export function SurveyQuestionRenderer({
         ? [...value]
         : orderedChoices.map((choice) => choice.id);
     const index = current.indexOf(id);
-    if (index < 0 || target < 0 || target >= current.length) return;
+    if (index < 0 || target < 0 || target >= current.length || target === index) return;
+    setMoved(id);
     current.splice(index, 1);
     current.splice(target, 0, id);
     onChange(current);
@@ -225,9 +238,7 @@ export function SurveyQuestionRenderer({
                 name={q.id}
                 value={choice.id}
                 disabled={participant && multi && selectionAtLimit(q, selected, choice.id)}
-                checked={
-                  selected.includes(choice.id) || selected.includes(choice.label)
-                }
+                checked={selected.includes(choice.id)}
                 onChange={() => select(choice.id, multi)}
               />
               <span className="min-w-0 flex-1 break-words">
@@ -263,6 +274,7 @@ export function SurveyQuestionRenderer({
     control = (
       <select
         aria-label={label}
+        {...inputAttributes}
         className={controlClass}
         value={selected[0] ?? ""}
         onChange={(event) => select(event.target.value, false)}
@@ -385,6 +397,17 @@ export function SurveyQuestionRenderer({
                 ))}
               </div>
             )}
+            {participant && !(row.required ?? q.required) && record[row.id] &&
+              (q.type === "matrix_single" || q.type === "matrix_scale") && (
+                <Button type="button" variant="ghost" size="sm" className="mt-2 text-muted-foreground"
+                  aria-label={en ? `Clear row: ${row.label}` : `清除此行，${row.label}`}
+                  onClick={() => {
+                    const next = { ...record };
+                    delete next[row.id];
+                    onChange(next);
+                    document.getElementById(`answer-${q.id}-${row.id}`)?.focus();
+                  }}>{t("survey.public.clearChoice")}</Button>
+              )}
             {partError(row.id)}
           </fieldset>
         ))}
@@ -520,6 +543,7 @@ export function SurveyQuestionRenderer({
           className="w-full"
           type="range"
           aria-label={label}
+          aria-valuetext={scalar ? `${scalar}${config.unit ?? ""}` : t("survey.design.sliderUnset")}
           min={config.min ?? 0}
           max={config.max ?? 100}
           step={config.step ?? (participant ? "any" : 1)}
@@ -543,7 +567,7 @@ export function SurveyQuestionRenderer({
         {participant && (
           <label className="flex flex-wrap items-center gap-2 text-13">
             {t("survey.public.exactLabel")}
-            <Input type="number" className="w-32" aria-label={t("survey.public.exact", { title: label })}
+            <Input type="number" className="w-32" {...inputAttributes} aria-label={t("survey.public.exact", { title: label })}
               min={config.min ?? 0} max={config.max ?? 100} step={config.step ?? "any"} value={scalar}
               onChange={event => onChange(event.target.value)} />
           </label>
@@ -553,9 +577,9 @@ export function SurveyQuestionRenderer({
             ? t("survey.design.sliderUnset")
             : `${scalar}${config.unit ?? ""}`}
         </p>
-        <div className="flex justify-between text-12">
-          <span>{config.lowLabel}</span>
-          <span>{config.highLabel}</span>
+        <div className="flex justify-between gap-3 text-12">
+          <span>{config.lowLabel || `${config.min ?? 0}${config.unit ?? ""}`}</span>
+          <span>{config.highLabel || `${config.max ?? 100}${config.unit ?? ""}`}</span>
         </div>
       </div>
     );
@@ -568,7 +592,12 @@ export function SurveyQuestionRenderer({
       <div className="space-y-2">
         <p className="text-12 text-muted-foreground">
           {t("survey.design.rankingHint")}
+          {participant && (en ? " Home and End move the focused item to the first or last position." : " 按 Home 置顶，按 End 置底。")}
         </p>
+        <span className="sr-only" aria-live="polite">
+          {moved && Array.isArray(value) && value.includes(moved) &&
+            t("survey.design.rankingPosition", { label: choices.find(choice => choice.id === moved)?.label ?? "", index: value.indexOf(moved) + 1 })}
+        </span>
         <ol className="space-y-2">
           {ids.map((id, index) => (
             <li
@@ -586,10 +615,12 @@ export function SurveyQuestionRenderer({
                 setDragged(undefined);
               }}
               onKeyDown={(event) => {
-                if (event.target instanceof HTMLSelectElement) return;
-                if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) return;
+                const targets: Record<string, number> = { ArrowUp: index - 1, ArrowDown: index + 1, Home: 0, End: ids.length - 1 };
+                const target = targets[event.key];
+                if (typeof target === "number") {
                   event.preventDefault();
-                  reorder(id, index + (event.key === "ArrowUp" ? -1 : 1), event.currentTarget);
+                  reorder(id, target, event.currentTarget);
                 }
               }}
             >
@@ -631,6 +662,12 @@ export function SurveyQuestionRenderer({
         <Button type="button" variant="primary" onClick={() => onChange(ids)}>
           {t("survey.design.confirmOrder")}
         </Button>
+        {participant && Array.isArray(value) && ids.some((id, index) => orderedChoices[index]?.id !== id) && (
+          <Button type="button" variant="ghost" onClick={() => {
+            setMoved(undefined);
+            onChange(orderedChoices.map(choice => choice.id));
+          }}>{en ? "Restore initial order" : "恢复初始顺序"}</Button>
+        )}
         {!Array.isArray(value) && <p className="text-12">{t("survey.design.orderUnconfirmed")}</p>}
       </div>
     );
@@ -644,11 +681,17 @@ export function SurveyQuestionRenderer({
       0,
     );
     const allocated = Number(total.toPrecision(15));
-    const remaining = (config.total ?? 100) - allocated;
+    const remaining = Number(((config.total ?? 100) - allocated).toPrecision(15));
     const empty = choices.filter(choice => !String(record[choice.id] ?? "").trim());
     const last = participant && config.total !== undefined && empty.length === 1 ? empty[0] : undefined;
     const candidate = last ? { ...record, [last.id]: String(Number(remaining.toPrecision(15))) } : undefined;
     const invalid = candidate && validateSurveyAnswer(q, candidate).length > 0;
+    // Leave filled entries untouched. Only offer exact, representable shares accepted by the contract.
+    const share = remaining / empty.length;
+    const split = participant && config.total !== undefined && empty.length > 1 && remaining > 0 &&
+      Number.isFinite(share) && Number(share.toFixed(8)) === share
+      ? { ...record, ...Object.fromEntries(empty.map(choice => [choice.id, String(share)])) }
+      : undefined;
     const formatter = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
     const quantity = (amount: number) => `${formatter.format(amount)}${config.unit ?? ""}`;
     control = (
@@ -674,6 +717,12 @@ export function SurveyQuestionRenderer({
         <p aria-live="polite" className="text-13">
           {t(remaining < 0 ? "survey.design.allocationOver" : "survey.design.allocationStatus", { total: quantity(allocated), remaining: quantity(Math.abs(remaining)) })}
         </p>
+        {split && !validateSurveyAnswer(q, split).length && (
+          <Button type="button" variant="outline" className="h-auto max-w-full whitespace-normal"
+            onClick={() => onChange(split)}>
+            {en ? `Split remaining amount across ${empty.length} blank fields` : `将余额均分到 ${empty.length} 个空项`}
+          </Button>
+        )}
         {last && candidate && (
           <div className="space-y-1">
             <Button type="button" variant="outline" className="h-auto max-w-full whitespace-normal"
@@ -688,6 +737,7 @@ export function SurveyQuestionRenderer({
   } else if (q.type === "file" || q.type === "signature") {
     control = (
       <QuestionMaterial
+        onPreparationChange={onPreparationChange}
         questionId={q.id}
         signature={q.type === "signature"}
         value={Array.isArray(value) ? value : []}
@@ -706,8 +756,10 @@ export function SurveyQuestionRenderer({
     control = (
       <Textarea
         aria-label={label}
+        {...inputAttributes}
         value={scalar}
-        maxLength={config.maxLength ?? 20000}
+        minLength={config.minLength}
+        maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
       />
     );
@@ -731,6 +783,7 @@ export function SurveyQuestionRenderer({
         <Input
           className="min-w-0 flex-1"
           aria-label={label}
+          {...inputAttributes}
           inputMode={decimal || type === "number" ? "decimal" : type === "url" ? "url" : undefined}
           placeholder={config.preset === "amount" ? "0.00" : config.preset === "percentage"
             ? t("survey.public.percentageHint") : type === "url" ? "https://example.com" : undefined}
@@ -739,7 +792,8 @@ export function SurveyQuestionRenderer({
           min={config.min}
           max={config.max}
           step={config.step ?? (type === "number" ? "any" : undefined)}
-          maxLength={config.maxLength}
+          minLength={textEntry ? config.minLength : undefined}
+          maxLength={textEntry ? maxLength : config.maxLength}
           onChange={(event) => onChange(event.target.value)}
         />
         {config.unit && <span className="max-w-[40%] break-words text-13">{config.unit}</span>}
@@ -759,7 +813,7 @@ export function SurveyQuestionRenderer({
         {q.required && showRequiredMark ? " *" : ""}
       </legend>
       {showDescription && config.description && (
-        <p className="whitespace-pre-wrap text-13 text-muted-foreground">
+        <p id={`description-${q.id}`} className="whitespace-pre-wrap text-13 text-muted-foreground">
           {config.description}
         </p>
       )}
@@ -769,19 +823,36 @@ export function SurveyQuestionRenderer({
             <Input ref={searchInput} type="search" autoComplete="off" className="min-w-0"
               aria-label={t("survey.public.searchChoices", { title: label })}
               placeholder={t("survey.public.searchChoices", { title: label })}
-              value={query} onChange={e => setQuery(e.target.value)} />
+              value={query} onChange={e => setQuery(e.target.value)}
+              onKeyDown={event => {
+                if (event.key === "Escape" && query && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setQuery("");
+                }
+              }} />
             {query && (
               <Button type="button" size="sm" variant="ghost" onClick={() => { setQuery(""); searchInput.current?.focus(); }}>
                 {t("survey.public.clearSearch")}
               </Button>
             )}
           </div>
-          {term && !orderedChoices.some(item => matches(item.label)) && (
-            <p role="status" className="text-13 text-muted-foreground">{t("survey.public.noChoices")}</p>
+          {matches && (
+            <p role="status" className="text-13 text-muted-foreground">
+              {matches.size ? (en ? `Matching options: ${matches.size}` : `匹配 ${matches.size} 项`) : t("survey.public.noChoices")}
+              {visibleChoices.length > matches.size && (en ? " · Other selections are still shown" : " · 同时保留已选项")}
+            </p>
           )}
         </div>
       )}
       {control}
+      {showLimit && (
+        <p id={`limit-${q.id}`} className="text-12 text-muted-foreground">
+          {config.minLength && scalar.trim().length < config.minLength
+            ? (en ? `Minimum ${config.minLength} characters, excluding surrounding spaces · ` : `至少 ${config.minLength} 字（不计首尾空格） · `) : null}
+          {en ? `${Math.max(0, maxLength - scalar.length)} characters left` : `还可输入 ${Math.max(0, maxLength - scalar.length)} 字`}
+        </p>
+      )}
       {(config.preset === "payment" || config.preset === "amount") && (
         <p className="flex items-start gap-2 text-12 text-muted-foreground">
           <LockKeyhole aria-hidden className="mt-0.5 size-3.5 shrink-0" />
