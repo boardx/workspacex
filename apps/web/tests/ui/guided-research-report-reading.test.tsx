@@ -110,9 +110,11 @@ it("keeps the finished report readable during a failed follow-up without offerin
   fireEvent.keyDown(input, { key: "Enter" });
   expect(input).toHaveValue("");
   expect(heading).toBeVisible();
+  expect(screen.getByText(text)).toBeVisible();
   respond({ ...state, version: state.version + 1, errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE",
     messages: [{ id: "m1", role: "user", node: "report", text, createdAt: "2026-09-05" }] });
-  expect(await screen.findByText(text)).toBeVisible();
+  await screen.findByRole("alert");
+  expect(screen.getByText(text)).toBeVisible();
   expect(input).toHaveValue("");
   expect(heading).toBeVisible();
   expect(screen.queryByText("继续生成")).toBeNull();

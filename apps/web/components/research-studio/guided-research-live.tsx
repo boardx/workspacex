@@ -171,7 +171,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const [draft, setDraft] = React.useState<Draft | null>(() => cachedRuntime ? readResearchMemory(sessionId, cacheScope)?.drafts?.[initialTarget] ?? draftOf(cachedRuntime, initialTarget) : null);
   const draftRef = React.useRef(draft); draftRef.current = draft;
   const dirtyEditor = React.useRef(false);
-  const [asking, setAsking] = React.useState(false);
+  const [followUp, setFollowUp] = React.useState<string>();
   const [message, setMessage] = React.useState("");
   const [reportAssistantOpen, setReportAssistantOpen] = React.useState(false);
   const [reportMarkdownOpen, setReportMarkdownOpen] = React.useState(false);
@@ -183,6 +183,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const browsingRef = React.useRef(false);
   const viewedNode = browsing ? node : loadingNode ?? node;
   const [pending, setPending] = React.useState(false);
+  const asking = pending && Boolean(followUp);
   const [pendingNode, setPendingNode] = React.useState<Command["node"] | null>(null);
   const [error, setError] = React.useState<MessageKey | null>(null);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
@@ -382,6 +383,9 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
               else setDraft(draftOf(next, nodeRef.current));
             }
           }
+          if (followUp && !next.errorCode) {
+            setMessage(value => value.trim() === followUp ? "" : value);
+          }
           messageDraft.current = null;
         }
         if (!recoveryRef.current) {
@@ -394,7 +398,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       }).catch(() => { /* Retry this read without replaying the command. */ }).finally(() => { window.clearTimeout(timeout); inFlight = null; });
     }, expired && !recovery ? RECOVERY_READ_TIMEOUT_MS : 2000);
     return () => { active = false; inFlight?.abort(); window.clearInterval(timer); };
-  }, [pending, state?.busy, state?.version, expired, recovery, sessionId]);
+  }, [pending, followUp, state?.busy, state?.version, expired, recovery, sessionId]);
   const processing = pending || Boolean(state?.busy && !expired);
   const busy = processing || Boolean(recovery);
   React.useEffect(() => {
@@ -432,7 +436,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     const isCurrent = () => sessionRef.current === sessionId && sessionGeneration.current === generation;
     const approvedAction = action === "apply" ? state.proposal?.action : action;
     const requestNode = extra.node ?? node;
-    setAsking(action === "message" && requestNode === "report");
+    setFollowUp(action === "message" && requestNode === "report" ? extra.message : undefined);
     setPendingNode(requestNode);
     const following = action === "prepare_plan" ? "outline" : action === "generate_report" && requestNode === "outline" ? "research" : (approvedAction === "confirm" || approvedAction === "complete") && requestNode !== "report" ? steps[steps.indexOf(requestNode) + 1] : undefined;
     const recoveryState = state;
@@ -512,7 +516,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       setError(requestError(cause));
       setPending(false); setLoadingNode(null);
       await recoverProgress(sessionId);
-    } finally { if (isCurrent()) { messageDraft.current = null; streamController.current = null; setAsking(false); setPending(false); setLoadingNode(null); } }
+    } finally { if (isCurrent()) { messageDraft.current = null; streamController.current = null; setPending(false); setLoadingNode(null); } }
   }
   async function recoverProgress(targetSession: string) {
     const generation = sessionGeneration.current;
@@ -633,7 +637,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       if (historyEntry !== "existing") window.history.pushState({}, "", withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId")));
     }
   };
-  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} message={asking ? "" : message} onMessageChange={setMessage} busy={busy} processing={asking || (processing && !reportVisible)}
+  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} pendingText={asking ? message.trim() : undefined} message={asking ? "" : message} onMessageChange={setMessage} busy={busy} processing={asking || (processing && !reportVisible)}
     onSend={(text) => { if (text.trim()) void run("message", { message: text.trim(), ...(draft ? { draft } : {}) }); }}
     proposal={proposal} proposalEdited={proposalEdited} onApply={() => void run("apply", { proposalId: proposal?.id })}
     preview={proposal ? <ProposalPreview draft={proposal.draft} /> : null} />;
@@ -676,12 +680,12 @@ return <GuidedResearchSixStepShell researchName={guidedResearchHeading(state, re
               <div className="space-y-6 overflow-y-auto p-3">
                 <p className="ml-auto w-fit max-w-full break-words rounded-3xl bg-muted px-5 py-3">{state.brief.topic}</p>
                 <details className="text-sm text-muted-foreground">
-                  <summary className="cursor-pointer font-medium">{t("research.stage.plan")}</summary>
+                  <summary className="cursor-pointer font-medium">{t("research.stage.plan")} · {state.outline.filter(item => item.enabled).length}</summary>
                   <ol className="mt-4 list-decimal space-y-3 break-words border-l pl-6 leading-6">{state.outline.filter(item => item.enabled).map(item => <li key={item.id}>{item.title}<p className="text-muted-foreground">{item.questions.join(" · ")}</p></li>)}</ol>
                 </details>
 
                 {(canRead || processing) && <p className="leading-7">{t(canRead ? "research.canvas.ready" : "research.canvas.running")}</p>}
-                <button type="button" className="flex w-full items-start gap-4 rounded-3xl research-result p-6 text-left transition-colors" aria-expanded={activityOpen} ref={activityTrigger} aria-controls="research-activity" onClick={() => {
+                <button type="button" className="flex w-full items-start gap-3 rounded-2xl research-result p-4 text-left transition-colors" aria-expanded={activityOpen} ref={activityTrigger} aria-controls="research-activity" onClick={() => {
                   setActivityOpen(true);
                   requestAnimationFrame(() => document.getElementById("research-activity")?.focus());
                 }}>
