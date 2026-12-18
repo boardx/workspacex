@@ -37,6 +37,7 @@ interface ExtractionPollResponse {
 }
 
 const STORAGE_PREFIX = "wsx.rightPanelMaterials.";
+const DRAFT_THREAD_SCOPE = "draft-current-chat";
 const MAX_LOCAL_ITEMS = 25;
 
 const TYPE_ICON: Record<AttachmentIconKind, LucideIcon> = {
@@ -95,8 +96,10 @@ export function useRightPanelDirectMaterials(
   threadId: string | null,
   bearer?: string,
 ) {
+  const effectiveThreadId = threadId && threadId.trim().length > 0 ? threadId : DRAFT_THREAD_SCOPE;
   const [items, setItems] = React.useState<RightPanelMaterialItem[]>([]);
   const mountedRef = React.useRef(true);
+  const prevThreadRef = React.useRef<string | null>(threadId);
 
   React.useEffect(() => {
     mountedRef.current = true;
@@ -106,22 +109,31 @@ export function useRightPanelDirectMaterials(
   }, []);
 
   React.useEffect(() => {
-    if (!threadId) {
-      setItems([]);
-      return;
+    const prev = prevThreadRef.current;
+    prevThreadRef.current = threadId;
+    if (prev === null && threadId && threadId.trim().length > 0) {
+      // Carry over files uploaded into the right panel on a fresh draft chat into the newly created thread!
+      const draftStored = readStoredMaterials(DRAFT_THREAD_SCOPE);
+      const existingTarget = readStoredMaterials(threadId);
+      if (draftStored.length > 0 && existingTarget.length === 0) {
+        writeStoredMaterials(threadId, draftStored);
+        writeStoredMaterials(DRAFT_THREAD_SCOPE, []);
+        setItems(draftStored);
+        return;
+      }
     }
-    setItems(readStoredMaterials(threadId));
-  }, [threadId]);
+    setItems(readStoredMaterials(effectiveThreadId));
+  }, [effectiveThreadId, threadId]);
 
   const updateItem = React.useCallback(
     (targetId: string, patch: Partial<RightPanelMaterialItem>) => {
       setItems((prev) => {
         const next = prev.map((it) => (it.id === targetId ? { ...it, ...patch } : it));
-        if (threadId) writeStoredMaterials(threadId, next);
+        writeStoredMaterials(effectiveThreadId, next);
         return next;
       });
     },
-    [threadId],
+    [effectiveThreadId],
   );
 
   const pollExtraction = React.useCallback(
@@ -171,7 +183,7 @@ export function useRightPanelDirectMaterials(
 
   const uploadFiles = React.useCallback(
     async (fileList: FileList | null) => {
-      if (!fileList || fileList.length === 0 || !threadId) return;
+      if (!fileList || fileList.length === 0) return;
       const files = Array.from(fileList);
       for (const file of files) {
         const tempId = `rp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -187,8 +199,9 @@ export function useRightPanelDirectMaterials(
         setItems((prev) => [optimistic, ...prev]);
 
         try {
-          const uploaded = (await uploadAttachment(threadId, file, bearer)) as ChatAttachment & {
+          const uploaded = (await uploadAttachment(effectiveThreadId, file, bearer)) as ChatAttachment & {
             extractedExcerpt?: string | null;
+            kgClaimsIngested?: number | null;
           };
           if (!mountedRef.current) return;
           const localExcerpt = uploaded.extractedExcerpt ?? (await extractTextLocally(file));
@@ -205,16 +218,17 @@ export function useRightPanelDirectMaterials(
             extractionStatus: nextStatus,
             extractionError: uploaded.extractionError ?? null,
             extractedExcerpt: localExcerpt,
+            kgClaimsIngested: uploaded.kgClaimsIngested ?? null,
           };
           setItems((prev) => {
             const next = prev.map((it) => (it.id === tempId ? readyItem : it));
-            writeStoredMaterials(threadId, next);
+            writeStoredMaterials(effectiveThreadId, next);
             return next;
           });
-          if (nextStatus === "extracted" && localExcerpt && !isCloudWebRuntime()) {
+          if (nextStatus === "extracted" && localExcerpt && !uploaded.kgClaimsIngested && !isCloudWebRuntime()) {
             void ingestEdgeKgText({
               scopeKind: "chat_session",
-              scopeId: threadId,
+              scopeId: effectiveThreadId,
               sourceKind: "attachment",
               sourceRef: uploaded.id,
               sourceTitle: uploaded.filename,
@@ -227,7 +241,7 @@ export function useRightPanelDirectMaterials(
               .catch(() => {});
           }
           if (nextStatus === "pending" || String(nextStatus) === "processing") {
-            void pollExtraction(threadId, uploaded.id);
+            void pollExtraction(effectiveThreadId, uploaded.id);
           }
         } catch (err) {
           if (!mountedRef.current) return;
@@ -245,9 +259,24 @@ export function useRightPanelDirectMaterials(
             };
             setItems((prev) => {
               const next = prev.map((it) => (it.id === tempId ? localReady : it));
-              writeStoredMaterials(threadId, next);
+              writeStoredMaterials(effectiveThreadId, next);
               return next;
             });
+            if (!isCloudWebRuntime()) {
+              void ingestEdgeKgText({
+                scopeKind: "chat_session",
+                scopeId: effectiveThreadId,
+                sourceKind: "attachment",
+                sourceRef: tempId,
+                sourceTitle: file.name,
+                text: localExcerpt,
+              })
+                .then((kg) => {
+                  const cnt = kg.outcome?.claimsWritten ?? 0;
+                  if (cnt > 0) updateItem(tempId, { kgClaimsIngested: cnt });
+                })
+                .catch(() => {});
+            }
           } else {
             const msg = err instanceof Error ? err.message : "上传失败";
             updateItem(tempId, {
@@ -259,18 +288,18 @@ export function useRightPanelDirectMaterials(
         }
       }
     },
-    [bearer, pollExtraction, threadId, updateItem],
+    [bearer, effectiveThreadId, pollExtraction, updateItem],
   );
 
   const removeItem = React.useCallback(
     (id: string) => {
       setItems((prev) => {
         const next = prev.filter((it) => it.id !== id);
-        if (threadId) writeStoredMaterials(threadId, next);
+        writeStoredMaterials(effectiveThreadId, next);
         return next;
       });
     },
-    [threadId],
+    [effectiveThreadId],
   );
 
   return { items, uploadFiles, removeItem };
@@ -416,7 +445,7 @@ export function RightPanelMaterialCard({
               onClick={onPreview}
               title={isZh ? "预览文件" : "Preview file"}
               aria-label={isZh ? "预览文件" : "Preview file"}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Eye aria-hidden className="h-3.5 w-3.5" />
             </button>
@@ -427,7 +456,7 @@ export function RightPanelMaterialCard({
               onClick={onRemove}
               title={isZh ? "移除" : "Remove"}
               aria-label={isZh ? "移除" : "Remove"}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Trash2 aria-hidden className="h-3.5 w-3.5" />
             </button>
@@ -454,7 +483,7 @@ export function RightPanelMaterialCard({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-10 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-10 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {copied ? <Check aria-hidden className="h-3 w-3 text-success" /> : <Copy aria-hidden className="h-3 w-3" />}
               <span>{copied ? (isZh ? "已复制" : "Copied") : (isZh ? "复制" : "Copy")}</span>

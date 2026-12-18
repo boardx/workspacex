@@ -6,21 +6,22 @@ import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEdition } from "@/lib/edition";
+import { useI18n } from "@/lib/i18n/provider";
 import { cn } from "@/lib/utils";
 import { getDigitalExpertProfile, isDigitalExpertUser } from "@/lib/workspace-messaging/digital-experts";
 import type { YjsConnectionState } from "@/lib/workspace-messaging/yjs-client";
 
 export const PRESENCE_META: Record<
   WorkspacePresence,
-  { label: string; dotClass: string; ringClass: string }
+  { label: string; labelEn: string; dotClass: string; ringClass: string }
 > = {
-  online: { label: "在线", dotClass: "bg-success", ringClass: "ring-success/30" },
-  away: { label: "离开", dotClass: "bg-warning", ringClass: "ring-warning/30" },
-  busy: { label: "忙碌", dotClass: "bg-destructive", ringClass: "ring-destructive/30" },
-  dnd: { label: "勿扰", dotClass: "bg-destructive", ringClass: "ring-destructive/30" },
-  in_huddle: { label: "会议中", dotClass: "bg-primary", ringClass: "ring-primary/30" },
-  reconnecting: { label: "重连中", dotClass: "bg-warning animate-pulse", ringClass: "ring-warning/30" },
-  offline: { label: "离线", dotClass: "bg-muted-foreground/40", ringClass: "ring-muted-foreground/20" },
+  online: { label: "在线", labelEn: "Online", dotClass: "bg-success", ringClass: "ring-success/30" },
+  away: { label: "离开", labelEn: "Away", dotClass: "bg-warning", ringClass: "ring-warning/30" },
+  busy: { label: "忙碌", labelEn: "Busy", dotClass: "bg-destructive", ringClass: "ring-destructive/30" },
+  dnd: { label: "勿扰", labelEn: "Do Not Disturb", dotClass: "bg-destructive", ringClass: "ring-destructive/30" },
+  in_huddle: { label: "会议中", labelEn: "In Huddle", dotClass: "bg-primary", ringClass: "ring-primary/30" },
+  reconnecting: { label: "重连中", labelEn: "Reconnecting", dotClass: "bg-warning animate-pulse", ringClass: "ring-warning/30" },
+  offline: { label: "离线", labelEn: "Offline", dotClass: "bg-muted-foreground/40", ringClass: "ring-muted-foreground/20" },
 };
 
 const AVATAR_COLORS = [
@@ -55,7 +56,10 @@ export function UserPresenceAvatar({
   showDot?: boolean;
   className?: string;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const meta = PRESENCE_META[presence] ?? PRESENCE_META.offline;
+  const metaLabel = isZh ? meta.label : meta.labelEn;
   const isExpert = isDigitalExpertUser(userId, displayName);
   const expertProfile = isExpert ? getDigitalExpertProfile(userId, displayName) : null;
   const dims =
@@ -114,8 +118,8 @@ export function UserPresenceAvatar({
       )}
       {showDot && (
         <span
-          title={isExpert ? "AI 数字专家 · 随时待命" : meta.label}
-          aria-label={isExpert ? "AI 数字专家 · 随时待命" : meta.label}
+          title={isExpert ? (isZh ? "AI 数字专家 · 随时待命" : "AI Digital Expert · Ready") : metaLabel}
+          aria-label={isExpert ? (isZh ? "AI 数字专家 · 随时待命" : "AI Digital Expert · Ready") : metaLabel}
           className={cn(
             "absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-background",
             dotDims,
@@ -134,18 +138,20 @@ export function YjsConnectionBadge({
   state: YjsConnectionState;
   onReconnect: () => void;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const isLocalEdition = useEdition() === "local";
   const isLocalStandby = isLocalEdition && state === "offline";
   const label =
     state === "connected"
-      ? "Yjs 实时同步"
+      ? (isZh ? "Yjs 实时同步" : "Yjs Live Sync")
       : state === "connecting"
-        ? "正在连接…"
+        ? (isZh ? "正在连接…" : "Connecting…")
         : state === "reconnecting"
-          ? "正在重连…"
+          ? (isZh ? "正在重连…" : "Reconnecting…")
           : isLocalStandby
-            ? "本地优先模式"
-            : "离线模式";
+            ? (isZh ? "本地优先模式" : "Local-First Mode")
+            : (isZh ? "离线模式" : "Offline Mode");
 
   return (
     <div className="flex items-center gap-1.5" data-testid="yjs-connection-badge" data-state={state}>
@@ -175,8 +181,8 @@ export function YjsConnectionBadge({
           variant="ghost"
           className="h-6 w-6"
           onClick={onReconnect}
-          aria-label="重新连接 Yjs"
-          title="重新连接"
+          aria-label={isZh ? "重新连接 Yjs" : "Reconnect Yjs"}
+          title={isZh ? "重新连接" : "Reconnect"}
         >
           <RefreshCw className="h-3 w-3" />
         </Button>
@@ -185,18 +191,18 @@ export function YjsConnectionBadge({
   );
 }
 
-const STATUS_OPTIONS: readonly { value: "online" | "away" | "busy" | "dnd"; label: string }[] = [
-  { value: "online", label: "在线" },
-  { value: "away", label: "暂时离开" },
-  { value: "busy", label: "专注中" },
-  { value: "dnd", label: "勿扰模式" },
+const STATUS_OPTIONS: readonly { value: "online" | "away" | "busy" | "dnd"; label: string; labelEn: string }[] = [
+  { value: "online", label: "在线", labelEn: "Online" },
+  { value: "away", label: "暂时离开", labelEn: "Away" },
+  { value: "busy", label: "专注中", labelEn: "Focusing" },
+  { value: "dnd", label: "勿扰模式", labelEn: "Do Not Disturb" },
 ];
 
 const QUICK_STATUS_PRESETS = [
-  { emoji: "💻", text: "编码开发中" },
-  { emoji: "🎧", text: "在开会 / 讨论中" },
-  { emoji: "☕", text: "休息片刻" },
-  { emoji: "🚀", text: "冲刺交付中" },
+  { emoji: "💻", text: "编码开发中", textEn: "Coding" },
+  { emoji: "🎧", text: "在开会 / 讨论中", textEn: "In a huddle" },
+  { emoji: "☕", text: "休息片刻", textEn: "Coffee break" },
+  { emoji: "🚀", text: "冲刺交付中", textEn: "Shipping sprint" },
 ];
 
 export function SelfPresencePicker({
@@ -214,6 +220,8 @@ export function SelfPresencePicker({
   statusText: string | null;
   onChange: (next: { presence: "online" | "away" | "busy" | "dnd"; statusEmoji: string | null; statusText: string | null }) => void;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const [open, setOpen] = React.useState(false);
   const [emoji, setEmoji] = React.useState(statusEmoji ?? "");
   const [text, setText] = React.useState(statusText ?? "");
@@ -224,6 +232,7 @@ export function SelfPresencePicker({
   }, [statusEmoji, statusText]);
 
   const effectivePresence = presence === "in_huddle" ? "online" : presence;
+  const presenceDisplay = isZh ? PRESENCE_META[presence].label : PRESENCE_META[presence].labelEn;
 
   return (
     <div className="relative">
@@ -237,7 +246,7 @@ export function SelfPresencePicker({
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs font-semibold text-foreground">{displayName}</div>
           <div className="truncate text-[11px] text-muted-foreground">
-            {statusEmoji || statusText ? `${statusEmoji ?? ""} ${statusText ?? ""}`.trim() : PRESENCE_META[presence].label}
+            {statusEmoji || statusText ? `${statusEmoji ?? ""} ${statusText ?? ""}`.trim() : presenceDisplay}
           </div>
         </div>
         <Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -246,10 +255,12 @@ export function SelfPresencePicker({
       {open && (
         <div
           role="dialog"
-          aria-label="设置在线状态"
+          aria-label={isZh ? "设置在线状态" : "Set status"}
           className="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border border-border bg-popover p-3 shadow-lg"
         >
-          <p className="mb-2 text-xs font-semibold text-foreground">在线状态（Yjs 实时同步）</p>
+          <p className="mb-2 text-xs font-semibold text-foreground">
+            {isZh ? "在线状态（Yjs 实时同步）" : "Presence (Yjs Live Sync)"}
+          </p>
           <div className="grid grid-cols-2 gap-1.5">
             {STATUS_OPTIONS.map((opt) => (
               <button
@@ -267,43 +278,48 @@ export function SelfPresencePicker({
                 )}
               >
                 <Circle className={cn("h-2.5 w-2.5 fill-current", PRESENCE_META[opt.value].dotClass.replace("bg-", "text-"))} />
-                <span>{opt.label}</span>
+                <span>{isZh ? opt.label : opt.labelEn}</span>
               </button>
             ))}
           </div>
 
           <div className="mt-3 border-t border-border pt-2.5">
-            <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">自定义状态</p>
+            <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+              {isZh ? "自定义状态" : "Custom status"}
+            </p>
             <div className="flex gap-1.5">
               <Input
                 value={emoji}
                 onChange={(e) => setEmoji(e.target.value.slice(0, 4))}
                 placeholder="😀"
                 className="h-8 w-12 px-2 text-center text-sm"
-                aria-label="状态表情"
+                aria-label={isZh ? "状态表情" : "Status emoji"}
               />
               <Input
                 value={text}
                 onChange={(e) => setText(e.target.value.slice(0, 80))}
-                placeholder="正在做什么…"
+                placeholder={isZh ? "正在做什么…" : "What are you working on…"}
                 className="h-8 flex-1 text-xs"
-                aria-label="状态文字"
+                aria-label={isZh ? "状态文字" : "Status text"}
               />
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
-              {QUICK_STATUS_PRESETS.map((preset) => (
-                <button
-                  key={preset.text}
-                  type="button"
-                  onClick={() => {
-                    setEmoji(preset.emoji);
-                    setText(preset.text);
-                  }}
-                  className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
-                >
-                  {preset.emoji} {preset.text}
-                </button>
-              ))}
+              {QUICK_STATUS_PRESETS.map((preset) => {
+                const labelText = isZh ? preset.text : preset.textEn;
+                return (
+                  <button
+                    key={preset.text}
+                    type="button"
+                    onClick={() => {
+                      setEmoji(preset.emoji);
+                      setText(labelText);
+                    }}
+                    className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+                  >
+                    {preset.emoji} {labelText}
+                  </button>
+                );
+              })}
             </div>
             <div className="mt-2.5 flex justify-end gap-1.5">
               <Button
@@ -318,7 +334,7 @@ export function SelfPresencePicker({
                   setOpen(false);
                 }}
               >
-                清除
+                {isZh ? "清除" : "Clear"}
               </Button>
               <Button
                 type="button"
@@ -329,7 +345,7 @@ export function SelfPresencePicker({
                   setOpen(false);
                 }}
               >
-                保存
+                {isZh ? "保存" : "Save"}
               </Button>
             </div>
           </div>

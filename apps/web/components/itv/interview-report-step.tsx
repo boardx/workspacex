@@ -10,6 +10,8 @@ import { ReportFileActions } from "@/components/report-files/report-file-actions
 import { isLocalOrGuestInterviewId, type InterviewMarkdownEnvelope } from "@/lib/itv-guest-runtime";
 import { InterviewStepHeader, InterviewStepActions } from "./interview-step-header";
 import { researchWorkspaceStyle } from "@/components/research-studio/research-workspace-style";
+import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
+import { useOptionalSession } from "@/components/session/session-provider";
 
 /** The document is the sole body source; evidence remains server-controlled metadata. */
 export function InterviewReportStep({ interviewId, revisionId, reportStatus, document, sourceDocuments = [], expertsDocument, shareUrl, actions: extraActions }: {
@@ -26,10 +28,13 @@ export function InterviewReportStep({ interviewId, revisionId, reportStatus, doc
   readonly actions?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
+  const sessionToken = useOptionalSession()?.session?.sessionToken ?? null;
   const projection = interviewMarkdown.parseInterviewMarkdown(document);
   const selectedExperts = expertsDocument ? interviewMarkdown.projectInterviewMarkdownExperts(expertsDocument) : [];
   const [shareResult, setShareResult] = React.useState<{ url: string; status: "copied" | "failed" } | null>(null);
   const [copiedMd, setCopiedMd] = React.useState(false);
+  const [distilling, setDistilling] = React.useState(false);
+  const [distilledCount, setDistilledCount] = React.useState<number | null>(null);
   const shareStatus = shareResult?.url === shareUrl ? shareResult?.status : null;
   const [tocExpanded, setTocExpanded] = React.useState(false);
   const isLocalReport = Boolean(interviewId && isLocalOrGuestInterviewId(interviewId));
@@ -80,6 +85,31 @@ export function InterviewReportStep({ interviewId, revisionId, reportStatus, doc
         </ActionButton>
       </> : <p className="text-sm text-muted-foreground">{t("itv.report.unavailable")}</p>}
       {shareUrl && <ActionButton variant="outline" onClick={() => void share()}>{t("itv.report.share")}</ActionButton>}
+      <ActionButton
+        variant="outline"
+        data-testid="itv-report-distill-brain"
+        disabled={distilling || !document.markdown.trim()}
+        onClick={() => {
+          setDistilling(true);
+          void distillModuleInsightsToBrain({
+            sourceKind: "interview",
+            sourceRef: interviewId ?? document.documentId,
+            sourceTitle: projection.headings[0]?.text || "Interview Report",
+            text: document.markdown,
+            sessionToken,
+          })
+            .then((res) => {
+              if (res.ok) setDistilledCount(res.claimsWritten);
+            })
+            .finally(() => setDistilling(false));
+        }}
+      >
+        {distilling
+          ? (locale === "en" ? "Saving to Brain…" : "沉淀至大脑中…")
+          : distilledCount !== null
+            ? (locale === "en" ? `Saved ${distilledCount} Insights to Brain` : `已沉淀 ${distilledCount} 条访谈结论至大脑`)
+            : (locale === "en" ? "Save Insights to Brain" : "沉淀访谈结论至知识大脑")}
+      </ActionButton>
       {extraActions}
     </InterviewStepActions>
     {shareStatus && <p role="status" className="mt-3 text-sm text-muted-foreground print:hidden">{t(shareStatus === "copied" ? "itv.report.shareCopied" : "itv.report.shareFailed")}</p>}

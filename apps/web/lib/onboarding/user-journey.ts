@@ -102,10 +102,10 @@ export const ONBOARDING_MILESTONES: readonly OnboardingMilestone[] = [
     id: "pro-shortcuts",
     stage: "pro",
     category: "growth",
-    title: "掌握专业快捷键与双端联动",
-    description: "桌面端（本地离线+云端超集）与浏览器端无缝衔接，键盘流倍增效率。",
-    href: "/projects?guest=1",
-    ctaLabel: "进入项目台",
+    title: "沉淀知识图谱与组织大脑",
+    description: "将对话结论与本地文档蒸馏进个人长期记忆与组织大脑，双端离线/云端无缝召回。",
+    href: "/brain?guest=1",
+    ctaLabel: "打开知识大脑",
   },
 ] as const;
 

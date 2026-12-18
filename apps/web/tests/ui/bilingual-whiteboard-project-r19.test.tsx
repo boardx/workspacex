@@ -894,6 +894,7 @@ describe("R19 Bilingual Whiteboard, Project Workbench & AIDT Host Verification",
 
       expect(await screen.findByTestId("aidt-project-aidt-p1")).toBeVisible();
       expect(screen.getByText("小组与项目工作台")).toBeVisible();
+      (screen.getByTestId("aidt-steps-disclosure") as HTMLDetailsElement).open = true;
       expect(screen.getByText("理解与提出问题")).toBeVisible();
 
       const langBtn = screen.getByTestId("aidt-home-language-toggle");

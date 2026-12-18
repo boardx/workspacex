@@ -79,11 +79,14 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
     textClass = "";
   }
 
+  const activePlaceholder = isZh ? ROTATING_PROMPTS_ZH[promptIdx] : ROTATING_PROMPTS_EN[promptIdx];
+
   const handleLaunchChat = (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = prompt.trim();
-    if (trimmed.length > 0) {
-      router.push(`/chat?q=${encodeURIComponent(trimmed)}`);
+    const seed = trimmed.length > 0 ? trimmed : (activePlaceholder ?? "").replace(/…$/, "");
+    if (seed.length > 0) {
+      router.push(`/chat?prefill=${encodeURIComponent(seed)}`);
     } else {
       router.push("/chat");
     }
@@ -94,16 +97,16 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
         { label: "深度调研行业趋势", href: "/research/new", icon: FileSearch },
         { label: "启动 AIDT 七步工作坊", href: "/aidt/studio", icon: Compass },
         { label: "构建项目大脑", href: "/project/new?mode=consulting", icon: Layers },
+        { label: "知识图谱与组织大脑", href: "/brain", icon: Brain },
         { label: "自由 AI 对话", href: "/chat", icon: Wand2 },
       ]
     : [
         { label: "Deep research a topic", href: "/research/new", icon: FileSearch },
         { label: "Launch AIDT 7-Step Studio", href: "/aidt/studio", icon: Compass },
         { label: "Build a Project Brain", href: "/project/new?mode=consulting", icon: Layers },
+        { label: "Knowledge & Org Brain", href: "/brain", icon: Brain },
         { label: "Start AI Chat", href: "/chat", icon: Wand2 },
       ];
-
-  const activePlaceholder = isZh ? ROTATING_PROMPTS_ZH[promptIdx] : ROTATING_PROMPTS_EN[promptIdx];
 
   return (
     <section

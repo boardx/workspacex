@@ -4,7 +4,8 @@ import * as React from "react";
 import type { Locale } from "@/lib/i18n/locale";
 import { translate } from "@/lib/i18n/messages";
 import Link from "next/link";
-import { History, Lock, MessageSquare, Search } from "lucide-react";
+import { History, Lock, MessageSquare, Plus, Search } from "lucide-react";
+import { apiRequest } from "@/lib/api-client";
 import { KG_TODO_STATUS_LABEL_ZH, KgTodoStatus as KgTodoStatusEnum, type KgClaimKind, type KgTodoStatus } from "@repo/contracts/chat-knowledge-graph";
 import { ClaimTimeBadges, formatClaimDate } from "@/components/chat/knowledge/claim-time-badges";
 import { ClaimTriStateBadge } from "@/components/chat/knowledge/claim-tri-state-badge";
@@ -23,7 +24,13 @@ import type { PersonalKnowledge } from "@/lib/knowledge-graph-api";
 import { BRAIN_FORGET_STILL_LIVE_ZH, KG_RELOAD_ON_FAILURE, describeBrainActionFailure } from "@/lib/knowledge-graph-failure";
 import { knowledgeGraphErrorCode, setTodoStatus } from "@/lib/knowledge-graph-api";
 import { personalOriginLabel } from "@/lib/knowledge-graph-recall";
-import { KG_CLAIM_KIND_LABEL_ZH, KG_OBJECT_KIND_LABEL_ZH, groupClaimsByKind } from "@/lib/knowledge-graph-view";
+import { claimKindLabel, groupClaimsByKind, objectKindLabel } from "@/lib/knowledge-graph-view";
+
+const KG_TODO_STATUS_LABEL_EN: Record<KgTodoStatus, string> = {
+  open: "Open",
+  done: "Done",
+  dropped: "Dropped",
+};
 
 type Claim = PersonalKnowledge["claims"][number];
 /** 正在进行 / 刚失败的那一个动作：忘掉某条，或撤销某条旧记忆的取代。 */
@@ -53,6 +60,38 @@ export function PersonalMemory({
   const [kind, setKind] = React.useState<KgClaimKind | null>(null);
   const [pending, setPending] = React.useState<Pending | null>(null);
   const [error, setError] = React.useState<ActionError | null>(null);
+  const [quickStatement, setQuickStatement] = React.useState("");
+  const [quickKind, setQuickKind] = React.useState<KgClaimKind>("preference");
+  const [quickAdding, setQuickAdding] = React.useState(false);
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickStatement.trim();
+    if (!trimmed || quickAdding) return;
+    setQuickAdding(true);
+    setError(null);
+    try {
+      await apiRequest("/knowledge-graph/personal/actions", {
+        method: "POST",
+        body: {
+          basedOnRevision: personal.revision,
+          action: {
+            type: "createClaim",
+            kind: quickKind,
+            statement: trimmed,
+            sourceKind: "chat_message",
+            sourceRef: "brain-manual-note",
+          },
+        },
+      });
+      setQuickStatement("");
+      await onChanged().catch(() => undefined);
+    } catch (err) {
+      setError({ claimId: "__quick_add__", message: describeBrainActionFailure(err) });
+    } finally {
+      setQuickAdding(false);
+    }
+  };
   const byClaim = React.useMemo(() => originsByClaim(origins), [origins]);
   const replaced = React.useMemo(() => replacedByClaim(personal.replaced), [personal.replaced]);
   // 乐观：正在忘掉的那条先不显示（失败再放回来）
@@ -94,7 +133,10 @@ export function PersonalMemory({
     if (steps === null) return;
     void run(
       { kind: "forget", claimId: c.id }, c.id, (p) => forgetFromBrain(steps, p),
-      (fresh) => (fresh.claims.some((x) => x.id === c.id) ? BRAIN_FORGET_STILL_LIVE_ZH : null),
+      (fresh) =>
+        fresh.claims.some((x) => x.id === c.id)
+          ? (locale === "en" ? "This memory is still active after refresh; please try again." : BRAIN_FORGET_STILL_LIVE_ZH)
+          : null,
     );
   };
   // issue #4363（S6）：待办状态（只有所有者能改——长期记忆本来就只有本人看得到）；成功后重读，同一件待办在对话里那份一起变
@@ -117,6 +159,54 @@ export function PersonalMemory({
         </p>
       </div>
 
+      <form
+        onSubmit={handleQuickAdd}
+        data-testid="brain-personal-quick-add"
+        className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-card p-3 sm:flex-row sm:items-center"
+      >
+        <select
+          aria-label={locale === "zh-CN" ? "记忆类型" : "Memory kind"}
+          data-testid="brain-personal-quick-kind"
+          value={quickKind}
+          onChange={(e) => setQuickKind(e.target.value as KgClaimKind)}
+          className="h-9 rounded-control border border-border bg-background px-2.5 text-12 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {(["preference", "goal", "decision", "fact", "todo"] as const).map((k) => (
+            <option key={k} value={k}>
+              {claimKindLabel(k, locale)}
+            </option>
+          ))}
+        </select>
+        <Input
+          value={quickStatement}
+          onChange={(e) => setQuickStatement(e.target.value)}
+          maxLength={260}
+          placeholder={
+            locale === "zh-CN"
+              ? "直接记录一条长期记忆（工作偏好 / 目标 / 决策 / 待办）…"
+              : "Quick-add a personal memory (preference, goal, decision, or to-do)…"
+          }
+          aria-label={locale === "zh-CN" ? "快速记录长期记忆" : "Quick-add personal memory"}
+          data-testid="brain-personal-quick-input"
+          className="flex-1"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          disabled={!quickStatement.trim() || quickAdding}
+          data-testid="brain-personal-quick-submit"
+          className="shrink-0 gap-1"
+        >
+          <Plus aria-hidden className="h-3.5 w-3.5" />
+          <span>
+            {quickAdding
+              ? (locale === "zh-CN" ? "保存中…" : "Saving…")
+              : (locale === "zh-CN" ? "记入大脑" : "Add Memory")}
+          </span>
+        </Button>
+      </form>
+
       {/* 出错的那一条已经不在列表里了（例如在别处被忘掉）：原因说在列表上方 */}
       {error !== null && !claims.some((c) => c.id === error.claimId) ? (
         <p role="alert" className="text-11 text-destructive" data-testid="brain-action-error">{error.message}</p>
@@ -128,7 +218,7 @@ export function PersonalMemory({
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button asChild size="sm" variant="primary" data-testid="brain-personal-start-chat">
               <Link
-                href={`/chat?prompt=${encodeURIComponent(
+                href={`/chat?prefill=${encodeURIComponent(
                   locale === "zh-CN"
                     ? "请记住我的工作偏好：我更喜欢结论先行、结构化的回复，并帮我记录今天最重要的三项工作目标。"
                     : "Please remember my work preference: I prefer concise, structured answers with conclusions first, and help me note my top three goals for today.",
@@ -158,11 +248,11 @@ export function PersonalMemory({
             </div>
             <div className="flex flex-wrap gap-1" role="group" aria-label={t("englishCleanup.filterKind")}>
               <KindChip active={kind === null} onClick={() => setKind(null)} testId="brain-kind-all">
-                全部 {claims.length}
+                {locale === "zh-CN" ? `全部 ${claims.length}` : `All ${claims.length}`}
               </KindChip>
               {kinds.map((k) => (
                 <KindChip key={k.kind} active={kind === k.kind} onClick={() => setKind(k.kind)} testId={`brain-kind-${k.kind}`}>
-                  {KG_CLAIM_KIND_LABEL_ZH[k.kind]} {k.count}
+                  {claimKindLabel(k.kind, locale)} {k.count}
                 </KindChip>
               ))}
             </div>
@@ -174,7 +264,7 @@ export function PersonalMemory({
             </p>
           ) : (
             <div className="flex flex-col gap-4">
-              {groupClaimsByKind(visible).map((g) => (
+              {groupClaimsByKind(visible, locale).map((g) => (
                 <section key={g.kind} className="flex flex-col gap-2" data-testid={`brain-personal-group-${g.kind}`}>
                   <h2 className="text-11 font-semibold text-muted-foreground">{g.label} · {g.claims.length}</h2>
                   <ul className="flex flex-col gap-2">
@@ -187,7 +277,7 @@ export function PersonalMemory({
                         <li key={c.id} className="flex flex-col gap-1.5 rounded-lg border border-border bg-card p-3" data-testid="brain-personal-item">
                           <div className="flex items-start gap-2">
                             <p className="min-w-0 flex-1 text-13">{c.statement}</p>
-                            <ClaimTriStateBadge status={c.status} />
+                            <ClaimTriStateBadge status={c.status} locale={locale} />
                           </div>
                           <ClaimTimeBadges claim={c} />
                           {c.todoStatus ? (
@@ -195,10 +285,11 @@ export function PersonalMemory({
                               claimId={c.id}
                               status={c.todoStatus}
                               disabled={pending !== null}
+                              locale={locale}
                               onSet={(s) => setTodo(c, s)}
                             />
                           ) : null}
-                          <OriginLinks origins={from} />
+                          <OriginLinks origins={from} locale={locale} />
                           {folded.map((r) => (
                             <div
                               key={r.replaces.claimId}
@@ -237,7 +328,7 @@ export function PersonalMemory({
                                 onClick={() => forget(c)}
                                 data-testid="brain-forget"
                               >
-                                忘掉这条
+                                {locale === "zh-CN" ? "忘掉这条" : "Forget"}
                               </Button>
                             ) : null}
                           </div>
@@ -255,12 +346,14 @@ export function PersonalMemory({
 
           {objects.length > 0 ? (
             <section className="flex flex-col gap-2" data-testid="brain-personal-objects">
-              <h2 className="text-11 font-semibold text-muted-foreground">涉及的人和事 · {objects.length}</h2>
+              <h2 className="text-11 font-semibold text-muted-foreground">
+                {locale === "zh-CN" ? "涉及的人和事" : "People & Things"} · {objects.length}
+              </h2>
               <div className="flex flex-wrap gap-1.5">
                 {objects.map((o) => (
                   <span key={o.id} className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-panel px-2 py-1 text-12" data-testid="brain-personal-object">
                     {o.name}
-                    <span className="text-10 text-muted-foreground">{KG_OBJECT_KIND_LABEL_ZH[o.kind]} · {o.claimCount}</span>
+                    <span className="text-10 text-muted-foreground">{objectKindLabel(o.kind, locale)} · {o.claimCount}</span>
                   </span>
                 ))}
               </div>
@@ -281,11 +374,12 @@ function KindChip({ active, onClick, testId, children }: { active: boolean; onCl
 }
 
 /** issue #4363（S6）：待办的三个状态，当前那个按下（aria-pressed）；文案取契约单源。 */
-function TodoStatusControl({ claimId, status, disabled, onSet }: {
-  claimId: string; status: KgTodoStatus; disabled: boolean; onSet: (s: KgTodoStatus) => void;
+function TodoStatusControl({ claimId, status, disabled, locale, onSet }: {
+  claimId: string; status: KgTodoStatus; disabled: boolean; locale: Locale; onSet: (s: KgTodoStatus) => void;
 }) {
+  const isZh = locale === "zh-CN";
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="待办状态" data-testid={`brain-todo-status-${claimId}`}>
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={isZh ? "待办状态" : "To-do status"} data-testid={`brain-todo-status-${claimId}`}>
       {KgTodoStatusEnum.options.map((s) => (
         <Button
           key={s}
@@ -296,7 +390,7 @@ function TodoStatusControl({ claimId, status, disabled, onSet }: {
           onClick={() => onSet(s)}
           data-testid={`brain-todo-set-${s}`}
         >
-          {KG_TODO_STATUS_LABEL_ZH[s]}
+          {isZh ? KG_TODO_STATUS_LABEL_ZH[s] : KG_TODO_STATUS_LABEL_EN[s]}
         </Button>
       ))}
     </div>

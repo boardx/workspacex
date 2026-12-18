@@ -134,7 +134,7 @@ export function IconRail({
               i > 0 && "mt-2 border-t border-border-subtle pt-2",
             )}
           >
-            {seg.label && <span aria-hidden title={seg.label} className="break-words px-1 text-center text-10 leading-tight font-medium text-muted-foreground">{seg.label}</span>}
+            {seg.label && <span aria-hidden title={seg.label} className="block w-full truncate px-0.5 text-center text-10 leading-tight font-medium text-muted-foreground">{seg.label}</span>}
             {items.map((item) => {
               const destination = previewNavigation?.destinations?.[item.key];
               const active = destination?.active ?? isNavDestination(pathname, item.href);
@@ -164,7 +164,7 @@ export function IconRail({
                       )}
                     >
                       <Icon aria-hidden className="size-4 shrink-0" />
-                      <span aria-hidden className="block max-w-full break-words text-center text-11 leading-tight">{item.label}</span>
+                      <span aria-hidden className="block w-full truncate text-center text-10 leading-tight">{item.label}</span>
                       {previewUnread && <NavigationUnreadBadge count={previewUnread.unread} label={previewUnread.unreadLabel} />}
                     </Link>
                   </TooltipTrigger>

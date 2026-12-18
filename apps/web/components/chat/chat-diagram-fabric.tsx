@@ -16,7 +16,21 @@ import { landAsArtifact, describeMessageFailure } from "@/lib/live-chat";
 import { useBoardHandoffSource } from "@/lib/chat/board-handoff-source";
 import { ChatGraphVersionHistory } from "./chat-graph-version-history";
 import { useSampledFenceCode } from "@/lib/canvas/streaming-fence-sample";
+import { useI18n } from "@/lib/i18n/provider";
 import {ChatDiagramBoardHandoff}from'./chat-diagram-board-handoff';import{useOptionalSession}from'@/components/session/session-provider';
+
+/**
+ * Normalizes common small-LLM flowchart arrow typos (e.g. `A -> B` instead of `A --> B`
+ * in `graph` / `flowchart` blocks) without altering valid `-->`, `-.->`, `==>`, or sequence arrows.
+ */
+function recoverFlowchartSyntax(code: string, diagramToken: string): string | null {
+  if (diagramToken !== "graph" && diagramToken !== "flowchart") return null;
+  const fixed = code
+    .split("\n")
+    .map((line) => line.replace(/(?<![-.=])\s*->\s*(?!>)/g, " --> "))
+    .join("\n");
+  return fixed !== code ? fixed : null;
+}
 
 /**
  * 单个 ```mermaid 围栏在 AI 气泡内的 **fabric 渲染**（VZ-02，替换 VZ-01 的静态 SVG）。
@@ -419,9 +433,12 @@ function DiagramCanvasBody({
   onRenderedModel:(model:DiagramModel)=>void;
   boardHandoff:React.ReactNode;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const canvasElRef = React.useRef<HTMLCanvasElement>(null);
   const fabricRef = React.useRef<FabricCanvas | null>(null);
   const [status, setStatus] = React.useState<Status>({ phase: "validating" });
+  const [effectiveCode, setEffectiveCode] = React.useState<string>(previewCode);
   const [ready, setReady] = React.useState(false);
   /**
    * 首帧渲染成功过就不再打回「渲染图中…」遮罩。流式期间每取样一次就重建一次 fabric，
@@ -436,11 +453,12 @@ function DiagramCanvasBody({
   // 依赖它只是保持一般 React 卫生习惯，不代表期待它在本实例内被重新触发。
   React.useEffect(() => {
     if (!inView) return;
+    setEffectiveCode(previewCode);
     if (!inWhitelist) {
       // 流式刚开头时 `graph`/`sequenceDiagram` 这些词本身还没写全，落不进白名单——
       // 那是还没写完，不是用了不支持的图种。
       if (!closed) return;
-      setStatus({ phase: "error", reason: "whitelist", detail: rawToken || "（空）" });
+      setStatus({ phase: "error", reason: "whitelist", detail: rawToken || (isZh ? "（空）" : "(empty)") });
       return;
     }
     let cancelled = false;
@@ -451,8 +469,24 @@ function DiagramCanvasBody({
         // parse 先行：fabric 的 mermaidToModel 比 mermaid.parse 宽容，会把残缺围栏
         // 解析成「部分模型」而不抛错。若直接喂给 fabric，语法错的图会渲成半截/空白
         // 画布，违背「诚实错误态」。故让 fabric **只**看到已过 parse 的合法源。
-        await mermaid.parse(previewCode);
-        if (!cancelled) setStatus({ phase: "valid" });
+        try {
+          await mermaid.parse(previewCode);
+          if (!cancelled) {
+            setEffectiveCode(previewCode);
+            setStatus({ phase: "valid" });
+          }
+        } catch (primaryErr) {
+          const candidate = recoverFlowchartSyntax(previewCode, rawToken);
+          if (candidate) {
+            await mermaid.parse(candidate);
+            if (!cancelled) {
+              setEffectiveCode(candidate);
+              setStatus({ phase: "valid" });
+            }
+            return;
+          }
+          throw primaryErr;
+        }
       } catch (e) {
         if (cancelled) return;
         // 半截源码过不了 parse 是意料之中的，不是语法错误。停在 validating（加载态），
@@ -468,7 +502,7 @@ function DiagramCanvasBody({
     return () => {
       cancelled = true;
     };
-  }, [previewCode, inWhitelist, rawToken, inView, closed]);
+  }, [previewCode, inWhitelist, rawToken, inView, closed, isZh]);
 
   // 阶段二：仅当 valid（<canvas> 已挂）时建 FabricCanvas 并渲染（只读）。
   React.useEffect(() => {
@@ -485,7 +519,7 @@ function DiagramCanvasBody({
     });
     fabricRef.current = canvas;
     let cancelled = false;
-    markdownToCanvas(wrapAsMermaidBlock(previewCode), canvas)
+    markdownToCanvas(wrapAsMermaidBlock(effectiveCode), canvas)
       .then(() => {
         if (cancelled) return;
         canvas.forEachObject((obj) => {
@@ -511,7 +545,7 @@ function DiagramCanvasBody({
     // 本组件实例内 previewCode 恒定不变（见组件头注释），status.phase 是这条
     // effect 唯一真正会变化的依赖。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status.phase, previewCode]);
+  }, [status.phase, effectiveCode]);
 
   if (status.phase === "error") {
     // VZ-01 诚实错误态：testid / 结构 / 文案与 VZ-01 一致。此分支从未挂过 fabric canvas。
@@ -522,8 +556,9 @@ function DiagramCanvasBody({
         className="my-2 overflow-hidden rounded-md border border-destructive/40 bg-destructive/5"
       >
         <div className="flex items-center gap-1.5 border-b border-destructive/30 px-2.5 py-1.5 text-11 font-medium text-destructive">
-          无法渲染此图（
-          {status.reason === "whitelist" ? `不支持的图类型：${status.detail}` : "语法错误"}）
+          {isZh
+            ? `无法渲染此图（${status.reason === "whitelist" ? `不支持的图类型：${status.detail}` : "语法错误"}）`
+            : `Unable to render diagram (${status.reason === "whitelist" ? `Unsupported diagram type: ${status.detail}` : "Syntax error"})`}
         </div>
         <pre className="overflow-x-auto px-2.5 py-2 font-mono text-11 leading-relaxed text-muted-foreground">
           <code>{previewCode}</code>
@@ -541,13 +576,9 @@ function DiagramCanvasBody({
       className="group relative my-2 overflow-hidden rounded-md border border-border-subtle bg-card"
     >
       <div className="pointer-events-none absolute left-2 top-2 z-10">
-        <Badge tone="outline">fabric 渲染 · 只读预览</Badge>
+        <Badge tone="outline">{isZh ? "fabric 渲染 · 只读预览" : "Fabric · Read-only Preview"}</Badge>
       </div>
       <div className="absolute right-2 top-2 z-10 flex items-center gap-1">
-        {/* issue #2132 —— 一键"保存为产物"，不依赖先"最大化"进编辑器。缺三要素
-            （见 `ChatDiagramFabric` 的 `canQuickSave`）时不渲染，与全仓"点了必然
-            失败的入口不画"同一条纪律；成功后 2 秒内显对勾反馈（同 CK-P3 复制按钮
-            同一套时序）。 */}
         {canQuickSave ? (
           <Button
             type="button"
@@ -555,8 +586,8 @@ function DiagramCanvasBody({
             size="sm"
             onClick={onQuickSave}
             data-testid="chat-diagram-quick-save"
-            aria-label="保存为产物"
-            title={quickSaveState.status === "error" ? quickSaveState.message : "保存为产物"}
+            aria-label={isZh ? "保存为产物" : "Save as artifact"}
+            title={quickSaveState.status === "error" ? quickSaveState.message : (isZh ? "保存为产物" : "Save as artifact")}
             disabled={status.phase !== "valid" || quickSaveState.status === "saving"}
           >
             {quickSaveState.status === "done" ? (
@@ -565,12 +596,12 @@ function DiagramCanvasBody({
               <Save aria-hidden className="h-3.5 w-3.5" />
             )}
             {quickSaveState.status === "saving"
-              ? "保存中…"
+              ? (isZh ? "保存中…" : "Saving…")
               : quickSaveState.status === "done"
-                ? "已保存"
+                ? (isZh ? "已保存" : "Saved")
                 : quickSaveState.status === "error"
-                  ? "保存失败"
-                  : "保存"}
+                  ? (isZh ? "保存失败" : "Save failed")
+                  : (isZh ? "保存" : "Save")}
           </Button>
         ) : null}
         {boardHandoff}
@@ -581,11 +612,11 @@ function DiagramCanvasBody({
             size="sm"
             onClick={onOpenHistory}
             data-testid="chat-diagram-history"
-            aria-label="查看图谱版本历史"
-            title="查看图谱版本历史"
+            aria-label={isZh ? "查看图谱版本历史" : "View diagram version history"}
+            title={isZh ? "查看图谱版本历史" : "View diagram version history"}
           >
             <History aria-hidden className="h-3.5 w-3.5" />
-            版本
+            {isZh ? "版本" : "History"}
           </Button>
         ) : null}
         <Button
@@ -594,11 +625,13 @@ function DiagramCanvasBody({
           size="sm"
           onClick={() => void openMaximized()}
           data-testid="chat-diagram-maximize"
-          aria-label="最大化并编辑此图"
+          aria-label={isZh ? "最大化并编辑此图" : "Maximize and edit diagram"}
           disabled={status.phase !== "valid" || openingReadback}
         >
           <Maximize2 aria-hidden className="h-3.5 w-3.5" />
-          {openingReadback ? "读取保存版…" : "最大化"}
+          {openingReadback
+            ? (isZh ? "读取保存版…" : "Loading saved…")
+            : (isZh ? "最大化" : "Maximize")}
         </Button>
       </div>
 
@@ -610,7 +643,9 @@ function DiagramCanvasBody({
           data-testid="chat-diagram-loading"
           className="flex h-40 items-center justify-center text-11 text-muted-foreground"
         >
-          {inView ? "校验并渲染图中…" : "滚动到此处即渲染"}
+          {inView
+            ? (isZh ? "校验并渲染图中…" : "Validating & rendering diagram…")
+            : (isZh ? "滚动到此处即渲染" : "Scroll into view to render")}
         </div>
       )}
       {status.phase === "valid" && !ready && !everReadyRef.current && (
@@ -618,7 +653,7 @@ function DiagramCanvasBody({
           data-testid="chat-diagram-loading"
           className="pointer-events-none absolute inset-0 flex items-center justify-center text-11 text-muted-foreground"
         >
-          渲染图中…
+          {isZh ? "渲染图中…" : "Rendering diagram…"}
         </div>
       )}
     </div>

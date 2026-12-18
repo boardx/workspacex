@@ -546,6 +546,22 @@ impl ThinkTagFilter {
     }
 }
 
+pub(crate) fn sanitize_fallback_thread_title(raw: &str) -> String {
+    let without_att = raw
+        .split("【附件内容")
+        .next()
+        .unwrap_or(raw)
+        .split("【本会话已上传参考资料")
+        .next()
+        .unwrap_or(raw);
+    let first_line = without_att
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("");
+    first_line.chars().take(40).collect()
+}
+
 fn persist_assistant_reply_sqlite(
     state: &GatewayState,
     owner_id: &str,
@@ -569,9 +585,14 @@ fn persist_assistant_reply_sqlite(
     }
     let now = now_iso8601();
     let title: String = if first_trimmed.is_empty() {
-        trimmed.chars().take(40).collect()
+        sanitize_fallback_thread_title(trimmed)
     } else {
-        first_trimmed.chars().take(40).collect()
+        let cleaned = sanitize_fallback_thread_title(first_trimmed);
+        if cleaned.is_empty() {
+            sanitize_fallback_thread_title(trimmed)
+        } else {
+            cleaned
+        }
     };
     let record = json!({
         "id": message_id,
@@ -620,6 +641,7 @@ async fn stream_from_ollama(
             "messages": messages,
             "stream": true,
             "think": false,
+            "options": { "num_predict": 1024 }
         }))
         .send()
         .await
@@ -634,7 +656,19 @@ async fn stream_from_ollama(
     let mut buf = Vec::<u8>::new();
     let mut byte_stream = resp.bytes_stream();
 
-    while let Some(chunk_res) = byte_stream.next().await {
+    loop {
+        let chunk_res = tokio::select! {
+            biased;
+            _ = tx.closed() => {
+                return Ok(accumulated);
+            }
+            next_chunk = byte_stream.next() => {
+                match next_chunk {
+                    Some(c) => c,
+                    None => break,
+                }
+            }
+        };
         let chunk = chunk_res.map_err(|e| format!("Ollama stream read error: {e}"))?;
         buf.extend_from_slice(&chunk);
         while let Some(nl_pos) = buf.iter().position(|&b| b == b'\n') {
@@ -1028,12 +1062,77 @@ pub(crate) async fn core_copilotkit_stream(
         .and_then(|m| m.get("content").and_then(|v| v.as_str()))
         .unwrap_or("")
         .to_string();
-    let (llm_messages, has_extracted_attachments) =
+    let (mut llm_messages, mut has_extracted_attachments) =
         attachment_extract::augment_messages_with_attachments(
             &messages,
             &forwarded,
             payload.get("attachments"),
         );
+
+    // R02-03: Also ground from SQLite `local_chat_attachments` (`forwardedProps.attachmentIds` or direct right-panel materials)
+    if !has_extracted_attachments {
+        let server_att_ids: Vec<String> = forwarded
+            .get("attachmentIds")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Ok(conn) = state.local_workspace.conn.lock() {
+            let db_docs = crate::local_api_modules::local_api_attachments::load_thread_attachment_grounding(
+                &conn,
+                &chat_thread_id,
+                &server_att_ids,
+            );
+            if !db_docs.is_empty() {
+                let mut ctx_block = String::from("\n\n【本会话已上传参考资料转录文本】\n");
+                for (fname, txt) in &db_docs {
+                    let snippet: String = txt.chars().take(6000).collect();
+                    ctx_block.push_str(&format!("--- 文件：{fname} ---\n{snippet}\n"));
+                }
+                if let Some(last_user) = llm_messages
+                    .iter_mut()
+                    .rev()
+                    .find(|m| m.get("role").and_then(|v| v.as_str()) == Some("user"))
+                {
+                    if let Some(obj) = last_user.as_object_mut() {
+                        let prev = obj
+                            .get("content")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        obj.insert("content".to_string(), json!(format!("{prev}{ctx_block}")));
+                        has_extracted_attachments = true;
+                    }
+                }
+            }
+            let (kg_ctx_opt, recalled_items) = crate::local_kg_engine::build_chat_turn_kg_grounding(
+                &conn,
+                &chat_thread_id,
+                &first_user_text,
+            );
+            if let Some(kg_ctx) = kg_ctx_opt {
+                if let Some(sys_msg) = llm_messages
+                    .iter_mut()
+                    .find(|m| m.get("role").and_then(|v| v.as_str()) == Some("system"))
+                {
+                    if let Some(obj) = sys_msg.as_object_mut() {
+                        let prev = obj.get("content").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        obj.insert("content".to_string(), json!(format!("{prev}{kg_ctx}")));
+                    }
+                }
+            }
+            drop(conn);
+            if !recalled_items.is_empty() {
+                let _ = state.local_workspace.set_kv(
+                    &format!("kg.turn_recall_pending.{chat_thread_id}"),
+                    &json!(recalled_items),
+                );
+            }
+        }
+    }
 
     let policy = state.policy.get_policy().await;
     let alt_policy_json = read_alt_policy_file(&state.data_root_dir);
@@ -1100,6 +1199,21 @@ pub(crate) async fn core_copilotkit_stream(
 
     tokio::spawn(async move {
         let message_id = format!("msg-{}", Uuid::new_v4().simple());
+        if let Some(pending_recall) = state_clone
+            .local_workspace
+            .get_kv(&format!("kg.turn_recall_pending.{chat_thread_id}"))
+        {
+            if pending_recall.as_array().is_some_and(|a| !a.is_empty()) {
+                let _ = state_clone.local_workspace.set_kv(
+                    &format!("kg.turn_recall.{message_id}"),
+                    &pending_recall,
+                );
+                let _ = state_clone.local_workspace.set_kv(
+                    &format!("kg.turn_recall_pending.{chat_thread_id}"),
+                    &json!([]),
+                );
+            }
+        }
 
         if !send_sse(
             &tx,
@@ -1328,6 +1442,28 @@ pub(crate) async fn core_copilotkit_stream(
             &first_user_text,
         );
 
+        // R02-10 / R06-02: Automatically distill real completed user/assistant turns into L0 Session KG & L1 Personal Brain
+        if !tx.is_closed() && !chat_thread_id.starts_with("aidt-") && !first_user_text.trim().is_empty() {
+            let kg_state = Arc::clone(&state_clone);
+            let kg_tid = chat_thread_id.clone();
+            let kg_mid = message_id.clone();
+            let kg_turn_text = first_user_text.clone();
+            tokio::spawn(async move {
+                let _ = crate::local_kg_governor::ingest_text_into_local_kg(
+                    &kg_state,
+                    "chat_session",
+                    &kg_tid,
+                    "chat_message",
+                    &kg_mid,
+                    "",
+                    &kg_turn_text,
+                    false,
+                    false,
+                )
+                .await;
+            });
+        }
+
         let _ = send_sse(
             &tx,
             &json!({
@@ -1477,7 +1613,8 @@ pub(crate) async fn core_generate_thread_title(
                     { "role": "user", "content": summary_input }
                 ],
                 "stream": false,
-                "think": false
+                "think": false,
+                "options": { "num_predict": 64 }
             }))
             .send()
             .await;
@@ -1603,8 +1740,10 @@ pub(crate) async fn core_generate_thread_title(
 
     let summarized = generated_title.is_some();
     let final_title = generated_title.unwrap_or_else(|| {
-        let first_line = seed_text.lines().next().unwrap_or(&seed_text).trim();
-        first_line.chars().take(32).collect()
+        sanitize_fallback_thread_title(&seed_text)
+            .chars()
+            .take(32)
+            .collect()
     });
 
     if let Some(thread_id) = non_empty_trimmed(body.get("threadId").and_then(|v| v.as_str())) {
@@ -1628,467 +1767,5 @@ pub(crate) async fn core_generate_thread_title(
 }
 
 #[cfg(test)]
-mod tests {
-    use crate::config::CoreConfig;
-    use crate::gateway::start_gateway;
-    use axum::body::Body;
-    use axum::http::{header, StatusCode};
-    use axum::response::Response;
-    use axum::routing::post;
-    use axum::Router;
-    use bytes::Bytes;
-    use futures_util::stream;
-    use serde_json::{json, Value};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
-    use std::time::Duration;
-    use uuid::Uuid;
-
-    fn parse_sse_events(body: &str) -> Vec<Value> {
-        body.lines()
-            .filter_map(|line| line.trim().strip_prefix("data:"))
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && *s != "[DONE]")
-            .filter_map(|s| serde_json::from_str::<Value>(s).ok())
-            .collect()
-    }
-
-    #[tokio::test]
-    async fn copilotkit_streams_multiple_deltas_from_ollama_and_persists_sqlite_history() {
-        let ollama_app = Router::new().route(
-            "/api/chat",
-            post(|| async move {
-                let chunks: Vec<Result<Bytes, std::io::Error>> = vec![
-                    Ok(Bytes::from(
-                        "{\"message\":{\"role\":\"assistant\",\"content\":\"Hello \"},\"done\":false}\n",
-                    )),
-                    Ok(Bytes::from(
-                        "{\"message\":{\"role\":\"assistant\",\"content\":\"streaming \"},\"done\":false}\n",
-                    )),
-                    Ok(Bytes::from(
-                        "{\"message\":{\"role\":\"assistant\",\"content\":\"world!\"},\"done\":true}\n",
-                    )),
-                ];
-                let s = stream::iter(chunks);
-                Response::builder()
-                    .status(StatusCode::OK)
-                    .header(header::CONTENT_TYPE, "application/x-ndjson")
-                    .body(Body::from_stream(s))
-                    .unwrap()
-            }),
-        );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let ollama_port = listener.local_addr().unwrap().port();
-        let ollama_task = tokio::spawn(async move {
-            let _ = axum::serve(listener, ollama_app).await;
-        });
-
-        let policy_path =
-            std::env::temp_dir().join(format!("wsx-stream-ollama-{}.json", Uuid::new_v4().simple()));
-        let gw = start_gateway(CoreConfig {
-            bind_host: "127.0.0.1".to_string(),
-            bind_port: 0,
-            api_upstream: String::new(),
-            ollama_base_url: Some(format!("http://127.0.0.1:{ollama_port}")),
-            knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
-            policy_path: Some(policy_path.clone()),
-            ..CoreConfig::default()
-        })
-        .await
-        .unwrap();
-
-        let thread_id = format!("thr-stream-{}", Uuid::new_v4().simple());
-        let resp = reqwest::Client::new()
-            .post(format!("{}/api/copilotkit", gw.url))
-            .header("x-workspacex-model-policy", "local-only")
-            .json(&json!({
-                "threadId": thread_id,
-                "runId": "run-ollama-1",
-                "messages": [{ "role": "user", "content": "Say hello" }],
-                "forwardedProps": { "chatThreadId": thread_id }
-            }))
-            .send()
-            .await
-            .unwrap();
-
-        assert_eq!(resp.status(), StatusCode::OK);
-        let ct = resp
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        assert!(ct.contains("text/event-stream"), "expected SSE content-type, got {ct}");
-
-        let raw_sse = resp.text().await.unwrap();
-        let events = parse_sse_events(&raw_sse);
-        assert_eq!(events.first().and_then(|e| e["type"].as_str()), Some("RUN_STARTED"));
-        assert_eq!(events.last().and_then(|e| e["type"].as_str()), Some("RUN_FINISHED"));
-
-        let deltas: Vec<&str> = events
-            .iter()
-            .filter(|e| e["type"] == "TEXT_MESSAGE_CONTENT")
-            .filter_map(|e| e["delta"].as_str())
-            .collect();
-        assert!(
-            deltas.len() >= 3,
-            "expected multiple streamed deltas, got {deltas:?}"
-        );
-        assert_eq!(deltas.concat(), "Hello streaming world!");
-
-        // Verify persisted assistant reply in SQLite local_api chat history.
-        let msgs_resp: Value = reqwest::Client::new()
-            .get(format!("{}/api/chat/threads/{}/messages", gw.url, thread_id))
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap();
-        let persisted = msgs_resp["messages"].as_array().cloned().unwrap_or_default();
-        assert!(
-            persisted.iter().any(|m| m["text"] == "Hello streaming world!"),
-            "expected persisted assistant reply in SQLite history, got {persisted:?}"
-        );
-
-        gw.shutdown().await;
-        ollama_task.abort();
-        let _ = std::fs::remove_file(&policy_path);
-    }
-
-    #[tokio::test]
-    async fn plan_b_routes_to_workspacex_cloud_server_without_byok_and_streams_sse() {
-        let ollama_hits = Arc::new(AtomicUsize::new(0));
-        let ollama_hits_clone = Arc::clone(&ollama_hits);
-        let ollama_app = Router::new().route(
-            "/api/chat",
-            post(move || {
-                let hits = Arc::clone(&ollama_hits_clone);
-                async move {
-                    hits.fetch_add(1, Ordering::SeqCst);
-                    Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from(
-                            "{\"message\":{\"content\":\"WRONG_LOCAL_FALLBACK\"},\"done\":true}\n",
-                        ))
-                        .unwrap()
-                }
-            }),
-        );
-        let ollama_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let ollama_port = ollama_listener.local_addr().unwrap().port();
-        let ollama_task = tokio::spawn(async move {
-            let _ = axum::serve(ollama_listener, ollama_app).await;
-        });
-
-        let cloud_app = Router::new().route(
-            "/v1/chat/completions",
-            post(|| async move {
-                let chunks: Vec<Result<Bytes, std::io::Error>> = vec![
-                    Ok(Bytes::from(
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"Cloud \"}}]}\n\n",
-                    )),
-                    Ok(Bytes::from(
-                        "data: {\"choices\":[{\"delta\":{\"content\":\"Plan B OK\"}}]}\n\n",
-                    )),
-                    Ok(Bytes::from("data: [DONE]\n\n")),
-                ];
-                Response::builder()
-                    .status(StatusCode::OK)
-                    .header(header::CONTENT_TYPE, "text/event-stream")
-                    .body(Body::from_stream(stream::iter(chunks)))
-                    .unwrap()
-            }),
-        );
-        let cloud_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let cloud_port = cloud_listener.local_addr().unwrap().port();
-        let cloud_task = tokio::spawn(async move {
-            let _ = axum::serve(cloud_listener, cloud_app).await;
-        });
-
-        let policy_path =
-            std::env::temp_dir().join(format!("wsx-plan-b-cloud-{}.json", Uuid::new_v4().simple()));
-        let gw = start_gateway(CoreConfig {
-            bind_host: "127.0.0.1".to_string(),
-            bind_port: 0,
-            api_upstream: String::new(),
-            ollama_base_url: Some(format!("http://127.0.0.1:{ollama_port}")),
-            cloud_base_url: Some(format!("http://127.0.0.1:{cloud_port}/v1")),
-            cloud_api_key: None,
-            knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
-            policy_path: Some(policy_path.clone()),
-            ..CoreConfig::default()
-        })
-        .await
-        .unwrap();
-
-        // Persist Plan B via PUT /_core/model-routing-policy without any BYOK key.
-        let put_resp = reqwest::Client::new()
-            .put(format!("{}/_core/model-routing-policy", gw.url))
-            .json(&json!({ "preset": "china-balanced" }))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(put_resp.status(), StatusCode::OK);
-
-        let resp = reqwest::Client::new()
-            .post(format!("{}/api/copilotkit", gw.url))
-            .json(&json!({
-                "threadId": "thr-plan-b-1",
-                "runId": "run-plan-b-1",
-                "messages": [{ "role": "user", "content": "Hello cloud" }]
-            }))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let events = parse_sse_events(&resp.text().await.unwrap());
-
-        let model_ev = events
-            .iter()
-            .find(|e| e["type"] == "CUSTOM" && e["name"] == "model_resolved")
-            .expect("expected model_resolved custom event");
-        assert_eq!(model_ev["value"]["provider"], "workspacex-cloud");
-        assert_eq!(model_ev["value"]["preset"], "china-balanced");
-
-        let deltas: Vec<&str> = events
-            .iter()
-            .filter(|e| e["type"] == "TEXT_MESSAGE_CONTENT")
-            .filter_map(|e| e["delta"].as_str())
-            .collect();
-        assert_eq!(deltas.len(), 2);
-        assert_eq!(deltas.concat(), "Cloud Plan B OK");
-        assert_eq!(
-            ollama_hits.load(Ordering::SeqCst),
-            0,
-            "Plan B must not silently invoke local Ollama"
-        );
-
-        gw.shutdown().await;
-        cloud_task.abort();
-        ollama_task.abort();
-        let _ = std::fs::remove_file(&policy_path);
-    }
-
-    #[tokio::test]
-    async fn plan_b_never_silently_falls_back_to_local_ollama_when_cloud_unavailable() {
-        let ollama_hits = Arc::new(AtomicUsize::new(0));
-        let ollama_hits_clone = Arc::clone(&ollama_hits);
-        let ollama_app = Router::new().route(
-            "/api/chat",
-            post(move || {
-                let hits = Arc::clone(&ollama_hits_clone);
-                async move {
-                    hits.fetch_add(1, Ordering::SeqCst);
-                    Response::builder()
-                        .status(StatusCode::OK)
-                        .body(Body::from(
-                            "{\"message\":{\"content\":\"SILENT_LOCAL_FALLBACK\"},\"done\":true}\n",
-                        ))
-                        .unwrap()
-                }
-            }),
-        );
-        let ollama_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let ollama_port = ollama_listener.local_addr().unwrap().port();
-        let ollama_task = tokio::spawn(async move {
-            let _ = axum::serve(ollama_listener, ollama_app).await;
-        });
-
-        let policy_path = std::env::temp_dir().join(format!(
-            "wsx-plan-b-no-fallback-{}.json",
-            Uuid::new_v4().simple()
-        ));
-        let gw = start_gateway(CoreConfig {
-            bind_host: "127.0.0.1".to_string(),
-            bind_port: 0,
-            api_upstream: String::new(),
-            ollama_base_url: Some(format!("http://127.0.0.1:{ollama_port}")),
-            cloud_base_url: None,
-            cloud_api_key: None,
-            isolated_mode: true,
-            knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
-            policy_path: Some(policy_path.clone()),
-            ..CoreConfig::default()
-        })
-        .await
-        .unwrap();
-
-        let resp = reqwest::Client::new()
-            .post(format!("{}/api/copilotkit", gw.url))
-            .header("x-workspacex-model-policy", "china-balanced")
-            .json(&json!({
-                "threadId": "thr-plan-b-blocked",
-                "runId": "run-plan-b-blocked",
-                "messages": [{ "role": "user", "content": "Hello" }]
-            }))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let events = parse_sse_events(&resp.text().await.unwrap());
-        let text: String = events
-            .iter()
-            .filter(|e| e["type"] == "TEXT_MESSAGE_CONTENT")
-            .filter_map(|e| e["delta"].as_str())
-            .collect();
-
-        assert!(
-            text.contains("请先登录 WorkspaceX 账号"),
-            "expected WorkspaceX Cloud sign-in notice, got: {text}"
-        );
-        assert!(
-            !text.contains("SILENT_LOCAL_FALLBACK"),
-            "must not silently fall back to local Ollama"
-        );
-        assert_eq!(ollama_hits.load(Ordering::SeqCst), 0);
-
-        gw.shutdown().await;
-        ollama_task.abort();
-        let _ = std::fs::remove_file(&policy_path);
-    }
-
-    #[tokio::test]
-    async fn plan_d_uses_byok_and_blocks_silent_local_fallback_when_unconfigured() {
-        let cloud_app = Router::new().route(
-            "/v1/chat/completions",
-            post(|headers: axum::http::HeaderMap| async move {
-                let auth = headers
-                    .get(header::AUTHORIZATION)
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or("")
-                    .to_string();
-                let chunk = format!(
-                    "data: {{\"choices\":[{{\"delta\":{{\"content\":\"BYOK:{auth}\"}}}}]}}\n\ndata: [DONE]\n\n"
-                );
-                Response::builder()
-                    .status(StatusCode::OK)
-                    .header(header::CONTENT_TYPE, "text/event-stream")
-                    .body(Body::from(chunk))
-                    .unwrap()
-            }),
-        );
-        let cloud_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let cloud_port = cloud_listener.local_addr().unwrap().port();
-        let cloud_task = tokio::spawn(async move {
-            let _ = axum::serve(cloud_listener, cloud_app).await;
-        });
-
-        let policy_path =
-            std::env::temp_dir().join(format!("wsx-plan-d-byok-{}.json", Uuid::new_v4().simple()));
-        let gw = start_gateway(CoreConfig {
-            bind_host: "127.0.0.1".to_string(),
-            bind_port: 0,
-            api_upstream: String::new(),
-            cloud_base_url: None,
-            cloud_api_key: None,
-            knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
-            policy_path: Some(policy_path.clone()),
-            ..CoreConfig::default()
-        })
-        .await
-        .unwrap();
-
-        let put_resp = reqwest::Client::new()
-            .put(format!("{}/_core/model-routing-policy", gw.url))
-            .json(&json!({
-                "preset": "custom",
-                "byok": {
-                    "enabled": true,
-                    "provider": "openai",
-                    "endpoint": format!("http://127.0.0.1:{cloud_port}/v1"),
-                    "model": "gpt-4o-mini",
-                    "apiKey": "sk-test-byok-12345"
-                }
-            }))
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(put_resp.status(), StatusCode::OK);
-
-        let resp = reqwest::Client::new()
-            .post(format!("{}/api/copilotkit", gw.url))
-            .json(&json!({
-                "threadId": "thr-plan-d-1",
-                "runId": "run-plan-d-1",
-                "messages": [{ "role": "user", "content": "Test BYOK" }]
-            }))
-            .send()
-            .await
-            .unwrap();
-        let events = parse_sse_events(&resp.text().await.unwrap());
-        let text: String = events
-            .iter()
-            .filter(|e| e["type"] == "TEXT_MESSAGE_CONTENT")
-            .filter_map(|e| e["delta"].as_str())
-            .collect();
-        assert_eq!(text, "BYOK:Bearer sk-test-byok-12345");
-
-        gw.shutdown().await;
-        cloud_task.abort();
-        let _ = std::fs::remove_file(&policy_path);
-    }
-
-    #[tokio::test]
-    async fn thread_title_generation_stays_local_first_even_under_plan_b() {
-        let ollama_app = Router::new().route(
-            "/api/chat",
-            post(|| async move {
-                Response::builder()
-                    .status(StatusCode::OK)
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        "{\"message\":{\"role\":\"assistant\",\"content\":\"Q3 Roadmap Summary\"}}",
-                    ))
-                    .unwrap()
-            }),
-        );
-        let ollama_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let ollama_port = ollama_listener.local_addr().unwrap().port();
-        let ollama_task = tokio::spawn(async move {
-            let _ = axum::serve(ollama_listener, ollama_app).await;
-        });
-
-        let policy_path =
-            std::env::temp_dir().join(format!("wsx-title-local-{}.json", Uuid::new_v4().simple()));
-        let gw = start_gateway(CoreConfig {
-            bind_host: "127.0.0.1".to_string(),
-            bind_port: 0,
-            api_upstream: String::new(),
-            ollama_base_url: Some(format!("http://127.0.0.1:{ollama_port}")),
-            knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
-            policy_path: Some(policy_path.clone()),
-            ..CoreConfig::default()
-        })
-        .await
-        .unwrap();
-
-        // Switch policy to Plan B first.
-        let _ = reqwest::Client::new()
-            .put(format!("{}/_core/model-routing-policy", gw.url))
-            .json(&json!({ "preset": "china-balanced" }))
-            .send()
-            .await
-            .unwrap();
-
-        let title_resp: Value = reqwest::Client::new()
-            .post(format!("{}/_core/models/title", gw.url))
-            .timeout(Duration::from_secs(10))
-            .json(&json!({ "text": "Let us plan the Q3 roadmap and milestones" }))
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap();
-
-        assert_eq!(title_resp["ok"], true);
-        assert_eq!(title_resp["target"], "local");
-        assert_eq!(title_resp["provider"], "ollama");
-        assert_eq!(title_resp["title"], "Q3 Roadmap Summary");
-
-        gw.shutdown().await;
-        ollama_task.abort();
-        let _ = std::fs::remove_file(&policy_path);
-    }
-}
-
+#[path = "copilot_stream_tests.rs"]
+mod tests;

@@ -5,6 +5,7 @@ import { Bell, BellOff, MessageSquareText, Pin, SendHorizontal, Settings2, UserP
 import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n/provider";
 import type {
   ChannelMember,
   ChannelSummary,
@@ -55,6 +56,8 @@ export function ThreadAndDetailsDrawer({
   onStartDm: (userId: string) => void;
   onStartHuddle: () => void;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const [replyDraft, setReplyDraft] = React.useState("");
   const [topicDraft, setTopicDraft] = React.useState(channel?.topic ?? "");
   const [inviteQuery, setInviteQuery] = React.useState("");
@@ -73,18 +76,18 @@ export function ThreadAndDetailsDrawer({
 
   return (
     <aside
-      aria-label="详情侧栏"
+      aria-label={isZh ? "详情侧栏" : "Details drawer"}
       data-testid="messaging-right-drawer"
       className="flex h-full w-full flex-col border-l border-border bg-panel md:w-80 lg:w-96"
     >
       <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold">
-          {view.kind === "thread" && <><MessageSquareText className="h-4 w-4" aria-hidden />话题回复</>}
-          {view.kind === "pins" && <><Pin className="h-4 w-4" aria-hidden />置顶消息 ({pinnedMessages.length})</>}
-          {view.kind === "channel_info" && <><Settings2 className="h-4 w-4" aria-hidden />频道详情与治理</>}
-          {view.kind === "profile" && <><Users className="h-4 w-4" aria-hidden />同事资料</>}
+          {view.kind === "thread" && <><MessageSquareText className="h-4 w-4" aria-hidden />{isZh ? "话题回复" : "Thread Replies"}</>}
+          {view.kind === "pins" && <><Pin className="h-4 w-4" aria-hidden />{isZh ? `置顶消息 (${pinnedMessages.length})` : `Pinned (${pinnedMessages.length})`}</>}
+          {view.kind === "channel_info" && <><Settings2 className="h-4 w-4" aria-hidden />{isZh ? "频道详情与治理" : "Channel Settings"}</>}
+          {view.kind === "profile" && <><Users className="h-4 w-4" aria-hidden />{isZh ? "同事资料" : "Member Profile"}</>}
         </div>
-        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={onClose} aria-label="关闭侧栏">
+        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={onClose} aria-label={isZh ? "关闭侧栏" : "Close drawer"}>
           <X className="h-4 w-4" />
         </Button>
       </header>
@@ -111,7 +114,7 @@ export function ThreadAndDetailsDrawer({
             </div>
 
             <div className="my-3 flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span>{threadReplies.length} 条回复</span>
+              <span>{isZh ? `${threadReplies.length} 条回复` : `${threadReplies.length} replies`}</span>
               <div className="h-px flex-1 bg-border" />
             </div>
 
@@ -150,10 +153,10 @@ export function ThreadAndDetailsDrawer({
               <Input
                 value={replyDraft}
                 onChange={(e) => setReplyDraft(e.target.value)}
-                placeholder="回复该话题…"
+                placeholder={isZh ? "回复该话题…" : "Reply in thread…"}
                 className="h-8 flex-1 text-xs"
               />
-              <Button type="submit" size="sm" className="h-8" disabled={!replyDraft.trim()}>
+              <Button type="submit" size="sm" className="h-8" aria-label={isZh ? "发送回复" : "Send reply"} disabled={!replyDraft.trim()}>
                 <SendHorizontal className="h-3.5 w-3.5" />
               </Button>
             </form>
@@ -163,14 +166,14 @@ export function ThreadAndDetailsDrawer({
         {view.kind === "pins" && (
           <div className="space-y-2.5">
             {pinnedMessages.length === 0 ? (
-              <p className="text-xs text-muted-foreground">暂无置顶消息。悬停任意消息点击图钉即可置顶。</p>
+              <p className="text-xs text-muted-foreground">{isZh ? "暂无置顶消息。悬停任意消息点击图钉即可置顶。" : "No pinned messages yet. Hover any message and click the pin icon."}</p>
             ) : (
               pinnedMessages.map((msg) => (
                 <div key={msg.messageId} className="rounded-lg border border-border bg-card p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold">{msg.authorDisplayName ?? msg.authorUserId}</span>
                     <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => onUnpin(msg.messageId)}>
-                      取消置顶
+                      {isZh ? "取消置顶" : "Unpin"}
                     </Button>
                   </div>
                   <p className="mt-1 whitespace-pre-wrap break-words text-xs text-foreground">{msg.text}</p>
@@ -183,7 +186,7 @@ export function ThreadAndDetailsDrawer({
         {view.kind === "channel_info" && channel && (
           <div className="space-y-5">
             <div>
-              <h3 className="text-xs font-semibold text-muted-foreground">频道主题</h3>
+              <h3 className="text-xs font-semibold text-muted-foreground">{isZh ? "频道主题" : "Channel Topic"}</h3>
               <form
                 className="mt-1.5 flex gap-1.5"
                 onSubmit={(e) => {
@@ -194,20 +197,20 @@ export function ThreadAndDetailsDrawer({
                 <Input
                   value={topicDraft}
                   onChange={(e) => setTopicDraft(e.target.value)}
-                  placeholder="设置本频道讨论主题…"
+                  placeholder={isZh ? "设置本频道讨论主题…" : "Set channel topic…"}
                   className="h-8 flex-1 text-xs"
                 />
-                <Button type="submit" size="sm" className="h-8 text-xs">保存</Button>
+                <Button type="submit" size="sm" className="h-8 text-xs">{isZh ? "保存" : "Save"}</Button>
               </form>
             </div>
 
             <div>
-              <h3 className="mb-1.5 text-xs font-semibold text-muted-foreground">本频道通知策略</h3>
+              <h3 className="mb-1.5 text-xs font-semibold text-muted-foreground">{isZh ? "本频道通知策略" : "Notification Preference"}</h3>
               <div className="grid grid-cols-3 gap-1.5">
                 {([
-                  { id: "all", label: "全部消息", icon: Bell },
-                  { id: "mentions", label: "仅 @提及", icon: Bell },
-                  { id: "muted", label: "免打扰", icon: BellOff },
+                  { id: "all", label: isZh ? "全部消息" : "All", icon: Bell },
+                  { id: "mentions", label: isZh ? "仅 @提及" : "@Mentions", icon: Bell },
+                  { id: "muted", label: isZh ? "免打扰" : "Muted", icon: BellOff },
                 ] as const).map((opt) => (
                   <Button
                     key={opt.id}
@@ -224,7 +227,7 @@ export function ThreadAndDetailsDrawer({
             </div>
 
             <div>
-              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">成员 ({members.length})</h3>
+              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{isZh ? `成员 (${members.length})` : `Members (${members.length})`}</h3>
               <div className="space-y-1.5">
                 {members.map((m) => (
                   <div key={m.userId} className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-muted/50">
@@ -232,19 +235,19 @@ export function ThreadAndDetailsDrawer({
                       <UserPresenceAvatar userId={m.userId} displayName={m.displayName} avatarUrl={m.avatarUrl} presence={presenceFor(m.userId)} size="xs" />
                       <span className="truncate text-xs font-medium">{m.displayName}</span>
                     </div>
-                    {m.role === "owner" && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">创建者</span>}
+                    {m.role === "owner" && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">{isZh ? "创建者" : "Owner"}</span>}
                   </div>
                 ))}
               </div>
 
               <div className="mt-3 border-t border-border pt-3">
                 <p className="mb-1.5 flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                  <UserPlus className="h-3.5 w-3.5" aria-hidden />邀请同事加入
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden />{isZh ? "邀请同事加入" : "Invite Teammates"}
                 </p>
                 <Input
                   value={inviteQuery}
                   onChange={(e) => setInviteQuery(e.target.value)}
-                  placeholder="搜索同事姓名…"
+                  placeholder={isZh ? "搜索同事姓名…" : "Search colleague name…"}
                   className="h-8 text-xs"
                 />
                 {invitable.length > 0 && (
@@ -253,7 +256,7 @@ export function ThreadAndDetailsDrawer({
                       <li key={c.userId} className="flex items-center justify-between rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-muted">
                         <span className="truncate">{c.displayName}</span>
                         <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => void onInviteMember(c.userId)}>
-                          邀请
+                          {isZh ? "邀请" : "Invite"}
                         </Button>
                       </li>
                     ))}
@@ -264,10 +267,10 @@ export function ThreadAndDetailsDrawer({
 
             <div className="flex gap-2 border-t border-border pt-3">
               <Button type="button" size="sm" variant="outline" className="flex-1 text-xs" onClick={() => void onUpdateChannel({ archived: !channel.archived })}>
-                {channel.archived ? "取消归档" : "归档频道"}
+                {channel.archived ? (isZh ? "取消归档" : "Unarchive") : (isZh ? "归档频道" : "Archive Channel")}
               </Button>
               <Button type="button" size="sm" variant="destructive" className="flex-1 text-xs" onClick={() => void onLeaveChannel()}>
-                退出频道
+                {isZh ? "退出频道" : "Leave Channel"}
               </Button>
             </div>
           </div>
@@ -289,10 +292,10 @@ export function ThreadAndDetailsDrawer({
               </p>
               <div className="mt-4 flex w-full gap-2">
                 <Button type="button" size="sm" className="flex-1 text-xs" onClick={() => onStartDm(view.userId)}>
-                  发私聊
+                  {isZh ? "发私聊" : "Direct Message"}
                 </Button>
                 <Button type="button" size="sm" variant="outline" className="flex-1 gap-1 text-xs" onClick={onStartHuddle}>
-                  <Video className="h-3.5 w-3.5" aria-hidden />3D 讨论
+                  <Video className="h-3.5 w-3.5" aria-hidden />{isZh ? "3D 讨论" : "3D Huddle"}
                 </Button>
               </div>
             </div>

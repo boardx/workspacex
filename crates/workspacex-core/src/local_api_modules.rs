@@ -25,6 +25,8 @@ use crate::local_api::{
 
 #[path = "local_api_kg.rs"]
 mod local_api_kg;
+#[path = "local_api_attachments.rs"]
+pub(crate) mod local_api_attachments;
 
 /// Initializes all SQLite tables required by extended local API modules.
 pub(crate) fn init_module_tables(conn: &Connection) -> Result<(), String> {
@@ -45,6 +47,7 @@ pub(crate) fn init_module_tables(conn: &Connection) -> Result<(), String> {
         "ALTER TABLE local_chat_threads ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'guest-local'",
         [],
     );
+    local_api_attachments::init_attachment_table(conn)?;
 
     // Seed built-in survey templates when empty.
     let now = now_iso8601();
@@ -1199,12 +1202,22 @@ async fn handle_chat_and_plan_routes(
                         if q_f.as_ref().is_some_and(|q| !title.to_lowercase().contains(q)) {
                             continue;
                         }
+                        let msg_cnt: i64 = conn
+                            .query_row(
+                                "SELECT count(*) FROM local_chat_messages WHERE thread_id = ?1",
+                                params![tid],
+                                |r| r.get(0),
+                            )
+                            .unwrap_or(0);
+                        let clean_title = crate::copilot_stream::sanitize_fallback_thread_title(&title);
+                        let display_title = if clean_title.is_empty() { title } else { clean_title };
+                        let card_status = if msg_cnt > 0 { "done" } else { "not-started" };
                         let card = json!({
                             "id": tid,
-                            "title": title,
+                            "title": display_title,
                             "subtitle": if locale == "en" { "Local Workspace" } else { "本地对话" },
                             "badges": [],
-                            "status": "idle",
+                            "status": card_status,
                             "artifactCount": 0,
                             "lastActivityAt": updated_at,
                             "visibilityScope": vis,
@@ -1311,6 +1324,16 @@ async fn handle_chat_and_plan_routes(
             }
             _ => return Some(json_err(StatusCode::BAD_REQUEST, "VALIDATION_FAILED", "unsupported mutate op")),
         }
+    }
+
+    // Attachments & OCR-to-KG routes (/chat/threads/:id/attachments*)
+    if segs.len() >= 4 && segs[0] == "chat" && segs[1] == "threads" && segs[3] == "attachments" {
+        return local_api_attachments::handle_attachment_routes(state, method, segs, req).await;
+    }
+
+    // GET /chat/threads/:id/artifacts
+    if *method == Method::GET && segs.len() == 4 && segs[0] == "chat" && segs[1] == "threads" && segs[3] == "artifacts" {
+        return Some(Json(json!({ "items": [] })).into_response());
     }
 
     // GET/POST /chat/threads/:id/messages

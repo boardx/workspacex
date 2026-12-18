@@ -27,6 +27,20 @@ import type { ThreadKnowledge } from "@/lib/knowledge-graph-api";
 /* ── 「记下的一条」按类型显示：文案只在契约里一份（#4361 起后端给模型的记忆清单也用它；#4343 的目标 / 偏好在那里） ──── */
 export { KG_CLAIM_KIND_LABEL_ZH };
 
+export const KG_CLAIM_KIND_LABEL_EN: Record<KgClaimKind, string> = {
+  decision: "Decisions",
+  goal: "Goals",
+  preference: "Preferences",
+  fact: "Facts",
+  hypothesis: "Hypotheses",
+  todo: "To-dos",
+  risk: "Risks",
+};
+
+export function claimKindLabel(kind: KgClaimKind, locale?: string): string {
+  return locale === "en" ? KG_CLAIM_KIND_LABEL_EN[kind] : KG_CLAIM_KIND_LABEL_ZH[kind];
+}
+
 /**
  * 按类型分组 / 计数的先后（会话记忆面板、/brain 与「你记得我什么」共用这一份）：决定最先，其次本人的目标、偏好，
  * 再是事实……漏排一个类型 = 那一类永远不渲染（#4343 之前的五值表就会这样吞掉目标）；单测拿契约枚举逐项核对。
@@ -37,15 +51,33 @@ export const KG_CLAIM_KIND_ORDER: readonly KgClaimKind[] = KG_CLAIM_KIND_DISPLAY
 /* ── 「人和事」按类型显示（用词表：实体 → 人物 / 公司 / 项目 / …），界面不出现「实体」字样 ── */
 export const KG_OBJECT_KIND_LABEL_ZH: Record<KgObjectKind, string> = CONTRACT_OBJECT_KIND_LABEL_ZH;
 
+export const KG_OBJECT_KIND_LABEL_EN: Record<KgObjectKind, string> = {
+  person: "Person",
+  organization: "Organization",
+  project: "Project",
+  product: "Product",
+  concept: "Concept",
+  term: "Term",
+  metric: "Metric",
+  event: "Event",
+};
+
+export function objectKindLabel(kind: KgObjectKind, locale?: string): string {
+  return locale === "en" ? KG_OBJECT_KIND_LABEL_EN[kind] : KG_OBJECT_KIND_LABEL_ZH[kind];
+}
+
 /** 全部禁用词（R5 用词表的内部术语）——单测用它扫界面上渲染出来的文字，确保说人话。 */
 export const KG_BANNED_USER_FACING_WORDS = ["实体", "结论", "三态", "晋升", "本体", "L0", "L1"] as const;
 
 /** 记下的按 kind 分组，`superseded`（triState 为 null）不渲染（uc-18-3 R7）。 */
-export function groupClaimsByKind(input: KgClaim[]): { kind: KgClaimKind; label: string; claims: KgClaim[] }[] {
+export function groupClaimsByKind(
+  input: KgClaim[],
+  locale?: string,
+): { kind: KgClaimKind; label: string; claims: KgClaim[] }[] {
   return KG_CLAIM_KIND_ORDER
     .map((kind) => ({
       kind,
-      label: KG_CLAIM_KIND_LABEL_ZH[kind],
+      label: claimKindLabel(kind, locale),
       claims: input.filter((c) => c.kind === kind && claimTriState(c.status) !== null),
     }))
     .filter((g) => g.claims.length > 0);

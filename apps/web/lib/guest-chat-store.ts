@@ -23,6 +23,8 @@ export interface GuestChatThreadRecord {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly messages: readonly GuestChatMessage[];
+  readonly status?: "done" | "not-started";
+  readonly subtitle?: string;
 }
 
 export interface GuestMcpTool {
@@ -72,9 +74,9 @@ function toThreadCard(record: GuestChatThreadRecord): ThreadCard {
   return {
     id: record.id,
     title: record.title,
-    subtitle: lastMsg ? lastMsg.content.slice(0, 80) : "",
+    subtitle: lastMsg ? lastMsg.content.slice(0, 80) : (record.subtitle ?? ""),
     badges: [],
-    status: record.messages.length > 0 ? "done" : "not-started",
+    status: record.messages.length > 0 || record.status === "done" ? "done" : "not-started",
     artifactCount: 0,
     lastActivityAt: record.updatedAt,
     visibilityScope: "private",
@@ -203,6 +205,24 @@ export function setGuestThreadPinned(
   writeRecords(records, storage);
 }
 
+function extractMessageContentText(raw: unknown): string | null {
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw)) {
+    const joined = raw
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "text" in part && typeof (part as { text?: unknown }).text === "string") {
+          return (part as { text: string }).text;
+        }
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n");
+    return joined || null;
+  }
+  return null;
+}
+
 export function syncGuestThreadMessages(
   threadId: string,
   messages: ReadonlyArray<{ readonly id: string; readonly role: string; readonly content?: unknown }>,
@@ -211,17 +231,23 @@ export function syncGuestThreadMessages(
   const records = readRecords(storage);
   const now = new Date().toISOString();
   const normalized: GuestChatMessage[] = messages
-    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-    .map((m) => ({
-      id: m.id,
-      role: m.role as "user" | "assistant",
-      content: String(m.content),
-      createdAt: now,
-    }));
+    .map((m) => {
+      if (m.role !== "user" && m.role !== "assistant") return null;
+      const text = extractMessageContentText(m.content);
+      if (text === null) return null;
+      return {
+        id: m.id,
+        role: m.role as "user" | "assistant",
+        content: text,
+        createdAt: now,
+      };
+    })
+    .filter((m): m is GuestChatMessage => m !== null);
 
   const firstUser = normalized.find((m) => m.role === "user")?.content.trim() ?? "";
   const derivedTitle = firstUser ? firstUser.slice(0, 28) : "本地离线对话";
   const existingIdx = records.findIndex((r) => r.id === threadId);
+  const nextStatus: "done" | "not-started" = normalized.length > 0 ? "done" : "not-started";
 
   if (existingIdx >= 0) {
     const existing = records[existingIdx]!;
@@ -233,7 +259,8 @@ export function syncGuestThreadMessages(
       ...existing,
       title,
       updatedAt: now,
-      messages: normalized,
+      messages: normalized.length > 0 ? normalized : existing.messages,
+      status: normalized.length > 0 ? "done" : existing.status,
     };
     writeRecords(
       [updated, ...records.slice(0, existingIdx), ...records.slice(existingIdx + 1)],
@@ -249,6 +276,7 @@ export function syncGuestThreadMessages(
     createdAt: now,
     updatedAt: now,
     messages: normalized,
+    status: nextStatus,
   };
   writeRecords([created, ...records], storage);
   return threadId;
@@ -287,6 +315,8 @@ export async function hydrateGuestThreadsFromCore(options?: {
           cards?: Array<{
             id?: string;
             title?: string;
+            subtitle?: string;
+            status?: string;
             pinned?: boolean;
             lastActivityAt?: string;
           }>;
@@ -315,7 +345,20 @@ export async function hydrateGuestThreadsFromCore(options?: {
       }
 
       for (const card of cards) {
-        if (!card.id || byId.has(card.id)) continue;
+        if (!card.id) continue;
+        const cardStatus: "done" | "not-started" = card.status === "done" ? "done" : "not-started";
+        const existingRec = byId.get(card.id);
+        if (existingRec) {
+          if (existingRec.status !== cardStatus && (cardStatus === "done" || existingRec.messages.length === 0)) {
+            byId.set(card.id, {
+              ...existingRec,
+              status: cardStatus,
+              subtitle: existingRec.subtitle || card.subtitle || "",
+            });
+            changed = true;
+          }
+          continue;
+        }
         const ts = card.lastActivityAt || new Date().toISOString();
         byId.set(card.id, {
           id: card.id,
@@ -324,6 +367,8 @@ export async function hydrateGuestThreadsFromCore(options?: {
           createdAt: ts,
           updatedAt: ts,
           messages: [],
+          status: cardStatus,
+          subtitle: card.subtitle || "",
         });
         changed = true;
       }

@@ -43,9 +43,11 @@ it.each([
   api.groups.mockResolvedValue([special, { ...special, id: "p2", name: "交通设计" }].map(project => ({ project, members: [] })));
   render(<AidtHome />);
   await screen.findByTestId("aidt-project-p2");
+  const stepsDisclosure = screen.getByTestId("aidt-steps-disclosure") as HTMLDetailsElement;
+  stepsDisclosure.open = true;
   expect(screen.getAllByTestId(/^aidt-step-[1-7]$/)).toHaveLength(7);
   expect(screen.queryByText(/^已完成|^待确认$/)).toBeNull();
-  fireEvent.click(entry === "review" ? screen.getByRole("button", { name: "成果回顾" }) : screen.getByTestId(entry));
+  fireEvent.click(entry === "review" ? screen.getAllByRole("button", { name: "成果回顾" })[0]! : screen.getByTestId(entry));
   const picker = within(screen.getByRole("dialog", { name: "选择小组" }));
   expect(picker.getByRole("link", { name: "交通设计" })).toHaveAttribute("href", href);
   expect(picker.getByRole("link", { name: "食堂设计" })).toBeVisible();

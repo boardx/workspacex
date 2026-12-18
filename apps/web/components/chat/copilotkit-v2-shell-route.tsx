@@ -70,15 +70,21 @@ export function CopilotKitV2ShellRoute(): JSX.Element {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在挂载时判定一次（同 initialAgentId 纪律），不随后续 query 变化重跑
   }, []);
-  /* `?prefill=`（数字人详情「在对话中发起」）：只对新对话、只写一次、不覆盖用户已有草稿。
-   * 必须在渲染期写入：composer 的 `useComposerDraft` 在首次渲染时就读存储。 */
-  const prefill = search.get("prefill");
+  /* `?prefill=` / `?prompt=` / `?q=`（首页 AI 指令栏、大脑页「记录第一条记忆」、数字专家详情「在对话中发起」）：
+   * 只对新对话、只写一次、不覆盖用户已有草稿。同时兼容渲染期同步写入与会话异步就绪后补写。 */
+  const prefill = search.get("prefill") ?? search.get("prompt") ?? search.get("q");
   const session = useOptionalSession()?.session ?? null;
   const seededPrefillRef = React.useRef(false);
   if (!seededPrefillRef.current && prefill && threadId === null && session?.currentOrgId && session.userId) {
     seededPrefillRef.current = true;
     seedComposerDraft({ orgId: session.currentOrgId, userId: session.userId, projectId, threadId: null }, prefill.slice(0, 2000));
   }
+  React.useEffect(() => {
+    if (!seededPrefillRef.current && prefill && threadId === null && session?.currentOrgId && session.userId) {
+      seededPrefillRef.current = true;
+      seedComposerDraft({ orgId: session.currentOrgId, userId: session.userId, projectId, threadId: null }, prefill.slice(0, 2000));
+    }
+  }, [prefill, projectId, session?.currentOrgId, session?.userId, threadId]);
   const shell = <CopilotKitV2Shell key={projectId ?? "personal"} initialThreadId={threadId} projectId={projectId} />;
   const decisionClaim = search.get("decisionClaim");
   return (

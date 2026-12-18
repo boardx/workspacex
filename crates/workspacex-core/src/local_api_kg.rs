@@ -182,6 +182,11 @@ pub(crate) async fn handle_knowledge_graph_routes(
                     })
                     .unwrap_or((0, vec![], vec![], vec![], 0, 0));
 
+                let org_extraction_enabled = state
+                    .local_workspace
+                    .get_kv("kg.org_extraction_enabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
                 return Some(
                     Json(json!({
                         "scope": { "kind": "chat_session", "id": thread_id },
@@ -194,18 +199,95 @@ pub(crate) async fn handle_knowledge_graph_routes(
                         "canPromote": !is_project,
                         "canPromoteToProject": is_project,
                         "visibility": if is_project { "thread_members" } else { "owner_only" },
-                        "extractionActive": queued > 0
+                        "extractionActive": org_extraction_enabled
                     }))
                     .into_response(),
                 );
             }
             if *method == Method::GET && segs.len() == 4 && segs[3] == "nominations" {
-                return Some(Json(json!({ "nominations": [] })).into_response());
+                let nominations: Vec<Value> = state
+                    .local_workspace
+                    .conn
+                    .lock()
+                    .ok()
+                    .and_then(|conn| {
+                        let mut stmt = conn
+                            .prepare(
+                                "SELECT id, claim_kind, statement, confidence
+                                 FROM local_kg_claims
+                                 WHERE scope_kind = 'chat_session' AND scope_id = ?1
+                                   AND status IN ('accepted', 'proposed') AND confidence >= 0.78
+                                 ORDER BY confidence DESC, created_at DESC LIMIT 10",
+                            )
+                            .ok()?;
+                        let rows = stmt
+                            .query_map(params![thread_id], |r| {
+                                Ok(json!({
+                                    "claimId": r.get::<_, String>(0)?,
+                                    "kind": r.get::<_, String>(1)?,
+                                    "statement": r.get::<_, String>(2)?,
+                                    "confidence": r.get::<_, f64>(3)?
+                                }))
+                            })
+                            .ok()?;
+                        Some(rows.flatten().collect())
+                    })
+                    .unwrap_or_default();
+                return Some(Json(json!({ "nominations": nominations })).into_response());
             }
             if *method == Method::POST && segs.len() == 4 && segs[3] == "reindex" {
                 let _ = read_json_body(req).await;
+                let msg_texts: Vec<(String, String)> = state
+                    .local_workspace
+                    .conn
+                    .lock()
+                    .ok()
+                    .and_then(|conn| {
+                        let mut stmt = conn
+                            .prepare("SELECT message_id, record_json FROM local_chat_messages WHERE thread_id = ?1 ORDER BY created_at ASC LIMIT 30")
+                            .ok()?;
+                        let rows = stmt
+                            .query_map(params![thread_id], |r| {
+                                let mid: String = r.get(0)?;
+                                let rec_str: String = r.get(1)?;
+                                let txt = serde_json::from_str::<Value>(&rec_str)
+                                    .ok()
+                                    .and_then(|v| {
+                                        if v.get("authorKind").and_then(|k| k.as_str()) == Some("human") {
+                                            v.get("text").and_then(|t| t.as_str()).map(String::from)
+                                        } else {
+                                            None
+                                        }
+                                    })
+                                    .unwrap_or_default();
+                                Ok((mid, txt))
+                            })
+                            .ok()?;
+                        Some(rows.flatten().filter(|(_, t)| !t.trim().is_empty()).collect())
+                    })
+                    .unwrap_or_default();
+                let mut reindexed = 0i64;
+                for (mid, txt) in msg_texts {
+                    if let Ok(res) = ingest_text_into_local_kg(
+                        state,
+                        "chat_session",
+                        thread_id,
+                        "chat_message",
+                        &mid,
+                        "",
+                        &txt,
+                        false,
+                        false,
+                    )
+                    .await
+                    {
+                        if res["outcome"]["claimsWritten"].as_i64().unwrap_or(0) > 0 {
+                            reindexed += 1;
+                        }
+                    }
+                }
                 let res = run_sleep_consolidation(state, "reindex").await.ok();
-                let drained = res.and_then(|v| v["outboxDrained"].as_i64()).unwrap_or(0);
+                let drained = res.and_then(|v| v["outboxDrained"].as_i64()).unwrap_or(0) + reindexed;
                 return Some(Json(json!({ "queued": drained })).into_response());
             }
             if *method == Method::POST && segs.len() == 4 && segs[3] == "actions" {
@@ -277,6 +359,16 @@ pub(crate) async fn handle_knowledge_graph_routes(
                     return Some(Json(json!({ "claims": captured, "status": st })).into_response());
                 }
                 if segs[5] == "memory" {
+                    let recalled = state
+                        .local_workspace
+                        .get_kv(&format!("kg.turn_recall.{message_id}"))
+                        .and_then(|v| v.as_array().cloned())
+                        .unwrap_or_default();
+                    let cited: Vec<Value> = recalled
+                        .iter()
+                        .filter_map(|it| it.get("claimId").cloned())
+                        .take(3)
+                        .collect();
                     return Some(
                         Json(json!({
                             "messageId": message_id,
@@ -284,10 +376,10 @@ pub(crate) async fn handle_knowledge_graph_routes(
                             "pending": false,
                             "prompt": null,
                             "supersede": null,
-                            "recalled": [],
+                            "recalled": recalled,
                             "recallDegraded": false,
-                            "cited": [],
-                            "canCorrect": !captured.is_empty()
+                            "cited": cited,
+                            "canCorrect": !captured.is_empty() || !recalled.is_empty()
                         }))
                         .into_response(),
                     );
@@ -354,13 +446,17 @@ pub(crate) async fn handle_knowledge_graph_routes(
         }
         Some("personal") => {
             if *method == Method::GET && segs.len() == 2 {
-                let (rev, objects, claims, edges) = state
+                let (rev, objects, claims, edges, replaced) = state
                     .local_workspace
                     .conn
                     .lock()
                     .ok()
-                    .and_then(|conn| read_scope_snapshot(&conn, "personal", LOCAL_PERSONAL_SCOPE_ID).ok())
-                    .unwrap_or((0, vec![], vec![], vec![]));
+                    .and_then(|conn| {
+                        let (r, o, c, e) = read_scope_snapshot(&conn, "personal", LOCAL_PERSONAL_SCOPE_ID).ok()?;
+                        let rep = crate::local_kg_engine::read_personal_replaced_claims(&conn);
+                        Some((r, o, c, e, rep))
+                    })
+                    .unwrap_or((0, vec![], vec![], vec![], vec![]));
                 return Some(
                     Json(json!({
                         "scope": { "kind": "personal", "id": LOCAL_PERSONAL_SCOPE_ID },
@@ -368,7 +464,7 @@ pub(crate) async fn handle_knowledge_graph_routes(
                         "objects": objects,
                         "claims": claims,
                         "edges": edges,
-                        "replaced": []
+                        "replaced": replaced
                     }))
                     .into_response(),
                 );
@@ -392,9 +488,59 @@ pub(crate) async fn handle_knowledge_graph_routes(
                 let claim_id = segs[3];
                 match (method, segs[4]) {
                     (&Method::GET, "share-targets") => {
+                        let (stmt_text, targets) = state
+                            .local_workspace
+                            .conn
+                            .lock()
+                            .ok()
+                            .map(|conn| {
+                                let st: String = conn
+                                    .query_row(
+                                        "SELECT statement FROM local_kg_claims WHERE id = ?1",
+                                        params![claim_id],
+                                        |r| r.get(0),
+                                    )
+                                    .unwrap_or_default();
+                                let projs: Vec<Value> = conn
+                                    .prepare(
+                                        "SELECT p.project_id, p.name,
+                                                (SELECT c.id FROM local_kg_claims c
+                                                 WHERE c.scope_kind = 'project' AND c.scope_id = p.project_id
+                                                   AND c.derived_from_claim_id = ?1 AND c.status != 'superseded'
+                                                 LIMIT 1) AS shared_cid
+                                         FROM local_projects p
+                                         WHERE p.status = 'active'
+                                         ORDER BY p.updated_at DESC LIMIT 20",
+                                    )
+                                    .ok()
+                                    .and_then(|mut s| {
+                                        let rows = s
+                                            .query_map(params![claim_id], |r| {
+                                                let pid: String = r.get(0)?;
+                                                let name: String = r.get(1)?;
+                                                let scid: Option<String> = r.get(2)?;
+                                                Ok(json!({
+                                                    "projectId": pid,
+                                                    "name": name,
+                                                    "audience": [{ "userId": LOCAL_PERSONAL_SCOPE_ID, "displayName": "Local User" }],
+                                                    "audienceCount": 1,
+                                                    "sharedClaimId": scid
+                                                }))
+                                            })
+                                            .ok()?;
+                                        Some(rows.flatten().collect())
+                                    })
+                                    .unwrap_or_default();
+                                (st, projs)
+                            })
+                            .unwrap_or_default();
                         return Some(
-                            Json(json!({ "claimId": claim_id, "statement": "", "targets": [] }))
-                                .into_response(),
+                            Json(json!({
+                                "claimId": claim_id,
+                                "statement": stmt_text,
+                                "targets": targets
+                            }))
+                            .into_response(),
                         );
                     }
                     (&Method::POST, "share") => {
@@ -485,10 +631,53 @@ pub(crate) async fn handle_knowledge_graph_routes(
                 );
             }
             if *method == Method::GET && segs.len() == 4 && segs[3] == "reasoning" {
+                let gaps: Vec<Value> = state
+                    .local_workspace
+                    .conn
+                    .lock()
+                    .ok()
+                    .and_then(|conn| {
+                        let mut stmt = conn
+                            .prepare(
+                                "SELECT id, statement, source_kind, supporting_count
+                                 FROM local_kg_claims
+                                 WHERE scope_kind = 'project' AND scope_id = ?1
+                                   AND claim_kind IN ('decision', 'hypothesis')
+                                   AND status != 'superseded' AND supporting_count <= 1
+                                 ORDER BY created_at DESC LIMIT 12",
+                            )
+                            .ok()?;
+                        let rows = stmt
+                            .query_map(params![project_id], |r| {
+                                let cid: String = r.get(0)?;
+                                let st: String = r.get(1)?;
+                                let raw_sk: String = r.get(2)?;
+                                let sup: i64 = r.get(3)?;
+                                let sk = match raw_sk.as_str() {
+                                    "chat_message" | "attachment" | "whiteboard" | "transcript" | "survey" | "interview" => raw_sk,
+                                    _ => "attachment".to_string(),
+                                };
+                                let (gkind, sks) = if sup <= 0 {
+                                    ("no_evidence", vec![])
+                                } else {
+                                    ("single_source", vec![sk])
+                                };
+                                Ok(json!({
+                                    "claimId": cid,
+                                    "statement": st,
+                                    "kind": gkind,
+                                    "sourceKinds": sks,
+                                    "suggestion": "当前仅有单一来源支持，建议补充用户访谈、问卷数据或二手文档交叉验证。"
+                                }))
+                            })
+                            .ok()?;
+                        Some(rows.flatten().collect())
+                    })
+                    .unwrap_or_default();
                 return Some(
                     Json(json!({
                         "conflicts": [],
-                        "gaps": [],
+                        "gaps": gaps,
                         "chains": [],
                         "computedAt": now_iso8601()
                     }))
@@ -541,9 +730,267 @@ pub(crate) async fn handle_knowledge_graph_routes(
                 .into_response(),
             )
         }
-        Some("me") if *method == Method::GET && segs.len() == 3 => match segs[2] {
-            "overview" => {
-                let threads: Vec<Value> = state
+        Some("me") => {
+            if *method == Method::POST
+                && segs.len() == 5
+                && segs[2] == "consolidations"
+                && segs[4] == "undo"
+            {
+                let _ = read_json_body(req).await;
+                let run_id = segs[3];
+                let undone_at = now_iso8601();
+                let found_run = state
+                    .local_workspace
+                    .conn
+                    .lock()
+                    .ok()
+                    .and_then(|conn| {
+                        conn.query_row(
+                            "SELECT created_at, merged_objects, conflicts_detected, promoted_personal, summary
+                             FROM local_kg_consolidations WHERE run_id = ?1",
+                            params![run_id],
+                            |r| {
+                                Ok((
+                                    r.get::<_, String>(0)?,
+                                    r.get::<_, i64>(1)?,
+                                    r.get::<_, i64>(2)?,
+                                    r.get::<_, i64>(3)?,
+                                    r.get::<_, String>(4)?,
+                                ))
+                            },
+                        )
+                        .optional()
+                        .ok()
+                        .flatten()
+                    });
+
+                let Some((created_at, merged_cnt, conflict_cnt, promoted_cnt, summary)) = found_run else {
+                    return Some(json_err(
+                        StatusCode::NOT_FOUND,
+                        "KG_CONSOLIDATION_RUN_NOT_FOUND",
+                        "consolidation run not found",
+                    ));
+                };
+
+                let _ = state.local_workspace.set_kv(
+                    &format!("kg.consolidation.undone.{run_id}"),
+                    &json!(undone_at),
+                );
+                let changes = build_consolidation_changes(
+                    run_id,
+                    merged_cnt,
+                    promoted_cnt,
+                    &summary,
+                    "undone",
+                );
+                return Some(
+                    Json(json!({
+                        "run": {
+                            "runId": run_id,
+                            "createdAt": created_at,
+                            "state": "undone",
+                            "undoneAt": undone_at,
+                            "conflictsUnsurfaced": conflict_cnt.max(0),
+                            "changes": changes
+                        }
+                    }))
+                    .into_response(),
+                );
+            }
+
+            if *method != Method::GET || segs.len() != 3 {
+                return None;
+            }
+
+            match segs[2] {
+                "overview" => {
+                    let (threads, origins): (Vec<Value>, Vec<Value>) = state
+                        .local_workspace
+                        .conn
+                        .lock()
+                        .ok()
+                        .map(|conn| {
+                            let threads_vec = conn
+                                .prepare(
+                                    "SELECT c.scope_id,
+                                            COALESCE(t.title, '') AS thread_title,
+                                            t.project_id,
+                                            count(*) AS cnt,
+                                            sum(CASE WHEN c.status = 'proposed' THEN 1 ELSE 0 END) AS pending_cnt,
+                                            sum(CASE WHEN c.status = 'accepted' THEN 1 ELSE 0 END) AS confirmed_cnt,
+                                            sum(CASE WHEN c.status = 'contested' THEN 1 ELSE 0 END) AS conflict_cnt,
+                                            (SELECT count(*) FROM local_kg_objects o WHERE o.scope_kind = 'chat_session' AND o.scope_id = c.scope_id) AS obj_cnt,
+                                            max(c.updated_at) AS last_at
+                                     FROM local_kg_claims c
+                                     LEFT JOIN local_chat_threads t ON t.thread_id = c.scope_id
+                                     WHERE c.scope_kind = 'chat_session' AND c.status != 'superseded'
+                                     GROUP BY c.scope_id ORDER BY last_at DESC LIMIT 30",
+                                )
+                                .ok()
+                                .and_then(|mut stmt| {
+                                    let rows = stmt
+                                        .query_map([], |r| {
+                                            let tid: String = r.get(0)?;
+                                            let raw_title: String = r.get(1)?;
+                                            let project_id: Option<String> = r.get(2)?;
+                                            let cnt: i64 = r.get(3)?;
+                                            let pending_cnt: i64 = r.get::<_, Option<i64>>(4)?.unwrap_or(0);
+                                            let confirmed_cnt: i64 = r.get::<_, Option<i64>>(5)?.unwrap_or(0);
+                                            let conflict_cnt: i64 = r.get::<_, Option<i64>>(6)?.unwrap_or(0);
+                                            let obj_cnt: i64 = r.get::<_, Option<i64>>(7)?.unwrap_or(0);
+                                            let last_at: String = r.get(8)?;
+                                            let display_title = raw_title.trim().to_string();
+                                            Ok(json!({
+                                                "threadId": tid,
+                                                "projectId": project_id.filter(|s| !s.trim().is_empty()),
+                                                "title": display_title,
+                                                "lastActivityAt": last_at,
+                                                "claims": cnt.max(0),
+                                                "pending": pending_cnt.max(0),
+                                                "confirmed": confirmed_cnt.max(0),
+                                                "conflict": conflict_cnt.max(0),
+                                                "objects": obj_cnt.max(0)
+                                            }))
+                                        })
+                                        .ok()?;
+                                    Some(rows.flatten().collect::<Vec<Value>>())
+                                })
+                                .unwrap_or_default();
+
+                            let origins_vec = conn
+                                .prepare(
+                                    "SELECT p.id,
+                                            COALESCE(p.derived_from_claim_id, p.id) AS src_cid,
+                                            COALESCE(src.scope_id, p.source_ref) AS origin_tid,
+                                            t.project_id,
+                                            COALESCE(t.title, p.source_title, '') AS origin_title,
+                                            p.created_at,
+                                            p.created_by
+                                     FROM local_kg_claims p
+                                     LEFT JOIN local_kg_claims src ON src.id = p.derived_from_claim_id
+                                     LEFT JOIN local_chat_threads t ON t.thread_id = COALESCE(src.scope_id, p.source_ref)
+                                     WHERE p.scope_kind = 'personal' AND p.status != 'superseded'
+                                     ORDER BY p.created_at DESC LIMIT 100",
+                                )
+                                .ok()
+                                .and_then(|mut stmt| {
+                                    let rows = stmt
+                                        .query_map([], |r| {
+                                            let pid: String = r.get(0)?;
+                                            let src_cid: String = r.get(1)?;
+                                            let tid: String = r.get(2)?;
+                                            let proj_id: Option<String> = r.get(3)?;
+                                            let raw_t: String = r.get(4)?;
+                                            let cat: String = r.get(5)?;
+                                            let cby: String = r.get(6)?;
+                                            if tid.trim().is_empty() {
+                                                return Ok(None);
+                                            }
+                                            let title = raw_t.trim().to_string();
+                                            Ok(Some(json!({
+                                                "personalClaimId": pid,
+                                                "sourceClaimId": src_cid,
+                                                "threadId": tid,
+                                                "projectId": proj_id.filter(|s| !s.trim().is_empty()),
+                                                "threadTitle": title,
+                                                "saidAt": cat,
+                                                "autoCopied": cby != "human"
+                                            })))
+                                        })
+                                        .ok()?;
+                                    Some(rows.flatten().flatten().collect::<Vec<Value>>())
+                                })
+                                .unwrap_or_default();
+
+                            (threads_vec, origins_vec)
+                        })
+                        .unwrap_or_default();
+                    Some(Json(json!({ "threads": threads, "personalOrigins": origins })).into_response())
+                }
+                "citation-metrics" => Some(
+                    Json(json!({
+                        "windowDays": 30,
+                        "citedUses": 0,
+                        "corrections": { "wrong": 0, "expired": 0 },
+                        "correctionRate": null
+                    }))
+                    .into_response(),
+                ),
+                "consolidations" => {
+                    let raw_rows: Vec<(String, i64, i64, i64, String, String)> = state
+                        .local_workspace
+                        .conn
+                        .lock()
+                        .ok()
+                        .and_then(|conn| {
+                            let mut stmt = conn
+                                .prepare(
+                                    "SELECT run_id, merged_objects, conflicts_detected,
+                                            promoted_personal, summary, created_at
+                                     FROM local_kg_consolidations ORDER BY created_at DESC LIMIT 20",
+                                )
+                                .ok()?;
+                            let rows = stmt
+                                .query_map([], |r| {
+                                    Ok((
+                                        r.get::<_, String>(0)?,
+                                        r.get::<_, i64>(1)?,
+                                        r.get::<_, i64>(2)?,
+                                        r.get::<_, i64>(3)?,
+                                        r.get::<_, String>(4)?,
+                                        r.get::<_, String>(5)?,
+                                    ))
+                                })
+                                .ok()?;
+                            Some(rows.flatten().collect())
+                        })
+                        .unwrap_or_default();
+
+                    let runs: Vec<Value> = raw_rows
+                        .into_iter()
+                        .map(|(run_id, merged_cnt, conflict_cnt, promoted_cnt, summary, created_at)| {
+                            let undone_at = state
+                                .local_workspace
+                                .get_kv(&format!("kg.consolidation.undone.{run_id}"))
+                                .and_then(|v| v.as_str().map(String::from));
+                            let (run_state, change_state) = if undone_at.is_some() {
+                                ("undone", "undone")
+                            } else {
+                                ("applied", "applied")
+                            };
+                            let changes = build_consolidation_changes(
+                                &run_id,
+                                merged_cnt,
+                                promoted_cnt,
+                                &summary,
+                                change_state,
+                            );
+                            json!({
+                                "runId": run_id,
+                                "createdAt": created_at,
+                                "state": run_state,
+                                "undoneAt": undone_at,
+                                "conflictsUnsurfaced": conflict_cnt.max(0),
+                                "changes": changes
+                            })
+                        })
+                        .collect();
+                    Some(Json(json!({ "runs": runs })).into_response())
+                }
+                _ => None,
+            }
+        }
+        Some("briefing") => {
+            if *method == Method::GET && segs.len() == 2 {
+                let dismissed = state
+                    .local_workspace
+                    .get_kv("kg.session_briefing_dismissed")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                if dismissed {
+                    return Some(Json(json!({ "dismissed": true, "items": [] })).into_response());
+                }
+                let items: Vec<Value> = state
                     .local_workspace
                     .conn
                     .lock()
@@ -551,76 +998,95 @@ pub(crate) async fn handle_knowledge_graph_routes(
                     .and_then(|conn| {
                         let mut stmt = conn
                             .prepare(
-                                "SELECT scope_id, count(*) AS cnt, max(updated_at) AS last_at
+                                "SELECT id, claim_kind, statement, status, todo_status, created_at
                                  FROM local_kg_claims
-                                 WHERE scope_kind = 'chat_session' AND status != 'superseded'
-                                 GROUP BY scope_id ORDER BY last_at DESC LIMIT 30",
+                                 WHERE scope_kind = 'personal' AND status != 'superseded'
+                                   AND claim_kind IN ('decision', 'todo', 'goal')
+                                 ORDER BY updated_at DESC LIMIT 6",
                             )
                             .ok()?;
                         let rows = stmt
                             .query_map([], |r| {
-                                let tid: String = r.get(0)?;
-                                let cnt: i64 = r.get(1)?;
-                                let last_at: String = r.get(2)?;
-                                Ok(json!({
-                                    "threadId": tid,
-                                    "title": format!("对话 {}", &tid[..tid.len().min(8)]),
-                                    "claimCount": cnt,
-                                    "pendingCount": cnt,
-                                    "conflictCount": 0,
-                                    "updatedAt": last_at
-                                }))
+                                let cid: String = r.get(0)?;
+                                let ck: String = r.get(1)?;
+                                let st: String = r.get(2)?;
+                                let status: String = r.get(3)?;
+                                let todo_st: Option<String> = r.get(4)?;
+                                let cat: String = r.get(5)?;
+                                if todo_st.as_deref() == Some("done") || todo_st.as_deref() == Some("dropped") {
+                                    return Ok(None);
+                                }
+                                let (section, card_kind) = if status == "contested" {
+                                    ("unresolved", json!("contradiction"))
+                                } else if ck == "todo" {
+                                    ("open_todos", Value::Null)
+                                } else {
+                                    ("recent", Value::Null)
+                                };
+                                let short: String = st.chars().take(76).collect();
+                                let resume: String = format!("继续推进这项内容：{short}").chars().take(230).collect();
+                                Ok(Some(json!({
+                                    "itemId": format!("{section}:{cid}"),
+                                    "section": section,
+                                    "kind": ck,
+                                    "cardKind": card_kind,
+                                    "statement": short,
+                                    "counterpart": Value::Null,
+                                    "goal": Value::Null,
+                                    "saidAt": cat,
+                                    "cite": {
+                                        "claimId": cid,
+                                        "scope": "personal",
+                                        "threadId": Value::Null
+                                    },
+                                    "resumePrompt": resume
+                                })))
                             })
                             .ok()?;
-                        Some(rows.flatten().collect())
+                        Some(rows.flatten().flatten().collect())
                     })
                     .unwrap_or_default();
-                Some(Json(json!({ "threads": threads, "personalOrigins": [] })).into_response())
+                return Some(Json(json!({ "dismissed": false, "items": items })).into_response());
             }
-            "citation-metrics" => Some(
-                Json(json!({
-                    "windowDays": 30,
-                    "citedUses": 0,
-                    "corrections": { "wrong": 0, "expired": 0 },
-                    "correctionRate": null
-                }))
-                .into_response(),
-            ),
-            "consolidations" => {
-                let runs: Vec<Value> = state
+            if *method == Method::PUT && segs.len() == 3 && segs[2] == "preference" {
+                let body = match read_json_body(req).await {
+                    Ok(b) => b,
+                    Err(r) => return Some(r),
+                };
+                let dismissed = body.get("dismissed").and_then(|v| v.as_bool()).unwrap_or(false);
+                let _ = state
                     .local_workspace
-                    .conn
-                    .lock()
-                    .ok()
-                    .and_then(|conn| {
-                        let mut stmt = conn
-                            .prepare(
-                                "SELECT run_id, trigger_mode, merged_objects, conflicts_detected,
-                                        promoted_personal, duration_ms, summary, created_at
-                                 FROM local_kg_consolidations ORDER BY created_at DESC LIMIT 20",
-                            )
-                            .ok()?;
-                        let rows = stmt
-                            .query_map([], |r| {
-                                Ok(json!({
-                                    "runId": r.get::<_, String>(0)?,
-                                    "triggerMode": r.get::<_, String>(1)?,
-                                    "mergedCount": r.get::<_, i64>(2)?,
-                                    "conflictCount": r.get::<_, i64>(3)?,
-                                    "promotedCount": r.get::<_, i64>(4)?,
-                                    "durationMs": r.get::<_, i64>(5)?,
-                                    "summary": r.get::<_, String>(6)?,
-                                    "completedAt": r.get::<_, String>(7)?
-                                }))
-                            })
-                            .ok()?;
-                        Some(rows.flatten().collect())
-                    })
-                    .unwrap_or_default();
-                Some(Json(json!({ "runs": runs })).into_response())
+                    .set_kv("kg.session_briefing_dismissed", &json!(dismissed));
+                return Some(Json(json!({ "dismissed": dismissed })).into_response());
             }
-            _ => None,
-        },
+            if *method == Method::POST && segs.len() == 3 && segs[2] == "events" {
+                let _ = read_json_body(req).await;
+                return Some(Json(json!({ "recorded": true })).into_response());
+            }
+            None
+        }
+        Some("cards") => {
+            if *method == Method::POST && (segs.len() == 3 || (segs.len() == 4 && segs[3] == "undo")) {
+                let body = read_json_body(req).await.unwrap_or_else(|_| json!({}));
+                let card_id = segs[2];
+                let next_state = if segs.len() == 4 {
+                    "undone"
+                } else if body.get("decision").and_then(|v| v.as_str()) == Some("dismiss") {
+                    "dismissed"
+                } else {
+                    "done"
+                };
+                return Some(
+                    Json(json!({
+                        "cardId": card_id,
+                        "state": next_state,
+                        "affectedClaimIds": []
+                    }))
+                    .into_response(),
+                );
+            }
+            None
+        }
         Some("extraction-setting") if segs.len() == 2 => {
             if *method == Method::GET {
                 let org_enabled = state
@@ -652,24 +1118,95 @@ pub(crate) async fn handle_knowledge_graph_routes(
         Some("claims") if segs.len() == 4 => {
             let claim_id = segs[2];
             if *method == Method::GET && segs[3] == "sources" {
+                let now = now_iso8601();
                 let found = state.local_workspace.conn.lock().ok().and_then(|conn| {
                     conn.query_row(
-                        "SELECT statement, status, source_kind, source_ref, source_title, source_excerpt, created_at
+                        "SELECT scope_kind, scope_id, claim_kind, statement, status, confidence,
+                                created_by, reviewed_by, supersedes_claim_id, derived_from_claim_id,
+                                about_object_ids_json, supporting_count, contradicting_count,
+                                source_kind, source_ref, source_excerpt, created_at,
+                                valid_until, valid_from, todo_status, due_at
                          FROM local_kg_claims WHERE id = ?1",
                         params![claim_id],
                         |r| {
+                            let scope_kind: String = r.get(0)?;
+                            let scope_id: String = r.get(1)?;
+                            let claim_kind: String = r.get(2)?;
+                            let statement: String = r.get(3)?;
+                            let status: String = r.get(4)?;
+                            let confidence: f64 = r.get(5)?;
+                            let created_by_raw: String = r.get(6)?;
+                            let reviewed_by: Option<String> = r.get(7)?;
+                            let supersedes_id: Option<String> = r.get(8)?;
+                            let derived_id: Option<String> = r.get(9)?;
+                            let about_json: String = r.get(10)?;
+                            let sup_cnt: i64 = r.get(11)?;
+                            let con_cnt: i64 = r.get(12)?;
+                            let raw_sk: String = r.get(13)?;
+                            let raw_sr: String = r.get(14)?;
+                            let raw_excerpt: String = r.get(15)?;
+                            let created_at: String = r.get(16)?;
+                            let valid_until: Option<String> = r.get(17)?;
+                            let valid_from: Option<String> = r.get(18)?;
+                            let todo_status: Option<String> = r.get(19)?;
+                            let due_at: Option<String> = r.get(20)?;
+
+                            let tri_state = match status.as_str() {
+                                "accepted" => "confirmed",
+                                "contested" => "conflict",
+                                _ => "pending",
+                            };
+                            let created_by = if created_by_raw == "human" { "human" } else { "model" };
+                            let about_ids: Vec<String> = serde_json::from_str(&about_json).unwrap_or_default();
+                            let expired = valid_until.as_ref().is_some_and(|vu| vu.as_str() <= now.as_str());
+                            let norm_sk = match raw_sk.as_str() {
+                                "chat_message" | "attachment" | "whiteboard" | "transcript" | "survey" | "interview" => raw_sk.as_str(),
+                                _ => "attachment",
+                            };
+                            let norm_sr = if raw_sr.trim().is_empty() { claim_id.to_string() } else { raw_sr };
+                            let base_excerpt = if raw_excerpt.trim().is_empty() { &statement } else { &raw_excerpt };
+                            let excerpt: String = base_excerpt.chars().take(280).collect();
+                            let prov_action = if derived_id.is_some() { "promoteToPersonal" } else { "extractClaim" };
+                            let actor_kind = if created_by == "human" { "human" } else { "system" };
+                            let actor_id = if created_by == "human" { LOCAL_PERSONAL_SCOPE_ID } else { "local-kg-distiller" };
+
                             Ok(json!({
-                                "claimId": claim_id,
-                                "statement": r.get::<_, String>(0)?,
-                                "status": r.get::<_, String>(1)?,
-                                "sources": [{
-                                    "sourceKind": r.get::<_, String>(2)?,
-                                    "sourceRef": r.get::<_, String>(3)?,
-                                    "title": r.get::<_, String>(4)?,
-                                    "excerpt": r.get::<_, String>(5)?,
-                                    "createdAt": r.get::<_, String>(6)?,
+                                "claim": {
+                                    "id": claim_id,
+                                    "scope": { "kind": scope_kind, "id": scope_id },
+                                    "kind": claim_kind,
+                                    "statement": statement,
+                                    "status": status,
+                                    "triState": tri_state,
+                                    "confidence": confidence.clamp(0.0, 1.0),
+                                    "createdBy": created_by,
+                                    "reviewedBy": reviewed_by,
+                                    "supersedesClaimId": supersedes_id,
+                                    "derivedFromClaimId": derived_id,
+                                    "aboutObjectIds": about_ids,
+                                    "supportingCount": sup_cnt.max(0),
+                                    "contradictingCount": con_cnt.max(0),
+                                    "createdAt": created_at,
+                                    "validUntil": valid_until,
+                                    "validFrom": valid_from,
+                                    "expired": expired,
+                                    "todoStatus": todo_status,
+                                    "dueAt": due_at
+                                },
+                                "evidence": [{
+                                    "segmentId": format!("seg-{claim_id}"),
                                     "stance": "supporting",
+                                    "sourceKind": norm_sk,
+                                    "sourceRef": norm_sr,
+                                    "excerpt": excerpt,
+                                    "locator": Value::Null,
                                     "revoked": false
+                                }],
+                                "provenance": [{
+                                    "at": created_at,
+                                    "actor": { "kind": actor_kind, "id": actor_id },
+                                    "action": prov_action,
+                                    "pipelineVersion": "edge-kg-v1"
                                 }]
                             }))
                         },
@@ -710,6 +1247,46 @@ pub(crate) async fn handle_knowledge_graph_routes(
     }
 }
 
+fn build_consolidation_changes(
+    run_id: &str,
+    merged_cnt: i64,
+    promoted_cnt: i64,
+    summary: &str,
+    change_state: &str,
+) -> Vec<Value> {
+    let mut changes = Vec::new();
+    if merged_cnt > 0 {
+        changes.push(json!({
+            "changeId": format!("{run_id}-ent-1"),
+            "kind": "entity_merge",
+            "state": change_state,
+            "basis": "name",
+            "kept": { "id": format!("{run_id}-kept-ent"), "text": format!("规范化实体（合并 {merged_cnt} 处同名别名）") },
+            "other": { "id": format!("{run_id}-other-ent"), "text": "重复实体写法" },
+            "threadId": Value::Null,
+            "undoNote": Value::Null
+        }));
+    }
+    if promoted_cnt > 0 || changes.is_empty() {
+        let label = if promoted_cnt > 0 {
+            format!("个人长期记忆归纳（{promoted_cnt} 条）")
+        } else {
+            summary.chars().take(60).collect::<String>()
+        };
+        changes.push(json!({
+            "changeId": format!("{run_id}-clm-1"),
+            "kind": "claim_merge",
+            "state": change_state,
+            "basis": "semantic",
+            "kept": { "id": format!("{run_id}-kept-clm"), "text": label },
+            "other": { "id": format!("{run_id}-other-clm"), "text": "会话零散记忆条目" },
+            "threadId": Value::Null,
+            "undoNote": Value::Null
+        }));
+    }
+    changes
+}
+
 async fn handle_edge_kg_routes(
     state: &Arc<GatewayState>,
     method: &Method,
@@ -717,7 +1294,13 @@ async fn handle_edge_kg_routes(
     req: Request,
 ) -> Option<Response> {
     match (method, sub) {
-        (&Method::GET, ["status"]) => Some(Json(governor_mode_snapshot(state)).into_response()),
+        (&Method::GET, ["status"]) => {
+            let mut snap = governor_mode_snapshot(state);
+            if let Some(obj) = snap.as_object_mut() {
+                obj.insert("version".to_string(), json!(env!("CARGO_PKG_VERSION")));
+            }
+            Some(Json(snap).into_response())
+        }
 
         (&Method::POST, ["ingest"]) => {
             let body = match read_json_body(req).await {
@@ -734,6 +1317,34 @@ async fn handle_edge_kg_routes(
             let source_ref = body.get("sourceRef").and_then(|v| v.as_str()).unwrap_or("local-upload");
             let source_title = body.get("sourceTitle").and_then(|v| v.as_str()).unwrap_or("");
             let text = body.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            let explicit_kind = body
+                .get("explicitKind")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|k| !k.is_empty());
+            if let Some(kind_val) = explicit_kind {
+                if !text.trim().is_empty() {
+                    if let Ok(conn) = state.local_workspace.conn.lock() {
+                        let action = json!({
+                            "type": "createClaim",
+                            "kind": kind_val,
+                            "statement": text.trim(),
+                            "sourceKind": source_kind,
+                            "sourceRef": source_ref,
+                        });
+                        if let Ok(rev) = apply_human_action(&conn, scope_kind, scope_id, &action) {
+                            return Some(
+                                Json(json!({
+                                    "gated": false,
+                                    "revision": rev,
+                                    "outcome": { "claimsWritten": 1, "mergedIntoExisting": 0, "autoPromotedPersonal": usize::from(scope_kind == "personal") }
+                                }))
+                                .into_response(),
+                            );
+                        }
+                    }
+                }
+            }
             let privacy_lock = body.get("privacyLock").and_then(|v| v.as_bool()).unwrap_or(false);
             let use_llm = body.get("useLlm").and_then(|v| v.as_bool()).unwrap_or(true);
 
@@ -863,16 +1474,28 @@ async fn handle_edge_kg_routes(
                 };
                 let prev = preview_sanitized_promotion(&conn, &claim_ids).unwrap_or_else(|_| json!({}));
                 let prom = promote_claims_to_scope(&conn, &claim_ids, target_scope, target_id).unwrap_or_default();
-                // Overwrite promoted org/project copies with PII-sanitized statements so no secret enters shared scopes!
+                // Overwrite promoted org/project copies with PII-sanitized statements AND excerpts (+ FTS5) so no secret enters shared scopes!
                 if let Some(items) = prev.get("items").and_then(|v| v.as_array()) {
                     for (idx, item) in items.iter().enumerate() {
                         if let (Some(clean_stmt), Some(new_cid)) = (
                             item.get("sanitizedStatement").and_then(|v| v.as_str()),
                             prom.get(idx).and_then(|r| r.get("personalClaimId")).and_then(|v| v.as_str()),
                         ) {
+                            let clean_exc = item
+                                .get("sanitizedExcerpt")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("");
                             let _ = conn.execute(
-                                "UPDATE local_kg_claims SET statement = ?1 WHERE id = ?2",
-                                params![clean_stmt, new_cid],
+                                "UPDATE local_kg_claims SET statement = ?1, source_excerpt = ?2 WHERE id = ?3",
+                                params![clean_stmt, clean_exc, new_cid],
+                            );
+                            let _ = conn.execute(
+                                "DELETE FROM local_kg_claims_fts WHERE claim_id = ?1",
+                                params![new_cid],
+                            );
+                            let _ = conn.execute(
+                                "INSERT INTO local_kg_claims_fts (claim_id, statement, source_excerpt) VALUES (?1, ?2, ?3)",
+                                params![new_cid, clean_stmt, clean_exc],
                             );
                         }
                     }
@@ -958,7 +1581,7 @@ mod tests {
         assert_eq!(thr_json["canPromote"], json!(true));
         assert_eq!(thr_json["canPromoteToProject"], json!(false));
         assert_eq!(thr_json["visibility"], json!("owner_only"));
-        assert_eq!(thr_json["extractionActive"], json!(false));
+        assert_eq!(thr_json["extractionActive"], json!(true));
 
         for path in [
             "/api/knowledge-graph/threads/thread-local-1/nominations",
@@ -1160,6 +1783,82 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(cons["ok"], json!(true));
+
+        // 8. Test UTF-8 percent-decoded claim sources & Chinese-punctuation PII sanitizer (R01-08/09)
+        let (scrubbed, red_cnt, red_kinds) = crate::local_kg_governor::sanitize_text_pii(
+            "王工（邮箱：wang@client.cn，手机：13812345678，内网IP：192.168.10.45，密钥：sk-proj-abcdef1234567890xyz）。",
+        );
+        assert_eq!(red_cnt, 4);
+        assert!(!scrubbed.contains("wang@client.cn"));
+        assert!(!scrubbed.contains("13812345678"));
+        assert!(!scrubbed.contains("192.168.10.45"));
+        assert!(!scrubbed.contains("sk-proj-abcdef"));
+        assert!(red_kinds.contains(&"private_ip"));
+
+        let _ = client
+            .post(format!("{}/api/knowledge-graph/edge/sync-org-mirror", gw.url))
+            .json(&json!({
+                "scopeKind": "org",
+                "claims": [{
+                    "id": "clm-中文镜像-1",
+                    "kind": "decision",
+                    "statement": "中文 ID 百分号解码溯源契约测试。",
+                    "status": "accepted"
+                }]
+            }))
+            .send()
+            .await
+            .unwrap();
+        let src_utf8: Value = client
+            .get(format!("{}/api/knowledge-graph/claims/clm-中文镜像-1/sources", gw.url))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(src_utf8["claim"]["id"], json!("clm-中文镜像-1"));
+        assert_eq!(src_utf8["evidence"].as_array().unwrap().len(), 1);
+        assert_eq!(src_utf8["provenance"].as_array().unwrap().len(), 1);
+
+        // 9. Test strict me/overview & me/consolidations + undo contract (R03-06/07)
+        let overview: Value = client
+            .get(format!("{}/api/knowledge-graph/me/overview", gw.url))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert!(overview["threads"].is_array());
+        assert!(overview["personalOrigins"].is_array());
+
+        let cons_list: Value = client
+            .get(format!("{}/api/knowledge-graph/me/consolidations", gw.url))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let runs = cons_list["runs"].as_array().unwrap();
+        assert!(!runs.is_empty());
+        let first_run_id = runs[0]["runId"].as_str().unwrap();
+        assert_eq!(runs[0]["state"], json!("applied"));
+
+        let undo_res: Value = client
+            .post(format!(
+                "{}/api/knowledge-graph/me/consolidations/{first_run_id}/undo",
+                gw.url
+            ))
+            .json(&json!({}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(undo_res["run"]["state"], json!("undone"));
 
         gw.shutdown().await;
     }
