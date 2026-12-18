@@ -729,6 +729,106 @@ function createGuestLocalAguiFetch(
       }
     }
 
+    // 1b. Image-generation skill auto-routing (UB-26):
+    // When user asks to generate/draw an image, invoke the `image-generate` skill via workspacex-core
+    // (`POST /_core/models/image/generate`) following active Plan A/B/C/D routing (local FLUX.2 Klein 4B / cloud + fallback).
+    const wantsImageGenerate =
+      !toolToInvoke &&
+      !explicitSkill &&
+      (/(?:生成|画|绘制|创作|做)一?[张幅个只份]?(?:关于|显示|展示)?[\s\S]{0,24}(?:图片|插画|海报|配图|图)|(?:generate|create|draw|make)\s+(?:an?\s+)?(?:image|picture|illustration|photo)/i.test(
+        rawLastUserMessage.trim(),
+      ));
+
+    if (wantsImageGenerate) {
+      const resolvedPresetForImage =
+        readForwardedPolicyPreset(forwardedProps) ??
+        (policyHeader && VALID_POLICY_PRESETS.has(policyHeader) ? policyHeader : undefined);
+      const imageToolCallId = `call-img-${crypto.randomUUID()}`;
+      events.push(
+        {
+          type: EventType.TOOL_CALL_START,
+          toolCallId: imageToolCallId,
+          toolCallName: "image-generate",
+          parentMessageId: assistantMessageId,
+        },
+        {
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: imageToolCallId,
+          delta: JSON.stringify({
+            prompt: rawLastUserMessage.trim(),
+            policyPreset: resolvedPresetForImage ?? "local-only",
+          }),
+        },
+        {
+          type: EventType.TOOL_CALL_END,
+          toolCallId: imageToolCallId,
+        },
+      );
+      try {
+        const imgResp = await fetch(`${coreUrl}/_core/models/image/generate`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(resolvedPresetForImage ? { "x-workspacex-model-policy": resolvedPresetForImage } : {}),
+            ...(authorization ? { Authorization: authorization } : {}),
+          },
+          body: JSON.stringify({
+            prompt: rawLastUserMessage.trim(),
+            ...(resolvedPresetForImage ? { policyPreset: resolvedPresetForImage } : {}),
+          }),
+          signal: init.signal,
+        });
+        const imgData = (await imgResp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          imageUrl?: string;
+          model?: string;
+          provider?: string;
+          target?: string;
+          policyPreset?: string;
+          fallbackUsed?: boolean;
+          error?: string;
+        };
+        events.push({
+          type: EventType.TOOL_CALL_RESULT,
+          messageId: `tool-msg-${crypto.randomUUID()}`,
+          toolCallId: imageToolCallId,
+          content: JSON.stringify(imgData),
+          role: "tool",
+        });
+        const replyMarkdown =
+          imgResp.ok && imgData.ok && imgData.imageUrl
+            ? `![${rawLastUserMessage.trim().slice(0, 48)}](${imgData.imageUrl})\n\n> 已调用生图技能（\`image-generate\`）· 模型：\`${imgData.model ?? "flux2-klein-4b"}\`（${imgData.target === "cloud" ? "云端" : "本机"}${imgData.fallbackUsed ? " · 云端不可用已回退本机" : ""}）`
+            : `已触发「生图技能（image-generate）」，但当前未能完成出图：${imgData.error ?? `HTTP ${imgResp.status}`}。`;
+        events.push(
+          { type: EventType.TEXT_MESSAGE_START, messageId: assistantMessageId, role: "assistant" },
+          { type: EventType.TEXT_MESSAGE_CONTENT, messageId: assistantMessageId, delta: replyMarkdown },
+          { type: EventType.TEXT_MESSAGE_END, messageId: assistantMessageId },
+          { type: EventType.RUN_FINISHED, threadId, runId },
+        );
+        return guestEventStream(events);
+      } catch (imgErr) {
+        const errText = imgErr instanceof Error ? imgErr.message : "IMAGE_GENERATE_FAILED";
+        events.push(
+          {
+            type: EventType.TOOL_CALL_RESULT,
+            messageId: `tool-msg-${crypto.randomUUID()}`,
+            toolCallId: imageToolCallId,
+            content: JSON.stringify({ ok: false, error: errText }),
+            role: "tool",
+          },
+          { type: EventType.TEXT_MESSAGE_START, messageId: assistantMessageId, role: "assistant" },
+          {
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId: assistantMessageId,
+            delta: `已触发「生图技能（image-generate）」，但连接本地生图运行时失败（${errText}）。`,
+          },
+          { type: EventType.TEXT_MESSAGE_END, messageId: assistantMessageId },
+          { type: EventType.RUN_FINISHED, threadId, runId },
+        );
+        return guestEventStream(events);
+      }
+    }
+
     // 2. Call workspacex-core (/v1/runtime/execute -> fallback /_core/models/chat) with think: false
     let assistantText = "";
     let runtimeError: { message: string; code: string } | null = null;

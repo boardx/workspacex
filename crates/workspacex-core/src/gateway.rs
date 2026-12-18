@@ -2072,6 +2072,254 @@ fn persist_local_realtime_segment(state: &Arc<GatewayState>, session_id: &str, s
     }
 }
 
+async fn run_local_flux2_image_generate(
+    data_root_dir: &std::path::Path,
+    prompt: &str,
+    out_path: &std::path::Path,
+) -> Result<(), String> {
+    let sd_cli = crate::models::find_sdcpp_cli_binary(data_root_dir).ok_or_else(|| {
+        "本机未安装 stable-diffusion.cpp (sd-cli) 生图运行时，请在「模型管理」点击安装 sd-cli（~10 MB）。"
+            .to_string()
+    })?;
+    let mut model_dirs = vec![data_root_dir.join("models").join("flux2-klein-4b")];
+    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+        let trimmed = home.trim();
+        if !trimmed.is_empty() {
+            model_dirs.push(
+                std::path::PathBuf::from(trimmed)
+                    .join(".workspacex")
+                    .join("models")
+                    .join("flux2-klein-4b"),
+            );
+        }
+    }
+    let found_dir = model_dirs.into_iter().find(|d| {
+        d.join("flux-2-klein-4b-Q4_K_M.gguf").exists()
+            && d.join("flux2-vae.safetensors").exists()
+            && d.join("Qwen3-4B-Instruct-2507-Q4_K_M.gguf").exists()
+    });
+    let Some(dir) = found_dir else {
+        return Err(
+            "本机尚未下载完整的 FLUX.2 Klein 4B 模型包，请在「模型管理 → 多模态本地模型管理」下载 flux2-klein-4b。"
+                .to_string(),
+        );
+    };
+
+    let diffusion = dir.join("flux-2-klein-4b-Q4_K_M.gguf");
+    let vae = dir.join("flux2-vae.safetensors");
+    let llm = dir.join("Qwen3-4B-Instruct-2507-Q4_K_M.gguf");
+    let out_owned = out_path.to_path_buf();
+    let prompt_owned = prompt.to_string();
+
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new(&sd_cli)
+            .arg("--diffusion-model")
+            .arg(&diffusion)
+            .arg("--vae")
+            .arg(&vae)
+            .arg("--llm")
+            .arg(&llm)
+            .arg("-p")
+            .arg(&prompt_owned)
+            .arg("-W")
+            .arg("512")
+            .arg("-H")
+            .arg("512")
+            .arg("--steps")
+            .arg("4")
+            .arg("--cfg-scale")
+            .arg("1.0")
+            .arg("--diffusion-fa")
+            .arg("-o")
+            .arg(&out_owned)
+            .output()
+    })
+    .await
+    .map_err(|e| format!("sd-cli 任务异常: {e}"))?
+    .map_err(|e| format!("无法启动 sd-cli: {e}"))?;
+
+    if !output.status.success() || !out_path.exists() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let tail: String = stderr.chars().rev().take(240).collect::<String>().chars().rev().collect();
+        return Err(format!("FLUX.2 本地生图执行失败: {}", tail.trim()));
+    }
+    Ok(())
+}
+
+async fn core_models_image_generate(
+    State(state): State<Arc<GatewayState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let prompt = body
+        .get("prompt")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("");
+    if prompt.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "prompt is required" })),
+        )
+            .into_response();
+    }
+
+    let policy = state.policy.get_policy().await;
+    let effective_preset = body
+        .get("policyPreset")
+        .and_then(|v| v.as_str())
+        .or_else(|| headers.get("x-workspacex-model-policy").and_then(|v| v.to_str().ok()))
+        .unwrap_or(&policy.preset)
+        .to_string();
+    let slot = policy.slots.get("image.generate");
+    let prefer_local = effective_preset == "local-only"
+        || slot.map(|s| s.target == "local").unwrap_or(true);
+    let allow_cloud_fallback_to_local =
+        policy.fallback_rules.on_cloud_unavailable == "fallback-local"
+            || policy.fallback_rules.on_cloud_unavailable == "fallback_local";
+
+    let images_dir = state.data_root_dir.join("generated-images");
+    let _ = std::fs::create_dir_all(&images_dir);
+    let filename = format!("img-{}.png", uuid::Uuid::new_v4().simple());
+    let out_path = images_dir.join(&filename);
+
+    if prefer_local {
+        match run_local_flux2_image_generate(&state.data_root_dir, prompt, &out_path).await {
+            Ok(()) => {
+                return Json(json!({
+                    "ok": true,
+                    "imageUrl": format!("/_core/generated-images/{filename}"),
+                    "model": "flux2-klein-4b",
+                    "provider": "sd-cli",
+                    "target": "local",
+                    "policyPreset": effective_preset,
+                    "fallbackUsed": false
+                }))
+                .into_response();
+            }
+            Err(err) => {
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({
+                        "ok": false,
+                        "error": err,
+                        "model": "flux2-klein-4b",
+                        "target": "local",
+                        "policyPreset": effective_preset
+                    })),
+                )
+                    .into_response();
+            }
+        }
+    }
+
+    let mut cloud_error = "云端生图服务未配置或未登录（Plan B/C 需登录云端账号或配置 API Key）".to_string();
+    if !state.config.isolated_mode {
+        if let Ok(openai_key) = std::env::var("OPENAI_API_KEY") {
+            let key = openai_key.trim();
+            if !key.is_empty() {
+                let model = slot
+                    .map(|s| s.model_id.as_str())
+                    .filter(|m| !m.is_empty())
+                    .unwrap_or("gpt-image-1");
+                if let Ok(resp) = state
+                    .client
+                    .post("https://api.openai.com/v1/images/generations")
+                    .bearer_auth(key)
+                    .timeout(Duration::from_secs(90))
+                    .json(&json!({ "model": model, "prompt": prompt, "size": "1024x1024", "response_format": "b64_json" }))
+                    .send()
+                    .await
+                {
+                    if resp.status().is_success() {
+                        if let Ok(parsed) = resp.json::<Value>().await {
+                            if let Some(b64) = parsed
+                                .get("data")
+                                .and_then(|d| d.as_array())
+                                .and_then(|a| a.first())
+                                .and_then(|item| item.get("b64_json"))
+                                .and_then(|v| v.as_str())
+                            {
+                                use base64::Engine as _;
+                                if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                                    if std::fs::write(&out_path, &bytes).is_ok() {
+                                        return Json(json!({
+                                            "ok": true,
+                                            "imageUrl": format!("/_core/generated-images/{filename}"),
+                                            "model": model,
+                                            "provider": "openai",
+                                            "target": "cloud",
+                                            "policyPreset": effective_preset,
+                                            "fallbackUsed": false
+                                        }))
+                                        .into_response();
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        cloud_error = format!("云端生图接口返回 HTTP {}", resp.status().as_u16());
+                    }
+                }
+            }
+        }
+    }
+
+    if allow_cloud_fallback_to_local {
+        if run_local_flux2_image_generate(&state.data_root_dir, prompt, &out_path)
+            .await
+            .is_ok()
+        {
+            return Json(json!({
+                "ok": true,
+                "imageUrl": format!("/_core/generated-images/{filename}"),
+                "model": "flux2-klein-4b",
+                "provider": "sd-cli",
+                "target": "local",
+                "policyPreset": effective_preset,
+                "fallbackUsed": true,
+                "fallbackReason": cloud_error
+            }))
+            .into_response();
+        }
+    }
+
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({
+            "ok": false,
+            "error": cloud_error,
+            "policyPreset": effective_preset
+        })),
+    )
+        .into_response()
+}
+
+async fn core_serve_generated_image(
+    State(state): State<Arc<GatewayState>>,
+    axum::extract::Path(filename): axum::extract::Path<String>,
+) -> impl IntoResponse {
+    if !filename.ends_with(".png")
+        || !filename
+            .trim_end_matches(".png")
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let path = state.data_root_dir.join("generated-images").join(&filename);
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(axum::http::header::CONTENT_TYPE, "image/png")
+            .header(axum::http::header::CACHE_CONTROL, "public, max-age=86400")
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 async fn ws_local_realtime_asr(
     ws: WebSocketUpgrade,
     axum::extract::Path((session_id, capture_id)): axum::extract::Path<(String, String)>,
@@ -3620,6 +3868,14 @@ pub async fn start_gateway_with_template_store(
         .route(
             "/_core/models/title",
             axum::routing::post(crate::copilot_stream::core_generate_thread_title),
+        )
+        .route(
+            "/_core/models/image/generate",
+            axum::routing::post(core_models_image_generate),
+        )
+        .route(
+            "/_core/generated-images/{filename}",
+            axum::routing::get(core_serve_generated_image),
         )
         .route(
             "/_core/model-routing-policy",
