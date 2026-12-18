@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { getStoredSessionToken } from "@/lib/api-client";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -184,6 +187,12 @@ export function ModelRoutingPolicyPanel({
   const [loadingPolicy, setLoadingPolicy] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [saveNotice, setSaveNotice] = React.useState<LocalizedNotice | null>(null);
+  const [isSignedIn, setIsSignedIn] = React.useState(true);
+
+  React.useEffect(() => {
+    const token = getStoredSessionToken();
+    setIsSignedIn(Boolean(token) && !isGuestLocalSession(token));
+  }, []);
 
   // BYOK plaintext key is held strictly in transient component state while typing, never pre-populated from storage/GET.
   const [byokApiKeyInput, setByokApiKeyInput] = React.useState("");
@@ -734,6 +743,38 @@ export function ModelRoutingPolicyPanel({
                 );
               })}
             </div>
+            {!isSignedIn && (policy.preset === "hybrid-cn" || policy.preset === "hybrid-flagship") ? (
+              <div
+                data-testid="policy-cloud-auth-reminder"
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-destructive/25 bg-destructive/5 p-3 text-12"
+              >
+                <div className="flex min-w-0 items-start gap-2">
+                  <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                  <p className="text-foreground">
+                    {locale === "en"
+                      ? `Plan ${policy.preset === "hybrid-flagship" ? "C" : "B"} connects to remote WorkspaceX cloud models. Sign in or register a free account on this device to activate cloud inference.`
+                      : `套餐 ${policy.preset === "hybrid-flagship" ? "C" : "B"} 需要连接 WorkspaceX 远端云端服务，本机尚未登录。请先登录或免费注册账号后即可直接使用云端模型。`}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Link
+                    href="/login"
+                    data-testid="policy-cloud-auth-login-btn"
+                    className="inline-flex items-center rounded-control bg-primary px-3 py-1 text-12 font-medium text-primary-foreground transition-colors duration-fast hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {locale === "en" ? "Sign In" : "立即登录"}
+                  </Link>
+                  <Link
+                    href="/register"
+                    data-testid="policy-cloud-auth-register-btn"
+                    className="inline-flex items-center rounded-control border border-border bg-card px-3 py-1 text-12 font-medium text-foreground transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {locale === "en" ? "Register Free" : "免费注册"}
+                  </Link>
+                </div>
+              </div>
+            ) : null}
           </section>
 
           {/* 2. 6 Capability Slots */}

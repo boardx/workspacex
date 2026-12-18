@@ -13,7 +13,7 @@ import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent
 import { ThreadCitationsProvider } from "@/components/chat/message-citations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Lock, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, Lock, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 import type { ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
 import {
@@ -55,6 +55,13 @@ import {
 } from "@/lib/guest-chat-store";
 import { ChatRuntimeRouteBadge } from "@/components/chat/chat-runtime-route-badge";
 import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
+import {
+  createDefaultPolicyForPreset,
+  readCachedModelRoutingPolicy,
+  saveModelRoutingPolicy,
+  subscribeModelPolicyChange,
+  type ModelRoutingPolicy,
+} from "@/lib/model-routing-policy";
 
 /**
  * issue #2021 —— CopilotKit v2（#2044 起原生住在 `/chat`）消息持久化 + 多线程管理外壳。
@@ -305,6 +312,21 @@ export function CopilotKitV2Shell({
   const sourceKey = bearer ? `${bearer}::${projectId ?? "personal"}::${appliedQuery}` : null;
   const [observedRunId, setObservedRunId] = React.useState<string | null>(null);
   const handleExternalRunStarted = React.useCallback((runId: string) => setObservedRunId(runId), []);
+  const [activeModelPolicy, setActiveModelPolicy] = React.useState<ModelRoutingPolicy>(() =>
+    readCachedModelRoutingPolicy(),
+  );
+  React.useEffect(() => {
+    setActiveModelPolicy(readCachedModelRoutingPolicy());
+    return subscribeModelPolicyChange(setActiveModelPolicy);
+  }, []);
+  const cloudPresetNeedsSignIn =
+    isGuestLocal &&
+    (activeModelPolicy.preset === "hybrid-cn" || activeModelPolicy.preset === "hybrid-flagship");
+  const handleSwitchBackToLocalPlan = React.useCallback(async () => {
+    const localPolicy = createDefaultPolicyForPreset("local-only");
+    setActiveModelPolicy(localPolicy);
+    await saveModelRoutingPolicy(localPolicy);
+  }, []);
 
   /**
    * 2026-09-03 人类实测反馈第三轮、第四轮——round 1（PR #2480）修的是"点击瞬间
@@ -1572,6 +1594,7 @@ export function CopilotKitV2Shell({
             hasAuthenticatedSession={!isGuestLocal && Boolean(bearer)}
             cloudAuthorized={!isGuestLocal}
             onOpenModelManager={() => setModelManagerOpen(true)}
+            onSignIn={() => router.push("/login?next=/chat")}
           />
           <span
             className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
@@ -1584,6 +1607,46 @@ export function CopilotKitV2Shell({
           {splitLayout && showTaskInspector && <span className="hidden items-center md:flex" ref={setOverviewTriggerTarget} />}
           </div>
         </div> : threadShareTarget && threadShareButton ? createPortal(threadShareButton, threadShareTarget) : null}
+        {cloudPresetNeedsSignIn ? (
+          <div
+            data-testid="chat-cloud-auth-banner"
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-destructive/20 bg-destructive/5 px-4 py-2.5 text-12 text-foreground"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle aria-hidden className="h-4 w-4 shrink-0 text-destructive" />
+              <span className="font-medium text-foreground">
+                {locale === "en"
+                  ? `Plan ${activeModelPolicy.preset === "hybrid-flagship" ? "C" : "B"} uses remote WorkspaceX cloud models. Please sign in or register first, or switch back to local Plan A.`
+                  : `当前已选择套餐 ${activeModelPolicy.preset === "hybrid-flagship" ? "C" : "B"}（远端云端模型），本机尚未登录。请先登录或免费注册，或切回本机免费模型。`}
+              </span>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Link
+                href="/login?next=/chat"
+                data-testid="chat-cloud-auth-login-btn"
+                className="inline-flex items-center rounded-control bg-primary px-3 py-1 text-12 font-medium text-primary-foreground transition-colors duration-fast hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {locale === "en" ? "Sign In" : "立即登录"}
+              </Link>
+              <Link
+                href="/register?next=/chat"
+                data-testid="chat-cloud-auth-register-btn"
+                className="inline-flex items-center rounded-control border border-border bg-card px-3 py-1 text-12 font-medium text-foreground transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {locale === "en" ? "Register Free" : "免费注册"}
+              </Link>
+              <button
+                type="button"
+                data-testid="chat-cloud-auth-switch-local-btn"
+                onClick={() => void handleSwitchBackToLocalPlan()}
+                className="inline-flex items-center rounded-control px-2.5 py-1 text-12 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {locale === "en" ? "Switch to Local A" : "切回本地模型 A"}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {/*
           ⚠ 2026-09-03 起 `key` 用的是 `panelMountKey`（组件内部状态，见顶部头注），
           不再是 `initialThreadId`（route 参数、Next Router 软导航结算后才会变，
