@@ -21,6 +21,11 @@ import { apiRequest } from "@/lib/api-client";
 import { auth as AuthContract } from "@repo/contracts";
 import { useSession } from "@/components/session/session-provider";
 import { sanitizeReturnTo } from "@/lib/return-to";
+import { useEdition } from "@/lib/edition";
+import { WORKSPACEX_UPDATE_MANIFEST_URL } from "@/lib/desktop-update";
+
+const FALLBACK_MACOS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-0.3.29-arm64.dmg";
+const FALLBACK_WINDOWS_DOWNLOAD_URL = "https://files.workspacex.cn/workspacex/WorkspaceX-Setup-0.3.29-x64.exe";
 
 /**
  * Login form (UC-1.1 R3/R8) -- all seven UI states route through StateShell.
@@ -38,10 +43,33 @@ import { sanitizeReturnTo } from "@/lib/return-to";
 
 export function LoginForm({ state, next, children }: { state: UiState; next?: string; children?: React.ReactNode }) {
   const { t, locale } = useI18n();
+  const edition = useEdition();
   const session = useSession();
   // SSR controls must not accept edits before React can preserve their values.
   const [hydrated, setHydrated] = React.useState(false);
-  React.useEffect(() => setHydrated(true), []);
+  const [desktopDownloadUrl, setDesktopDownloadUrl] = React.useState<string>(FALLBACK_MACOS_DOWNLOAD_URL);
+  React.useEffect(() => {
+    setHydrated(true);
+    if (edition === "local") return;
+    const isWindows = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
+    setDesktopDownloadUrl(isWindows ? FALLBACK_WINDOWS_DOWNLOAD_URL : FALLBACK_MACOS_DOWNLOAD_URL);
+    let active = true;
+    void fetch(WORKSPACEX_UPDATE_MANIFEST_URL, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((manifest: { platforms?: { macos?: { url?: string }; windows?: { url?: string } } } | null) => {
+        if (!active || !manifest?.platforms) return;
+        const resolved = isWindows ? manifest.platforms.windows?.url : manifest.platforms.macos?.url;
+        if (typeof resolved === "string" && /^https:\/\/files\.workspacex\.cn\//i.test(resolved)) {
+          setDesktopDownloadUrl(resolved);
+        }
+      })
+      .catch(() => {
+        /* keep fallback installer URL */
+      });
+    return () => {
+      active = false;
+    };
+  }, [edition]);
   const [showPwd, setShowPwd] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [email, setEmail] = React.useState(state === "invalid" ? LOGIN_BRAND.sampleEmail : "");
@@ -330,16 +358,18 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             return `Region: ${isLocal ? "Local" : isCn ? "China" : "Global"}`;
           })()}
         </span>
-        <a
-          href="https://files.workspacex.cn/workspacex/"
-          target="_blank"
-          rel="noopener noreferrer"
-          data-testid="login-desktop-download"
-          className="inline-flex items-center gap-1 font-medium text-brand-ink underline-offset-4 transition-colors duration-base hover:underline"
-        >
-          <Download aria-hidden className="h-3.5 w-3.5" />
-          {locale === "zh-CN" ? "下载桌面客户端" : "Download Desktop App"}
-        </a>
+        {edition !== "local" && (
+          <a
+            href={desktopDownloadUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="login-desktop-download"
+            className="inline-flex items-center gap-1 font-medium text-brand-ink underline-offset-4 transition-colors duration-base hover:underline"
+          >
+            <Download aria-hidden className="h-3.5 w-3.5" />
+            {locale === "zh-CN" ? "下载桌面客户端" : "Download Desktop App"}
+          </a>
+        )}
       </div>
     </div>
   );
