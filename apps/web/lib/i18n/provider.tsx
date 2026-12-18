@@ -11,6 +11,7 @@ type I18nValue = {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   t: (key: MessageKey, params?: MessageParams) => string;
+  hasProvider?: boolean;
 };
 
 function toShortLang(locale: Locale): "en" | "zh" {
@@ -43,6 +44,7 @@ const I18nContext = React.createContext<I18nValue>({
   locale: DEFAULT_LOCALE,
   setLocale: () => {},
   t: (key, params) => translate(DEFAULT_LOCALE, key, params),
+  hasProvider: false,
 });
 
 export function I18nProvider({
@@ -132,6 +134,7 @@ export function I18nProvider({
       locale,
       setLocale,
       t: (key: MessageKey, params?: MessageParams) => translate(locale, key, params),
+      hasProvider: true,
     }),
     [locale, setLocale],
   );

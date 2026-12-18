@@ -479,8 +479,20 @@ function createGuestLocalAguiFetch(
   selectedAgentId: string | null = null,
   policyHeader: string | null = null,
   authorization: string | null = null,
+  requestSignal?: AbortSignal | null,
 ): HttpAgentFetchFn {
   return async (_url, init) => {
+    const upstreamAbort = new AbortController();
+    const abortUpstream = () => upstreamAbort.abort();
+    if (requestSignal) {
+      if (requestSignal.aborted) upstreamAbort.abort();
+      else requestSignal.addEventListener("abort", abortUpstream, { once: true });
+    }
+    if (init.signal) {
+      if (init.signal.aborted) upstreamAbort.abort();
+      else init.signal.addEventListener("abort", abortUpstream, { once: true });
+    }
+    const mergedSignal = upstreamAbort.signal;
     const coreUrl = resolveLocalCoreUrl() ?? DEFAULT_LOCAL_CORE_URL;
     let body: Record<string, unknown> = {};
     try {
@@ -1106,19 +1118,21 @@ function createGuestLocalAguiFetch(
                 Boolean(forwardedProps.hasLocalAttachment) || resolvedAttachments.length > 0,
             },
           }),
-          signal: init.signal,
+          signal: mergedSignal,
         });
         const respCt = streamResp.headers.get("content-type") ?? "";
         if (streamResp.ok && respCt.includes("text/event-stream") && streamResp.body) {
           const upstreamBody = streamResp.body;
           const encoder = new TextEncoder();
           const decoder = new TextDecoder();
+          let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
           const sseStream = new ReadableStream<Uint8Array>({
             async start(controller) {
               for (const ev of events) {
                 controller.enqueue(encoder.encode(`data: ${JSON.stringify(ev)}\n\n`));
               }
               const reader = upstreamBody.getReader();
+              activeReader = reader;
               let buffer = "";
               let sawRunFinished = false;
               let sawRunError = false;
@@ -1193,20 +1207,38 @@ function createGuestLocalAguiFetch(
                   );
                 }
               } catch (streamErr) {
-                const msg =
-                  streamErr instanceof Error ? streamErr.message : "LOCAL_STREAM_INTERRUPTED";
-                controller.enqueue(
-                  encoder.encode(
-                    `data: ${JSON.stringify({ type: EventType.RUN_ERROR, code: "LOCAL_STREAM_INTERRUPTED", message: msg })}\n\n`,
-                  ),
-                );
+                if (!mergedSignal.aborted) {
+                  const msg =
+                    streamErr instanceof Error ? streamErr.message : "LOCAL_STREAM_INTERRUPTED";
+                  try {
+                    controller.enqueue(
+                      encoder.encode(
+                        `data: ${JSON.stringify({ type: EventType.RUN_ERROR, code: "LOCAL_STREAM_INTERRUPTED", message: msg })}\n\n`,
+                      ),
+                    );
+                  } catch {
+                    /* client already closed stream */
+                  }
+                }
               } finally {
+                requestSignal?.removeEventListener("abort", abortUpstream);
+                init.signal?.removeEventListener("abort", abortUpstream);
                 try {
                   reader.releaseLock();
                 } catch {
                   /* ignore */
                 }
-                controller.close();
+                try {
+                  controller.close();
+                } catch {
+                  /* ignore */
+                }
+              }
+            },
+            cancel() {
+              upstreamAbort.abort();
+              if (activeReader) {
+                void activeReader.cancel().catch(() => undefined);
               }
             },
           });
@@ -1220,8 +1252,16 @@ function createGuestLocalAguiFetch(
           });
         }
       } catch {
+        // Never fall through to non-streaming `/v1/runtime/execute` when the client aborted/stopped!
+        if (mergedSignal.aborted) {
+          return guestEventStream([]);
+        }
         // Fall back to `/v1/runtime/execute` when streaming endpoint is unavailable (e.g., unit test stubs).
       }
+    }
+
+    if (mergedSignal.aborted) {
+      return guestEventStream([]);
     }
 
     try {
@@ -1638,7 +1678,13 @@ const agents: AgentsFactory = ({ request }) => {
     return {
       default: new HttpAgent({
         url: "http://127.0.0.1/guest-agui",
-        fetch: createGuestLocalAguiFetch(selectedModel, selectedAgentId, policyHeader, authorization),
+        fetch: createGuestLocalAguiFetch(
+          selectedModel,
+          selectedAgentId,
+          policyHeader,
+          authorization,
+          request.signal,
+        ),
       }),
     };
   }

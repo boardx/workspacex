@@ -88,7 +88,7 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
     ...(!hasBoard
       ? [{
           key: "canvas",
-          href: "/canvas",
+          href: "/studio/board",
           testId: "home-quick-entry-canvas",
           image: "/images/home/home-hero-ai-matrix.jpg",
           badge: isZh ? "无限画布 × Mermaid" : "Infinite Canvas × Mermaid",

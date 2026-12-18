@@ -23,6 +23,7 @@ import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/provider";
 import type { WorkspaceMessage } from "@/lib/workspace-messaging/api";
 import {
   isDigitalExpertUser,
@@ -46,16 +47,16 @@ function formatTime(iso: string): string {
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function formatDayLabel(iso: string): string {
+function formatDayLabel(iso: string, isZh = true): string {
   const date = new Date(iso);
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
   const sameDay = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  if (sameDay(date, today)) return "今天";
-  if (sameDay(date, yesterday)) return "昨天";
-  return date.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  if (sameDay(date, today)) return isZh ? "今天" : "Today";
+  if (sameDay(date, yesterday)) return isZh ? "昨天" : "Yesterday";
+  return date.toLocaleDateString(isZh ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
 /**
@@ -172,6 +173,8 @@ export const MessageTimeline = React.memo(function MessageTimeline({
   aiThinking?: boolean;
   onSelectStarterPrompt?: (prompt: string) => void;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const scrollerRef = React.useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = React.useState(true);
   const [editingId, setEditingId] = React.useState<string | null>(null);
@@ -213,13 +216,13 @@ export const MessageTimeline = React.memo(function MessageTimeline({
         onScroll={handleScroll}
         role="log"
         aria-live="polite"
-        aria-label="消息时间线"
+        aria-label={isZh ? "消息时间线" : "Message timeline"}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
       >
         {hasMore && (
           <div className="mb-4 flex justify-center">
             <Button type="button" size="sm" variant="outline" disabled={loadingMore} onClick={onLoadMore}>
-              {loadingMore ? "正在加载历史消息…" : "加载更早的消息"}
+              {loadingMore ? (isZh ? "正在加载历史消息…" : "Loading history…") : (isZh ? "加载更早的消息" : "Load earlier messages")}
             </Button>
           </div>
         )}

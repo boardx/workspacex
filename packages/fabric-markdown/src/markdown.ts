@@ -28,7 +28,7 @@ export interface MermaidBlock {
   closed: boolean;
 }
 
-const FENCE_RE = /^( {0,3})(`{3,}|~{3,})[ \t]*(mermaid|persona|canvas|usecase)[ \t]*$/;
+const FENCE_RE = /^( {0,3})(`{3,}|~{3,})[ \t]*(mermaid|persona|canvas|usecase)[ \t]*\r?$/i;
 
 /** Find all mermaid fenced blocks in a markdown document. */
 export function extractMermaidBlocks(markdown: string): MermaidBlock[] {
@@ -46,9 +46,9 @@ export function extractMermaidBlocks(markdown: string): MermaidBlock[] {
     }
     const indent = m[1]!;
     const fence = m[2]!;
-    const lang = m[3]!;
+    const lang = m[3]!.toLowerCase();
     const start = offset;
-    const closeRe = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`);
+    const closeRe = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*\\r?$`);
     const codeLines: string[] = [];
     let j = i + 1;
     let innerOffset = offset + line.length + 1;

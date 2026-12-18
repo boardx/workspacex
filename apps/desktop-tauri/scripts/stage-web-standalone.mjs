@@ -288,8 +288,9 @@ async function main() {
       env: {
         ...process.env,
         WORKSPACEX_DESKTOP_WEB_BUILD: "1",
+        NEXT_PUBLIC_EDITION: "local",
         NEXT_PUBLIC_API_URL: "/api",
-        API_INTERNAL_URL: process.env.API_INTERNAL_URL || "http://127.0.0.1:3200/api",
+        API_INTERNAL_URL: process.env.API_INTERNAL_URL || "http://127.0.0.1:39120/api",
         NEXT_TELEMETRY_DISABLED: "1",
         NODE_OPTIONS: process.env.NODE_OPTIONS || "--max-old-space-size=6144",
       },

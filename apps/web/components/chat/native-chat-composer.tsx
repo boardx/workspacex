@@ -79,7 +79,7 @@ return (<div
                 </button>
               </span>
             ) : null}
-            {agentOptions.status === "ready" && agentOptions.agents.length === 0 ? (
+            {!isGuestLocal && agentOptions.status === "ready" && agentOptions.agents.length === 0 ? (
               <ChatNoAgentsHint testId="copilotkit-v2-no-agents-hint" />
             ) : null}
             {/*

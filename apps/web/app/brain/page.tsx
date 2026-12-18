@@ -5,9 +5,17 @@ import { resolvePreviewRole } from "@/lib/identity";
 
 export default function BrainPage({ searchParams }: { searchParams: { as?: string; tab?: string; claim?: string; setup?: string } }) {
   const previewRole = resolvePreviewRole(searchParams.as);
+  const initialTab =
+    searchParams.tab === "sessions" || searchParams.tab === "shared" || searchParams.tab === "edge"
+      ? searchParams.tab
+      : "personal";
   return (
     <AppShell previewRole={previewRole}>
-      {searchParams.tab === "organization" ? <OrganizationMemoryScreen setup={searchParams.setup === "1"} claimId={typeof searchParams.claim === "string" ? searchParams.claim : undefined} /> : <BrainScreen />}
+      {searchParams.tab === "organization" ? (
+        <OrganizationMemoryScreen setup={searchParams.setup === "1"} claimId={typeof searchParams.claim === "string" ? searchParams.claim : undefined} />
+      ) : (
+        <BrainScreen initialTab={initialTab} />
+      )}
     </AppShell>
   );
 }

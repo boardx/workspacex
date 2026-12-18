@@ -203,7 +203,8 @@ function OverviewRow({ label, detail, onClick }: {
 }
 
 export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const mobile = React.useSyncExternalStore(subscribeViewport, mobileSnapshot, desktopSnapshot);
   const {
     hasSelection, threadId, artifacts, materials, loading, hostPanel,
@@ -270,10 +271,6 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    * 的同一形状。要么让它可达，要么不写；这里选不写。
    */
   const openInPanel = artifactListMode ? null : activeArtifactTab(artifactTabs);
-  // Use the real attachment metadata, never invent byte counts or a second fetch path.
-  const openFile = openInPanel?.kind === "file" && openInPanel.threadId === threadId
-    ? materials?.items.find((item) => item.id === openInPanel.attachmentId)
-    : undefined;
   const openInPanelTab = React.useCallback((tab: ArtifactTab) => {
     setArtifactTabs((prev) => openTab(prev, tab));
     setArtifactListMode(false);
@@ -457,8 +454,37 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    * 于是 drop 的 `preventDefault` 也不发生……那会退回浏览器打开文件。所以只读态**也**
    * 要接住：`onFiles` 走"说明为什么不能上传"的分支，不是静默丢弃。
    */
-  const canUpload = attachUploadPort !== null && uploadDisabledReason === null;
+  const canUpload = uploadDisabledReason === null;
   const rightPanelMaterials = useRightPanelDirectMaterials(threadId, props.bearer);
+  // Use real attachment metadata from either thread materials or direct right-panel uploads.
+  const openFile: ChatAttachment | undefined = React.useMemo(() => {
+    if (openInPanel?.kind !== "file" || openInPanel.threadId !== threadId) return undefined;
+    const fromThread = materials?.items.find((item) => item.id === openInPanel.attachmentId);
+    if (fromThread) return fromThread;
+    const fromDirect = rightPanelMaterials.items.find((item) => item.id === openInPanel.attachmentId);
+    if (!fromDirect) return undefined;
+    const normalizedStatus: ChatAttachment["extractionStatus"] =
+      fromDirect.extractionStatus === "processing"
+        ? "pending"
+        : fromDirect.extractionStatus;
+    const normalizedError: ChatAttachment["extractionError"] =
+      fromDirect.extractionError === "credit_required" ||
+      fromDirect.extractionError === "credit_accounting_unavailable" ||
+      fromDirect.extractionError === "extraction_failed"
+        ? fromDirect.extractionError
+        : fromDirect.extractionError
+          ? "extraction_failed"
+          : undefined;
+    return {
+      id: fromDirect.id,
+      filename: fromDirect.filename,
+      mime: fromDirect.mime,
+      bytes: fromDirect.bytes,
+      createdAt: fromDirect.createdAt,
+      extractionStatus: normalizedStatus,
+      extractionError: normalizedError,
+    };
+  }, [openInPanel, threadId, materials?.items, rightPanelMaterials.items]);
   const [uploadNotice, setUploadNotice] = React.useState<{ readonly text: string } | { readonly key: "chatInspector.drop.nonFile" | "chatInspector.drop.unavailable" } | null>(null);
   const showMaterials = React.useCallback((notice: { readonly text: string } | { readonly key: "chatInspector.drop.nonFile" | "chatInspector.drop.unavailable" } | null) => {
     setUploadNotice(notice);
@@ -467,7 +493,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   // 换线程 = 换一段对话，上一段的落区说明不该跟过来（同 `useChatAttachments` 切线程清空）。
   React.useEffect(() => { setUploadNotice(null); }, [threadId]);
   const { dragActive, dragHandlers } = useFileDropSurface({
-    enabled: attachUploadPort !== null || Boolean(threadId),
+    enabled: true,
     onFiles: (files) => {
       if (!canUpload) { showMaterials(uploadDisabledReason !== null ? { text: uploadDisabledReason } : { key: "chatInspector.drop.unavailable" }); return; }
       setUploadNotice(null);
@@ -577,8 +603,8 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               <button
                 type="button"
                 data-testid="chat-inspector-toggle-wide"
-                aria-label={isWidePanel ? "还原面板宽度" : "加宽面板"}
-                title={isWidePanel ? "还原面板宽度" : "加宽面板"}
+                aria-label={isWidePanel ? (isZh ? "还原面板宽度" : "Restore panel width") : (isZh ? "加宽面板" : "Widen panel")}
+                title={isWidePanel ? (isZh ? "还原面板宽度" : "Restore panel width") : (isZh ? "加宽面板" : "Widen panel")}
                 onClick={() => applyWidth(isWidePanel ? 380 : 540)}
                 className="flex h-7 w-7 items-center justify-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -689,12 +715,10 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           <section className="space-y-2 py-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold">{t("chatInspector.resources")}</h3>
-              {(attachUploadPort || threadId) && (
-                <RightPanelDirectUploadButton
-                  onUploadFiles={(files) => void rightPanelMaterials.uploadFiles(files)}
-                  disabled={!hasSelection || !canUpload}
-                />
-              )}
+              <RightPanelDirectUploadButton
+                onUploadFiles={(files) => void rightPanelMaterials.uploadFiles(files)}
+                disabled={!canUpload}
+              />
             </div>
             <h4 className="px-2 text-12 font-medium">{t(TAB_META.artifacts.labelKey)}</h4>
             {!loading && !artifactsError && artifacts !== null && artifactsCount === 0 && generated.count === 0 && (

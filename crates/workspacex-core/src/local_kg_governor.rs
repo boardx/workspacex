@@ -225,7 +225,7 @@ pub fn extract_deterministic_rules(text: &str) -> (Vec<ExtractedEntityInput>, Ve
             } else {
                 matched_ents
             },
-            valid_until: None,
+            valid_until: infer_temporal_valid_until(line),
         });
 
         if claims.len() >= 12 {
@@ -234,6 +234,72 @@ pub fn extract_deterministic_rules(text: &str) -> (Vec<ExtractedEntityInput>, Ve
     }
 
     (entities, claims)
+}
+
+fn future_iso8601_days(days_offset: i64) -> String {
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
+    let total_secs = now_secs.saturating_add(days_offset.saturating_mul(86_400));
+    let days = total_secs.div_euclid(86_400);
+    let z = days + 719_468;
+    let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}T23:59:59.000Z")
+}
+
+/// Parses explicit ISO dates (`YYYY-MM-DD`) and natural-language temporal validity bounds
+/// ("今天"/"today", "明天"/"tomorrow", "本周"/"这周"/"this week", "下周"/"next week", "本月"/"月底")
+/// into an ISO-8601 `valid_until` boundary so Channel 4 temporal validity works automatically.
+pub fn infer_temporal_valid_until(line: &str) -> Option<String> {
+    let bytes = line.as_bytes();
+    if bytes.len() >= 10 {
+        for i in 0..=(bytes.len() - 10) {
+            if bytes[i] == b'2'
+                && bytes[i + 1] == b'0'
+                && bytes[i + 2].is_ascii_digit()
+                && bytes[i + 3].is_ascii_digit()
+                && bytes[i + 4] == b'-'
+                && bytes[i + 5].is_ascii_digit()
+                && bytes[i + 6].is_ascii_digit()
+                && bytes[i + 7] == b'-'
+                && bytes[i + 8].is_ascii_digit()
+                && bytes[i + 9].is_ascii_digit()
+            {
+                let date_str = &line[i..i + 10];
+                let month: u32 = date_str[5..7].parse().unwrap_or(0);
+                let day: u32 = date_str[8..10].parse().unwrap_or(0);
+                if (1..=12).contains(&month) && (1..=31).contains(&day) {
+                    return Some(format!("{date_str}T23:59:59.000Z"));
+                }
+            }
+        }
+    }
+    let lower = line.to_lowercase();
+    if lower.contains("今天内") || lower.contains("仅限今天") || lower.contains("valid today") {
+        return Some(future_iso8601_days(1));
+    }
+    if lower.contains("明天前") || lower.contains("仅限明天") || lower.contains("until tomorrow") {
+        return Some(future_iso8601_days(2));
+    }
+    if lower.contains("本周") || lower.contains("这周") || lower.contains("this week") {
+        return Some(future_iso8601_days(7));
+    }
+    if lower.contains("下周") || lower.contains("next week") {
+        return Some(future_iso8601_days(14));
+    }
+    if lower.contains("本月") || lower.contains("月底") || lower.contains("this month") {
+        return Some(future_iso8601_days(30));
+    }
+    None
 }
 
 /// Calls local Ollama `qwen3.5:4b` (when available and within `MemoryManager` budget) for
@@ -255,9 +321,10 @@ pub(crate) async fn extract_with_local_ai_or_rules(
                 let req_body = json!({
                     "model": crate::models::RECOMMENDED_LOCAL_MODEL,
                     "stream": false,
+                    "think": false,
                     "format": "json",
                     "messages": [{ "role": "user", "content": prompt }],
-                    "options": { "temperature": 0.1, "num_predict": 700 }
+                    "options": { "temperature": 0.1, "num_predict": 320 }
                 });
                 if let Ok(resp) = state
                     .client
@@ -876,59 +943,213 @@ pub(crate) async fn scan_watched_folder(state: &GatewayState, folder_id: &str) -
  * Phase 4 & 5: Local PII Sanitizer + Distilled Cloud Promotion + Org Mirror
  * ────────────────────────────────────────────────────────────────────────── */
 
-/// Scrubs PII & secrets locally on-device before any claim crosses the network boundary:
-/// - API Keys (`sk-...`, `ghp_...`, `AKIA...`)
+/// Scrubs PII & secrets locally on-device before any claim crosses the network boundary,
+/// scanning arbitrary character/byte spans (including Chinese parentheses/colons/quotes):
+/// - API Keys & Bearer tokens (`sk-...`, `ghp_...`, `github_pat_...`, `AKIA...`, `xox[baprs]-...`, `AIza...`)
 /// - Emails (`user@domain.com`)
-/// - Mainland China 11-digit phone numbers & 18-digit ID numbers
+/// - Private / Intranet IPv4 addresses (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`)
+/// - Mainland China 18-digit ID numbers & 11-digit mobile numbers
 pub fn sanitize_text_pii(input: &str) -> (String, usize, Vec<&'static str>) {
-    let mut out = String::with_capacity(input.len());
     let mut count = 0usize;
     let mut kinds: Vec<&'static str> = Vec::new();
+    let push_kind = |k: &'static str, c: &mut usize, ks: &mut Vec<&'static str>| {
+        *c += 1;
+        if !ks.contains(&k) {
+            ks.push(k);
+        }
+    };
 
-    for token in input.split_inclusive(|c: char| c.is_whitespace() || matches!(c, '，' | '。' | '；' | ',' | ';')) {
-        let trimmed = token.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '，' | '。' | '；' | ',' | ';'));
-        let suffix = &token[trimmed.len()..];
-
-        let replacement = if trimmed.starts_with("sk-") && trimmed.len() >= 16
-            || trimmed.starts_with("ghp_") && trimmed.len() >= 16
-            || trimmed.starts_with("AKIA") && trimmed.len() >= 16
-        {
-            if !kinds.contains(&"api_key") {
-                kinds.push("api_key");
-            }
-            Some("[已脱敏密钥]")
-        } else if trimmed.contains('@') && trimmed.split('@').count() == 2 && trimmed.contains('.') {
-            if !kinds.contains(&"email") {
-                kinds.push("email");
-            }
-            Some("[已脱敏邮箱]")
-        } else {
-            let digits_only: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
-            if digits_only.len() == 11 && digits_only.starts_with('1') && trimmed.chars().count() <= 14 {
-                if !kinds.contains(&"phone") {
-                    kinds.push("phone");
+    // Pass 1: API keys & secret prefixes anywhere in text
+    let mut s = input.to_string();
+    let key_prefixes = [
+        "sk-",
+        "ghp_",
+        "gho_",
+        "github_pat_",
+        "AKIA",
+        "xoxb-",
+        "xoxp-",
+        "xoxa-",
+        "AIza",
+    ];
+    loop {
+        let mut hit: Option<(usize, usize)> = None;
+        for pfx in &key_prefixes {
+            let mut search_from = 0usize;
+            while let Some(rel) = s[search_from..].find(pfx) {
+                let start = search_from + rel;
+                // Ensure prefix is not in the middle of an ASCII word
+                let prev_ok = start == 0 || !s.as_bytes()[start - 1].is_ascii_alphanumeric();
+                let mut end = start + pfx.len();
+                let bytes = s.as_bytes();
+                while end < bytes.len()
+                    && (bytes[end].is_ascii_alphanumeric() || matches!(bytes[end], b'-' | b'_'))
+                {
+                    end += 1;
                 }
-                Some("[已脱敏手机号]")
-            } else if digits_only.len() == 18 && trimmed.chars().count() <= 20 {
-                if !kinds.contains(&"id_card") {
-                    kinds.push("id_card");
+                if prev_ok && end - start >= 16 {
+                    hit = Some((start, end));
+                    break;
                 }
-                Some("[已脱敏证件号]")
-            } else {
-                None
+                search_from = start + pfx.len();
             }
-        };
-
-        if let Some(rep) = replacement {
-            count += 1;
-            out.push_str(rep);
-            out.push_str(suffix);
+            if hit.is_some() {
+                break;
+            }
+        }
+        if let Some((start, end)) = hit {
+            s.replace_range(start..end, "[已脱敏密钥]");
+            push_kind("api_key", &mut count, &mut kinds);
         } else {
-            out.push_str(token);
+            break;
         }
     }
 
-    (out, count, kinds)
+    // Pass 1b: `Bearer <token>`
+    {
+        let mut search_from = 0usize;
+        while search_from < s.len() {
+            let lower_tail = s[search_from..].to_ascii_lowercase();
+            let Some(rel) = lower_tail.find("bearer ") else {
+                break;
+            };
+            let tok_start = search_from + rel + "bearer ".len();
+            let bytes = s.as_bytes();
+            let mut tok_end = tok_start;
+            while tok_end < bytes.len()
+                && (bytes[tok_end].is_ascii_alphanumeric()
+                    || matches!(bytes[tok_end], b'.' | b'-' | b'_' | b'~' | b'+' | b'/'))
+            {
+                tok_end += 1;
+            }
+            if tok_end - tok_start >= 16 {
+                s.replace_range(tok_start..tok_end, "[已脱敏密钥]");
+                push_kind("api_key", &mut count, &mut kinds);
+                search_from = tok_start + "[已脱敏密钥]".len();
+            } else {
+                search_from = tok_start;
+            }
+        }
+    }
+
+    // Pass 2: Email addresses (`local@domain.tld`) embedded inside any punctuation
+    {
+        let mut search_from = 0usize;
+        while let Some(rel) = s[search_from..].find('@') {
+            let at = search_from + rel;
+            let bytes = s.as_bytes();
+            let mut left = at;
+            while left > 0
+                && (bytes[left - 1].is_ascii_alphanumeric()
+                    || matches!(bytes[left - 1], b'.' | b'_' | b'%' | b'+' | b'-'))
+            {
+                left -= 1;
+            }
+            let mut right = at + 1;
+            while right < bytes.len()
+                && (bytes[right].is_ascii_alphanumeric() || matches!(bytes[right], b'.' | b'-'))
+            {
+                right += 1;
+            }
+            while right > at + 1 && matches!(bytes[right - 1], b'.' | b'-') {
+                right -= 1;
+            }
+            let domain = &s[at + 1..right];
+            let valid_email = left < at
+                && domain.contains('.')
+                && domain
+                    .rsplit('.')
+                    .next()
+                    .is_some_and(|tld| tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_alphabetic()));
+            if valid_email {
+                s.replace_range(left..right, "[已脱敏邮箱]");
+                push_kind("email", &mut count, &mut kinds);
+                search_from = left + "[已脱敏邮箱]".len();
+            } else {
+                search_from = at + 1;
+            }
+        }
+    }
+
+    // Pass 3: Private / Intranet IPv4 addresses (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`)
+    {
+        let mut idx = 0usize;
+        while idx < s.len() {
+            let bytes = s.as_bytes();
+            if bytes[idx].is_ascii_digit()
+                && (idx == 0 || (!bytes[idx - 1].is_ascii_alphanumeric() && bytes[idx - 1] != b'.'))
+            {
+                let mut end = idx;
+                while end < bytes.len() && (bytes[end].is_ascii_digit() || bytes[end] == b'.') {
+                    end += 1;
+                }
+                while end > idx && bytes[end - 1] == b'.' {
+                    end -= 1;
+                }
+                let next_ok = end == bytes.len() || !bytes[end].is_ascii_alphanumeric();
+                let candidate = &s[idx..end];
+                let parts: Vec<u8> = candidate
+                    .split('.')
+                    .filter_map(|p| (!p.is_empty() && p.len() <= 3).then(|| p.parse::<u8>().ok()).flatten())
+                    .collect();
+                if next_ok && parts.len() == 4 && candidate.matches('.').count() == 3 {
+                    let is_private = parts[0] == 10
+                        || (parts[0] == 192 && parts[1] == 168)
+                        || (parts[0] == 172 && (16..=31).contains(&parts[1]));
+                    if is_private {
+                        s.replace_range(idx..end, "[已脱敏内网IP]");
+                        push_kind("private_ip", &mut count, &mut kinds);
+                        idx += "[已脱敏内网IP]".len();
+                        continue;
+                    }
+                }
+                idx = end.max(idx + 1);
+            } else {
+                idx += s[idx..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+    }
+
+    // Pass 4: 18-digit Mainland ID cards & 11-digit Mainland mobile numbers
+    {
+        let mut idx = 0usize;
+        while idx < s.len() {
+            let bytes = s.as_bytes();
+            if bytes[idx].is_ascii_digit() && (idx == 0 || !bytes[idx - 1].is_ascii_digit()) {
+                let mut end = idx;
+                while end < bytes.len() && bytes[end].is_ascii_digit() {
+                    end += 1;
+                }
+                // Optional trailing X/x for 18-digit ID card
+                let mut id_end = end;
+                if end - idx == 17 && end < bytes.len() && matches!(bytes[end], b'X' | b'x') {
+                    id_end = end + 1;
+                }
+                let next_digit = id_end < bytes.len() && bytes[id_end].is_ascii_digit();
+                if !next_digit && id_end - idx == 18 {
+                    s.replace_range(idx..id_end, "[已脱敏证件号]");
+                    push_kind("id_card", &mut count, &mut kinds);
+                    idx += "[已脱敏证件号]".len();
+                    continue;
+                }
+                if !next_digit
+                    && end - idx == 11
+                    && bytes[idx] == b'1'
+                    && (b'3'..=b'9').contains(&bytes[idx + 1])
+                {
+                    s.replace_range(idx..end, "[已脱敏手机号]");
+                    push_kind("phone", &mut count, &mut kinds);
+                    idx += "[已脱敏手机号]".len();
+                    continue;
+                }
+                idx = id_end.max(idx + 1);
+            } else {
+                idx += s[idx..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+    }
+
+    (s, count, kinds)
 }
 
 pub fn preview_sanitized_promotion(conn: &Connection, claim_ids: &[String]) -> Result<Value, String> {

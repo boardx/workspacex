@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { useI18n } from "@/lib/i18n/provider";
+import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 
 export type SynthesisStudioTab = "summary" | "skills" | "canvas";
 
@@ -37,22 +39,22 @@ interface ParsedUiSegment {
   label: string;
 }
 
-const SUMMARY_TEMPLATES: Array<{ id: SummaryTemplateKey; label: string }> = [
-  { id: "executive_brief", label: "Executive Brief" },
-  { id: "action_items", label: "Action Items" },
-  { id: "decision_log", label: "Decision Log" },
-  { id: "interview_insights", label: "Interview Insights" },
-  { id: "workshop_synthesis", label: "Workshop Synthesis" },
-  { id: "bilingual_summary", label: "Bilingual" },
+const SUMMARY_TEMPLATES: Array<{ id: SummaryTemplateKey; label: string; labelZh: string }> = [
+  { id: "executive_brief", label: "Executive Brief", labelZh: "高管摘要" },
+  { id: "action_items", label: "Action Items", labelZh: "行动待办" },
+  { id: "decision_log", label: "Decision Log", labelZh: "决策日志" },
+  { id: "interview_insights", label: "Interview Insights", labelZh: "访谈洞察" },
+  { id: "workshop_synthesis", label: "Workshop Synthesis", labelZh: "工作坊共创综合" },
+  { id: "bilingual_summary", label: "Bilingual", labelZh: "中英双语摘要" },
 ];
 
-const CANVAS_TEMPLATES: Array<{ id: CanvasTemplateKey; label: string; desc: string }> = [
-  { id: "mind_map", label: "Mind Map", desc: "Topic branches radiating from session core" },
-  { id: "affinity_diagram", label: "Affinity Diagram", desc: "Cluster decisions, actions & risks" },
-  { id: "swot", label: "SWOT Matrix", desc: "4-quadrant strategic assessment" },
-  { id: "customer_journey", label: "Customer Journey", desc: "Sequential experience & friction stages" },
-  { id: "action_board", label: "Action Board", desc: "Owner-assigned Kanban execution cards" },
-  { id: "flowchart", label: "Flowchart", desc: "Process & decision sequence flow" },
+const CANVAS_TEMPLATES: Array<{ id: CanvasTemplateKey; label: string; labelZh: string; desc: string; descZh: string }> = [
+  { id: "mind_map", label: "Mind Map", labelZh: "思维导图", desc: "Topic branches radiating from session core", descZh: "围绕核心议题发散的主题分支" },
+  { id: "affinity_diagram", label: "Affinity Diagram", labelZh: "亲和图聚类", desc: "Cluster decisions, actions & risks", descZh: "自动聚类决策、行动与风险项" },
+  { id: "swot", label: "SWOT Matrix", labelZh: "SWOT 战略矩阵", desc: "4-quadrant strategic assessment", descZh: "优势、劣势、机会与威胁四象限评估" },
+  { id: "customer_journey", label: "Customer Journey", labelZh: "用户旅程地图", desc: "Sequential experience & friction stages", descZh: "按阶段梳理体验节点与摩擦痛点" },
+  { id: "action_board", label: "Action Board", labelZh: "行动看板", desc: "Owner-assigned Kanban execution cards", descZh: "带责任人的可执行看板卡片" },
+  { id: "flowchart", label: "Flowchart", labelZh: "业务流程图", desc: "Process & decision sequence flow", descZh: "关键流程与决策分叉路径图" },
 ];
 
 function formatTs(ms: number): string {
@@ -144,11 +146,15 @@ export interface TranscriptSynthesisStudioProps {
 
 /** 3-Tab Post-Transcript Synthesis Studio: Smart Summary, Run WorkspaceX Skills & Canvas Templates. */
 export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps) {
+  const i18n = useI18n();
+  const isZh = i18n.hasProvider ? i18n.locale === "zh-CN" : false;
   const [activeTab, setActiveTab] = useState<SynthesisStudioTab>("summary");
   const [summaryTemplate, setSummaryTemplate] = useState<SummaryTemplateKey>("executive_brief");
   const [canvasTemplate, setCanvasTemplate] = useState<CanvasTemplateKey>("mind_map");
   const [skillQuery, setSkillQuery] = useState("");
   const [redactPii, setRedactPii] = useState(false);
+  const [distilling, setDistilling] = useState(false);
+  const [distilledCount, setDistilledCount] = useState<number | null>(null);
 
   const segments = useMemo(() => parseUiSegments(props.finalizedText), [props.finalizedText]);
   const hasText = segments.length > 0;
@@ -172,20 +178,22 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
   }, [props.title, summaryTemplate, segments]);
 
   return (
-    <section aria-label="Transcript Synthesis Studio" className="space-y-4 rounded-xl border border-border bg-card p-5 text-foreground">
+    <section aria-label={isZh ? "转写智能提炼工作台" : "Transcript Synthesis Studio"} className="space-y-4 rounded-xl border border-border bg-card p-5 text-foreground">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <div>
-          <h2 className="text-base font-semibold">Transcript Synthesis Studio</h2>
+          <h2 className="text-base font-semibold">{isZh ? "转写智能提炼工作台" : "Transcript Synthesis Studio"}</h2>
           <p className="text-xs text-muted-foreground">
-            Summarize finalized transcript, run WorkspaceX Skills, or generate structured Canvas templates.
+            {isZh
+              ? "基于定稿逐字稿生成结构化摘要、调用 WorkspaceX 技能、生成画布或沉淀至知识大脑。"
+              : "Summarize finalized transcript, run WorkspaceX Skills, or generate structured Canvas templates."}
           </p>
         </div>
-        <nav role="tablist" aria-label="Synthesis studio modes" className="flex items-center gap-2">
+        <nav role="tablist" aria-label={isZh ? "转写提炼模式" : "Synthesis studio modes"} className="flex items-center gap-2">
           {(
             [
-              { id: "summary", label: "Summary" },
-              { id: "skills", label: "Run Skills" },
-              { id: "canvas", label: "Canvas Templates" },
+              { id: "summary", label: isZh ? "智能摘要" : "Summary" },
+              { id: "skills", label: isZh ? "调用技能" : "Run Skills" },
+              { id: "canvas", label: isZh ? "画布模板" : "Canvas Templates" },
             ] as const
           ).map((tab) => (
             <button
@@ -208,7 +216,9 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
 
       {!hasText ? (
         <p className="rounded-lg border border-border bg-muted px-4 py-6 text-center text-xs text-muted-foreground">
-          No finalized transcript yet. Finish or pause recording to summarize, run Skills, or build a Canvas board.
+          {isZh
+            ? "暂无定稿转写内容。完成或暂停录音后，即可提取摘要、调用技能或沉淀至知识大脑。"
+            : "No finalized transcript yet. Finish or pause recording to summarize, run Skills, or build a Canvas board."}
         </p>
       ) : (
         <>
@@ -227,23 +237,52 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                           : "border-border bg-background text-muted-foreground hover:bg-muted"
                       }`}
                     >
-                      {tpl.label}
+                      {isZh ? tpl.labelZh : tpl.label}
                     </button>
                   ))}
                 </div>
-                {props.onExportMarkdown && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => props.onExportMarkdown?.(summaryMarkdown)}
-                    className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                    data-testid="synthesis-distill-to-brain"
+                    disabled={distilling}
+                    onClick={() => {
+                      setDistilling(true);
+                      void distillModuleInsightsToBrain({
+                        sourceKind: "transcript",
+                        sourceRef: `rec-${props.title}`,
+                        sourceTitle: props.title,
+                        text: props.finalizedText,
+                      })
+                        .then((res) => {
+                          if (res.ok) setDistilledCount(res.claimsWritten);
+                        })
+                        .finally(() => setDistilling(false));
+                    }}
+                    className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:bg-disabled disabled:text-disabled-foreground"
                   >
-                    Export Markdown
+                    {distilling
+                      ? isZh ? "沉淀中…" : "Saving…"
+                      : distilledCount !== null
+                        ? isZh ? `已沉淀 ${distilledCount} 条至大脑` : `Saved ${distilledCount} to Brain`
+                        : isZh ? "沉淀至知识大脑" : "Save to Brain"}
                   </button>
-                )}
+                  {props.onExportMarkdown && (
+                    <button
+                      type="button"
+                      onClick={() => props.onExportMarkdown?.(summaryMarkdown)}
+                      className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                    >
+                      {isZh ? "导出 Markdown" : "Export Markdown"}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <p data-testid="active-summary-template" className="text-xs text-muted-foreground">
-                Active template: {summaryTemplate} · {segments.length} cited segments
+                {isZh
+                  ? `当前模板：${summaryTemplate} · 共引用 ${segments.length} 段原声锚点`
+                  : `Active template: ${summaryTemplate} · ${segments.length} cited segments`}
               </p>
 
               <ul data-testid="summary-bullets" className="space-y-2">
@@ -270,11 +309,11 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <input
-                  aria-label="Search skills"
+                  aria-label={isZh ? "搜索技能" : "Search skills"}
                   type="search"
                   value={skillQuery}
                   onChange={(e) => setSkillQuery(e.target.value)}
-                  placeholder="Search WorkspaceX Skills..."
+                  placeholder={isZh ? "搜索 WorkspaceX 技能…" : "Search WorkspaceX Skills..."}
                   className="min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground"
                 />
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -283,7 +322,7 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                     checked={redactPii}
                     onChange={(e) => setRedactPii(e.target.checked)}
                   />
-                  Redact PII before invoking Skill
+                  {isZh ? "调用技能前自动脱敏 PII" : "Redact PII before invoking Skill"}
                 </label>
               </div>
 
@@ -300,7 +339,7 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                       onClick={() => props.onRunSkill(sk.skillId, { redactPii })}
                       className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                     >
-                      Run Skill
+                      {isZh ? "运行技能" : "Run Skill"}
                     </button>
                   </li>
                 ))}
@@ -323,8 +362,8 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                         : "border-border bg-background text-muted-foreground hover:bg-muted"
                     }`}
                   >
-                    <p className="text-xs font-semibold">{tpl.label}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{tpl.desc}</p>
+                    <p className="text-xs font-semibold">{isZh ? tpl.labelZh : tpl.label}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{isZh ? tpl.descZh : tpl.desc}</p>
                   </button>
                 ))}
               </div>
@@ -339,7 +378,7 @@ export function TranscriptSynthesisStudio(props: TranscriptSynthesisStudioProps)
                   onClick={() => props.onCreateCanvas(canvasTemplate, mermaidPreview)}
                   className="rounded-md bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                 >
-                  Create Canvas Board
+                  {isZh ? "生成画布看板" : "Create Canvas Board"}
                 </button>
               </div>
             </div>

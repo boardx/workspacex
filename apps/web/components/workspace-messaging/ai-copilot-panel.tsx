@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { BarChart3, CheckCircle2, Circle, Keyboard, ListTodo, Plus, Sparkles, X } from "lucide-react";
+import { BarChart3, BrainCircuit, CheckCircle2, Circle, Keyboard, ListTodo, Plus, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n/provider";
+import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 import type {
   WorkspaceActionItem,
   WorkspaceAiDigest,
@@ -46,12 +48,16 @@ export function AiCopilotPanel({
   onVotePoll: (pollId: string, optionId: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const [newTaskTitle, setNewTaskTitle] = React.useState("");
   const [newTaskDue, setNewTaskDue] = React.useState("");
   const [taskFilter, setTaskFilter] = React.useState<"all" | "open" | "done">("open");
   const [pollQuestion, setPollQuestion] = React.useState("");
-  const [pollOptionsText, setPollOptionsText] = React.useState("方案 A\n方案 B");
+  const [pollOptionsText, setPollOptionsText] = React.useState(() => (isZh ? "方案 A\n方案 B" : "Option A\nOption B"));
   const [showPollForm, setShowPollForm] = React.useState(false);
+  const [distilling, setDistilling] = React.useState(false);
+  const [distilledCount, setDistilledCount] = React.useState<number | null>(null);
 
   const visibleActions = React.useMemo(
     () => actionItems.filter((a) => (taskFilter === "all" ? true : a.status === taskFilter)),
@@ -60,26 +66,26 @@ export function AiCopilotPanel({
 
   return (
     <aside
-      aria-label="WorkspaceX AI 协作副驾"
+      aria-label={isZh ? "WorkspaceX AI 协作副驾" : "WorkspaceX AI Copilot"}
       data-testid="messaging-ai-copilot-panel"
       className="flex h-full w-full flex-col border-l border-border bg-panel md:w-80 lg:w-96"
     >
       <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <Sparkles className="h-4 w-4 text-primary" aria-hidden />
-          <span>AI 协作副驾</span>
+          <span>{isZh ? "AI 协作副驾" : "AI Copilot"}</span>
         </div>
-        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={onClose} aria-label="关闭 AI 副驾">
+        <Button type="button" size="icon" variant="ghost" className="h-7 w-7" onClick={onClose} aria-label={isZh ? "关闭 AI 副驾" : "Close AI Copilot"}>
           <X className="h-4 w-4" />
         </Button>
       </header>
 
       <div className="flex shrink-0 gap-1 border-b border-border px-3 py-2">
         {([
-          { id: "digest", label: "摘要", icon: Sparkles },
-          { id: "actions", label: `待办 (${actionItems.filter((a) => a.status === "open").length})`, icon: ListTodo },
-          { id: "polls", label: `投票 (${polls.length})`, icon: BarChart3 },
-          { id: "shortcuts", label: "快捷键", icon: Keyboard },
+          { id: "digest", label: isZh ? "摘要" : "Digest", icon: Sparkles },
+          { id: "actions", label: isZh ? `待办 (${actionItems.filter((a) => a.status === "open").length})` : `Tasks (${actionItems.filter((a) => a.status === "open").length})`, icon: ListTodo },
+          { id: "polls", label: isZh ? `投票 (${polls.length})` : `Polls (${polls.length})`, icon: BarChart3 },
+          { id: "shortcuts", label: isZh ? "快捷键" : "Keys", icon: Keyboard },
         ] as const).map((t) => {
           const Icon = t.icon;
           return (
@@ -114,7 +120,7 @@ export function AiCopilotPanel({
                 data-testid="ai-generate-digest-btn"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />
-                {digestLoading ? "AI 分析中…" : "一键总结本频道"}
+                {digestLoading ? (isZh ? "AI 分析中…" : "Analyzing…") : (isZh ? "一键总结本频道" : "Summarize Channel")}
               </Button>
               <Button
                 type="button"
@@ -124,20 +130,20 @@ export function AiCopilotPanel({
                 disabled={digestLoading}
                 onClick={() => void onExtractActions()}
               >
-                提取待办
+                {isZh ? "提取待办" : "Extract Tasks"}
               </Button>
             </div>
 
             {digest ? (
               <div className="space-y-3 rounded-xl border border-border bg-card p-3.5 text-xs">
                 <div>
-                  <p className="font-semibold text-foreground">核心摘要</p>
+                  <p className="font-semibold text-foreground">{isZh ? "核心摘要" : "Executive Summary"}</p>
                   <p className="mt-1 leading-relaxed text-muted-foreground">{digest.summary}</p>
                 </div>
 
                 {digest.decisions.length > 0 && (
                   <div>
-                    <p className="font-semibold text-foreground">已达成共识 ({digest.decisions.length})</p>
+                    <p className="font-semibold text-foreground">{isZh ? `已达成共识 (${digest.decisions.length})` : `Consensus (${digest.decisions.length})`}</p>
                     <ul className="mt-1 space-y-1 text-muted-foreground">
                       {digest.decisions.map((d, i) => (
                         <li key={i} className="rounded bg-muted/50 px-2 py-1">• {d}</li>
@@ -148,7 +154,7 @@ export function AiCopilotPanel({
 
                 {digest.highlights.length > 0 && (
                   <div>
-                    <p className="font-semibold text-foreground">讨论要点</p>
+                    <p className="font-semibold text-foreground">{isZh ? "讨论要点" : "Highlights"}</p>
                     <ul className="mt-1 space-y-1 text-muted-foreground">
                       {digest.highlights.map((h, i) => (
                         <li key={i}>• {h}</li>
@@ -159,7 +165,7 @@ export function AiCopilotPanel({
 
                 {digest.suggestedActions.length > 0 && (
                   <div>
-                    <p className="font-semibold text-foreground">识别到的行动项 ({digest.suggestedActions.length})</p>
+                    <p className="font-semibold text-foreground">{isZh ? `识别到的行动项 (${digest.suggestedActions.length})` : `Suggested Actions (${digest.suggestedActions.length})`}</p>
                     <ul className="mt-1 space-y-1.5">
                       {digest.suggestedActions.map((a, i) => (
                         <li key={i} className="flex items-start justify-between gap-2 rounded-md border border-border px-2 py-1.5">
@@ -171,17 +177,49 @@ export function AiCopilotPanel({
                             className="h-6 shrink-0 px-2 text-[11px]"
                             onClick={() => void onCreateAction(a.title, a.dueHint ?? undefined)}
                           >
-                            + 入库
+                            {isZh ? "+ 入库" : "+ Add"}
                           </Button>
                         </li>
                       ))}
                     </ul>
                   </div>
                 )}
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="messaging-digest-distill-brain"
+                  disabled={distilling}
+                  onClick={() => {
+                    setDistilling(true);
+                    const combined = [digest.summary, ...digest.decisions, ...digest.highlights].filter(Boolean).join("\n");
+                    void distillModuleInsightsToBrain({
+                      sourceKind: "chat_message",
+                      sourceRef: `channel-digest-${Date.now()}`,
+                      sourceTitle: isZh ? "团队频道共识摘要" : "Channel Consensus Digest",
+                      text: combined,
+                    })
+                      .then((res) => {
+                        if (res.ok) setDistilledCount(res.claimsWritten);
+                      })
+                      .finally(() => setDistilling(false));
+                  }}
+                  className="w-full gap-1.5 text-xs"
+                >
+                  <BrainCircuit className="h-3.5 w-3.5" aria-hidden />
+                  {distilling
+                    ? (isZh ? "沉淀中…" : "Saving…")
+                    : distilledCount !== null
+                      ? (isZh ? `已沉淀 ${distilledCount} 条共识至大脑` : `Saved ${distilledCount} to Brain`)
+                      : (isZh ? "沉淀频道共识至知识大脑" : "Save Consensus to Brain")}
+                </Button>
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                点击「一键总结本频道」，AI 会自动提炼未读讨论的核心结论、决策与行动项，帮你 10 秒快速跟上进度。
+                {isZh
+                  ? "点击「一键总结本频道」，AI 会自动提炼未读讨论的核心结论、决策与行动项，帮你 10 秒快速跟上进度。"
+                  : "Click Summarize Channel to distill unread discussions into key decisions, highlights, and action items."}
               </p>
             )}
           </div>
@@ -203,18 +241,18 @@ export function AiCopilotPanel({
               <Input
                 value={newTaskTitle}
                 onChange={(e) => setNewTaskTitle(e.target.value)}
-                placeholder="新增频道待办事项…"
+                placeholder={isZh ? "新增频道待办事项…" : "Add channel action item…"}
                 className="h-8 text-xs"
               />
               <div className="flex gap-1.5">
                 <Input
                   value={newTaskDue}
                   onChange={(e) => setNewTaskDue(e.target.value)}
-                  placeholder="截止时间（如：周五 / 12-15）"
+                  placeholder={isZh ? "截止时间（如：周五 / 12-15）" : "Due date (e.g. Friday / 12-15)"}
                   className="h-7 flex-1 text-xs"
                 />
                 <Button type="submit" size="sm" className="h-7 gap-1 text-xs" disabled={!newTaskTitle.trim()}>
-                  <Plus className="h-3 w-3" />添加
+                  <Plus className="h-3 w-3" />{isZh ? "添加" : "Add"}
                 </Button>
               </div>
             </form>
@@ -231,24 +269,24 @@ export function AiCopilotPanel({
                       taskFilter === f ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:bg-muted",
                     )}
                   >
-                    {f === "open" ? "进行中" : f === "done" ? "已完成" : "全部"}
+                    {f === "open" ? (isZh ? "进行中" : "Open") : f === "done" ? (isZh ? "已完成" : "Done") : (isZh ? "全部" : "All")}
                   </button>
                 ))}
               </div>
               <Button type="button" size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" onClick={() => void onExtractActions()}>
-                <Sparkles className="h-3 w-3" />AI 提取
+                <Sparkles className="h-3 w-3" />{isZh ? "AI 提取" : "AI Extract"}
               </Button>
             </div>
 
             {visibleActions.length === 0 ? (
-              <p className="text-xs text-muted-foreground">暂无匹配待办。可手动添加，或让 AI 从聊天记录中自动提取。</p>
+              <p className="text-xs text-muted-foreground">{isZh ? "暂无匹配待办。可手动添加，或让 AI 从聊天记录中自动提取。" : "No matching action items. Add manually or extract with AI."}</p>
             ) : (
               <ul className="space-y-1.5">
                 {visibleActions.map((item) => (
                   <li key={item.actionId} className="flex items-start gap-2 rounded-lg border border-border bg-card p-2.5 text-xs">
                     <button
                       type="button"
-                      aria-label={item.status === "done" ? "标记为未完成" : "标记为已完成"}
+                      aria-label={item.status === "done" ? (isZh ? "标记为未完成" : "Mark open") : (isZh ? "标记为已完成" : "Mark done")}
                       onClick={() => void onToggleAction(item.actionId, item.status === "done" ? "open" : "done")}
                       className="mt-0.5 shrink-0 text-primary transition-colors hover:text-primary/80"
                     >
@@ -259,15 +297,15 @@ export function AiCopilotPanel({
                         {item.title}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
-                        {item.aiGenerated && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">AI 提取</span>}
-                        {item.dueDate && <span>截止：{item.dueDate}</span>}
+                        {item.aiGenerated && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">{isZh ? "AI 提取" : "AI Extracted"}</span>}
+                        {item.dueDate && <span>{isZh ? `截止：${item.dueDate}` : `Due: ${item.dueDate}`}</span>}
                         {item.sourceMessageId && (
                           <button
                             type="button"
                             className="text-primary transition-colors hover:underline"
                             onClick={() => onJumpToMessage(item.sourceMessageId!)}
                           >
-                            定位原消息
+                            {isZh ? "定位原消息" : "Jump to message"}
                           </button>
                         )}
                       </div>
@@ -282,7 +320,7 @@ export function AiCopilotPanel({
         {activeTab === "polls" && (
           <div className="space-y-3">
             <Button type="button" size="sm" variant="outline" className="w-full gap-1.5 text-xs" onClick={() => setShowPollForm((v) => !v)}>
-              <Plus className="h-3.5 w-3.5" />{showPollForm ? "收起新建投票" : "发起快速决策投票"}
+              <Plus className="h-3.5 w-3.5" />{showPollForm ? (isZh ? "收起新建投票" : "Close Poll Form") : (isZh ? "发起快速决策投票" : "New Quick Poll")}
             </Button>
 
             {showPollForm && (
@@ -294,31 +332,31 @@ export function AiCopilotPanel({
                   if (!pollQuestion.trim() || opts.length < 2) return;
                   void onCreatePoll(pollQuestion.trim(), opts).then(() => {
                     setPollQuestion("");
-                    setPollOptionsText("方案 A\n方案 B");
+                    setPollOptionsText(isZh ? "方案 A\n方案 B" : "Option A\nOption B");
                     setShowPollForm(false);
                   });
                 }}
               >
-                <Input value={pollQuestion} onChange={(e) => setPollQuestion(e.target.value)} placeholder="投票问题（如：本周评审时间？）" className="h-8 text-xs" />
+                <Input value={pollQuestion} onChange={(e) => setPollQuestion(e.target.value)} placeholder={isZh ? "投票问题（如：本周评审时间？）" : "Poll question…"} className="h-8 text-xs" />
                 <textarea
                   rows={3}
                   value={pollOptionsText}
                   onChange={(e) => setPollOptionsText(e.target.value)}
-                  placeholder="每行一个选项（至少 2 项）"
+                  placeholder={isZh ? "每行一个选项（至少 2 项）" : "One option per line (at least 2)"}
                   className="w-full rounded-md border border-border bg-background p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                <Button type="submit" size="sm" className="h-7 w-full text-xs">发布投票</Button>
+                <Button type="submit" size="sm" className="h-7 w-full text-xs">{isZh ? "发布投票" : "Publish Poll"}</Button>
               </form>
             )}
 
             {polls.length === 0 ? (
-              <p className="text-xs text-muted-foreground">暂无投票。也可在输入框输入 `/poll 问题 | 选项1 | 选项2` 快速发起。</p>
+              <p className="text-xs text-muted-foreground">{isZh ? "暂无投票。也可在输入框输入 `/poll 问题 | 选项1 | 选项2` 快速发起。" : "No polls yet. Use `/poll Question | A | B` in the composer to create one quickly."}</p>
             ) : (
               polls.map((poll) => (
                 <div key={poll.pollId} className="space-y-2 rounded-xl border border-border bg-card p-3 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <p className="font-semibold text-foreground">{poll.question}</p>
-                    <span className="text-[10px] text-muted-foreground">{poll.totalVotes} 票</span>
+                    <span className="text-[10px] text-muted-foreground">{isZh ? `${poll.totalVotes} 票` : `${poll.totalVotes} votes`}</span>
                   </div>
                   <div className="space-y-1.5">
                     {poll.options.map((opt) => {
@@ -350,18 +388,18 @@ export function AiCopilotPanel({
 
         {activeTab === "shortcuts" && (
           <div className="space-y-2 text-xs">
-            <p className="text-muted-foreground">与 Slack 一致的键盘肌肉记忆，零成本无缝切换：</p>
+            <p className="text-muted-foreground">{isZh ? "与 Slack 一致的键盘肌肉记忆，零成本无缝切换：" : "Keyboard shortcuts for instant team collaboration:"}</p>
             {[
-              { key: "Cmd / Ctrl + K", desc: "快速跳转频道、私聊、同事与全局消息搜索" },
-              { key: "↑（空输入框）", desc: "快速编辑自己发送的最后一条消息" },
-              { key: "Enter / Shift+Enter", desc: "发送消息 / 换行" },
-              { key: "/ai <问题>", desc: "在当前房间直接召唤 WorkspaceX AI 回答" },
-              { key: "/summary", desc: "一键生成当前频道 AI 未读摘要" },
-              { key: "/actions", desc: "自动提取频道待办事项" },
-              { key: "/poll 题目 | A | B", desc: "快速发起团队投票" },
-              { key: "/3d 或 /huddle", desc: "立即启动 3D 空间会议室或语音 Huddle" },
-              { key: "/status <文字>", desc: "更新 Yjs 实时在线自定义状态" },
-              { key: "/dnd", desc: "一键切换勿扰模式" },
+              { key: "Cmd / Ctrl + K", desc: isZh ? "快速跳转频道、私聊、同事与全局消息搜索" : "Quick switcher & global search" },
+              { key: isZh ? "↑（空输入框）" : "↑ (empty input)", desc: isZh ? "快速编辑自己发送的最后一条消息" : "Edit your last sent message" },
+              { key: "Enter / Shift+Enter", desc: isZh ? "发送消息 / 换行" : "Send message / New line" },
+              { key: isZh ? "/ai <问题>" : "/ai <prompt>", desc: isZh ? "在当前房间直接召唤 WorkspaceX AI 回答" : "Ask WorkspaceX AI in this room" },
+              { key: "/summary", desc: isZh ? "一键生成当前频道 AI 未读摘要" : "Summarize unread channel messages" },
+              { key: "/actions", desc: isZh ? "自动提取频道待办事项" : "Extract channel action items" },
+              { key: isZh ? "/poll 题目 | A | B" : "/poll Q | A | B", desc: isZh ? "快速发起团队投票" : "Create a quick team poll" },
+              { key: "/3d / /huddle", desc: isZh ? "立即启动 3D 空间会议室或语音 Huddle" : "Start 3D Spatial Room or voice huddle" },
+              { key: isZh ? "/status <文字>" : "/status <text>", desc: isZh ? "更新 Yjs 实时在线自定义状态" : "Update live presence status" },
+              { key: "/dnd", desc: isZh ? "一键切换勿扰模式" : "Toggle Do Not Disturb" },
             ].map((row) => (
               <div key={row.key} className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5">
                 <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">{row.key}</kbd>

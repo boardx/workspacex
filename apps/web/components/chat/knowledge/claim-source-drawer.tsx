@@ -18,6 +18,68 @@ import { ShareToProject } from "@/components/brain/share-to-project";
  * 数据由调用方经 `getClaimSources` 取来（`lib/knowledge-graph-api.ts`）；「跳到消息」只回调，
  * 导航由调用方决定。
  */
+const PROVENANCE_ACTION_ZH: Record<string, string> = {
+  promoteToPersonal: "收入个人长期记忆",
+  promoteToProject: "收入项目大脑",
+  promoteToOrg: "发布至组织大脑",
+  shareToProject: "分享至项目",
+  unshareFromProject: "撤回项目分享",
+  extractClaim: "自动抽取知识条目",
+  confirmClaim: "人工确认条目",
+  confirmClaims: "批量人工确认",
+  reviseClaim: "人工修订表述",
+  revokeClaim: "撤销并忘掉条目",
+  markContested: "标记观点冲突",
+  resolveConflict: "裁决矛盾条目",
+};
+
+const PROVENANCE_ACTION_EN: Record<string, string> = {
+  promoteToPersonal: "Saved to Personal Brain",
+  promoteToProject: "Promoted to Project Brain",
+  promoteToOrg: "Published to Organization Brain",
+  shareToProject: "Shared to Project",
+  unshareFromProject: "Revoked Project Share",
+  extractClaim: "Extracted Knowledge Claim",
+  confirmClaim: "Confirmed by Human",
+  confirmClaims: "Batch Confirmed",
+  reviseClaim: "Revised Statement",
+  revokeClaim: "Revoked Claim",
+  markContested: "Flagged Conflict",
+  resolveConflict: "Resolved Conflict",
+};
+
+function formatProvenanceAction(action: string, isZh: boolean): string {
+  return (isZh ? PROVENANCE_ACTION_ZH[action] : PROVENANCE_ACTION_EN[action]) ?? action;
+}
+
+function formatSourceKindLabel(sourceKind: string, isZh: boolean): string | null {
+  switch (sourceKind) {
+    case "transcript":
+      return isZh ? "录音转写" : "Transcript";
+    case "interview":
+      return isZh ? "用户访谈" : "Interview";
+    case "survey":
+      return isZh ? "问卷洞察" : "Survey";
+    case "whiteboard":
+      return isZh ? "白板共创" : "Whiteboard";
+    case "attachment":
+      return isZh ? "文档资料" : "Document";
+    case "chat_message":
+      return isZh ? "对话消息" : "Chat";
+    default:
+      return null;
+  }
+}
+
+function formatProvenanceActorId(rawId: string, isZh: boolean): string {
+  if (rawId === "local-guest-user") return isZh ? "本机用户" : "Local User";
+  if (rawId === "local-kg-distiller") return isZh ? "端侧知识引擎" : "On-Device KG Engine";
+  if (/^u-[0-9a-f]{16,}$/i.test(rawId) || /^[0-9a-f-]{32,}$/i.test(rawId)) {
+    return `${rawId.slice(0, 8)}…`;
+  }
+  return rawId;
+}
+
 export function ClaimSourceDrawer({
   data,
   open,
@@ -132,6 +194,11 @@ export function ClaimSourceDrawer({
                 <Badge tone={ev.stance === "contradicting" ? "danger" : "neutral"}>
                   {t(ev.stance === "contradicting" ? "chatKnowledge.source.against" : "chatKnowledge.source.supporting")}
                 </Badge>
+                {formatSourceKindLabel(ev.sourceKind, locale === "zh-CN") ? (
+                  <Badge tone="outline" data-testid={`kg-evidence-kind-${ev.segmentId}`}>
+                    {formatSourceKindLabel(ev.sourceKind, locale === "zh-CN")}
+                  </Badge>
+                ) : null}
                 {ev.locator?.page ? (
                   <span className="text-10 text-muted-foreground">{t("chatKnowledge.source.page", { page: ev.locator.page })}</span>
                 ) : null}
@@ -188,15 +255,18 @@ export function ClaimSourceDrawer({
         <Separator />
         <section className="flex flex-col gap-1.5" data-testid="kg-source-provenance">
           <h3 className="text-11 font-medium text-muted-foreground">{t("chatKnowledge.source.provenance")}</h3>
-          {data.provenance.map((p, i) => (
-            <div key={i} className="flex flex-col gap-0.5 text-10 text-muted-foreground" data-testid={`kg-provenance-${i}`}>
-              <span className="text-background-foreground">{p.action}</span>
-              <span>
-                {t(p.actor.kind === "human" ? "chatKnowledge.source.human" : "chatKnowledge.source.system")}·{p.actor.id}
-                {p.pipelineVersion ? ` · ${p.pipelineVersion}` : ""} · {p.at.slice(0, 10)}
-              </span>
-            </div>
-          ))}
+          {data.provenance.map((p, i) => {
+            const isZh = locale === "zh-CN";
+            return (
+              <div key={i} className="flex flex-col gap-0.5 text-10 text-muted-foreground" data-testid={`kg-provenance-${i}`}>
+                <span className="text-background-foreground">{formatProvenanceAction(p.action, isZh)}</span>
+                <span>
+                  {t(p.actor.kind === "human" ? "chatKnowledge.source.human" : "chatKnowledge.source.system")} · {formatProvenanceActorId(p.actor.id, isZh)}
+                  {p.pipelineVersion ? ` · ${p.pipelineVersion}` : ""} · {p.at.slice(0, 10)}
+                </span>
+              </div>
+            );
+          })}
         </section>
       </div>
     </DrawerFrame>
@@ -222,7 +292,7 @@ function DrawerFrame({ onClose, children }: { onClose: () => void; children: Rea
         data-testid="kg-source-drawer-backdrop"
         onClick={onClose}
       />
-      <aside role="dialog" aria-label={t("chatKnowledge.source.dialog")} className="flex w-80 flex-col border-l border-border bg-card shadow-lg">
+      <aside role="dialog" aria-label={t("chatKnowledge.source.dialog")} className="flex w-full max-w-[360px] flex-col border-l border-border bg-card shadow-lg">
         {children}
       </aside>
     </div>

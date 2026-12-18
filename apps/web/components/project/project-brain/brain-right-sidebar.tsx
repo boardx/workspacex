@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 import {
   BRAIN_PHASE_SPECS,
   BRAIN_STEP_CODES,
@@ -84,6 +85,8 @@ export function BrainRightSidebar({
 
   const [synthTitle, setSynthTitle] = React.useState("");
   const [synthBusy, setSynthBusy] = React.useState(false);
+  const [kgSyncBusy, setKgSyncBusy] = React.useState(false);
+  const [kgSyncCount, setKgSyncCount] = React.useState<number | null>(null);
 
   const aiPermitted = isAiAllowedForBrainStep(selectedStepCode);
   const noteById = React.useMemo(
@@ -507,6 +510,39 @@ export function BrainRightSidebar({
                 {isEn
                   ? "Publish Synthesis to A1 Board (project_shared)"
                   : "发布合成结论上墙（转为共享便签 + 版本引用边）"}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={kgSyncBusy || (pickedNotes.length === 0 && scratchpadDraft.trim().length === 0 && snapshot.notes.length === 0)}
+              data-testid="project-brain-sync-kg-btn"
+              onClick={() => {
+                const body =
+                  scratchpadDraft.trim() ||
+                  pickedNotes.map((p) => p.frozenTitle).join("\n") ||
+                  snapshot.notes.filter((n) => n.archivedAt === null).slice(0, 6).map((n) => n.title).join("\n");
+                if (!body) return;
+                setKgSyncBusy(true);
+                void distillModuleInsightsToBrain({
+                  sourceKind: "whiteboard",
+                  sourceRef: snapshot.boardId,
+                  sourceTitle: resolveBilingualText(snapshot.title, isEn ? "en" : "zh-CN"),
+                  text: body,
+                })
+                  .then((res) => {
+                    if (res.ok) setKgSyncCount(res.claimsWritten);
+                  })
+                  .finally(() => setKgSyncBusy(false));
+              }}
+              style={{ backgroundColor: "rgba(120, 241, 220, 0.16)", color: "#78F1DC", borderColor: "rgba(120, 241, 220, 0.35)" }}
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-control border px-3 text-11 font-semibold transition-colors disabled:bg-disabled disabled:text-disabled-foreground"
+            >
+              <span>
+                {kgSyncBusy
+                  ? (isEn ? "Syncing to Global Brain…" : "同步至全局知识大脑中…")
+                  : kgSyncCount !== null
+                    ? (isEn ? `Synced ${kgSyncCount} Claims to Brain` : `已同步 ${kgSyncCount} 条项目结论至全局知识大脑`)
+                    : (isEn ? "Sync Synthesis to Global Brain" : "同步项目结论至全局知识大脑")}
               </span>
             </button>
           </div>

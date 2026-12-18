@@ -73,6 +73,17 @@ impl RestartPolicy {
         }
     }
 
+    /// Long-lived sidecar policy for embedded desktop services (`web-standalone`, `aidt-engine`).
+    /// Combined with `ManagedProcess`'s 60s stable-uptime counter reset, sidecars survive days/weeks
+    /// of macOS/Windows sleep-wake cycles without permanently exhausting restarts.
+    pub fn resilient_daemon() -> Self {
+        Self {
+            max_restarts: 50,
+            initial_backoff: Duration::from_millis(300),
+            max_backoff: Duration::from_secs(5),
+        }
+    }
+
     pub fn backoff_for_attempt(&self, attempt: u32) -> Duration {
         if self.initial_backoff.is_zero() || self.max_backoff.is_zero() {
             return Duration::ZERO;
@@ -134,6 +145,22 @@ fn spawn_child(spec: &ProcessSpec) -> io::Result<Child> {
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| "en_US.UTF-8".to_string());
         cmd.env("LANG", lang);
+    } else {
+        #[cfg(target_os = "macos")]
+        {
+            // macOS GUI apps launched from Finder/Dock inherit minimal PATH (/usr/bin:/bin:/usr/sbin:/sbin).
+            // Enrich with Homebrew paths so sidecars can invoke local ollama / pdftotext / tesseract.
+            let base_path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".to_string());
+            let mut extras = Vec::new();
+            for candidate in ["/opt/homebrew/bin", "/usr/local/bin"] {
+                if !base_path.split(':').any(|seg| seg == candidate) {
+                    extras.push(candidate);
+                }
+            }
+            if !extras.is_empty() {
+                cmd.env("PATH", format!("{base_path}:{}", extras.join(":")));
+            }
+        }
     }
     for (k, v) in &spec.env {
         cmd.env(k, v);
@@ -148,6 +175,7 @@ pub struct ManagedProcess {
     restart_policy: RestartPolicy,
     restart_count: u32,
     last_exit_code: Option<i32>,
+    last_spawned_at: Instant,
     exited: bool,
 }
 
@@ -168,6 +196,7 @@ impl ManagedProcess {
             restart_policy,
             restart_count: 0,
             last_exit_code: None,
+            last_spawned_at: Instant::now(),
             exited: false,
         })
     }
@@ -223,6 +252,10 @@ impl ManagedProcess {
                 Some(status) => {
                     self.exited = true;
                     self.last_exit_code = status.code();
+                    // Reset consecutive restart counter if the daemon ran stably for >= 60s.
+                    if self.last_spawned_at.elapsed() >= Duration::from_secs(60) {
+                        self.restart_count = 0;
+                    }
                 }
             }
         }
@@ -244,6 +277,7 @@ impl ManagedProcess {
 
         self.child = spawn_child(&self.spec)?;
         self.restart_count += 1;
+        self.last_spawned_at = Instant::now();
         self.exited = false;
         Ok(true)
     }

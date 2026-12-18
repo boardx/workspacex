@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/provider";
 import type { PersonalKnowledge } from "@/lib/knowledge-graph-api";
+import { claimKindLabel } from "@/lib/knowledge-graph-view";
 import {
   addEdgeWatchedFolder,
   getEdgeKgStatus,
@@ -48,6 +49,7 @@ export function EdgeBrainConsole({
   const [recallHits, setRecallHits] = React.useState<readonly EdgeRecalledItem[] | null>(null);
 
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [promoteTarget, setPromoteTarget] = React.useState<"org" | "project">("org");
   const [sanitizePreview, setSanitizePreview] = React.useState<EdgeSanitizedPreview | null>(null);
 
   const loadEdgeData = React.useCallback(async () => {
@@ -76,7 +78,7 @@ export function EdgeBrainConsole({
       );
       await Promise.all([loadEdgeData(), onChanged()]);
     } catch (e) {
-      setFeedback(e instanceof Error ? e.message : "整理失败");
+      setFeedback(e instanceof Error ? e.message : isZh ? "整理失败" : "Consolidation failed");
     } finally {
       setBusyAction(null);
     }
@@ -105,7 +107,13 @@ export function EdgeBrainConsole({
       );
       await Promise.all([loadEdgeData(), onChanged()]);
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "挂载目录失败，请确认本机路径存在");
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : isZh
+            ? "挂载目录失败，请确认本机路径存在"
+            : "Failed to mount folder; verify the local path exists",
+      );
     } finally {
       setBusyAction(null);
     }
@@ -166,13 +174,16 @@ export function EdgeBrainConsole({
     setBusyAction("promote-org");
     try {
       const ids = sanitizePreview.items.map((it) => it.claimId);
-      await promoteEdgeClaimsUpstream({ claimIds: ids, targetScope: "org" });
+      await promoteEdgeClaimsUpstream({ claimIds: ids, targetScope: promoteTarget });
       setSanitizePreview(null);
       setSelectedIds([]);
+      const targetName = promoteTarget === "org"
+        ? (isZh ? "组织大脑（L3）" : "Organization Brain (L3)")
+        : (isZh ? "项目大脑（L2）" : "Project Brain (L2)");
       setFeedback(
         isZh
-          ? `已完成端侧 PII 脱敏并晋升 ${ids.length} 条蒸馏结论至组织大脑（0 字节原始敏感文件上传）`
-          : `Promoted ${ids.length} PII-scrubbed claims to Organization Brain (0 raw file bytes uploaded)`,
+          ? `已完成端侧 PII 脱敏并晋升 ${ids.length} 条蒸馏结论至${targetName}（0 字节原始敏感文件上传）`
+          : `Promoted ${ids.length} PII-scrubbed claims to ${targetName} (0 raw file bytes uploaded)`,
       );
       await Promise.all([loadEdgeData(), onChanged()]);
     } finally {
@@ -192,7 +203,13 @@ export function EdgeBrainConsole({
       );
       await loadEdgeData();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "同步离线镜像失败");
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : isZh
+            ? "同步离线镜像失败"
+            : "Failed to sync offline mirror",
+      );
     } finally {
       setBusyAction(null);
     }
@@ -323,8 +340,17 @@ export function EdgeBrainConsole({
             value={folderPath}
             onChange={(e) => setFolderPath(e.currentTarget.value)}
             placeholder={isZh ? "输入本机绝对路径，例如 /Users/you/Documents/项目资料" : "/Users/you/Documents/Notes"}
+            aria-label={isZh ? "本地文件夹路径" : "Local folder path"}
             data-testid="edge-watched-folder-path"
             className="flex-1"
+          />
+          <Input
+            value={folderLabel}
+            onChange={(e) => setFolderLabel(e.currentTarget.value)}
+            placeholder={isZh ? "目录别名（可选）" : "Alias (optional)"}
+            aria-label={isZh ? "挂载目录别名" : "Folder alias"}
+            data-testid="edge-watched-folder-label"
+            className="sm:w-40"
           />
           <label className="inline-flex shrink-0 items-center gap-1.5 text-12 text-foreground">
             <input
@@ -388,6 +414,8 @@ export function EdgeBrainConsole({
                     size="xs"
                     variant="ghost"
                     disabled={busyAction !== null}
+                    aria-label={isZh ? `移除挂载目录 ${f.label}` : `Remove watched folder ${f.label}`}
+                    title={isZh ? `移除挂载目录 ${f.label}` : `Remove watched folder ${f.label}`}
                     onClick={() => void handleRemoveFolder(f.id)}
                   >
                     <Trash2 aria-hidden className="h-3 w-3 text-destructive" />
@@ -438,13 +466,36 @@ export function EdgeBrainConsole({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded bg-primary/15 px-1.5 py-0.5 text-10 font-semibold text-primary">
-                        {hit.scope} · {hit.kind}
+                        {(isZh
+                          ? ({ chat_session: "会话", personal: "个人大脑", project: "项目大脑", org: "组织大脑" } as Record<string, string>)[hit.scope]
+                          : ({ chat_session: "Session", personal: "Personal", project: "Project", org: "Org Brain" } as Record<string, string>)[hit.scope]) ?? hit.scope}
+                        {" · "}
+                        {(isZh
+                          ? ({ decision: "决定", goal: "目标", preference: "偏好", fact: "事实", todo: "待办", risk: "风险", hypothesis: "猜测" } as Record<string, string>)[hit.kind]
+                          : ({ decision: "Decision", goal: "Goal", preference: "Preference", fact: "Fact", todo: "To-do", risk: "Risk", hypothesis: "Hypothesis" } as Record<string, string>)[hit.kind]) ?? hit.kind}
                       </span>
-                      {hit.channels.map((ch) => (
-                        <span key={ch} className="rounded border border-border-subtle bg-card px-1.5 py-0.5 text-10 text-muted-foreground">
-                          {ch}
-                        </span>
-                      ))}
+                      {hit.channels.map((ch) => {
+                        const channelLabel = isZh
+                          ? ({
+                              fts: "全文检索",
+                              vector: "语义向量",
+                              graph: "双跳图谱",
+                              entity: "实体对齐",
+                              contested_pair: "冲突成对",
+                            } as Record<string, string>)[ch] ?? ch
+                          : ({
+                              fts: "FTS",
+                              vector: "Vector",
+                              graph: "2-Hop Graph",
+                              entity: "Entity",
+                              contested_pair: "Conflict Pair",
+                            } as Record<string, string>)[ch] ?? ch;
+                        return (
+                          <span key={ch} className="rounded border border-border-subtle bg-card px-1.5 py-0.5 text-10 text-muted-foreground">
+                            {channelLabel}
+                          </span>
+                        );
+                      })}
                     </div>
                     <span className="text-10 tabular-nums text-muted-foreground">RRF {hit.score}</span>
                   </div>
@@ -477,19 +528,98 @@ export function EdgeBrainConsole({
                 : "Automatically scrubs emails, phone numbers, IDs, and API keys on-device before promoting distilled claims."}
             </p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={personal.claims.length === 0 || busyAction !== null}
-            data-testid="edge-preview-sanitize-btn"
-            onClick={() => void handlePreviewSanitize()}
-            className="gap-1.5"
-          >
-            <Sparkles aria-hidden className="h-3.5 w-3.5 text-primary" />
-            <span>{isZh ? "预览端侧脱敏并晋升" : "Preview PII Scrub & Promote"}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-control border border-border-subtle bg-muted/40 p-0.5 text-11" role="group" aria-label={isZh ? "晋升目标层级" : "Promotion target scope"}>
+              <button
+                type="button"
+                data-testid="edge-promote-target-org"
+                onClick={() => setPromoteTarget("org")}
+                className={`rounded-control px-2 py-1 font-medium transition-colors duration-fast ${promoteTarget === "org" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {isZh ? "组织大脑 L3" : "Org Brain L3"}
+              </button>
+              <button
+                type="button"
+                data-testid="edge-promote-target-project"
+                onClick={() => setPromoteTarget("project")}
+                className={`rounded-control px-2 py-1 font-medium transition-colors duration-fast ${promoteTarget === "project" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {isZh ? "项目大脑 L2" : "Project Brain L2"}
+              </button>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={personal.claims.length === 0 || busyAction !== null}
+              data-testid="edge-preview-sanitize-btn"
+              onClick={() => void handlePreviewSanitize()}
+              className="gap-1.5"
+            >
+              <Sparkles aria-hidden className="h-3.5 w-3.5 text-primary" />
+              <span>
+                {selectedIds.length > 0
+                  ? (isZh ? `预览脱敏已选 (${selectedIds.length})` : `Preview Selected (${selectedIds.length})`)
+                  : (isZh ? "预览端侧脱敏并晋升" : "Preview PII Scrub & Promote")}
+              </span>
+            </Button>
+          </div>
         </div>
+
+        {personal.claims.length > 0 && !sanitizePreview ? (
+          <div className="mt-3 space-y-1.5" data-testid="edge-selectable-claims-list">
+            <div className="flex items-center justify-between gap-2 text-11 text-muted-foreground">
+              <span>{isZh ? "勾选需蒸馏晋升的个人结论（未勾选时默认预览最新 5 条）：" : "Select personal claims to scrub & promote (defaults to latest 5):"}</span>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="edge-select-all-claims-btn"
+                  onClick={() => setSelectedIds(personal.claims.slice(0, 8).map((c) => c.id))}
+                  className="text-11 text-primary transition-colors duration-fast hover:underline"
+                >
+                  {isZh ? "全选本页" : "Select All"}
+                </button>
+                {selectedIds.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    className="text-11 text-muted-foreground transition-colors duration-fast hover:text-foreground hover:underline"
+                  >
+                    {isZh ? "清空选择" : "Clear"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="max-h-40 space-y-1 overflow-y-auto pr-1">
+              {personal.claims.slice(0, 8).map((c) => {
+                const checked = selectedIds.includes(c.id);
+                return (
+                  <label
+                    key={c.id}
+                    className="flex cursor-pointer items-start gap-2 rounded-md border border-border-subtle bg-muted/15 px-2.5 py-1.5 text-12 transition-colors duration-fast hover:bg-muted/30"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      data-testid={`edge-claim-checkbox-${c.id}`}
+                      onChange={(e) => {
+                        const next = e.currentTarget.checked
+                          ? [...selectedIds, c.id]
+                          : selectedIds.filter((id) => id !== c.id);
+                        setSelectedIds(next);
+                      }}
+                      className="mt-0.5 rounded border-border"
+                    />
+                    <span className="line-clamp-2 flex-1 text-foreground">{c.statement}</span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-10 text-muted-foreground">
+                      {claimKindLabel(c.kind, locale)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         {sanitizePreview ? (
           <div className="mt-3 space-y-3 rounded-card border border-border bg-muted/20 p-3" data-testid="edge-sanitize-preview-card">

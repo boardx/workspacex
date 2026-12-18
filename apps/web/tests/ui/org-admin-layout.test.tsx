@@ -2,11 +2,35 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import OrgAdminLayout from "@/app/org-admin/layout";
 
-const viewer = vi.hoisted(() => ({ status: "authenticated", retry: vi.fn(), logout: vi.fn(), role: "consultant", pathname: "/org-admin/members", replace: vi.fn() }));
+const viewer = vi.hoisted(() => ({
+  status: "authenticated",
+  retry: vi.fn(),
+  logout: vi.fn(),
+  role: "consultant",
+  sessionToken: null as string | null,
+  pathname: "/org-admin/members",
+  replace: vi.fn(),
+}));
 vi.mock("@/components/session/session-provider", () => {
   const useSession = () => ({
     status: viewer.status,
-    identity: viewer.status === "authenticated" ? { orgRole: viewer.role } : null,
+    identity:
+      viewer.status === "authenticated"
+        ? {
+            orgRole: viewer.role,
+            user: { id: "u-guest", email: "local@workspacex.local", displayName: "Local User" },
+            org: { id: "guest-local-org", name: "Local Workspace" },
+          }
+        : null,
+    session: viewer.sessionToken
+      ? {
+          sessionToken: viewer.sessionToken,
+          userId: "u-guest",
+          currentOrgId: "guest-local-org",
+          organizations: [{ id: "guest-local-org", name: "Local Workspace" }],
+        }
+      : null,
+    switchOrganization: vi.fn(),
     retry: viewer.retry,
     logout: viewer.logout,
   });
@@ -21,6 +45,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   viewer.status = "authenticated";
+  viewer.sessionToken = null;
   window.history.replaceState(null, "", "/");
 });
 
@@ -67,6 +92,16 @@ describe("organization administration layout", () => {
     viewer.role = "admin";
     render(<OrgAdminLayout>Administration content</OrgAdminLayout>);
     expect(screen.getByText("Administration content")).toBeInTheDocument();
+    expect(viewer.replace).not.toHaveBeenCalled();
+  });
+
+  it("shows a fail-closed administrator required notice in local guest mode without silently bouncing away", () => {
+    viewer.role = "member";
+    viewer.sessionToken = "guest-local-offline";
+    viewer.pathname = "/org-admin/members";
+    render(<OrgAdminLayout>Administration content</OrgAdminLayout>);
+    expect(screen.queryByText("Administration content")).toBeNull();
+    expect(screen.getByTestId("org-admin-guest-denied")).toBeInTheDocument();
     expect(viewer.replace).not.toHaveBeenCalled();
   });
 });

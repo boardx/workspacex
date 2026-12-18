@@ -161,6 +161,29 @@ function setActiveReadAloudMessageId(nextId: string | null): void {
   for (const listener of readAloudListeners) listener();
 }
 
+let activeReadAloudAudio: HTMLAudioElement | null = null;
+let activeReadAloudObjectUrl: string | null = null;
+
+function stopActiveReadAloudAudio(): void {
+  if (activeReadAloudAudio) {
+    try {
+      activeReadAloudAudio.pause();
+      activeReadAloudAudio.src = "";
+    } catch {
+      /* ignore */
+    }
+    activeReadAloudAudio = null;
+  }
+  if (activeReadAloudObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeReadAloudObjectUrl);
+    } catch {
+      /* ignore */
+    }
+    activeReadAloudObjectUrl = null;
+  }
+}
+
 export function CopilotKitV2ReadAloudButton({
   messageId,
   text,
@@ -179,6 +202,7 @@ export function CopilotKitV2ReadAloudButton({
     return () => {
       readAloudListeners.delete(sync);
       if (activeReadAloudMessageId === messageId) {
+        stopActiveReadAloudAudio();
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           try {
             window.speechSynthesis.cancel();
@@ -194,14 +218,8 @@ export function CopilotKitV2ReadAloudButton({
   const cleaned = stripThinkTags(text);
   if (cleaned === "") return null;
 
-  const handleToggle = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    if (activeReadAloudMessageId === messageId) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        /* ignore */
-      }
+  const speakWithWebSpeechFallback = () => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setActiveReadAloudMessageId(null);
       return;
     }
@@ -210,20 +228,84 @@ export function CopilotKitV2ReadAloudButton({
       const utterance = new SpeechSynthesisUtterance(cleaned);
       utterance.lang = /[\u4e00-\u9fa5]/.test(cleaned) ? "zh-CN" : "en-US";
       utterance.onend = () => {
-        if (activeReadAloudMessageId === messageId) {
-          setActiveReadAloudMessageId(null);
-        }
+        if (activeReadAloudMessageId === messageId) setActiveReadAloudMessageId(null);
       };
       utterance.onerror = () => {
-        if (activeReadAloudMessageId === messageId) {
-          setActiveReadAloudMessageId(null);
-        }
+        if (activeReadAloudMessageId === messageId) setActiveReadAloudMessageId(null);
       };
       setActiveReadAloudMessageId(messageId);
       window.speechSynthesis.speak(utterance);
     } catch {
       setActiveReadAloudMessageId(null);
     }
+  };
+
+  const handleToggle = () => {
+    if (typeof window === "undefined") return;
+    if (activeReadAloudMessageId === messageId) {
+      stopActiveReadAloudAudio();
+      if ("speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          /* ignore */
+        }
+      }
+      setActiveReadAloudMessageId(null);
+      return;
+    }
+    stopActiveReadAloudAudio();
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        /* ignore */
+      }
+    }
+    const isLocalHost =
+      window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
+    if (isLocalHost) {
+      setActiveReadAloudMessageId(messageId);
+      void fetch("/_core/audio/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: cleaned.slice(0, 1200) }),
+      })
+        .then(async (res) => {
+          if (activeReadAloudMessageId !== messageId) return;
+          const ct = res.headers.get("content-type") ?? "";
+          if (!res.ok || !ct.startsWith("audio/")) {
+            speakWithWebSpeechFallback();
+            return;
+          }
+          const blob = await res.blob();
+          if (activeReadAloudMessageId !== messageId || blob.size < 64) {
+            speakWithWebSpeechFallback();
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          activeReadAloudObjectUrl = url;
+          activeReadAloudAudio = audio;
+          audio.onended = () => {
+            stopActiveReadAloudAudio();
+            if (activeReadAloudMessageId === messageId) setActiveReadAloudMessageId(null);
+          };
+          audio.onerror = () => {
+            stopActiveReadAloudAudio();
+            if (activeReadAloudMessageId === messageId) speakWithWebSpeechFallback();
+          };
+          await audio.play().catch(() => {
+            stopActiveReadAloudAudio();
+            speakWithWebSpeechFallback();
+          });
+        })
+        .catch(() => {
+          if (activeReadAloudMessageId === messageId) speakWithWebSpeechFallback();
+        });
+      return;
+    }
+    speakWithWebSpeechFallback();
   };
 
   const label = speaking

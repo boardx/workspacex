@@ -86,7 +86,7 @@ export function ChatMaterialsPanel({
         <FileText aria-hidden className="h-4 w-4 text-muted-foreground" />
         <h2 className="flex-1 text-12 font-medium">{materials ? t("chatInspector.materials.count", { count: materials.items.length }) : t("chatInspector.materials")}</h2>
         {onDirectUpload ? (
-          <RightPanelDirectUploadButton onUploadFiles={onDirectUpload} disabled={!hasSelection || readOnlyReason !== null} />
+          <RightPanelDirectUploadButton onUploadFiles={onDirectUpload} disabled={readOnlyReason !== null} />
         ) : uploadCtl ? (
           <ChatSidebarUploadButton ctl={uploadCtl} disabled={!hasSelection || readOnlyReason !== null} />
         ) : null}

@@ -66,6 +66,14 @@ const SLOT_IDS: readonly ModelCapabilitySlotId[] = [
   "image.generate",
 ];
 
+const LOCAL_ONLY_MODEL_IDS = new Set([
+  "qwen3.5:4b",
+  "qwen3-asr-0.6b-int8",
+  "qwen3-embedding:0.6b",
+  "pp-ocrv5-mobile",
+  "flux2-klein-4b",
+]);
+
 const SLOT_MODEL_SUGGESTIONS: Readonly<Record<ModelCapabilitySlotId, readonly string[]>> = {
   "chat.fast": ["qwen3.5:4b", "qwen3.8-flash", "deepseek-v4.1-flash", "gpt-6-luna", "claude-haiku-5-5", "gemini-3.8-flash"],
   "chat.reasoning": ["qwen3.5:4b", "qwen4-max", "qwen3.8-max", "deepseek-v4-pro", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "gpt-6.3-astra", "gpt-6.2-sol", "gemini-4-carbon"],
@@ -346,20 +354,21 @@ export function ModelRoutingPolicyPanel({
   };
 
   const handleResetLocal = async () => {
-    const fresh = createDefaultPolicyForPreset("local-only");
+    const defaultPreset: ModelPolicyPreset = isCloudWeb ? "hybrid-cn" : "local-only";
+    const fresh = createDefaultPolicyForPreset(defaultPreset);
     setPolicy(fresh);
     setByokApiKeyInput("");
     setClearByokKey(true);
     const res = await saveModelRoutingPolicy(
       {
-        preset: "local-only",
+        preset: defaultPreset,
         slots: fresh.slots,
         byok: { enabled: false, clearApiKey: true },
-        budget: { limitTokens: null, autoDowngradeToLocal: true },
-        privacyLock: { lockLocalAttachments: true, blockCloudForSensitiveDocs: true },
+        budget: { limitTokens: null, autoDowngradeToLocal: !isCloudWeb },
+        privacyLock: { lockLocalAttachments: !isCloudWeb, blockCloudForSensitiveDocs: !isCloudWeb },
         fallbackRules: {
-          onLocalUnavailable: "fail",
-          onCloudUnavailable: "fallback-local",
+          onLocalUnavailable: isCloudWeb ? "fallback-cloud" : "fail",
+          onCloudUnavailable: isCloudWeb ? "fail" : "fallback-local",
           requireCloudAuthorization: true,
         },
       },
@@ -368,7 +377,9 @@ export function ModelRoutingPolicyPanel({
     setPolicy(res.policy);
     setClearByokKey(false);
     onPolicySaved?.(res.policy);
-    setSaveNotice({ key: "shell.modelPolicy.notice.resetLocal" });
+    setSaveNotice({
+      key: isCloudWeb ? "shell.modelPolicy.notice.savedRemote" : "shell.modelPolicy.notice.resetLocal",
+    });
   };
 
   const handlePullModel = async (modelId: string) => {
@@ -640,11 +651,20 @@ export function ModelRoutingPolicyPanel({
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-11 text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-11 text-muted-foreground">
           {loadingPolicy ? (
             <span>{t("shell.modelPolicy.syncing")}</span>
           ) : (
-            <span>{t("shell.modelPolicy.currentPreset", { preset: policy.preset })}</span>
+            <span>{t("shell.modelPolicy.currentPreset", { preset: t(PRESET_TITLE_KEYS[policy.preset]) })}</span>
+          )}
+          {renderedSaveNotice && (
+            <span
+              data-testid="policy-save-status-top"
+              role="status"
+              className="rounded-full border border-success-tint-foreground/20 bg-success-tint px-2 py-0.5 text-10 font-medium text-success-tint-foreground"
+            >
+              {renderedSaveNotice}
+            </span>
           )}
           <Button
             type="button"
@@ -652,7 +672,9 @@ export function ModelRoutingPolicyPanel({
             variant="ghost"
             onClick={() => {
               void refreshPolicy();
-              void refreshModels();
+              if (!isCloudWeb) {
+                void refreshModels();
+              }
             }}
           >
             <RefreshCw aria-hidden className="mr-1 h-3 w-3" />
@@ -776,13 +798,27 @@ export function ModelRoutingPolicyPanel({
                     {locale === "en" ? "Sign In" : "立即登录"}
                   </Link>
                   <Link
-                    href="/register"
+                    href="/auth/register"
                     data-testid="policy-cloud-auth-register-btn"
                     className="inline-flex items-center rounded-control border border-border bg-card px-3 py-1 text-12 font-medium text-foreground transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {locale === "en" ? "Register Free" : "免费注册"}
                   </Link>
                 </div>
+              </div>
+            ) : null}
+            {policy.preset === "custom" && !policy.byok.enabled && !policy.byok.apiKeyConfigured ? (
+              <div
+                data-testid="policy-byok-setup-hint"
+                role="status"
+                className="flex items-start gap-2 rounded-card border border-border bg-muted/40 p-2.5 text-11 text-muted-foreground"
+              >
+                <KeyRound aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                <span>
+                  {locale === "en"
+                    ? "Plan D (Custom BYOK) selected: enable BYOK below and enter your OpenAI / Anthropic / DeepSeek / custom vLLM endpoint & API key, or mix individual capability slots freely."
+                    : "已切换至套餐 D（自定义 BYOK / 私有网关）：请在下方开启 BYOK 并填入自有 API Key 或私有 vLLM 地址，也可单独按能力槽位自由混搭。"}
+                </span>
               </div>
             ) : null}
           </section>
@@ -802,7 +838,16 @@ export function ModelRoutingPolicyPanel({
                     ? t(COST_TIER_KEYS[slot.costTier])
                     : (slot.costBadge ?? t(COST_TIER_KEYS[slot.costTier]));
                 const testSuffix = slotTestIdSuffix(slotId);
-                const suggestions = SLOT_MODEL_SUGGESTIONS[slotId];
+                const rawSuggestions = SLOT_MODEL_SUGGESTIONS[slotId];
+                const suggestions = isCloudWeb
+                  ? rawSuggestions.filter((m) => !LOCAL_ONLY_MODEL_IDS.has(m))
+                  : rawSuggestions;
+                const effectiveTarget =
+                  isCloudWeb && slot.target === "local" ? "cloud" : slot.target;
+                const effectiveModelId =
+                  isCloudWeb && LOCAL_ONLY_MODEL_IDS.has(slot.modelId)
+                    ? (suggestions[0] ?? slot.modelId)
+                    : slot.modelId;
                 return (
                   <div
                     key={slotId}
@@ -827,7 +872,7 @@ export function ModelRoutingPolicyPanel({
                       <select
                         aria-label={t("shell.modelPolicy.targetAria", { label: slotLabel })}
                         data-testid={`policy-slot-target-${testSuffix}`}
-                        value={slot.target}
+                        value={effectiveTarget}
                         onChange={(e) =>
                           handleUpdateSlot(slotId, {
                             target: e.target.value as "local" | "cloud" | "private",
@@ -835,7 +880,9 @@ export function ModelRoutingPolicyPanel({
                         }
                         className="h-8 rounded-control border border-border bg-card px-2 text-12 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground"
                       >
-                        <option value="local">{t("shell.modelPolicy.target.local")}</option>
+                        {!isCloudWeb && (
+                          <option value="local">{t("shell.modelPolicy.target.local")}</option>
+                        )}
                         <option value="cloud">{t("shell.modelPolicy.target.cloud")}</option>
                         <option value="private">{t("shell.modelPolicy.target.private")}</option>
                       </select>
@@ -843,7 +890,7 @@ export function ModelRoutingPolicyPanel({
                       <select
                         aria-label={t("shell.modelPolicy.modelAria", { label: slotLabel })}
                         data-testid={`policy-slot-model-${testSuffix}`}
-                        value={suggestions.includes(slot.modelId) ? slot.modelId : "__custom__"}
+                        value={suggestions.includes(effectiveModelId) ? effectiveModelId : "__custom__"}
                         onChange={(e) => {
                           if (e.target.value !== "__custom__") {
                             handleUpdateSlot(slotId, { modelId: e.target.value });
@@ -856,8 +903,8 @@ export function ModelRoutingPolicyPanel({
                             {m}
                           </option>
                         ))}
-                        {!suggestions.includes(slot.modelId) && (
-                          <option value="__custom__">{slot.modelId}</option>
+                        {!suggestions.includes(effectiveModelId) && (
+                          <option value="__custom__">{effectiveModelId}</option>
                         )}
                       </select>
                     </div>
@@ -928,6 +975,15 @@ export function ModelRoutingPolicyPanel({
                     )
                   }
                 />
+                {policy.byok.enabled &&
+                  Boolean(policy.byok.endpoint?.trim()) &&
+                  !/^https?:\/\//i.test(policy.byok.endpoint?.trim() ?? "") && (
+                    <p data-testid="byok-endpoint-warning" role="alert" className="text-11 text-destructive">
+                      {locale === "en"
+                        ? "Endpoint URL must start with https:// or http://"
+                        : "私有网关地址须以 https:// 或 http:// 开头"}
+                    </p>
+                  )}
 
                 <Input
                   aria-label={t("shell.modelPolicy.byok.modelAria")}
@@ -1016,6 +1072,39 @@ export function ModelRoutingPolicyPanel({
                     }}
                   />
                 </div>
+                <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                  {(
+                    [
+                      { id: "500k", label: "500K", value: 500_000 },
+                      { id: "2m", label: "2M", value: 2_000_000 },
+                      { id: "10m", label: "10M", value: 10_000_000 },
+                      { id: "unlimited", label: locale === "en" ? "Unlimited" : "不限额", value: null },
+                    ] as const
+                  ).map((chip) => {
+                    const active = policy.budget.limitTokens === chip.value;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        data-testid={`budget-preset-${chip.id}`}
+                        onClick={() =>
+                          setPolicy((prev) =>
+                            applyPolicyUpdateLocally(prev, {
+                              budget: { limitTokens: chip.value },
+                            }),
+                          )
+                        }
+                        className={`rounded-full border px-2 py-0.5 text-10 font-medium transition-colors duration-fast ${
+                          active
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 {budgetLimit !== null && (
                   <div className="space-y-1">
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -1039,21 +1128,23 @@ export function ModelRoutingPolicyPanel({
                     </p>
                   </div>
                 )}
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-11">
-                  <input
-                    type="checkbox"
-                    data-testid="budget-autodowngrade-toggle"
-                    checked={policy.budget.autoDowngradeToLocal}
-                    onChange={(e) =>
-                      setPolicy((prev) =>
-                        applyPolicyUpdateLocally(prev, {
-                          budget: { autoDowngradeToLocal: e.target.checked },
-                        }),
-                      )
-                    }
-                  />
-                  {t("shell.modelPolicy.budget.autoDowngrade")}
-                </label>
+                {!isCloudWeb && (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-11">
+                    <input
+                      type="checkbox"
+                      data-testid="budget-autodowngrade-toggle"
+                      checked={policy.budget.autoDowngradeToLocal}
+                      onChange={(e) =>
+                        setPolicy((prev) =>
+                          applyPolicyUpdateLocally(prev, {
+                            budget: { autoDowngradeToLocal: e.target.checked },
+                          }),
+                        )
+                      }
+                    />
+                    {t("shell.modelPolicy.budget.autoDowngrade")}
+                  </label>
+                )}
               </div>
 
               <div className="space-y-1.5 border-t border-border pt-2">
@@ -1076,47 +1167,81 @@ export function ModelRoutingPolicyPanel({
                   />
                   {t("shell.modelPolicy.privacy.lockAttachments")}
                 </label>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <select
-                    aria-label={t("shell.modelPolicy.fallback.localAria")}
-                    data-testid="fallback-local-unavailable-select"
-                    disabled={policy.preset === "local-only"}
-                    value={policy.fallbackRules.onLocalUnavailable}
+                <label className="flex cursor-pointer items-center gap-1.5 text-11">
+                  <input
+                    type="checkbox"
+                    data-testid="privacy-lock-sensitive-docs-toggle"
+                    checked={policy.privacyLock.blockCloudForSensitiveDocs}
                     onChange={(e) =>
                       setPolicy((prev) =>
                         applyPolicyUpdateLocally(prev, {
-                          fallbackRules: {
-                            onLocalUnavailable: e.target.value as "fail" | "fallback-cloud",
-                          },
+                          privacyLock: { blockCloudForSensitiveDocs: e.target.checked },
                         }),
                       )
                     }
-                    className="h-8 rounded-control border border-border bg-background px-2 text-11 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground"
-                  >
-                    <option value="fail">{t("shell.modelPolicy.fallback.localFail")}</option>
-                    <option value="fallback-cloud">{t("shell.modelPolicy.fallback.localCloud")}</option>
-                  </select>
+                  />
+                  <span>
+                    {locale === "en"
+                      ? "Block cloud upload for sensitive documents (on-device PII scrub only)"
+                      : "敏感文档禁止直传云端（仅允许端侧 PII 脱敏后晋升结论）"}
+                  </span>
+                </label>
+                {!isCloudWeb && (
+                  <p className="text-10 text-muted-foreground">
+                    <Link
+                      href="/brain?tab=edge"
+                      data-testid="privacy-lock-kg-edge-link"
+                      className="font-medium text-primary transition-colors duration-fast hover:underline"
+                    >
+                      {locale === "en"
+                        ? "Open Edge Brain PII Sanitizer & Zero-Raw-Byte Org Promotion →"
+                        : "打开端侧大脑 PII 脱敏与 0 原始字节组织晋升控制台 →"}
+                    </Link>
+                  </p>
+                )}
 
-                  <select
-                    aria-label={t("shell.modelPolicy.fallback.cloudAria")}
-                    data-testid="fallback-cloud-unavailable-select"
-                    value={policy.fallbackRules.onCloudUnavailable}
-                    onChange={(e) =>
-                      setPolicy((prev) =>
-                        applyPolicyUpdateLocally(prev, {
-                          fallbackRules: {
-                            onCloudUnavailable: e.target.value as "fail" | "fallback-local",
-                          },
-                        }),
-                      )
-                    }
-                    className="h-8 rounded-control border border-border bg-background px-2 text-11 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <option value="fallback-local">{t("shell.modelPolicy.fallback.cloudLocal")}</option>
-                    <option value="fail">{t("shell.modelPolicy.fallback.cloudFail")}</option>
-                  </select>
-                </div>
+                {!isCloudWeb && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <select
+                      aria-label={t("shell.modelPolicy.fallback.localAria")}
+                      data-testid="fallback-local-unavailable-select"
+                      disabled={policy.preset === "local-only"}
+                      value={policy.fallbackRules.onLocalUnavailable}
+                      onChange={(e) =>
+                        setPolicy((prev) =>
+                          applyPolicyUpdateLocally(prev, {
+                            fallbackRules: {
+                              onLocalUnavailable: e.target.value as "fail" | "fallback-cloud",
+                            },
+                          }),
+                        )
+                      }
+                      className="h-8 rounded-control border border-border bg-background px-2 text-11 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground"
+                    >
+                      <option value="fail">{t("shell.modelPolicy.fallback.localFail")}</option>
+                      <option value="fallback-cloud">{t("shell.modelPolicy.fallback.localCloud")}</option>
+                    </select>
+
+                    <select
+                      aria-label={t("shell.modelPolicy.fallback.cloudAria")}
+                      data-testid="fallback-cloud-unavailable-select"
+                      value={policy.fallbackRules.onCloudUnavailable}
+                      onChange={(e) =>
+                        setPolicy((prev) =>
+                          applyPolicyUpdateLocally(prev, {
+                            fallbackRules: {
+                              onCloudUnavailable: e.target.value as "fail" | "fallback-local",
+                            },
+                          }),
+                        )
+                      }
+                      className="h-8 rounded-control border border-border bg-background px-2 text-11 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="fallback-local">{t("shell.modelPolicy.fallback.cloudLocal")}</option>
+                      <option value="fail">{t("shell.modelPolicy.fallback.cloudFail")}</option>
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
           </section>
@@ -1129,7 +1254,9 @@ export function ModelRoutingPolicyPanel({
               data-testid="policy-reset-local-btn"
               onClick={() => void handleResetLocal()}
             >
-              {t("shell.modelPolicy.resetLocal")}
+              {isCloudWeb
+                ? (locale === "en" ? "Reset Cloud Default" : "恢复云端默认策略")
+                : t("shell.modelPolicy.resetLocal")}
             </Button>
             <div className="flex items-center gap-2">
               {renderedSaveNotice && (

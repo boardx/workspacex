@@ -656,6 +656,10 @@ pub fn promote_claims_to_scope(
             .map_err(|e| e.to_string())?;
 
         if let Some(existing_id) = existing_target {
+            let _ = conn.execute(
+                "UPDATE local_kg_claims SET supporting_count = supporting_count + 1, updated_at = ?1 WHERE id = ?2",
+                params![now, existing_id],
+            );
             results.push(json!({
                 "claimId": cid,
                 "outcome": "merged_into_existing",
@@ -973,6 +977,67 @@ pub fn apply_human_action(
                 let _ = conn.execute("DELETE FROM local_kg_objects WHERE id = ?1", params![drop_id]);
             }
         }
+        "createClaim" => {
+            if let Some(stmt_raw) = action.get("statement").and_then(|v| v.as_str()) {
+                let clean = stmt_raw.trim();
+                if !clean.is_empty() {
+                    let cid = format!("clm-{}", Uuid::new_v4().simple());
+                    let raw_kind = action.get("kind").and_then(|v| v.as_str()).unwrap_or("fact");
+                    let claim_kind = match raw_kind {
+                        "fact" | "decision" | "hypothesis" | "preference" | "goal" | "todo" => raw_kind,
+                        _ => "fact",
+                    };
+                    let raw_sk = action
+                        .get("sourceKind")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("chat_message");
+                    let source_kind = match raw_sk {
+                        "chat_message" | "attachment" | "whiteboard" | "transcript" | "survey" | "interview" => raw_sk,
+                        _ => "attachment",
+                    };
+                    let source_ref = action
+                        .get("sourceRef")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.trim().is_empty())
+                        .unwrap_or(&cid);
+                    let todo_status = if claim_kind == "todo" { Some("open") } else { None };
+                    let vec_blob = encode_f32_blob(&compute_local_ngram_embedding(clean));
+                    let _ = conn.execute(
+                        "INSERT INTO local_kg_claims (
+                            id, org_id, scope_kind, scope_id, claim_kind, statement, status, confidence,
+                            created_by, reviewed_by, supersedes_claim_id, derived_from_claim_id,
+                            about_object_ids_json, supporting_count, contradicting_count,
+                            source_kind, source_ref, source_title, source_excerpt, file_hash,
+                            privacy_lock, valid_until, todo_status, vector_blob, vector_model, created_at, updated_at
+                         ) VALUES (
+                            ?1, ?2, ?3, ?4, ?5, ?6, 'accepted', 0.95,
+                            'human', ?7, NULL, NULL,
+                            '[]', 1, 0,
+                            ?8, ?9, '', ?6, NULL,
+                            0, NULL, ?10, ?11, 'local-ngram-v1', ?12, ?12
+                         )",
+                        params![
+                            cid,
+                            DEFAULT_LOCAL_ORG_ID,
+                            scope_kind,
+                            scope_id,
+                            claim_kind,
+                            clean,
+                            LOCAL_PERSONAL_SCOPE_ID,
+                            source_kind,
+                            source_ref,
+                            todo_status,
+                            vec_blob,
+                            now
+                        ],
+                    );
+                    let _ = conn.execute(
+                        "INSERT INTO local_kg_claims_fts (claim_id, statement, source_excerpt) VALUES (?1, ?2, ?2)",
+                        params![cid, clean],
+                    );
+                }
+            }
+        }
         _ => {}
     }
 
@@ -1075,10 +1140,28 @@ pub fn recall_hybrid(
                     Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
                 }) {
                     for (cid, rel) in rows.flatten() {
+                        let dst_label: String = conn
+                            .query_row(
+                                "SELECT statement FROM local_kg_claims WHERE id = ?1",
+                                params![&cid],
+                                |r| r.get::<_, String>(0),
+                            )
+                            .ok()
+                            .map(|s| {
+                                let trimmed = s.trim();
+                                let snippet: String = trimmed.chars().take(28).collect();
+                                if trimmed.chars().count() > 28 {
+                                    format!("{snippet}…")
+                                } else {
+                                    snippet
+                                }
+                            })
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| cid.clone());
                         graph_paths.entry(cid).or_default().push(json!({
                             "from": seed_name,
                             "relation": rel,
-                            "to": "关联结论"
+                            "to": dst_label
                         }));
                     }
                 }
@@ -1165,7 +1248,7 @@ pub fn recall_hybrid(
             } else {
                 cosine_similarity(&q_ngram, &stored_vec)
             };
-            if sim > 0.18 {
+            if sim > 0.34 {
                 rrf_score += (sim as f64) * 0.025;
                 channels.push("vector");
             }
@@ -1261,6 +1344,13 @@ pub fn recall_hybrid(
     Ok(scored
         .into_iter()
         .map(|s| {
+            let reasons = if s.status == "contested" {
+                vec!["recall", "paired"]
+            } else if s.graph_path.is_some() {
+                vec!["recall", "lead"]
+            } else {
+                vec!["recall"]
+            };
             json!({
                 "claimId": s.id,
                 "statement": s.statement,
@@ -1269,10 +1359,65 @@ pub fn recall_hybrid(
                 "scope": s.scope_kind,
                 "saidAt": s.created_at,
                 "channels": s.channels,
-                "retrievalReasons": ["included"],
+                "retrievalReasons": reasons,
                 "score": s.score,
                 "graphPath": s.graph_path
             })
         })
         .collect())
+}
+
+/// Reads superseded personal claims folded under their active replacement (`KgPersonalReplacedClaim`).
+pub fn read_personal_replaced_claims(conn: &Connection) -> Vec<Value> {
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT live.id, old.id, old.statement, live.created_at
+         FROM local_kg_claims live
+         JOIN local_kg_claims old ON old.id = live.supersedes_claim_id
+         WHERE live.scope_kind = 'personal' AND live.scope_id = ?1
+           AND live.status != 'superseded' AND old.status = 'superseded'
+         ORDER BY live.created_at DESC LIMIT 40",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map(params![LOCAL_PERSONAL_SCOPE_ID], |r| {
+        Ok(json!({
+            "byClaimId": r.get::<_, String>(0)?,
+            "replaces": {
+                "claimId": r.get::<_, String>(1)?,
+                "statement": r.get::<_, String>(2)?
+            },
+            "supersededAt": r.get::<_, String>(3)?,
+            "undo": Value::Null,
+            "step": 1
+        }))
+    }) else {
+        return Vec::new();
+    };
+    rows.flatten().collect()
+}
+
+/// Runs fast (<5ms) federated recall across `chat_session` + `personal` + `org` scopes to ground
+/// interactive chat turns and produce `.strict()` `KgRecalledMemory` citations for `:msgId/memory`.
+pub fn build_chat_turn_kg_grounding(
+    conn: &Connection,
+    thread_id: &str,
+    user_query: &str,
+) -> (Option<String>, Vec<Value>) {
+    let q = user_query.trim();
+    if q.chars().count() < 4 || thread_id.starts_with("aidt-") {
+        return (None, Vec::new());
+    }
+    let items = recall_hybrid(conn, q, None, Some(thread_id), None, 4).unwrap_or_default();
+    if items.is_empty() {
+        return (None, Vec::new());
+    }
+    let mut block = String::from("\n\n【本地知识图谱与组织大脑已记住的相关背景（如与当前问题相关可自然参考）】\n");
+    for (idx, it) in items.iter().enumerate() {
+        let scope = it.get("scope").and_then(|v| v.as_str()).unwrap_or("personal");
+        let stmt = it.get("statement").and_then(|v| v.as_str()).unwrap_or("");
+        if !stmt.is_empty() {
+            block.push_str(&format!("{}. [{}] {}\n", idx + 1, scope, stmt));
+        }
+    }
+    (Some(block), items)
 }

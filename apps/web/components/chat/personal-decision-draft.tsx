@@ -326,6 +326,34 @@ export function PersonalDecisionDraft({
               />
             </label>
 
+            {!isThreadContextMode ? (
+              <div className="flex flex-wrap items-center gap-1.5" data-testid="decision-quick-examples">
+                <span className="text-11 text-muted-foreground">{isEn ? "Examples:" : "一键填入示例："}</span>
+                {(isEn
+                  ? [
+                      { id: "tech", label: "Architecture Choice", q: "Should we adopt local-first SQLite sync or cloud-only storage for our desktop client?" },
+                      { id: "prio", label: "Roadmap Priority", q: "Next quarter, should our 5-person team prioritize enterprise privatization or self-serve SaaS?" },
+                      { id: "buy", label: "Build vs. Buy", q: "Should we build an in-house OCR & knowledge graph pipeline or buy a third-party API?" },
+                    ]
+                  : [
+                      { id: "tech", label: "产品/技术选型", q: "桌面客户端应优先采用端侧 SQLite 本地优先架构，还是纯云端存储方案？" },
+                      { id: "prio", label: "研发优先级排序", q: "下季度 5 人研发团队应优先攻坚企业私有化交付，还是先把标准化 SaaS 自助转化跑通？" },
+                      { id: "buy", label: "自研 vs 采购", q: "核心文档 OCR 与知识图谱抽取管线应该基于开源模型自研，还是采购第三方商业 API？" },
+                    ]
+                ).map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    data-testid={`decision-example-${ex.id}`}
+                    onClick={() => setQuestion(ex.q)}
+                    className="rounded-full border border-border-subtle bg-muted/40 px-2.5 py-0.5 text-11 text-muted-foreground transition-colors duration-fast hover:border-primary/50 hover:bg-primary/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {ex.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
             {/* Collapsible optional constraints (kept in DOM for accessibility & quick fill) */}
             <div className="rounded-control border border-border-subtle bg-muted/20 px-3 py-2">
               <button
