@@ -48,6 +48,8 @@ import {
   createGuestThread,
   deleteGuestThread,
   getGuestThread,
+  hydrateGuestThreadDetailFromCore,
+  hydrateGuestThreadsFromCore,
   isGuestLocalSession,
   listGuestThreads,
   renameGuestThread,
@@ -538,6 +540,7 @@ export function CopilotKitV2Shell({
   const fetchThreadList = React.useCallback(async (): Promise<ListPersonalThreadsOut> => {
     if (!bearer) throw new Error("no session");
     if (isGuestLocal) {
+      await hydrateGuestThreadsFromCore();
       const localList = listGuestThreads(appliedQuery === "" ? null : appliedQuery);
       const seq = ++threadListRequestSeq;
       if (mountedRef.current) applyThreadListResult(sourceKey!, seq, localList);
@@ -711,7 +714,11 @@ export function CopilotKitV2Shell({
   const loadRightPanel = React.useCallback(async () => {
     if (!bearer || !selectedThreadId || !rightKey) return;
     if (isGuestLocal) {
-      const guestDetail = getGuestThread(selectedThreadId);
+      let guestDetail = getGuestThread(selectedThreadId);
+      if (!guestDetail || guestDetail.messages.length === 0) {
+        const hydrated = await hydrateGuestThreadDetailFromCore(selectedThreadId);
+        if (hydrated) guestDetail = hydrated;
+      }
       setThreadDetailResult(guestDetail ? { key: rightKey, value: guestDetail } : null);
       setArtifactsResult({ key: rightKey, value: { items: [] } as unknown as ListThreadArtifactsOut });
       setMaterialsResult({ key: rightKey, value: { items: [] } as unknown as ListThreadAttachmentsOut });

@@ -1,6 +1,9 @@
 "use client";
 import * as React from "react";
+import Link from "next/link";
 import { auth } from "@repo/contracts";
+import { ApiError, getStoredSessionToken } from "@/lib/api-client";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,10 +20,12 @@ export function CreateOrganizationDialog({
   create: (name: string, requestId: string) => Promise<{ orgId: string; orgName: string }>;
   onSelect: (orgId: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [name, setName] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [errorKind, setErrorKind] = React.useState<"invalidName" | "failed" | null>(null);
+  const [errorKind, setErrorKind] = React.useState<
+    "invalidName" | "authRequired" | "emailNotVerified" | "failed" | null
+  >(null);
   const [created, setCreated] = React.useState<{ orgId: string; orgName: string } | null>(null);
   const request = React.useRef<{ name: string; id: string } | null>(null);
   const submitting = React.useRef(false);
@@ -48,14 +53,25 @@ export function CreateOrganizationDialog({
       setErrorKind("invalidName");
       return;
     }
+    const token = getStoredSessionToken();
+    if (!token || isGuestLocalSession(token)) {
+      setErrorKind("authRequired");
+      return;
+    }
     request.current ??= { name: input.data.orgName, id: input.data.requestId };
     submitting.current = true;
     setBusy(true);
     setErrorKind(null);
     try {
       setCreated(await create(request.current.name, request.current.id));
-    } catch {
-      setErrorKind("failed");
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.reasonCode === "SESSION_REVOKED")) {
+        setErrorKind("authRequired");
+      } else if (err instanceof ApiError && err.reasonCode === "EMAIL_NOT_VERIFIED") {
+        setErrorKind("emailNotVerified");
+      } else {
+        setErrorKind("failed");
+      }
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -65,9 +81,17 @@ export function CreateOrganizationDialog({
   const errorMessage =
     errorKind === "invalidName"
       ? t("shell.createOrg.errorInvalidName")
-      : errorKind === "failed"
-        ? t("shell.createOrg.errorFailed")
-        : null;
+      : errorKind === "authRequired"
+        ? locale === "en"
+          ? "Creating an organization requires a WorkspaceX cloud account. Please sign in or register first."
+          : "新建组织需要登录 WorkspaceX 云端账号，当前处于本机免登录模式。请先登录或免费注册后再创建。"
+        : errorKind === "emailNotVerified"
+          ? locale === "en"
+            ? "Please verify your email address before creating an organization."
+            : "当前账号邮箱尚未验证，请先完成邮箱验证后再创建组织。"
+          : errorKind === "failed"
+            ? t("shell.createOrg.errorFailed")
+            : null;
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -116,9 +140,27 @@ export function CreateOrganizationDialog({
               />
             </label>
             {errorMessage && (
-              <p id="organization-create-error" role="alert" className="text-13 text-destructive">
-                {errorMessage}
-              </p>
+              <div id="organization-create-error" role="alert" className="space-y-2 text-13 text-destructive">
+                <p>{errorMessage}</p>
+                {errorKind === "authRequired" ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href="/login"
+                      onClick={() => close(false)}
+                      className="inline-flex items-center rounded-control bg-primary px-3 py-1 text-12 font-medium text-primary-foreground transition-colors duration-fast hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {locale === "en" ? "Sign In" : "立即登录"}
+                    </Link>
+                    <Link
+                      href="/register"
+                      onClick={() => close(false)}
+                      className="inline-flex items-center rounded-control border border-border bg-card px-3 py-1 text-12 font-medium text-foreground transition-colors duration-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {locale === "en" ? "Register Free" : "免费注册"}
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
             )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={() => close(false)}>

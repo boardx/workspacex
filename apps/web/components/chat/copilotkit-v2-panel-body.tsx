@@ -1342,6 +1342,18 @@ function useCopilotKitV2PanelController({
       // 附件行的 spinner/进度条同一份诚实约束（旧轨道 `ChatAttachMaterialModal`
       // 「加入这一轮」按钮同一条禁用逻辑）。
 
+      // Hard fail-closed for Plan B / C while unauthenticated: never silently fall back to local model.
+      if (isGuestLocal) {
+        const currentPolicy = readCachedModelRoutingPolicy();
+        if (currentPolicy.preset === "hybrid-cn" || currentPolicy.preset === "hybrid-flagship") {
+          const planCode = currentPolicy.preset === "hybrid-flagship" ? "C" : "B";
+          setError(
+            `当前已选择套餐 ${planCode}（WorkspaceX 远端云端模型），本机尚未登录。请先点击上方「立即登录」或「免费注册」后再发送，系统不会默认回退到本地模型。`,
+          );
+          return false;
+        }
+      }
+
       const sendAttempt = attemptErrors.begin(false, runTrace.liveSignal.generation);
       const acceptedBefore = acceptedRunEpoch.current;
       sendFailedRef.current = false; setRecoveryDiagnostic(null);

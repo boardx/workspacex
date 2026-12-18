@@ -256,6 +256,148 @@ export function syncGuestThreadMessages(
 
 const summarizedGuestThreadIds = new Set<string>();
 const summarizingGuestThreadIds = new Set<string>();
+let hydratedThreadsFromCore = false;
+let hydratingThreadsPromise: Promise<boolean> | null = null;
+
+/**
+ * Hydrate local guest chat threads from workspacex-core SQLite (`GET /api/chat/threads`)
+ * so historical desktop chats survive port changes, cache clears, and app updates (UB-17).
+ */
+export async function hydrateGuestThreadsFromCore(options?: {
+  readonly baseUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly storage?: Storage;
+  readonly force?: boolean;
+}): Promise<boolean> {
+  if (hydratedThreadsFromCore && !options?.force) return false;
+  if (hydratingThreadsPromise && !options?.force) return hydratingThreadsPromise;
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function") return false;
+
+  const task = (async () => {
+    try {
+      const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
+      const resp = await fetchFn(`${base}/api/chat/threads`, { method: "GET" });
+      if (!resp.ok) return false;
+      const data = (await resp.json()) as {
+        groups?: Array<{
+          cards?: Array<{
+            id?: string;
+            title?: string;
+            pinned?: boolean;
+            lastActivityAt?: string;
+          }>;
+        }>;
+      };
+      const cards = (data.groups ?? []).flatMap((g) => g.cards ?? []);
+      hydratedThreadsFromCore = true;
+      if (cards.length === 0) return false;
+
+      const existing = readRecords(options?.storage);
+      const byId = new Map(existing.map((r) => [r.id, r]));
+      let changed = false;
+      for (const card of cards) {
+        if (!card.id || byId.has(card.id)) continue;
+        const ts = card.lastActivityAt || new Date().toISOString();
+        byId.set(card.id, {
+          id: card.id,
+          title: card.title?.trim() || "本地离线对话",
+          pinned: Boolean(card.pinned),
+          createdAt: ts,
+          updatedAt: ts,
+          messages: [],
+        });
+        changed = true;
+      }
+      if (changed) {
+        const merged = Array.from(byId.values()).sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt),
+        );
+        writeRecords(merged, options?.storage);
+      }
+      return changed;
+    } catch {
+      return false;
+    } finally {
+      hydratingThreadsPromise = null;
+    }
+  })();
+
+  hydratingThreadsPromise = task;
+  return task;
+}
+
+/**
+ * Hydrate messages for a single thread from workspacex-core SQLite (`GET /api/chat/threads/:id`)
+ * when the thread was restored from SQLite and has no localStorage messages yet.
+ */
+export async function hydrateGuestThreadDetailFromCore(
+  threadId: string,
+  options?: {
+    readonly baseUrl?: string;
+    readonly fetchImpl?: typeof fetch;
+    readonly storage?: Storage;
+  },
+): Promise<GetThreadOut | null> {
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function" || !threadId) return null;
+  try {
+    const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
+    const resp = await fetchFn(`${base}/api/chat/threads/${encodeURIComponent(threadId)}`, {
+      method: "GET",
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      thread?: { id?: string; title?: string; createdAt?: string; updatedAt?: string };
+      messages?: Array<{
+        id?: string;
+        authorKind?: string;
+        text?: string;
+        createdAt?: string;
+      }>;
+    };
+    const rawMsgs = Array.isArray(data.messages) ? data.messages : [];
+    const normalized: GuestChatMessage[] = rawMsgs
+      .filter((m) => typeof m.text === "string" && m.text.trim().length > 0)
+      .map((m, idx) => ({
+        id: m.id || `sqlite-msg-${idx}`,
+        role: m.authorKind === "human" ? "user" : "assistant",
+        content: m.text!,
+        createdAt: m.createdAt || new Date().toISOString(),
+      }));
+    const records = readRecords(options?.storage);
+    const idx = records.findIndex((r) => r.id === threadId);
+    const now = data.thread?.updatedAt || new Date().toISOString();
+    const title = data.thread?.title?.trim() || records[idx]?.title || "本地离线对话";
+    if (idx >= 0) {
+      records[idx] = {
+        ...records[idx]!,
+        title,
+        updatedAt: now,
+        messages: normalized.length > 0 ? normalized : records[idx]!.messages,
+      };
+      writeRecords(records, options?.storage);
+    } else {
+      writeRecords(
+        [
+          {
+            id: threadId,
+            title,
+            pinned: false,
+            createdAt: data.thread?.createdAt || now,
+            updatedAt: now,
+            messages: normalized,
+          },
+          ...records,
+        ],
+        options?.storage,
+      );
+    }
+    return getGuestThread(threadId, options?.storage);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Asynchronously summarize a guest/local thread title via `POST /_core/models/title`

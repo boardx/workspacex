@@ -774,6 +774,45 @@ function createGuestLocalAguiFetch(
     const effectivePrompt =
       injectedSystemPrompt.length > 0 ? `${injectedSystemPrompt}\n\n${basePrompt}` : basePrompt;
 
+    // 2.0 Hard fail-closed for Plan B / C on unauthenticated guest sessions:
+    // never silently fall back to local `qwen3.5:4b` when user explicitly selected cloud Plan B/C.
+    const resolvedGuestPolicyPreset =
+      readForwardedPolicyPreset(forwardedProps) ??
+      (policyHeader && VALID_POLICY_PRESETS.has(policyHeader) ? policyHeader : undefined);
+    const hasRealCloudBearer =
+      Boolean(authorization) &&
+      authorization?.trim() !== "Bearer guest-local-offline";
+    if (
+      (resolvedGuestPolicyPreset === "hybrid-cn" ||
+        resolvedGuestPolicyPreset === "hybrid-flagship") &&
+      !hasRealCloudBearer
+    ) {
+      const planCode = resolvedGuestPolicyPreset === "hybrid-flagship" ? "C" : "B";
+      const authNotice = `当前已选择套餐 ${planCode}（WorkspaceX 远端云端模型），本机尚未登录 WorkspaceX 账号。请先登录或免费注册后再使用远端模型，系统不会默认回退到本地模型。\n\nPlan ${planCode} (WorkspaceX Cloud) is selected, but you are not signed in. Please sign in or register first—silent fallback to the local model is disabled.`;
+      events.push(
+        {
+          type: EventType.TEXT_MESSAGE_START,
+          messageId: assistantMessageId,
+          role: "assistant",
+        },
+        {
+          type: EventType.TEXT_MESSAGE_CONTENT,
+          messageId: assistantMessageId,
+          delta: authNotice,
+        },
+        {
+          type: EventType.TEXT_MESSAGE_END,
+          messageId: assistantMessageId,
+        },
+        {
+          type: EventType.RUN_FINISHED,
+          threadId,
+          runId,
+        },
+      );
+      return guestEventStream(events);
+    }
+
     // 2a. Prefer real token-by-token SSE streaming via workspacex-core `POST /_core/models/chat/stream`
     // unless the caller explicitly set `cloudAuthorized: false` on a non-local policy (handled by `/v1/runtime/execute` fail-closed gate).
     const allowCoreStreaming =

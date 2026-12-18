@@ -1384,6 +1384,11 @@ pub fn run() {
 
     let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
     let mut config = CoreConfig::from_env();
+    // Use a stable preferred loopback port for standard desktop sessions so WebView origin
+    // (`http://127.0.0.1:39120`) and its localStorage/session state survive restarts & updates (UB-17).
+    if isolated_profile.is_none() && config.bind_port == 0 {
+        config.bind_port = 39120;
+    }
     if let Some(ref iso) = isolated_profile {
         config.isolated_mode = true;
         config.isolated_allowed_ollama_port = isolated_allowed_ollama_port;

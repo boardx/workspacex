@@ -3460,7 +3460,13 @@ pub async fn start_gateway_with_template_store(
     templates: Arc<dyn CanvasTemplateReadPort>,
 ) -> io::Result<GatewayHandle> {
     let bind_addr = format!("{}:{}", config.bind_host, config.bind_port);
-    let listener = TcpListener::bind(&bind_addr).await?;
+    let listener = match TcpListener::bind(&bind_addr).await {
+        Ok(l) => l,
+        Err(err) if config.bind_port > 0 && err.kind() == io::ErrorKind::AddrInUse => {
+            TcpListener::bind(format!("{}:0", config.bind_host)).await?
+        }
+        Err(err) => return Err(err),
+    };
     let addr = listener.local_addr()?;
     let gateway_url = format!("http://127.0.0.1:{}", addr.port());
 
