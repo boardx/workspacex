@@ -209,11 +209,11 @@ export function SurveyQuestionSettings({
     </div>
   );
   return (
-    <div className="space-y-5">
+    <div className={inline ? "space-y-2" : "space-y-5"}>
       {showContent && <>
       {showDescription && <label className="block text-12">
         {!inline && t("survey.design.description")}
-        {inline ? <InlineQuestionText label={t("survey.design.description")} placeholder={t("survey.design.addDescription")} multiline value={config.description ?? ""} onChange={(description) => patch({ description })} /> : <Textarea
+        {inline ? <InlineQuestionText className="min-h-7 text-12 text-muted-foreground" label={t("survey.design.description")} placeholder={t("survey.design.addDescription")} multiline value={config.description ?? ""} onChange={(description) => patch({ description })} /> : <Textarea
           aria-label={t("survey.design.description")}
           placeholder={inline ? t("survey.design.addDescription") : undefined}
           className={inline ? "min-h-8 resize-none border-transparent bg-transparent shadow-none transition-colors hover:border-border focus-visible:border-ring" : undefined}
@@ -222,17 +222,17 @@ export function SurveyQuestionSettings({
         />}
       </label>}
       {hasChoices && (
-        <div className="space-y-2">
+        <div className={inline ? "space-y-1" : "space-y-2"}>
           <h3 className={inline ? "sr-only" : "text-13 font-medium"}>
             {q.type.startsWith("matrix_") ? t("survey.design.matrixOptions") : t("survey.design.options")}
           </h3>
           {choices.map((choice, index) => (
             <div
               key={stableOptionIds[index] ?? `${q.id}-opt-${index + 1}`}
-              className={inline ? "group/option space-y-2 py-1" : "space-y-2 rounded-md border border-border p-2"}
+              className={inline ? "group/option space-y-1" : "space-y-2 rounded-md border border-border p-2"}
             >
               <div className="flex gap-2">
-                {inline && <span aria-hidden="true" className="mt-3 size-4 shrink-0 rounded-full border border-border" />}
+                {inline && <span aria-hidden="true" className={`mt-2.5 size-4 shrink-0 border border-input ${q.type === "multi" ? "rounded-sm" : "rounded-full"}`} />}
                 {inline ? <InlineQuestionText label={t("survey.design.optionNumber", { index: index + 1 })} editLabel={t("survey.design.editOption", { index: index + 1, label: choice.label })} value={choice.label}
                   onChange={(value) => options(q.options.map((label, i) => i === index ? value : label), stableOptionIds)} /> : <Input
                   aria-label={t("survey.design.optionNumber", { index: index + 1 })}
