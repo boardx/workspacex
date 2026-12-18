@@ -24,7 +24,10 @@ type Props = AnalysisBatch & {
 };
 const icons = { survey: FileChartColumn, consulting: BriefcaseBusiness, dashboard: ChartColumn };
 const kinds = ["survey", "consulting"] as const;
-type LocalDraft = Draft & { basis: string };
+type Snapshot = Draft & { basis: string };
+type LocalDraft = { current: Snapshot; undo: Snapshot[]; redo: Snapshot[] };
+type Drafts = Partial<Record<ReportKind, LocalDraft>>;
+const push = (stack: Snapshot[], value: Snapshot) => [...stack.slice(-9), value];
 
 export function InsightStudio({
   title,
@@ -45,12 +48,33 @@ export function InsightStudio({
   );
   const [active, setActive] = useState<ReportKind | "dashboard">("dashboard");
   const [creating, setCreating] = useState<ReportKind>();
-  const [drafts, setDrafts] = useState<Partial<Record<ReportKind, LocalDraft>>>({});
+  const [drafts, setDrafts] = useState<Drafts>({});
+  const [previous, setPrevious] = useState<{ range: typeof range; drafts: Drafts }>();
   // A poll can update another batch or an out-of-range response. Compare only the
   // filtered aggregate, never retain raw answers or remount the editor during a poll.
   const basis = useMemo(() => JSON.stringify(data), [data]);
   const names = { ...reportNames(en), dashboard: say("数据看板", "Dashboard") };
-  const draft = active === "dashboard" ? undefined : drafts[active];
+  const history = active === "dashboard" ? undefined : drafts[active];
+  const draft = history?.current;
+  function commit(next: Snapshot) {
+    const id = next.paper.kind;
+    const old = drafts[id];
+    setDrafts({ ...drafts, [id]: { current: next, undo: old ? push(old.undo, old.current) : [], redo: [] } });
+  }
+  function step(direction: "undo" | "redo") {
+    if (!history || active === "dashboard") return;
+    const current = history[direction].at(-1);
+    if (!current) return;
+    const back = direction === "undo" ? "redo" : "undo";
+    setDrafts({
+      ...drafts,
+      [active]: {
+        current,
+        [direction]: history[direction].slice(0, -1),
+        [back]: push(history[back], history.current),
+      },
+    });
+  }
   const scope = [
     batchVersion ? "v" + batchVersion : "",
     [...new Set([range.from || data.timeline[0]?.date, range.until || data.timeline.at(-1)?.date])]
@@ -81,6 +105,7 @@ export function InsightStudio({
   function applyRange(from: string, until: string, close = true) {
     if (close) closeRange();
     if (from === range.from && until === range.until) return;
+    if (Object.keys(drafts).length) setPrevious({ range, drafts });
     setRange({ from, until });
     setDrafts({});
   }
@@ -191,21 +216,37 @@ export function InsightStudio({
           </span>
         )}
       </div>
+      {!draft && previous && (
+        <div className="flex flex-wrap items-center gap-2 text-13 text-muted-foreground">
+          {say("上次范围有报告草稿", "Drafts available for the previous range")}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setPrevious(Object.keys(drafts).length ? { range, drafts } : undefined);
+              setRange(previous.range);
+              setDrafts(previous.drafts);
+            }}
+          >
+            {say("恢复范围与草稿", "Restore range and drafts")}
+          </Button>
+        </div>
+      )}
       {draft ? (
         <Reader
           key={draft.paper.kind}
           draft={draft}
           stale={draft.basis !== basis}
-          onChange={(d) => setDrafts({ ...drafts, [d.paper.kind]: { ...d, basis: draft.basis } })}
+          undo={history?.undo.length ? () => step("undo") : undefined}
+          redo={history?.redo.length ? () => step("redo") : undefined}
+          onChange={(d) => commit({ ...d, basis: draft.basis })}
           onCreate={() => setCreating(draft.paper.kind)}
           onBack={() => setActive("dashboard")}
         />
       ) : (
         <>
           {invalid ? (
-            <p role="alert">
-              {say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}
-            </p>
+            <p role="alert">{say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}</p>
           ) : (
             <Dashboard data={data} en={en} onScope={(day) => applyRange(day, day)} />
           )}
@@ -235,11 +276,12 @@ export function InsightStudio({
           enabled={enough}
           title={title}
           initial={creating}
+          drafts={drafts}
           en={en}
           close={() => setCreating(undefined)}
           onSave={(options) => {
             const next = buildPaper(data, options, scope, en);
-            setDrafts({ ...drafts, [options.kind]: { ...next, basis } });
+            commit({ ...next, basis });
             setActive(options.kind);
             setCreating(undefined);
           }}
@@ -255,6 +297,7 @@ function ReportDialog({
   enabled,
   title,
   initial,
+  drafts,
   en,
   close,
   onSave,
@@ -264,23 +307,40 @@ function ReportDialog({
   enabled: boolean;
   title: string;
   initial: ReportKind;
+  drafts: Drafts;
   en: boolean;
   close: () => void;
   onSave: (options: ReportOptions) => void;
 }) {
   const say = (zh: string, english: string) => (en ? english : zh);
   const [kind, setKind] = useState(initial);
-  const [name, setName] = useState<string>();
-  const [audience, setAudience] = useState<string>();
-  const [cost, setCost] = useState(""),
-    [margin, setMargin] = useState("");
   const questions = data.measures.filter((q) => q.base >= minimum);
-  const [focus, setFocus] = useState(
-    questions.find((q) => q.multiple)?.id ??
-      questions.find((q) => q.options.length)?.id ??
-      questions[0]?.id ??
-      "",
-  );
+  function defaults(id: ReportKind) {
+    const previous = drafts[id]?.current.options;
+    return {
+      name: previous?.title,
+      audience: previous?.audience,
+      cost: String(previous?.cost ?? ""),
+      margin: String(previous?.margin ?? ""),
+      objective: previous?.objective ?? "",
+      focus:
+        previous?.focus ??
+        questions.find((q) => q.multiple)?.id ??
+        questions.find((q) => q.options.length)?.id ??
+        questions[0]?.id ??
+        "",
+    };
+  }
+  const [forms, setForms] = useState(() => ({
+    survey: defaults("survey"),
+    consulting: defaults("consulting"),
+  }));
+  const { name, audience, cost, margin, objective, focus } = forms[kind];
+  function update(field: keyof typeof forms.survey, value: string) {
+    setForms((old) => ({ ...old, [kind]: { ...old[kind], [field]: value } }));
+  }
+  const selected = questions.find((q) => q.id === focus);
+  const invalidFocus = !selected && (!!focus || questions.length > 0);
   const names = reportNames(en);
   const reportTitle = name ?? title + " · " + names[kind];
   const reader =
@@ -346,20 +406,30 @@ function ReportDialog({
         <p className="text-13 text-muted-foreground">{info}</p>
         <label className="grid gap-2 text-13 font-medium">
           {say("报告标题", "Report title")}
-          <Input maxLength={240} value={reportTitle} onChange={(e) => setName(e.target.value)} />
+          <Input maxLength={240} value={reportTitle} onChange={(e) => update("name", e.target.value)} />
         </label>
         <label className="grid gap-2 text-13 font-medium">
           {say("阅读对象", "Audience")}
-          <Input maxLength={80} value={reader} onChange={(e) => setAudience(e.target.value)} />
+          <Input maxLength={80} value={reader} onChange={(e) => update("audience", e.target.value)} />
         </label>
-        {questions.length > 0 && (
+        <label className="grid gap-2 text-13 font-medium">
+          {say("研究目标（选填）", "Research objective (optional)")}
+          <Input value={objective} maxLength={240} onChange={(e) => update("objective", e.target.value)} />
+        </label>
+        {(questions.length > 0 || invalidFocus) && (
           <label className="grid min-w-0 gap-2 text-13 font-medium">
             {say("重点分析题目", "Focus question")}
             <select
               className="h-10 w-full min-w-0 rounded-md border border-border bg-card px-2"
               value={focus}
-              onChange={(e) => setFocus(e.target.value)}
+              onChange={(e) => update("focus", e.target.value)}
             >
+              {invalidFocus && (
+                <option value={focus} disabled>
+                  {say("请重新选择", "Choose again")}
+                </option>
+              )}
+              {!questions.length && <option value="">{say("仅回收概况", "Collection only")}</option>}
               {questions.map((q) => (
                 <option key={q.id} value={q.id}>
                   {q.name}
@@ -368,18 +438,44 @@ function ReportDialog({
             </select>
           </label>
         )}
+        {invalidFocus ? (
+          <p role="alert" className="text-13 text-destructive">
+            {say("题目样本发生变化，请重新选择重点。", "The sample changed. Choose a focus again.")}
+          </p>
+        ) : (
+          selected && (
+            <p className="text-12 text-muted-foreground">
+              {say(
+                "本题展示 " + selected.visible + " 份，有效作答 " + selected.base + " 份。",
+                "Shown to " + selected.visible + ", with " + selected.base + " valid answers.",
+              )}
+            </p>
+          )
+        )}
         {kind === "consulting" && (
           <>
             <div className="grid gap-3 text-13 sm:grid-cols-2">
               <label>
                 {say("新增固定成本（元，选填）", "Fixed cost (CNY, optional)")}
-                <Input inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} />
+                <Input inputMode="numeric" value={cost} onChange={(e) => update("cost", e.target.value)} />
               </label>
               <label>
                 {say("单次净贡献（元，选填）", "Unit contribution (CNY, optional)")}
-                <Input inputMode="numeric" value={margin} onChange={(e) => setMargin(e.target.value)} />
+                <Input
+                  inputMode="numeric"
+                  value={margin}
+                  onChange={(e) => update("margin", e.target.value)}
+                />
               </label>
             </div>
+            {scenario && validCost && (
+              <p role="status" className="text-13">
+                {say(
+                  "预计盈亏平衡量为 " + Math.ceil(Number(cost) / Number(margin)) + " 次。",
+                  "Break-even volume of " + Math.ceil(Number(cost) / Number(margin)) + " conversions.",
+                )}
+              </p>
+            )}
             {!validCost && (
               <p role="alert" className="text-12 text-destructive">
                 {say(
@@ -399,13 +495,14 @@ function ReportDialog({
           </span>
           <Button
             variant="primary"
-            disabled={!enabled || !validCost || !reportTitle.trim() || !reader.trim()}
+            disabled={!enabled || invalidFocus || !validCost || !reportTitle.trim() || !reader.trim()}
             onClick={() =>
               onSave({
                 kind,
                 title: reportTitle.trim(),
                 audience: reader.trim(),
                 focus,
+                objective: objective.trim(),
                 ...(scenario ? { cost: Number(cost), margin: Number(margin) } : {}),
               })
             }

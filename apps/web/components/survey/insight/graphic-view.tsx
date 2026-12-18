@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { ZoomIn } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { Graphic } from "./types";
@@ -15,6 +16,7 @@ export function GraphicView({
   hideTitle?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [zoom, setZoom] = useState(100);
   const label = en ? "Enlarge chart" : "放大图表";
   const uri = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(graphic.svg);
   const img = (
@@ -29,16 +31,24 @@ export function GraphicView({
   );
   return (
     <figure className="min-w-0 space-y-2">
-      {!hideTitle && graphic.title && <h3 className="text-14 font-semibold">{graphic.title}</h3>}
+      {!hideTitle && graphic.title && <h3 className="pr-8 text-14 font-semibold">{graphic.title}</h3>}
       <div className="relative">
         {img}
         <button
           type="button"
           aria-label={label + " " + (graphic.title || graphic.alt.slice(0, 18))}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setZoom(100);
+            setOpen(true);
+          }}
           className="absolute inset-0 flex items-start justify-end rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="rounded-md border border-border bg-card p-1 text-muted-foreground">
+          <span
+            className={
+              "rounded-md border border-border bg-card p-1 text-muted-foreground" +
+              (!hideTitle && graphic.title ? " -translate-y-7" : "")
+            }
+          >
             <ZoomIn aria-hidden className="size-3.5" />
           </span>
         </button>
@@ -49,10 +59,47 @@ export function GraphicView({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-5xl overflow-auto">
           <DialogTitle className="pr-6">{graphic.title || label}</DialogTitle>
-          <div className="overflow-auto">
-            <div className="min-w-[640px]">{img}</div>
+          <div className="flex items-center gap-2 text-13">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={zoom <= 50}
+              aria-label={en ? "Zoom out" : "缩小"}
+              onClick={() => setZoom(zoom - 25)}
+            >
+              −
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={en ? "Reset zoom" : "重置缩放"}
+              onClick={() => setZoom(100)}
+            >
+              {zoom ? zoom + "%" : en ? "Fit" : "适应"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={zoom >= 250}
+              aria-label={en ? "Zoom in" : "放大"}
+              onClick={() => setZoom(zoom ? zoom + 25 : 100)}
+            >
+              +
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setZoom(0)}>
+              {en ? "Fit" : "适应宽度"}
+            </Button>
+          </div>
+          <div className="max-h-[60vh] overflow-auto" tabIndex={0}>
+            <div style={{ width: zoom ? zoom * 9 : "100%" }}>{img}</div>
           </div>
           <DialogDescription className="break-words">{graphic.source || graphic.alt}</DialogDescription>
+          {graphic.source && (
+            <details className="break-words text-13">
+              <summary className="cursor-pointer">{en ? "Chart text" : "图表文字版"}</summary>
+              {graphic.alt}
+            </details>
+          )}
         </DialogContent>
       </Dialog>
     </figure>
