@@ -323,6 +323,7 @@ impl LocalWorkspaceStore {
              CREATE TABLE IF NOT EXISTS local_project_brain_state (project_id TEXT PRIMARY KEY, state_json TEXT NOT NULL, events_json TEXT NOT NULL, updated_at TEXT NOT NULL);",
         )
         .map_err(|e| format!("init local_workspace schema failed: {e}"))?;
+        crate::local_kg_engine::init_kg_schema(&conn)?;
 
         let now = now_iso8601();
         for s in SEED_SKILLS {

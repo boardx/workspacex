@@ -6,6 +6,8 @@ pub mod health;
 pub mod knowledge_store;
 pub mod local_api;
 pub mod local_api_modules;
+pub mod local_kg_engine;
+pub mod local_kg_governor;
 pub mod local_mcp;
 pub mod local_project_brain;
 pub mod memory_manager;
