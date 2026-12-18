@@ -33,6 +33,7 @@ import {
   MULTIMODAL_MODEL_CATALOG,
   applyPolicyUpdateLocally,
   cancelCoreModelPull,
+  isCloudWebRuntime,
   createDefaultPolicyForPreset,
   deleteCoreModel,
   fetchCoreModelsStatus,
@@ -180,7 +181,10 @@ export function ModelRoutingPolicyPanel({
   onPolicySaved,
 }: ModelRoutingPolicyPanelProps): React.ReactElement {
   const { t, locale } = useI18n();
-  const [activeTab, setActiveTab] = React.useState<"policy" | "models">(initialTab);
+  const isCloudWeb = isCloudWebRuntime();
+  const [activeTab, setActiveTab] = React.useState<"policy" | "models">(
+    isCloudWeb ? "policy" : initialTab,
+  );
   const [policy, setPolicy] = React.useState<ModelRoutingPolicy>(() =>
     readCachedModelRoutingPolicy(),
   );
@@ -242,8 +246,10 @@ export function ModelRoutingPolicyPanel({
 
   React.useEffect(() => {
     void refreshPolicy();
-    void refreshModels();
-  }, [refreshPolicy, refreshModels]);
+    if (!isCloudWeb) {
+      void refreshModels();
+    }
+  }, [refreshPolicy, refreshModels, isCloudWeb]);
 
   // Poll active pull status when any model is downloading
   const hasActiveDownload = React.useMemo(
@@ -620,16 +626,18 @@ export function ModelRoutingPolicyPanel({
             <SlidersHorizontal aria-hidden className="mr-1.5 h-3.5 w-3.5" />
             {t("shell.modelPolicy.tabRouting")}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={activeTab === "models" ? "primary" : "outline"}
-            data-testid="policy-tab-models"
-            onClick={() => setActiveTab("models")}
-          >
-            <Download aria-hidden className="mr-1.5 h-3.5 w-3.5" />
-            {t("shell.modelPolicy.tabModels")}
-          </Button>
+          {!isCloudWeb && (
+            <Button
+              type="button"
+              size="sm"
+              variant={activeTab === "models" ? "primary" : "outline"}
+              data-testid="policy-tab-models"
+              onClick={() => setActiveTab("models")}
+            >
+              <Download aria-hidden className="mr-1.5 h-3.5 w-3.5" />
+              {t("shell.modelPolicy.tabModels")}
+            </Button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-11 text-muted-foreground">
@@ -667,7 +675,8 @@ export function ModelRoutingPolicyPanel({
 
       {activeTab === "policy" ? (
         <div className="space-y-5">
-          {/* Local-first capability summary across all plans (A/B/C/D) */}
+          {/* Local-first capability summary (desktop client only) */}
+          {!isCloudWeb && (
           <div
             data-testid="policy-local-first-summary"
             className="flex flex-col gap-2 rounded-card border border-border bg-muted/40 p-3"
@@ -699,6 +708,7 @@ export function ModelRoutingPolicyPanel({
               {t("shell.modelPolicy.localFirst.chatHint")}
             </p>
           </div>
+          )}
 
           {/* 1. 4 Strategy Presets */}
           <section aria-label={t("shell.modelPolicy.presetsAria")} className="space-y-2">
@@ -711,7 +721,7 @@ export function ModelRoutingPolicyPanel({
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              {MODEL_POLICY_PRESETS.map((preset) => {
+              {MODEL_POLICY_PRESETS.filter((preset) => !isCloudWeb || preset.id !== "local-only").map((preset) => {
                 const selected = policy.preset === preset.id;
                 return (
                   <button

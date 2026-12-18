@@ -10,6 +10,8 @@ import {
   type LocalRuntimeCatalogProbe,
 } from "../../lib/chat-capability-router";
 import {
+  isCloudWebRuntime,
+  normalizePolicyForEdition,
   readCachedModelRoutingPolicy,
   subscribeModelPolicyChange,
   type ModelRoutingPolicy,
@@ -41,6 +43,7 @@ const MODE_MESSAGE_KEYS: Readonly<
 };
 
 export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.ReactElement {
+  const isCloudEdition = isCloudWebRuntime() && props.policy === undefined && props.initialProbe === undefined;
   const { locale: contextLocale, t } = useI18n();
   const isEn = props.locale !== undefined ? props.locale === "en" : contextLocale === "en";
   const locale: "zh" | "en" = isEn ? "en" : "zh";
@@ -66,7 +69,7 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
   }, [props.policy]);
 
   React.useEffect(() => {
-    if (props.initialProbe) return;
+    if (props.initialProbe || isCloudEdition) return;
     let active = true;
     void probeLocalRuntimeCapabilities().then((result) => {
       if (active) setProbe(result);
@@ -74,23 +77,28 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
     return () => {
       active = false;
     };
-  }, [props.initialProbe]);
+  }, [props.initialProbe, isCloudEdition]);
 
-  const effectivePolicy = props.policy ?? cachedPolicy;
+  const effectivePolicy = React.useMemo(() => {
+    const raw = props.policy ?? cachedPolicy;
+    if (!raw) return undefined;
+    return isCloudEdition ? normalizePolicyForEdition(raw, true) : raw;
+  }, [props.policy, cachedPolicy, isCloudEdition]);
 
   const plan: ChatRoutePlan = React.useMemo(
     () =>
       buildChatRoutePlan({
-        securityMode: props.securityMode,
+        securityMode: isCloudEdition ? "private-ai" : props.securityMode,
         probe,
         hasAuthenticatedSession: props.hasAuthenticatedSession,
-        cloudAuthorized: props.cloudAuthorized,
-        preferCloud: props.preferCloud,
+        cloudAuthorized: isCloudEdition ? true : props.cloudAuthorized,
+        preferCloud: isCloudEdition ? true : props.preferCloud,
         locale,
         policy: effectivePolicy,
         hasLocalAttachment: props.hasLocalAttachment,
       }),
     [
+      isCloudEdition,
       props.securityMode,
       probe,
       props.hasAuthenticatedSession,

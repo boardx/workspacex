@@ -264,6 +264,281 @@ function buildOverflowAppendixStreams(
   return pages;
 }
 
+const A1_CANVAS_WIDTH_PX = 2384;
+const A1_CANVAS_HEIGHT_PX = 1684;
+const CJK_FONT_STACK =
+  '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif';
+
+function pxX(x: number): number {
+  return (x / A1_PAPER_UNITS_WIDTH) * A1_CANVAS_WIDTH_PX;
+}
+
+function pxY(y: number): number {
+  return (y / A1_PAPER_UNITS_HEIGHT) * A1_CANVAS_HEIGHT_PX;
+}
+
+function pxW(w: number): number {
+  return (w / A1_PAPER_UNITS_WIDTH) * A1_CANVAS_WIDTH_PX;
+}
+
+function pxH(h: number): number {
+  return (h / A1_PAPER_UNITS_HEIGHT) * A1_CANVAS_HEIGHT_PX;
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines?: number,
+): string[] {
+  const normalized = text.replace(/\r?\n/g, " ").trim();
+  if (!normalized) return [""];
+  const lines: string[] = [];
+  let current = "";
+  for (const ch of normalized) {
+    const candidate = current + ch;
+    if (ctx.measureText(candidate).width > maxWidth && current.length > 0) {
+      lines.push(current);
+      current = ch;
+      if (maxLines && lines.length >= maxLines) {
+        return lines;
+      }
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return maxLines ? lines.slice(0, maxLines) : lines;
+}
+
+function canvasToJpegBytes(canvas: HTMLCanvasElement): Uint8Array | null {
+  try {
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    const prefix = "data:image/jpeg;base64,";
+    if (!dataUrl.startsWith(prefix)) return null;
+    const binary = atob(dataUrl.slice(prefix.length));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.byteLength > 256 ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+function renderA1PagesToJpegs(
+  snapshot: ExportableA1Snapshot,
+  visibleNotes: readonly ExportableNoteLike[],
+  visibleEdges: readonly Pick<BoardEdge, "id" | "kind" | "fromNoteId" | "toNoteId" | "label">[],
+  overflowNotes: readonly ExportableNoteLike[],
+  options?: ExportA1PdfOptions,
+): Uint8Array[] | null {
+  if (typeof document === "undefined") return null;
+  const makeCanvas = (): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null => {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = A1_CANVAS_WIDTH_PX;
+      canvas.height = A1_CANVAS_HEIGHT_PX;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      return { canvas, ctx };
+    } catch {
+      return null;
+    }
+  };
+
+  const page1 = makeCanvas();
+  if (!page1) return null;
+  const { canvas: c1, ctx } = page1;
+  const isEn = options?.locale === "en";
+
+  // 1. Deep Navy A1 paper background (#090D1B) & outer frame (#78F1DC)
+  ctx.fillStyle = "#090D1B";
+  ctx.fillRect(0, 0, A1_CANVAS_WIDTH_PX, A1_CANVAS_HEIGHT_PX);
+  ctx.strokeStyle = "#78F1DC";
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(20, 20, A1_CANVAS_WIDTH_PX - 40, A1_CANVAS_HEIGHT_PX - 40);
+
+  // 2. Title block (crisp CJK + English)
+  const boardTitle = isEn ? snapshot.title.en : snapshot.title.zh;
+  ctx.fillStyle = "#78F1DC";
+  ctx.font = `700 22px ${CJK_FONT_STACK}`;
+  ctx.fillText(
+    `ISO A1 LANDSCAPE 841×594mm  |  ${snapshot.industryPackCode}  |  seq#${snapshot.latestSeq}`,
+    44,
+    56,
+  );
+  ctx.fillStyle = "#E2E8F0";
+  ctx.font = `500 16px ${CJK_FONT_STACK}`;
+  ctx.fillText(
+    isEn
+      ? `Project: ${boardTitle} (${snapshot.projectId})  |  Shared Notes: ${visibleNotes.length}  |  Edges: ${visibleEdges.length}`
+      : `项目大脑：${boardTitle} (${snapshot.projectId})  |  共享便签：${visibleNotes.length}  |  关系连线：${visibleEdges.length}`,
+    44,
+    84,
+  );
+
+  // 3. Optional 6-zone workshop template grid
+  const cardId = options?.workshopCardId;
+  if (cardId && cardId !== "NONE" && cardId in WORKSHOP_CARDS_BY_ID) {
+    const card = WORKSHOP_CARDS_BY_ID[cardId];
+    for (const zone of card.zones) {
+      const zx = pxX(zone.x);
+      const zy = pxY(zone.y);
+      const zw = pxW(zone.width);
+      const zh = pxH(zone.height);
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(zx, zy, zw, zh);
+      ctx.restore();
+      ctx.fillStyle = "#9ACEFF";
+      ctx.font = `600 14px ${CJK_FONT_STACK}`;
+      const zoneTitle = isEn ? zone.title.en : zone.title.zh;
+      ctx.fillText(`${zone.zoneId}: ${zoneTitle}`, zx + 12, zy + 24);
+    }
+  }
+
+  // 4. Visible edges
+  const noteById = new Map(visibleNotes.map((n) => [n.id, n]));
+  for (const edge of visibleEdges) {
+    const from = noteById.get(edge.fromNoteId);
+    const to = noteById.get(edge.toNoteId);
+    if (!from || !to) continue;
+    const x1 = pxX(from.x + from.width / 2);
+    const y1 = pxY(from.y + from.height / 2);
+    const x2 = pxX(to.x + to.width / 2);
+    const y2 = pxY(to.y + to.height / 2);
+    ctx.save();
+    if (edge.kind === "conflict") ctx.setLineDash([10, 6]);
+    ctx.strokeStyle =
+      edge.kind === "conflict" ? "#FF7A90" : edge.kind === "reference" ? "#9ACEFF" : "#78F1DC";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. Visible sticky notes with full native CJK rendering
+  for (const note of visibleNotes) {
+    const spec = BOARD_NOTE_TYPE_SPECS[note.kind];
+    const nx = pxX(note.x);
+    const ny = pxY(note.y);
+    const nw = pxW(note.width);
+    const nh = pxH(note.height);
+
+    ctx.fillStyle = spec.hex;
+    ctx.fillRect(nx, ny, nw, nh);
+    ctx.strokeStyle = "#0F172A";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(nx, ny, nw, nh);
+
+    const typeLabel = isEn ? spec.label.en : spec.label.zh;
+    const isOverflow = note.body.length > A1_STICKY_OVERFLOW_CHAR_LIMIT;
+    const cardSnippet = isOverflow
+      ? `${note.body.slice(0, A1_STICKY_OVERFLOW_CHAR_LIMIT)}… ${isEn ? "[SEE APPENDIX P.2+]" : "[全文见第 2 页附录]"}`
+      : note.body;
+
+    ctx.fillStyle = "#334155";
+    ctx.font = `600 12px ${CJK_FONT_STACK}`;
+    ctx.fillText(`[${typeLabel} | rev#${note.rev}] ${note.id}`, nx + 12, ny + 22, Math.max(40, nw - 24));
+
+    ctx.fillStyle = "#0F172A";
+    ctx.font = `700 15px ${CJK_FONT_STACK}`;
+    const titleLines = wrapCanvasText(ctx, note.title, Math.max(40, nw - 24), 2);
+    titleLines.forEach((line, idx) => {
+      ctx.fillText(line, nx + 12, ny + 44 + idx * 20);
+    });
+
+    ctx.fillStyle = "#1E293B";
+    ctx.font = `400 13px ${CJK_FONT_STACK}`;
+    const bodyStartY = ny + 48 + titleLines.length * 20;
+    const maxBodyLines = Math.max(2, Math.floor((ny + nh - 14 - bodyStartY) / 18));
+    const bodyLines = wrapCanvasText(ctx, cardSnippet, Math.max(40, nw - 24), maxBodyLines);
+    bodyLines.forEach((line, idx) => {
+      ctx.fillText(line, nx + 12, bodyStartY + idx * 18);
+    });
+  }
+
+  const jpeg1 = canvasToJpegBytes(c1);
+  if (!jpeg1) return null;
+  const jpegs: Uint8Array[] = [jpeg1];
+
+  // 6. Page 2+ Overflow Appendix with full native CJK text
+  if (overflowNotes.length > 0) {
+    let pageNum = 2;
+    let current = makeCanvas();
+    if (!current) return null;
+    let cursorY = 110;
+
+    const initAppendixCanvas = (cCtx: CanvasRenderingContext2D, num: number) => {
+      cCtx.fillStyle = "#FFFFFF";
+      cCtx.fillRect(0, 0, A1_CANVAS_WIDTH_PX, A1_CANVAS_HEIGHT_PX);
+      cCtx.fillStyle = "#0F172A";
+      cCtx.font = `700 22px ${CJK_FONT_STACK}`;
+      cCtx.fillText(
+        isEn
+          ? `A1 STICKY NOTE OVERFLOW APPENDIX (PAGE ${num}) — ${boardTitle}`
+          : `A1 画布便签全文附录（第 ${num} 页）— ${boardTitle}`,
+        48,
+        58,
+      );
+      cCtx.strokeStyle = "#CBD5E1";
+      cCtx.lineWidth = 1.5;
+      cCtx.beginPath();
+      cCtx.moveTo(48, 76);
+      cCtx.lineTo(A1_CANVAS_WIDTH_PX - 48, 76);
+      cCtx.stroke();
+      cursorY = 114;
+    };
+
+    initAppendixCanvas(current.ctx, pageNum);
+
+    for (const note of overflowNotes) {
+      const spec = BOARD_NOTE_TYPE_SPECS[note.kind];
+      current.ctx.font = `400 16px ${CJK_FONT_STACK}`;
+      const wrapped = wrapCanvasText(current.ctx, note.body, A1_CANVAS_WIDTH_PX - 128);
+      const neededHeight = 42 + wrapped.length * 24 + 22;
+      if (cursorY + neededHeight > A1_CANVAS_HEIGHT_PX - 60) {
+        const pageBytes = canvasToJpegBytes(current.canvas);
+        if (!pageBytes) return null;
+        jpegs.push(pageBytes);
+        pageNum += 1;
+        current = makeCanvas();
+        if (!current) return null;
+        initAppendixCanvas(current.ctx, pageNum);
+      }
+
+      current.ctx.fillStyle = "#0F172A";
+      current.ctx.font = `700 18px ${CJK_FONT_STACK}`;
+      current.ctx.fillText(
+        `${note.id}  [${spec.label.zh} / ${spec.label.en} | rev#${note.rev}] — ${note.title}`,
+        48,
+        cursorY,
+      );
+      cursorY += 28;
+
+      current.ctx.fillStyle = "#1E293B";
+      current.ctx.font = `400 16px ${CJK_FONT_STACK}`;
+      for (const line of wrapped) {
+        current.ctx.fillText(line, 64, cursorY);
+        cursorY += 24;
+      }
+      cursorY += 22;
+    }
+
+    const lastBytes = canvasToJpegBytes(current.canvas);
+    if (!lastBytes) return null;
+    jpegs.push(lastBytes);
+  }
+
+  return jpegs;
+}
+
 export function generateA1LandscapePdfBytes(
   snapshot: ProjectBrainReadModel | ExportableA1Snapshot,
   options?: ExportA1PdfOptions,
@@ -280,13 +555,18 @@ export function generateA1LandscapePdfBytes(
     ...buildOverflowAppendixStreams(snapshot, overflowNotes, options),
   ];
 
-  // Object layout:
-  // 1: Catalog
-  // 2: Pages
-  // 3: Font (/Helvetica)
-  // For each page i (0..P-1):
-  //   pageObjId = 4 + i * 2
-  //   contentObjId = 5 + i * 2
+  // In real browsers, render crisp native-CJK JPEG pages so Chinese/English/Emoji never garble
+  // under PDF Type1 Helvetica, while preserving an invisible (3 Tr) searchable text layer.
+  const renderedJpegs = renderA1PagesToJpegs(
+    snapshot,
+    visibleNotes,
+    visibleEdges,
+    overflowNotes,
+    options,
+  );
+  const useRasterVisualLayer =
+    renderedJpegs !== null && renderedJpegs.length === pageStreams.length;
+
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [0]; // index 0 is free object
@@ -309,7 +589,8 @@ export function generateA1LandscapePdfBytes(
 
   pushStr("%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n");
 
-  const pageObjIds = pageStreams.map((_, idx) => 4 + idx * 2);
+  const objsPerPage = useRasterVisualLayer ? 3 : 2;
+  const pageObjIds = pageStreams.map((_, idx) => 4 + idx * objsPerPage);
 
   beginObj(1);
   pushStr("<< /Type /Catalog /Pages 2 0 R >>\n");
@@ -324,25 +605,61 @@ export function generateA1LandscapePdfBytes(
   endObj();
 
   pageStreams.forEach((streamContent, idx) => {
-    const pageObjId = 4 + idx * 2;
-    const contentObjId = 5 + idx * 2;
-    const streamBytes = encoder.encode(streamContent);
+    const pageObjId = 4 + idx * objsPerPage;
+    const contentObjId = pageObjId + 1;
 
-    beginObj(pageObjId);
-    pushStr(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A1_PDF_WIDTH_PT} ${A1_PDF_HEIGHT_PT}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentObjId} 0 R >>\n`,
-    );
-    endObj();
+    if (useRasterVisualLayer && renderedJpegs) {
+      const imageObjId = pageObjId + 2;
+      const jpegBytes = renderedJpegs[idx]!;
+      // Put invisible (3 Tr) searchable text layer first, then paint crisp CJK-rendered raster page on top.
+      const combinedStream = [
+        "q 3 Tr",
+        streamContent,
+        "Q",
+        `q ${A1_PDF_WIDTH_PT} 0 0 ${A1_PDF_HEIGHT_PT} 0 0 cm /Im1 Do Q`,
+      ].join("\n");
+      const streamBytes = encoder.encode(combinedStream);
 
-    beginObj(contentObjId);
-    pushStr(`<< /Length ${streamBytes.byteLength} >>\nstream\n`);
-    chunks.push(streamBytes);
-    byteLength += streamBytes.byteLength;
-    pushStr("\nendstream\n");
-    endObj();
+      beginObj(pageObjId);
+      pushStr(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A1_PDF_WIDTH_PT} ${A1_PDF_HEIGHT_PT}] /Resources << /Font << /F1 3 0 R >> /XObject << /Im1 ${imageObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\n`,
+      );
+      endObj();
+
+      beginObj(contentObjId);
+      pushStr(`<< /Length ${streamBytes.byteLength} >>\nstream\n`);
+      chunks.push(streamBytes);
+      byteLength += streamBytes.byteLength;
+      pushStr("\nendstream\n");
+      endObj();
+
+      beginObj(imageObjId);
+      pushStr(
+        `<< /Type /XObject /Subtype /Image /Width ${A1_CANVAS_WIDTH_PX} /Height ${A1_CANVAS_HEIGHT_PX} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.byteLength} >>\nstream\n`,
+      );
+      chunks.push(jpegBytes);
+      byteLength += jpegBytes.byteLength;
+      pushStr("\nendstream\n");
+      endObj();
+    } else {
+      const streamBytes = encoder.encode(streamContent);
+
+      beginObj(pageObjId);
+      pushStr(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A1_PDF_WIDTH_PT} ${A1_PDF_HEIGHT_PT}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentObjId} 0 R >>\n`,
+      );
+      endObj();
+
+      beginObj(contentObjId);
+      pushStr(`<< /Length ${streamBytes.byteLength} >>\nstream\n`);
+      chunks.push(streamBytes);
+      byteLength += streamBytes.byteLength;
+      pushStr("\nendstream\n");
+      endObj();
+    }
   });
 
-  const totalObjects = 3 + pageStreams.length * 2;
+  const totalObjects = 3 + pageStreams.length * objsPerPage;
   const xrefOffset = byteLength;
   pushStr(`xref\n0 ${totalObjects + 1}\n`);
   pushStr("0000000000 65535 f \n");

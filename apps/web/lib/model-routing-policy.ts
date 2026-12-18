@@ -694,16 +694,56 @@ function resolveStorage(storage?: Storage): Storage | null {
   }
 }
 
+export function isCloudWebRuntime(): boolean {
+  if (typeof document !== "undefined") {
+    const edition = document.documentElement?.dataset?.edition;
+    if (edition === "cloud") return true;
+    if (edition === "local") return false;
+  }
+  return false;
+}
+
+export function normalizePolicyForEdition(
+  policy: ModelRoutingPolicy,
+  forceCloud = isCloudWebRuntime(),
+): ModelRoutingPolicy {
+  if (!forceCloud) return policy;
+  const cloudPreset = createDefaultPolicyForPreset("hybrid-cn");
+  const base = policy.preset === "local-only" ? cloudPreset : policy;
+  const nextSlots: ModelPolicySlotsMap = { ...base.slots };
+  for (const key of Object.keys(nextSlots) as ModelCapabilitySlotId[]) {
+    const slot = nextSlots[key];
+    if (slot.target === "local") {
+      const cloudDefault = cloudPreset.slots[key];
+      nextSlots[key] = {
+        ...slot,
+        target: "cloud",
+        modelId: cloudDefault.target === "cloud" ? cloudDefault.modelId : slot.modelId,
+      };
+    }
+  }
+  return {
+    ...base,
+    slots: nextSlots,
+    fallbackRules: {
+      ...base.fallbackRules,
+      onCloudUnavailable: "fail",
+    },
+  };
+}
+
 export function readCachedModelRoutingPolicy(storage?: Storage): ModelRoutingPolicy {
   const store = resolveStorage(storage);
-  if (!store) return createDefaultPolicyForPreset("local-only");
+  const defaultPreset: ModelPolicyPreset = isCloudWebRuntime() ? "hybrid-cn" : "local-only";
+  if (!store) return normalizePolicyForEdition(createDefaultPolicyForPreset(defaultPreset));
   try {
     const raw = store.getItem(MODEL_POLICY_STORAGE_KEY);
-    if (!raw) return createDefaultPolicyForPreset("local-only");
+    if (!raw) return normalizePolicyForEdition(createDefaultPolicyForPreset(defaultPreset));
     const parsed = ModelRoutingPolicySchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : createDefaultPolicyForPreset("local-only");
+    const resolved = parsed.success ? parsed.data : createDefaultPolicyForPreset(defaultPreset);
+    return normalizePolicyForEdition(resolved);
   } catch {
-    return createDefaultPolicyForPreset("local-only");
+    return normalizePolicyForEdition(createDefaultPolicyForPreset(defaultPreset));
   }
 }
 
