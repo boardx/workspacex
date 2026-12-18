@@ -23,6 +23,7 @@ import {
   type SurveyAnswerValue,
 } from "@repo/contracts/survey-question-types";
 import { surveyQuestionsContentSignature } from "@repo/contracts/survey-source";
+import { SurveyDraftInputSchema } from "@repo/contracts/survey-runtime";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ import { narrowDesigner, ResponsiveDesignerPanel } from "./responsive-designer-p
 import { InlineQuestionText, InlineEditContext } from "./inline-question-text";
 import { choiceChangePlan } from "./question-choice-edit";
 import { ChoiceChangeConfirmation } from "./choice-edit-tools";
+const questionLimit = SurveyDraftInputSchema.shape.questions._def.maxLength?.value;
 const templateTypes = SURVEY_QUESTION_TYPES.flatMap(({ type, category }) => [
   { type, category },
   ...Object.entries(SURVEY_QUESTION_PRESETS).filter(([, base]) => base === type)
@@ -81,6 +83,10 @@ export function SurveyQuestionEditor({
   const revealInCanvas = React.useRef<string | null>(null);
   const [outlineSearch, setOutlineSearch] = React.useState("");
   const [undoStack, setUndoStack] = React.useState<SurveyWorkflowQuestion[][]>([]);
+  const full = questionLimit !== undefined && questions.length >= questionLimit;
+  const capacity = full && !locked && <span className="text-12 text-warning" role="status">
+    {locale === "en" ? `Limit of ${questionLimit} items reached` : `已达 ${questionLimit} 项上限`}
+  </span>;
   const [redoStack, setRedoStack] = React.useState<SurveyWorkflowQuestion[][]>([]);
   const [category, setCategory] = React.useState("全部");
   const typeControl = React.useRef<HTMLSelectElement>(null);
@@ -88,6 +94,7 @@ export function SurveyQuestionEditor({
   const [pendingType, setPendingType] = React.useState<DisplayType>();
   const [pendingChoice, setPendingChoice] = React.useState<ReturnType<typeof choiceChangePlan>>();
   const inlineBefore = React.useRef<{
+    recorded?: boolean;
     original: SurveyWorkflowQuestion[];
     undo: SurveyWorkflowQuestion[][];
     redo: SurveyWorkflowQuestion[][];
@@ -222,7 +229,8 @@ export function SurveyQuestionEditor({
     setDeleted(undefined);
     setPendingChoice(undefined);
     setMoveBlocked(false);
-    if (recordHistory) {
+    if (recordHistory && !inlineBefore.current?.recorded) {
+      if (inlineBefore.current) inlineBefore.current.recorded = true;
       setUndoStack((stack) => [...stack, snapshot(questions)].slice(-50));
       setRedoStack([]);
     }
@@ -267,11 +275,26 @@ export function SurveyQuestionEditor({
     }
     const before = inlineBefore.current;
     inlineBefore.current = undefined;
-    if (action !== "cancel" || !before || disabled || locked) return;
+    if (!before || disabled || locked) return;
+    if (action !== "cancel" && surveyQuestionsContentSignature(before.original) !== questionsSignature) return;
     setUndoStack(before.undo);
     setRedoStack(before.redo);
     if (surveyQuestionsContentSignature(before.original) !== questionsSignature) emit(before.original);
   };
+  function historyKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!studioLayout || locked || disabled || event.defaultPrevented || event.altKey ||
+      event.nativeEvent.isComposing || event.keyCode === 229 || !(event.ctrlKey || event.metaKey) ||
+      !(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target) ||
+      event.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"]')) return;
+    const key = event.key.toLowerCase();
+    if (key === "z" && !event.shiftKey && undoStack.length) {
+      event.preventDefault();
+      undo();
+    } else if (((key === "z" && event.shiftKey) || (key === "y" && event.ctrlKey && !event.shiftKey)) && redoStack.length) {
+      event.preventDefault();
+      redo();
+    }
+  }
   const update = (next: SurveyWorkflowQuestion) => {
     if (locked || disabled) return;
     const current = questions.find(item => item.id === next.id);
@@ -307,7 +330,7 @@ export function SurveyQuestionEditor({
     return true;
   }
   function add(type: DisplayType, position = questions.length, chapterId?: string) {
-    if (locked || disabled) return;
+    if (locked || disabled || full) return;
     setLogicTab(false);
     const next = createQuestion(type, crypto.randomUUID(), position + 1);
     if (chapterId) next.chapterId = chapterId;
@@ -322,7 +345,7 @@ export function SurveyQuestionEditor({
     setPicking(false);
   }
   function duplicate(item: SurveyWorkflowQuestion, position: number, rename = false) {
-    if (disabled || locked) return;
+    if (disabled || locked || full) return;
     const copy = {
       ...structuredClone(item),
       id: crypto.randomUUID(),
@@ -380,7 +403,7 @@ export function SurveyQuestionEditor({
       }} />;
   }
   const openPicker = (target?: SurveyWorkflowQuestion) => {
-    if (locked || disabled) return;
+    if (locked || disabled || full) return;
     if (target) setId(target.id);
     libraryTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSearch("");
@@ -401,12 +424,14 @@ export function SurveyQuestionEditor({
             <h2 className="text-18 font-semibold">{t("survey.design.overview")}</h2>
             <p className="mt-1 text-12 text-muted-foreground">
               {t("survey.design.questionCount", { count: answerQuestions.length })}
+              {capacity}
             </p>
           </div>
           {!locked && (
             <Button
               type="button"
               ref={overviewAdd}
+              disabled={disabled || full}
               onClick={() => {
                 openPicker();
                 setEditing(true);
@@ -524,11 +549,11 @@ export function SurveyQuestionEditor({
   const toolbar = studioLayout && (
     <div ref={toolbarRef} className="mx-auto flex min-h-12 w-full max-w-4xl shrink-0 flex-wrap items-center gap-1.5 lg:min-h-14">
       {!locked && <>
-        <Button type="button" variant="ghost" size="icon" title={t("survey.design.undoLabel")}
+        <Button type="button" variant="ghost" size="icon" title={t("survey.design.undoLabel")} aria-keyshortcuts="Control+z Meta+z"
           aria-label={t("survey.design.undoLabel")} disabled={disabled || !undoStack.length} onClick={undo}>
           <Undo2 aria-hidden className="size-4" />
         </Button>
-        <Button type="button" variant="ghost" size="icon" title={t("survey.design.redoLabel")}
+        <Button type="button" variant="ghost" size="icon" title={t("survey.design.redoLabel")} aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y"
           aria-label={t("survey.design.redoLabel")} disabled={disabled || !redoStack.length} onClick={redo}>
           <Redo2 aria-hidden className="size-4" />
         </Button>
@@ -536,6 +561,7 @@ export function SurveyQuestionEditor({
       <span className="ml-1 hidden border-l border-border pl-3 text-12 tabular-nums text-muted-foreground sm:block">
         {locale === "en" ? `${chapters.length} sections · ${questions.length} questions` : `${chapters.length} 个章节 · ${questions.length} 道题`}
       </span>
+      {capacity}
       <div className="ml-auto">{devicePicker}</div>
       <Button ref={trialTrigger} type="button" variant="outline" size="sm" className="h-8" aria-label={t("survey.design.trySurvey")}
           disabled={disabled} onClick={() => setTrialMode(true)}>
@@ -543,7 +569,7 @@ export function SurveyQuestionEditor({
       </Button>
       {!locked && (
         <Button type="button" size="icon" variant="outline" className="text-accent-foreground lg:hidden"
-          aria-label={locale === "en" ? "Insert question" : "插入题目"} disabled={disabled} onClick={() => openPicker()}>
+          aria-label={locale === "en" ? "Insert question" : "插入题目"} disabled={disabled || full} onClick={() => openPicker()}>
           <Plus aria-hidden className="size-4" />
         </Button>
       )}
@@ -551,9 +577,11 @@ export function SurveyQuestionEditor({
   );
   return (
     <InlineEditContext.Provider value={inlineEdit}>
-    <div className={studioLayout ? "relative flex min-h-0 flex-col gap-2 bg-muted/30 p-2 lg:h-full lg:gap-0 lg:overflow-hidden lg:p-0" : "space-y-5 p-5"}>
+    <div onKeyDown={historyKey} className={studioLayout ? "relative flex min-h-0 flex-col gap-2 bg-muted/30 p-2 lg:h-full lg:gap-0 lg:overflow-hidden lg:p-0" : "space-y-5 p-5"}>
+      {!studioLayout && capacity}
       {studioLayout && !locked && <QuestionLibrary open={picking} onOpenChange={setPicking}
-        disabled={disabled} after={question} onInsert={insertHere} onCloseFocus={() => {
+        used={picking ? new Set(questions.map(q => q.config?.preset ?? q.type)) : undefined}
+        disabled={disabled || full} after={question} onInsert={insertHere} onCloseFocus={() => {
           const pending = libraryInsertion.current;
           libraryInsertion.current = null;
           if (!pending || !revealQuestion(canvasRef.current, pending)) libraryTrigger.current?.focus({ preventScroll: true });
@@ -626,7 +654,7 @@ export function SurveyQuestionEditor({
         className={`grid min-w-0 ${studioLayout && preview ? "grid-cols-2 gap-2 lg:gap-0 lg:h-full lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)_17rem] lg:overflow-hidden xl:grid-cols-[18rem_minmax(0,1fr)_19rem]" : preview ? "gap-4 xl:grid-cols-[16rem_minmax(0,1fr)_minmax(0,1fr)]" : "gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]"}`}
       >
         {studioLayout ? (
-          <DesignerSidebar questions={questions} selected={question?.id} locked={locked} disabled={disabled}
+          <DesignerSidebar questions={questions} selected={question?.id} locked={locked} disabled={disabled} full={full}
             outlineTrigger={outlineTrigger} onSelect={selectQuestion} onPick={() => openPicker()} onAdd={insertHere}
             onDragStart={handleToolDragStart} onDragEnd={() => { setDraggingType(null); setDropIndex(undefined); }} />
         ) : (
@@ -634,13 +662,13 @@ export function SurveyQuestionEditor({
             {outlineContent}
             {!locked && (
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="button" aria-expanded={picking} onClick={() => picking ? setPicking(false) : openPicker()}>
+              <Button type="button" disabled={disabled || (full && !picking)} aria-expanded={picking} onClick={() => picking ? setPicking(false) : openPicker()}>
                 {t("survey.design.addQuestion")}
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => add("page_break")}
+                disabled={disabled || full} onClick={() => add("page_break")}
               >
                 {t("survey.design.addSection")}
               </Button>
@@ -693,7 +721,7 @@ export function SurveyQuestionEditor({
                     key={item.type}
                     type="button"
                     data-testid={`add-question-${item.type}`}
-                    onClick={() => add(item.type)}
+                    disabled={disabled || full} onClick={() => add(item.type)}
                     className="rounded-md border border-border p-3 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="block text-13 font-medium">
@@ -877,7 +905,7 @@ export function SurveyQuestionEditor({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => duplicate(question, index + 1, true)}
+                  disabled={full} onClick={() => duplicate(question, index + 1, true)}
                 >
                   {t("survey.design.copyQuestion")}
                 </Button>
@@ -990,12 +1018,12 @@ export function SurveyQuestionEditor({
                         <div aria-label={t("survey.design.questionActions", { index: questionIndex + 1 })}
                           className={`ml-auto flex flex-wrap items-center justify-end ${active ? "" : "invisible transition-colors group-hover:visible group-focus-within:visible"}`}>
                           {([
-                            { key: "addAfter", icon: Plus, run: () => openPicker(q) },
+                            { key: "addAfter", icon: Plus, blocked: full, run: () => openPicker(q) },
                             { key: "moveUpOrdinal", icon: ArrowUp, blocked: !questionIndex,
                               run: () => setMoveBlocked(move(questionIndex, questionIndex - 1) ? false : "canvas") },
                             { key: "moveDownOrdinal", icon: ArrowDown, blocked: questionIndex === questions.length - 1,
                               run: () => setMoveBlocked(move(questionIndex, questionIndex + 1) ? false : "canvas") },
-                            { key: "copyOrdinal", icon: Copy, run: () => duplicate(q, questionIndex + 1) },
+                            { key: "copyOrdinal", icon: Copy, blocked: full, run: () => duplicate(q, questionIndex + 1) },
                             { key: "deleteOrdinal", icon: Trash2, run: () => remove(q.id) },
                           ] as const).map(action => {
                             const label = t(`survey.design.${action.key}`, { index: questionIndex + 1 });
@@ -1063,7 +1091,7 @@ export function SurveyQuestionEditor({
               })}
               {studioLayout && !locked && questions.length > 0 && (
                 <Button type="button" variant="outline" className="w-full border-dashed text-accent-foreground"
-                  disabled={disabled} onClick={() => openPicker(questions.at(-1))}>
+                  disabled={disabled || full} onClick={() => openPicker(questions.at(-1))}>
                   <Plus aria-hidden className="size-4" />{locale === "en" ? "Append a question" : "在末尾添加题目"}
                 </Button>
               )}
