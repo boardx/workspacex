@@ -16,6 +16,7 @@ import {
   Quote,
   RotateCcw,
   SmilePlus,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import type { WorkspacePresence } from "@repo/contracts/workspace-messaging";
@@ -23,6 +24,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { WorkspaceMessage } from "@/lib/workspace-messaging/api";
+import {
+  isDigitalExpertUser,
+  type DigitalExpertProfile,
+} from "@/lib/workspace-messaging/digital-experts";
 import { UserPresenceAvatar } from "./presence-badge";
 
 export interface OutboxMessage {
@@ -139,6 +144,9 @@ export const MessageTimeline = React.memo(function MessageTimeline({
   onConvertToAction,
   highlightedMessageId,
   externalEditMessageId,
+  activeExpert = null,
+  aiThinking = false,
+  onSelectStarterPrompt,
 }: {
   messages: readonly WorkspaceMessage[];
   outbox?: readonly OutboxMessage[];
@@ -160,6 +168,9 @@ export const MessageTimeline = React.memo(function MessageTimeline({
   onConvertToAction?: (message: WorkspaceMessage) => void;
   highlightedMessageId?: string | null;
   externalEditMessageId?: string | null;
+  activeExpert?: DigitalExpertProfile | null;
+  aiThinking?: boolean;
+  onSelectStarterPrompt?: (prompt: string) => void;
 }) {
   const scrollerRef = React.useRef<HTMLDivElement>(null);
   const [atBottom, setAtBottom] = React.useState(true);
@@ -214,11 +225,44 @@ export const MessageTimeline = React.memo(function MessageTimeline({
         )}
 
         {messages.length === 0 && outbox.length === 0 ? (
-          <div className="flex h-full min-h-48 flex-col items-center justify-center text-center text-muted-foreground">
-            <MessageSquareText className="mb-2 h-8 w-8 opacity-40" aria-hidden />
-            <p className="text-sm font-medium text-foreground">还没有消息</p>
-            <p className="mt-1 text-xs">发送第一条消息，或输入 /huddle 发起 3D 协作会议。</p>
-          </div>
+          activeExpert ? (
+            <div className="mx-auto flex h-full min-h-64 max-w-xl flex-col items-center justify-center px-4 text-center" data-testid="digital-expert-welcome">
+              <UserPresenceAvatar
+                userId={activeExpert.userId}
+                displayName={activeExpert.displayName}
+                presence="online"
+                size="lg"
+              />
+              <div className="mt-3 flex items-center gap-2">
+                <h3 className="text-base font-semibold tracking-tight text-foreground">{activeExpert.displayName}</h3>
+                <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                  <Sparkles className="h-3 w-3" aria-hidden />{activeExpert.badgeLabel}
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-medium text-muted-foreground">{activeExpert.roleTitle}</p>
+              <p className="mt-1 text-xs text-muted-foreground/80">{activeExpert.specialty}</p>
+              {onSelectStarterPrompt && activeExpert.starterPrompts.length > 0 && (
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {activeExpert.starterPrompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => onSelectStarterPrompt(prompt)}
+                      className="rounded-xl border border-border bg-card px-3 py-2 text-left text-xs text-foreground shadow-xs transition-all hover:border-primary/40 hover:bg-primary/[0.04]"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex h-full min-h-48 flex-col items-center justify-center text-center text-muted-foreground">
+              <MessageSquareText className="mb-2 h-8 w-8 opacity-40" aria-hidden />
+              <p className="text-sm font-medium text-foreground">还没有消息</p>
+              <p className="mt-1 text-xs">发送第一条消息，或输入 /3d 发起协作空间。</p>
+            </div>
+          )
         ) : null}
 
         <div className="space-y-0.5">
@@ -234,24 +278,29 @@ export const MessageTimeline = React.memo(function MessageTimeline({
             const isDeleted = Boolean(msg.deletedAt);
             const isEditing = editingId === msg.messageId;
             const authorName = msg.authorDisplayName || msg.authorUserId;
+            const isExpertMsg = isDigitalExpertUser(msg.authorUserId, authorName);
 
             return (
               <React.Fragment key={msg.messageId}>
                 {dayChanged && (
                   <div className="my-4 flex items-center gap-3">
-                    <div className="h-px flex-1 bg-border" />
-                    <span className="rounded-full border border-border bg-background px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <div className="h-px flex-1 bg-border/70" />
+                    <span className="rounded-full border border-border/80 bg-background px-3 py-0.5 text-[11px] font-medium text-muted-foreground">
                       {formatDayLabel(msg.createdAt)}
                     </span>
-                    <div className="h-px flex-1 bg-border" />
+                    <div className="h-px flex-1 bg-border/70" />
                   </div>
                 )}
 
                 <article
                   data-testid={`workspace-message-${msg.messageId}`}
+                  data-sender-kind={isExpertMsg ? "digital-expert" : "human"}
                   className={cn(
-                    "group relative flex gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/50",
-                    grouped ? "mt-0" : "mt-2.5 pt-1.5",
+                    "group relative flex gap-3 rounded-2xl px-3 py-2 transition-colors",
+                    grouped ? "mt-0.5 py-1" : "mt-3",
+                    isExpertMsg
+                      ? "border border-primary/15 bg-primary/[0.03] hover:bg-primary/[0.06]"
+                      : "hover:bg-muted/45",
                     msg.pinnedAt && "bg-warning/10 ring-1 ring-warning/30",
                     highlightedMessageId === msg.messageId && "bg-primary/10 ring-1 ring-primary/40",
                   )}
@@ -261,7 +310,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                       <button
                         type="button"
                         onClick={() => onSelectAuthor?.(msg.authorUserId, authorName)}
-                        className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         title={`查看 ${authorName} 资料`}
                       >
                         <UserPresenceAvatar
@@ -281,15 +330,30 @@ export const MessageTimeline = React.memo(function MessageTimeline({
 
                   <div className="min-w-0 flex-1">
                     {!grouped && (
-                      <div className="flex flex-wrap items-baseline gap-2">
+                      <div className="mb-1 flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => onSelectAuthor?.(msg.authorUserId, authorName)}
-                          className="text-sm font-semibold text-foreground transition-colors hover:underline"
+                          className="text-[13px] font-semibold text-foreground transition-colors hover:underline"
                         >
                           {authorName}
                         </button>
-                        <time className="text-[11px] text-muted-foreground" dateTime={msg.createdAt}>
+                        {isExpertMsg ? (
+                          <span
+                            data-testid="message-digital-expert-badge"
+                            className="inline-flex items-center gap-0.5 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" aria-hidden />数字专家
+                          </span>
+                        ) : (
+                          <span
+                            data-testid="message-human-badge"
+                            className="inline-flex items-center rounded-full border border-border bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                          >
+                            {isOwn ? "我" : "员工"}
+                          </span>
+                        )}
+                        <time className="text-[11px] text-muted-foreground/80" dateTime={msg.createdAt}>
                           {formatTime(msg.createdAt)}
                         </time>
                         {msg.pinnedAt && (
@@ -552,6 +616,39 @@ export const MessageTimeline = React.memo(function MessageTimeline({
               </React.Fragment>
             );
           })}
+
+          {aiThinking && (
+            <div
+              role="status"
+              data-testid="workspace-ai-thinking-bubble"
+              className="mt-3 flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary/[0.04] px-3 py-2.5"
+            >
+              <UserPresenceAvatar
+                userId={activeExpert?.userId ?? "local-ai-strategist"}
+                displayName={activeExpert?.displayName ?? "AI 数字专家"}
+                presence="online"
+                size="md"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[13px] font-semibold text-foreground">
+                    {activeExpert?.displayName ?? "WorkspaceX AI"}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                    <Sparkles className="h-2.5 w-2.5" aria-hidden />数字专家
+                  </span>
+                </div>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="inline-flex gap-1" aria-hidden>
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.2s]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary [animation-delay:-0.1s]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-primary" />
+                  </span>
+                  <span>正在思考并组织专业回复…</span>
+                </p>
+              </div>
+            </div>
+          )}
 
           {outbox.map((item) => (
             <div

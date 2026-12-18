@@ -794,8 +794,14 @@ export const whiteboardProjectBilingualZhCN = {
   "aidtHost.workspace.notAidtSpace": "这不是 AIDT 学习空间。请从 AIDT 入口选择你的小组。",
 
   "aidtHost.settings.title": "小组设置",
-  "aidtHost.settings.desc": "管理本组成员与访问权限。个人对话与录音不会自动共享。",
+  "aidtHost.settings.desc": "邀请老师（管理员）或同学（普通组员）加入本 AIDT 小组。仅管理员可邀请、调整角色或移出成员；普通组员仅可查看成员列表。",
   "aidtHost.settings.membersAria": "本组成员与可见范围",
+  "aidtHost.members.role.owner": "管理员 / 老师",
+  "aidtHost.members.role.collaborator": "普通组员 / 同学",
+  "aidtHost.members.adminBanner": "当前身份：管理员 / 老师 — 可邀请老师或同学加入小组、切换成员角色或移出成员。",
+  "aidtHost.members.memberReadonlyBanner": "当前身份：普通组员 / 同学（只读）— 普通组员不能修改成员角色或邀请新成员，如需调整请联系小组管理员或老师。",
+  "aidtHost.members.inviteRoleGuide": "邀请说明：从组织成员添加时可直接指定「管理员 / 老师」或「普通组员 / 同学」；通过邮箱或链接加入的新成员默认为「普通组员 / 同学」，管理员可在上方列表一键提升为「管理员 / 老师」。",
+  "aidtHost.members.quickManage": "成员与邀请",
 
   "aidtHost.orgAccess.finding": "正在查找小组所属的组织…",
   "aidtHost.orgAccess.findFailed": "暂时无法确认小组所属的组织。",
@@ -1673,8 +1679,14 @@ export const whiteboardProjectBilingualEn: Record<keyof typeof whiteboardProject
   "aidtHost.workspace.notAidtSpace": "This is not an AIDT learning space. Please select your group from the AIDT lobby.",
 
   "aidtHost.settings.title": "Group settings",
-  "aidtHost.settings.desc": "Manage group members and access permissions. Personal conversations and recordings are never shared automatically.",
+  "aidtHost.settings.desc": "Invite teachers (admins) or students (members) into this AIDT group. Only admins can invite, change roles, or remove members; regular members have read-only roster access.",
   "aidtHost.settings.membersAria": "Group members and visibility scope",
+  "aidtHost.members.role.owner": "Admin / Teacher",
+  "aidtHost.members.role.collaborator": "Member / Student",
+  "aidtHost.members.adminBanner": "Your role: Admin / Teacher — You can invite teachers or students, change member roles, and remove members.",
+  "aidtHost.members.memberReadonlyBanner": "Your role: Regular Member / Student (Read-only) — Regular members cannot modify roles or invite new members. Contact a group admin or teacher for changes.",
+  "aidtHost.members.inviteRoleGuide": "Invite guide: Assign org users directly as Admin / Teacher or Member / Student. Users joining via email or link start as Member / Student and can be promoted to Admin / Teacher by an admin.",
+  "aidtHost.members.quickManage": "Members & Invite",
 
   "aidtHost.orgAccess.finding": "Looking up the organization for this group…",
   "aidtHost.orgAccess.findFailed": "Unable to verify which organization this group belongs to right now.",

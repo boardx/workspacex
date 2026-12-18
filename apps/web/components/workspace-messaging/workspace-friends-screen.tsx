@@ -127,6 +127,11 @@ const SpatialOfficeView = dynamic(
   },
 );
 import {
+  getDigitalExpertProfile,
+  isDigitalExpertUser,
+  LOCAL_DIGITAL_EXPERTS,
+} from "@/lib/workspace-messaging/digital-experts";
+import {
   askRoomAiAgent,
   cancelScheduledRoomMessage,
   createRoomActionItem,
@@ -159,12 +164,12 @@ type ActiveTarget =
   | { kind: "spatial_office"; scopeKind: "personal" | "room"; scopeId: string; title: string }
   | { kind: "saved" };
 
-const LOCAL_AI_COLLEAGUES: readonly WorkspaceColleague[] = [
-  { userId: "local-ai-strategist", displayName: "AI 战略顾问", avatarUrl: null, presence: "online" },
-  { userId: "local-ai-researcher", displayName: "AI 深度研究员", avatarUrl: null, presence: "online" },
-  { userId: "local-ai-architect", displayName: "AI 产品架构师", avatarUrl: null, presence: "online" },
-  { userId: "local-ai-growth", displayName: "AI 增长运营官", avatarUrl: null, presence: "online" },
-];
+const LOCAL_AI_COLLEAGUES: readonly WorkspaceColleague[] = LOCAL_DIGITAL_EXPERTS.map((expert) => ({
+  userId: expert.userId,
+  displayName: expert.displayName,
+  avatarUrl: null,
+  presence: "online",
+}));
 
 export function WorkspaceFriendsScreen() {
   const edition = useEdition();
@@ -1118,50 +1123,149 @@ function WorkspaceMessagingHub({
             </section>
           )}
 
-          {/* Colleagues Directory (preserves existing data-testid contracts) */}
-          <section>
-            <h2 className="mb-1 px-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {t("workspaceFriends.colleagues")} ({catalog.length})
-            </h2>
-            {searchError ? <p role="alert" className="px-1.5 text-xs text-destructive">{t("workspaceFriends.directoryFailed")}</p> : null}
-            <ul className="space-y-0.5">
-              {catalog.map((peer) => {
-                const selected = activeColleague?.userId === peer.userId && target?.kind !== "channel";
-                return (
-                  <li key={peer.userId}>
-                    <Button
-                      type="button"
-                      variant={selected ? "secondary" : "ghost"}
-                      disabled={busy}
-                      className="h-9 w-full justify-start gap-2 px-2"
-                      data-testid={`workspace-colleague-${peer.userId}`}
-                      onClick={() => {
-                        setTarget({ kind: "colleague", peer });
-                        setFailure(null);
-                        setHuddleExpanded(false);
-                      }}
+          {/* Digital Experts Section (explicitly separated from human employees) */}
+          {(() => {
+            const digitalExperts = catalog.filter((peer) => isDigitalExpertUser(peer.userId, peer.displayName));
+            const humanColleagues = catalog.filter((peer) => !isDigitalExpertUser(peer.userId, peer.displayName));
+            return (
+              <>
+                {digitalExperts.length > 0 && (
+                  <section
+                    data-testid="workspace-digital-experts-section"
+                    className="rounded-xl border border-primary/20 bg-primary/[0.03] p-2"
+                  >
+                    <div className="mb-1.5 flex items-center justify-between px-1">
+                      <h2 className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-primary">
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                        <span>数字专家 ({digitalExperts.length})</span>
+                      </h2>
+                      <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-primary">
+                        AI
+                      </span>
+                    </div>
+                    <ul className="space-y-1">
+                      {digitalExperts.map((peer) => {
+                        const selected = activeColleague?.userId === peer.userId && target?.kind !== "channel";
+                        const profile = getDigitalExpertProfile(peer.userId, peer.displayName);
+                        return (
+                          <li key={peer.userId}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              data-testid={`workspace-colleague-${peer.userId}`}
+                              onClick={() => {
+                                setFailure(null);
+                                void handleOpenDm(peer);
+                              }}
+                              className={cn(
+                                "flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors",
+                                selected
+                                  ? "bg-primary/15 text-foreground shadow-xs ring-1 ring-primary/30"
+                                  : "hover:bg-primary/10",
+                              )}
+                            >
+                              <UserPresenceAvatar
+                                userId={peer.userId}
+                                displayName={peer.displayName}
+                                avatarUrl={peer.avatarUrl}
+                                presence="online"
+                                size="sm"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate text-xs font-semibold text-foreground">{peer.displayName}</span>
+                                  <span className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.2 text-[9px] font-medium text-primary">
+                                    AI
+                                  </span>
+                                </div>
+                                {profile && (
+                                  <p className="truncate text-[10px] text-muted-foreground">{profile.specialty}</p>
+                                )}
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
+
+                {/* Human Colleagues / Team Employees Directory (preserves existing data-testid contracts) */}
+                <section data-testid="workspace-human-colleagues-section">
+                  <div className="mb-1 flex items-center justify-between px-1.5">
+                    <h2 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {t("workspaceFriends.colleagues")} · 员工 ({humanColleagues.length})
+                    </h2>
+                  </div>
+                  {searchError ? <p role="alert" className="px-1.5 text-xs text-destructive">{t("workspaceFriends.directoryFailed")}</p> : null}
+                  {humanColleagues.length === 0 ? (
+                    <div
+                      data-testid="workspace-friends-local-hint"
+                      className="mx-1 rounded-xl border border-dashed border-border bg-muted/30 p-2.5 text-11 text-muted-foreground"
                     >
-                      <UserPresenceAvatar
-                        userId={peer.userId}
-                        displayName={peer.displayName}
-                        avatarUrl={peer.avatarUrl}
-                        presence={presenceFor(peer.userId)}
-                        size="xs"
-                      />
-                      <span className="truncate text-xs">{peer.displayName}</span>
+                      <p>
+                        {localOnly
+                          ? "当前为本地独立空间，暂未接入真实团队员工；上方数字专家可随时本地对话。"
+                          : "暂无可显示的团队员工。"}
+                      </p>
+                      {localOnly && (
+                        <a
+                          href="/login?next=/workspace/messages"
+                          className="mt-1.5 inline-flex items-center font-medium text-primary transition-colors duration-fast hover:text-primary/80"
+                        >
+                          登录云端邀请真实同事 →
+                        </a>
+                      )}
+                    </div>
+                  ) : (
+                    <ul className="space-y-0.5">
+                      {humanColleagues.map((peer) => {
+                        const selected = activeColleague?.userId === peer.userId && target?.kind !== "channel";
+                        return (
+                          <li key={peer.userId}>
+                            <Button
+                              type="button"
+                              variant={selected ? "secondary" : "ghost"}
+                              disabled={busy}
+                              className="h-9 w-full justify-between gap-2 px-2"
+                              data-testid={`workspace-colleague-${peer.userId}`}
+                              onClick={() => {
+                                setTarget({ kind: "colleague", peer });
+                                setFailure(null);
+                                setHuddleExpanded(false);
+                              }}
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <UserPresenceAvatar
+                                  userId={peer.userId}
+                                  displayName={peer.displayName}
+                                  avatarUrl={peer.avatarUrl}
+                                  presence={presenceFor(peer.userId)}
+                                  size="xs"
+                                />
+                                <span className="truncate text-xs">{peer.displayName}</span>
+                              </span>
+                              <span className="shrink-0 rounded-full border border-border bg-muted/60 px-1.5 py-0.5 text-[9px] text-muted-foreground">
+                                员工
+                              </span>
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {nextDirectoryCursor ? (
+                    <Button size="sm" variant="ghost" className="mt-1 h-7 text-xs" onClick={() => setDirectoryCursor(nextDirectoryCursor)}>
+                      {t("workspaceFriends.moreColleagues")}
                     </Button>
-                  </li>
-                );
-              })}
-            </ul>
-            {nextDirectoryCursor ? (
-              <Button size="sm" variant="ghost" className="mt-1 h-7 text-xs" onClick={() => setDirectoryCursor(nextDirectoryCursor)}>
-                {t("workspaceFriends.moreColleagues")}
-              </Button>
-            ) : null}
-          </section>
+                  ) : null}
+                </section>
+              </>
+            );
+          })()}
 
           {/* Friends & Pending Requests (preserves existing data-testid contracts) */}
+          {(!localOnly || visibleFriends.length > 0 || friendsError) && (
           <section className="border-t border-border pt-3">
             <h2 className="mb-1 flex items-center justify-between px-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <span>{t("workspaceFriends.relations")}</span>
@@ -1172,20 +1276,6 @@ function WorkspaceMessagingHub({
               )}
             </h2>
             {friendsError ? <p role="alert" className="px-1.5 text-xs text-destructive">{t("workspaceFriends.relationsFailed")}</p> : null}
-            {localOnly && visibleFriends.length === 0 ? (
-              <div
-                data-testid="workspace-friends-local-hint"
-                className="mx-1 rounded-control border border-border bg-muted/40 p-2.5 text-11 text-muted-foreground"
-              >
-                <p>当前为本地独立账户，已内置 4 位本地 AI 数字同事；登录云端账号后可邀请真实团队同事并跨端同步。</p>
-                <a
-                  href="/login?next=/workspace/messages"
-                  className="mt-1.5 inline-flex items-center font-medium text-primary transition-colors duration-fast hover:text-primary/80"
-                >
-                  登录 / 免费注册 →
-                </a>
-              </div>
-            ) : null}
             <ul className="space-y-0.5">
               {visibleFriends.map((friend) => (
                 <li key={friend.relationId}>
@@ -1221,6 +1311,7 @@ function WorkspaceMessagingHub({
               ))}
             </ul>
           </section>
+          )}
         </div>
 
         {/* Mini Picture-in-Picture Huddle Bar when minimized */}
@@ -1337,10 +1428,39 @@ function WorkspaceMessagingHub({
                   <Hash className="h-4 w-4 text-muted-foreground" />
                 )}
                 <div className="min-w-0">
-                  <h2 className="truncate text-sm font-semibold">
-                    {target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? "频道"}
-                  </h2>
-                  {target.kind === "channel" && activeChannel?.topic ? (
+                  <div className="flex items-center gap-2">
+                    <h2 className="truncate text-sm font-semibold">
+                      {target.kind === "direct" ? target.peer.displayName : activeChannel?.name ?? "频道"}
+                    </h2>
+                    {target.kind === "direct" &&
+                      (isDigitalExpertUser(target.peer.userId, target.peer.displayName) ? (
+                        <span
+                          data-testid="header-digital-expert-badge"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"
+                        >
+                          <Sparkles className="h-2.5 w-2.5" aria-hidden />数字专家
+                        </span>
+                      ) : (
+                        <span
+                          data-testid="header-human-employee-badge"
+                          className="inline-flex shrink-0 items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+                        >
+                          团队员工
+                        </span>
+                      ))}
+                  </div>
+                  {target.kind === "direct" ? (
+                    (() => {
+                      const expertProfile = getDigitalExpertProfile(target.peer.userId, target.peer.displayName);
+                      return expertProfile ? (
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {expertProfile.roleTitle} · {expertProfile.engineLabel}
+                        </p>
+                      ) : (
+                        <p className="truncate text-[11px] text-muted-foreground">真实团队同事 · 端到端协作</p>
+                      );
+                    })()
+                  ) : activeChannel?.topic ? (
                     <p className="truncate text-[11px] text-muted-foreground">{activeChannel.topic}</p>
                   ) : null}
                 </div>
@@ -1616,6 +1736,15 @@ function WorkspaceMessagingHub({
                 });
               }}
               externalEditMessageId={externalEditMessageId}
+              activeExpert={
+                target.kind === "direct"
+                  ? getDigitalExpertProfile(target.peer.userId, target.peer.displayName)
+                  : null
+              }
+              aiThinking={aiThinking}
+              onSelectStarterPrompt={(prompt) =>
+                void handleSendMessage({ text: prompt, mentionedUserIds: [], attachments: [] })
+              }
             />
 
             <MessageComposer
