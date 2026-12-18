@@ -8,6 +8,7 @@ export type ReportOptions = {
   title: string;
   audience: string;
   focus: string;
+  objective?: string;
   cost?: number;
   margin?: number;
 };
@@ -17,6 +18,14 @@ export function reportNames(en: boolean) {
   return en
     ? { survey: "Survey report", consulting: "Consulting report" }
     : { survey: "调查报告", consulting: "咨询报告" };
+}
+
+export function objectiveBlock(value: string, english: boolean): Block {
+  return {
+    kind: "callout",
+    purpose: "objective",
+    text: (english ? "Research objective · " : "研究目标 · ") + value,
+  };
 }
 
 export function buildPaper(data: Insights, options: ReportOptions, scope: string, en: boolean): Draft {
@@ -38,50 +47,76 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
   ): Block => ({ kind: "table", title, headers, rows, source, widths });
   const { submitted, valid, timeline, measures, duration } = data;
   const eligible = measures.filter((q) => q.base >= minimum);
+  if (options.focus && !eligible.some((q) => q.id === options.focus))
+    throw new RangeError("Focus no longer available");
   const focus =
     eligible.find((q) => q.id === options.focus) ?? eligible.find((q) => q.options.length) ?? eligible[0];
   const first = focus?.options[0],
     second = focus?.options[1];
-  const titleOf = (q: Measure) => q.name;
+  const tied = focus?.options.filter((o) => o.num === first?.num) ?? [];
+  const tie = tied.length > 1;
+  const objective = options.objective?.trim();
+  const goal = objective ? [objectiveBlock(objective, en)] : [];
   const base = (q: Measure) =>
     say(
       "本题有效作答 " + q.base + " 份" + (q.multiple ? "，可多选，比例之和可超过 100%。" : "。"),
       "Base of " + q.base + " answers. " + (q.multiple ? "Multiple selections allowed." : ""),
     );
-  const summary = focus
-    ? first
+  const summary =
+    tie && focus && first
       ? say(
-          "在「" +
+          "「" +
             focus.name +
-            "」的 " +
-            focus.base +
-            " 份有效作答中，" +
+            "」有 " +
+            tied.length +
+            " 项并列第一，每项均有 " +
             first.num +
-            " 人选择「" +
-            first.label +
-            "」，占 " +
+            " 人选择，占 " +
             pc(first.num, focus.base) +
             "。",
-          "For “" +
-            focus.name +
-            "”, " +
+          focus.name +
+            " has " +
+            tied.length +
+            " joint leaders, each chosen by " +
             first.num +
-            " of " +
-            focus.base +
-            " respondents selected “" +
-            first.label +
-            "” (" +
+            " (" +
             pc(first.num, focus.base) +
             ").",
         )
-      : say(
-          "「" + focus.name + "」收到 " + focus.base + " 份有效作答。",
-          "“" + focus.name + "” received " + focus.base + " valid answers. ",
-        ) + (focus.score ?? "")
-    : say(
-        "各题的有效作答数均未达到披露要求，本次仅展示回收情况。",
-        "No question meets the reporting threshold. Only collection totals are available.",
-      );
+      : focus
+        ? first
+          ? say(
+              "在「" +
+                focus.name +
+                "」的 " +
+                focus.base +
+                " 份有效作答中，" +
+                first.num +
+                " 人选择「" +
+                first.label +
+                "」，占 " +
+                pc(first.num, focus.base) +
+                "。",
+              "For “" +
+                focus.name +
+                "”, " +
+                first.num +
+                " of " +
+                focus.base +
+                " respondents selected “" +
+                first.label +
+                "” (" +
+                pc(first.num, focus.base) +
+                ").",
+            )
+          : say(
+              "「" + focus.name + "」收到 " + focus.base + " 份有效作答。",
+              "“" + focus.name + "” received " + focus.base + " valid answers. ",
+            ) + (focus.score ?? "")
+        : say(
+            "各题的有效作答数均未达到披露要求，本次仅展示回收情况。",
+            "No question meets the reporting threshold. Only collection totals are available.",
+          );
   const intro = say(
     "仅统计所选批次的有效答卷。题目按实际展示路径计算，重复答案和无效值不计入本题。",
     "Uses valid responses from this batch. Routing, duplicates and invalid values affect item bases.",
@@ -97,8 +132,12 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
       q.options.slice(0, 8),
       q.base,
     );
-  const lead =
-    second && focus && first
+  const lead = tie
+    ? say(
+        "并列选项应一同复测，不能仅按选项顺序确定优先级。",
+        "Retest all joint leaders before prioritizing them.",
+      )
+    : second && focus && first
       ? say(
           "前两项相差 " +
             (((first.num - second.num) * 100) / focus.base).toFixed(1) +
@@ -108,28 +147,89 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
             " percentage points. Recheck across cohorts and waves.",
         )
       : intro;
-  const coverage = eligible.slice(0, 12);
-  const coverageRows = coverage.map((q) => [
-    titleOf(q),
-    String(q.visible),
-    String(q.base),
-    pc(q.base, q.visible),
-    q.score ?? "—",
-  ]);
-  const details = coverage.length
-    ? table(
-        say("逐题作答概况", "Item coverage"),
-        en
-          ? ["Question", "Shown", "Valid", "Coverage", "Metric"]
-          : ["题目", "展示", "作答", "作答率", "指标"],
-        coverageRows,
-        say(
-          "按问卷顺序列出前十二道达到披露门槛的题目。分母仅含展示过该题的有效答卷。",
-          "First 12 qualifying questions. Base includes valid respondents shown the item.",
+  // Short, repeatable tables keep column headers next to their evidence in exported documents.
+  function chunks<T>(items: T[], make: (part: T[], page: string) => Block) {
+    const result: Block[] = [];
+    for (let i = 0; i < items.length; i += 12) {
+      result.push(
+        make(
+          items.slice(i, i + 12),
+          items.length > 12 ? " · " + (i / 12 + 1) + "/" + Math.ceil(items.length / 12) : "",
         ),
-        [41, 12, 12, 16, 19],
+      );
+    }
+    return result;
+  }
+  const suppress = (q: Measure) => [valid - q.visible, q.visible - q.base].some((n) => n > 0 && n < minimum);
+  const details = chunks(eligible, (part, page) =>
+    table(
+      say("逐题作答概况", "Item coverage") + page,
+      en
+        ? ["Question", "Skipped", "Shown", "Valid", "Gap", "Coverage"]
+        : ["题目", "未展示", "展示", "作答", "缺口", "作答率"],
+      part.map((q) =>
+        suppress(q)
+          ? [q.name, "—", "—", String(q.base), "—", "—"]
+          : [
+              q.name,
+              String(valid - q.visible),
+              String(q.visible),
+              String(q.base),
+              String(q.visible - q.base),
+              pc(q.base, q.visible),
+            ],
+      ),
+      say(
+        "仅列达标题目。缺口为已展示但无有效作答的份数，作答率以本题展示数为分母。小样本细分用横线隐藏。",
+        "Qualifying items only. Gap counts shown items without valid answers. Coverage is valid divided by shown. Dashes suppress small breakdowns.",
+      ),
+      [37, 13, 12, 12, 10, 16],
+    ),
+  );
+  const weakest = eligible
+    .filter((q) => q.visible > q.base && !suppress(q))
+    .sort((a, b) => a.base / a.visible - b.base / b.visible)[0];
+  const diagnostic = weakest
+    ? call(
+        say(
+          "优先复核「" +
+            weakest.name +
+            "」，作答率 " +
+            pc(weakest.base, weakest.visible) +
+            "，已展示但无有效作答 " +
+            (weakest.visible - weakest.base) +
+            " 份。",
+          "Review " +
+            weakest.name +
+            " first. Coverage was " +
+            pc(weakest.base, weakest.visible) +
+            " with " +
+            (weakest.visible - weakest.base) +
+            " responses missing or invalid.",
+        ),
       )
-    : note(summary);
+    : note(
+        eligible.some(suppress)
+          ? say(
+              "小样本细分已隐藏，请在内部看板核对。",
+              "Small breakdowns are hidden. Review the internal dashboard.",
+            )
+          : eligible.length
+            ? say("达标题目在展示后均有有效作答。", "All qualifying items were answered when shown.")
+            : summary,
+      );
+  const optionDetail =
+    focus && focus.options.length > 8
+      ? chunks(focus.options, (part, page) =>
+          table(
+            say("全部选项明细", "All options") + page,
+            en ? ["Option", "Respondents", "Share"] : ["选项", "选择人数", "占作答人数比例"],
+            part.map((o) => [o.label, String(o.num), pc(o.num, focus.base)]),
+            base(focus),
+            [54, 20, 26],
+          ),
+        )
+      : [];
   const quality = metrics(
     [
       [say("提交总数", "Submitted"), String(submitted), say("所选范围", "Selected range")],
@@ -147,8 +247,11 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
     charts.push(q);
     return chart(q);
   }
-  const evidence = focus?.options.length ? show(focus) : details;
-  const target = first ? "「" + first.label + "」" : (focus?.name ?? say("答卷质量", "Response quality"));
+  const evidence = focus?.options.length
+    ? show(focus)
+    : p(focus ? base(focus) + (focus.score ?? "") : summary);
+  const target =
+    first && !tie ? "「" + first.label + "」" : (focus?.name ?? say("答卷质量", "Response quality"));
   const further = eligible.find((q) => q.id !== focus?.id && q.options.length);
   const cross = focus?.matrix ? focus : eligible.find((q) => q.matrix);
   let exportable = true;
@@ -156,27 +259,28 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
     add(
       say("调查摘要", "Overview"),
       say("本次调查覆盖了谁", "Survey scope"),
+      ...goal,
       quality,
       p(intro),
       note(limitation),
     );
-    const last = timeline.slice(-7);
+    const last = timeline;
     const peak = last.reduce((best, d) => (d.valid > best.valid ? d : best));
     if (last.some((d) => d.valid < minimum)) exportable = false;
     add(
       say("回收与质检", "Collection"),
       say("有效答卷如何累积", "When responses arrived"),
-      trend(last, true, en),
+      trend(last, true, en, data.from, data.until),
       p(
         say(
-          "图示期间，" +
+          "统计期内，" +
             peak.date +
-            " 的有效提交量最高，达到 " +
+            " 的单日有效提交量最高，达到 " +
             peak.valid +
             " 份。有效答卷用时中位数为 " +
             duration +
             "（分:秒）。",
-          "Within this chart, valid submissions peaked at " +
+          "Daily valid submissions peaked at " +
             peak.valid +
             " on " +
             peak.date +
@@ -185,6 +289,16 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
             " (mm:ss).",
         ),
       ),
+      ...(data.durationBand
+        ? [
+            p(
+              say(
+                "有效作答用时的第 25 和第 75 百分位分别为 " + data.durationBand.join(" 秒、") + " 秒。",
+                "Duration P25 and P75 in seconds are " + data.durationBand.join(" and ") + ".",
+              ),
+            ),
+          ]
+        : []),
       note(
         say(
           "待复核和已排除答卷均不参与题目统计。",
@@ -195,7 +309,8 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
     add(
       say("作答覆盖", "Coverage"),
       say("哪些题目可以比较", "Comparability of item bases"),
-      details,
+      ...details,
+      diagnostic,
       p(
         say(
           "作答率较低时，先区分选答、跳题和答案校验造成的差异，再调整题目。",
@@ -203,7 +318,7 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
         ),
       ),
     );
-    if (focus) add(say("核心发现", "Key finding"), focus.name, evidence, call(lead));
+    if (focus) add(say("核心发现", "Key finding"), focus.name, evidence, ...optionDetail, call(lead));
     if (further)
       add(
         say("补充发现", "Additional results"),
@@ -220,10 +335,21 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
       if (cross.matrix.some((row) => row.some((v) => v < minimum))) exportable = false;
       const both = cross.matrix[0]![1]!;
       const [a, b] = cross.options;
+      const union = a!.num + b!.num - both;
       add(
         say("交叉分析", "Co-selection"),
         say("哪些选项被同时选择", "Which selections overlap"),
         matrix(cross, en),
+        ...(union
+          ? [
+              call(
+                say(
+                  "在选择前两项中至少一项的人群中，同时选择两项的占比为 ",
+                  "Among those selecting either of the first two options, the share selecting both is ",
+                ) + pc(both, union),
+              ),
+            ]
+          : []),
         p(
           say(
             "「" +
@@ -248,17 +374,19 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
         ),
       );
     }
-    const scores = eligible.filter((q) => q.score).slice(0, 12);
+    const scores = eligible.filter((q) => q.score);
     if (scores.length)
       add(
         say("量化指标", "Measures"),
         say("评分与数值题", "Ratings and numeric results"),
-        table(
-          say("数值摘要", "Summary"),
-          en ? ["Question", "Base", "Metric"] : ["题目", "作答数", "指标"],
-          scores.map((q) => [q.name, String(q.base), q.score!]),
-          say("不同量程的均值不能直接排序。", "Do not rank averages across different scales."),
-          [58, 16, 26],
+        ...chunks(scores, (part, page) =>
+          table(
+            say("数值摘要", "Summary") + page,
+            en ? ["Question", "Base", "Metric"] : ["题目", "作答数", "指标"],
+            part.map((q) => [q.name, String(q.base), q.score!]),
+            say("不同量程的均值不能直接排序。", "Do not rank averages across different scales."),
+            [58, 16, 26],
+          ),
         ),
       );
     add(
@@ -277,9 +405,7 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
       say("下一轮要验证什么", "Questions for the next wave"),
       p(
         say(
-          "围绕" +
-            target +
-            "补充追问，分别了解选择原因和未选择原因。将访谈主题编码后，再用下一轮问卷检验。",
+          "围绕" + target + "补充追问，分别了解选择原因和未选择原因。将访谈主题编码后，再用下一轮问卷检验。",
           "Follow up on " +
             target +
             " with participants who selected and did not select it. Code interview themes before retesting.",
@@ -305,6 +431,7 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
     add(
       say("决策摘要", "Decision"),
       say("先验证，再决定是否扩大投入", "Test before scaling"),
+      ...goal,
       quality,
       call(
         say(
@@ -319,13 +446,14 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
       say("证据基础", "Evidence"),
       focus?.name ?? say("样本覆盖", "Coverage"),
       evidence,
+      ...optionDetail,
       p(lead),
       note(limitation),
     );
     add(
       say("机会评估", "Opportunity"),
       say("哪些信号还需要验证", "What remains uncertain"),
-      further ? show(further) : details,
+      further ? show(further) : diagnostic,
       p(
         say(
           "将" + target + "作为访谈主题，核对实际行为和自报答案的一致性，记录成本、可及性与使用情境。",
@@ -391,6 +519,20 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
         say("成本测算", "Economics"),
         say("达到盈亏平衡需要多少新增转化", "Break-even volume"),
         curve(cost, margin, en),
+        table(
+          say("净贡献敏感性分析", "Unit contribution sensitivity"),
+          en
+            ? ["Scenario", "CNY per conversion", "Break-even volume"]
+            : ["净贡献变化", "每次净贡献（元）", "盈亏平衡量（次）"],
+          [80, 100, 120].map((rate) => [
+            rate === 100 ? say("基准", "Baseline") : rate === 80 ? "−20%" : "+20%",
+            ((margin * rate) / 100).toFixed(2),
+            String(Math.ceil((cost * 100) / (margin * rate))),
+          ]),
+          say("固定成本不变，上下浮动为情景假设。", "Fixed cost held constant. Changes are illustrative."),
+          [28, 36, 36],
+        ),
+
         call(
           say(
             "按输入假设，固定成本 " +
@@ -458,6 +600,7 @@ export function buildPaper(data: Insights, options: ReportOptions, scope: string
       note(intro),
     );
   }
+  if (optionDetail.length && focus?.options.some((o) => o.num < minimum)) exportable = false;
   if (charts.some((q) => q.options.slice(0, 8).some((o) => o.num < minimum))) exportable = false;
   return {
     exportable,

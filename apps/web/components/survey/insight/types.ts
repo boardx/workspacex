@@ -10,7 +10,7 @@ export type Graphic = {
 };
 export type Block =
   | Graphic
-  | { kind: "p" | "h" | "note" | "callout"; text: string }
+  | { kind: "p" | "h" | "note" | "callout"; text: string; purpose?: "objective" }
   | { kind: "table"; title: string; headers: string[]; rows: string[][]; widths: number[]; source: string };
 export type Chapter = { title: string; label: string; blocks: Block[] };
 export type Paper = {
