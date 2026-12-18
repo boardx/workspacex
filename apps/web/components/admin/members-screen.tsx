@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { OrganizationPageHeader } from "@/components/org-admin/organization-content";
 import { AdminScreen } from "./admin-screen";
-import { Card, CardContent } from "@/components/ui/card";
+import type { UsageWindowKey } from "@/lib/live-org-admin";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { UsageMonitorTab } from "./usage-monitor-tab";
 import { LimitPolicyTab } from "./limit-policy-tab";
@@ -19,7 +19,15 @@ type MembersTabKey = "quota" | "usage" | "policy";
 /* lint-no-backend-badge:backed-by-children — quota, usage and policy tabs read live data. */
 export function MembersScreen({ state }: { state: UiState }) {
   const { t } = useI18n();
-  const [tab, setTab] = React.useState<MembersTabKey>("quota");
+  const [tab, setTab] = React.useState<MembersTabKey | null>(null);
+  const [period, setPeriod] = React.useState<UsageWindowKey>("week");
+  React.useEffect(() => {
+    const url = new URLSearchParams(window.location.search);
+    const value = url.get("tab");
+    const range = url.get("window");
+    setPeriod(range === "today" || range === "month" ? range : "week");
+    setTab(value === "usage" || value === "policy" ? value : "quota");
+  }, []);
 
   return (
     <AdminScreen
@@ -43,8 +51,8 @@ export function MembersScreen({ state }: { state: UiState }) {
       denialReason={t("adminMemberQuotas.shelldenialReason")}
       successMessage={t("adminMemberQuotas.shellsuccessMessage")}
     >
-      <Tabs value={tab} onValueChange={(v) => setTab(v as MembersTabKey)} data-testid="admin-members-tabs">
-        <TabsList>
+      {tab && <Tabs value={tab} onValueChange={(v) => setTab(v as MembersTabKey)} data-testid="admin-members-tabs">
+        <TabsList className="flex w-full flex-wrap gap-2">
           <TabsTrigger value="quota" data-testid="admin-members-tab-quota">{t("adminMemberQuotas.quota")}</TabsTrigger>
           <TabsTrigger value="usage" data-testid="admin-members-tab-usage">{t("adminMemberQuotas.usage")}</TabsTrigger>
           <TabsTrigger value="policy" data-testid="admin-members-tab-policy">{t("adminMemberQuotas.policy")}</TabsTrigger>
@@ -54,7 +62,7 @@ export function MembersScreen({ state }: { state: UiState }) {
             该 tab 内部仍是 mock 的那一小块（近期限额事件）自己带着提示，见其组件。 */}
         <TabsContent value="usage" data-testid="admin-members-tabpanel-usage">
           <div className="flex flex-col gap-3 pt-3">
-            <UsageMonitorTab />
+            <UsageMonitorTab initialWindow={period} />
           </div>
         </TabsContent>
 
@@ -71,8 +79,7 @@ export function MembersScreen({ state }: { state: UiState }) {
 
       <TabsContent value="quota" data-testid="admin-members-tabpanel-quota">
       <div className="flex flex-col gap-5">
-        <Card>
-          <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-12 text-muted-foreground">
               {t("adminMemberQuotas.orgManagement")}
             </p>
@@ -84,8 +91,7 @@ export function MembersScreen({ state }: { state: UiState }) {
               {t("adminMemberQuotas.openOrg")}
               <ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
             </Link>
-          </CardContent>
-        </Card>
+        </div>
 
         {/* 成员配额列表 —— F160 起改为**真栈**（`MemberQuotaTab`）。
             这里原先是 `lib/mock/admin.MEMBERS` 的 usedM/limitM 两个写死的浮点数；
@@ -94,7 +100,7 @@ export function MembersScreen({ state }: { state: UiState }) {
 
       </div>
       </TabsContent>
-      </Tabs>
+      </Tabs>}
     </AdminScreen>
   );
 }

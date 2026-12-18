@@ -105,3 +105,25 @@ it("organization recharge mounts real cashier and queries only the selected orga
  render(<TeamBillingOverview ownerId="org-a" sessionToken="s" openOnReady/>);await screen.findByTestId("billing-packages-empty");expect(screen.getByTestId("billing-cashier-dialog").textContent).toContain("为当前组织充值");
  const walletRequests=fetcher.mock.calls.map(call=>new URL(call[0])).filter(url=>url.pathname.endsWith("/wallet"));expect(walletRequests.length).toBeGreaterThan(0);expect(walletRequests.every(url=>url.searchParams.get("ownerType")==="team"&&url.searchParams.get("ownerId")==="org-a")).toBe(true);
 });
+
+it("reviews the selected market and the credit multiplier before updating that market", async () => {
+  const fetcher = vi.fn().mockImplementation(async (_url: string, options: RequestInit) => {
+    const usd = options.method === "PATCH" ? 12345 : 10000;
+    return new Response(JSON.stringify({
+      creditPreflightEnabled: true, admissionPolicy: CREDIT_ADMISSION_POLICY,
+      marketRates: { cn: { overrideBps: null, effectiveBps: 10000 }, us: { overrideBps: usd, effectiveBps: usd } },
+    }));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<ConsumptionSettingsPanel market="us" />);
+  const rate = await screen.findByRole("spinbutton", { name: /积分扣费倍率/ });
+  fireEvent.change(rate, { target: { value: "1.2345" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存倍率" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("美国市场");
+  expect(screen.getByRole("dialog")).toHaveTextContent("1× → 1.2345×");
+  const updates = () => fetcher.mock.calls.filter((call) => call[1]?.method === "PATCH");
+  expect(updates()).toHaveLength(0);
+  fireEvent.click(screen.getByTestId("platform-change-confirm"));
+  await waitFor(() => expect(updates()).toHaveLength(1));
+  expect(JSON.parse(updates()[0]![1].body)).toEqual({ market: "us", creditRateBps: 12345 });
+});

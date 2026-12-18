@@ -48,3 +48,14 @@ it("opens the existing governance settings from the configuration groups", () =>
   fireEvent.click(screen.getByRole("button", { name: "数据治理" }));
   expect(screen.getByText("真实上报同意设置入口")).toBeTruthy();
 });
+
+it("opens the governance consent panel from the reporting page deep link", () => {
+  window.history.replaceState(null, "", "/?section=telemetry");
+  try {
+    render(<PlatformConfigurationScreen state="default" />);
+    expect(screen.getByText("真实上报同意设置入口")).toBeVisible();
+    expect(screen.queryByText("倍率 cn")).toBeNull();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

@@ -44,7 +44,7 @@ export default function SkillEditRoutePage({
    */
   const backHref = safeRelativePath(searchParams.from) ?? undefined;
   return (
-    <AppShell previewRole={previewRole} hideTopBar>
+    <AppShell management previewRole={previewRole} hideTopBar>
       <CapabilityEditPage
         kind="skill"
         id={params.id}

@@ -7,7 +7,8 @@ import {ApiError} from '@/lib/api-client';
 import {memberFailure} from '@/lib/admin-member-copy';
 import {Card,CardContent} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
-import {OrganizationStatCard} from '@/components/org-admin/organization-content';
+import {Badge} from '@/components/ui/badge';
+import {Avatar} from '@/components/ui/avatar';
 import {AdminModal,Field} from './panel';
 type Member=MemberCreditQuotaSnapshot['members'][number];
 export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
@@ -30,7 +31,17 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
   setLoadError(null);setData(null);
   try{setData(await getMemberCreditQuotas(orgId));}catch(e){setLoadError(e);}
  },[orgId]);
+ const targetChecked=React.useRef(false);
  React.useEffect(()=>{setEditing(null);setBatchOpen(false);void load();},[load]);
+ React.useEffect(()=>{
+  if(!data?.enterprise || targetChecked.current)return;
+  targetChecked.current=true;
+  const params=new URLSearchParams(window.location.search);
+  // Only resolve a deep link against the current organization's authenticated snapshot.
+  if(params.get('org')!==orgId)return;
+  const member=data.members.find(m=>m.userId===params.get('member'));
+  if(member){setEditing(member);setDraft(String(member.monthlyLimit));}
+ },[data,orgId]);
  const fmt=(n:number)=>n.toLocaleString(locale,{maximumFractionDigits:2});
  const parseLimit=(value:string)=>MemberMonthlyCreditLimit.safeParse(value.trim()===''?NaN:Number(value));
  const committed=(member:Member)=>(Math.round(member.usedCredits*100)+Math.round(member.heldCredits*100))/100;
@@ -91,19 +102,33 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
  return <section className="flex flex-col gap-3" data-testid="admin-member-credit-quotas">
   <div className="flex flex-wrap items-center justify-between gap-2">
    <h2 className="text-14 font-semibold">{t('adminMemberQuotas.creditTitle')}</h2>
-   <Button size="sm" variant="outline" disabled={!data.members.length} onClick={()=>{setDraft(String(data.defaultMonthlyLimit));setPreviewLimit(null);setError(null);setInvalid(false);setBatchOpen(true);}}>{t('adminMemberQuotas.batchTitle')}</Button>
+   <Button size="sm" variant="primary" disabled={!data.members.length} onClick={()=>{setDraft(String(data.defaultMonthlyLimit));setPreviewLimit(null);setError(null);setInvalid(false);setBatchOpen(true);}}>{t('adminMemberQuotas.batchTitle')}</Button>
   </div>
   <p className="text-12 text-muted-foreground">{t('adminMemberQuotas.creditDefault',{amount:fmt(data.defaultMonthlyLimit)})}</p>
   <p className="text-11 text-muted-foreground">{t('adminMemberQuotas.creditMonth',{month:data.month})}</p>
-  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-   <OrganizationStatCard label={t('orgControlsRedesign.enterpriseBudget')} value={t('orgControlsRedesign.unlimited')} description={t('orgControlsRedesign.perMember')} />
-   <OrganizationStatCard label={t('orgControlsRedesign.members')} value={data.members.length} />
-   <OrganizationStatCard label={t('orgControlsRedesign.used')} value={fmt(data.members.reduce((n,m)=>n+m.usedCredits,0))} />
-  </div>
-  <div className="flex flex-wrap gap-3"><input className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.searchMembers')} placeholder={t('orgControlsRedesign.searchMembers')} value={query} onChange={e=>setQuery(e.target.value)} /><select className="rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.status')} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{t('orgControlsRedesign.all')}</option><option value="available">{t('orgControlsRedesign.available')}</option><option value="exhausted">{t('orgControlsRedesign.exhausted')}</option></select></div>
-  <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-max text-left text-13"><thead className="bg-muted text-muted-foreground"><tr>{(['members','used','remaining','status','actions'] as const).map(k=><th key={k} className="px-4 py-3 font-medium">{t(`orgControlsRedesign.${k}`)}</th>)}</tr></thead><tbody>{visibleMembers.map(m=>{
+  <dl className="flex flex-wrap gap-x-6 gap-y-1 text-12 text-muted-foreground">
+   <div className="flex gap-2"><dt>{t('orgControlsRedesign.enterpriseBudget')}</dt><dd>{t('orgControlsRedesign.unlimited')}</dd></div>
+   <div className="flex gap-2"><dt>{t('orgControlsRedesign.members')}</dt><dd>{data.members.length}</dd></div>
+   <div className="flex gap-2"><dt>{t('orgControlsRedesign.used')}</dt><dd>{fmt(data.members.reduce((n,m)=>n+m.usedCredits,0))}</dd></div>
+  </dl>
+  <div className="flex flex-wrap gap-3"><input className="min-w-0 flex-1 basis-52 rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.searchMembers')} placeholder={t('orgControlsRedesign.searchMembers')} value={query} onChange={e=>setQuery(e.target.value)} /><select className="rounded-md border border-input bg-background px-3 py-2 text-14" aria-label={t('orgControlsRedesign.status')} value={status} onChange={e=>setStatus(e.target.value)}><option value="all">{t('orgControlsRedesign.all')}</option><option value="available">{t('orgControlsRedesign.available')}</option><option value="exhausted">{t('orgControlsRedesign.exhausted')}</option></select></div>
+  <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[42rem] text-left text-13 tabular-nums"><thead className="bg-muted/40 text-muted-foreground"><tr>{(['members','used','remaining','status','actions'] as const).map(k=><th key={k} className="px-4 py-3 font-medium">{t(`orgControlsRedesign.${k}`)}</th>)}</tr></thead><tbody>{visibleMembers.map(m=>{
    const remaining=Math.max(0,m.monthlyLimit-committed(m));
-   return <tr key={m.userId} className="border-t border-border"><td className="px-4 py-4"><p className="font-medium">{m.displayName}</p><p className="text-12 text-muted-foreground">{m.email}</p></td><td className="px-4 py-4"><span data-testid={`member-credit-usage-${m.userId}`}>{t('adminMemberQuotas.creditUsage',{used:fmt(m.usedCredits),limit:fmt(m.monthlyLimit)})}</span><progress className="mt-2 block h-2 w-full accent-primary" max={Math.max(1,m.monthlyLimit)} value={Math.min(m.monthlyLimit,m.usedCredits)} aria-label={t('orgControlsRedesign.used')} /></td><td className="px-4 py-4">{fmt(remaining)}</td><td className="px-4 py-4">{t(remaining>0?'orgControlsRedesign.available':'orgControlsRedesign.exhausted')}</td><td className="px-4 py-4"><Button size="xs" variant="outline" onClick={()=>{setEditing(m);setDraft(String(m.monthlyLimit));setError(null);setInvalid(false);}} data-testid={`member-credit-adjust-${m.userId}`}>{t('adminMemberQuotas.adjust')}</Button></td></tr>;
+   return <tr key={m.userId} className="border-t border-border transition-colors hover:bg-muted/20">
+    <td className="max-w-xs px-4 py-3">
+     <div className="flex items-center gap-3"><Avatar initials={m.displayName.slice(0,1)} size="sm"/>
+      <div className="min-w-0 break-all"><p className="font-medium">{m.displayName}</p><p className="text-12 text-muted-foreground">{m.email}</p></div>
+     </div>
+    </td>
+    <td className="px-4 py-3">
+     <span data-testid={`member-credit-usage-${m.userId}`}>{t('adminMemberQuotas.creditUsage',{used:fmt(m.usedCredits),limit:fmt(m.monthlyLimit)})}</span>
+     <progress className={`mt-2 block h-1.5 w-full ${remaining === 0 ? 'accent-destructive' : 'accent-accent-foreground'}`}
+       max={Math.max(1,m.monthlyLimit)} value={Math.min(m.monthlyLimit,m.usedCredits)} aria-label={t('orgControlsRedesign.used')} />
+    </td>
+    <td className="px-4 py-3">{fmt(remaining)}</td>
+    <td className="px-4 py-3"><Badge tone={remaining>0?'success':'danger'}>{t(remaining>0?'orgControlsRedesign.available':'orgControlsRedesign.exhausted')}</Badge></td>
+    <td className="px-4 py-3"><Button size="sm" variant="outline" onClick={()=>{setEditing(m);setDraft(String(m.monthlyLimit));setError(null);setInvalid(false);}} data-testid={`member-credit-adjust-${m.userId}`}>{t('adminMemberQuotas.adjust')}</Button></td>
+   </tr>;
   })}{filteredMembers.length===0&&<tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">{t('orgControlsRedesign.noMatches')}</td></tr>}</tbody></table></div>
   {pages>1&&<div className="flex flex-wrap items-center justify-end gap-3 text-13"><span>{t('orgControlsRedesign.page',{page:currentPage,total:pages})}</span><Button size="sm" variant="outline" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>{t('orgControlsRedesign.previous')}</Button><Button size="sm" variant="outline" disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>{t('orgControlsRedesign.next')}</Button></div>}
   {batchOpen&&<AdminModal title={t('adminMemberQuotas.batchTitle')} testid="member-credit-batch-modal" onClose={()=>{if(!saving)setBatchOpen(false);}} footer={<>
@@ -126,6 +151,8 @@ export function MemberCreditQuotaPanel({orgId}:{orgId:string}){
    {error!=null&&<p role="alert" className="text-destructive">{quotaError(error)}</p>}
   </AdminModal>}
   {editing&&<AdminModal title={t('adminMemberQuotas.adjustTitle',{name:editing.displayName})} testid="member-credit-quota-modal" onClose={()=>{if(!saving)setEditing(null);}} footer={<><Button size="sm" variant="ghost" disabled={saving} onClick={()=>setEditing(null)}>{t('adminCommon.cancel')}</Button><Button variant="primary" size="sm" disabled={saving} onClick={()=>void save()} data-testid="member-credit-save">{t('adminCommon.save')}</Button></>}>
+   <p className="break-all text-13">{editing.email}</p>
+   <p className="text-12 text-muted-foreground">{t('adminMemberQuotas.minimum',{amount:fmt(minimum(editing))})}</p>
    <Field id="member-credit-limit" label={t('adminMemberQuotas.creditLabel')} value={draft} inputMode="numeric" onChange={e=>setDraft(e.target.value)} data-testid="member-credit-limit"/>
    {invalid&&<p role="alert" className="text-12 text-destructive">{t('adminMemberQuotas.invalid')}</p>}
    {error!=null&&<p role="alert" className="text-12 text-destructive">{quotaError(error)}</p>}

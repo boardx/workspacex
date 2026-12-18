@@ -139,18 +139,39 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     scope: "org",
     items: [
       { key: "overview", label: adminNavigationZhCN["adminNavigation.item.overview"], href: "/admin", ucRefs: ["17-gov/uc-17-1", "17-gov/uc-17-7"] },
+    ],
+  },
+  {
+    group: adminNavigationZhCN["adminNavigation.group.ai"],
+    scope: "org",
+    items: [
       { key: "org-agent", label: adminNavigationZhCN["adminNavigation.item.org-agent"], href: "/org-admin/agent", ucRefs: [] },
       { key: "org-skill", label: adminNavigationZhCN["adminNavigation.item.org-skill"], href: "/org-admin/skill", ucRefs: [] },
       { key: "org-tools", label: adminNavigationZhCN["adminNavigation.item.org-tools"], href: "/org-admin/tools", ucRefs: [] },
-      // 见上方 `AdminModuleKey.org-members`/`org-invites`/`org-profile` 长注：原「组织管理」
-      // 单一入口（团队/成员/邀请/组织资料四个标签页）已拆平为三个与 `overview` 同层级的项，
-      // 位于同一组织导航列表——没有"团队"这一项（issue #2615 裁决②：团队是项目里的概念）。
+    ],
+  },
+  {
+    group: adminNavigationZhCN["adminNavigation.group.people"],
+    scope: "org",
+    items: [
       { key: "org-members", label: adminNavigationZhCN["adminNavigation.item.org-members"], href: "/org-admin/members", ucRefs: ["01-auth/uc-1-4", "17-gov/uc-17-1"] },
       { key: "org-invites", label: adminNavigationZhCN["adminNavigation.item.org-invites"], href: "/org-admin/invites", ucRefs: ["01-auth/uc-1-4", "17-gov/uc-17-1"] },
-      { key: "org-profile", label: adminNavigationZhCN["adminNavigation.item.org-profile"], href: "/org-admin/profile", ucRefs: ["01-auth/uc-1-4", "17-gov/uc-17-1"] },
-      { key: "home-config", label: adminNavigationZhCN["adminNavigation.item.home-config"], href: "/org-admin/home-config", ucRefs: ["01-auth/uc-1-4"] },
       { key: "workflow-grants", label: adminNavigationZhCN["adminNavigation.item.workflow-grants"], href: "/org-admin/workflow-grants", ucRefs: ["01-auth/uc-1-4"] },
       { key: "members", label: adminNavigationZhCN["adminNavigation.item.members"], href: "/admin/members", ucRefs: ["17-gov/uc-17-5", "17-gov/uc-17-7"] },
+    ],
+  },
+  {
+    group: adminNavigationZhCN["adminNavigation.group.settings"],
+    scope: "org",
+    items: [
+      { key: "org-profile", label: adminNavigationZhCN["adminNavigation.item.org-profile"], href: "/org-admin/profile", ucRefs: ["01-auth/uc-1-4", "17-gov/uc-17-1"] },
+      { key: "home-config", label: adminNavigationZhCN["adminNavigation.item.home-config"], href: "/org-admin/home-config", ucRefs: ["01-auth/uc-1-4"] },
+    ],
+  },
+  {
+    group: adminNavigationZhCN["adminNavigation.group.personal"],
+    scope: "org",
+    items: [
       { key: "local", label: adminNavigationZhCN["adminNavigation.item.local"], href: "/admin/local", ucRefs: ["00-core/uc-0-5"] },
     ],
   },

@@ -84,7 +84,7 @@ export function LocalOrgLive() {
   return (
     <>
       {/* ── 成员：只有自己，且没有邀请入口 ── */}
-      <section className="flex flex-col gap-2" data-testid="local-org-members">
+      <section className="order-2 flex min-w-0 flex-col gap-2 lg:col-start-2 lg:row-start-1" data-testid="local-org-members">
         <div className="flex items-center gap-1.5">
           <User aria-hidden className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-14 font-semibold">{t("localOrg.members")}</h2>
@@ -109,7 +109,7 @@ export function LocalOrgLive() {
       </section>
 
       {/* ── 模型：云端整行禁用并注明原因，不是隐藏 ── */}
-      <section className="flex flex-col gap-2" data-testid="local-org-models">
+      <section className="order-3 flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-2" data-testid="local-org-models">
         <div className="flex items-center gap-1.5">
           <ServerCog aria-hidden className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-14 font-semibold">{t("localOrg.models")}</h2>
@@ -142,7 +142,7 @@ export function LocalOrgLive() {
                   <span className={local ? "text-13 font-medium" : "text-13 font-medium text-disabled-foreground"}>
                     {m.name}
                   </span>
-                  <code className="text-11 text-muted-foreground">{m.endpoint ?? "—"}</code>
+                  <code className="break-all text-11 text-muted-foreground">{m.endpoint ?? "—"}</code>
                   {local ? (
                     <Badge tone="outline">{t("localOrg.onDevice")}</Badge>
                   ) : (
@@ -172,7 +172,7 @@ export function LocalOrgLive() {
       </section>
 
       {/* ── 本地运行时 ── */}
-      <section className="flex flex-col gap-2" data-testid="local-org-runtime">
+      <section className="order-1 flex min-w-0 flex-col gap-2 lg:col-start-1 lg:row-start-1" data-testid="local-org-runtime">
         <div className="flex items-center gap-1.5">
           <ServerCog aria-hidden className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-14 font-semibold">{t("localOrg.runtime")}</h2>
@@ -183,7 +183,7 @@ export function LocalOrgLive() {
               <>
                 <div className="flex items-center gap-2">
                   <Badge tone="outline">{data.runtime.available ? t("localOrg.ready") : t("localOrg.notReady")}</Badge>
-                  <code className="text-11 text-muted-foreground">{data.runtime.endpoint}</code>
+                  <code className="break-all text-11 text-muted-foreground">{data.runtime.endpoint}</code>
                 </div>
                 {!data.runtime.available && (
                   // ⚠ 启动指引，不是「稍后重试」，也没有任何切换到云端的入口。

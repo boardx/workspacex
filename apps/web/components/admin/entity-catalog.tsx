@@ -41,7 +41,7 @@ import { capabilityCardSpec } from "./capability-card";
 import { ResourceCard } from "@/components/ui/resource-card";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import * as React from "react";
-import { RefreshCw, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -103,6 +103,10 @@ export interface EntityCatalogProps<T> {
   /** 弹窗、确认框等——挂在根容器末尾。 */
   children?: React.ReactNode;
   rowList?: boolean;
+  tabs?: React.ReactNode;
+  cardFilters?: { source: string; status: string };
+  authorOf?: (row: T) => string;
+  availabilityOf?: (row: T) => "enabled" | "disabled" | "unavailable";
   sourceOf?: (row: T) => string;
   statusOf?: (row: T) => string;
   className?: string;
@@ -136,7 +140,7 @@ export function EntityCatalog<T>({
   detailWidth = "md",
   detailTestId,
   children,
-  rowList = false, sourceOf, statusOf,
+  rowList = false, sourceOf, statusOf, tabs, cardFilters, authorOf, availabilityOf,
   className,
 }: EntityCatalogProps<T>) {
   const { t } = useI18n();
@@ -165,9 +169,10 @@ export function EntityCatalog<T>({
     return kept;
   }, [activeTags, tagIndex]);
 
+  const sourceFilter = authorOf ?? sourceOf;
   const [source, setSource] = React.useState("");
   const [state, setState] = React.useState("");
-  const sources = React.useMemo(() => new Set(sourceOf && rows.map(sourceOf)), [rows, sourceOf]);
+  const sources = React.useMemo(() => new Set(sourceFilter && rows.map(sourceFilter)), [rows, sourceFilter]);
   const statuses = React.useMemo(() => new Set(statusOf && rows.map(statusOf)), [rows, statusOf]);
   React.useEffect(() => {
     if (status.kind !== "ready") return;
@@ -177,7 +182,7 @@ export function EntityCatalog<T>({
   const trimmedQuery = query.trim().toLowerCase();
   const filtered = React.useMemo(() => {
     return rows.filter((row) => {
-      if (source && sourceOf?.(row) !== source) return false;
+      if (source && sourceFilter?.(row) !== source) return false;
       if (state && statusOf?.(row) !== state) return false;
       if (trimmedQuery !== "" && !searchTextOf(row).toLowerCase().includes(trimmedQuery)) return false;
       if (effectiveTags.size === 0) return true;
@@ -185,7 +190,7 @@ export function EntityCatalog<T>({
       for (const key of effectiveTags) if (!own.has(key)) return false;
       return true;
     });
-  }, [rows, trimmedQuery, effectiveTags, searchTextOf, tagsOf, source, state, sourceOf, statusOf]);
+  }, [rows, trimmedQuery, effectiveTags, searchTextOf, tagsOf, source, state, sourceFilter, statusOf]);
 
   const selectedRow = React.useMemo(
     () => (selectedKey === null ? null : ((rowList ? filtered : rows).find((row) => keyOf(row) === selectedKey) ?? null)),
@@ -193,11 +198,40 @@ export function EntityCatalog<T>({
   );
 
   const [collapsed, setCollapsed] = React.useState(false);
+  // Allow the list to fill narrow screens until a row is explicitly opened.
+  const [wide, setWide] = React.useState(false);
+  React.useEffect(() => {
+    if (!rowList) return;
+    const media = window.matchMedia?.("(min-width: 1024px)");
+    if (!media) return;
+    const update = () => {
+      setWide(media.matches);
+      if (!media.matches) onSelect(null);
+    };
+    setWide(media.matches);
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, [rowList, onSelect]);
   const firstKey = rowList && filtered[0] !== undefined ? keyOf(filtered[0]) : null;
   React.useEffect(() => {
     if (!firstKey || collapsed || selectedRow || status.kind !== "ready") return;
-    if (window.matchMedia?.("(min-width: 1024px)")?.matches) onSelect(firstKey);
-  }, [firstKey, collapsed, selectedRow, status.kind, onSelect]);
+    if (wide) onSelect(firstKey);
+  }, [firstKey, collapsed, selectedRow, status.kind, onSelect, wide]);
+  const selectedIndex = selectedRow ? filtered.indexOf(selectedRow) : -1;
+  const queryInput = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (!rowList) return;
+    const onShortcut = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[role="dialog"],dialog[open]') ||
+        (event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable]"))) return;
+      event.preventDefault();
+      if (selectedRow && !wide) onSelect(null);
+      requestAnimationFrame(() => queryInput.current?.focus());
+    };
+    document.addEventListener("keydown",onShortcut);
+    return () => document.removeEventListener("keydown",onShortcut);
+  }, [rowList, onSelect, selectedRow, wide]);
   const detailElement = React.useRef<HTMLElement>(null);
   const lastTrigger = React.useRef<HTMLButtonElement | null>(null);
   function openDetail(key: string, trigger: HTMLButtonElement) {
@@ -208,8 +242,19 @@ export function EntityCatalog<T>({
       requestAnimationFrame(() => detailElement.current?.focus());
     }
   }
+  function adjacent(index: number) {
+    const row = filtered[index];
+    if (row === undefined) return;
+    const button = listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-entry]")[index];
+    button?.scrollIntoView?.({ block: "nearest" });
+    lastTrigger.current = button ?? null;
+    onSelect(keyOf(row));
+    if (detailElement.current) detailElement.current.scrollTop = 0;
+  }
+  const listRef = React.useRef<HTMLDivElement>(null);
   function closeDetail() {
-    lastTrigger.current?.focus();
+    const trigger = lastTrigger.current ?? listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"][data-entry]');
+    requestAnimationFrame(() => trigger?.focus());
     setCollapsed(true);
     onSelect(null);
   }
@@ -232,33 +277,46 @@ export function EntityCatalog<T>({
     const positive = label === t("aiCatalog.published") || label === t("aiCatalog.stateEnabled");
     return <span className={cn("shrink-0 rounded-md px-2 py-1 text-12", positive
       ? "bg-success/10 text-success"
+      : label === t("aiCatalog.newDraft") ? "bg-accent text-accent-foreground"
       : label === t("aiCatalog.pending") ? "bg-warning-tint text-warning-tint-foreground"
       : "bg-muted text-muted-foreground")}>{label}</span>;
   }
 
+  function availability(row: T) {
+    const value = availabilityOf?.(row);
+    return <span className={cn("hidden w-24 shrink-0 items-center justify-center gap-1.5 text-12 xl:flex",
+      value === "enabled" ? "text-success" : value === "disabled" ? "text-destructive" : "text-muted-foreground")}>
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+      {t(value === "enabled" ? "aiCatalog.stateEnabled" : value === "disabled" ? "aiCatalog.stateDisabled" : "aiCatalog.unavailable")}
+    </span>;
+  }
   const statusLabel = t(prefix.startsWith("public") ? "aiCatalog.availabilityStatus" : "aiCatalog.publicationStatus");
   function renderGrid(entries: readonly T[], testId?: string) {
     return (
-      <div className={rowList ? "divide-y rounded-card border bg-background" : "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start"} data-testid={testId}>
+      <div className={rowList ? "divide-y overflow-hidden rounded-card border bg-card" : "grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 items-start"} data-testid={testId}>
         {rowList && (
           <div className="hidden items-center gap-3 rounded-t-card bg-muted/50 px-4 py-2.5 text-12 font-medium text-muted-foreground md:flex">
             <span className="flex-1">{t("aiCatalog.name")}</span>
-            {sourceOf && <span className="w-1/5">{t("aiCatalog.source")}</span>}
+            {sourceOf && !availabilityOf && <span className="w-1/5">{t("aiCatalog.source")}</span>}
             {statusOf && <span className="w-20 text-center">{statusLabel}</span>}
+            {availabilityOf && <span className="hidden w-24 text-center xl:block">{t("aiCatalog.availabilityStatus")}</span>}
+            <span aria-hidden className="w-4" />
           </div>
         )}
         {entries.map((row) => {
           const key = keyOf(row);
           const card = renderCard(row);
           if (rowList) return (
-            <button type="button" key={key} data-testid={cardTestId ? cardTestId(row) : `${prefix}-row-${key}`}
-              aria-pressed={key === selectedKey} onClick={event => openDetail(key, event.currentTarget)} className="aria-pressed:bg-muted aria-pressed:shadow-[inset_3px_0_currentColor] flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:bg-muted">
+            <button type="button" data-entry key={key} data-testid={cardTestId ? cardTestId(row) : `${prefix}-row-${key}`}
+              aria-pressed={key === selectedKey} onClick={event => openDetail(key, event.currentTarget)} className="aria-pressed:bg-accent/60 aria-pressed:border-brand-ink border-l-[3px] border-transparent flex w-full items-center gap-2 px-3 py-3.5 sm:gap-3 sm:px-4 text-left transition-colors hover:bg-muted focus-visible:bg-muted">
               {card.leading}
-              <span className="min-w-0 flex-1"><strong className="block truncate">{card.title}</strong>
-                {card.description && <span className="block truncate text-12 text-muted-foreground">{card.description}</span>}
+              <span className="min-w-0 flex-1"><strong className="block truncate text-14 font-semibold">{card.title}</strong>
+                {card.description && <span className="mt-0.5 block truncate text-13 text-muted-foreground">{card.description}</span>}
               </span>
-              {sourceOf && <span className="hidden w-1/5 truncate text-12 text-muted-foreground md:block">{sourceOf(row)}</span>}
+              {sourceOf && !availabilityOf && <span className="hidden w-1/5 truncate text-12 text-muted-foreground md:block">{sourceOf(row)}</span>}
               {statusOf && <span className="max-w-[40%] text-center md:w-20">{statusBadge(statusOf(row))}</span>}
+              {availabilityOf && availability(row)}
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground"/>
               {card.actions}
             </button>
           );
@@ -276,67 +334,73 @@ export function EntityCatalog<T>({
     );
   }
 
+  const refreshButton = (
+    <Button size={rowList ? "icon" : "sm"} variant="outline" onClick={onRefresh} disabled={loading}
+      aria-label={loading ? t("catalog.loading") : t("common.refresh")} data-testid={`${prefix}-refresh`}>
+      <RefreshCw aria-hidden className={cn("size-4",loading && "animate-spin")} />
+      {!rowList && (loading ? t("catalog.loading") : t("common.refresh"))}
+    </Button>
+  );
+
   return (
-    <div className={cn("flex flex-col gap-4", className)} data-testid={rootTestId ?? `${prefix}-catalog`}>
+    <div className={cn("flex min-w-0 flex-col gap-4", className)} data-testid={rootTestId ?? `${prefix}-catalog`}>
       {eyebrow}
 
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-baseline gap-2">
-            <h1 className="text-20 font-semibold tracking-tight">{title}</h1>
+            <h1 className="text-24 font-semibold tracking-tight md:text-30">{title}</h1>
             {status.kind === "ready" && (
               <span className="text-12 text-muted-foreground" data-testid={`${prefix}-count`}>
-                {filterActive ? t("catalog.filteredCount", { count: rows.length, filtered: filtered.length }) : t("catalog.count", { count: rows.length })}
+                {filterActive ? t("catalog.filteredCount", { count: rows.length, filtered: filtered.length }) : t(rowList ? "aiCatalog.loaded" : "catalog.count", { count: rows.length })}
               </span>
             )}
           </div>
-          {description && <p className="text-13 text-muted-foreground">{description}</p>}
+          {description && <p className={rowList && tabs ? "sr-only" : "text-13 text-muted-foreground"}>{description}</p>}
         </div>
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <div className={cn("flex max-w-full flex-wrap items-center gap-2", rowList && "max-sm:basis-full")}>
           {headerActions}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={onRefresh}
-            disabled={loading}
-            data-testid={`${prefix}-refresh`}
-          >
-            <RefreshCw aria-hidden className="h-3.5 w-3.5" />
-            {loading ? t("catalog.loading") : t("common.refresh")}
-          </Button>
+          {!rowList && refreshButton}
         </div>
       </header>
 
+      {tabs}
       {notices}
-      <div className={rowList && selectedRow ? "grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]" : "contents"}>
-      <div className={rowList ? "min-w-0 space-y-4" : "contents"}>
+      <div className={rowList && selectedRow ? "grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] lg:gap-6" : "contents"}>
+      <div ref={listRef} className={rowList ? cn("min-w-0 space-y-4", selectedRow && "max-lg:hidden") : "contents"}>
 
-      <div className={rowList ? "flex flex-wrap gap-2" : "flex flex-col gap-2 rounded-card border border-border-subtle bg-panel p-3"}>
-        <label className={cn("relative flex min-w-40 flex-1 items-center", rowList && "max-sm:basis-full")}>
+      <div className={rowList || cardFilters ? "flex flex-wrap items-center gap-2" : "flex flex-col gap-2 rounded-card border border-border-subtle bg-panel p-3"}>
+        <label className={cn("relative flex min-w-40 flex-1 items-center", (rowList || cardFilters) && "max-sm:basis-full")}>
           <Search aria-hidden className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
+            ref={queryInput}
             type="search"
-            className="pl-8"
+            className={rowList ? "pl-8 md:pr-10" : "pl-8"}
             placeholder={searchPlaceholder ?? t("catalog.searchPlaceholder")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label={t("catalog.search", { title })}
             data-testid={`${prefix}-search`}
           />
+          {rowList && !query && <kbd aria-hidden className="pointer-events-none absolute right-2.5 hidden rounded border px-1.5 text-12 text-muted-foreground md:block">/</kbd>}
         </label>
-        {rowList && [sourceOf,statusOf].map((getValue,index) => {
+        {(rowList || cardFilters) && (["status", "source"] as const).map(filter => {
+          const isStatus = filter === "status";
+          const getValue = isStatus ? statusOf : sourceFilter;
           if (!getValue) return null;
-          const options = index ? statuses : sources;
-          const value = index ? state : source;
+          const options = isStatus ? statuses : sources;
+          const value = isStatus ? state : source;
           if (!options.size && !value) return null;
-          return <select key={index} className="h-9 min-w-0 max-w-full rounded-control border bg-background px-3 text-13 max-sm:flex-1"
-            aria-label={index ? statusLabel : t("aiCatalog.source")}
-            value={value} onChange={e => (index ? setState : setSource)(e.target.value)}>
-            <option value="">{t(index ? "aiCatalog.statuses" : "aiCatalog.sources")}</option>
+          const placeholder = isStatus ? cardFilters?.status ?? t("aiCatalog.statuses") : cardFilters?.source ?? t(authorOf ? "aiCatalog.allAuthors" : "aiCatalog.sources");
+          return <select data-testid={`${prefix}-${filter}`} key={filter} className="h-9 min-w-0 max-w-full rounded-control border bg-background px-3 text-13 max-sm:flex-1"
+            aria-label={cardFilters || authorOf ? placeholder : isStatus ? statusLabel : t("aiCatalog.source")}
+            value={value} onChange={e => (isStatus ? setState : setSource)(e.target.value)}>
+            <option value="">{placeholder}</option>
             {[...options].map(label => <option key={label}>{label}</option>)}
           </select>;
         })}
-        {rowList && filterActive && (
+        {rowList && refreshButton}
+        {(rowList || cardFilters) && filterActive && (
           <Button variant="ghost" onClick={() => {
             setQuery("");
             setSource("");
@@ -347,7 +411,7 @@ export function EntityCatalog<T>({
           </Button>
         )}
         {tagIndex.size > 0 && (
-          <div data-testid={`${prefix}-tag-filters`}>
+          <div className="min-w-0 basis-full" data-testid={`${prefix}-tag-filters`}>
             <TagFilterBar
               tags={[...tagIndex.entries()].map(([key, { label, count }]) => ({ tag: key, label, count }))}
               selected={[...effectiveTags]}
@@ -417,13 +481,18 @@ export function EntityCatalog<T>({
       )}
 
       </div>
-      {rowList && selectedRow && <aside ref={detailElement} tabIndex={-1} data-testid={detailTestId ?? `${prefix}-detail`} onKeyDown={event => { if (event.key === "Escape") closeDetail(); }} className="min-w-0 break-words rounded-card border bg-background p-5 focus-visible:ring-2 focus-visible:ring-ring max-lg:order-first lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+      {rowList && selectedRow && <aside ref={detailElement} tabIndex={-1} data-testid={detailTestId ?? `${prefix}-detail`} onKeyDown={event => { if (event.key === "Escape") closeDetail(); }} className="min-w-0 break-words rounded-card border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring max-lg:order-first lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-5">
+        <div className="mb-4 flex items-center gap-1 border-b pb-3">
+          <span className="flex-1 text-13 font-semibold">{t("aiCatalog.entry")}</span>
+          <Button size="icon" variant="ghost" aria-label={t("aiCatalog.previous")} disabled={selectedIndex <= 0} onClick={() => adjacent(selectedIndex-1)}><ChevronUp aria-hidden className="size-4"/></Button>
+          <Button size="icon" variant="ghost" aria-label={t("aiCatalog.next")} disabled={selectedIndex >= filtered.length-1} onClick={() => adjacent(selectedIndex+1)}><ChevronDown aria-hidden className="size-4"/></Button>
+          <Button variant="ghost" size="icon" aria-label={t("aiCatalog.closeDetail")} onClick={closeDetail}><X aria-hidden className="size-4"/></Button>
+        </div>
         <div className="mb-4 flex items-center gap-3">
           {renderCard(selectedRow).leading}
-          <h2 className="min-w-0 flex-1 break-words text-16 font-semibold">{detailTitle(selectedRow)}</h2>
-          <Button variant="ghost" size="icon" aria-label={t("aiCatalog.closeDetail")} onClick={closeDetail}>×</Button>
+          <h2 className="min-w-0 flex-1 break-words text-18 font-semibold">{detailTitle(selectedRow)}</h2>
         </div>
-        {sourceOf && <p className="mb-4 border-b pb-4 text-12 text-muted-foreground">{t("aiCatalog.source")} · {sourceOf(selectedRow)}</p>}
+        {sourceOf && <p className="mb-4 border-b pb-4 text-12 text-muted-foreground">{t("aiCatalog.source")} · {sourceOf(selectedRow)}{authorOf && <span className="ml-4">{t("aiCatalog.author")} · {authorOf(selectedRow)}</span>}</p>}
         {renderDetail(selectedRow)}
       </aside>}
       {!rowList && selectedRow !== null && (

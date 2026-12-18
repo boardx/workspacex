@@ -1,10 +1,14 @@
 "use client";
+import Link from "next/link";
+import { ManagementContext } from "@/components/admin/management-context";
 import { useI18n } from "@/lib/i18n/provider";
 import { FeedbackTagsInput, commitFeedbackTags } from "@/components/feedback/feedback-tags";
 import * as React from "react";
 import { Plus, X, Trash2, MessageSquare, Paperclip, Send, ShieldAlert, PlugZap, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RESOURCE_PAGE_CLASS, ResourcePageHeader } from "@/components/ui/resource-card";
+import { Input } from "@/components/ui/input";
+import { AdminModal } from "@/components/admin/panel";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -69,14 +73,20 @@ function isDraftEmpty(err: unknown): boolean {
 export function DesignLoopDraftsScreen({
   state = "default",
   onNewDraft,
+  onDraftRemoved,
   onSubmitted,
 }: {
   state?: UiState;
   onNewDraft?: () => void;
+  onDraftRemoved?: () => void;
   /** 草稿提交成收件箱条目之后——参数是**反馈** id（不再是草稿 id）。 */
   onSubmitted?: (feedbackId: string) => void;
 }) {
+  const managed = React.useContext(ManagementContext);
   const { t } = useI18n();
+  const [query, setQuery] = React.useState("");
+  const [kind, setKind] = React.useState("");
+  const [pending, setPending] = React.useState<FeedbackDraft | null>(null);
   const [list, setList] = React.useState<ListState>({ kind: "loading" });
   const [editId, setEditId] = React.useState<string | null>(null);
   const [refineId, setRefineId] = React.useState<string | null>(null);
@@ -109,8 +119,10 @@ export function DesignLoopDraftsScreen({
 
   const replaceDraft = (next: FeedbackDraft) =>
     setList((prev) => (prev.kind === "ready" ? { kind: "ready", items: prev.items.map((d) => (d.id === next.id ? next : d)) } : prev));
-  const removeDraft = (id: string) =>
+  const removeDraft = (id: string) => {
     setList((prev) => (prev.kind === "ready" ? { kind: "ready", items: prev.items.filter((d) => d.id !== id) } : prev));
+    onDraftRemoved?.();
+  };
 
   const submit = async (draftId: string) => {
     setBusyId(draftId);
@@ -176,17 +188,48 @@ export function DesignLoopDraftsScreen({
   }
 
   const drafts: readonly FeedbackDraft[] = state === "default" && list.kind === "ready" ? list.items : [];
+  const needle = query.trim().toLowerCase();
+  const filtered = drafts.filter(d => (!kind || d.kind === kind) &&
+    (!needle || [d.title, d.detail, ...(d.tags ?? [])].some(text => text?.toLowerCase().includes(needle))));
   const editing = drafts.find((d) => d.id === editId) ?? null;
   const refining = drafts.find((d) => d.id === refineId) ?? null;
 
   return (
-    <div className={cn(RESOURCE_PAGE_CLASS, "flex h-full flex-col gap-4")} data-testid="design-loop-drafts">
+    <div className={cn(managed ? "mx-auto w-full max-w-screen-2xl px-4 py-5 sm:px-6 lg:px-9 lg:py-8" : RESOURCE_PAGE_CLASS, "flex min-h-full flex-col gap-4")} data-testid="design-loop-drafts">
       <ResourcePageHeader title={t("englishCleanup.drafts")} description={t("englishCleanup.draftsIntro")} action={
-        <Button variant="primary" onClick={onNewDraft} data-testid="drafts-new">
+        <div className="flex flex-wrap items-center gap-2">
+          {managed && <Link className="rounded-control border px-3 py-2 text-13 transition-colors duration-fast hover:bg-muted" href="/platform-admin/inbox">
+            {t("adminNavigation.item.inbox")}
+          </Link>}
+          <Button variant="primary" onClick={onNewDraft} data-testid="drafts-new">
           <Plus aria-hidden className="size-4" />{t("englishCleanup.newDraft")}
-        </Button>
+          </Button>
+        </div>
       } />
 
+      {drafts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Input type="search" data-testid="drafts-search" className="h-9 w-full sm:max-w-sm"
+            value={query} placeholder={t("adminNavigation.draftSearch")} aria-label={t("adminNavigation.draftSearch")}
+            onChange={e => setQuery(e.target.value)} />
+          <select value={kind} onChange={e => setKind(e.target.value)} className="h-9 rounded-control border bg-card px-3 text-13"
+            aria-label={t("adminNavigation.draftKind")} data-testid="drafts-filter">
+            <option value="">{t("adminNavigation.draftKind")}</option>
+            {FEEDBACK_KINDS.map(value => <option key={value}>{value}</option>)}
+          </select>
+          <span className="ml-auto text-13 text-muted-foreground" role="status">{t("adminNavigation.draftCount", { count: filtered.length })}</span>
+        </div>
+      )}
+      {pending && (
+        <AdminModal title={t("adminNavigation.submitTitle")} testid="drafts-submit-confirm" onClose={() => setPending(null)}
+          subtitle={t("adminNavigation.submitHint")}
+          footer={<>
+            <Button variant="outline" onClick={() => setPending(null)}>{t("aiCatalog.cancel")}</Button>
+            <Button variant="primary" onClick={() => { setPending(null); void submit(pending.id); }}>{t("adminNavigation.confirm")}</Button>
+          </>}>
+          <p className="line-clamp-3 break-words">{pending.title || pending.detail}</p>
+        </AdminModal>
+      )}
       {actionError !== null && (
         <div
           className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-card border border-destructive/40 bg-destructive/5 px-3 py-2 text-12"
@@ -230,9 +273,14 @@ export function DesignLoopDraftsScreen({
         <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-card border border-dashed border-border px-4 py-6 text-center" data-testid="empty">
           <p className="text-14 font-medium">{t("englishCleanup.noDrafts")}</p>
         </div>
+      ) : !filtered.length ? (
+        <div className="grid min-h-48 place-content-center justify-items-center gap-3 rounded-card border text-14">
+          {t("adminNavigation.draftEmpty")}
+          <Button variant="outline" onClick={() => { setKind(""); setQuery(""); }}>{t("adminNavigation.clear")}</Button>
+        </div>
       ) : (
-        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-2" data-testid="drafts-list">
-          {drafts.map((draft) => (
+        <ul className="divide-y rounded-card border" data-testid="drafts-list">
+          {filtered.map((draft) => (
             <DraftCard
               key={draft.id}
               draft={draft}
@@ -240,7 +288,7 @@ export function DesignLoopDraftsScreen({
               onEdit={() => setEditId(draft.id)}
               onRefine={() => setRefineId(draft.id)}
               onDelete={() => setConfirmDelete(draft.id)}
-              onSubmit={() => void submit(draft.id)}
+              onSubmit={() => managed ? setPending(draft) : void submit(draft.id)}
             />
           ))}
         </ul>
@@ -283,7 +331,7 @@ function DraftCard({
   return (
     <li
       data-testid={`draft-card-${draft.id}`}
-      className="flex items-start gap-3 rounded-card border border-border-subtle bg-card p-3 transition-colors duration-fast hover:border-primary"
+      className="flex flex-col items-stretch gap-3 p-4 transition-colors duration-fast hover:bg-muted/40 lg:flex-row lg:items-center"
     >
       <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 items-start gap-3 text-left" data-testid={`draft-open-${draft.id}`}>
         <span aria-hidden className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-control bg-panel text-muted-foreground">
@@ -292,10 +340,10 @@ function DraftCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="rounded-control border border-border px-1.5 py-0.5 text-10 text-muted-foreground">{draft.kind}</span>
-            <span className="truncate text-13 font-medium">{draft.title ?? "（未命名草稿）"}</span>
+            <span className="truncate text-14 font-medium">{draft.title ?? "（未命名草稿）"}</span>
           </div>
-          <p className="mt-0.5 line-clamp-2 text-11 text-muted-foreground">{draft.detail}</p>
-          <p className="mt-1 text-10 text-muted-foreground">
+          <p className="mt-1 line-clamp-2 break-words text-13 text-muted-foreground">{draft.detail}</p>
+          <p className="mt-2 text-12 text-muted-foreground">
             {/*
               * 迭代 34：原来是 `toLocaleDateString("zh-CN")`——**连时分都没有**，
               * 今天刚改的和上周改的在屏上长得一样，而草稿列表最需要的就是"哪条是我刚写的"。
@@ -308,7 +356,7 @@ function DraftCard({
           </p>
         </div>
       </button>
-      <div className="flex shrink-0 flex-col items-end gap-1">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
         <Button variant="ai" size="xs" onClick={onRefine} disabled={busy} data-testid={`draft-refine-${draft.id}`}>继续完善</Button>
         <div className="flex gap-1">
           {/*

@@ -4,6 +4,18 @@ import { blueprintFlowPart3ZhCN, blueprintFlowPart3En } from "./blueprint-flow-p
 import { blueprintFlowPart4ZhCN, blueprintFlowPart4En } from "./blueprint-flow-parts/part-04";
 import { blueprintFlowPart5ZhCN, blueprintFlowPart5En } from "./blueprint-flow-parts/part-05";
 export const blueprintFlowZhCN = {
+  "blueprintFlow.templateState": "按发布状态筛选",
+  "blueprintFlow.findTemplate": "搜索模板名称或标识",
+  "blueprintFlow.templateInfo": "编排项目环节和引导任务，预览时间安排后发布。",
+  "blueprintFlow.templateOrder": "排序方式",
+  "blueprintFlow.defaultSort": "默认排序",
+  "blueprintFlow.nameSort": "名称排序",
+  "blueprintFlow.versionSort": "版本优先",
+  "blueprintFlow.noResults": "没有匹配的项目模板",
+  "blueprintFlow.allTemplates": "全部",
+  "blueprintFlow.canvasInfo": "设计画布分区，管理草稿与历史版本。发布后所有组织均可直接使用。",
+  "blueprintFlow.canvasRestore": "没有任何画布模板支持永久删除，归档后可恢复。",
+  "blueprintFlow.currentOnly": "仅当前版本",
   ...blueprintFlowPart1ZhCN,
   ...blueprintFlowPart2ZhCN,
   ...blueprintFlowPart3ZhCN,
@@ -27,6 +39,18 @@ export const blueprintFlowZhCN = {
   "blueprintFlow.completionCount": "{done}/{total} 已配",
 } as const;
 export const blueprintFlowEn: Record<keyof typeof blueprintFlowZhCN, string> = {
+  "blueprintFlow.templateState": "Filter by publishing status",
+  "blueprintFlow.findTemplate": "Search template name or ID",
+  "blueprintFlow.templateInfo": "Plan the agenda and tasks, then review the schedule before publishing.",
+  "blueprintFlow.templateOrder": "Sort templates",
+  "blueprintFlow.defaultSort": "Default order",
+  "blueprintFlow.nameSort": "By name",
+  "blueprintFlow.versionSort": "Latest version",
+  "blueprintFlow.noResults": "No matching project templates",
+  "blueprintFlow.allTemplates": "All",
+  "blueprintFlow.canvasInfo": "Manage canvas sections, drafts and versions. All organizations can use published templates.",
+  "blueprintFlow.canvasRestore": "Templates can be archived and restored, but never permanently deleted.",
+  "blueprintFlow.currentOnly": "Current only",
   ...blueprintFlowPart1En,
   ...blueprintFlowPart2En,
   ...blueprintFlowPart3En,

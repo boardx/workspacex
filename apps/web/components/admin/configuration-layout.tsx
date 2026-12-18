@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ChevronDown, Coins, CreditCard, Network, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const configurationGroups = {
@@ -29,25 +30,38 @@ export function ConfigurationLayout({
   chinese: boolean;
   children: ReactNode;
 }) {
+  const entries = configurationGroups[category];
+  const primary = category === "module" ? ["订阅与套餐", "积分", "知识图谱与检索"] : entries;
+  const secondary = entries.filter(key => !primary.some(name => name === key));
+  function option(name: (typeof entries)[number]) {
+    const index = entries.findIndex(n => n === name);
+    const Icon = name === "订阅与套餐" ? CreditCard : name === "积分" ? Coins : name === "知识图谱与检索" ? Network
+      : name === "数据治理" ? ShieldCheck : SlidersHorizontal;
+    return <Button key={name} data-testid={`configuration-group-${index}`} type="button"
+      className="h-auto justify-start gap-2 whitespace-normal px-3 py-2.5 text-left aria-pressed:bg-accent aria-pressed:text-brand-ink"
+      aria-pressed={group === name} variant="ghost" onClick={() => onGroup(name)}>
+      <Icon aria-hidden className="h-4 w-4 shrink-0" />{chinese ? name : english[name]}
+    </Button>;
+  }
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex gap-2 border-b border-border pb-3" aria-label={chinese ? "配置类型" : "Configuration type"} role="group">
+      <div className="flex flex-wrap gap-6 border-b border-border" aria-label={chinese ? "配置类型" : "Configuration type"} role="group">
         {(["system", "module"] as const).map((key) => (
           <Button key={key} data-testid={`configuration-${key}`} type="button" aria-pressed={category === key}
-            variant={category === key ? "secondary" : "ghost"} onClick={() => onCategory(key)}>
+            variant="ghost" className="h-10 rounded-none border-b-2 border-transparent px-1 aria-pressed:border-brand-ink aria-pressed:text-brand-ink" onClick={() => onCategory(key)}>
             {key === "system" ? (chinese ? "系统配置" : "System settings") : (chinese ? "模块配置" : "Module settings")}
           </Button>
         ))}
       </div>
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[11rem_minmax(0,1fr)]">
-        <nav aria-label={chinese ? "配置分组" : "Configuration groups"} className="flex flex-wrap gap-1 rounded-control border border-border bg-card p-2 lg:flex-col">
-          {configurationGroups[category].map((name, index) => (
-            <Button key={name} data-testid={`configuration-group-${index}`} type="button"
-              className="h-auto justify-start whitespace-normal py-2 text-left" aria-pressed={group === name}
-              variant={group === name ? "secondary" : "ghost"} onClick={() => onGroup(name)}>
-              {chinese ? name : english[name]}
-            </Button>
-          ))}
+        <nav aria-label={chinese ? "配置分组" : "Configuration groups"} className="flex min-w-0 flex-wrap gap-1 lg:flex-col">
+          {entries.filter(name => primary.some(n => n === name)).map(option)}
+          {secondary.length > 0 && <details className="w-full border-t border-border pt-2">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-control px-3 py-2 text-13 font-medium transition-colors duration-fast hover:bg-muted">
+              <ChevronDown aria-hidden className="h-4 w-4" />{chinese ? "其他分组" : "Other groups"}
+            </summary>
+            <div className="flex flex-wrap gap-1 lg:flex-col">{secondary.map(option)}</div>
+          </details>}
         </nav>
         <div className="min-w-0">{children}</div>
       </div>

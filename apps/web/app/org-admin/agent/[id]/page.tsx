@@ -7,5 +7,5 @@ import { AgentRoleAdminSection } from '@/components/admin/agent-role-admin-secti
 import { WorkflowRunEntry } from '@/components/workflow/workflow-lists';
 import { safeRelativePath } from '@/lib/safe-relative-path';
 export default function OrganizationAgentEditor({params,searchParams}:{params:{id:string};searchParams:{from?:string}}){
- return <AppShell previewRole={null} left={<AdminNav active="org-agent" scope="org"/>}><WorkflowRunEntry agentId={params.id}/><CapabilityEditPage kind="agent" id={params.id} backHref={safeRelativePath(searchParams.from)??'/org-admin/agent?screen=manage'} renderEditExtra={row=><><AgentRoleAdminSection agentId={row.id}/><AgentCapabilityGraph orgId={row.orgId} agentId={row.id}/></>}/></AppShell>;
+ return <AppShell management previewRole={null} left={<AdminNav active="org-agent" scope="org"/>}><WorkflowRunEntry agentId={params.id}/><CapabilityEditPage kind="agent" id={params.id} backHref={safeRelativePath(searchParams.from)??'/org-admin/agent?screen=manage'} renderEditExtra={row=><><AgentRoleAdminSection agentId={row.id}/><AgentCapabilityGraph orgId={row.orgId} agentId={row.id}/></>}/></AppShell>;
 }

@@ -74,7 +74,7 @@ export default function AdminModulePage({
   const previewRole = resolvePreviewRole(searchParams.as);
 
   return (
-    <AppShell
+    <AppShell management
       previewRole={previewRole}
       left={<AdminNav active={params.module as AdminModuleKey} />}
     >

@@ -92,3 +92,22 @@ it('previews every member despite filtering and supports skipping or overriding 
   {userId:'u',monthlyLimit:2000},{userId:'b',monthlyLimit:1000},
  ]));
 });
+
+it.each([
+  ["?org=org&member=u", true],
+  ["?org=another-org&member=u", false],
+  ["?org=org&member=missing", false],
+  ["?member=u", false],
+] as const)("only opens an editor for a matching organization and roster member %s", async (search, opens) => {
+  const previous = window.location.href;
+  window.history.replaceState(null, "", "/admin/members" + search);
+  try {
+    show();
+    await screen.findByTestId("member-credit-adjust-u");
+    if (opens) expect(await screen.findByTestId("member-credit-limit")).toHaveValue("5000");
+    else expect(screen.queryByTestId("member-credit-limit")).toBeNull();
+    expect(api.setMemberCreditQuota).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, "", previous);
+  }
+});

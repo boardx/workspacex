@@ -496,6 +496,7 @@ test("organization members and invitations retain source data across locales", a
     await expect(invitee.getByTestId("org-admin-shared-links")).toHaveCount(0);
 
     await page.goto("/org-admin/invites");
+    await page.getByTestId("org-shared-tab").click();
     const sharedCreated = page.waitForResponse((r) => r.request().method() === "POST" && /\/organizations\/[^/]+\/invite-links$/.test(new URL(r.url()).pathname));
     await page.getByTestId("org-admin-shared-link-create").click();
     const sharedResponse = await sharedCreated;
@@ -963,6 +964,7 @@ test("workflow grant management persists canonical permissions and audit across 
   await page.getByTestId("workflow-grants-tab-capability").click();
   await expect(artifact.getByTestId("workflow-grant-current")).toContainText("Write");
   expect((await read()).audit).toContainEqual(grantEvent);
+  await page.getByTestId("workflow-grants-tab-audit").click();
   const audit = page.getByTestId("workflow-grants-audit");
   await expect(audit).toContainText("Granted");
   await expect(audit.getByTestId("workflow-grants-audit-actor").filter({ hasText: "Localization admin (me)" }).first()).toHaveText("Localization admin (me)");
@@ -973,6 +975,7 @@ test("workflow grant management persists canonical permissions and audit across 
   await expect(audit).not.toContainText(ENTITY_LOCALIZATION_E2E.adminUserId);
   await audit.scrollIntoViewIfNeeded();
   await capture("audit");
+  await page.getByTestId("workflow-grants-tab-capability").click();
   await artifact.getByTestId("workflow-grant-edit").click();
   await page.getByTestId("workflow-grant-level-read").check();
   await capture("revoke");
@@ -1118,6 +1121,7 @@ test("platform members preserve locale continuity and real superuser operator bo
     await capture(page, "role-popover", roleId(fixture.targetId, fixture.orgAId) + "-listbox");
     const changed = responseFor("PATCH", rolePath(fixture.targetId, fixture.orgAId));
     await page.getByTestId(roleId(fixture.targetId, fixture.orgAId) + "-option-lead").click();
+    await page.getByTestId("platform-change-confirm").click();
     const roleResponse = await changed; expect(roleResponse.status()).toBe(200);
     expect(PM.operations.setPlatformMemberOrgRole.in.parse(roleResponse.request().postDataJSON())).toEqual({ userId: fixture.targetId, orgId: fixture.orgAId, orgRole: "lead" });
     expect(PM.operations.setPlatformMemberOrgRole.out.parse(await roleResponse.json())).toEqual({ userId: fixture.targetId, orgId: fixture.orgAId, orgRole: "lead", previousOrgRole: "consultant" });
@@ -1133,6 +1137,7 @@ test("platform members preserve locale continuity and real superuser operator bo
     await lastAdminRole.click();
     const rejected = responseFor("PATCH", rolePath(fixture.superuserId, fixture.orgBId));
     await page.getByTestId(roleId(fixture.superuserId, fixture.orgBId) + "-option-consultant").click();
+    await page.getByTestId("platform-change-confirm").click();
     const rejection = await rejected; expect(rejection.status()).toBe(409);
     expect(PM.operations.setPlatformMemberOrgRole.in.parse(rejection.request().postDataJSON())).toEqual({ userId: fixture.superuserId, orgId: fixture.orgBId, orgRole: "consultant" });
     expect(PM.PlatformMembersError.parse((await rejection.json()).reasonCode)).toBe("LAST_ADMIN");
@@ -1146,6 +1151,7 @@ test("platform members preserve locale continuity and real superuser operator bo
 
     const granted = responseFor("POST", adminPath);
     await targetRow.getByTestId(memberId(fixture.targetId) + "-admin-toggle").click();
+    await page.getByTestId("platform-change-confirm").click();
     const grantResponse = await granted; expect(grantResponse.status()).toBe(201);
     expect(PM.operations.grantPlatformAdmin.in.parse(grantResponse.request().postDataJSON())).toEqual({ userId: fixture.targetId });
     expect(PM.operations.grantPlatformAdmin.out.parse(await grantResponse.json())).toEqual({ userId: fixture.targetId, platformAdmin: true });
@@ -1165,6 +1171,7 @@ test("platform members preserve locale continuity and real superuser operator bo
     const operatorChanged = operator.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === rolePath(fixture.targetId, fixture.orgAId));
     await operator.getByTestId(roleId(fixture.targetId, fixture.orgAId)).click();
     await operator.getByTestId(roleId(fixture.targetId, fixture.orgAId) + "-option-compliance").click();
+    await operator.getByTestId("platform-change-confirm").click();
     const operatorResponse = await operatorChanged; expect(operatorResponse.status()).toBe(200);
     expect(PM.operations.setPlatformMemberOrgRole.in.parse(operatorResponse.request().postDataJSON())).toEqual({ userId: fixture.targetId, orgId: fixture.orgAId, orgRole: "compliance" });
     expect(PM.operations.setPlatformMemberOrgRole.out.parse(await operatorResponse.json())).toEqual({ userId: fixture.targetId, orgId: fixture.orgAId, previousOrgRole: "lead", orgRole: "compliance" });
@@ -1180,6 +1187,7 @@ test("platform members preserve locale continuity and real superuser operator bo
     }
     const revoked = responseFor("DELETE", adminPath);
     await targetRow.getByTestId(memberId(fixture.targetId) + "-admin-toggle").click();
+    await page.getByTestId("platform-change-confirm").click();
     const revokeResponse = await revoked; expect(revokeResponse.status()).toBe(200);
     expect(PM.operations.revokePlatformAdmin.in.parse(revokeResponse.request().postDataJSON())).toEqual({ userId: fixture.targetId });
     expect(PM.operations.revokePlatformAdmin.out.parse(await revokeResponse.json())).toEqual({ userId: fixture.targetId, platformAdmin: false });
@@ -1337,6 +1345,7 @@ test("platform telemetry preserves independent consent and original history acro
     actorPage.on("request", observeWrite);
     const responsePromise = actorPage.waitForResponse(response => response.request().method() === T.operations.updateTelemetryConsent.method && new URL(response.url()).pathname === paths.consent);
     await actorPage.getByTestId(`admin-telemetry-toggle-${item}`).click();
+    await actorPage.getByTestId("platform-change-confirm").click();
     const response = await responsePromise; expect(response.status()).toBe(200);
     const patch = response.request().postDataJSON();
     T.operations.updateTelemetryConsent.in.parse(patch);

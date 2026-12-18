@@ -130,6 +130,7 @@ describe("PlatformMembersScreen", () => {
     const trigger = await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role");
     fireEvent.pointerDown(trigger, {button:0,ctrlKey:false,pointerType:"mouse"});
     fireEvent.click(await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role-option-admin"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
 
     await waitFor(() => expect(trigger).toHaveTextContent("管理员"));
     expect(screen.getByTestId("admin-platform-members-banner")).toHaveTextContent("林可 · 远洋咨询：成员 → 管理员");
@@ -148,6 +149,7 @@ describe("PlatformMembersScreen", () => {
     const trigger = await screen.findByTestId("admin-platform-member-u-linke-org-org-b-role");
     fireEvent.pointerDown(trigger, {button:0,ctrlKey:false,pointerType:"mouse"});
     fireEvent.click(await screen.findByTestId("admin-platform-member-u-linke-org-org-b-role-option-consultant"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
 
     const error = await screen.findByTestId("admin-platform-member-u-linke-org-org-b-role-error");
     expect(error).toHaveTextContent("最后一名管理员");
@@ -177,6 +179,7 @@ describe("PlatformMembersScreen · 平台管理员（platform-admin-role delta�
     expect(screen.queryByTestId("admin-platform-member-u-linke-admin-badge")).toBeNull();
 
     fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
 
     await waitFor(() => expect(toggle).toHaveTextContent("撤销平台管理员"));
     expect(screen.getByTestId("admin-platform-member-u-linke-admin-badge")).toHaveTextContent("平台管理员");
@@ -199,6 +202,7 @@ describe("PlatformMembersScreen · 平台管理员（platform-admin-role delta�
     const toggle = await screen.findByTestId("admin-platform-member-u-linke-admin-toggle");
     expect(toggle).toHaveTextContent("撤销平台管理员");
     fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
 
     const error = await screen.findByTestId("admin-platform-member-u-linke-admin-error");
     expect(error).toHaveTextContent("只有平台超管");
@@ -221,6 +225,36 @@ describe("platform roster search and consistency", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0, ctrlKey: false, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
   }
+  it("shows the account's organization roles and links to the correct organization", async () => {
+    fetchMock.mockImplementation(routed());
+    render(<PlatformMembersScreen state="default" />);
+    expect(await screen.findByTestId("admin-platform-member-u-linke-org-org-a-name")).toHaveAttribute("href", "/platform-admin/organizations?organization=org-a");
+    fireEvent.click(screen.getByRole("button", { name: "林可" }));
+    expect(screen.getByRole("dialog", { name: "账号与权限" })).toHaveTextContent("远洋咨询");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("scopes role changes to the selected organization and permits cancelling without a write", async () => {
+    fetchMock.mockImplementation(routed());
+    window.history.replaceState(null, "", "/?organization=org-a");
+    try {
+      render(<PlatformMembersScreen state="default" />);
+      const trigger = await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role");
+      expect(screen.queryByText("运维")).toBeNull();
+      expect(screen.queryByTestId("admin-platform-member-u-linke-org-org-b-role")).toBeNull();
+      fireEvent.pointerDown(trigger, {button:0,ctrlKey:false,pointerType:"mouse"});
+      fireEvent.click(await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role-option-admin"));
+      expect(screen.getByRole("dialog")).toHaveTextContent("远洋咨询");
+      fireEvent.click(screen.getByRole("button", { name: "取消" }));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+      expect(screen.getByText("运维")).toBeInTheDocument();
+      expect(window.location.search).toBe("");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("combines account and same-organization role criteria locally and restores keyboard focus on reset", async () => {
     fetchMock.mockImplementation(routed());
     render(<PlatformMembersScreen state="default" />);
@@ -279,6 +313,7 @@ describe("platform roster search and consistency", () => {
     const toggle = await screen.findByTestId("admin-platform-member-u-linke-admin-toggle");
     expect(toggle).toHaveAccessibleName(/林可.*l@x.test/);
     fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
     expect(screen.getByTestId("admin-platform-members-reload")).toBeDisabled();
     expect(screen.getByRole("searchbox")).toBeDisabled();
     expect(await screen.findByRole("alert")).toHaveTextContent("未能核对变更结果");
@@ -295,6 +330,7 @@ describe("platform roster search and consistency", () => {
     const trigger = await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role");
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
     fireEvent.click(await screen.findByTestId("admin-platform-member-u-linke-org-org-a-role-option-admin"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
     expect(await screen.findByRole("alert")).toHaveTextContent("未能核对变更结果");
     expect(trigger).toHaveTextContent("成员");
     expect(screen.queryByTestId("admin-platform-members-banner")).toBeNull();

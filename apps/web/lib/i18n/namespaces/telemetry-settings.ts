@@ -1,6 +1,14 @@
 import { instanceTelemetry as T } from "@repo/contracts";
 
 export const telemetrySettingsZhCN = {
+  "telemetry.confirmOn": "开启{signal}上报？",
+  "telemetry.confirmOff": "关闭{signal}上报？",
+  "telemetry.scope": "设置影响整个部署，将在下个上报周期生效。",
+  "telemetry.count": "已启用 {count} / {total}",
+  "telemetry.settingsLink": "返回配置管理",
+  "telemetry.privacy": "数据范围",
+  "telemetry.showReport": "查看上报内容",
+  "telemetry.hideReport": "收起上报内容",
   "telemetry.intro": "这个实例向我们上报哪几类运行信号——只有计数与状态，不含任何对话、文档或成员信息。",
   "telemetry.empty": "还没有上报设置",
   "telemetry.denial": "仅平台运维（平台超管白名单，或被超管指定的平台管理员）可用。",
@@ -49,6 +57,14 @@ export const telemetrySettingsZhCN = {
 } as const;
 
 export const telemetrySettingsEn = {
+  "telemetry.confirmOn": "Enable reporting for {signal}?",
+  "telemetry.confirmOff": "Disable reporting for {signal}?",
+  "telemetry.scope": "The change applies to this deployment starting with the next reporting cycle.",
+  "telemetry.count": "Enabled {count} / {total}",
+  "telemetry.settingsLink": "Back to configuration",
+  "telemetry.privacy": "Data included",
+  "telemetry.showReport": "View report",
+  "telemetry.hideReport": "Hide report",
   "telemetry.intro": "Choose which operational signals this instance reports to us: counts and status only, with no conversations, documents or member information.",
   "telemetry.empty": "No telemetry settings yet",
   "telemetry.denial": "Only platform operators (allowlisted platform superusers or their designated platform administrators) can use this page.",

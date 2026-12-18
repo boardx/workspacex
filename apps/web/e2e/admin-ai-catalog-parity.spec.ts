@@ -68,6 +68,18 @@ test("platform and organization Agent and Skill management share the same catalo
       await page.setViewportSize({ width: 1440, height: 960 });
       await page.goto(`/${scope}/${kind}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
       await check(detail.getByRole("heading")).toHaveText(platform ? "平台简报" : "组织简报");
+      const destination = platform ? "org" : "platform";
+      await expect(page.getByTestId(`admin-scope-${destination}`)).toHaveAttribute("href", `/${destination}-admin/${kind}`);
+      await expect(list.getByRole("button")).toHaveCount(2);
+      await detail.getByRole("button", { name: labels["aiCatalog.next"] }).click();
+      await expect(detail.getByRole("heading")).toHaveText("会议纪要");
+      await detail.getByRole("button", { name: labels["aiCatalog.previous"] }).click();
+      await expect(detail.getByRole("heading")).toHaveText(platform ? "平台简报" : "组织简报");
+      await page.keyboard.press("/");
+      await expect(search).toBeFocused();
+      await catalog.getByTestId(`${prefix}-status`).selectOption({ label: labels["aiCatalog.draft"] });
+      await expect(list.getByRole("button")).toHaveCount(1);
+      await catalog.getByRole("button", { name: labels["aiCatalog.clearFilters"] }).click();
       await expect(list.getByRole("button")).toHaveCount(2);
       await expect(tabs.getByRole("button", { name: labels["aiCatalog.reviews"], exact: true })).toHaveCount(platform ? 1 : 0);
       await expect(detail.getByRole("button", { name: labels["aiCatalog.disable"], exact: true })).toHaveCount(platform ? 1 : 0);
@@ -92,6 +104,12 @@ test("platform and organization Agent and Skill management share the same catalo
       }
 
       await page.setViewportSize({ width: 390, height: 844 });
+      await expect(detail).toBeHidden();
+      const menu = page.getByTestId("admin-mobile-menu");
+      await menu.click();
+      await expect(page.getByRole("dialog").getByTestId("admin-nav")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeFocused();
       await search.fill("待办");
       await expect(list.getByRole("button")).toHaveCount(1);
       await list.getByRole("button").click();

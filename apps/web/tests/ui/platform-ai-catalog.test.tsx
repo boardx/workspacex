@@ -196,7 +196,8 @@ it("requires scoped confirmation before disabling and allows retry after failure
   expect(mocks.state).toHaveBeenCalledTimes(2);
   expect(mocks.state).toHaveBeenLastCalledWith(expect.objectContaining({ id: row.id }), "disable");
   fireEvent.click(await screen.findByTestId(`platform-agent-row-agent:${row.id}`));
-  expect(await screen.findByText("已停用")).toBeTruthy();
+  expect(within(screen.getByTestId("platform-agent-detail")).getByText("已停用")).toBeVisible();
+  expect(within(screen.getByTestId("platform-agent-list")).getByText("已停用")).toBeVisible();
   expect(within(screen.getByTestId("platform-agent-detail")).getByText("已发布")).toBeVisible();
 });
 
@@ -362,4 +363,21 @@ it("ignores a late preview after changing to drafts", async () => {
   expect(screen.queryByTestId("catalog-preview")).toBeNull();
   expect(screen.queryByTestId("platform-agent-detail")).toBeNull();
   expect(screen.getByRole("button", { name: "新建" })).toBeEnabled();
+});
+
+it("checks the audience before publishing and never submits a cancelled change", async () => {
+  setup();
+  mocks.state.mockResolvedValueOnce(undefined);
+  render(<PlatformAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByTestId(`platform-agent-row-agent:${row.id}`));
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "发布" }));
+  open();
+  const dialog = () => within(screen.getByTestId("ai-catalog-publish-confirmation"));
+  expect(dialog().getByText(/所有组织都能/)).toBeVisible();
+  fireEvent.click(dialog().getByRole("button", { name: "取消" }));
+  expect(mocks.state).not.toHaveBeenCalled();
+  open();
+  fireEvent.click(dialog().getByRole("button", { name: "确认提交" }));
+  await waitFor(() => expect(screen.queryByTestId("ai-catalog-publish-confirmation")).toBeNull());
+  expect(mocks.state).toHaveBeenCalledWith(expect.objectContaining({ id: row.id }), "publish", { audience: "all" });
 });

@@ -47,7 +47,7 @@ function fmt(n: number, locale: "en" | "zh-CN"): string {
 /** 触顶动作的中文标签。与 `limit-rules-live.tsx` 的同一份映射同源于契约枚举。 */
 
 
-export function UsageMonitorTab() {
+export function UsageMonitorTab({initialWindow = "week"}: {initialWindow?: UsageWindowKey} = {}) {
   const { locale, t } = useI18n();
 const WINDOW_LABEL: Record<UsageWindowKey, string> = {
   "5h": t("aiUsage.last5Hours"),
@@ -63,7 +63,7 @@ const ACTION_LABEL: Record<string, string> = {
   const session = useOptionalSession()?.session ?? null;
   const orgId = session?.currentOrgId ?? null;
 
-  const [windowKey, setWindowKey] = React.useState<UsageWindowKey>("week");
+  const [windowKey, setWindowKey] = React.useState<UsageWindowKey>(initialWindow);
   const [data, setData] = React.useState<GetUsageReportOut | null>(null);
   const [events, setEvents] = React.useState<ListLimitEventsOut["events"] | null>(null);
   const [error, setError] = React.useState<{ cause: unknown } | null>(null);

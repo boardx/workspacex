@@ -22,7 +22,7 @@ export default function OrgAdminLayout({ children }: { children: ReactNode }) {
 
   if (status === "dependency-failed" || status === "anonymous") {
     // Reuse session recovery and the sanitized login return URL without mounting admin pages.
-    return <AppShell previewRole={null}>{null}</AppShell>;
+    return <AppShell management previewRole={null}>{null}</AppShell>;
   }
 
   return canAccess ? children : null;

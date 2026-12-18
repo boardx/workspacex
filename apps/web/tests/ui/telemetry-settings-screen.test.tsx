@@ -73,11 +73,13 @@ describe("D9 上报设置页", () => {
     expect(await screen.findByTestId("admin-telemetry-last-none")).toBeTruthy();
 
     fireEvent.click(await screen.findByTestId("admin-telemetry-toggle-usage"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
     await waitFor(() => expect(screen.getByTestId("admin-telemetry-toggle-usage").getAttribute("aria-checked")).toBe("true"));
     expect(apiRequest).toHaveBeenCalledWith(U, { method: "PUT", body: { usage: true } });
 
     fail = true;
     fireEvent.click(screen.getByTestId("admin-telemetry-toggle-benchmark"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
     const err = await screen.findByTestId("admin-telemetry-save-failed-benchmark");
     expect(err.textContent).not.toContain("INTERNAL");
     expect(screen.getByTestId("admin-telemetry-toggle-benchmark").getAttribute("aria-checked")).toBe("false");
@@ -112,11 +114,16 @@ it("retries only the failed panel, distinguishes unchanged consent, and wraps JS
   expect(screen.getByTestId("admin-telemetry-interval-note")).toHaveTextContent("2 小时");
   expect(reports).toBe(1);
   fireEvent.click(screen.getByText(T.TELEMETRY_CONSENT_COPY.usage.label));
+  fireEvent.click(screen.getByTestId("platform-change-confirm"));
   await screen.findByText("服务器保留了原设置，请核对后重试。");
   expect(toggle).toHaveAttribute("aria-checked", "false");
   fireEvent.click(screen.getByText("刷新报告"));
   const body = await screen.findByTestId("admin-telemetry-last-body");
   expect(body).toHaveClass("whitespace-pre-wrap");
+  fireEvent.click(screen.getByRole("button", { name: "收起上报内容" }));
+  expect(body).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "查看上报内容" }));
+  expect(body).toBeVisible();
   fireEvent.click(screen.getByLabelText("自动换行"));
   expect(body).toHaveClass("whitespace-pre");
   expect(body.textContent).toBe(JSON.stringify(report, null, 2));

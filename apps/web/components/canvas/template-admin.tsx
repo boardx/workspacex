@@ -1,10 +1,12 @@
 "use client";
 import { ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
+import { TemplateStateFilter, TemplateViewSwitch } from "@/components/admin/template-library-controls";
+import { useI18n } from "@/lib/i18n/provider";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
-  LayoutGrid, List, Archive, RotateCcw, Rocket, Pencil, AlertTriangle, RefreshCw, Plus, Play, X,
+  Archive, RotateCcw, Rocket, Pencil, AlertTriangle, RefreshCw, Plus, Play, X,
   Search, FlaskConical,
 } from "lucide-react";
 import { useSession } from "@/components/session/session-provider";
@@ -35,7 +37,7 @@ import { TemplateTrialDialog } from "./template-trial-dialog";
 import { TemplateEditorPanel } from "./template-editor-panel";
 import { TemplateA1Thumbnail } from "./template-a1-thumbnail";
 import { TemplateTagInput } from "./template-tag-input";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+
 
 /**
  * UC-7.1 画布模板库（`/canvas/template-admin`）。
@@ -197,12 +199,13 @@ export function compareTemplates(a: CanvasTemplate, b: CanvasTemplate, sortBy: S
   return a.version - b.version;
 }
 export function TemplateAdmin({
-  canManage, previewRole, initialFilter, initialQuery, initialSort,
+  canManage, previewRole, initialFilter, initialView, initialQuery, initialSort,
 }: {
   canManage: boolean;
   previewRole: ProjectRole | null;
   /** #9：`/canvas/template-admin?filter=...&view=...&q=...` 的初值，见 `canvas/[screen]/page.tsx`。 */
   initialFilter?: string;
+  initialView?: string;
   initialQuery?: string;
   /** 排序档位的 URL 初值——同上。 */
   initialSort?: string;
@@ -211,6 +214,8 @@ export function TemplateAdmin({
   if (!session) throw new Error("TemplateAdmin requires an authenticated session");
   const orgId = session.currentOrgId;
   const router = useRouter();
+  const { t: translate } = useI18n();
+  const [layout, setLayout] = React.useState<"card" | "list">(initialView === "list" ? "list" : "card");
 
   const [activeFilter, setFilterState] = React.useState<ListTemplatesFilter>(() => parseInitialFilter(initialFilter));
   const filter = canManage ? activeFilter : "published";
@@ -221,11 +226,11 @@ export function TemplateAdmin({
   const [sortBy, setSortByState] = React.useState<SortBy>(() => parseInitialSort(initialSort));
 
   /**
-   * #9：三个筛选态每变一次就把当前地址栏的 query string 换成新值——`router.replace`
+   * #9：模板库筛选、视图或排序每变一次就把当前地址栏的 query string 换成新值——`router.replace`
    * 不留历史记录（`scroll:false`）。⚠ 只在浏览器里执行（`window` 存在时）：
    * 服务端渲染这一步不需要，且 `window.location.search` 本来就是浏览器专属状态。
    */
-  const syncUrl = React.useCallback((next: { filter?: ListTemplatesFilter; q?: string; sort?: SortBy }) => {
+  const syncUrl = React.useCallback((next: { filter?: ListTemplatesFilter; q?: string; sort?: SortBy; view?: "card" | "list" }) => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const nextFilter = next.filter ?? filter;
@@ -234,13 +239,10 @@ export function TemplateAdmin({
     if (nextFilter === "all") params.delete("filter"); else params.set("filter", nextFilter);
     if (nextQuery.trim() === "") params.delete("q"); else params.set("q", nextQuery);
     if (nextSort === DEFAULT_SORT) params.delete("sort"); else params.set("sort", nextSort);
-    // 2026-08-26：`view` 不再进 URL——模板库只有卡片网格这一种形态
-    //（`Design.pdf` §3「主体为三列卡片网格」，表格视图已整个撤掉）。
-    //   旧链接里残留的 `?view=list` 会被这里清掉，不会渲染出一个已经不存在的视图。
-    params.delete("view");
+    if ((next.view ?? layout) === "list") params.set("view", "list"); else params.delete("view");
     const qs = params.toString();
     router.replace(qs.length > 0 ? `?${qs}` : "?", { scroll: false });
-  }, [filter, query, sortBy, router]);
+  }, [filter, layout, query, sortBy, router]);
 
   const setFilter = React.useCallback((f: ListTemplatesFilter) => {
     setFilterState(f);
@@ -633,29 +635,13 @@ export function TemplateAdmin({
   }
 
   return (
-    <div className="flex h-full flex-col" data-testid="tpladmin-root">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
-        <div className="flex flex-col gap-0.5">
-          <h1 className="text-14 font-semibold tracking-tight">画布模板库</h1>
-          <p className="text-11 text-muted-foreground">
-            模板发布后，所有组织均可直接使用
-            {visibleState.status === "ready" && (
-              trimmedQuery === "" && !latestOnly
-                ? ` · 当前筛选下 ${rows.length} 个`
-                : ` · 当前筛选下 ${queried.length} 个，展示 ${rows.length} 个`
-            )}
+    <div className="mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-5 px-4 py-5 sm:px-6 lg:gap-6 lg:px-9 lg:py-8" data-testid="tpladmin-root">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-24 font-semibold tracking-tight md:text-30">{translate("adminNavigation.item.canvasadmin")}</h1>
+          <p className="text-13 text-muted-foreground">
+            {translate("blueprintFlow.canvasInfo")} {canManage && translate("blueprintFlow.canvasRestore")}
           </p>
-          {/*
-            #4：原来只有内置模板那一行写「不可删」，暗示别的模板真能被删掉——不成立。
-            契约里没有任何 `deleteTemplate` 操作（全仓 grep 零命中），能做到的最接近的事
-            是「归档」，且归档是可逆置位（O-10，见 `ArchiveDialog`），不是删除。
-            这句话放在页头、对全部模板都成立，不重复放进每一行。
-          */}
-          {canManage && (
-            <p className="text-9 text-muted-foreground">
-              没有任何画布模板支持永久删除——「归档」是可逆置位，随时可「恢复」。
-            </p>
-          )}
         </div>
         <div className="flex items-center gap-2">
           {!readOnly && (
@@ -690,31 +676,21 @@ export function TemplateAdmin({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-panel px-4 py-2">
-        {canManage && (
-          <div className="flex items-center gap-1" role="tablist" aria-label="按状态筛选">
-            {TEMPLATE_FILTERS.map((f) => (
-              <Button
-                key={f}
-                size="xs"
-                variant={filter === f ? "primary" : "ghost"}
-                role="tab"
-                aria-selected={filter === f}
-                onClick={() => setFilter(f)}
-                data-testid={`tpladmin-filter-${f}`}
-              >
-                {FILTER_LABEL[f]}
-              </Button>
-            ))}
-          </div>
-        )}
-        <div className="flex flex-1 items-center justify-end gap-2">
+      {canManage && (
+        <TemplateStateFilter
+          prefix="tpladmin"
+          options={TEMPLATE_FILTERS.map(value => ({ value, label: FILTER_LABEL[value] }))}
+          active={filter}
+          onChange={setFilter}
+        />
+      )}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
           {/* #1：按名字/key 搜索——纯前端过滤，见 rows 派生处的注释。 */}
-          <label className="relative flex min-w-0 max-w-64 flex-1 items-center">
+          <label className="relative flex min-w-0 flex-1 basis-full items-center sm:min-w-48 sm:basis-48">
             <Search aria-hidden className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               type="search"
-              className="w-full rounded-md py-1.5 pl-7 pr-2 text-12"
+              className="h-9 w-full pl-8 text-13"
               placeholder="按名字或 key 搜索…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -722,22 +698,13 @@ export function TemplateAdmin({
               data-testid="tpladmin-search"
             />
           </label>
-          {/*
-            排序——人类原话「增加一个排序的功能，可以按照名字、修改时间、创建时间来
-            排序，默认按照最后修改时间」。原生 `<select>`：本仓没有现成的下拉选择组件
-            （见 `搜索框`/`latestOnly` 按钮都是手写样式，不是套的组件库），照抄搜索框
-            同款 `rounded-md border border-border bg-background` 外观，不新起一套视觉。
-            放在搜索框与"只看当前版本"之间——同属右侧簇「结果内怎么组织展示」，
-            不与左侧「按状态筛选」tab 混在一起（那是另一个维度："看哪一类"）。
-          */}
-          <label className="flex flex-none items-center gap-1.5 text-11 text-muted-foreground">
-            排序
+          <label className="flex min-w-0 text-13 text-muted-foreground">
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortBy)}
               aria-label="排序方式"
               data-testid="tpladmin-sort"
-              className="rounded-md border border-border bg-background py-1.5 pl-2 pr-6 text-12 text-background-foreground"
+              className="h-9 max-w-full rounded-control border border-border bg-background px-2 text-13 text-background-foreground"
             >
               {SORT_OPTIONS.map((s) => (
                 <option key={s} value={s}>{SORT_LABEL[s]}</option>
@@ -754,10 +721,15 @@ export function TemplateAdmin({
               data-testid="tpladmin-latest-only-toggle"
               title="每个 key 只显示一个最有代表性的版本（优先已发布），其余版本仍在库里、随时切回来看"
             >
-              只看每个模板的当前版本
+              {translate("blueprintFlow.currentOnly")}
             </Button>
           )}
-        </div>
+          <TemplateViewSwitch module="canvasadmin" value={layout} onChange={view => { setLayout(view); syncUrl({view}); }} />
+          {visibleState.status === "ready" && (
+            <span className="ml-auto text-12 tabular-nums text-muted-foreground" aria-live="polite">
+              {translate("blueprintFlow.value1Items", { value1: String(rows.length) })}
+            </span>
+          )}
       </div>
       {latestOnly && hiddenVersionCount > 0 && (
         <p className="border-b border-border-subtle bg-panel px-4 py-1 text-10 text-muted-foreground" data-testid="tpladmin-latest-only-note">
@@ -771,7 +743,7 @@ export function TemplateAdmin({
         的筛选条只是噪音。
       */}
       {tagCounts.size > 0 && (
-        <div className="border-b border-border-subtle bg-panel px-4 py-2" data-testid="tpladmin-tag-filters">
+        <div className="min-w-0" data-testid="tpladmin-tag-filters">
           <TagFilterBar
             tags={[...tagCounts.entries()].map(([tag, count]) => ({ tag, count }))}
             selected={tagFilter === "" ? [] : [tagFilter]}
@@ -788,7 +760,7 @@ export function TemplateAdmin({
         </p>
       )}
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <div className="min-w-0">
         {visibleState.status === "loading" && (
           <p className="text-12 text-muted-foreground" data-testid="tpladmin-loading">正在读取模板注册表…</p>
         )}
@@ -832,16 +804,20 @@ export function TemplateAdmin({
               点卡片主体 = 打开编辑器；两个次级动作（改名/标签、归档）都必须
               `stopPropagation`，不得顺带触发打开编辑器。
             */
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="tpladmin-cards">
+            <div className={layout === "list" ? "flex flex-col gap-2" : "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"}
+              data-testid={layout === "list" ? "tpladmin-list" : "tpladmin-cards"}>
               {sortedRows.map((t) => (
                 <ResourceCard
                   key={`${t.key}-${t.version}`}
                   testId={`tpladmin-card-${t.key}-${t.version}`}
                   onClick={canManage ? () => { setEditing(t); setActionError(null); setNotice(null); } : undefined}
                   ariaLabel={`打开模板「${t.displayName}」`}
-                  media={<TemplateA1Thumbnail template={t} />}
+                  media={layout === "card" ? <TemplateA1Thumbnail template={t} /> : null}
+                  layout={layout === "list" ? "list" : "grid"}
+                  className={layout === "list" ? "h-auto [&>div]:flex-wrap [&>div>div]:max-w-full [&>div>div:first-child]:basis-60" : undefined}
+                  subtitle={"v" + t.version}
                   title={t.displayName}
-                  badges={<>{t.platform && <Badge tone="outline">平台模板</Badge>}<Badge tone={STATUS_TONE[t.status]}>{TEMPLATE_STATUS_LABEL[t.status]}</Badge></>}
+                  badges={<>{t.platform && <Badge tone="outline">平台模板</Badge>}<Badge tone={STATUS_TONE[t.status]} className={t.status === "published" ? "bg-success/10 text-success" : undefined}>{TEMPLATE_STATUS_LABEL[t.status]}</Badge></>}
                   description={describeSections(t)}
                   tags={tagsOf(t).length > 0 ? <ResourceCardTags tags={tagsOf(t)} testId={`tpladmin-card-tags-${t.key}-${t.version}`} /> : undefined}
                   meta={

@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
-import { Eye, Home, Pencil } from "lucide-react";
+import { Eye } from "lucide-react";
+import { OrganizationContent, OrganizationPageHeader, OrganizationSection } from "./organization-content";
 import { AppShell } from "@/components/shell/app-shell";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { useSession } from "@/components/session/session-provider";
@@ -145,50 +146,67 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
     : saveState === "saved" ? { ok: true, text: t("state.saved") } : null;
 
   return (
-    <HomeConfigShell wide={previewing}>
+    <HomeConfigShell actions={!previewing && <>
+      {feedback && (
+        <span role={feedback.ok ? "status" : "alert"} data-testid={feedback.ok ? "saved" : "home-config-save-error"} className={feedback.ok ? "text-12 text-success" : "text-12 text-destructive"}>{feedback.text}</span>
+      )}
+      {dirty && !saving && <span className="text-11 text-muted-foreground">{t("homeConfig.unsaved")}</span>}
+      <Button type="submit" form="home-config-editor" variant="primary" disabled={!dirty || saving || assetBusy} data-testid="home-config-save">
+        {saving ? t("common.saving") : failure ? t("state.retry") : t("common.save")}
+      </Button>
+    </>}>
       <Tabs value={tab} onValueChange={setTab} className="min-w-0">
         <TabsList aria-label={t("homeConfig.views")} className="flex flex-wrap gap-1" data-testid="home-config-tabs">
-          {([["edit", t("homeConfig.appearance"), Pencil], ["content", t("homeConfig.content"), Home], ["layout", t("homeConfig.layout"), Home], ["preview", t("homeConfig.preview"), Eye]] as const).map(([key, label, Icon]) => (
-            <TabsTrigger key={key} value={key} onClick={() => setTab(key)} data-testid={`home-config-tab-${key}`} className="gap-1.5 px-3 py-2">
-              <Icon aria-hidden className="h-3.5 w-3.5" />{label}
+          {([["edit", t("homeConfig.appearance")], ["content", t("homeConfig.content")], ["layout", t("homeConfig.layout")], ["preview", t("homeConfig.preview")]] as const).map(([key, label]) => (
+            <TabsTrigger key={key} value={key} onClick={() => setTab(key)} data-testid={`home-config-tab-${key}`} className="px-2 py-2 sm:px-3">
+              {label}
             </TabsTrigger>
           ))}
         </TabsList>
-        <form
-          hidden={previewing}
-          aria-busy={saving}
-          ref={formRef}
-          onSubmit={(event) => { event.preventDefault(); void save(); }}
-          data-testid="home-config-form"
-        >
-          <fieldset className="min-w-0" disabled={saving}>
-            <TabsContent forceMount value="edit" hidden={tab !== "edit"} className={cn("flex-col gap-6", tab === "edit" ? "flex" : "hidden")}>
-              <HomeThemeSection orgId={orgId} form={form} onChange={change} assetBusy={assetBusy} onBusyChange={setAssetBusy} />
-              <BasicFieldsSection form={form} onChange={change} errors={validationAttempt ? violations : {}} />
-              <BannerSection orgId={orgId} form={form} onChange={change} assetBusy={assetBusy} onBusyChange={setAssetBusy} />
-            </TabsContent>
-            <TabsContent forceMount value="layout" hidden={tab !== "layout"} className={cn("flex-col gap-6", tab === "layout" ? "flex" : "hidden")}>
-              <QuickActionsSection form={form} onChange={change} />
-              <SectionsSection form={form} onChange={change} />
-            </TabsContent>
-            <TabsContent forceMount value="content" hidden={tab !== "content"} className={cn("flex-col gap-6", tab === "content" ? "flex" : "hidden")}>
-              <RecommendedAgentsSection form={form} onChange={change} />
-              <RecommendedSkillsSection orgId={orgId} form={form} onChange={change} />
-            </TabsContent>
-          </fieldset>
-          <div className="sticky bottom-0 mt-6 flex flex-wrap items-center gap-2 border-t border-border bg-panel py-4">
-            <Button type="submit" variant="primary" disabled={!dirty || saving || assetBusy} data-testid="home-config-save">
-              {saving ? t("common.saving") : failure ? t("state.retry") : t("common.save")}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setTab("preview")} data-testid="home-config-open-preview">
-              <Eye aria-hidden className="h-3.5 w-3.5" />{t("homeConfig.preview")}
-            </Button>
-            {feedback && (
-              <span role={feedback.ok ? "status" : "alert"} data-testid={feedback.ok ? "saved" : "home-config-save-error"} className={feedback.ok ? "text-12 text-success" : "text-12 text-destructive"}>{feedback.text}</span>
-            )}
-            {dirty && !saving && <span className="text-11 text-muted-foreground">{t("homeConfig.unsaved")}</span>}
-          </div>
-        </form>
+        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,6fr)_minmax(0,7fr)]">
+          <form id="home-config-editor" className="min-w-0"
+            hidden={previewing}
+            aria-busy={saving}
+            ref={formRef}
+            onSubmit={(event) => { event.preventDefault(); void save(); }}
+            data-testid="home-config-form"
+          >
+            <fieldset className="min-w-0" disabled={saving}>
+              <TabsContent forceMount value="edit" hidden={tab !== "edit"} className={cn("flex-col gap-6", tab === "edit" ? "flex" : "hidden")}>
+                <BasicFieldsSection form={form} onChange={change} errors={validationAttempt ? violations : {}} />
+                <BannerSection orgId={orgId} form={form} onChange={change} assetBusy={assetBusy} onBusyChange={setAssetBusy} />
+                <HomeThemeSection orgId={orgId} form={form} onChange={change} assetBusy={assetBusy} onBusyChange={setAssetBusy} />
+              </TabsContent>
+              <TabsContent forceMount value="layout" hidden={tab !== "layout"} className={cn("flex-col gap-6", tab === "layout" ? "flex" : "hidden")}>
+                <QuickActionsSection form={form} onChange={change} />
+                <SectionsSection form={form} onChange={change} />
+              </TabsContent>
+              <TabsContent forceMount value="content" hidden={tab !== "content"} className={cn("flex-col gap-6", tab === "content" ? "flex" : "hidden")}>
+                <RecommendedAgentsSection form={form} onChange={change} />
+                <RecommendedSkillsSection orgId={orgId} form={form} onChange={change} />
+              </TabsContent>
+            </fieldset>
+          </form>
+          {!previewing && (
+            <OrganizationSection
+              className="sticky top-4 mt-3 hidden min-w-0 self-start xl:block"
+              title={t("orgPeople.livePreview")}
+              description={dirty ? t("homeConfig.previewDirty") : t("homeConfig.previewSaved")}
+              actions={
+                <Button type="button" variant="outline" size="sm" onClick={() => setTab("preview")} data-testid="home-config-open-preview">
+                  <Eye aria-hidden className="h-3.5 w-3.5" />{t("homeConfig.preview")}
+                </Button>
+              }
+            >
+              <div className="max-h-[68vh] overflow-auto" tabIndex={0} role="region" aria-label={t("homeConfig.previewLabel")}>
+                {/* Personal task and project data are fetched only on explicit full preview. */}
+                <div ref={(el) => { el?.setAttribute("inert", ""); }} className="[zoom:.67]" data-testid="home-config-live-preview">
+                  <HomeView config={formToPreviewConfig(form, orgId)} orgId={null} displayName={displayName} />
+                </div>
+              </div>
+            </OrganizationSection>
+          )}
+        </div>
         <TabsContent value="preview">
           <HomePreviewPane
             form={form} orgId={orgId} displayName={displayName} dirty={dirty}
@@ -249,18 +267,14 @@ export function HomePreviewPane({
   );
 }
 
-function HomeConfigShell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+function HomeConfigShell({ children, actions }: { children: React.ReactNode; actions?: React.ReactNode }) {
   const { t } = useI18n();
   return (
-    <AppShell previewRole={null} left={<AdminNav active="home-config" />}>
-      <div className={cn("mx-auto flex min-w-0 flex-col gap-6 p-3 sm:p-6", wide ? "max-w-6xl" : "max-w-2xl")} data-testid="home-config-screen">
-        <div className="flex items-center gap-2">
-          <Home aria-hidden className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-24 font-semibold tracking-tight">{t("adminNavigation.item.home-config")}</h1>
-        </div>
-        <p className="text-12 text-muted-foreground">{t("homeConfig.help")}</p>
+    <AppShell management previewRole={null} left={<AdminNav active="home-config" />}>
+      <OrganizationContent testId="home-config-screen">
+        <OrganizationPageHeader title={t("adminNavigation.item.home-config")} description={t("homeConfig.help")} actions={actions} />
         {children}
-      </div>
+      </OrganizationContent>
     </AppShell>
   );
 }

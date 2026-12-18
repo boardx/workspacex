@@ -15,7 +15,7 @@ export default function AdminOverviewPage({
   const previewRole = resolvePreviewRole(searchParams.as);
 
   return (
-    <AppShell previewRole={previewRole} left={<AdminNav active="overview" />}>
+    <AppShell management previewRole={previewRole} left={<AdminNav active="overview" />}>
       <OverviewScreen state={state} />
     </AppShell>
   );

@@ -253,3 +253,19 @@ it("shows membership separately and changes the actual usage window", async () =
  await waitFor(()=>expect(screen.getByTestId("admin-overview-metric-tokens").textContent).toContain("20"));
  expect(screen.getByRole("button",{name:/^本周$/})).toHaveAttribute("aria-pressed","true");
 });
+
+it("links to the matching reporting window and distinguishes an empty distribution from a 0-share model", async () => {
+  arrange();
+  getUsageReport.mockImplementation(async (_org, window) => ({
+    window, totalTokens: 4000, callCount: 2, failedCallCount: 0, activeMemberCount: 1,
+    models: ["model-a", "model-b"], rows: [],
+    distribution: [{modelId: "model-a", tokens: 3999, share: 0.99975}, {modelId:"model-b", tokens:1, share:0.00025}],
+  }));
+  render(<OverviewLive />);
+  expect(await screen.findByTestId("admin-usage-ring")).toBeVisible();
+  expect(screen.getByTestId("admin-overview-model-usage")).toHaveTextContent("<0.1%");
+  expect(screen.getByTestId("admin-overview-metric-total-members").closest("a")).toHaveAttribute("href", "/org-admin/members");
+  fireEvent.click(screen.getByRole("button", {name:"本周"}));
+  await waitFor(() => expect(screen.getByTestId("admin-overview-metric-tokens").closest("a")).toHaveAttribute("href", "/admin/members?tab=usage&window=week"));
+  expect(screen.getByTestId("admin-overview-metric-anomaly").closest("a")).toHaveAttribute("href", "/admin/members?tab=policy");
+});

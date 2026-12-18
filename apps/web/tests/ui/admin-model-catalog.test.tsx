@@ -61,6 +61,15 @@ describe("admin-model · 卡片目录 + 面板", () => {
     listModels.mockResolvedValue([HOSTED, SELF_HOSTED]);
   });
 
+  it("filters model cards and passes only the model ID to a separate capability test", async () => {
+    render(<ModelScreen state="default" />);
+    const card = await screen.findByTestId("admin-model-card-m-sonnet46");
+    fireEvent.change(screen.getByTestId("admin-model-status"), { target: { value: "已启用" } });
+    expect(screen.queryByTestId("admin-model-card-m-qwen")).toBeNull();
+    fireEvent.click(card);
+    expect(screen.getByTestId("admin-model-run")).toHaveAttribute("href", "/platform-admin/model-tests?modelId=m-sonnet46");
+  });
+
   it("单个网格：两类模型都在，没有分组容器与视图切换", async () => {
     render(<ModelScreen state="default" />);
     await screen.findByTestId(`admin-model-card-${HOSTED.modelId}`);

@@ -3,8 +3,11 @@ import { OperatorSessionBoundary } from "./operator-session-boundary";
 import * as platformMembers from "@repo/contracts/platform-members";
 import { AssignableOrgRole } from "@repo/contracts/identity";
 import * as React from "react";
-import { Globe, RefreshCw, ShieldCheck, UserCog } from "lucide-react";
-import { PlatformMemberDirectory } from "./platform-member-directory";
+import Link from "next/link";
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { Building2, RefreshCw, ShieldCheck, UserCog } from "lucide-react";
+import { PlatformConfirmation, PlatformLink } from "./platform-controls";
+import { PlatformMemberDirectory, memberColumns } from "./platform-member-directory";
 import { AdminScreen } from "./admin-screen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -140,6 +143,7 @@ function MembersBody({ state }: { state: UiState }) {
       title={t("adminNavigation.item.platform")}
       liveBacked
       hideOrgIdentity
+      titleAside={<PlatformLink href="/platform-admin/organizations"><Building2 aria-hidden className="h-4 w-4" />{t("adminNavigation.item.organizations")}</PlatformLink>}
       intro={t("platformMembers.intro")}
       emptyHint={t("platformMembers.empty")}
       depFailure={t("platformMembers.dependency")}
@@ -148,8 +152,7 @@ function MembersBody({ state }: { state: UiState }) {
     >
       <div className="flex flex-col gap-3" data-testid="admin-platform-members">
         <div className="flex flex-wrap items-center gap-2">
-          <Globe aria-hidden className="h-4 w-4 text-muted-foreground" />
-          <span className="text-11 text-muted-foreground" data-testid="admin-platform-members-count">
+          <span className="text-13 text-muted-foreground" data-testid="admin-platform-members-count">
             {total === null ? t("platformMembers.accounts") : t("platformMembers.count", { count: total })}{t("platformMembers.excluded")}
           </span>
           {load.kind === "ready" && (
@@ -215,65 +218,84 @@ function MembersBody({ state }: { state: UiState }) {
 const PlatformMemberItem = React.memo(function PlatformMemberItem({
   member, onChanged, viewerIsSuperuser, onAdminChanged, onWriting,
 }: {
+  viewerIsSuperuser: boolean;
   member: PlatformMemberRow;
   onWriting: (start: boolean) => void;
   onChanged: (userId: string, orgId: string, next: OrgRole, previous: OrgRole) => void;
-  viewerIsSuperuser: boolean;
   onAdminChanged: (userId: string, next: boolean) => void;
 }) {
   const { t, locale } = useI18n();
   return (
-    <li className="flex min-w-0 flex-col gap-2 px-3 py-2" data-testid={`admin-platform-member-${member.userId}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:min-w-48 sm:flex-1 sm:items-center">
-          <Avatar initials={Array.from(member.displayName)[0] ?? ""} size="sm" />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="break-words [overflow-wrap:anywhere] text-13 font-medium" data-testid={`admin-platform-member-${member.userId}-name`}>{member.displayName}</span>
-            <span className="break-all text-10 text-muted-foreground">{member.email}</span>
+    <li className={`grid min-w-0 items-center gap-3 px-4 py-4 text-13 ${memberColumns}`} data-testid={`admin-platform-member-${member.userId}`}>
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar initials={Array.from(member.displayName)[0] ?? ""} size="md" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="ghost" className="h-auto justify-start whitespace-normal p-0 text-left text-14 font-semibold transition-colors duration-fast hover:text-brand-ink [overflow-wrap:anywhere]"
+                  data-testid={`admin-platform-member-${member.userId}-name`}>{member.displayName}</Button>
+              </DialogTrigger>
+              <DialogContent className="overflow-y-auto [overflow-wrap:anywhere]">
+                <DialogTitle>{t("platformMembers.permissions")}</DialogTitle>
+                <DialogDescription>{member.displayName} · {member.email} · {member.userId}</DialogDescription>
+                <p className="text-13">{t("platformMembers.identity")} · <strong>
+                  {t(member.platformSuperuser ? "platformMembers.superuser" : member.platformAdmin ? "platformMembers.admin" : "platformMembers.ordinary")}
+                </strong></p>
+                <h3 className="text-13 font-semibold">{t("platformMembers.orgLabel")}</h3>
+                {member.memberships.length > 0 ? <ul className="divide-y divide-border">
+                  {member.memberships.map(ms => <li key={ms.orgId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-13">
+                    <OrganizationLink membership={ms} />
+                    <Badge tone="neutral">{t(`role.${ms.orgRole}`)}</Badge>
+                  </li>)}
+                </ul> : <p className="text-13 text-muted-foreground">{t("platformMembers.noOrg")}</p>}
+              </DialogContent>
+            </Dialog>
+            <span className="break-all text-12 text-muted-foreground">{member.email}</span>
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-1">
         {member.platformSuperuser && (
-          <Badge tone="danger" data-testid={`admin-platform-member-${member.userId}-superuser`}>
+          <Badge tone="primary" data-testid={`admin-platform-member-${member.userId}-superuser`}>
             <ShieldCheck aria-hidden className="mr-1 h-3 w-3" />
             {t("platformMembers.superuser")}
           </Badge>
         )}
-        {/* 平台超管不需要再叠一个"平台管理员"徽章——权限已经在超管之上，见 domain 头注。 */}
-        {!member.platformSuperuser && (
-          <PlatformAdminBadge onWriting={onWriting} member={member} viewerIsSuperuser={viewerIsSuperuser} onAdminChanged={onAdminChanged} />
-        )}
+        {!member.platformSuperuser && (member.platformAdmin
+          ? <Badge tone="ai" data-testid={`admin-platform-member-${member.userId}-admin-badge`}><UserCog aria-hidden className="h-3 w-3"/>{t("platformMembers.admin")}</Badge>
+          : <span className="text-12 text-muted-foreground">{t("platformMembers.ordinary")}</span>)}
         {!member.emailVerified && <Badge tone="warning">{t("platformMembers.unverified")}</Badge>}
-        <span className="text-10 text-muted-foreground">{t("platformMembers.registered", { date: new Date(member.createdAt).toLocaleDateString(locale === "en" ? "en-US" : "zh-CN") })}</span>
-      </div>
+        </div>
       {member.memberships.length === 0 ? (
-        <p className="pl-8 text-10 text-muted-foreground" data-testid={`admin-platform-member-${member.userId}-no-org`}>
+        <p className="text-12 text-muted-foreground" data-testid={`admin-platform-member-${member.userId}-no-org`}>
           {t("platformMembers.noOrg")}
         </p>
       ) : (
-        <ul className="flex min-w-0 flex-col gap-1 sm:pl-8">
+        <ul className="flex min-w-0 flex-col gap-2">
           {member.memberships.map((ms) => (
             <MembershipRow key={ms.orgId} member={member} onWriting={onWriting} membership={ms} onChanged={onChanged} />
           ))}
         </ul>
       )}
+      <span className="text-12 tabular-nums text-muted-foreground">{t("platformMembers.registered", { date: new Date(member.createdAt).toLocaleDateString(locale === "en" ? "en-US" : "zh-CN") })}</span>
+      {viewerIsSuperuser && !member.platformSuperuser &&
+        <PlatformAdminAction onWriting={onWriting} member={member} onAdminChanged={onAdminChanged} />}
     </li>
   );
 });
 
-/**
- * "平台管理员"徽章（platform-admin-role delta）——落库、权限比平台超管窄的第二个身份
- * （见 `domain/system/platform-admin.ts` 头注）。非平台管理员时渲染一个"设为平台管理员"
- * 按钮；已经是时渲染徽章 + 一个"撤销"按钮。两个按钮都**只在当前登录者本人是平台超管时
- * 才出现**——一个平台管理员看得到别人的这个徽章，但看不到能点的按钮，因为后端本来就会
- * 拒绝他调用这两条接口（`grantPlatformAdmin`/`revokePlatformAdmin` 只认平台超管白名单）：
- * 前端不渲染一个注定 403 的按钮。
- */
-function PlatformAdminBadge({
-  member, viewerIsSuperuser, onAdminChanged, onWriting,
+function OrganizationLink({ membership, testId }: { membership: PlatformMembershipRow; testId?: string }) {
+  return <Link prefetch={false} data-testid={testId}
+    className="block max-w-full break-words text-13 text-brand-ink transition-colors duration-fast hover:underline [overflow-wrap:anywhere]"
+    href={`/platform-admin/organizations?organization=${encodeURIComponent(membership.orgId)}`}>
+    {membership.orgName}
+  </Link>;
+}
+
+function PlatformAdminAction({
+  member, onAdminChanged, onWriting,
 }: {
   member: PlatformMemberRow;
   onWriting: (start: boolean) => void;
-  viewerIsSuperuser: boolean;
   onAdminChanged: (userId: string, next: boolean) => void;
 }) {
   const i18n = useI18n();
@@ -281,6 +303,7 @@ function PlatformAdminBadge({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<Failure | null>(null);
   const testid = `admin-platform-member-${member.userId}-admin`;
+  const [confirm, setConfirm] = React.useState(false);
 
   const actionLabel = t(member.platformAdmin
     ? (busy ? "platformMembers.revoking" : "platformMembers.revoke")
@@ -311,26 +334,24 @@ function PlatformAdminBadge({
 
   return (
     <span className="flex max-w-full flex-wrap items-center gap-1">
-      {member.platformAdmin && (
-        <Badge tone="primary" data-testid={`${testid}-badge`}>
-          <UserCog aria-hidden className="mr-1 h-3 w-3" />
-          {t("platformMembers.admin")}
-        </Badge>
-      )}
-      {viewerIsSuperuser && (
         <Button
-          size="xs"
-          variant="outline"
+          size="sm"
+          variant="ghost"
           disabled={busy}
-          onClick={() => void toggle()}
+          onClick={() => setConfirm(true)}
           data-testid={`${testid}-toggle`}
           aria-label={t("platformMembers.target", { action: actionLabel, name: member.displayName, email: member.email })}
           aria-describedby={error ? `${testid}-error` : undefined}
-          className="h-auto whitespace-normal py-1 text-left"
+          className="h-auto whitespace-normal px-0 py-1 text-left text-brand-ink"
         >
           {actionLabel}
         </Button>
-      )}
+      {confirm && <PlatformConfirmation title={actionLabel} context={member.displayName + " · " + member.email}
+        cancel={() => setConfirm(false)} confirm={t("platformMembers.confirm")}
+        submit={() => { setConfirm(false); void toggle(); }}>
+        <p>{t(member.platformAdmin ? "platformMembers.admin" : "platformMembers.ordinary")} → {t(member.platformAdmin ? "platformMembers.ordinary" : "platformMembers.admin")}</p>
+        <p className="rounded-control bg-warning-tint p-3 text-warning-tint-foreground">{t("platformMembers.platformNote")}</p>
+      </PlatformConfirmation>}
       {error && (
         <span role="alert" className="text-12 text-destructive" id={`${testid}-error`} data-testid={`${testid}-error`}>
           {failureText(error, "admin", i18n)}
@@ -356,11 +377,12 @@ function MembershipRow({
   const { t, locale } = i18n;
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<Failure | null>(null);
+  const [proposed, setProposed] = React.useState<OrgRole | null>(null);
   const { userId } = member;
   const testid = `admin-platform-member-${userId}-org-${membership.orgId}`;
 
-  const handleSelect = async (id: string) => {
-    const next = id as OrgRole;
+  const handleSelect = async (next: OrgRole) => {
+    setProposed(null);
     if (next === membership.orgRole) return;
     if (busy) return;
     onWriting(true);
@@ -384,15 +406,17 @@ function MembershipRow({
 
   return (
     <li className="flex flex-wrap items-center gap-2" data-testid={testid}>
-      <span className="max-w-full break-words [overflow-wrap:anywhere] text-12" data-testid={`${testid}-name`}>{membership.orgName}</span>
+      <div className="min-w-0 flex-1">
+      <OrganizationLink membership={membership} testId={`${testid}-name`} />
       <span className="text-10 text-muted-foreground">{t("platformMembers.joined", { date: new Date(membership.joinedAt).toLocaleDateString(locale === "en" ? "en-US" : "zh-CN") })}</span>
-      <div className="ml-auto w-40 max-w-full">
+      </div>
+      <div className="w-32 max-w-full">
         <PopoverSelect
           value={membership.orgRole}
           fallbackLabel={t(`role.${membership.orgRole}`)}
           describedBy={error ? `${testid}-role-error` : undefined}
           options={AssignableOrgRole.options.map((id) => ({ id, label: t(`role.${id}`) }))}
-          onSelect={(id) => void handleSelect(id)}
+          onSelect={(id) => { if (id !== membership.orgRole) setProposed(AssignableOrgRole.parse(id)); }}
           disabled={busy}
           testid={`${testid}-role`}
           ariaLabel={t("platformMembers.target", {
@@ -400,6 +424,12 @@ function MembershipRow({
           })}
         />
       </div>
+      {proposed && <PlatformConfirmation title={t("platformMembers.changeRole")} context={member.displayName + " · " + member.email}
+        confirm={t("platformMembers.confirm")} cancel={() => setProposed(null)} submit={() => void handleSelect(proposed)}>
+        <p className="font-semibold">{membership.orgName} · {membership.orgId}</p>
+        <p>{t(`role.${membership.orgRole}`)} → {t(`role.${proposed}`)}</p>
+        <p className="rounded-control bg-warning-tint p-3 text-warning-tint-foreground">{t("platformMembers.scopeNote")}</p>
+      </PlatformConfirmation>}
       {busy && <span role="status" className="text-12 text-muted-foreground">{t("platformMembers.savingRole")}</span>}
       {error && (
         <span role="alert" className="basis-full text-12 text-destructive" id={`${testid}-role-error`} data-testid={`${testid}-role-error`}>

@@ -206,6 +206,7 @@ describe("Tool grant guardrails", () => {
     expect(screen.getByTestId("org-tools-grant-submit")).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
     await screen.findByTestId("org-tools-grants-empty");
+    fireEvent.click(screen.getByTestId("org-tools-edit-binding"));
     expect(screen.getByTestId("org-tools-grant-submit")).toBeEnabled();
     expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
   });
@@ -229,6 +230,22 @@ describe("Tool grant guardrails", () => {
     expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
   });
 
+  it("filters the list and opens an edit form without changing an existing grant", async () => {
+    mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [binding] });
+    render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Status" }), { target: { value: "disabled" } });
+    expect(screen.queryByTestId("org-tools-grant-row")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "all" } });
+    fireEvent.click(screen.getByTestId("org-tools-grant-edit"));
+    expect(screen.getByTestId("org-tools-grant-tool-ref")).toHaveValue(binding.toolRef);
+    expect(screen.getByTestId("org-tools-grant-submit")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("org-tools-grant-state-denied"));
+    expect(screen.getByTestId("org-tools-grant-submit")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("org-tools-edit-binding"));
+    expect(screen.getByTestId("org-tools-grant-category")).not.toBeVisible();
+    expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
+  });
+
   it("keeps the active search available after a revocation drops the standing grants below four", async () => {
     const rows = [1, 2, 3, 4].map((i) => ({
       grantId: String(i), toolName: `tool-${i}`, grantedByUserId: null, grantedAt: binding.updatedAt,
@@ -236,6 +253,7 @@ describe("Tool grant guardrails", () => {
     mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [] });
     mocks.listStandingToolGrants.mockResolvedValueOnce(rows).mockResolvedValue(rows.slice(1));
     render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+    fireEvent.click(screen.getByTestId("org-tools-standing-tab"));
     fireEvent.change(await screen.findByTestId("standing-tool-grants-search"), { target: { value: "tool-1" } });
     fireEvent.click(screen.getByTestId("standing-tool-grant-revoke"));
     expect(await screen.findByText("No matching records")).toBeVisible();
@@ -253,6 +271,7 @@ it("locks global refresh while revoking and skips session-dependent reads after 
   }]);
   mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [] });
   const page = render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+  fireEvent.click(screen.getByTestId("org-tools-standing-tab"));
   fireEvent.click(await screen.findByTestId("standing-tool-grant-revoke"));
   expect(screen.getByRole("button", { name: /Refresh/ })).toBeDisabled();
   page.unmount();

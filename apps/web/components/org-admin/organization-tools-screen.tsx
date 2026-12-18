@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Plus } from "lucide-react";
 import { workSkillMeta } from "@repo/contracts";
-import { Plug } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AppShell } from "@/components/shell/app-shell";
 import { useSession } from "@/components/session/session-provider";
 import { useAuthenticatedSessionScope } from "@/lib/authenticated-session-scope";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -61,6 +62,13 @@ export function OrganizationToolsScreen({ category, skillId }: { category?: stri
 function OrganizationTools({ category, skillId }: { category?: string; skillId?: string }) {
   const { t, locale } = useI18n();
   const isZh = locale === "zh-CN";
+  const [view, setView] = useState("bindings");
+  const [editor, setEditor] = useState<"new" | "edit" | null>(category ? "new" : null);
+  const [stateFilter, setStateFilter] = useState("all");
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "connections" || tab === "standing") setView(tab);
+  }, []);
   const [attempt, setAttempt] = useState(0);
   const [servers, setServers] = useState<ListMcpServersOut | "error" | null>(null);
   const [status, setStatus] = useState<ToolStatus | "error" | null>(null);
@@ -84,8 +92,9 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   };
   const bindings = typeof grants === "string" ? null : grants;
   const search = query.trim().toLowerCase();
-  const matches = bindings?.filter(({ category, toolRef }) =>
-    category.toLowerCase().includes(search) || toolRef.toLowerCase().includes(search),
+  const matches = bindings?.filter(({ category, toolRef, enabled }) =>
+    (stateFilter === "all" || enabled === (stateFilter === "enabled")) &&
+    (category.toLowerCase().includes(search) || toolRef.toLowerCase().includes(search)),
   );
   const existing = bindings?.find((item) => item.category === grantCategory.trim() && item.toolRef === toolRef.trim());
   const unchanged = existing?.enabled === enabled && existing.grantState === grantState;
@@ -170,6 +179,15 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     }
   };
 
+  function openEditor(item?: OrgToolCapabilityGrantItem) {
+    setEditor(item ? "edit" : "new");
+    setGrantCategory(item?.category ?? category ?? "");
+    setToolRef(item?.toolRef ?? "");
+    setGrantState(item?.grantState ?? "granted");
+    setEnabled(item?.enabled ?? true);
+    setFeedback(null);
+  }
+
   const handleSubmitGrant = (event: FormEvent) => {
     event.preventDefault();
     const targetCategory = grantCategory.trim();
@@ -186,18 +204,30 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
       setFeedback("invalid");
       return;
     }
-    void applyGrantMutation(() => upsertOrgToolCapabilityGrant(input.data));
+    void applyGrantMutation(async () => {
+      await upsertOrgToolCapabilityGrant(input.data);
+      setEditor(null);
+    });
   };
 
   const readinessMeta = status ? READINESS_META[status] : null;
 
   return (
-    <AppShell previewRole={null} left={<AdminNav active="org-tools" />}>
+    <AppShell management previewRole={null} left={<AdminNav active="org-tools" />}>
       <OrganizationContent testId="organization-tools">
         <OrganizationPageHeader
           title={t("adminNavigation.item.org-tools")}
-          icon={Plug}
-          actions={<Button variant="outline" disabled={busy || revoking} onClick={() => { setFeedback(null); setAttempt((value) => value + 1); }}>{t("orgTools.refresh")}</Button>}
+          description={t("orgPeople.bindingCount")}
+          actions={<>
+            <Button variant="outline" disabled={busy || revoking} onClick={() => { setFeedback(null); setAttempt((value) => value + 1); }}>{t("orgTools.refresh")}</Button>
+            {view === "bindings" && bindings && (
+              <Button variant={editor ? "outline" : "primary"} disabled={busy} data-testid="org-tools-edit-binding"
+                aria-expanded={!!editor} aria-controls="org-binding-form"
+                onClick={() => { if (editor) { setEditor(null); setFeedback(null); } else openEditor(); }}>
+                {editor ? t("common.cancel") : <><Plus aria-hidden className="size-4" />{t("orgPeople.newBinding")}</>}
+              </Button>
+            )}
+          </>}
         />
         {category && (
           <OrganizationSection
@@ -217,239 +247,207 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
           </OrganizationSection>
         )}
 
-        <OrganizationSection
-          title={isZh ? "能力分类与工具授权绑定" : "Capability category tool bindings"}
-          description={isZh ? "将已接入的 MCP 或工具标识绑定到 Skill 所需能力分类，变更后实时生效。" : "Bind configured MCP or tool references to Work Skill capability categories."}
-          testId="organization-tools-capability-grants"
-        >
-          <div className="flex flex-col gap-4 px-5 py-4 text-13">
-            <form onSubmit={handleSubmitGrant} onChange={() => setFeedback(null)}>
-              <fieldset disabled={busy || !bindings} className="flex min-w-0 flex-col gap-3 rounded-control border border-border bg-muted/30 p-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-12 font-medium text-foreground">
-                      {isZh ? "能力分类 (capabilityCategory)" : "Capability category"}
-                    </span>
-                    <Input
-                      value={grantCategory}
-                      onChange={(e) => setGrantCategory(e.target.value)}
-                      placeholder="knowledge.search"
-                      data-testid="org-tools-grant-category"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1.5">
-                    <span className="text-12 font-medium text-foreground">
-                      {isZh ? "工具标识 (toolRef)" : "Tool reference (toolRef)"}
-                    </span>
-                    <Input
-                      value={toolRef}
-                      onChange={(e) => setToolRef(e.target.value)}
-                      placeholder="mcp:knowledge-server"
-                      data-testid="org-tools-grant-tool-ref"
-                    />
-                  </label>
-                </div>
+        <Tabs value={view} onValueChange={setView}>
+          <TabsList className="flex w-full flex-wrap gap-2">
+            {([["bindings","orgPeople.bindings"],["connections","orgPeople.linkedTools"],["standing","orgProfile.grantsTitle"]] as const).map(([key,label]) =>
+              <TabsTrigger key={key} value={key} onClick={()=>setView(key)} data-testid={"org-tools-"+key+"-tab"}>{t(label)}</TabsTrigger>)}
+          </TabsList>
+          <TabsContent value="bindings" forceMount hidden={view !== "bindings"}>
+            <OrganizationSection
+              testId="organization-tools-capability-grants"
+            >
+              <div className="flex flex-col gap-4 px-5 py-4 text-13">
+                <form id="org-binding-form" hidden={!editor} onSubmit={handleSubmitGrant} onChange={() => setFeedback(null)}>
+                  <fieldset disabled={busy || !bindings} className="flex min-w-0 flex-col gap-3 rounded-control border border-border bg-muted/30 p-4">
+                    <legend className="px-1 text-14 font-medium">{t(editor === "edit" ? "orgPeople.editBinding" : "orgPeople.newBinding")}</legend>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1.5">
+                        <span className="text-12 font-medium text-foreground">
+                          {isZh ? "能力分类" : "Capability category"}
+                        </span>
+                        <Input
+                          value={grantCategory} readOnly={editor === "edit"}
+                          onChange={(e) => setGrantCategory(e.target.value)}
+                          placeholder="knowledge.search"
+                          data-testid="org-tools-grant-category"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1.5">
+                        <span className="text-12 font-medium text-foreground">
+                          {isZh ? "工具标识" : "Tool reference (toolRef)"}
+                        </span>
+                        <Input
+                          value={toolRef} readOnly={editor === "edit"}
+                          onChange={(e) => setToolRef(e.target.value)}
+                          placeholder="mcp:knowledge-server"
+                          data-testid="org-tools-grant-tool-ref"
+                        />
+                      </label>
+                    </div>
 
-                {Array.isArray(servers) && servers.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-12 text-muted-foreground">
-                      {isZh ? "从已发现 MCP 选择：" : "Pick from MCP connections:"}
-                    </span>
-                    {servers.map((server) => {
-                      const ref = `mcp:${server.serverId}`;
-                      return (
-                        <Button
-                          key={server.serverId}
-                          type="button"
-                          aria-pressed={toolRef.trim() === ref}
-                          className="h-auto max-w-full whitespace-normal break-all py-1"
-                          variant={toolRef.trim() === ref ? "primary" : "outline"}
-                          size="sm"
-                          data-testid={`org-tools-pick-server-${server.serverId}`}
-                          onClick={() => { setToolRef(ref); setFeedback(null); }}
-                        >
-                          {server.name} ({ref})
-                        </Button>
-                      );
-                    })}
-                  </div>
-                )}
+                    {editor !== "edit" && Array.isArray(servers) && servers.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-12 text-muted-foreground">
+                          {isZh ? "从已发现 MCP 选择：" : "Pick from MCP connections:"}
+                        </span>
+                        {servers.map((server) => {
+                          const ref = `mcp:${server.serverId}`;
+                          return (
+                            <Button
+                              key={server.serverId}
+                              type="button"
+                              aria-pressed={toolRef.trim() === ref}
+                              className="h-auto max-w-full whitespace-normal break-all py-1"
+                              variant={toolRef.trim() === ref ? "primary" : "outline"}
+                              size="sm"
+                              data-testid={`org-tools-pick-server-${server.serverId}`}
+                              onClick={() => { setToolRef(ref); setFeedback(null); }}
+                            >
+                              {server.name} ({ref})
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        aria-pressed={grantState === "granted"}
-                        variant={grantState === "granted" ? "primary" : "outline"}
-                        data-testid="org-tools-grant-state-granted"
-                        onClick={() => { setGrantState("granted"); setFeedback(null); }}
-                      >
-                        {isZh ? "允许 (granted)" : "Granted"}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        aria-pressed={grantState === "denied"}
-                        variant={grantState === "denied" ? "destructive" : "outline"}
-                        data-testid="org-tools-grant-state-denied"
-                        onClick={() => { setGrantState("denied"); setFeedback(null); }}
-                      >
-                        {isZh ? "拒绝 (denied)" : "Denied"}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            aria-pressed={grantState === "granted"}
+                            variant={grantState === "granted" ? "primary" : "outline"}
+                            data-testid="org-tools-grant-state-granted"
+                            onClick={() => { setGrantState("granted"); setFeedback(null); }}
+                          >
+                            {isZh ? "允许" : "Granted"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            aria-pressed={grantState === "denied"}
+                            variant={grantState === "denied" ? "destructive" : "outline"}
+                            data-testid="org-tools-grant-state-denied"
+                            onClick={() => { setGrantState("denied"); setFeedback(null); }}
+                          >
+                            {isZh ? "拒绝" : "Denied"}
+                          </Button>
+                        </div>
+                        <Checkbox
+                          checked={enabled}
+                          onChange={(e) => setEnabled(e.target.checked)}
+                          label={isZh ? "启用该绑定" : "Enabled"}
+                          data-testid="org-tools-grant-enabled"
+                        />
+                      </div>
+
+                      <Button type="submit" disabled={unchanged || busy || !bindings} data-testid="org-tools-grant-submit">
+                        {busy ? t("common.saving") : unchanged ? (isZh ? "绑定未改变" : "Binding unchanged") : (isZh ? "保存能力绑定" : "Save binding")}
                       </Button>
                     </div>
-                    <Checkbox
-                      checked={enabled}
-                      onChange={(e) => setEnabled(e.target.checked)}
-                      label={isZh ? "启用该绑定" : "Enabled"}
-                      data-testid="org-tools-grant-enabled"
+                  </fieldset>
+                </form>
+
+                {feedback === "saved" ? (
+                  <p role="status" className="text-12 text-success">{feedbackText.saved}</p>
+                ) : feedback ? (
+                  <p role="alert" data-testid="org-tools-grant-error" className="text-12 text-destructive">{feedbackText[feedback]}</p>
+                ) : null}
+
+                {grants === null ? (
+                  <p role="status">{t("orgTools.loading")}</p>
+                ) : grants === "denied" ? (
+                  <p role="alert" className="text-muted-foreground">
+                    {isZh ? "需要组织管理员权限查看和管理能力授权绑定。" : "Organization admin permission is required to manage capability grants."}
+                  </p>
+                ) : grants === "error" ? (
+                  <p role="alert">{t("orgTools.unavailable")}</p>
+                ) : grants.length === 0 ? (
+                  <p data-testid="org-tools-grants-empty" className="text-muted-foreground">
+                    {isZh ? "当前尚未配置工具能力绑定。" : "No tool capability bindings configured yet."}
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3">
+                    <Input
+                      type="search" className="min-w-0 flex-1 basis-64"
+                      value={query}
+                      aria-label={isZh ? "搜索工具授权绑定" : "Search tool bindings"}
+                      placeholder={isZh ? "按能力分类或工具标识搜索" : "Search by category or tool reference"}
+                      onChange={(event) => setQuery(event.target.value)}
                     />
-                  </div>
-
-                  <Button type="submit" disabled={unchanged || busy || !bindings} data-testid="org-tools-grant-submit">
-                    {busy ? t("common.saving") : unchanged ? (isZh ? "绑定未改变" : "Binding unchanged") : (isZh ? "保存能力绑定" : "Save binding")}
-                  </Button>
-                </div>
-              </fieldset>
-            </form>
-
-            {feedback === "saved" ? (
-              <p role="status" className="text-12 text-success">{feedbackText.saved}</p>
-            ) : feedback ? (
-              <p role="alert" data-testid="org-tools-grant-error" className="text-12 text-destructive">{feedbackText[feedback]}</p>
-            ) : null}
-
-            {grants === null ? (
-              <p role="status">{t("orgTools.loading")}</p>
-            ) : grants === "denied" ? (
-              <p role="alert" className="text-muted-foreground">
-                {isZh ? "需要组织管理员权限查看和管理能力授权绑定。" : "Organization admin permission is required to manage capability grants."}
-              </p>
-            ) : grants === "error" ? (
-              <p role="alert">{t("orgTools.unavailable")}</p>
-            ) : grants.length === 0 ? (
-              <p data-testid="org-tools-grants-empty" className="text-muted-foreground">
-                {isZh ? "当前尚未配置工具能力绑定。" : "No tool capability bindings configured yet."}
-              </p>
-            ) : (
-              <>
-                <Input
-                  type="search"
-                  value={query}
-                  aria-label={isZh ? "搜索工具授权绑定" : "Search tool bindings"}
-                  placeholder={isZh ? "按能力分类或工具标识搜索" : "Search by category or tool reference"}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                {matches?.length === 0 && <p role="status">{t("orgControlsRedesign.noMatches")}</p>}
-                <ul className="flex flex-col gap-2" data-testid="org-tools-grant-list">
-                  {matches?.map((item) => (
-                    <li
-                      key={`${item.category}:${item.toolRef}`}
-                      data-testid="org-tools-grant-row"
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border p-3"
-                    >
-                      <div className="flex min-w-0 flex-col gap-1 break-all">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-foreground">{item.category}</span>
-                          <span className="text-muted-foreground">{item.toolRef}</span>
-                          <Badge tone={item.grantState === "granted" ? "success" : "danger"}>
+                    <select aria-label={t("orgPeople.status")} value={stateFilter} onChange={event => setStateFilter(event.target.value)}
+                      className="rounded-md border border-border bg-background px-3 py-2 text-13">
+                      <option value="all">{t("orgPeople.allStatuses")}</option>
+                      <option value="enabled">{t("orgPeople.bindingEnabled")}</option>
+                      <option value="disabled">{t("orgPeople.bindingDisabled")}</option>
+                    </select>
+                    <span className="text-12 text-muted-foreground">{t("orgPeople.bindingMatches", { count: matches?.length ?? 0 })}</span>
+                    </div>
+                    {matches?.length === 0 && <p role="status">{t("orgControlsRedesign.noMatches")}</p>}
+                    <ul className="divide-y divide-border" data-testid="org-tools-grant-list">
+                      {matches?.map((item) => (
+                        <li key={`${item.category}:${item.toolRef}`} data-testid="org-tools-grant-row"
+                          className="flex flex-wrap items-center gap-3 py-4 text-13 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_minmax(0,1fr)_auto]">
+                          <span className="break-all font-medium">{item.category}</span>
+                          <code className="break-all text-12 text-muted-foreground">{item.toolRef}</code>
+                          <Badge tone={item.grantState === "granted" ? "primary" : "warning"}>
                             {item.grantState === "granted" ? (isZh ? "允许" : "Granted") : (isZh ? "拒绝" : "Denied")}
                           </Badge>
-                          <Badge tone={item.enabled ? "primary" : "neutral"}>
-                            {item.enabled ? (isZh ? "已启用" : "Enabled") : (isZh ? "已停用" : "Disabled")}
+                          <Badge tone={item.enabled ? "success" : "neutral"}>
+                            {t(item.enabled ? "orgPeople.bindingEnabled" : "orgPeople.bindingDisabled")}
                           </Badge>
-                        </div>
-                        <span className="text-11 text-muted-foreground">
-                          {item.updatedBy} · {new Date(item.updatedAt).toLocaleString(locale)}
-                        </span>
-                      </div>
+                          <div className="break-all text-12 text-muted-foreground">
+                            <p>{item.updatedBy}</p>
+                            <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString(locale)}</time>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button size="sm" variant="outline" disabled={busy} data-testid="org-tools-grant-edit"
+                              onClick={() => openEditor(item)}>{t("orgPeople.editBinding")}</Button>
+                            <Button size="sm" variant="ghost" className="text-destructive" disabled={busy}
+                              data-testid="org-tools-grant-delete"
+                              onClick={() => void applyGrantMutation(async () => {
+                                await deleteOrgToolCapabilityGrant({category: item.category, toolRef: item.toolRef});
+                                if (existing === item) setEditor(null);
+                              })}>
+                              {isZh ? "移除" : "Remove"}
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            </OrganizationSection>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          data-testid="org-tools-grant-toggle-enabled"
-                          onClick={() =>
-                            void applyGrantMutation(() =>
-                              upsertOrgToolCapabilityGrant({
-                                category: item.category,
-                                toolRef: item.toolRef,
-                                enabled: !item.enabled,
-                                grantState: item.grantState,
-                              }),
-                            )
-                          }
-                        >
-                          {item.enabled ? (isZh ? "停用" : "Disable") : (isZh ? "启用" : "Enable")}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          data-testid="org-tools-grant-toggle-state"
-                          onClick={() =>
-                            void applyGrantMutation(() =>
-                              upsertOrgToolCapabilityGrant({
-                                category: item.category,
-                                toolRef: item.toolRef,
-                                enabled: item.enabled,
-                                grantState: item.grantState === "granted" ? "denied" : "granted",
-                              }),
-                            )
-                          }
-                        >
-                          {item.grantState === "granted" ? (isZh ? "改为拒绝" : "Deny") : (isZh ? "改为允许" : "Grant")}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          disabled={busy}
-                          data-testid="org-tools-grant-delete"
-                          onClick={() =>
-                            void applyGrantMutation(() =>
-                              deleteOrgToolCapabilityGrant({
-                                category: item.category,
-                                toolRef: item.toolRef,
-                              }),
-                            )
-                          }
-                        >
-                          {isZh ? "移除" : "Remove"}
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        </OrganizationSection>
-
-        <OrganizationSection title={t("orgTools.connections")} testId="organization-tools-connections">
-          <div className="px-5 py-4 text-13">
-            {servers === null ? <p role="status">{t("orgTools.loading")}</p>
-              : servers === "error" ? <p role="alert">{t("orgTools.unavailable")}</p>
-              : servers.length === 0 ? <p>{t("orgTools.noConnections")}</p>
-              : (
-                <ul className="flex flex-col gap-3">
-                  {servers.map((server) => (
-                    <li key={server.serverId} className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="break-all font-medium">{server.name}</span>
-                      <span className="text-muted-foreground">{t("orgTools.toolCount", { count: server.toolCount })}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-          </div>
-        </OrganizationSection>
-        <OrganizationSection>
-          <div className="px-5 py-4"><StandingToolGrantsSection key={attempt} onBusyChange={setRevoking} /></div>
-        </OrganizationSection>
+          </TabsContent>
+          <TabsContent forceMount value="connections" hidden={view !== "connections"}>
+            <OrganizationSection title={t("orgTools.connections")} testId="organization-tools-connections">
+              <div className="px-5 py-4 text-13">
+                {servers === null ? <p role="status">{t("orgTools.loading")}</p>
+                  : servers === "error" ? <p role="alert">{t("orgTools.unavailable")}</p>
+                  : servers.length === 0 ? <p>{t("orgTools.noConnections")}</p>
+                  : (
+                    <ul className="flex flex-col gap-3">
+                      {servers.map((server) => (
+                        <li key={server.serverId} className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="break-all font-medium">{server.name}</span>
+                          <span className="text-muted-foreground">{t("orgTools.toolCount", { count: server.toolCount })}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </div>
+            </OrganizationSection>
+          </TabsContent>
+          <TabsContent forceMount value="standing" hidden={view !== "standing"}>
+            <OrganizationSection>
+              <div className="px-5 py-4"><StandingToolGrantsSection key={attempt} onBusyChange={setRevoking} /></div>
+            </OrganizationSection>
+          </TabsContent>
+        </Tabs>
       </OrganizationContent>
     </AppShell>
   );

@@ -26,6 +26,7 @@ describe("organization management API-bound screen",()=>{
   fireEvent.change(screen.getByLabelText("套餐"),{target:{value:"enterprise"}});
   fireEvent.change(screen.getByLabelText("变更理由（写入审计记录）"),{target:{value:"Approved enterprise agreement"}});
   fireEvent.click(save);
+  fireEvent.click(screen.getByTestId("platform-change-confirm"));
   await waitFor(()=>expect(mocks.save).toHaveBeenCalledWith("empty-saas",{plan:"enterprise",expectedVersion:0,reason:"Approved enterprise agreement"}));
   expect(await screen.findByText(/套餐额度以实际计费记录为准/)).toBeInTheDocument();
  });
@@ -92,6 +93,7 @@ it.each(["resolve","reject"])("ignores an old organization's late %s after reope
  fireEvent.click(within(screen.getByRole("row",{name:/Second Organization/})).getByRole("button",{name:"详情与套餐"}));
  const drawer=await screen.findByRole("dialog",{name:"组织详情"});
  await waitFor(()=>expect(drawer).toHaveTextContent(other.name));
+ fireEvent.mouseDown(within(drawer).getByRole("tab",{name:"用量"}), { button: 0 });
  await within(drawer).findByText("用量加载失败，请稍后重试。");
  expect(mocks.usage).toHaveBeenCalledWith(other.orgId,true,expect.any(Object));
  await act(async()=>{if(outcome==="resolve")finish({organization:org,changes:[]});else fail(new Error("old request failed"));await Promise.resolve();});
@@ -141,6 +143,7 @@ it("renders a save version conflict inside the drawer and preserves the edit",as
  const drawer=await screen.findByRole("dialog",{name:"组织详情"});
  fireEvent.change(await within(drawer).findByLabelText("变更理由（写入审计记录）"),{target:{value:"keep this edit"}});
  fireEvent.click(within(drawer).getByRole("button",{name:"保存套餐"}));
+ fireEvent.click(screen.getByTestId("platform-change-confirm"));
  expect(await within(drawer).findByText("套餐已被其他运营人员修改，请加载最新版本并核对后再提交。")).toBeInTheDocument();
  const reason = within(drawer).getByLabelText("变更理由（写入审计记录）");
  const save = within(drawer).getByRole("button", { name: "保存套餐" });
@@ -153,6 +156,7 @@ it("renders a save version conflict inside the drawer and preserves the edit",as
  expect(mocks.save).toHaveBeenCalledTimes(1);
  fireEvent.change(within(drawer).getByLabelText("套餐"), { target: { value: "ordinary" } });
  fireEvent.click(save);
+  fireEvent.click(screen.getByTestId("platform-change-confirm"));
  await waitFor(() => expect(mocks.save).toHaveBeenLastCalledWith(org.orgId, {
    plan: "ordinary", reason: "keep this edit", expectedVersion: 3,
  }));
@@ -210,6 +214,7 @@ it("retries detail in place, blocks no-op saves and protects a confirmed version
   expect(save).toBeDisabled();
   fireEvent.change(screen.getByLabelText("套餐"), { target: { value: "enterprise" } });
   fireEvent.click(save);
+  fireEvent.click(screen.getByTestId("platform-change-confirm"));
   expect(await screen.findByText(/已保存企业套餐 · 版本 3/)).toBeInTheDocument();
   await screen.findByText(/暂时无法确认最新版本/);
   expect(save).toBeDisabled();
@@ -230,6 +235,7 @@ it("protects a plan with legacy billing generation and displays audit version an
   const drawer = within(await screen.findByRole("dialog"));
   await drawer.findByText("组织 ID empty-saas");
   expect(drawer.queryByRole("button", { name: "保存套餐" })).toBeNull();
+  fireEvent.mouseDown(drawer.getByRole("tab",{name:"最近变更"}), { button: 0 });
   expect(drawer.getByText("版本 7 · 未配置 → 普通")).toBeInTheDocument();
   expect(drawer.getByText("go live")).toBeInTheDocument();
 });
@@ -251,4 +257,34 @@ it("does not expose partial rows from a malformed organization directory", async
   expect(await screen.findByRole("alert")).toHaveTextContent("操作未完成");
   expect(screen.queryByRole("table")).toBeNull();
   expect(document.body).not.toHaveTextContent("private");
+});
+
+it("keeps the selected organization and the member link in sync in the desktop split view", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  try {
+    const other = { ...org, orgId: "other-id", name: "Other" };
+    mocks.list.mockResolvedValue({ organizations: [org, other], nextCursor: null });
+    mocks.detail.mockImplementation(async (id: string) => ({ organization: id === org.orgId ? org : other, changes: [] }));
+    render(<PlatformOrganizationsScreen state="default" />);
+    const panel = await screen.findByRole("region", { name: "组织详情" });
+    expect(await within(panel).findByRole("link", { name: "成员" })).toHaveAttribute("href", "/platform-admin/members?organization=empty-saas");
+    fireEvent.click(within(screen.getByRole("row", { name: /Other/ })).getByRole("button", { name: "详情与套餐" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: "成员" })).toHaveAttribute("href", "/platform-admin/members?organization=other-id"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("opens the linked organization even if the list is on another page", async () => {
+  window.history.replaceState(null, "", "/?organization=empty-saas");
+  try {
+    mocks.list.mockResolvedValue({ organizations: [{ ...org, orgId: "other-id", name: "Other" }], nextCursor: null });
+    mocks.detail.mockResolvedValue({ organization: org, changes: [] });
+    render(<PlatformOrganizationsScreen state="default" />);
+    expect(await screen.findByRole("dialog", { name: "组织详情" })).toHaveTextContent(org.name);
+    expect(mocks.detail).toHaveBeenCalledWith(org.orgId);
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
 });

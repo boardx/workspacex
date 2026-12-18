@@ -1,6 +1,8 @@
 "use client";
 import * as React from "react";
-import { Lock, ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { OrganizationPageHeader } from "@/components/org-admin/organization-content";
+import { Lock, ShieldCheck, RefreshCw } from "lucide-react";
 import { AdminScreen } from "@/components/admin/admin-screen";
 import { LocalExportPanel } from "@/components/admin/local-export-panel";
 import { LocalOrgLive } from "@/components/admin/local-org-live";
@@ -37,8 +39,11 @@ import type { UiState } from "@/lib/ui-state";
  */
 export function LocalOrgScreen({ state }: { state: UiState }) {
   const { t } = useI18n();
+  const [attempt,refresh] = React.useReducer((n:number)=>n+1,0);
   return (
     <AdminScreen
+      contentHeader={<OrganizationPageHeader title={t("localOrg.title")} description={t("localOrg.intro")}
+        actions={<Button variant="outline" onClick={refresh}><RefreshCw aria-hidden className="h-4 w-4"/>{t("orgPeople.refreshLocal")}</Button>}/>}
       state={state}
       moduleLabel={t("localOrg.module")}
       title={t("localOrg.title")}
@@ -51,9 +56,9 @@ export function LocalOrgScreen({ state }: { state: UiState }) {
       denialReason={t("localOrg.denial")}
       successMessage={t("localOrg.success")}
     >
-      <div className="flex flex-col gap-5">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(15rem,1fr)]">
         {/* ── 三条硬隔离：常驻，逐条 ── */}
-        <section className="flex flex-col gap-2" data-testid="local-org-guarantees">
+        <section className="order-4 flex min-w-0 flex-col gap-2 lg:col-start-2 lg:row-start-2" data-testid="local-org-guarantees">
           <div className="flex items-center gap-1.5">
             <ShieldCheck aria-hidden className="h-4 w-4 text-muted-foreground" />
             <h2 className="text-14 font-semibold">{t("localOrg.guarantees")}</h2>
@@ -72,10 +77,10 @@ export function LocalOrgScreen({ state }: { state: UiState }) {
         </section>
 
         {/* ── 导出豁口（F17）：三条承诺唯一被允许打开的口子，就放在承诺下面 ── */}
-        <LocalExportPanel />
+        <div className="order-5 min-w-0 lg:col-start-1"><LocalExportPanel /></div>
 
         {/* ── 成员 / 可用模型 / 本地运行时：真端点 ── */}
-        <LocalOrgLive />
+        <LocalOrgLive key={attempt} />
       </div>
     </AdminScreen>
   );

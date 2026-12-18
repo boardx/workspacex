@@ -75,19 +75,18 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
     );
   }
 
-  return (
-    <div className="mx-auto w-full max-w-screen-2xl space-y-5 p-4 md:p-6">
+  const tabBar = (
       <div
         role="group"
         aria-label={t(kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle")}
-        className="flex flex-wrap gap-x-2 border-b sm:gap-x-4"
+        className="flex flex-wrap gap-x-4 border-b sm:gap-x-7"
       >
         {tabs.map(({ id, label }) => (
           <button
             key={id}
             type="button"
             aria-pressed={active === id}
-            className="border-b-2 border-transparent px-2 py-3 text-13 text-muted-foreground transition-colors hover:text-foreground aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-foreground"
+            className="border-b-2 border-transparent py-3 text-14 text-muted-foreground transition-colors hover:text-foreground aria-pressed:border-brand-ink aria-pressed:font-semibold aria-pressed:text-accent-foreground"
             onClick={() => select(id)}
           >
             {label}
@@ -97,10 +96,15 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
           </button>
         ))}
       </div>
+  );
+  const inline = scope !== "member" && (active === "manage" || active === "drafts" || active === "public");
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-screen-2xl space-y-5 px-4 py-5 sm:px-6 lg:px-9 lg:py-8">
+      {!inline && tabBar}
       {active === "reviews" && scope === "platform" ? (
         <CatalogPublicationReviews kind={kind} />
       ) : active === "public" && scope !== "platform" ? (
-        <PublicAiCatalog kind={kind} />
+        <PublicAiCatalog kind={kind} tabs={inline ? tabBar : undefined} />
       ) : (active === "library" || scope === "member") && scope !== "platform" ? (
         props.children
       ) : (
@@ -108,6 +112,7 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
           kind={kind}
           orgId={scope === "organization" ? props.orgId : null}
           draftsOnly={active === "drafts"}
+          tabs={tabBar}
         />
       )}
     </div>

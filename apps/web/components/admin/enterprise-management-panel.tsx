@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useI18n } from "@/lib/i18n/provider";
 import {useOptionalSession} from "@/components/session/session-provider";
 import {readEnterprisePending,saveEnterprisePending,clearEnterprisePending,type EnterprisePendingRequest} from "@/lib/enterprise-pending-request";
 import {ApiError} from "@/lib/api-client";
@@ -27,6 +28,7 @@ export function EnterpriseManagementPanel(props:Props){
  return <EnterprisePanel key={storageKey??"memory"} {...props} storageKey={storageKey} sessionToken={context?.session?.sessionToken} actorId={context?.session?.userId}/>;
 }
 function EnterprisePanel({orgId,orgName,balance,version,enterprise,onApplied,storageKey,sessionToken,actorId}:Props&{storageKey:string|null;sessionToken?:string;actorId?:string}){
+ const { t, locale } = useI18n();
  const [confirmation,setConfirmation]=React.useState<"grant"|"upgrade"|null>(null);
  const [credits,setCredits]=React.useState("");const [reason,setReason]=React.useState("");
  const [busy,setBusy]=React.useState(false);const [message,setMessage]=React.useState("");
@@ -91,7 +93,10 @@ function EnterprisePanel({orgId,orgName,balance,version,enterprise,onApplied,sto
   {message&&<p role="status">{message}</p>}
   <Dialog open={confirmation!==null} onOpenChange={open=>{if(!open)setConfirmation(null);}}><DialogContent>
    <DialogHeader><DialogTitle>{confirmation==="grant"?"确认添加额度":"确认升级 Enterprise"}</DialogTitle><DialogDescription>{orgName??orgId}</DialogDescription></DialogHeader>
-   {confirmation==="grant"?<div className="space-y-2 text-13"><p>添加 {Number(credits).toLocaleString()} credit</p><p>添加原因：{reason.trim()}</p><p className="text-muted-foreground">确认后将记录组织、额度、原因和操作人。</p></div>:<p className="text-13">升级成功后停止 Team 后续续费，已付 Team 额度按原购买日继续发放至原到期日。Enterprise 不新增默认月额度。</p>}
+   {confirmation==="grant"?<div className="space-y-2 text-13"><p>添加 {Number(credits).toLocaleString(locale)} credit</p>
+   {balance !== undefined && Number.isSafeInteger(balance + Number(credits)) && <p className="font-semibold tabular-nums">
+     {t("platformOrgs.currentBalance")} · {(balance + Number(credits)).toLocaleString(locale)} credit
+   </p>}<p>添加原因：{reason.trim()}</p><p className="text-muted-foreground">确认后将记录组织、额度、原因和操作人。</p></div>:<p className="text-13">升级成功后停止 Team 后续续费，已付 Team 额度按原购买日继续发放至原到期日。Enterprise 不新增默认月额度。</p>}
    <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setConfirmation(null)}>取消</Button><Button variant="primary" onClick={()=>{const kind=confirmation;setConfirmation(null);if(kind)void submit(kind);}}>{confirmation==="grant"?"确认添加":"确认升级"}</Button></div>
   </DialogContent></Dialog>
  </section>;

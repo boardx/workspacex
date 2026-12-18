@@ -1,7 +1,9 @@
 "use client";
 import * as React from "react";
-import { Activity, BarChart3, Clock3, ShieldAlert, Users } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Activity, BarChart3, ArrowUpRight, ShieldAlert, Users } from "lucide-react";
+import Link from "next/link";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { OrganizationSection, OrganizationStatCard } from "@/components/org-admin/organization-content";
@@ -92,6 +94,8 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
   };
   const [data, setData] = React.useState<Loaded | null>(null);
   const [error, setError] = React.useState<{ cause: unknown } | null>(null);
+  const [expanded, setExpanded] = React.useState(false);
+  const [role, setRole] = React.useState("");
   const [limitEvents, setLimitEvents] = React.useState<ListLimitEventsOut["events"] | null>(null);
   const [limitError, setLimitError] = React.useState<{ cause: unknown } | null>(null);
 
@@ -141,13 +145,18 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
 
   const blockingCount = limitEvents?.filter((e) => e.actionTaken === "block" || e.actionTaken === "degrade").length ?? null;
 
+  const usageHref = "/admin/members?tab=usage&window=" + usageWindow;
+  const roles = Array.from(new Set(data?.events.map(event => data.names.get(event.actorId)?.orgRole ?? "left")));
+  const selectedRole = roles.includes(role) ? role : "";
+  const events = data?.events.filter(event => !selectedRole || (data.names.get(event.actorId)?.orgRole ?? "left") === selectedRole) ?? [];
+  const roleLabel = (key: string) => key === "left" ? t("adminOverview.leftOrg") : memberRoleLabel(key,t);
   return (
     <>
       {/* ── 三块真指标 ── */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="admin-overview-live-metrics">
-        <MetricCard testid="admin-overview-metric-total-members" label={t("orgOverviewRedesign.members")} value={data ? fmt.format(data.names.size) : null} foot={t("orgOverviewRedesign.membersHint")} error={error !== null} icon={Users}/>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="admin-overview-live-metrics">
+        <MetricCard href="/org-admin/members" testid="admin-overview-metric-total-members" label={t("orgOverviewRedesign.members")} value={data ? fmt.format(data.names.size) : null} foot={data ? t("orgOverviewRedesign.adminCount", { count: [...data.names.values()].filter(m => m.orgRole === "admin").length }) : null} error={error !== null} icon={Users}/>
         <MetricCard
-          testid="admin-overview-metric-tokens"
+          href={usageHref} testid="admin-overview-metric-tokens"
           label={usageWindow === "month" ? t("adminOverview.tokens") : t("orgOverviewRedesign.tokens",{period})}
           icon={BarChart3}
           value={data ? fmt.format(data.usage.totalTokens) : null}
@@ -155,7 +164,7 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
           error={error !== null}
         />
         <MetricCard
-          testid="admin-overview-metric-members"
+          href={usageHref} testid="admin-overview-metric-members"
           label={t("aiUsage.activeMembers")}
           icon={Activity}
           value={data ? t("adminOverview.people", { count: fmt.format(data.usage.activeMemberCount) }) : null}
@@ -164,7 +173,7 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
           error={error !== null}
         />
         <MetricCard
-          testid="admin-overview-metric-anomaly"
+          href="/admin/members?tab=policy" testid="admin-overview-metric-anomaly"
           label={t("adminOverview.limitEvents")}
           icon={ShieldAlert}
           value={limitEvents ? t("adminOverview.items", { count: fmt.format(limitEvents.length) }) : null}
@@ -179,18 +188,14 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
         />
       </section>
 
+      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]">
       <OverviewUsageDistribution usage={data?.usage ?? null} error={error !== null} window={usageWindow} onWindowChange={setUsageWindow} onRefresh={()=>setRefreshKey(value=>value+1)}/>
 
       {/* ── 限额事件（F162 真数据；不是 phase-03 F15 的异常检测） ── */}
-      <section className="flex flex-col gap-2" data-testid="admin-overview-anomalies">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-14 font-semibold">{t("adminOverview.limitEvents")}</h2>
-          <span className="text-11 text-muted-foreground">
-            {t("adminOverview.limitHint")}
-          </span>
-        </div>
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-4">
+      <OrganizationSection testId="admin-overview-anomalies" title={t("adminOverview.limitEvents")}
+        actions={<Link className="text-12 font-medium text-accent-foreground transition-colors duration-fast hover:underline" href="/admin/members?tab=policy">{t("adminMemberQuotas.policy")} ↗</Link>}>
+          <div className="flex max-h-64 flex-col gap-2 overflow-auto px-5 py-3">
+            {!limitEvents && !limitError && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
             {limitError && (
               <p className="text-12 text-muted-foreground" data-testid="admin-overview-anomalies-load-failed">
                 {t("adminOverview.limitFailure", { error: describeFailure(limitError.cause, locale) })}
@@ -209,7 +214,7 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
                     {ACTION_LABEL[ev.actionTaken] ?? ev.actionTaken}
                   </Badge>
                   <div className="min-w-0 flex-1">
-                    <p className="text-12 leading-relaxed">
+                    <p className="break-words text-12 leading-relaxed">
                       {t("aiUsage.limitReached", { subject: ev.subjectRef, observed: fmt.format(ev.observedTokens), threshold: fmt.format(ev.thresholdTokens) })}
                     </p>
                     <p className="font-mono text-10 text-muted-foreground">
@@ -223,27 +228,59 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
             ))}
             {limitEvents && limitEvents.length > 5 && (
               <a
-                href="/admin/members"
+                href="/admin/members?tab=policy"
                 className="self-start text-11 text-primary transition-colors duration-base hover:underline"
                 data-testid="admin-overview-anomalies-more"
               >
                 {t("adminOverview.moreLimits", { count: fmt.format(limitEvents.length) })}
               </a>
             )}
-          </CardContent>
-        </Card>
-      </section>
+          </div>
+      </OrganizationSection>
+      </div>
 
-      <OrganizationSection title={<span className="flex items-center gap-2"><Clock3 aria-hidden className="h-4 w-4"/>{t("orgOverviewRedesign.recentActivity")}</span>} testId="admin-overview-activity">
+      <OrganizationSection title={t("orgOverviewRedesign.recentActivity")} testId="admin-overview-activity" actions={
+        roles.length > 0 && <select className="rounded-control border border-border bg-card px-2 py-1.5 text-12"
+          aria-label={t("orgOverviewRedesign.identity")} value={selectedRole}
+          onChange={e => { setRole(e.target.value); setExpanded(false); }}>
+          <option value="">{t("orgPeople.allRoles")}</option>
+          {roles.map(key => <option key={key} value={key}>{roleLabel(key)}</option>)}
+        </select>}>
         {error && <p className="p-5 text-12 text-muted-foreground" data-testid="admin-overview-load-failed">{t("adminOverview.auditFailure",{error:describeFailure(error.cause,locale)})}</p>}
         {!data && !error && <div className="h-32 animate-pulse bg-muted/30" data-testid="admin-overview-activity-loading"/>}
         {data?.events.length === 0 && <p className="p-5 text-13 text-muted-foreground" data-testid="admin-overview-activity-empty">{t("adminOverview.auditEmpty")}</p>}
-        {data && data.events.length>0 && <ActivityScrollViewport label={t("orgOverviewRedesign.recentActivity")}><table className="w-full text-left text-13"><thead className="border-b border-border bg-muted/40 text-12 text-muted-foreground"><tr><th className="whitespace-nowrap px-5 py-3 font-medium">{t("orgOverviewRedesign.time")}</th><th className="px-5 py-3 font-medium">{t("orgOverviewRedesign.operation")}</th><th className="px-5 py-3 font-medium">{t("orgOverviewRedesign.operator")}</th><th className="px-5 py-3 font-medium">{t("orgOverviewRedesign.identity")}</th></tr></thead><tbody className="divide-y divide-border">{data.events.map(e=>{const who=data.names.get(e.actorId);return <tr key={e.id} data-testid={`admin-activity-${e.id}`} className="transition-colors hover:bg-muted/20"><td className="whitespace-nowrap px-5 py-4 text-12 text-muted-foreground">{new Date(e.at).toLocaleString(locale)}</td><td className="px-5 py-4">{provenanceEventLabel(e.type,locale)}</td><td className="max-w-xs break-words px-5 py-4 font-medium" title={e.actorId}>{who?.displayName??e.actorId}</td><td className="whitespace-nowrap px-5 py-4"><Badge tone="outline">{who?memberRoleLabel(who.orgRole,t):t("adminOverview.leftOrg")}</Badge></td></tr>;})}</tbody></table></ActivityScrollViewport>}
+        {events.length > 0 && <ActivityScrollViewport label={t("orgOverviewRedesign.recentActivity")}>
+          <table className="w-full text-left text-13">
+            <thead className="border-b border-border bg-muted/40 text-12 text-muted-foreground">
+              <tr>{(["operator","identity","operation","time"] as const).map(key =>
+                <th key={key} scope="col" className="whitespace-nowrap px-5 py-3 font-medium last:text-right">{t(`orgOverviewRedesign.${key}`)}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-border">{events.slice(0,expanded ? events.length : 3).map(event => {
+              const who = data?.names.get(event.actorId);
+              const name = who?.displayName || event.actorId;
+              return <tr key={event.id} data-testid={`admin-activity-${event.id}`} className="transition-colors hover:bg-muted/20">
+                <td className="max-w-xs break-words px-5 py-3 font-medium" title={event.actorId}>
+                  <div className="flex min-w-28 items-center gap-2"><Avatar initials={name.slice(0,1)} size="sm"/><span className="min-w-0 break-all">{name}</span></div>
+                </td>
+                <td className="whitespace-nowrap px-5 py-3"><Badge tone={who?.orgRole === "admin" ? "primary" : "neutral"}>{roleLabel(who?.orgRole ?? "left")}</Badge></td>
+                <td className="min-w-36 px-5 py-3">{provenanceEventLabel(event.type,locale)}</td>
+                <td className="whitespace-nowrap px-5 py-3 text-right text-12 text-muted-foreground">{new Date(event.at).toLocaleString(locale)}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </ActivityScrollViewport>}
+        {events.length > 3 && <Button className="w-full border-t border-border text-accent-foreground" variant="ghost"
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? t("orgOverviewRedesign.collapse") : t("orgOverviewRedesign.showAll",{count:events.length})}
+        </Button>}
       </OrganizationSection>
     </>
   );
 }
 
-function MetricCard(props: {testid:string;label:string;value:string|null;foot:string|null;error:boolean;icon?:typeof Users}) {
- return <OrganizationStatCard testId={props.testid} label={props.label} value={props.error?"—":(props.value??"…")} description={props.foot} icon={props.icon}/>;
+function MetricCard(props: {href:string;testid:string;label:string;value:string|null;foot:string|null;error:boolean;icon?:typeof Users}) {
+ return <Link href={props.href} className="group relative grid min-w-0 rounded-xl transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+  <OrganizationStatCard testId={props.testid} label={props.label} value={props.error?"—":(props.value??"…")} description={props.foot} icon={props.icon}/>
+  <ArrowUpRight aria-hidden className="absolute right-3 top-3 h-4 w-4 text-muted-foreground transition-colors duration-fast group-hover:text-accent-foreground"/>
+ </Link>;
 }

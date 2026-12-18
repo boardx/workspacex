@@ -80,6 +80,9 @@ it("switches all tabs without replacing authored inputs, selected tab or config 
   expect(screen.getByRole("heading", { name: "Home configuration" })).toBeVisible();
   expect(screen.getByLabelText("Brand title (up to 24 characters)")).toBe(title);
   fireEvent.change(title, { target: { value: "编辑原文 {title}" } });
+  const preview = screen.getByTestId("home-config-live-preview");
+  expect(preview).toHaveAttribute("inert");
+  expect(preview).toHaveTextContent("编辑原文 {title}");
   switchLocale(); switchLocale(); expect(screen.getByTestId("home-config-title")).toBe(title);
   expect(title).toHaveValue("编辑原文 {title}");
   fireEvent.click(screen.getByRole("tab", { name: "Layout" }));

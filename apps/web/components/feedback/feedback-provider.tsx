@@ -29,6 +29,7 @@ export interface FeedbackOpenRequest {
   readonly targetLabel: string | null;
   /** Explicit triage entry only; all existing entries retain mine. */
   readonly afterSubmit?: "inbox";
+  readonly onDraftSaved?: (draftId: string) => void;
 }
 
 interface FeedbackContextValue {
@@ -93,6 +94,10 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
           target={open.target}
           targetLabel={open.targetLabel}
           afterSubmit={open.afterSubmit}
+          onDraftSaved={open.onDraftSaved ? id => {
+            setOpen(null);
+            open.onDraftSaved?.(id);
+          } : undefined}
           onSubmitted={open.afterSubmit === "inbox" ? rememberSaved : undefined}
           onClose={() => setOpen(null)}
         />

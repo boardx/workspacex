@@ -122,6 +122,7 @@ describe("telemetry settings complete localization", () => {
     const pending = deferred<ReturnType<typeof settings>>(); route(() => pending.promise); show();
     await screen.findByTestId("admin-telemetry-toggle-health");
     const original = toggle(item); fireEvent.click(original);
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
     for (const other of items) expect(toggle(other)).toBeDisabled();
     language("en"); expect(toggle(item)).toBe(original); fireEvent.click(toggle("benchmark"));
     expect(toggle(item)).toHaveAccessibleName(labels[item]);
@@ -149,6 +150,7 @@ describe("telemetry settings complete localization", () => {
     show(); await screen.findByTestId("admin-telemetry-toggle-health");
     for (const [index, item] of items.entries()) {
       fireEvent.click(toggle(item));
+      fireEvent.click(screen.getByTestId("platform-change-confirm"));
       await act(async () => { await Promise.resolve(); });
       language(index % 2 === 0 ? "en" : "zh-CN");
       for (const other of items) expect(toggle(other)).toHaveAttribute("aria-checked", String(consent[other]));
@@ -186,7 +188,9 @@ describe("telemetry settings complete localization", () => {
   ] as const;
   it.each(errors)("retranslates %s save failure after entering the real mutation branch, retaining every flag", async (_kind, error, english) => {
     route(() => { throw error(); }); show(); await screen.findByTestId("admin-telemetry-toggle-health");
-    fireEvent.click(toggle("usage")); const failure = await screen.findByTestId("admin-telemetry-save-failed-usage");
+    fireEvent.click(toggle("usage"));
+    fireEvent.click(screen.getByTestId("platform-change-confirm"));
+    const failure = await screen.findByTestId("admin-telemetry-save-failed-usage");
     const chinese = failure.textContent; language("en");
     expect(failure).toHaveTextContent(english ?? httpFailureText(503, "en"));
     expect(failure).toHaveTextContent(/not.*sav|sav.*fail/i);

@@ -4,7 +4,9 @@ import * as React from "react";
 import { auth, systemErrorLogs } from "@repo/contracts";
 import { useI18n } from "@/lib/i18n/provider";
 import { ConsumptionSettingsPanel } from "./consumption-settings-panel";
-import { Loader2 } from "lucide-react";
+import { Activity, ChartColumn, CircleOff, Clock, Loader2, Send } from "lucide-react";
+import { Tabs, TabsList, TabsContent } from "@/components/ui/tabs";
+import { PlatformLink, PlatformTab } from "./platform-controls";
 import { AdminScreen } from "./admin-screen";
 import { PlatformExtractionSettingPanel } from "./platform-extraction-setting-panel";
 import { ConsolidationSettingPanel, ExtractionSloPanel } from "./memory-ops-panels";
@@ -59,6 +61,7 @@ function OperationsBody({ state }: { state: UiState }) {
       state={state}
       moduleLabel={t("platformOps.title")}
       title={t("platformOps.title")}
+      titleAside={<PlatformLink href="/platform-admin/telemetry"><Send aria-hidden className="h-4 w-4"/>{t("adminNavigation.item.telemetry")}</PlatformLink>}
       liveBacked
       hideOrgIdentity
       intro={t("platformOps.intro")}
@@ -66,15 +69,29 @@ function OperationsBody({ state }: { state: UiState }) {
       denialReason={t("platformOps.denial")}
       successMessage={t("platformOps.success")}
     >
-      <div className="flex flex-col gap-4">
-        <ConsumptionSettingsPanel />
-        <ServiceUptimePanel />
-        <TestMailPanel />
-        <PasswordResetThrottlePanel />
-        <PlatformExtractionSettingPanel />
-        <ExtractionSloPanel />
-        <ConsolidationSettingPanel />
-      </div>
+      <Tabs defaultValue="uptime" className="min-w-0">
+        <TabsList aria-label={t("platformOps.title")} className="flex flex-wrap gap-x-3 sm:gap-x-6">
+          <PlatformTab value="uptime">{t("platformOps.uptime.title")}</PlatformTab>
+          <PlatformTab value="mail">{t("platformOps.mailTab")}</PlatformTab>
+          <PlatformTab value="cost">{t("platformOps.usageTab")}</PlatformTab>
+          <PlatformTab value="memory">{t("platformOps.memoryTab")}</PlatformTab>
+        </TabsList>
+        {/* Keep drafts, receipts and in-flight operations owned by the same panel across tab changes. */}
+        <TabsContent value="uptime" forceMount className="mt-5 data-[state=inactive]:hidden"><ServiceUptimePanel /></TabsContent>
+        <TabsContent value="mail" forceMount className="mt-5 grid min-w-0 items-start gap-5 data-[state=inactive]:hidden xl:grid-cols-2">
+          <TestMailPanel />
+          <PasswordResetThrottlePanel />
+        </TabsContent>
+        <TabsContent value="cost" forceMount className="mt-5 min-w-0 space-y-4 data-[state=inactive]:hidden">
+          <ConsumptionSettingsPanel market="cn" />
+          <PlatformLink href="/platform-admin/configuration">{t("platformOps.usageLink")}</PlatformLink>
+        </TabsContent>
+        <TabsContent value="memory" forceMount className="mt-5 grid min-w-0 items-start gap-5 data-[state=inactive]:hidden xl:grid-cols-2">
+          <PlatformExtractionSettingPanel />
+          <ConsolidationSettingPanel />
+          <div className="min-w-0 xl:col-span-2"><ExtractionSloPanel /></div>
+        </TabsContent>
+      </Tabs>
     </AdminScreen>
   );
 }
@@ -187,10 +204,10 @@ function TestMailPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="admin-ops-status-test-mail">
+    <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5" data-testid="admin-ops-status-test-mail">
       <div className="flex flex-col gap-0.5">
-        <h3 className="text-13 font-semibold">{t("platformOps.mail.title")}</h3>
-        <p className="text-11 text-muted-foreground">{t("platformOps.mail.intro")}</p>
+        <h3 className="text-16 font-semibold">{t("platformOps.mail.title")}</h3>
+        <p className="text-12 text-muted-foreground">{t("platformOps.mail.intro")}</p>
       </div>
       <DiagnosticEmailForm action="mail" pending={state.kind === "sending"} onEdit={() => setState({ kind: "idle" })} run={send} />
       {state.kind === "sent" && (
@@ -243,10 +260,10 @@ function PasswordResetThrottlePanel() {
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="admin-ops-status-reset-throttle">
+    <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5" data-testid="admin-ops-status-reset-throttle">
       <div className="flex flex-col gap-0.5">
-        <h3 className="text-13 font-semibold">{t("platformOps.throttle.title")}</h3>
-        <p className="text-11 text-muted-foreground">{t("platformOps.throttle.intro")}</p>
+        <h3 className="text-16 font-semibold">{t("platformOps.throttle.title")}</h3>
+        <p className="text-12 text-muted-foreground">{t("platformOps.throttle.intro")}</p>
       </div>
       <DiagnosticEmailForm action="throttle" pending={state.kind === "checking"} onEdit={() => setState({ kind: "idle" })} run={check} />
       {state.kind === "ready" && (
@@ -290,6 +307,7 @@ function PasswordResetThrottlePanel() {
 
 function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
   const { t, locale } = useI18n();
+  const [cursor, setCursor] = React.useState(buckets.length - 1);
   const [problemsOnly, setProblemsOnly] = React.useState(true);
   const date = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -303,23 +321,35 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
     const status = bucket.status === "no_data" ? t("platformOps.uptime.noChecks")
       : bucket.status === "up" ? t("platformOps.uptime.up", { checks: bucket.checks })
       : t("platformOps.uptime.down", { down: bucket.downChecks, checks: bucket.checks });
-    return { ...bucket, label: `${range} · ${status}` };
+    return { ...bucket, range, label: `${range} · ${status}` };
   });
   const visible = problemsOnly ? intervals.filter((b) => b.status !== "up") : intervals;
   const gaps = intervals.filter((b) => b.status === "no_data").length;
 
   return (
     <>
-      <div aria-hidden="true" className="flex h-4 w-full gap-px overflow-hidden rounded-sm" data-testid="admin-ops-status-uptime-bar">
-        {intervals.map((b) => (
+      <div className="relative my-3 rounded-md focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+      <div aria-hidden="true" className="flex h-12 w-full gap-px sm:h-16 sm:gap-0.5" data-testid="admin-ops-status-uptime-bar">
+        {intervals.map((b, i) => (
           <div key={b.from} title={b.label}
             data-testid={`admin-ops-status-uptime-segment-${b.status === "no_data" ? "empty" : b.status}`}
-            className={`h-full flex-1 ${b.status === "up" ? "bg-success" : b.status === "down" ? "bg-destructive" : "bg-muted"}`}
+            className={`h-full min-w-0 flex-1 rounded-sm ${cursor === i ? "ring-2 ring-primary ring-offset-1" : ""} ${b.status === "up" ? "bg-success" : b.status === "down" ? "bg-destructive" : "bg-muted"}`}
           />
         ))}
       </div>
+      {intervals.length > 0 && <input type="range" min={0} max={intervals.length - 1} step={1}
+        value={cursor} onChange={event => setCursor(event.currentTarget.valueAsNumber)}
+        aria-label={t("platformOps.timeline")} aria-valuetext={intervals[cursor]?.label}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />}
+      </div>
+      {intervals.length > 0 && <>
+        <div className="flex justify-between gap-2 text-11 tabular-nums text-muted-foreground" aria-hidden>
+          <span>{intervals[0]?.range}</span><span className="text-right">{intervals.at(-1)?.range}</span>
+        </div>
+        <p className="my-2 rounded-control bg-panel px-3 py-2 text-13 font-medium tabular-nums" data-testid="uptime-selection">{intervals[cursor]?.label}</p>
+      </>}
       {gaps > 0 && <p className="text-12 text-muted-foreground">{t("platformOps.uptime.gaps", { count: gaps })}</p>}
-      <details className="text-12">
+      <details className="mt-2 border-t border-border pt-3 text-13">
         <summary className="cursor-pointer py-1 font-medium">{t("platformOps.uptime.details")}</summary>
         <Checkbox className="my-2" checked={problemsOnly} onChange={(event) => setProblemsOnly(event.target.checked)}
           label={t("platformOps.uptime.problems")} />
@@ -340,19 +370,33 @@ function ServiceUptimePanel() {
   const downBuckets = state.kind === "ready" && Array.isArray(state.out.buckets) ? state.out.buckets.filter((b) => b.status === "down").length : 0;
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-panel p-4" data-testid="admin-ops-status-uptime">
+    <div className="flex min-w-0 flex-col gap-5" data-testid="admin-ops-status-uptime">
+      {state.kind === "ready" && state.out.configured && state.out.totalChecks > 0 && (
+        <div className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4">
+          {([
+            [Activity, t("platformOps.uptime.availability"), state.out.availabilityPercent === null ? t("platformOps.uptime.unavailable") : state.out.availabilityPercent.toFixed(2) + "%", "bg-accent text-brand-ink"],
+            [ChartColumn, t("platformOps.samples"), state.out.totalChecks.toLocaleString(locale), "bg-ai-tint text-ai-tint-foreground"],
+            [CircleOff, t("platformOps.outages"), downBuckets.toLocaleString(locale), "bg-warning-tint text-warning-tint-foreground"],
+            [Clock, t("platformOps.noData"), state.out.buckets.filter(b => b.status === "no_data").length.toLocaleString(locale), "bg-muted text-muted-foreground"],
+          ] as const).map(([Icon, label, value, color]) => <div key={label} className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 sm:p-5">
+            <div className="flex items-center gap-2 text-13 font-medium"><Icon aria-hidden className={`h-8 w-8 shrink-0 rounded-lg p-2 ${color}`}/>{label}</div>
+            <strong className="block break-words text-24 tabular-nums">{value}</strong>
+          </div>)}
+        </div>
+      )}
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
       <div className="flex flex-col gap-0.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-13 font-semibold">{t("platformOps.uptime.title")}</h3>
+          <h3 className="text-16 font-semibold">{state.kind === "ready" ? t("platformOps.window", { hours: state.out.windowHours }) : t("platformOps.uptime.title")}</h3>
           <Button variant="outline" size="sm" disabled={state.kind === "loading"} onClick={reload}>
             {t("platformOps.uptime.refresh")}
           </Button>
         </div>
-        <p className="text-11 text-muted-foreground">
+        <p className="text-12 text-muted-foreground">
           {t("platformOps.uptime.intro", { hours: state.kind === "ready" ? state.out.windowHours : 24, minutes: state.kind === "ready" ? state.out.bucketMinutes : 15 })}
         </p>
         {state.kind === "ready" && state.out.target !== null && (
-          <p className="break-all text-11 text-muted-foreground" data-testid="admin-ops-status-uptime-target">
+          <p className="break-all text-12 text-muted-foreground" data-testid="admin-ops-status-uptime-target">
             {t("platformOps.uptime.target")}<code className="font-mono text-11">{state.out.target}</code>
           </p>
         )}
@@ -389,6 +433,7 @@ function ServiceUptimePanel() {
           </p>
         </div>
       )}
+      </div>
     </div>
   );
 }

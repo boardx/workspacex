@@ -1035,7 +1035,7 @@ describe("2026-08-22 模板管理可用性改进", () => {
     expect(listCalls).toBeGreaterThan(0);
   });
 
-  it("⑨ 切换筛选 tab / 搜索词都调用 router.replace 把状态写进 URL（视图切换已随表格视图一并撤掉）", async () => {
+  it("⑨ 切换筛选 tab、视图或搜索词后，router.replace 保留组合条件", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ templates: [template()] })));
     renderApp(<TemplateAdmin previewRole="facilitator" />);
     await waitFor(() => expect(screen.getByTestId("tpladmin-card-persona-3")).toBeInTheDocument());
@@ -1045,16 +1045,21 @@ describe("2026-08-22 模板管理可用性改进", () => {
 
     fireEvent.change(screen.getByTestId("tpladmin-search"), { target: { value: "画像" } });
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith(expect.stringContaining("q="), { scroll: false }));
+    fireEvent.click(screen.getByTestId("admin-canvasadmin-view-toggle-list"));
+    const params = new URLSearchParams(routerReplace.mock.calls.at(-1)?.[0]);
+    expect(params.get("view")).toBe("list");
+    expect(params.get("filter")).toBe("published");
+    expect(params.get("q")).toBe("画像");
   });
 
   it("⑨ `initialFilter`/`initialView`/`initialQuery` 从 URL 初值恢复上次的筛选/视图/搜索状态", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
       templates: [template({ status: "draft" })],
     })));
-    renderApp(<TemplateAdmin previewRole="facilitator" initialFilter="draft" initialQuery="用户" />);
+    renderApp(<TemplateAdmin previewRole="facilitator" initialFilter="draft" initialView="list" initialQuery="用户" />);
 
     await waitFor(() => expect(screen.getByTestId("tpladmin-filter-draft")).toHaveAttribute("aria-selected", "true"));
-    expect(screen.getByTestId("tpladmin-cards")).toBeInTheDocument();
+    expect(screen.getByTestId("tpladmin-list")).toBeInTheDocument();
     expect(screen.getByTestId("tpladmin-search")).toHaveValue("用户");
   });
 });
@@ -1970,20 +1975,22 @@ describe("2026-08-26 模板库默认视图 = 卡片网格（Design.pdf §3「主
    * 一个要主动切过去才看得到的视图里，等于没上线。而当时的 e2e 因为自己先点了一下
    * 「卡片视图」按钮，全绿。
    *
-   * 2026-08-26 人类进一步裁决「默认显示 card，不要显示列表」——表格视图整个撤掉，
-   * 模板库只有卡片网格这一种形态（`Design.pdf` §3 本来就只画了这一种）。
+   * 保留默认卡片展示。紧凑列表使用相同实体与操作，不恢复旧表格。
    */
   it("模板库渲染卡片网格", async () => {
     renderApp(<TemplateAdmin previewRole="facilitator" />);
     await waitFor(() => expect(screen.getByTestId("tpladmin-cards")).toBeInTheDocument());
   });
 
-  it("表格视图已整个撤掉——没有它的容器，也没有切换按钮", async () => {
+  it("卡片与紧凑列表共用数据和操作，不恢复旧表格", async () => {
     renderApp(<TemplateAdmin previewRole="facilitator" />);
-    await waitFor(() => expect(screen.getByTestId("tpladmin-cards")).toBeInTheDocument());
+    await screen.findByTestId("tpladmin-cards");
+    fireEvent.click(screen.getByTestId("admin-canvasadmin-view-toggle-list"));
     expect(screen.queryByTestId("tpladmin-table")).toBeNull();
-    expect(screen.queryByTestId("tpladmin-view-list")).toBeNull();
-    expect(screen.queryByTestId("tpladmin-view-card")).toBeNull();
+    expect(screen.getByTestId("tpladmin-list")).toHaveTextContent("用户画像");
+    expect(screen.getByTestId("tpladmin-rename-persona-3")).toBeVisible();
+    fireEvent.click(screen.getByTestId("admin-canvasadmin-view-toggle-card"));
+    expect(screen.getByTestId("tpladmin-cards")).toHaveTextContent("用户画像");
   });
 
   it("旧链接里残留的 ?view=list 不会渲染出一个已经不存在的视图", async () => {

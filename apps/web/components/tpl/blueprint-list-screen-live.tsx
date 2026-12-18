@@ -3,10 +3,11 @@ import { localizeBlueprintCopy } from "@/lib/i18n/blueprint-copy";
 
 import { useI18n } from "@/lib/i18n/provider";
 
+import { TemplateStateFilter, TemplateViewSwitch } from "@/components/admin/template-library-controls";
 import { ResourceCard } from "@/components/ui/resource-card";
 import * as React from "react";
 import Link from "next/link";
-import { Copy, LayoutGrid, List as ListIcon, Pencil, Plus, Sparkles } from "lucide-react";
+import { Copy, Flag, Pencil, Plus, RefreshCw, Search, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -46,13 +47,24 @@ import {
  *     纯粹是前端交互还没做），见 `live-blueprints.ts` 头注。
  */
 type BlueprintViewMode = "card" | "list";
+type BlueprintFilter = "all" | BlueprintRow["state"];
+const stateOptions: BlueprintFilter[] = ["all", "published", "draft", "archived"];
 
 export function BlueprintListScreenLive() {
- const { t: blueprintI18n } = useI18n();
-
   const { session } = useSession();
   if (!session) throw new Error("BlueprintListScreenLive requires an authenticated session");
-  const orgId = session.currentOrgId;
+  return <ProjectTemplateLibrary key={session.currentOrgId} orgId={session.currentOrgId} />;
+}
+
+function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
+  const { t: blueprintI18n, locale } = useI18n();
+  const [query, setQuery] = React.useState("");
+  const [state, setState] = React.useState<BlueprintFilter>("all");
+  const [order, setOrder] = React.useState("default");
+  function resetFilters() {
+    setQuery("");
+    setState("all");
+  }
 
   // 后台管理界面统一标准（2026-08-15，人类原话：「卡片也可以切换为列表」）——
   // 与 skill/agent 等其余后台模块同一套 data-testid 命名：
@@ -100,6 +112,7 @@ export function BlueprintListScreenLive() {
       await createBlueprint({ orgId, name: newName.trim(), origin: "blank", sourceId: null });
       setCreating(false);
       setNewName("");
+      resetFilters();
       await refresh(orgId);
     } catch (e) {
       setCreateError(describeError(e));
@@ -116,56 +129,65 @@ export function BlueprintListScreenLive() {
         origin: "copy",
         sourceId: source.blueprintId,
       });
+      resetFilters();
       await refresh(orgId);
     } catch (e) {
       setListError(describeError(e));
     }
   };
 
+  const term = query.trim().toLocaleLowerCase(locale);
+  const visible = (rows ?? []).filter(row =>
+    (state === "all" || state === row.state) &&
+    [row.name, row.blueprintId].some(value => value.toLocaleLowerCase(locale).includes(term)),
+  );
+  if (order === "name") visible.sort((a,b) => a.name.localeCompare(b.name, locale));
+  if (order === "version") visible.sort((a,b) => b.versionNumber - a.versionNumber);
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4" data-testid="tpl-live-screen">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-20 font-bold tracking-tight">{blueprintI18n("adminNavigation.item.blueprint")}</h1>
-          <p className="text-12 text-muted-foreground" data-testid="tpl-live-stats">
-            {rows === null ? (listBusy ? blueprintI18n("brain.loading") : "—") : blueprintI18n("blueprintFlow.value1Items", { value1: String(rows.length) })}
-          </p>
+    <div className="mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-5 px-4 py-5 sm:px-6 lg:gap-6 lg:px-9 lg:py-8" data-testid="tpl-live-screen">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-24 font-semibold tracking-tight md:text-30">{blueprintI18n("adminNavigation.item.blueprint")}</h1>
+          <p className="text-13 text-muted-foreground">{blueprintI18n("blueprintFlow.templateInfo")}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <div
-            className="flex items-center gap-0.5 rounded-md border border-border p-0.5"
-            role="group"
-            aria-label={blueprintI18n("projects.viewSwitch")}
-            data-testid="admin-blueprint-view-toggle"
-          >
-            <Button
-              size="xs"
-              variant={viewMode === "card" ? "primary" : "ghost"}
-              aria-pressed={viewMode === "card"}
-              aria-label={blueprintI18n("projects.cardView")}
-              data-testid="admin-blueprint-view-toggle-card"
-              onClick={() => setViewMode("card")}
-            >
-              <LayoutGrid aria-hidden className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              size="xs"
-              variant={viewMode === "list" ? "primary" : "ghost"}
-              aria-pressed={viewMode === "list"}
-              aria-label={blueprintI18n("chatKnowledge.list")}
-              data-testid="admin-blueprint-view-toggle-list"
-              onClick={() => setViewMode("list")}
-            >
-              <ListIcon aria-hidden className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-          <Button size="sm" variant="outline" data-testid="tpl-live-refresh" onClick={() => refresh(orgId)} disabled={listBusy}>
-            {listBusy ? blueprintI18n("brain.loading") : blueprintI18n("adminCommon.refresh")}
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="primary" data-testid="tpl-live-new" onClick={() => { setCreating(true); setCreateError(null); }}>
-            <Sparkles aria-hidden className="h-3.5 w-3.5" />{blueprintI18n("blueprintFlow.newTemplate")}</Button>
+            <Plus aria-hidden className="h-4 w-4" />{blueprintI18n("blueprintFlow.newTemplate")}
+          </Button>
+          <Button size="sm" variant="outline" data-testid="tpl-live-refresh" onClick={() => refresh(orgId)} disabled={listBusy}>
+            <RefreshCw aria-hidden className="h-4 w-4" />{listBusy ? blueprintI18n("brain.loading") : blueprintI18n("adminCommon.refresh")}
+          </Button>
         </div>
       </header>
+
+      <TemplateStateFilter
+        prefix="tpl-live"
+        options={stateOptions.map(value => ({
+          value, label: value === "all" ? blueprintI18n("blueprintFlow.allTemplates") : localizeBlueprintCopy(blueprintI18n, BLUEPRINT_STATE_LABEL[value]),
+        }))}
+        active={state}
+        onChange={setState}
+      />
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <label className="relative flex min-w-0 flex-1 basis-full items-center sm:min-w-48 sm:basis-48">
+          <Search aria-hidden className="pointer-events-none absolute left-2.5 h-4 w-4 text-muted-foreground" />
+          <Input type="search" className="h-9 w-full pl-8 text-13" data-testid="tpl-live-search"
+            value={query} onChange={event => setQuery(event.target.value)}
+            placeholder={blueprintI18n("blueprintFlow.findTemplate")} aria-label={blueprintI18n("blueprintFlow.findTemplate")} />
+        </label>
+        <select className="h-9 min-w-0 rounded-control border bg-background px-2 text-13"
+          data-testid="tpl-live-sort" value={order} onChange={event => setOrder(event.target.value)}
+          aria-label={blueprintI18n("blueprintFlow.templateOrder")}>
+          <option value="default">{blueprintI18n("blueprintFlow.defaultSort")}</option>
+          <option value="name">{blueprintI18n("blueprintFlow.nameSort")}</option>
+          <option value="version">{blueprintI18n("blueprintFlow.versionSort")}</option>
+        </select>
+        <TemplateViewSwitch module="blueprint" value={viewMode} onChange={setViewMode} />
+        <span aria-live="polite" className="ml-auto text-12 tabular-nums text-muted-foreground" data-testid="tpl-live-stats">
+          {rows === null ? (listBusy ? blueprintI18n("brain.loading") : "—") : blueprintI18n("blueprintFlow.value1Items", { value1: String(visible.length) })}
+        </span>
+      </div>
 
       {creating && (
         <Card data-testid="tpl-live-create-form">
@@ -202,20 +224,44 @@ export function BlueprintListScreenLive() {
           </div>
         ) : rows.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border py-10 text-center text-12 text-muted-foreground" data-testid="tpl-live-empty">{blueprintI18n("blueprintFlow.thisOrganizationHasNoProjectTemplatesSelectNewTemplateIn")}</div>
+        ) : !visible.length ? (
+          <div className="space-y-3 rounded-card border border-dashed px-4 py-10 text-center text-13 text-muted-foreground" data-testid="tpl-live-no-results">
+            <p>{blueprintI18n("blueprintFlow.noResults")}</p>
+            <Button variant="outline" onClick={resetFilters}>{blueprintI18n("aiCatalog.clearFilters")}</Button>
+          </div>
         ) : viewMode === "card" ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="tpl-live-grid">
-            {rows.map((row) => (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="tpl-live-grid">
+            {visible.map((row) => (
               <BlueprintLiveCard key={row.blueprintId} row={row} onCopy={() => void copyOne(row)} />
             ))}
           </div>
         ) : (
           <div className="flex flex-col gap-2" data-testid="tpl-live-list">
-            {rows.map((row) => (
+            {visible.map((row) => (
               <BlueprintLiveListRow key={row.blueprintId} row={row} onCopy={() => void copyOne(row)} />
             ))}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** List responses expose a segment count and duration tier, not individual agenda content. */
+function AgendaPreview({ row }: { row: BlueprintRow }) {
+  const count = row.agendaSegmentCount;
+  const tone = row.state === "published" ? "bg-success/10 text-success" : "bg-ai-tint text-ai-tint-foreground";
+  return (
+    <div className={"flex h-40 items-center justify-center gap-0.5 px-5 " + tone} aria-hidden>
+      {count === 0 && <Workflow className="h-10 w-10" strokeWidth={1.4} />}
+      {Array.from({ length: Math.min(5, count) }, (_, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && <span className="h-px max-w-8 flex-1 bg-current opacity-50" />}
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-card text-13 font-medium tabular-nums shadow-sm">
+            {count > 5 && i === 4 ? "+" + (count - 4) : i + 1 === count ? <Flag className="h-4 w-4" /> : String(i + 1).padStart(2, "0")}
+          </span>
+        </React.Fragment>
+      ))}
     </div>
   );
 }
@@ -227,10 +273,13 @@ function BlueprintLiveCard({ row, onCopy }: { row: BlueprintRow; onCopy: () => v
     <ResourceCard
       testId={`tpl-live-card-${row.blueprintId}`}
       title={row.name}
+      headingLevel={2}
+      titleHref={`/tpl/designer?blueprintId=${encodeURIComponent(row.blueprintId)}`}
+      media={<AgendaPreview row={row} />}
       titleTestId="tpl-live-card-name"
       subtitle={blueprintI18n("blueprintFlow.value1Value2Segments", { value1: String(localizeBlueprintCopy(blueprintI18n, DURATION_TIER_LABEL[row.durationTier])), value2: String(row.agendaSegmentCount) })}
       badges={
-        <Badge tone={row.state === "published" ? "primary" : "outline"} data-testid="tpl-live-card-state">
+        <Badge tone="neutral" className={row.state === "published" ? "bg-success/10 text-success" : undefined} data-testid="tpl-live-card-state">
           {localizeBlueprintCopy(blueprintI18n, BLUEPRINT_STATE_LABEL[row.state])}
           {row.state === "published" ? ` v${row.versionNumber}` : ""}
         </Badge>
@@ -275,17 +324,22 @@ function BlueprintLiveListRow({ row, onCopy }: { row: BlueprintRow; onCopy: () =
       <CardContent className="flex flex-wrap items-center gap-3 p-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <span className="truncate text-14 font-semibold" data-testid="tpl-live-card-name">{row.name}</span>
-          <Badge tone={row.state === "published" ? "primary" : "outline"} data-testid="tpl-live-card-state">
+          <Badge tone="neutral" className={row.state === "published" ? "bg-success/10 text-success" : undefined} data-testid="tpl-live-card-state">
             {localizeBlueprintCopy(blueprintI18n, BLUEPRINT_STATE_LABEL[row.state])}
             {row.state === "published" ? ` v${row.versionNumber}` : ""}
           </Badge>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3 text-11 text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 text-11 text-muted-foreground">
           <span>{blueprintI18n("blueprintFlow.value1Value2Segments", { value1: localizeBlueprintCopy(blueprintI18n, DURATION_TIER_LABEL[row.durationTier]), value2: row.agendaSegmentCount })}</span>
           <span>{blueprintI18n("blueprintFlow.usageCount", { count: row.appliedProjectCount })}</span>
           <span>{row.satisfaction === null ? blueprintI18n("blueprintFlow.satisfaction") : blueprintI18n("blueprintFlow.satisfactionValue12", { value1: String(row.satisfaction.toFixed(1)) })}</span>
           <span data-testid="tpl-live-card-completion">{blueprintI18n("blueprintFlow.completionCount", { done: row.completeness.done, total: row.completeness.denominator })}</span>
         </div>
+        <Button size="xs" variant="outline" asChild data-testid="tpl-live-card-edit">
+          <Link href={`/tpl/designer?blueprintId=${encodeURIComponent(row.blueprintId)}`}>
+            <Pencil aria-hidden className="h-3 w-3" />{blueprintI18n("blueprintFlow.editDesign")}
+          </Link>
+        </Button>
         <Button size="xs" variant="outline" onClick={onCopy} data-testid="tpl-live-card-copy">
           <Copy aria-hidden className="h-3 w-3" />{blueprintI18n("codeFence.copy")}</Button>
       </CardContent>
