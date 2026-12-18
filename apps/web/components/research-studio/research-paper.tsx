@@ -48,7 +48,7 @@ export function ResearchPaper({ topic, view, select, open, close, output, histor
         <div role="group" aria-label={t("research.canvas.view")} className="hidden shrink-0 items-center gap-1 xl:flex">
           {views.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key}
             onClick={() => select(key)}
-            className="min-h-11 rounded-full px-3 text-sm text-muted-foreground hover:bg-muted aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground">
+            className="min-h-11 rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-muted aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground">
             {label}
           </button>)}
         </div>
