@@ -34,6 +34,11 @@ it('returns null — never the other vendor — when the explicitly requested on
  expect(selectImageProvider(env({OPENAI_API_KEY:'o',KERNEL_IMAGE_PROVIDER:'bailian'}))).toBeNull();
 });
 
+it('prefers openai when KERNEL_MODEL_BASE_URL points to a non-DashScope endpoint and OPENAI_API_KEY is configured',()=>{
+ const s=selectImageProvider(env({KERNEL_MODEL_API_KEY:'sk-non-dashscope',KERNEL_MODEL_BASE_URL:'https://api.openai.com/v1',OPENAI_API_KEY:'sk-openai'}));
+ expect(s?.choice).toBe('openai');expect(s?.provider.modelRef).toBe('gpt-image-1');
+});
+
 it('returns null when neither vendor is configured',()=>{
  expect(selectImageProvider(env({}))).toBeNull();
  expect(selectImageProvider(env({KERNEL_MODEL_API_KEY:'   ',OPENAI_API_KEY:'  '}))).toBeNull();
