@@ -16,6 +16,7 @@ import { openAsrDraftStream, type AsrDraftErrorReason } from "./live-asr-draft";
 import { LiveRecordingError } from "./live-recording";
 import { RealtimeReconnect } from "./realtime-reconnect";
 import { encodePcm16Wav16k, transcribeLocalAudioWav } from "./guest-chat-store";
+import { isCloudWebRuntime } from "./model-routing-policy";
 
 interface BrowserSpeechRecognitionResultItem {
   readonly transcript?: string;
@@ -777,6 +778,102 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       return;
     }
 
+    const tryBrowserCloudSpeechFallback = (): boolean => {
+      if (!isCloudWebRuntime() || stoppingRef.current || discardRef.current) return false;
+      const BrowserSpeechCtor = getBrowserSpeechRecognitionCtor();
+      if (!BrowserSpeechCtor) return false;
+      try {
+        const recognition = new BrowserSpeechCtor();
+        recognition.lang = locale?.startsWith("en") ? "en-US" : "zh-CN";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        const sessionInitialCommitted = committedRef.current;
+        recognition.onstart = () => {
+          if (!current()) return;
+          startingRef.current = false;
+          recoveryRef.current = false;
+          setReconnecting(false);
+          setError(null);
+          setErrorReason(null);
+          setLevel(0.25);
+          setStatus("listening");
+        };
+        recognition.onresult = (event) => {
+          if (!current() || discardRef.current) return;
+          let finalized = "";
+          let interim = "";
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const text = res?.[0]?.transcript ?? "";
+            if (!text) continue;
+            if (res?.isFinal) finalized = appendTranscript(finalized, sanitizeAsrSegment(text));
+            else interim = appendTranscript(interim, sanitizeAsrSegment(text));
+          }
+          committedRef.current = appendTranscript(sessionInitialCommitted, finalized);
+          partialRef.current = interim;
+          setLevel(interim ? 0.55 : 0.35);
+          setSegments({
+            baseText: baseTextRef.current,
+            committedText: committedRef.current,
+            partialText: partialRef.current,
+          });
+          onTranscriptRef.current(
+            appendTranscript(
+              baseTextRef.current,
+              appendTranscript(committedRef.current, partialRef.current),
+            ),
+          );
+        };
+        recognition.onerror = (event) => {
+          if (!current()) return;
+          const errCode = event.error ?? "unknown";
+          if (errCode === "aborted" && (stoppingRef.current || discardRef.current)) return;
+          if (errCode === "no-speech") return;
+          startingRef.current = false;
+          stoppingRef.current = false;
+          handleRef.current = null;
+          setLevel(0);
+          if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+            setStatus("denied");
+            setError("未获得麦克风权限，请在浏览器或系统设置中允许访问麦克风。");
+          } else {
+            setStatus("error");
+            setError("语音识别暂不可用，请重试或手动输入。");
+          }
+        };
+        recognition.onend = () => {
+          if (!current()) return;
+          startingRef.current = false;
+          stoppingRef.current = false;
+          handleRef.current = null;
+          if (discardRef.current) {
+            onTranscriptRef.current(baseTextRef.current);
+          } else if (partialRef.current !== "") {
+            committedRef.current = appendTranscript(committedRef.current, partialRef.current);
+            partialRef.current = "";
+            onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
+          }
+          setSegments((s) => ({ ...s, committedText: committedRef.current, partialText: "" }));
+          setLevel(0);
+          setStatus((cur) => (cur === "error" || cur === "denied" ? cur : "idle"));
+        };
+        handleRef.current = {
+          stop: async () => {
+            try {
+              if (discardRef.current) recognition.abort();
+              else recognition.stop();
+            } catch {
+              /* ignore duplicate stop */
+            }
+          },
+        };
+        recognition.start();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     const recover = (reason: AsrDraftErrorReason) => {
       if (!autoReconnect || stoppingRef.current || discardRef.current || reason !== "ASR_PROVIDER_UNAVAILABLE") return false;
       generationRef.current += 1;
@@ -827,6 +924,12 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             setSegments((s) => ({ ...s, committedText: committedRef.current, partialText: "" }));
             onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
           }
+          if (
+            (reason === "ASR_PROVIDER_UNAVAILABLE" || reason === "ASR_NOT_CONFIGURED") &&
+            tryBrowserCloudSpeechFallback()
+          ) {
+            return;
+          }
           if (recover(reason)) return;
           policyRef.current?.cancel();
           recoveryRef.current = false; setReconnecting(false);
@@ -874,7 +977,13 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
         setError(caught.message);
         return;
       }
-      if (caught instanceof Error && ["asr_draft_stream_handshake_failed", "asr_draft_stream_closed_during_capture_start", "ws_handshake_timeout"].includes(caught.message) && recover("ASR_PROVIDER_UNAVAILABLE")) return;
+      if (
+        caught instanceof Error &&
+        ["asr_draft_stream_handshake_failed", "asr_draft_stream_closed_during_capture_start", "ws_handshake_timeout"].includes(caught.message)
+      ) {
+        if (tryBrowserCloudSpeechFallback()) return;
+        if (recover("ASR_PROVIDER_UNAVAILABLE")) return;
+      }
       policyRef.current?.cancel(); recoveryRef.current = false; setReconnecting(false);
       setStatus("error");
       setError("无法启动语音识别，请重试。");

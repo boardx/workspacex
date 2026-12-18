@@ -28,6 +28,23 @@ export interface SelectedImageProvider {
   readonly provider: ImageGenerator;
 }
 
+function isExplicitNonDashScopeTextEndpoint(env: NodeJS.ProcessEnv): boolean {
+  if ((env.KERNEL_BAILIAN_IMAGE_BASE_URL ?? "").trim() !== "") return false;
+  const textUrl = (env.KERNEL_MODEL_BASE_URL ?? "").trim();
+  if (!textUrl) return false;
+  try {
+    const host = new URL(textUrl).hostname.toLowerCase();
+    const isDashScope =
+      host === "dashscope.aliyuncs.com" ||
+      host === "dashscope-intl.aliyuncs.com" ||
+      host === "dashscope-us.aliyuncs.com" ||
+      /^[a-z0-9-]+\.(cn-beijing|ap-southeast-1|us-east-1|eu-central-1|ap-northeast-1|cn-hongkong)\.maas\.aliyuncs\.com$/.test(host);
+    return !isDashScope;
+  } catch {
+    return false;
+  }
+}
+
 export function selectImageProvider(env: NodeJS.ProcessEnv = process.env,accounting?:ImageRequestAccounting,nativeAdmission?:ImageAiAdmission): SelectedImageProvider | null {
   /*
    * 2026-09-22 —— 本地版**一家都不选**，而且这条判断必须在读 key 之前。
@@ -72,6 +89,7 @@ export function selectImageProvider(env: NodeJS.ProcessEnv = process.env,account
 
   if (requested === "openai") return openaiReady ? makeOpenAi() : null;
   if (requested === "bailian") return bailianReady ? makeBailian() : null;
+  if (openaiReady && isExplicitNonDashScopeTextEndpoint(env)) return makeOpenAi();
   if (bailianReady) return makeBailian();
   if (openaiReady) return makeOpenAi();
   return null;
