@@ -15,6 +15,10 @@ import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { MobileTabs } from "./mobile-tabs";
 import { isLocalOrg, MOCK_ORGS, type Identity, type ProjectRole } from "@/lib/identity";
 import { EditionBanner } from "./edition-banner";
+import {
+  WorkspaceXButterflyLoader,
+  type WorkspaceXButterflyLoaderVariant,
+} from "./workspacex-butterfly-loader";
 import { OnboardingJourneyGuide } from "./onboarding-journey-guide";
 import {
   GUEST_LOCAL_IDENTITY,
@@ -186,13 +190,19 @@ function SessionAppShell({
   }
 
   if (session.status === "loading" || session.status === "anonymous") {
-    return <SessionState testId="session-loading">{t("ui.checkingYourSession")}</SessionState>;
+    return (
+      <SessionState testId="session-loading" variant="loading" showProgressTrack>
+        <p className="text-14 font-medium text-card-foreground">{t("ui.checkingYourSession")}</p>
+      </SessionState>
+    );
   }
   if (session.status === "dependency-failed" || !session.identity || !session.session) {
     return (
-      <SessionState testId="session-dependency-failed">
-        <p>{t("ui.theIdentityServiceIsUnavailableYourSessionHasBeenPreserved")}</p>
-        <div className="flex gap-2">
+      <SessionState testId="session-dependency-failed" variant="resting">
+        <p className="text-13 leading-relaxed text-card-foreground">
+          {t("ui.theIdentityServiceIsUnavailableYourSessionHasBeenPreserved")}
+        </p>
+        <div className="mt-1.5 flex items-center justify-center gap-2.5">
           <Button size="sm" onClick={() => void session.retry()}>{t("ui.retry")}</Button>
           <Button size="sm" variant="ghost" onClick={async () => { await session.logout(); router.replace("/login"); }}>
             {t("ui.signOut")}</Button>
@@ -231,11 +241,28 @@ function SessionAppShell({
   );
 }
 
-function SessionState({ testId, children }: { testId: string; children: React.ReactNode }) {
+export function SessionState({
+  testId,
+  variant = "loading",
+  showProgressTrack = false,
+  children,
+}: {
+  testId: string;
+  variant?: WorkspaceXButterflyLoaderVariant;
+  showProgressTrack?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div data-testid={testId} className="flex h-dvh items-center justify-center bg-background p-6 text-13 text-muted-foreground">
-      <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl border border-border/60 bg-card/70 px-6 py-7 shadow-sm backdrop-blur">
-        <div className="h-8 w-8 animate-pulse rounded-xl bg-primary/15 ring-1 ring-primary/25" aria-hidden />
+    <div
+      data-testid={testId}
+      className="flex h-dvh items-center justify-center bg-background p-6 text-13 text-muted-foreground"
+    >
+      <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-container border border-border-subtle bg-card/85 px-8 py-8 shadow-md backdrop-blur">
+        <WorkspaceXButterflyLoader
+          variant={variant}
+          size="lg"
+          showProgressTrack={showProgressTrack}
+        />
         <div className="flex flex-col items-center gap-2 text-center">{children}</div>
       </div>
     </div>

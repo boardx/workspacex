@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
-import { CheckCircle2, CircleAlert, LoaderCircle } from "lucide-react";
+import { CheckCircle2, CircleAlert } from "lucide-react";
+import { WorkspaceXButterflyLoader } from "@/components/shell/workspacex-butterfly-loader";
 import { auth as C } from "@repo/contracts";
 import { useSession } from "@/components/session/session-provider";
 import { apiRequest, ApiError, getStoredSessionToken } from "@/lib/api-client";
@@ -56,7 +57,7 @@ export function EmailVerification() {
   }, [session]);
 
   const content = {
-    verifying: { testId: "email-verification-pending", icon: <LoaderCircle className="h-6 w-6 animate-spin" aria-hidden />, title: t("account.verify.pendingTitle"), body: t("account.verify.pendingBody") },
+    verifying: { testId: "email-verification-pending", icon: <WorkspaceXButterflyLoader variant="loading" size="sm" />, title: t("account.verify.pendingTitle"), body: t("account.verify.pendingBody") },
     completed: { testId: "email-verification-success", icon: <CheckCircle2 className="h-6 w-6 text-success" aria-hidden />, title: t("account.verify.completedTitle"), body: t("account.verify.completedBody") },
     invalid: { testId: "email-verification-invalid", icon: <CircleAlert className="h-6 w-6 text-warning" aria-hidden />, title: t("account.verify.invalidTitle"), body: t("account.verify.invalidBody") },
     "session-failed": { testId: "email-verification-session-failed", icon: <CircleAlert className="h-6 w-6 text-warning" aria-hidden />, title: t("account.verify.sessionFailedTitle"), body: t("account.verify.sessionFailedBody") },

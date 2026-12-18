@@ -3320,11 +3320,10 @@ async fn proxy_request_with_path(
 
     let Some(upstream_resp) = last_resp else {
         if accepts_html && is_idempotent_read {
-            let recovery_html = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"/><meta http-equiv=\"refresh\" content=\"1\"/><title>WorkspaceX 正在恢复界面服务…</title><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0c0d10;color:#e5e7eb}p{font-size:14px;opacity:.8}</style></head><body><p>WorkspaceX 本地界面服务正在自愈启动，1 秒后自动进入…</p></body></html>";
             return (
                 StatusCode::SERVICE_UNAVAILABLE,
                 [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
-                recovery_html,
+                crate::recovery_splash::RECOVERY_SPLASH_HTML,
             )
                 .into_response();
         }

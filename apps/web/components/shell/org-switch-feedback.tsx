@@ -6,6 +6,7 @@
 import * as React from "react";
 import { describeRunsLeftBehind } from "@/lib/org-switch";
 import { useI18n } from "@/lib/i18n/provider";
+import { WorkspaceXButterflyLoader } from "@/components/shell/workspacex-butterfly-loader";
 
 export interface PendingOrgSwitch {
   readonly orgId: string;
@@ -87,15 +88,14 @@ export function OrgSwitchProgress({ toLabel }: { toLabel: string }) {
       data-testid="org-switch-progress"
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background/85 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-background/85 p-6 backdrop-blur-sm"
     >
-      <div
-        aria-hidden
-        className="h-6 w-6 animate-spin rounded-full border-2 border-muted border-t-primary"
-      />
-      <p className="text-14 text-background-foreground">
-        {t("shell.orgSwitch.switching", { name: toLabel })}
-      </p>
+      <div className="flex flex-col items-center gap-4 rounded-container border border-border-subtle bg-card/90 px-8 py-7 shadow-md backdrop-blur">
+        <WorkspaceXButterflyLoader variant="loading" size="lg" showProgressTrack />
+        <p className="text-14 font-medium text-card-foreground">
+          {t("shell.orgSwitch.switching", { name: toLabel })}
+        </p>
+      </div>
     </div>
   );
 }

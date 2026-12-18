@@ -17,6 +17,7 @@ pub mod models;
 pub mod native_adapters;
 pub mod policy;
 pub mod ports;
+pub mod recovery_splash;
 pub mod runtime_v2;
 pub mod shadow_router;
 pub mod stack;
