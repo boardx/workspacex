@@ -2081,13 +2081,22 @@ async fn run_local_flux2_image_generate(
         "本机未安装 stable-diffusion.cpp (sd-cli) 生图运行时，请在「模型管理」点击安装 sd-cli（~10 MB）。"
             .to_string()
     })?;
-    let mut model_dirs = vec![data_root_dir.join("models").join("flux2-klein-4b")];
+    let primary_models_dir = data_root_dir.join("models");
+    let mut model_dirs = vec![primary_models_dir.join("flux2-klein-4b")];
+    for extra_root in crate::config::legacy_models_search_dirs(&primary_models_dir) {
+        model_dirs.push(extra_root.join("flux2-klein-4b"));
+        model_dirs.push(extra_root.join("flux-2-klein-4b"));
+    }
     if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
         let trimmed = home.trim();
         if !trimmed.is_empty() {
+            let home_path = std::path::PathBuf::from(trimmed);
+            model_dirs.push(home_path.join(".workspacex").join("models").join("flux2-klein-4b"));
             model_dirs.push(
-                std::path::PathBuf::from(trimmed)
-                    .join(".workspacex")
+                home_path
+                    .join("Library")
+                    .join("Application Support")
+                    .join("AIDT")
                     .join("models")
                     .join("flux2-klein-4b"),
             );
