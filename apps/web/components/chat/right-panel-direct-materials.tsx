@@ -9,6 +9,8 @@ import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 import { apiRequest } from "@/lib/api-client";
+import { ingestEdgeKgText } from "@/lib/edge-knowledge-graph-api";
+import { isCloudWebRuntime } from "@/lib/model-routing-policy";
 import { uploadAttachment, type ChatAttachment } from "@/lib/live-chat";
 import { formatBytes, iconKindForMime, type AttachmentIconKind } from "@/lib/chat-attachment-format";
 
@@ -23,6 +25,7 @@ export interface RightPanelMaterialItem {
   readonly extractionStatus?: "pending" | "processing" | "extracted" | "failed" | "unsupported";
   readonly extractionError?: string | null;
   readonly extractedExcerpt?: string | null;
+  readonly kgClaimsIngested?: number | null;
 }
 
 interface ExtractionPollResponse {
@@ -30,6 +33,7 @@ interface ExtractionPollResponse {
   readonly extractionStatus?: "pending" | "processing" | "extracted" | "failed" | "unsupported";
   readonly extractionError?: string | null;
   readonly extractedExcerpt?: string | null;
+  readonly kgClaimsIngested?: number | null;
 }
 
 const STORAGE_PREFIX = "wsx.rightPanelMaterials.";
@@ -141,6 +145,20 @@ export function useRightPanelDirectMaterials(
             res.extractionStatus === "failed" ||
             res.extractionStatus === "unsupported"
           ) {
+            if (res.extractionStatus === "extracted" && res.extractedExcerpt && !isCloudWebRuntime()) {
+              void ingestEdgeKgText({
+                scopeKind: "chat_session",
+                scopeId: activeThreadId,
+                sourceKind: "attachment",
+                sourceRef: attachmentId,
+                text: res.extractedExcerpt,
+              })
+                .then((kg) => {
+                  const cnt = kg.outcome?.claimsWritten ?? 0;
+                  if (cnt > 0) updateItem(attachmentId, { kgClaimsIngested: cnt });
+                })
+                .catch(() => {});
+            }
             return;
           }
         } catch {
@@ -193,6 +211,21 @@ export function useRightPanelDirectMaterials(
             writeStoredMaterials(threadId, next);
             return next;
           });
+          if (nextStatus === "extracted" && localExcerpt && !isCloudWebRuntime()) {
+            void ingestEdgeKgText({
+              scopeKind: "chat_session",
+              scopeId: threadId,
+              sourceKind: "attachment",
+              sourceRef: uploaded.id,
+              sourceTitle: uploaded.filename,
+              text: localExcerpt,
+            })
+              .then((kg) => {
+                const cnt = kg.outcome?.claimsWritten ?? 0;
+                if (cnt > 0) updateItem(uploaded.id, { kgClaimsIngested: cnt });
+              })
+              .catch(() => {});
+          }
           if (nextStatus === "pending" || String(nextStatus) === "processing") {
             void pollExtraction(threadId, uploaded.id);
           }
@@ -369,6 +402,11 @@ export function RightPanelMaterialCard({
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <span className="text-10 text-muted-foreground">{formatBytes(item.bytes)}</span>
             {statusBadge}
+            {item.kgClaimsIngested && item.kgClaimsIngested > 0 ? (
+              <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-10 font-medium text-primary">
+                {isZh ? `已入图谱 ${item.kgClaimsIngested} 条` : `${item.kgClaimsIngested} in KG`}
+              </span>
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">

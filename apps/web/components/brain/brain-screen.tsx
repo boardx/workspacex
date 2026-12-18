@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isScopeOpen, ORGANIZATION_BRAIN_HREF, sessionTotals } from "@/lib/brain-view";
 import type { PersonalKnowledge } from "@/lib/knowledge-graph-api";
+import { useEdition } from "@/lib/edition";
 import { AboutMe } from "./about-me";
 import { ConsolidationHistory } from "./consolidation-history";
+import { EdgeBrainConsole } from "./edge-brain-console";
 import { PersonalMemory } from "./personal-memory";
 import { SessionMemory } from "./session-memory";
 import { SharedLayers } from "./shared-layers";
@@ -51,7 +53,9 @@ export function BrainScreen() {
 
 /** 与取数分开，方便对每一种状态单独渲染（组件测试直接喂状态）。 */
 export function BrainView({ state, reload, refresh }: { state: BrainData; reload: () => void; refresh: () => Promise<PersonalKnowledge> }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const edition = useEdition();
+  const isLocalDesktop = edition === "local";
   const [tab, setTab] = React.useState("personal");
 
   return (
@@ -109,6 +113,11 @@ export function BrainView({ state, reload, refresh }: { state: BrainData; reload
               </span>
             </TabsTrigger>
             <TabsTrigger value="shared" data-testid="brain-tab-shared">{t("brain.shared")}</TabsTrigger>
+            {isLocalDesktop ? (
+              <TabsTrigger value="edge" data-testid="brain-tab-edge">
+                {locale === "zh-CN" ? "端侧智能与知识源" : "Edge AI & Sources"}
+              </TabsTrigger>
+            ) : null}
           </TabsList>
           <TabsContent value="personal" className="flex flex-col gap-4">
             {/* issue #4360：个人空间顶部的「关于我」——目标 / 偏好 / 约束与身份 / 在做的事 */}
@@ -128,6 +137,11 @@ export function BrainView({ state, reload, refresh }: { state: BrainData; reload
           <TabsContent value="shared">
             <SharedLayers />
           </TabsContent>
+          {isLocalDesktop ? (
+            <TabsContent value="edge">
+              <EdgeBrainConsole personal={state.personal} onChanged={refresh} />
+            </TabsContent>
+          ) : null}
         </Tabs>
       ) : null}
     </div>

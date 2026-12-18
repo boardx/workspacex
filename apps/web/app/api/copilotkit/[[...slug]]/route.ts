@@ -1450,6 +1450,73 @@ function resolveAgentQuery(request: Request): string {
  * 更大的问题——候选本身来自 `listCapabilities(orgId, "agent")`，已经按请求方所在 org
  * 过滤过，本层不需要也不应该重复这条判断。
  */
+async function augmentDesktopBodyWithEdgeKg(
+  coreUrl: string,
+  parsedBody: Record<string, unknown> | null,
+  forwardedProps: Record<string, unknown>,
+): Promise<string | null> {
+  if (!parsedBody || !Array.isArray(parsedBody.messages)) return null;
+  const messages = [...parsedBody.messages];
+  let userIdx = -1;
+  let userText = "";
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i];
+    if (typeof m === "object" && m !== null && (m as { role?: unknown }).role === "user") {
+      const c = (m as { content?: unknown }).content;
+      if (typeof c === "string" && c.trim().length > 0) {
+        userIdx = i;
+        userText = c.trim();
+        break;
+      }
+    }
+  }
+  if (userIdx < 0 || !userText) return null;
+
+  const threadId =
+    (typeof parsedBody.threadId === "string" && parsedBody.threadId.trim()) ||
+    (typeof forwardedProps.chatThreadId === "string" && forwardedProps.chatThreadId.trim()) ||
+    "local-desktop-thread";
+
+  // Fire-and-forget post-turn ingestion into L0/L1 local Knowledge Graph
+  void fetch(`${coreUrl}/api/knowledge-graph/edge/ingest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      scopeKind: "chat_session",
+      scopeId: threadId,
+      sourceKind: "chat_message",
+      sourceRef: `msg-${Date.now()}`,
+      text: userText,
+      useLlm: false,
+    }),
+  }).catch(() => {});
+
+  // Fast <200ms pre-turn 5-way hybrid recall across L0 + L1 + offline Org Brain mirror
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 200);
+    const res = await fetch(`${coreUrl}/api/knowledge-graph/edge/recall`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: userText, threadId, topK: 5 }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { items?: Array<{ scope?: string; kind?: string; statement?: string }> };
+    const items = Array.isArray(data.items) ? data.items.filter((it) => Boolean(it.statement)) : [];
+    if (items.length === 0) return null;
+    const lines = items.map((it, idx) => `${idx + 1}. [${it.scope ?? "personal"}/${it.kind ?? "fact"}] ${it.statement}`).join("\n");
+    messages[userIdx] = {
+      ...(messages[userIdx] as Record<string, unknown>),
+      content: `${userText}\n\n[本地知识图谱与组织大脑已召回记忆（优先参考）]\n${lines}`,
+    };
+    return JSON.stringify({ ...parsedBody, messages });
+  } catch {
+    return null;
+  }
+}
+
 function createAuthenticatedAguiFetch(
   targetAguiUrl: string,
   coreUrl: string | null,
@@ -1507,10 +1574,12 @@ function createAuthenticatedAguiFetch(
         headers.set("x-workspacex-model-policy", forwardedPreset);
       }
       if (selectedModel) headers.set("x-workspacex-selected-model", selectedModel);
+      const augmentedBody = await augmentDesktopBodyWithEdgeKg(coreUrl, parsedBody, forwardedProps);
       return fetch(`${coreUrl}/api/copilotkit`, {
         ...init,
         method: "POST",
         headers,
+        ...(augmentedBody ? { body: augmentedBody } : {}),
       });
     }
 
