@@ -164,11 +164,13 @@ function EditPaper({
 
 export function Reader({
   draft,
+  stale,
   onChange,
   onCreate,
   onBack,
 }: {
   draft: Draft;
+  stale: boolean;
   onChange: (draft: Draft) => void;
   onCreate: () => void;
   onBack: () => void;
@@ -203,7 +205,7 @@ export function Reader({
     return () => observer.disconnect();
   }, []);
   const download = async (word: boolean) => {
-    if (!exportable || busy || !article.current) return;
+    if (stale || !exportable || busy || !article.current) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -249,7 +251,7 @@ export function Reader({
         <Button
           size="sm"
           variant="outline"
-          disabled={!exportable || busy}
+          disabled={stale || !exportable || busy}
           onClick={() => void download(true)}
         >
           <Download aria-hidden className="size-4" />
@@ -258,14 +260,21 @@ export function Reader({
         <Button
           size="sm"
           variant="primary"
-          disabled={!exportable || busy}
+          disabled={stale || !exportable || busy}
           onClick={() => void download(false)}
         >
           <Printer aria-hidden className="size-4" />
           {en ? "Print / save PDF" : "打印 / 存为 PDF"}
         </Button>
       </div>
-      {!exportable && (
+      {stale && (
+        <p role="status" className="text-13 text-warning">
+          {en
+            ? "Results changed. Your edits are still here. Copy your notes, then create a new report to export current results."
+            : "统计结果已更新，当前编辑内容已保留。请先复制需要保留的文字，再点「新建报告」重新生成后导出。"}
+        </p>
+      )}
+      {!stale && !exportable && (
         <p role="status" className="text-13 text-warning">
           {en
             ? "Small results in this report prevent exporting. Internal review only."
@@ -323,8 +332,8 @@ export function Reader({
         >
           <div className="flex flex-wrap items-center gap-3 border-b border-border pb-3 text-12 text-muted-foreground">
             <strong className="text-accent-foreground">WorkSpaceX</strong>
-            {paper.subtitle}
-            <span className="ml-auto">{paper.date}</span>
+            <span> {paper.subtitle} </span>
+            <span className="ml-auto"> {paper.date}</span>
           </div>
           <h1 className="mb-2 mt-5 text-24 font-semibold leading-snug sm:text-30">{paper.title}</h1>
           <p className="mb-4 text-13 text-muted-foreground">{paper.audience + "　 /　 " + paper.scope}</p>
@@ -339,7 +348,7 @@ export function Reader({
               tabIndex={-1}
               className="scroll-mt-16 space-y-4 pt-8 focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div>
+              <div style={{ breakInside: "avoid", breakAfter: "avoid" }}>
                 <p className="text-13 font-semibold text-accent-foreground">
                   {number(i) + "　/　" + chapter.label}
                 </p>

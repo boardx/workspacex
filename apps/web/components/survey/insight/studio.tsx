@@ -23,6 +23,7 @@ type Props = AnalysisBatch & {
 };
 const icons = { survey: FileChartColumn, consulting: BriefcaseBusiness, dashboard: ChartColumn };
 const kinds = ["survey", "consulting"] as const;
+type LocalDraft = Draft & { basis: string };
 
 export function InsightStudio({
   title,
@@ -43,7 +44,10 @@ export function InsightStudio({
   );
   const [active, setActive] = useState<ReportKind | "dashboard">("dashboard");
   const [creating, setCreating] = useState<ReportKind>();
-  const [drafts, setDrafts] = useState<Partial<Record<ReportKind, Draft>>>({});
+  const [drafts, setDrafts] = useState<Partial<Record<ReportKind, LocalDraft>>>({});
+  // A poll can update another batch or an out-of-range response. Compare only the
+  // filtered aggregate, never retain raw answers or remount the editor during a poll.
+  const basis = useMemo(() => JSON.stringify(data), [data]);
   const names = { ...reportNames(en), dashboard: say("数据看板", "Dashboard") };
   const draft = active === "dashboard" ? undefined : drafts[active];
   const scope = [
@@ -136,8 +140,8 @@ export function InsightStudio({
         ) : (
           <span className="text-12 text-muted-foreground">
             {say(
-              "报告保留至离开此页、切换范围或答卷更新。请及时导出。",
-              "Export before leaving, changing scope or refreshing responses.",
+              "报告仅保留在当前页面，离开或切换范围前请导出。",
+              "Export before leaving this page or changing the scope.",
             )}
           </span>
         )}
@@ -146,7 +150,8 @@ export function InsightStudio({
         <Reader
           key={draft.paper.kind}
           draft={draft}
-          onChange={(d) => setDrafts({ ...drafts, [d.paper.kind]: d })}
+          stale={draft.basis !== basis}
+          onChange={(d) => setDrafts({ ...drafts, [d.paper.kind]: { ...d, basis: draft.basis } })}
           onCreate={() => setCreating(draft.paper.kind)}
           onBack={() => setActive("dashboard")}
         />
@@ -167,6 +172,14 @@ export function InsightStudio({
               )}
             </p>
           )}
+          {children && (range.from || range.until) && (
+            <p className="text-13 text-muted-foreground">
+              {say(
+                "以下模板报告覆盖整个批次，不受上方日期筛选影响。",
+                "The template report below covers the entire batch, regardless of the date filter.",
+              )}
+            </p>
+          )}
           {children}
         </>
       )}
@@ -181,7 +194,7 @@ export function InsightStudio({
           close={() => setCreating(undefined)}
           onSave={(options) => {
             const next = buildPaper(data, options, scope, en);
-            setDrafts({ ...drafts, [options.kind]: next });
+            setDrafts({ ...drafts, [options.kind]: { ...next, basis } });
             setActive(options.kind);
             setCreating(undefined);
           }}

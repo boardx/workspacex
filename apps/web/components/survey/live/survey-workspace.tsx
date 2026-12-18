@@ -912,7 +912,7 @@ export function LiveSurveyWorkspace({
           </>)}
           {step === "report" && <>
             <InsightStudio
-              key={[runtime?.id, selectedBatch?.id, selectedPublication?.version, runtime?.answerRevision].join("/")}
+              key={[runtime?.id, selectedBatch?.id, selectedPublication?.version].join("/")}
               title={selectedPublication?.sourceSnapshot?.compiled.title ?? draft.title}
               batchPicker={batchPicker}
               batchVersion={selectedPublication?.version}

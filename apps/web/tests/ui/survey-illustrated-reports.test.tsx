@@ -138,6 +138,37 @@ it("creates independent reports, retains edits on tab changes and resets drafts 
   fireEvent.change(screen.getByLabelText("起始日期"), { target: { value: "2026-12-18" } });
   expect(screen.getByRole("button", { name: "生成图文报告" })).toBeDisabled();
   expect(screen.getByText("模板入口")).toBeVisible();
+  expect(screen.getByText(/以下模板报告覆盖整个批次/)).toBeVisible();
   click("调查报告");
   expect(screen.getByRole("button", { name: "生成调查报告" })).toBeDisabled();
+}, 15000);
+
+it("preserves in-progress edits on refresh and blocks stale exports until regeneration", () => {
+  const page = (rows: SurveyResponse[]) => (
+    <I18nProvider initialLocale="zh-CN">
+      <InsightStudio title="消费研究" questions={questions} responses={rows} batchPicker={null}>
+        {null}
+      </InsightStudio>
+    </I18nProvider>
+  );
+  const { rerender } = render(page(responses));
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  fireEvent.change(screen.getByLabelText("截止日期"), { target: { value: localDate(date) } });
+  fireEvent.click(button("生成图文报告"));
+  fireEvent.click(button("生成调查报告"));
+  const later = { ...submission(98), submittedAt: new Date(2026, 11, 18, 12).toISOString() };
+  rerender(page([...responses, later]));
+  expect(button("导出 Word")).toBeEnabled();
+  fireEvent.click(button("编辑报告"));
+  fireEvent.change(screen.getByLabelText("执行摘要"), { target: { value: "保留这段解读" } });
+  rerender(page([...responses, later, submission(99)]));
+  expect(screen.getByLabelText("执行摘要")).toHaveValue("保留这段解读");
+  fireEvent.click(button("保存修改"));
+  expect(screen.getByText(/统计结果已更新/)).toBeVisible();
+  expect(screen.getByTestId("survey-insight-paper")).toHaveTextContent("保留这段解读");
+  expect(button("导出 Word")).toBeDisabled();
+  expect(button(/打印/)).toBeDisabled();
+  fireEvent.click(button("新建报告"));
+  fireEvent.click(button("生成调查报告"));
+  expect(button("导出 Word")).toBeEnabled();
 }, 15000);
