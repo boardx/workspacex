@@ -1921,17 +1921,10 @@ async fn core_audio_transcribe(
     }
 
     let lang = body.language.as_deref().unwrap_or("auto");
-    match voice::transcribe_local_audio_with_lang(
-        &state.data_root_dir,
-        &state.models_dir,
-        raw_b64,
-        lang,
-    )
-    .await
-    {
-        Ok(text) => Json(json!({
+    match transcribe_audio_local_first_with_aliyun_fallback(&state, raw_b64, lang).await {
+        Ok((engine, text)) => Json(json!({
             "ok": true,
-            "engine": voice::STT_ENGINE_ID,
+            "engine": engine,
             "text": text,
         }))
         .into_response(),
@@ -1956,6 +1949,243 @@ async fn core_audio_transcribe(
                 })),
             )
                 .into_response()
+        }
+    }
+}
+
+/// Local-first STT (`qwen3-asr-0.6b-int8` / `sensevoice-small-int8` via `sherpa-onnx-offline`)
+/// with automatic fallback to Aliyun DashScope (`qwen-audio-turbo`) when local ASR is unavailable
+/// and a DashScope API key is configured (never falls back to cloud in isolated mode).
+async fn transcribe_audio_local_first_with_aliyun_fallback(
+    state: &Arc<GatewayState>,
+    raw_b64: &str,
+    lang: &str,
+) -> Result<(&'static str, String), voice::VoiceError> {
+    match voice::transcribe_local_audio_with_lang(
+        &state.data_root_dir,
+        &state.models_dir,
+        raw_b64,
+        lang,
+    )
+    .await
+    {
+        Ok(text) => return Ok((voice::STT_ENGINE_ID, text)),
+        Err(local_err) => {
+            if state.is_isolated() {
+                return Err(local_err);
+            }
+            let api_key = std::env::var("DASHSCOPE_API_KEY")
+                .ok()
+                .or_else(|| std::env::var("ALIYUN_DASHSCOPE_API_KEY").ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let Some(key) = api_key else {
+                return Err(local_err);
+            };
+            let data_uri = format!("data:audio/wav;base64,{raw_b64}");
+            let payload = json!({
+                "model": "qwen-audio-turbo",
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        { "type": "input_audio", "input_audio": { "data": data_uri, "format": "wav" } },
+                        { "type": "text", "text": "请将这段语音准确转写为纯文本，不要添加任何解释或前后缀。" }
+                    ]
+                }]
+            });
+            match state
+                .updater_client
+                .post("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
+                .bearer_auth(key)
+                .timeout(Duration::from_secs(30))
+                .json(&payload)
+                .send()
+                .await
+            {
+                Ok(resp) if resp.status().is_success() => {
+                    let body: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+                    let text = body
+                        .pointer("/choices/0/message/content")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    Ok(("aliyun-dashscope-asr", text))
+                }
+                _ => Err(local_err),
+            }
+        }
+    }
+}
+
+fn pcm16le_to_wav(pcm: &[u8], sample_rate: u32, channels: u16) -> Vec<u8> {
+    let data_len = pcm.len() as u32;
+    let byte_rate = sample_rate * (channels as u32) * 2;
+    let block_align = channels * 2;
+    let mut wav = Vec::with_capacity(44 + pcm.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36u32.saturating_add(data_len)).to_le_bytes());
+    wav.extend_from_slice(b"WAVE");
+    wav.extend_from_slice(b"fmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&channels.to_le_bytes());
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&byte_rate.to_le_bytes());
+    wav.extend_from_slice(&block_align.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    wav.extend_from_slice(pcm);
+    wav
+}
+
+fn persist_local_realtime_segment(state: &Arc<GatewayState>, session_id: &str, segment_text: &str, duration_ms: u64, mark_idle: bool) {
+    let Some(mut rec) = state.local_workspace.query_json_one(
+        "SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1",
+        session_id,
+    ) else {
+        return;
+    };
+    let trimmed = segment_text.trim();
+    if !trimmed.is_empty() {
+        let existing = rec.get("content").and_then(|v| v.as_str()).unwrap_or("");
+        let next_content = if existing.trim().is_empty() {
+            trimmed.to_string()
+        } else {
+            format!("{existing}\n{trimmed}")
+        };
+        rec["content"] = json!(next_content);
+    }
+    let prev_dur = rec.get("durationMs").and_then(|v| v.as_u64()).unwrap_or(0);
+    rec["durationMs"] = json!(prev_dur.max(duration_ms));
+    if mark_idle {
+        rec["status"] = json!("idle");
+    }
+    let now = crate::local_api::now_iso8601();
+    rec["updatedAt"] = json!(now);
+    if let Ok(conn) = state.local_workspace.conn.lock() {
+        let _ = conn.execute(
+            "UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3",
+            rusqlite::params![rec.to_string(), now, session_id],
+        );
+    }
+}
+
+async fn ws_local_realtime_asr(
+    ws: WebSocketUpgrade,
+    axum::extract::Path((session_id, capture_id)): axum::extract::Path<(String, String)>,
+    State(state): State<Arc<GatewayState>>,
+) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| handle_local_realtime_asr_socket(socket, state, session_id, capture_id))
+}
+
+async fn handle_local_realtime_asr_socket(
+    mut socket: axum::extract::ws::WebSocket,
+    state: Arc<GatewayState>,
+    session_id: String,
+    capture_id: String,
+) {
+    use axum::extract::ws::Message as WsMsg;
+    use base64::Engine;
+
+    const CHUNK_BYTES_3S: usize = 96_000; // 16kHz * 2 bytes * 3s
+    const MIN_FLUSH_BYTES: usize = 3_200; // 100ms minimum audio
+    let mut pcm_buf: Vec<u8> = Vec::with_capacity(CHUNK_BYTES_3S + 8192);
+    let mut total_pcm_bytes: u64 = 0;
+    let mut seg_start_ms: u64 = 0;
+    let mut ordinal: u64 = 0;
+    let mut started = false;
+
+    while let Some(Ok(msg)) = socket.recv().await {
+        match msg {
+            WsMsg::Text(txt) => {
+                let parsed: Value = serde_json::from_str(&txt).unwrap_or_else(|_| json!({}));
+                match parsed.get("type").and_then(|v| v.as_str()) {
+                    Some("start") => {
+                        started = true;
+                        let ready = json!({ "type": "ready", "captureId": capture_id }).to_string();
+                        if socket.send(WsMsg::Text(ready.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Some("stop") => {
+                        let stopping = json!({ "type": "stopping", "captureId": capture_id }).to_string();
+                        let _ = socket.send(WsMsg::Text(stopping.into())).await;
+                        let end_ms = (total_pcm_bytes * 1000) / 32_000;
+                        if pcm_buf.len() >= MIN_FLUSH_BYTES {
+                            let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
+                            pcm_buf.clear();
+                            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+                            if let Ok((_engine, text)) = transcribe_audio_local_first_with_aliyun_fallback(&state, &b64, "auto").await {
+                                let clean = text.trim();
+                                if !clean.is_empty() {
+                                    ordinal += 1;
+                                    let seg_id = format!("seg-{capture_id}-{ordinal}");
+                                    persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
+                                    let ev = json!({
+                                        "type": "final",
+                                        "captureId": capture_id,
+                                        "segmentId": seg_id,
+                                        "ordinal": ordinal,
+                                        "text": clean,
+                                        "startMs": seg_start_ms,
+                                        "endMs": end_ms.max(seg_start_ms)
+                                    })
+                                    .to_string();
+                                    let _ = socket.send(WsMsg::Text(ev.into())).await;
+                                }
+                            }
+                        }
+                        persist_local_realtime_segment(&state, &session_id, "", end_ms, true);
+                        let done = json!({ "type": "completed", "captureId": capture_id }).to_string();
+                        let _ = socket.send(WsMsg::Text(done.into())).await;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            WsMsg::Binary(bytes) => {
+                if !started {
+                    continue;
+                }
+                pcm_buf.extend_from_slice(&bytes);
+                total_pcm_bytes = total_pcm_bytes.saturating_add(bytes.len() as u64);
+                if pcm_buf.len() >= CHUNK_BYTES_3S {
+                    let end_ms = (total_pcm_bytes * 1000) / 32_000;
+                    let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
+                    pcm_buf.clear();
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
+                    if let Ok((_engine, text)) = transcribe_audio_local_first_with_aliyun_fallback(&state, &b64, "auto").await {
+                        let clean = text.trim();
+                        if !clean.is_empty() {
+                            ordinal += 1;
+                            let seg_id = format!("seg-{capture_id}-{ordinal}");
+                            persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
+                            let ev = json!({
+                                "type": "final",
+                                "captureId": capture_id,
+                                "segmentId": seg_id,
+                                "ordinal": ordinal,
+                                "text": clean,
+                                "startMs": seg_start_ms,
+                                "endMs": end_ms.max(seg_start_ms)
+                            })
+                            .to_string();
+                            if socket.send(WsMsg::Text(ev.into())).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    seg_start_ms = end_ms;
+                }
+            }
+            WsMsg::Close(_) => {
+                let end_ms = (total_pcm_bytes * 1000) / 32_000;
+                persist_local_realtime_segment(&state, &session_id, "", end_ms, true);
+                break;
+            }
+            _ => {}
         }
     }
 }
@@ -3406,6 +3636,14 @@ pub async fn start_gateway_with_template_store(
         .route(
             "/api/local-asr/transcribe",
             axum::routing::post(core_audio_transcribe).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
+        )
+        .route(
+            "/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
+            get(ws_local_realtime_asr),
+        )
+        .route(
+            "/api/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
+            get(ws_local_realtime_asr),
         )
         .route("/_core/audio/tts", axum::routing::post(core_audio_tts))
         .route("/_core/voice/status", get(core_voice_status))

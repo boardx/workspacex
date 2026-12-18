@@ -37,7 +37,8 @@ export function useThreadMessageQueue(threadId: string | null, agentId: string |
     return () => { controller.abort(); clearTimeout(timer); };
   }, [threadId, bearer, path, source, update, setError]);
   const enqueue = React.useCallback(async (text: string, options?: { clientMessageId?: string }): Promise<boolean> => {
-    if (!threadId || !bearer) { setError("对话尚未建立，请保留草稿稍后重试"); return false; }
+    if (!bearer) { setError("当前回复生成中，请稍候完成后再发送"); return false; }
+    if (!threadId) { setError("正在初始化对话，请稍候片刻再发送"); return false; }
     try {
       const body = operations.enqueue.in.parse({ text, clientRequestId: options?.clientMessageId ?? crypto.randomUUID(), agentId });
       const item = operations.enqueue.out.parse(await apiRequest(path, { method: "POST", body, sessionToken: bearer }));

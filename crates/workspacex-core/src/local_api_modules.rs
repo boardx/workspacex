@@ -855,6 +855,45 @@ async fn handle_realtime_recording_routes(
         return Some(Json(rec).into_response());
     }
 
+    // POST /recording/realtime-asr/sessions/:id/tickets — issue local-first realtime ASR stream ticket
+    if *method == Method::POST && segs.len() == 5 && segs[4] == "tickets" {
+        let Some(mut rec) = state.local_workspace.query_json_one(
+            "SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1",
+            session_id,
+        ) else {
+            return Some(json_err(
+                StatusCode::NOT_FOUND,
+                "TRANSCRIPTION_NOT_FOUND",
+                "session not found",
+            ));
+        };
+        let capture_id = format!("cap-{}", Uuid::new_v4().simple());
+        let ticket = format!("local-asr-{}", Uuid::new_v4().simple());
+        let now = now_iso8601();
+        let expires_epoch = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() + 600)
+            .unwrap_or(1_800_000_000);
+        let expires_at = format!("{expires_epoch}Z");
+        rec["status"] = json!("recording");
+        rec["updatedAt"] = json!(now);
+        if let Ok(conn) = state.local_workspace.conn.lock() {
+            let _ = conn.execute(
+                "UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3",
+                params![rec.to_string(), now, session_id],
+            );
+        }
+        return Some(
+            Json(json!({
+                "captureId": capture_id,
+                "ticket": ticket,
+                "expiresAt": expires_at,
+                "websocketPath": format!("/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream")
+            }))
+            .into_response(),
+        );
+    }
+
     // POST /recording/realtime-asr/sessions/:id/stop
     if *method == Method::POST && segs.len() == 5 && segs[4] == "stop" {
         let _ = read_json_body(req).await;
