@@ -5,7 +5,10 @@ import { GuidedResearchLive } from "@/components/research-studio/guided-research
 import { executeResearchRuntime, getResearchRuntime } from "@/lib/guided-research-api";
 import { runtimeFixture } from "../guided-runtime-fixture";
 
-vi.mock("@/lib/guided-research-api", () => ({ getResearchRuntime: vi.fn(), executeResearchRuntime: vi.fn() }));
+vi.mock("@/lib/guided-research-api", () => ({
+  getResearchRuntime: vi.fn(),
+  executeResearchRuntime: vi.fn(),
+}));
 beforeEach(() => vi.resetAllMocks());
 
 async function mountReport() {
@@ -32,5 +35,29 @@ it("opens a quiz from the saved report without changing it", async () => {
   fireEvent.click(screen.getByTestId("canvas-create"));
   fireEvent.click(screen.getByRole("button", { name: "测验" }));
   expect(await screen.findByRole("dialog")).toHaveTextContent("测验");
+  expect(executeResearchRuntime).not.toHaveBeenCalled();
+});
+
+it("filters the report directory and clears the query before dismissing", async () => {
+  await mountReport();
+  fireEvent.click(screen.getByTestId("canvas-contents"));
+  const search = screen.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "unlikely-term-098" } });
+  expect(screen.getByText("暂无匹配章节")).toBeVisible();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(search).toHaveValue("");
+  expect(screen.getByTestId("canvas-contents")).toHaveAttribute("aria-expanded", "true");
+});
+
+it("stages a custom request for review without executing it", async () => {
+  await mountReport();
+  fireEvent.click(screen.getByTestId("canvas-create"));
+  const input = screen.getByLabelText("描述你的需求");
+  const insert = screen.getByRole("button", { name: "填入对话" });
+  expect(insert).toBeDisabled();
+  fireEvent.change(input, { target: { value: "  总结风险  " } });
+  fireEvent.click(insert);
+  expect(screen.getByTestId("research-skill-input")).toHaveValue("总结风险");
+  expect(input).toHaveValue("");
   expect(executeResearchRuntime).not.toHaveBeenCalled();
 });
