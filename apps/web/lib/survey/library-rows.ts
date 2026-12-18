@@ -7,7 +7,7 @@ import {
   activeSurveyBatchId, surveyBatchResponses, SurveyCollectionBatchSchema, SurveyDraftInputSchema,
   SurveyPublicationSchema, type SurveyRuntime,
 } from "@repo/contracts/survey-runtime";
-import { matchesQuery, matchesTags } from "@/lib/tag-utils";
+import { dedupeTags, matchesQuery, matchesTags, normalizeTag, type TagMatchMode } from "@/lib/tag-utils";
 import type { MessageKey } from "@/lib/i18n/messages";
 import { surveyAuthoringStatusMessageKey } from "./status-copy";
 
@@ -39,7 +39,7 @@ export function readLibraryRows(entries: unknown[]) {
     ids.add(result.data.id);
     return true;
   }).map(item => ({
-    ...item, updatedAt: item.updatedAt ?? "", questions: item.questions ?? [], responses: item.responses ?? [], tags: item.tags ?? [],
+    ...item, updatedAt: item.updatedAt ?? "", questions: item.questions ?? [], responses: item.responses ?? [], tags: dedupeTags(item.tags ?? []),
   }));
   return { items, skipped: entries.length - items.length };
 }
@@ -85,21 +85,46 @@ export function summarizeSurvey(item: SurveyRuntime) {
 }
 
 type Summary = ReturnType<typeof summarizeSurvey>;
+
+// Search published wording only. IDs allow exact lookup, never partial matches on
+// respondent tokens, unpublished questions or raw answers.
+function questionMatch({ item, titles }: Summary, terms: readonly string[], query: string) {
+  if (!terms.length || item.id === query) return { question: titles[0] };
+  const metadata = [item.title, ...(item.tags ?? [])].map(value => value.normalize("NFKC"));
+  const remaining = terms.filter(term => !matchesQuery(term, metadata));
+  if (!remaining.length) return { question: titles[0] };
+  let first = -1;
+  const needed = new Set(remaining);
+  for (let index = 0; index < titles.length; index++) {
+    const fields = [titles[index]!.normalize("NFKC")];
+    for (const term of needed) {
+      if (!matchesQuery(term, fields)) continue;
+      if (first === -1) first = index;
+      needed.delete(term);
+    }
+    if (!needed.size) return { question: `Q${first + 1} · ${titles[first]}` };
+  }
+  return null;
+}
+
 export function filterLibrary(rows: Summary[], options: {
   query: string; tags: readonly string[]; privacy: string; reviewOnly: boolean;
   statusFilter: MessageKey | null; sort: string; locale: string; now: number;
+  untagged?: boolean; tagMatch?: TagMatchMode;
 }) {
   const { query, tags, privacy, reviewOnly, statusFilter, sort, locale, now } = options;
+  const terms = normalizeTag(query.normalize("NFKC")).split(" ").filter(Boolean);
   const matches = rows.flatMap(row => {
-    const { item, titles, review } = row;
-    if (!matchesTags(item.tags ?? [], tags) || (privacy && item.anonymity !== privacy) || (reviewOnly && !review)) return [];
-    const byMetadata = matchesQuery(query, [item.title], item.tags ?? []);
-    const question = byMetadata ? titles[0] : titles.find(title => matchesQuery(query, [title]));
-    if (!byMetadata && !question) return [];
+    const { item, review } = row;
+    if (options.untagged && item.tags?.length) return [];
+    if (!matchesTags(item.tags ?? [], tags, options.tagMatch) || (privacy && item.anonymity !== privacy) || (reviewOnly && !review)) return [];
+    const match = questionMatch(row, terms, query.trim());
+    if (!match) return [];
     const status = statusFor(item, now);
     const deadline = item.publication && (status === "survey.library.statusPublished" || status === "survey.workspace.pending")
       ? Date.parse(item.publication.expiresAt) : Infinity;
-    return [{ row, status, question, deadline }];
+    const stamp = Date.parse(item.updatedAt);
+    return [{ row, status, question: match.question, deadline, updated: Number.isFinite(stamp) ? stamp : -Infinity }];
   });
   const visibleItems = matches
     .filter(entry => !statusFilter || entry.status === statusFilter)
@@ -107,7 +132,9 @@ export function filterLibrary(rows: Summary[], options: {
       if (sort === "name") return a.row.item.title.localeCompare(b.row.item.title, locale, { numeric: true });
       if (sort === "deadline" && a.deadline !== b.deadline) return a.deadline - b.deadline;
       if (sort === "responses" && a.row.responseCount !== b.row.responseCount) return b.row.responseCount - a.row.responseCount;
-      return b.row.item.updatedAt.localeCompare(a.row.item.updatedAt);
+      if (sort === "review" && a.row.review !== b.row.review) return b.row.review - a.row.review;
+      if (sort === "included" && a.row.included !== b.row.included) return b.row.included - a.row.included;
+      return a.updated === b.updated ? 0 : b.updated - a.updated;
     });
   return { matches, visibleItems };
 }
