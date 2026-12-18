@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { NativeChatComposer } from "./native-chat-composer";
-import { readCachedModelRoutingPolicy, subscribeModelPolicyChange, type ModelRoutingPolicy } from "@/lib/model-routing-policy";
+import { isCloudWebRuntime, readCachedModelRoutingPolicy, subscribeModelPolicyChange, type ModelRoutingPolicy } from "@/lib/model-routing-policy";
 import { renderChatDisplayText, renderChatPhase } from "@/lib/chat-runtime-display";
 import { useI18n } from "@/lib/i18n/provider";
 import { ApiError } from "@/lib/api-client";
@@ -129,6 +129,7 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
     visibleAttachmentOptions,
   } = props;
   const { t, locale } = useI18n();
+  const isCloudWeb = isCloudWebRuntime();
   const [activePolicy, setActivePolicy] = React.useState<ModelRoutingPolicy | null>(null);
   React.useEffect(() => {
     setActivePolicy(readCachedModelRoutingPolicy());
@@ -137,12 +138,13 @@ export function CopilotKitV2PanelView(props: CopilotKitV2PanelViewProps & { work
   const activeModelHint = React.useMemo(() => {
     const policy = activePolicy ?? readCachedModelRoutingPolicy();
     if (policy.preset === "local-only") {
+      if (isCloudWeb) return t("bilingualR13R14.chat.route.planBCloud");
       return t("bilingualR13R14.chat.route.planALocal", { model: policy.slots["chat.fast"].modelId || "qwen3.5:4b" });
     }
     if (policy.preset === "hybrid-cn") return t("bilingualR13R14.chat.route.planBCloud");
     if (policy.preset === "hybrid-flagship") return t("bilingualR13R14.chat.route.planCCloud");
     return t("bilingualR13R14.chat.route.planDCustom");
-  }, [activePolicy, t]);
+  }, [activePolicy, isCloudWeb, t]);
   const showThinkingBubble = React.useMemo(() => {
     if (historyLoading || !runIsRunning) return false;
     const lastMessage = projectedMessages[projectedMessages.length - 1];
