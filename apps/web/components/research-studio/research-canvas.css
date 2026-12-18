@@ -43,8 +43,8 @@
 
 }
 .research-chip { background:#eff4f9; color:#1e293b }
-.research-result { background:#dcf1ff; color:#0f172a }
-.research-result:hover { background:#cfeaff }
+.research-result { background:white; border:1px solid #e2e6ec; color:#202124 }
+.research-result:hover { background:#eef4fa }
 .research-caption { color:#475569 }
 button.research-start { background:#a8d7ff; color:#0f172a }
 button.research-start:hover { background:#93cdff }
@@ -95,3 +95,10 @@ button.research-start:hover { background:#93cdff }
 .research-notices { margin:0 0 12px; display:grid; gap:8px; overflow-wrap:anywhere }
 .research-notices [role=alert] { font-size:13px; line-height:1.6; padding:8px 12px; background:#fff4f2; border-radius:12px }
 .research-composer [role=log] { padding:0 2px }
+
+@media(min-width:851px) {
+  .research-chat:has([role=log] > *) { justify-content:flex-start }
+  .research-chat:has([role=log] > *) .research-composer { flex:1; min-height:0; max-height:none; display:flex; flex-direction:column }
+  .research-composer [data-testid=guided-research-six-step-assistant] { flex:1; min-height:0 }
+  .research-composer [data-testid=research-skill-messages] { max-height:none; margin-top:0 }
+}

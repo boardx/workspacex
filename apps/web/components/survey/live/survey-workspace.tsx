@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { WorkflowActionBar, WorkflowActionButton } from "@/components/research-studio/research-workflow-actions";
 
 import * as React from "react";
+import { MoreHorizontal } from "lucide-react";
 import { parseSurveyDesignMarkdown, serializeSurveyDesignMarkdown, serializeSurveyReportTemplateMarkdown } from "@repo/contracts/survey-source";
 import { useSurveyUnsavedNavigation } from "@/lib/survey/use-unsaved-navigation";
 import { useRouter } from "next/navigation";
@@ -505,70 +506,78 @@ export function LiveSurveyWorkspace({
       onCompositionEndCapture={() => { isComposingRef.current = false; }}
       className={`min-w-0 bg-background ${step === "design" ? "lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-hidden" : ""}`}
     >
-      <header className="relative flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:gap-3 sm:px-5">
-        <Button
-          variant="ghost"
-          onClick={() => {
-            if (!dirty || window.confirm(t("survey.workspace.backConfirm")))
-              router.push(projectId ? projectResearchHref(projectId, "survey") : "/studio/survey");
-          }}
-        >
-          {projectId ? t("survey.workspace.backProject") : t("survey.workspace.backList")}
-        </Button>
-        <div className="order-last min-w-0 basis-full sm:order-none sm:min-w-40 sm:flex-1">
-          <Input
-            aria-label={t("survey.workspace.name")}
-            className="max-w-xl border-transparent bg-transparent text-18 font-semibold shadow-none focus-visible:border-border"
-            disabled={!draft}
-            readOnly={busy}
-            value={draft?.title ?? ""}
-            onChange={(e) =>
-              draft && (() => { const next = { ...draft, title: e.target.value }; setDraft(next); setMarkdown((text) => text.replace(/^#\s+.*$/m, () => `# ${e.target.value}`)); })()
+      <header className="relative flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-card px-3 pt-2 sm:gap-x-3 sm:px-5 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:py-2">
+        <div className="contents xl:flex xl:min-w-0 xl:items-center xl:gap-2">
+          <Button
+            variant="ghost"
+            className="px-2"
+            onClick={() => {
+              if (!dirty || window.confirm(t("survey.workspace.backConfirm")))
+                router.push(projectId ? projectResearchHref(projectId, "survey") : "/studio/survey");
+            }}
+          >
+            {projectId ? t("survey.workspace.backProject") : t("survey.workspace.backList")}
+          </Button>
+          <div className="order-last min-w-0 basis-full sm:order-none sm:min-w-40 sm:flex-1 xl:min-w-0">
+            <Input
+              aria-label={t("survey.workspace.name")}
+              className="max-w-xl border-transparent bg-transparent text-18 font-semibold shadow-none focus-visible:border-border"
+              disabled={!draft}
+              readOnly={busy}
+              value={draft?.title ?? ""}
+              onChange={(e) =>
+                draft && (() => { const next = { ...draft, title: e.target.value }; setDraft(next); setMarkdown((text) => text.replace(/^#\s+.*$/m, () => `# ${e.target.value}`)); })()
+              }
+            />
+            <p className="pl-3 text-11 text-muted-foreground">
+              {operation === "saving" ? step === "design" ? t("survey.workspace.autosaving") : t("survey.workspace.saving") : dirty
+                ? t("survey.workspace.unsaved")
+                : runtime
+                  ? t("survey.workspace.savedAt", { date: new Date(runtime.updatedAt).toLocaleString(locale) })
+                  : t("survey.workspace.loadingShort")}
+            </p>
+          </div>
+        </div>
+        <WorkflowTimeline
+          steps={workflowSteps}
+          activeStep={step === "template" ? "design" : step === "report" ? "responses" : step}
+          onSelect={(next) => step === "design" && next === "publish" ? openPublish() : selectStep(next)}
+        />
+        <div className="contents xl:flex xl:items-center xl:justify-end xl:gap-3">
+          <div ref={secondaryActions} className="ml-auto sm:relative" onKeyDown={event => {
+            if (secondaryActionsOpen && event.key === "Escape" && secondaryActions.current?.contains(event.target as Node)) {
+              event.preventDefault();
+              setSecondaryActionsOpen(false);
+              secondaryTrigger.current?.focus();
             }
-          />
-          <p className="pl-3 text-11 text-muted-foreground">
-            {operation === "saving" ? step === "design" ? t("survey.workspace.autosaving") : t("survey.workspace.saving") : dirty
-              ? t("survey.workspace.unsaved")
-              : runtime
-                ? t("survey.workspace.savedAt", { date: new Date(runtime.updatedAt).toLocaleString(locale) })
-                : t("survey.workspace.loadingShort")}
-          </p>
+          }}>
+            <Button ref={secondaryTrigger} variant="outline" className="px-2 sm:px-3.5" aria-expanded={secondaryActionsOpen} aria-controls="survey-secondary-actions" onClick={() => setSecondaryActionsOpen(value => !value)}>
+              <MoreHorizontal aria-hidden className="size-4 sm:hidden" />
+              <span className="sr-only sm:not-sr-only">{t("survey.workspace.more")}</span>
+            </Button>
+            {secondaryActionsOpen && (
+              <div id="survey-secondary-actions" className="absolute inset-x-4 top-full z-20 mt-2 flex sm:left-auto sm:right-0 sm:min-w-52 flex-col gap-1 rounded-lg border border-border bg-card p-2 shadow-md">
+                {step === "design" && draft && <SurveyTemplateActions saveOnly kind="question" draft={draft} onApply={() => undefined} locked={!!runtime?.publication} disabled={busy || !projectedInSync} />}
+                <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("template"); }}>{t("survey.workspace.designReportOptional")}</Button>
+                {runtime && <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("report"); }}>{t("survey.workspace.reportOptional")}</Button>}
+                {runtime?.publication && <SurveyDraftCopy runtime={runtime} projectId={projectId} disabled={busy} onCreated={id => router.push(withProjectId(surveyPath(id, "design"), projectId))} />}
+                <Button variant="ghost" className="justify-start" disabled={busy || !runtime} onClick={() => { setSecondaryActionsOpen(false); void refresh(); }}>{t("survey.workspace.refresh")}</Button>
+              </div>
+            )}
+          </div>
+          {step === "design" ? <Button variant="primary" className="px-2 sm:px-3.5" disabled={busy || !draft || conflicted} onClick={openPublish}>{t("survey.workspace.publishStep")}</Button> : <Button
+            variant="primary"
+            disabled={busy || !draft || !dirty}
+            onClick={() =>
+              void execute(async () => {
+                await save();
+              }, "saving")
+            }
+          >
+            {operation === "saving" ? t("survey.workspace.savingButton") : error && dirty && !conflicted ? t("survey.workspace.retrySave") : busy ? t("survey.workspace.processing") : t("survey.workspace.save")}
+          </Button>}
         </div>
-        <div ref={secondaryActions} className="sm:relative" onKeyDown={event => {
-          if (secondaryActionsOpen && event.key === "Escape" && secondaryActions.current?.contains(event.target as Node)) {
-            event.preventDefault();
-            setSecondaryActionsOpen(false);
-            secondaryTrigger.current?.focus();
-          }
-        }}>
-          <Button ref={secondaryTrigger} variant="outline" aria-expanded={secondaryActionsOpen} aria-controls="survey-secondary-actions" onClick={() => setSecondaryActionsOpen(value => !value)}>{t("survey.workspace.more")}</Button>
-          {secondaryActionsOpen && (
-            <div id="survey-secondary-actions" className="absolute inset-x-4 top-full z-20 mt-2 flex sm:left-auto sm:right-0 sm:min-w-52 flex-col gap-1 rounded-lg border border-border bg-card p-2 shadow-md">
-              {step === "design" && draft && <SurveyTemplateActions saveOnly kind="question" draft={draft} onApply={() => undefined} locked={!!runtime?.publication} disabled={busy || !projectedInSync} />}
-              <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("template"); }}>{t("survey.workspace.designReportOptional")}</Button>
-              {runtime && <Button variant="ghost" className="justify-start" onClick={() => { setSecondaryActionsOpen(false); selectStep("report"); }}>{t("survey.workspace.reportOptional")}</Button>}
-              {runtime?.publication && <SurveyDraftCopy runtime={runtime} projectId={projectId} disabled={busy} onCreated={id => router.push(withProjectId(surveyPath(id, "design"), projectId))} />}
-              <Button variant="ghost" className="justify-start" disabled={busy || !runtime} onClick={() => { setSecondaryActionsOpen(false); void refresh(); }}>{t("survey.workspace.refresh")}</Button>
-            </div>
-          )}
-        </div>
-        {step === "design" ? <Button variant="primary" disabled={busy || !draft || conflicted} onClick={openPublish}>{t("survey.workspace.publishStep")}</Button> : <Button
-          variant="primary"
-          disabled={busy || !draft || !dirty}
-          onClick={() =>
-            void execute(async () => {
-              await save();
-            }, "saving")
-          }
-        >
-          {operation === "saving" ? t("survey.workspace.savingButton") : error && dirty && !conflicted ? t("survey.workspace.retrySave") : busy ? t("survey.workspace.processing") : t("survey.workspace.save")}
-        </Button>}
       </header>
-      <WorkflowTimeline
-        steps={workflowSteps}
-        activeStep={step === "template" ? "design" : step === "report" ? "responses" : step}
-        onSelect={(next) => step === "design" && next === "publish" ? openPublish() : selectStep(next)}
-      />
       {error && (
         <div
           role="alert"

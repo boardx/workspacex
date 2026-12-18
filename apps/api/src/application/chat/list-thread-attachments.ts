@@ -26,6 +26,7 @@ export interface ThreadAttachmentItem extends Pick<PublicAttachment,"extractionS
   readonly bytes: number;
   readonly createdAt: string;
   readonly messageId: string;
+  readonly extractedExcerpt?: string | null;
 }
 
 export interface ListThreadAttachmentsDeps extends ResolveVisibilityDeps {
@@ -68,6 +69,7 @@ export async function listThreadAttachments(
     createdAt: r.createdAt,
     messageId: r.messageId,
     ...(r.extractionStatus!==undefined?{extractionStatus:r.extractionStatus,extractionError:r.extractionError}:{}),
+    ...(r.extractedExcerpt ? { extractedExcerpt: r.extractedExcerpt } : {}),
   }));
 
   return { items };

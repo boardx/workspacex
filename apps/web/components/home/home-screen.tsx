@@ -43,18 +43,13 @@ export function HomeView({
   const sections = [
     {
       key: "quick",
-      content: (
-        <div className="flex flex-col gap-3">
-          <QuickActionsGrid actions={c.quickActions} />
-          <CollaborationQuickEntries actions={c.quickActions} />
-        </div>
-      ),
+      content: <QuickActionsGrid actions={c.quickActions} />,
     },
     { key: "recent", content: showRecent && <RecentWorkSection work={work} /> },
   ];
   if (hasRecentWork) sections.reverse();
   return (
-    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-8 px-4 py-8 sm:px-8 lg:px-12 lg:py-10" style={homeThemeStyle(c.themeColors)} data-testid="home-screen">
+    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-7 px-4 py-7 sm:px-8 lg:px-12 lg:py-9" style={homeThemeStyle(c.themeColors)} data-testid="home-screen">
       <HomeBanner
         orgId={orgId}
         title={c.title}
@@ -65,6 +60,7 @@ export function HomeView({
         color={c.bannerColor}
         imageUrl={c.bannerImageUrl}
       />
+      <CollaborationQuickEntries actions={c.quickActions} />
       {sections.map(({ key, content }) => <React.Fragment key={key}>{content}</React.Fragment>)}
       {showTasks ? <CurrentTasksSection tasks={tasks} projects={work.projects} /> : null}
       <AgentsStrip agents={c.recommendedAgents} />

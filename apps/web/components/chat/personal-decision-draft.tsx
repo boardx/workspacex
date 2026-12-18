@@ -2,69 +2,78 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Scale, Sparkles, Send } from "lucide-react";
+import {
+  ChevronDown, ChevronUp, Compass, GitBranch, MessageSquareText,
+  Scale, Send, ShieldAlert, Table2,
+} from "lucide-react";
 import { organizationClaimHref } from "@/lib/brain-view";
 import { OrganizationDecisionReference } from "./organization-decision-reference";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n/provider";
 
-interface DecisionTemplate {
-  readonly id: string;
-  readonly labelZh: string;
-  readonly labelEn: string;
-  readonly questionZh: string;
-  readonly questionEn: string;
-  readonly optionsZh: string;
-  readonly optionsEn: string;
-  readonly criteriaZh: string;
-  readonly criteriaEn: string;
+type DecisionMode = "guided" | "instant";
+type DecisionFrameworkId = "two-way-door" | "weighted-matrix" | "pre-mortem" | "thread-context";
+
+interface DecisionFramework {
+  readonly id: DecisionFrameworkId;
+  readonly icon: React.ComponentType<{ className?: string }>;
+  readonly titleZh: string;
+  readonly titleEn: string;
+  readonly descZh: string;
+  readonly descEn: string;
+  readonly protocolZh: string;
+  readonly protocolEn: string;
 }
 
-const DECISION_TEMPLATES: readonly DecisionTemplate[] = [
+const DECISION_FRAMEWORKS: readonly DecisionFramework[] = [
   {
-    id: "tech-product",
-    labelZh: "产品/技术选型",
-    labelEn: "Product / Tech Choice",
-    questionZh: "下个季度我们应该优先投入企业私有化部署，还是先打磨公有云 SaaS 增长？",
-    questionEn: "Should we prioritize enterprise on-prem deployment or public SaaS growth next quarter?",
-    optionsZh: "方案 A：优先企业私有化大单；方案 B：优先 SaaS 自助转化；方案 C：80% SaaS + 20% 标杆私有化",
-    optionsEn: "Option A: Enterprise on-prem; Option B: Self-serve SaaS; Option C: 80% SaaS + 20% flagship on-prem",
-    criteriaZh: "研发团队 6 人、3 个月内需要见到现金流回款，不能拖垮核心产品迭代速度",
-    criteriaEn: "6 engineers, need measurable revenue within 3 months without stalling core product velocity",
+    id: "two-way-door",
+    icon: GitBranch,
+    titleZh: "双向门 · 可逆性评估",
+    titleEn: "Two-Way Door & Reversibility",
+    descZh: "区分不可逆/可逆决定，设计 7 天最小试错实验",
+    descEn: "Classify one-way vs. two-way doors & design a 7-day reversible test",
+    protocolZh:
+      "决策策略：双向门可逆性评估（Amazon 决策法）。请先判断该决定属于「不可逆单向门」还是「可逆双向门」，评估最坏情况的止损边界，并给出一个 7 天内低成本可逆验证实验。",
+    protocolEn:
+      "Decision strategy: Two-Way Door / Reversibility assessment. Classify whether this is a one-way or two-way door, define the downside stop-loss boundary, and propose a low-cost 7-day reversible experiment.",
   },
   {
-    id: "priority",
-    labelZh: "优先级排序",
-    labelEn: "Prioritization",
-    questionZh: "手头有 3 个高价值需求，在资源有限的情况下应该先做哪一个？",
-    questionEn: "We have 3 high-value initiatives with limited capacity—which should we execute first?",
-    optionsZh: "1. 提升核心留存体验；2. 上线新付费模块；3. 重构底层性能与稳定性",
-    optionsEn: "1. Improve core retention UX; 2. Launch new paid module; 3. Refactor core performance & stability",
-    criteriaZh: "2 周内必须交付可见成果，尽量降低返工风险",
-    criteriaEn: "Deliver visible impact within 2 weeks while minimizing rework risk",
+    id: "weighted-matrix",
+    icon: Table2,
+    titleZh: "多维加权对比矩阵",
+    titleEn: "Weighted Decision Matrix",
+    descZh: "提炼 4–5 个关键维度量化打分，标出核心分歧",
+    descEn: "Score options across 4–5 weighted criteria and highlight trade-offs",
+    protocolZh:
+      "决策策略：多维加权对比矩阵。请提炼 4–5 个决定性维度并分配权重（合计 100%），用 Markdown 表格对每个备选方案逐项打分（1–10 分）并计算加权总分，明确指出决定胜负的关键分歧点。",
+    protocolEn:
+      "Decision strategy: Weighted Decision Matrix. Define 4–5 decisive criteria with weights summing to 100%, score every option (1–10) in a Markdown table with weighted totals, and call out the decisive trade-offs.",
   },
   {
-    id: "build-vs-buy",
-    labelZh: "自研 vs 采购",
-    labelEn: "Build vs. Buy",
-    questionZh: "这项能力应该团队自研，还是直接采购成熟第三方方案？",
-    questionEn: "Should we build this capability in-house or buy an existing third-party solution?",
-    optionsZh: "方案 A：自研（掌控力强、周期长）；方案 B：采购外部服务（上线快、长期订阅成本）",
-    optionsEn: "Option A: Build in-house (full control, slower); Option B: Buy SaaS/API (fast launch, recurring cost)",
-    criteriaZh: "数据安全合规要求高，年度预算控制在合理范围，1 个月内需上线",
-    criteriaEn: "Strict data privacy compliance, bounded annual budget, launch within 1 month",
+    id: "pre-mortem",
+    icon: ShieldAlert,
+    titleZh: "事前验尸 · 风险排雷",
+    titleEn: "Pre-Mortem Risk Audit",
+    descZh: "假设 6 个月后失败，倒推 3 大致命隐患与对冲",
+    descEn: "Assume failure in 6 months and work backward to mitigate top 3 risks",
+    protocolZh:
+      "决策策略：事前验尸（Pre-Mortem）。请先假设 6 个月后这个决定彻底失败，倒推最可能的 3 个致命根因、早期预警信号以及可落地的风险对冲预案，最后给出是否推进的明确建议。",
+    protocolEn:
+      "Decision strategy: Pre-Mortem Risk Audit. Assume this decision failed 6 months from now; work backward to identify the top 3 fatal causes, early warning signals, and concrete mitigations before giving a clear go/no-go recommendation.",
   },
   {
-    id: "strategy",
-    labelZh: "战略与商业判断",
-    labelEn: "Strategy & Go/No-Go",
-    questionZh: "是否应该现在进入这个细分行业市场？",
-    questionEn: "Should we enter this vertical market right now?",
-    optionsZh: "方案 A：立刻切入做标杆客户；方案 B：先用轻量化 MVP 验证 30 天；方案 C：暂缓观察",
-    optionsEn: "Option A: Enter now with flagship clients; Option B: Run a 30-day MVP test; Option C: Defer",
-    criteriaZh: "希望先用最小试错成本验证真实付费意愿，保留随时可撤回的退路",
-    criteriaEn: "Validate real willingness to pay at minimal cost with a reversible exit path",
+    id: "thread-context",
+    icon: MessageSquareText,
+    titleZh: "基于当前对话直接拍板",
+    titleEn: "Decide from Current Thread",
+    descZh: "自动汇总本轮已聊背景与资料，一键输出结论",
+    descEn: "Synthesize this conversation & attached sources into a final call",
+    protocolZh:
+      "决策策略：基于当前对话上下文综合拍板。请直接综合本对话中已经讨论的全部背景、约束与右侧已上传材料，无需让我重复背景，直接给出清晰的方案对比、唯一推荐结论与立刻可执行的下一步。",
+    protocolEn:
+      "Decision strategy: Synthesize current thread context. Use all prior messages and attached materials in this thread without asking me to repeat context, then deliver a concise comparison, a single clear recommendation, and the immediate next step.",
   },
 ];
 
@@ -80,16 +89,37 @@ export function PersonalDecisionDraft({
   const { t, locale } = useI18n();
   const isEn = locale === "en";
   const [open, setOpen] = React.useState(false);
+  const [mode, setMode] = React.useState<DecisionMode>("guided");
+  const [frameworkId, setFrameworkId] = React.useState<DecisionFrameworkId>("two-way-door");
   const [question, setQuestion] = React.useState("");
   const [options, setOptions] = React.useState("");
   const [criteria, setCriteria] = React.useState("");
+  const [showOptional, setShowOptional] = React.useState(false);
   const reference = React.useContext(OrganizationDecisionReference);
   const shared = reference?.result.status === "ready" ? reference.result : null;
   const returnToComposer = React.useRef(false);
 
-  const buildStructuredDraft = () =>
-    [
-      t("chatDecision.questionDraft", { value: question.trim() }),
+  const selectedFramework = DECISION_FRAMEWORKS.find((f) => f.id === frameworkId) ?? DECISION_FRAMEWORKS[0]!;
+  const isThreadContextMode = frameworkId === "thread-context";
+  const effectiveQuestion = question.trim() || (isThreadContextMode
+    ? (isEn
+      ? "Synthesize the current conversation and help me make the final decision."
+      : "请综合当前对话的全部信息与材料，帮我做出最终决策。")
+    : "");
+
+  const buildStructuredDraft = () => {
+    const modeProtocol = mode === "guided"
+      ? (isEn
+        ? "Execution mode: Interactive Co-Pilot. First check if any critical constraint, success metric, or red line is missing—if so, ask at most 2–3 sharp multiple-choice clarifying questions before finalizing; if information is sufficient, deliver the full decision analysis directly."
+        : "执行模式：先追问、再决策（交互式引导）。请先判断当前信息是否缺少决定性的约束、底线或成功指标：若缺少，先提出不超过 2–3 个带选项的高杠杆澄清问题等我确认后再给最终结论；若信息已充分，直接给出完整决策分析。")
+      : (isEn
+        ? "Execution mode: Instant Full Analysis. Do not pause for clarifying questions—explicitly state any assumptions and deliver the complete decision analysis immediately."
+        : "执行模式：直接输出完整决策方案。请不要反问等待，明确列出你的合理假设并立即输出完整的决策分析与明确推荐。");
+
+    return [
+      t("chatDecision.questionDraft", { value: effectiveQuestion }),
+      isEn ? selectedFramework.protocolEn : selectedFramework.protocolZh,
+      modeProtocol,
       options.trim() ? t("chatDecision.optionsDraft", { value: options.trim() }) : "",
       criteria.trim() ? t("chatDecision.criteriaDraft", { value: criteria.trim() }) : "",
       t("chatDecision.evidence"),
@@ -98,6 +128,7 @@ export function PersonalDecisionDraft({
     ]
       .filter(Boolean)
       .join("\n\n");
+  };
 
   const resetAndClose = (shouldFocusComposer: boolean) => {
     setQuestion("");
@@ -107,14 +138,16 @@ export function PersonalDecisionDraft({
     setOpen(false);
   };
 
+  const canSubmit = Boolean(effectiveQuestion) && !disabled;
+
   const handleUseDraft = () => {
-    if (!question.trim() || disabled) return;
+    if (!canSubmit) return;
     onDraft(buildStructuredDraft());
     resetAndClose(true);
   };
 
   const handleSendDirect = () => {
-    if (!question.trim() || disabled) return;
+    if (!canSubmit) return;
     const draft = buildStructuredDraft();
     if (onSend) {
       onSend(draft);
@@ -123,12 +156,6 @@ export function PersonalDecisionDraft({
       onDraft(draft);
       resetAndClose(true);
     }
-  };
-
-  const applyTemplate = (tpl: DecisionTemplate) => {
-    setQuestion(isEn ? tpl.questionEn : tpl.questionZh);
-    setOptions(isEn ? tpl.optionsEn : tpl.optionsZh);
-    setCriteria(isEn ? tpl.criteriaEn : tpl.criteriaZh);
   };
 
   return (
@@ -161,7 +188,7 @@ export function PersonalDecisionDraft({
           </Button>
         </DialogTrigger>
         <DialogContent
-          className="max-w-lg overflow-y-auto"
+          className="max-w-xl overflow-y-auto"
           data-testid="chat-decision-dialog"
           onCloseAutoFocus={(event) => {
             if (!returnToComposer.current) return;
@@ -177,29 +204,77 @@ export function PersonalDecisionDraft({
             </DialogTitle>
             <DialogDescription className="text-12 text-muted-foreground">
               {isEn
-                ? "Pick a quick scenario or type your question. AI will output a structured comparison matrix, risk audit, and a reversible next step."
-                : "点选下方常见场景一键填入，或直接写下你的问题。AI 将输出：方案对比矩阵 · 成本与风险评估 · 可逆的下一步行动。"}
+                ? "Choose a decision strategy and describe what you're weighing in one sentence—or let AI decide directly from this conversation."
+                : "选择决策策略并用一句话说明你在纠结的事，AI 会先帮你厘清关键约束，或直接基于当前对话给出可落地的拍板建议。"}
             </DialogDescription>
           </div>
 
-          <div className="space-y-1.5">
-            <p className="text-11 font-medium text-muted-foreground">
-              {isEn ? "Quick scenarios (click to pre-fill)" : "常见决策场景（点击一键示例填入）"}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {DECISION_TEMPLATES.map((tpl) => (
+          {/* 1. Execution Mode Toggle */}
+          <div className="flex items-center justify-between gap-2 rounded-control border border-border-subtle bg-muted/40 p-1">
+            <button
+              type="button"
+              data-testid="decision-mode-guided"
+              onClick={() => setMode("guided")}
+              className={`flex-1 rounded-md px-3 py-1.5 text-12 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                mode === "guided"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {isEn ? "Guided Q&A First (Recommended)" : "先追问澄清 · 再拍板（推荐）"}
+            </button>
+            <button
+              type="button"
+              data-testid="decision-mode-instant"
+              onClick={() => setMode("instant")}
+              className={`flex-1 rounded-md px-3 py-1.5 text-12 font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                mode === "instant"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {isEn ? "Instant Full Matrix" : "直接输出完整决策方案"}
+            </button>
+          </div>
+
+          {/* 2. Strategy Cards */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label={isEn ? "Decision strategy" : "决策策略"}>
+            {DECISION_FRAMEWORKS.map((fw) => {
+              const Icon = fw.icon;
+              const active = fw.id === frameworkId;
+              return (
                 <button
-                  key={tpl.id}
+                  key={fw.id}
                   type="button"
-                  data-testid={`decision-template-${tpl.id}`}
-                  onClick={() => applyTemplate(tpl)}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-11 font-medium text-foreground transition-colors duration-fast hover:border-primary/40 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`decision-framework-${fw.id}`}
+                  onClick={() => setFrameworkId(fw.id)}
+                  className={`flex items-start gap-2.5 rounded-card border p-2.5 text-left transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? "border-primary bg-primary/5 shadow-sm"
+                      : "border-border-subtle bg-card hover:border-border hover:bg-muted/30"
+                  }`}
                 >
-                  <Sparkles aria-hidden className="h-3 w-3 text-primary" />
-                  <span>{isEn ? tpl.labelEn : tpl.labelZh}</span>
+                  <span
+                    className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-md ${
+                      active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
+                    }`}
+                    aria-hidden
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-12 font-semibold text-foreground">
+                      {isEn ? fw.titleEn : fw.titleZh}
+                    </span>
+                    <span className="mt-0.5 block text-11 leading-snug text-muted-foreground">
+                      {isEn ? fw.descEn : fw.descZh}
+                    </span>
+                  </span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
 
           {shared ? (
@@ -227,72 +302,98 @@ export function PersonalDecisionDraft({
             <label className="block space-y-1 text-13 font-medium text-foreground">
               <span>{t("chatDecision.question")}</span>
               <textarea
-                required
+                required={!isThreadContextMode}
                 rows={2}
                 maxLength={600}
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && canSubmit) {
+                    event.preventDefault();
+                    handleSendDirect();
+                  }
+                }}
                 placeholder={
-                  isEn
-                    ? "e.g., Should we launch enterprise on-prem first or focus on SaaS self-serve?"
-                    : "例如：下季度我们应该优先做企业私有化部署，还是先推 SaaS 团队版？"
+                  isThreadContextMode
+                    ? (isEn
+                      ? "Optional: add a specific focus (or leave blank to decide directly from this thread)"
+                      : "可选：补充你最关心的侧重点（留空将直接基于当前对话一键决策）")
+                    : (isEn
+                      ? "Describe what you need to decide in one sentence…"
+                      : "用一句话描述你要拍板的事，例如：下季度先做企业私有化还是先推 SaaS？")
                 }
                 className="block w-full rounded-control border border-border bg-background p-2.5 text-13 font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
 
-            <label className="block space-y-1 text-13 font-medium text-foreground">
-              <span>{t("chatDecision.options")}</span>
-              <textarea
-                rows={2}
-                maxLength={600}
-                value={options}
-                onChange={(event) => setOptions(event.target.value)}
-                placeholder={
-                  isEn
-                    ? "e.g., Option A: ... ; Option B: ... (leave blank if you want AI to propose options)"
-                    : "例如：方案 A：…；方案 B：…（留空也可由 AI 帮你发散备选方案）"
-                }
-                className="block w-full rounded-control border border-border bg-background p-2.5 text-13 font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </label>
-
-            <label className="block space-y-1 text-13 font-medium text-foreground">
-              <span>{t("chatDecision.criteria")}</span>
-              <textarea
-                rows={2}
-                maxLength={600}
-                value={criteria}
-                onChange={(event) => setCriteria(event.target.value)}
-                placeholder={
-                  isEn
-                    ? "e.g., Budget cap, deadline, team size, or non-negotiable red lines"
-                    : "例如：预算上限、时间节点、团队人力或不能触碰的红线约束"
-                }
-                className="block w-full rounded-control border border-border bg-background p-2.5 text-13 font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </label>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-              <Button
+            {/* Collapsible optional constraints (kept in DOM for accessibility & quick fill) */}
+            <div className="rounded-control border border-border-subtle bg-muted/20 px-3 py-2">
+              <button
                 type="button"
-                variant="outline"
-                disabled={!question.trim() || disabled}
-                data-testid="chat-decision-use-draft"
-                onClick={handleUseDraft}
+                onClick={() => setShowOptional((v) => !v)}
+                className="flex w-full items-center justify-between text-12 font-medium text-muted-foreground transition-colors duration-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {t("chatDecision.useDraft")}
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={!question.trim() || disabled}
-                data-testid="chat-decision-send-now"
-                className="gap-1.5"
-              >
-                <Send aria-hidden className="h-3.5 w-3.5" />
-                <span>{isEn ? "Analyze & Decide" : "开始决策分析"}</span>
-              </Button>
+                <span className="inline-flex items-center gap-1.5">
+                  <Compass aria-hidden className="h-3.5 w-3.5" />
+                  {isEn ? "Add known options & constraints (optional)" : "补充已知备选方案与约束红线（可选，留空由 AI 自动发散）"}
+                </span>
+                {showOptional ? <ChevronUp aria-hidden className="h-3.5 w-3.5" /> : <ChevronDown aria-hidden className="h-3.5 w-3.5" />}
+              </button>
+              <div className={showOptional ? "mt-2.5 grid gap-2.5 sm:grid-cols-2" : "sr-only"}>
+                <label className="block space-y-1 text-12 font-medium text-foreground">
+                  <span>{t("chatDecision.options")}</span>
+                  <textarea
+                    rows={2}
+                    maxLength={600}
+                    value={options}
+                    onChange={(event) => setOptions(event.target.value)}
+                    placeholder={isEn ? "Option A / Option B…" : "方案 A / 方案 B…"}
+                    className="block w-full rounded-control border border-border bg-background p-2 text-12 font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </label>
+                <label className="block space-y-1 text-12 font-medium text-foreground">
+                  <span>{t("chatDecision.criteria")}</span>
+                  <textarea
+                    rows={2}
+                    maxLength={600}
+                    value={criteria}
+                    onChange={(event) => setCriteria(event.target.value)}
+                    placeholder={isEn ? "Budget, deadline, red lines…" : "预算、周期、团队人力或红线…"}
+                    className="block w-full rounded-control border border-border bg-background p-2 text-12 font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-11 text-muted-foreground">
+                {isEn ? "⌘/Ctrl + Enter to start" : "快捷键 ⌘/Ctrl + Enter 直接启动"}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!canSubmit}
+                  data-testid="chat-decision-use-draft"
+                  onClick={handleUseDraft}
+                >
+                  {t("chatDecision.useDraft")}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={!canSubmit}
+                  data-testid="chat-decision-send-now"
+                  className="gap-1.5"
+                >
+                  <Send aria-hidden className="h-3.5 w-3.5" />
+                  <span>
+                    {isThreadContextMode
+                      ? (isEn ? "Decide from Thread" : "基于当前对话立即决策")
+                      : (isEn ? "Start Decision Analysis" : "启动决策引擎")}
+                  </span>
+                </Button>
+              </div>
             </div>
           </form>
         </DialogContent>

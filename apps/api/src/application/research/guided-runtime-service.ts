@@ -652,6 +652,7 @@ export class GuidedRuntimeService {
         if (["confirm", "complete"].includes(proposal.action) && !state.generatedNodes.includes(node)) state.generatedNodes.push(node);
         await this.perform(state, { ...command, action: proposal.action, draft: proposal.draft }, persist, internalSources);
       } else {
+        if (node === "report" && state.report) preservePreviousReport(state);
         applyDraft(state, proposal.draft);
         delete state.executionGoal;
         if (!state.generatedNodes.includes(node)) state.generatedNodes.push(node);
@@ -669,15 +670,35 @@ export class GuidedRuntimeService {
       await persist();
       if (node === "report" && requestsReportRegeneration(command.message)) {
         state.proposal = null;
+        if (state.completed && state.report) {
+          state.proposal = { id: randomUUID(), version: state.version, action: "generate", draft: { node: "report", value: state.report } };
+          state.messages.push({ id: randomUUID(), node, role: "assistant", text: "确认后将根据已有研究资料重新生成整份报告。当前正文尚未更改。", createdAt: new Date().toISOString() });
+          return;
+        }
         // Reuse durable generation and its source/quality gates. Never apply a
         // chat editor draft before regenerating: saved output must be retained.
         await this.perform(state, { ...command, action: "generate", draft: undefined }, persist, internalSources);
         state.messages.push({ id: randomUUID(), node, role: "assistant", text: "已重新生成报告内容。", createdAt: new Date().toISOString() });
         return;
       }
-      const raw = await this.completeJson(state, node, `Discuss the user's request and propose a complete ${node} draft, without executing or confirming it. Turn the user's natural-language requirements into the current step's full draft and summarize the proposed content in assistantMessage. Use the supplied draft as the primary editing basis; pendingProposal is an unapproved earlier suggestion for conversational continuity, not permission to execute. If no draft is supplied, continue from the pending suggestion when present. Return {"assistantMessage":string,"value":${shapes[node]},"action":"save"|"generate"|"start"|"retry"|"confirm"|"complete"}. Use save for draft revisions; for an explicit request to execute research propose start, and for an explicit request to proceed propose confirm (complete for research/report). The user must approve the action before it runs. Only use actual source IDs in the context. Preserve existing detailed direction fields and chapter objectives, analysis approaches, expected outputs and subsections when revising; update related questions consistently, never silently discard them. ${node === "report" ? "For report revisions preserve the enabled outline chapter order, exact scope, Markdown subheadings and analytical depth. Keep inline [[source:<id>]] markers beside supported claims; each chapter sourceIds must exactly match its inline IDs, and summary, introduction and conclusion citations must refer to IDs cited in the chapters. Preserve the introduction and cross-chapter conclusion when revising a formal report. Do not replace rich chapters with a brief outline or remove their evidence limitations." : ""}`, { ...this.context(state), targetNode: node, draft: command.draft, pendingProposal, instruction: command.message }, persist);
+      const discussingReport = node === "report" && Boolean(state.report);
+      const instruction = discussingReport
+        ? `Answer the latest user message in the context of the existing report. Default to a concise conversational reply. For questions, explanations, capability inquiries, summaries, translations, hypothetical changes, new research plans or export guidance return ONLY {"assistantMessage":string}. Ground factual answers in the supplied report and identify relevant sections and source titles. Explain missing evidence. Never claim to perform searches, exports or edits. Ask for clarification when ambiguous.
+Only for an explicit request to edit the existing text, return {"assistantMessage":string,"action":"save","value":${shapes.report}}. Summarize the proposed edits and await approval. Use the supplied draft as the editing basis. Preserve all unaffected text, chapter IDs, order, introduction, conclusion and inline [[source:<id>]] citations. Use only accepted source IDs. Each chapter sourceIds must exactly match its inline IDs.`
+        : `Discuss the user's request and propose a complete ${node} draft, without executing or confirming it. Turn the user's natural-language requirements into the current step's full draft and summarize the proposed content in assistantMessage. Use the supplied draft as the primary editing basis; pendingProposal is an unapproved earlier suggestion for conversational continuity, not permission to execute. If no draft is supplied, continue from the pending suggestion when present. Return {"assistantMessage":string,"value":${shapes[node]},"action":"save"|"generate"|"start"|"retry"|"confirm"|"complete"}. Use save for draft revisions; for an explicit request to execute research propose start, and for an explicit request to proceed propose confirm (complete for research/report). The user must approve the action before it runs. Only use actual source IDs in the context. Preserve existing detailed direction fields and chapter objectives, analysis approaches, expected outputs and subsections when revising; update related questions consistently, never silently discard them. ${node === "report" ? "For report revisions preserve the enabled outline chapter order, exact scope, Markdown subheadings and analytical depth. Keep inline [[source:<id>]] markers beside supported claims; each chapter sourceIds must exactly match its inline IDs, and summary, introduction and conclusion citations must refer to IDs cited in the chapters. Preserve the introduction and cross-chapter conclusion when revising a formal report. Do not replace rich chapters with a brief outline or remove their evidence limitations." : ""}`;
+      const raw = await this.completeJson(state, node, instruction, { ...this.context(state), targetNode: node, draft: command.draft, pendingProposal, instruction: command.message }, persist);
       const result = C.GuidedResearchConversationModelOutput.safeParse(raw);
       if (!result.success) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
+      if (discussingReport) {
+        const { assistantMessage, action, value } = result.data;
+        if (!assistantMessage.trim()) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
+        if (action === undefined && value == null) {
+          state.messages.push({ id: randomUUID(), node, role: "assistant", text: assistantMessage, createdAt: new Date().toISOString() });
+          state.proposal = pendingProposal ? { ...pendingProposal, version: state.version } : null;
+          return;
+        }
+        if (action !== "save") throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
+      }
       const previous = command.draft?.node === node ? command.draft.value : pendingProposal ? pendingProposal.draft.value : node === "directions" ? state.directions : node === "outline" ? state.outline : node === "report" ? state.report : undefined;
       const draft = C.GuidedResearchRuntimeDraft.safeParse({ node, value: preserveResearchDesign(node, result.data.value, previous) });
       if (!draft.success) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");

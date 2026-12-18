@@ -101,7 +101,11 @@ it("keeps the finished report readable during a failed follow-up without offerin
   const state = { ...runtimeFixture("report"), completed: true, busy: false, errorCode: null };
   vi.mocked(getResearchRuntime).mockResolvedValue(state);
   let respond!: (next: GuidedResearchRuntime) => void;
-  vi.mocked(executeResearchRuntime).mockReturnValueOnce(new Promise(resolve => { respond = resolve; }));
+  vi.mocked(executeResearchRuntime).mockImplementationOnce(async (input, callback) => {
+    callback?.({ type: "snapshot", state: { ...state, version: state.version + 1, busy: true,
+      messages: [{ id: "m1", role: "user", node: "report", text: input.message!, createdAt: "2026-09-05" }] } });
+    return new Promise<GuidedResearchRuntime>(resolve => { respond = resolve; });
+  });
   render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
   const heading = await screen.findByRole("heading", { name: state.report!.title });
   const input = screen.getByTestId("research-skill-input");
@@ -111,12 +115,16 @@ it("keeps the finished report readable during a failed follow-up without offerin
   expect(input).toHaveValue("");
   expect(heading).toBeVisible();
   expect(screen.getByText(text)).toBeVisible();
+  expect(screen.getByText("正在回复…")).toBeVisible();
   respond({ ...state, version: state.version + 1, errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE",
     messages: [{ id: "m1", role: "user", node: "report", text, createdAt: "2026-09-05" }] });
   await screen.findByRole("alert");
   expect(screen.getByText(text)).toBeVisible();
   expect(input).toHaveValue("");
   expect(heading).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "重新编辑这条消息" }));
+  expect(input).toHaveValue(text);
+  expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
   expect(screen.queryByText("继续生成")).toBeNull();
 });
 
