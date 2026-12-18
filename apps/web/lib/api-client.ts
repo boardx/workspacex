@@ -29,7 +29,9 @@ import { withSessionStorageLock } from "./session-storage-lock";
 const DEFAULT_API_URL = "http://localhost:3200";
 
 export function apiBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_API_URL;
+  const configured =
+    process.env.NEXT_PUBLIC_API_URL ??
+    (process.env.NEXT_PUBLIC_EDITION === "local" ? "/api" : DEFAULT_API_URL);
   if (!configured.startsWith("/")) return configured;
   if (configured.startsWith("//")) throw new Error("API path must be same-origin");
   // Cloud images use one fixed /api path across domains. Server-side requests use
