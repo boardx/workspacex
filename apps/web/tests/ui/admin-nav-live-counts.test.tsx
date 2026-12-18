@@ -16,7 +16,7 @@ const sessionState = vi.hoisted(() => ({ currentOrgId: "org-881" as string | nul
 
 vi.mock("@/components/session/session-provider", () => ({
   useOptionalSession: () =>
-    sessionState.currentOrgId === null ? null : { session: { currentOrgId: sessionState.currentOrgId } },
+    sessionState.currentOrgId === null ? null : { identity: { orgRole: "admin" }, session: { currentOrgId: sessionState.currentOrgId } },
 }));
 
 import { AdminNav } from "@/components/admin/admin-nav";

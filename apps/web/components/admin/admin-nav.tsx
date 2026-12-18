@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 /** 后台二级模块（从 navigation.ts 的「后台」children 取）的稳定 testid —— 供 e2e 锚定。 */
 export const adminSubNavTestId = (key: string) => `admin-sub-${key}`;
 
-const ICONS: Record<AdminModuleKey, LucideIcon> = {
+export const ADMIN_MODULE_ICONS: Record<AdminModuleKey, LucideIcon> = {
   agent: Bot,
   "org-agent": Bot,
   "org-skill": Boxes,
@@ -138,33 +138,20 @@ const MERGED_SECOND_LEVEL_KEYS = new Set<string>([
   "billing-preview",
 ]);
 
+/** 详情从当前模块推断范围，模块首页没有选中项，须显式指定范围。 */
 export function AdminNav({
   active,
   scope,
   countSources,
 }: {
-  active: AdminModuleKey;
-  /**
-   * 2026-09-02 后台切成两面（`AdminScope`，见 `lib/mock/admin.ts`）：左栏**只画自己这一面**的组。
-   * 不传时按 `active` 所属的面推断——调用方通常不必写。
-   */
-  scope?: AdminScope;
-  /**
-   * #881：缺省**不再是** `lib/mock/admin.ts` 的静态 mock，而是当前组织的真实计数。
-   *
-   * 之前左栏写「Skill 11」而 Skill 目录页写「共 5 条」，就是因为这里默认吃 mock。
-   * 口径明确的两项（agent / skill）取真实 `GET /capabilities`，其余项口径「待 Q-11」
-   * 未裁决 ⇒ 一律「—」，**不编数字**（见 `lib/live-admin-nav-counts.ts` 头注）。
-   *
-   * 这个 prop 保留给测试注入（包括注入会抛错的来源做反证）。
-   */
+  /** 覆盖实时计数来源，供测试验证单项取数失败等情况。 */
   countSources?: Record<AdminModuleKey, AdminNavCountSource>;
-}) {
+} & ({ active: AdminModuleKey; scope?: AdminScope } | { active: null; scope: AdminScope })) {
   // ⚠ `useOptionalSession` 而不是 `useSession`：本组件在若干测试里被裸渲染（无 Provider），
   //   `useSession` 会直接抛。没有会话 ⇒ 拿不到 orgId ⇒ 计数「—」，这本身就是诚实的答案。
   const { t } = useI18n();
   const session = useOptionalSession();
-  const resolvedScope: AdminScope = scope ?? ADMIN_MODULE_SCOPE[active];
+  const resolvedScope: AdminScope = active === null ? scope : scope ?? ADMIN_MODULE_SCOPE[active];
   // Only the platform feedback badge has a visible live count. Do not fetch
   // unrelated organization capabilities when opening a management page.
   const liveSources = useLiveAdminNavCounts(
@@ -193,14 +180,14 @@ export function AdminNav({
         <span className="text-13 font-semibold" data-testid="admin-nav-title">{scopeTitle}</span>
         <span className="text-11 text-muted-foreground">{t(`adminNavigation.scope.${resolvedScope}.intro`)}</span>
       </div>
-      {adminNavForViewer(resolvedScope, session?.identity?.orgRole).map((group) => (
+      {adminNavForViewer(resolvedScope, session ? session.identity?.orgRole ?? null : undefined).map((group) => (
         <div key={group.group} className="flex shrink-0 flex-col gap-0.5">
           <span className={cn("select-none px-2 pb-1 text-11 font-medium text-muted-foreground", group.items[0]?.key === "overview" && "sr-only")}>
             {adminNavigationGroupKeys[group.group] ? t(adminNavigationGroupKeys[group.group]!) : group.group}
           </span>
           {group.items.map((item) => {
             const label = t(`adminNavigation.item.${item.key}`);
-            const Icon = ICONS[item.key];
+            const Icon = ADMIN_MODULE_ICONS[item.key];
             const isActive = item.key === active;
             const count = counts[item.key];
             const countUnavailable = count === "—";

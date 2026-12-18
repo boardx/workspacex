@@ -6,15 +6,14 @@ import { ArrowUpRight, Delete, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
-import { adminNavigationEn, adminNavigationZhCN } from "@/lib/i18n/namespaces/admin-navigation";
-import { adminNavForViewer, ADMIN_MODULE_SCOPE, type AdminModuleKey } from "@/lib/admin-nav-metadata";
+import { matchesModule } from "./module-search";
+import { adminNavForViewer, ADMIN_MODULE_SCOPE, type AdminModuleKey, type AdminScope } from "@/lib/admin-nav-metadata";
 import { cn } from "@/lib/utils";
 
-const normalized = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s/-]+/g, "");
-
 /** Filter authorized navigation entries only. No catalog, member or configuration data is searched. */
-export function ManagementSearch({ active, orgRole, platformOperator }: {
-  active: AdminModuleKey;
+export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
+  active: AdminModuleKey | null;
+  scope?: AdminScope;
   orgRole: string | null;
   platformOperator: boolean;
 }) {
@@ -25,19 +24,17 @@ export function ManagementSearch({ active, orgRole, platformOperator }: {
   const field = React.useRef<HTMLInputElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const listId = React.useId();
-  const current = ADMIN_MODULE_SCOPE[active];
+  const current = active === null ? scope ?? "org" : ADMIN_MODULE_SCOPE[active];
   const other = current === "org" ? "platform" : "org";
   const canSwitch = other === "platform" ? platformOperator : orgRole === "admin";
   const allowed = [
     ...adminNavForViewer(current, orgRole),
     ...(canSwitch ? adminNavForViewer(other, orgRole) : []),
   ];
-  const terms = query.toLowerCase().trim().split(/\s+/).map(normalized);
   const matches = allowed.flatMap(({ items, scope }) => items.flatMap(item => {
     const name = `adminNavigation.item.${item.key}` as const;
     const category = scope === "platform" ? "adminNavigation.platform" : "adminNavigation.org";
-    const tokens = [item.href, adminNavigationZhCN[name], adminNavigationEn[name], adminNavigationZhCN[category], adminNavigationEn[category]];
-    if (!terms.every(term => tokens.some(token => normalized(token).includes(term)))) return [];
+    if (!matchesModule(item, scope, query)) return [];
     return [{ ...item, title: t(name), scopeLabel: t(category) }];
   }));
   const index = Math.max(0, Math.min(selection, matches.length - 1));

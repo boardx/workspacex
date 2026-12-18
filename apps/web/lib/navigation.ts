@@ -51,10 +51,11 @@ export const PERSONAL_BILLING_ENTRY = { href: "/billing", label: "额度与订�
 
 export function isNavDestination(pathname: string, href: string): boolean {
   const path = href.split("?", 1)[0];
-  const root = path === "/admin" && (pathname === "/org-admin" || pathname.startsWith("/org-admin/"))
-    ? "/org-admin"
-    : path;
-  return pathname === root || pathname.startsWith(`${root}/`);
+  // The organization directory and its existing overview/quota routes share one rail entry.
+  if (path === "/org-admin" || path === "/admin") {
+    return /^\/(?:org-admin|admin)(?:\/|$)/.test(pathname);
+  }
+  return pathname === path || pathname.startsWith(`${path}/`);
 }
 
 export interface NavItem {
@@ -244,7 +245,7 @@ export const NAV_SEGMENTS: NavSegment[] = [
       {
         key: "admin",
         label: "组织后台",
-        href: "/admin",
+        href: "/org-admin",
         icon: ShieldCheck,
         ucRefs: ["17-gov/uc-17-1"],
         /**

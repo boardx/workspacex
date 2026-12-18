@@ -60,7 +60,7 @@ export default function OrgAdminLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  if (status === "dependency-failed" || status === "anonymous") {
+  if (status !== "authenticated" || !identity) {
     return <AppShell management previewRole={null}>{null}</AppShell>;
   }
 
