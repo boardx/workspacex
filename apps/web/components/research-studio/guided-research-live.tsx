@@ -171,7 +171,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const [draft, setDraft] = React.useState<Draft | null>(() => cachedRuntime ? readResearchMemory(sessionId, cacheScope)?.drafts?.[initialTarget] ?? draftOf(cachedRuntime, initialTarget) : null);
   const draftRef = React.useRef(draft); draftRef.current = draft;
   const dirtyEditor = React.useRef(false);
-  const [asking, setAsking] = React.useState(false);
+  const [followUp, setFollowUp] = React.useState<string>();
   const [message, setMessage] = React.useState("");
   const [reportAssistantOpen, setReportAssistantOpen] = React.useState(false);
   const [reportMarkdownOpen, setReportMarkdownOpen] = React.useState(false);
@@ -183,6 +183,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const browsingRef = React.useRef(false);
   const viewedNode = browsing ? node : loadingNode ?? node;
   const [pending, setPending] = React.useState(false);
+  const asking = pending && Boolean(followUp);
   const [pendingNode, setPendingNode] = React.useState<Command["node"] | null>(null);
   const [error, setError] = React.useState<MessageKey | null>(null);
   const [loadAttempt, setLoadAttempt] = React.useState(0);
@@ -382,6 +383,9 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
               else setDraft(draftOf(next, nodeRef.current));
             }
           }
+          if (followUp && !next.errorCode) {
+            setMessage(value => value.trim() === followUp ? "" : value);
+          }
           messageDraft.current = null;
         }
         if (!recoveryRef.current) {
@@ -394,7 +398,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       }).catch(() => { /* Retry this read without replaying the command. */ }).finally(() => { window.clearTimeout(timeout); inFlight = null; });
     }, expired && !recovery ? RECOVERY_READ_TIMEOUT_MS : 2000);
     return () => { active = false; inFlight?.abort(); window.clearInterval(timer); };
-  }, [pending, state?.busy, state?.version, expired, recovery, sessionId]);
+  }, [pending, followUp, state?.busy, state?.version, expired, recovery, sessionId]);
   const processing = pending || Boolean(state?.busy && !expired);
   const busy = processing || Boolean(recovery);
   React.useEffect(() => {
@@ -432,7 +436,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     const isCurrent = () => sessionRef.current === sessionId && sessionGeneration.current === generation;
     const approvedAction = action === "apply" ? state.proposal?.action : action;
     const requestNode = extra.node ?? node;
-    setAsking(action === "message" && requestNode === "report");
+    setFollowUp(action === "message" && requestNode === "report" ? extra.message : undefined);
     setPendingNode(requestNode);
     const following = action === "prepare_plan" ? "outline" : action === "generate_report" && requestNode === "outline" ? "research" : (approvedAction === "confirm" || approvedAction === "complete") && requestNode !== "report" ? steps[steps.indexOf(requestNode) + 1] : undefined;
     const recoveryState = state;
@@ -512,7 +516,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       setError(requestError(cause));
       setPending(false); setLoadingNode(null);
       await recoverProgress(sessionId);
-    } finally { if (isCurrent()) { messageDraft.current = null; streamController.current = null; setAsking(false); setPending(false); setLoadingNode(null); } }
+    } finally { if (isCurrent()) { messageDraft.current = null; streamController.current = null; setPending(false); setLoadingNode(null); } }
   }
   async function recoverProgress(targetSession: string) {
     const generation = sessionGeneration.current;
