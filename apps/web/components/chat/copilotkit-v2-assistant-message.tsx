@@ -327,18 +327,32 @@ function V2AssistantMessageImpl(
     return false;
   }, [props.messages, messageId]);
   const isActivelyStreaming = Boolean(effectiveIsRunning && isLatestAssistantMessage);
+  const markdownMetaRef = React.useRef({
+    threadId: artifactThreadId,
+    messageId: realMessageId,
+    bearer: artifactBearer,
+    projectId: artifactProjectId,
+    streaming: isActivelyStreaming,
+  });
+  markdownMetaRef.current = {
+    threadId: artifactThreadId,
+    messageId: realMessageId,
+    bearer: artifactBearer,
+    projectId: artifactProjectId,
+    streaming: isActivelyStreaming,
+  };
   const markdownRenderer = React.useCallback(
     (rendererProps: React.ComponentProps<typeof CopilotChatAssistantMessage.MarkdownRenderer>) => (
       <V2MarkdownRenderer
         {...rendererProps}
-        threadId={artifactThreadId}
-        messageId={realMessageId}
-        bearer={artifactBearer}
-        projectId={artifactProjectId}
-        streaming={isActivelyStreaming}
+        threadId={markdownMetaRef.current.threadId}
+        messageId={markdownMetaRef.current.messageId}
+        bearer={markdownMetaRef.current.bearer}
+        projectId={markdownMetaRef.current.projectId}
+        streaming={markdownMetaRef.current.streaming}
       />
     ),
-    [artifactThreadId, realMessageId, artifactBearer, artifactProjectId, isActivelyStreaming],
+    [],
   );
   const copyButton = React.useCallback(
     (copyProps: React.ComponentProps<typeof CopilotChatAssistantMessage.CopyButton>) => (

@@ -803,3 +803,62 @@
 [data-layout="deep-research-desktop"] [id^="research-report-"] {
   scroll-margin-top: calc(var(--research-anchor-header, 0px) + 1.5rem);
 }
+
+/* UB-43: Futuristic animated homepage hero & card micro-motion */
+@keyframes wx-aurora-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.42; }
+  50% { transform: translate3d(24px, -18px, 0) scale(1.12); opacity: 0.65; }
+}
+@keyframes wx-aurora-drift-alt {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.06); opacity: 0.32; }
+  50% { transform: translate3d(-26px, 16px, 0) scale(0.94); opacity: 0.54; }
+}
+@keyframes wx-float-slow {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -6px, 0); }
+}
+@keyframes wx-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes wx-orbit-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes wx-fade-up {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes wx-beam-scan {
+  0% { transform: translateX(-120%); opacity: 0; }
+  25% { opacity: 0.65; }
+  75% { opacity: 0.65; }
+  100% { transform: translateX(220%); opacity: 0; }
+}
+
+.wx-home-aurora-1 { animation: wx-aurora-drift 11s ease-in-out infinite; }
+.wx-home-aurora-2 { animation: wx-aurora-drift-alt 14s ease-in-out infinite; }
+.wx-home-float { animation: wx-float-slow 5.5s ease-in-out infinite; }
+.wx-home-orbit { animation: wx-orbit-spin 28s linear infinite; }
+.wx-home-orbit-rev { animation: wx-orbit-spin-reverse 20s linear infinite; }
+.wx-home-fade-up { animation: wx-fade-up 0.48s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.wx-home-beam { animation: wx-beam-scan 6.5s ease-in-out infinite; }
+.wx-home-tech-grid {
+  background-image:
+    linear-gradient(to right, hsl(var(--inverse-foreground) / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, hsl(var(--inverse-foreground) / 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wx-home-aurora-1,
+  .wx-home-aurora-2,
+  .wx-home-float,
+  .wx-home-orbit,
+  .wx-home-orbit-rev,
+  .wx-home-fade-up,
+  .wx-home-beam {
+    animation: none !important;
+  }
+}
+

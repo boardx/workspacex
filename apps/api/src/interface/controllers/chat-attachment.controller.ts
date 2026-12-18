@@ -55,7 +55,8 @@ import {cancelPendingAttachment,AttachmentAlreadySentError} from "../../applicat
 import {PHYSICAL_PURGE_PORT,type PhysicalPurgePort} from "../../application/files/physical-delete-ports";
 import { listThreadAttachments } from "../../application/chat/list-thread-attachments";
 import { ThreadNotVisibleError } from "../../application/chat/get-thread";
-import { AuthzUnavailableError } from "../../application/chat/resolve-visibility";
+import { AuthzUnavailableError, resolveVisibility } from "../../application/chat/resolve-visibility";
+import { discloseDecided, isDisclosed } from "../../application/security/permission-filter";
 import { getAttachmentContent, ObjectMissingError } from "../../application/chat/get-attachment-content";
 import { CHAT_REPOSITORY, type ChatRepository } from "../../application/chat/ports";
 import {
@@ -258,6 +259,45 @@ export class ChatAttachmentController {
         userId: principal.userId, orgId: toOrgId(principal.orgId), projectId: projectId ?? null, threadId,
       });
     } catch (e) {
+      if (e instanceof ThreadNotVisibleError) throw new NotFoundException();
+      if (e instanceof AuthzUnavailableError) throw new ServiceUnavailableException("authz_unavailable");
+      throw e;
+    }
+  }
+
+  /**
+   * Read attachment OCR / document text extraction status & excerpt for the right panel (UB-47).
+   */
+  @Get("/chat/threads/:threadId/attachments/:attachmentId/extraction")
+  async extractionStatus(
+    @CurrentPrincipal() principal: Principal,
+    @Param("threadId") threadId: string,
+    @Param("attachmentId") attachmentId: string,
+  ) {
+    assertPrincipal(principal);
+    const orgId = toOrgId(principal.orgId);
+    try {
+      const facts = await this.chat.findThreadFacts(orgId, threadId);
+      if (facts === null) throw new NotFoundException();
+      const outcome = await resolveVisibility(this.deps, {
+        userId: principal.userId, orgId, threadId, projectId: facts.projectId,
+      });
+      if (outcome.kind !== "allow") throw new NotFoundException();
+      const guarded = await this.attachments.findById(orgId, threadId, attachmentId);
+      const disclosed = discloseDecided(guarded, outcome.base);
+      if (!isDisclosed(disclosed) || disclosed.payload === null) throw new NotFoundException();
+      const row = disclosed.payload;
+      return {
+        id: row.id,
+        filename: row.filename,
+        mime: row.mime,
+        bytes: row.bytes,
+        extractionStatus: row.extractionStatus ?? "pending",
+        extractionError: row.extractionError ?? null,
+        extractedExcerpt: row.extractedExcerpt ?? null,
+      };
+    } catch (e) {
+      if (e instanceof NotFoundException) throw e;
       if (e instanceof ThreadNotVisibleError) throw new NotFoundException();
       if (e instanceof AuthzUnavailableError) throw new ServiceUnavailableException("authz_unavailable");
       throw e;

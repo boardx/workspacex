@@ -13,8 +13,13 @@ import { ChatArtifactsPanel } from "@/components/chat/chat-artifacts-panel";
 import { ChatMaterialsPanel } from "@/components/chat/chat-materials-panel";
 import { RosterPanel, type RosterPanelProps } from "@/components/chat/chat-roster-panel";
 import {
-  ChatMaterialsDropOverlay, ChatSidebarUploadButton, useFileDropSurface, type ChatMaterialsUploadPort,
+  ChatMaterialsDropOverlay, useFileDropSurface, type ChatMaterialsUploadPort,
 } from "@/components/chat/chat-composer-attachments";
+import {
+  RightPanelDirectUploadButton,
+  RightPanelMaterialCard,
+  useRightPanelDirectMaterials,
+} from "@/components/chat/right-panel-direct-materials";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { ThreadKnowledgeTab, useThreadKnowledge } from "@/components/chat/knowledge/thread-knowledge-tab";
 import { onOpenClaimSources, onOpenKnowledgePanel, requestOpenClaimSources } from "@/lib/knowledge-graph-events";
@@ -41,7 +46,7 @@ import {
   type ArtifactItem, type ArtifactTab, type ArtifactTabState,
 } from "@/lib/chat-workbench/artifact-tabs";
 import { onOpenFileInRightPanel, onOpenInRightPanel } from "@/lib/chat-workbench/panel-document";
-import { ArrowLeft, Check, Copy, CornerUpLeft, Download, Maximize2, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, CornerUpLeft, Download, Maximize2, Minimize2, X } from "lucide-react";
 import { scrollToAnchor } from "@/lib/chat-workbench/scroll-to-anchor";
 
 const mobileQuery = "(max-width: 767px)";
@@ -453,6 +458,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    * 要接住：`onFiles` 走"说明为什么不能上传"的分支，不是静默丢弃。
    */
   const canUpload = attachUploadPort !== null && uploadDisabledReason === null;
+  const rightPanelMaterials = useRightPanelDirectMaterials(threadId, props.bearer);
   const [uploadNotice, setUploadNotice] = React.useState<{ readonly text: string } | { readonly key: "chatInspector.drop.nonFile" | "chatInspector.drop.unavailable" } | null>(null);
   const showMaterials = React.useCallback((notice: { readonly text: string } | { readonly key: "chatInspector.drop.nonFile" | "chatInspector.drop.unavailable" } | null) => {
     setUploadNotice(notice);
@@ -461,11 +467,11 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   // 换线程 = 换一段对话，上一段的落区说明不该跟过来（同 `useChatAttachments` 切线程清空）。
   React.useEffect(() => { setUploadNotice(null); }, [threadId]);
   const { dragActive, dragHandlers } = useFileDropSurface({
-    enabled: attachUploadPort !== null,
+    enabled: attachUploadPort !== null || Boolean(threadId),
     onFiles: (files) => {
       if (!canUpload) { showMaterials(uploadDisabledReason !== null ? { text: uploadDisabledReason } : { key: "chatInspector.drop.unavailable" }); return; }
-      showMaterials(null);
-      attachUploadPort.pickFiles(files);
+      setUploadNotice(null);
+      void rightPanelMaterials.uploadFiles(files);
     },
     onNonFile: () => showMaterials({ key: "chatInspector.drop.nonFile" }),
   });
@@ -482,20 +488,31 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
    *   折叠态与移动态照旧用类名，宽度只作用于「桌面 + 展开」这一档。
    */
   const widthKey = hostPanel?.layout === "workshop" ? "workshop-artifacts" : INSPECTOR_PANEL_ID;
-  const [width, setWidth] = React.useState(PANEL_WIDTH_DEFAULT);
+  const [width, setWidth] = React.useState(() => Math.max(PANEL_WIDTH_DEFAULT, 380));
+  const [hasCustomWidth, setHasCustomWidth] = React.useState(false);
   React.useEffect(() => {
-    const restore = () => setWidth(readPanelWidth(widthKey, window.localStorage, window.innerWidth));
+    const restore = () => {
+      const stored = readPanelWidth(widthKey, window.localStorage, window.innerWidth);
+      const hasStored = (() => {
+        try { return window.localStorage.getItem(`shell.panelWidth.${widthKey}`) !== null; } catch { return false; }
+      })();
+      setHasCustomWidth(hasStored);
+      setWidth(hasStored ? stored : Math.max(stored, 380));
+    };
     restore();
     window.addEventListener("resize", restore);
     return () => window.removeEventListener("resize", restore);
   }, [widthKey]);
   const applyWidth = React.useCallback((next: number) => {
+    setHasCustomWidth(true);
     setWidth(next);
     writePanelWidth(widthKey, next, typeof window === "undefined" ? null : window.localStorage);
   }, [widthKey]);
   const docked = useOverview && props.dockedOverview === true && !mobile;
-  const sizable = !mobile && !collapsed && !docked;
-  const floating = useOverview && sizable;
+  const sizable = !mobile && !collapsed;
+  const floating = useOverview && sizable && !docked;
+  const effectiveWidth = hasCustomWidth ? width : Math.max(width, 380);
+  const isWidePanel = effectiveWidth >= 480;
   const showOverview = useOverview && overview && !collapsed;
   const headerTrigger = docked ? props.overviewTriggerTarget : null;
   const overviewToggle = (
@@ -521,12 +538,12 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
         event.preventDefault();
         closeInspector();
       }}
-      style={sizable ? { width: `${String(width)}px` } : undefined}
+      style={sizable ? { width: `${String(effectiveWidth)}px`, minWidth: "320px" } : undefined}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border-subtle bg-panel-alt",
-        docked && !collapsed && "mx-2 mt-2 max-h-[calc(100%_-_1rem)] w-[calc(15%_-_1rem)] self-start rounded-card border border-border-subtle bg-card shadow-md",
+        docked && !collapsed && "my-2 mr-2 h-[calc(100%_-_1rem)] self-stretch rounded-card border border-border-subtle bg-card shadow-md",
         docked && collapsed && "absolute right-2 top-2 z-20 border-0 bg-transparent",
-        floating && "mx-3 mt-3 max-h-[calc(100%_-_1.5rem)] self-start rounded-card border bg-card shadow-md",
+        floating && "my-3 mr-3 h-[calc(100%_-_1.5rem)] self-stretch rounded-card border bg-card shadow-md",
         mobile ? "min-h-0 flex-1 w-full border-l-0" : collapsed ? "w-10" : undefined,
       )}
       data-testid="chat-task-workbench-inspector"
@@ -543,7 +560,7 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
       {sizable && (
         <PanelResizeHandle
           edge="left"
-          width={width}
+          width={effectiveWidth}
           onWidthChange={applyWidth}
           label={t("chatInspector.resize")}
           testId="chat-task-workbench-inspector-resize"
@@ -555,7 +572,21 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           {!collapsed && (showOverview
             ? <h2 className="text-13 font-semibold">{t("chatInspector.overview")}</h2>
             : <button type="button" className="text-13 text-muted-foreground transition-colors duration-fast hover:text-card-foreground" onClick={() => setOverview(true)}>‹ {t("chatInspector.overview")}</button>)}
-          {headerTrigger ? null : overviewToggle}
+          <div className="flex items-center gap-1">
+            {!collapsed && !mobile ? (
+              <button
+                type="button"
+                data-testid="chat-inspector-toggle-wide"
+                aria-label={isWidePanel ? "还原面板宽度" : "加宽面板"}
+                title={isWidePanel ? "还原面板宽度" : "加宽面板"}
+                onClick={() => applyWidth(isWidePanel ? 380 : 540)}
+                className="flex h-7 w-7 items-center justify-center rounded-control text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {isWidePanel ? <Minimize2 aria-hidden className="h-3.5 w-3.5" /> : <Maximize2 aria-hidden className="h-3.5 w-3.5" />}
+              </button>
+            ) : null}
+            {headerTrigger ? null : overviewToggle}
+          </div>
         </div>
       ) : <div
         role="tablist"
@@ -658,7 +689,12 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
           <section className="space-y-2 py-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-semibold">{t("chatInspector.resources")}</h3>
-              {attachUploadPort && <ChatSidebarUploadButton ctl={attachUploadPort} disabled={!hasSelection || !canUpload} />}
+              {(attachUploadPort || threadId) && (
+                <RightPanelDirectUploadButton
+                  onUploadFiles={(files) => void rightPanelMaterials.uploadFiles(files)}
+                  disabled={!hasSelection || !canUpload}
+                />
+              )}
             </div>
             <h4 className="px-2 text-12 font-medium">{t(TAB_META.artifacts.labelKey)}</h4>
             {!loading && !artifactsError && artifacts !== null && artifactsCount === 0 && generated.count === 0 && (
@@ -691,16 +727,46 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               selectTab("artifacts");
             }} />
             <h4 className="px-2 text-12 font-medium">{t("chatInspector.sources")}</h4>
-            {!loading && !materialsError && !materials?.items.length && !props.citedMessages?.some((message) => message.citations.length > 0) && (
+            {rightPanelMaterials.items.length > 0 && (
+              <div className="space-y-2" data-testid="chat-overview-direct-materials">
+                {rightPanelMaterials.items.map((item) => (
+                  <RightPanelMaterialCard
+                    key={item.id}
+                    item={item}
+                    onPreview={threadId ? () => {
+                      selectTab("artifacts");
+                      openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
+                    } : undefined}
+                    onRemove={() => rightPanelMaterials.removeItem(item.id)}
+                  />
+                ))}
+              </div>
+            )}
+            {!loading && !materialsError && !materials?.items.length && rightPanelMaterials.items.length === 0 && !props.citedMessages?.some((message) => message.citations.length > 0) && (
               <p className="px-2 text-12 text-muted-foreground">{t("chatInspector.materials.empty")}</p>
             )}
-            {materials?.items.map((item) => (
-              <OverviewRow key={item.id} label={item.filename} detail={t("chatInspector.previewItem")} onClick={() => {
-                if (!threadId) return;
-                selectTab("artifacts");
-                openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
-              }} />
-            ))}
+            {materials?.items
+              .filter((item) => !rightPanelMaterials.items.some((direct) => direct.id === item.id))
+              .map((item) => (
+                <RightPanelMaterialCard
+                  key={item.id}
+                  item={{
+                    id: item.id,
+                    filename: item.filename,
+                    mime: item.mime,
+                    bytes: item.bytes,
+                    createdAt: item.createdAt,
+                    uploadState: "ready",
+                    extractionStatus: item.extractionStatus,
+                    extractionError: item.extractionError,
+                    extractedExcerpt: (item as ChatAttachment & { extractedExcerpt?: string | null }).extractedExcerpt ?? null,
+                  }}
+                  onPreview={threadId ? () => {
+                    selectTab("artifacts");
+                    openInPanelTab({ kind: "file", id: `material:${item.id}`, title: item.filename, threadId, attachmentId: item.id, mime: item.mime });
+                  } : undefined}
+                />
+              ))}
             {props.citedMessages?.slice().reverse().flatMap((message) => message.citations.map((citation) => ({
               ...citation, messageId: message.id,
             }))).map((citation) => (
@@ -765,6 +831,9 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
               pendingCount={pendingMaterialsCount}
               uploadingCount={uploadingMaterialsCount}
               dropActive={dropActive}
+              directItems={rightPanelMaterials.items}
+              onDirectUpload={(files) => void rightPanelMaterials.uploadFiles(files)}
+              onRemoveDirect={(id) => rightPanelMaterials.removeItem(id)}
             /></>
           ) : activeTab === "artifacts" && hostPanel?.hostArtifactsOnly ? hostPanel.content : activeTab === "artifacts" ? (
             <>
