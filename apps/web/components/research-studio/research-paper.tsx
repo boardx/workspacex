@@ -1,10 +1,15 @@
+import { ResearchCanvasTools } from "./research-canvas-tools";
+import type { ReportDocument } from "@/lib/research-report-document";
 import * as React from "react";
-import { ArrowUp, ChevronDown, Loader2, X } from "lucide-react";
+import { ArrowUp, Loader2, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 
 export type PaperView = "activity" | "output" | "sources" | "history";
 
 type Props = React.PropsWithChildren<{
+  report: ReportDocument | null;
+  files: React.ReactNode;
+  prompt: (value: string) => void;
   topic: string;
   view: PaperView;
   select: (view: PaperView) => void;
@@ -16,7 +21,7 @@ type Props = React.PropsWithChildren<{
   writing: boolean;
 }>;
 
-export function ResearchPaper({ topic, view, select, open, close, output, history, sources, writing, children }: Props) {
+export function ResearchPaper({ report, files, prompt, topic, view, select, open, close, output, history, sources, writing, children }: Props) {
   const { t } = useI18n();
   const views: [PaperView, string][] = [];
   if (output) views.push(["output", t("research.canvas.output")]);
@@ -42,23 +47,15 @@ export function ResearchPaper({ topic, view, select, open, close, output, histor
       offsets.current[view] = scrollTop;
       setShowTop(scrollTop > clientHeight);
     }}>
-    <header className="sticky top-0 z-10 border-b border-border bg-card px-2 py-2 sm:px-6">
+    <header className="sticky top-0 z-10 bg-card px-2 py-3 sm:px-8">
       <div className="flex items-center gap-1 sm:gap-3">
         <span title={topic} className="min-w-0 flex-1 truncate font-medium">{topic}</span>
-        <div role="group" aria-label={t("research.canvas.view")} className="hidden shrink-0 items-center gap-1 xl:flex">
-          {views.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key}
-            onClick={() => select(key)}
-            className="min-h-11 rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-muted aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground">
-            {label}
-          </button>)}
-        </div>
-        <label className="relative shrink-0 xl:hidden">
-          <select aria-label={t("research.canvas.view")} value={view}
-            className="min-h-11 cursor-pointer appearance-none rounded-full bg-muted py-2 pl-4 pr-9 text-sm font-medium focus-visible:outline-primary"
+        <ResearchCanvasTools view={view} report={report} files={files} prompt={prompt} views={views} select={select}/>
+        <label className="sr-only">
+          <select aria-label={t("research.canvas.view")} value={view} tabIndex={-1}
             onChange={event => select(event.target.value as PaperView)}>
-            {views.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            {views.map(([key,label])=><option key={key} value={key}>{label}</option>)}
           </select>
-          <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-primary" />
         </label>
         {showTop && <button type="button" aria-label={t("research.canvas.top")} title={t("research.canvas.top")}
           className="grid size-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted"
