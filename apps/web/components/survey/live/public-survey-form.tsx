@@ -1,5 +1,5 @@
 "use client";
-import { pageForItems, surveyQuestionPages } from "@/lib/survey/question-pages";
+import { mergePageErrors, pageForItems, surveyQuestionPages } from "@/lib/survey/question-pages";
 import { useI18n } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
@@ -55,6 +55,11 @@ function SurveySession({ token }: { token: string }) {
   const [pendingMaterialOperations, setPendingMaterialOperations] = React.useState(0);
   const [done, setDone] = React.useState(false);
   const submittedHere = React.useRef(false);
+  const lastEdited = React.useRef<string>();
+  const submitFailure = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => {
+    if (error && !busy) submitFailure.current?.focus();
+  }, [error, busy]);
   const confirmation = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
     if (done && submittedHere.current) confirmation.current?.focus();
@@ -112,27 +117,30 @@ function SurveySession({ token }: { token: string }) {
     !isSurveyAnswerEmpty(answers[q.id]) && !validateSurveyAnswer(q, answers[q.id]).length,
   ).map(q => q.id));
   const required = questions.filter(q => q.required);
-  const remaining = required.filter(q => !completed.has(q.id)).length;
+  const missing = required.filter(q => !completed.has(q.id));
+  const remaining = missing.length;
   const invalidQuestions = questions.filter(q => errors[q.id]?.length);
   const currentPage = Math.min(page, pages.length - 1);
   const stepQuestion = singleStep && pages[currentPage]?.find(q => !isSurveyPageElement(q));
   const [returnPoint, setReturnPoint] = React.useState<{ index: number; ids: Set<string> }>();
   const originalPage = returnPoint ? pages.findIndex(items => items.some(q => returnPoint.ids.has(q.id))) : -1;
   const returnPage = originalPage >= 0 ? originalPage : Math.min(returnPoint?.index ?? currentPage, pages.length - 1);
+  const returnQuestion = singleStep && pages[returnPage]?.find(q => numbers.has(q.id));
   const pageBody = React.useRef<HTMLFieldSetElement>(null);
   const pageIndicator = React.useRef<HTMLParagraphElement>(null);
-  const focusAfterNavigation = React.useRef(false);
+  const focusAfterNavigation = React.useRef<{ questionId?: string }>();
   React.useEffect(() => {
-    if (focusAfterNavigation.current) {
-      pageIndicator.current?.focus({ preventScroll: true });
-      pageBody.current?.scrollIntoView?.({ block: "start" });
-      focusAfterNavigation.current = false;
-    }
+    const destination = focusAfterNavigation.current;
+    if (!destination) return;
+    const target = destination.questionId ? document.getElementById(`answer-${destination.questionId}`) : null;
+    (target ?? pageIndicator.current)?.focus({ preventScroll: true });
+    (target ?? pageBody.current)?.scrollIntoView?.({ block: target ? "center" : "start" });
+    focusAfterNavigation.current = undefined;
   }, [currentPage, singleStep]);
 
-  function navigatePage(next: number) {
+  function navigatePage(next: number, questionId?: string) {
     setReturnPoint(undefined);
-    focusAfterNavigation.current = true;
+    focusAfterNavigation.current = { questionId };
     setPage(next);
   }
 
@@ -169,6 +177,10 @@ function SurveySession({ token }: { token: string }) {
         attachmentId: string;
         name: string;
       };
+      if (typeof result?.attachmentId !== "string" || !result.attachmentId.trim() ||
+          typeof result.name !== "string" || !result.name.trim()) {
+        throw new Error(t("studioSuite.survey.uploadFailed"));
+      }
       setAttachmentNames(current => ({ ...current, [result.attachmentId]: result.name }));
       return { id: result.attachmentId, name: result.name };
     } finally {
@@ -192,6 +204,7 @@ function SurveySession({ token }: { token: string }) {
     if (edit && targetPage >= 0 && targetPage !== currentPage) {
       setReturnPoint({ index: currentPage, ids: new Set(pages[currentPage]!.map(q => q.id)) });
     }
+    lastEdited.current = question.id;
     if (targetPage >= 0) setPage(targetPage);
     requestAnimationFrame(() => {
       const invalid = participantFieldIssues(question, answers[question.id]).keys().next().value;
@@ -209,7 +222,7 @@ function SurveySession({ token }: { token: string }) {
         .map((q) => [q.id, validateSurveyAnswer(q, answers[q.id])])
         .filter(([, messages]) => (messages as string[]).length),
     );
-    setErrors(next);
+    setErrors(previous => mergePageErrors(visible, items, previous, next));
     const first = items.find(q => next[q.id]?.length);
     if (first) {
       setError(null);
@@ -258,6 +271,13 @@ function SurveySession({ token }: { token: string }) {
           body: { ...payload, durationSeconds: previousAttempt.current.durationSeconds },
         },
       );
+      // Keep retry data only until the server has acknowledged the response.
+      previousAttempt.current = undefined;
+      uploadSession.current = undefined;
+      uploadToken.current = undefined;
+      setAttachmentNames({});
+      setAnswers({});
+      setMarked(new Set());
       submittedHere.current = true;
       setDone(true);
     } catch (err) {
@@ -321,7 +341,8 @@ function SurveySession({ token }: { token: string }) {
                   onClick={() => {
                     const nextPages = surveyQuestionPages(visible, !singleStep);
                     setSingleStep(!singleStep);
-                    navigatePage(pageForItems(nextPages, pages[currentPage]!));
+                    if (stepQuestion) lastEdited.current = stepQuestion.id;
+                    navigatePage(pageForItems(nextPages, pages[currentPage]!, lastEdited.current), stepQuestion ? stepQuestion.id : undefined);
                   }}>
                   {t(singleStep ? "survey.public.byPage" : "survey.public.singleStep")}
                 </Button>
@@ -342,36 +363,55 @@ function SurveySession({ token }: { token: string }) {
           <form noValidate onSubmit={(event) => void submit(event)} onKeyDown={event => {
             const input = event.target;
             if (event.key === "Enter" && !event.nativeEvent.isComposing && input instanceof HTMLInputElement &&
-              ["text", "number", "email", "tel", "url", "search"].includes(input.type)) event.preventDefault();
+              ["text", "number", "email", "tel", "url", "search", "date", "time", "datetime-local"].includes(input.type)) event.preventDefault();
           }}>
             <div className="sticky top-0 z-10 space-y-2 border-y border-border bg-card px-5 py-3 sm:px-9">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-13 tabular-nums">
                 <p className="font-medium">{t("survey.public.completed", { answered: completed.size, total: questions.length })}</p>
                 <p className="text-muted-foreground">
                   {required.length > 0 && <span aria-hidden="true" className="mr-1">*</span>}
-                  {requiredStatus}
+                  {missing[0] ? (
+                    <button type="button" className="text-accent-foreground underline underline-offset-4"
+                      title={locale === "en" ? "Go to the first incomplete required question" : "定位首道未完成的必答题"}
+                      disabled={busy || !!pendingMaterialOperations}
+                      onClick={() => focusQuestion(missing[0]!, true)}>
+                      {requiredStatus}
+                    </button>
+                  ) : requiredStatus}
                 </p>
               </div>
-              {pages.length > 1 && !singleStep && (
+              {pages.length > 1 && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <select aria-label={t("survey.public.directory")} value={currentPage}
+                  <select aria-label={singleStep ? (locale === "en" ? "Question directory" : "题目目录") : t("survey.public.directory")} value={currentPage}
                     className="h-9 min-w-0 max-w-full rounded-control border border-input bg-background px-2 text-13"
                     disabled={busy || !!pendingMaterialOperations} onChange={e => navigatePage(Number(e.target.value))}>
-                    {pages.map((items, index) => (
-                      <option key={index} value={index}>{t("survey.public.pageOverview", {
-                        page: index + 1,
-                        count: items.filter(q => completed.has(q.id)).length,
-                        total: items.filter(q => numbers.has(q.id)).length,
-                      })}</option>
-                    ))}
+                    {pages.map((items, index) => {
+                      const q = singleStep && items.find(item => numbers.has(item.id));
+                      return (
+                        <option key={index} value={index}>
+                          {q ? `Q${numbers.get(q.id)} · ${q.title} ${completed.has(q.id) ? "✓" : q.required ? "*" : ""}` : t("survey.public.pageOverview", {
+                            page: index + 1,
+                            count: items.filter(item => completed.has(item.id)).length,
+                            total: items.filter(item => numbers.has(item.id)).length,
+                          })}
+                        </option>
+                      );
+                    })}
                   </select>
                   {returnPage !== currentPage && (
                     <Button type="button" size="sm" variant="outline" onClick={() => navigatePage(returnPage)}
                       disabled={busy || !!pendingMaterialOperations}>
-                      {t("survey.public.returnPage", { page: returnPage + 1 })}
+                      {returnQuestion
+                        ? (locale === "en" ? `Return to Q${numbers.get(returnQuestion.id)}` : `返回第 ${numbers.get(returnQuestion.id)} 题`)
+                        : t("survey.public.returnPage", { page: returnPage + 1 })}
                     </Button>
                   )}
                 </div>
+              )}
+              {!!pendingMaterialOperations && (
+                <p aria-live="polite" className="text-13 text-muted-foreground">
+                  {locale === "en" ? "Processing uploads. Navigation and submission will resume when ready." : "正在处理附件，完成后可以继续翻页或提交。"}
+                </p>
               )}
               {offline && <p className="text-13 text-warning" role="alert">{t("survey.public.offline")}</p>}
               {questions.length > 0 && (
@@ -423,7 +463,9 @@ function SurveySession({ token }: { token: string }) {
                           upload={upload}
                           attachmentNames={attachmentNames}
                           removeUpload={removeUpload}
+                          onPreparationChange={active => setPendingMaterialOperations(count => count + (active ? 1 : -1))}
                           onChange={(value) => {
+                            lastEdited.current = question.id;
                             setAnswers(current => ({ ...current, [question.id]: value }));
                             if (errors[question.id]?.length) {
                               const messages = validateSurveyAnswer(question, value);
@@ -432,11 +474,11 @@ function SurveySession({ token }: { token: string }) {
                           }}
                         />
                         {!isSurveyAnswerEmpty(answers[question.id]) &&
-                          (singleStep ? !["file", "signature"].includes(question.type)
-                            : !question.required && ["single", "image_single", "scale", "nps", "rating", "slider", "ranking", "matrix_single", "matrix_scale"].includes(question.type)) && (
+                          !["file", "signature"].includes(question.type) && (singleStep || !question.required) && (
                             <Button type="button" variant="ghost" size="sm" className="mt-2 text-muted-foreground"
                               aria-describedby={`answer-title-${question.id}`}
                               onClick={() => {
+                                lastEdited.current = question.id;
                                 setAnswers(current => {
                                   const next = { ...current };
                                   delete next[question.id];
@@ -445,7 +487,8 @@ function SurveySession({ token }: { token: string }) {
                                 setErrors(current => ({ ...current, [question.id]: [] }));
                                 document.getElementById(`answer-${question.id}`)?.focus();
                               }}>
-                              {t(singleStep ? "survey.public.clearAnswer" : "survey.public.clearChoice")}
+                              {t(!singleStep && ["single", "image_single", "scale", "nps", "rating", "slider", "ranking", "matrix_single", "matrix_scale"].includes(question.type)
+                                ? "survey.public.clearChoice" : "survey.public.clearAnswer")}
                             </Button>
                           )}
                       </div>
@@ -465,7 +508,7 @@ function SurveySession({ token }: { token: string }) {
                   </div>
                 </div>
               )}
-              {error && <p role="alert" className="pb-4 text-13 text-destructive">{errorMessage}</p>}
+              {error && <p ref={submitFailure} tabIndex={-1} role="alert" className="pb-4 text-13 text-destructive">{errorMessage}</p>}
               <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border py-5">
                 <AnswerReview questions={questions} answers={answers} names={attachmentNames} completed={completed} marked={marked}
                   disabled={busy || !!pendingMaterialOperations} onNavigate={q => focusQuestion(q, true)} />

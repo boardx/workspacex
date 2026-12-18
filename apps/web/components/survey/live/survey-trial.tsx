@@ -18,7 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useI18n } from "@/lib/i18n/provider";
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
-import { pageForItems, surveyQuestionPages } from "@/lib/survey/question-pages";
+import { participantFieldIssues } from "@/lib/survey/participant-fields";
+import { mergePageErrors, pageForItems, surveyQuestionPages } from "@/lib/survey/question-pages";
 import { surveyQuestionTypeLabel } from "@/lib/survey/question-display";
 import { assessPublishReadiness } from "@/lib/survey/publish-readiness";
 import { SurveyQuestionRenderer } from "./question-renderer";
@@ -52,6 +53,7 @@ const material = (q: Question) => q.type === "file" || q.type === "signature";
 function skippedBy(questions: Question[], visible: Question[], answers: Record<string, SurveyAnswerValue>) {
   const byId = new Map<string, number>();
   const index = new Map(questions.map((q, i) => [q.id, i]));
+  const numbers = new Map(questions.filter(q => !isSurveyPageElement(q)).map((q, i) => [q.id, i + 1]));
   for (const q of visible) {
     const value = answers[q.id];
     if (!q.config?.jumpTo?.length || isSurveyAnswerEmpty(value) || validateSurveyAnswer(q, value).length) continue;
@@ -59,7 +61,7 @@ function skippedBy(questions: Question[], visible: Question[], answers: Record<s
     const jump = q.config.jumpTo.find(rule => selected.includes(rule.optionId));
     if (!jump) continue;
     const target = index.get(jump.targetId) ?? -1;
-    for (let i = index.get(q.id)! + 1; i < target; i++) byId.set(questions[i]!.id, q.order);
+    for (let i = index.get(q.id)! + 1; i < target; i++) byId.set(questions[i]!.id, numbers.get(q.id) ?? q.order);
   }
   return byId;
 }
@@ -82,7 +84,8 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
   const indicator = React.useRef<HTMLParagraphElement>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
   const activeStep = React.useRef<HTMLLIElement>(null);
-  const firstError = React.useRef<string | null>(null);
+  const lastEdited = React.useRef<string>();
+  const [target, setTarget] = React.useState<{ id: string; field?: string }>();
   const visible = visibleSurveyQuestions(questions, answers);
   const visibleSet = new Set(visible);
   const skipped = skippedBy(questions, visible, answers);
@@ -94,7 +97,8 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
   const step = focused && items.find(q => !isSurveyPageElement(q));
   const stepIndex = step ? fields.indexOf(step) + 1 : 0;
   const { estimatedSeconds } = assessPublishReadiness({ questions, blockers: [] });
-  const answered = visible.filter(q => !isSurveyPageElement(q) && !material(q) && !isSurveyAnswerEmpty(answers[q.id]));
+  const eligible = visible.filter(q => !isSurveyPageElement(q) && !material(q));
+  const answered = eligible.filter(q => !isSurveyAnswerEmpty(answers[q.id]) && !validateSurveyAnswer(q, answers[q.id]).length);
 
   React.useLayoutEffect(() => {
     // Scroll only the route list. On narrow screens it sits below the question.
@@ -107,19 +111,28 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
     else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
   }, [stepIndex, intro, complete]);
   React.useLayoutEffect(() => {
-    if (!firstError.current) {
-      (complete || intro ? scroller.current : indicator.current ?? heading.current)?.focus({ preventScroll: true });
-      if (scroller.current) scroller.current.scrollTop = 0;
-    }
+    (complete || intro ? scroller.current : indicator.current ?? heading.current)?.focus({ preventScroll: true });
+    if (scroller.current) scroller.current.scrollTop = 0;
   }, [complete, focused, intro]);
   React.useLayoutEffect(() => {
-    if (firstError.current) {
-      const target = document.getElementById(`answer-${firstError.current}`);
-      firstError.current = null;
-      target?.focus();
-      target?.scrollIntoView?.({ block: "center" });
-    }
-  }, [errors]);
+    if (!target) return;
+    const id = `answer-${target.id}`;
+    const field = target.field && document.getElementById(`${id}-${target.field}`);
+    const element = field || document.getElementById(id);
+    element?.focus();
+    element?.scrollIntoView?.({ block: "center" });
+    setTarget(undefined);
+  }, [target]);
+  function visit(q: Question, invalid = false) {
+    const pageIndex = pages.findIndex(group => group.includes(q));
+    if (pageIndex < 0) return;
+    setComplete(false);
+    setIntro(false);
+    setPage(pageIndex);
+    lastEdited.current = q.id;
+    const field = invalid ? participantFieldIssues(q, answers[q.id]).keys().next().value : undefined;
+    setTarget({ id: q.id, field });
+  }
   function navigate(next: number) {
     setPage(next);
     indicator.current?.focus({ preventScroll: true });
@@ -136,12 +149,9 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
         first ??= q;
       }
     }
-    setErrors(invalid);
-    if (first) {
-      const target = first;
-      firstError.current = target.id;
-      setPage(pages.findIndex(group => group.includes(target)));
-    } else if (last) setComplete(true);
+    setErrors(previous => mergePageErrors(visible, last ? visible : items, previous, invalid));
+    if (first) visit(first, true);
+    else if (last) setComplete(true);
     else navigate(current + 1);
   }
   function reviewAnswer(question: Question) {
@@ -155,6 +165,9 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
     return formatSurveyAnswer(question, answer);
   }
   function restart() {
+    if (!complete && Object.values(answers).some(answer => !isSurveyAnswerEmpty(answer)) &&
+        !window.confirm(locale === "en" ? "Discard these trial answers and start over?" : "清空本次试填回答并重新开始？")) return;
+    lastEdited.current = undefined;
     setComplete(false);
     setAnswers({});
     setErrors({});
@@ -163,11 +176,16 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
   }
   function switchMode() {
     const nextPages = surveyQuestionPages(visible, !focused);
-    setIntro(!focused && current === 0 && !answered.length);
+    if (step && !intro) {
+      lastEdited.current = step.id;
+      setTarget({ id: step.id });
+    }
+    setIntro(!focused && current === 0 && !lastEdited.current);
     setFocused(!focused);
-    navigate(pageForItems(nextPages, items));
+    navigate(pageForItems(nextPages, items, lastEdited.current));
   }
   function clearAnswer(q: Question) {
+    lastEdited.current = q.id;
     setAnswers(previous => {
       const next = { ...previous };
       delete next[q.id];
@@ -180,7 +198,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
   const title = surveyTitle || t("survey.design.untitledSurvey");
   const path = (
     <ol aria-label={t("survey.design.trialRoute")} className="max-h-64 divide-y divide-border overflow-auto">
-      {fields.map(q => {
+      {fields.map((q, index) => {
         const name = q.title || t("survey.design.untitledQuestion");
         const active = !intro && step === q;
         return (
@@ -188,10 +206,16 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
             className={`flex items-center justify-between gap-2 rounded-control px-2 ${active ? "bg-accent font-medium text-accent-foreground" : ""}`}>
             <button type="button" aria-label={t("survey.design.editFromTrial", { title: name })}
               className="min-w-0 break-words py-2 text-left transition-colors hover:text-accent-foreground hover:underline" onClick={() => onExit(q.id)}>
-              {q.order}. {name}
+              {index + 1}. {name}
             </button>
             <span className="max-w-[50%] shrink-0 text-right text-12 text-muted-foreground">
-              {visibleSet.has(q) ? t("survey.design.trialShown")
+              {visibleSet.has(q) ? (
+                <button type="button" className="py-2 text-accent-foreground underline underline-offset-4"
+                  aria-label={locale === "en" ? `Go to question ${index + 1}: ${name}` : `定位第 ${index + 1} 题，${name}`}
+                  onClick={() => visit(q)}>
+                  {t("survey.design.trialShown")}
+                </button>
+              )
                 : skipped.has(q.id) ? t("survey.design.trialSkipped", { index: skipped.get(q.id)! })
                 : t("survey.design.trialHidden")}
             </span>
@@ -214,7 +238,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
               {t(focused ? "survey.public.byPage" : "survey.public.singleStep")}
             </Button>
           )}
-          {focused && !intro && !complete && <Button type="button" variant="ghost" onClick={restart}>{t("survey.design.restartTrial")}</Button>}
+          {!intro && !complete && fields.length > 0 && <Button type="button" variant="ghost" onClick={restart}>{t("survey.design.restartTrial")}</Button>}
           <Button type="button" variant="outline" onClick={() => onExit()}>{t("survey.design.exitTrial")}</Button>
         </div>
       </div>
@@ -245,10 +269,15 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
                 <h2 className="text-16 font-semibold">{t("survey.design.trialResult")}</h2>
                 <p className="text-13 text-muted-foreground">{t("survey.design.trialLocal", { count: answered.length })}</p>
                 <dl className="divide-y divide-border">
-                  {answered.map(q => (
+                  {eligible.map(q => (
                     <div key={q.id} className="space-y-1 break-words py-3">
-                      <dt className="text-13 text-muted-foreground">{q.title}</dt>
-                      <dd className="whitespace-pre-wrap text-14">{reviewAnswer(q)}</dd>
+                      <dt className="flex items-center justify-between gap-2 text-13 text-muted-foreground">
+                        <span className="min-w-0">{q.title}</span>
+                        <button type="button" className="shrink-0 text-accent-foreground underline underline-offset-4"
+                          aria-label={locale === "en" ? `Edit answer to ${q.title}` : `修改回答，${q.title}`}
+                          onClick={() => visit(q)}>{locale === "en" ? "Edit" : "修改"}</button>
+                      </dt>
+                      <dd className="whitespace-pre-wrap text-14">{isSurveyAnswerEmpty(answers[q.id]) ? t("survey.public.unanswered") : reviewAnswer(q)}</dd>
                     </div>
                   ))}
                 </dl>
@@ -281,8 +310,10 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
                       {step ? t("survey.public.stepCount", { index: stepIndex, count: fields.length })
                         : t("survey.design.pageCount", { page: current + 1, total: pages.length })}
                     </p>
-                    {step && <Progress value={stepIndex} max={fields.length} label={t("survey.public.progress")} className="[&>div]:bg-accent-foreground" />}
                   </div>
+                )}
+                {!!eligible.length && (
+                  <Progress value={answered.length} max={eligible.length} label={t("survey.public.progress")} className="[&>div]:bg-accent-foreground" />
                 )}
                 {items.length ? items.map(q => (
                   <div key={q.id} className={focused ? "min-w-0 [&>fieldset>legend]:text-18 [&>fieldset>legend]:font-semibold" : "min-w-0"}>
@@ -300,11 +331,16 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
                     <SurveyQuestionRenderer question={q} value={answers[q.id]} participant showRequiredMark={!focused}
                       errors={errors[q.id]?.map(message => displaySurveyAnswerMessage(q, message, t))}
                       onChange={value => {
+                        lastEdited.current = q.id;
                         setAnswers(previous => ({ ...previous, [q.id]: value }));
                         if (errors[q.id]?.length) {
                           setErrors(previous => ({ ...previous, [q.id]: validateSurveyAnswer(q, value) }));
                         }
                       }} />
+                    {!focused && !material(q) && !isSurveyAnswerEmpty(answers[q.id]) && (
+                      <Button type="button" size="sm" variant="ghost" aria-describedby={`answer-title-${q.id}`}
+                        className="mt-2 text-muted-foreground" onClick={() => clearAnswer(q)}>{t("survey.public.clearAnswer")}</Button>
+                    )}
                   </div>
                 )) : <p className="py-16 text-center text-13 text-muted-foreground">{t("survey.design.trialEmpty")}</p>}
                 {items.length > 0 && (
