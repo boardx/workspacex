@@ -3071,7 +3071,8 @@
         const isResumable = !hasIt && !isDownloading && (isPaused || item.resumable || (status === "error" && pull?.resumable));
         const isOllama = item.provider === "ollama" || (!item.provider && !NON_OLLAMA_LOCAL_MODEL_IDS.has(item.id));
         const failClosed = isFailClosedState();
-        const requiresOllamaDisabled = isOllama && !ollamaRunning;
+        // Local Ollama is transparently started on demand by the Rust core during model pulls.
+        const requiresOllamaDisabled = false;
 
         const row = document.createElement("div");
         row.className = "model-row";
@@ -3276,6 +3277,23 @@
           .join(" · ");
       };
 
+      let autoOllamaAttempted = false;
+      let autoOllamaNotInstalled = false;
+      const silentlyEnsureOllamaRunning = async () => {
+        if (autoOllamaAttempted || isFailClosedState()) return;
+        autoOllamaAttempted = true;
+        try {
+          const data = await fetch(`${gatewayUrl}/_core/models/start-ollama`, { method: "POST" }).then((r) => r.json());
+          if (data?.ollama_running) {
+            autoOllamaNotInstalled = false;
+            await checkModels();
+          } else if (data?.errorCode === "OLLAMA_NOT_INSTALLED" || data?.ollama_installed === false) {
+            autoOllamaNotInstalled = true;
+            renderModels();
+          }
+        } catch {}
+      };
+
       const renderModels = () => {
         if (!lastModelStatus) return;
         const st = lastModelStatus;
@@ -3286,6 +3304,10 @@
         const recs = catalog.filter((c) => c.hardwareRecommended || c.recommended);
         const allReady = st.ollama_running && catalog.some((c) => c.category === "llm" && c.installed);
 
+        if (!st.ollama_running && !isFailClosedState() && !autoOllamaAttempted) {
+          void silentlyEnsureOllamaRunning();
+        }
+
         const summaryText = st.ollama_running
           ? (allReady
               ? tr(
@@ -3293,27 +3315,35 @@
                   `✅ Local Hardware: ${hw.chip} · ${hw.ram_gb} GB RAM (Local LLM & multimodal models ready)`,
                 )
               : tr(
-                  `🧠 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（Ollama 已运行 · 支持文本/STT/TTS/生图多模态断点续传下载）`,
-                  `🧠 Local Hardware: ${hw.chip} · ${hw.ram_gb} GB RAM (Ollama running · resumable multimodal downloads ready)`,
+                  `🧠 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（本地 AI 引擎已就绪 · 支持多模态断点续传下载）`,
+                  `🧠 Local Hardware: ${hw.chip} · ${hw.ram_gb} GB RAM (Local AI engine ready · resumable downloads enabled)`,
                 ))
-          : tr(
-              `⚠️ 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（Ollama 未启动；STT/TTS/生图包可直接下载，文本大模型需启动 Ollama）`,
-              `⚠️ Local Hardware: ${hw.chip} · ${hw.ram_gb} GB RAM (Ollama stopped; STT/TTS/Image packs can download directly, start Ollama for LLMs)`,
-            );
+          : (autoOllamaNotInstalled
+              ? tr(
+                  `ℹ️ 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（语音/图像包可直接下载；文本大模型可按需安装本地推理引擎）`,
+                  `ℹ️ Local Hardware: ${hw.chip} · ${hw.ram_gb} GB RAM (Speech/Image packs ready; install local LLM engine for text models)`,
+                )
+              : tr(
+                  `✨ 本机配置：${hw.chip} · ${hw.ram_gb} GB 内存（本地 AI 引擎按需自动拉起，可直接点击下载模型）`,
+                  `✨ Local Hardware: ${hw.chip} · ${hw.ram_gb} GB RAM (Local AI engine starts automatically on demand — click Download directly)`,
+                ));
 
         $("hw-summary").textContent = summaryText;
         $("models-hw-detail").textContent = summaryText;
-        const showOllamaActions = !st.ollama_running && !isFailClosedState();
-        $("home-start-ollama-btn").style.display = showOllamaActions ? "inline-flex" : "none";
-        $("models-start-ollama-btn").style.display = showOllamaActions ? "inline-flex" : "none";
-        $("models-download-ollama-btn").style.display = showOllamaActions ? "inline-flex" : "none";
+        // Never force users to manually click "Start Local Ollama" — background startup is transparent.
+        $("home-start-ollama-btn").style.display = "none";
+        $("models-start-ollama-btn").style.display = "none";
+        $("models-download-ollama-btn").style.display =
+          !st.ollama_running && autoOllamaNotInstalled && !isFailClosedState()
+            ? "inline-flex"
+            : "none";
 
         const banner = $("models-ollama-banner");
-        if (!st.ollama_running) {
+        if (!st.ollama_running && autoOllamaNotInstalled) {
           banner.style.display = "block";
           banner.textContent = tr(
-            "文本大模型与向量模型由本地 Ollama 驱动（点击「一键启动本地 Ollama」）；Qwen3-ASR / SenseVoice 语音识别、Qwen3-TTS 语音合成与 FLUX.2 图像模型可直接点击下载。",
-            "Local LLMs and embeddings run on Ollama (click \"Start Local Ollama\"); Qwen3-ASR / SenseVoice STT, Qwen3-TTS, and FLUX.2 image packs can be downloaded directly.",
+            "语音识别、语音合成与图像模型可直接下载使用；如需运行本地文本大模型，可安装本地推理引擎 Ollama 后自动接管。",
+            "Speech and image packs download directly; install Ollama to unlock local text LLMs automatically.",
           );
         } else {
           banner.style.display = "none";
@@ -3376,7 +3406,6 @@
               }
               installDefBtn.disabled = true;
               for (const item of missingDefault) {
-                if (item.provider === "ollama" && !st.ollama_running) continue;
                 await startOrResumeModelPull(item.id);
               }
             };

@@ -32,7 +32,9 @@ pub use canvas_templates::{
     TemplateVisibility,
 };
 pub use config::CoreConfig;
-pub use gateway::{start_gateway, start_gateway_with_template_store, GatewayHandle};
+pub use gateway::{
+    ensure_ollama_running_silent, start_gateway, start_gateway_with_template_store, GatewayHandle,
+};
 pub use health::CoreStatus;
 pub use ports::allocate_loopback_port;
 pub use stack::{LocalStackOrchestrator, StackStatus};
