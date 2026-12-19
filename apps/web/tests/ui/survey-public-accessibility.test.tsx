@@ -55,6 +55,32 @@ it("filters review by flag, incomplete status and title, retaining original numb
   expect(dialog.getByRole("button",{name:/第 2 题/})).toHaveTextContent("补充");
   change(dialog.getByRole("searchbox"),"跳过题");
   expect(dialog.getByText("没有匹配的题目")).toBeVisible();
+  fireEvent.click(dialog.getByRole("button",{name:"查看全部题目"}));
+  expect(dialog.getByRole("button",{name:"全部题目",pressed:true})).toHaveFocus();
+  expect(dialog.getAllByRole("listitem")).toHaveLength(2);
+  expect(dialog.queryByText("跳过题")).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("restores all questions after a flagged search misses, preserving answers and flags", async () => {
+  await show([q,tail],"en");
+  change(screen.getByLabelText("建议"),"已解决");
+  change(screen.getByLabelText("补充"),"请回访");
+  click("Flag question 2");
+  click("Review answers (1 flagged)");
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button",{name:"Flagged only"}));
+  const search = dialog.getByRole("searchbox");
+  change(search,"建议");
+  expect(dialog.getByText("No matching questions")).toBeVisible();
+  fireEvent.click(dialog.getByRole("button",{name:"Show all questions"}));
+  expect(search).toHaveValue("");
+  expect(dialog.getByRole("button",{name:"All questions",pressed:true})).toHaveFocus();
+  expect(dialog.getByRole("button",{name:/Question 1/})).toHaveTextContent("已解决");
+  const second = dialog.getByRole("button",{name:/Question 2/});
+  expect(within(second).getByText("Flagged")).toBeVisible();
+  expect(second).toHaveTextContent("请回访");
+  expect(dialog.queryByText("No matching questions")).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
 });
 

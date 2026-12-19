@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ZoomIn } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -17,6 +17,7 @@ export function GraphicView({
 }) {
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(100);
+  const trigger = useRef<HTMLButtonElement>(null);
   const label = en ? "Enlarge chart" : "放大图表";
   const uri = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(graphic.svg);
   const img = (
@@ -35,10 +36,12 @@ export function GraphicView({
       <div className="relative">
         {img}
         <button
+          ref={trigger}
           type="button"
           aria-label={label + " " + (graphic.title || graphic.alt.slice(0, 18))}
           onClick={() => {
-            setZoom(100);
+            // A 900px chart plus the dialog gutters needs a desktop viewport.
+            setZoom(window.innerWidth < 1024 ? 0 : 100);
             setOpen(true);
           }}
           className="absolute inset-0 flex items-start justify-end rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
@@ -57,9 +60,15 @@ export function GraphicView({
         <figcaption className="text-12 leading-relaxed text-muted-foreground">{graphic.source}</figcaption>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-5xl overflow-auto">
+        <DialogContent
+          className="max-w-5xl overflow-auto"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            trigger.current?.focus();
+          }}
+        >
           <DialogTitle className="pr-6">{graphic.title || label}</DialogTitle>
-          <div className="flex items-center gap-2 text-13">
+          <div className="flex flex-wrap items-center gap-2 text-13">
             <Button
               variant="outline"
               size="sm"

@@ -319,8 +319,11 @@ describe('live survey workspace persistence',()=>{
   expect(screen.getByLabelText('问卷名称')).toHaveValue('服务端保存的标题');
   expect(screen.getByRole('button',{name:'发布回收'})).toBeEnabled();
   fireEvent.change(screen.getByLabelText('问卷名称'),{target:{value:'再次修改'}});
+  expect(screen.getByText('有未保存修改')).toBeInTheDocument();
+  expect(screen.queryByText('修改已保存')).not.toBeInTheDocument();
   request.mockResolvedValueOnce(runtime({version:6,title:'再次修改'}));
   await flushAutosave();
+  expect(await screen.findByText('修改已保存')).toBeInTheDocument();
   await waitFor(()=>expect(request).toHaveBeenCalledWith('/surveys/saved-survey/source',expect.objectContaining({body:expect.objectContaining({expectedVersion:5})}),expect.anything()));
  });
  it('refreshes the draft and write version together when another tab saves a design', async () => {

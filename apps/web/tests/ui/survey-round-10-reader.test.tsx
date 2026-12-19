@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { it, expect } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { it, expect, vi } from "vitest";
+import { GraphicView } from "@/components/survey/insight/graphic-view";
 import { createSurveyQuestion } from "@repo/contracts/survey-question-types";
 import type { SurveyResponse } from "@repo/contracts/survey";
 import { InsightStudio } from "@/components/survey/insight/studio";
@@ -69,7 +70,7 @@ it("restores independent edits after navigation, regeneration and a date change 
   ui.rerender(page(responses.slice(1)));
   expect(button("导出 Markdown")).toBeDisabled();
 });
-it("finds evidence by table content, moves focus to the matching chapter and guards dirty dismissal", () => {
+it("finds evidence by table content, moves focus to the matching chapter and guards dirty dismissal", async () => {
   render(page());
   click("生成图文报告");
   click("生成调查报告");
@@ -79,11 +80,45 @@ it("finds evidence by table content, moves focus to the matching chapter and gua
   click("回到封面");
   expect(paper()).toHaveFocus();
   click("编辑报告");
+  const summary = screen.getByLabelText("执行摘要");
+  summary.focus();
   change("执行摘要", "修改内容");
-  fireEvent.keyDown(screen.getByLabelText("执行摘要"), { key: "Escape" });
-  expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("放弃未保存的修改");
+  fireEvent.keyDown(summary, { key: "Escape" });
+  expect(screen.getByRole("alertdialog", { name: "放弃未保存的修改？" })).toBeInTheDocument();
+  expect(button("继续编辑")).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "保存修改" })).toBeNull();
+  fireEvent.keyDown(button("继续编辑"), { key: "Escape" });
+  await waitFor(() => expect(summary).toHaveFocus());
+  fireEvent.keyDown(summary, { key: "Escape" });
   click("继续编辑");
-  expect(screen.getByLabelText("执行摘要")).toHaveValue("修改内容");
+  await waitFor(() => expect(summary).toHaveFocus());
+  expect(summary).toHaveValue("修改内容");
+  fireEvent.keyDown(summary, { key: "Escape" });
+  click("放弃修改");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(paper()).not.toHaveTextContent("修改内容");
+});
+it("fits a phone chart on open, permits zooming, and returns focus to its own trigger", async () => {
+  render(<GraphicView en={false} graphic={{
+    kind: "graphic", title: "成本", alt: "盈亏平衡点 167", height: 380, source: "", svg: "<svg/>",
+  }} />);
+  const trigger = button("放大图表 成本");
+  try {
+    vi.stubGlobal("innerWidth", 390);
+    fireEvent.click(trigger);
+    expect(button("重置缩放")).toHaveTextContent("适应");
+    click("放大");
+    expect(button("重置缩放")).toHaveTextContent("100%");
+    fireEvent.keyDown(button("放大"), { key: "Escape" });
+    await waitFor(() => expect(trigger).toHaveFocus());
+    vi.stubGlobal("innerWidth", 1280);
+    fireEvent.click(trigger);
+    expect(button("重置缩放")).toHaveTextContent("100%");
+    click("关闭");
+    await waitFor(() => expect(trigger).toHaveFocus());
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 it("exports a structured text alternative and escapes Markdown, raw HTML and table delimiters", () => {
   const draft = buildPaper(

@@ -40,8 +40,10 @@ const spacing = (line: number, before = 0, after = 0) => ({
 const line = (color: string, size = 5, space = 0) => ({ style: BorderStyle.SINGLE, size, color, space });
 const none = { style: BorderStyle.NONE, size: 0 };
 const shade = (fill: string) => ({ type: ShadingType.CLEAR, color: "auto", fill });
-const run = (text: string, size = 24, color = ink, bold = false) =>
-  new TextRun({ text, size, color, bold, font, snapToGrid: false });
+const runs = (value: string, size = 24, color = ink, bold = false) =>
+  value.split(/\r\n?|\n/).map((text, i) =>
+    new TextRun({ text, break: i ? 1 : 0, size, color, bold, font, snapToGrid: false }),
+  );
 const dxa = (size: number) => ({ size, type: WidthType.DXA });
 
 /** Native Word objects keep the complete report editable after download. */
@@ -58,10 +60,10 @@ export async function wordBlob(p: Paper): Promise<Blob> {
         tabStops: tabs,
         border: { bottom: line("D6DEDC", 6, 6) },
         children: [
-          run("WorkSpaceX", 20, accent, true),
-          run("    /    " + kind, 19, ink, true),
+          ...runs("WorkSpaceX", 20, accent, true),
+          ...runs("    /    " + kind, 19, ink, true),
           new TextRun({ children: [new Tab()] }),
-          run(p.english ? "Internal" : "内部研究", 18, muted),
+          ...runs(p.english ? "Internal" : "内部研究", 18, muted),
         ],
       }),
     ],
@@ -73,7 +75,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
         tabStops: tabs,
         border: { top: line("D6DEDC", 6, 6) },
         children: [
-          run(kind + "    /    " + p.date, 18, muted),
+          ...runs(kind + "    /    " + p.date, 18, muted),
           new TextRun({ children: [new Tab()] }),
           new TextRun({
             children: [PageNumber.CURRENT, " / ", PageNumber.TOTAL_PAGES],
@@ -95,7 +97,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
         new Paragraph({
           spacing: spacing(340, 100, 55),
           keepNext: true,
-          children: [run(g.title, 22, ink, true)],
+          children: runs(g.title, 22, ink, true),
         }),
       );
     children.push(
@@ -115,7 +117,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
     );
     if (g.source)
       children.push(
-        new Paragraph({ spacing: spacing(275, 40, 140), children: [run(g.source, 18, muted)] }),
+        new Paragraph({ spacing: spacing(275, 40, 140), children: runs(g.source, 18, muted) }),
       );
   }
   function figure(block: Extract<Block, { kind: "table" }>) {
@@ -131,7 +133,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
       new Paragraph({
         spacing: spacing(345, 110, 105),
         keepNext: true,
-        children: [run(block.title, 22, ink, true)],
+        children: runs(block.title, 22, ink, true),
       }),
     );
     children.push(
@@ -163,7 +165,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
                       new Paragraph({
                         spacing: spacing(295),
                         alignment: numeric[j] ? AlignmentType.RIGHT : AlignmentType.LEFT,
-                        children: [run(row[j] || "", 20, i ? ink : "FFFFFF", i === 0)],
+                        children: runs(row[j] || "", 20, i ? ink : "FFFFFF", i === 0),
                       }),
                     ],
                   }),
@@ -176,7 +178,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
       children.push(
         new Paragraph({
           spacing: spacing(275, 95, 155),
-          children: [run(block.source, 18, muted)],
+          children: runs(block.source, 18, muted),
         }),
       );
   }
@@ -188,12 +190,12 @@ export async function wordBlob(p: Paper): Promise<Blob> {
           heading: HeadingLevel.TITLE,
           spacing: spacing(655, 0, 105),
           border: { bottom: none },
-          children: [run(p.title, p.title.length > 21 ? 39 : 46, ink, true)],
+          children: runs(p.title, p.title.length > 21 ? 39 : 46, ink, true),
         }),
-        new Paragraph({ spacing: spacing(350, 0, 95), children: [run(p.subtitle, 24, accent, true)] }),
+        new Paragraph({ spacing: spacing(350, 0, 95), children: runs(p.subtitle, 24, accent, true) }),
         new Paragraph({
           spacing: spacing(315, 0, 175),
-          children: [run([p.audience, p.scope, p.date].filter(Boolean).join("    /    "), 20, muted)],
+          children: runs([p.audience, p.scope, p.date].filter(Boolean).join("    /    "), 20, muted),
         }),
       );
       art(p.cover);
@@ -203,7 +205,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
             spacing: spacing(405, 65, 230),
             indent: { left: 220, right: 130 },
             border: { left: line(accent, 19, 9) },
-            children: [run(p.summary, 24, ink, true)],
+            children: runs(p.summary, 24, ink, true),
           }),
         );
     }
@@ -212,7 +214,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
         pageBreakBefore: i > 0,
         keepNext: true,
         spacing: spacing(320, i === 0 ? 175 : 0, 55),
-        children: [run(String(i + 1).padStart(2, "0") + "    /    " + chapter.label, 20, accent, true)],
+        children: runs(String(i + 1).padStart(2, "0") + "    /    " + chapter.label, 20, accent, true),
       }),
     );
     children.push(
@@ -220,7 +222,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
         heading: HeadingLevel.HEADING_1,
         spacing: spacing(505, 0, 205),
         keepNext: true,
-        children: [run(chapter.title, chapter.title.length > 25 ? 30 : 34, ink, true)],
+        children: runs(chapter.title, chapter.title.length > 25 ? 30 : 34, ink, true),
       }),
     );
     for (const block of chapter.blocks) {
@@ -238,7 +240,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
             shading: shade(tint),
             spacing: spacing(385, 130, 180),
             indent: { left: 145, right: 145 },
-            children: [run(block.text, 23, accent, true)],
+            children: runs(block.text, 23, accent, true),
           }),
         );
       } else if (block.kind === "h") {
@@ -247,7 +249,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
             heading: HeadingLevel.HEADING_2,
             keepNext: true,
             spacing: spacing(375, 145, 90),
-            children: [run(block.text, 26, accent, true)],
+            children: runs(block.text, 26, accent, true),
           }),
         );
       } else {
@@ -256,7 +258,7 @@ export async function wordBlob(p: Paper): Promise<Blob> {
           new Paragraph({
             widowControl: true,
             spacing: spacing(note ? 310 : 380, 0, 145),
-            children: [run(block.text, note ? 20 : 24, note ? muted : ink)],
+            children: runs(block.text, note ? 20 : 24, note ? muted : ink),
           }),
         );
       }

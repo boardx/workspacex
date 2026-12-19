@@ -25,6 +25,11 @@ export function AnswerReview({ questions, answers, completed, marked, names, onN
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<"all" | "marked" | "pending">("all");
+  const allFilter = React.useRef<HTMLButtonElement>(null);
+  function resetFilters() {
+    setQuery("");
+    setFilter("all");
+  }
   const term = query.trim().toLocaleLowerCase();
   const results = questions.map((q, i) => ({
     q, i, pending: !completed.has(q.id) && (q.required || !isSurveyAnswerEmpty(answers[q.id])),
@@ -43,7 +48,7 @@ export function AnswerReview({ questions, answers, completed, marked, names, onN
   }
   return (
     <Dialog open={open} onOpenChange={next => {
-      if (next) { setQuery(""); setFilter("all"); }
+      if (next) resetFilters();
       setOpen(next);
     }}>
       <DialogTrigger asChild>
@@ -66,14 +71,27 @@ export function AnswerReview({ questions, answers, completed, marked, names, onN
           <div className="flex flex-wrap gap-1">
             {(["all", "marked", "pending"] as const).map(key => (
               <Button key={key} type="button" size="sm" variant={filter === key ? "secondary" : "ghost"}
+                ref={key === "all" ? allFilter : undefined}
                 aria-pressed={filter === key} onClick={() => setFilter(key)}>
                 {t(key === "all" ? "survey.public.reviewAll" : key === "marked" ? "survey.public.reviewFlags" : "survey.public.reviewPending")}
               </Button>
             ))}
           </div>
         </div>
-        {!results.length && <p role="status" className="text-13 text-muted-foreground">{t("survey.public.noQuestion")}</p>}
-        <ol className="min-h-0 divide-y divide-border overflow-y-auto">
+        {!results.length && (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+            <p role="status" className="text-13 text-muted-foreground">{t("survey.public.noQuestion")}</p>
+            {questions.length > 0 && (
+              <Button type="button" variant="outline" onClick={() => {
+                resetFilters();
+                allFilter.current?.focus();
+              }}>
+                {t("survey.public.showAllQuestions")}
+              </Button>
+            )}
+          </div>
+        )}
+        <ol hidden={!results.length} className="min-h-0 divide-y divide-border overflow-y-auto">
           {results.map(({ q, i, pending }) => (
             <li key={q.id}>
               <button type="button" className="flex w-full flex-col gap-1 rounded-control p-3 text-left text-13 transition-colors hover:bg-muted focus-visible:ring-inset"
