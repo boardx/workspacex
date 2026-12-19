@@ -1,5 +1,15 @@
 # 设计交接
 
-先读[方法与第一天操作](method.md)，在 `/preview/ai-transformation?view=studio` 演练第三项和第七项。刷新会清除个人草稿，需先导出。设计与测试边界见[验收记录](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)。
+通过 `?view=cases&sector=education`、`manufacturing`、`retail` 或 `trade` 检查[行业库](sectors.md)。测试先看失败、达标但缺证和有人复核，再分别建项、退回、复验。待客户确定真实样本和接管职责。没有修改签核或接入真实系统。
 
-后续落地优先验证一项委托跨组织邀请、明确版本共享、撤权与客户独立回读，再连接方法实例和真实试验。未接任何客户系统，未更改签核或功能状态。
+当前评审从 `?view=compose` 建立空实例，再到 `?view=delivery` 的分段推演，依次核对 05.1 冲突、08.2 版次不符、09.2 顾问离场与 10.2 净工时。[酒店推演](delivery.md)和[工程工作项](delivery-implementation.md)为待签核设计。真实开发先用两个机构的测试账户验证身份和版本隔离。预览记录仅在当前页面，刷新前请导出。
+
+从 `/preview/ai-transformation?view=industries` 打开[十轮行业推演](industries.md)。先比较物流与酒店的接手差异，再用“同职能对照”看两家企业的财务问题。切到第十轮，切换反例、达标及缺证，查看迭代轨迹如何回到委托。只有页面内模拟，记录在离开前导出。新建行业演练仅复制方法，不带入推演结果。下一次现场观察重点是人能否给出不同于预填建议的答案，以及在哪一步明确拒绝移交。
+
+先从 `/preview/ai-transformation?view=sop` 进入[共享流程](sop.md)。切换演练项目，先看 05.1 的输入、输出和角色分工，再试退回与重提，选择调整顺序或改为纯人工，切客户业务查看变动。版本演练只沿用未变前段。检查「参与指南」和「十轮复盘」时注意区分模拟质询与实际访谈。
+
+从 `/preview/ai-transformation` 打开 FDE 协作图。先按[十分钟走查](fde.md)进入“推演分工”，比较 T17、T03。试“加测日志”，加入 T32 并运行，检查为什么不能提交。缩小范围后重跑，确认提交前和客户复验单都标明此前的缺证。IT 可退回或独立复跑，运营记录接手，FDE 导出。客户放行使用另一份已完成的试点材料。
+
+查看[工作面和操作规则](experience.md)与[服务端目标契约](architecture.md)。`?view=field` 进入[共创](field-guide.md)，`?view=studio&role=advisor` 查看主持活动、顾问个人工作表及测算。演示仅用当前页面内存，刷新前导出。离开协作页会结束未完成的模拟计时。所有身份均为本地演练，未接实时协作、客户系统、模型、线上签认或权限。
+
+[验证记录与截图](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)覆盖浏览器行为。下一步的用户研究应观察客户在无人提示下能否读懂被排除的范围、独立处理异常和拒绝不完整的交接。设计未签核。

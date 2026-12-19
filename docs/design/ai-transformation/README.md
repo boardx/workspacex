@@ -1,7 +1,17 @@
 # WorkspaceX · 客户 AI 转型项目重设计
 
-> 产品与体验提案 · 2026 年 12 月 14 日 · [议题 #8279](https://github.com/boardx/workspacex/issues/8279)
+[九个新增行业的完整项目](sectors.md)　通过 `?view=cases` 进入。教育、制造、实体零售、跨境贸易等九个项目与酒店共用交接流程。
+
+**从这里开始本次实施评审**　[酒店全流程与组合方法](delivery.md) ｜ [工程架构、验收用例与路线图](delivery-implementation.md)。使用 `?view=delivery` 进入交接现场，或 `?view=compose` 直接建项。
+
+> 产品与体验提案 · 2026 年 12 月 14 日 · [议题 #8279](https://github.com/boardx/workspacex/issues/8279) ｜ [设计思维与 FDE 现场工作指南](field-guide.md)
 > [研究与咨询方法](method.md) ｜ [架构与迁移](architecture.md) ｜ [界面与走查路径](experience.md) ｜ [浏览器证据](../../../phases/phase-01-run-a-project/ui-preview/ai-transformation/README.md)
+
+**按行业和企业阶段检验方案。** [十轮行业推演](industries.md)让十家处境不同的模拟企业各提十个岗位问题。用 `?view=industries` 先试一个失败案例，再把修订带入全新项目。
+
+**项目先有一份全员可见的[协作 SOP](sop.md)。** 根据委托范围组合咨询活动，约定每一步谁做、谁接、何时退回、AI 在哪里停。用 `?view=sop` 从项目层走查，或由左侧「流程」进入。
+
+**FDE 是首要操作者。** 在[人机协作图](fde.md)上从一条一线观察和一份系统记录出发，检查 AI 的判断，推演交接代价，亲自定范围、停任务、查差异。提交固定版本后，客户独立验证，再进入业务试点。顾问按需参与组织调整，客户决定授权和验收。
 
 **客户拥有一项长期的 AI 转型计划。咨询公司分期承接项目。每个项目交付一组能够被客户独立运营、持续衡量的业务能力。** 项目可结束，场景、运行责任和收益记录继续留在客户手中。
 
