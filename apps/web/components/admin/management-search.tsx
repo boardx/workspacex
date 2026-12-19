@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 import { searchModules } from "./module-search";
 import { adminNavForViewer, ADMIN_MODULE_SCOPE, type AdminModuleKey, type AdminScope } from "@/lib/admin-nav-metadata";
+import { ADMIN_MODULE_ICONS } from "./admin-nav";
+import { adminNavigationGroupKeys } from "@/lib/i18n/namespaces/admin-navigation";
 import { cn } from "@/lib/utils";
 
 /** Filter authorized navigation entries only. No catalog, member or configuration data is searched. */
@@ -21,6 +23,7 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [selection, setSelection] = React.useState(0);
+  const opener = React.useRef<HTMLElement | null>(null);
   const field = React.useRef<HTMLInputElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   const listId = React.useId();
@@ -34,6 +37,9 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
   const matches = searchModules(allowed, query).map(item => ({
     ...item,
     title: t(`adminNavigation.item.${item.key}`),
+    Icon: ADMIN_MODULE_ICONS[item.key],
+    description: t(`adminNavigation.description.${item.key}`),
+    groupKey: adminNavigationGroupKeys[item.group],
     scopeLabel: t(item.scope === "platform" ? "adminNavigation.platform" : "adminNavigation.org"),
   }));
   const index = Math.max(0, Math.min(selection, matches.length - 1));
@@ -51,6 +57,7 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
       if (document.querySelector('[role="dialog"],[role="alertdialog"]') ||
           (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable="true"]'))) return;
       e.preventDefault();
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setOpen(true);
     };
     window.addEventListener("keydown", shortcut);
@@ -73,6 +80,12 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[min(70dvh,32rem)] gap-2 p-3 sm:max-w-lg" aria-describedby={undefined}
+        onEscapeKeyDown={e => { if (e.isComposing || e.keyCode === 229) e.preventDefault(); }}
+        onCloseAutoFocus={e => {
+          const target = opener.current;
+          opener.current = null;
+          if (target?.isConnected && target !== document.body) { e.preventDefault(); target.focus(); }
+        }}
         onOpenAutoFocus={e => { e.preventDefault(); field.current?.focus(); }}>
         <DialogTitle className="sr-only">{t("adminNavigation.find")}</DialogTitle>
         <div className="mr-10 flex items-center gap-2 px-2">
@@ -84,7 +97,11 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
             onChange={e => update(e.target.value)}
             onKeyDown={e => {
               if (!matches.length || e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              if (e.key === "PageDown" || e.key === "PageUp") {
+                e.preventDefault();
+                const page = Math.max(1, Math.floor((list.current?.clientHeight || 300) / (list.current?.firstElementChild?.clientHeight || 60)));
+                move(Math.max(0, Math.min(matches.length - 1, index + (e.key === "PageDown" ? page : -page))));
+              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 move((index + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
               } else if (e.key === "Enter") {
@@ -103,18 +120,29 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
           className="min-h-0 overflow-y-auto overscroll-contain">
           {matches.map((item, i) =>
             <Link key={item.key} id={listId + "-" + i} href={item.href} prefetch={false} role="option" tabIndex={-1}
+              onPointerMove={event => { if (event.pointerType !== "touch" && index !== i) setSelection(i); }}
               aria-selected={i === index} aria-current={active === item.key ? "page" : undefined}
               onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) toggle(false); }}
-              className={cn("flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-14 transition-colors duration-fast hover:bg-muted",
+              className={cn("flex min-h-11 items-center gap-3 rounded-control px-3 py-2 text-14 transition-colors duration-fast",
                 i === index && "bg-accent text-accent-foreground")}>
-              <span className="flex-1 font-medium">{item.title}</span>
+              <item.Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{item.title}</span>
+                {query.trim() && <span className="block text-12 text-muted-foreground">{item.description}</span>}
+              </span>
               {active === item.key && <span className="text-11">{t("adminNavigation.here")}</span>}
-              <span className="text-12 text-muted-foreground">{item.scopeLabel}</span>
+              <span className="text-12 text-muted-foreground">
+                <span className="block text-right">{item.scopeLabel}</span>
+                {item.groupKey && <span className="hidden text-right text-11 sm:block">{t(item.groupKey)}</span>}
+              </span>
               <ArrowUpRight aria-hidden className="size-4" />
             </Link>
           )}
         </div>
-        {!matches.length && <p className="py-6 text-center text-13 text-muted-foreground">{t("adminNavigation.findEmpty")}</p>}
+        {!matches.length && <div className="space-y-3 py-6 text-center text-13 text-muted-foreground">
+          <p>{t("adminNavigation.findEmpty")}</p>
+          <Button size="sm" variant="outline" onClick={() => { update(""); field.current?.focus(); }}>{t("adminNavigation.resetModules")}</Button>
+        </div>}
       </DialogContent>
     </Dialog>
   );

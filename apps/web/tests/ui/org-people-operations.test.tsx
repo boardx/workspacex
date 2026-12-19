@@ -53,7 +53,7 @@ it("filters legacy roles without offering to assign them, resets filters and nav
   expect(within(menu).queryByText("Project lead")).toBeNull();
   fireEvent.keyDown(menu, { key: "Escape" });
   fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "  P0@  Member " } });
-  expect(screen.getByText("Showing 1–1 of 1")).toBeVisible();
+  expect(screen.getByText("1 of 27 people")).toBeVisible();
   fireEvent.change(screen.getByRole("combobox", { name: /organization role/i }), { target: { value: "lead" } });
   expect(byId("org-admin-member-0")).toBeVisible();
   fireEvent.click(screen.getByText("Clear filters"));
@@ -62,6 +62,65 @@ it("filters legacy roles without offering to assign them, resets filters and nav
   fireEvent.change(screen.getByLabelText("Page size"), { target: { value: "25" } });
   expect(screen.getByText("Showing 1–25 of 27")).toBeVisible();
   expect(api.members).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { locale: "zh-CN", query: "管理员 正常", search: "搜索姓名或邮箱", clear: "清除筛选", previous: "上一页", sort: "成员排序", oldest: "最早加入" },
+  { locale: "en", query: "Administrator Active", search: "Search name or email", clear: "Clear filters", previous: "Previous", sort: "Sort members", oldest: "Oldest first" },
+] as const)("filters by localized role and status, restores focus and sorts a short roster in $locale", async labels => {
+  api.members.mockResolvedValue({ members: [
+    { userId: "one", displayName: "Zoe", email: "z@example.org", orgRole: "admin", status: "active", joinedAt: "2026-03-01" },
+    { userId: "two", displayName: "Amy", email: "a@example.org", orgRole: "admin", status: "suspended", joinedAt: "2026-02-01" },
+    { userId: "three", displayName: "Lin", email: "l@example.org", orgRole: "consultant", status: "active", joinedAt: "2026-01-01" },
+  ] });
+  render(<I18nProvider initialLocale={labels.locale}><MembersTab orgId="alpha" isAdmin /></I18nProvider>);
+  const list = await screen.findByTestId("org-admin-member-list");
+  expect(screen.queryByRole("button", { name: labels.previous })).toBeNull();
+  const search = screen.getByLabelText(labels.search);
+  fireEvent.change(search, { target: { value: labels.query } });
+  expect(within(list).getAllByRole("listitem")).toEqual([byId("org-admin-member-one")]);
+  const clear = screen.getByRole("button", { name: labels.clear });
+  clear.focus();
+  fireEvent.click(clear);
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  const oldest = screen.getByRole<HTMLOptionElement>("option", { name: labels.oldest });
+  fireEvent.change(screen.getByLabelText(labels.sort), { target: { value: oldest.value } });
+  expect(within(list).getAllByRole("listitem").map(row => row.dataset.testid)).toEqual([
+    "org-admin-member-three", "org-admin-member-two", "org-admin-member-one",
+  ]);
+  expect(api.members).toHaveBeenCalledTimes(1);
+});
+
+it("blocks case-insensitive duplicate pending invitations and focuses the matching records", async () => {
+  api.invites.mockResolvedValue({ invites: [invitation] });
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  await screen.findByTestId("org-admin-invite-one");
+  const email = byId("org-admin-invite-email");
+  fireEvent.change(email, { target: { value: "LILY@Example.org" } });
+  expect(byId("org-admin-invite-submit")).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Find invitation" }));
+  const search = screen.getByLabelText("Search email or inviter");
+  await waitFor(() => expect(search).toHaveFocus());
+  expect(search).toHaveValue(invitation.email);
+  expect(byId("org-admin-invite-one")).toBeVisible();
+  expect(api.invite).not.toHaveBeenCalled();
+});
+
+it.each(["bad@@example.org", "a@b"])("hides empty invitation filters and validates %s on blur without moving focus back", async invalid => {
+  api.invites.mockResolvedValue({ invites: [] });
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  const refresh = await screen.findByRole("button", { name: "Refresh invitations" });
+  expect(screen.queryByLabelText("Search email or inviter")).toBeNull();
+  expect(screen.queryByLabelText("Sort invitations")).toBeNull();
+  const email = byId("org-admin-invite-email");
+  email.focus();
+  fireEvent.change(email, { target: { value: invalid } });
+  act(() => { refresh.focus(); });
+  expect(await screen.findByTestId("err-invite-email")).toBeVisible();
+  expect(email).toHaveAttribute("aria-invalid", "true");
+  expect(refresh).toHaveFocus();
+  expect(api.invite).not.toHaveBeenCalled();
 });
 
 it("combines invitation filters, focuses invalid email and honors the server cooldown across reloads", async () => {
@@ -87,6 +146,25 @@ it("combines invitation filters, focuses invalid email and honors the server coo
   await waitFor(() => expect(api.invites).toHaveBeenCalledTimes(2));
   expect(await screen.findByTestId("org-admin-invite-one-resend")).toBeDisabled();
   expect(byId("org-admin-invite-two-resend")).toBeEnabled();
+});
+
+it("validates shared link limits on blur and retains the full-width number's limit after creation", async () => {
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  fireEvent.click(byId("org-shared-tab"));
+  const input = await screen.findByTestId("org-admin-shared-link-max-uses");
+  fireEvent.change(input, { target: { value: "1e3" } });
+  fireEvent.blur(input);
+  expect(byId("err-shared-link-max-uses")).toHaveTextContent("2,147,483,647");
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(api.create).not.toHaveBeenCalled();
+
+  fireEvent.change(input, { target: { value: "２" } });
+  expect(screen.queryByTestId("err-shared-link-max-uses")).toBeNull();
+  fireEvent.click(byId("org-admin-shared-link-create"));
+  await screen.findByTestId("org-admin-shared-link-url");
+  expect(api.create).toHaveBeenCalledTimes(1);
+  expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ orgId: "alpha", maxUses: 2 }));
+  expect(screen.getByTestId<HTMLInputElement>("org-admin-shared-link-max-uses").value.normalize("NFKC")).toBe("2");
 });
 
 it("rejects out-of-range or exponential limits and does not revoke an old link if replacement yielded no token", async () => {

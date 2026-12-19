@@ -62,6 +62,17 @@ beforeEach(() => { viewer.id = "ops"; fetchMock.mockReset(); vi.stubGlobal("fetc
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("platform members complete localization", () => {
+  it("keeps verified and unverified text searches distinct", async () => {
+    route(); show();
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Email verified" } });
+    expect(screen.getByTestId("admin-platform-member-ops-name")).toBeVisible();
+    expect(screen.queryByTestId("admin-platform-member-target-name")).toBeNull();
+    fireEvent.change(search, { target: { value: "Email unverified" } });
+    expect(screen.getByTestId("admin-platform-member-target-name")).toBeVisible();
+    expect(screen.queryByTestId("admin-platform-member-ops-name")).toBeNull();
+  });
+
   it("renders the complete English page, raw authored braces, shared roles and locale dates", async () => {
     route(); show();
     const list = await screen.findByTestId("admin-platform-members-list");

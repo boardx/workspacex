@@ -1,4 +1,14 @@
 export const aiCatalogAdminZhCN = {
+  "aiCatalog.createAgent": "新建 Agent",
+  "aiCatalog.createSkill": "新建 Skill",
+  "aiCatalog.requiredField": "必填",
+  "aiCatalog.stableHint": "用于识别同一个 Skill，例如 meeting-notes。显示名称可填写「会议纪要」。",
+  "aiCatalog.fieldLimit": "最多 {count} 个字符。已保留完整输入，请缩短后保存。",
+  "aiCatalog.importLimit": "文件大小上限为 {size} MB。",
+  "aiCatalog.keepDraft": "保留当前内容",
+  "aiCatalog.replaceDraft": "替换内容",
+  "aiCatalog.replacePrompt": "用 {file} 替换当前内容？未保存的编辑会丢失。",
+  "aiCatalog.importRetained": "未覆盖当前草稿。上次读取的文件为 {file}。",
   "aiCatalog.nameRequired": "请输入名称，不能只填空格。",
   "aiCatalog.stableRequired": "请输入稳定名称，不能只填空格。",
   "aiCatalog.bodyRequired": "请填写 Skill 正文。",
@@ -175,6 +185,16 @@ export const aiCatalogAdminZhCN = {
 export const aiCatalogAdminEn: {
   [K in keyof typeof aiCatalogAdminZhCN]: string;
 } = {
+  "aiCatalog.createAgent": "New Agent",
+  "aiCatalog.createSkill": "New Skill",
+  "aiCatalog.requiredField": "Required",
+  "aiCatalog.stableHint": "Use a consistent identifier such as meeting-notes. The display name can be “Meeting notes”.",
+  "aiCatalog.fieldLimit": "Limit of {count} characters. Your input is intact. Shorten it before saving.",
+  "aiCatalog.importLimit": "Maximum file size is {size} MB.",
+  "aiCatalog.keepDraft": "Keep current content",
+  "aiCatalog.replaceDraft": "Replace content",
+  "aiCatalog.replacePrompt": "Replace this draft with {file}? Unsaved edits will be lost.",
+  "aiCatalog.importRetained": "Your draft is unchanged. Last file loaded was {file}.",
   "aiCatalog.nameRequired": "Enter a name, using more than spaces.",
   "aiCatalog.stableRequired": "Enter a stable name, using more than spaces.",
   "aiCatalog.bodyRequired": "Enter the Skill content.",

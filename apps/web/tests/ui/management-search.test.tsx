@@ -52,6 +52,35 @@ describe("管理模块查找", () => {
     type(input, "members");
     expect(current()).toHaveAttribute("href", "/org-admin/members");
   });
+  it("粘贴带参数或锚点的地址只匹配授权菜单中的站内路径", () => {
+    const field = search("consultant");
+    for (const value of ["https://example.com/org-admin/skill?screen=drafts#foo", "/org-admin/skill?screen=drafts"]) {
+      type(field, value);
+      expect(options().map(option => option.getAttribute("href"))).toEqual(["/org-admin/skill"]);
+    }
+    type(field, "https://example.com/platform-admin/skill?screen=drafts#foo");
+    expect(options()).toHaveLength(0);
+    type(field, "https://example.org/");
+    expect(options()).toHaveLength(0);
+    expect(field).not.toHaveAttribute("aria-activedescendant");
+  });
+  it("长列表按页选择，指针移动后回车打开同一个高亮项", () => {
+    const field = search("admin", true);
+    const rows = options();
+    fireEvent.keyDown(field, { key: "PageDown" });
+    expect(rows.indexOf(current())).toBeGreaterThan(1);
+    expect(field).toHaveAttribute("aria-activedescendant", current().id);
+    fireEvent.keyDown(field, { key: "PageUp" });
+    expect(current()).toBe(rows[0]);
+    const hovered = rows[2]!;
+    fireEvent.pointerMove(hovered, { pointerType: "mouse" });
+    expect(current()).toBe(hovered);
+    expect(field).toHaveAttribute("aria-activedescendant", hovered.id);
+    const open = vi.fn((event: Event) => event.preventDefault());
+    hovered.addEventListener("click", open);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(open).toHaveBeenCalledOnce();
+  });
   it("在平台查找完整路径，回车进入组织成员配额而非任一成员名单", () => {
     const field = search("admin", true, "agent");
     type(field, "/admin/");
@@ -70,6 +99,7 @@ describe("管理模块查找", () => {
     const field = search("admin", true, "agent");
     type(field, "计价");
     expect(current()).toHaveAttribute("href", "/platform-admin/model");
+    expect(current()).toHaveTextContent("配置供应商和计价");
     type(field, "AI 能力 pricing");
     expect(current()).toHaveAttribute("href", "/platform-admin/model");
     type(field, "成员");

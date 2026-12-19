@@ -69,7 +69,8 @@ describe("organization member and invitation localization", () => {
     expect(screen.getByTestId("org-admin-member-page-10")).toBeVisible();
     fireEvent.change(screen.getByLabelText("Search name or email"), {target: {value: "missing"}});
     expect(screen.getByText("No matching records")).toBeVisible();
-    expect(screen.getByRole("button", {name: "Previous"})).toBeDisabled();
+    expect(screen.queryByRole("button", {name: "Previous"})).toBeNull();
+    expect(screen.getByText("0 of 11 people")).toBeVisible();
     fireEvent.change(screen.getByLabelText("Search name or email"), {target: {value: "person0@"}});
     expect(screen.getByTestId("org-admin-member-page-0")).toBeVisible();
   });
@@ -91,13 +92,20 @@ describe("organization member and invitation localization", () => {
     const onSucceeded = vi.fn();
     bilingual(<InviteMemberForm orgId="org-locale" onSucceeded={onSucceeded} onFailed={onFailed} onLink={onLink} />);
     expect(screen.getByLabelText("Invitee email")).toBeVisible();
-    fireEvent.change(screen.getByTestId("org-admin-invite-email"), { target: { value: " Author+原文@example.test " } });
+    const email = screen.getByTestId("org-admin-invite-email");
+    // The shared EmailAddress contract rejects this local part. Keep the user's input for correction.
+    fireEvent.change(email, { target: { value: "Author+原文@example.test" } });
+    fireEvent.click(screen.getByTestId("org-admin-invite-submit"));
+    expect(screen.getByTestId("err-invite-email")).toBeVisible();
+    expect(email).toHaveValue("Author+原文@example.test");
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(email, { target: { value: " Author+Original@example.test " } });
     fireEvent.click(screen.getByTestId("org-admin-invite-submit"));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onSucceeded).toHaveBeenCalledWith("Invitation email sent. The invitation link is valid for 7 days."));
     expect(onLink).not.toHaveBeenCalled();
     expect(onFailed).not.toHaveBeenCalled();
-    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ orgId: "org-locale", email: "Author+原文@example.test", orgRole: "consultant", teamId: "" });
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ orgId: "org-locale", email: "Author+Original@example.test", orgRole: "consultant", teamId: "" });
   });
 
   it("keeps one-time URL original, translates copy fallback, and dismisses it", async () => {

@@ -500,6 +500,7 @@ describe("编辑与发布保护", () => {
 
   it("requires meaningful names and Skill content, focuses the first invalid field and protects dirty changes", async () => {
     const editor = await create("skill");
+    expect(editor.getByRole("heading", { name: "新建 Skill" })).toBeVisible();
     for (const label of ["名称", "稳定名称", "SKILL.md 内容"]) {
       fireEvent.change(editor.getByLabelText(label), { target: { value: "   " } });
     }
@@ -517,13 +518,34 @@ describe("编辑与发布保护", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it("reports overlong Skill fields while typing and preserves pasted values for correction", async () => {
+    const editor = await create("skill");
+    const fields = [["名称", 201], ["简短描述", 2001], ["稳定名称", 201]] as const;
+    for (const [label, length] of fields) {
+      const field = editor.getByLabelText(label);
+      const value = "长".repeat(length);
+      expect(field).not.toHaveAttribute("maxlength");
+      fireEvent.change(field, { target: { value } });
+      expect(field).toHaveValue(value);
+      expect(field).toHaveAttribute("aria-invalid", "true");
+    }
+    expect(editor.getAllByRole("alert")).toHaveLength(3);
+    fireEvent.change(editor.getByLabelText("名称"), { target: { value: "Updated" } });
+    expect(editor.getAllByRole("alert")).toHaveLength(2);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
   it("refuses an oversized model ID or instructions without truncating the draft", async () => {
     const editor = await create();
+    expect(editor.getByRole("heading", { name: "新建 Agent" })).toBeVisible();
     fireEvent.change(editor.getByLabelText("名称"), { target: { value: "Agent" } });
     fireEvent.change(editor.getByLabelText("模型 ID（可选）"), { target: { value: "a".repeat(256) } });
     fireEvent.change(editor.getByLabelText("角色指令"), { target: { value: "x".repeat(100001) } });
+    expect(editor.getAllByRole("alert")).toHaveLength(2);
     fireEvent.click(editor.getByRole("button", { name: "保存草稿" }));
     expect(editor.getAllByRole("alert")).toHaveLength(2);
+    expect(editor.getByLabelText("模型 ID（可选）")).toHaveFocus();
+    expect(editor.getByLabelText("模型 ID（可选）")).toHaveValue("a".repeat(256));
     expect(editor.getByLabelText("角色指令")).toHaveValue("x".repeat(100001));
     expect(mocks.create).not.toHaveBeenCalled();
   });
@@ -539,9 +561,38 @@ describe("编辑与发布保护", () => {
     expect(editor.getByLabelText("名称")).toHaveValue("From file");
     choose({ name: "bad.json", size: 1, text: async () => "{" });
     expect(await editor.findByRole("alert")).toHaveTextContent("JSON");
+    expect(editor.getByText(/example\.json/)).toBeVisible();
     expect(editor.getByLabelText("名称")).toHaveValue("From file");
     choose({ size: 4100001 });
     expect(editor.getByRole("alert")).toHaveTextContent("4100000");
+  });
+
+  it("only replaces an edited import after explicit confirmation", async () => {
+    const editor = await create("agent", true);
+    const file = editor.getByLabelText("从 Agent JSON 导入");
+    function select(name: string, instructions: string) {
+      const text = async () => JSON.stringify({ name, instructions });
+      fireEvent.change(file, { target: { files: [{ name: name + ".json", size: 100, text }] } });
+    }
+    select("first", "First instructions");
+    await editor.findByText(/first\.json/, {}, { timeout: 15000 });
+    const name = editor.getByLabelText("名称");
+    const body = editor.getByLabelText("角色指令");
+    fireEvent.change(name, { target: { value: "Edited name" } });
+    select("second", "New instructions");
+    const keep = await screen.findByRole("button", { name: "保留当前内容" });
+    expect(name).toHaveValue("Edited name");
+    expect(body).toHaveValue("First instructions");
+    fireEvent.click(keep);
+    expect(editor.getByText(/first\.json/)).toBeVisible();
+    expect(name).toHaveValue("Edited name");
+    expect(body).toHaveValue("First instructions");
+    select("second", "New instructions");
+    fireEvent.click(await screen.findByRole("button", { name: "替换内容" }));
+    expect(editor.getByText(/second\.json/)).toBeVisible();
+    expect(name).toHaveValue("second");
+    expect(body).toHaveValue("New instructions");
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("preserves selected recipients across searches and shows exact recipients and version before publication", async () => {

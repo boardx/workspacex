@@ -1,11 +1,40 @@
 "use client";
 
 import * as React from "react";
-import { ChevronsLeft, ChevronsRight } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { ChevronsLeft, ChevronsRight, Search, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button } from "@/components/ui/button";
 
 export const selectStyle = "h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-3 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+export function PeopleSearch({ input, label, hint, value, onChange, disabled = false }: {
+  disabled?: boolean;
+  input: React.RefObject<HTMLInputElement>;
+  label: string;
+  hint: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useI18n();
+  return <div className="relative min-w-0 flex-1 basis-full lg:basis-60">
+    <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    <Input ref={input} type="search" autoComplete="off" disabled={disabled} aria-label={label} placeholder={hint} title={hint}
+      className="w-full pl-9 pr-10 [&::-webkit-search-cancel-button]:hidden"
+      value={value} onChange={e => onChange(e.target.value)}
+      onKeyDown={e => {
+        if (e.key === "Escape" && value && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+          e.preventDefault();
+          e.stopPropagation();
+          onChange("");
+        }
+      }} />
+    {value && <Button type="button" disabled={disabled} size="icon" variant="ghost" aria-label={t("orgPeople.clearText")}
+      className="absolute right-0 top-0 size-9" onClick={() => { onChange(""); input.current?.focus(); }}>
+      <X aria-hidden className="size-4" />
+    </Button>}
+  </div>;
+}
 
 export function matchesPeople(query: string) {
   const words = query.normalize("NFKC").trim().toLowerCase().split(/\s+/);
@@ -25,7 +54,7 @@ export function usePeoplePage<T>(rows: readonly T[], filters: string[]) {
   React.useEffect(() => setPage(previous => Math.min(previous, pages)), [pages]);
   const currentPage = Math.min(page, pages);
   const start = (currentPage - 1) * size;
-  const pagination = (
+  const pagination = rows.length > 10 && (
     <nav aria-label={t("orgPeople.pagination")} className="flex flex-wrap items-center justify-end gap-2 py-2 text-13">
       <span role="status" className="mr-auto text-12 tabular-nums text-muted-foreground">
         {t("orgPeople.range", { from: rows.length ? start + 1 : 0, to: Math.min(start + size, rows.length), count: rows.length })}
@@ -33,7 +62,7 @@ export function usePeoplePage<T>(rows: readonly T[], filters: string[]) {
       <select className={selectStyle} aria-label={t("orgPeople.pageSize")} value={size} onChange={e => setSize(Number(e.target.value))}>
         {[10, 25, 50].map(value => <option key={value} value={value}>{t("orgPeople.perPage", { value })}</option>)}
       </select>
-      <div className="flex flex-wrap items-center gap-2">
+      {pages > 1 && <div className="flex flex-wrap items-center gap-2">
         {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.first")} disabled={currentPage === 1} onClick={() => setPage(1)}>
           <ChevronsLeft aria-hidden className="h-4 w-4" />
         </Button>}
@@ -43,7 +72,7 @@ export function usePeoplePage<T>(rows: readonly T[], filters: string[]) {
         {pages > 2 && <Button type="button" variant="outline" size="sm" aria-label={t("orgPeople.last")} disabled={currentPage === pages} onClick={() => setPage(pages)}>
           <ChevronsRight aria-hidden className="h-4 w-4" />
         </Button>}
-      </div>
+      </div>}
     </nav>
   );
   return { visibleRows: rows.slice(start, start + size), pagination };

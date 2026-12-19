@@ -69,6 +69,53 @@ it("retranslates visible name validation without submitting or resetting the inv
   expect(api.update).toHaveBeenCalledTimes(1);
 });
 
+it("treats a saved whitespace-only description as clean and omits it from a rename", async () => {
+  const original = { ...source, description: "   " };
+  api.update.mockResolvedValueOnce(original).mockResolvedValueOnce({ ...original, name: "New team" });
+  render(<OrgProfileScreen />, { wrapper: Harness });
+  const name = await screen.findByTestId("org-admin-name-input");
+  const save = screen.getByTestId("org-admin-profile-save");
+  expect(save).toBeDisabled();
+  expect(screen.queryByText("Discard changes")).toBeNull();
+  fireEvent.change(name, { target: { value: "New team" } });
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  await screen.findByTestId("saved");
+  expect(api.update.mock.calls[1]?.[0]).toStrictEqual({ orgId: source.orgId, name: "New team" });
+  expect(save).toBeDisabled();
+});
+
+it("keeps the saved name in preview after whitespace blur and submits multiline edits with Ctrl+S", async () => {
+  render(<OrgProfileScreen />, { wrapper: Harness });
+  const name = await screen.findByTestId("org-admin-name-input");
+  const description = screen.getByTestId("org-admin-description-input");
+  const preview = within(screen.getByTestId("org-admin-avatar-block"));
+  const form = screen.getByTestId<HTMLFormElement>("org-admin-profile-form");
+  const submit = vi.spyOn(form, "requestSubmit");
+  fireEvent.change(name, { target: { value: "   " } });
+  fireEvent.blur(name);
+  expect(screen.getByText("Organization name is required")).toBeVisible();
+  expect(name).toHaveAttribute("aria-invalid", "true");
+  expect(preview.getByRole("heading", { name: source.name })).toBeVisible();
+
+  const saved = { ...source, name: "Design team", description: "First line\nSecond line" };
+  fireEvent.change(description, { target: { value: saved.description } });
+  expect(screen.getByText("Organization name is required")).toBeVisible();
+  expect(api.update).toHaveBeenCalledTimes(1);
+  fireEvent.change(name, { target: { value: saved.name } });
+  expect(screen.queryByText("Organization name is required")).toBeNull();
+  expect(preview.getByRole("heading", { name: saved.name })).toBeVisible();
+
+  api.update.mockResolvedValueOnce(saved);
+  description.focus();
+  fireEvent.keyDown(description, { key: "s", ctrlKey: true });
+  expect(submit).toHaveBeenCalledOnce();
+  await screen.findByTestId("saved");
+  expect(api.update).toHaveBeenCalledTimes(2);
+  expect(api.update).toHaveBeenLastCalledWith({ orgId: source.orgId, name: saved.name, description: saved.description });
+  expect(description).toHaveValue(saved.description);
+});
+
 it("keeps the exact save payload and re-renders saved feedback in the current locale", async () => {
   render(<OrgProfileScreen />, { wrapper: Harness });
   const name = await screen.findByTestId("org-admin-name-input");

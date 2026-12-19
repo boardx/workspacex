@@ -46,7 +46,7 @@ export function DisableDialog({
   verb: string;
   capabilityName: string;
   /** 当前进行中的调用数 N（从 mock 来）*/
-  inFlight: number;
+  inFlight: number | null;
   /** 该能力被「立即中断」时，进行中调用具体会怎样（各屏语义不同）*/
   interruptEffect?: string;
   /** 该能力被「允许跑完」时的说明 */
@@ -88,14 +88,16 @@ export function DisableDialog({
           <ShieldAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
           <div className="flex min-w-0 flex-col gap-1 text-12">
             <p className="flex flex-wrap items-center gap-1.5">
+              {inFlight === null ? <span data-testid={`${testid}-inflight`}>{t("disable.unknownImpact")}</span> : <>
               {t("disable.impactBefore")}
               <Badge tone="danger" data-testid={`${testid}-inflight`}>{t("disable.impactCount", { count: inFlight })}</Badge>
               {t("disable.impactAfter")}
+              </>}
             </p>
             <p className="text-muted-foreground">
               {mode === "interrupt"
-                ? (interruptEffect ?? t("disable.interruptEffect", { count: inFlight }))
-                : (drainEffect ?? t("disable.drainEffect", { count: inFlight }))}
+                ? (interruptEffect ?? (inFlight === null ? null : t("disable.interruptEffect", { count: inFlight })))
+                : (drainEffect ?? (inFlight === null ? null : t("disable.drainEffect", { count: inFlight })))}
             </p>
           </div>
         </div>

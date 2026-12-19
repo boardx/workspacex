@@ -30,14 +30,37 @@ describe("organization management API-bound screen",()=>{
   await waitFor(()=>expect(mocks.save).toHaveBeenCalledWith("empty-saas",{plan:"enterprise",expectedVersion:0,reason:"Approved enterprise agreement"}));
   expect(await screen.findByText(/套餐额度以实际计费记录为准/)).toBeInTheDocument();
  });
- it("keeps the confirmed grant receipt visible during and after same-organization refresh",async()=>{
-  const active={...org,plan:{plan:"enterprise",version:1,updatedAt:"2026-11-01T00:00:00Z",updatedBy:"operator",enforcement:"active",billingGeneration:"generation"},billingSummary: {
-    licenseStatus: "enterprise", generation: "generation", orgId: org.orgId, memberCount: 0, planVersion: 1,
+ function enterpriseRow(orgId: string, memberCount: number, balance: number) {
+  return {...org,orgId,memberCount,plan:{plan:"enterprise",version:1,updatedAt:"2026-11-01T00:00:00Z",updatedBy:"operator",enforcement:"active",billingGeneration:"generation"},billingSummary: {
+    licenseStatus: "enterprise", generation: "generation", orgId, memberCount, planVersion: 1,
     asOf: "2026-11-01T00:00:00Z", teamPayment: null, creditGrant: { status: "none", grant: null },
     checkoutPending: false, paymentReviewRequired: false,
-    wallet: { ownerType: "team", ownerId: org.orgId, balance: 0, permanentBalance: 0, subscriptionCredits: 0,
+    wallet: { ownerType: "team", ownerId: orgId, balance, permanentBalance: balance, subscriptionCredits: 0,
       subscriptionExpiresAt: null, totalPurchased: 0, totalGranted: 0, updatedAt: "2026-11-01T00:00:00Z" },
   }};
+ }
+ it("sorts loaded organizations by members or balance and resets to server order", async () => {
+  mocks.list.mockResolvedValue({ organizations: [
+    { ...enterpriseRow("medium", 6, 10), name: "Medium" },
+    { ...enterpriseRow("large", 8, 100), name: "Large" }, org,
+  ], nextCursor: null });
+  render(<PlatformOrganizationsScreen state="default" />);
+  await screen.findByText("Medium");
+  async function sort(label: string) {
+    fireEvent.pointerDown(screen.getByRole("button", { name: "本页排序" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: label }));
+  }
+  await sort("成员从少到多");
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent(org.name);
+  await sort("积分从高到低");
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("Large");
+  expect(screen.getAllByRole("row")[3]).toHaveTextContent(org.name);
+  fireEvent.click(screen.getByRole("button", { name: "重置排序" }));
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("Medium");
+  expect(mocks.list).toHaveBeenCalledTimes(1);
+ });
+ it("keeps the confirmed grant receipt visible during and after same-organization refresh",async()=>{
+  const active = enterpriseRow(org.orgId, 0, 0);
   mocks.list.mockResolvedValueOnce({organizations:[active],nextCursor:null}).mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({organizations:[active],nextCursor:null}),30)));mocks.detail.mockResolvedValueOnce({organization:active,changes:[]}).mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({organization:active,changes:[]}),50)));
   mocks.grant.mockResolvedValue({credits:42,balance:42,auditRef:"audit-confirmed"});render(<PlatformOrganizationsScreen state="default"/>);
   const originalTrigger=await screen.findByRole("button",{name:"详情与套餐"});fireEvent.click(originalTrigger);fireEvent.change(await screen.findByLabelText("添加额度"),{target:{value:"42"}});fireEvent.change(screen.getByLabelText("添加原因"),{target:{value:"approved"}});fireEvent.click(screen.getByRole("button",{name:"添加额度"}));fireEvent.click(screen.getByRole("button",{name:"确认添加"}));
@@ -52,7 +75,15 @@ describe("organization management API-bound screen",()=>{
   await screen.findByText("Empty SaaS");
   fireEvent.change(screen.getByLabelText("搜索组织名称"),{target:{value:"Empty"}});fireEvent.click(screen.getByRole("button",{name:"搜索"}));
   await waitFor(()=>expect(mocks.list).toHaveBeenLastCalledWith("Empty",undefined));
-  await screen.findByText("Empty SaaS");fireEvent.click(screen.getByRole("button",{name:"下一页"}));
+  await screen.findByText("Empty SaaS");
+  const search = screen.getByLabelText("搜索组织名称");
+  fireEvent.change(search, { target: { value: "Unsubmitted" } });
+  expect(screen.getByText(/搜索条件尚未应用/)).toBeVisible();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(screen.queryByText(/搜索条件尚未应用/)).toBeNull();
+  expect(search).toHaveValue("Empty");
+  expect(mocks.list).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button",{name:"下一页"}));
   await waitFor(()=>expect(mocks.list).toHaveBeenLastCalledWith("Empty","empty-saas"));
  });
  it("a dependency outage is unavailable, not an empty catalog",async()=>{
@@ -322,10 +353,20 @@ it("can discard a local plan edit and look up changes without issuing a mutation
   expect(reason).toHaveValue("");
   expect(mocks.save).not.toHaveBeenCalled();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "最近变更" }), { button: 0 });
-  const search = screen.getByLabelText("搜索操作人、版本或变更理由");
+  const search = screen.getByLabelText("搜索操作人、版本、套餐或变更理由");
   fireEvent.change(search, { target: { value: "6 PAT" } });
   expect(screen.getByText("Order renewal")).toBeVisible();
   expect(screen.queryByText("First order")).toBeNull();
   fireEvent.change(search, { target: { value: "bad" } });
   expect(screen.getByText("没有匹配的套餐变更")).toBeVisible();
+  fireEvent.change(search, { target: { value: "普通 企业" } });
+  expect(screen.getByText("Order renewal")).toBeVisible();
+  expect(screen.queryByText("First order")).toBeNull();
+  const clear = screen.getByRole("button", { name: "清除记录搜索" });
+  clear.focus();
+  fireEvent.click(clear);
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(screen.getByText("First order")).toBeVisible();
+  expect(mocks.detail).toHaveBeenCalledTimes(1);
 });

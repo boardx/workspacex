@@ -7,8 +7,13 @@ const normalized = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s
 export function searchModules(groups: AdminNavGroup[], query: string) {
   const entries = groups.flatMap(({ group, scope, items }) => items.map(item => ({ ...item, group, scope })));
   const raw = query.normalize("NFKC").trim().toLowerCase();
-  const text = raw.startsWith("/") ? raw.replace(/\/+$/, "") : raw;
-  if (!text) return entries;
+  // Treat pasted URLs only as search terms. Destinations always come from the authorized menu.
+  let path = raw;
+  if (/^https?:\/\//.test(raw)) {
+    try { path = new URL(raw).pathname; } catch { return []; }
+  } else if (raw.startsWith("/")) path = raw.split(/[?#]/)[0] ?? raw;
+  const text = path.startsWith("/") ? path.replace(/\/+$/, "") : path;
+  if (!text) return raw ? [] : entries;
 
   const terms = text.split(/\s+/).map(term => term.includes("/") ? term : normalized(term));
   const titleQuery = normalized(text);

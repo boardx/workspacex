@@ -81,7 +81,7 @@ const ADMISSION_TESTS = [
 
 type PoolState =
   | { readonly status: "loading" }
-  | { readonly status: "error"; readonly message: string }
+  | { readonly status: "error"; readonly message: string | null }
   | { readonly status: "ready"; readonly rows: readonly ModelPoolRow[] };
 
 export function ModelScreen({ state }: { state: UiState }) {
@@ -100,9 +100,19 @@ export function ModelScreen({ state }: { state: UiState }) {
   const [disableOf, setDisableOf] = React.useState<ModelPoolRow | null>(null);
   const [toast, setToast] = React.useState<ModelToast | null>(null);
   const generation = React.useRef(0);
+  const [refreshing, setRefreshing] = React.useState(false);
+  const selectModel = React.useCallback((key: string | null) => {
+    setSelectedKey(key);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("modelId")) return;
+    if (key) url.searchParams.set("modelId", key);
+    else url.searchParams.delete("modelId");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
 
   const refresh = React.useCallback(async () => {
     const request = ++generation.current;
+    setRefreshing(true);
     setPool((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
     try {
       const list = await listModels();
@@ -120,7 +130,9 @@ export function ModelScreen({ state }: { state: UiState }) {
       });
     } catch (e) {
       if (request !== generation.current) return;
-      setPool({ status: "error", message: e instanceof ApiError ? (e.reasonCode ?? `http_${e.status}`) : String(e) });
+      setPool({ status: "error", message: e instanceof ApiError ? (e.reasonCode ?? `http_${e.status}`) : null });
+    } finally {
+      if (request === generation.current) setRefreshing(false);
     }
   }, []);
 
@@ -147,8 +159,8 @@ export function ModelScreen({ state }: { state: UiState }) {
     ...m.capabilityTags.map((t) => tagOf(t)),
   ], [isUntested, isOn, t]);
   const searchTextOf = React.useCallback(
-    (m: ModelPoolRow) => [m.displayName, m.modelId, m.vendor, ...m.capabilityTags].join(" "),
-    [],
+    (m: ModelPoolRow) => [m.displayName, m.modelId, m.vendor, ...tagsOf(m).map(tag => tag.label)].join(" "),
+    [tagsOf],
   );
 
   function renderStatusBadge(m: ModelPoolRow) {
@@ -237,6 +249,7 @@ export function ModelScreen({ state }: { state: UiState }) {
             {t("model.add")}
           </Button>
         }
+        refreshing={refreshing}
         onRefresh={() => void refresh()}
         emptyState={t("model.empty")}
         searchPlaceholder={t("model.search")}
@@ -265,7 +278,7 @@ export function ModelScreen({ state }: { state: UiState }) {
           actions: <CardActions className="justify-end">{renderSwitch(m)}</CardActions>,
         })}
         selectedKey={selectedKey}
-        onSelect={setSelectedKey}
+        onSelect={selectModel}
         detailTitle={(m) => m.displayName}
         detailSubtitle={(m) => `${t(KIND_LABEL[m.kind])} · ${m.vendor} · ${m.modelId}`}
         renderDetail={(m) => (
@@ -353,9 +366,8 @@ export function ModelScreen({ state }: { state: UiState }) {
           testid="admin-model-disable-dialog"
           verb={t("model.disable")}
           capabilityName={disableOf.displayName}
-          // `inFlightCalls` 来自 `listModelReferences`，那条路由还没有 controller 接线
-          // （`model.controller.ts` 文件头），本地没有真实数字可读——诚实显示 0。
-          inFlight={0}
+          // The model list does not report in-flight calls.
+          inFlight={null}
           interruptEffect={t("model.interruptEffect")}
           drainEffect={t("model.drainEffect")}
           onCancel={() => setDisableOf(null)}
@@ -413,6 +425,8 @@ function AddModelDrawer({
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<{ readonly reason: string | null } | null>(null);
 
+  const errorRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const contextWindowNum = Number(contextWindow);
   const unitPriceNum = Number(unitPrice);
   const contextValid = Number.isSafeInteger(contextWindowNum) && contextWindowNum > 0;
@@ -440,9 +454,7 @@ function AddModelDrawer({
       const message =
         e instanceof ApiError
           ? `${e.reasonCode ?? `HTTP ${e.status}`}`
-          : e instanceof Error
-            ? e.message
-            : null;
+          : null;
       setError({ reason: message });
     } finally {
       setSubmitting(false);
@@ -472,7 +484,13 @@ function AddModelDrawer({
         </>
       }
     >
-      <div className="flex flex-col gap-3" aria-busy={submitting} onChange={() => setError(null)}>
+      <div className="flex flex-col gap-3" aria-busy={submitting} onChange={() => setError(null)}
+        onKeyDown={event => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+          if (!(event.target instanceof HTMLInputElement) || !event.target.id.startsWith("admin-model-field-")) return;
+          event.preventDefault();
+          void submit();
+        }}>
         <div className="flex gap-1.5" data-testid="admin-model-field-kind">
           <Button
             size="xs"
@@ -497,6 +515,8 @@ function AddModelDrawer({
         </div>
         <Field
           id="admin-model-field-name"
+          autoFocus
+          aria-describedby={!name.trim() ? "admin-model-identity-hint" : undefined}
           required
           aria-invalid={name !== "" && !name.trim()}
           label={t("model.name")}
@@ -507,6 +527,7 @@ function AddModelDrawer({
         />
         <Field
           id="admin-model-field-vendor"
+          aria-describedby={!vendor.trim() ? "admin-model-identity-hint" : undefined}
           required
           aria-invalid={vendor !== "" && !vendor.trim()}
           label={t("model.vendor")}
@@ -515,7 +536,11 @@ function AddModelDrawer({
           onChange={(e) => setVendor(e.currentTarget.value)}
           disabled={submitting}
         />
-        {(!name.trim() || !vendor.trim()) && <p className="text-12 text-muted-foreground">{t("model.requiredIdentity")}</p>}
+        {(!name.trim() || !vendor.trim()) && (
+          <p id="admin-model-identity-hint" className="text-12 text-muted-foreground">
+            {t(!name.trim() && !vendor.trim() ? "model.requiredIdentity" : !name.trim() ? "model.requiredName" : "model.requiredVendor")}
+          </p>
+        )}
         <Field
           id="admin-model-field-endpoint"
           label={t("model.endpoint")}
@@ -580,7 +605,7 @@ function AddModelDrawer({
           <p className="text-11">{t("model.confidentialWarning")}</p>
         </div>
         {error && (
-          <p className="break-words text-11 text-destructive" role="alert" data-testid="admin-model-panel-error">
+          <p ref={errorRef} tabIndex={-1} className="break-words text-11 text-destructive" role="alert" data-testid="admin-model-panel-error">
             {t("model.registrationFailed", { reason: failureText(error.reason, t) })}
           </p>
         )}

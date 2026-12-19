@@ -3,6 +3,9 @@ import { CATALOG_CAPABILITY_LABELS, CATALOG_MODALITY_LABELS } from "@/lib/provid
 // Paired resources keep the namespace key set identical in both languages.
 // Public catalog Chinese capability/modality facts remain owned by the filter helper.
 const copy = {
+  "disable.unknownImpact": ["暂时无法获取进行中的调用数。", "The number of in-flight calls is unavailable."],
+  "model.requiredName": ["请填写模型名称。", "Enter a model name."],
+  "model.requiredVendor": ["请填写供应商。", "Enter a vendor."],
   "model.requiredIdentity": ["请填写模型名称和供应商。", "Enter a model name and vendor."],
   "model.invalidContext": ["上下文窗口须为正整数，且不能超过浏览器安全整数上限。", "Enter a positive, safe integer for the context window."],
   "model.invalidPrice": ["请输入非负单价。免费模型请填写 0。", "Enter a non-negative unit price. Enter 0 for free models."],
@@ -67,7 +70,7 @@ const copy = {
   "model.search": ["按模型名、供应商或能力标签搜索…", "Search by model name, vendor or capability tag…"],
   "model.untested": ["待测试", "Untested"],
   "model.enabled": ["已启用", "Enabled"],
-  "model.disabled": ["未启用", "Not enabled"],
+  "model.disabled": ["未启用", "Disabled"],
   "model.closed": ["闭源 API", "Closed API"],
   "model.hosted": ["开源自托管", "Self-hosted open model"],
   "model.confidential": ["可承接机密", "Supports confidential materials"],
