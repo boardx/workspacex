@@ -28,6 +28,52 @@ afterEach(async () => {
 });
 
 describe("personal realtime ASR gateway", () => {
+  it.each([
+    { issue: "mismatched item", id: "other", start: 1_150, end: 1_400 },
+    { issue: "overlapping range", id: "second", start: 900, end: 1_400 },
+    { issue: "future range", id: "second", start: 1_150, end: 1_501 },
+    { issue: "missing stop", id: "second", start: 1_150, end: null },
+  ])("uses matched VAD times, falls back on $issue and bills the full PCM", async ({ id, start, end }) => {
+    const server = createServer(); servers.push(server);
+    const upstream = new WebSocketServer({ server }); gateways.push(upstream);
+    upstream.on("connection", socket => socket.on("message", raw => {
+      if (JSON.parse(String(raw)).type !== "session.finish") return;
+      const send = (frame: object) => socket.send(JSON.stringify(frame));
+      send({ type: "input_audio_buffer.speech_started", item_id: "first", audio_start_ms: 120 });
+      send({ type: "input_audio_buffer.speech_stopped", item_id: "first", audio_end_ms: 1_100 });
+      send({ type: "input_audio_buffer.speech_started", item_id: id, audio_start_ms: start });
+      if (end !== null) send({ type: "input_audio_buffer.speech_stopped", item_id: id, audio_end_ms: end });
+      send({ type: "conversation.item.input_audio_transcription.completed", item_id: "first", transcript: "第一句。" });
+      send({ type: "conversation.item.input_audio_transcription.completed", item_id: "second", transcript: "第二句。" });
+      send({ type: "session.finished" });
+    }));
+    server.listen(0, "127.0.0.1"); await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("upstream did not bind");
+    const persisted: unknown[] = [];
+    const usage: AsrUsageEvent[] = [];
+    let durationMs: number | undefined;
+    const client = await connect({ provider: new ConfiguredRealtimeAsrProvider({ provider: "dashscope",
+      baseUrl: `ws://127.0.0.1:${address.port}`, apiKey: "test-key", model: "test-model" }),
+      repository: repositoryStub({ appendFinal: async input => { persisted.push(input); },
+        finishCapture: async input => { durationMs = input.durationMs; } }), usage: usageMeter(usage) });
+    client.ws.send(JSON.stringify({ type: "start" }));
+    expect(await client.next()).toMatchObject({ type: "ready" });
+    client.ws.send(Buffer.alloc(24_000));
+    client.ws.send(Buffer.alloc(24_000));
+    client.ws.send(JSON.stringify({ type: "stop" }));
+    expect(await client.next()).toMatchObject({ type: "stopping" });
+    const expected = [
+      { text: "第一句。", startMs: 120, endMs: 1_100 },
+      { text: "第二句。", startMs: 1_100, endMs: 1_500 },
+    ];
+    for (const segment of expected) expect(await client.next()).toMatchObject({ type: "final", ...segment });
+    expect(await client.next()).toMatchObject({ type: "completed" });
+    expect(persisted).toMatchObject(expected);
+    expect(durationMs).toBe(1_500);
+    expect(usage).toMatchObject([{ captureId: CAPTURE, durationSeconds: 2 }]);
+  });
+
   it("persists the real provider tail before acknowledging VAD recording stop", async () => {
     const server = createServer(); servers.push(server);
     const upstream = new WebSocketServer({ server }); gateways.push(upstream);

@@ -92,7 +92,14 @@ function serve(ws:WebSocket,deps:PersonalRealtimeAsrGatewayDeps,auth:{orgId:Retu
       if(upstream||starting){void fail("PROTOCOL_ERROR");return;} starting=true;
       void deps.provider.open({
         onPartial:r=>{if(!terminal)send({type:"interim",captureId:auth.captureId,text:r.text});},
-        onFinal:r=>{if(terminal)return;finalReceivedAt=Date.now();const current=++ordinal,endMs=Math.round(pcm16MonoDurationSeconds(receivedPcmBytes)*1000),startMs=lastFinalEndMs;
+        onFinal:r=>{if(terminal)return;finalReceivedAt=Date.now();
+          const current=++ordinal,receivedMs=pcm16MonoDurationMs(receivedPcmBytes);
+          // The next speaker may already be talking when a final arrives. Only trust a
+          // complete, monotonic VAD range within this capture's accepted PCM.
+          const range=r.speechRange;
+          const {startMs,endMs}=range && Number.isSafeInteger(range.startMs) && Number.isSafeInteger(range.endMs)
+            && range.startMs>=lastFinalEndMs && range.endMs>range.startMs && range.endMs<=receivedMs
+            ? range : {startMs:lastFinalEndMs,endMs:receivedMs};
           lastFinalEndMs=endMs;writeChain=writeChain.then(()=>persistThenPublishFinal(async()=>{
           const segmentId=deps.ids.next("personal-segment");const cp=counterproofMode();if(cp==="drop-persist")throw new Error("counterproof drop-persist: the personal append port is deliberately broken");if(cp!=="noop-persist")await deps.repository.appendFinal({...auth,segmentId,ordinal:current,text:r.text,startMs,endMs});finalPersistedAt=Date.now();
           return{segmentId,ordinal:current};},stored=>send({type:"final",captureId:auth.captureId,...stored,text:r.text,startMs,endMs})))

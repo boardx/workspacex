@@ -37,6 +37,8 @@ export interface AsrTranscript {
   /** Optional upstream identities, never synthesized from transcript text. */
   readonly itemId?: string;
   readonly eventId?: string;
+  /** Paired VAD boundaries on the session's audio clock, including provider padding. */
+  readonly speechRange?: { readonly startMs: number; readonly endMs: number };
   readonly text: string;
   readonly confidence: number | null;
 }
