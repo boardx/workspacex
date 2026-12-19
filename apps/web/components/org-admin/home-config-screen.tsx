@@ -109,11 +109,15 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
     setForm(next);
   }
 
+  function focusFirstError() {
+    selectTab("edit");
+    setValidationAttempt((value) => value + 1);
+  }
+
   async function save() {
     if (!form || saving || assetBusy || !dirty) return;
     if (Object.keys(validateForm(form, locale)).length) {
-      selectTab("edit");
-      setValidationAttempt((value) => value + 1);
+      focusFirstError();
       return;
     }
     setFailure(null);
@@ -150,6 +154,7 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
   }
 
   const violations = validateForm(form, locale);
+  const invalid = Object.keys(violations).length > 0;
   const previewing = tab === "preview";
   const feedback = failureMessage ? { ok: false, text: failureMessage }
     : saveState === "saved" ? { ok: true, text: t("state.saved") } : null;
@@ -172,7 +177,7 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
       ) : (
         <Button size="sm" variant="ghost" onClick={()=>setConfirmReset(true)}>{t("orgPeople.restore")}</Button>
       ))}
-      <Button type="submit" form="home-config-editor" variant="primary" disabled={!dirty || saving || assetBusy} data-testid="home-config-save">
+      <Button type="submit" form="home-config-editor" aria-keyshortcuts="Control+S Meta+S" variant="primary" disabled={!dirty || saving || assetBusy} data-testid="home-config-save">
         {saving ? t("common.saving") : failure ? t("state.retry") : t("common.save")}
       </Button>
     </>}>
@@ -189,6 +194,13 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
             hidden={previewing}
             aria-busy={saving}
             ref={formRef}
+            noValidate
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.altKey || event.shiftKey ||
+                !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
+              event.preventDefault();
+              if (!event.repeat) void save();
+            }}
             onSubmit={(event) => { event.preventDefault(); void save(); }}
             data-testid="home-config-form"
           >
@@ -231,9 +243,9 @@ function ConfigEditor({ orgId, displayName }: { orgId: string; displayName: stri
         <TabsContent value="preview">
           <HomePreviewPane
             form={form} orgId={orgId} displayName={displayName} dirty={dirty}
-            invalid={Object.keys(violations).length > 0}
+            invalid={invalid}
             saving={saving} assetBusy={assetBusy} status={feedback}
-            onBack={() => selectTab(previousTab.current)} onSave={() => void save()}
+            onBack={invalid ? focusFirstError : () => selectTab(previousTab.current)} onSave={() => void save()}
           />
         </TabsContent>
       </Tabs>

@@ -46,7 +46,7 @@ function useCatalog<T>(open: boolean, load: () => Promise<readonly T[]>) {
 
 function PickerShell<T>({
   catalog, emptyHint, render, retry, onClose,
-}: { catalog: Catalog<T>; retry: () => void; onClose: () => void; emptyHint: string; render: (items: readonly T[]) => React.ReactNode }) {
+}: { catalog: Catalog<T>; retry: () => void; onClose: () => void; emptyHint: React.ReactNode; render: (items: readonly T[]) => React.ReactNode }) {
   const { t } = useI18n();
   return (
     <div className="flex flex-col gap-2 rounded-card border border-border-subtle bg-card p-3" data-testid="home-config-picker">
@@ -87,7 +87,10 @@ export function RecommendedAgentsSection({ form, onChange }: Props) {
   return (
     <section className={SECTION} data-testid="home-config-agents">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.agentsTitle", { max: MAX_RECOMMENDED })}</h2>
+        <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.agentsTitle")}</h2>
+        <span role="status" className="mr-auto text-12 tabular-nums text-muted-foreground">
+          {t("homeConfig.selected", { count: form.recommendedAgents.length, max: MAX_RECOMMENDED })}
+        </span>
         <Button type="button" size="sm" variant="outline" aria-expanded={open} disabled={atMax} onClick={() => setOpen((v) => !v)} data-testid="home-config-add-agent">
           <Plus aria-hidden className="h-3.5 w-3.5" />{t("homeConfig.addAgent")}
         </Button>
@@ -152,7 +155,10 @@ export function RecommendedSkillsSection({ orgId, form, onChange }: Props & { or
   return (
     <section className={SECTION} data-testid="home-config-skills">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.skillsTitle", { max: MAX_RECOMMENDED })}</h2>
+        <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.skillsTitle")}</h2>
+        <span role="status" className="mr-auto text-12 tabular-nums text-muted-foreground">
+          {t("homeConfig.selected", { count: form.recommendedCapabilities.length, max: MAX_RECOMMENDED })}
+        </span>
         <Button type="button" size="sm" variant="outline" aria-expanded={open} disabled={atMax} onClick={() => setOpen((v) => !v)} data-testid="home-config-add-recommendation">
           <Plus aria-hidden className="h-3.5 w-3.5" />{t("homeConfig.addSkill")}
         </Button>
@@ -181,7 +187,11 @@ export function RecommendedSkillsSection({ orgId, form, onChange }: Props & { or
           catalog={catalog}
           retry={retry}
           onClose={() => setOpen(false)}
-          emptyHint={t("homeConfig.skillsCatalogEmpty")}
+          emptyHint={<>{t("homeConfig.skillsCatalogEmpty")}{" "}
+            <Link href="/org-admin/skill?screen=public" target="_blank" rel="noopener noreferrer" className="text-12 underline">
+              {t("homeConfig.skillDirectory")}
+            </Link>
+          </>}
           render={(items) => (
             <div className="flex flex-wrap gap-1.5">
               {items.map((s) => (

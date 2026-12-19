@@ -107,6 +107,34 @@ it("saves original fields and stable settings once and retranslates saved feedba
   switchLocale(); expect(screen.getByTestId("saved")).toHaveTextContent("已保存"); expect(api.get).toHaveBeenCalledTimes(1);
 });
 
+it("marks required fields and validates each blurred heading without loading or saving", async () => {
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title");
+  const headline = screen.getByTestId("home-config-banner-headline");
+  for (const control of [title, headline]) {
+    expect(control).toBeRequired();
+    expect(control.closest("div")?.querySelector("label")?.nextElementSibling).toHaveTextContent("*");
+  }
+  expect(screen.getByTestId("home-config-tagline")).not.toBeRequired();
+  fireEvent.change(title, { target: { value: "   " } });
+  expect(screen.queryByTestId("err-title")).toBeNull();
+  fireEvent.blur(title);
+  expect(title).toHaveAccessibleDescription("Title is required");
+  fireEvent.change(headline, { target: { value: "" } });
+  fireEvent.blur(headline);
+  switchLocale();
+  expect(title).toHaveAccessibleDescription("标题不能为空");
+  expect(headline).toHaveAccessibleDescription("横幅主标题不能为空");
+  fireEvent.change(title, { target: { value: "团队主页" } });
+  expect(screen.queryByTestId("err-title")).toBeNull();
+  expect(title).not.toHaveAttribute("aria-describedby");
+  expect(headline).toHaveAttribute("aria-invalid", "true");
+  fireEvent.change(headline, { target: { value: "团队横幅" } });
+  expect(screen.queryByTestId("err-bannerHeadline")).toBeNull();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.get).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the submitted validation failures translatable without saving or reloading", async () => {
   render(<HomeConfigScreen />, { wrapper: Locale });
   fireEvent.change(await screen.findByTestId("home-config-title"), { target: { value: "" } });
@@ -381,4 +409,21 @@ it("restores the last saved settings after confirmation and returns to the origi
   fireEvent.click(screen.getByTestId("home-config-preview-back"));
   expect(screen.getByTestId("home-config-tab-layout")).toHaveAttribute("aria-selected","true");
   expect(api.get).toHaveBeenCalledTimes(1);
+});
+
+it("returns from preview to the first invalid field and saves the corrected draft with a keyboard shortcut", async () => {
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title");
+  fireEvent.change(title, { target: { value: " " } });
+  fireEvent.click(screen.getByTestId("home-config-tab-content"));
+  fireEvent.click(screen.getByTestId("home-config-tab-preview"));
+  expect(screen.getByTestId("home-config-preview-invalid")).toHaveTextContent("Appearance");
+  fireEvent.click(screen.getByTestId("home-config-preview-back"));
+  expect(title).toHaveFocus();
+  fireEvent.change(title, { target: { value: "Design team" } });
+  fireEvent.keyDown(title, { key: "s", ctrlKey: true, repeat: true });
+  expect(api.save).not.toHaveBeenCalled();
+  fireEvent.keyDown(title, { key: "s", metaKey: true });
+  expect(await screen.findByTestId("saved")).toBeVisible();
+  expect(api.save).toHaveBeenCalledTimes(1);
 });

@@ -61,7 +61,7 @@ it('keeps enterprise budgets unlimited and subtracts outstanding holds from memb
  expect(screen.queryByTestId('member-credit-usage-u')).toBeNull();
 });
 it('paginates members and resets to matching results after filtering',async()=>{
- api.getMemberCreditQuotas.mockResolvedValue({...snapshot,members:Array.from({length:11},(_,i)=>({...snapshot.members[0],userId:`u${i}`,displayName:`Member ${i}`,email:`member${i}@test.invalid`}))});
+ api.getMemberCreditQuotas.mockResolvedValue({...snapshot,members:Array.from({length:11},(_,i)=>({...snapshot.members[0],monthlyLimit:5000-i,userId:`u${i}`,displayName:`Member ${i}`,email:`member${i}@test.invalid`}))});
  show();await screen.findByTestId('member-credit-usage-u0');
  expect(screen.queryByTestId('member-credit-usage-u10')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Next'}));
@@ -69,6 +69,12 @@ it('paginates members and resets to matching results after filtering',async()=>{
  fireEvent.change(screen.getByLabelText('Search members by name or email'),{target:{value:'member0@'}});
  expect(screen.getByTestId('member-credit-usage-u0')).toBeTruthy();
  expect(screen.queryByRole('button',{name:'Next'})).toBeNull();
+ expect(screen.getByText('1 of 11 people')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
+ expect(screen.getByRole('searchbox')).toHaveFocus();
+ fireEvent.change(screen.getByLabelText('Sort members'),{target:{value:'asc'}});
+ expect(screen.getByRole('button',{name:'Adjust monthly quota for Member 10'})).toBeVisible();
+ expect(screen.queryByTestId('member-credit-usage-u0')).toBeNull();
 });
 
 it('previews every member despite filtering and supports skipping or overriding conflicts',async()=>{
@@ -125,4 +131,44 @@ it('explains outstanding holds, filters by quota source and resets the search',a
  expect(screen.queryByTestId('member-credit-usage-u')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
  expect(screen.getByTestId('member-credit-usage-u')).toBeTruthy();
+});
+
+it('explains the upper limit, focuses the invalid input and saves full-width zero on Enter',async()=>{
+ show();fireEvent.click(await screen.findByTestId('member-credit-adjust-u'));
+ const input=screen.getByTestId('member-credit-limit');
+ expect(input).toHaveAccessibleDescription(/15\.55 Credits.*0 stops new spending/);
+ fireEvent.change(input,{target:{value:'2147483648'}});
+ fireEvent.click(screen.getByTestId('member-credit-save'));
+ expect(input).toHaveFocus();
+ expect(input).toHaveAccessibleDescription(/0 to 2,147,483,647/);
+ fireEvent.change(input,{target:{value:'０'}});
+ expect(input).toHaveValue('0');
+ expect(input).toHaveAttribute('aria-invalid','false');
+ fireEvent.keyDown(input,{key:'Enter',isComposing:true});
+ expect(api.setMemberCreditQuota).not.toHaveBeenCalled();
+ fireEvent.keyDown(input,{key:'Enter'});
+ await waitFor(()=>expect(api.setMemberCreditQuota).toHaveBeenCalledWith('org','u',0));
+ expect(await screen.findByText(/Members updated: 1/)).toBeTruthy();
+});
+
+it('treats Enter as preview only and keeps bulk exception checks against usage and holds',async()=>{
+ api.setMemberCreditQuotas.mockClear();
+ show();fireEvent.click(await screen.findByRole('button',{name:'Adjust limits in bulk'}));
+ const input=document.getElementById('batch-credit-limit')!;
+ fireEvent.change(input,{target:{value:'-1'}});
+ fireEvent.keyDown(input,{key:'Enter'});
+ expect(input).toHaveFocus();
+ expect(input).toHaveAccessibleDescription(/0 to 2,147,483,647/);
+ fireEvent.change(input,{target:{value:'０'}});
+ fireEvent.keyDown(input,{key:'Enter'});
+ expect(screen.getByText(/0 of 1 members will be updated/)).toBeVisible();
+ const exception=screen.getByLabelText('New limit for Alice (optional)');
+ fireEvent.change(exception,{target:{value:'１５'}});
+ expect(exception).toHaveAccessibleDescription(/at least 16 Credits/);
+ expect(screen.getByRole('button',{name:'Save'})).toBeDisabled();
+ fireEvent.change(exception,{target:{value:'２５００'}});
+ expect(exception).toHaveValue('2500');
+ expect(screen.getByRole('button',{name:'Save'})).toBeEnabled();
+ fireEvent.keyDown(exception,{key:'Enter'});
+ expect(api.setMemberCreditQuotas).not.toHaveBeenCalled();
 });

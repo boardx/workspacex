@@ -156,6 +156,9 @@ describe("OrganizationToolsScreen (#7857 capability binding)", () => {
     );
 
     expect(await screen.findByTestId("org-tools-readiness-badge")).toHaveAttribute("data-readiness-state", "denied");
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "enabled denied" } });
+    expect(screen.getByTestId("org-tools-grant-row")).toHaveTextContent("mcp:kb-1");
     fireEvent.click(await screen.findByTestId("org-tools-grant-delete"));
     expect(mocks.deleteOrgToolCapabilityGrant).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toHaveTextContent("mcp:kb-1");
@@ -168,6 +171,7 @@ describe("OrganizationToolsScreen (#7857 capability binding)", () => {
       });
       expect(screen.getByTestId("org-tools-readiness-badge")).toHaveAttribute("data-readiness-state", "noEnabledTool");
     });
+    expect(await screen.findByText("Tool binding removed")).toBeVisible();
     unmount();
 
     // Unregistered state + API 422 error display
@@ -214,6 +218,35 @@ describe("Tool grant guardrails", () => {
     expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
   });
 
+  it("focuses the first invalid binding field and clears each error independently", async () => {
+    mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [] });
+    render(<I18nProvider initialLocale="zh-CN"><OrganizationToolsScreen /></I18nProvider>);
+    fireEvent.click(await screen.findByTestId("org-tools-edit-binding"));
+    const category = screen.getByRole("textbox", { name: "能力分类" });
+    const tool = screen.getByRole("textbox", { name: "工具标识" });
+    const submit = screen.getByRole("button", { name: "保存能力绑定" });
+    expect(category).toHaveFocus();
+    expect(category).toBeRequired();
+    expect(tool).toBeRequired();
+    expect(category).toHaveAccessibleDescription(/64/);
+    expect(tool).toHaveAccessibleDescription(/255/);
+    fireEvent.click(submit);
+    expect(category).toHaveFocus();
+    expect(category).toHaveAccessibleDescription(/请填写能力分类/);
+    expect(tool).toHaveAccessibleDescription(/请填写工具标识/);
+    fireEvent.change(category, { target: { value: binding.category } });
+    expect(category).toHaveAttribute("aria-invalid", "false");
+    expect(tool).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(tool, { target: { value: "a".repeat(256) } });
+    fireEvent.click(submit);
+    expect(tool).toHaveFocus();
+    expect(tool).toHaveAccessibleDescription(/过长/);
+    fireEvent.click(screen.getByTestId("org-tools-pick-server-kb-1"));
+    expect(tool).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
+  });
+
   it("filters by reference, exposes the selected server and prevents duplicate or invalid writes", async () => {
     mocks.listOrgToolCapabilityGrants.mockResolvedValue({ items: [binding] });
     render(<I18nProvider initialLocale="en"><OrganizationToolsScreen category={binding.category} /></I18nProvider>);
@@ -226,11 +259,13 @@ describe("Tool grant guardrails", () => {
     fireEvent.click(server);
     expect(server).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/This binding already exists/)).toBeVisible();
+    expect(screen.queryByText("Binding unchanged")).toBeNull();
     const submit = screen.getByTestId("org-tools-grant-submit");
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByTestId("org-tools-grant-category"), { target: { value: "bad category" } });
     fireEvent.click(submit);
-    expect(screen.getByTestId("org-tools-grant-error")).toHaveTextContent("valid capability category");
+    expect(screen.getByTestId("org-tools-grant-category")).toHaveAccessibleDescription(/valid capability category/);
+    expect(screen.getByTestId("org-tools-grant-category")).toHaveFocus();
     expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
   });
 
@@ -245,6 +280,7 @@ describe("Tool grant guardrails", () => {
     expect(screen.queryByTestId("org-tools-grant-row")).toBeNull();
     fireEvent.change(screen.getByRole("combobox", { name: "Status" }), { target: { value: "all" } });
     fireEvent.click(screen.getByTestId("org-tools-grant-edit"));
+    expect(screen.getByTestId("org-tools-grant-state-granted")).toHaveFocus();
     expect(screen.getByTestId("org-tools-grant-tool-ref")).toHaveValue(binding.toolRef);
     expect(screen.getByTestId("org-tools-grant-submit")).toBeDisabled();
     fireEvent.click(screen.getByTestId("org-tools-grant-state-denied"));

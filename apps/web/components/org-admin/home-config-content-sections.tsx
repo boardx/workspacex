@@ -3,6 +3,7 @@ import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { navigationLabel } from "@/lib/i18n/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 import { QUICK_ACTION_CATALOG, QUICK_ACTION_ORDER } from "@/lib/home-config-catalog";
 import type { HomeConfigFormState } from "./home-config-form-model";
 
@@ -12,9 +13,26 @@ const SECTION = "flex flex-col gap-3 rounded-lg border border-border bg-panel p-
 /** 快捷入口：十个真实模块入口的开关，顺序固定为目录声明顺序。 */
 export function QuickActionsSection({ form, onChange }: Props) {
   const { t } = useI18n();
+  const count = QUICK_ACTION_ORDER.filter(key => form.quickActionEnabled[key]).length;
+  const setAll = (enabled: boolean) => {
+    const quickActionEnabled = { ...form.quickActionEnabled };
+    for (const key of QUICK_ACTION_ORDER) quickActionEnabled[key] = enabled;
+    onChange({ ...form, quickActionEnabled });
+  };
   return (
     <section className={SECTION} data-testid="home-config-quick-actions">
-      <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.quickActions")}</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.quickActions")}</h2>
+        <span role="status" className="mr-auto text-12 tabular-nums text-muted-foreground">
+          {t("homeConfig.selected", { count, max: QUICK_ACTION_ORDER.length })}
+        </span>
+        <Button type="button" size="sm" variant="outline" disabled={count === QUICK_ACTION_ORDER.length} onClick={() => setAll(true)}>
+          {t("homeConfig.selectAll")}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={count === 0} onClick={() => setAll(false)}>
+          {t("homeConfig.clearAll")}
+        </Button>
+      </div>
       <p className="text-11 text-muted-foreground">{t("homeConfig.quickActionsHelp")}</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
         {QUICK_ACTION_ORDER.map((key) => {

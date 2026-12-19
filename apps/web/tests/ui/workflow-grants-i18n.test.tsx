@@ -47,9 +47,36 @@ it("renders English capability view, keeps authored workflow text and switches w
   fireEvent.click(within(details).getByTestId("dialog-close"));
   expect(screen.getByRole("tab", { name: "By capability" })).toHaveAttribute("aria-selected", "true");
   expect(screen.getByTestId("workflow-grants-summary")).toHaveTextContent("2");
-  expect(screen.getByTestId("workflow-grants-audit-empty")).toHaveTextContent("No workflow permission changes yet");
+  expect(screen.getByTestId("workflow-grants-audit-empty")).toHaveTextContent("No permission changes in the available history");
   toggle(); expect(row).toHaveTextContent("保存产出文档"); toggle(); expect(row).toHaveTextContent("Save output documents");
   expect(api.listWorkflowCapabilityGrants).toHaveBeenCalledTimes(1); expect(api.listOrgMembers).toHaveBeenCalledTimes(1);
+});
+it("distinguishes the current grant, highest required level and number blocked by this capability", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValue(data(true));
+  render(<Page />);
+  const row = await screen.findByTestId("workflow-grant-row-artifact.write");
+  fireEvent.click(within(row).getByRole("button", { name: "Details" }));
+  const drawer = within(screen.getByRole("dialog"));
+  expect(drawer.getAllByRole("definition").map(entry => entry.textContent)).toEqual(["Write", "External send", "1"]);
+  toggle();
+  expect(drawer.getByText("因这项权限受阻的工作流")).toBeVisible();
+  expect(drawer.getAllByRole("definition").map(entry => entry.textContent)).toEqual(["可写入", "可对外发送", "1"]);
+});
+it("shows an unused grant without inferring read-only status from a missing category history", async () => {
+  const current = data(true);
+  api.listWorkflowCapabilityGrants.mockResolvedValue({
+    ...current, grants: [...current.grants, { ...current.grants[0], capabilityCategory: "board.write" }],
+  });
+  render(<Page />);
+  const row = await screen.findByTestId("workflow-grant-row-board.write");
+  fireEvent.click(within(row).getByRole("button", { name: "Details" }));
+  const drawer = within(screen.getByRole("dialog"));
+  expect(drawer.getAllByRole("definition").map(entry => entry.textContent)).toEqual(["Write", "Not required", "0"]);
+  expect(drawer.getByText(/No built-in workflows currently use this capability/)).toBeVisible();
+  expect(drawer.getByTestId("workflow-grants-audit-empty")).not.toHaveTextContent(/read-only/);
+  fireEvent.click(drawer.getByTestId("dialog-close"));
+  fireEvent.click(within(row).getByTestId("workflow-grant-edit"));
+  expect(screen.getByTestId("workflow-grant-impact")).toHaveTextContent("No built-in workflows currently use this capability");
 });
 it("keeps selected dialog level through locale switches and exposes localized impact and confirm", async () => {
   render(<Page />); const row = await screen.findByTestId("workflow-grant-row-artifact.write"); fireEvent.click(within(row).getByTestId("workflow-grant-edit"));

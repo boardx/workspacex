@@ -13,10 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 import { listCapabilities } from "@/lib/live-capabilities";
-import {
-  getLocalOrg, getLocalRuntimeStatus,
-  type GetLocalOrgOut,
-} from "@/lib/live-identity";
+import { getLocalOrg, getLocalRuntimeStatus } from "@/lib/live-identity";
 import { LOCAL_ORG_GUARANTEES, LOCAL_RUNTIME_STARTUP_HINT, isLocalModelEndpoint, localOrgCloudDisabledReason } from "@/lib/identity";
 
 /**
@@ -43,14 +40,15 @@ import { LOCAL_ORG_GUARANTEES, LOCAL_RUNTIME_STARTUP_HINT, isLocalModelEndpoint,
  */
 
 const getModels = (id: string) => listCapabilities(id, "model");
+const readLocalOrg = () => getLocalOrg();
 
-export function LocalOrgLive() {
+export function LocalOrgLive({ children }: { children?: React.ReactNode }) {
   const { locale, t } = useI18n();
   // 所有者就是当前登录的人（本地组织恒为单人）。名字读会话里已解析的 identity，
   // 不用 `mockIdentity()`——那是这一屏最后一处 mock 读点。
-  const ownerDisplayName = useOptionalSession()?.identity?.displayName ?? t("localOrg.self");
-  const [org, setOrg] = React.useState<GetLocalOrgOut | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  const session = useOptionalSession();
+  const ownerDisplayName = session?.identity?.displayName ?? t("localOrg.self");
+  const { data: org, error, refresh } = useUsageRead(session?.session?.userId ?? "current", readLocalOrg);
   const [query, setQuery] = React.useState("");
   const [localOnly, setLocalOnly] = React.useState(false);
   const models = useUsageRead(org?.org.id ?? null, getModels);
@@ -58,23 +56,26 @@ export function LocalOrgLive() {
   const matches = matchesPeople(query);
   const filtered = models.data?.filter(m => matches(m.name, m.id, m.endpoint ?? "") &&
     (!localOnly || (m.enabled && m.endpoint !== null && isLocalModelEndpoint(m.endpoint))));
-  React.useEffect(() => {
-    let cancelled = false;
-    void getLocalOrg().then(result => {
-      if (!cancelled) setOrg(result);
-    }, err => {
-      if (!cancelled) setError(err instanceof ApiError ? (err.reasonCode ?? "http_" + err.status) : "unknown");
-    });
-    return () => { cancelled = true; };
-  }, []);
-
-  const errorText = error === "NO_ORG_MEMBERSHIP"
-    ? t("localOrg.membershipError")
-    : error === "LOCAL_ORG_ONLY"
-      ? t("localOrg.localOnlyError")
-      : error?.match(/^http_(\d+)$/)
-        ? httpFailureText(Number(error.slice(5)), locale)
-        : t("orgPeople.localFailure");
+  if (!org) {
+    const failure = error?.cause;
+    const missing = failure instanceof ApiError && failure.status === 404;
+    return (
+      <Card className="order-1 lg:col-start-1 lg:row-span-2">
+        <CardContent className="flex flex-wrap items-center gap-3 p-4 text-13">
+          {!error ? <p role="status">{t("localOrg.loading")}</p> : missing ? (
+            <p role="status" data-testid="local-org-missing">{t("localOrg.missing")}</p>
+          ) : (
+            <>
+              <p role="alert" data-testid="local-org-load-failed">
+                {failure instanceof ApiError ? t("localOrg.loadFailed", { error: httpFailureText(failure.status, locale) }) : t("orgPeople.localFailure")}
+              </p>
+              <Button size="sm" variant="outline" onClick={refresh}>{t("adminCommon.retry")}</Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <>
@@ -83,11 +84,9 @@ export function LocalOrgLive() {
         <div className="flex items-center gap-1.5">
           <User aria-hidden className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-14 font-semibold">{t("localOrg.members")}</h2>
-          {org && (
-            <span className="text-11 text-muted-foreground" data-testid="local-org-member-count">
-              {t("localOrg.memberCount", { count: org.memberCount })}
-            </span>
-          )}
+          <span className="text-11 text-muted-foreground" data-testid="local-org-member-count">
+            {t("localOrg.memberCount", { count: org.memberCount })}
+          </span>
         </div>
         <Card>
           <CardContent className="flex flex-col gap-2 pt-3">
@@ -112,12 +111,7 @@ export function LocalOrgLive() {
         </div>
         <Card>
           <CardContent className="flex flex-col pt-2">
-            {error && (
-              <p className="py-2 text-12 text-muted-foreground" data-testid="local-org-load-failed">
-                {t("localOrg.loadFailed", { error: errorText ?? error })}
-              </p>
-            )}
-            {!error && !models.data && !models.error && <p role="status" className="py-2 text-12 text-muted-foreground">{t("localOrg.loading")}</p>}
+            {!models.data && !models.error && <p role="status" className="py-2 text-12 text-muted-foreground">{t("localOrg.loading")}</p>}
             {models.error && <div role="alert" className="flex flex-wrap items-center gap-2 py-2 text-12">
               {t("orgPeople.modelsFailed")}
               <Button variant="outline" size="sm" onClick={models.refresh}>{t("adminCommon.retry")}</Button>
@@ -212,11 +206,12 @@ export function LocalOrgLive() {
                 <Button size="sm" variant="outline" onClick={runtime.refresh}>{t("adminCommon.retry")}</Button>
               </div>
             ) : (
-              <p className="text-12 text-muted-foreground">{error ? errorText : t("localOrg.loading")}</p>
+              <p className="text-12 text-muted-foreground">{t("localOrg.loading")}</p>
             )}
           </CardContent>
         </Card>
       </section>
+      {children}
     </>
   );
 }

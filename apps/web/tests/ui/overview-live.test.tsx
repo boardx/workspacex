@@ -19,7 +19,7 @@ const listOrgMembers = vi.fn();
 const queryProvenance = vi.fn();
 const listLimitEvents = vi.fn();
 
-const useOptionalSession = vi.fn<() => { session: { currentOrgId: string } | null }>(
+const useOptionalSession = vi.fn<() => { session: { currentOrgId: string; userId?: string } | null }>(
   () => ({ session: { currentOrgId: "org-1" } }),
 );
 vi.mock("@/components/session/session-provider", () => ({
@@ -296,4 +296,21 @@ it("成员名册读取失败时不将事务操作人标记为已离开组织", a
   const row=await screen.findByTestId("admin-activity-e1");
   expect(row).toHaveTextContent("u1");
   expect(row).toHaveTextContent("身份待核实");
+});
+
+it("按可见角色和本地日期组合过滤活动，重置后恢复完整记录和焦点", async () => {
+  useOptionalSession.mockReturnValue({session:{currentOrgId:"org-1",userId:"u1"}});
+  const entry = event("mine","u1","project-created");
+  arrange({events:[entry,event("other","u2","project-created")]});
+  render(<OverviewLive/>);
+  await screen.findByTestId("admin-activity-mine");
+  const field=screen.getByRole("searchbox");
+  fireEvent.change(field,{target:{value:"管理员 "+new Date(entry.at).toLocaleDateString("zh-CN")}});
+  expect(screen.getByText(/匹配 1 \/ 2/)).toBeVisible();
+  fireEvent.change(field,{target:{value:""}});
+  fireEvent.click(screen.getByRole("checkbox",{name:"仅我的改动"}));
+  expect(screen.queryByTestId("admin-activity-other")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"清除筛选"}));
+  expect(field).toHaveFocus();
+  expect(screen.getByTestId("admin-activity-other")).toBeVisible();
 });

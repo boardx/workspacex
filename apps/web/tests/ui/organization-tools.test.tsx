@@ -46,10 +46,16 @@ it("shows Tools in organization navigation and refreshes capability readiness in
 
   expect(screen.getByRole("link", { name: /Tools/ })).toHaveAttribute("href", "/org-admin/tools");
   expect(await screen.findByText("This organization has no enabled tool configured for this capability.")).toBeVisible();
+  window.history.replaceState(null, "", "/org-admin/tools?skillId=skill-13#settings");
   fireEvent.click(screen.getByTestId("org-tools-connections-tab"));
+  expect(location.search).toBe("?skillId=skill-13&tab=connections");
+  expect(location.hash).toBe("#settings");
   expect(screen.getByTestId("organization-tools-connections")).toBeVisible();
   expect(screen.getByText("QA tools")).toBeVisible();
   expect(api.readiness).toHaveBeenCalledWith("skill-13");
   fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
   expect(await screen.findByText("This capability is available to this Skill.")).toBeVisible();
+  fireEvent.click(screen.getByTestId("org-tools-bindings-tab"));
+  expect(location.search).toBe("?skillId=skill-13");
+  window.history.replaceState(null, "", "/");
 });

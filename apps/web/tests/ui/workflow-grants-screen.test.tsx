@@ -62,7 +62,11 @@ describe("工作流权限授予页", () => {
     await screen.findByTestId("workflow-grant-row-artifact.write");
     fireEvent.change(screen.getByLabelText("搜索能力"),{target:{value:"no capability"}});
     expect(screen.getByText("没有匹配记录")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("搜索能力"),{target:{value:"保存产出文档"}});
+    fireEvent.change(screen.getByLabelText("搜索能力"),{target:{value:"保存产出文档 只读"}});
+    expect(screen.getByText("显示 1 / 2 项")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", {name: "刷新"}));
+    expect(await screen.findByText("显示 1 / 2 项")).toBeVisible();
+    expect(api.listWorkflowCapabilityGrants).toHaveBeenCalledTimes(2);
     fireEvent.change(screen.getByLabelText("状态"),{target:{value:"ready"}});
     expect(screen.queryByTestId("workflow-grant-row-artifact.write")).toBeNull();
     fireEvent.change(screen.getByLabelText("状态"),{target:{value:"blocked"}});
@@ -277,6 +281,7 @@ it("可按分类标识和关联工作流搜索，能一键清除复合筛选", a
   expect(screen.queryByTestId("workflow-grant-row-artifact.write")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "清除筛选条件" }));
   expect(search).toHaveValue("");
+  expect(search).toHaveFocus();
   expect(screen.getByTestId("workflow-grant-row-artifact.write")).toBeVisible();
 });
 
@@ -324,4 +329,26 @@ it("从阻断提醒筛选工作流，切换到变更记录不会写入权限", a
   expect(screen.getByTestId("workflow-grants-audit-empty")).toBeVisible();
   expect(api.setWorkflowCapabilityGrant).not.toHaveBeenCalled();
   expect(api.revokeWorkflowCapabilityGrant).not.toHaveBeenCalled();
+});
+
+it("审计按能力、动作和变更前后等级组合检索，显示计数并在清空时回焦", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValue(data({}, [
+    { eventId: "e2", capabilityCategory: "artifact.write", actorId: "u-other", action: "revoked", fromCap: "write", toCap: "read", at: "2026-09-30T02:00:00Z" },
+    { eventId: "e1", capabilityCategory: "artifact.write", actorId: "u-admin", action: "granted", fromCap: "read", toCap: "write", at: "2026-09-30T01:00:00Z" },
+  ]));
+  render(<OrgAdminWorkflowGrantsPage />);
+  fireEvent.click(await screen.findByTestId("workflow-grants-tab-audit"));
+  const audit = within(screen.getByTestId("workflow-grants-audit"));
+  const search = audit.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "保存产出 授予 只读 可写入" } });
+  expect(audit.getByText("显示 1 / 2 项")).toBeVisible();
+  expect(audit.getByTestId("workflow-grants-audit-row")).toHaveTextContent("授予");
+  fireEvent.change(audit.getByRole("combobox"), { target: { value: "revoked" } });
+  expect(audit.getByText("显示 0 / 2 项")).toBeVisible();
+  expect(audit.queryByTestId("workflow-grants-audit-row")).toBeNull();
+  fireEvent.click(audit.getByRole("button", { name: "清除筛选" }));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(audit.getByText("显示 2 / 2 项")).toBeVisible();
+  expect(audit.getAllByTestId("workflow-grants-audit-row")).toHaveLength(2);
 });
