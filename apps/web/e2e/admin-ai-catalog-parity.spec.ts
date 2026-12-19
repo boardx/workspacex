@@ -69,7 +69,16 @@ test("platform and organization Agent and Skill management share the same catalo
       await page.goto(`/${scope}/${kind}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
       await check(detail.getByRole("heading")).toHaveText(platform ? "平台简报" : "组织简报");
       const destination = platform ? "org" : "platform";
-      await expect(page.getByTestId(`admin-scope-${destination}`)).toHaveAttribute("href", `/${destination}-admin/${kind}`);
+      const counterpart = `/${destination}-admin/${kind}`;
+      const rail = page.getByTestId("shell-rail");
+      const current = rail.getByTestId(platform ? "rail-platform-admin" : "rail-admin");
+      const switcher = rail.getByTestId(platform ? "rail-admin" : "rail-platform-admin");
+      await check(current).toHaveAttribute("aria-current", "page");
+      await expect(current).toHaveAttribute("href", `/${scope}`);
+      await check(switcher).toHaveAttribute("href", counterpart);
+      await expect(page.getByTestId(/^admin-scope-/)).toHaveCount(0);
+      const nav = page.getByTestId("shell-left-panel").getByTestId("admin-nav");
+      await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", `/${scope}/${kind}`);
       await expect(list.getByRole("button")).toHaveCount(2);
       await detail.getByRole("button", { name: labels["aiCatalog.next"] }).click();
       await expect(detail.getByRole("heading")).toHaveText("会议纪要");
@@ -107,7 +116,9 @@ test("platform and organization Agent and Skill management share the same catalo
       await expect(detail).toBeHidden();
       const menu = page.getByTestId("admin-mobile-menu");
       await menu.click();
-      await expect(page.getByRole("dialog").getByTestId("admin-nav")).toBeVisible();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer.getByTestId("admin-nav")).toBeVisible();
+      await expect(drawer.getByTestId(`admin-scope-${destination}`)).toHaveAttribute("href", counterpart);
       await page.keyboard.press("Escape");
       await expect(menu).toBeFocused();
       await search.fill("待办 会议");
