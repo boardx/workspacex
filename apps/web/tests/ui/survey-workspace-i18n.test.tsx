@@ -207,10 +207,26 @@ it("keeps authored success Markdown and canonical publication enums while locali
   expect(changed).toHaveBeenCalledWith(serializeSurveyPublicationMarkdown({ responseLimitScope: "browser", successMessageMarkdown: raw }));
 });
 
+it("distinguishes a missing rate from zero and prioritizes exclusions in recent activity", () => {
+  const initial = published();
+  const ui = show(<CollectionOverview runtime={initial} />);
+  expect(screen.getByText("答卷有效率").parentElement).toHaveTextContent("—");
+  ui.unmount();
+  initial.responses = ["excluded", "included"].map((_, index) => ({
+    id: `review-${index}`, submittedAt: "2026-11-04T05:00:00.000Z", quality: "review",
+    analysis: index === 0 ? "excluded" : "included", role: "", companySize: "", durationSeconds: 10, answers: [],
+  }));
+  show(<><CollectionOverview runtime={initial} /><RecentCollectionActivity runtime={initial} /></>);
+  expect(screen.getByText("0.0%")).toBeVisible();
+  expect(screen.getByText("已排除分析")).toBeVisible();
+  expect(screen.getByText("待复核")).toBeVisible();
+});
+
 it("keeps collection arithmetic and raw response IDs while localizing statistics and activity dates", () => {
   const initial = published(); initial.responses = [60, 120, 180].map((durationSeconds, index): SurveyRuntime["responses"][number] => ({ id: `raw-response-${index}`, role: "原角色", companySize: "原规模", quality: "normal", analysis: index === 2 ? "excluded" : "included", ...(index === 2 ? { exclusionReason: "原排除 {count}" } : {}), submittedAt: `2026-11-04T05:${index}0:00.000Z`, durationSeconds, answers: [{ questionId: "raw-q", value: "raw-a" }] }));
   show(<><CollectionOverview runtime={initial} /><RecentCollectionActivity runtime={initial} /></>); expect(screen.getByRole("region", { name: "回收数据" })).toHaveTextContent("1分30秒"); language("en");
   const stats = screen.getByRole("region", { name: "Collection data" }); expect(stats).toHaveTextContent("Responses received"); expect(stats).toHaveTextContent("Valid responses"); expect(stats).toHaveTextContent("1m 30s");
+  expect(stats).toHaveTextContent("66.7%"); expect(stats).toHaveTextContent("Valid response rate");
   expect(within(stats).getByText("3")).toBeVisible(); expect(within(stats).getByText("2")).toBeVisible();
   expect(screen.getByRole("region", { name: "Recent collection activity" })).toHaveTextContent("raw-response-2");
   expect(screen.getByText(new Date(initial.responses[2]!.submittedAt).toLocaleString("en"))).toHaveAttribute("dateTime", initial.responses[2]!.submittedAt);

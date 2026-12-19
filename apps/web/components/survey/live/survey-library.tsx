@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import type { SurveyRuntime } from "@repo/contracts/survey-runtime";
 import { ApiError } from "@/lib/api-client";
 import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
-import { filterLibrary, readLibraryRows, STATUS_ORDER, summarizeSurvey } from "@/lib/survey/library-rows";
+import {
+  filterLibrary, readLibraryRows, STATUS_ORDER, summarizeSurvey, type LibraryResponseFilter, type LibrarySearchScope,
+} from "@/lib/survey/library-rows";
 import { useLibraryShare } from "./survey-library-share";
 import {
   ArrowDownWideNarrow, Clock3, FileText,
@@ -138,7 +140,7 @@ function SurveyRow({
               onClick={onResponses}>{t("survey.library.openResponses")}</Button>
             <Menu>
               <MenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label={t("survey.library.more", { name: item.title })}>
+                <Button ref={share.trigger} variant="ghost" size="icon" aria-label={t("survey.library.more", { name: item.title })}>
                   <MoreHorizontal aria-hidden className="size-4" />
                 </Button>
               </MenuTrigger>
@@ -175,6 +177,8 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const [deleteError, setDeleteError] = React.useState<{ title: string; reason: SurveyDisplayMessage } | null>(null);
   const [deleting, setDeleting] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [scope, setScope] = React.useState<LibrarySearchScope>("all");
+  const [responseFilter, setResponseFilter] = React.useState<LibraryResponseFilter>("all");
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [untagged, setUntagged] = React.useState(false);
   const [tagMatch, setTagMatch] = React.useState<TagMatchMode>("any");
@@ -201,7 +205,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const tagMap = React.useMemo(() => aggregateTags(items), [items]);
   const rows = React.useMemo(() => items.map(summarizeSurvey), [items]);
   const now = useCollectionClock(items.flatMap(item => item.publication ? [item.publication] : []));
-  const filtering = Boolean(query.trim() || selectedTags.length || untagged || statusFilter || privacy || reviewOnly);
+  const filtering = Boolean(query.trim() || selectedTags.length || untagged || statusFilter || privacy || reviewOnly || responseFilter !== "all");
   const clearSearch = () => {
     setQuery("");
     searchControl.current?.focus();
@@ -213,17 +217,24 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   };
   const clearFilters = () => {
     clearSearch();
+    setScope("all");
+    setResponseFilter("all");
     chooseTags([]);
     setStatusFilter(null);
     setPrivacy("");
     setReviewOnly(false);
   };
   const { matches, visibleItems } = filterLibrary(rows, {
-    query, tags: selectedTags, untagged, tagMatch, privacy, reviewOnly, statusFilter, sort, locale, now,
+    query, scope, responseFilter, tags: selectedTags, untagged, tagMatch, privacy, reviewOnly, statusFilter, sort, locale, now,
   });
+  const totals = visibleItems.reduce((sum, { row }) => {
+    sum.total += row.responseCount;
+    sum.included += row.included;
+    return sum;
+  }, { total: 0, included: 0 });
   React.useEffect(() => {
     setLimit(PAGE_SIZE);
-  }, [query, selectedTags, untagged, tagMatch, privacy, reviewOnly, statusFilter, sort]);
+  }, [query, scope, responseFilter, selectedTags, untagged, tagMatch, privacy, reviewOnly, statusFilter, sort]);
   React.useEffect(() => {
     if (nextCard.current === null) return;
     cards.current?.children[nextCard.current]?.querySelector<HTMLAnchorElement>("a")?.focus();
@@ -359,28 +370,41 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
 
         <section className="min-w-0 space-y-4" aria-label={t("survey.library.myList")} aria-busy={busy || refreshing}>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative w-full sm:min-w-52 sm:max-w-sm sm:flex-1">
-              <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input ref={searchControl} className="w-full px-9" aria-label={t("survey.library.search")}
-                placeholder={t("survey.library.searchHint")}
-                aria-describedby={searchHint}
-                onKeyDown={event => {
-                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                  if (event.key === "Escape" && query) {
-                    event.preventDefault();
-                    clearSearch();
-                  }
-                  if (event.key === "Enter" && query.trim() && !busy && !error && visibleItems.length === 1) {
-                    event.preventDefault();
-                    router.push(destination(visibleItems[0]!.row.item));
-                  }
-                }}
-                value={query} onChange={event => setQuery(event.target.value)} />
-              <span className="sr-only" id={searchHint}>{locale === "en"
-                ? "Separate keywords with spaces or enter a survey ID. Enter opens a single match. Escape clears search."
-                : "空格分隔关键词，也可输入问卷 ID。仅一条结果时回车打开，Esc 清除搜索。"}</span>
-              {query && <Button variant="ghost" size="icon" className="absolute right-0 top-0"
-                aria-label={t("survey.templates.clearSearch")} onClick={clearSearch}><X aria-hidden className="size-4" /></Button>}
+            <div className="flex w-full sm:min-w-72 sm:max-w-md sm:flex-1">
+              <select aria-label={t("survey.library.scope")} value={scope}
+                onChange={event => setScope(event.target.value as LibrarySearchScope)}
+                className="h-9 rounded-l-control border border-input bg-card px-2 text-13 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {(["all", "title", "question", "tag", "id"] as const).map(key =>
+                  <option key={key} value={key}>{t(`survey.library.scope.${key}`)}</option>)}
+              </select>
+              <div className="relative min-w-0 flex-1">
+                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input ref={searchControl} className="w-full rounded-l-none border-l-0 pl-9 pr-8" aria-label={t("survey.library.search")}
+                  placeholder={t(scope === "all" ? "survey.library.searchHint" : scope === "id" ? "survey.library.idHint" : `survey.library.scope.${scope}`)}
+                  aria-describedby={searchHint}
+                  onKeyDown={event => {
+                    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                    if (event.key === "ArrowDown" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                      const first = cards.current?.querySelector<HTMLAnchorElement>("a");
+                      if (first) {
+                        event.preventDefault();
+                        first.focus();
+                      }
+                    }
+                    if (event.key === "Escape" && query) {
+                      event.preventDefault();
+                      clearSearch();
+                    }
+                    if (event.key === "Enter" && query.trim() && !busy && !error && visibleItems.length === 1) {
+                      event.preventDefault();
+                      router.push(destination(visibleItems[0]!.row.item));
+                    }
+                  }}
+                  value={query} onChange={event => setQuery(event.target.value)} />
+                <span className="sr-only" id={searchHint}>{t("survey.library.searchHelp")}</span>
+                {query && <Button variant="ghost" size="icon" className="absolute right-0 top-0"
+                  aria-label={t("survey.templates.clearSearch")} onClick={clearSearch}><X aria-hidden className="size-4" /></Button>}
+              </div>
             </div>
             {!busy && !error && !guestFallback && (
               <Button variant="outline" size="icon" disabled={refreshing || deleting || linking}
@@ -408,31 +432,41 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                 <option value="anonymous">{t("survey.public.anonymous")}</option>
                 <option value="identified">{t("survey.public.identified")}</option>
               </select>
+              <select aria-label={t("survey.library.responseFilter")} value={responseFilter}
+                onChange={event => setResponseFilter(event.target.value as LibraryResponseFilter)}
+                className="h-9 rounded-control border border-border bg-card px-2 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <option value="all">{t("survey.library.allResponses")}</option>
+                <option value="with">{t("survey.library.withResponses")}</option>
+                <option value="none">{t("survey.library.noResponses")}</option>
+              </select>
               <label className="inline-flex min-h-8 items-center gap-2 text-13">
                 <input type="checkbox" checked={reviewOnly} onChange={event => setReviewOnly(event.target.checked)} />
                 {t("survey.library.needsReview")}
               </label>
-              <span role="status" aria-label={t("survey.library.countLabel")} className="ml-auto text-12 tabular-nums text-muted-foreground">
-                {filtering ? t("survey.library.matchedCount", { matched: visibleItems.length, total: items.length }) : t("survey.library.count", { count: items.length })}
-              </span>
-              {filtering && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("survey.library.clearFilters")}</Button>}
+              {(filtering || scope !== "all") && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("survey.library.clearFilters")}</Button>}
             </>}
           </div>
           {!busy && !error && items.length > 0 && (
             <div className="space-y-3">
-              <div role="group" aria-label={t("survey.library.filterStatus")} className="flex flex-wrap items-center gap-1">
-                {[null, ...STATUS_ORDER].map(status => {
-                  const count = status ? matches.filter(row => row.status === status).length : matches.length;
-                  const selected = statusFilter === status;
-                  if (status && !count && !selected) return null;
-                  return (
-                    <Button key={status ?? "all"} size="sm" variant={selected ? "secondary" : "ghost"}
-                      className={selected ? "bg-muted font-semibold" : undefined} aria-pressed={selected} onClick={() => setStatusFilter(status)}>
-                      {t(status ?? "survey.library.all")}
-                      <span className="text-11 tabular-nums text-muted-foreground">{count}</span>
-                    </Button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2">
+                <div role="group" aria-label={t("survey.library.filterStatus")} className="flex flex-wrap items-center gap-1">
+                  {[null, ...STATUS_ORDER].map(status => {
+                    const count = status ? matches.filter(row => row.status === status).length : matches.length;
+                    const selected = statusFilter === status;
+                    if (status && !count && !selected) return null;
+                    return (
+                      <Button key={status ?? "all"} size="sm" variant={selected ? "secondary" : "ghost"}
+                        className={selected ? "bg-muted font-semibold" : undefined} aria-pressed={selected} onClick={() => setStatusFilter(status)}>
+                        {t(status ?? "survey.library.all")}
+                        <span className="text-11 tabular-nums text-muted-foreground">{count}</span>
+                      </Button>
+                    );
+                  })}
+                </div>
+                <div role="status" aria-label={t("survey.library.countLabel")} className="ml-auto flex flex-wrap gap-x-3 gap-y-1 text-12 tabular-nums text-muted-foreground">
+                  <span>{filtering ? t("survey.library.matchedCount", { matched: visibleItems.length, total: items.length }) : t("survey.library.count", { count: items.length })}</span>
+                  {visibleItems.length > 0 && <span>{t("survey.library.totals", totals)}</span>}
+                </div>
               </div>
               <TagFilterBar tags={[...tagMap.entries()].map(([tag, count]) => ({ tag, count }))}
                 selected={selectedTags} onChange={chooseTags} match={tagMatch}
@@ -494,6 +528,11 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
             </Button>
           )}
 
+          {!busy && !error && visibleItems.length > 5 && (
+            <Button variant="ghost" size="sm" className="float-right" onClick={() => searchControl.current?.focus()}>
+              {t("survey.library.backToSearch")}
+            </Button>
+          )}
           {!busy && !error && items.length > 0 && !filtering && (
             <Link href="/studio/survey?tab=reports" className="inline-flex min-h-7 items-center text-12 text-muted-foreground underline-offset-4 transition-colors hover:underline">
               {t("survey.library.createReport")}

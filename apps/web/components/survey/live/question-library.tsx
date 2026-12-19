@@ -71,6 +71,28 @@ export function matchesQuestionType(type: DisplayType, query: string) {
   return index !== undefined && terms(query).every(token => index.includes(token));
 }
 
+// The palette and sidebar have different column counts. Filtered groups can also
+// end in a partial row, so follow the rendered row rather than a fixed stride.
+function adjacentRow(buttons: HTMLButtonElement[], current: number, step: 1 | -1) {
+  const origin = buttons[current]!.getBoundingClientRect();
+  if (!origin.width) return buttons[current + step] ? current + step : current;
+  let row: number | undefined;
+  let nearest = current;
+  let distance = Infinity;
+  for (let i = current + step; buttons[i]; i += step) {
+    const { top, left } = buttons[i]!.getBoundingClientRect();
+    if (top === origin.top) continue;
+    row ??= top;
+    if (top !== row) break;
+    const gap = Math.abs(left - origin.left);
+    if (gap < distance) {
+      nearest = i;
+      distance = gap;
+    }
+  }
+  return nearest;
+}
+
 export function navigateTypes(event: React.KeyboardEvent, container: HTMLElement | null) {
   if (!container || !/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(event.key) ||
     event.nativeEvent.isComposing || event.keyCode === 229 ||
@@ -80,8 +102,10 @@ export function navigateTypes(event: React.KeyboardEvent, container: HTMLElement
   const last = buttons.length - 1;
   if (last < 0) return;
   let index: number;
-  if (event.key === "ArrowDown" || (current >= 0 && event.key === "ArrowRight")) index = Math.min(last, current + 1);
-  else if (event.key === "ArrowUp" || (current >= 0 && event.key === "ArrowLeft")) index = current < 0 ? last : Math.max(0, current - 1);
+  if (event.key === "ArrowDown") index = current < 0 ? 0 : adjacentRow(buttons, current, 1);
+  else if (event.key === "ArrowUp") index = current < 0 ? last : adjacentRow(buttons, current, -1);
+  else if (current >= 0 && event.key === "ArrowRight") index = Math.min(last, current + 1);
+  else if (current >= 0 && event.key === "ArrowLeft") index = Math.max(0, current - 1);
   else if (current >= 0 && event.key === "Home") index = 0;
   else if (current >= 0 && event.key === "End") index = last;
   else return;
@@ -104,6 +128,7 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
   const [category, setCategory] = React.useState("");
   const input = React.useRef<HTMLInputElement>(null);
   const grid = React.useRef<HTMLDivElement>(null);
+  const helpId = React.useId();
   React.useEffect(() => {
     if (!open) { setCategory(""); setQuery(""); }
   }, [open]);
@@ -113,12 +138,31 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
       (category !== "used" || used?.has(type)) && matchesQuestionType(type, query)),
   })).filter(group => group.types.length);
   const visible = results.flatMap(group => group.types);
+  const otherMatches = category && !visible.length && query.trim()
+    ? libraryTypes.filter(type => matchesQuestionType(type, query)).length : 0;
+  const showHelp = !disabled && visible.length > 0;
+  function clearCategory() {
+    setCategory("");
+    input.current?.focus();
+  }
   const ordinal = after ? `Q${String(after.order).padStart(2, "0")}` : "";
   const chapter = !after?.chapterId || after.chapterId === "general" ? t("survey.design.ungrouped") : after.chapterId;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="kind-library" closeTestId="close-palette"
         className="max-h-[90dvh] max-w-5xl gap-0 overflow-hidden rounded-xl p-0"
+        onEscapeKeyDown={event => {
+          if (event.isComposing || event.keyCode === 229 || event.repeat) {
+            event.preventDefault();
+            return;
+          }
+          if (!query && !category) return;
+          event.preventDefault();
+          if (query) {
+            setQuery("");
+            input.current?.focus();
+          } else clearCategory();
+        }}
         onOpenAutoFocus={event => {
           if (window.matchMedia?.("(pointer: coarse)").matches) {
             event.preventDefault();
@@ -133,6 +177,9 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
               <span aria-live="polite" className="rounded-control bg-muted px-2 py-1 text-11 text-muted-foreground">
                 {visible.length === libraryTypes.length ? visible.length : `${visible.length} / ${libraryTypes.length}`}{en ? " types" : " 种题型"}
               </span>
+              {showHelp && <span id={helpId} className="text-11 text-muted-foreground">
+                {t(visible.length === 1 ? "survey.design.typeInsertHint" : "survey.design.typeNavigateHint")}
+              </span>}
             </div>
             <DialogDescription className="mt-1 flex items-center gap-1 text-12">
               <ArrowDownToLine aria-hidden className="size-3.5 shrink-0" />
@@ -146,6 +193,7 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
               <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input ref={input} className="pl-9 pr-9 text-13 sm:w-60" data-testid="kind-search"
                 aria-label={t("survey.design.searchTypesHint")} placeholder={t("survey.design.searchTypesHint")}
+                aria-describedby={showHelp ? helpId : undefined}
                 value={query} onChange={event => setQuery(event.target.value)}
                 onKeyDown={event => {
                   navigateTypes(event, grid.current);
@@ -181,7 +229,11 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
                       className="group flex min-h-14 min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-disabled-foreground lg:min-h-16">
                       <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${group.tint}`}><Icon aria-hidden className="size-5" strokeWidth={1.75} /></span>
                       <span className="min-w-0 flex-1 break-words">
-                        <span className="block text-13 font-semibold">{surveyQuestionTypeLabel(type, t)}</span>
+                        <span className="block text-13 font-semibold">{surveyQuestionTypeLabel(type, t)}
+                          {category !== "used" && used?.has(type) && (
+                            <span className="ml-1.5 whitespace-nowrap text-11 font-medium text-success">{t("survey.design.typeUsed")}</span>
+                          )}
+                        </span>
                         <span className="mt-0.5 block text-11 text-muted-foreground">{surveyQuestionTypeDescription(type, t)}</span>
                       </span>
                       <Plus aria-hidden className="invisible size-3.5 shrink-0 text-accent-foreground transition-colors group-hover:visible group-focus-visible:visible" />
@@ -194,9 +246,14 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
           {!visible.length && <div className="flex flex-col items-center gap-4 py-12 text-muted-foreground">
             <SearchX aria-hidden className="size-7" />
             <p role="status" className="text-14">{t("survey.design.noMatchingTypes")}</p>
-            <Button type="button" variant="outline" onClick={() => {
-              setQuery(""); setCategory(""); input.current?.focus();
-            }}>{en ? "View all types" : "查看全部题型"}</Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {otherMatches > 0 && <Button type="button" variant="outline" onClick={clearCategory}>
+                {t("survey.design.typeExpandScope", { count: otherMatches })}
+              </Button>}
+              <Button type="button" variant={otherMatches ? "ghost" : "outline"} onClick={() => {
+                setQuery(""); clearCategory();
+              }}>{en ? "View all types" : "查看全部题型"}</Button>
+            </div>
           </div>}
         </div>
       </DialogContent>

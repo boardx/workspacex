@@ -85,14 +85,21 @@ export function summarizeSurvey(item: SurveyRuntime) {
 }
 
 type Summary = ReturnType<typeof summarizeSurvey>;
+export type LibrarySearchScope = "all" | "title" | "question" | "tag" | "id";
+export type LibraryResponseFilter = "all" | "with" | "none";
 
 // Search published wording only. IDs allow exact lookup, never partial matches on
 // respondent tokens, unpublished questions or raw answers.
-function questionMatch({ item, titles }: Summary, terms: readonly string[], query: string) {
-  if (!terms.length || item.id === query) return { question: titles[0] };
-  const metadata = [item.title, ...(item.tags ?? [])].map(value => value.normalize("NFKC"));
+function questionMatch({ item, titles }: Summary, terms: readonly string[], query: string, scope: LibrarySearchScope) {
+  if (!terms.length || ((scope === "all" || scope === "id") && item.id === query)) return { question: titles[0] };
+  if (scope === "id") return null;
+  const metadata = [
+    ...(scope === "all" || scope === "title" ? [item.title] : []),
+    ...(scope === "all" || scope === "tag" ? item.tags ?? [] : []),
+  ].map(value => value.normalize("NFKC"));
   const remaining = terms.filter(term => !matchesQuery(term, metadata));
   if (!remaining.length) return { question: titles[0] };
+  if (scope !== "all" && scope !== "question") return null;
   let first = -1;
   const needed = new Set(remaining);
   for (let index = 0; index < titles.length; index++) {
@@ -111,6 +118,7 @@ export function filterLibrary(rows: Summary[], options: {
   query: string; tags: readonly string[]; privacy: string; reviewOnly: boolean;
   statusFilter: MessageKey | null; sort: string; locale: string; now: number;
   untagged?: boolean; tagMatch?: TagMatchMode;
+  scope?: LibrarySearchScope; responseFilter?: LibraryResponseFilter;
 }) {
   const { query, tags, privacy, reviewOnly, statusFilter, sort, locale, now } = options;
   const terms = normalizeTag(query.normalize("NFKC")).split(" ").filter(Boolean);
@@ -118,7 +126,9 @@ export function filterLibrary(rows: Summary[], options: {
     const { item, review } = row;
     if (options.untagged && item.tags?.length) return [];
     if (!matchesTags(item.tags ?? [], tags, options.tagMatch) || (privacy && item.anonymity !== privacy) || (reviewOnly && !review)) return [];
-    const match = questionMatch(row, terms, query.trim());
+    if (options.responseFilter === "with" && !row.responseCount) return [];
+    if (options.responseFilter === "none" && row.responseCount) return [];
+    const match = questionMatch(row, terms, query.trim(), options.scope ?? "all");
     if (!match) return [];
     const status = statusFor(item, now);
     const deadline = item.publication && (status === "survey.library.statusPublished" || status === "survey.workspace.pending")

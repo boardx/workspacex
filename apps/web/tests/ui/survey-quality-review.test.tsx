@@ -147,3 +147,20 @@ it("exports optional per-response audit counts without exposing reasons or skipp
   fireEvent.click(screen.getByRole("button", { name: /CSV settings/i }));
   expect(screen.getByRole("checkbox", { name: "Include quality counts" })).not.toBeChecked();
 });
+
+it("searches visible formatted answers by question number without revealing hidden branch values or file IDs", () => {
+  const file: SurveyWorkflowQuestion = { ...detail, id: "file", type: "file", title: "附件", order: 3, config: {} };
+  const sample = { ...skipped, answers: [...skipped.answers, { questionId: file.id, value: ["private-upload-id"] }] };
+  render(<LiveResponseList {...props} questions={[...fields, file]} responses={[sample]} />);
+  inspect(0);
+  const search = (value: string) => set("在答卷内查找题目", value);
+  search("Ｑ０１ 否");
+  expect(details().getByText("匹配 1 / 3 题")).toBeVisible();
+  for (const term of ["禁止显示", "private-upload-id", "Q2 是否使用过"]) {
+    search(term);
+    expect(details().getByText("没有符合条件的题目")).toBeVisible();
+  }
+  click("清除题目搜索");
+  expect(details().getByLabelText("在答卷内查找题目")).toHaveFocus();
+  expect(details().getByText(/改进建议/)).toBeVisible();
+});

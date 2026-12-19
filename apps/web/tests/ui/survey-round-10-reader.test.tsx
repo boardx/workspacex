@@ -4,6 +4,7 @@ import { GraphicView } from "@/components/survey/insight/graphic-view";
 import { createSurveyQuestion } from "@repo/contracts/survey-question-types";
 import type { SurveyResponse } from "@repo/contracts/survey";
 import { InsightStudio } from "@/components/survey/insight/studio";
+import * as reportExport from "@/components/survey/report/report-export";
 import { printSurveyReport } from "@/components/survey/report/report-export";
 import { buildPaper } from "@/components/survey/insight/paper";
 import { analyze } from "@/components/survey/insight/analysis";
@@ -142,4 +143,30 @@ it("discards an invalidated print snapshot after preparing the preview", async (
   current = false;
   await pending;
   expect(document.querySelector('iframe[title="调研报告 PDF"]')).toBeNull();
+});
+
+it("keeps the reader mounted while preparing PDF and retries the same format without showing raw errors", async () => {
+  let reject!: (error: Error) => void;
+  const print = vi.spyOn(reportExport, "printSurveyReport")
+    .mockImplementationOnce(() => new Promise<void>((_, fail) => { reject = fail; }))
+    .mockResolvedValueOnce(undefined);
+  try {
+    render(page());
+    click("生成图文报告");
+    click("生成调查报告");
+    click("打印 / 存为 PDF");
+    expect(screen.getByText(/正在准备 PDF/)).toBeVisible();
+    expect(button("返回看板")).toBeDisabled();
+    expect(button("数据看板")).toBeDisabled();
+    reject(new Error("private-preview-path"));
+    const retry = await screen.findByRole("button", { name: "重试导出 PDF" });
+    expect(screen.queryByText(/private-preview-path/)).toBeNull();
+    fireEvent.click(retry);
+    await waitFor(() => expect(button("返回看板")).toBeEnabled());
+    expect(button("数据看板")).toBeEnabled();
+    expect(print).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("重试导出 PDF")).toBeNull();
+  } finally {
+    print.mockRestore();
+  }
 });

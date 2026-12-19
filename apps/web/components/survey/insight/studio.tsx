@@ -1,7 +1,7 @@
 "use client";
 
 import { recentRange } from "@/lib/survey/local-range";
-import { useEffect, useRef, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useMemo, useState, type ReactNode } from "react";
 import { BriefcaseBusiness, CalendarDays, ChartColumn, FileChartColumn, RefreshCw } from "lucide-react";
 import { SURVEY_REPORT_SHARE_MIN_SAMPLE as minimum } from "@repo/contracts/survey-report";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,9 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { AnalysisBatch } from "@/lib/survey/summary-measures";
 import { analyze, type Insights } from "./analysis";
 import { Dashboard } from "./dashboard";
+import { FocusCoverage } from "./focus-coverage";
+import { DateComparison, submissionCalendar } from "./date-comparison";
+import type { DateRange } from "./periods";
 import { buildPaper, reportNames, type Draft, type ReportOptions } from "./paper";
 import type { ReportKind } from "./types";
 import { Reader } from "./reader";
@@ -27,6 +30,8 @@ const kinds = ["survey", "consulting"] as const;
 type Snapshot = Draft & { basis: string };
 type LocalDraft = { current: Snapshot; undo: Snapshot[]; redo: Snapshot[] };
 type Drafts = Partial<Record<ReportKind, LocalDraft>>;
+type Brief = { name?: string; audience?: string; objective: string; focus: string; cost: string; margin: string };
+type Briefs = Partial<Record<ReportKind, Partial<Brief>>>;
 const push = (stack: Snapshot[], value: Snapshot) => [...stack.slice(-9), value];
 
 export function InsightStudio({
@@ -41,13 +46,16 @@ export function InsightStudio({
   const { locale } = useI18n(),
     en = locale === "en";
   const say = (zh: string, english: string) => (en ? english : zh);
-  const [range, setRange] = useState({ from: "", until: "" });
+  const [range, setRange] = useState<DateRange>({ from: "", until: "" });
+  const [dayOrigin, setDayOrigin] = useState<DateRange>();
   const data = useMemo(
     () => analyze({ questions, responses }, en, range.from, range.until),
     [questions, responses, en, range],
   );
   const [active, setActive] = useState<ReportKind | "dashboard">("dashboard");
-  const [creating, setCreating] = useState<ReportKind>();
+  const briefs = useRef(new Map<string, Briefs>());
+  const [exporting, setExporting] = useState(false);
+  const [creating, setCreating] = useState<{ kind: ReportKind; key: string; saved?: Briefs }>();
   const [drafts, setDrafts] = useState<Drafts>({});
   const [previous, setPrevious] = useState<{ range: typeof range; drafts: Drafts }>();
   // A poll can update another batch or an out-of-range response. Compare only the
@@ -56,6 +64,19 @@ export function InsightStudio({
   const names = { ...reportNames(en), dashboard: say("数据看板", "Dashboard") };
   const history = active === "dashboard" ? undefined : drafts[active];
   const draft = history?.current;
+  function openReport(kind: ReportKind) {
+    // Capture the scope at open. An in-flight refresh must not reassign an unfinished brief.
+    const key = JSON.stringify([batchVersion, title, en]) + basis;
+    setCreating({ kind, key, saved: briefs.current.get(key) });
+  }
+  function closeReport(unfinished: Briefs) {
+    if (!creating) return;
+    const cache = briefs.current;
+    cache.delete(creating.key);
+    if (Object.keys(unfinished).length) cache.set(creating.key, unfinished);
+    if (cache.size > 8) cache.delete(cache.keys().next().value!);
+    setCreating(undefined);
+  }
   function commit(next: Snapshot) {
     const id = next.paper.kind;
     const old = drafts[id];
@@ -86,10 +107,9 @@ export function InsightStudio({
   const invalid = !!range.until && range.from > range.until;
   const enough = data.valid >= minimum && !invalid;
   const picker = useRef<HTMLDetailsElement>(null);
-  const latest = useMemo(
-    () => responses.reduce((time, r) => Math.max(time, Date.parse(r.submittedAt)), -Infinity),
-    [responses],
-  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const calendar = useMemo(() => submissionCalendar(responses), [responses]);
+  const { latest } = calendar;
   useEffect(() => {
     const outside = (e: PointerEvent) => {
       if (picker.current?.open && !picker.current.contains(e.target as Node)) picker.current.open = false;
@@ -102,13 +122,21 @@ export function InsightStudio({
     picker.current.open = false;
     picker.current.querySelector("summary")?.focus();
   };
-  function applyRange(from: string, until: string, close = true) {
-    if (close) closeRange();
+  function applyRange(from: string, until: string, close = true, origin?: DateRange) {
+    if (close && picker.current?.open) closeRange();
     if (from === range.from && until === range.until) return;
+    setDayOrigin(origin);
+    const restore = previous && previous.range.from === from && previous.range.until === until ? previous : undefined;
     if (Object.keys(drafts).length) setPrevious({ range, drafts });
+    else if (restore) setPrevious(undefined);
     setRange({ from, until });
-    setDrafts({});
+    setDrafts(restore?.drafts ?? {});
   }
+  const swapDates = invalid && (
+    <Button size="sm" variant="outline" onClick={() => applyRange(range.until, range.from)}>
+      {say("互换起止日期", "Swap dates")}
+    </Button>
+  );
   return (
     <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -121,12 +149,13 @@ export function InsightStudio({
                 size="sm"
                 variant="ghost"
                 aria-pressed={active === id}
+                disabled={exporting}
                 className={
                   active === id
                     ? "bg-accent px-2 text-accent-foreground sm:px-3"
                     : "px-2 text-muted-foreground sm:px-3"
                 }
-                onClick={() => (id !== "dashboard" && !drafts[id] ? setCreating(id) : setActive(id))}
+                onClick={() => (id !== "dashboard" && !drafts[id] ? openReport(id) : setActive(id))}
               >
                 <Icon aria-hidden className="hidden size-4 sm:block" />
                 {names[id]}
@@ -138,8 +167,9 @@ export function InsightStudio({
           <div className="flex max-w-full flex-wrap items-center gap-2">
             {batchPicker}
             <details
-              className="relative"
+              className="relative max-w-full"
               ref={picker}
+              onToggle={e => setPickerOpen(e.currentTarget.open)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") closeRange();
               }}
@@ -150,7 +180,7 @@ export function InsightStudio({
                   ? [range.from || "…", range.until || "…"].join(" – ")
                   : say("全部日期", "All dates")}
               </summary>
-              <div className="absolute left-0 z-20 mt-1 grid w-56 max-w-[75vw] gap-3 rounded-lg border border-border bg-card p-4 shadow-lg sm:left-auto sm:right-0">
+              <div className="z-20 mt-1 grid w-56 max-w-[75vw] gap-3 rounded-lg border border-border bg-card p-4 shadow-lg sm:absolute sm:right-0">
                 {Number.isFinite(latest) && (
                   <div className="grid gap-1 text-12">
                     {say("截至本批次最后提交日", "Through last submission")}
@@ -177,6 +207,7 @@ export function InsightStudio({
                     <Input
                       className="h-9 w-full text-12"
                       type="date"
+                      aria-invalid={(field === "until" && invalid) || undefined}
                       aria-label={index ? say("截止日期", "End date") : say("起始日期", "Start date")}
                       value={range[field]}
                       onChange={(e) =>
@@ -187,6 +218,7 @@ export function InsightStudio({
                     />
                   </label>
                 ))}
+                {pickerOpen && swapDates}
                 <Button size="sm" variant="outline" onClick={() => applyRange("", "")}>
                   {say("清除日期", "Clear range")}
                 </Button>
@@ -202,7 +234,7 @@ export function InsightStudio({
                 <RefreshCw aria-hidden className="size-4" />
               </Button>
             )}
-            <Button size="sm" variant="primary" disabled={!enough} onClick={() => setCreating("survey")}>
+            <Button size="sm" variant="primary" disabled={!enough} onClick={() => openReport("survey")}>
               <FileChartColumn aria-hidden className="size-4" />
               {say("生成图文报告", "Create illustrated report")}
             </Button>
@@ -222,11 +254,7 @@ export function InsightStudio({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              setPrevious(Object.keys(drafts).length ? { range, drafts } : undefined);
-              setRange(previous.range);
-              setDrafts(previous.drafts);
-            }}
+            onClick={() => applyRange(previous.range.from, previous.range.until)}
           >
             {say("恢复范围与草稿", "Restore range and drafts")}
           </Button>
@@ -235,20 +263,31 @@ export function InsightStudio({
       {draft ? (
         <Reader
           key={draft.paper.kind}
+          onExportingChange={setExporting}
           draft={draft}
           stale={draft.basis !== basis}
           undo={history?.undo.length ? () => step("undo") : undefined}
           redo={history?.redo.length ? () => step("redo") : undefined}
           onChange={(d) => commit({ ...d, basis: draft.basis })}
-          onCreate={() => setCreating(draft.paper.kind)}
+          onCreate={() => openReport(draft.paper.kind)}
           onBack={() => setActive("dashboard")}
         />
       ) : (
         <>
           {invalid ? (
-            <p role="alert">{say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-13 text-destructive">
+                {say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}
+              </p>
+              {!pickerOpen && swapDates}
+            </div>
           ) : (
-            <Dashboard data={data} en={en} onScope={(day) => applyRange(day, day)} />
+            <>
+              <DateComparison en={en} data={data} calendar={calendar}
+                onShift={({ from, until }) => applyRange(from, until, true, dayOrigin)}
+                onBack={dayOrigin && (() => applyRange(dayOrigin.from, dayOrigin.until))} />
+              <Dashboard data={data} en={en} onScope={(day) => applyRange(day, day, true, day ? range : undefined)} />
+            </>
           )}
           {!enough && !invalid && (
             <p className="text-13 text-muted-foreground">
@@ -275,18 +314,98 @@ export function InsightStudio({
           scope={scope}
           enabled={enough}
           title={title}
-          initial={creating}
+          initial={creating.kind}
+          saved={creating.saved}
           drafts={drafts}
           en={en}
-          close={() => setCreating(undefined)}
-          onSave={(options) => {
+          close={closeReport}
+          onSave={(options, unfinished) => {
             const next = buildPaper(data, options, scope, en);
             commit({ ...next, basis });
             setActive(options.kind);
-            setCreating(undefined);
+            closeReport(unfinished);
           }}
         />
       )}
+    </div>
+  );
+}
+
+function parseCost(raw: string): number | "missing" | "format" | "range" {
+  // Only full-width digits and separators are interchangeable. Superscripts aren't amounts.
+  const text = raw.trim().replace(/[０-９，－]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  if (!text) return "missing";
+  if (!/^-?(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/.test(text)) return "format";
+  const amount = Number(text.replaceAll(",", ""));
+  return amount >= 1 && amount <= 9_999_999 ? amount : "range";
+}
+
+function costAssumptions(cost: string, margin: string) {
+  if (!cost.trim() && !margin.trim()) return;
+  const fixed = parseCost(cost);
+  const unit = parseCost(margin);
+  return {
+    cost: fixed,
+    margin: unit,
+    values: typeof fixed === "number" && typeof unit === "number" ? { cost: fixed, margin: unit } : undefined,
+  };
+}
+
+function CostFields({ cost, margin, assumptions, en, update }: {
+  cost: string;
+  margin: string;
+  assumptions: ReturnType<typeof costAssumptions>;
+  en: boolean;
+  update: (field: "cost" | "margin", value: string) => void;
+}) {
+  const id = useId();
+  const fixedInput = useRef<HTMLInputElement>(null);
+  const values = assumptions?.values;
+  const volume = values && Math.ceil(values.cost / values.margin);
+  function field(key: "cost" | "margin", label: string, raw: string) {
+    const issue = assumptions?.[key];
+    const message = issue === "missing"
+      ? (en ? `Enter the ${label.toLowerCase()} or clear both amounts.` : `请填写${label}，或清空测算。`)
+      : issue === "format"
+        ? (en ? `${label} must be a whole number, e.g. 12000 or 12,000.` : `${label}须为整数，如 12000 或 12,000。`)
+        : issue === "range"
+          ? (en ? `${label} must be between 1 and 9,999,999.` : `${label}须在 1 至 9,999,999 元之间。`)
+          : undefined;
+    const errorId = `${id}-${key}`;
+    return (
+      <div className="min-w-0 space-y-1">
+        <label className="grid gap-2">
+          {label + (en ? " (CNY, optional)" : "（元，选填）")}
+          <Input inputMode="numeric" value={raw} ref={key === "cost" ? fixedInput : undefined}
+            aria-invalid={message ? true : undefined} aria-describedby={message ? errorId : undefined}
+            onChange={event => update(key, event.target.value)} />
+        </label>
+        {message && <p id={errorId} role="alert" className="text-12 text-destructive">{message}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 text-13">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("cost", en ? "Fixed cost" : "新增固定成本", cost)}
+        {field("margin", en ? "Unit contribution" : "单次净贡献", margin)}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-1">
+          <p className="text-12 text-muted-foreground">
+            {en ? "Fixed cost ÷ unit contribution, rounded up." : "新增固定成本 ÷ 单次净贡献，结果向上取整。"}
+            {values && ` ${values.cost.toLocaleString("en-US")} ÷ ${values.margin.toLocaleString("en-US")}`}
+          </p>
+          {volume && <p role="status" className="font-medium">
+            {en ? `Break-even volume of ${volume} conversions.` : `预计盈亏平衡量为 ${volume} 次。`}
+          </p>}
+        </div>
+        {(cost || margin) && <Button type="button" variant="ghost" size="sm" onClick={() => {
+          update("cost", "");
+          update("margin", "");
+          fixedInput.current?.focus();
+        }}>{en ? "Clear assumptions" : "清空测算"}</Button>}
+      </div>
     </div>
   );
 }
@@ -297,20 +416,22 @@ function ReportDialog({
   enabled,
   title,
   initial,
+  saved,
   drafts,
   en,
   close,
-  onSave,
+  onSave: generate,
 }: {
   data: Insights;
   scope: string;
   enabled: boolean;
   title: string;
   initial: ReportKind;
+  saved?: Briefs;
   drafts: Drafts;
   en: boolean;
-  close: () => void;
-  onSave: (options: ReportOptions) => void;
+  close: (unfinished: Briefs) => void;
+  onSave: (options: ReportOptions, unfinished: Briefs) => void;
 }) {
   const say = (zh: string, english: string) => (en ? english : zh);
   const [kind, setKind] = useState(initial);
@@ -331,14 +452,27 @@ function ReportDialog({
         "",
     };
   }
-  const [forms, setForms] = useState(() => ({
-    survey: defaults("survey"),
-    consulting: defaults("consulting"),
+  const [forms, setForms] = useState<Record<ReportKind, Brief>>(() => ({
+    survey: { ...defaults("survey"), ...saved?.survey },
+    consulting: { ...defaults("consulting"), ...saved?.consulting },
   }));
+  const unfinished: Briefs = {};
+  for (const id of kinds) {
+    const initialValues = defaults(id);
+    // Report edits made while the dialog is closed must win for untouched fields.
+    const changed = Object.entries(forms[id]).filter(([field, value]) => value !== initialValues[field as keyof Brief]);
+    if (changed.length) unfinished[id] = Object.fromEntries(changed);
+  }
+  function onSave(options: ReportOptions) {
+    const remaining = { ...unfinished };
+    delete remaining[options.kind];
+    generate(options, remaining);
+  }
   const { name, audience, cost, margin, objective, focus } = forms[kind];
   function update(field: keyof typeof forms.survey, value: string) {
     setForms((old) => ({ ...old, [kind]: { ...old[kind], [field]: value } }));
   }
+  const briefId = useId();
   const selected = questions.find((q) => q.id === focus);
   const invalidFocus = !selected && (!!focus || questions.length > 0);
   const names = reportNames(en);
@@ -348,8 +482,8 @@ function ReportDialog({
     (kind === "survey"
       ? say("市场研究团队", "Research team")
       : say("管理层与业务负责人", "Executive sponsors"));
-  const scenario = kind === "consulting" && !!(cost || margin);
-  const validCost = !scenario || [cost, margin].every((v) => /^[1-9]\d{0,6}$/.test(v));
+  const assumptions = kind === "consulting" ? costAssumptions(cost, margin) : undefined;
+  const validCost = !assumptions || !!assumptions.values;
   const info =
     kind === "survey"
       ? say(
@@ -364,7 +498,7 @@ function ReportDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) close(unfinished);
       }}
     >
       <DialogContent className="max-w-2xl overflow-y-auto p-5 sm:p-7">
@@ -403,19 +537,37 @@ function ReportDialog({
             );
           })}
         </div>
-        <p className="text-13 text-muted-foreground">{info}</p>
-        <label className="grid gap-2 text-13 font-medium">
-          {say("报告标题", "Report title")}
-          <Input maxLength={240} value={reportTitle} onChange={(e) => update("name", e.target.value)} />
-        </label>
-        <label className="grid gap-2 text-13 font-medium">
-          {say("阅读对象", "Audience")}
-          <Input maxLength={80} value={reader} onChange={(e) => update("audience", e.target.value)} />
-        </label>
-        <label className="grid gap-2 text-13 font-medium">
-          {say("研究目标（选填）", "Research objective (optional)")}
-          <Input value={objective} maxLength={240} onChange={(e) => update("objective", e.target.value)} />
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-13 text-muted-foreground">
+          <p>{info}</p>
+          <Button type="button" variant="ghost" size="sm" disabled={!unfinished[kind]}
+            onClick={() => setForms(old => ({ ...old, [kind]: defaults(kind) }))}>
+            {say("恢复当前类型初始设置", "Reset this report type")}
+          </Button>
+        </div>
+        {([
+          ["name", say("报告标题", "Report title"), reportTitle, 240, say("请填写报告标题。", "Enter a report title.")],
+          ["audience", say("阅读对象", "Audience"), reader, 80, say("请填写阅读对象。", "Enter an audience.")],
+          ["objective", say("研究目标（选填）", "Research objective (optional)"), objective, 240, ""],
+        ] as const).map(([field, label, value, limit, missing]) => {
+          const id = briefId + "-" + field;
+          const error = !value.trim() && missing;
+          const left = Math.max(0, limit - value.length);
+          const nearLimit = left <= 20;
+          return (
+            <div key={field} className="grid gap-2 text-13">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label className="font-medium" htmlFor={id}>{label}</label>
+                {nearLimit && !error && <span id={id + "-hint"} aria-live="polite" className="text-12 tabular-nums text-muted-foreground">
+                  {say("还可输入 " + left + " 字", left === 1 ? "1 character left" : left + " characters left")}
+                </span>}
+              </div>
+              <Input id={id} value={value} maxLength={limit} aria-required={!!missing || undefined}
+                aria-invalid={!!error || undefined} aria-describedby={error || nearLimit ? id + "-hint" : undefined}
+                onChange={(e) => update(field, e.target.value)} />
+              {error && <p id={id + "-hint"} role="alert" className="text-12 text-destructive">{error}</p>}
+            </div>
+          );
+        })}
         {(questions.length > 0 || invalidFocus) && (
           <label className="grid min-w-0 gap-2 text-13 font-medium">
             {say("重点分析题目", "Focus question")}
@@ -443,48 +595,10 @@ function ReportDialog({
             {say("题目样本发生变化，请重新选择重点。", "The sample changed. Choose a focus again.")}
           </p>
         ) : (
-          selected && (
-            <p className="text-12 text-muted-foreground">
-              {say(
-                "本题展示 " + selected.visible + " 份，有效作答 " + selected.base + " 份。",
-                "Shown to " + selected.visible + ", with " + selected.base + " valid answers.",
-              )}
-            </p>
-          )
+          selected && <FocusCoverage item={selected} valid={data.valid} en={en} />
         )}
         {kind === "consulting" && (
-          <>
-            <div className="grid gap-3 text-13 sm:grid-cols-2">
-              <label>
-                {say("新增固定成本（元，选填）", "Fixed cost (CNY, optional)")}
-                <Input inputMode="numeric" value={cost} onChange={(e) => update("cost", e.target.value)} />
-              </label>
-              <label>
-                {say("单次净贡献（元，选填）", "Unit contribution (CNY, optional)")}
-                <Input
-                  inputMode="numeric"
-                  value={margin}
-                  onChange={(e) => update("margin", e.target.value)}
-                />
-              </label>
-            </div>
-            {scenario && validCost && (
-              <p role="status" className="text-13">
-                {say(
-                  "预计盈亏平衡量为 " + Math.ceil(Number(cost) / Number(margin)) + " 次。",
-                  "Break-even volume of " + Math.ceil(Number(cost) / Number(margin)) + " conversions.",
-                )}
-              </p>
-            )}
-            {!validCost && (
-              <p role="alert" className="text-12 text-destructive">
-                {say(
-                  "请同时输入两项 1 至 9,999,999 的整数，或全部留空。",
-                  "Enter two whole numbers between 1 and 9,999,999 or leave both blank.",
-                )}
-              </p>
-            )}
-          </>
+          <CostFields cost={cost} margin={margin} assumptions={assumptions} en={en} update={update} />
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-12 text-muted-foreground">
@@ -503,7 +617,7 @@ function ReportDialog({
                 audience: reader.trim(),
                 focus,
                 objective: objective.trim(),
-                ...(scenario ? { cost: Number(cost), margin: Number(margin) } : {}),
+                ...assumptions?.values,
               })
             }
           >

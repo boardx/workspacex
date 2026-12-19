@@ -2,11 +2,54 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SURVEY_REPORT_SHARE_MIN_SAMPLE as minimum } from "@repo/contracts/survey-report";
-import { type Insights } from "./analysis";
-import { f, pc, trend } from "./graphics";
+import { type Insights, type Measure } from "./analysis";
+import { f, matrix, pc, trend } from "./graphics";
 import { GraphicView } from "./graphic-view";
 
 const panel = "min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6";
+
+function peakSummary(days: Insights["timeline"], validOnly: boolean, en: boolean) {
+  const field = validOnly ? "valid" : "total";
+  const peak = days.reduce((high, day) => Math.max(high, day[field]), 0);
+  if (!peak) return en ? "No valid responses in this period." : "所选时段暂无有效答卷。";
+  const peaks = days.filter(day => day[field] === peak);
+  const dates = peaks.slice(0, 2).map(day => day.date).join(en ? ", " : "、");
+  const tie = peaks.length > 1 ? (en ? ` · ${f(peaks.length)} days tied` : ` · 共 ${f(peaks.length)} 天并列`) : "";
+  return (en ? `Daily peak ${f(peak)}` : `单日峰值 ${f(peak)} 份`) + " · " + dates + (peaks.length > 2 ? "…" : "") + tie;
+}
+
+function choiceGap(item: Measure, en: boolean) {
+  const [first, second] = item.options;
+  if (!first || !second) return null;
+  if (first.num === second.num) {
+    const tied = item.options.filter(option => option.num === first.num).length;
+    const share = pc(first.num, item.base);
+    return en ? `${tied} options tied for first at ${share} each` : `${tied} 项并列第一，选择率均为 ${share}`;
+  }
+  const gap = ((first.num - second.num) * 100) / item.base;
+  const points = gap < 0.1 ? "<0.1" : gap.toFixed(1);
+  return en ? `Top two selection rates differ by ${points} percentage points` : `前两项选择率相差 ${points} 个百分点`;
+}
+
+function CoSelection({ item, en }: { item: Measure; en: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const graphic = expanded ? matrix(item, en) : null;
+  return (
+    <details className="mt-3 text-13" onToggle={event => setExpanded(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-accent-foreground">{en ? "Co-selection heatmap" : "共选热图"}</summary>
+      {graphic && (
+        <div className="mt-3 space-y-2">
+          <GraphicView graphic={graphic} en={en} hideTitle />
+          <details className="text-12">
+            <summary className="cursor-pointer text-muted-foreground">{en ? "Chart text" : "图表文字版"}</summary>
+            <p className="mt-2 break-words leading-relaxed">{graphic.alt}</p>
+          </details>
+        </div>
+      )}
+    </details>
+  );
+}
+
 export function Dashboard({
   data,
   en,
@@ -19,6 +62,9 @@ export function Dashboard({
   const say = (zh: string, english: string) => (en ? english : zh);
   const [onlyValid, setOnlyValid] = useState(false);
   const { submitted, valid, pending, excluded, duration, timeline, measures } = data;
+  const durationRange = valid >= minimum && data.durationBand?.map(seconds =>
+    [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, "0")).join(":"),
+  ).join("–");
   const quality = [
     [say("有效答卷", "Valid"), valid, "#863b52"],
     [say("待复核", "Pending review"), pending, "#c7845f"],
@@ -28,7 +74,8 @@ export function Dashboard({
     [say("提交总数", "Submissions"), f(submitted), quality[1][0] + " " + f(pending)],
     [quality[0][0], f(valid), quality[2][0] + " " + f(excluded)],
     [say("答卷有效率", "Valid rate"), pc(valid, submitted), say("有效答卷 / 提交总数", "Valid / submitted")],
-    [say("作答用时中位数", "Median duration"), duration, say("仅统计有效答卷", "Valid responses · mm:ss")],
+    [say("作答用时中位数", "Median duration"), duration,
+      say("仅统计有效答卷", "Valid responses · mm:ss") + (durationRange ? ` · P25–P75 ${durationRange}` : "")],
   ];
   const end = submitted ? (100 * valid) / submitted : 0;
   const end2 = submitted ? (100 * (valid + pending)) / submitted : 0;
@@ -36,7 +83,7 @@ export function Dashboard({
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [sort, setSort] = useState("");
-  const available = measures.filter((m) => m.options.length || m.score);
+  const available = measures.filter((m) => m.base >= minimum && (m.options.length || m.score));
   const term = query.trim().normalize("NFKC").toLowerCase();
   const questions = available.filter(
     (m) =>
@@ -93,6 +140,9 @@ export function Dashboard({
               </div>
             </div>
             <GraphicView graphic={trend(timeline, onlyValid, en, data.from, data.until)} en={en} hideTitle />
+            <p aria-live="polite" className="mt-2 text-12 tabular-nums text-muted-foreground">
+              {peakSummary(timeline, onlyValid, en)}
+            </p>
             <details className="mt-3 text-13">
               <summary className="cursor-pointer text-accent-foreground">
                 {say("按日核对明细", "Daily breakdown")}
@@ -244,6 +294,8 @@ export function Dashboard({
                 {say("有效作答", "Base")} {f(m.base)} {" · "}
                 {say("展示", "Shown")} {f(m.visible)} · {say("作答率", "Coverage")} {pc(m.base, m.visible)}
                 {" · "}
+                {say("展示但无有效作答", "Shown without a valid answer")} {f(m.visible - m.base)}
+                {" · "}
                 {say("逻辑跳过", "Skipped")} {f(valid - m.visible)}
                 {m.multiple && (
                   <span className="mt-1 block">
@@ -272,6 +324,10 @@ export function Dashboard({
                   </li>
                 ))}
               </ul>
+              {m.options.length >= 2 && (
+                <p className="mt-3 text-12 font-medium tabular-nums">{choiceGap(m, en)}</p>
+              )}
+              {m.multiple && m.matrix && m.matrix.length > 1 && <CoSelection item={m} en={en} />}
             </section>
           ))}
         </div>
