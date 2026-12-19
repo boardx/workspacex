@@ -543,13 +543,27 @@ export function applyDemoAiCoCreate(
           .slice(0, 2)
           .map((s) => s.id);
 
+  const existingOutputSlots = new Set(
+    state.stickies
+      .filter(
+        (s) =>
+          s.templateId === input.templateId &&
+          s.ioRole === "output" &&
+          s.slotKey !== null,
+      )
+      .map((s) => s.slotKey!),
+  );
+  const targetOutputSlot =
+    tpl.outputSlots.find((slot) => !existingOutputSlots.has(slot.slotKey)) ??
+    tpl.outputSlots[0];
+
   const generated: CIB.ConsultingStickyNote = {
     id: `demo-ai-${Date.now()}`,
     templateId: input.templateId,
     ioRole: input.mode === "draft_standardized_outputs" ? "output" : "cocreation",
     slotKey:
       input.mode === "draft_standardized_outputs"
-        ? (tpl.outputSlots[0]?.slotKey ?? null)
+        ? (targetOutputSlot?.slotKey ?? null)
         : null,
     kind:
       input.mode === "detect_conflicts_and_gaps"
@@ -564,7 +578,7 @@ export function applyDemoAiCoCreate(
         ? "[AI 候选] 红队反例压力贴：夜班满房叠加团队迟到时的人工降级边界"
         : input.mode === "detect_conflicts_and_gaps"
           ? "[AI 候选] 冲突显影贴：渠道免审延退承诺与保洁排班上限直接冲突"
-          : `[AI 候选] ${tpl.outputSlots[0]?.label.zh ?? "标准输出候选稿"}`,
+          : `[AI 候选] ${targetOutputSlot?.label.zh ?? "标准输出候选稿"}`,
     body: input.promptFocus
       ? `聚焦「${input.promptFocus}」：仅输出只读核对建议草稿，需自然人独立复核签认后生效。`
       : "基于已拾取的现场证据贴生成只读候选草稿，严禁自动写回业务库，须由主责团队认领后移交独立验收。",

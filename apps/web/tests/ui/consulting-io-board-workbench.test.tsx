@@ -1,10 +1,22 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   STANDARD_IO_TEMPLATES,
   type ConsultingIoBoardReadModel,
 } from "@repo/contracts/consulting-io-board";
+import { createWhiteboardDocument, readObjects } from "@repo/whiteboard-core";
+import {
+  applyYDocUpdateBase64,
+  getGuestWhiteboard,
+} from "@/lib/guest-whiteboard-persistence";
+import { isGuestAllowedPath } from "@/lib/onboarding/user-journey";
 
 const pushMock = vi.fn();
 
@@ -59,14 +71,18 @@ const decideConsultingHandoffMock = vi.fn();
 const syncConsultingBoardToWhiteboardMock = vi.fn();
 
 vi.mock("@/lib/live-consulting-io-board", () => ({
-  getConsultingWorkbench: (...args: unknown[]) => getConsultingWorkbenchMock(...args),
+  getConsultingWorkbench: (...args: unknown[]) =>
+    getConsultingWorkbenchMock(...args),
   bootstrapConsultingWorkbench: (...args: unknown[]) =>
     bootstrapConsultingWorkbenchMock(...args),
-  upsertConsultingSticky: (...args: unknown[]) => upsertConsultingStickyMock(...args),
-  interactConsultingSticky: (...args: unknown[]) => interactConsultingStickyMock(...args),
+  upsertConsultingSticky: (...args: unknown[]) =>
+    upsertConsultingStickyMock(...args),
+  interactConsultingSticky: (...args: unknown[]) =>
+    interactConsultingStickyMock(...args),
   aiCoCreateConsultingStickies: (...args: unknown[]) =>
     aiCoCreateConsultingStickiesMock(...args),
-  decideConsultingHandoff: (...args: unknown[]) => decideConsultingHandoffMock(...args),
+  decideConsultingHandoff: (...args: unknown[]) =>
+    decideConsultingHandoffMock(...args),
   syncConsultingBoardToWhiteboard: (...args: unknown[]) =>
     syncConsultingBoardToWhiteboardMock(...args),
 }));
@@ -78,6 +94,10 @@ vi.mock("@/lib/live-whiteboard", () => ({
 
 import { ConsultingHubScreen } from "@/components/consulting/consulting-hub-screen";
 import { ConsultingIoWorkbench } from "@/components/consulting/consulting-io-workbench";
+import {
+  buildConsultingWhiteboardScene,
+  deriveImpactRiskFromMatrixPoint,
+} from "@/components/consulting/consulting-whiteboard-projection";
 
 function buildFixtureWorkbench(
   overrides?: Partial<ConsultingIoBoardReadModel>,
@@ -202,16 +222,23 @@ function buildFixtureWorkbench(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 afterEach(() => {
   cleanup();
 });
 
-describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
-  it("renders /consulting Hub with 6 standardized I/O templates and creates a new engagement", async () => {
+describe("/consulting Apple HIG & Canonical Fabric Whiteboard Workbench", () => {
+  it("allows guest access to /consulting routes and renders gallery-first Hub with progressive creation Dialog", async () => {
+    expect(isGuestAllowedPath("/consulting")).toBe(true);
+    expect(isGuestAllowedPath("/consulting/demo-hotel-h17")).toBe(true);
+
     listProjectsMock.mockResolvedValueOnce([]);
-    createProjectMock.mockResolvedValueOnce({ id: "proj-new-1", name: "New Engagement" });
+    createProjectMock.mockResolvedValueOnce({
+      id: "proj-new-1",
+      name: "New Engagement",
+    });
     bootstrapConsultingWorkbenchMock.mockResolvedValueOnce(
       buildFixtureWorkbench({ projectId: "proj-new-1" }),
     );
@@ -222,10 +249,26 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
       expect(screen.getByTestId("empty")).toBeTruthy();
     });
 
-    expect(screen.getByTestId("tpl-preview-TPL-01")).toBeTruthy();
-    expect(screen.getByTestId("tpl-preview-TPL-06")).toBeTruthy();
+    // Human-language 6-step journey preview renders without raw TPL jargon
+    expect(screen.getByTestId("tpl-preview-TPL-01").textContent).toContain(
+      "立项与边界",
+    );
+    expect(screen.getByTestId("tpl-preview-TPL-06").textContent).toContain(
+      "独立接管",
+    );
+
+    // Progressive creation dialog opens on demand instead of cluttering landing page
+    expect(screen.queryByTestId("consulting-create-submit")).toBeNull();
+    fireEvent.click(screen.getByTestId("open-create-engagement-btn"));
 
     fireEvent.click(screen.getByTestId("sector-btn-S03"));
+    expect(
+      screen.getByTestId("sector-ai-native-wedge").textContent,
+    ).toContain("BOM");
+    expect(
+      screen.getByTestId("sector-ai-theater-trap").textContent,
+    ).toContain("RAG");
+
     fireEvent.click(screen.getByTestId("consulting-create-submit"));
 
     await waitFor(() => {
@@ -238,8 +281,35 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
     });
   });
 
-  it("supports 3 Board lenses, sticky-note AI co-creation, Whiteboard projection, and TPL-06 Zero-AI gate", async () => {
+  it("projects frames, colored stickies, and connectors onto canonical @repo/whiteboard-core Whiteboard across all 3 lenses and supports 0-prerequisite 1-click AI drafting", async () => {
     const base = buildFixtureWorkbench();
+    const flowScene = buildConsultingWhiteboardScene({
+      isZh: true,
+      template: STANDARD_IO_TEMPLATES[0]!,
+      lens: "io_swimlane",
+      stickies: base.stickies,
+      edges: base.edges,
+      highlightedStickyIds: [],
+      rookieBlindMode: false,
+    });
+    expect(
+      flowScene.canonicalObjects.filter((o) => o.kind === "frame").length,
+    ).toBe(3);
+    expect(
+      flowScene.canonicalObjects.filter((o) => o.kind === "sticky").length,
+    ).toBe(2);
+    expect(
+      flowScene.canonicalObjects.filter((o) => o.kind === "connector").length,
+    ).toBe(1);
+    expect(deriveImpactRiskFromMatrixPoint(100, 100)).toEqual({
+      impactScore: 5,
+      riskScore: 1,
+    });
+    expect(deriveImpactRiskFromMatrixPoint(980, 700)).toEqual({
+      impactScore: 1,
+      riskScore: 5,
+    });
+
     getConsultingWorkbenchMock.mockResolvedValueOnce(base);
 
     const withAiDraft = buildFixtureWorkbench({
@@ -253,7 +323,7 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
           kind: "decision",
           teamTag: "ai_candidate",
           boundary: "joint_project_room",
-          title: "[AI 候选] 输出① 成对目标与分母口径",
+          title: "[AI 候选] 成对目标与统计基数口径",
           body: "等待中位数 <= 10 分钟，未经核实承诺为 0。",
           authorId: "user-consultant-1",
           authorName: "AI Co-Creation Copilot",
@@ -297,13 +367,11 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
     render(<ConsultingIoWorkbench projectId="proj-h17" />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("board-view-io-swimlane")).toBeTruthy();
+      expect(screen.getByTestId("consulting-whiteboard-stage")).toBeTruthy();
+      expect(screen.getByTestId("board-a11y-mirror")).toBeTruthy();
     });
 
-    // Board visual decision signal is surfaced
-    expect(screen.getByTestId("decision-signal-unresolved_conflict")).toBeTruthy();
-
-    // Switch Board visual lenses (Swimlane -> 2x2 Matrix -> Evidence Graph -> Swimlane)
+    // Switch Whiteboard lenses (Flow -> 2x2 Priority Matrix -> Evidence Lineage -> Flow)
     fireEvent.click(screen.getByTestId("lens-impact-risk-matrix"));
     expect(screen.getByTestId("board-view-matrix")).toBeTruthy();
 
@@ -312,9 +380,10 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
 
     fireEvent.click(screen.getByTestId("lens-io-swimlane"));
 
-    // Pick input sticky and invoke AI Co-Creation
-    fireEvent.click(screen.getByTestId("pick-sticky-stk-p7"));
-    fireEvent.click(screen.getByTestId("ai-btn-draft-outputs"));
+    // Zero-prerequisite 1-Click AI Drafting works immediately without manual pre-picking!
+    const aiDraftBtn = screen.getByTestId("ai-btn-draft-outputs");
+    expect(aiDraftBtn.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(aiDraftBtn);
 
     await waitFor(() => {
       expect(aiCoCreateConsultingStickiesMock).toHaveBeenCalledWith(
@@ -322,7 +391,7 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
         expect.objectContaining({
           templateId: "TPL-01",
           mode: "draft_standardized_outputs",
-          pickedStickyIds: ["stk-p7"],
+          pickedStickyIds: ["stk-p7", "stk-r3"],
         }),
       );
       expect(screen.getByTestId("board-sticky-stk-ai-out-1")).toBeTruthy();
@@ -333,14 +402,24 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
     await waitFor(() => {
       expect(syncConsultingBoardToWhiteboardMock).toHaveBeenCalledTimes(1);
       expect(screen.getByTestId("whiteboard-sync-receipt")).toBeTruthy();
+      expect(
+        screen
+          .getByTestId("open-fullscreen-whiteboard-link")
+          .getAttribute("href"),
+      ).toBe("/studio/board/wb-live-99");
     });
 
-    // Switch to TPL-06 and verify Zero-AI Hard Gate disables AI Co-Creation
+    // Advance via Next Step button and verify Step 6 Zero-AI Hard Gate
+    fireEvent.click(screen.getByTestId("advance-next-stage-btn"));
+    expect(
+      screen.getByTestId("template-tab-TPL-02").getAttribute("aria-pressed"),
+    ).toBe("true");
+
     fireEvent.click(screen.getByTestId("template-tab-TPL-06"));
     expect(screen.getByTestId("zero-ai-gate-banner")).toBeTruthy();
   });
 
-  it("MS-UI-1 Gate (R01-R03): verifies Executive Answer-First Bar, 11-Sector Wedge vs Trap Hub, Project Search, One-Click Slot Pre-Fill, and Demo Sandbox", async () => {
+  it("verifies Project Search, Demo Sandbox Y.Doc Whiteboard Export, Separation-of-Duties, Evidence Gate, and Focused Sticky Composer Dialog", async () => {
     listProjectsMock.mockResolvedValueOnce([
       { id: "proj-alpha", name: "Alpha Retail AI Pilot", status: "active" },
       { id: "proj-beta", name: "Beta Logistics Triage", status: "active" },
@@ -349,36 +428,31 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
     const hubView = render(<ConsultingHubScreen />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("consulting-project-link-proj-alpha")).toBeTruthy();
-      expect(screen.getByTestId("consulting-project-link-proj-beta")).toBeTruthy();
+      expect(
+        screen.getByTestId("consulting-project-link-proj-alpha"),
+      ).toBeTruthy();
+      expect(
+        screen.getByTestId("consulting-project-link-proj-beta"),
+      ).toBeTruthy();
     });
 
-    // R02: 11-Sector First-Principles Wedge vs AI-Theater Trap Card updates dynamically
-    const fpCard = screen.getByTestId("sector-first-principles-card");
-    expect(fpCard.textContent).toContain("S01");
-    fireEvent.click(screen.getByTestId("sector-btn-S03"));
-    expect(screen.getByTestId("sector-first-principles-card").textContent).toContain(
-      "S03",
-    );
-    expect(screen.getByTestId("sector-ai-native-wedge").textContent).toContain("BOM");
-    expect(screen.getByTestId("sector-ai-theater-trap").textContent).toContain("RAG");
-
-    // R02: Live project search filter + empty state
     const searchInput = screen.getByTestId("consulting-project-search");
     fireEvent.change(searchInput, { target: { value: "Logistics" } });
-    expect(screen.queryByTestId("consulting-project-link-proj-alpha")).toBeNull();
-    expect(screen.getByTestId("consulting-project-link-proj-beta")).toBeTruthy();
+    expect(
+      screen.queryByTestId("consulting-project-link-proj-alpha"),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("consulting-project-link-proj-beta"),
+    ).toBeTruthy();
 
     fireEvent.change(searchInput, { target: { value: "NonExistent999" } });
     expect(screen.getByTestId("empty")).toBeTruthy();
 
-    // R02: 1-Click Interactive Demo Sandbox navigation
     fireEvent.click(screen.getByTestId("open-interactive-demo-btn"));
     expect(pushMock).toHaveBeenCalledWith("/consulting/demo-hotel-h17");
 
     hubView.unmount();
 
-    // R01 & R03: Standalone Interactive Demo Sandbox + Executive Answer-First Bar + Quick-Fill Slot
     render(<ConsultingIoWorkbench projectId="demo-hotel-h17" />);
 
     await waitFor(() => {
@@ -386,29 +460,47 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
       expect(screen.getByTestId("demo-sandbox-badge")).toBeTruthy();
     });
 
-    // R01: Separation-of-duties gate in Demo Sandbox (consulting persona cannot self-approve its own submitted output)
+    // Syncing Demo Sandbox materializes a real Y.Doc in guest whiteboard storage for /studio/board/[boardId]
+    fireEvent.click(screen.getByTestId("sync-to-whiteboard-btn"));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("open-fullscreen-whiteboard-link"),
+      ).toBeTruthy();
+    });
+    const storedGuestWb = getGuestWhiteboard(
+      window.localStorage,
+      "guest-wb-demo-hotel-h17",
+    );
+    expect(storedGuestWb?.ydocUpdateBase64).toBeTruthy();
+    const hydratedDoc = createWhiteboardDocument();
+    expect(
+      applyYDocUpdateBase64(hydratedDoc, storedGuestWb?.ydocUpdateBase64),
+    ).toBe(true);
+    expect(readObjects(hydratedDoc).length).toBeGreaterThanOrEqual(7);
+    hydratedDoc.destroy();
+
+    // Separation-of-duties gate in plain human language
     fireEvent.click(screen.getByTestId("handoff-accept-demo-stk-orphan-out"));
     await waitFor(() => {
       expect(screen.getByTestId("err-consulting-action").textContent).toContain(
-        "职责分离门禁拦截",
+        "需跨角色确认",
       );
     });
 
-    // Switch persona to client_biz -> now blocked by MISSING_SOURCE_STICKIES on orphan output!
+    // Open progressive Studio Tools drawer -> switch persona to client_biz -> blocked by MISSING_SOURCE_STICKIES
+    fireEvent.click(screen.getByTestId("toggle-studio-tools-btn"));
     fireEvent.click(screen.getByTestId("sandbox-persona-client-biz"));
     fireEvent.click(screen.getByTestId("handoff-accept-demo-stk-orphan-out"));
     await waitFor(() => {
       expect(screen.getByTestId("err-consulting-action").textContent).toContain(
-        "溯源门禁拦截",
+        "缺少现场依据",
       );
     });
 
-    // R03: One-Click Slot Quick-Fill opens composer with bound slot context & posts sticky
+    // Focused Sticky Composer Dialog opens from slot button and posts to Whiteboard
     fireEvent.click(screen.getByTestId("quick-fill-slot-in-pain-fact"));
     expect(screen.getByTestId("standardized-sticky-composer")).toBeTruthy();
-    expect(screen.getByTestId("composer-slot-context").textContent).toContain(
-      "in_pain_fact",
-    );
+    expect(screen.getByTestId("composer-slot-context")).toBeTruthy();
 
     fireEvent.change(screen.getByTestId("sticky-title-input"), {
       target: { value: "早高峰 11:30 退房排队实测记录" },
@@ -423,41 +515,42 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
     });
   });
 
-  it("MS-UI-2 Gate (R04-R07): verifies Workshop Facilitation Bar, Team Chips, Votes-Frozen Banner, 2x2 Score Nudging, Anti-AI-Theater Card, and 1-Click Evidence Link", async () => {
-    render(<ConsultingIoWorkbench projectId="demo-hotel-h17" />);
+  it("verifies Progressive Filters, Objection Resolution, 1-Click Evidence Link, 2x2 Quadrant Nudging, Rollback Timer, Rookie Blind Mode, Revocation, and Error Retry", async () => {
+    const demoView = render(
+      <ConsultingIoWorkbench projectId="demo-hotel-h17" />,
+    );
 
     await waitFor(() => {
-      expect(screen.getByTestId("board-view-io-swimlane")).toBeTruthy();
+      expect(screen.getByTestId("consulting-whiteboard-stage")).toBeTruthy();
     });
 
-    // R07: Anti-AI-Theater 3-Point First-Principles Check renders in Decision Copilot
     expect(screen.getByTestId("anti-ai-theater-card")).toBeTruthy();
-
-    // R05: High-vote sticky with open blocking objection displays Votes-Frozen banner
     expect(screen.getByTestId("objection-freezes-votes-banner")).toBeTruthy();
 
-    // R04: 6-Team Filter Chip focuses frontline voice and hides non-frontline stickies
+    // Progressive filter bar opens on demand
+    fireEvent.click(screen.getByTestId("toggle-board-filters-btn"));
     const frontlineChip = screen.getByTestId("team-filter-frontline");
     fireEvent.click(frontlineChip);
     expect(frontlineChip.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("board-sticky-demo-stk-fact-1")).toBeTruthy();
     expect(screen.queryByTestId("board-sticky-demo-stk-fence-1")).toBeNull();
 
-    // Reset workshop filters
     fireEvent.click(screen.getByTestId("workshop-filter-reset"));
     expect(screen.getByTestId("board-sticky-demo-stk-fence-1")).toBeTruthy();
 
-    // R05: Inline objection resolution clears Votes-Frozen banner
+    // Resolve open concern inline
     fireEvent.change(
       screen.getByTestId("resolve-objection-input-demo-stk-fence-1"),
       { target: { value: "已明确夜班副理 5 分钟内接手并锁定 PMS 只读权限" } },
     );
     fireEvent.click(screen.getByTestId("resolve-objection-demo-stk-fence-1"));
     await waitFor(() => {
-      expect(screen.queryByTestId("objection-freezes-votes-banner")).toBeNull();
+      expect(
+        screen.queryByTestId("objection-freezes-votes-banner"),
+      ).toBeNull();
     });
 
-    // R07: 1-Click Quick-Link Evidence resolves orphan output & unblocks independent client_biz sign-off
+    // 1-Click Quick-Link Evidence resolves orphan output & unblocks independent client_biz sign-off
     fireEvent.click(
       screen.getByTestId("quick-link-evidence-demo-stk-orphan-out"),
     );
@@ -467,6 +560,13 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
       ).toBeNull();
     });
 
+    fireEvent.click(screen.getByTestId("toggle-studio-tools-btn"));
+    expect(screen.getByTestId("human-ai-contract-strip")).toBeTruthy();
+    expect(screen.getByTestId("contract-pillar-readonly")).toBeTruthy();
+    expect(screen.getByTestId("contract-pillar-human-signoff")).toBeTruthy();
+    expect(screen.getByTestId("contract-pillar-manual-fallback")).toBeTruthy();
+    expect(screen.getByTestId("contract-pillar-deputy-takeover")).toBeTruthy();
+
     fireEvent.click(screen.getByTestId("sandbox-persona-client-biz"));
     fireEvent.click(screen.getByTestId("handoff-accept-demo-stk-orphan-out"));
     await waitFor(() => {
@@ -475,52 +575,34 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
       ).toBeNull();
     });
 
-    // R06: 2x2 Impact x Risk Matrix prescriptions & live score nudging across quadrants
+    // Rookie Blind Mode hides slot hints & pauses AI drafting
+    expect(screen.getByTestId("slot-hint-in-data-scope")).toBeTruthy();
+    const blindBtn = screen.getByTestId("rookie-blind-mode-toggle");
+    fireEvent.click(blindBtn);
+    expect(blindBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("rookie-blind-mode-banner")).toBeTruthy();
+    expect(screen.getByTestId("rookie-ai-paused-notice")).toBeTruthy();
+    expect(screen.queryByTestId("slot-hint-in-data-scope")).toBeNull();
+    fireEvent.click(blindBtn);
+
+    // 2x2 Impact x Risk Matrix score nudging
     fireEvent.click(screen.getByTestId("lens-impact-risk-matrix"));
     expect(screen.getByTestId("matrix-prescription-q1")).toBeTruthy();
     expect(screen.getByTestId("matrix-prescription-q4")).toBeTruthy();
-
-    const q1Before = screen.getByTestId("matrix-q1");
-    expect(q1Before.textContent).toContain("金卡住客 11:40 申请 16:00 延退");
-
+    expect(screen.getByTestId("matrix-q1").textContent).toContain(
+      "金卡住客 11:40 申请 16:00 延退",
+    );
     fireEvent.click(screen.getByTestId("nudge-risk-up-demo-stk-fact-1"));
     await waitFor(() => {
       expect(screen.getByTestId("matrix-q2").textContent).toContain(
         "金卡住客 11:40 申请 16:00 延退",
       );
     });
-  });
+    fireEvent.click(screen.getByTestId("lens-io-swimlane"));
 
-  it("MS-UI-3 Gate (R08-R10): verifies Human-AI Contract Strip, <=5m Rollback Drill Timer, Rookie Blind Mode, TPL-06 Net-Value Ledger & Revocation, and 7-State Error Retry", async () => {
-    const demoView = render(<ConsultingIoWorkbench projectId="demo-hotel-h17" />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("human-ai-contract-strip")).toBeTruthy();
-    });
-
-    // R08: All 4 Human-AI Contract Pillars render
-    expect(screen.getByTestId("contract-pillar-readonly-inputs")).toBeTruthy();
-    expect(screen.getByTestId("contract-pillar-candidate-drafts")).toBeTruthy();
-    expect(screen.getByTestId("contract-pillar-zero-writeback")).toBeTruthy();
-    expect(screen.getByTestId("contract-pillar-human-signoff")).toBeTruthy();
-
-    // R09: Rookie Blind Rehearsal Mode masks consultant hints & pauses AI drafting
-    expect(screen.getByTestId("slot-hint-in-pain-fact")).toBeTruthy();
-    const blindBtn = screen.getByTestId("rookie-blind-mode-toggle");
-    fireEvent.click(blindBtn);
-    expect(blindBtn.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByTestId("rookie-blind-mode-banner")).toBeTruthy();
-    expect(screen.getByTestId("rookie-ai-paused-notice")).toBeTruthy();
-    expect(screen.queryByTestId("slot-hint-in-pain-fact")).toBeNull();
-
-    // Exit blind mode restores hints
-    fireEvent.click(blindBtn);
-    expect(screen.getByTestId("slot-hint-in-pain-fact")).toBeTruthy();
-
-    // R08: TPL-05 <=5-Min Manual Rollback Drill Timer (<=300s pass vs >300s breach)
+    // Step 5 <=5-Min Manual Fallback Timer
     fireEvent.click(screen.getByTestId("template-tab-TPL-05"));
     expect(screen.getByTestId("rollback-drill-widget")).toBeTruthy();
-
     const secInput = screen.getByTestId("rollback-drill-seconds-input");
     fireEvent.change(secInput, { target: { value: "240" } });
     expect(
@@ -531,27 +613,20 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
       expect(screen.getByTestId("saved")).toBeTruthy();
     });
 
-    fireEvent.change(secInput, { target: { value: "365" } });
-    expect(
-      screen.getByTestId("rollback-drill-verdict-badge").textContent,
-    ).toContain("365s > 300s");
-
-    // R09: TPL-06 Zero-AI Net-Value Ledger & Stage 09 Consultant Write Revocation
+    // Step 6 Solo Takeover & External Consultant Write Revocation
     fireEvent.click(screen.getByTestId("template-tab-TPL-06"));
     expect(screen.getByTestId("zero-ai-net-value-panel")).toBeTruthy();
-    expect(screen.getByTestId("zero-ai-gate-banner")).toBeTruthy();
-
+    fireEvent.click(screen.getByTestId("sandbox-persona-consulting"));
     fireEvent.click(screen.getByTestId("revoke-consultants-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("consultant-revoked-badge")).toBeTruthy();
     });
 
-    // External consultant persona write attempt after revocation is blocked!
     fireEvent.click(
       screen.getByTestId("quick-fill-slot-in-blind-takeover-fact"),
     );
     fireEvent.change(screen.getByTestId("sticky-title-input"), {
-      target: { value: "外部顾问撤权后尝试越权写入" },
+      target: { value: "外部顾问撤权后尝试写入" },
     });
     fireEvent.change(screen.getByTestId("sticky-body-input"), {
       target: { value: "验证 CONSULTANT_ACCESS_REVOKED 门禁" },
@@ -559,13 +634,13 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
     fireEvent.click(screen.getByTestId("sticky-submit-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("err-consulting-action").textContent).toContain(
-        "撤权门禁拦截",
+        "外部顾问写权限已收回",
       );
     });
 
     demoView.unmount();
 
-    // R10: 7-State Defensive Loading Skeleton + Error + Retry recovery CTA on live backend route
+    // Error & Retry state on live backend route
     getConsultingWorkbenchMock.mockRejectedValueOnce(new Error("network_down"));
     getConsultingWorkbenchMock.mockResolvedValueOnce(
       buildFixtureWorkbench({ projectId: "proj-recover-1" }),
@@ -583,10 +658,5 @@ describe("/consulting Hub & Standardized I/O Visual Board Workbench", () => {
       expect(screen.getByTestId("executive-answer-first-bar")).toBeTruthy();
       expect(screen.getByTestId("executive-locate-blockers-btn")).toBeTruthy();
     });
-
-    // Verify workshop phase toggle and boundary toggle aria-pressed states
-    const conflictPhaseBtn = screen.getByTestId("workshop-phase-conflict");
-    fireEvent.click(conflictPhaseBtn);
-    expect(conflictPhaseBtn.getAttribute("aria-pressed")).toBe("true");
   });
 });

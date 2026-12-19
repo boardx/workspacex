@@ -115,6 +115,7 @@ export const GUEST_OPEN_ROUTE_PREFIXES: readonly string[] = [
   "/canvas",
   "/workspace/messages",
   "/aidt",
+  "/consulting",
   "/chat",
   "/skill",
   "/agent",
