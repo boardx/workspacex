@@ -357,6 +357,7 @@ export const en: Record<keyof typeof zhCN, string> = {
   "workspaceFriends.actionFailed": "The action could not be completed. Try again.",
   "navigation.aidt": "AIDT",
   "navigation.projects": "Projects",
+  "navigation.consulting": "Consulting",
   "navigation.whiteboard": "Whiteboards",
   "navigation.research": "Research",
   "navigation.interview": "Interviews",

@@ -252,6 +252,7 @@ import { AidtRunContextController } from "./interface/controllers/aidt-run-conte
 import { AIDT_RUN_CONTEXT_EXECUTION, type AidtRunContextExecutionPort } from "./application/aidt-run-context/ports";
 import { ProjectAiSettingsController } from "./interface/controllers/project-ai-settings.controller";
 import { ProjectBrainController } from "./interface/controllers/project-brain.controller";
+import { ConsultingIoBoardController } from "./interface/controllers/consulting-io-board.controller";
 import { AssetDirectoryController } from "./interface/controllers/asset-directory.controller";
 import { AssetGovernanceController } from "./interface/controllers/asset-governance.controller";
 import { CANVAS_TEMPLATE_REPOSITORY, type CanvasTemplateRepository } from "./application/canvas/template-ports";
@@ -360,6 +361,7 @@ import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./applica
     ProjectMemberChatController,
     ProjectAiSettingsController,
     ProjectBrainController,
+    ConsultingIoBoardController,
     AssetDirectoryController,
     AssetGovernanceController,
     CanvasTemplateController,

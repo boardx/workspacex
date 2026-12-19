@@ -358,6 +358,7 @@ export const zhCN = {
   "workspaceFriends.actionFailed": "操作未完成，请稍后再试。",
   "navigation.aidt": "AIDT",
   "navigation.projects": "项目",
+  "navigation.consulting": "咨询",
   "navigation.whiteboard": "白板",
   "navigation.research": "研究",
   "navigation.interview": "访谈",

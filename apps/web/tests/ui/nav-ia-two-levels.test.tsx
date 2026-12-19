@@ -76,9 +76,9 @@ describe("§1 一级只留原型圈定的项，五项降为「后台」的二级
     expect(secondLevelKeysOf(NAV_SEGMENTS, "admin").length).toBeGreaterThan(0);
   });
 
-  it("一级「协作」组包含 AIDT 和项目", () => {
+  it("一级「协作」组包含 AIDT、项目和咨询", () => {
     const orchestration = NAV_SEGMENTS.find((s) => s.key === "work");
-    expect(orchestration?.items.map((i) => i.key)).toEqual(["aidt", "projects"]);
+    expect(orchestration?.items.map((i) => i.key)).toEqual(["aidt", "projects", "consulting"]);
   });
 
   it("一级「治理」组里只有「组织后台」「平台后台」—— 技能/智能体/成员/资产不再与它并列", () => {
