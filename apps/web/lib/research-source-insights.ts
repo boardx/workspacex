@@ -82,8 +82,14 @@ function stripDuplicateChapterHeading(body: string, title: string): string {
   return heading && heading[1]!.trim() === title.trim() ? body.slice(heading[0].length).trimStart() : body.trim();
 }
 
-function cleanInlineCitationsForMarkdown(text: string): string {
-  return text.replace(/\[(\d+)\]\(#research-(?:reference|citation)-\d+\)/g, "[$1]");
+export function cleanInlineCitationsForMarkdown(text: string, cited?: Set<number>): string {
+  // Local fragment links are useful only inside the report. Keep examples in code intact.
+  return text.replace(/`{3}[\s\S]*?`{3}|~~~[\s\S]*?~~~|`[^`\n]*`|\[(\d+)\]\(#research-(?:reference|citation)-\d+\)/g,
+    (raw, number?: string) => {
+      if (!number) return raw;
+      cited?.add(Number(number));
+      return "[" + number + "]";
+    });
 }
 
 /** Produce clean, copy-ready Markdown with canonical section numbers and references (never raw diagnostics). */

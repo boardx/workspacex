@@ -7,6 +7,8 @@ import {
   researchReportCharacterCount,
   type ReportDocument,
 } from "@/lib/research-report-document";
+import { cleanInlineCitationsForMarkdown as clean } from "@/lib/research-source-insights";
+import { chapterBody } from "./guided-research-report-document";
 import type { Format } from "./research-canvas-tools";
 
 type Sections = ReportDocument["sections"];
@@ -99,11 +101,11 @@ function Chart({ sections }: { sections: Sections }) {
   const { t, locale } = useI18n();
   const [sorted, setSorted] = React.useState(false);
   const rows = React.useMemo(
-    () => sections.map((s, i) => ({ ...s, i, count: researchReportCharacterCount(s.body) })),
+    () => sections.map((s, i) => ({ ...s, i, count: researchReportCharacterCount(chapterBody(s.body, s.title)) })),
     [sections],
   );
   const total = rows.reduce((n, r) => n + r.count, 0);
-  const max = Math.max(1, ...rows.map((r) => r.count));
+
   return (
     <>
       <p>
@@ -120,7 +122,7 @@ function Chart({ sections }: { sections: Sections }) {
           <p>
             {s.count.toLocaleString(locale)} · {((100 * s.count) / (total || 1)).toFixed(1)}%
           </p>
-          <meter className="block w-full" aria-label={s.title} value={s.count} max={max} />
+          <meter className="block w-full" aria-label={s.title} value={s.count} max={total || 1} />
         </div>
       ))}
     </>
@@ -218,6 +220,8 @@ function Study({ sections, quiz, cards }: { sections: Sections; quiz: boolean; c
   const [large, setLarge] = React.useState(false);
   const [revealed, setRevealed] = React.useState(false);
   const current = sections[index];
+  const answered = Object.keys(answers).length;
+  const clue = quiz && current ? Array.from(current.body.replace(/^ {0,3}#{1,6}\s+.*$/gm, "").trim()) : [];
   const answer = answers[index];
   const correct = sections.filter((s, i) => s.sectionId === answers[i]).length;
   function move(i: number) {
@@ -227,13 +231,14 @@ function Study({ sections, quiz, cards }: { sections: Sections; quiz: boolean; c
   function reset() {
     move(0);
     setAnswers({});
+    setLarge(false);
   }
   if (!current) return <p>{t("research.canvas.none")}</p>;
   return (
     <div
       className="canvas-study"
       onKeyDown={(e) => {
-        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === "ArrowLeft" && index > 0) move(index - 1);
         if (e.key === "ArrowRight" && index + 1 < sections.length) move(index + 1);
       }}
@@ -255,16 +260,16 @@ function Study({ sections, quiz, cards }: { sections: Sections; quiz: boolean; c
       </div>
       <progress
         className="w-full"
-        aria-label={t("research.canvas.progress")}
-        value={index + 1}
+        aria-label={t(quiz ? "research.canvas.answered" : "research.canvas.progress")}
+        value={quiz ? answered : index + 1}
         max={sections.length}
       />
       {quiz ? (
         <>
           <p>{t("research.canvas.match")}</p>
           <blockquote>
-            {Array.from(current.body.trim()).slice(0, 150).join("")}
-            {Array.from(current.body.trim()).length > 150 ? "…" : ""}
+            {clue.slice(0, 150).join("")}
+            {clue.length > 150 ? "…" : ""}
           </blockquote>
           {[...sections]
             .sort((a, b) => a.title.localeCompare(b.title, locale))
@@ -279,11 +284,11 @@ function Study({ sections, quiz, cards }: { sections: Sections; quiz: boolean; c
             ))}
           <output>
             {answer && t(answer === current.sectionId ? "research.canvas.correct" : "research.canvas.again")}{" "}
-            {t("research.canvas.score")} {correct} / {sections.length}
+            {t("research.canvas.answered")} {answered} / {sections.length} · {t("research.canvas.score")} {correct} / {sections.length}
           </output>
           {answer && (
             <button onClick={() => setRevealed(!revealed)} aria-expanded={revealed}>
-              {t("research.canvas.solution")}
+              {t(revealed ? "research.canvas.foldSolution" : "research.canvas.solution")}
             </button>
           )}
           {revealed && <p>{current.title}</p>}
@@ -325,9 +330,16 @@ function Study({ sections, quiz, cards }: { sections: Sections; quiz: boolean; c
   );
 }
 
-export function Material({ report, format }: { report: ReportDocument; format: Format }) {
+export function Material({ report: original, format }: { report: ReportDocument; format: Format }) {
+  const report = React.useMemo(() => ({
+    ...original,
+    summary: clean(original.summary),
+    introduction: clean(original.introduction ?? ""),
+    conclusion: clean(original.conclusion ?? ""),
+    sections: original.sections.map(s => ({ ...s, body: clean(chapterBody(s.body, s.title)) })),
+  }), [original]);
   if (format === "page") return <Page report={report} />;
-  if (format === "chart") return <Chart sections={report.sections} />;
+  if (format === "chart") return <Chart sections={original.sections} />;
   if (format === "audio") return <AudioSummary key={report.summary} text={report.summary} />;
   const sections = report.sections.filter((s) => s.body.trim());
   return (

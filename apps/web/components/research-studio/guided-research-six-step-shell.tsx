@@ -138,14 +138,30 @@ export function GuidedResearchSixStepShell({
     <div data-canvas="true" className="min-h-dvh min-w-0" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
       <header ref={headerRef} data-testid="research-workspace-header">
         <div className="flex items-center gap-3">
-          {onBack && <WorkflowActionButton variant="outline" className="shrink-0" data-testid="research-flow-back" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
+          {onBack && <WorkflowActionButton variant="outline" className="shrink-0" data-testid="research-flow-back" title={t("research.shell.back")} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className="sr-only">{researchName?.trim() || t("research.home.create")}</h1>
           {!hideSteps && <details className="research-navigation ml-auto"
             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
             onKeyDown={event => {
-              if (event.key !== "Escape") return;
-              event.currentTarget.open = false;
-              event.currentTarget.querySelector("summary")?.focus();
+              const menu = event.currentTarget;
+              if (event.key === "Escape") {
+                event.preventDefault();
+                menu.open = false;
+                menu.querySelector("summary")?.focus();
+                return;
+              }
+              if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+              const choices = Array.from(menu.querySelectorAll<HTMLElement>("nav button:enabled, nav a[href]"));
+              if (!choices.length) return;
+              event.preventDefault();
+              menu.open = true;
+              const index = choices.indexOf(document.activeElement as HTMLElement);
+              const last = choices.length - 1;
+              const next = event.key === "Home" ? 0 : event.key === "End" ? last
+                : event.key === "ArrowUp" ? (index <= 0 ? last : index - 1)
+                : (index + 1) % choices.length;
+              choices[next]?.focus();
             }}><summary className="cursor-pointer list-none rounded-full p-2 transition-colors hover:bg-muted" title={t("research.shell.steps")}><ListChecks className="size-5" aria-hidden /><span className="sr-only">{t("research.shell.steps")}</span></summary><nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress" data-reference-variant="monochrome-stepper">
           <ol className={cn(workspace.timeline, currentScreen === "report" && "max-sm:grid max-sm:grid-cols-3 max-sm:gap-1 max-sm:[&>li]:min-w-0 max-sm:[&>li]:justify-center max-sm:[&>li>span[aria-hidden]]:hidden")}>
             {GUIDED_RESEARCH_STEPS.map((step, index) => {
@@ -155,7 +171,7 @@ export function GuidedResearchSixStepShell({
               const completed = !executing && unlocked && (researchCompleted || (completedScreens ? completedScreens.includes(step.id) : index < furthestIndex));
               const stepContent = <><span className={currentScreen === "report" ? "scale-75 max-sm:sr-only" : "contents"}><ResearchWorkspaceStepIndicator number={index + 1} active={active} completed={completed} running={executing} animateRunning={false} /></span><span className="min-w-0 whitespace-normal break-words">{t(step.id === "import" ? "research.stage.brief" : step.id === "plan" ? "research.stage.plan" : "research.stage.report")}</span></>;
               return <li key={step.id} className={workspace.step}>
-                {!unlocked ? <span data-testid={`research-step-${step.id}`} aria-current={active ? "step" : undefined} aria-disabled="true" className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-2 p-1 text-sm text-muted-foreground">{stepContent}</span> :
+                {!unlocked ? <span data-testid={`research-step-${step.id}`} aria-current={active ? "step" : undefined} aria-disabled="true" title={t("research.shell.lockHint")} className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-2 p-1 text-sm text-muted-foreground">{stepContent}</span> :
                 <Button
                   asChild={Boolean(sessionId && unlocked)}
                   variant="ghost"
@@ -167,7 +183,10 @@ export function GuidedResearchSixStepShell({
                     if (sessionId && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
                     event.preventDefault();
                     const menu = event.currentTarget.closest("details");
-                    if (menu) menu.open = false;
+                    if (menu) {
+                      menu.open = false;
+                      menu.querySelector("summary")?.focus({ preventScroll: true });
+                    }
                     if (!active) requestLeave(() => onNavigate(step.id));
                   }}
                 >
@@ -191,7 +210,7 @@ export function GuidedResearchSixStepShell({
           event.preventDefault();
           leaveTrigger.current.focus();
         }
-      }}><DialogTitle>{t("research.shell.unsaved")}</DialogTitle><DialogDescription>{t("research.shell.leaveDescription")}</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" onClick={() => setLeaveAction(null)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => { const action = leaveAction; leaveTrigger.current = null; setLeaveAction(null); action?.(); }}>{t("research.shell.discard")}</Button></div></DialogContent></Dialog>
+      }}><DialogTitle>{t("research.shell.unsaved")}</DialogTitle><DialogDescription>{t("research.shell.leaveDescription")}</DialogDescription><div className="flex flex-col gap-3 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setLeaveAction(null)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => { const action = leaveAction; leaveTrigger.current = null; setLeaveAction(null); action?.(); }}>{t("research.shell.discard")}</Button></div></DialogContent></Dialog>
       {assistant && <div className={currentScreen !== "report" ? "research-plan-assistant" : currentScreen === "report" ? "max-md:flex max-md:justify-end max-md:px-4 max-md:pb-4 max-md:[&>div]:relative max-md:[&>div]:inset-auto" : "contents"}><ResearchFloatingAssistant open={assistantOpen} onOpenChange={setAssistantOpen}>{assistant}</ResearchFloatingAssistant></div>}
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 import { LayoutGrid } from "lucide-react";
-import { useMemo, useState } from "react";
+import { extractHostname } from "@/lib/research-source-insights";
+import { useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
 import { researchReportMarkdown, type ReportDocument } from "@/lib/research-report-document";
@@ -36,27 +37,51 @@ export function ResearchReview({ state }: {state: GuidedResearchRuntime}) {
   const [term, search] = useState("");
   const [missing, filter] = useState(false);
   const [open, toggle] = useState(false);
-  const rows = useMemo(() => reviewTasks({ tasks: state.tasks, sources: state.sources }), [state.tasks, state.sources]);
+  const field = useRef<HTMLInputElement>(null);
+  const rows = useMemo(() => {
+    const disabled = new Set(state.outline.filter(section => !section.enabled).map(section => section.id));
+    return reviewTasks({ tasks: state.tasks.filter(task => !disabled.has(task.sectionId)), sources: state.sources });
+  }, [state.outline, state.tasks, state.sources]);
   if (!rows.length) return null;
-  const needle = term.trim().toLowerCase();
+  const terms = term.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  function reset() {
+    search("");
+    filter(false);
+    field.current?.focus();
+  }
   const covered = rows.filter(row => row.records.length).length;
-  const visible = open ? rows.filter(({task, records}) => (!missing || !records.length) &&
-    (!needle || [task.title, task.query, ...task.searchAttempts?.map(a => a.query) ?? [],
-      ...records.flatMap(r => [r.title, r.verifiedExcerpt])].some(text => text?.toLowerCase().includes(needle)))) : [];
+  const visible = open ? rows.filter(({task, records}) => {
+    if (missing && records.length) return false;
+    if (!terms.length) return true;
+    const text = [task.title, task.query, ...task.searchAttempts?.map(a => a.query) ?? [],
+      ...records.flatMap(r => [r.title, r.presentation?.title, extractHostname(r.url), r.verifiedExcerpt])]
+      .join(" ").normalize("NFKC").toLowerCase();
+    return terms.every(word => text.includes(word));
+  }) : [];
   return <details className="break-words rounded-xl border border-border bg-card p-4 text-sm" data-testid="research-evidence-review"
     onToggle={event => toggle(event.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">{t("research.review.audit")} · {t("research.review.count")} {covered}/{rows.length}</summary>
     {open && <><progress className="mt-3 h-1 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary" max={rows.length} value={covered} aria-label={t("research.review.count")} />
       <p className="my-2 text-muted-foreground">{t("research.review.partial")}</p>
-      <div className="flex flex-wrap items-center gap-3"><input type="search" aria-label={t("research.review.find")} placeholder={t("research.review.find")}
-        className="min-w-0 flex-1 rounded-md border bg-background p-2" value={term} onChange={event => search(event.target.value)}/>
-        <label><input type="checkbox" checked={missing} onChange={event => filter(event.target.checked)}/> {t("research.review.missing")}</label></div>
+      <div className="flex flex-wrap items-center gap-3"><input ref={field} type="search" onKeyDown={event => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            event.preventDefault();
+            reset();
+          }
+        }} aria-label={t("research.review.find")} placeholder={t("research.review.find")}
+        className="min-h-11 min-w-40 flex-1 rounded-md border bg-background px-3" value={term} onChange={event => search(event.target.value)}/>
+        <label><input type="checkbox" checked={missing} onChange={event => filter(event.target.checked)}/> {t("research.review.missing")}</label>
+        {(missing || term) && <button type="button" className="min-h-10 underline underline-offset-4" onClick={reset}>{t("research.sources.reset")}</button>}
+      </div>
+      {Boolean(visible.length && (term || missing)) && <p role="status" className="mt-2 text-muted-foreground">{t("research.sources.matches")} {visible.length} / {rows.length}</p>}
       {!visible.length && <p role="status">{t("research.review.none")}</p>}
       {visible.map(({task, records}) => <details key={task.id} className="mt-3 break-words border-t pt-3">
-        <summary className="cursor-pointer">{task.title || task.query} · {records.length || t("research.review.gap")}</summary>
+        <summary className="cursor-pointer">{task.title || task.query} · {records.length ? t("research.review.excerpts", { count: records.length }) : t(task.status === "failed" ? "research.notes.failedQuery" : "research.review.gap")}</summary>
+        {!task.searchAttempts?.length && <p className="my-2 text-muted-foreground">{t("research.review.original")} · {task.query}</p>}
+        {!task.searchAttempts?.length && !records.length && <p className="text-muted-foreground">{t("research.review.noAttempts")}</p>}
         {task.searchAttempts?.map((attempt, index) => <p key={index} className="my-2 text-muted-foreground">{t(`research.review.${attempt.status}` as const)} · {attempt.query}</p>)}
         {records.map(record => <blockquote className="my-3 border-l-2 pl-3 leading-6" key={record.id}>{record.verifiedExcerpt}
-          <a className="block underline" target="_blank" rel="noopener noreferrer" href={record.url}>{record.title} ↗</a></blockquote>)}
+          <a className="block underline" target="_blank" rel="noopener noreferrer" href={record.url}>{record.presentation?.title ?? record.title} · {extractHostname(record.url)} ↗</a></blockquote>)}
       </details>)}</>}
   </details>;
 }

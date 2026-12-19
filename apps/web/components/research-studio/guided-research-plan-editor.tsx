@@ -2,7 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 
 import * as React from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { research as C } from "@repo/contracts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,8 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
   const { t } = useI18n();
   const [items, setItems] = React.useState(value);
   const [editing, setEditing] = React.useState<string | null>(null);
+  const [removed, setRemoved] = React.useState<{ item: Outline[number]; position: number; before: Outline; after: Outline } | null>(null);
+  const helpId = React.useId();
   const initialTitle = React.useRef("");
   const selectNewTitle = React.useRef(false);
   const focusAfterEdit = React.useRef<string | null>(null);
@@ -49,7 +51,7 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
   const incoming = React.useRef(value);
   React.useEffect(() => {
     if (JSON.stringify(incoming.current) !== JSON.stringify(value)) {
-      incoming.current = value; setItems(value); setEditing(null);
+      incoming.current = value; setRemoved(null); setItems(value); setEditing(null);
     }
   }, [value]);
   // A retained draft is not an acknowledgement from the server.
@@ -58,22 +60,50 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
   React.useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   React.useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const visible = items.filter((item) => item.enabled).sort((a, b) => a.order - b.order);
+  const titles = visible.map(item => researchPlanTitle(item.title).normalize("NFKC").toLowerCase()).filter(Boolean);
+  const editingItem = visible.find(item => item.id === editing);
+  const ordered = () => [...items].sort((a, b) => a.order - b.order);
+  function move(index: number, direction: -1 | 1) {
+    const from = visible[index];
+    const to = visible[index + direction];
+    if (!from || !to) return;
+    focusRow.current = index + direction;
+    setEditing(null);
+    setItems(ordered().map(item => {
+      if (item.id === from.id) return { ...item, order: to.order };
+      if (item.id === to.id) return { ...item, order: from.order };
+      return item;
+    }).sort((a, b) => a.order - b.order));
+  }
+  function undo() {
+    if (!removed) return;
+    const restored = ordered();
+    restored.splice(removed.position, 0, removed.item);
+    focusRow.current = restored.filter(item => item.enabled).indexOf(removed.item);
+    setItems(items === removed.after ? removed.before : restored.map((item, order) => ({ ...item, order })));
+    setEditing(null);
+    setRemoved(null);
+  }
   const valid = C.GuidedResearchRuntimeDraft.safeParse({ node: "outline", value: items }).success;
   const locked = disabled || saving;
   async function save() {
     confirmingSave.current = true;
     setConfirm(false); setSaving(true); setError(false);
     try {
-      if (await onSave(prepareResearchOutline(items, persistedValue, language))) { focusSaved.current = true; setEditing(null); }
+      if (await onSave(prepareResearchOutline(items, persistedValue, language))) { focusSaved.current = true; setRemoved(null); setEditing(null); }
       else setError(true);
     } catch { setError(true); }
     finally { setSaving(false); }
   }
   return <section className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+      <span role="status">{t("research.plan.total", { count: visible.length })}{dirty && " · " + t("research.plan.dirty")}</span>
+      {removed && items.length < 30 && <Button variant="outline" size="sm" disabled={locked} onClick={undo}>{t("research.plan.undo")}</Button>}
+    </div>
     <ol ref={planList} aria-label={t("research.stage.plan")} className="list-none space-y-3">
-      {visible.map((item, index) => <li key={item.id} className="flex items-center gap-3">
+      {visible.map((item, index) => <li key={item.id} className="flex items-center gap-1 sm:gap-3">
         <span className="w-6 shrink-0 text-sm text-muted-foreground">{index + 1}.</span>
-        {editing === item.id ? <Input autoFocus onFocus={event => { if (selectNewTitle.current) { event.currentTarget.select(); selectNewTitle.current = false; } }} aria-label={t("research.plan.number", { number: index + 1 })} value={item.title} aria-invalid={!item.title.trim() || undefined} maxLength={200} disabled={locked}
+        {editing === item.id ? <Input autoFocus onFocus={event => { if (selectNewTitle.current) { event.currentTarget.select(); selectNewTitle.current = false; } }} aria-label={t("research.plan.number", { number: index + 1 })} value={item.title} aria-describedby={helpId} aria-invalid={!item.title.trim() || undefined} maxLength={200} disabled={locked}
           onChange={(event) => setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, title: event.target.value } : entry))}
           onKeyDown={(event) => {
             if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
@@ -94,16 +124,26 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
           }} aria-label={t("research.plan.edit", { number: index + 1, title: researchPlanTitle(item.title) })} disabled={locked}
             onClick={() => { initialTitle.current = item.title; setEditing(item.id); }} className="min-h-11 min-w-0 flex-1 break-words rounded-lg border bg-card px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
             {researchPlanTitle(item.title) || t("research.plan.titleRequired")}
-            {!dirty && item.questions.length > 0 && <span className="mt-1 block text-sm font-normal leading-6 text-muted-foreground">{item.questions.join(" · ")}</span>}
+            {item.questions.length > 0 && persistedValue.some(saved => saved.id === item.id && saved.title === item.title) && <span className="mt-1 block text-sm font-normal leading-6 text-muted-foreground">{item.questions.join(" · ")}</span>}
           </button>}
+        <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
+          <Button variant="ghost" size="icon" aria-label={t("research.plan.up", { number: index + 1 })} disabled={locked || !index} onClick={() => move(index, -1)}><ChevronUp className="size-4" /></Button>
+          <Button variant="ghost" size="icon" aria-label={t("research.plan.down", { number: index + 1 })} disabled={locked || index === visible.length - 1} onClick={() => move(index, 1)}><ChevronDown className="size-4" /></Button>
+        </div>
         <Button variant="ghost" size="icon" aria-label={t("research.plan.remove", { number: index + 1 })} disabled={locked || visible.length <= 1}
           onClick={() => {
+            const after = ordered().filter(entry => entry.id !== item.id).map((entry, order) => ({ ...entry, order }));
+            setRemoved({ item, position: ordered().indexOf(item), before: items, after });
             focusRow.current = Math.min(index, visible.length - 2);
             setEditing(null);
-            setItems((current) => current.filter((entry) => entry.id !== item.id).sort((a, b) => a.order - b.order).map((entry, order) => ({ ...entry, order })));
+            setItems(after);
           }}><Trash2 className="size-4" /></Button>
       </li>)}
     </ol>
+    {editingItem && <p id={helpId} className="flex flex-wrap justify-between gap-2 text-12 text-muted-foreground"><span>{t("research.plan.keys")}</span><span>{editingItem.title.length} / 200</span></p>}
+    {new Set(titles).size < titles.length && <p className="text-sm text-muted-foreground">{t("research.plan.same")}</p>}
+    {visible.length === 1 && <p className="text-sm text-muted-foreground">{t("research.plan.minimum")}</p>}
+    {items.length >= 30 && <p className="text-sm text-muted-foreground">{t("research.plan.maximum")}</p>}
     {visible.some(item => !item.title.trim()) && <p role="alert" className="text-sm text-destructive">{t("research.plan.titleRequired")}</p>}
     <div className="flex flex-wrap justify-between gap-3">
       <Button variant="outline" disabled={locked || items.length >= 30} onClick={() => {
@@ -112,12 +152,16 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
         selectNewTitle.current = true;
         setItems((current) => [...current, { id, title: t("research.plan.newTitle"), enabled: true, order: Math.max(-1, ...current.map(entry => entry.order)) + 1, questions: researchQuestionsForTitle(t("research.plan.newTitle"), language) }]); setEditing(id);
       }}><Plus className="mr-2 size-4" />{t("research.plan.add")}</Button>
-      {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton ref={saveButton} variant="primary" loading={saving} disabled={locked || !valid} onClick={() => { confirmingSave.current = false; setConfirm(true); }}>{t("research.plan.save")}</WorkflowActionButton></div>}
+      {dirty && <div className="flex gap-2"><Button variant="outline" disabled={locked} onClick={() => { focusRow.current = 0; setItems(persistedValue); setRemoved(null); setEditing(null); setError(false); onCancel?.(); }}>{t("common.cancel")}</Button><WorkflowActionButton ref={saveButton} variant="primary" loading={saving} disabled={locked || !valid} onClick={() => { confirmingSave.current = false; setConfirm(true); }}>{t("research.plan.save")}</WorkflowActionButton></div>}
     </div>
     {error && <p ref={failureMessage} tabIndex={-1} role="alert" className="text-sm text-destructive">{t("research.plan.saveFailed")}</p>}
     <Dialog open={confirm} onOpenChange={setConfirm}><DialogContent className="overflow-y-auto p-4 sm:p-6" onCloseAutoFocus={event => {
       event.preventDefault();
       if (!confirmingSave.current) saveButton.current?.focus();
-    }}><DialogTitle className="pr-8">{t("research.plan.confirm")}</DialogTitle><DialogDescription>{t("research.plan.confirmDescription")}</DialogDescription><div className="flex flex-col gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setConfirm(false)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => void save()}>{t("research.plan.confirmSave")}</Button></div></DialogContent></Dialog>
+    }}><DialogTitle className="pr-8">{t("research.plan.confirm")}</DialogTitle><DialogDescription>{t("research.plan.confirmDescription")}</DialogDescription>
+      <ol className="max-h-[35dvh] list-decimal space-y-1 overflow-auto break-words pl-6 text-sm">
+        {visible.map(item => <li key={item.id}>{researchPlanTitle(item.title)}</li>)}
+      </ol>
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end"><Button variant="outline" onClick={() => setConfirm(false)}>{t("research.shell.keepEditing")}</Button><Button variant="primary" onClick={() => void save()}>{t("research.plan.confirmSave")}</Button></div></DialogContent></Dialog>
   </section>;
 }

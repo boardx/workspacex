@@ -73,3 +73,99 @@ it("keeps original tables and only plots simple comparable quantities", async ()
   expect(view.container.querySelector("figure")).toBeNull();
   expect(screen.getByRole("table")).toHaveTextContent("28 万元");
 });
+
+async function openReview(state = runtimeFixture("research")) {
+  render(<ResearchReview state={state} />);
+  fireEvent.click(screen.getByText(/检索记录与证据/));
+  return screen.findByRole("searchbox", { name: "筛选问题、检索词或原文" });
+}
+
+it("removes only explicitly disabled chapters from the coverage counts and keeps older tasks", async () => {
+  const state = runtimeFixture("research");
+  state.outline.push({ ...state.outline[0]!, id: "disabled", enabled: false });
+  state.tasks.push(
+    { ...state.tasks[0]!, id: "hidden", sectionId: "disabled", title: "停用任务" },
+    { ...state.tasks[0]!, id: "legacy", sectionId: "archived", title: "历史任务" },
+  );
+  state.sources[0]!.verifiedExcerpt = "共享的政策依据";
+  state.sources[0]!.taskIds = ["t1", "hidden"];
+  await openReview(state);
+  expect(screen.getByText(/检索记录与证据/)).toHaveTextContent("1/2");
+  expect(screen.getByRole("progressbar")).toHaveAttribute("max", "2");
+  expect(screen.queryByText(/停用任务/)).not.toBeInTheDocument();
+  expect(screen.getByText(/历史任务/)).toBeVisible();
+});
+
+it("hides the review when all associated chapters have been disabled", () => {
+  const state = runtimeFixture("research");
+  state.outline[0]!.enabled = false;
+  render(<ResearchReview state={state} />);
+  expect(screen.queryByText(/检索记录与证据/)).not.toBeInTheDocument();
+});
+
+it("matches full-width terms across task, retry, source domain, display title and verified excerpt", async () => {
+  const state = runtimeFixture("research");
+  state.tasks.push({ ...state.tasks[0]!, id: "other", title: "电价" });
+  state.tasks[0]!.title = "并网条件";
+  state.tasks[0]!.searchAttempts = [{ query: "Updated EU rules", status: "succeeded", errorCode: null }];
+  state.sources[0]!.presentation = { title: "官方规范", summary: "政策简述" };
+  state.sources[0]!.verifiedExcerpt = "企业须出具容量证明。";
+  const search = await openReview(state);
+  const terms = "ＳＴＯＲＡＧＥ  并网 updated  ＥＸＡＭＰＬＥ.org 官方 容量";
+  fireEvent.change(search, { target: { value: terms } });
+  expect(screen.getByRole("status")).toHaveTextContent("匹配结果 1 / 2");
+  expect(screen.queryByText(/电价/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("并网条件 · 1 条摘录"));
+  expect(screen.getByText("检索完成 · Updated EU rules")).toBeVisible();
+  expect(screen.getByRole("link", { name: /官方规范 · example\.org/ })).toHaveAttribute("href", state.sources[0]!.url);
+  expect(screen.queryByText("未记录检索详情。")).not.toBeInTheDocument();
+  fireEvent.change(search, { target: { value: terms + " 电价" } });
+  expect(screen.getByRole("status")).toHaveTextContent("没有匹配的任务");
+});
+
+it("distinguishes failed searches from evidence gaps and shows the original query without attempt details", async () => {
+  const state = runtimeFixture("research");
+  state.tasks[0]!.title = "储能政策";
+  state.tasks.push({
+    ...state.tasks[0]!, id: "failed", title: "电价趋势", query: "historical tariff",
+    status: "failed", errorCode: "RESEARCH_SEARCH_FAILED", searchAttempts: [],
+  });
+  await openReview(state);
+  fireEvent.click(screen.getByText("储能政策 · 暂无已采纳的核验摘录"));
+  fireEvent.click(screen.getByText("电价趋势 · 检索未成功"));
+  expect(screen.getByText("原始检索词 · storage grid policy")).toBeVisible();
+  expect(screen.getByText("原始检索词 · historical tariff")).toBeVisible();
+  const notices = screen.getAllByText("未记录检索详情。");
+  expect(notices).toHaveLength(2);
+  for (const notice of notices) expect(notice).toBeVisible();
+});
+
+it("resets both review filters and restores focus on click or Escape outside IME composition", async () => {
+  const state = runtimeFixture("research");
+  state.sources[0]!.verifiedExcerpt = "政策依据";
+  const search = await openReview(state);
+  const missing = screen.getByRole("checkbox", { name: "仅看缺少摘录的任务" });
+  for (const action of ["click", "Escape"]) {
+    fireEvent.change(search, { target: { value: "policy" } });
+    fireEvent.click(missing);
+    expect(screen.getByRole("status")).toHaveTextContent("没有匹配的任务");
+    const reset = screen.getByRole("button", { name: "清除筛选" });
+    if (action === "click") {
+      reset.focus();
+      fireEvent.click(reset);
+    } else {
+      search.focus();
+      fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+      fireEvent.keyDown(search, { key: "Escape", keyCode: 229 });
+      expect(search).toHaveValue("policy");
+      expect(missing).toBeChecked();
+      fireEvent.keyDown(search, { key: "Escape" });
+    }
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(missing).not.toBeChecked();
+    expect(reset).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByText(/1 条摘录/)).toBeVisible();
+  }
+});
