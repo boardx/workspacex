@@ -169,6 +169,67 @@ const config: Config = {
           "33%": { transform: "scaleX(1)", opacity: "1" },
           "36%, 100%": { transform: "scaleX(1)", opacity: "0" },
         },
+        /**
+         * issue #8465 —— WorkspaceX 官方 X Logo「化蝶振翅」品牌加载动效
+         * （`components/shell/workspacex-butterfly-loader.tsx`）。
+         * 几何完全同源于官方四瓣水滴有机 X 图形标（`public/apple-icon.png`），沿其天然
+         * -9.85° 蝶身胸轴拆分为左翼对、右翼对与蝶身中轴：
+         *   · `wsx-butterfly-glide`：整只蝴蝶 X 随拍翅产生轻盈空气动力学升力与微倾滑翔；
+         *   · `wsx-wing-left` / `wsx-wing-right`：左右双翼围绕蝶身中轴做 3D 透视非对称开合
+         *     （一个 2.4s 周期两次轻快拍翅 + 一次舒展滑翔，告别机械匀速缩放）；
+         *   · `wsx-wing-rest`：依赖暂不可用 / 会话保留态（`resting`）下的静栖微呼吸；
+         *   · `wsx-butterfly-aura` / `wsx-butterfly-orbit` / `wsx-butterfly-spore`：
+         *     柔光呼吸、破茧航迹细环与蝶翼微光星尘，与登录页 `Metamorphosis` 视觉同源。
+         */
+        "wsx-butterfly-glide": {
+          "0%, 100%": { transform: "translateY(1px) rotate(0deg)" },
+          "22%": { transform: "translateY(-4.5px) rotate(-2deg)" },
+          "48%": { transform: "translateY(-1.5px) rotate(0.6deg)" },
+          "72%": { transform: "translateY(-5.5px) rotate(1.8deg)" },
+          "88%": { transform: "translateY(-1px) rotate(-0.4deg)" },
+        },
+        "wsx-wing-left": {
+          "0%, 100%": { transform: "scaleX(1)", opacity: "1" },
+          "20%": { transform: "scaleX(0.3)", opacity: "0.84" },
+          "46%": { transform: "scaleX(0.98)", opacity: "1" },
+          "70%": { transform: "scaleX(0.36)", opacity: "0.86" },
+          "90%": { transform: "scaleX(1.02)", opacity: "1" },
+        },
+        "wsx-wing-right": {
+          "0%, 100%": { transform: "scaleX(1)", opacity: "1" },
+          "23%": { transform: "scaleX(0.34)", opacity: "0.86" },
+          "49%": { transform: "scaleX(1)", opacity: "1" },
+          "73%": { transform: "scaleX(0.4)", opacity: "0.88" },
+          "92%": { transform: "scaleX(1.02)", opacity: "1" },
+        },
+        "wsx-wing-rest": {
+          "0%, 100%": { transform: "scaleX(0.96)", opacity: "0.96" },
+          "50%": { transform: "scaleX(0.84)", opacity: "0.86" },
+        },
+        "wsx-butterfly-aura": {
+          "0%, 100%": { transform: "scale(0.9)", opacity: "0.45" },
+          "25%": { transform: "scale(1.06)", opacity: "0.82" },
+          "50%": { transform: "scale(0.95)", opacity: "0.55" },
+          "75%": { transform: "scale(1.08)", opacity: "0.86" },
+        },
+        "wsx-butterfly-aura-rest": {
+          "0%, 100%": { transform: "scale(0.92)", opacity: "0.32" },
+          "50%": { transform: "scale(1.02)", opacity: "0.56" },
+        },
+        "wsx-butterfly-orbit": {
+          from: { transform: "rotate(0deg)" },
+          to: { transform: "rotate(360deg)" },
+        },
+        "wsx-butterfly-spore": {
+          "0%": { transform: "translate(0px, 0px) scale(0.35)", opacity: "0" },
+          "28%": { transform: "translate(var(--sx), var(--sy)) scale(1)", opacity: "0.85" },
+          "75%": { transform: "translate(calc(var(--sx) * 1.7), calc(var(--sy) * 1.8)) scale(0.55)", opacity: "0.35" },
+          "100%": { transform: "translate(calc(var(--sx) * 2.1), calc(var(--sy) * 2.2)) scale(0.2)", opacity: "0" },
+        },
+        "wsx-shimmer-bar": {
+          "0%": { transform: "translateX(-110%)" },
+          "100%": { transform: "translateX(240%)" },
+        },
       },
       animation: {
         "fade-in": "fade-in 160ms ease-out",
@@ -183,6 +244,15 @@ const config: Config = {
         "meta-orbit": "meta-orbit 40s linear infinite",
         "meta-step": "meta-step 9s ease-in-out infinite",
         "meta-step-bar": "meta-step-bar 9s linear infinite",
+        "wsx-butterfly-glide": "wsx-butterfly-glide 2.4s cubic-bezier(0.42, 0, 0.25, 1) infinite",
+        "wsx-wing-left": "wsx-wing-left 2.4s cubic-bezier(0.42, 0, 0.25, 1) infinite",
+        "wsx-wing-right": "wsx-wing-right 2.4s cubic-bezier(0.42, 0, 0.25, 1) infinite",
+        "wsx-wing-rest": "wsx-wing-rest 3.8s ease-in-out infinite",
+        "wsx-butterfly-aura": "wsx-butterfly-aura 2.4s ease-in-out infinite",
+        "wsx-butterfly-aura-rest": "wsx-butterfly-aura-rest 3.8s ease-in-out infinite",
+        "wsx-butterfly-orbit": "wsx-butterfly-orbit 9s linear infinite",
+        "wsx-butterfly-spore": "wsx-butterfly-spore 2.4s ease-out infinite",
+        "wsx-shimmer-bar": "wsx-shimmer-bar 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite",
       },
       /**
        * ⚠ 语义化动效 token（F03；契约束 motion-microinteraction I-1，ADR 见
