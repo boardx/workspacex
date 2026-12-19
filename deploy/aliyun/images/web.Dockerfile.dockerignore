@@ -5,6 +5,9 @@ apps/web/tests/*
 apps/web/e2e
 apps/web/playwright*.config.ts
 apps/web/vitest*.config.ts
+# Embedded AIDT builds use web/ and public/. Keep docs and tests out of that layer.
+apps/aidt-studio/docs-guide
+apps/aidt-studio/tests
 
 **/node_modules
 **/.git
