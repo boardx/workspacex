@@ -18,6 +18,7 @@ import {
   AlertOctagon,
   ArrowLeft,
   ArrowRight,
+  BrainCircuit,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -71,6 +72,7 @@ import {
 import { createBoard } from "@/lib/live-whiteboard";
 import { cn } from "@/lib/utils";
 import { ConsultingDecisionCopilot } from "./consulting-decision-copilot";
+import { ConsultingAiNativeCopilot } from "./consulting-ai-native-copilot";
 import { ConsultingPrintStudio } from "./consulting-print-studio";
 import {
   HUMAN_STAGE_META,
@@ -183,6 +185,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
     React.useState<boolean>(false);
 
   const titleInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [aiDrawerOpen, setAiDrawerOpen] = React.useState<boolean>(true);
+  const [aiFocusPrompt, setAiFocusPrompt] = React.useState<string>("");
 
   const formatApiFailure = React.useCallback(
     (err: unknown, fallbackZh: string, fallbackEn: string) => {
@@ -621,8 +625,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-5 md:px-8">
-      <header className="flex flex-col gap-3 rounded-container border border-border bg-card px-5 py-3 shadow-sm">
+    <div className="flex w-full flex-col gap-3 px-3 py-3 md:px-4">
+      <header className="flex flex-col gap-2.5 rounded-container border border-border bg-card px-4 py-2.5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 xl:flex-nowrap">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <Link
@@ -741,6 +745,26 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
             >
               <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{isZh ? "演练与设置" : "Drill & Settings"}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant={aiDrawerOpen ? "primary" : "outline"}
+              data-testid="toggle-ai-drawer-btn"
+              onClick={() => setAiDrawerOpen((v) => !v)}
+              className="h-8 gap-1.5 text-12"
+            >
+              <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {aiDrawerOpen
+                  ? isZh
+                    ? "AI 架构师 · 开"
+                    : "AI Architect: On"
+                  : isZh
+                    ? "展开 AI 架构师"
+                    : "AI Architect"}
+              </span>
             </Button>
 
             <Button
@@ -1114,10 +1138,16 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">
           <ConsultingVisualBoard
             isZh={isZh}
+            projectTitle={workbench.title}
+            industryLabel={isZh ? sectorMeta.name.zh : sectorMeta.name.en}
+            stageOrder={Number(activeTemplate.templateId.replace(/\D+/g, "")) || 1}
+            stageQuestion={
+              isZh ? activeTemplate.summary.zh : activeTemplate.summary.en
+            }
             template={activeTemplate}
             lens={activeLens}
             stickies={workbench.stickies}
@@ -1467,8 +1497,85 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
           />
         </div>
 
-        <div className="lg:col-span-4">
-          <ConsultingDecisionCopilot
+        {aiDrawerOpen && (
+          <div className="w-full shrink-0 space-y-4 lg:w-[372px] xl:w-[396px]">
+            <ConsultingAiNativeCopilot
+              isZh={isZh}
+              projectTitle={workbench.title}
+              sectorName={isZh ? sectorMeta.name.zh : sectorMeta.name.en}
+              sectorGuardrail={
+                isZh
+                  ? sectorMeta.hardProhibitions.zh
+                  : sectorMeta.hardProhibitions.en
+              }
+              activeTemplate={activeTemplate}
+              stickies={workbench.stickies}
+              edges={workbench.edges}
+              aiPermitted={activeTemplate.aiPermitted}
+              busy={busy}
+              aiPrompt={aiFocusPrompt}
+              onAiPromptChange={setAiFocusPrompt}
+              onRunAiAction={(mode) => {
+                const mapped: AiCoCreateMode =
+                  mode === "draft_from_board"
+                    ? "draft_standardized_outputs"
+                    : mode === "challenge_conflict"
+                      ? "detect_conflicts_and_gaps"
+                      : "challenge_with_counterexample";
+                void handleRunAiCoCreate(mapped, aiFocusPrompt || undefined);
+              }}
+              onApplyProposalToBoard={async (proposal) => {
+                setBusy(true);
+                setErrorMsg(null);
+                setFeedbackMsg(null);
+                try {
+                  const firstInput = workbench.stickies.find(
+                    (s) =>
+                      s.templateId === activeTemplate.templateId &&
+                      s.ioRole === "input" &&
+                      s.status !== "returned",
+                  );
+                  const payload = {
+                    templateId: activeTemplate.templateId,
+                    ioRole: proposal.ioRole,
+                    slotKey:
+                      proposal.ioRole === "output"
+                        ? (activeTemplate.outputSlots[0]?.slotKey ?? null)
+                        : null,
+                    kind: proposal.kind,
+                    teamTag: isDemoMode ? demoPersona : proposal.teamTag,
+                    boundary: activeBoundary,
+                    title: proposal.title,
+                    body: proposal.body,
+                    isNonAiBaseline: proposal.isNonAiBaseline,
+                    sourceStickyIds: firstInput ? [firstInput.id] : [],
+                  };
+                  const next = isDemoMode
+                    ? applyDemoUpsertSticky(workbench, demoPersona, payload)
+                    : await upsertConsultingSticky(projectId, payload);
+                  setWorkbench(next);
+                  setFeedbackMsg(
+                    isZh
+                      ? `已将 AI 推演「${proposal.title}」贴上白板并自动连接上游依据。`
+                      : `Posted AI proposal "${proposal.title}" to whiteboard with upstream link.`,
+                  );
+                } catch (err) {
+                  setErrorMsg(
+                    formatApiFailure(
+                      err,
+                      "将 AI 推演贴上白板失败。",
+                      "Failed to post AI proposal to board.",
+                    ),
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              onFocusStickyIds={(ids) => setHighlightedStickyIds([...ids])}
+              onOpenFullWhiteboard={handleSyncWhiteboard}
+              onCloseDrawer={() => setAiDrawerOpen(false)}
+            />
+            <ConsultingDecisionCopilot
             isZh={isZh}
             template={activeTemplate}
             summary={activeDecisionSummary}
@@ -1571,7 +1678,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
               }
             }}
           />
-        </div>
+          </div>
+        )}
       </div>
 
       <Dialog open={composerOpen} onOpenChange={setComposerOpen}>

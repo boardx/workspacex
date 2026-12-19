@@ -46,11 +46,16 @@ import {
   buildConsultingWhiteboardScene,
   deriveImpactRiskFromMatrixPoint,
 } from "./consulting-whiteboard-projection";
+import { ConsultingFabricMarkdownStudio } from "./consulting-fabric-markdown-studio";
 
 export { STICKY_KIND_LABELS, TEAM_TAG_LABELS };
 
 export interface ConsultingVisualBoardProps {
   readonly isZh: boolean;
+  readonly projectTitle?: string;
+  readonly industryLabel?: string;
+  readonly stageOrder?: number;
+  readonly stageQuestion?: string;
   readonly template: CIB.StandardizedIoTemplateSpec;
   readonly lens: CIB.BoardVisualLens;
   readonly stickies: readonly CIB.ConsultingStickyNote[];
@@ -153,7 +158,17 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
   const [selectedStickyId, setSelectedStickyId] = React.useState<string | null>(
     null,
   );
+  const [dragPositions, setDragPositions] = React.useState<
+    Record<string, { x: number; y: number }>
+  >({});
+  const [canvasMode, setCanvasMode] = React.useState<
+    "whiteboard" | "fabric_markdown"
+  >("whiteboard");
   const [canvasExpanded, setCanvasExpanded] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    setDragPositions({});
+  }, [template.templateId, lens]);
   const [expandedStickyId, setExpandedStickyId] = React.useState<string | null>(
     null,
   );
@@ -273,6 +288,8 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         edges: templateEdges,
         highlightedStickyIds,
         rookieBlindMode,
+        selectedStickyId,
+        customPositions: dragPositions,
       }),
     [
       isZh,
@@ -282,14 +299,24 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       templateEdges,
       highlightedStickyIds,
       rookieBlindMode,
+      selectedStickyId,
+      dragPositions,
     ],
   );
 
+  const sceneBoundsRef = React.useRef(scene.sceneBounds);
+  sceneBoundsRef.current = scene.sceneBounds;
+
   const fitWhiteboardScene = React.useCallback(() => {
     const host = canvasWrapRef.current;
-    const width = host?.clientWidth || 920;
-    const height = host?.clientHeight || 520;
-    const nextFit = fitBoardContent(width, height, scene.sceneBounds, FIT_INSETS);
+    const width = host?.clientWidth || 1040;
+    const height = host?.clientHeight || 640;
+    const nextFit = fitBoardContent(
+      width,
+      height,
+      sceneBoundsRef.current,
+      FIT_INSETS,
+    );
     setViewport((prev) => ({
       ...prev,
       zoom: clampBoardZoom(Math.min(nextFit.zoom, 1.05)),
@@ -298,7 +325,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       fitRequest: (prev.fitRequest ?? 0) + 1,
       fitMode: "board",
     }));
-  }, [scene.sceneBounds]);
+  }, []);
 
   React.useEffect(() => {
     fitWhiteboardScene();
@@ -341,6 +368,12 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
     (objectId: string, geometry: BoardFabricGeometry) => {
       const matched = scene.stickyObjectIdMap.get(objectId);
       if (!matched) return false;
+      const nextX = Math.round(geometry.x);
+      const nextY = Math.round(geometry.y);
+      setDragPositions((prev) => ({
+        ...prev,
+        [matched.id]: { x: nextX, y: nextY },
+      }));
       const nextScores =
         lens === "impact_risk_matrix"
           ? deriveImpactRiskFromMatrixPoint(geometry.x, geometry.y)
@@ -352,8 +385,8 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       if (props.onMoveStickyOnCanvas) {
         props.onMoveStickyOnCanvas(
           matched.id,
-          Math.round(geometry.x),
-          Math.round(geometry.y),
+          nextX,
+          nextY,
           nextScores.impactScore,
           nextScores.riskScore,
         );
@@ -1027,13 +1060,89 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         </div>
       )}
 
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label={isZh ? "画布渲染模式" : "Canvas Rendering Mode"}
+          className="inline-flex items-center gap-1 rounded-pill border border-border bg-muted/60 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={canvasMode === "whiteboard"}
+            data-testid="canvas-mode-whiteboard"
+            onClick={() => setCanvasMode("whiteboard")}
+            className={cn(
+              "rounded-pill px-3 py-1 text-12 font-medium transition-all",
+              canvasMode === "whiteboard"
+                ? "bg-card text-card-foreground shadow-sm"
+                : "text-muted-foreground hover:text-card-foreground",
+            )}
+          >
+            {isZh ? "白板连线协作（4:3 便利贴）" : "Interactive Whiteboard"}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={canvasMode === "fabric_markdown"}
+            data-testid="canvas-mode-fabric-markdown"
+            onClick={() => setCanvasMode("fabric_markdown")}
+            className={cn(
+              "rounded-pill px-3 py-1 text-12 font-medium transition-all",
+              canvasMode === "fabric_markdown"
+                ? "bg-card text-card-foreground shadow-sm"
+                : "text-muted-foreground hover:text-card-foreground",
+            )}
+          >
+            {isZh
+              ? "Markdown 模板画布（11 套）"
+              : "Markdown Templates (11)"}
+          </button>
+        </div>
+
+        <span className="text-11 text-muted-foreground">
+          {canvasMode === "whiteboard"
+            ? isZh
+              ? "正交总线防遮挡路由 · 点击便利贴高亮上下游因果"
+              : "Orthogonal bus routing · Click any sticky to trace edges"
+            : isZh
+              ? "基于 @repo/fabric-markdown · 支持文本与画布双向迭代"
+              : "Powered by @repo/fabric-markdown · Live bidirectional sync"}
+        </span>
+      </div>
+
+      {canvasMode === "fabric_markdown" ? (
+        <ConsultingFabricMarkdownStudio
+          isZh={isZh}
+          stageOrder={
+            props.stageOrder ??
+            (Number(template.templateId.replace(/\D+/g, "")) || 1)
+          }
+          projectTitle={
+            props.projectTitle ?? (isZh ? template.title.zh : template.title.en)
+          }
+          industryLabel={
+            props.industryLabel ??
+            (isZh ? "AI 原生转型" : "AI Transformation")
+          }
+          stageQuestion={
+            props.stageQuestion ??
+            (isZh ? template.summary.zh : template.summary.en)
+          }
+          stickies={templateStickies}
+          isExpanded={canvasExpanded}
+          onToggleExpand={() => setCanvasExpanded((v) => !v)}
+        />
+      ) : (
       <section
         ref={canvasWrapRef}
         data-testid="consulting-whiteboard-stage"
         aria-label={isZh ? "咨询可视化交互白板" : "Consulting Interactive Whiteboard"}
         className={cn(
           "relative w-full overflow-hidden rounded-container border border-border bg-card shadow-sm transition-all duration-base",
-          canvasExpanded ? "h-[78vh] min-h-[620px]" : "h-[500px] md:h-[560px]",
+          canvasExpanded
+            ? "h-[84vh] min-h-[700px]"
+            : "h-[calc(100vh-204px)] min-h-[640px]",
         )}
         style={boardDotGridStyle(viewport)}
       >
@@ -1112,6 +1221,17 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
               <span>{isZh ? "适应" : "Fit"}</span>
             </button>
+            {Object.keys(dragPositions).length > 0 && (
+              <button
+                type="button"
+                data-testid="whiteboard-reset-layout-btn"
+                onClick={() => setDragPositions({})}
+                className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2.5 text-11 font-medium text-primary transition-colors hover:bg-muted"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>{isZh ? "整理对齐" : "Auto-Align"}</span>
+              </button>
+            )}
             <button
               type="button"
               data-testid="whiteboard-expand-btn"
@@ -1388,6 +1508,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
           </div>
         )}
       </section>
+      )}
 
       {hasActiveFilter && visibleStickies.length === 0 && (
         <div

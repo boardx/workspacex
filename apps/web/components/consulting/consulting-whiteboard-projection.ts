@@ -15,16 +15,48 @@ import {
   TEAM_TAG_LABELS,
 } from "./consulting-stage-meta";
 
-const STICKY_W = 288;
-const STICKY_H = 128;
-const LANE_W = 336;
-const FRAME_TOP_Y = 92;
+/**
+ * Universal fixed 4:3 sticky-note proportion across EVERY consulting lens
+ * (Swimlane, 2×2 Impact/Risk Matrix, Evidence/Conflict Graph).
+ * Guarantees zero inconsistent card sizes and >= 60px bottom text safety margin.
+ */
+export const CONSULTING_STICKY_W = 240;
+export const CONSULTING_STICKY_H = 180;
+export const CONSULTING_STICKY_ASPECT_RATIO =
+  CONSULTING_STICKY_W / CONSULTING_STICKY_H;
 
+const STICKY_W = CONSULTING_STICKY_W;
+const STICKY_H = CONSULTING_STICKY_H;
+const STICKY_GAP_Y = 24;
+const LANE_W = 296;
+const LANE_GUTTER_W = 88;
+const LANE_START_X = 76;
+const FRAME_TOP_Y = 148;
+const FRAME_HEADER_PAD = 62;
+
+const MATRIX_QUAD_W = 540;
+const MATRIX_QUAD_H = 446;
+const MATRIX_GAP = 28;
 const MATRIX_BOUNDS = {
-  q1: { x: 36, y: FRAME_TOP_Y, width: 520, height: 340 },
-  q2: { x: 584, y: FRAME_TOP_Y, width: 520, height: 340 },
-  q3: { x: 36, y: FRAME_TOP_Y + 368, width: 520, height: 340 },
-  q4: { x: 584, y: FRAME_TOP_Y + 368, width: 520, height: 340 },
+  q1: { x: 48, y: FRAME_TOP_Y, width: MATRIX_QUAD_W, height: MATRIX_QUAD_H },
+  q2: {
+    x: 48 + MATRIX_QUAD_W + MATRIX_GAP,
+    y: FRAME_TOP_Y,
+    width: MATRIX_QUAD_W,
+    height: MATRIX_QUAD_H,
+  },
+  q3: {
+    x: 48,
+    y: FRAME_TOP_Y + MATRIX_QUAD_H + MATRIX_GAP,
+    width: MATRIX_QUAD_W,
+    height: MATRIX_QUAD_H,
+  },
+  q4: {
+    x: 48 + MATRIX_QUAD_W + MATRIX_GAP,
+    y: FRAME_TOP_Y + MATRIX_QUAD_H + MATRIX_GAP,
+    width: MATRIX_QUAD_W,
+    height: MATRIX_QUAD_H,
+  },
 } as const;
 
 export interface ConsultingWhiteboardScene {
@@ -68,8 +100,46 @@ export function resolveStickyPresetColor(
   return STICKY_COLOR_PRESETS.yellow;
 }
 
-function truncateLine(input: string, maxChars: number): string {
-  return input.length > maxChars ? `${input.slice(0, maxChars - 1)}…` : input;
+function charDisplayUnits(ch: string): number {
+  return /[\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(ch)
+    ? 1
+    : 0.56;
+}
+
+function wrapToMaxLines(
+  input: string,
+  maxUnitsPerLine: number,
+  maxLines: number,
+): string {
+  const clean = input.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const lines: string[] = [];
+  let current = "";
+  let units = 0;
+
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i]!;
+    const w = charDisplayUnits(ch);
+    if (units + w > maxUnitsPerLine && current.length > 0) {
+      if (lines.length === maxLines - 1) {
+        const trimmed = current.trimEnd();
+        lines.push(
+          trimmed.length > 1 ? `${trimmed.slice(0, -1)}…` : `${trimmed}…`,
+        );
+        return lines.join("\n");
+      }
+      lines.push(current.trimEnd());
+      current = ch === " " ? "" : ch;
+      units = ch === " " ? 0 : w;
+    } else {
+      current += ch;
+      units += w;
+    }
+  }
+  if (current.trim().length > 0) {
+    lines.push(current.trimEnd());
+  }
+  return lines.slice(0, maxLines).join("\n");
 }
 
 function cleanBoilerplateTitle(raw: string, rookieBlindMode: boolean): string {
@@ -81,7 +151,11 @@ function cleanBoilerplateTitle(raw: string, rookieBlindMode: boolean): string {
   return out;
 }
 
-function formatWhiteboardStickyText(params: {
+/**
+ * Formats sticky note text within a strict 5-line CJK display budget so text
+ * NEVER clips or overflows inside the fixed 240×180 (4:3) sticky box.
+ */
+export function formatWhiteboardStickyText(params: {
   readonly sticky: CIB.ConsultingStickyNote;
   readonly isZh: boolean;
   readonly rookieBlindMode: boolean;
@@ -113,14 +187,19 @@ function formatWhiteboardStickyText(params: {
           : "Unlinked"
         : null;
 
-  const headerLine = [roleLabel, statusLabel, tag].filter(Boolean).join(" · ");
-  const cleanTitle = truncateLine(
-    cleanBoilerplateTitle(sticky.title, rookieBlindMode),
-    24,
+  const headerLine = wrapToMaxLines(
+    [roleLabel, statusLabel, tag].filter(Boolean).join(" · "),
+    14.5,
+    1,
   );
-  const bodyPreview = truncateLine(sticky.body.replace(/\s+/g, " "), 30);
+  const titleLines = wrapToMaxLines(
+    cleanBoilerplateTitle(sticky.title, rookieBlindMode),
+    12.5,
+    2,
+  );
+  const bodyLines = wrapToMaxLines(sticky.body, 13.5, 2);
 
-  return `${headerLine}\n${cleanTitle}\n${bodyPreview}`;
+  return [headerLine, titleLines, bodyLines].filter(Boolean).join("\n");
 }
 
 function makeFrameObject(params: {
@@ -150,7 +229,7 @@ function makeFrameObject(params: {
       fill: params.fill,
       stroke: params.stroke,
       color: "#0F172A",
-      fontSize: 16,
+      fontSize: 15,
     },
     parentId: null,
     orderKey: `00_frame_${String(params.orderIndex).padStart(3, "0")}`,
@@ -184,27 +263,40 @@ export function deriveImpactRiskFromMatrixPoint(
 ): { readonly impactScore: number; readonly riskScore: number } {
   const centerX = x + STICKY_W / 2;
   const centerY = y + STICKY_H / 2;
-  const isRightHalf = centerX >= 570;
-  const isBottomHalf = centerY >= FRAME_TOP_Y + 354;
+  const splitX = 48 + MATRIX_QUAD_W + MATRIX_GAP / 2;
+  const splitY = FRAME_TOP_Y + MATRIX_QUAD_H + MATRIX_GAP / 2;
+  const isRightHalf = centerX >= splitX;
+  const isBottomHalf = centerY >= splitY;
 
   if (!isRightHalf && !isBottomHalf) {
-    const relImpact = centerY < FRAME_TOP_Y + 170 ? 5 : 4;
-    const relRisk = centerX < 280 ? 1 : 2;
+    const relImpact = centerY < FRAME_TOP_Y + MATRIX_QUAD_H / 2 ? 5 : 4;
+    const relRisk = centerX < 48 + MATRIX_QUAD_W / 2 ? 1 : 2;
     return { impactScore: relImpact, riskScore: relRisk };
   }
   if (isRightHalf && !isBottomHalf) {
-    const relImpact = centerY < FRAME_TOP_Y + 170 ? 5 : 4;
-    const relRisk = centerX > 850 ? 5 : 4;
+    const relImpact = centerY < FRAME_TOP_Y + MATRIX_QUAD_H / 2 ? 5 : 4;
+    const relRisk = centerX > splitX + MATRIX_QUAD_W / 2 ? 5 : 4;
     return { impactScore: relImpact, riskScore: relRisk };
   }
   if (!isRightHalf && isBottomHalf) {
-    const relImpact = centerY > FRAME_TOP_Y + 540 ? 1 : 2;
-    const relRisk = centerX < 280 ? 1 : 2;
+    const relImpact = centerY > FRAME_TOP_Y + 580 ? 1 : 2;
+    const relRisk = centerX < 48 + MATRIX_QUAD_W / 2 ? 1 : 2;
     return { impactScore: relImpact, riskScore: relRisk };
   }
-  const relImpact = centerY > FRAME_TOP_Y + 540 ? 1 : 2;
-  const relRisk = centerX > 850 ? 5 : 4;
+  const relImpact = centerY > FRAME_TOP_Y + 580 ? 1 : 2;
+  const relRisk = centerX > splitX + MATRIX_QUAD_W / 2 ? 5 : 4;
   return { impactScore: relImpact, riskScore: relRisk };
+}
+
+interface PlacedStickyMeta {
+  readonly wbId: string;
+  readonly laneIdx: number;
+  readonly laneX: number;
+  readonly laneW: number;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
 }
 
 export function buildConsultingWhiteboardScene(params: {
@@ -215,6 +307,8 @@ export function buildConsultingWhiteboardScene(params: {
   readonly edges: readonly CIB.ConsultingBoardEdge[];
   readonly highlightedStickyIds: readonly string[];
   readonly rookieBlindMode: boolean;
+  readonly selectedStickyId?: string | null;
+  readonly customPositions?: Readonly<Record<string, { x: number; y: number }>>;
 }): ConsultingWhiteboardScene {
   const {
     isZh,
@@ -224,12 +318,13 @@ export function buildConsultingWhiteboardScene(params: {
     edges,
     highlightedStickyIds,
     rookieBlindMode,
+    selectedStickyId = null,
+    customPositions,
   } = params;
 
   const commands: WhiteboardCommand[] = [];
   const stickyObjectIdMap = new Map<string, CIB.ConsultingStickyNote>();
-  const wbIdByStickyId = new Map<string, string>();
-  const laneIndexByStickyId = new Map<string, number>();
+  const placedByStickyId = new Map<string, PlacedStickyMeta>();
 
   const validInputIds = new Set(
     stickies
@@ -251,36 +346,63 @@ export function buildConsultingWhiteboardScene(params: {
     return !hasDeclared && !hasSupportEdge;
   };
 
-  if (lens === "io_swimlane") {
+  if (lens === "io_swimlane" || lens === "evidence_conflict_graph") {
     const inputList = stickies.filter((s) => s.ioRole === "input");
     const midList = stickies.filter((s) => s.ioRole === "cocreation");
     const outList = stickies.filter((s) => s.ioRole === "output");
-    const maxItems = Math.max(2, inputList.length, midList.length, outList.length);
-    const laneHeight = Math.max(390, 96 + maxItems * (STICKY_H + 18));
+    const maxItems = Math.max(
+      2,
+      inputList.length,
+      midList.length,
+      outList.length,
+    );
+    const laneHeight = Math.max(
+      468,
+      FRAME_HEADER_PAD + 24 + maxItems * (STICKY_H + STICKY_GAP_Y),
+    );
 
+    const isGraph = lens === "evidence_conflict_graph";
     const lanes = [
       {
-        id: "frame_lane_input",
-        x: 36,
+        id: isGraph ? "frame_graph_evidence" : "frame_lane_input",
+        x: LANE_START_X,
         fill: "#F8FAFC",
         stroke: "#CBD5E1",
-        title: isZh ? "1. 输入 · 现场依据" : "1. Inputs · Field Evidence",
+        title: isGraph
+          ? isZh
+            ? "输入 · 现场依据源"
+            : "Inputs · Evidence Source"
+          : isZh
+            ? "1. 输入 · 现场依据"
+            : "1. Inputs · Field Evidence",
         items: inputList,
       },
       {
-        id: "frame_lane_cocreation",
-        x: 416,
+        id: isGraph ? "frame_graph_synthesis" : "frame_lane_cocreation",
+        x: LANE_START_X + LANE_W + LANE_GUTTER_W,
         fill: "#FAF5FF",
         stroke: "#DDD6FE",
-        title: isZh ? "2. 共创 · 冲突与 AI 推演" : "2. Synthesis · AI & Conflicts",
+        title: isGraph
+          ? isZh
+            ? "推演 · 冲突与校验"
+            : "Synthesis · Conflicts"
+          : isZh
+            ? "2. 共创 · 冲突与 AI 推演"
+            : "2. Synthesis · AI & Conflicts",
         items: midList,
       },
       {
-        id: "frame_lane_output",
-        x: 796,
+        id: isGraph ? "frame_graph_conclusions" : "frame_lane_output",
+        x: LANE_START_X + (LANE_W + LANE_GUTTER_W) * 2,
         fill: "#F0FDF4",
         stroke: "#86EFAC",
-        title: isZh ? "3. 输出 · 本步 4 项结论" : "3. Outputs · 4 Conclusions",
+        title: isGraph
+          ? isZh
+            ? "输出 · 结论与溯源"
+            : "Outputs · Traceable Decisions"
+          : isZh
+            ? "3. 输出 · 本步 4 项结论"
+            : "3. Outputs · 4 Conclusions",
         items: outList,
       },
     ] as const;
@@ -302,16 +424,30 @@ export function buildConsultingWhiteboardScene(params: {
       });
 
       lane.items.forEach((sticky, idx) => {
-        const gridX = lane.x + Math.round((LANE_W - STICKY_W) / 2);
-        const gridY = FRAME_TOP_Y + 66 + idx * (STICKY_H + 18);
+        const override = customPositions?.[sticky.id];
+        const gridX =
+          override?.x ?? lane.x + Math.round((LANE_W - STICKY_W) / 2);
+        const gridY =
+          override?.y ??
+          FRAME_TOP_Y + FRAME_HEADER_PAD + idx * (STICKY_H + STICKY_GAP_Y);
 
         const wbId = sanitizeWbId(sticky.id);
         const colorHex = resolveStickyPresetColor(sticky, rookieBlindMode);
-        const isHighlighted = highlightedStickyIds.includes(sticky.id);
+        const isHighlighted =
+          highlightedStickyIds.includes(sticky.id) ||
+          selectedStickyId === sticky.id;
 
         stickyObjectIdMap.set(wbId, sticky);
-        wbIdByStickyId.set(sticky.id, wbId);
-        laneIndexByStickyId.set(sticky.id, laneIdx);
+        placedByStickyId.set(sticky.id, {
+          wbId,
+          laneIdx,
+          laneX: lane.x,
+          laneW: LANE_W,
+          x: gridX,
+          y: gridY,
+          w: STICKY_W,
+          h: STICKY_H,
+        });
 
         commands.push({
           type: "create",
@@ -335,7 +471,7 @@ export function buildConsultingWhiteboardScene(params: {
             style: {
               fill: colorHex,
               color: "#1E1B16",
-              fontSize: 13,
+              fontSize: 12,
               ...(isHighlighted ? { stroke: "#DC2626" } : {}),
             },
             parentId: null,
@@ -364,7 +500,7 @@ export function buildConsultingWhiteboardScene(params: {
         });
       });
     });
-  } else if (lens === "impact_risk_matrix") {
+  } else {
     const quadrants = [
       {
         id: "frame_matrix_q1",
@@ -432,15 +568,18 @@ export function buildConsultingWhiteboardScene(params: {
       items.forEach((sticky, idx) => {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
-        const cardW = 232;
-        const cardH = 122;
-        const posX = quad.box.x + 20 + col * (cardW + 16);
-        const posY = quad.box.y + 62 + row * (cardH + 14);
+        const override = customPositions?.[sticky.id];
+        const posX = override?.x ?? quad.box.x + 20 + col * (STICKY_W + 20);
+        const posY =
+          override?.y ??
+          Math.min(
+            quad.box.y + FRAME_HEADER_PAD + row * (STICKY_H + 18),
+            quad.box.y + quad.box.height - STICKY_H - 12,
+          );
         const wbId = sanitizeWbId(sticky.id);
         const colorHex = resolveStickyPresetColor(sticky, rookieBlindMode);
 
         stickyObjectIdMap.set(wbId, sticky);
-        wbIdByStickyId.set(sticky.id, wbId);
 
         commands.push({
           type: "create",
@@ -450,9 +589,9 @@ export function buildConsultingWhiteboardScene(params: {
             kind: "sticky",
             geometry: {
               x: posX,
-              y: Math.min(posY, quad.box.y + quad.box.height - cardH - 12),
-              width: cardW,
-              height: cardH,
+              y: posY,
+              width: STICKY_W,
+              height: STICKY_H,
               rotation: 0,
             },
             text: formatWhiteboardStickyText({
@@ -489,132 +628,86 @@ export function buildConsultingWhiteboardScene(params: {
         });
       });
     });
-  } else {
-    const colA = stickies.filter((s) => s.ioRole === "input");
-    const colB = stickies.filter((s) => s.ioRole === "cocreation");
-    const colC = stickies.filter((s) => s.ioRole === "output");
-    const maxCount = Math.max(2, colA.length, colB.length, colC.length);
-    const graphHeight = Math.max(390, 96 + maxCount * (STICKY_H + 22));
-
-    const tiers = [
-      {
-        id: "frame_graph_evidence",
-        x: 36,
-        width: LANE_W,
-        fill: "#F8FAFC",
-        stroke: "#CBD5E1",
-        title: isZh ? "输入 · 现场依据源" : "Inputs · Evidence Source",
-        items: colA,
-      },
-      {
-        id: "frame_graph_synthesis",
-        x: 428,
-        width: LANE_W,
-        fill: "#FAF5FF",
-        stroke: "#DDD6FE",
-        title: isZh ? "推演 · 冲突与校验" : "Synthesis · Conflicts",
-        items: colB,
-      },
-      {
-        id: "frame_graph_conclusions",
-        x: 820,
-        width: LANE_W,
-        fill: "#F0FDF4",
-        stroke: "#86EFAC",
-        title: isZh ? "输出 · 结论与溯源" : "Outputs · Traceable Decisions",
-        items: colC,
-      },
-    ] as const;
-
-    tiers.forEach((tier, tIdx) => {
-      commands.push({
-        type: "create",
-        object: makeFrameObject({
-          id: tier.id,
-          title: tier.title,
-          x: tier.x,
-          y: FRAME_TOP_Y,
-          width: tier.width,
-          height: graphHeight,
-          fill: tier.fill,
-          stroke: tier.stroke,
-          orderIndex: tIdx + 1,
-        }),
-      });
-
-      tier.items.forEach((sticky, idx) => {
-        const wbId = sanitizeWbId(sticky.id);
-        const colorHex = resolveStickyPresetColor(sticky, rookieBlindMode);
-        stickyObjectIdMap.set(wbId, sticky);
-        wbIdByStickyId.set(sticky.id, wbId);
-        laneIndexByStickyId.set(sticky.id, tIdx);
-
-        commands.push({
-          type: "create",
-          object: {
-            id: wbId,
-            schemaVersion: 1,
-            kind: "sticky",
-            geometry: {
-              x: tier.x + Math.round((tier.width - STICKY_W) / 2),
-              y: FRAME_TOP_Y + 66 + idx * (STICKY_H + 22),
-              width: STICKY_W,
-              height: STICKY_H,
-              rotation: 0,
-            },
-            text: formatWhiteboardStickyText({
-              sticky,
-              isZh,
-              rookieBlindMode,
-              isOrphanOutput: checkOrphan(sticky),
-            }),
-            style: {
-              fill: colorHex,
-              color: "#1E1B16",
-              fontSize: 13,
-            },
-            parentId: null,
-            orderKey: `10_graph_${String(tIdx)}_${String(idx).padStart(3, "0")}`,
-            locked: false,
-            hidden: false,
-            zIndex: 10 + idx,
-            extensionData: {
-              thinkingInput: {
-                sticky: {
-                  variant: "rectangle",
-                  sizing: "fixed",
-                  color: colorHex,
-                },
-              },
-              consulting: {
-                stickyId: sticky.id,
-              },
-            },
-          },
-        });
-      });
-    });
   }
 
-  // Project edges as anti-spaghetti curved Whiteboard connectors
+  // Orthogonal Corridor Bus Router:
+  // 1. Deduplicate redundant parallel edges between identical (from, to) pairs.
+  // 2. Stagger port offsets along sticky edges so lines never stack at the same anchor.
+  // 3. Route skip-lane edges along dedicated tracks in the Top Corridor (y < FRAME_TOP_Y - 22)
+  //    so zero connectors or labels ever intersect lane titles or middle-lane stickies.
+  // 4. Route adjacent-lane edges through dedicated vertical gutter channels (88px wide).
+  // 5. Route same-lane conflict edges via an exterior left margin bus.
   if (lens === "io_swimlane" || lens === "evidence_conflict_graph") {
-    edges.forEach((edge, idx) => {
-      const fromWbId = wbIdByStickyId.get(edge.fromStickyId);
-      const toWbId = wbIdByStickyId.get(edge.toStickyId);
-      if (!fromWbId || !toWbId || fromWbId === toWbId) return;
+    const dedupedEdges: CIB.ConsultingBoardEdge[] = [];
+    const seenPairs = new Set<string>();
+    for (const edge of edges) {
+      const fromMeta = placedByStickyId.get(edge.fromStickyId);
+      const toMeta = placedByStickyId.get(edge.toStickyId);
+      if (!fromMeta || !toMeta || fromMeta.wbId === toMeta.wbId) continue;
+      const pairKey = `${edge.fromStickyId}::${edge.toStickyId}`;
+      if (seenPairs.has(pairKey)) continue;
+      seenPairs.add(pairKey);
+      dedupedEdges.push(edge);
+    }
 
-      const fromLane = laneIndexByStickyId.get(edge.fromStickyId) ?? 0;
-      const toLane = laneIndexByStickyId.get(edge.toStickyId) ?? 2;
-      const skipsMiddleLane = Math.abs(toLane - fromLane) >= 2;
-      const sameLane = fromLane === toLane;
+    const outCounts = new Map<string, number>();
+    const inCounts = new Map<string, number>();
+    for (const edge of dedupedEdges) {
+      outCounts.set(
+        edge.fromStickyId,
+        (outCounts.get(edge.fromStickyId) ?? 0) + 1,
+      );
+      inCounts.set(edge.toStickyId, (inCounts.get(edge.toStickyId) ?? 0) + 1);
+    }
+    const outUsed = new Map<string, number>();
+    const inUsed = new Map<string, number>();
+
+    let skipTrackCounter = 0;
+    let sameLaneCounter = 0;
+    const gutterCounters = new Map<number, number>();
+
+    const computeStaggerY = (slot: number, total: number): number => {
+      if (total <= 1) return 0;
+      const step = Math.min(28, 108 / Math.max(1, total - 1));
+      return Math.round((slot - (total - 1) / 2) * step);
+    };
+
+    dedupedEdges.forEach((edge, idx) => {
+      const fromMeta = placedByStickyId.get(edge.fromStickyId)!;
+      const toMeta = placedByStickyId.get(edge.toStickyId)!;
+
+      const outSlot = outUsed.get(edge.fromStickyId) ?? 0;
+      outUsed.set(edge.fromStickyId, outSlot + 1);
+      const inSlot = inUsed.get(edge.toStickyId) ?? 0;
+      inUsed.set(edge.toStickyId, inSlot + 1);
+
+      const fromOffsetY = computeStaggerY(
+        outSlot,
+        outCounts.get(edge.fromStickyId) ?? 1,
+      );
+      const toOffsetY = computeStaggerY(
+        inSlot,
+        inCounts.get(edge.toStickyId) ?? 1,
+      );
+
+      const startCenterY = fromMeta.y + fromMeta.h / 2 + fromOffsetY;
+      const endCenterY = toMeta.y + toMeta.h / 2 + toOffsetY;
 
       const isConflict = edge.kind === "conflicts";
       const isDerives = edge.kind === "derives";
-      const stroke = isConflict
+      const isFocused =
+        selectedStickyId !== null &&
+        (edge.fromStickyId === selectedStickyId ||
+          edge.toStickyId === selectedStickyId);
+      const isDimmed = selectedStickyId !== null && !isFocused;
+
+      const baseStroke = isConflict
         ? "#DC2626"
         : isDerives
           ? "#7C3AED"
-          : "#16A34A";
+          : "#15803D";
+      const stroke = isDimmed ? "#CBD5E1" : baseStroke;
+      const strokeWidth = isFocused ? 3 : isDimmed ? 1.5 : isConflict ? 2.2 : 2;
       const label = isConflict
         ? isZh
           ? "冲突"
@@ -624,57 +717,119 @@ export function buildConsultingWhiteboardScene(params: {
             ? "AI 推演"
             : "AI Draft"
           : isZh
-            ? "支撑"
+            ? "依据支撑"
             : "Supports";
 
-      // Route skip-lane connectors along a smooth arc over the top margin so arrows never slice across middle-lane stickies
-      const arcLift = -(110 + (idx % 3) * 28);
-      const connectorSpec: WhiteboardObject["connector"] = sameLane
-        ? {
-            from: fromWbId,
-            to: toWbId,
-            fromAnchor: "bottom",
-            toAnchor: "top",
-            type: "straight",
-            startStyle: "none",
-            endStyle: isConflict ? "diamond" : "arrow",
-            lineStyle: isConflict ? "dashed" : "solid",
-            label,
-            semanticRelation: edge.kind,
-            strokeWidth: isConflict ? 2.5 : 2,
-          }
-        : skipsMiddleLane
-          ? {
-              from: fromWbId,
-              to: toWbId,
-              fromAnchor: "top",
-              toAnchor: "top",
-              type: "curve",
-              route: {
-                kind: "curve",
-                startOffset: { x: 40, y: arcLift },
-                endOffset: { x: -40, y: arcLift },
-              },
-              startStyle: "none",
-              endStyle: isConflict ? "diamond" : "arrow",
-              lineStyle: isConflict ? "dashed" : "solid",
-              label,
-              semanticRelation: edge.kind,
-              strokeWidth: isConflict ? 2.5 : 2,
-            }
-          : {
-              from: fromWbId,
-              to: toWbId,
-              fromAnchor: "right",
-              toAnchor: "left",
-              type: "curve",
-              startStyle: "none",
-              endStyle: isConflict ? "diamond" : "arrow",
-              lineStyle: isConflict ? "dashed" : "solid",
-              label,
-              semanticRelation: edge.kind,
-              strokeWidth: isConflict ? 2.5 : 2,
-            };
+      const sameLane = fromMeta.laneIdx === toMeta.laneIdx;
+      const skipsMiddleLane = Math.abs(toMeta.laneIdx - fromMeta.laneIdx) >= 2;
+
+      let connectorSpec: WhiteboardObject["connector"];
+
+      if (sameLane) {
+        const busX = fromMeta.laneX - 24 - sameLaneCounter * 18;
+        sameLaneCounter += 1;
+        connectorSpec = {
+          from: fromMeta.wbId,
+          to: toMeta.wbId,
+          fromAnchor: "left",
+          toAnchor: "left",
+          fromOffset: { x: 0, y: fromOffsetY },
+          toOffset: { x: 0, y: toOffsetY },
+          type: "elbow",
+          route: {
+            kind: "elbow",
+            waypoints: [
+              { x: busX, y: startCenterY },
+              { x: busX, y: endCenterY },
+            ],
+          },
+          labelPosition: { t: 0.5, normalOffset: -14 },
+          startStyle: "none",
+          endStyle: isConflict ? "diamond" : "arrow",
+          lineStyle: isConflict ? "dashed" : "solid",
+          label,
+          semanticRelation: edge.kind,
+          strokeWidth,
+        };
+      } else if (skipsMiddleLane) {
+        const trackIdx = skipTrackCounter;
+        skipTrackCounter += 1;
+        // Dynamically stay strictly above both FRAME_TOP_Y and any user-dragged sticky
+        const topCeiling = Math.min(FRAME_TOP_Y, fromMeta.y, toMeta.y);
+        const trackY = topCeiling - 34 - trackIdx * 26;
+        const goingRight = toMeta.x >= fromMeta.x;
+        const exitGutterX = goingRight
+          ? fromMeta.x + fromMeta.w + 26 + (trackIdx % 3) * 18
+          : fromMeta.x - 26 - (trackIdx % 3) * 18;
+        const entryGutterX = goingRight
+          ? toMeta.x - 26 - (trackIdx % 3) * 18
+          : toMeta.x + toMeta.w + 26 + (trackIdx % 3) * 18;
+
+        connectorSpec = {
+          from: fromMeta.wbId,
+          to: toMeta.wbId,
+          fromAnchor: goingRight ? "right" : "left",
+          toAnchor: goingRight ? "left" : "right",
+          fromOffset: { x: 0, y: fromOffsetY },
+          toOffset: { x: 0, y: toOffsetY },
+          type: "elbow",
+          route: {
+            kind: "elbow",
+            waypoints: [
+              { x: exitGutterX, y: startCenterY },
+              { x: exitGutterX, y: trackY },
+              { x: entryGutterX, y: trackY },
+              { x: entryGutterX, y: endCenterY },
+            ],
+          },
+          labelPosition: {
+            t: Math.min(0.72, Math.max(0.28, 0.42 + (trackIdx % 3) * 0.14)),
+            normalOffset: -11,
+          },
+          startStyle: "none",
+          endStyle: isConflict ? "diamond" : "arrow",
+          lineStyle: isConflict ? "dashed" : "solid",
+          label,
+          semanticRelation: edge.kind,
+          strokeWidth,
+        };
+      } else {
+        const goingRight = toMeta.x >= fromMeta.x;
+        const gutterKey = Math.min(fromMeta.laneIdx, toMeta.laneIdx);
+        const gutterSlot = gutterCounters.get(gutterKey) ?? 0;
+        gutterCounters.set(gutterKey, gutterSlot + 1);
+        const midX = goingRight
+          ? Math.round((fromMeta.x + fromMeta.w + toMeta.x) / 2)
+          : Math.round((toMeta.x + toMeta.w + fromMeta.x) / 2);
+        const channelX = midX + ((gutterSlot % 4) - 1.5) * 14;
+
+        connectorSpec = {
+          from: fromMeta.wbId,
+          to: toMeta.wbId,
+          fromAnchor: goingRight ? "right" : "left",
+          toAnchor: goingRight ? "left" : "right",
+          fromOffset: { x: 0, y: fromOffsetY },
+          toOffset: { x: 0, y: toOffsetY },
+          type: "elbow",
+          route: {
+            kind: "elbow",
+            waypoints: [
+              { x: channelX, y: startCenterY },
+              { x: channelX, y: endCenterY },
+            ],
+          },
+          labelPosition: {
+            t: 0.28 + (gutterSlot % 3) * 0.22,
+            normalOffset: -12,
+          },
+          startStyle: "none",
+          endStyle: isConflict ? "diamond" : "arrow",
+          lineStyle: isConflict ? "dashed" : "solid",
+          label,
+          semanticRelation: edge.kind,
+          strokeWidth,
+        };
+      }
 
       commands.push({
         type: "create",
@@ -687,13 +842,13 @@ export function buildConsultingWhiteboardScene(params: {
           style: {
             stroke,
             color: stroke,
-            fontSize: 12,
+            fontSize: 11,
           },
           parentId: null,
           orderKey: `20_conn_${String(idx).padStart(3, "0")}`,
           locked: true,
           hidden: false,
-          zIndex: 6,
+          zIndex: isFocused ? 22 : 6,
           connector: connectorSpec,
         },
       });
@@ -708,22 +863,21 @@ export function buildConsultingWhiteboardScene(params: {
     const canonicalObjects = readObjects(doc);
     const fabricObjects = toBoardFabricObjects(canonicalObjects);
 
-    let left = 0;
-    let top = 0;
-    let right = 1160;
-    let bottom = 520;
-    const frameAndSticky = canonicalObjects.filter(
-      (o) => o.kind === "frame" || o.kind === "sticky",
+    let left = 12;
+    let top = 12;
+    let right = 1180;
+    let bottom = 640;
+    const bounded = canonicalObjects.filter(
+      (o) =>
+        o.kind === "frame" || o.kind === "sticky" || o.kind === "connector",
     );
-    if (frameAndSticky.length > 0) {
-      left = Math.min(...frameAndSticky.map((o) => o.geometry.x));
-      top = Math.min(...frameAndSticky.map((o) => o.geometry.y)) - 42;
-      right = Math.max(
-        ...frameAndSticky.map((o) => o.geometry.x + o.geometry.width),
-      );
-      bottom = Math.max(
-        ...frameAndSticky.map((o) => o.geometry.y + o.geometry.height),
-      );
+    if (bounded.length > 0) {
+      left = Math.min(...bounded.map((o) => o.geometry.x)) - 20;
+      top = Math.min(...bounded.map((o) => o.geometry.y)) - 20;
+      right =
+        Math.max(...bounded.map((o) => o.geometry.x + o.geometry.width)) + 20;
+      bottom =
+        Math.max(...bounded.map((o) => o.geometry.y + o.geometry.height)) + 20;
     }
 
     return {

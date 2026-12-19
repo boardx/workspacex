@@ -1,0 +1,232 @@
+import { describe, expect, it } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { templateToModel, getTemplate } from "@repo/fabric-markdown";
+import { buildInitialDemoWorkbench } from "@/lib/consulting-demo-sandbox";
+import {
+  CONSULTING_STICKY_H,
+  CONSULTING_STICKY_W,
+  buildConsultingWhiteboardScene,
+} from "@/components/consulting/consulting-whiteboard-projection";
+import {
+  CONSULTING_FABRIC_TEMPLATE_CATALOG,
+  buildConsultingTemplateMarkdown,
+  ensureConsultingFabricTemplatesRegistered,
+} from "@/components/consulting/consulting-fabric-templates";
+import {
+  analyzeConsultingBoardReasoning,
+  runInteractiveAiReasoningTurn,
+} from "@/components/consulting/consulting-ai-reasoning-engine";
+import { ConsultingIoWorkbench } from "@/components/consulting/consulting-io-workbench";
+
+describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fabric-markdown Templates", () => {
+  it("enforces exact fixed 4:3 sticky dimensions (240x180) and <=5-line non-clipping text across all 3 lenses", () => {
+    const wb = buildInitialDemoWorkbench("demo-hotel-h17");
+    const tpl = wb.templates[0]!;
+    const stickies = wb.stickies.filter((s) => s.templateId === tpl.templateId);
+    const edges = wb.edges.filter((e) => e.templateId === tpl.templateId);
+
+    for (const lens of [
+      "io_swimlane",
+      "impact_risk_matrix",
+      "evidence_conflict_graph",
+    ] as const) {
+      const scene = buildConsultingWhiteboardScene({
+        isZh: true,
+        template: tpl,
+        lens,
+        stickies,
+        edges,
+        highlightedStickyIds: [],
+        rookieBlindMode: false,
+      });
+
+      const stickyObjs = scene.canonicalObjects.filter(
+        (o) => o.kind === "sticky",
+      );
+      expect(stickyObjs.length).toBeGreaterThan(0);
+
+      for (const obj of stickyObjs) {
+        expect(obj.geometry.width).toBe(CONSULTING_STICKY_W);
+        expect(obj.geometry.height).toBe(CONSULTING_STICKY_H);
+        expect(obj.geometry.width / obj.geometry.height).toBeCloseTo(4 / 3, 4);
+        const lines = obj.text.split("\n");
+        expect(lines.length).toBeLessThanOrEqual(5);
+      }
+    }
+  });
+
+  it("routes skip-lane connectors cleanly above lane headers via orthogonal elbow bus tracks with zero duplicate pairs", () => {
+    const wb = buildInitialDemoWorkbench("demo-hotel-h17");
+    const tpl = wb.templates[0]!;
+    const stickies = wb.stickies.filter((s) => s.templateId === tpl.templateId);
+    const edges = wb.edges.filter((e) => e.templateId === tpl.templateId);
+
+    // Inject a duplicate edge to prove deduplication
+    const edgesWithDup = edges[0] ? [...edges, { ...edges[0], id: "dup-edge" }] : edges;
+
+    const scene = buildConsultingWhiteboardScene({
+      isZh: true,
+      template: tpl,
+      lens: "io_swimlane",
+      stickies,
+      edges: edgesWithDup,
+      highlightedStickyIds: [],
+      rookieBlindMode: false,
+      selectedStickyId: stickies[0]?.id ?? null,
+    });
+
+    const frames = scene.canonicalObjects.filter((o) => o.kind === "frame");
+    const minFrameTopY = Math.min(...frames.map((f) => f.geometry.y));
+    const connectors = scene.canonicalObjects.filter(
+      (o) => o.kind === "connector",
+    );
+
+    expect(connectors.length).toBe(edges.length);
+
+    for (const conn of connectors) {
+      expect(conn.connector?.type).toBe("elbow");
+      expect(conn.connector?.route?.kind).toBe("elbow");
+      const waypoints =
+        conn.connector?.route?.kind === "elbow"
+          ? conn.connector.route.waypoints
+          : [];
+      expect(waypoints.length).toBeGreaterThanOrEqual(2);
+      // Skip-lane connectors (4 waypoints) must route their horizontal track strictly ABOVE lane titles
+      if (waypoints.length === 4) {
+        expect(waypoints[1]!.y).toBeLessThan(minFrameTopY - 20);
+        expect(waypoints[2]!.y).toBeLessThan(minFrameTopY - 20);
+      }
+    }
+  });
+
+  it("registers all 6 consulting stage templates in @repo/fabric-markdown and compiles valid ```canvas markdown for all 11 templates", () => {
+    ensureConsultingFabricTemplatesRegistered();
+    const wb = buildInitialDemoWorkbench("demo-mfg-s03");
+    const tpl = wb.templates[0]!;
+    const stickies = wb.stickies.filter((s) => s.templateId === tpl.templateId);
+
+    expect(CONSULTING_FABRIC_TEMPLATE_CATALOG.length).toBe(11);
+
+    for (const item of CONSULTING_FABRIC_TEMPLATE_CATALOG) {
+      const spec = getTemplate(item.key);
+      expect(spec, `Template ${item.key} must be registered`).toBeDefined();
+
+      const md = buildConsultingTemplateMarkdown({
+        templateKey: item.key,
+        projectTitle: wb.title,
+        industryLabel: "装备制造",
+        stageQuestion: tpl.summary.zh,
+        stickies,
+      });
+      expect(md.startsWith("```canvas\n")).toBe(true);
+      expect(md.endsWith("\n```")).toBe(true);
+
+      const code = md.replace(/^```canvas\n/, "").replace(/\n```$/, "");
+      const model = templateToModel(code);
+      expect(model.kind).toBe("template");
+      expect(model.nodes.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("allows switching between Interactive Whiteboard and Markdown Templates Studio inside /consulting", () => {
+    render(<ConsultingIoWorkbench projectId="demo-retail-s04" />);
+
+    expect(screen.getByTestId("canvas-mode-whiteboard")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByTestId("consulting-whiteboard-stage")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("canvas-mode-fabric-markdown"));
+    expect(
+      screen.getByTestId("consulting-fabric-markdown-studio"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("fabric-tpl-swot"));
+    fireEvent.click(screen.getByTestId("toggle-fabric-markdown-source"));
+    const textarea = screen.getByTestId(
+      "fabric-markdown-source-textarea",
+    ) as HTMLTextAreaElement;
+    expect(textarea.value).toContain("template: swot");
+    expect(textarea.value).toContain("## 优势");
+  });
+
+  it("keeps connectors dynamically attached when a sticky is dragged to customPositions and verifies AI-Native reasoning + 3-Expert Council", () => {
+    const wb = buildInitialDemoWorkbench("demo-mfg-s03");
+    const tpl = wb.templates[0]!;
+    const stickies = wb.stickies.filter((s) => s.templateId === tpl.templateId);
+    const edges = wb.edges.filter((e) => e.templateId === tpl.templateId);
+    const targetEdge = edges[0]!;
+
+    const beforeScene = buildConsultingWhiteboardScene({
+      isZh: true,
+      template: tpl,
+      lens: "io_swimlane",
+      stickies,
+      edges,
+      highlightedStickyIds: [],
+      rookieBlindMode: false,
+    });
+    const afterScene = buildConsultingWhiteboardScene({
+      isZh: true,
+      template: tpl,
+      lens: "io_swimlane",
+      stickies,
+      edges,
+      highlightedStickyIds: [],
+      rookieBlindMode: false,
+      customPositions: {
+        [targetEdge.toStickyId]: { x: 980, y: 80 },
+      },
+    });
+
+    const movedSticky = afterScene.canonicalObjects.find(
+      (o) => o.kind === "sticky" && o.id === targetEdge.toStickyId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 110),
+    );
+    expect(movedSticky?.geometry.x).toBe(980);
+    expect(movedSticky?.geometry.y).toBe(80);
+
+    const connBefore = beforeScene.canonicalObjects.find(
+      (o) => o.kind === "connector",
+    );
+    const connAfter = afterScene.canonicalObjects.find(
+      (o) => o.kind === "connector",
+    );
+    const wpBefore =
+      connBefore?.connector?.route?.kind === "elbow"
+        ? connBefore.connector.route.waypoints
+        : [];
+    const wpAfter =
+      connAfter?.connector?.route?.kind === "elbow"
+        ? connAfter.connector.route.waypoints
+        : [];
+    expect(wpAfter).not.toEqual(wpBefore);
+    // Final waypoint y must match the moved sticky's new vertical center (80 + 180/2 = 170)
+    expect(wpAfter[wpAfter.length - 1]!.y).toBe(170);
+
+    // AI-Native Reasoning Engine assertions
+    const reasoning = analyzeConsultingBoardReasoning({
+      isZh: true,
+      projectTitle: wb.title,
+      sectorName: "装备制造",
+      sectorGuardrail: "禁止 AI 写回 BOM 主数据",
+      template: tpl,
+      stickies,
+      edges,
+    });
+    expect(reasoning.reasoningSteps.length).toBe(4);
+    expect(reasoning.council.length).toBe(3);
+    expect(reasoning.socraticQuestions.length).toBe(3);
+
+    const turn = runInteractiveAiReasoningTurn({
+      isZh: true,
+      prompt: "不用 AI 怎么做最简单？",
+      sectorName: "装备制造",
+      sectorGuardrail: "禁止 AI 写回 BOM 主数据",
+      stageTitle: tpl.title.zh,
+      stickies,
+    });
+    expect(turn.proposal?.isNonAiBaseline).toBe(true);
+    expect(turn.reasoningTrace?.length).toBeGreaterThanOrEqual(3);
+  });
+});
