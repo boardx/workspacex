@@ -136,7 +136,114 @@ function renderHistory() {
   );
 }
 
+function enterTerm(from = "星河", to = "星禾") {
+  fireEvent.click(screen.getByRole("button", { name: "专名纠正" }));
+  fireEvent.change(screen.getByLabelText("识别错词"), { target: { value: from } });
+  fireEvent.change(screen.getByLabelText("正确专名"), { target: { value: to } });
+}
+
 describe("实时转录历史工作台", () => {
+  it("启用仅本页的录音纠正，首次连接和重连带同一条规则，临时文字不改", async () => {
+    api.read.mockResolvedValue({ ...EUROPE, content: "" });
+    renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    await screen.findByTestId("rec-live-toggle");
+    enterTerm();
+    fireEvent.click(screen.getByRole("button", { name: "启用本页纠正" }));
+    expect(api.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => { api.handlers!.onState("recording"); api.handlers!.onInterim("星河"); });
+    expect(screen.getByTestId("rec-live-interim")).toHaveTextContent("星河");
+    act(() => api.handlers!.onError("CONNECTION_FAILED"));
+    await waitFor(() => expect(api.openAsr).toHaveBeenCalledTimes(2), { timeout: 2500 });
+    for (const [, options] of api.openAsr.mock.calls) expect(options.correction).toEqual({ from: "星河", to: "星禾" });
+  });
+
+  it("只替换草稿的精确匹配，默认不续用，取消校对后清空待启用规则", async () => {
+    api.read.mockResolvedValue({ ...EUROPE, content: "Xy xy Xy" });
+    renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-edit"));
+    enterTerm(" Xy ", "Xy");
+    expect(screen.getByRole("button", { name: "全部替换到草稿" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("识别错词"), { target: { value: "Yz" } });
+    expect(screen.getByText("草稿中精确匹配 0 处")).toBeVisible();
+    expect(screen.getByRole("button", { name: "全部替换到草稿" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("识别错词"), { target: { value: " Xy " } });
+    fireEvent.change(screen.getByLabelText("正确专名"), { target: { value: "XY" } });
+    expect(screen.getByText("草稿中精确匹配 2 处")).toBeVisible();
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "全部替换到草稿" }));
+    expect(screen.getByTestId("rec-live-editor")).toHaveValue("XY xy XY");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("Xy xy Xy");
+    expect(api.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    expect(api.openAsr.mock.calls[0]![1]).not.toHaveProperty("correction");
+  });
+
+  it("草稿预览和替换均跳过完整专名，重复校对无可替换项", async () => {
+    api.read.mockResolvedValue({ ...EUROPE, content: "北城新区，北城" });
+    renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-edit"));
+    enterTerm("北城", "北城新区");
+    expect(screen.getByText("草稿中精确匹配 1 处")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "全部替换到草稿" }));
+    expect(screen.getByTestId("rec-live-editor")).toHaveValue("北城新区，北城新区");
+    enterTerm("北城", "北城新区");
+    expect(screen.getByText("草稿中精确匹配 0 处")).toBeVisible();
+    expect(screen.getByRole("button", { name: "全部替换到草稿" })).toBeDisabled();
+  });
+
+  it.each(["重试", "取消"] as const)("保存失败不启用规则，%s 后续录遵循保存结果", async (action) => {
+    api.read.mockResolvedValue({ ...EUROPE, content: "星河项目" });
+    api.update.mockRejectedValueOnce(new Error("offline"));
+    renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-edit"));
+    enterTerm();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "全部替换到草稿" }));
+    fireEvent.click(screen.getByTestId("rec-live-save"));
+    await screen.findByTestId("rec-live-error");
+    expect(screen.getByTestId("rec-live-editor")).toHaveValue("星禾项目");
+    expect(screen.getByText(/保存后用于续录/)).toBeVisible();
+    expect(screen.getByTestId("rec-live-toggle")).toBeDisabled();
+    if (action === "取消") {
+      fireEvent.click(screen.getByRole("button", { name: "取消" }));
+      fireEvent.click(screen.getByTestId("rec-live-toggle"));
+      expect(api.openAsr.mock.calls[0]![1]).not.toHaveProperty("correction");
+      return;
+    }
+    fireEvent.click(screen.getByTestId("rec-live-save"));
+    expect(await screen.findByTestId("rec-live-content")).toHaveTextContent("星禾项目");
+    expect(api.update).toHaveBeenCalledWith(EUROPE.sessionId, "星禾项目", "session-token");
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    expect(api.openAsr.mock.calls[0]![1].correction).toEqual({ from: "星河", to: "星禾" });
+  });
+
+  it.each(["移除规则", "返回历史后重新打开", "切换组织"] as const)("%s 后清空纠正规则", async (action) => {
+    const view = renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    await screen.findByTestId("rec-live-toggle");
+    enterTerm();
+    fireEvent.click(screen.getByRole("button", { name: "启用本页纠正" }));
+    if (action === "移除规则") fireEvent.click(screen.getByRole("button", { name: action }));
+    else {
+      if (action === "切换组织") {
+        api.orgId = "org-next";
+        view.rerender(<RecApp identity={mockIdentity(api.orgId, null)} uiState="default" screen="live"
+          carrier="interview" view="facilitator" qs={{}} />);
+      } else fireEvent.click(screen.getByTestId("rec-live-back"));
+      fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    }
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    expect(api.openAsr.mock.calls[0]![1]).not.toHaveProperty("correction");
+  });
+
   it("keeps one header creation entry when history is empty", async () => {
     api.list.mockResolvedValueOnce({ items: [], nextCursor: null });
     renderHistory();

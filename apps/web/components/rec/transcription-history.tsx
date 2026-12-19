@@ -27,7 +27,7 @@ import { openBoardxRealtimeAsr, type BoardxRealtimeAsrHandle } from "@/lib/Board
 import { LiveRecordingError } from "@/lib/live-recording";
 import { readTranscriptForRecovery } from "@/lib/transcript-recovery";
 import { RealtimeReconnect, isRetryableTranscriptionError, transcriptionFailureReason } from "@/lib/realtime-reconnect";
-import type { RealtimeAsrFinalEvent, RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
+import type { PersonalTermCorrection, RealtimeAsrFinalEvent, RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
 import type { RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
 import { useAudioInputDevices } from "@/lib/use-audio-input-devices";
 import type { TranscriptionHistoryItem } from "@/lib/mock/realtime-transcriptions";
@@ -166,6 +166,9 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   // A background list refresh can change its data source while a note is open.
   // Keep the source on the detail itself so drafts never cross storage boundaries.
   const [activeSession, setActiveSession] = React.useState<(PersonalTranscriptionDetail & { localOnly?: true }) | null>(null);
+  const [term, setTerm] = React.useState<{ sessionId: string; correction: PersonalTermCorrection }>();
+  const canCorrect = Boolean(sessionToken) && !isGuest && !activeSession?.localOnly;
+  const correction = canCorrect && term && term.sessionId === activeSession?.sessionId ? term.correction : undefined;
   const returnFocusId = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (activeSession || loading || !returnFocusId.current) return;
@@ -440,6 +443,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       }
       const handle = await openBoardxRealtimeAsr(activeSession.sessionId, {
         sessionToken,
+        ...(correction && { correction }),
         signal: abort.signal,
         deviceId: micDevices.selectedDeviceId ?? undefined,
         handlers: {
@@ -653,6 +657,8 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       onSelectDevice={micDevices.select}
       onStart={() => void startRealtimeTranscription()} onStop={() => void stopRealtimeTranscription()}
       onReconnect={() => void startRealtimeTranscription()}
+      correction={correction}
+      onCorrectionChange={canCorrect ? (rule) => setTerm(rule && { sessionId: activeSession.sessionId, correction: rule }) : undefined}
       onSaveContent={saveContent}
       onRename={async (name) => {
         if (activeSession.localOnly) {
@@ -676,6 +682,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         setConnectionNotice(null);
         returnFocusId.current = activeSession.sessionId;
         replaceTranscriptionLocation(null);
+        setTerm(undefined);
         setActiveSession(null);
       }} />;
   }

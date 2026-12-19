@@ -57,8 +57,42 @@ export const RealtimeAsrStreamError = z.enum([
   "PROTOCOL_ERROR",
 ]);
 
+const Term = z.string().trim().min(2).max(32)
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ·-]*[\p{L}\p{N}\p{M}]$/u);
+
+/** One literal replacement explicitly selected for finals on this capture only. */
+export const PersonalTermCorrection = z.object({ from: Term, to: Term }).strict()
+  .refine(({ from, to }) => from !== to, { message: "Terms must be different" });
+
+/** Count and replace literal matches in the original text, preserving already-correct names. */
+export function applyPersonalTermCorrection(
+  text: string, { from, to }: z.infer<typeof PersonalTermCorrection>,
+): { text: string; count: number } {
+  if (!from || from === to) return { text, count: 0 };
+  const parts: string[] = [];
+  let count = 0;
+  let cursor = 0;
+  let target = to.includes(from) ? text.indexOf(to) : -1;
+  let hit = text.indexOf(from);
+  while (hit !== -1) {
+    // Both searches only advance. A target may overlap another complete target.
+    while (target !== -1 && target + to.length <= hit) target = text.indexOf(to, target + 1);
+    if (target !== -1 && target < hit + from.length) {
+      hit = text.indexOf(from, target + to.length);
+      continue;
+    }
+    parts.push(text.slice(cursor, hit), to);
+    count++;
+    cursor = hit + from.length;
+    hit = text.indexOf(from, cursor);
+  }
+  if (!count) return { text, count };
+  parts.push(text.slice(cursor));
+  return { text: parts.join(""), count };
+}
+
 export const RealtimeAsrClientEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("start") }).strict(),
+  z.object({ type: z.literal("start"), correction: PersonalTermCorrection.optional() }).strict(),
   z.object({ type: z.literal("stop") }).strict(),
 ]);
 

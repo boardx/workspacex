@@ -57,7 +57,7 @@ import { PERSONAL_TRANSCRIPTION_REPOSITORY } from "./application/recording/perso
 import { ASR_USAGE_METER, REALTIME_ASR_TICKET_STORE } from "./application/recording/personal-realtime-asr";
 import { ensurePlatformSkillCatalogAtStartup } from "./infrastructure/skill/ensure-platform-skill-catalog";
 import { seedPlatformAidtSheetTemplates } from "./infrastructure/canvas/pg-canvas-template-repository";
-import { DATABASE_PORT } from "./application/ports/database.port";
+import { DATABASE_PORT, type DatabasePort } from "./application/ports/database.port";
 import { sweepExpiredErrorLogs } from "./infrastructure/logging/pg-error-log-writer";
 import { sweepOrphanedRuns } from "./infrastructure/agent-run/sweep-orphaned-runs";
 
@@ -275,11 +275,14 @@ export function attachStreamingSurfaces(app: NestExpressApplication, options: { 
       defaultVoice: realtimeConfig.defaultVoice,
     }),
   });
+  const recordingDb = app.get<DatabasePort>(DATABASE_PORT);
   attachPersonalRealtimeAsrGateway(app.getHttpServer(), {
     tickets: app.get(REALTIME_ASR_TICKET_STORE),
     repository: app.get(PERSONAL_TRANSCRIPTION_REPOSITORY),
     provider: app.get(ASR_PROVIDER),
     usage: app.get(ASR_USAGE_METER),
+    // Both repositories reuse this same-tenant session via PgDatabase.
+    withCompletionTransaction: (orgId, work) => recordingDb.withTenant(orgId, work),
     ids: app.get(RECORDING_ID_GENERATOR),
   });
   // Phase 14 F03 (`streaming-transport` 契约束 UC-1) -- `WS /agent-runs/:runId/events`。

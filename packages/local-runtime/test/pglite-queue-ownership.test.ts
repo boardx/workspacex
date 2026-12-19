@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BackendMessageTracker, SessionAwareQueryQueue } from "../src/pglite-queue";
 
 // Frontend message builders (type + int32 length incl. itself + body).
@@ -45,6 +45,135 @@ async function send(q: SessionAwareQueryQueue, handler: number, msg: Uint8Array)
   await q.enqueue(handler, msg, (c) => chunks.push(c));
   return decodeTypes(chunks);
 }
+
+describe("SessionAwareQueryQueue under contention", () => {
+  const idleMs = 100;
+  async function withOwner(test: (q: SessionAwareQueryQueue) => Promise<void>) {
+    const db = await PGlite.create();
+    const q = new SessionAwareQueryQueue(db, idleMs);
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      await send(q, 1, query("BEGIN"));
+      await test(q);
+    } finally {
+      const stopped = q.stop();
+      await vi.runAllTimersAsync();
+      vi.useRealTimers();
+      await stopped;
+      await db.close();
+    }
+  }
+
+  it("runs each arriving owner frame without polling and releases the waiter only after COMMIT", () =>
+    withOwner(async q => {
+      const order: string[] = [];
+      const other = send(q, 2, query("select 2")).then(() => order.push("other"));
+      const frames = [parse("", "select 1"), bind("", "", []), describe_("P", ""), execute(""), sync(), query("COMMIT")];
+      const owner = (async () => {
+        for (const frame of frames) {
+          const result = await send(q, 1, frame);
+          expect(result.error).toBeUndefined();
+          order.push(String.fromCharCode(frame[0]!));
+        }
+      })();
+      const start = Date.now();
+      await vi.runAllTimersAsync();
+      await Promise.all([owner, other]);
+      expect(order).toEqual(["P", "B", "D", "E", "S", "Q", "other"]);
+      expect(Date.now() - start).toBe(0);
+    }));
+
+  it("expires a silent transaction at the original idle deadline even if the waiter arrives late", () =>
+    withOwner(async q => {
+      const released = vi.fn();
+      q.onIdleRelease = released;
+      await vi.advanceTimersByTimeAsync(35);
+      const other = send(q, 2, query("select 2"));
+      await vi.advanceTimersByTimeAsync(idleMs - 35 - 1);
+      expect(released).not.toHaveBeenCalled();
+      expect(q.getQueueLength()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(released).toHaveBeenCalledOnce();
+      expect(released).toHaveBeenCalledWith(expect.objectContaining({
+        handlerId: 1, inTransaction: true, heldMs: idleMs,
+      }));
+      expect((await other).error).toBeUndefined();
+    }));
+
+  it("resumes a queued client immediately when the owner rolls back on disconnect", () =>
+    withOwner(async q => {
+      const other = send(q, 2, query("select 2"));
+      const start = Date.now();
+      await q.clearTransactionIfNeeded(1);
+      await vi.runAllTimersAsync();
+      expect((await other).error).toBeUndefined();
+      expect(Date.now() - start).toBe(0);
+    }));
+
+  it("rolls back uncommitted data before a waiter runs in pglite-socket detach order", async () => {
+    const db = await PGlite.create();
+    const q = new SessionAwareQueryQueue(db);
+    try {
+      await db.exec("CREATE TABLE drafts (id int)");
+      expect((await send(q, 1, query("BEGIN; INSERT INTO drafts VALUES (1)"))).error).toBeUndefined();
+      const other = send(q, 2, query("INSERT INTO drafts VALUES (2)"));
+      q.clearQueueForHandler(1);
+      await q.clearTransactionIfNeeded(1);
+      expect((await other).error).toBeUndefined();
+      expect((await db.query("SELECT id FROM drafts ORDER BY id")).rows).toEqual([{ id: 2 }]);
+      expect(db.isInTransaction()).toBe(false);
+    } finally {
+      await q.stop();
+      await db.close();
+    }
+  });
+
+  it("rejects the next query if rollback fails and retries cleanup before further work", async () => {
+    const db = await PGlite.create();
+    const q = new SessionAwareQueryQueue(db);
+    try {
+      await send(q, 1, query("BEGIN"));
+      const rollback = vi.spyOn(db, "exec").mockRejectedValueOnce(new Error("rollback interrupted"));
+      q.clearQueueForHandler(1);
+      await q.clearTransactionIfNeeded(1);
+      await expect(send(q, 2, query("SELECT 2"))).rejects.toThrow("rollback interrupted");
+      expect((await send(q, 3, query("SELECT 3"))).error).toBeUndefined();
+      expect(rollback).toHaveBeenCalledTimes(2);
+      expect(db.isInTransaction()).toBe(false);
+    } finally {
+      await q.stop();
+      await db.close();
+    }
+  });
+
+  it("does not dispatch a new transaction for a client that detached during rollback", async () => {
+    const db = await PGlite.create();
+    const q = new SessionAwareQueryQueue(db);
+    try {
+      await send(q, 1, query("BEGIN"));
+      q.clearQueueForHandler(1);
+      await q.clearTransactionIfNeeded(1);
+      const detached = send(q, 2, query("BEGIN"));
+      q.clearQueueForHandler(2);
+      await expect(detached).rejects.toThrow("Handler disconnected");
+      expect((await send(q, 3, query("SELECT 3"))).error).toBeUndefined();
+      expect(db.isInTransaction()).toBe(false);
+    } finally {
+      await q.stop();
+      await db.close();
+    }
+  });
+
+  it("stops immediately while waiting for an owner, rejecting queued work", () =>
+    withOwner(async q => {
+      const other = expect(send(q, 2, query("select 2"))).rejects.toThrow(/stopping/);
+      const start = Date.now();
+      const stopped = q.stop();
+      await vi.runAllTimersAsync();
+      await Promise.all([other, stopped]);
+      expect(Date.now() - start).toBe(0);
+    }));
+});
 
 describe("SessionAwareQueryQueue ownership across an extended-protocol exchange", () => {
   it("keeps the unnamed portal alive when another client's Query is queued between Bind and Execute (psycopg shape)", async () => {

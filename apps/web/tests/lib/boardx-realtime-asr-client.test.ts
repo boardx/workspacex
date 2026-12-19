@@ -110,8 +110,9 @@ describe("BoardxRealtimeAsrClient", () => {
     capture.onFrame.mockClear();
   });
 
-  async function openForStop() {
+  async function openForStop(correction?: { from: string; to: string }) {
     return openBoardxRealtimeAsr("session-1", {
+      correction,
       issueTicket: async () => ({ captureId: "capture-1", ticket: "ticket", expiresAt: "2026-08-12T08:00:00Z", websocketPath: "/stream" }),
       createSocket: (url) => { socket = new FakeSocket(url); queueMicrotask(() => { socket.open(); queueMicrotask(() => socket.message({ type: "ready", captureId: "capture-1" })); }); return socket as unknown as WebSocket; },
       capture: async () => capture,
@@ -120,21 +121,45 @@ describe("BoardxRealtimeAsrClient", () => {
     });
   }
 
+  it("sends an explicit correction only in start and leaves the next capture unchanged", async () => {
+    const handle = await openForStop({ from: "  Xy  ", to: "XY" });
+    expect(socket.sent).toEqual([JSON.stringify({ type: "start", correction: { from: "Xy", to: "XY" } })]);
+    expect(socket.url).not.toContain("Xy");
+    socket.message({ type: "completed", captureId: "capture-1" });
+    await handle.stop();
+    const next = await openForStop();
+    expect(socket.sent).toEqual([JSON.stringify({ type: "start" })]);
+    socket.message({ type: "completed", captureId: "capture-1" });
+    await next.stop();
+  });
+
+  it("rejects an invalid correction before reserving a capture", async () => {
+    const issueTicket = vi.fn();
+    await expect(openBoardxRealtimeAsr("session-1", {
+      correction: { from: "  ", to: "XY" }, issueTicket,
+      handlers: { onInterim: vi.fn(), onFinal: vi.fn(), onState: vi.fn(), onError: vi.fn() },
+    })).rejects.toThrow();
+    expect(issueTicket).not.toHaveBeenCalled();
+  });
+
   it("does not start microphone capture until the ASR provider is ready", async () => {
+    let transport!: FakeSocket;
     const captureFactory = vi.fn(async () => capture);
     const opening = openBoardxRealtimeAsr("session-1", {
       issueTicket: async () => ({ captureId: "capture-1", ticket: "ticket", expiresAt: "2026-08-12T08:00:00Z", websocketPath: "/stream" }),
-      createSocket: (url) => { socket = new FakeSocket(url); queueMicrotask(() => socket.open()); return socket as unknown as WebSocket; },
+      createSocket: (url) => { transport = new FakeSocket(url); queueMicrotask(() => transport.open()); return transport as unknown as WebSocket; },
       capture: captureFactory,
       handlers: { onInterim: vi.fn(), onFinal: vi.fn(), onState: vi.fn(), onError: vi.fn() },
     });
 
-    await vi.waitFor(() => expect(socket.sent).toContain(JSON.stringify({ type: "start" })));
+    await vi.waitFor(() => expect(transport.sent).toContain(JSON.stringify({ type: "start" })));
     expect(captureFactory).not.toHaveBeenCalled();
 
-    socket.message({ type: "ready", captureId: "capture-1" });
-    await opening;
+    transport.message({ type: "ready", captureId: "capture-1" });
+    const handle = await opening;
     expect(captureFactory).toHaveBeenCalledOnce();
+    transport.message({ type: "completed", captureId: "capture-1" });
+    await handle.stop();
   });
 
   it.each([

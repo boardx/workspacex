@@ -14,9 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LocalMicrophoneCheck } from "./local-microphone-check";
+import { TermCorrectionDialog } from "./term-correction-dialog";
 import { MicDevicePicker } from "@/components/chat/chat-composer-pickers";
 import type { AudioInputDevice } from "@/lib/live-recording";
-import type { RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
+import type { PersonalTermCorrection, RealtimeAsrStreamState } from "@/lib/realtime-asr.types";
 import { formatRecordingElapsed, type RealtimeAsrFlowState } from "@/lib/realtime-asr-flow";
 import {
   computeTranscriptStats,
@@ -49,6 +50,8 @@ function TranscriptionSession({
   onStart,
   onStop,
   onSaveContent,
+  correction,
+  onCorrectionChange,
   onRename,
   onReconnect,
   inputLevel = 0,
@@ -72,6 +75,8 @@ function TranscriptionSession({
   onStart: () => void;
   onStop: () => void;
   onSaveContent?: (content: string) => Promise<void>;
+  correction?: PersonalTermCorrection;
+  onCorrectionChange?: (rule?: PersonalTermCorrection) => void;
   onRename?: (name: string) => Promise<void>;
   onReconnect?: () => void;
   inputLevel?: number;
@@ -155,6 +160,8 @@ function TranscriptionSession({
     if (document.activeElement === document.body || document.activeElement === button) button.focus();
   }, [editing, recording, busy, onSaveContent, session.sessionId]);
   const [draft, setDraft] = React.useState(session.content);
+  const [pendingTerm, setPendingTerm] = React.useState<PersonalTermCorrection>();
+  const visibleTerm = editing ? pendingTerm : correction;
   const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
   const editOriginal = React.useRef(session.content);
   const changedDuringEdit = editing && editOriginal.current !== session.content && draft !== session.content;
@@ -329,15 +336,21 @@ function TranscriptionSession({
     : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint");
 
   const saveBlocked = saving || changedDuringEdit || recording || busy;
+  function finishEditing() {
+    setPendingTerm(undefined);
+    setSaveError(null);
+    setEditing(false);
+  }
   async function saveContent() {
     if (!onSaveContent || saveBlocked || savePending.current) return;
-    if (draft === session.content) { setEditing(false); return; }
+    if (draft === session.content) { finishEditing(); return; }
     savePending.current = true;
     setSaving(true);
     setSaveError(null);
     try {
       await onSaveContent(draft);
-      setEditing(false);
+      if (pendingTerm) onCorrectionChange?.(pendingTerm);
+      finishEditing();
     } catch {
       setSaveError("rec.workspace.saveFailed");
     } finally {
@@ -496,12 +509,31 @@ function TranscriptionSession({
                     </Button>}
                   </>
                 )}
+                {onCorrectionChange && !localOnly && !saveBlocked && !renaming && (
+                  <TermCorrectionDialog draft={editing ? draft : undefined} onApply={(rule, replacement, resume) => {
+                    if (replacement === undefined) return onCorrectionChange(rule);
+                    setSaveError(null);
+                    setDraft(replacement);
+                    if (resume) setPendingTerm(rule);
+                  }} />
+                )}
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
                   disabled={recording || busy || renaming || !onSaveContent} onClick={beginEdit}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
                 </WorkflowActionButton>}
               </div>
             </div>
+            {visibleTerm && onCorrectionChange && !localOnly && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-12">
+                <span role="status" className="min-w-0 [overflow-wrap:anywhere]">
+                  {t(editing ? "rec.term.pending" : "rec.term.active")} {visibleTerm.from} → {visibleTerm.to}
+                </span>
+                <Button type="button" size="sm" variant="ghost" disabled={saving}
+                  onClick={() => editing ? setPendingTerm(undefined) : onCorrectionChange(undefined)}>
+                  {t(recording || busy ? "rec.term.removeLater" : "rec.term.remove")}
+                </Button>
+              </div>
+            )}
             {!editing && session.content && (
               <div className="mt-2 flex flex-wrap items-center gap-2 sm:mt-3">
                 <div className="relative min-w-32 flex-1">
@@ -559,13 +591,12 @@ function TranscriptionSession({
                     void saveContent();
                   } else if (event.key === "Escape" && !saving) {
                     event.preventDefault();
-                    setSaveError(null);
-                    setEditing(false);
+                    finishEditing();
                   }
                 }}
                 className="min-h-24 flex-1 text-14 leading-8" />
               <WorkflowActionBar placement="footer">
-                <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={() => { setSaveError(null); setEditing(false); }}>
+                <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={finishEditing}>
                   <X aria-hidden className="h-4 w-4" />{t("common.cancel")}
                 </WorkflowActionButton>
                 <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saveBlocked} loading={saving}

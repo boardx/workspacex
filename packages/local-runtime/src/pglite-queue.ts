@@ -78,6 +78,7 @@ export class SessionAwareQueryQueue {
   private cleanups = new Set<Promise<void>>();
   private owner: number | null = null;
   private ownerSince = 0;
+  private wakeOwnerWait?: () => void;
   /** handler id → an unnamed Parse was sent and no Bind has followed yet */
   private pendingUnnamedParse = new Set<number>();
   /** the owner has sent at least one message since the backend last answered ReadyForQuery */
@@ -101,6 +102,7 @@ export class SessionAwareQueryQueue {
     if (this.stopping) return Promise.reject(new Error("Database query queue is stopping"));
     return new Promise<number>((resolve, reject) => {
       this.queue.push({ handlerId, enqueuedAt: Date.now(), message: rewriteNames(handlerId, message), onData, resolve, reject });
+      if (handlerId === this.owner) this.wakeOwnerWait?.();
       if (!this.processing) void this.processQueue();
     });
   }
@@ -118,14 +120,35 @@ export class SessionAwareQueryQueue {
     this.pendingUnnamedParse.delete(handlerId);
     if (this.owner === handlerId) {
       if (this.ownerAwaitingReady) this.pendingSyncBeforeNext = true;
+      // pglite-socket detaches in two calls. By clearTransactionIfNeeded
+      // the owner is gone. Check after any in-flight frame and synthetic
+      // Sync, before the next client can inherit this transaction.
+      this.pendingRollbackBeforeNext = true;
       this.releaseOwner();
     }
+    if (this.queue.length === 0) this.wakeOwnerWait?.();
     if (!this.processing) void this.processQueue();
   }
 
   private releaseOwner(): void {
     this.owner = null;
     this.ownerAwaitingReady = false;
+    this.wakeOwnerWait?.();
+  }
+
+  // pglite-socket enqueues extended-query frames one at a time. When other
+  // clients are queued, polling between frames adds several ticks per SQL
+  // statement. Wake on the owner's next frame, keeping the same idle guard.
+  private waitForOwner(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const wake = () => {
+        clearTimeout(timer);
+        this.wakeOwnerWait = undefined;
+        resolve();
+      };
+      const timer = setTimeout(wake, Math.max(0, this.ownerSince + this.ownerIdleMs - Date.now()));
+      this.wakeOwnerWait = wake;
+    });
   }
 
   clearTransactionIfNeeded(handlerId: number): Promise<void> {
@@ -148,6 +171,7 @@ export class SessionAwareQueryQueue {
   stop(): Promise<void> {
     if (this.stopPromise) return this.stopPromise;
     this.stopping = true;
+    this.wakeOwnerWait?.();
     for (const item of this.queue.splice(0)) item.reject(new Error("Database query queue is stopping"));
     const idle = this.processing ? new Promise<void>(resolve => { this.finishProcessing = resolve; }) : Promise.resolve();
     this.stopPromise = Promise.all([idle, ...this.cleanups]).then(() => undefined);
@@ -186,8 +210,7 @@ export class SessionAwareQueryQueue {
       for (;;) {
         const item = this.pickNext();
         if (!item) {
-          // an owner is mid-exchange with nothing queued: poll briefly for its next message
-          if (this.owner !== null && this.queue.length > 0) { await sleep(2); continue; }
+          if (this.owner !== null && this.queue.length > 0) { await this.waitForOwner(); continue; }
           break;
         }
         if (this.pendingSyncBeforeNext) {
@@ -197,8 +220,21 @@ export class SessionAwareQueryQueue {
           }).catch(() => undefined);
         }
         if (this.pendingRollbackBeforeNext) {
-          this.pendingRollbackBeforeNext = false;
-          await this.db.exec("ROLLBACK").catch(() => undefined);
+          try {
+            if (this.db.isInTransaction()) await this.db.exec("ROLLBACK");
+            this.pendingRollbackBeforeNext = false;
+          } catch (error) {
+            // Keep the guard armed. Never dispatch work on a failed cleanup.
+            item.reject(error);
+            this.releaseOwner();
+            continue;
+          }
+        }
+        // A queued client can itself disconnect while Sync or ROLLBACK is
+        // pending. Its frame has already been removed from the queue.
+        if (this.owner !== item.handlerId) {
+          item.reject(new Error("Handler disconnected"));
+          continue;
         }
         const waited = Date.now() - item.enqueuedAt;
         if (waited > this.longWaitMs) this.onLongWait({ handlerId: item.handlerId, waitedMs: waited, busyHandlerId: this.lastRunHandler, busySql: this.lastRunSql, queued: this.queue.length });
@@ -254,10 +290,6 @@ export class SessionAwareQueryQueue {
       else if (this.queue.length > 0) setTimeout(() => void this.processQueue(), 0);
     }
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 /**

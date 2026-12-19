@@ -61,6 +61,7 @@ it("guides cloud guests to sign in and keeps local text out of the Brain action"
   fireEvent.click(open);
   expect(screen.getByTestId("rec-live-reading-hint")).toHaveTextContent("登录");
   expect(screen.queryByTestId("rec-live-distill-brain")).toBeNull();
+  expect(screen.queryByRole("button", { name: "专名纠正" })).toBeNull();
   expect(screen.getByTestId("rec-live-export-txt")).toBeEnabled();
   expect(screen.getByTestId("rec-live-edit")).toBeEnabled();
 });
@@ -74,6 +75,7 @@ it("restores the local link and keeps edits local even when the remote list reco
   expect(api.read).not.toHaveBeenCalled();
   expect(screen.queryByTestId("rec-live-distill-brain")).toBeNull();
   fireEvent.click(screen.getByTestId("rec-live-edit"));
+  expect(screen.queryByRole("button", { name: "专名纠正" })).toBeNull();
   fireEvent.change(screen.getByTestId("rec-live-editor"), { target: { value: "目标二" } });
   fireEvent.click(screen.getByTestId("rec-live-save"));
   await screen.findByText("目标二");

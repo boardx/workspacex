@@ -2,6 +2,42 @@ import { describe, expect, it } from "vitest";
 import * as C from "../src/personal-realtime-transcription";
 
 describe("personal realtime transcription contract", () => {
+  it.each([
+    ["北城", "北城新区", "北城新区，北城", "北城新区，北城新区", 1],
+    ["北城", "新北城区", "新北城区北城北城", "新北城区新北城区新北城区", 2],
+    ["北城", "新北城", "北城，新北城", "新北城，新北城", 1],
+    ["AB", "ABAB", "ABABAB AB", "ABABAB ABAB", 1],
+    ["AA", "AAB", "AAAB", "AAAB", 0],
+    ["Xy", "XY", "Xy xy Xy", "XY xy XY", 2],
+  ] as const)("protects complete names when correcting %s to %s", (from, to, input, text, count) => {
+    expect(C.applyPersonalTermCorrection(input, { from, to })).toEqual({ text, count });
+    expect(C.applyPersonalTermCorrection(text, { from, to })).toEqual({ text, count: 0 });
+  });
+
+  it("counts replacements on a long draft without rescanning the inserted names", () => {
+    const text = "北城，".repeat(20_000) + "北城新区";
+    expect(C.applyPersonalTermCorrection(text, { from: "北城", to: "北城新区" }))
+      .toEqual({ count: 20_000, text: "北城新区，".repeat(20_000) + "北城新区" });
+  });
+
+  it("accepts one optional, trimmed literal correction only at capture start", () => {
+    const client = C.RealtimeAsrClientEvent;
+    const correction = { from: " 北辰中心 ", to: "北城中心" };
+    expect(client.parse({ type: "start" })).toEqual({ type: "start" });
+    expect(client.parse({ type: "start", correction })).toEqual({
+      type: "start", correction: { from: "北辰中心", to: "北城中心" },
+    });
+    expect(client.safeParse({ type: "stop", correction }).success).toBe(false);
+    for (const invalid of [
+      { ...correction, from: "北" }, { ...correction, to: "  " },
+      { ...correction, to: "北辰中心" }, { ...correction, from: "x".repeat(33) },
+      { ...correction, from: ".*" }, { ...correction, to: "北\n城" },
+      { ...correction, save: true }, [correction],
+    ]) {
+      expect(client.safeParse({ type: "start", correction: invalid }).success).toBe(false);
+    }
+  });
+
   it("creates a personal document without a project id", () => {
     const parsed = C.operations.createPersonalTranscription.in.safeParse({
       name: "客户访谈",

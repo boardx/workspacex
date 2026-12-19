@@ -6,7 +6,7 @@ import type { AsrProviderPort, AsrSessionHandlers } from "../../src/application/
 import type { PersonalTranscriptionRepository } from "../../src/application/recording/personal-transcription-ports";
 import type { AsrUsageEvent, AsrUsageMeter, RealtimeAsrTicketStore } from "../../src/application/recording/personal-realtime-asr";
 import type { IdGenerator } from "../../src/application/recording/ports";
-import { attachPersonalRealtimeAsrGateway } from "../../src/interface/ws/personal-realtime-asr.gateway";
+import { attachPersonalRealtimeAsrGateway, type PersonalRealtimeAsrGatewayDeps } from "../../src/interface/ws/personal-realtime-asr.gateway";
 import { ConfiguredRealtimeAsrProvider } from "../../src/infrastructure/recording/configured-realtime-asr-provider";
 import { toOrgId } from "../../src/domain/org-id";
 
@@ -160,6 +160,163 @@ describe("personal realtime ASR gateway", () => {
     expect(usage[0]).toMatchObject({ captureId: CAPTURE, durationSeconds: 2 });
     expect(usage[0]?.providerTaskId).toMatch(/^personal:capture-1:asr-provider-session-/);
     client.ws.close();
+  });
+
+  it("corrects repeated terms only in opted-in finals without expanding already correct terms", async () => {
+    const sessions: AsrSessionHandlers[] = [];
+    const persisted: string[] = [];
+    const first = await connect({
+      provider: {
+        isConfigured: () => true,
+        open: async handlers => { sessions.push(handlers); return sessionStub(() => undefined); },
+      },
+      repository: repositoryStub({ appendFinal: async input => { persisted.push(input.text); } }),
+      usage: usageMeter([]),
+    });
+    first.ws.send(JSON.stringify({ type: "start", correction: { from: "北城", to: "北城新区" } }));
+    expect(await first.next()).toMatchObject({ type: "ready" });
+    const other = new URL(first.ws.url);
+    other.searchParams.set("ticket", `${Buffer.from(ORG).toString("base64url")}.other`);
+    other.searchParams.set("captureId", "capture-2");
+    const second = await openClient(other.href);
+    second.ws.send(JSON.stringify({ type: "start" }));
+    expect(await second.next()).toMatchObject({ type: "ready" });
+
+    const text = "北城新区，北城，北城。";
+    const corrected = "北城新区，北城新区，北城新区。";
+    for (const [index, client] of [first, second].entries()) {
+      const handlers = sessions[index]!;
+      handlers.onPartial({ text, confidence: null });
+      expect(await client.next()).toMatchObject({ type: "interim", text });
+      expect(persisted).toHaveLength(index);
+      handlers.onFinal({ text, confidence: null });
+      const expected = client === first ? corrected : text;
+      expect(await client.next()).toMatchObject({ type: "final", text: expected });
+      expect(persisted[index]).toBe(expected);
+      client.ws.send(JSON.stringify({ type: "stop" }));
+      expect(await client.next()).toMatchObject({ type: "stopping" });
+      expect(await client.next()).toMatchObject({ type: "completed" });
+    }
+    expect(persisted).toEqual([corrected, text]);
+  });
+
+  it.each([
+    { from: "北", to: "北城" },
+    { from: "北城", to: " " },
+    { from: "北城", to: "名".repeat(33) },
+    { from: "北城", to: " 北城 " },
+    { from: "北\n城", to: "北城" },
+    { from: "北.*", to: "北城" },
+    { from: "北城", to: "北城新区", global: true },
+  ])("rejects invalid correction %# before opening the provider", async correction => {
+    let opened = false;
+    const client = await connect({
+      provider: {
+        isConfigured: () => true,
+        open: async () => { opened = true; return sessionStub(() => undefined); },
+      },
+      repository: repositoryStub(), usage: usageMeter([]),
+    });
+    client.ws.send(JSON.stringify({ type: "start", correction }));
+    expect(await client.next()).toMatchObject({ type: "error", reason: "PROTOCOL_ERROR" });
+    expect(opened).toBe(false);
+  });
+
+  it("rejects a correction first supplied at stop", async () => {
+    const client = await connect({
+      provider: { isConfigured: () => true, open: async () => sessionStub(() => undefined) },
+      repository: repositoryStub(), usage: usageMeter([]),
+    });
+    client.ws.send(JSON.stringify({ type: "start" }));
+    expect(await client.next()).toMatchObject({ type: "ready" });
+    client.ws.send(JSON.stringify({ type: "stop", correction: { from: "北城", to: "北城新区" } }));
+    expect(await client.next()).toMatchObject({ type: "error", reason: "PROTOCOL_ERROR" });
+  });
+
+  it.each([
+    { outcome: "commit", inserted: true },
+    { outcome: "rollback", inserted: true },
+    { outcome: "rollback", inserted: false },
+  ])("waits for the tenant transaction and preserves usage on $outcome (inserted=$inserted)", async ({ outcome, inserted }) => {
+    const trace: string[] = [];
+    const usage: AsrUsageEvent[] = [];
+    let releaseCommit!: () => void;
+    const commit = new Promise<void>(resolve => { releaseCommit = resolve; });
+    const client = await connect({
+      provider: { isConfigured: () => true, open: async () => sessionStub(() => undefined) },
+      usage: { record: async event => { trace.push("usage"); usage.push(event); return inserted; } },
+      repository: repositoryStub({
+        finishCapture: async input => { trace.push(input.failed ? "cleanup" : "finish"); },
+      }),
+      withCompletionTransaction: async (org, work) => {
+        trace.push(`begin:${org}`);
+        await work();
+        trace.push("committing");
+        await commit;
+        trace.push(outcome);
+        if (outcome === "rollback") throw new Error("commit failed");
+      },
+      observe: event => { trace.push(event.outcome); },
+    });
+    const frames: string[] = [];
+    client.ws.on("message", raw => frames.push(JSON.parse(String(raw)).type));
+    client.ws.send(JSON.stringify({ type: "start" }));
+    expect(await client.next()).toMatchObject({ type: "ready" });
+    client.ws.send(Buffer.alloc(32_000));
+    client.ws.send(JSON.stringify({ type: "stop" }));
+    expect(await client.next()).toMatchObject({ type: "stopping" });
+    const beforeCommit = [`begin:${ORG}`, "usage", "finish", "committing"];
+    await expect.poll(() => trace).toEqual(beforeCommit);
+    expect(frames).toEqual(["ready", "stopping"]);
+    const closed = once(client.ws, "close");
+    releaseCommit();
+    if (outcome === "commit") {
+      expect(await client.next()).toMatchObject({ type: "completed" });
+      expect(trace).toEqual([...beforeCommit, "commit", "completed"]);
+    } else {
+      expect(await client.next()).toMatchObject({ type: "error", reason: "FINISH_TIMEOUT" });
+      expect(trace).toEqual([...beforeCommit, "rollback", ...(inserted ? ["usage"] : []), "cleanup", "failed"]);
+      if (inserted) expect(usage[1]).toEqual(usage[0]);
+    }
+    await closed;
+    expect(frames).toEqual(["ready", "stopping", outcome === "commit" ? "completed" : "error"]);
+    expect(usage[0]).toMatchObject({ providerTaskId: expect.stringMatching(/^personal:capture-1:/), durationSeconds: 1 });
+  });
+
+  it("fails once when both the capture update and the usage retry after rollback fail", async () => {
+    const trace: string[] = [];
+    const tasks: string[] = [];
+    const client = await connect({
+      provider: { isConfigured: () => true, open: async () => sessionStub(() => undefined) },
+      withCompletionTransaction: async (_, work) => {
+        trace.push("begin");
+        try { await work(); } catch (error) { trace.push("rollback"); throw error; }
+      },
+      usage: { record: async event => {
+        trace.push("usage");
+        tasks.push(event.providerTaskId);
+        if (tasks.length === 2) throw new Error("audit retry failed");
+        return true;
+      } },
+      repository: repositoryStub({ finishCapture: async input => {
+        trace.push(input.failed ? "cleanup" : "finish");
+        if (!input.failed) throw new Error("capture update failed");
+      } }),
+      observe: event => { trace.push(event.outcome); },
+    });
+    const frames: string[] = [];
+    client.ws.on("message", raw => frames.push(JSON.parse(String(raw)).type));
+    client.ws.send(JSON.stringify({ type: "start" }));
+    expect(await client.next()).toMatchObject({ type: "ready" });
+    const closed = once(client.ws, "close");
+    client.ws.send(Buffer.alloc(32_000));
+    client.ws.send(JSON.stringify({ type: "stop" }));
+    expect(await client.next()).toMatchObject({ type: "stopping" });
+    expect(await client.next()).toMatchObject({ type: "error", reason: "FINISH_TIMEOUT" });
+    await closed;
+    expect(frames).toEqual(["ready", "stopping", "error"]);
+    expect(trace).toEqual(["begin", "usage", "finish", "rollback", "usage", "cleanup", "failed"]);
+    expect(tasks[1]).toBe(tasks[0]);
   });
 
   it("#1150: stopping after a persisted final completes without rewriting the text", async () => {
@@ -343,28 +500,22 @@ describe("personal realtime ASR gateway", () => {
   });
 });
 
-async function connect(input: {
-  provider: AsrProviderPort;
-  repository: PersonalTranscriptionRepository;
-  usage: AsrUsageMeter;
-}): Promise<{ ws: WebSocket; next: () => Promise<Record<string, unknown>> }> {
+async function connect(input: Omit<PersonalRealtimeAsrGatewayDeps, "tickets" | "ids">) {
   const server = createServer();
   servers.push(server);
   let sequence = 0;
   gateways.push(attachPersonalRealtimeAsrGateway(server, {
-    provider: input.provider,
-    repository: input.repository,
-    usage: input.usage,
+    ...input,
     ids: { next: prefix => `${prefix}-${++sequence}` } satisfies IdGenerator,
     tickets: {
       issue: async ticket => ticket,
-      consume: async () => ({
+      consume: async ({ captureId }) => ({
         ok: true,
         ticketHash: "hash",
         orgId: ORG,
         ownerUserId: OWNER,
         transcriptionId: TRANSCRIPTION,
-        captureId: CAPTURE,
+        captureId,
         expiresAtMs: Date.now() + 60_000,
       }),
     } satisfies RealtimeAsrTicketStore,
@@ -374,9 +525,13 @@ async function connect(input: {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("test server did not bind");
   const ticket = `${Buffer.from(ORG).toString("base64url")}.secret`;
-  const client = new WebSocket(
+  return openClient(
     `ws://127.0.0.1:${address.port}/recording/sessions/${TRANSCRIPTION}/asr-stream?captureId=${CAPTURE}&ticket=${ticket}`,
   );
+}
+
+async function openClient(url: string): Promise<{ ws: WebSocket; next: () => Promise<Record<string, unknown>> }> {
+  const client = new WebSocket(url);
   clients.push(client);
   await once(client, "open");
   const frames: Record<string, unknown>[] = [];
