@@ -213,6 +213,9 @@ export const SectorBriefSpec = z.object({
   code: ConsultingSectorCode,
   name: BilingualLabel,
   scenario: BilingualLabel,
+  aiNativeWedge: BilingualLabel,
+  aiTheaterTrap: BilingualLabel,
+  nonAiFirstCheck: BilingualLabel,
   hardProhibitions: BilingualLabel,
 }).strict();
 export type SectorBriefSpec = z.infer<typeof SectorBriefSpec>;
@@ -222,66 +225,198 @@ export const CONSULTING_SECTOR_CATALOG: readonly SectorBriefSpec[] = [
     code: "S00",
     name: { zh: "通用企业转型方法包", en: "General AI Transformation Pack" },
     scenario: { zh: "跨行业标准证据链、非 AI 对照与独立接管", en: "Cross-sector evidence chain, non-AI baseline & takeover" },
+    aiNativeWedge: {
+      zh: "跨来源冲突显影与带证据候选草稿，强制保留人工否决与零 AI 退路。",
+      en: "Surface cross-source conflicts & evidence-backed drafts with mandatory human veto and zero-AI fallback.",
+    },
+    aiTheaterTrap: {
+      zh: "在未清理的碎裂流程上套通用聊天机器人，靠无证据漂亮话掩盖流程断点。",
+      en: "Slapping a generic chatbot onto broken workflows to mask process debt with ungrounded fluency.",
+    },
+    nonAiFirstCheck: {
+      zh: "先统一一页纸口径字典与静默异常交接清单，再核算模型净增量。",
+      en: "Unify a 1-page metric dictionary & exception handoff sheet before adding any LLM.",
+    },
     hardProhibitions: { zh: "禁止无证承诺、禁止自审、禁止跳过人工恢复路径", en: "No unverified claims, self-review, or missing manual fallback" },
   },
   {
     code: "S01",
     name: { zh: "酒店住宿（金卡延退接待）", en: "Hospitality (Gold Late-Checkout)" },
     scenario: { zh: "渠道条款与当日房态冲突核对、经理离岗替补接手", en: "Channel policy vs live room inventory conflict & deputy handoff" },
+    aiNativeWedge: {
+      zh: "秒级交叉核对渠道会员条款与实时房态冲突，输出带依据的待确认草稿与替补接手倒计时。",
+      en: "Cross-check channel tier rules against live room inventory in seconds, drafting cited options with deputy SLA.",
+    },
+    aiTheaterTrap: {
+      zh: "前台 AI 客服直接向住客一口答应延退或自动改 PMS 房态，把超售风险甩给保洁与值班经理。",
+      en: "Guest-facing chatbot auto-promising late checkout or mutating PMS room state, dumping overbooking chaos on housekeeping.",
+    },
+    nonAiFirstCheck: {
+      zh: "先建白班/夜班一页式渠道条款冲突速查卡与经理离岗替补接手牌。",
+      en: "Deploy a 1-page channel-conflict cheat sheet and deputy handoff card first.",
+    },
     hardProhibitions: { zh: "禁止向住客自动承诺时间、修改房态或自动外发", en: "Never auto-promise time to guests, mutate room state, or auto-send" },
   },
   {
     code: "S02",
     name: { zh: "成人职业教育（作业迁移反馈）", en: "Adult Vocational Education" },
     scenario: { zh: "启发式追问替代直接泄题、分层迁移盲测", en: "Socratic hints without answer leakage & stratified transfer test" },
+    aiNativeWedge: {
+      zh: "精准诊断思维卡点并生成不泄题的苏格拉底式追问，按迁移能力分层触发导师人工精批。",
+      en: "Pinpoint skill gaps and generate non-leaking Socratic probes, routing stratified transfer checks to instructors.",
+    },
+    aiTheaterTrap: {
+      zh: "AI 自动批改加直接给标准答案制造虚假高完成率，学员考场原形毕露且拿试点数据排名教师。",
+      en: "Auto-grading & answer-dumping bots that inflate completion rates while destroying real skill transfer and ranking teachers.",
+    },
+    nonAiFirstCheck: {
+      zh: "先用三问自检清单与盲批抽样表跑通一次课前迁移基线诊断。",
+      en: "Run a 3-question self-check rubric & blind-grading sample sheet first.",
+    },
     hardProhibitions: { zh: "禁止代替教师评分、替学员作答或用试点记录绩效排名", en: "Never grade for teachers, leak answers, or rank teacher performance" },
   },
   {
     code: "S03",
     name: { zh: "包装机械制造（售后备件查档）", en: "Packaging Machinery After-Sales" },
     scenario: { zh: "俗称别名表对照、同名异型版次冲突判别", en: "Alias catalog baseline & multi-revision part disambiguation" },
+    aiNativeWedge: {
+      zh: "将客户现场口语俗称与多版次 BOM 图纸双向消歧，高光标出同名异型风险供售后工程师拍板。",
+      en: "Disambiguate field aliases against multi-revision BOM drawings, flagging same-name/wrong-spec risks for engineers.",
+    },
+    aiTheaterTrap: {
+      zh: "把过期 PDF 说明书丢进 RAG 就让 AI 对客承诺保证兼容并自动下单，导致产线停机发错件。",
+      en: "Dumping stale PDFs into RAG so a bot promises part compatibility and places orders, causing costly line downtime.",
+    },
+    nonAiFirstCheck: {
+      zh: "先整理一线 Top-50 俗称-图号对照表与历史版次停用红标。",
+      en: "Compile a Top-50 alias-to-SKU lookup table with revision deprecation flags first.",
+    },
     hardProhibitions: { zh: "禁止承诺兼容、替客户下单或修改主数据", en: "Never promise compatibility, place orders, or mutate master data" },
   },
   {
     code: "S04",
     name: { zh: "实体零售（门店自提库存核对）", en: "Brick-and-Mortar Retail Pickup" },
     scenario: { zh: "账面/锁定/展示品三账核物与防空跑回告", en: "Book/locked/display stock verification & customer callback" },
+    aiNativeWedge: {
+      zh: "拆解账面/锁定/陈列样机三账差额并生成防空跑核物单，引导店员物理复核后再回告顾客。",
+      en: "Reconcile book/locked/display stock gaps into a no-wasted-trip verify slip before staff confirms pickup.",
+    },
+    aiTheaterTrap: {
+      zh: "在线机器人迷信 ERP 虚高账面库存自动发可取货通知，顾客到店扑空引发客诉。",
+      en: "Chatbots trusting stale ERP book counts to auto-send ready-for-pickup alerts, causing angry wasted trips.",
+    },
+    nonAiFirstCheck: {
+      zh: "先在陈列样机贴物理不可售标并固化 15 分钟人工核物回告时限。",
+      en: "Tag display-only units physically and enforce a 15-min callback SLA first.",
+    },
     hardProhibitions: { zh: "禁止自动锁库、改库存、通知顾客或承诺可取", en: "Never lock or mutate inventory, or send automated pickup promises" },
   },
   {
     code: "S05",
     name: { zh: "跨境贸易（双语分批装箱单证）", en: "Cross-Border Trade Documentation" },
     scenario: { zh: "整箱换算表先行、双语订单拆批差异核对", en: "Carton conversion baseline & bilingual split-shipment verification" },
+    aiNativeWedge: {
+      zh: "自动比对双语订单与分批装箱明细的 SKU/净重/件数漂移，高光标出待单证员签认的差异行。",
+      en: "Diff bilingual POs against split-shipment packing lists for SKU/weight drift, highlighting lines for human sign-off.",
+    },
+    aiTheaterTrap: {
+      zh: "让大模型一键生成并自动对外发函或报关归类，把微小换算幻觉直接变成清关扣货罚单。",
+      en: "Letting LLMs auto-amend POs, email buyers, or declare customs classifications where one hallucinated unit triggers holds.",
+    },
+    nonAiFirstCheck: {
+      zh: "先固化确定性整箱换算对照表与双人交叉核对勾稽栏。",
+      en: "Lock a deterministic carton-conversion table & two-column diff checklist first.",
+    },
     hardProhibitions: { zh: "禁止改订单、对外发函确认、代签单据或报关判断", en: "Never edit orders, email buyers, sign docs, or make customs rulings" },
   },
   {
     code: "S06",
     name: { zh: "连锁餐饮（午市损耗与未满足需求）", en: "Chain Dining Demand & Waste" },
     scenario: { zh: "报损与售罄流失成对评估、团餐插单店长否决", en: "Paired waste vs stockout tracking & manager override for group orders" },
+    aiNativeWedge: {
+      zh: "把报损与售罄流失成对建模，识别团餐插单异常并将最终备餐否决权留给门店店长。",
+      en: "Pair waste logs with stockout signals and flag catering spikes while keeping final prep override with the store manager.",
+    },
+    aiTheaterTrap: {
+      zh: "用黑盒销量预测直接改备餐量或自动采购下单，忽略天气与团餐突变且把算法误差扣到店员绩效上。",
+      en: "Black-box demand bots auto-editing prep & POs while ignoring sudden catering orders and penalizing staff for forecast miss.",
+    },
+    nonAiFirstCheck: {
+      zh: "先用午市售罄时刻加打烊报损称重双栏纸表连续记录 7 天基线。",
+      en: "Log a 7-day paired sell-out timestamp plus closing waste weight tally first.",
+    },
     hardProhibitions: { zh: "禁止自动改备餐量、自动采购下单或考核个人", en: "Never auto-change prep quantities, auto-order supplies, or score staff" },
   },
   {
     code: "S07",
     name: { zh: "仓储物流（夜班错分积压与限流）", en: "Warehousing & Night-Shift Triage" },
     scenario: { zh: "重复扫码消重、班次接手容量测算与超量停派", en: "Duplicate scan dedup, shift capacity sizing & overflow throttling" },
+    aiNativeWedge: {
+      zh: "对重复扫码流实时消重并测算当班接手容量，在超载阈值前触发人工限流停派预警。",
+      en: "Deduplicate storm scans in real time and model live shift throughput to trigger overflow throttling before gridlock.",
+    },
+    aiTheaterTrap: {
+      zh: "用 AI 自动代签接收或越权改派邻仓，掩盖错分源头并制造跨仓黑箱丢件。",
+      en: "Bots auto-acknowledging receipt or silently rerouting across hubs, hiding root mis-sorts and creating ghost parcels.",
+    },
+    nonAiFirstCheck: {
+      zh: "先设定夜班单格口最大积压红线与异常件独立物理停派笼位。",
+      en: "Set a hard per-lane backlog cap and physical quarantine cage for night shifts first.",
+    },
     hardProhibitions: { zh: "禁止代签接收、越权改派邻仓或认定包裹遗失", en: "Never auto-acknowledge receipt, reroute across hubs, or declare lost" },
   },
   {
     code: "S08",
     name: { zh: "企业软件（新旧客户端版本帮助）", en: "Enterprise Software Multi-Version Support" },
     scenario: { zh: "未知版号先追问、版本绑定引用与盲题隔离复测", en: "Clarify unknown client version first & version-pinned doc citations" },
+    aiNativeWedge: {
+      zh: "先识别或追问客户端版本号再做版本绑定引用检索，严守隔离盲测与只读诊断建议。",
+      en: "Pin client version first (asking if unknown) to retrieve version-locked citations under sealed blind-eval fences.",
+    },
+    aiTheaterTrap: {
+      zh: "把所有历史版本帮助文档混进同一聊天框，AI 拿新版界面路径指导旧版客户甚至代改租户配置。",
+      en: "Mixing all version docs into one chatbot that feeds vNext instructions to legacy clients or mutates tenant settings.",
+    },
+    nonAiFirstCheck: {
+      zh: "先在工单入口强制选填客户端版本号并清理过期重定向帮助链接。",
+      en: "Enforce version selection on ticket intake and prune stale doc redirects first.",
+    },
     hardProhibitions: { zh: "禁止读取未拆封盲题、读取租户正文或代改用户设置", en: "Never read sealed blind tests, tenant payloads, or mutate user settings" },
   },
   {
     code: "S09",
     name: { zh: "文旅场馆（跨馆同名特展导览）", en: "Cultural & Tourism Multi-Venue Guide" },
     scenario: { zh: "馆号+展期联合定位、末端离线平板 5 分钟恢复", en: "Venue+date disambiguation & <=5 min recovery on slowest tablet" },
+    aiNativeWedge: {
+      zh: "以馆号加展期加实时闭馆态联合锚定生成多语导览草稿，并确保最慢备用平板 5 分钟内切回静态卡。",
+      en: "Anchor answers on venue+exhibit-date+live status, with <=5m offline fallback to static guides on slowest tablets.",
+    },
+    aiTheaterTrap: {
+      zh: "只靠展名匹配做泛化语音导览且联动退改票入口，把 A 馆游客误导至 B 馆闭馆展厅且断网即瘫痪。",
+      en: "Generic exhibit-name Q&A wired to ticketing that sends visitors to closed sister-venue halls with zero offline fallback.",
+    },
+    nonAiFirstCheck: {
+      zh: "先在各馆入口与备用离线平板预置馆号加展期静态索引速查页。",
+      en: "Preload a venue+date static index card on entrances and backup tablets first.",
+    },
     hardProhibitions: { zh: "禁止改场次、操作售票退改或擅自同步公开渠道", en: "Never alter schedules, touch ticketing, or publish to public channels" },
   },
   {
     code: "S10",
     name: { zh: "商业物业（外包转自营跨园派工）", en: "Commercial Property Self-Operation" },
     scenario: { zh: "服务词典归属客户、撤外包账号后双园无提示盲演", en: "Client-owned service catalog & unassisted dual-park blind takeover" },
+    aiNativeWedge: {
+      zh: "将隐性派工经验沉淀为客户名下标准化服务词典，辅助新人训练但撤外包接管盲演严守零 AI。",
+      en: "Distill tribal dispatch rules into a client-owned service lexicon, assisting training while keeping blind takeover strictly zero-AI.",
+    },
+    aiTheaterTrap: {
+      zh: "直接采购智能自动派单加自动关单黑盒替代外包，外部顾问一撤权自营班组不知异常单如何兜底。",
+      en: "Buying an auto-dispatch/auto-close black box where self-ops staff freeze once vendor tokens are revoked.",
+    },
+    nonAiFirstCheck: {
+      zh: "先将标准故障服务词典过户至客户名下，并跑通一次跨园纸面无外援盲演。",
+      en: "Transfer the service catalog to client ownership and run a zero-vendor paper drill first.",
+    },
     hardProhibitions: { zh: "禁止替客户完成盲演、自动关单或延长外部顾问访问", en: "Never assist blind drills, auto-close tickets, or extend vendor access" },
   },
 ] as const;

@@ -14,8 +14,31 @@ describe("consulting-io-board contracts", () => {
     expect(aiEnabled.every((t) => t.aiPermitted)).toBe(true);
   });
 
-  it("covers all 11 industry sectors S00-S10 and validates operations", () => {
+  it("covers all 11 industry sectors S00-S10 with distinct AI-native wedge vs AI-theater trap and non-AI baseline checks", () => {
     expect(CIB.CONSULTING_SECTOR_CATALOG).toHaveLength(11);
+    const codes = CIB.CONSULTING_SECTOR_CATALOG.map((s) => s.code);
+    expect(codes).toEqual([
+      "S00",
+      "S01",
+      "S02",
+      "S03",
+      "S04",
+      "S05",
+      "S06",
+      "S07",
+      "S08",
+      "S09",
+      "S10",
+    ]);
+    for (const sector of CIB.CONSULTING_SECTOR_CATALOG) {
+      const validated = CIB.SectorBriefSpec.parse(sector);
+      expect(validated.aiNativeWedge.zh.length).toBeGreaterThan(8);
+      expect(validated.aiNativeWedge.en.length).toBeGreaterThan(8);
+      expect(validated.aiTheaterTrap.zh).not.toBe(validated.aiNativeWedge.zh);
+      expect(validated.aiTheaterTrap.en).not.toBe(validated.aiNativeWedge.en);
+      expect(validated.nonAiFirstCheck.zh.length).toBeGreaterThan(8);
+      expect(validated.nonAiFirstCheck.en.length).toBeGreaterThan(8);
+    }
     expect(Object.keys(CIB.operations)).toEqual([
       "getWorkbench",
       "bootstrapWorkbench",
