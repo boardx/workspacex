@@ -9,30 +9,45 @@ import {
   type BoardVisualLens,
   type CollaborationBoundary,
   type ConsultingIoBoardReadModel,
-  type ConsultingTemplateId,
   type ConsultingTeamTag,
+  type ConsultingTemplateId,
   type StickyIoRole,
   type StickyKind,
 } from "@repo/contracts/consulting-io-board";
 import {
   AlertOctagon,
   ArrowLeft,
+  ArrowRight,
+  Check,
   CheckCircle2,
-  Clock,
+  ChevronDown,
+  ChevronUp,
+  Columns3,
   Crosshair,
   EyeOff,
+  GitBranch,
+  Grid2x2,
   Lock,
   Plus,
   RotateCcw,
+  Settings2,
   Shield,
-  StickyNote,
+  SlidersHorizontal,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -53,20 +68,26 @@ import {
   upsertConsultingSticky,
 } from "@/lib/live-consulting-io-board";
 import { createBoard } from "@/lib/live-whiteboard";
+import { cn } from "@/lib/utils";
 import { ConsultingDecisionCopilot } from "./consulting-decision-copilot";
 import {
-  ConsultingVisualBoard,
+  HUMAN_STAGE_META,
   STICKY_KIND_LABELS,
   TEAM_TAG_LABELS,
-} from "./consulting-visual-board";
+} from "./consulting-stage-meta";
+import { ConsultingVisualBoard } from "./consulting-visual-board";
+import {
+  buildConsultingWhiteboardScene,
+  persistConsultingSceneToLocalWhiteboard,
+} from "./consulting-whiteboard-projection";
 
 const BOUNDARY_LABELS: Record<
   CollaborationBoundary,
   { readonly zh: string; readonly en: string }
 > = {
-  consulting_internal: { zh: "咨询内部私稿", en: "Consulting Internal" },
-  joint_project_room: { zh: "联合项目共创室", en: "Joint Project Room" },
-  client_operations: { zh: "客户独立运营域", en: "Client Operations" },
+  consulting_internal: { zh: "顾问内稿", en: "Consultant Drafts" },
+  joint_project_room: { zh: "联合共创室", en: "Joint Room" },
+  client_operations: { zh: "客户独立运营", en: "Client Operations" },
 };
 
 const HUMAN_TEAMS: readonly ConsultingTeamTag[] = [
@@ -85,6 +106,29 @@ const STICKY_KINDS: readonly StickyKind[] = [
   "action",
   "decision",
 ];
+
+const CONTRACT_PILLARS = [
+  {
+    id: "readonly",
+    zh: "只读建议，不自动改业务系统",
+    en: "Read-only drafts; never auto-mutates business systems",
+  },
+  {
+    id: "human-signoff",
+    zh: "跨角色确认，禁止自写自批",
+    en: "Cross-team sign-off; no self-approval",
+  },
+  {
+    id: "manual-fallback",
+    zh: "5 分钟内可随时退回纯手工",
+    en: "5-minute manual fallback at any time",
+  },
+  {
+    id: "deputy-takeover",
+    zh: "替补人员不靠 AI 也能接手",
+    en: "Backup staff can take over without AI",
+  },
+] as const;
 
 export interface ConsultingIoWorkbenchProps {
   readonly projectId: string;
@@ -116,8 +160,12 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
     string[]
   >([]);
   const [rookieBlindMode, setRookieBlindMode] = React.useState<boolean>(false);
+  const [filtersOpen, setFiltersOpen] = React.useState<boolean>(false);
+  const [studioToolsOpen, setStudioToolsOpen] = React.useState<boolean>(false);
 
   const [composerOpen, setComposerOpen] = React.useState<boolean>(false);
+  const [composerAdvancedOpen, setComposerAdvancedOpen] =
+    React.useState<boolean>(false);
   const [draftIoRole, setDraftIoRole] = React.useState<StickyIoRole>("input");
   const [draftSlotKey, setDraftSlotKey] = React.useState<string | null>(
     "in_pain_fact",
@@ -138,28 +186,28 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
       if (err instanceof ApiError) {
         if (err.reasonCode === "SELF_REVIEW_FORBIDDEN") {
           return isZh
-            ? "职责分离门禁拦截：提交人与独立验收人不能为同一自然人账号。"
-            : "Separation of Duties: Submitter cannot self-approve their own output sticky.";
+            ? "需跨角色确认：提交人与确认人不能是同一个人，请切换或邀请对方角色确认。"
+            : "Cross-team check: Submitter cannot self-approve their own conclusion.";
         }
         if (err.reasonCode === "BLOCKING_OBJECTION_OPEN") {
           return isZh
-            ? "阻断门禁拦截：该输出贴仍存在未决阻断异议或冲突虚线，高票不能替代异议消解。"
-            : "Blocked: Resolve open blocking objections and conflict links before sign-off.";
+            ? "尚有未解顾虑：请先处理卡片上的待解顾虑或冲突连线，再确认通过。"
+            : "Open concern: Resolve open concerns or conflict links before approving.";
         }
         if (err.reasonCode === "MISSING_SOURCE_STICKIES") {
           return isZh
-            ? "溯源门禁拦截：标准输出贴缺少上游现场事实/观察支撑连线，禁止孤证签认。"
-            : "Evidence Gate: Link upstream Fact or Observation stickies before signing off.";
+            ? "缺少现场依据：请先在左侧补充或关联至少 1 张现场依据便利贴。"
+            : "Missing evidence: Add or link at least 1 field evidence sticky first.";
         }
         if (err.reasonCode === "HUMAN_ONLY_AI_FORBIDDEN") {
           return isZh
-            ? "零 AI 门禁拦截：客户接管盲演阶段严禁调用 AI 助手。"
-            : "Zero-AI Gate: AI synthesis is forbidden during client takeover blind drills.";
+            ? "独立接管阶段已关闭 AI 辅助，请由客户团队独立完成确认。"
+            : "AI assistance is off during solo client takeover.";
         }
         if (err.reasonCode === "CONSULTANT_ACCESS_REVOKED") {
           return isZh
-            ? "撤权门禁拦截：外部咨询顾问与 FDE 权限已收回，仅允许客户团队操作。"
-            : "Revoked: External consultant and FDE write access has been revoked.";
+            ? "外部顾问写权限已收回，当前仅支持客户团队成员操作。"
+            : "External consultant write access has been revoked; client team only.";
         }
       }
       return isZh ? fallbackZh : fallbackEn;
@@ -195,8 +243,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         setErrorMsg(
           formatApiFailure(
             err,
-            "加载咨询标准化 I/O 决策工作台失败，请检查项目访问权限。",
-            "Failed to load consulting I/O decision workbench.",
+            "加载咨询工作台失败，请检查项目访问权限。",
+            "Failed to load consulting workspace.",
           ),
         );
       } finally {
@@ -234,6 +282,19 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
     setErrorMsg(null);
     setFeedbackMsg(null);
     try {
+      const fallbackOutputSources =
+        draftIoRole === "output" && pickedStickyIds.length === 0
+          ? workbench.stickies
+              .filter(
+                (s) =>
+                  s.templateId === activeTemplateId &&
+                  s.ioRole === "input" &&
+                  s.status !== "returned",
+              )
+              .slice(0, 2)
+              .map((s) => s.id)
+          : pickedStickyIds;
+
       const payload = {
         templateId: activeTemplateId,
         ioRole: draftIoRole,
@@ -244,7 +305,7 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         title: draftTitle.trim(),
         body: draftBody.trim(),
         isNonAiBaseline: draftNonAiBaseline,
-        sourceStickyIds: pickedStickyIds,
+        sourceStickyIds: fallbackOutputSources,
       };
       const next = isDemoMode
         ? applyDemoUpsertSticky(workbench, demoPersona, payload)
@@ -254,16 +315,15 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
       setDraftBody("");
       setDraftNonAiBaseline(false);
       setComposerOpen(false);
+      setComposerAdvancedOpen(false);
       setFeedbackMsg(
-        isZh
-          ? "标准化便利贴已上墙并更新 Board 决策诊断。"
-          : "Standardized sticky posted to Board.",
+        isZh ? "便利贴已贴上看板。" : "Sticky note added to the board.",
       );
     } catch (err) {
       setErrorMsg(
         formatApiFailure(
           err,
-          "新增便利贴失败，请检查输入与权限。",
+          "添加便利贴失败，请检查输入与权限。",
           "Failed to post sticky note.",
         ),
       );
@@ -281,10 +341,21 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
     setErrorMsg(null);
     setFeedbackMsg(null);
     try {
+      const autoEvidenceIds = workbench.stickies
+        .filter(
+          (s) =>
+            s.templateId === activeTemplateId &&
+            (s.ioRole === "input" || s.ioRole === "cocreation") &&
+            s.status !== "returned",
+        )
+        .map((s) => s.id);
+      const effectivePickedIds =
+        pickedStickyIds.length > 0 ? pickedStickyIds : autoEvidenceIds;
+
       const payload = {
         templateId: activeTemplateId,
         mode,
-        pickedStickyIds,
+        pickedStickyIds: effectivePickedIds,
         promptFocus,
       };
       const res = isDemoMode
@@ -294,15 +365,15 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
       setHighlightedStickyIds(res.generatedStickies.map((s) => s.id));
       setFeedbackMsg(
         isZh
-          ? `AI 已结合 Board 信号生成 ${res.generatedStickies.length} 张候选便利贴，请责任团队核对认领。`
-          : `AI generated ${res.generatedStickies.length} traceable candidate stickies.`,
+          ? `AI 已结合本步依据起草 ${res.generatedStickies.length} 张草稿便利贴，请核对后采纳。`
+          : `AI drafted ${res.generatedStickies.length} candidate stickies from current evidence.`,
       );
     } catch (err) {
       setErrorMsg(
         formatApiFailure(
           err,
-          "AI 便利贴共创执行被拒绝。",
-          "AI sticky co-creation rejected.",
+          "AI 起草未能执行。",
+          "AI drafting could not complete.",
         ),
       );
     } finally {
@@ -316,17 +387,41 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
     setErrorMsg(null);
     setFeedbackMsg(null);
     try {
+      const currentTpl =
+        workbench.templates.find((t) => t.templateId === activeTemplateId) ??
+        workbench.templates[0]!;
+      const tplStickies = workbench.stickies.filter(
+        (s) => s.templateId === currentTpl.templateId,
+      );
+      const tplEdges = workbench.edges.filter(
+        (e) => e.templateId === currentTpl.templateId,
+      );
+      const projectedScene = buildConsultingWhiteboardScene({
+        isZh,
+        template: currentTpl,
+        lens: activeLens,
+        stickies: tplStickies,
+        edges: tplEdges,
+        highlightedStickyIds,
+        rookieBlindMode,
+      });
+
       if (isDemoMode) {
         const syncedAt = new Date().toISOString();
+        const guestBoardId = persistConsultingSceneToLocalWhiteboard({
+          boardId: "guest-wb-demo-hotel-h17",
+          title: `${workbench.title} · ${currentTpl.templateId}`,
+          canonicalObjects: projectedScene.canonicalObjects,
+        });
         setWorkbench({
           ...workbench,
-          linkedWhiteboardId: "wb-demo-hotel-h17",
+          linkedWhiteboardId: guestBoardId,
           lastSyncedAt: syncedAt,
         });
         setFeedbackMsg(
           isZh
-            ? `已投射 ${workbench.stickies.length} 张便利贴与 ${workbench.edges.length} 条连线至产品白板。`
-            : `Projected ${workbench.stickies.length} stickies and ${workbench.edges.length} links to Whiteboard.`,
+            ? `已将 ${tplStickies.length} 张便利贴与分区框架同步至全屏白板。`
+            : `Synced ${tplStickies.length} stickies and frames to Whiteboard.`,
         );
         return;
       }
@@ -340,7 +435,11 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
           });
           targetBoardId = createdBoard.id;
         } catch {
-          // If standalone board creation is restricted in current org context, let service bind deterministic projection ID
+          targetBoardId = persistConsultingSceneToLocalWhiteboard({
+            boardId: `guest-wb-${projectId}`,
+            title: `${workbench.title} · ${currentTpl.templateId}`,
+            canonicalObjects: projectedScene.canonicalObjects,
+          });
         }
       }
       const res = await syncConsultingBoardToWhiteboard(projectId, {
@@ -351,14 +450,14 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
       setWorkbench(res.workbench);
       setFeedbackMsg(
         isZh
-          ? `已投射 ${res.projectedStickyCount} 张便利贴与 ${res.projectedConnectorCount} 条连线至产品白板。`
-          : `Projected ${res.projectedStickyCount} stickies and ${res.projectedConnectorCount} links to Whiteboard.`,
+          ? `已同步 ${res.projectedStickyCount} 张便利贴与 ${res.projectedConnectorCount} 条连线至团队白板。`
+          : `Synced ${res.projectedStickyCount} stickies and ${res.projectedConnectorCount} links to Whiteboard.`,
       );
     } catch (err) {
       setErrorMsg(
         formatApiFailure(
           err,
-          "同步至产品白板失败。",
+          "同步至团队白板失败。",
           "Failed to sync with Whiteboard.",
         ),
       );
@@ -369,10 +468,11 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
 
   if (loading) {
     return (
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-6">
-        <div data-testid="loading" className="flex flex-col gap-3 animate-pulse">
-          <div className="h-16 rounded-xl bg-muted" />
-          <div className="h-96 rounded-xl bg-muted" />
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-6">
+        <div data-testid="loading" className="flex flex-col gap-4 animate-pulse">
+          <div className="h-14 rounded-container bg-muted" />
+          <div className="h-24 rounded-container bg-muted" />
+          <div className="h-96 rounded-container bg-muted" />
         </div>
       </div>
     );
@@ -385,19 +485,19 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
           <p
             role="alert"
             data-testid="err-consulting-workbench"
-            className="rounded-lg border border-destructive bg-muted p-4 text-sm text-destructive"
+            className="rounded-card border border-destructive bg-muted p-4 text-13 text-destructive"
           >
             {errorMsg}
           </p>
         )}
         <div
           data-testid="empty"
-          className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-12 text-center"
+          className="flex flex-col items-center gap-3 rounded-container border border-dashed border-border py-14 text-center"
         >
-          <p className="text-sm text-muted-foreground">
+          <p className="text-14 text-muted-foreground">
             {isZh
-              ? "未找到该咨询项目或当前账号无权查看。"
-              : "Consulting engagement not found or access denied."}
+              ? "未找到该咨询项目或当前账号暂无访问权限。"
+              : "Consulting project not found or access denied."}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button
@@ -406,14 +506,14 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
               variant="primary"
               data-testid="retry-load-workbench-btn"
               onClick={() => void loadWorkbench()}
-              className="gap-1.5 text-xs"
+              className="gap-1.5 text-12"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              {isZh ? "重新加载工作台" : "Retry Loading"}
+              {isZh ? "重试加载" : "Retry"}
             </Button>
             <Link href="/consulting">
-              <Button size="sm" variant="outline">
-                {isZh ? "返回咨询中心" : "Back to Consulting Hub"}
+              <Button size="sm" variant="outline" className="text-12">
+                {isZh ? "返回项目列表" : "Back to Projects"}
               </Button>
             </Link>
           </div>
@@ -422,12 +522,26 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
     );
   }
 
+  const activeTemplateIndex = Math.max(
+    0,
+    workbench.templates.findIndex((t) => t.templateId === activeTemplateId),
+  );
   const activeTemplate =
-    workbench.templates.find((t) => t.templateId === activeTemplateId) ??
-    workbench.templates[0]!;
+    workbench.templates[activeTemplateIndex] ?? workbench.templates[0]!;
+  const nextTemplate =
+    activeTemplateIndex + 1 < workbench.templates.length
+      ? workbench.templates[activeTemplateIndex + 1]
+      : undefined;
+
+  const activeStageMeta = HUMAN_STAGE_META[activeTemplate.templateId];
+  const nextStageMeta = nextTemplate
+    ? HUMAN_STAGE_META[nextTemplate.templateId]
+    : undefined;
+
   const activeDecisionSummary =
-    workbench.decisionSummaries.find((d) => d.templateId === activeTemplateId) ??
-    workbench.decisionSummaries[0]!;
+    workbench.decisionSummaries.find(
+      (d) => d.templateId === activeTemplate.templateId,
+    ) ?? workbench.decisionSummaries[0]!;
   const sectorMeta =
     CONSULTING_SECTOR_CATALOG.find((s) => s.code === workbench.sectorCode) ??
     CONSULTING_SECTOR_CATALOG[0]!;
@@ -440,6 +554,12 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
     (sum, item) => sum + item.totalOutputSlots,
     0,
   );
+  const stepProgressPct = Math.round(
+    (activeDecisionSummary.completedOutputSlots /
+      Math.max(activeDecisionSummary.totalOutputSlots, 1)) *
+      100,
+  );
+
   const blockerStickyIds = Array.from(
     new Set(
       activeDecisionSummary.signals
@@ -463,83 +583,161 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
           }))
         : [];
 
+  const activeSlotLabel =
+    availableSlotsForRole.find((s) => s.slotKey === draftSlotKey)?.label ??
+    (draftIoRole === "cocreation"
+      ? isZh
+        ? "团队讨论与 AI 推演"
+        : "Discussion & Synthesis"
+      : isZh
+        ? "自由便利贴"
+        : "General Note");
+
+  const openDefaultComposer = () => {
+    const firstInput = activeTemplate.inputSlots[0];
+    setDraftIoRole("input");
+    setDraftSlotKey(firstInput?.slotKey ?? null);
+    setDraftSlotHint(
+      firstInput ? (isZh ? firstInput.hint.zh : firstInput.hint.en) : "",
+    );
+    setDraftKind("fact");
+    setDraftTeam(isDemoMode ? demoPersona : "frontline");
+    setDraftTitle("");
+    setDraftBody("");
+    setDraftNonAiBaseline(false);
+    setComposerAdvancedOpen(false);
+    setComposerOpen(true);
+  };
+
+  const selectTemplate = (tplId: ConsultingTemplateId) => {
+    const targetTpl = workbench.templates.find((t) => t.templateId === tplId);
+    setActiveTemplateId(tplId);
+    setDraftSlotKey(targetTpl?.inputSlots[0]?.slotKey ?? null);
+    setPickedStickyIds([]);
+    setHighlightedStickyIds([]);
+  };
+
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 md:p-6">
-      <header className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-5 md:px-8">
+      <header className="flex flex-col gap-3 rounded-container border border-border bg-card px-5 py-3 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 xl:flex-nowrap">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <Link
               href="/consulting"
-              className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex shrink-0 items-center gap-1 rounded-control border border-border px-2.5 py-1.5 text-12 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isZh ? "咨询大厅" : "Consulting Hub"}</span>
+              <span>{isZh ? "项目列表" : "Projects"}</span>
             </Link>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-semibold text-card-foreground">
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-16 font-semibold text-card-foreground">
                   {workbench.title}
                 </h1>
-                <Badge tone="neutral">
-                  {sectorMeta.code} ·{" "}
-                  {isZh ? sectorMeta.name.zh : sectorMeta.name.en}
+                <Badge tone="neutral" className="hidden shrink-0 sm:inline-flex">
+                  {isZh
+                    ? (sectorMeta.name.zh.split("（")[0] ?? sectorMeta.name.zh)
+                    : sectorMeta.name.en}
                 </Badge>
                 {isDemoMode && (
-                  <Badge tone="ai" data-testid="demo-sandbox-badge">
-                    {isZh ? "交互样板间沙盒" : "Interactive Demo Sandbox"}
+                  <Badge
+                    tone="ai"
+                    data-testid="demo-sandbox-badge"
+                    className="shrink-0"
+                  >
+                    {isZh ? "体验样板" : "Sample"}
                   </Badge>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="truncate text-12 text-muted-foreground">
+                {workbench.clientName} ·{" "}
                 {isZh
-                  ? `客户：${workbench.clientName} ｜ 行业红线：${sectorMeta.hardProhibitions.zh}`
-                  : `Client: ${workbench.clientName} | Guardrails: ${sectorMeta.hardProhibitions.en}`}
+                  ? `全流程已确认 ${totalSignedOutputs}/${totalRequiredOutputs}`
+                  : `${totalSignedOutputs}/${totalRequiredOutputs} conclusions confirmed`}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
             <div
               role="group"
-              aria-label={isZh ? "三层协作边界切换" : "Collaboration boundary"}
-              className="flex flex-wrap items-center gap-1"
+              aria-label={isZh ? "看板视图切换" : "Board view switcher"}
+              className="inline-flex items-center gap-1 rounded-control bg-muted p-1"
             >
-              {(Object.keys(BOUNDARY_LABELS) as CollaborationBoundary[]).map(
-                (bKey) => (
-                  <Button
-                    key={bKey}
-                    type="button"
-                    size="sm"
-                    aria-pressed={activeBoundary === bKey}
-                    variant={activeBoundary === bKey ? "secondary" : "ghost"}
-                    data-testid={`boundary-${bKey.replaceAll("_", "-")}`}
-                    onClick={() => void handleBoundarySwitch(bKey)}
-                    className="h-8 gap-1 text-xs transition-colors hover:bg-muted"
-                  >
-                    <Shield className="h-3 w-3" aria-hidden="true" />
-                    {isZh ? BOUNDARY_LABELS[bKey].zh : BOUNDARY_LABELS[bKey].en}
-                  </Button>
-                ),
-              )}
+              <button
+                type="button"
+                aria-pressed={activeLens === "io_swimlane"}
+                data-testid="lens-io-swimlane"
+                onClick={() => setActiveLens("io_swimlane")}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-12 font-medium transition-colors",
+                  activeLens === "io_swimlane"
+                    ? "bg-card text-card-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-card-foreground",
+                )}
+              >
+                <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isZh ? "看板流程" : "Flow"}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeLens === "impact_risk_matrix"}
+                data-testid="lens-impact-risk-matrix"
+                onClick={() => setActiveLens("impact_risk_matrix")}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-12 font-medium transition-colors",
+                  activeLens === "impact_risk_matrix"
+                    ? "bg-card text-card-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-card-foreground",
+                )}
+              >
+                <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isZh ? "优先级象限" : "Priority"}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeLens === "evidence_conflict_graph"}
+                data-testid="lens-evidence-conflict-graph"
+                onClick={() => setActiveLens("evidence_conflict_graph")}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-12 font-medium transition-colors",
+                  activeLens === "evidence_conflict_graph"
+                    ? "bg-card text-card-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-card-foreground",
+                )}
+              >
+                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isZh ? "依据关系" : "Lineage"}</span>
+              </button>
             </div>
 
             <Button
               type="button"
               size="sm"
-              aria-pressed={rookieBlindMode}
-              variant={rookieBlindMode ? "secondary" : "outline"}
-              data-testid="rookie-blind-mode-toggle"
-              onClick={() => setRookieBlindMode((v) => !v)}
-              className="h-8 gap-1.5 text-xs"
+              variant={filtersOpen ? "secondary" : "outline"}
+              aria-pressed={filtersOpen}
+              data-testid="toggle-board-filters-btn"
+              onClick={() => setFiltersOpen((v) => !v)}
+              className="h-8 gap-1.5 text-12"
             >
-              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-              {rookieBlindMode
-                ? isZh
-                  ? "退出新人盲演"
-                  : "Exit Blind Mode"
-                : isZh
-                  ? "新人反向盲演"
-                  : "Rookie Blind Drill"}
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isZh ? "筛选" : "Filter"}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant={
+                studioToolsOpen || rookieBlindMode ? "secondary" : "outline"
+              }
+              aria-pressed={studioToolsOpen}
+              data-testid="toggle-studio-tools-btn"
+              onClick={() => setStudioToolsOpen((v) => !v)}
+              className="h-8 gap-1.5 text-12"
+            >
+              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isZh ? "演练与设置" : "Drill & Settings"}</span>
             </Button>
 
             <Button
@@ -547,304 +745,331 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
               size="sm"
               variant="primary"
               data-testid="open-sticky-composer-btn"
-              onClick={() => setComposerOpen((prev) => !prev)}
-              className="h-8 gap-1.5 text-xs"
+              onClick={openDefaultComposer}
+              className="h-8 gap-1.5 text-12"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              {isZh ? "新建标准便利贴" : "New Sticky"}
+              <span>{isZh ? "贴便利贴" : "Add Sticky"}</span>
             </Button>
           </div>
         </div>
 
-        {isDemoMode && (
+        {studioToolsOpen && (
           <div
-            data-testid="demo-persona-switcher"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs"
+            data-testid="studio-tools-drawer"
+            className="flex flex-col gap-3 border-t border-border pt-3"
           >
-            <div className="flex items-center gap-1.5 text-muted-foreground">
-              <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>
-                {isZh
-                  ? "当前模拟自然人角色（用于体验跨团队禁自审与撤权门禁）："
-                  : "Active Simulated Persona (test separation-of-duties & revocation):"}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="group"
+                aria-label={isZh ? "协作可见范围" : "Collaboration visibility"}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                <span className="mr-1 text-12 font-medium text-muted-foreground">
+                  {isZh ? "可见范围：" : "Workspace:"}
+                </span>
+                {(Object.keys(BOUNDARY_LABELS) as CollaborationBoundary[]).map(
+                  (bKey) => (
+                    <Button
+                      key={bKey}
+                      type="button"
+                      size="sm"
+                      aria-pressed={activeBoundary === bKey}
+                      variant={
+                        activeBoundary === bKey ? "secondary" : "outline"
+                      }
+                      data-testid={`boundary-${bKey.replaceAll("_", "-")}`}
+                      onClick={() => void handleBoundarySwitch(bKey)}
+                      className="h-7 gap-1 text-12"
+                    >
+                      <Shield className="h-3 w-3" aria-hidden="true" />
+                      {isZh
+                        ? BOUNDARY_LABELS[bKey].zh
+                        : BOUNDARY_LABELS[bKey].en}
+                    </Button>
+                  ),
+                )}
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                aria-pressed={rookieBlindMode}
+                variant={rookieBlindMode ? "secondary" : "outline"}
+                data-testid="rookie-blind-mode-toggle"
+                onClick={() => setRookieBlindMode((v) => !v)}
+                className="h-7 gap-1.5 text-12"
+              >
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                {rookieBlindMode
+                  ? isZh
+                    ? "退出新人盲演"
+                    : "Exit Blind Drill"
+                  : isZh
+                    ? "开启新人盲演（隐藏 AI 标签）"
+                    : "Rookie Blind Drill (Hide AI Badges)"}
+              </Button>
             </div>
-            <div className="flex flex-wrap items-center gap-1">
-              {HUMAN_TEAMS.map((teamKey) => (
-                <Button
-                  key={teamKey}
-                  type="button"
-                  size="sm"
-                  aria-pressed={demoPersona === teamKey}
-                  variant={demoPersona === teamKey ? "primary" : "outline"}
-                  data-testid={`sandbox-persona-${teamKey.replaceAll("_", "-")}`}
-                  onClick={() => {
-                    setDemoPersona(teamKey);
-                    setDraftTeam(teamKey);
-                  }}
-                  className="h-7 px-2 text-xs"
-                >
-                  {isZh ? TEAM_TAG_LABELS[teamKey].zh : TEAM_TAG_LABELS[teamKey].en}
-                </Button>
-              ))}
+
+            {isDemoMode && (
+              <div
+                data-testid="demo-persona-switcher"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-muted px-3 py-2 text-12"
+              >
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <Users
+                    className="h-3.5 w-3.5 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isZh
+                      ? "样板体验身份（切换不同团队成员体验跨角色确认与接管）："
+                      : "Simulated Team Role (test cross-team sign-off & takeover):"}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {HUMAN_TEAMS.map((teamKey) => (
+                    <Button
+                      key={teamKey}
+                      type="button"
+                      size="sm"
+                      aria-pressed={demoPersona === teamKey}
+                      variant={demoPersona === teamKey ? "primary" : "outline"}
+                      data-testid={`sandbox-persona-${teamKey.replaceAll("_", "-")}`}
+                      onClick={() => {
+                        setDemoPersona(teamKey);
+                        setDraftTeam(teamKey);
+                      }}
+                      className="h-7 px-2.5 text-12"
+                    >
+                      {isZh
+                        ? TEAM_TAG_LABELS[teamKey].zh
+                        : TEAM_TAG_LABELS[teamKey].en}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div
+              data-testid="human-ai-contract-strip"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-muted px-3 py-2 text-12"
+            >
+              <span className="font-medium text-card-foreground">
+                {isZh
+                  ? `行业安全底线：${sectorMeta.hardProhibitions.zh}`
+                  : `Safety Guardrail: ${sectorMeta.hardProhibitions.en}`}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CONTRACT_PILLARS.map((pillar) => (
+                  <span
+                    key={pillar.id}
+                    data-testid={`contract-pillar-${pillar.id}`}
+                    className="inline-flex items-center gap-1 rounded-pill border border-border bg-card px-2.5 py-0.5 text-11 text-muted-foreground"
+                  >
+                    <Check
+                      className="h-3 w-3 text-primary"
+                      aria-hidden="true"
+                    />
+                    {isZh ? pillar.zh : pillar.en}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         )}
+      </header>
 
+      <section
+        data-testid="executive-answer-first-bar"
+        aria-label={isZh ? "6 步推进导航与当前核心问题" : "6-Step Journey & Guiding Question"}
+        className="flex flex-col gap-3.5 rounded-container border border-border bg-card p-4 shadow-sm"
+      >
         <nav
-          aria-label={
-            isZh ? "6 张标准化 I/O 模板切换" : "6 Standardized I/O Templates"
-          }
-          className="grid grid-cols-2 gap-1.5 border-t border-border pt-3 sm:grid-cols-3 lg:grid-cols-6"
+          aria-label={isZh ? "6 步咨询推进路径" : "6 Consulting Steps"}
+          className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6"
         >
           {workbench.templates.map((tpl) => {
             const summary = workbench.decisionSummaries.find(
               (d) => d.templateId === tpl.templateId,
             );
-            const active = tpl.templateId === activeTemplateId;
+            const meta = HUMAN_STAGE_META[tpl.templateId];
+            const active = tpl.templateId === activeTemplate.templateId;
+            const isStepComplete =
+              summary !== undefined &&
+              summary.completedOutputSlots === summary.totalOutputSlots &&
+              summary.readinessVerdict === "go";
+
             return (
-              <Button
+              <button
                 key={tpl.templateId}
                 type="button"
-                size="sm"
                 aria-pressed={active}
-                variant={active ? "primary" : "outline"}
                 data-testid={`template-tab-${tpl.templateId}`}
-                onClick={() => {
-                  setActiveTemplateId(tpl.templateId);
-                  setDraftSlotKey(tpl.inputSlots[0]?.slotKey ?? null);
-                  setPickedStickyIds([]);
-                  setHighlightedStickyIds([]);
-                }}
-                className="h-auto flex-col items-start gap-1 px-2.5 py-2 text-left"
+                onClick={() => selectTemplate(tpl.templateId)}
+                className={cn(
+                  "flex flex-col gap-1 rounded-card border px-3 py-2 text-left transition-all duration-base",
+                  active
+                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                    : "border-border bg-background text-card-foreground hover:bg-muted",
+                )}
               >
-                <div className="flex w-full items-center justify-between gap-1 text-xs font-semibold">
-                  <span className="inline-flex items-center gap-1">
-                    {tpl.templateId}
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 text-11 font-medium",
+                      active
+                        ? "text-primary-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    <span>
+                      {isZh ? `第 ${meta.stepNumber} 步` : `Step ${meta.stepNumber}`}
+                    </span>
                     {!tpl.aiPermitted && (
                       <Lock className="h-3 w-3" aria-hidden="true" />
                     )}
                   </span>
-                  <span>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-0.5 text-11 font-semibold",
+                      active
+                        ? "text-primary-foreground"
+                        : isStepComplete
+                          ? "text-primary"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    {isStepComplete && (
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                    )}
                     {summary
                       ? `${summary.completedOutputSlots}/${summary.totalOutputSlots}`
                       : "0/4"}
                   </span>
                 </div>
-                <span
-                  className={
-                    active
-                      ? "w-full truncate text-xs"
-                      : "w-full truncate text-xs text-muted-foreground"
-                  }
-                >
+                <span className="truncate text-13 font-semibold">
                   {isZh
-                    ? tpl.title.zh.replace(/^TPL-0\d\s*/, "")
-                    : tpl.title.en.replace(/^TPL-0\d\s*/, "")}
+                    ? meta.shortName.zh
+                    : meta.shortName.en.replace(/^\d+\.\s*/, "")}
                 </span>
-              </Button>
+              </button>
             );
           })}
         </nav>
-      </header>
 
-      <section
-        data-testid="executive-answer-first-bar"
-        aria-label={
-          isZh
-            ? "高管金字塔结论先行决策摘要条"
-            : "Executive Answer-First Decision Bar"
-        }
-        className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 shadow-sm"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              tone={
-                activeDecisionSummary.readinessVerdict === "go"
-                  ? "success"
-                  : activeDecisionSummary.readinessVerdict ===
-                      "return_for_evidence"
-                    ? "danger"
-                    : "warning"
-              }
-            >
-              {activeDecisionSummary.readinessVerdict === "go" ? (
-                <span className="inline-flex items-center gap-1">
-                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                  {isZh ? "金字塔结论：准予放行 (GO)" : "Verdict: GO"}
-                </span>
-              ) : activeDecisionSummary.readinessVerdict ===
-                "return_for_evidence" ? (
-                <span className="inline-flex items-center gap-1">
-                  <AlertOctagon className="h-3 w-3" aria-hidden="true" />
-                  {isZh
-                    ? "金字塔结论：退回补证 (RETURN)"
-                    : "Verdict: RETURN FOR EVIDENCE"}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" aria-hidden="true" />
-                  {isZh
-                    ? "金字塔结论：有条件保持 (HOLD)"
-                    : "Verdict: HOLD WITH CONDITIONS"}
-                </span>
-              )}
-            </Badge>
-
-            <span className="text-xs font-medium text-card-foreground">
+        <div className="flex flex-col justify-between gap-3 border-t border-border pt-3 lg:flex-row lg:items-center">
+          <div className="flex flex-col gap-1">
+            <p className="text-16 font-semibold text-card-foreground">
               {isZh
-                ? activeDecisionSummary.nextRecommendation.zh
-                : activeDecisionSummary.nextRecommendation.en}
-            </span>
+                ? activeStageMeta.guidingQuestion.zh
+                : activeStageMeta.guidingQuestion.en}
+            </p>
+            <p className="text-12 text-muted-foreground">
+              {isZh
+                ? activeStageMeta.actionHint.zh
+                : activeStageMeta.actionHint.en}
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="outline">
-              {isZh
-                ? `本卡签认 ${activeDecisionSummary.completedOutputSlots}/${activeDecisionSummary.totalOutputSlots}`
-                : `Card ${activeDecisionSummary.completedOutputSlots}/${activeDecisionSummary.totalOutputSlots}`}
-            </Badge>
-            <Badge tone="neutral">
-              {isZh
-                ? `全局签认 ${totalSignedOutputs}/${totalRequiredOutputs}`
-                : `Total ${totalSignedOutputs}/${totalRequiredOutputs}`}
-            </Badge>
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-2">
+              <Progress
+                value={stepProgressPct}
+                aria-label={isZh ? "本步结论完成度" : "Step progress"}
+                className="h-1.5 w-20"
+              />
+              <span className="text-12 font-medium text-muted-foreground">
+                {activeDecisionSummary.completedOutputSlots}/
+                {activeDecisionSummary.totalOutputSlots}
+              </span>
+            </div>
+
             <Badge
-              tone={activeDecisionSummary.hasNonAiBaseline ? "primary" : "attention"}
               data-testid="executive-non-ai-baseline-pill"
+              tone={
+                !activeTemplate.aiPermitted
+                  ? "neutral"
+                  : activeDecisionSummary.hasNonAiBaseline
+                    ? "success"
+                    : "attention"
+              }
             >
-              {activeDecisionSummary.hasNonAiBaseline
+              {!activeTemplate.aiPermitted
                 ? isZh
-                  ? "非 AI 基线已对照"
-                  : "Non-AI Baseline Ready"
-                : isZh
-                  ? "缺非 AI 低成本基线"
-                  : "Missing Non-AI Baseline"}
+                  ? "独立接管（无 AI）"
+                  : "Solo Takeover (No AI)"
+                : activeDecisionSummary.hasNonAiBaseline
+                  ? isZh
+                    ? "非 AI 基线已备"
+                    : "Non-AI Baseline Ready"
+                  : isZh
+                    ? "待补非 AI 基线"
+                    : "Needs Non-AI Baseline"}
             </Badge>
-            {!rookieBlindMode && blockerStickyIds.length > 0 && (
+
+            {blockerStickyIds.length > 0 && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 data-testid="executive-locate-blockers-btn"
                 onClick={() => setHighlightedStickyIds(blockerStickyIds)}
-                className="h-7 gap-1 px-2 text-xs transition-colors hover:bg-muted"
+                className="h-7 gap-1 border-destructive text-12 text-destructive transition-colors hover:bg-muted"
               >
-                <Crosshair className="h-3 w-3 text-destructive" aria-hidden="true" />
+                <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
                 {isZh
-                  ? `定位 ${blockerStickyIds.length} 张阻塞贴`
-                  : `Locate ${blockerStickyIds.length} Blockers`}
+                  ? `定位 ${blockerStickyIds.length} 项待解顾虑`
+                  : `Locate ${blockerStickyIds.length} Concerns`}
+              </Button>
+            )}
+
+            {nextTemplate && nextStageMeta && (
+              <Button
+                type="button"
+                size="sm"
+                variant={
+                  activeDecisionSummary.readinessVerdict === "go"
+                    ? "primary"
+                    : "outline"
+                }
+                data-testid="advance-next-stage-btn"
+                onClick={() => selectTemplate(nextTemplate.templateId)}
+                className="h-7 gap-1 text-12"
+              >
+                <span>
+                  {isZh
+                    ? `下一步：${nextStageMeta.shortName.zh}`
+                    : `Next: ${nextStageMeta.shortName.en.replace(/^\d+\.\s*/, "")}`}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             )}
           </div>
         </div>
       </section>
 
-      <section
-        role="region"
-        aria-label={
-          isZh ? "AI 原生人机任务契约四铁律" : "Human-AI Task Contract 4 Pillars"
-        }
-        data-testid="human-ai-contract-strip"
-        className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-3 text-xs sm:grid-cols-2 lg:grid-cols-4"
-      >
-        <div
-          data-testid="contract-pillar-readonly-inputs"
-          className="flex flex-col gap-0.5 rounded-lg border border-border bg-muted p-2.5"
-        >
-          <span className="font-semibold text-card-foreground">
-            {isZh ? "① 只读输入取证" : "1. Read-Only Inputs"}
-          </span>
-          <span className="text-muted-foreground">
-            {isZh
-              ? `当前已挂载 ${activeDecisionSummary.inputEvidenceCount} 份现场事实/观察贴，严禁读取越权私密库。`
-              : `${activeDecisionSummary.inputEvidenceCount} field evidence stickies mounted read-only.`}
-          </span>
-        </div>
-
-        <div
-          data-testid="contract-pillar-candidate-drafts"
-          className="flex flex-col gap-0.5 rounded-lg border border-border bg-muted p-2.5"
-        >
-          <span className="font-semibold text-card-foreground">
-            {activeTemplate.aiPermitted
-              ? isZh
-                ? "② 候选草稿隔离"
-                : "2. Candidate-Only Drafts"
-              : isZh
-                ? "② 零 AI 接管硬锁"
-                : "2. Zero-AI Hard Lock"}
-          </span>
-          <span
-            className={
-              activeTemplate.aiPermitted
-                ? "text-muted-foreground"
-                : "font-medium text-destructive"
-            }
-          >
-            {activeTemplate.aiPermitted
-              ? isZh
-                ? "AI 仅产出待核验候选贴，须由责任团队显式认领后方可移交。"
-                : "AI generates draft stickies only; human team must explicitly adopt."
-              : isZh
-                ? "本阶段已物理阻断模型调用，必须由客户班组零提示独立完成。"
-                : "Model synthesis blocked; client staff operate unassisted."}
-          </span>
-        </div>
-
-        <div
-          data-testid="contract-pillar-zero-writeback"
-          className="flex flex-col gap-0.5 rounded-lg border border-border bg-muted p-2.5"
-        >
-          <span className="font-semibold text-card-foreground">
-            {isZh ? "③ 零自动写回生产系统" : "3. Zero Auto-Writeback"}
-          </span>
-          <span className="text-muted-foreground">
-            {isZh
-              ? sectorMeta.hardProhibitions.zh
-              : sectorMeta.hardProhibitions.en}
-          </span>
-        </div>
-
-        <div
-          data-testid="contract-pillar-human-signoff"
-          className="flex flex-col gap-0.5 rounded-lg border border-border bg-muted p-2.5"
-        >
-          <span className="font-semibold text-card-foreground">
-            {isZh ? "④ 自然人职责分离签认" : "4. Separation-of-Duties Sign-Off"}
-          </span>
-          <span className="text-muted-foreground">
-            {workbench.consultantRevoked
-              ? isZh
-                ? "外部顾问写权限已撤销，当前仅客户自营团队可签批。"
-                : "External consultants revoked; client-only sign-off active."
-              : isZh
-                ? "禁同一自然人自审，且未决阻断异议无条件冻结高票通过。"
-                : "Self-review forbidden; open objections override vote counts."}
-          </span>
-        </div>
-      </section>
-
       {rookieBlindMode && (
         <div
-          role="status"
           data-testid="rookie-blind-mode-banner"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning bg-warning-tint px-4 py-2.5 text-xs font-medium text-warning-tint-foreground"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-muted px-4 py-2.5 text-12 text-card-foreground"
         >
-          <span>
-            {isZh
-              ? "新人/替补反向盲演模式已开启：顾问提示语、主责剧透与 AI 候选标签已隐藏，请检验一线人员能否独立识破可疑草稿并切回人工。"
-              : "Rookie Blind Rehearsal Mode Active: Consultant hints and AI labels are masked to test frontline error-detection."}
-          </span>
+          <div className="flex items-center gap-2">
+            <EyeOff className="h-4 w-4 text-primary" aria-hidden="true" />
+            <span>
+              {isZh
+                ? "新人盲演已开启：已隐藏卡片上的 AI 来源标签，请凭业务事实判断并挑出不合理建议。"
+                : "Rookie Blind Drill active: AI origin badges are hidden so staff evaluate proposals on factual merit."}
+            </span>
+          </div>
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             onClick={() => setRookieBlindMode(false)}
-            className="h-7 bg-background text-xs text-card-foreground"
+            className="h-7 px-2.5 text-12 transition-colors hover:bg-card"
           >
-            {isZh ? "恢复完整顾问视图" : "Exit Blind Mode"}
+            {isZh ? "退出盲演" : "Exit"}
           </Button>
         </div>
       )}
@@ -853,9 +1078,10 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         <p
           role="alert"
           data-testid="err-consulting-action"
-          className="rounded-lg border border-destructive bg-muted px-4 py-2.5 text-xs font-medium text-destructive"
+          className="flex items-center gap-2 rounded-card border border-destructive bg-muted px-4 py-2.5 text-13 text-destructive"
         >
-          {errorMsg}
+          <AlertOctagon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{errorMsg}</span>
         </p>
       )}
 
@@ -863,259 +1089,17 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         <p
           role="status"
           data-testid="saved"
-          className="rounded-lg border border-border bg-muted px-4 py-2.5 text-xs font-medium text-card-foreground transition-opacity duration-base"
+          className="flex items-center gap-2 rounded-card border border-border bg-muted px-4 py-2.5 text-13 text-card-foreground"
         >
-          {feedbackMsg}
+          <CheckCircle2
+            className="h-4 w-4 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <span>{feedbackMsg}</span>
         </p>
       )}
 
-      {composerOpen && (
-        <Card
-          data-testid="standardized-sticky-composer"
-          className="flex flex-col gap-3 border-border bg-card p-4"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <StickyNote className="h-4 w-4 text-primary" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-card-foreground">
-                {isZh
-                  ? `发布标准化便利贴至 ${activeTemplate.templateId}`
-                  : `Post Standardized Sticky to ${activeTemplate.templateId}`}
-              </h2>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => setComposerOpen(false)}
-              className="h-7 text-xs transition-colors hover:bg-muted"
-            >
-              {isZh ? "收起" : "Close"}
-            </Button>
-          </div>
-
-          {draftSlotKey && (
-            <div
-              data-testid="composer-slot-context"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs"
-            >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge tone="primary">{draftSlotKey}</Badge>
-                <span className="text-muted-foreground">
-                  {draftSlotHint ||
-                    availableSlotsForRole.find((s) => s.slotKey === draftSlotKey)
-                      ?.hint ||
-                    ""}
-                </span>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setDraftSlotKey(null);
-                  setDraftSlotHint("");
-                }}
-                className="h-6 px-2 text-xs transition-colors hover:bg-background"
-              >
-                {isZh ? "解除槽位绑定" : "Unbind Slot"}
-              </Button>
-            </div>
-          )}
-
-          <form
-            onSubmit={handleCreateSticky}
-            className="grid grid-cols-1 gap-3 md:grid-cols-12"
-          >
-            <div className="flex flex-col gap-1.5 md:col-span-4">
-              <Label>{isZh ? "团队身份标签" : "Team Tag"}</Label>
-              <div className="flex flex-wrap gap-1">
-                {HUMAN_TEAMS.map((tKey) => (
-                  <Button
-                    key={tKey}
-                    type="button"
-                    size="sm"
-                    variant={draftTeam === tKey ? "primary" : "outline"}
-                    onClick={() => setDraftTeam(tKey)}
-                    className="h-7 px-2 text-xs"
-                  >
-                    {isZh ? TEAM_TAG_LABELS[tKey].zh : TEAM_TAG_LABELS[tKey].en}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5 md:col-span-4">
-              <Label>{isZh ? "I/O 泳道与标准槽位" : "I/O Lane & Slot"}</Label>
-              <div className="flex flex-wrap gap-1">
-                {(
-                  [
-                    { key: "input", zh: "标准输入", en: "Input" },
-                    { key: "cocreation", zh: "共创推演", en: "Co-Creation" },
-                    { key: "output", zh: "标准输出", en: "Output" },
-                  ] as const
-                ).map((roleItem) => (
-                  <Button
-                    key={roleItem.key}
-                    type="button"
-                    size="sm"
-                    variant={draftIoRole === roleItem.key ? "secondary" : "outline"}
-                    onClick={() => {
-                      setDraftIoRole(roleItem.key);
-                      if (roleItem.key === "input") {
-                        const first = activeTemplate.inputSlots[0];
-                        setDraftSlotKey(first?.slotKey ?? null);
-                        setDraftSlotHint(
-                          first ? (isZh ? first.hint.zh : first.hint.en) : "",
-                        );
-                      } else if (roleItem.key === "output") {
-                        const first = activeTemplate.outputSlots[0];
-                        setDraftSlotKey(first?.slotKey ?? null);
-                        setDraftSlotHint(
-                          first
-                            ? isZh
-                              ? first.acceptanceRule.zh
-                              : first.acceptanceRule.en
-                            : "",
-                        );
-                        setDraftKind("decision");
-                      } else {
-                        setDraftSlotKey(null);
-                        setDraftSlotHint("");
-                      }
-                    }}
-                    className="h-7 px-2.5 text-xs transition-colors hover:bg-muted"
-                  >
-                    {isZh ? roleItem.zh : roleItem.en}
-                  </Button>
-                ))}
-              </div>
-              {availableSlotsForRole.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {availableSlotsForRole.map((slotOpt) => (
-                    <Button
-                      key={slotOpt.slotKey}
-                      type="button"
-                      size="sm"
-                      variant={
-                        draftSlotKey === slotOpt.slotKey ? "primary" : "outline"
-                      }
-                      onClick={() => {
-                        setDraftSlotKey(slotOpt.slotKey);
-                        setDraftSlotHint(slotOpt.hint);
-                        if (slotOpt.slotKey.includes("non_ai")) {
-                          setDraftNonAiBaseline(true);
-                        }
-                      }}
-                      className="h-6 px-2 text-xs"
-                    >
-                      {slotOpt.label.slice(0, 14)}
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1.5 md:col-span-4">
-              <Label>{isZh ? "便利贴语义类型" : "Sticky Kind"}</Label>
-              <div className="flex flex-wrap gap-1">
-                {STICKY_KINDS.map((kKey) => (
-                  <Button
-                    key={kKey}
-                    type="button"
-                    size="sm"
-                    variant={draftKind === kKey ? "secondary" : "outline"}
-                    onClick={() => setDraftKind(kKey)}
-                    className="h-7 px-2 text-xs transition-colors hover:bg-muted"
-                  >
-                    {isZh ? STICKY_KIND_LABELS[kKey].zh : STICKY_KIND_LABELS[kKey].en}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5 md:col-span-5">
-              <Label htmlFor="sticky-draft-title">
-                {isZh ? "便利贴标题（简明结论/事实）" : "Sticky Title"}
-              </Label>
-              <Input
-                ref={titleInputRef}
-                id="sticky-draft-title"
-                data-testid="sticky-title-input"
-                value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
-                placeholder={
-                  isZh
-                    ? "例如：值班经理巡楼时授权副理 5 分钟内接手回告"
-                    : "Concise sticky title"
-                }
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5 md:col-span-7">
-              <Label htmlFor="sticky-draft-body">
-                {isZh
-                  ? "标准化正文（含来源依据、分母口径或验收边界）"
-                  : "Standardized Body"}
-              </Label>
-              <Textarea
-                id="sticky-draft-body"
-                data-testid="sticky-body-input"
-                rows={2}
-                value={draftBody}
-                onChange={(e) => setDraftBody(e.target.value)}
-                placeholder={
-                  draftSlotHint ||
-                  (isZh
-                    ? "写明现场证据、数字口径或禁止动作..."
-                    : "Evidence details and acceptance criteria...")
-                }
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 md:col-span-12">
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  aria-pressed={draftNonAiBaseline}
-                  variant={draftNonAiBaseline ? "primary" : "outline"}
-                  onClick={() => setDraftNonAiBaseline((v) => !v)}
-                  className="h-8 text-xs"
-                >
-                  {draftNonAiBaseline
-                    ? isZh
-                      ? "✓ 已标记为「非 AI 对照基线」"
-                      : "Marked as Non-AI Baseline"
-                    : isZh
-                      ? "标记为「非 AI 低成本对照基线」"
-                      : "Mark as Non-AI Baseline"}
-                </Button>
-                {pickedStickyIds.length > 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    {isZh
-                      ? `将自动连线溯源至已拾取的 ${pickedStickyIds.length} 张贴`
-                      : `Auto-links to ${pickedStickyIds.length} picked stickies`}
-                  </span>
-                )}
-              </div>
-
-              <Button
-                type="submit"
-                size="sm"
-                variant="primary"
-                disabled={busy || !draftTitle.trim() || !draftBody.trim()}
-                data-testid="sticky-submit-btn"
-                className="h-8 px-4 text-xs"
-              >
-                {isZh ? "贴上决策 Board" : "Post to Board"}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <ConsultingVisualBoard
             isZh={isZh}
@@ -1126,9 +1110,14 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
             pickedStickyIds={pickedStickyIds}
             highlightedStickyIds={highlightedStickyIds}
             rookieBlindMode={rookieBlindMode}
+            filtersOpen={filtersOpen}
             busy={busy}
+            onToggleFilters={() => setFiltersOpen((v) => !v)}
             onChangeLens={setActiveLens}
             onTogglePick={handleTogglePick}
+            onTriggerQuickAiDraft={() =>
+              void handleRunAiCoCreate("detect_conflicts_and_gaps")
+            }
             onQuickFillSlot={({
               ioRole,
               slotKey,
@@ -1142,14 +1131,15 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
               setDraftSlotKey(slotKey);
               setDraftSlotHint(hintText);
               setDraftKind(kind);
-              setDraftTeam(teamTag);
+              setDraftTeam(isDemoMode ? demoPersona : teamTag);
               setDraftTitle(isZh ? `${label}：` : `${label}: `);
               setDraftBody("");
               setDraftNonAiBaseline(autoNonAiBaseline);
+              setComposerAdvancedOpen(false);
               setComposerOpen(true);
               setTimeout(() => {
                 titleInputRef.current?.focus();
-              }, 0);
+              }, 20);
             }}
             onVote={async (stickyId) => {
               setBusy(true);
@@ -1193,8 +1183,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "挂接阻断异议失败。",
-                    "Failed to raise blocking objection.",
+                    "记录顾虑失败。",
+                    "Failed to flag concern.",
                   ),
                 );
               } finally {
@@ -1222,8 +1212,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "消解异议失败。",
-                    "Failed to resolve objection.",
+                    "标记解决失败。",
+                    "Failed to resolve concern.",
                   ),
                 );
               } finally {
@@ -1236,7 +1226,7 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
               try {
                 const payload = {
                   action: "adopt_ai_candidate" as const,
-                  adoptedByTeam,
+                  adoptedByTeam: isDemoMode ? demoPersona : adoptedByTeam,
                 };
                 const next = isDemoMode
                   ? applyDemoInteractSticky(
@@ -1251,8 +1241,46 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "认领 AI 贴失败。",
-                    "Failed to adopt AI sticky.",
+                    "采纳 AI 草稿失败。",
+                    "Failed to adopt AI draft.",
+                  ),
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onMoveStickyOnCanvas={async (
+              stickyId,
+              x,
+              y,
+              impactScore,
+              riskScore,
+            ) => {
+              setBusy(true);
+              setErrorMsg(null);
+              try {
+                const payload = {
+                  action: "move_position" as const,
+                  x,
+                  y,
+                  impactScore,
+                  riskScore,
+                };
+                const next = isDemoMode
+                  ? applyDemoInteractSticky(
+                      workbench,
+                      demoPersona,
+                      stickyId,
+                      payload,
+                    )
+                  : await interactConsultingSticky(projectId, stickyId, payload);
+                setWorkbench(next);
+              } catch (err) {
+                setErrorMsg(
+                  formatApiFailure(
+                    err,
+                    "移动白板便利贴失败。",
+                    "Failed to move sticky on whiteboard.",
                   ),
                 );
               } finally {
@@ -1285,8 +1313,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "调整矩阵坐标失败。",
-                    "Failed to adjust quadrant scores.",
+                    "调整优先级坐标失败。",
+                    "Failed to adjust priority scores.",
                   ),
                 );
               } finally {
@@ -1321,7 +1349,11 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setWorkbench(next);
               } catch (err) {
                 setErrorMsg(
-                  formatApiFailure(err, "建立连线失败。", "Failed to link edge."),
+                  formatApiFailure(
+                    err,
+                    "建立关联连线失败。",
+                    "Failed to link sticky notes.",
+                  ),
                 );
               } finally {
                 setBusy(false);
@@ -1344,8 +1376,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "提交跨团队交接失败。",
-                    "Handoff failed.",
+                    "提交确认失败。",
+                    "Failed to submit for sign-off.",
                   ),
                 );
               } finally {
@@ -1359,9 +1391,9 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 const payload = {
                   action: "accept_output" as const,
                   stickyId,
-                  reviewerTeam,
+                  reviewerTeam: isDemoMode ? demoPersona : reviewerTeam,
                   reason: isZh
-                    ? "证据链与护栏核验通过"
+                    ? "依据与风险边界核对通过"
                     : "Verified evidence and guardrails",
                 };
                 const next = isDemoMode
@@ -1372,8 +1404,8 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "签认被门禁拦截。",
-                    "Sign-off blocked.",
+                    "确认未通过检查。",
+                    "Approval check blocked.",
                   ),
                 );
               } finally {
@@ -1387,7 +1419,7 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 const payload = {
                   action: "return_output" as const,
                   stickyId,
-                  reviewerTeam,
+                  reviewerTeam: isDemoMode ? demoPersona : reviewerTeam,
                   reason,
                 };
                 const next = isDemoMode
@@ -1396,7 +1428,11 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setWorkbench(next);
               } catch (err) {
                 setErrorMsg(
-                  formatApiFailure(err, "退回操作失败。", "Return failed."),
+                  formatApiFailure(
+                    err,
+                    "退回修改失败。",
+                    "Failed to return sticky.",
+                  ),
                 );
               } finally {
                 setBusy(false);
@@ -1425,10 +1461,10 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
               try {
                 const passed = seconds <= 300;
                 const payload = {
-                  templateId: activeTemplateId,
+                  templateId: activeTemplate.templateId,
                   ioRole: "input" as const,
                   slotKey:
-                    activeTemplateId === "TPL-05"
+                    activeTemplate.templateId === "TPL-05"
                       ? "in_rollback_drill_action"
                       : "in_tool_fence_conflict",
                   kind: passed ? ("action" as const) : ("conflict" as const),
@@ -1436,18 +1472,18 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                   boundary: activeBoundary,
                   title: passed
                     ? isZh
-                      ? `回退演练达标回执：${seconds}s ≤ 300s（${terminalNote}）`
-                      : `Rollback Drill PASS: ${seconds}s <= 300s (${terminalNote})`
+                      ? `退回人工实测达标：${seconds}s ≤ 300s（${terminalNote}）`
+                      : `Manual Fallback PASS: ${seconds}s <= 300s (${terminalNote})`
                     : isZh
-                      ? `回退演练超标阻断：${seconds}s > 300s（${terminalNote}）`
-                      : `Rollback Drill FAIL: ${seconds}s > 300s (${terminalNote})`,
+                      ? `退回人工超时待整改：${seconds}s > 300s（${terminalNote}）`
+                      : `Manual Fallback FAIL: ${seconds}s > 300s (${terminalNote})`,
                   body: passed
                     ? isZh
-                      ? `已在 ${terminalNote} 实测清缓存断开 AI 并在 ${seconds} 秒内恢复纯手工闭环，满足 ≤5 分钟放行红线。`
-                      : `Verified manual fallback in ${seconds}s on ${terminalNote}, within 300s SLA.`
+                      ? `已在 ${terminalNote} 实测断开 AI 并在 ${seconds} 秒内恢复纯手工流程，满足 5 分钟红线。`
+                      : `Verified manual fallback in ${seconds}s on ${terminalNote}, within 300s limit.`
                     : isZh
-                      ? `在 ${terminalNote} 实测切回纯手工耗时 ${seconds} 秒，超出 300 秒硬上限，触发试点放行阻断。`
-                      : `Manual recovery took ${seconds}s (>300s hard cap) on ${terminalNote}; blocking release.`,
+                      ? `在 ${terminalNote} 实测切回手工耗时 ${seconds} 秒，超出 300 秒上限，需先优化应急预案。`
+                      : `Manual recovery took ${seconds}s (>300s cap) on ${terminalNote}; requires remediation.`,
                   isNonAiBaseline: passed,
                   sourceStickyIds: pickedStickyIds,
                 };
@@ -1458,18 +1494,18 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setFeedbackMsg(
                   passed
                     ? isZh
-                      ? "已将 ≤5 分钟回退演练达标回执贴上决策 Board。"
-                      : "Logged passing rollback receipt sticky to Board."
+                      ? "已将 5 分钟退回人工达标记录贴上看板。"
+                      : "Added passing manual fallback record to the board."
                     : isZh
-                      ? "已将回退超时记录作为阻断冲突贴挂上决策 Board。"
-                      : "Logged rollback SLA breach as blocking conflict sticky.",
+                      ? "已将退回人工超时记录作为待解顾虑贴上看板。"
+                      : "Flagged manual fallback timeout on the board.",
                 );
               } catch (err) {
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "记录回退演练回执失败。",
-                    "Failed to log rollback drill receipt.",
+                    "记录退回人工演练失败。",
+                    "Failed to log fallback drill.",
                   ),
                 );
               } finally {
@@ -1493,15 +1529,15 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                 setActiveBoundary("client_operations");
                 setFeedbackMsg(
                   isZh
-                    ? "已执行阶段 09 撤权：外部顾问与 FDE 写权限已失效，已切至客户独立运营域。"
-                    : "External consultant access revoked; switched to Client Operations.",
+                    ? "已完成客户独立接管：外部顾问与驻场工程师已转为只读。"
+                    : "Client takeover complete: external consultant write access revoked.",
                 );
               } catch (err) {
                 setErrorMsg(
                   formatApiFailure(
                     err,
-                    "执行撤权失败。",
-                    "Failed to revoke external consultant access.",
+                    "收回外部写权限失败。",
+                    "Failed to revoke external write access.",
                   ),
                 );
               } finally {
@@ -1511,6 +1547,257 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
           />
         </div>
       </div>
+
+      <Dialog open={composerOpen} onOpenChange={setComposerOpen}>
+        <DialogContent
+          data-testid="standardized-sticky-composer"
+          className="max-h-[90vh] max-w-lg overflow-y-auto rounded-container p-6"
+        >
+          <DialogHeader>
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle className="text-16 font-semibold text-card-foreground">
+                {isZh ? "贴一张便利贴" : "Add Sticky Note"}
+              </DialogTitle>
+              <Badge tone="primary" data-testid="composer-slot-context">
+                {activeSlotLabel}
+              </Badge>
+            </div>
+            <DialogDescription className="text-12 text-muted-foreground">
+              {draftSlotHint ||
+                (isZh
+                  ? "用一句话写清核心事实、顾虑或结论，方便团队与 AI 对齐。"
+                  : "Capture one clear fact, concern, or conclusion per sticky note.")}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateSticky} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="sticky-title" className="text-12 font-medium">
+                {isZh ? "一句话标题" : "Headline"}
+              </Label>
+              <Input
+                ref={titleInputRef}
+                id="sticky-title"
+                data-testid="sticky-title-input"
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                placeholder={
+                  isZh
+                    ? "例如：金卡延退核对平均耗时 19 分钟"
+                    : "e.g. Late-checkout check averages 19 min"
+                }
+                required
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="sticky-body" className="text-12 font-medium">
+                {isZh ? "具体依据或说明" : "Supporting Details"}
+              </Label>
+              <Textarea
+                id="sticky-body"
+                data-testid="sticky-body-input"
+                value={draftBody}
+                onChange={(e) => setDraftBody(e.target.value)}
+                rows={3}
+                placeholder={
+                  isZh
+                    ? "补充现场原话、统计口径、边界条件或判断依据..."
+                    : "Add field quotes, baseline metrics, or acceptance criteria..."
+                }
+                required
+              />
+            </div>
+
+            <div className="flex flex-col gap-2.5 rounded-card border border-border bg-muted p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-12 text-muted-foreground">
+                  {isZh
+                    ? `${TEAM_TAG_LABELS[draftTeam].zh} · ${STICKY_KIND_LABELS[draftKind].zh}${draftNonAiBaseline ? " · 非 AI 简单做法" : ""}`
+                    : `${TEAM_TAG_LABELS[draftTeam].en} · ${STICKY_KIND_LABELS[draftKind].en}${draftNonAiBaseline ? " · Non-AI Baseline" : ""}`}
+                </span>
+                <button
+                  type="button"
+                  data-testid="toggle-composer-advanced-btn"
+                  onClick={() => setComposerAdvancedOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-12 font-medium text-primary transition-colors hover:underline"
+                >
+                  <span>{isZh ? "调整分类与角色" : "Customize"}</span>
+                  {composerAdvancedOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+
+              {composerAdvancedOpen && (
+                <div className="flex flex-col gap-3 border-t border-border pt-3">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1">
+                      <Label
+                        htmlFor="sticky-io-role"
+                        className="text-11 text-muted-foreground"
+                      >
+                        {isZh ? "放入哪一栏" : "Board Column"}
+                      </Label>
+                      <select
+                        id="sticky-io-role"
+                        data-testid="sticky-io-role-select"
+                        value={draftIoRole}
+                        onChange={(e) => {
+                          const role = e.target.value as StickyIoRole;
+                          setDraftIoRole(role);
+                          if (role === "input") {
+                            setDraftSlotKey(
+                              activeTemplate.inputSlots[0]?.slotKey ?? null,
+                            );
+                          } else if (role === "output") {
+                            setDraftSlotKey(
+                              activeTemplate.outputSlots[0]?.slotKey ?? null,
+                            );
+                          } else {
+                            setDraftSlotKey(null);
+                          }
+                        }}
+                        className="h-8 rounded-control border border-input bg-background px-2 text-12 text-card-foreground"
+                      >
+                        <option value="input">
+                          {isZh ? "1. 收集现场依据" : "1. Field Evidence"}
+                        </option>
+                        <option value="cocreation">
+                          {isZh ? "2. 团队讨论与推演" : "2. Discussion"}
+                        </option>
+                        <option value="output">
+                          {isZh ? "3. 本步确认结论" : "3. Conclusions"}
+                        </option>
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <Label
+                        htmlFor="sticky-slot"
+                        className="text-11 text-muted-foreground"
+                      >
+                        {isZh ? "对应清单项" : "Checklist Slot"}
+                      </Label>
+                      <select
+                        id="sticky-slot"
+                        data-testid="sticky-slot-select"
+                        value={draftSlotKey ?? ""}
+                        onChange={(e) =>
+                          setDraftSlotKey(e.target.value || null)
+                        }
+                        disabled={availableSlotsForRole.length === 0}
+                        className="h-8 rounded-control border border-input bg-background px-2 text-12 text-card-foreground"
+                      >
+                        {availableSlotsForRole.length === 0 ? (
+                          <option value="">
+                            {isZh ? "自由讨论贴" : "Freeform Note"}
+                          </option>
+                        ) : (
+                          availableSlotsForRole.map((slot) => (
+                            <option key={slot.slotKey} value={slot.slotKey}>
+                              {slot.label}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <Label
+                        htmlFor="sticky-team"
+                        className="text-11 text-muted-foreground"
+                      >
+                        {isZh ? "发言角色" : "Team Role"}
+                      </Label>
+                      <select
+                        id="sticky-team"
+                        data-testid="sticky-team-select"
+                        value={draftTeam}
+                        onChange={(e) =>
+                          setDraftTeam(e.target.value as ConsultingTeamTag)
+                        }
+                        className="h-8 rounded-control border border-input bg-background px-2 text-12 text-card-foreground"
+                      >
+                        {HUMAN_TEAMS.map((tKey) => (
+                          <option key={tKey} value={tKey}>
+                            {isZh
+                              ? TEAM_TAG_LABELS[tKey].zh
+                              : TEAM_TAG_LABELS[tKey].en}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <Label
+                        htmlFor="sticky-kind"
+                        className="text-11 text-muted-foreground"
+                      >
+                        {isZh ? "卡片性质" : "Note Kind"}
+                      </Label>
+                      <select
+                        id="sticky-kind"
+                        data-testid="sticky-kind-select"
+                        value={draftKind}
+                        onChange={(e) =>
+                          setDraftKind(e.target.value as StickyKind)
+                        }
+                        className="h-8 rounded-control border border-input bg-background px-2 text-12 text-card-foreground"
+                      >
+                        {STICKY_KINDS.map((kKey) => (
+                          <option key={kKey} value={kKey}>
+                            {isZh
+                              ? STICKY_KIND_LABELS[kKey].zh
+                              : STICKY_KIND_LABELS[kKey].en}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-12 text-card-foreground">
+                    <input
+                      type="checkbox"
+                      data-testid="sticky-non-ai-toggle"
+                      checked={draftNonAiBaseline}
+                      onChange={(e) => setDraftNonAiBaseline(e.target.checked)}
+                      className="h-4 w-4 rounded border-border"
+                    />
+                    <span>
+                      {isZh
+                        ? "这是一项「不上 AI 也能先做」的低成本改进基线"
+                        : "Mark as low-cost Non-AI Baseline improvement"}
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter className="gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setComposerOpen(false)}
+              >
+                {isZh ? "取消" : "Cancel"}
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                disabled={busy || !draftTitle.trim() || !draftBody.trim()}
+                data-testid="sticky-submit-btn"
+              >
+                {isZh ? "贴上看板" : "Post Sticky"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
