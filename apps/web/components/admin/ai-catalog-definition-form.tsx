@@ -52,6 +52,7 @@ export function AiCatalogDefinitionForm({
   const [fileName, setFileName] = React.useState("");
   const [importError, setImportError] = React.useState<"format" | "size" | null>(null);
   const [attempted, setAttempted] = React.useState(false);
+  const [touched, setTouched] = React.useState<Partial<Record<Field, boolean>>>({});
   const prefix = React.useId();
   const agent = kind === "agent";
   const schema = agent ? AgentWrite.shape : SkillWrite.shape;
@@ -79,13 +80,13 @@ export function AiCatalogDefinitionForm({
     }
   }
   function showError(field: Field) {
-    return !!problems[field] && (attempted || lengthOf(field) > limits[field]);
+    return !!problems[field] && (attempted || touched[field] || lengthOf(field) > limits[field]);
   }
   function fieldHeader(field: Field, text: string, required = false) {
     return <div className="flex flex-wrap items-baseline gap-2">
       <Label htmlFor={prefix + "-" + field}>{text}</Label>
       {required && <span aria-hidden className="text-11 text-muted-foreground">{t("aiCatalog.requiredField")}</span>}
-      <span className="ml-auto text-12 tabular-nums text-muted-foreground">{lengthOf(field)} / {limits[field]}</span>
+      <span id={prefix + "-" + field + "-count"} className="ml-auto text-12 tabular-nums text-muted-foreground">{lengthOf(field)} / {limits[field]}</span>
     </div>;
   }
 
@@ -96,9 +97,11 @@ export function AiCatalogDefinitionForm({
       value: values[field],
       "aria-invalid": showError(field),
       "aria-describedby": [
-        field === "stable" && prefix + "-stable-hint",
         showError(field) && prefix + "-" + field + "-error",
-      ].filter(Boolean).join(" ") || undefined,
+        field === "stable" && prefix + "-stable-hint",
+        prefix + "-" + field + "-count",
+      ].filter(Boolean).join(" "),
+      onBlur: () => setTouched(previous => previous[field] ? previous : { ...previous, [field]: true }),
       onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         setValues({ ...values, [field]: event.target.value });
       },
@@ -113,6 +116,7 @@ export function AiCatalogDefinitionForm({
     setBaseline(draft);
     setValues(draft);
     setAttempted(false);
+    setTouched({});
     setFileName(file);
     setReplacement(null);
   }
@@ -140,6 +144,12 @@ export function AiCatalogDefinitionForm({
 
   return (
     <form noValidate className="space-y-4" aria-busy={disabled}
+      onKeyDown={event => {
+        if (event.defaultPrevented || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey) ||
+          event.key.toLowerCase() !== "s" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        event.preventDefault();
+        if (!event.repeat && !disabled) event.currentTarget.requestSubmit();
+      }}
       onSubmit={event => {
         event.preventDefault();
         if (disabled || (initial && !dirty)) return;
@@ -213,7 +223,7 @@ export function AiCatalogDefinitionForm({
         {validation("body")}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" type="submit" disabled={disabled || (!!initial && !dirty)}>
+        <Button variant="primary" type="submit" aria-keyshortcuts="Control+S Meta+S" disabled={disabled || (!!initial && !dirty)}>
           {t(busy ? "aiCatalog.saving" : "aiCatalog.save")}
         </Button>
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>

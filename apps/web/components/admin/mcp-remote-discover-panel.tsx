@@ -38,7 +38,12 @@ const scopeLabel = {
 } as const;
 const effectLabel = { 只读: "mcpDiscover.read", 对外发送: "mcpDiscover.send", 写入外部: "mcpDiscover.write" } as const;
 
-function endpointIssue(value: string) {
+export function discoverErrorKey(reasonCode: string) {
+  if (reasonCode === "MCP_ENDPOINT_HOST_NOT_PUBLIC") return "mcpDiscover.host";
+  return reasonCode === "REQUEST_TIMEOUT" ? "mcpDiscover.timeout" : "mcpDiscover.failed";
+}
+
+export function endpointIssue(value: string) {
   if (!value) return null;
   try {
     const url = new URL(value);
@@ -112,7 +117,7 @@ export function McpRemoteDiscoverPanel({ onDiscovered }: { readonly onDiscovered
               id="mcp-remote-server-id"
               placeholder={t("mcpDiscover.idHint")} required spellCheck={false}
               value={serverId}
-              onChange={(e) => setServerId(e.target.value)}
+              onChange={(e) => { setServerId(e.target.value); setAuthToken(""); }}
               disabled={submitting}
               data-testid="admin-mcp-remote-server-id"
             />
@@ -166,8 +171,7 @@ export function McpRemoteDiscoverPanel({ onDiscovered }: { readonly onDiscovered
             <ShieldAlert aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
             <div className="flex flex-col gap-0.5">
               <span className="font-mono text-11 font-medium text-destructive">{result.reasonCode}</span>
-              <span className="text-10 text-muted-foreground">{t(result.reasonCode === "MCP_ENDPOINT_HOST_NOT_PUBLIC"
-                ? "mcpDiscover.host" : result.reasonCode === "REQUEST_TIMEOUT" ? "mcpDiscover.timeout" : "mcpDiscover.failed")}</span>
+              <span className="text-10 text-muted-foreground">{t(discoverErrorKey(result.reasonCode))}</span>
             </div>
           </div>
         )}

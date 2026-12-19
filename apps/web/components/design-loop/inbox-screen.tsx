@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { inboxStageLabel, inboxKindLabel, type InboxMessage } from "@/lib/design-loop-display";
 
 import * as React from "react";
-import { LayoutList, Columns3, Search, ShieldAlert, PlugZap, Lock, CloudOff, Eye, ChevronUp, ChevronDown, Archive } from "lucide-react";
+import { LayoutList, Columns3, Search, ShieldAlert, PlugZap, Lock, CloudOff, Eye, ChevronUp, ChevronDown, Archive, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ResourcePageHeader } from "@/components/ui/resource-card";
 import { Input } from "@/components/ui/input";
@@ -152,6 +152,7 @@ function exceptionStatusForStage(stage: InboxStage): SystemErrorStatus | null {
 
 type Load =
   | { kind: "loading" }
+  | { kind: "refreshing"; sources: GetInboxCountsOut["sources"] }
   | { kind: "ready"; items: InboxItem[]; nextCursor: string | null; sources: GetInboxCountsOut["sources"] }
   | { kind: "failed"; reason: unknown };
 
@@ -200,6 +201,13 @@ export function DesignLoopInboxScreen({
   const [tagFilter, setTagFilter] = React.useState<string | null>(null);
   const [queryInput, setQueryInput] = React.useState("");
   const [query, setQuery] = React.useState("");
+  const searchInput = React.useRef<HTMLInputElement>(null);
+  const listRevision = React.useRef(0);
+  const clearSearch = () => {
+    setQueryInput("");
+    setQuery("");
+    searchInput.current?.focus();
+  };
   const [load, setLoad] = React.useState<Load>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = React.useState(false);
   const [counts, setCounts] = React.useState<GetInboxCountsOut | null>(null);
@@ -252,7 +260,11 @@ export function DesignLoopInboxScreen({
   }, [queryInput]);
 
   const reload = React.useCallback(async () => {
-    setLoad({ kind: "loading" });
+    const revision = ++listRevision.current;
+    // 保留搜索框和权限状态，筛选期间只替换结果区。旧请求完成时不能覆盖新的搜索。
+    setLoad(prev => prev.kind === "ready" || prev.kind === "refreshing"
+      ? { kind: "refreshing", sources: prev.sources } : { kind: "loading" });
+    setLoadingMore(false);
     try {
       const out = await listInbox({
         kind: kindFilter === "all" ? undefined : kindFilter,
@@ -262,8 +274,10 @@ export function DesignLoopInboxScreen({
         view: inboxView,
         limit: PAGE_LIMIT,
       });
+      if (revision !== listRevision.current) return;
       setLoad({ kind: "ready", items: [...out.items], nextCursor: out.nextCursor, sources: out.sources });
     } catch (err) {
+      if (revision !== listRevision.current) return;
       setLoad({ kind: "failed", reason: err });
     }
   }, [kindFilter, hidingExceptions, query, tagFilter, inboxView]);
@@ -291,6 +305,7 @@ export function DesignLoopInboxScreen({
    * 新出现的条目插到最前面；不清空 `items`、不动 `nextCursor`（已经翻过的页留在原地）。
    */
   const refreshSilently = React.useCallback(async () => {
+    const revision = listRevision.current;
     try {
       const [out, nextCounts] = await Promise.all([
         listInbox({
@@ -303,6 +318,7 @@ export function DesignLoopInboxScreen({
         }),
         getInboxCounts().catch(() => null),
       ]);
+      if (revision !== listRevision.current) return;
       setLoad((prev) => {
         if (prev.kind !== "ready") return prev;
         const fresh = new Map(out.items.map((i) => [i.id, i] as const));
@@ -325,6 +341,7 @@ export function DesignLoopInboxScreen({
 
   const loadMore = async () => {
     if (load.kind !== "ready" || load.nextCursor === null || loadingMore) return;
+    const revision = listRevision.current;
     setLoadingMore(true);
     try {
       const out = await listInbox({
@@ -336,20 +353,22 @@ export function DesignLoopInboxScreen({
         limit: PAGE_LIMIT,
         cursor: load.nextCursor,
       });
+      if (revision !== listRevision.current) return;
       setLoad((prev) =>
         prev.kind === "ready"
           ? { kind: "ready", items: [...prev.items, ...out.items], nextCursor: out.nextCursor, sources: out.sources }
           : prev,
       );
     } catch (err) {
+      if (revision !== listRevision.current) return;
       setDragError({ render: (locale: Locale) => describeFailure(err, locale) });
     } finally {
-      setLoadingMore(false);
+      if (revision === listRevision.current) setLoadingMore(false);
     }
   };
 
   const items = load.kind === "ready" ? load.items : [];
-  const sources = load.kind === "ready" ? load.sources : null;
+  const sources = load.kind === "ready" || load.kind === "refreshing" ? load.sources : null;
   const exceptionWithheld = sources?.exception === "withheld" || counts?.sources.exception === "withheld";
   /**
    * 契约 `unavailable`（#3921）：**查了但这一路读失败了**——既不是「不让看」，也不是「零异常」。
@@ -364,7 +383,8 @@ export function DesignLoopInboxScreen({
   /** 「全部」= 反馈 + 设计方案；隐藏系统异常时徽标数也不含异常，否则 167 vs 1 张卡对不上。 */
   const allCount = counts === null ? null : hidingExceptions ? counts.total - counts.byKind.exception : counts.total;
   /** 列表为空但后端有系统异常 ⇒ 是「被默认隐藏」，不是「收件箱是空的」。 */
-  const onlyExceptionsHidden = hidingExceptions && query === "" && (counts?.byKind.exception ?? 0) > 0;
+  const filtering = kindFilter !== "all" || query !== "" || tagFilter !== null;
+  const onlyExceptionsHidden = hidingExceptions && !filtering && (counts?.byKind.exception ?? 0) > 0;
 
   const filtered = visibleItems.filter(
     (i) => archivedView || stageFilter === "all" || i.stage === stageFilter,
@@ -907,15 +927,28 @@ export function DesignLoopInboxScreen({
           <Archive aria-hidden className="h-3 w-3" />
           {translate(locale, "inbox.archive")}{counts !== null && <span className="text-10 opacity-70" data-testid="inbox-archived-count">{counts.archived}</span>}
         </button>
-        <div className="relative ml-auto">
+        <div className="relative ml-auto w-full sm:w-56">
           <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchInput}
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter") setQuery(queryInput.trim());
+              if (event.key === "Escape") clearSearch();
+            }}
+            aria-label={t("inbox.searchTitleOrID")}
             placeholder={translate(locale, "inbox.searchTitleOrID")}
             data-testid="inbox-search"
-            className="h-8 w-56 pl-7 text-12"
+            className="h-8 w-full pl-7 pr-8 text-12"
           />
+          {queryInput !== "" && (
+            <button type="button" onClick={clearSearch} aria-label={t("inbox.clearSearch")} data-testid="inbox-search-clear"
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-control p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <X aria-hidden className="size-3.5" />
+            </button>
+          )}
         </div>
       </div>
       {/* 2026-09-08 ⑤——标签筛选：来源是 `counts.byTag`（活跃条目全集）。没有任何标签时整行不渲染。 */}
@@ -933,11 +966,21 @@ export function DesignLoopInboxScreen({
         </div>
       )}
 
-      {items.length === 0 && !onlyExceptionsHidden && !archivedView ? (
+      {load.kind === "refreshing" ? (
+        <div className="p-8 text-center text-13 text-muted-foreground" role="status">{t("brain.loading")}</div>
+      ) : visibleItems.length === 0 && filtering ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center" data-testid="inbox-no-results">
+          <p className="text-14 font-medium" role="status">{t("inbox.noItemsMatchTheCurrentFilters")}</p>
+          <Button size="sm" variant="outline" data-testid="inbox-reset-filters"
+            onClick={() => { setKindFilter("all"); setTagFilter(null); setStageFilter("all"); clearSearch(); }}>
+            {t("inbox.clearFilters")}
+          </Button>
+        </div>
+      ) : items.length === 0 && !onlyExceptionsHidden && !archivedView ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 p-16 text-center" data-testid="empty">
           <p className="text-14 font-medium">{translate(locale, "inbox.theInboxIsEmpty")}</p>
           <p className="text-12 text-muted-foreground">
-            {kindFilter !== "all" || query !== "" || tagFilter !== null ? translate(locale, "inbox.noItemsMatchTheCurrentFilters") : translate(locale, "inbox.featureRequestsBugsAndSubmittedDesignsAppearHereView")}
+            {translate(locale, "inbox.featureRequestsBugsAndSubmittedDesignsAppearHereView")}
           </p>
         </div>
       ) : visibleItems.length === 0 && !archivedView ? (
@@ -971,7 +1014,7 @@ export function DesignLoopInboxScreen({
               // 不动这个值,所以刚被拖进来的卡片仍按它旧的 `boardOrder` 落座,不是恒在列尾/列首。
               const colItems = sortByBoardOrder(filtered.filter((i) => i.stage === col));
               const colIds = colItems.map((i) => i.id);
-              const colCount = counts === null || hidingExceptions || tagFilter !== null ? colItems.length : counts.byStage[col];
+              const colCount = counts === null || hidingExceptions || filtering ? colItems.length : counts.byStage[col];
               /** 同列内拖拽 = 排序；跨列拖拽 = 状态迁移。`beforeId===null` 表示拖到列尾（空白处）。 */
               const dropInColumn = (draggedId: string, beforeId: string | null) => {
                 const dragged = items.find((i) => i.id === draggedId);

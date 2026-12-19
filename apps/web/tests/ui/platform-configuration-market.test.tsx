@@ -22,7 +22,7 @@ vi.mock("@/components/admin/telemetry-settings-screen", () => ({
   TelemetryConsentPanel: () => <div>真实上报同意设置入口</div>,
 }));
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.history.replaceState(null, "", "/"); });
 
 it("applies one market to the rate and catalog and retains it when switching billing sections", () => {
   render(<PlatformConfigurationScreen state="default" />);
@@ -71,4 +71,34 @@ it("finds module names in either language and preserves the selected group acros
   fireEvent.click(screen.getByRole("button", { name: "系统配置" }));
   fireEvent.click(screen.getByRole("button", { name: "模块配置" }));
   expect(screen.getByRole("button", { name: "运行诊断" })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("restores the selected group and market together while preserving unrelated URL state", () => {
+  window.history.replaceState(null, "", "/?from=ops#settings");
+  const view = render(<PlatformConfigurationScreen state="default" />);
+  fireEvent.click(screen.getByRole("button", { name: "美国市场" }));
+  fireEvent.click(screen.getByRole("button", { name: "订阅与套餐" }));
+  const url = new URL(window.location.href);
+  expect(url.searchParams.get("section")).toBe("subscriptions");
+  expect(url.searchParams.get("market")).toBe("us");
+  expect(url.searchParams.get("from")).toBe("ops");
+  expect(url.hash).toBe("#settings");
+  view.unmount();
+  render(<PlatformConfigurationScreen state="default" />);
+  expect(screen.getByText("subscription us")).toBeVisible();
+  expect(screen.queryByText("倍率 cn")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "中国市场" }));
+  expect(window.location.search).not.toContain("market=");
+  expect(screen.getByText("subscription cn")).toBeVisible();
+});
+
+it("syncs browser navigation and ignores unknown settings identifiers", () => {
+  render(<PlatformConfigurationScreen state="default" />);
+  window.history.replaceState(null, "", "/?section=telemetry");
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(screen.getByText("真实上报同意设置入口")).toBeVisible();
+  window.history.replaceState(null, "", "/?section=constructor&market=bogus");
+  fireEvent(window, new PopStateEvent("popstate"));
+  expect(screen.getByText("倍率 cn")).toBeVisible();
+  expect(screen.getByRole("button", { name: "积分" })).toHaveAttribute("aria-pressed", "true");
 });

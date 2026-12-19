@@ -21,7 +21,7 @@ describe("organization management API-bound screen",()=>{
   render(<PlatformOrganizationsScreen state="default"/>);
   expect(await screen.findByText("Empty SaaS")).toBeInTheDocument();
   expect(screen.getByText("未配置")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button",{name:"详情与套餐"}));
+  fireEvent.click(screen.getByRole("button",{name:/^详情与套餐 · /}));
   const save=await screen.findByRole("button",{name:"保存套餐"});expect(save).toBeDisabled();
   fireEvent.change(screen.getByLabelText("套餐"),{target:{value:"enterprise"}});
   fireEvent.change(screen.getByLabelText("变更理由（写入审计记录）"),{target:{value:"Approved enterprise agreement"}});
@@ -63,7 +63,7 @@ describe("organization management API-bound screen",()=>{
   const active = enterpriseRow(org.orgId, 0, 0);
   mocks.list.mockResolvedValueOnce({organizations:[active],nextCursor:null}).mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({organizations:[active],nextCursor:null}),30)));mocks.detail.mockResolvedValueOnce({organization:active,changes:[]}).mockImplementation(()=>new Promise(resolve=>setTimeout(()=>resolve({organization:active,changes:[]}),50)));
   mocks.grant.mockResolvedValue({credits:42,balance:42,auditRef:"audit-confirmed"});render(<PlatformOrganizationsScreen state="default"/>);
-  const originalTrigger=await screen.findByRole("button",{name:"详情与套餐"});fireEvent.click(originalTrigger);fireEvent.change(await screen.findByLabelText("添加额度"),{target:{value:"42"}});fireEvent.change(screen.getByLabelText("添加原因"),{target:{value:"approved"}});fireEvent.click(screen.getByRole("button",{name:"添加额度"}));fireEvent.click(screen.getByRole("button",{name:"确认添加"}));
+  const originalTrigger=await screen.findByRole("button",{name:/^详情与套餐 · /});fireEvent.click(originalTrigger);fireEvent.change(await screen.findByLabelText("添加额度"),{target:{value:"42"}});fireEvent.change(screen.getByLabelText("添加原因"),{target:{value:"approved"}});fireEvent.click(screen.getByRole("button",{name:"添加额度"}));fireEvent.click(screen.getByRole("button",{name:"确认添加"}));
   await waitFor(()=>expect(mocks.detail).toHaveBeenCalledTimes(2));await new Promise(resolve=>setTimeout(resolve,80));expect(screen.getByText(/审计编号：audit-confirmed/)).toBeInTheDocument();
   expect(originalTrigger.isConnected).toBe(false);
   fireEvent.click(screen.getByRole("button",{name:"关闭"}));
@@ -98,7 +98,7 @@ it("opens organization details in an accessible drawer and closes without retain
  mocks.detail.mockResolvedValue({organization:org,changes:[]});
  render(<PlatformOrganizationsScreen state="default"/>);
  await screen.findByText("Empty SaaS");
- const trigger=screen.getByRole("button",{name:"详情与套餐"});
+ const trigger=screen.getByRole("button",{name:/^详情与套餐 · /});
  fireEvent.click(trigger);
  const drawer=await screen.findByRole("dialog",{name:/组织详情/});
  expect(drawer).toHaveTextContent("Empty SaaS");
@@ -117,11 +117,12 @@ it.each(["resolve","reject"])("ignores an old organization's late %s after reope
  mocks.detail.mockImplementation((id:string)=>id===org.orgId?pending:Promise.resolve({organization:other,changes:[]}));
  render(<PlatformOrganizationsScreen state="default"/>);
  await screen.findByText(org.name);
- fireEvent.click(within(screen.getByRole("row",{name:/Empty SaaS/})).getByRole("button",{name:"详情与套餐"}));
+ expect(screen.queryByRole("button", {name:"下一页"})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole("button",{name:"详情与套餐 · Empty SaaS"}));
  await screen.findByRole("dialog",{name:"组织详情"});
  fireEvent.click(screen.getByRole("button",{name:"关闭"}));
  await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
- fireEvent.click(within(screen.getByRole("row",{name:/Second Organization/})).getByRole("button",{name:"详情与套餐"}));
+ fireEvent.click(within(screen.getByRole("row",{name:/Second Organization/})).getByRole("button",{name:/^详情与套餐 · /}));
  const drawer=await screen.findByRole("dialog",{name:"组织详情"});
  await waitFor(()=>expect(drawer).toHaveTextContent(other.name));
  fireEvent.mouseDown(within(drawer).getByRole("tab",{name:"用量"}), { button: 0 });
@@ -144,7 +145,7 @@ it("clears an open pending drawer when the authenticated account scope changes",
  mocks.list.mockResolvedValueOnce({organizations:[org],nextCursor:null}).mockResolvedValueOnce({organizations:[other],nextCursor:null});
  const view=render(<PlatformOrganizationsScreen state="default"/>);
  await screen.findByText(org.name);
- fireEvent.click(screen.getByRole("button",{name:"详情与套餐"}));
+ fireEvent.click(screen.getByRole("button",{name:/^详情与套餐 · /}));
  await screen.findByRole("dialog",{name:"组织详情"});
  mocks.scope="account-b";
  view.rerender(<PlatformOrganizationsScreen state="default"/>);
@@ -160,7 +161,7 @@ it.each([[403,"NOT_PLATFORM_SUPERUSER","仅平台运营人员可以管理组织�
  mocks.list.mockResolvedValue({organizations:[org],nextCursor:null});
  mocks.detail.mockRejectedValue(new ApiError(status,code,null));
  render(<PlatformOrganizationsScreen state="default"/>);
- fireEvent.click(await screen.findByRole("button",{name:"详情与套餐"}));
+ fireEvent.click(await screen.findByRole("button",{name:/^详情与套餐 · /}));
  const drawer=await screen.findByRole("dialog",{name:"组织详情"});
  expect(await within(drawer).findByRole("alert")).toHaveTextContent(message);
 });
@@ -170,7 +171,7 @@ it("renders a save version conflict inside the drawer and preserves the edit",as
  mocks.detail.mockResolvedValue({organization:org,changes:[]});
  mocks.save.mockRejectedValue(new ApiError(409,"PLAN_VERSION_CONFLICT",null));
  render(<PlatformOrganizationsScreen state="default"/>);
- fireEvent.click(await screen.findByRole("button",{name:"详情与套餐"}));
+ fireEvent.click(await screen.findByRole("button",{name:/^详情与套餐 · /}));
  const drawer=await screen.findByRole("dialog",{name:"组织详情"});
  fireEvent.change(await within(drawer).findByLabelText("变更理由（写入审计记录）"),{target:{value:"keep this edit"}});
  fireEvent.click(within(drawer).getByRole("button",{name:"保存套餐"}));
@@ -236,7 +237,7 @@ it("retries detail in place, blocks no-op saves and protects a confirmed version
   mocks.detail.mockRejectedValueOnce(new Error("private failure")).mockResolvedValue(detail);
   mocks.save.mockResolvedValue({ ...org.plan, plan: "enterprise", version: 3 });
   render(<PlatformOrganizationsScreen state="default" />);
-  fireEvent.click(await screen.findByRole("button", { name: "详情与套餐" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^详情与套餐 · / }));
   fireEvent.click(await screen.findByRole("button", { name: "加载最新版本" }));
   const reason = await screen.findByLabelText("变更理由（写入审计记录）");
   const save = screen.getByRole("button", { name: "保存套餐" });
@@ -260,7 +261,7 @@ it("protects a plan with legacy billing generation and displays audit version an
     changes: [{ version: 7, previousPlan: null, plan: "ordinary", changedAt: "2026-12-01T00:00:00Z", actorId: "ops", reason: "go live" }],
   });
   render(<PlatformOrganizationsScreen state="default" />);
-  const trigger = await screen.findByRole("button", { name: "详情与套餐" });
+  const trigger = await screen.findByRole("button", { name: /^详情与套餐 · / });
   expect(trigger).toHaveAccessibleDescription(/Empty SaaS.*empty-saas/);
   fireEvent.click(trigger);
   const drawer = within(await screen.findByRole("dialog"));
@@ -276,7 +277,7 @@ it("localizes the platform organization directory and errors without exposing di
   mocks.detail.mockRejectedValue(new Error("private failure"));
   render(<I18nProvider initialLocale="en"><PlatformOrganizationsScreen state="default" /></I18nProvider>);
   await screen.findByText("Page 1 · 1 organization on this page");
-  fireEvent.click(screen.getByRole("button", { name: "Details and plan" }));
+  fireEvent.click(screen.getByRole("button", { name: "Details and plan · Empty SaaS" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not complete this action");
   expect(document.body).not.toHaveTextContent("private failure");
   expect(screen.getByRole("button", { name: "Load latest version" })).toBeEnabled();
@@ -299,7 +300,7 @@ it("keeps the selected organization and the member link in sync in the desktop s
     render(<PlatformOrganizationsScreen state="default" />);
     const panel = await screen.findByRole("region", { name: "组织详情" });
     expect(await within(panel).findByRole("link", { name: "成员" })).toHaveAttribute("href", "/platform-admin/members?organization=empty-saas");
-    fireEvent.click(within(screen.getByRole("row", { name: /Other/ })).getByRole("button", { name: "详情与套餐" }));
+    fireEvent.click(within(screen.getByRole("row", { name: /Other/ })).getByRole("button", { name: /^详情与套餐 · / }));
     await waitFor(() => expect(screen.getByRole("link", { name: "成员" })).toHaveAttribute("href", "/platform-admin/members?organization=other-id"));
     expect(screen.queryByRole("dialog")).toBeNull();
   } finally {
@@ -346,7 +347,7 @@ it("can discard a local plan edit and look up changes without issuing a mutation
     { version: 5, plan: "ordinary", previousPlan: null, reason: "First order", actorId: "sam", changedAt: "2025-12-01T00:00:00Z" },
   ] });
   render(<PlatformOrganizationsScreen state="default" />);
-  fireEvent.click(await screen.findByRole("button", { name: "详情与套餐" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^详情与套餐 · / }));
   const reason = await screen.findByLabelText("变更理由（写入审计记录）");
   fireEvent.change(reason, { target: { value: "Correction" } });
   fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));

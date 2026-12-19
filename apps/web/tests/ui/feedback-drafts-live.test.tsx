@@ -457,6 +457,68 @@ it("draft editor reopens persisted tags and saves an unconfirmed addition", asyn
   fireEvent.change(screen.getByTestId("feedback-tags-input"), {target:{value:"新标签"}});
   fireEvent.click(screen.getByTestId("draft-edit-save"));
   await waitFor(() => expect(callsTo("/feedback/drafts/d1", "PATCH")[0]?.[1]?.body).toEqual({tags:["旧标签","新标签"]}));
+  expect(await screen.findByTestId("feedback-tags-chip-新标签")).toBeVisible();
+  expect(screen.getByTestId("feedback-tags-input")).toHaveValue("");
+  expect(screen.getByTestId("draft-edit-save")).toBeDisabled();
+});
+
+describe("编辑草稿的保存和删除互斥", () => {
+  it.each(["取消", "Escape", "删除失败"])("%s 后保留尚未保存的正文和标签，只显示编辑器", async action => {
+    apiRequest.mockImplementation(async (_path: string, opts?: { method?: string }) => {
+      if (opts?.method === "DELETE") throw new Error("offline");
+      return { items: [draft({ tags: ["原标签"] })] };
+    });
+    render(<DesignLoopDraftsScreen />);
+    fireEvent.click(await screen.findByTestId("draft-open-d1"));
+    fireEvent.change(screen.getByTestId("draft-edit-body"), { target: { value: "未保存的正文" } });
+    fireEvent.change(screen.getByTestId("feedback-tags-input"), { target: { value: "未回车" } });
+    fireEvent.click(screen.getByTestId("draft-edit-delete"));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.queryByTestId("draft-edit-drawer")).toBeNull();
+    if (action === "Escape") fireEvent.keyDown(screen.getByTestId("drafts-delete-confirm"), { key: "Escape" });
+    else fireEvent.click(screen.getByTestId(action === "取消" ? "drafts-delete-confirm-no" : "drafts-delete-confirm-yes"));
+    const body = await screen.findByTestId("draft-edit-body");
+    expect(body).toHaveValue("未保存的正文");
+    await waitFor(() => expect(body).toHaveFocus());
+    expect(screen.queryByTestId("drafts-delete-confirm")).toBeNull();
+    expect(screen.getByTestId("feedback-tags-input")).toHaveValue("未回车");
+    expect(screen.getByTestId("feedback-tags-chip-原标签")).toBeVisible();
+    expect(callsTo("/feedback/drafts/d1", "PATCH")).toHaveLength(0);
+    expect(callsTo("/feedback/drafts/d1", "DELETE")).toHaveLength(action === "删除失败" ? 1 : 0);
+    if (action === "删除失败") expect(screen.getByTestId("drafts-action-error")).toHaveTextContent("没能删除");
+  });
+
+  it("正文超长即时关联错误，修正后保存期间拦截关闭、删除和重复修改", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    apiRequest.mockImplementation(async (_path: string, opts?: { method?: string }) => {
+      if (opts?.method === "PATCH") { await pending; return { draft: draft({ detail: "修改正文" }) }; }
+      return { items: [draft()] };
+    });
+    render(<DesignLoopDraftsScreen />);
+    fireEvent.click(await screen.findByTestId("draft-open-d1"));
+    const body = screen.getByTestId("draft-edit-body");
+    const save = screen.getByTestId("draft-edit-save");
+    expect(save).toBeDisabled();
+    const limit = feedbackLoop.operations.updateFeedbackDraft.in.shape.detail.unwrap().maxLength!;
+    fireEvent.change(body, { target: { value: "超".repeat(limit + 1) } });
+    expect(body).toHaveAttribute("aria-invalid", "true");
+    expect(body).toHaveAccessibleDescription(/减少 1 个字符/);
+    expect(save).toBeDisabled();
+    fireEvent.change(body, { target: { value: "修改正文" } });
+    expect(body).toHaveAttribute("aria-invalid", "false");
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    fireEvent.keyDown(body, { key: "Escape" });
+    expect(body).toHaveAttribute("readonly");
+    for (const id of ["draft-edit-save", "draft-edit-close", "draft-edit-delete", "draft-edit-refine", "feedback-tags-input"]) {
+      expect(screen.getByTestId(id)).toBeDisabled();
+    }
+    finish();
+    await waitFor(() => expect(body).not.toHaveAttribute("readonly"));
+    expect(save).toBeDisabled();
+    expect(callsTo("/feedback/drafts/d1", "PATCH")).toHaveLength(1);
+  });
 });
 
 describe("迭代 34：草稿是他唯一的那一份", () => {

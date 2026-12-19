@@ -365,6 +365,28 @@ describe("#464 画布模板库（/canvas/template-admin）只画真实响应", (
     await waitFor(() => expect(posts[0]).toMatchObject({ ...chrome, displayName: "画像新版" }));
   });
 
+  it("只编辑标签时忽略重复草稿，直接保存尚未按回车的最后一项", async () => {
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return jsonResponse({ displayName: "用户画像" });
+      }
+      return jsonResponse({ templates: [template({ tags: ["AIDT"] })] });
+    }));
+    renderApp(<TemplateAdmin previewRole="facilitator" />);
+    fireEvent.click(await screen.findByTestId("tpladmin-rename-persona-3"));
+    const save = screen.getByTestId("tpladmin-create-submit");
+    const tag = screen.getByTestId("tpladmin-create-tag-input");
+    expect(save).toBeDisabled();
+    fireEvent.change(tag, { target: { value: " aidt " } });
+    expect(save).toBeDisabled();
+    fireEvent.change(tag, { target: { value: "  用户   研究  " } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(posts).toEqual([expect.objectContaining({ displayName: "用户画像", tags: ["AIDT", "用户 研究"] })]));
+  });
+
   it("观察者视角不挂写入口——降噪；真正的拒绝仍在服务端", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ templates: [template()] })));
 
@@ -455,6 +477,63 @@ describe("2026-08-23 新建只问名字——分区/key/生命周期都不在这
     expect(within(dialog).queryByTestId("tpladmin-create-visibility")).toBeNull();
   });
 
+  it("小窗口可滚动，Esc 取消后将焦点还给新建按钮", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ templates: [] })));
+    renderApp(<TemplateAdmin previewRole="facilitator" />);
+    await screen.findByTestId("tpladmin-empty");
+    const opener = screen.getByTestId("tpladmin-create");
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "新建画布模板" });
+    expect(dialog).toHaveClass("overflow-y-auto");
+    const name = within(dialog).getByTestId("tpladmin-create-name");
+    expect(name).toHaveFocus();
+    fireEvent.keyDown(name, { key: "Escape" });
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it("输入法确认不新建，名称回车只提交一次，失败后保留草稿并恢复编辑", async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return pending;
+      }
+      return jsonResponse({ templates: [] });
+    }));
+    renderApp(<TemplateAdmin previewRole="facilitator" />);
+    await screen.findByTestId("tpladmin-empty");
+    fireEvent.click(screen.getByTestId("tpladmin-create"));
+    const name = await screen.findByTestId("tpladmin-create-name");
+    const tag = screen.getByTestId("tpladmin-create-tag-input");
+    fireEvent.change(tag, { target: { value: "AIDT" } });
+    fireEvent.keyDown(tag, { key: "Enter" });
+    fireEvent.change(tag, { target: { value: " aidt " } });
+    fireEvent.compositionStart(name);
+    fireEvent.change(name, { target: { value: "工作坊" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(name).toBeEnabled();
+    expect(posts).toHaveLength(0);
+    fireEvent.compositionEnd(name);
+    fireEvent.keyDown(name, { key: "Enter" });
+    fireEvent.keyDown(name, { key: "Enter" });
+    fireEvent.keyDown(name, { key: "Escape" });
+    expect(name).toBeDisabled();
+    expect(tag).toBeDisabled();
+    expect(screen.getByTestId("tpladmin-create-close")).toBeDisabled();
+    expect(screen.getByTestId("tpladmin-create-cancel")).toBeDisabled();
+    expect(screen.getByTestId("tpladmin-create-submit")).toBeDisabled();
+    await waitFor(() => expect(posts).toEqual([expect.objectContaining({ tags: ["AIDT"] })]));
+    finish(jsonResponse({ reasonCode: "FORBIDDEN" }, 403));
+    await screen.findByTestId("tpladmin-create-error");
+    expect(name).toBeEnabled();
+    expect(tag).toHaveValue(" aidt ");
+    expect(screen.getByTestId("tpladmin-create-submit")).toBeEnabled();
+  });
+
   it("提交打的是 POST /canvas/templates，key 由显示名派生、sections 为空、visibility 默认 org-wide；建完立刻打开编辑面板", async () => {
     const posts: { path: string; body: Record<string, unknown> }[] = [];
     let listCalls = 0;
@@ -488,11 +567,13 @@ describe("2026-08-23 新建只问名字——分区/key/生命周期都不在这
     fireEvent.click(screen.getByTestId("tpladmin-create"));
     await screen.findByTestId("tpladmin-create-dialog");
     fireEvent.change(screen.getByTestId("tpladmin-create-name"), { target: { value: "SWOT 分析" } });
+    fireEvent.change(screen.getByTestId("tpladmin-create-tag-input"), { target: { value: "  战略  " } });
     fireEvent.click(screen.getByTestId("tpladmin-create-submit"));
 
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]!.path).toBe("/canvas/templates");
     expect(posts[0]!.body["displayName"]).toBe("SWOT 分析");
+    expect(posts[0]!.body["tags"]).toEqual(["战略"]);
     expect(posts[0]!.body["sections"]).toEqual([]);
     expect(posts[0]!.body["visibility"]).toBe("org-wide");
     expect(posts[0]!.body["underlyingType"]).toBe("canvas");
@@ -507,6 +588,7 @@ describe("2026-08-23 新建只问名字——分区/key/生命周期都不在这
     // （`Design.pdf` §3.1「保存只改元数据，不动字段与画布」）——这里断言标题上是
     // 刚建出来的那个名字，不再找一个已经不存在的名字输入框。
     expect(within(panel).getByTestId("tpladmin-editor-title")).toHaveTextContent("SWOT 分析");
+    expect(within(panel).getByTestId("tpladmin-editor-close")).toHaveFocus();
   });
 
   it("key 撞车（TEMPLATE_KEY_CONFLICT）时自动换一段随机后缀重试，使用者看不到这次冲突", async () => {
@@ -920,6 +1002,7 @@ describe("2026-08-22 模板管理可用性改进", () => {
     fireEvent.click(screen.getByTestId("admin-canvasadmin-view-toggle-list"));
     fireEvent.click(screen.getByTestId("tpladmin-clear-filters"));
     expect(screen.getByTestId("tpladmin-search")).toHaveValue("");
+    expect(screen.getByTestId("tpladmin-search")).toHaveFocus();
     expect(screen.getByTestId("admin-canvasadmin-view-toggle-list")).toHaveAttribute("aria-pressed","true");
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -1120,6 +1203,8 @@ describe("2026-08-22 模板管理可用性改进", () => {
     expect(within(panel).getByTestId("tpladmin-editor-step-1")).toBeInTheDocument();
     // 左栏如实说「还没有字段」，不是画一个假的空列表。
     expect(within(panel).getByTestId("tpladmin-editor-no-fields")).toBeInTheDocument();
+    expect(within(panel).getByTestId("tpladmin-editor-health")).toHaveTextContent("先添加字段");
+    expect(within(panel).queryByTestId("tpladmin-editor-health-all-placed")).toBeNull();
   });
 
   it("提取字段 → 加入 → 输出结构 JSON 立刻多出对应键（Design.pdf §7 第 8 条）", async () => {

@@ -12,10 +12,12 @@ import { TagInput } from "@/components/ui/tag-input";
  * `Design.pdf` §3.2 的判据没有任何放宽，仍由共享组件逐条满足。
  */
 export function TemplateTagInput({
-  value, onChange, knownTags, disabled = false, testIdPrefix = "tpladmin-tag",
+  value, onChange, knownTags, draft, onDraftChange, disabled = false, testIdPrefix = "tpladmin-tag",
 }: {
   readonly value: readonly string[];
   readonly onChange: (next: readonly string[]) => void;
+  readonly draft?: string;
+  readonly onDraftChange?: (next: string) => void;
   /** `标签 → 有多少个模板在用`，由调用方从真实模板列表聚合。 */
   readonly knownTags: ReadonlyMap<string, number>;
   readonly disabled?: boolean;
@@ -25,6 +27,8 @@ export function TemplateTagInput({
     <TagInput
       value={value}
       onChange={onChange}
+      draft={draft}
+      onDraftChange={onDraftChange}
       knownTags={knownTags}
       noteFor={(n) => `${String(n)} 个模板在用`}
       disabled={disabled}

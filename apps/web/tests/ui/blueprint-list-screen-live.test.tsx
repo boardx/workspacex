@@ -106,6 +106,40 @@ describe("BP-05 /tpl/list：登录 → 真实列表（无编造字段）", () =>
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("matches reversed words across name and ID and announces the filtered count in both views", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([
+      { ...REAL_ROW, name: "八期研讨会" },
+      { ...REAL_ROW, blueprintId: "bp-real-2", name: "八期研讨会 副本" },
+    ]));
+    render(<BlueprintListScreenLive />);
+    await screen.findByTestId("tpl-live-card-bp-real-1");
+    const search = screen.getByTestId("tpl-live-search");
+    const stats = screen.getByTestId("tpl-live-stats");
+    expect(stats).toHaveAttribute("role", "status");
+    expect(stats).toHaveAttribute("aria-atomic", "true");
+    expect(search).toHaveAttribute("aria-describedby", stats.id);
+    fireEvent.change(search, { target: { value: "研讨会　八期" } });
+    expect(stats).toHaveTextContent("显示 2 / 2 项");
+    fireEvent.change(search, { target: { value: "研讨会  ＢＰ－ＲＥＡＬ－２ 八期" } });
+    expect(stats).toHaveTextContent("显示 1 / 2 项");
+    expect(screen.queryByTestId("tpl-live-card-bp-real-1")).toBeNull();
+    expect(screen.getByTestId("tpl-live-card-bp-real-2")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("admin-blueprint-view-toggle-list"));
+    expect(screen.getByTestId("tpl-live-list-row-bp-real-2")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tpl-live-reset"));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(screen.getAllByTestId("tpl-live-card-name")).toHaveLength(2);
+    fireEvent.change(search, { target: { value: "副本 bp-real-1" } });
+    expect(stats).toHaveTextContent("显示 0 / 2 项");
+    const reset = screen.getByTestId("tpl-live-reset");
+    reset.focus();
+    fireEvent.click(reset);
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("focuses new template name, clears stale validation, cancels and returns focus", async () => {
     render(<BlueprintListScreenLive />);
     await screen.findByTestId("tpl-live-card-bp-real-1");
@@ -128,6 +162,11 @@ describe("BP-05 /tpl/list：登录 → 真实列表（无编造字段）", () =>
     expect(copy).toBeDisabled();
     fireEvent.click(copy);
     expect((await screen.findByTestId("tpl-live-created")).querySelector("a")).toHaveAttribute("href", "/tpl/designer?blueprintId=bp-real-2");
+    fireEvent.change(screen.getByTestId("tpl-live-search"), { target: { value: "蓝本" } });
+    fireEvent.click(screen.getByRole("button", { name: "关闭模板保存提示" }));
+    expect(screen.queryByTestId("tpl-live-created")).toBeNull();
+    expect(screen.getByTestId("tpl-live-search")).toHaveFocus();
+    expect(screen.getByTestId("tpl-live-search")).toHaveValue("蓝本");
     expect(postCalls).toHaveLength(1);
   });
 

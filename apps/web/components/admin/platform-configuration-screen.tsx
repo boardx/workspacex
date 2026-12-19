@@ -19,28 +19,53 @@ export function PlatformConfigurationScreen({ state }: { state: UiState }) {
   return <OperatorSessionBoundary><ConfigurationBody state={state} /></OperatorSessionBoundary>;
 }
 
+// Stable URLs must survive label translations and navigation reordering.
+const sections = {
+  "平台能力与治理": "governance", "AI 基础配置": "ai", "数据治理": "telemetry",
+  "订阅与套餐": "subscriptions", "积分": "credits", "支付渠道": "payments", "聊天": "chat",
+  "Agent 与 Skill": "capabilities", "研究": "research", "访谈": "interviews", "问卷": "surveys",
+  "画布": "canvas", "项目": "projects", "知识图谱与检索": "knowledge", "录音与转录": "transcription",
+  Workflow: "workflow", "反馈": "feedback", "运行诊断": "diagnostics", "组织首页": "home",
+} satisfies Record<ConfigurationSection, string>;
+type Market = "cn" | "us";
+
 function ConfigurationBody({ state }: { state: UiState }) {
   const { t, locale } = useI18n();
   const [category, setCategory] = useState<ConfigurationCategory>("module");
   const [selected, setSelected] = useState<Record<ConfigurationCategory, ConfigurationSection>>({ module: "积分", system: configurationGroups.system[0] });
   const group = selected[category];
-  function select(key: ConfigurationCategory, name = selected[key]) {
+  const [market, setMarket] = useState<Market>("cn");
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    function restore() {
+      const params = new URLSearchParams(window.location.search);
+      const section = params.get("section");
+      const key = configurationGroups.system.some(name => sections[name] === section) ? "system" : "module";
+      const target = configurationGroups[key].find(name => sections[name] === section) ?? "积分";
+      setCategory(key);
+      setSelected(previous => ({ ...previous, [key]: target }));
+      setMarket(params.get("market") === "us" ? "us" : "cn");
+      setReady(true);
+    }
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+
+  function select(key: ConfigurationCategory, name = selected[key], nextMarket = market) {
+    if (key === category && name === group && nextMarket === market) return;
     setCategory(key);
     setSelected(previous => ({ ...previous, [key]: name }));
-    // A telemetry deep link should not reopen its consent panel once another group is selected.
+    setMarket(nextMarket);
     const url = new URL(window.location.href);
-    if (url.searchParams.get("section") === "telemetry" && name !== "数据治理") {
-      url.searchParams.delete("section");
-      window.history.replaceState(window.history.state, "", url);
-    }
+    url.searchParams.set("section", sections[name]);
+    if (nextMarket === "us") url.searchParams.set("market", "us");
+    else url.searchParams.delete("market");
+    window.history.pushState(window.history.state, "", url);
   }
-  const [market, setMarket] = useState<"cn" | "us">("cn");
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("section") === "telemetry") {
-      setCategory("system");
-      setSelected(previous => ({ ...previous, system: "数据治理" }));
-    }
-  }, []);
+
+  // Never mount the default credit editor (or read its prices) before restoring the requested group.
+  if (!ready) return <p role="status">{t("catalog.loading")}</p>;
   const isChinese = locale === "zh-CN";
   const title = t("adminNavigation.item.configuration");
 
@@ -76,7 +101,7 @@ function ConfigurationBody({ state }: { state: UiState }) {
           <div role="group" aria-label={isChinese ? "计费市场" : "Billing market"} className="flex flex-wrap gap-2">
             {(["cn", "us"] as const).map((option) => (
               <Button key={option} type="button" variant={market === option ? "secondary" : "ghost"}
-                aria-pressed={market === option} onClick={() => setMarket(option)}>
+                aria-pressed={market === option} onClick={() => select(category, group, option)}>
                 {option === "cn" ? (isChinese ? "中国市场" : "China") : (isChinese ? "美国市场" : "United States")}
               </Button>
             ))}

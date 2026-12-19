@@ -142,7 +142,8 @@ describe("MCP 服务器屏：真实数据的卡片目录 + 面板", () => {
     expect(drawer).toHaveTextContent("Salesforce 桥接");
     expect(drawer).toHaveTextContent("待安全评审");
     expect(drawer).toHaveTextContent("3 个");
-    expect(drawer).toHaveTextContent("2026-08-23T22:57:21.861Z");
+    const instant = "2026-08-23T22:57:21.861Z";
+    expect(drawer.querySelector('time[datetime="' + instant + '"]')).toHaveTextContent(new Date(instant).toLocaleString("zh-CN"));
 
     expect(within(drawer).getByTestId("admin-mcp-detail-crm-submit")).toBeDisabled();
     fireEvent.change(within(drawer).getByTestId("admin-mcp-detail-crm-endpoint"), {
@@ -162,6 +163,49 @@ describe("MCP 服务器屏：真实数据的卡片目录 + 面板", () => {
     await waitFor(() => expect(within(screen.getByTestId("admin-mcp-detail")).getByTestId("admin-mcp-detail-crm-tools")).toHaveTextContent("mcp:crm.search"));
     // 成功后重读列表——不把本地状态当成落库结果。
     await waitFor(() => expect(listMcpServers).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("admin-mcp-detail-crm-auth-token")).toHaveValue("");
+    fireEvent.change(screen.getByTestId("admin-mcp-detail-crm-endpoint"), { target: { value: "https://crm.example.com/new" } });
+    expect(screen.queryByTestId("admin-mcp-detail-crm-tools")).toBeNull();
+  });
+
+  it("重连拒绝非 HTTPS 地址和地址内凭据，更换地址后不再使用旧令牌", async () => {
+    render(<McpScreen state="default" />);
+    fireEvent.click(await screen.findByTestId("admin-mcp-card-crm"));
+    const endpoint = screen.getByTestId("admin-mcp-detail-crm-endpoint");
+    const token = screen.getByTestId("admin-mcp-detail-crm-auth-token");
+    const submit = screen.getByTestId("admin-mcp-detail-crm-submit");
+    fireEvent.change(endpoint, { target: { value: "http://crm.example.com" } });
+    expect(endpoint).toHaveAccessibleDescription("请填写完整的 HTTPS 地址。");
+    expect(submit).toBeDisabled();
+    fireEvent.change(token, { target: { value: "discard" } });
+    fireEvent.change(endpoint, { target: { value: "https://test:sample@crm.example.com" } });
+    expect(token).toHaveValue("");
+    expect(endpoint).toHaveAccessibleDescription(/请移除网址中的用户名和密码/);
+    expect(submit).toBeDisabled();
+    fireEvent.submit(screen.getByTestId("admin-mcp-detail-crm-rediscover"));
+    expect(discoverRemoteMcpTools).not.toHaveBeenCalled();
+  });
+
+  it("重连表单阻止重复提交、立即清除令牌，错误不回显原文且修改后消失", async () => {
+    let reject!: (error: Error) => void;
+    discoverRemoteMcpTools.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    render(<McpScreen state="default" />);
+    fireEvent.click(await screen.findByTestId("admin-mcp-card-crm"));
+    const form = screen.getByTestId("admin-mcp-detail-crm-rediscover");
+    const token = screen.getByTestId("admin-mcp-detail-crm-auth-token");
+    fireEvent.change(screen.getByTestId("admin-mcp-detail-crm-endpoint"), { target: { value: "https://crm.example.com" } });
+    fireEvent.change(token, { target: { value: "one-use" } });
+    expect(screen.getByTestId("admin-mcp-detail-crm-submit")).toHaveAttribute("type", "submit");
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(discoverRemoteMcpTools).toHaveBeenCalledTimes(1);
+    expect(token).toHaveValue("");
+    expect(token).toBeDisabled();
+    reject(new Error("sensitive upstream error"));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("请检查端点和鉴权信息后重试");
+    expect(form).not.toHaveTextContent("sensitive upstream error");
+    fireEvent.change(token, { target: { value: "another" } });
+    expect(within(form).queryByRole("alert")).toBeNull();
   });
 
   it("④′ 重新连接失败：原样显示 reasonCode，不翻译成「请重试」", async () => {
@@ -174,6 +218,7 @@ describe("MCP 服务器屏：真实数据的卡片目录 + 面板", () => {
     fireEvent.change(within(drawer).getByTestId("admin-mcp-detail-crm-endpoint"), { target: { value: "https://10.0.0.5/sse" } });
     fireEvent.click(within(drawer).getByTestId("admin-mcp-detail-crm-submit"));
     expect(await within(drawer).findByTestId("admin-mcp-detail-crm-error")).toHaveTextContent("MCP_ENDPOINT_HOST_NOT_PUBLIC");
+    expect(drawer).toHaveTextContent("请使用可公开访问的服务器地址");
   });
 
   it("⑤ 面板如实写明契约里没有注销操作；没有假的删除按钮", async () => {
@@ -181,14 +226,38 @@ describe("MCP 服务器屏：真实数据的卡片目录 + 面板", () => {
     await screen.findByTestId("admin-mcp-list");
     fireEvent.click(screen.getByTestId("admin-mcp-card-deepwiki"));
     const drawer = screen.getByTestId("admin-mcp-detail");
-    expect(drawer).toHaveTextContent("没有注销服务器的操作");
+    expect(drawer).toHaveTextContent("暂不支持注销服务器");
+    expect(drawer).not.toHaveTextContent(/I-6|SSRF|registerMcpServer|未接线/);
     expect(within(drawer).queryByRole("button", { name: /删除|注销/ })).toBeNull();
+  });
+
+  it("权限失效时关闭凭据抽屉，重新读取成功后才能打开全新表单", async () => {
+    const { ApiError } = await import("@/lib/api-client");
+    let reject!: (error: Error) => void;
+    render(<McpScreen state="default" />);
+    await screen.findByTestId("admin-mcp-list");
+    listMcpServers.mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }));
+    fireEvent.click(screen.getByTestId("admin-mcp-refresh"));
+    fireEvent.click(screen.getByTestId("admin-mcp-add"));
+    fireEvent.change(screen.getByTestId("admin-mcp-remote-auth-token"), { target: { value: "temporary" } });
+    reject(new ApiError(403, null, {}));
+    expect(await screen.findByTestId("admin-mcp-error")).toHaveTextContent("没有查看这块内容的权限");
+    expect(screen.queryByTestId("admin-mcp-panel")).toBeNull();
+    expect(screen.getByTestId("admin-mcp-add")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("admin-mcp-retry"));
+    expect(screen.getByTestId("admin-mcp-add")).toBeDisabled();
+    await screen.findByTestId("admin-mcp-list");
+    expect(screen.queryByTestId("admin-mcp-panel")).toBeNull();
+    fireEvent.click(screen.getByTestId("admin-mcp-add"));
+    expect(screen.getByTestId("admin-mcp-remote-auth-token")).toHaveValue("");
+    expect(discoverRemoteMcpTools).not.toHaveBeenCalled();
   });
 
   it("读取失败：显示错误与重试，不是空态", async () => {
     listMcpServers.mockRejectedValueOnce(new Error("gateway down"));
     render(<McpScreen state="default" />);
-    expect(await screen.findByTestId("admin-mcp-error")).toHaveTextContent("gateway down");
+    expect(await screen.findByTestId("admin-mcp-error")).toHaveTextContent("上游服务暂时不可用");
+    expect(screen.getByTestId("admin-mcp-error")).not.toHaveTextContent("gateway down");
     expect(screen.queryByTestId("admin-mcp-empty")).toBeNull();
     fireEvent.click(screen.getByTestId("admin-mcp-retry"));
     await screen.findByTestId("admin-mcp-list");

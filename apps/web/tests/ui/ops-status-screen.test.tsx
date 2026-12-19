@@ -227,6 +227,59 @@ describe("OPS-1 运营状态屏——服务可用性", () => {
 });
 
 describe("platform operator diagnostics", () => {
+  const initialUrl = window.location.href;
+  const initialState = window.history.state;
+  afterEach(() => window.history.replaceState(initialState, "", initialUrl));
+
+  it("restores safe tabs and navigates history without reloading panels or exposing diagnostic fields", () => {
+    apiRequest.mockResolvedValue({});
+    window.history.replaceState({ source: "admin" }, "", "/platform-admin/ops-status?org=demo&tab=mail#health");
+    render(<OpsStatusScreen state="default" />);
+    const active = (name: string) => expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+    active("邮件诊断");
+    const reads = apiRequest.mock.calls.length;
+    const input = screen.getByTestId("admin-ops-status-test-mail-to");
+    fireEvent.change(input, { target: { value: "local@example.org" } });
+    for (const [name, value] of [["模型消费", "cost"], ["记忆管理", "memory"], ["服务可用性", "uptime"]] as const) {
+      fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+      active(name);
+      expect(window.location.search).toBe("?org=demo&tab=" + value);
+      expect(window.location.hash).toBe("#health");
+      expect(window.history.state).toEqual({ source: "admin" });
+    }
+    for (const [value, name] of [["cost", "模型消费"], ["memory", "记忆管理"], ["other", "服务可用性"], ["mail", "邮件诊断"]] as const) {
+      window.history.replaceState(null, "", "?tab=" + value);
+      fireEvent(window, new PopStateEvent("popstate"));
+      active(name);
+    }
+    expect(screen.getByTestId("admin-ops-status-test-mail-to")).toHaveValue("local@example.org");
+    expect(apiRequest).toHaveBeenCalledTimes(reads);
+  });
+
+  it("validates both diagnostic addresses on blur, allows a blank test recipient and clears errors on correction", () => {
+    apiRequest.mockResolvedValue({});
+    window.history.replaceState(null, "", "?tab=mail");
+    render(<OpsStatusScreen state="default" />);
+    const mail = screen.getByTestId("admin-ops-status-test-mail-to");
+    const throttle = screen.getByTestId("admin-ops-status-reset-throttle-email");
+    fireEvent.blur(mail);
+    expect(mail).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByTestId("admin-ops-status-test-mail-send")).toBeEnabled();
+    expect(screen.getByTestId("admin-ops-status-reset-throttle-check")).toBeDisabled();
+    for (const input of [mail, throttle]) {
+      fireEvent.change(input, { target: { value: "bad@address" } });
+      fireEvent.blur(input);
+      expect(input).toHaveAccessibleDescription("请填写有效的邮箱地址。");
+      fireEvent.submit(input.closest("form")!);
+      expect(input).toHaveFocus();
+      fireEvent.change(input, { target: { value: "valid@example.org" } });
+      expect(input).toHaveAttribute("aria-invalid", "false");
+      expect(input).not.toHaveAttribute("aria-describedby");
+    }
+    expect(apiRequest.mock.calls.flat()).not.toContain("/system/mail/test");
+    expect(apiRequest.mock.calls.flat()).not.toContain("/auth/password-reset/inspect-throttle");
+  });
+
   it("uses both contract validators, locks the address and prevents repeat submissions", async () => {
     let done!: (value: unknown) => void;
     const pending = new Promise((resolve) => { done = resolve; });
@@ -302,4 +355,53 @@ it("navigates interruptions separately from missing checks and can return to cur
   expect(slider).toHaveValue("0");
   fireEvent.click(screen.getByRole("button", { name: "回到最新" }));
   expect(slider).toHaveValue("2");
+  fireEvent.click(screen.getByRole("button", { name: "上个异常时段" }));
+  expect(slider).toHaveValue("0");
+  expect(screen.getByRole("button", { name: "下个异常时段" })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("仅看中断"));
+  fireEvent.click(screen.getByRole("button", { name: "下个异常时段" }));
+  expect(slider).toHaveValue("1");
+});
+
+it("preserves the selected time and interruption filter across rolling windows, never showing stale checks on failure", async () => {
+  let reads = 0;
+  apiRequest.mockImplementation(async (path: string) => {
+    if (path !== "/system/uptime") return {};
+    reads++;
+    if (reads === 3) throw new Error("stale outage");
+    const start = Date.parse("2026-09-04T00:00:00Z") + (reads === 1 ? 0 : reads === 2 ? 16 : 90) * 60_000;
+    const time = (index: number) => new Date(start + index * 15 * 60_000).toISOString();
+    return {
+      configured: true, target: null, windowHours: 24, bucketMinutes: 15,
+      availabilityPercent: reads === 4 ? 100 : 0, totalChecks: 1, upChecks: reads === 4 ? 1 : 0,
+      buckets: Array.from({ length: 4 }, (_, index) => {
+        const checked = index === (reads === 1 ? 1 : 0);
+        return {
+          from: time(index), to: time(index + 1), checks: checked ? 1 : 0,
+          downChecks: checked && reads !== 4 ? 1 : 0, status: !checked ? "no_data" : reads === 4 ? "up" : "down",
+        };
+      }),
+    };
+  });
+  render(<OpsStatusScreen state="default" />);
+  fireEvent.click(await screen.findByText("查看分时明细"));
+  fireEvent.click(screen.getByLabelText("仅看中断"));
+  fireEvent.click(screen.getByRole("button", { name: "上个异常时段" }));
+  expect(screen.getByRole("slider")).toHaveValue("1");
+  expect(screen.getByRole("button", { name: "下个异常时段" })).toBeDisabled();
+  fireEvent.click(screen.getByText("刷新可用性"));
+  expect(await screen.findByRole("slider")).toHaveValue("0");
+  expect(screen.getByText("查看分时明细").closest("details")).toHaveAttribute("open");
+  expect(screen.getByLabelText("仅看中断")).toBeChecked();
+  expect(screen.getByRole("list", { name: "查看分时明细" }).children).toHaveLength(1);
+  expect(screen.getByTestId("uptime-selection")).toHaveTextContent("中断 1/1");
+  fireEvent.click(screen.getByText("刷新可用性"));
+  expect(await screen.findByTestId("admin-ops-status-uptime-failed")).not.toHaveTextContent("stale outage");
+  expect(screen.queryByTestId("admin-ops-status-uptime-bar")).toBeNull();
+  expect(screen.queryByTestId("uptime-selection")).toBeNull();
+  fireEvent.click(screen.getByText("刷新可用性"));
+  expect(await screen.findByRole("slider")).toHaveValue("3");
+  expect(screen.getByLabelText("仅看中断")).toBeChecked();
+  expect(screen.getByRole("button", { name: "上个异常时段" })).toBeDisabled();
+  expect(screen.queryByRole("list", { name: "查看分时明细" })).toBeNull();
 });

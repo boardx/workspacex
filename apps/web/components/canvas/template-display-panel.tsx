@@ -70,7 +70,9 @@ export function TemplateDisplayPanel({
             {health.fieldCount} 个字段 · {health.placedCount} 个已放到画布
           </span>
           {/* §6 规则②：字段没有对应 block ⇒ 报「未放置/未绑定，生成后会被丢弃」。 */}
-          {health.unplaced.length > 0 ? (
+          {health.fieldCount === 0 ? (
+            <span className="text-11 text-muted-foreground">先添加字段，再检查画布位置。</span>
+          ) : health.unplaced.length > 0 ? (
             <span className="text-11 text-warning-foreground" data-testid="tpladmin-editor-health-unplaced">
               未放置：{health.unplaced.map((s) => s.key).join("、")} —— 生成后会被丢弃
             </span>

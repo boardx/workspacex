@@ -230,7 +230,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
             <TableCell className="hidden text-right tabular-nums sm:table-cell">{org.billingSummary?.wallet.balance.toLocaleString(locale) ?? "—"}</TableCell>
             <TableCell className="px-1 text-right">
               <Button variant="ghost" size="icon" aria-describedby={`platform-org-${index}`} aria-haspopup={split ? undefined : "dialog"}
-                aria-pressed={split ? activeId === org.orgId : undefined} aria-label={t("platformOrgs.details")}
+                aria-pressed={split ? activeId === org.orgId : undefined} aria-label={`${t("platformOrgs.details")} · ${org.name}`}
                 className="h-7 w-6 after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
                 onClick={event => { detailTrigger.current = event.currentTarget; selectOrganization(org.orgId); }}>
                 <ChevronRight aria-hidden className="h-4 w-4" />
@@ -248,7 +248,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
         {filtered && <> · <span>{t("platformOrgs.filterResult", { shown: rows.length, total: data.organizations.length })}</span></>}
       </p>
     </>}
-    {(data || cursor) && <nav className="flex flex-wrap gap-2" aria-label={t("platformOrgs.pages")}>
+    {(next || cursor) && <nav className="flex flex-wrap gap-2" aria-label={t("platformOrgs.pages")}>
       <Button variant="outline" size="sm" disabled={!cursor} onClick={() => { clearSelection(); setHistory([]); }}>{t("platformOrgs.first")}</Button>
       <Button variant="outline" size="sm" disabled={!cursor} onClick={() => { clearSelection(); setHistory(values => values.slice(0, -1)); }}>{t("platformOrgs.previous")}</Button>
       <Button variant="outline" size="sm" disabled={!next || history.includes(next)}

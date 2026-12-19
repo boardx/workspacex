@@ -206,6 +206,41 @@ describe("Tool grant guardrails", () => {
     updatedBy: "admin", updatedAt: "2026-12-14T00:00:00Z",
   };
 
+  it("focuses the deep-linked category after the initial permission read without stealing focus on refresh", async () => {
+    let finish!: () => void;
+    const initial = new Promise(resolve => { finish = () => resolve({ items: [] }); });
+    mocks.listOrgToolCapabilityGrants.mockReturnValueOnce(initial).mockResolvedValue({ items: [] });
+    render(<I18nProvider initialLocale="en"><OrganizationToolsScreen category={binding.category} /></I18nProvider>);
+    const category = screen.getByTestId("org-tools-grant-category");
+    expect(category).toBeDisabled();
+    expect(category).not.toHaveFocus();
+    await act(async () => finish());
+    await waitFor(() => expect(category).toHaveFocus());
+    const refresh = screen.getByRole("button", { name: /Refresh/ });
+    refresh.focus();
+    fireEvent.click(refresh);
+    await screen.findByTestId("org-tools-grants-empty");
+    expect(refresh).toHaveFocus();
+  });
+
+  it("closes a stale edit and never upserts a removed binding after a successful refresh", async () => {
+    mocks.listOrgToolCapabilityGrants.mockResolvedValueOnce({ items: [binding] }).mockResolvedValue({ items: [] });
+    render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);
+    fireEvent.click(await screen.findByTestId("org-tools-grant-edit"));
+    fireEvent.click(screen.getByTestId("org-tools-grant-state-denied"));
+    const submit = screen.getByTestId("org-tools-grant-submit");
+    expect(submit).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
+    expect(await screen.findByTestId("org-tools-grant-error")).toHaveTextContent("This binding was removed");
+    expect(submit).not.toBeVisible();
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
+    expect(mocks.upsertOrgToolCapabilityGrant).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("org-tools-edit-binding"));
+    expect(screen.getByTestId("org-tools-grant-tool-ref")).toHaveValue("");
+    expect(screen.queryByTestId("org-tools-grant-error")).toBeNull();
+  });
+
   it("keeps writes locked when access is denied, then allows a read-only retry", async () => {
     mocks.listOrgToolCapabilityGrants.mockRejectedValueOnce(new ApiError(403, null, {})).mockResolvedValue({ items: [] });
     render(<I18nProvider initialLocale="en"><OrganizationToolsScreen /></I18nProvider>);

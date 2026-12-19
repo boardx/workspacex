@@ -7,7 +7,7 @@ import { TemplateStateFilter, TemplateViewSwitch } from "@/components/admin/temp
 import { ResourceCard } from "@/components/ui/resource-card";
 import * as React from "react";
 import Link from "next/link";
-import { Copy, Flag, Pencil, Plus, RefreshCw, Search, Workflow } from "lucide-react";
+import { Copy, Flag, Pencil, Plus, RefreshCw, Search, Workflow, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -58,6 +58,7 @@ export function BlueprintListScreenLive() {
 
 function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
   const { t: blueprintI18n, locale } = useI18n();
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const [query, setQuery] = React.useState("");
   const [state, setState] = React.useState<BlueprintFilter>("all");
   const [order, setOrder] = React.useState("default");
@@ -67,6 +68,10 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
     setDuration("");
     setQuery("");
     setState("all");
+  }
+  function clearFilters() {
+    resetFilters();
+    searchInput.current?.focus();
   }
 
   // 后台管理界面统一标准（2026-08-15，人类原话：「卡片也可以切换为列表」）——
@@ -169,13 +174,16 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
     }
   };
 
-  const term = query.normalize("NFKC").trim().toLocaleLowerCase(locale);
+  const terms = query.normalize("NFKC").toLocaleLowerCase(locale).split(/\s+/u).filter(Boolean);
   const tiers = Array.from(new Set((rows ?? []).map(row => row.durationTier)));
   const hasDuration = duration !== "";
-  const visible = (rows ?? []).filter(row =>
-    (state === "all" || state === row.state) && (!hasDuration || row.durationTier === duration) &&
-    [row.name, row.blueprintId].some(value => value.normalize("NFKC").toLocaleLowerCase(locale).includes(term)),
-  );
+  const visible = (rows ?? []).filter(row => {
+    if (state !== "all" && state !== row.state) return false;
+    if (hasDuration && row.durationTier !== duration) return false;
+    if (!terms.length) return true;
+    const text = [row.name, row.blueprintId].join(" ").normalize("NFKC").toLocaleLowerCase(locale);
+    return terms.every(term => text.includes(term));
+  });
   if (order === "name") visible.sort((a,b) => a.name.localeCompare(b.name, locale, { numeric: true, sensitivity: "base" }));
   if (order === "uses") visible.sort((a,b) => b.appliedProjectCount - a.appliedProjectCount);
   if (order === "version") visible.sort((a,b) => b.versionNumber - a.versionNumber);
@@ -208,7 +216,8 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <label className="relative flex min-w-0 flex-1 basis-full items-center sm:min-w-48 sm:basis-48">
           <Search aria-hidden className="pointer-events-none absolute left-2.5 h-4 w-4 text-muted-foreground" />
-          <Input type="search" className="h-9 w-full pl-8 text-13" data-testid="tpl-live-search"
+          <Input ref={searchInput} type="search" className="h-9 w-full pl-8 text-13" data-testid="tpl-live-search"
+            aria-describedby="tpl-live-stats"
             value={query} onChange={event => setQuery(event.target.value)}
             placeholder={blueprintI18n("blueprintFlow.findTemplate")} aria-label={blueprintI18n("blueprintFlow.findTemplate")} />
         </label>
@@ -229,10 +238,10 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
           <option value="version">{blueprintI18n("blueprintFlow.versionSort")}</option>
         </select>
         <TemplateViewSwitch module="blueprint" value={viewMode} onChange={setViewMode} />
-        {filtering && visible.length > 0 && <Button variant="ghost" size="sm" onClick={resetFilters} data-testid="tpl-live-reset">
+        {filtering && visible.length > 0 && <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="tpl-live-reset">
           {blueprintI18n("aiCatalog.clearFilters")}
         </Button>}
-        <span aria-live="polite" className="ml-auto text-12 tabular-nums text-muted-foreground" data-testid="tpl-live-stats">
+        <span id="tpl-live-stats" role="status" aria-live="polite" aria-atomic="true" className="ml-auto text-12 tabular-nums text-muted-foreground" data-testid="tpl-live-stats">
           {rows === null ? (listBusy ? blueprintI18n("brain.loading") : "—") : filtering ? blueprintI18n("blueprintFlow.matchesOf", { count: visible.length, total: rows.length }) : blueprintI18n("blueprintFlow.value1Items", { value1: String(visible.length) })}
         </span>
       </div>
@@ -270,6 +279,10 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
         <Button size="sm" variant="outline" asChild>
           <Link href={`/tpl/designer?blueprintId=${encodeURIComponent(created.id)}`}>{blueprintI18n("blueprintFlow.editDesign")}</Link>
         </Button>
+        <Button type="button" size="sm" variant="ghost" aria-label={blueprintI18n("blueprintFlow.dismissTemplateSaved")}
+          data-testid="tpl-live-dismiss-created" onClick={() => { setCreated(null); searchInput.current?.focus(); }}>
+          <X className="h-4 w-4" aria-hidden />
+        </Button>
       </div>}
       {copyError && <p className="break-words text-13 text-destructive" role="alert" data-testid="tpl-live-copy-error">{copyError}</p>}
       {listError !== null && (
@@ -290,7 +303,7 @@ function ProjectTemplateLibrary({ orgId }: { orgId: string }) {
         ) : !visible.length ? (
           <div className="space-y-3 rounded-card border border-dashed px-4 py-10 text-center text-13 text-muted-foreground" data-testid="tpl-live-no-results">
             <p>{blueprintI18n("blueprintFlow.noResults")}</p>
-            <Button variant="outline" onClick={resetFilters}>{blueprintI18n("aiCatalog.clearFilters")}</Button>
+            <Button variant="outline" onClick={clearFilters} data-testid="tpl-live-reset">{blueprintI18n("aiCatalog.clearFilters")}</Button>
           </div>
         ) : viewMode === "card" ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="tpl-live-grid">

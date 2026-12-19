@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { GripVertical, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -246,14 +247,15 @@ export function TemplateEditorPanel({
    */
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (recommendPickerOpen) setRecommendPickerOpen(false);
+      if (e.key !== "Escape" || e.isComposing || simulateOpen) return;
+      if (publishBlockers) setPublishBlockers(null);
+      else if (recommendPickerOpen) setRecommendPickerOpen(false);
       else if (promptOpen) setPromptOpen(false);
       else onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, promptOpen, recommendPickerOpen]);
+  }, [onClose, promptOpen, recommendPickerOpen, publishBlockers, simulateOpen]);
 
   function patchSection(sectionId: string, patch: Partial<SectionDraft>): void {
     setSections((prev) => prev.map((s) => (s.sectionId === sectionId ? { ...s, ...patch } : s)));
@@ -557,17 +559,29 @@ export function TemplateEditorPanel({
     }
   }
 
+  const opener = React.useRef<HTMLElement | null>(null);
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background" role="dialog" aria-modal="true" aria-labelledby="tpladmin-editor-title" data-testid="tpladmin-editor-panel">
+    <Dialog.Root open>
+    <Dialog.Portal>
+    <Dialog.Content className="fixed inset-0 z-50 flex flex-col bg-background" data-testid="tpladmin-editor-panel"
+      aria-describedby={undefined}
+      onEscapeKeyDown={event => event.preventDefault()}
+      onOpenAutoFocus={() => {
+        opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      }}
+      onCloseAutoFocus={event => {
+        event.preventDefault();
+        if (opener.current?.isConnected) opener.current.focus();
+      }}>
       {/* 顶栏 */}
       <header className="flex flex-none flex-wrap items-center gap-3 border-b border-border bg-card px-5 py-2.5">
         <Button size="icon" variant="ghost" aria-label="返回模板库" onClick={onClose} data-testid="tpladmin-editor-close">
           <X aria-hidden className="h-3.5 w-3.5" />
         </Button>
         <button type="button" className="rounded-control text-11 text-muted-foreground transition-colors duration-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={onClose}>模板库 ／</button>
-        <h1 id="tpladmin-editor-title" data-testid="tpladmin-editor-title" className="truncate text-14 font-bold">
+        <Dialog.Title asChild><h1 data-testid="tpladmin-editor-title" className="truncate text-14 font-bold">
           {row.displayName} · 模板编辑
-        </h1>
+        </h1></Dialog.Title>
         <span className="whitespace-nowrap rounded-xl bg-muted px-2 py-0.5 text-10 font-semibold text-muted-foreground" data-testid="tpladmin-editor-a1-badge">
           {paperSize} 横版 {PAPER_SIZE_MM[paperSize].w}×{PAPER_SIZE_MM[paperSize].h}mm ·
           内容区 {PAPER_SIZE_MM[paperSize].w - 20}×{PAPER_SIZE_MM[paperSize].h - 20}
@@ -1297,6 +1311,8 @@ export function TemplateEditorPanel({
           onClose={() => { setPromptOpen(false); setStep(2); }}
         />
       )}
-    </div>
+    </Dialog.Content>
+    </Dialog.Portal>
+    </Dialog.Root>
   );
 }

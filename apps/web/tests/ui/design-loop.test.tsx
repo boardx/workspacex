@@ -172,6 +172,50 @@ function mockInbox(items: InboxItem[], sources: { exception: "included" | "withh
 }
 
 describe("③ 收件箱三态", () => {
+  it("筛空提示与空箱分开，清空搜索保留系统异常显示设置和输入焦点", async () => {
+    apiRequest.mockImplementation(async (path: string, opts?: { query?: Record<string, string> }) => {
+      if (path === "/inbox/counts") return { ...baseCounts, byKind: { feedback: 0, exception: 1, design: 0 } };
+      if (path === "/inbox") return {
+        items: opts?.query?.q || opts?.query?.excludeKind ? [] : [exceptionItem()],
+        nextCursor: null, sources: { exception: "included" },
+      };
+      throw new Error(path);
+    });
+    render(<DesignLoopInboxScreen state="default" />);
+    fireEvent.click(await screen.findByTestId("inbox-empty-show-exceptions"));
+    await screen.findByTestId("inbox-card-E-1");
+    const search = screen.getByTestId("inbox-search");
+    fireEvent.change(search, { target: { value: "查无此项" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(await screen.findByTestId("inbox-no-results")).toHaveTextContent("没有符合当前筛选的条目");
+    expect(screen.queryByTestId("empty")).toBeNull();
+    fireEvent.click(screen.getByTestId("inbox-search-clear"));
+    await screen.findByTestId("inbox-card-E-1");
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(screen.getByTestId("inbox-toggle-show-exceptions")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("清除搜索时旧查询的迟到响应不能覆盖已恢复的列表", async () => {
+    let resolveSearch!: (result: unknown) => void;
+    apiRequest.mockImplementation(async (path: string, opts?: { query?: Record<string, string> }) => {
+      if (path === "/inbox/counts") return baseCounts;
+      if (opts?.query?.q) return new Promise(resolve => { resolveSearch = resolve; });
+      return { items: [feedbackItem()], nextCursor: null, sources: { exception: "included" } };
+    });
+    render(<DesignLoopInboxScreen state="default" />);
+    await screen.findByTestId("inbox-card-B-1");
+    const search = screen.getByTestId("inbox-search");
+    fireEvent.change(search, { target: { value: "旧查询" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() => expect(resolveSearch).toBeTypeOf("function"));
+    fireEvent.keyDown(search, { key: "Escape" });
+    await screen.findByTestId("inbox-card-B-1");
+    await act(async () => { resolveSearch({ items: [], nextCursor: null, sources: { exception: "included" } }); });
+    expect(screen.getByTestId("inbox-card-B-1")).toBeInTheDocument();
+    expect(search).toHaveFocus();
+  });
+
   it("读取中 ⇒ loading；回空 ⇒ empty", async () => {
     let resolve!: (v: unknown) => void;
     apiRequest.mockImplementation((path: string) => {
@@ -3972,6 +4016,34 @@ describe("工作台首屏不再指向已经不存在的东西", () => {
     expect((screen.getByTestId("project-dialog-problem") as HTMLTextAreaElement).value).toBe(DESIGN_WORKBENCH_STARTERS[0]!.prompt);
   });
 
+  it("项目名与标签按任意顺序组合，首词请求服务端，其余在对应项目内匹配", async () => {
+    const projects = [
+      project({ id: "p1", name: "会员中心", tags: ["移动端", "Beta"] }),
+      project({ id: "p2", name: "会员活动", tags: ["桌面端"] }),
+      project({ id: "p3", name: "其他项目", tags: ["移动端"] }),
+    ];
+    apiRequest.mockImplementation(async (path: string, opts?: { query?: Record<string, string> }) => {
+      if (path !== "/pm-designs") throw new Error(path);
+      const q = opts?.query?.q ?? "";
+      return { items: projects.filter(item => [item.name, ...item.tags].some(field => field.includes(q))) };
+    });
+    render(<DesignWorkbenchHome state="default" />);
+    await screen.findByTestId("project-card-p2");
+    const search = screen.getByTestId("workbench-search");
+    for (const value of ["移动端  会员 beta", "会员　移动端"]) {
+      fireEvent.change(search, { target: { value } });
+      fireEvent.keyDown(search, { key: "Enter" });
+      await waitFor(() => expect(screen.queryByTestId("workbench-refreshing")).toBeNull());
+      expect(screen.getByTestId("project-card-p1")).toBeInTheDocument();
+      expect(screen.queryByTestId("project-card-p2")).toBeNull();
+      expect(screen.queryByTestId("project-card-p3")).toBeNull();
+    }
+    fireEvent.click(screen.getByTestId("workbench-clear-filters"));
+    await screen.findByTestId("project-card-p3");
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+  });
+
   it("搜索筛空 ⇒ 说「被筛掉了」并给清除按钮，而不是说「还没有设计项目」", async () => {
     /*
      * ⭐ 反证锚点：把两种空合回一种 ⇒ 这条红。
@@ -3988,9 +4060,11 @@ describe("工作台首屏不再指向已经不存在的东西", () => {
     const box = await screen.findByTestId("empty-filtered", {}, { timeout: 3000 });
     expect(box.textContent).toContain("你的项目还在");
     expect(screen.queryByTestId("empty")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "清除筛选条件" })).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId("empty-clear-filter"));
     await screen.findByTestId("project-card-p1");
+    expect(screen.getByTestId("workbench-search")).toHaveFocus();
   });
 });
 

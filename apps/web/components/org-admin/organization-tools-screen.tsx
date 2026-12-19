@@ -69,11 +69,8 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   const categoryInput = useRef<HTMLInputElement>(null);
   const toolInput = useRef<HTMLInputElement>(null);
   const decisionButton = useRef<HTMLButtonElement>(null);
+  const pendingEditorFocus = useRef(!!category);
   const [attempted, setAttempted] = useState(false);
-  useEffect(() => {
-    if (editor === "new") categoryInput.current?.focus();
-    if (editor === "edit") decisionButton.current?.focus();
-  }, [editor]);
   const [removal, setRemoval] = useState<OrgToolCapabilityGrantItem | null>(null);
   const [decision, setDecision] = useState("all");
   const [serverQuery, setServerQuery] = useState("");
@@ -106,10 +103,11 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   const [revoking, setRevoking] = useState(false);
   const [bindingRevision, setBindingRevision] = useState(0);
   const [query, setQuery] = useState("");
-  const [feedback, setFeedback] = useState<"saved" | "removed" | "invalid" | "denied" | "unregistered" | "failed" | null>(null);
+  const [feedback, setFeedback] = useState<"saved" | "removed" | "missing" | "invalid" | "denied" | "unregistered" | "failed" | null>(null);
   const feedbackText = {
     saved: t("state.saved"),
     removed: t("orgTools.removed"),
+    missing: t("orgTools.bindingGone"),
     invalid: isZh ? "请填写合法的能力分类（如 knowledge.search）与工具标识。" : "Provide a valid capability category and tool reference.",
     denied: isZh ? "需要组织管理员权限才能修改工具能力绑定。" : "Organization admin permission is required.",
     unregistered: t("orgTools.unregistered"),
@@ -130,6 +128,21 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   const existing = bindings?.find((item) => item.category === grantCategory.trim() && item.toolRef === toolRef.trim());
   const savedHidden = feedback === "saved" && existing && !matches?.includes(existing);
   const unchanged = existing?.enabled === enabled && existing.grantState === grantState;
+  const editTargetGone = editor === "edit" && !!bindings && !existing;
+  const canSubmitGrant = !!editor && !!bindings && !busy && !unchanged &&
+    (editor === "edit" ? !!existing : !existing);
+  useEffect(() => {
+    // The API is an upsert. Never recreate a binding missing from a successful refresh.
+    if (editTargetGone) {
+      setEditor(null);
+      setFeedback("missing");
+    }
+  }, [editTargetGone]);
+  useEffect(() => {
+    if (!pendingEditorFocus.current || !editor || !bindings || view !== "bindings" || busy || editTargetGone) return;
+    pendingEditorFocus.current = false;
+    (editor === "new" ? categoryInput : decisionButton).current?.focus();
+  }, [editor, bindings, view, busy, editTargetGone]);
   const categoryHint = t("orgPeople.categoryHint", { limit: workSkillMeta.CapabilityCategory.maxLength! });
   const toolHint = t("orgPeople.toolHint", { limit: workSkillMeta.OrgToolCapabilityGrantRef.maxLength! });
   const invalidCategory = !workSkillMeta.CapabilityCategory.safeParse(grantCategory.trim()).success;
@@ -217,6 +230,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
 
   function openEditor(item?: OrgToolCapabilityGrantItem) {
     if (item && editor === "edit") decisionButton.current?.focus();
+    else pendingEditorFocus.current = true;
     setAttempted(false);
     setEditor(item ? "edit" : "new");
     setGrantCategory(item?.category ?? category ?? "");
@@ -230,7 +244,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     event.preventDefault();
     const targetCategory = grantCategory.trim();
     const targetTool = toolRef.trim();
-    if (unchanged || (editor === "new" && existing)) return;
+    if (!canSubmitGrant) return;
     if (invalidCategory || invalidTool) {
       setAttempted(true);
       (invalidCategory ? categoryInput : toolInput).current?.focus();
@@ -403,7 +417,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                         <span role="status">{t("orgPeople.existingBinding")}</span>
                         <Button type="button" size="sm" variant="outline" onClick={()=>openEditor(existing)}>{t("orgPeople.editBinding")}</Button>
                       </div>}
-                      <Button type="submit" disabled={unchanged || busy || !bindings || (editor === "new" && !!existing)} data-testid="org-tools-grant-submit">
+                      <Button type="submit" disabled={!canSubmitGrant} data-testid="org-tools-grant-submit">
                         {busy ? t("common.saving") : editor === "edit" && unchanged ? (isZh ? "绑定未改变" : "Binding unchanged") : (isZh ? "保存能力绑定" : "Save binding")}
                       </Button>
                     </div>

@@ -83,7 +83,9 @@ export function ManagedAiCatalog({
   const [busy, setBusy] = React.useState(false);
   const generation = React.useRef(0);
   const detailRequest = React.useRef(0);
+  const createdKey = React.useRef<string | null>(null);
   const selectEntry = React.useCallback((key: string | null) => {
+    createdKey.current = null;
     detailRequest.current++;
     setSelected(key);
     setPublishEntry(null);
@@ -116,7 +118,11 @@ export function ManagedAiCatalog({
       (result) => {
         if (request === generation.current) {
           setPage(result);
-          setSelected(key => result.entries.some(row => keyOf(row) === key) ? key : null);
+          // A new draft may be on a later page. Keep its key, never inject an
+          // unlisted row from the create response into this scoped catalog.
+          const created = createdKey.current;
+          createdKey.current = null;
+          setSelected(key => key === created || result.entries.some(row => keyOf(row) === key) ? key : null);
           setStatus("ready");
         }
       },
@@ -191,13 +197,15 @@ export function ManagedAiCatalog({
     setBusy(true);
     setError(null);
     try {
-      if (current)
-        await (author?.update ?? updatePlatformAiCatalogEntry)(
-          current.entry,
-          definition,
-        );
-      else await (author?.create ?? createPlatformAiCatalogEntry)(definition);
+      const saved = current
+        ? await (author?.update ?? updatePlatformAiCatalogEntry)(current.entry, definition)
+        : await (author?.create ?? createPlatformAiCatalogEntry)(definition);
       if (request !== generation.current) return;
+      if (!current) {
+        const key = keyOf(saved);
+        selectEntry(key);
+        createdKey.current = key;
+      }
       setEditing(null);
       setCreating(false);
       setNotice("aiCatalog.saved");
@@ -291,7 +299,11 @@ export function ManagedAiCatalog({
         selectedKey={selected}
         onSelect={selectEntry}
         onRefresh={() => setRefresh((n) => n + 1)}
-        emptyLabel={draftsOnly ? t(page.nextCursor ? "aiCatalog.noLoadedDrafts" : "aiCatalog.noDrafts") : undefined}
+        emptyLabel={draftsOnly
+          ? t(page.nextCursor ? "aiCatalog.noLoadedDrafts" : "aiCatalog.noDrafts")
+          : t(orgId ? "aiCatalog.orgEmpty" : "aiCatalog.platformEmpty", {
+              kind: kind === "agent" ? "Agent" : "Skill",
+            })}
         headerActions={
           <>
             <Button variant="outline" disabled={busy} onClick={event => openEditor(event.currentTarget, true)}>

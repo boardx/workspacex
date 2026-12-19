@@ -37,6 +37,9 @@ import { TemplateTrialDialog } from "./template-trial-dialog";
 import { TemplateEditorPanel } from "./template-editor-panel";
 import { TemplateA1Thumbnail } from "./template-a1-thumbnail";
 import { TemplateTagInput } from "./template-tag-input";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { commitDraft } from "@/components/ui/tag-input";
+import { dedupeTags } from "@/lib/tag-utils";
 
 
 /**
@@ -349,7 +352,9 @@ export function TemplateAdmin({
     const values = [row.displayName, row.key, ...tagsOf(row)].map(value => value.normalize("NFKC").toLowerCase());
     return terms.every(term => values.some(value => value.includes(term)));
   });
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const resetFilters = () => {
+    searchInput.current?.focus();
     setTagFilter("");
     setQueryState("");
     setLatestOnly(false);
@@ -684,7 +689,7 @@ export function TemplateAdmin({
       </header>
 
       {notice && (
-        <p className="border-b border-border bg-muted px-4 py-1.5 text-11 text-muted-foreground" data-testid="tpladmin-notice">
+        <p className="border-b border-border bg-muted px-4 py-1.5 text-11 text-muted-foreground" role="status" data-testid="tpladmin-notice">
           {notice}
         </p>
       )}
@@ -713,6 +718,7 @@ export function TemplateAdmin({
             <Input
               type="search"
               className="h-9 w-full pl-8 text-13"
+              ref={searchInput}
               placeholder={translate("blueprintFlow.canvasSearch")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -1281,43 +1287,65 @@ function MinimalCreateDialog({ onClose, onSubmit, knownTags, renaming }: {
 }) {
   const isRename = renaming !== undefined;
   const [displayName, setDisplayName] = React.useState(renaming?.displayName ?? "");
-  const [tags, setTags] = React.useState<readonly string[]>(renaming ? tagsOf(renaming) : []);
+  const [originalTags] = React.useState(() => dedupeTags(renaming ? tagsOf(renaming) : []));
+  const [tags, setTags] = React.useState<readonly string[]>(originalTags);
+  const [tagDraft, setTagDraft] = React.useState("");
+  const nameInput = React.useRef<HTMLInputElement>(null);
+  const opener = React.useRef<HTMLElement | null>(null);
+  const composing = React.useRef(false);
+  const saving = React.useRef(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [touched, setTouched] = React.useState(false);
   const nameMissing = touched && displayName.trim().length === 0;
-  const canSubmit = displayName.trim().length > 0 && !submitting;
+  const nextTags = commitDraft(tags, tagDraft);
+  const changed = !renaming || displayName.trim() !== renaming.displayName.trim()
+    || nextTags.length !== originalTags.length || nextTags.some((tag, index) => tag !== originalTags[index]);
+  const canSubmit = changed && displayName.trim().length > 0 && !submitting;
 
   async function submit() {
+    if (saving.current || !canSubmit) return;
+    saving.current = true;
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit(displayName, tags);
+      await onSubmit(displayName.trim(), nextTags);
     } catch (e) {
+      saving.current = false;
       setError(describeCreateError(e));
       setSubmitting(false);
     }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-title"
-      data-testid="tpladmin-create-dialog"
-    >
-      <div className="flex w-full max-w-md flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-lg">
+    <Dialog open onOpenChange={open => { if (!open && !saving.current) onClose(); }}>
+      <DialogContent hideClose className="max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto bg-card p-5 [&>*]:shrink-0"
+        data-testid="tpladmin-create-dialog" aria-busy={submitting}
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          nameInput.current?.focus();
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          // Successful creation opens the editor, which owns the next focus.
+          if ((!saving.current || isRename) && opener.current?.isConnected) opener.current.focus();
+        }}
+        onCompositionStart={() => { composing.current = true; }}
+        onCompositionEnd={() => { composing.current = false; }}
+        onEscapeKeyDown={event => {
+          if (saving.current || composing.current || event.isComposing || event.keyCode === 229) event.preventDefault();
+        }}>
         <div className="flex items-start justify-between gap-2">
-          <h2 id="create-title" className="text-14 font-semibold">
+          <DialogTitle className="text-14 font-semibold">
             {isRename ? "修改模板信息" : "新建画布模板"}
-          </h2>
-          <Button size="icon" variant="ghost" aria-label="关闭" onClick={onClose} data-testid="tpladmin-create-close">
+          </DialogTitle>
+          <Button size="icon" variant="ghost" aria-label="关闭" disabled={submitting} onClick={onClose} data-testid="tpladmin-create-close">
             <X aria-hidden className="h-3.5 w-3.5" />
           </Button>
         </div>
 
-        <p className="rounded-md border border-warning/40 bg-warning/5 px-2.5 py-1.5 text-11 text-muted-foreground" data-testid="tpladmin-create-draft-note">
+        <DialogDescription className="rounded-md border border-warning/40 bg-warning/5 px-2.5 py-1.5 text-11 text-muted-foreground" data-testid="tpladmin-create-draft-note">
           {isRename ? (
             <>只改<strong className="text-background-foreground">名称与标签</strong>，
             字段与画布内容<strong className="text-background-foreground">不受影响</strong>。</>
@@ -1325,7 +1353,7 @@ function MinimalCreateDialog({ onClose, onSubmit, knownTags, renaming }: {
             <>建出来的是 <strong className="text-background-foreground">空白草稿</strong>，
             下一步可以设置分区和版式。发布后，所有组织均可使用。</>
           )}
-        </p>
+        </DialogDescription>
 
         <label className="flex flex-col gap-1 text-11">
           <span className="text-muted-foreground">模板名称</span>
@@ -1335,17 +1363,27 @@ function MinimalCreateDialog({ onClose, onSubmit, knownTags, renaming }: {
             onChange={(e) => setDisplayName(e.target.value)}
             onBlur={() => setTouched(true)}
             aria-invalid={nameMissing}
-            autoFocus
+            aria-required="true"
+            aria-describedby={nameMissing ? "tpladmin-create-name-hint" : undefined}
+            ref={nameInput}
+            disabled={submitting}
+            onKeyDown={event => {
+              if (event.key !== "Enter" || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              setTouched(true);
+              void submit();
+            }}
             data-testid="tpladmin-create-name"
           />
           {nameMissing && (
-            <span className="text-10 text-destructive" data-testid="tpladmin-create-name-hint">必填</span>
+            <span className="text-10 text-destructive" id="tpladmin-create-name-hint" data-testid="tpladmin-create-name-hint">必填</span>
           )}
         </label>
 
         <div className="flex flex-col gap-1 text-11">
           <span className="text-muted-foreground">标签</span>
-          <TemplateTagInput value={tags} onChange={setTags} knownTags={knownTags} testIdPrefix="tpladmin-create-tag" />
+          <TemplateTagInput value={tags} onChange={setTags} draft={tagDraft} onDraftChange={setTagDraft}
+            disabled={submitting} knownTags={knownTags} testIdPrefix="tpladmin-create-tag" />
         </div>
 
         {error && (
@@ -1355,7 +1393,7 @@ function MinimalCreateDialog({ onClose, onSubmit, knownTags, renaming }: {
         )}
 
         <div className="flex items-center justify-end gap-2">
-          <Button size="sm" variant="ghost" onClick={onClose} data-testid="tpladmin-create-cancel">取消</Button>
+          <Button size="sm" variant="ghost" disabled={submitting} onClick={onClose} data-testid="tpladmin-create-cancel">取消</Button>
           <Button
             size="sm"
             variant="primary"
@@ -1366,8 +1404,8 @@ function MinimalCreateDialog({ onClose, onSubmit, knownTags, renaming }: {
             {submitting ? (isRename ? "正在保存…" : "正在新建…") : (isRename ? "保存" : "新建草稿")}
           </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
