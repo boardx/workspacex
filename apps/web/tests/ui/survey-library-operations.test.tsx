@@ -184,6 +184,44 @@ describe("survey library operations", () => {
     }
   });
 
+  it("copies the survey ID separately from the public URL and dismisses manual copy back to the trigger", async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+    renderLibrary([survey()]);
+    const card = await screen.findByTestId("survey-card-survey");
+    const trigger = within(card).getByRole("button", { name: /更多操作/ });
+    const copy = async () => fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: "复制问卷 ID" }));
+    await copy();
+    expect(await screen.findByText("问卷 ID 已复制")).toBeVisible();
+    expect(writeText).toHaveBeenCalledWith("survey");
+    await copy();
+    const field = await screen.findByRole("textbox", { name: "问卷 ID" });
+    expect(field).toHaveValue("survey");
+    expect(field).toHaveAttribute("readonly");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(field).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("revalidates a failed response link in place and can close the fallback copy field", async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("denied"));
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+    renderLibrary([survey()]);
+    const card = await screen.findByTestId("survey-card-survey");
+    request.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(survey());
+    fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: "复制答题链接" }));
+    await screen.findByRole("alert");
+    expect(writeText).not.toHaveBeenCalled();
+    fireEvent.click(action("重新校验并复制"));
+    const field = await screen.findByRole("textbox", { name: "答题链接" });
+    expect(writeText).toHaveBeenCalledWith(window.location.origin + "/surveys/live%2Fsurvey");
+    expect(request).toHaveBeenCalledTimes(3);
+    fireEvent.click(action("收起复制提示"));
+    expect(field).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: /更多操作/ })).toHaveFocus();
+  });
+
   it("discards an outstanding copy request if refreshing changed the publication", async () => {
     const writeText = vi.fn();
     vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));

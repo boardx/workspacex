@@ -117,3 +117,64 @@ it("bounds the initial result list, focuses the first appended card and searches
   query("回访30");
   expect(screen.getByRole("article")).toHaveTextContent("回访30");
 }, 15000);
+
+it("limits text searches to their chosen fields and only accepts a complete survey ID", async () => {
+  await show();
+  const scope = screen.getByLabelText("搜索范围");
+  const choose = (value: string) => fireEvent.change(scope, { target: { value } });
+  choose("title");
+  query("回访 q1");
+  expect(screen.getByRole("article")).toHaveTextContent("回访Ｑ１");
+  query("配送");
+  expect(screen.queryByRole("article")).toBeNull();
+  choose("tag");
+  expect(screen.getByRole("article")).toHaveTextContent("配送组");
+  choose("question");
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+  expect(screen.getAllByText("Q2 · 配送速度")).toHaveLength(3);
+  query("VIP");
+  expect(screen.queryByRole("article")).toBeNull();
+  choose("id");
+  for (const raw of ["a/", "回访", "do-not-index"]) {
+    query(raw);
+    expect(screen.queryByRole("article")).toBeNull();
+  }
+  query(" a/b ");
+  expect(screen.getByRole("article")).toHaveTextContent(survey.title);
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(scope).toHaveValue("all");
+  expect(search()).toHaveValue("");
+});
+
+it("keeps current batch counts in sync across matching records beyond the first page", async () => {
+  const archived = {
+    ...another, id: "old", activeCollectionBatchId: "b", collectionBatches: [{ id: "a" }, { id: "b" }],
+    responses: [{ id: "old-only", quality: "normal", collectionBatchId: "a" }],
+  };
+  request.mockResolvedValueOnce([
+    ...Array.from({ length: 31 }, (_, i) => ({ ...another, id: String(i), title: "回访" + i })),
+    { ...survey, title: "回访 D" }, archived,
+  ]);
+  render(<LiveSurveyLibrary />);
+  const count = await screen.findByRole("status", { name: "问卷数量" });
+  const filter = screen.getByLabelText("本批次回收情况");
+  expect(count).toHaveTextContent("当前批次共 33 份答卷 · 纳入分析 31 份");
+  fireEvent.change(filter, { target: { value: "none" } });
+  expect(screen.getByRole("article")).toHaveTextContent(archived.title);
+  expect(count).toHaveTextContent("当前批次共 0 份答卷");
+  fireEvent.change(filter, { target: { value: "with" } });
+  query("回访");
+  expect(count).toHaveTextContent("匹配 32 / 共 33 个问卷");
+  fireEvent.keyDown(search(), { key: "ArrowDown", isComposing: true });
+  expect(screen.getByText("回访0")).not.toHaveFocus();
+  fireEvent.keyDown(search(), { key: "ArrowDown" });
+  expect(screen.getByText("回访0")).toHaveFocus();
+  fireEvent.click(screen.getByRole("button", { name: "返回搜索" }));
+  expect(search()).toHaveFocus();
+  expect(search()).toHaveValue("回访");
+  expect(filter).toHaveValue("with");
+  query("回访 D");
+  expect(count).toHaveTextContent("当前批次共 2 份答卷 · 纳入分析 0 份");
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(filter).toHaveValue("all");
+}, 15000);
