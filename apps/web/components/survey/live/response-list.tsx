@@ -4,7 +4,7 @@ import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
 import { isValidSurveyResponse } from "@repo/contracts/survey-report";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
-import { ChartNoAxesColumn, Check, Eye, FileSpreadsheet, List, Search, SlidersHorizontal } from "lucide-react";
+import { ChartNoAxesColumn, Check, Eye, FileSpreadsheet, List, Search, SlidersHorizontal, X } from "lucide-react";
 import { downloadSurveyFile } from "@/lib/survey/survey-export";
 import { surveyResponseCsv, type SurveyCsvOptions } from "@/lib/survey/response-csv";
 import {
@@ -53,6 +53,7 @@ export function LiveResponseList({
   const [downloading, setDownloading] = React.useState<string | null>(null);
   const [summary, setSummary] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const [quality, setQuality] = React.useState("all");
   const [page, setPage] = React.useState(0);
   const [pageSize, setPageSize] = React.useState(10);
@@ -158,8 +159,8 @@ export function LiveResponseList({
   }
   function clearSearch() {
     setQuery("");
-    setSelectedIds([]);
     setPage(0);
+    searchInput.current?.focus();
   }
   function closeDetails() {
     setExclusionReason("");
@@ -209,9 +210,10 @@ export function LiveResponseList({
                 <div className="relative min-w-0 flex-1">
                   <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
                   <Input
+                    ref={searchInput}
                     aria-label={t("survey.results.searchResponses")}
                     placeholder={t("survey.results.searchPlaceholder")}
-                    className="pl-9"
+                    className="pl-9 pr-10"
                     value={query}
                     onKeyDown={e => { if (query && e.key === "Escape" && !e.nativeEvent.isComposing) {
                       e.stopPropagation();
@@ -223,6 +225,12 @@ export function LiveResponseList({
                       setPage(0);
                     }}
                   />
+                  {query && (
+                    <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2"
+                      aria-label={t("survey.public.clearSearch")} title={t("survey.public.clearSearch")} onClick={clearSearch}>
+                      <X size={15} aria-hidden />
+                    </Button>
+                  )}
                 </div>
                 <Button variant={filterActive ? "secondary" : "outline"} size="sm" aria-expanded={panel === "filters"}
                   onClick={() => setPanel(panel === "filters" ? null : "filters")}>
@@ -237,9 +245,9 @@ export function LiveResponseList({
                 onClick={() => { setOnlyChecked(!narrowed); setPage(0); }}>
                 {en ? "Selected only" : "只看勾选"}
               </Button>}
-              {filterActive && <FilterTags value={filter} onChange={changeFilter} />}
+              {filterActive && <FilterTags value={filter} questions={questions} onChange={changeFilter} />}
               {(filterActive || query || quality !== "all") && <Button size="sm" variant="ghost"
-                onClick={() => { clearSearch(); setQuality("all"); setFilter(emptyResponseFilter); }}>
+                onClick={() => { clearSearch(); setSelectedIds([]); setQuality("all"); setFilter(emptyResponseFilter); }}>
                 {en ? "Clear all filters" : "清除全部条件"}
               </Button>}
             </div>}
@@ -306,6 +314,9 @@ export function LiveResponseList({
                         <td className="pr-2">
                           <span className="block break-all font-mono sm:hidden">{number}</span>
                           <time dateTime={r.submittedAt}>{new Date(r.submittedAt).toLocaleString(locale)}</time>
+                          <span className="block text-muted-foreground sm:hidden">
+                            {t("survey.results.duration")} {t("survey.results.seconds", { count: r.durationSeconds })}
+                          </span>
                         </td>
                         <td className="hidden sm:table-cell">{t("survey.results.seconds", { count: r.durationSeconds })}</td>
                         <td className="pr-2">{r.analysis === "excluded" ? t("survey.results.excluded") : r.quality === "normal" ? t("survey.results.valid") : t("survey.results.review")}</td>
@@ -355,15 +366,30 @@ export function LiveResponseList({
                 )}
               </div>
               <ResponsePagination page={actualPage} pages={pages} size={pageSize} total={filtered.length}
-                onPage={setPage} onSize={size => { setPage(item ? Math.floor(selectedIndex / size) : 0); setPageSize(size); }} />
+                onPage={setPage} onSize={size => {
+                  const anchor = item ? selectedIndex : actualPage * pageSize;
+                  setPage(Math.floor(anchor / size));
+                  setPageSize(size);
+                }} />
             </div>
           </div>
           {item && (
             <section
               aria-label={t("survey.results.responseDetails")}
               onKeyDown={e => {
-                if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing &&
-                    !(e.target as HTMLElement).closest("input,textarea,select,[contenteditable]")) closeDetails();
+                if (e.defaultPrevented || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 ||
+                    e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+                    (e.target as HTMLElement).closest("input,textarea,select,[contenteditable],[role=textbox]")) return;
+                if (e.key === "Escape") {
+                  closeDetails();
+                  return;
+                }
+                if (busy || exclusionReason || e.repeat || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+                const adjacent = filtered[selectedIndex + (e.key === "ArrowLeft" ? -1 : 1)];
+                if (!adjacent) return;
+                e.preventDefault();
+                e.stopPropagation();
+                selectResponse(adjacent.id);
               }}
               className="min-w-0 break-words rounded-lg border border-border bg-card p-5"
             >
@@ -371,8 +397,12 @@ export function LiveResponseList({
                 <h2 ref={detailsTitle} tabIndex={-1} className="text-16 font-semibold">{t("survey.results.responseDetails")}</h2>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span className="text-12 tabular-nums text-muted-foreground">{selectedIndex + 1} / {filtered.length}</span>
-                  <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.previousResponse")} disabled={selectedIndex <= 0} onClick={() => selectResponse(filtered[selectedIndex - 1]!.id)}>{t("survey.results.previous")}</Button>
-                  <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.nextResponse")} disabled={selectedIndex < 0 || selectedIndex >= filtered.length - 1} onClick={() => selectResponse(filtered[selectedIndex + 1]!.id)}>{t("survey.results.next")}</Button>
+                  <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.previousResponse")}
+                    aria-keyshortcuts="ArrowLeft" title={`${t("survey.results.previousResponse")} (←)`}
+                    disabled={selectedIndex <= 0} onClick={() => selectResponse(filtered[selectedIndex - 1]!.id)}>{t("survey.results.previous")}</Button>
+                  <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.nextResponse")}
+                    aria-keyshortcuts="ArrowRight" title={`${t("survey.results.nextResponse")} (→)`}
+                    disabled={selectedIndex < 0 || selectedIndex >= filtered.length - 1} onClick={() => selectResponse(filtered[selectedIndex + 1]!.id)}>{t("survey.results.next")}</Button>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap justify-end gap-2">

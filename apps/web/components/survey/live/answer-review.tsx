@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTrigger, DialogTitle, DialogDescription, DialogContent } from "@/components/ui/dialog";
 
-const normalize = (text: string) => text.normalize("NFKC").trim().toLocaleLowerCase();
+import { questionSearch } from "@/lib/survey/question-search";
 
 /** The recap is local. Only visible questions enter the DOM and uploaded IDs stay private. */
 export function AnswerReview({ questions, answers, completed, marked, names, onNavigate, disabled }: {
@@ -36,14 +36,9 @@ export function AnswerReview({ questions, answers, completed, marked, names, onN
     setQuery("");
     setFilter("all");
   }
-  const term = normalize(query);
-  const keywords = term.split(/\s+/).map(word => {
-    const number = /^q(\d+)$/.exec(word);
-    return number ? Number(number[1]) : word;
-  });
+  const { term, matches: match } = questionSearch(query);
   const matches = open ? questions.flatMap((q, i) => {
-    const title = normalize(q.title);
-    if (!keywords.every(word => typeof word === "number" ? i + 1 === word : title.includes(word))) return [];
+    if (!match(i + 1, q.title)) return [];
     const empty = isSurveyAnswerEmpty(answers[q.id]);
     const pending = !completed.has(q.id) && (q.required || !empty);
     return [{ q, i, pending, empty, flagged: marked.has(q.id) }];
