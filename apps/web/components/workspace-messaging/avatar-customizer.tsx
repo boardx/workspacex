@@ -70,7 +70,8 @@ export const AvatarCustomizerDialog = React.memo(function AvatarCustomizerDialog
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="animate-wsx-card-enter motion-reduce:animate-none max-w-lg">
+      <DialogContent className="max-h-[88vh] max-w-lg overflow-y-auto">
+        <div className="animate-wsx-card-enter motion-reduce:animate-none">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <UserCheck className="h-4 w-4 text-primary" />定制我的 3D Avatar 化身
@@ -250,6 +251,7 @@ export const AvatarCustomizerDialog = React.memo(function AvatarCustomizerDialog
               <Sparkles className="h-3.5 w-3.5" />{busy ? "保存中…" : "保存并同步 3D 化身"}
             </Button>
           </div>
+        </div>
         </div>
       </DialogContent>
     </Dialog>
