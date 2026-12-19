@@ -169,7 +169,8 @@ export function GuidedResearchSixStepShell({
               const active = step.id === currentScreen;
               const executing = step.id === runningScreen;
               const completed = !executing && unlocked && (researchCompleted || (completedScreens ? completedScreens.includes(step.id) : index < furthestIndex));
-              const stepContent = <><span className={currentScreen === "report" ? "scale-75 max-sm:sr-only" : "contents"}><ResearchWorkspaceStepIndicator number={index + 1} active={active} completed={completed} running={executing} animateRunning={false} /></span><span className="min-w-0 whitespace-normal break-words">{t(step.id === "import" ? "research.stage.brief" : step.id === "plan" ? "research.stage.plan" : "research.stage.report")}</span></>;
+              const indicator = <ResearchWorkspaceStepIndicator number={index + 1} active={active} completed={completed} running={executing} animateRunning={false} />;
+              const stepContent = <>{currentScreen === "report" ? <span className="scale-75 max-sm:sr-only">{indicator}</span> : indicator}<span className="min-w-0 whitespace-normal break-words">{t(step.id === "import" ? "research.stage.brief" : step.id === "plan" ? "research.stage.plan" : "research.stage.report")}</span></>;
               return <li key={step.id} className={workspace.step}>
                 {!unlocked ? <span data-testid={`research-step-${step.id}`} aria-current={active ? "step" : undefined} aria-disabled="true" title={t("research.shell.lockHint")} className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-2 p-1 text-sm text-muted-foreground">{stepContent}</span> :
                 <Button
