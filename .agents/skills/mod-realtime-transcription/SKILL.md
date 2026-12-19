@@ -66,3 +66,4 @@ description: 实时录音、ASR 流式转录、停止收尾和逐字稿持久化
 - 2026-12-18：个人转录的服务端主动完成也要回收流句柄并读回尾句，最终读取与退避共享总时限。实时检索、统计与外带文件要用已确认正文，避免临时猜测混入下载。见 [#8425](https://github.com/boardx/workspacex/issues/8425) 和 `docs/testing/realtime-transcription-five-rounds.md` 中的超时、迟到消息及导出反证。
 - 2026-12-19：访客逐字稿的存储来源随打开的详情保留，不能用后台列表是否恢复来判断写入位置。小屏检索后再续录要检查命中位置和正文可视高度，进入校对要按 textarea 的 LF 换行计算光标。见 [#8478](https://github.com/boardx/workspacex/issues/8478) 与 `docs/testing/realtime-transcription-walkthrough.md`。
 - 2026-12-19 个人录音须用同一 item 的 VAD 起止配对，不能用 final 抵达时已收的 PCM 位置代替语音段末。比较断句窗口时同时检查换人长停顿和句内换气，分开记录首字、定稿与停止回执。见 [#8487](https://github.com/boardx/workspacex/issues/8487) 与 `docs/testing/realtime-asr-real-speech.md`。
+- 2026-12-19 高负载停止需分别记录云端确认、尾句、入账、租户事务等待和客户端完成。PGlite 有并发时检查协议帧间等待，不能只看 SQL 条数。专名规则仅用于明确选择的本页确认稿，草稿预览和服务端共用替换函数，须保留未纠正的云端原文单独计分。见 [#8487](https://github.com/boardx/workspacex/issues/8487) 和 `docs/testing/realtime-asr-real-speech.md`。

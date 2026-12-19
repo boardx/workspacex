@@ -21,6 +21,36 @@ export interface AsrUsageEvent {
 export interface AsrUsageMeter { record(event: AsrUsageEvent): Promise<boolean>; }
 export const ASR_USAGE_METER = Symbol("ASR_USAGE_METER");
 
+export type CompletionTransaction = (orgId: OrgId, work: () => Promise<void>) => Promise<void>;
+
+/** The provider owns the billing receipt and its retries. Only group local writes here. */
+export async function completePersonalCapture(
+  orgId: OrgId,
+  withTransaction: CompletionTransaction | undefined,
+  recordUsage: () => Promise<boolean>,
+  finishCapture: () => Promise<void>,
+): Promise<void> {
+  let inserted = false;
+  const write = async () => {
+    inserted = await recordUsage();
+    await finishCapture();
+  };
+  if (!withTransaction) return write();
+  try {
+    await withTransaction(orgId, write);
+  } catch (error) {
+    // A failed capture must retain the usage audit, as it did with separate commits.
+    // Reuse providerTaskId so even a lost COMMIT response cannot duplicate it.
+    if (inserted) {
+      try { await recordUsage(); }
+      catch (retryError) {
+        throw new AggregateError([error, retryError], "Capture completion and usage repair both failed");
+      }
+    }
+    throw error;
+  }
+}
+
 export async function persistThenPublishFinal<T>(persist: () => Promise<T>, publish: (stored: T) => void): Promise<T> {
   const stored = await persist();
   publish(stored);

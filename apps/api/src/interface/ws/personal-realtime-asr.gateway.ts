@@ -7,7 +7,7 @@ import { personalRealtimeTranscription as C } from "@repo/contracts";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { IdGenerator } from "../../application/recording/ports";
 import type { PersonalTranscriptionRepository } from "../../application/recording/personal-transcription-ports";
-import { persistThenPublishFinal, type AsrUsageMeter,
+import { completePersonalCapture, persistThenPublishFinal, type AsrUsageMeter, type CompletionTransaction,
   type RealtimeAsrTicketStore } from "../../application/recording/personal-realtime-asr";
 import type { AsrProviderPort, AsrSession } from "../../application/recording/asr-ports";
 import { toOrgId } from "../../domain/org-id";
@@ -24,6 +24,7 @@ export interface PersonalRealtimeAsrObservation {
   readonly stopRequestedMs:number|null; readonly totalMs:number;
 }
 export interface PersonalRealtimeAsrGatewayDeps { tickets:RealtimeAsrTicketStore; repository:PersonalTranscriptionRepository;
+  withCompletionTransaction?: CompletionTransaction;
   provider:AsrProviderPort; usage:AsrUsageMeter; ids:IdGenerator; observe?: (event:PersonalRealtimeAsrObservation)=>void; }
 /**
  * e2e 反证开关（release-gate `core-loop.spec.ts` 步骤 7 的 `CORE_LOOP_COUNTERPROOF_7`）：与
@@ -67,7 +68,7 @@ function serve(ws:WebSocket,deps:PersonalRealtimeAsrGatewayDeps,auth:{orgId:Retu
   let upstream:AsrSession|null=null,ordinal=0,writeChain=Promise.resolve();
   let starting=false; const pendingAudio:Uint8Array[]=[]; let pendingBytes=0;
   const startedAt=Date.now(),providerSessionId=deps.ids.next("asr-provider-session");
-  let receivedPcmBytes=0,lastFinalEndMs=0,stopping=false,terminal=false,usageRecorded=false;
+  let receivedPcmBytes=0,lastFinalEndMs=0,stopping=false,terminal=false;
   let providerReadyAt:number|undefined,firstAudioAt:number|undefined,finalReceivedAt:number|undefined,finalPersistedAt:number|undefined,stopRequestedAt:number|undefined;
   let observed=false;
   const observeTerminal=(outcome:"completed"|"failed")=>{if(observed)return;observed=true;const elapsed=(at:number|undefined)=>at===undefined?null:Math.max(0,at-startedAt);
@@ -90,9 +91,11 @@ function serve(ws:WebSocket,deps:PersonalRealtimeAsrGatewayDeps,auth:{orgId:Retu
     const parsed=C.RealtimeAsrClientEvent.safeParse(safeJson(String(raw)));if(!parsed.success){void fail("PROTOCOL_ERROR");return;}
     if(parsed.data.type==="start"){
       if(upstream||starting){void fail("PROTOCOL_ERROR");return;} starting=true;
+      const correction=parsed.data.correction;
       void deps.provider.open({
         onPartial:r=>{if(!terminal)send({type:"interim",captureId:auth.captureId,text:r.text});},
         onFinal:r=>{if(terminal)return;finalReceivedAt=Date.now();
+          const text = correction ? C.applyPersonalTermCorrection(r.text, correction).text : r.text;
           const current=++ordinal,receivedMs=pcm16MonoDurationMs(receivedPcmBytes);
           // The next speaker may already be talking when a final arrives. Only trust a
           // complete, monotonic VAD range within this capture's accepted PCM.
@@ -101,8 +104,8 @@ function serve(ws:WebSocket,deps:PersonalRealtimeAsrGatewayDeps,auth:{orgId:Retu
             && range.startMs>=lastFinalEndMs && range.endMs>range.startMs && range.endMs<=receivedMs
             ? range : {startMs:lastFinalEndMs,endMs:receivedMs};
           lastFinalEndMs=endMs;writeChain=writeChain.then(()=>persistThenPublishFinal(async()=>{
-          const segmentId=deps.ids.next("personal-segment");const cp=counterproofMode();if(cp==="drop-persist")throw new Error("counterproof drop-persist: the personal append port is deliberately broken");if(cp!=="noop-persist")await deps.repository.appendFinal({...auth,segmentId,ordinal:current,text:r.text,startMs,endMs});finalPersistedAt=Date.now();
-          return{segmentId,ordinal:current};},stored=>send({type:"final",captureId:auth.captureId,...stored,text:r.text,startMs,endMs})))
+          const segmentId=deps.ids.next("personal-segment");const cp=counterproofMode();if(cp==="drop-persist")throw new Error("counterproof drop-persist: the personal append port is deliberately broken");if(cp!=="noop-persist")await deps.repository.appendFinal({...auth,segmentId,ordinal:current,text,startMs,endMs});finalPersistedAt=Date.now();
+          return{segmentId,ordinal:current};},stored=>send({type:"final",captureId:auth.captureId,...stored,text,startMs,endMs})))
           .catch(e=>{logFinishFailure("persist-final",e);return fail("FINISH_TIMEOUT");}).then(()=>undefined);},
         onFlow:flow=>{if(!terminal)send({type:"flow",captureId:auth.captureId,...flow});},
         onError:(reason,detail)=>{if(stopping)process.stderr.write(`[personal-asr] provider error while stopping: ${reason} / ${String(detail).slice(0,120)}\n`);void fail(asPersonalErrorReason(reason,detail,stopping));},
@@ -114,12 +117,22 @@ function serve(ws:WebSocket,deps:PersonalRealtimeAsrGatewayDeps,auth:{orgId:Retu
         }).catch(error=>{const billing=creditErrorGuidance(error);return billing?void fail(billing.reason,"credit" in billing?billing.credit:undefined):void fail("ASR_PROVIDER_UNAVAILABLE");});return;
     }
     if(!upstream||stopping||terminal){void fail("PROTOCOL_ERROR");return;} stopping=true;stopRequestedAt=Date.now();send({type:"stopping",captureId:auth.captureId});
-    void atStage("upstream-finish",()=>upstream!.finish()).then(async()=>{await atStage("await-writes",()=>writeChain);const durationSeconds=pcm16MonoDurationSeconds(receivedPcmBytes);
+    void atStage("upstream-finish",()=>upstream!.finish()).then(async()=>{
+      await atStage("await-writes",()=>writeChain);
       if(terminal)return;
-      if(!usageRecorded){usageRecorded=true;await atStage("usage-record",()=>deps.usage.record({providerTaskId:providerSessionUsageId(auth.captureId,providerSessionId),
-      orgId:auth.orgId,ownerUserId:auth.ownerUserId,captureId:auth.captureId,
-      model:process.env.KERNEL_ASR_MODEL??"realtime-asr",durationSeconds:billedPcm16MonoDurationSeconds(receivedPcmBytes)}));}
-      await atStage("finish-capture",()=>deps.repository.finishCapture({...auth,durationMs:pcm16MonoDurationMs(receivedPcmBytes)}));
+      const usage = {
+        providerTaskId: providerSessionUsageId(auth.captureId,providerSessionId),
+        orgId: auth.orgId, ownerUserId: auth.ownerUserId, captureId: auth.captureId,
+        model: process.env.KERNEL_ASR_MODEL ?? "realtime-asr",
+        durationSeconds: billedPcm16MonoDurationSeconds(receivedPcmBytes),
+      };
+      await atStage("completion", () => completePersonalCapture(
+        auth.orgId, deps.withCompletionTransaction,
+        () => atStage("usage-record", () => deps.usage.record(usage)),
+        () => atStage("finish-capture", () => deps.repository.finishCapture({
+          ...auth, durationMs: pcm16MonoDurationMs(receivedPcmBytes),
+        })),
+      ));
       if(terminal)return;terminal=true;observeTerminal("completed");send({type:"completed",captureId:auth.captureId});ws.close();
     }).catch(()=>void fail("FINISH_TIMEOUT"));
   });

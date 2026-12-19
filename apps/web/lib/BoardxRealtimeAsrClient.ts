@@ -7,7 +7,7 @@ import type { RecordingFailure } from "./live-recording";
 import { pcm16Level } from "./pcm-audio-level";
 import { createAudioBackpressureTracker, combinedFlowState, type RealtimeAsrFlowState } from "./realtime-asr-flow";
 import type {
-  RealtimeAsrFinalEvent, RealtimeAsrFlowEvent, RealtimeAsrStreamError, RealtimeAsrStreamState, RealtimeAsrTicket,
+  PersonalTermCorrection, RealtimeAsrFinalEvent, RealtimeAsrFlowEvent, RealtimeAsrStreamError, RealtimeAsrStreamState, RealtimeAsrTicket,
 } from "./realtime-asr.types";
 
 type FailureReason = RealtimeAsrStreamError | "CONNECTION_FAILED" | RecordingFailure;
@@ -53,6 +53,7 @@ export async function openBoardxRealtimeAsr(
     readonly sessionToken?: string | null;
     readonly signal?: AbortSignal;
     readonly deviceId?: string;
+    readonly correction?: PersonalTermCorrection;
     readonly handlers: BoardxRealtimeAsrHandlers;
     readonly issueTicket?: (sessionId: string, sessionToken?: string | null, signal?: AbortSignal) => Promise<RealtimeAsrTicket>;
     readonly createSocket?: (url: string) => WebSocket;
@@ -63,6 +64,7 @@ export async function openBoardxRealtimeAsr(
   },
 ): Promise<BoardxRealtimeAsrHandle> {
   deps.signal?.throwIfAborted();
+  const start = C.RealtimeAsrClientEvent.parse({ type: "start", correction: deps.correction });
   deps.handlers.onState("connecting");
   const startupTimeoutMs = deps.handshakeTimeoutMs ?? 15_000;
   const releaseReservation = async ({ captureId }: RealtimeAsrTicket) => {
@@ -215,7 +217,7 @@ export async function openBoardxRealtimeAsr(
 
   try {
     deps.signal?.throwIfAborted();
-    socket.send(JSON.stringify({ type: "start" }));
+    socket.send(JSON.stringify(start));
     await abortable(providerReady, deps.signal, startupTimeoutMs);
     if (terminal) throw failure;
     const acquiring = (deps.capture ?? startPcmAudioWorklet)({
