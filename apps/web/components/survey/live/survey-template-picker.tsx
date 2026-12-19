@@ -21,8 +21,23 @@ function details(entry: Template) {
   return entry.questions.filter(question => !isSurveyPageElement(question));
 }
 
+function hasLogic(question: Template["questions"][number]) {
+  return Boolean(question.config?.jumpTo?.length || question.config?.visibleWhen?.length);
+}
+
+// Radix handles Escape during document capture, before the search input can clear its query.
+export function guardTemplateSearchEscape(event: KeyboardEvent) {
+  const field = event.target;
+  if (field instanceof HTMLInputElement && field.hasAttribute("data-survey-template-search") &&
+    (field.value || event.isComposing || event.keyCode === 229)) event.preventDefault();
+}
+
 function searchFields(entry: Template) {
   const fields = new Set([entry.title, entry.description]);
+  if (entry.template.sections.length) {
+    fields.add(entry.template.title);
+    for (const section of entry.template.sections) fields.add(section.title);
+  }
   for (const q of entry.questions) {
     fields.add(q.title).add(q.chapterId);
     for (const label of q.options) fields.add(label);
@@ -38,7 +53,7 @@ function TemplatePreview({ source, adoptName }: { source: Template; adoptName?: 
   const { t, locale } = useI18n();
   const questions = details(source);
   const pages = surveyQuestionPages(source.questions).length;
-  const logic = questions.filter(q => q.config?.jumpTo?.length || q.config?.visibleWhen?.length).length;
+  const logic = questions.filter(hasLogic).length;
   const report = source.template;
   return <section aria-label={t("survey.create.templatePreview")} className="flex min-w-0 flex-col rounded-container border border-border text-12">
     <header className="space-y-1.5 border-b border-border p-3">
@@ -66,7 +81,7 @@ function TemplatePreview({ source, adoptName }: { source: Template; adoptName?: 
         {q.chapterId && q.chapterId !== questions[index-1]?.chapterId && <p className="font-semibold text-primary">{q.chapterId}</p>}
         <div className="flex items-start justify-between gap-2">
           <strong className="min-w-0 text-13 font-medium">Q{index+1}　{q.title}{q.required && <span className="ml-1 text-destructive">*</span>}</strong>
-          <span className="shrink-0 text-muted-foreground">{surveyQuestionTypeLabel(q.type, t)}</span>
+          <span className="shrink-0 text-muted-foreground">{surveyQuestionTypeLabel(q.config?.preset ?? q.type, t)}</span>
         </div>
         <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
           {surveyChoices(q).map(({ id, label }) => {
@@ -92,11 +107,18 @@ export function SurveyTemplatePicker({
   const { t, locale } = useI18n();
   const [query, setQuery] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState("");
+  const [logicOnly, setLogicOnly] = React.useState(false);
   const search = React.useRef<HTMLInputElement>(null);
+  const resultsList = React.useRef<HTMLDivElement>(null);
+  const hintId = React.useId();
+  React.useEffect(() => {
+    if (resultsList.current) resultsList.current.scrollTop = 0;
+  }, [query, groupFilter, logicOnly]);
   const index = React.useMemo(() => new Map(
     [...builtins, ...templates].map(entry => [entry, searchFields(entry)] as const)
   ), [builtins, templates]);
   const matches = (entry: Template, value = query) => {
+    if (logicOnly && !details(entry).some(hasLogic)) return false;
     if (!value.trim()) return true;
     const fields = index.get(entry) ?? [];
     return normalizeTag(value.normalize("NFKC")).split(" ").every(term => matchesQuery(term, fields));
@@ -111,10 +133,22 @@ export function SurveyTemplatePicker({
     <fieldset disabled={busy} className="min-w-0 space-y-3">
       <legend className="sr-only">{t("survey.create.templateLabel")}</legend>
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-        <Input ref={search} type="search" value={query} aria-label={t("survey.create.searchTemplates")}
-          placeholder={locale === "en" ? "Search templates, questions or choices" : "搜索模板、题型、题目或选项"}
+        <Input ref={search} data-survey-template-search type="search" value={query} aria-label={t("survey.create.searchTemplates")}
+          aria-describedby={hintId}
+          placeholder={locale === "en" ? "Search templates, questions, choices or reports" : "搜索模板、题型、题目、选项或配套报告"}
           onKeyDown={event => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key === "Escape" && query) {
+              event.preventDefault();
+              setQuery("");
+              return;
+            }
+            if (event.key === "ArrowDown" && !event.altKey && !event.metaKey && !event.ctrlKey && results.length) {
+              event.preventDefault();
+              resultsList.current?.querySelector("button")?.focus();
+              return;
+            }
+            if (event.key !== "Enter") return;
             event.preventDefault();
             if (results.length === 1) {
               onSelect(results[0]!.id);
@@ -150,16 +184,31 @@ export function SurveyTemplatePicker({
                 setGroupFilter(group);
                 if (source && !entries.includes(source)) onSelect("");
               }}>{t(group)} · {entries.length}</Button>)}
+            <label className="flex cursor-pointer items-center gap-1.5 px-2 text-12">
+              <input type="checkbox" className="accent-primary" checked={logicOnly} onChange={event => {
+                setLogicOnly(event.target.checked);
+                if (event.target.checked && source && !details(source).some(hasLogic)) onSelect("");
+              }}/>
+              {locale === "en" ? "With logic" : "仅含逻辑"}
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-12 text-muted-foreground">
+            <span role="status" aria-atomic="true">{locale === "en"
+              ? `${results.length} template${results.length === 1 ? "" : "s"}`
+              : `共 ${results.length} 个模板`}</span>
+            <span id={hintId}>{locale === "en"
+              ? "↓ to browse · Enter selects a single match · Esc clears search"
+              : "↓ 浏览 · 单个结果按回车选择 · Esc 清空搜索"}</span>
           </div>
           {!loading && !results.length && (
             <div role="status" className="flex flex-wrap items-center gap-2 text-13">
               {t("survey.create.noTemplates")}
-              <Button size="sm" type="button" variant="outline" onClick={() => { setQuery(""); setGroupFilter(""); search.current?.focus(); }}>
+              <Button size="sm" type="button" variant="outline" onClick={() => { setQuery(""); setGroupFilter(""); setLogicOnly(false); search.current?.focus(); }}>
                 {t("survey.create.resetQuery")}
               </Button>
             </div>
           )}
-          <div className="survey-scrollbar grid max-h-44 min-w-0 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2 md:max-h-80">
+          <div ref={resultsList} className="survey-scrollbar grid max-h-44 min-w-0 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2 md:max-h-80">
             {filtered.map(([group, entries]) => entries.map(entry => {
               const selected = entry.id === source?.id;
               const Icon = group === "survey.create.builtinGroup" ? LayoutTemplate : FileText;
@@ -194,7 +243,7 @@ export function SurveyTemplateDialog({ open, onOpenChange, onApply }: {
   const picker = useSurveyTemplates(open);
   const selectRef = React.useRef<HTMLSelectElement>(null);
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-h-[92dvh] max-w-5xl gap-3 p-4 sm:p-6">
+    <DialogContent onEscapeKeyDown={guardTemplateSearchEscape} className="max-h-[92dvh] max-w-5xl gap-3 p-4 sm:p-6">
       <DialogTitle>{t("survey.create.template")}</DialogTitle>
       <DialogDescription>{locale === "en" ? "Copy questions and report settings into this draft. The template stays unchanged." : "复制题目和报告设置到当前草稿，保留原模板。"}</DialogDescription>
       <div className="survey-scrollbar min-h-0 overflow-auto p-1">

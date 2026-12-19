@@ -79,11 +79,32 @@ it("follows an explicitly adopted name until the first manual edit", async () =>
   await openTemplates([template, { ...template, id: "workflow", title: "工作流程" }]);
   fill("选择问卷模板", template.id);
   click("使用模板名称");
+  const name = screen.getByRole("textbox", { name: "问卷名称" }) as HTMLInputElement;
+  expect(name).toHaveFocus();
+  expect(name.selectionEnd).toBe(template.title.length);
   fill("选择问卷模板", "workflow");
   expect(screen.getByLabelText("问卷名称")).toHaveValue("工作流程");
   fill("问卷名称", "人工命名");
   fill("选择问卷模板", template.id);
   expect(screen.getByLabelText("问卷名称")).toHaveValue("人工命名");
+  fireEvent.click(screen.getByRole("radio", { name: /空白创建/ }));
+  expect(name).toHaveValue("人工命名");
+});
+
+it("explains invalid names and releases only an automatically adopted title on mode changes", async () => {
+  await openTemplates([template]);
+  const name = screen.getByLabelText("问卷名称") as HTMLInputElement;
+  fill("问卷名称", "   ");
+  expect(name).toHaveAccessibleDescription("名称不能只含空格");
+  fill("问卷名称", "甲".repeat(name.maxLength));
+  expect(name).toHaveAccessibleDescription(/已达上限/);
+  fill("问卷名称", "");
+  fill("选择问卷模板", template.id);
+  click("使用模板名称");
+  fireEvent.click(screen.getByRole("radio", { name: /AI 迭代创建/ }));
+  expect(name).toHaveValue("");
+  expect(screen.getByText(/采用后创建草稿/)).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it("rejects empty or incompatible files and retains a source until its replacement was read", async () => {
