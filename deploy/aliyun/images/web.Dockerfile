@@ -10,6 +10,7 @@ COPY patches ./patches
 # Keep the install layer independent of source edits. The release tests check
 # these manifests against the transitive workspace dependencies of both apps.
 COPY packages/contracts/package.json ./packages/contracts/
+COPY packages/coord-protocol/package.json ./packages/coord-protocol/
 COPY packages/dev-mode-accounts/package.json ./packages/dev-mode-accounts/
 COPY packages/fabric-markdown/package.json ./packages/fabric-markdown/
 COPY packages/whiteboard-core/package.json ./packages/whiteboard-core/
@@ -39,6 +40,7 @@ RUN --network=none --mount=type=cache,id=workspacex-next-${NEXT_PUBLIC_ENABLE_AI
  && mkdir -p apps/web/public/_aidt \
  && cp -r apps/aidt-studio/dist/. apps/web/public/_aidt/ \
  && test -f apps/web/public/_aidt/index.html \
+ && if test -d apps/web/.next/cache/webpack; then echo "Next.js webpack cache present"; else echo "Next.js webpack cache empty"; fi \
  && WORKSPACEX_RELEASE_BUILD=1 NODE_OPTIONS=--max-old-space-size=3072 pnpm --filter web build \
  && test -f apps/web/.next/standalone/apps/web/server.js \
  && node apps/web/scripts/assert-runtime-image-dependencies.mjs apps/web/.next/standalone

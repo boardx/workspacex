@@ -37,6 +37,7 @@ COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.
 COPY --chown=node:node patches ./patches
 COPY --chown=node:node packages/cloud-deploy/package.json ./packages/cloud-deploy/
 COPY --chown=node:node packages/contracts/package.json ./packages/contracts/
+COPY --chown=node:node packages/coord-protocol/package.json ./packages/coord-protocol/
 COPY --chown=node:node packages/dev-mode-accounts/package.json ./packages/dev-mode-accounts/
 COPY --chown=node:node packages/fabric-markdown/package.json ./packages/fabric-markdown/
 COPY --chown=node:node packages/whiteboard-core/package.json ./packages/whiteboard-core/
