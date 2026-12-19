@@ -2,7 +2,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { research as C } from "@repo/contracts";
-import { Loader2, Send } from "lucide-react";
+import { ChevronDown, Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { GuidedResearchRuntime as Runtime } from "@/lib/guided-research-api";
@@ -30,6 +30,29 @@ const actions: Record<string, MessageKey> = {
   confirm: "research.conversation.action.confirm",
   complete: "research.conversation.action.complete",
 };
+
+function CompactMessage({ item }: { item: Runtime["messages"][number] }) {
+  const { t } = useI18n();
+  return <p aria-label={t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} className={item.role === "user"
+    ? "ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6"
+    : "whitespace-pre-wrap px-2 text-sm leading-6"}>{item.text}</p>;
+}
+
+function EarlierQuestions({ items }: { items: Runtime["messages"] }) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = React.useState(false);
+  const id = React.useId();
+  return <div>
+    <button type="button" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(open => !open)}
+      className="ml-auto flex items-center gap-1 p-2 text-12 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+      {expanded ? t("research.conversation.hideEarlier") : t("research.conversation.showEarlier", { count: items.length })}
+      <ChevronDown aria-hidden className={expanded ? "size-4 rotate-180" : "size-4"} />
+    </button>
+    <div id={id} hidden={!expanded} className="space-y-3">
+      {expanded && items.map(item => <CompactMessage key={item.id} item={item} />)}
+    </div>
+  </div>;
+}
 
 export function GuidedResearchConversation({ node, messages, message, onMessageChange, busy, processing, onSend, proposal, proposalEdited, onApply, preview, pendingText, failed, compact = false, embedded = false }: {
   pendingText?: string;
@@ -99,11 +122,13 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
       followLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop <= 8;
     }} className="my-4 min-h-32 min-w-0 flex-1 space-y-3 overflow-y-auto break-words" data-testid="research-skill-messages">
       {!compact && !messages.length && <div className="rounded-md bg-muted p-3 text-12"><p className="font-medium">{t("research.conversation.welcome")}</p><p className="mt-2">{t("research.conversation.welcomeDescription")}</p></div>}
-      {messages.map((item) => compact ? (
-        <p key={item.id} aria-label={t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} className={item.role === "user"
-          ? "ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6"
-          : "whitespace-pre-wrap px-2 text-sm leading-6"}>{item.text}</p>
-      ) : <div key={item.id} className="rounded-md bg-muted p-3 text-12"><span className="font-medium">{t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} · {t(`research.node.${item.node}`)}</span><p className="mt-1 whitespace-pre-wrap">{item.text}</p></div>)}
+      {compact ? C.groupReportFollowUps(messages).map(group => {
+        const latest = group.at(-1)!;
+        return <React.Fragment key={latest.id}>
+          {group.length > 1 && <EarlierQuestions items={group.slice(0, -1)} />}
+          <CompactMessage item={latest} />
+        </React.Fragment>;
+      }) : messages.map(item => <div key={item.id} className="rounded-md bg-muted p-3 text-12"><span className="font-medium">{t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} · {t(`research.node.${item.node}`)}</span><p className="mt-1 whitespace-pre-wrap">{item.text}</p></div>)}
       {proposal && <div className="rounded-md border border-primary p-3 text-12" data-testid="research-skill-suggestion"><p>{t("research.conversation.proposal", { label: t(`research.node.${node}`) })}</p><details className="my-2"><summary className="cursor-pointer">{t("research.conversation.viewSuggestion")}</summary><div className="max-h-48 overflow-auto py-2">{preview}</div></details><Button variant="primary" disabled={busy || proposalEdited} onClick={onApply}>{t(actions[proposal.action ?? "save"]!)}</Button>{proposalEdited && <p className="mt-2 text-muted-foreground">{t("research.conversation.edited")}</p>}</div>}
       {compact && pendingText && <p className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6">{pendingText}</p>}
       {compact && failed && !busy && !message && last?.role === "user" && last.node === node &&

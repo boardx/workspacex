@@ -94,3 +94,63 @@ describe("research conversation draft continuity", () => {
     expect(JSON.parse(f.complete.mock.calls[1]![0].user)).not.toHaveProperty("pendingProposal");
   });
 });
+
+describe("completed report follow-ups", () => {
+  function reportFixture() {
+    const f = fixture();
+    const state = f.latest();
+    state.currentNode = "report";
+    state.availableNodes.push("report");
+    state.completed = true;
+    state.report = { title: "Report", summary: "Summary", sections: [{ sectionId: "s", body: "Results", sourceIds: [] }] };
+    f.complete.mockResolvedValue({ text: JSON.stringify({ assistantMessage: "我可以解释结论。" }) });
+    return { ...f, ask: (message = "你能做什么") => f.run({ node: "report", action: "message", message }) };
+  }
+
+  it("retries the model on the same unanswered turn, then permits an intentional repeat", async () => {
+    const f = reportFixture();
+    f.complete.mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"));
+    const failed = await f.ask();
+    expect(failed.errorCode).toBe("RESEARCH_WORKFLOW_UNAVAILABLE");
+    expect(failed.messages).toHaveLength(1);
+    const retry = await f.ask();
+    expect(retry.messages).toEqual(failed.messages);
+    const answered = await f.ask();
+    expect(answered.messages).toEqual([...failed.messages, expect.objectContaining({ role: "assistant" })]);
+    expect(f.complete).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(f.complete.mock.calls[2]![0].user).messages).toEqual(failed.messages);
+    const again = await f.ask();
+    expect(again.messages.map(m => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(again.messages[2]!.id).not.toBe(failed.messages[0]!.id);
+    expect(again.report).toEqual(failed.report);
+  });
+
+  it("records a changed question even when the previous question failed", async () => {
+    const f = reportFixture();
+    f.complete.mockRejectedValueOnce(new Error("offline"));
+    await f.ask();
+    const next = await f.ask("解释结论");
+    expect(next.messages.map(m => m.text)).toEqual(["你能做什么", "解释结论", "我可以解释结论。"]);
+  });
+
+  it("resumes an unanswered question after the worker lease expires", async () => {
+    const f = reportFixture();
+    const state = f.latest();
+    state.busy = true;
+    state.leaseUntil = "2020-01-01T00:00:00Z";
+    state.messages = [{ id: "interrupted", node: "report", role: "user", text: "你能做什么", createdAt: "now" }];
+    const result = await f.ask();
+    expect(result.messages).toEqual([...state.messages, expect.objectContaining({ role: "assistant" })]);
+  });
+
+  it("keeps the original history but gives the model one copy of each adjacent unanswered report question", async () => {
+    const f = reportFixture();
+    const state = f.latest();
+    state.errorCode = "RESEARCH_WORKFLOW_UNAVAILABLE";
+    state.messages = (["brief", "report", "report"] as const).map((node, i) =>
+      ({ id: String(i), node, role: "user", text: "你能做什么", createdAt: "now" }));
+    const result = await f.ask();
+    expect(result.messages.slice(0, -1)).toEqual(state.messages);
+    expect(JSON.parse(f.complete.mock.calls[0]![0].user).messages).toEqual([state.messages[0], state.messages[2]]);
+  });
+});
