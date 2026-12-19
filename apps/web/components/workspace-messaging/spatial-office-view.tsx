@@ -5,15 +5,23 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   Camera,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
+  EyeOff,
   Gamepad2,
+  HelpCircle,
+  MapPin,
+  Minimize2,
   Monitor,
+  RotateCcw,
   SlidersHorizontal,
   Smile,
   Sparkles,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
 import { findSteelcaseSpace } from "@repo/contracts/steelcase-spaces";
 import type { AvatarConfig, SpatialOfficeConfig } from "@repo/contracts/workspace-spatial-3d";
@@ -167,7 +175,24 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
   const [standupSpeakerIdx, setStandupSpeakerIdx] = React.useState(0);
   const [standupSeconds, setStandupSeconds] = React.useState(60);
   const [focusedMonitor, setFocusedMonitor] = React.useState<string | null>(null);
+  const [focusedMonitorIdx, setFocusedMonitorIdx] = React.useState<number>(-1);
   const [seated, setSeated] = React.useState(false);
+  const [cleanView, setCleanView] = React.useState(false);
+  const [showOnboarding, setShowOnboarding] = React.useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.sessionStorage.getItem("wsx-3d-onboarding-dismissed") !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const [showShortcutsHelp, setShowShortcutsHelp] = React.useState(false);
+  const [showRoster, setShowRoster] = React.useState(false);
+  const [showMiniMap, setShowMiniMap] = React.useState(true);
+  const [exportingGlb, setExportingGlb] = React.useState(false);
+  const [actionToast, setActionToast] = React.useState<string | null>(null);
+  const actionToastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [webglRetryNonce, setWebglRetryNonce] = React.useState(0);
   const seatedRef = React.useRef(seated);
   seatedRef.current = seated;
   const onSelfPositionChangeRef = React.useRef(onSelfPositionChange);
@@ -175,12 +200,33 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
   const seatPointsRef = React.useRef<{ x: number; z: number; ry: number }[]>([]);
   const [failed, setFailed] = React.useState(false);
 
+  const showToast = React.useCallback((msg: string) => {
+    setActionToast(msg);
+    if (actionToastTimerRef.current) clearTimeout(actionToastTimerRef.current);
+    actionToastTimerRef.current = setTimeout(() => setActionToast(null), 2400);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (actionToastTimerRef.current) clearTimeout(actionToastTimerRef.current);
+    };
+  }, []);
+
+  const dismissOnboarding = React.useCallback(() => {
+    setShowOnboarding(false);
+    try {
+      window.sessionStorage.setItem("wsx-3d-onboarding-dismissed", "1");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   // Player live 3D position, smooth velocity, jump physics & walk target (Camera-relative WASD + Click-to-Walk)
   const playerPosRef = React.useRef({ x: 0, z: 2.2, yaw: Math.PI });
   const playerVelRef = React.useRef({ vx: 0, vz: 0, y: 0, vy: 0 });
   const walkTargetRef = React.useRef<{ x: number; z: number } | null>(null);
   const keysRef = React.useRef<Set<string>>(new Set());
-  const [hudPos, setHudPos] = React.useState({ x: 0, z: 2.2 });
+  const [hudPos, setHudPos] = React.useState({ x: 0, z: 2.2, yaw: Math.PI });
 
   const toggleSeat = React.useCallback(() => {
     setSeated((wasSeated) => {
@@ -219,11 +265,13 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
         playerVelRef.current.vx = 0;
         playerVelRef.current.vz = 0;
         walkTargetRef.current = null;
+        showToast("已入座最近空位（按 F 或走动起身）");
         return true;
       }
+      showToast("已起身恢复自由漫游");
       return false;
     });
-  }, [selfUserId]);
+  }, [selfUserId, showToast]);
 
   const triggerJump = React.useCallback(() => {
     setSeated(false);
@@ -275,9 +323,95 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
 
   const resetCamera = React.useCallback(() => {
     setFocusedMonitor(null);
+    setFocusedMonitorIdx(-1);
+    focusTransitionRef.current = null;
     setCameraMode("orbit");
     applyCameraPose("orbit");
+    showToast("已重置全局视角");
+  }, [applyCameraPose, showToast]);
+
+  const exitMonitorFocus = React.useCallback(() => {
+    setFocusedMonitor(null);
+    setFocusedMonitorIdx(-1);
+    focusTransitionRef.current = null;
+    applyCameraPose(cameraModeRef.current);
   }, [applyCameraPose]);
+
+  const focusMonitorByIndex = React.useCallback(
+    (index: number) => {
+      const meshes = monitorMeshesRef.current;
+      if (meshes.length === 0) return;
+      const safeIdx = ((index % meshes.length) + meshes.length) % meshes.length;
+      const mesh = meshes[safeIdx]!;
+      const ud = mesh.userData as { monitorTitle: string; worldPos: [number, number, number]; ry: number };
+      const cam = cameraRef.current;
+      const ctrl = controlsRef.current;
+      if (!cam || !ctrl) return;
+      setFocusedMonitor(ud.monitorTitle);
+      setFocusedMonitorIdx(safeIdx);
+      const dist = 3.0;
+      const focusPos = clampPointInsideRoom(
+        {
+          x: ud.worldPos[0] + Math.sin(ud.ry) * dist,
+          y: ud.worldPos[1] + 0.15,
+          z: ud.worldPos[2] + Math.cos(ud.ry) * dist,
+        },
+        tpl.dimensions,
+      );
+      ctrl.enabled = true;
+      const reducedMotion =
+        typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (reducedMotion) {
+        focusTransitionRef.current = null;
+        cam.position.set(focusPos.x, focusPos.y, focusPos.z);
+        cameraLookTargetRef.current.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
+        ctrl.target.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
+        ctrl.update();
+      } else {
+        focusTransitionRef.current = {
+          pos: new THREE.Vector3(focusPos.x, focusPos.y, focusPos.z),
+          target: new THREE.Vector3(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]),
+        };
+      }
+    },
+    [tpl.dimensions],
+  );
+
+  const cycleFocusedMonitor = React.useCallback(
+    (delta: number) => {
+      const base = focusedMonitorIdx >= 0 ? focusedMonitorIdx : 0;
+      focusMonitorByIndex(base + delta);
+    },
+    [focusedMonitorIdx, focusMonitorByIndex],
+  );
+
+  const walkToPeer = React.useCallback(
+    (peer: SpatialPeerState) => {
+      const clamped = clampAvatarPosition(peer.x + 0.9, peer.z + 0.6, tpl.dimensions.width, tpl.dimensions.depth);
+      walkTargetRef.current = clamped;
+      setSeated(false);
+      setFocusedMonitor(null);
+      setFocusedMonitorIdx(-1);
+      setShowRoster(false);
+      showToast(`正在前往 ${peer.displayName} 身边…`);
+    },
+    [tpl.dimensions.width, tpl.dimensions.depth, showToast],
+  );
+
+  const sendEmote = React.useCallback(
+    (emoji: string) => {
+      setActiveEmote(emoji);
+      setShowEmoteWheel(false);
+      yjsClientRef.current?.sendHuddleSignal(roomIdRef.current, "reaction", { emoji });
+      setTimeout(() => setActiveEmote((cur) => (cur === emoji ? null : cur)), 2500);
+    },
+    [],
+  );
+
+  const retryWebgl = React.useCallback(() => {
+    setFailed(false);
+    setWebglRetryNonce((n) => n + 1);
+  }, []);
 
   // Compute teammates within Steelcase social proximity radius
   const nearbyPeers = React.useMemo(() => {
@@ -313,18 +447,40 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target?.isContentEditable) return;
       if (typeof document !== "undefined" && document.querySelector('[role="dialog"]')) return;
       const k = e.key.toLowerCase();
+      if (e.key === "?" || (e.shiftKey && k === "/")) {
+        e.preventDefault();
+        setShowShortcutsHelp((v) => !v);
+        return;
+      }
       if (k === "escape") {
+        setShowShortcutsHelp(false);
+        setShowRoster(false);
         setShowEmoteWheel(false);
-        setFocusedMonitor(null);
+        if (focusedMonitor) exitMonitorFocus();
+        return;
+      }
+      if (k === "h") {
+        setCleanView((v) => !v);
         return;
       }
       if (k === "e") {
         setShowEmoteWheel((v) => !v);
         return;
       }
+      const digit = Number(e.key);
+      if (Number.isInteger(digit) && digit >= 1 && digit <= 8) {
+        const em = EMOTE_WHEEL[digit - 1];
+        if (em) sendEmote(em);
+        return;
+      }
       if (k === "v") {
         setFocusedMonitor(null);
-        setCameraMode((cur) => cycleSpatialCameraMode(cur));
+        setFocusedMonitorIdx(-1);
+        setCameraMode((cur) => {
+          const next = cycleSpatialCameraMode(cur);
+          showToast(next === "orbit" ? "视角：自由视角" : next === "third_person" ? "视角：第三人称" : "视角：第一人称");
+          return next;
+        });
         return;
       }
       if (k === "f") {
@@ -358,7 +514,7 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onWindowBlur);
     };
-  }, [toggleSeat, triggerJump]);
+  }, [toggleSeat, triggerJump, focusedMonitor, exitMonitorFocus, sendEmote, showToast]);
 
   // Build 3D Steelcase Space + Multi-Monitor Wall + Sand3D Props
   React.useEffect(() => {
@@ -591,6 +747,8 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
 
       const monHits = raycaster.intersectObjects(monitorMeshesRef.current, false);
       if (monHits[0]) {
+        const hitIdx = monitorMeshesRef.current.indexOf(monHits[0].object as THREE.Mesh);
+        if (hitIdx >= 0) setFocusedMonitorIdx(hitIdx);
         const ud = monHits[0].object.userData as { monitorTitle: string; worldPos: [number, number, number]; ry: number };
         setFocusedMonitor(ud.monitorTitle);
         const dist = 3.0;
@@ -871,7 +1029,9 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
       if (now - lastSyncAt > 180) {
         lastSyncAt = now;
         setHudPos((prev) =>
-          Math.abs(prev.x - p.x) > 0.05 || Math.abs(prev.z - p.z) > 0.05 ? { x: p.x, z: p.z } : prev,
+          Math.abs(prev.x - p.x) > 0.05 || Math.abs(prev.z - p.z) > 0.05 || Math.abs(prev.yaw - p.yaw) > 0.08
+            ? { x: p.x, z: p.z, yaw: p.yaw }
+            : prev,
         );
         const lb = lastBroadcastRef.current;
         const movedEnough =
@@ -925,7 +1085,7 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
       avatarsGroupRef.current = null;
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
-  }, [tpl, spaceConfig]);
+  }, [tpl, spaceConfig, webglRetryNonce]);
 
   // Update monitor wall & whiteboard CanvasTextures in-place without rebuilding WebGLRenderer
   React.useEffect(() => {
@@ -1041,20 +1201,19 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
     }
   }, [myAvatar, selfDisplayName, selfUserId, selfSpeaking, peers, nearbyPeers.length, spaceConfig.aiHostEnabled, spaceConfig.socialRadiusMeters, standupActive, tpl.dimensions]);
 
-  const sendEmote = React.useCallback((emoji: string) => {
-    setActiveEmote(emoji);
-    setShowEmoteWheel(false);
-    yjsClientRef.current?.sendHuddleSignal(roomIdRef.current, "reaction", { emoji });
-    setTimeout(() => setActiveEmote((cur) => (cur === emoji ? null : cur)), 2500);
-  }, []);
-
   if (failed) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-sm font-medium text-card-foreground">当前浏览器环境暂不支持 WebGL 3D 渲染</p>
-        <Button type="button" size="sm" variant="outline" onClick={onOpenSpaceConfigurator}>
-          查看空间配置
-        </Button>
+        <p className="text-sm font-medium text-card-foreground">当前浏览器环境暂不支持或暂停了 WebGL 3D 渲染</p>
+        <p className="text-xs text-muted-foreground">你可以点击下方重试恢复 3D 场景，或继续管理空间配置。</p>
+        <div className="flex items-center gap-2">
+          <Button type="button" size="sm" onClick={retryWebgl} className="gap-1.5">
+            <RotateCcw className="h-3.5 w-3.5" />重试 3D 渲染
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={onOpenSpaceConfigurator}>
+            查看空间配置
+          </Button>
+        </div>
       </div>
     );
   }
@@ -1063,71 +1222,297 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
     <div className="relative h-full w-full overflow-hidden bg-background" data-testid="steelcase-spatial-office-view">
       <div ref={hostRef} className="h-full w-full" />
 
-      {/* Top-left Space Identity + Camera Modes */}
-      <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 px-2.5 py-1.5 shadow-sm backdrop-blur">
-        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{tpl.code}</span>
-        <span className="text-xs font-semibold text-card-foreground">{spaceConfig.customName}</span>
-        <span className="text-[11px] text-muted-foreground">({tpl.size} · {spaceConfig.monitors.filter((m) => m.enabled).length} 屏)</span>
-        <div className="mx-1 h-4 w-px bg-border" />
-        <Button type="button" size="sm" variant={cameraMode === "orbit" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("orbit")}>
-          <Camera className="h-3 w-3" />自由视角
-        </Button>
-        <Button type="button" size="sm" variant={cameraMode === "third_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("third_person")}>
-          <Gamepad2 className="h-3 w-3" />第三人称
-        </Button>
-        <Button type="button" size="sm" variant={cameraMode === "first_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("first_person")}>
-          <Eye className="h-3 w-3" />第一人称
-        </Button>
-      </div>
-
-      {/* Top-right Studio Actions */}
-      <div className="absolute right-3 top-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 p-1.5 shadow-sm backdrop-blur">
-        <Button type="button" size="sm" variant={standupActive ? "primary" : "outline"} className="h-7 gap-1 text-xs" onClick={() => setStandupActive((v) => !v)}>
-          <Sparkles className="h-3.5 w-3.5" />{standupActive ? `AI 站会 ${standupSeconds}s` : "AI 主持站会"}
-        </Button>
-        <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onOpenAvatarStudio} data-testid="open-avatar-studio-btn">
-          <UserCheck className="h-3.5 w-3.5" />定制 Avatar
-        </Button>
-        <Button type="button" size="sm" variant="primary" className="h-7 gap-1 text-xs" onClick={onOpenSpaceConfigurator} data-testid="open-space-config-btn">
-          <SlidersHorizontal className="h-3.5 w-3.5" />20 空间 / 多屏配置
-        </Button>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7"
-          title="导出 Sand3D GLB 模型"
-          aria-label="导出 Sand3D GLB 模型"
-          onClick={() => {
-            if (sceneRef.current) void exportSpatialOfficeGlb(sceneRef.current, `${tpl.templateId}.glb`);
-          }}
-        >
-          <Download className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-
-      {/* Proximity Social Ring HUD */}
-      {nearbyPeers.length > 0 && (
-        <div
-          role="status"
-          className="animate-wsx-card-enter motion-reduce:animate-none absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-success/40 bg-background/90 px-3.5 py-1 text-xs font-medium text-success shadow-md backdrop-blur"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <Users className="h-3.5 w-3.5" />
-            近场社交圈（{spaceConfig.socialRadiusMeters}m）：正与 {nearbyPeers.map((p) => p.displayName).join("、")} 面对面交流
-          </span>
+      {cleanView ? (
+        <div className="absolute right-3 top-3 z-20">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            data-testid="spatial-clean-view-btn"
+            aria-label="退出纯净模式并恢复界面"
+            onClick={() => setCleanView(false)}
+            className="animate-wsx-card-enter motion-reduce:animate-none h-7 gap-1.5 rounded-full border border-border/80 bg-background/90 px-3 text-xs shadow-sm backdrop-blur"
+          >
+            <Eye className="h-3.5 w-3.5" />恢复界面 (H)
+          </Button>
         </div>
-      )}
+      ) : (
+        <>
+          {/* Top-left Space Identity + Camera Modes */}
+          <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 px-2.5 py-1.5 shadow-sm backdrop-blur">
+            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{tpl.code}</span>
+            <span className="text-xs font-semibold text-card-foreground">{spaceConfig.customName}</span>
+            <span className="text-[11px] text-muted-foreground">({tpl.size} · {spaceConfig.monitors.filter((m) => m.enabled).length} 屏)</span>
+            <div className="mx-1 h-4 w-px bg-border" />
+            <Button type="button" size="sm" variant={cameraMode === "orbit" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("orbit")}>
+              <Camera className="h-3 w-3" />自由视角
+            </Button>
+            <Button type="button" size="sm" variant={cameraMode === "third_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("third_person")}>
+              <Gamepad2 className="h-3 w-3" />第三人称
+            </Button>
+            <Button type="button" size="sm" variant={cameraMode === "first_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("first_person")}>
+              <Eye className="h-3 w-3" />第一人称
+            </Button>
+          </div>
 
-      {focusedMonitor && (
-        <div
-          role="status"
-          className="animate-wsx-card-enter motion-reduce:animate-none absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-primary/40 bg-background/90 px-3 py-1 text-xs text-card-foreground shadow-sm backdrop-blur"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <Monitor className="h-3.5 w-3.5 text-primary" />已聚焦数据屏：{focusedMonitor}（双击地面返回漫游）
-          </span>
-        </div>
+          {/* Top-right Studio Actions */}
+          <div className="absolute right-3 top-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 p-1.5 shadow-sm backdrop-blur">
+            <Button
+              type="button"
+              size="sm"
+              variant={showRoster ? "secondary" : "outline"}
+              className="h-7 gap-1 text-xs"
+              data-testid="spatial-roster-btn"
+              aria-label="查看在线成员名册"
+              onClick={() => setShowRoster((v) => !v)}
+            >
+              <Users className="h-3.5 w-3.5 text-success" />{peers.length + 1} 人在线
+            </Button>
+            <Button type="button" size="sm" variant={standupActive ? "primary" : "outline"} className="h-7 gap-1 text-xs" onClick={() => setStandupActive((v) => !v)}>
+              <Sparkles className="h-3.5 w-3.5" />{standupActive ? `AI 站会 ${standupSeconds}s` : "AI 主持站会"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onOpenAvatarStudio} data-testid="open-avatar-studio-btn">
+              <UserCheck className="h-3.5 w-3.5" />定制 Avatar
+            </Button>
+            <Button type="button" size="sm" variant="primary" className="h-7 gap-1 text-xs" onClick={onOpenSpaceConfigurator} data-testid="open-space-config-btn">
+              <SlidersHorizontal className="h-3.5 w-3.5" />20 空间 / 多屏配置
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              disabled={exportingGlb}
+              title="导出 Sand3D GLB 模型"
+              aria-label="导出 Sand3D GLB 模型"
+              onClick={() => {
+                if (!sceneRef.current || exportingGlb) return;
+                setExportingGlb(true);
+                showToast("正在导出 3D 空间 GLB 模型…");
+                void exportSpatialOfficeGlb(sceneRef.current, `${tpl.templateId}.glb`)
+                  .then(() => showToast(`已导出 GLB：${tpl.templateId}.glb`))
+                  .catch(() => showToast("导出 GLB 失败，请稍后重试"))
+                  .finally(() => setExportingGlb(false));
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              data-testid="spatial-clean-view-btn"
+              title="纯净影院模式 (H)"
+              aria-label="纯净影院模式"
+              onClick={() => setCleanView(true)}
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant={showShortcutsHelp ? "secondary" : "ghost"}
+              className="h-7 w-7"
+              data-testid="spatial-help-btn"
+              title="操作与快捷键指南 (?)"
+              aria-label="操作与快捷键指南"
+              onClick={() => setShowShortcutsHelp((v) => !v)}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+
+          {/* Unified Stacked Top Banners (Zero-Overlap Guarantee) */}
+          <div
+            data-testid="spatial-top-banner-stack"
+            className="pointer-events-none absolute left-1/2 top-16 z-10 flex w-full max-w-xl -translate-x-1/2 flex-col items-center gap-1.5 px-3"
+          >
+            {nearbyPeers.length > 0 && (
+              <div
+                role="status"
+                className="pointer-events-auto animate-wsx-card-enter motion-reduce:animate-none rounded-full border border-success/40 bg-background/90 px-3.5 py-1 text-xs font-medium text-success shadow-md backdrop-blur"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="h-3.5 w-3.5" />
+                  近场社交圈（{spaceConfig.socialRadiusMeters}m）：正与 {nearbyPeers.map((p) => p.displayName).join("、")} 面对面交流
+                </span>
+              </div>
+            )}
+
+            {focusedMonitor && (
+              <div
+                role="status"
+                className="pointer-events-auto animate-wsx-card-enter motion-reduce:animate-none flex items-center gap-1.5 rounded-full border border-primary/40 bg-background/95 px-2.5 py-1 text-xs text-card-foreground shadow-md backdrop-blur"
+              >
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-5 w-5 rounded-full"
+                  aria-label="切换上一屏"
+                  title="上一屏"
+                  onClick={() => cycleFocusedMonitor(-1)}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </Button>
+                <Monitor className="h-3.5 w-3.5 text-primary" />
+                <span className="max-w-44 truncate font-medium">{focusedMonitor}</span>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-5 w-5 rounded-full"
+                  aria-label="切换下一屏"
+                  title="下一屏"
+                  onClick={() => cycleFocusedMonitor(1)}
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+                <span className="mx-0.5 h-3.5 w-px bg-border" aria-hidden />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="h-5 rounded-full px-2 text-[11px]"
+                  onClick={exitMonitorFocus}
+                >
+                  退出聚焦 (ESC)
+                </Button>
+              </div>
+            )}
+
+            {actionToast && (
+              <div
+                role="status"
+                className="animate-wsx-card-enter motion-reduce:animate-none rounded-full border border-border bg-popover/95 px-3 py-1 text-xs text-card-foreground shadow-sm backdrop-blur"
+              >
+                {actionToast}
+              </div>
+            )}
+          </div>
+
+          {/* First-Run Onboarding Guide Card */}
+          {showOnboarding && (
+            <div
+              data-testid="spatial-onboarding-card"
+              className="animate-wsx-card-enter motion-reduce:animate-none absolute left-3 top-16 z-20 w-64 rounded-xl border border-primary/30 bg-popover/95 p-3 text-xs shadow-lg backdrop-blur"
+            >
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="font-semibold text-card-foreground">快速上手 3D 协作空间</span>
+                <button
+                  type="button"
+                  aria-label="关闭新手引导"
+                  onClick={dismissOnboarding}
+                  className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <ul className="space-y-1 text-[11px] text-muted-foreground">
+                <li>· 单击地面或按 <kbd className="rounded bg-muted px-1 font-mono text-[10px]">WASD</kbd> 自由走动</li>
+                <li>· 双击任意数据屏放大阅读，<kbd className="rounded bg-muted px-1 font-mono text-[10px]">Esc</kbd> 退出</li>
+                <li>· 按 <kbd className="rounded bg-muted px-1 font-mono text-[10px]">F</kbd> 入座、<kbd className="rounded bg-muted px-1 font-mono text-[10px]">1–8</kbd> 快捷表情、<kbd className="rounded bg-muted px-1 font-mono text-[10px]">?</kbd> 看全键位</li>
+              </ul>
+              <Button type="button" size="sm" variant="secondary" className="mt-2 h-6 w-full text-[11px]" onClick={dismissOnboarding}>
+                我知道了
+              </Button>
+            </div>
+          )}
+
+          {/* Collapsible Online Peer Roster Drawer (Walk-to-Peer) */}
+          {showRoster && (
+            <div
+              data-testid="spatial-roster-panel"
+              className="animate-wsx-card-enter motion-reduce:animate-none absolute right-3 top-16 z-20 w-64 rounded-xl border border-border bg-popover/95 p-3 text-xs shadow-lg backdrop-blur"
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-semibold text-card-foreground">在线成员 ({peers.length + 1})</span>
+                <button
+                  type="button"
+                  aria-label="关闭在线成员名册"
+                  onClick={() => setShowRoster(false)}
+                  className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                <div className="flex items-center justify-between rounded-lg bg-muted/60 px-2 py-1.5">
+                  <span className="truncate font-medium text-card-foreground">{selfDisplayName} (我)</span>
+                  <span className="text-[10px] text-primary">{seated ? "已入座" : "漫游中"}</span>
+                </div>
+                {peers.filter((p) => p.userId !== selfUserId).length === 0 ? (
+                  <p className="py-2 text-center text-[11px] text-muted-foreground">暂无其他同事在线，可邀请团队加入同房间</p>
+                ) : (
+                  peers
+                    .filter((p) => p.userId !== selfUserId)
+                    .map((peer) => {
+                      const dist = Math.hypot(peer.x - hudPos.x, peer.z - hudPos.z);
+                      return (
+                        <div key={peer.userId} className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-2 py-1.5">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-card-foreground">
+                              {peer.displayName}{peer.speaking ? " 🎙️" : ""}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground">
+                              {dist <= spaceConfig.socialRadiusMeters ? "近场社交圈内" : `距离 ${dist.toFixed(1)}m`}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 shrink-0 gap-1 px-2 text-[11px]"
+                            onClick={() => walkToPeer(peer)}
+                          >
+                            <MapPin className="h-3 w-3" />走到身边
+                          </Button>
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Keyboard Shortcuts Help Overlay */}
+          {showShortcutsHelp && (
+            <div
+              data-testid="spatial-shortcuts-help"
+              role="dialog"
+              aria-label="3D 空间快捷键指南"
+              className="animate-wsx-card-enter motion-reduce:animate-none absolute left-1/2 top-1/2 z-30 w-80 max-w-[92%] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-popover p-4 text-xs shadow-xl"
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <span className="text-sm font-semibold text-card-foreground">3D 空间操作与快捷键</span>
+                <button
+                  type="button"
+                  aria-label="关闭快捷键指南"
+                  onClick={() => setShowShortcutsHelp(false)}
+                  className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">WASD</kbd> / 方向键：移动</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">Shift</kbd>：疾跑加速</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">Space</kbd>：跳跃</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">F</kbd>：自动入座 / 起身</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">V</kbd>：切换 3 种视角</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">Q / R</kbd>：左右转向</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">E</kbd> / <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">1–8</kbd>：发送表情</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">H</kbd>：纯净影院模式</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">?</kbd>：打开本指南</div>
+                <div><kbd className="rounded bg-muted px-1.5 py-0.5 font-mono">Esc</kbd>：退出聚焦 / 浮层</div>
+              </div>
+              <p className="mt-3 border-t border-border pt-2 text-[11px] text-muted-foreground">
+                鼠标操作：单击地面走动 · 双击数据屏放大阅读 · 拖拽旋转视角 · 滚轮缩放
+              </p>
+            </div>
+          )}
+        </>
       )}
 
       {/* Active Floating Emote Feedback */}
@@ -1138,48 +1523,60 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
       )}
 
       {/* Bottom-left Interactive Click-to-Teleport 2D Mini-Map Radar */}
-      <div className="absolute bottom-3 left-3 rounded-xl border border-border/80 bg-background/85 p-2 shadow-sm backdrop-blur">
-        <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-muted-foreground">
-          <span>战术雷达（点击移动）</span>
-          <span>{peers.length + 1} 人</span>
-        </div>
-        <button
-          type="button"
-          aria-label="点击小地图快速移动"
-          onClick={(ev) => {
-            const rect = ev.currentTarget.getBoundingClientRect();
-            const nx = (ev.clientX - rect.left) / rect.width;
-            const nz = (ev.clientY - rect.top) / rect.height;
-            walkTargetRef.current = {
-              x: (nx - 0.5) * (tpl.dimensions.width - 1.6),
-              z: (nz - 0.5) * (tpl.dimensions.depth - 1.6),
-            };
-            setSeated(false);
-          }}
-          className="relative block h-20 w-28 overflow-hidden rounded-md border border-border bg-muted/60 transition-colors hover:border-primary/60"
-        >
-          {/* Self dot */}
-          <span
-            title="我"
-            style={{
-              left: `${Math.max(8, Math.min(92, ((hudPos.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
-              top: `${Math.max(8, Math.min(92, ((hudPos.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
-            }}
-            className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-background"
-          />
-          {peers.map((peer) => (
-            <span
-              key={peer.userId}
-              title={peer.displayName}
-              style={{
-                left: `${Math.max(8, Math.min(92, ((peer.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
-                top: `${Math.max(8, Math.min(92, ((peer.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+      {!cleanView && (
+        <div className="absolute bottom-3 left-3 z-10 rounded-xl border border-border/80 bg-background/85 p-2 shadow-sm backdrop-blur">
+          <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-muted-foreground">
+            <span>战术雷达</span>
+            <button
+              type="button"
+              aria-label={showMiniMap ? "收起战术雷达" : "展开战术雷达"}
+              onClick={() => setShowMiniMap((v) => !v)}
+              className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Minimize2 className="h-3 w-3" />
+            </button>
+          </div>
+          {showMiniMap && (
+            <button
+              type="button"
+              aria-label="点击小地图快速移动"
+              onClick={(ev) => {
+                const rect = ev.currentTarget.getBoundingClientRect();
+                const nx = (ev.clientX - rect.left) / rect.width;
+                const nz = (ev.clientY - rect.top) / rect.height;
+                walkTargetRef.current = {
+                  x: (nx - 0.5) * (tpl.dimensions.width - 1.6),
+                  z: (nz - 0.5) * (tpl.dimensions.depth - 1.6),
+                };
+                setSeated(false);
               }}
-              className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
-            />
-          ))}
-        </button>
-      </div>
+              className="relative block h-20 w-28 overflow-hidden rounded-md border border-border bg-muted/60 transition-colors hover:border-primary/60"
+            >
+              {/* Self dot with directional heading pointer */}
+              <span
+                title="我"
+                style={{
+                  left: `${Math.max(8, Math.min(92, ((hudPos.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
+                  top: `${Math.max(8, Math.min(92, ((hudPos.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+                  transform: `translate(-50%, -50%) rotate(${Math.round((-hudPos.yaw * 180) / Math.PI)}deg)`,
+                }}
+                className="absolute h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background after:absolute after:-top-1.5 after:left-1/2 after:h-1.5 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-primary"
+              />
+              {peers.map((peer) => (
+                <span
+                  key={peer.userId}
+                  title={peer.displayName}
+                  style={{
+                    left: `${Math.max(8, Math.min(92, ((peer.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
+                    top: `${Math.max(8, Math.min(92, ((peer.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+                  }}
+                  className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
+                />
+              ))}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Bottom-center Gaming Controls Hint & Quick Avatar Actions */}
       <div className="absolute bottom-3 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">

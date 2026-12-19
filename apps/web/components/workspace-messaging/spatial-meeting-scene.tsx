@@ -184,7 +184,23 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
   const avatarsGroupRef = React.useRef<THREE.Group | null>(null);
   const reactionsGroupRef = React.useRef<THREE.Group | null>(null);
   const [failed, setFailed] = React.useState(false);
+  const [webglRetryNonce, setWebglRetryNonce] = React.useState(0);
   const [preset, setPreset] = React.useState<keyof typeof CAMERA_PRESETS>("overview");
+
+  const retryWebgl = React.useCallback(() => {
+    setFailed(false);
+    setWebglRetryNonce((n) => n + 1);
+  }, []);
+
+  const pickFirstOpenSeat = React.useCallback(() => {
+    const used = new Set(participants.map((p) => p.seatIndex % SEAT_COORDINATES.length));
+    for (let i = 0; i < SEAT_COORDINATES.length; i++) {
+      if (!used.has(i)) {
+        onSelectSeat(i);
+        return;
+      }
+    }
+  }, [participants, onSelectSeat]);
 
   const applyCameraPreset = React.useCallback((next: keyof typeof CAMERA_PRESETS) => {
     setPreset(next);
@@ -409,7 +425,7 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [theme]);
+  }, [theme, webglRetryNonce]);
 
   // Sync whiteboard objects onto 3D conference screen
   React.useEffect(() => {
@@ -511,11 +527,16 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
   if (failed) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 bg-muted/40 p-6 text-center">
-        <p className="text-sm font-medium text-card-foreground">当前浏览器环境不支持 WebGL 3D 渲染</p>
-        <p className="text-xs text-muted-foreground">已自动提供 2D 共享白板协作视图，数据同样通过 Yjs 实时同步。</p>
-        <Button type="button" size="sm" onClick={onFallbackTo2D}>
-          <Presentation className="mr-1.5 h-4 w-4" />切换到 2D 共享白板
-        </Button>
+        <p className="text-sm font-medium text-card-foreground">当前浏览器环境暂不支持或暂停了 WebGL 3D 渲染</p>
+        <p className="text-xs text-muted-foreground">可一键重试恢复 3D 会议室，或切换到 2D 共享白板协作视图（Yjs 实时同步）。</p>
+        <div className="flex items-center gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={retryWebgl}>
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />重试 3D 渲染
+          </Button>
+          <Button type="button" size="sm" onClick={onFallbackTo2D}>
+            <Presentation className="mr-1.5 h-4 w-4" />切换到 2D 共享白板
+          </Button>
+        </div>
       </div>
     );
   }
@@ -568,9 +589,12 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
         </Button>
       </div>
 
-      {/* Compact Bottom Seat Picker */}
-      <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/70 bg-background/80 px-2 py-0.5 shadow-sm backdrop-blur">
+      {/* Compact Bottom Seat Picker with Auto-Seat & Online Summary */}
+      <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border/70 bg-background/85 px-2.5 py-1 shadow-sm backdrop-blur">
         <Armchair className="mr-0.5 h-3 w-3 text-muted-foreground" aria-hidden />
+        <span className="mr-1 text-[11px] font-medium text-muted-foreground">
+          {participants.length} 人在线
+        </span>
         {SEAT_COORDINATES.map((seat, idx) => {
           const occupant = participants.find((p) => p.seatIndex === idx);
           const isMine = selfParticipant?.seatIndex === idx;
@@ -594,6 +618,15 @@ export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
             </button>
           );
         })}
+        <span className="mx-0.5 h-3.5 w-px bg-border" aria-hidden />
+        <button
+          type="button"
+          onClick={pickFirstOpenSeat}
+          aria-label="自动入座最近空位"
+          className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-card-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          自动入座
+        </button>
       </div>
 
       {/* Subtle Orbit Control Hint */}

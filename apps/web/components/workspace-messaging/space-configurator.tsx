@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Box, Building2, Monitor, Plus, Sparkles, Sun, Trash2, X } from "lucide-react";
+import { Box, Building2, Monitor, Plus, Search, Sparkles, Sun, Trash2, X } from "lucide-react";
 import { STEELCASE_20_SPACES } from "@repo/contracts/steelcase-spaces";
 import type {
   BusinessWorkScenario,
@@ -52,6 +52,12 @@ const PROP_TEMPLATES: readonly { kind: SpatialPropPlacement["kind"]; label: stri
   { kind: "ai_pedestal", label: "AI 全息中枢台" },
 ];
 
+const AI_PROMPT_PRESETS = [
+  "10人暗夜敏捷作战室，配4块KPI与CI遥测大屏",
+  "温暖木质设计思维共创工作坊，加亲生物绿植与白板",
+  "轻松 WorkCafé 咖啡社交区，适合团队轻松聊天",
+] as const;
+
 export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDrawer({
   config,
   onSave,
@@ -68,27 +74,35 @@ export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDraw
   const [zoneFilter, setZoneFilter] = React.useState<SteelcaseZone | "all">("all");
   const [scenarioFilter, setScenarioFilter] = React.useState<BusinessWorkScenario | "all">("all");
   const [sizeFilter, setSizeFilter] = React.useState<SpaceSizeTier | "all">("all");
+  const [searchQuery, setSearchQuery] = React.useState("");
   const [aiPrompt, setAiPrompt] = React.useState("");
   const [aiRationale, setAiRationale] = React.useState<string | null>(null);
+  const [aiError, setAiError] = React.useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = React.useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
 
   React.useEffect(() => {
     setDraft(config);
   }, [config]);
 
-  const filteredSpaces = React.useMemo(
-    () =>
-      STEELCASE_20_SPACES.filter(
-        (s) =>
-          (zoneFilter === "all" || s.steelcaseZone === zoneFilter) &&
-          (scenarioFilter === "all" || s.businessScenario === scenarioFilter) &&
-          (sizeFilter === "all" || s.size === sizeFilter),
-      ),
-    [zoneFilter, scenarioFilter, sizeFilter],
-  );
+  const filteredSpaces = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return STEELCASE_20_SPACES.filter(
+      (s) =>
+        (zoneFilter === "all" || s.steelcaseZone === zoneFilter) &&
+        (scenarioFilter === "all" || s.businessScenario === scenarioFilter) &&
+        (sizeFilter === "all" || s.size === sizeFilter) &&
+        (!q ||
+          s.name.toLowerCase().includes(q) ||
+          s.code.toLowerCase().includes(q) ||
+          s.styleLabel.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q)),
+    );
+  }, [zoneFilter, scenarioFilter, sizeFilter, searchQuery]);
 
   const applySave = async (next: SpatialOfficeConfig = draft) => {
     setBusy(true);
+    setSaveFeedback(null);
     try {
       await onSave({
         scopeKind: next.scopeKind,
@@ -101,6 +115,9 @@ export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDraw
         aiHostEnabled: next.aiHostEnabled,
         socialRadiusMeters: next.socialRadiusMeters,
       });
+      setSaveFeedback({ kind: "ok", text: "已保存空间配置并实时同步到 3D 场景" });
+    } catch {
+      setSaveFeedback({ kind: "err", text: "保存失败，请检查网络后重试" });
     } finally {
       setBusy(false);
     }
@@ -158,6 +175,18 @@ export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDraw
               placeholder="例如：帮我布置一个 10 人暗夜敏捷作战室，配 4 块 KPI 和 CI 遥测大屏，加一台 Sand3D 原型和绿植"
               className="w-full rounded-lg border border-border bg-background p-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
+            <div className="flex flex-wrap gap-1">
+              {AI_PROMPT_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setAiPrompt(preset)}
+                  className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-card-foreground"
+                >
+                  示例：{preset.slice(0, 14)}…
+                </button>
+              ))}
+            </div>
             <Button
               type="button"
               size="sm"
@@ -165,16 +194,26 @@ export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDraw
               disabled={busy || aiPrompt.trim().length < 2}
               onClick={() => {
                 setBusy(true);
+                setAiError(null);
                 void onAiDesign(aiPrompt.trim())
                   .then((res) => {
                     setDraft(res.config);
                     setAiRationale(res.rationale);
+                    setSaveFeedback({ kind: "ok", text: "AI 空间方案已生成并应用" });
+                  })
+                  .catch(() => {
+                    setAiError("AI 空间设计生成失败，请稍后重试或换一句描述。");
                   })
                   .finally(() => setBusy(false));
               }}
             >
               <Sparkles className="h-3.5 w-3.5" />{busy ? "AI 正在设计空间…" : "✨ AI 一键布置 3D 空间"}
             </Button>
+            {aiError && (
+              <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-destructive">
+                {aiError}
+              </div>
+            )}
             {aiRationale && (
               <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 leading-relaxed text-card-foreground">
                 <p className="mb-1 font-semibold text-primary">AI 空间设计说明</p>
@@ -186,6 +225,26 @@ export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDraw
 
         {tab === "spaces" && (
           <div className="space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜索空间名称、编号或风格（如 咖啡 / 暗夜 / 作战室）"
+                aria-label="搜索空间"
+                className="h-8 pl-8 pr-7 text-xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="清空搜索词"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:text-card-foreground"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1">
               {(Object.keys(SCENARIO_LABELS) as (BusinessWorkScenario | "all")[]).map((sc) => (
                 <button
@@ -234,37 +293,57 @@ export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDraw
             </div>
 
             <div className="space-y-2">
-              {filteredSpaces.map((sp) => {
-                const selected = draft.templateId === sp.templateId;
-                return (
-                  <button
-                    key={sp.templateId}
+              {filteredSpaces.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border p-4 text-center">
+                  <p className="text-muted-foreground">没有匹配当前筛选条件的空间模板</p>
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-2 h-7 text-xs"
                     onClick={() => {
-                      const next: SpatialOfficeConfig = {
-                        ...draft,
-                        templateId: sp.templateId,
-                        customName: sp.name,
-                        monitors: [...sp.defaultMonitors],
-                        props: [...sp.defaultProps],
-                      };
-                      setDraft(next);
-                      void applySave(next);
+                      setSearchQuery("");
+                      setZoneFilter("all");
+                      setScenarioFilter("all");
+                      setSizeFilter("all");
                     }}
-                    className={cn(
-                      "block w-full rounded-xl border p-2.5 text-left transition-colors",
-                      selected ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted/50",
-                    )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-card-foreground">{sp.code} · {sp.name}</span>
-                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">{sp.size} · {sp.capacity}人</span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">{sp.styleLabel}</p>
-                    <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground/90">{sp.description}</p>
-                  </button>
-                );
-              })}
+                    清空筛选
+                  </Button>
+                </div>
+              ) : (
+                filteredSpaces.map((sp) => {
+                  const selected = draft.templateId === sp.templateId;
+                  return (
+                    <button
+                      key={sp.templateId}
+                      type="button"
+                      onClick={() => {
+                        const next: SpatialOfficeConfig = {
+                          ...draft,
+                          templateId: sp.templateId,
+                          customName: sp.name,
+                          monitors: [...sp.defaultMonitors],
+                          props: [...sp.defaultProps],
+                        };
+                        setDraft(next);
+                        void applySave(next);
+                      }}
+                      className={cn(
+                        "block w-full rounded-xl border p-2.5 text-left transition-colors",
+                        selected ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted/50",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-card-foreground">{sp.code} · {sp.name}</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">{sp.size} · {sp.capacity}人</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{sp.styleLabel}</p>
+                      <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground/90">{sp.description}</p>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
         )}
@@ -434,6 +513,20 @@ export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDraw
           </div>
         )}
       </div>
+
+      {saveFeedback && (
+        <div
+          role="status"
+          className={cn(
+            "animate-wsx-card-enter motion-reduce:animate-none mx-3 mb-2 rounded-lg border px-2.5 py-1.5 text-[11px]",
+            saveFeedback.kind === "ok"
+              ? "border-success/40 bg-success/10 text-success"
+              : "border-destructive/40 bg-destructive/10 text-destructive",
+          )}
+        >
+          {saveFeedback.text}
+        </div>
+      )}
 
       <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border p-3">
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>关闭</Button>
