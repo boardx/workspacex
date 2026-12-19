@@ -2,6 +2,16 @@ const creditAdmissionZh = "企业组织先使用成员月度额度，不足时�
 const creditAdmissionEn = "Enterprise organizations use member monthly allowance first; insufficient allowance routes the entire new request to personal Credit. Other organizations use personal Credit directly. Insufficient personal capacity blocks dispatch. Started requests keep their payer and settle actual usage.";
 
 export const platformOpsStatusZhCN = {
+  "platformOps.clearMail": "清空测试地址和结果",
+  "platformOps.clearThrottle": "清空查询地址和结果",
+  "platformOps.previousIssue": "上个异常时段",
+  "platformOps.nextIssue": "下个异常时段",
+  "platformOps.latest": "回到最新",
+  "platformOps.timeZone": "本地时区 {zone}",
+  "platformOps.downOnly": "仅看中断",
+  "platformOps.noDown": "当前窗口没有中断记录。",
+  "platformOps.cooldownAsOf": "查询于 {time}，重新查询可获取最新限流状态。",
+  "platformOps.marketNote": "当前显示中国市场。如需调整美国市场，请前往配置管理。",
   "platformOps.mailTab": "邮件诊断",
   "platformOps.usageTab": "模型消费",
   "platformOps.memoryTab": "记忆管理",
@@ -173,6 +183,16 @@ export const platformOpsStatusZhCN = {
 } as const;
 
 export const platformOpsStatusEn: Record<keyof typeof platformOpsStatusZhCN, string> = {
+  "platformOps.clearMail": "Clear test address and result",
+  "platformOps.clearThrottle": "Clear lookup address and result",
+  "platformOps.previousIssue": "Previous issue",
+  "platformOps.nextIssue": "Next issue",
+  "platformOps.latest": "Jump to latest",
+  "platformOps.timeZone": "Local time zone {zone}",
+  "platformOps.downOnly": "Interruptions only",
+  "platformOps.noDown": "No interruptions recorded in this window.",
+  "platformOps.cooldownAsOf": "Checked at {time}. Run the lookup again for current limits.",
+  "platformOps.marketNote": "China market settings. To update the US market, open Configuration.",
   "platformOps.mailTab": "Email diagnostics",
   "platformOps.usageTab": "Model costs",
   "platformOps.memoryTab": "Memory",

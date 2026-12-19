@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api-client";
 import { MembersTab, OrgInvitesScreen, OrgProfileScreen } from "@/components/org-admin/org-admin-screen";
 
 const api = vi.hoisted(() => ({
-  org: "alpha", members: vi.fn(), invites: vi.fn(), invite: vi.fn(), resend: vi.fn(),
+  org: "alpha", credits: vi.fn(), members: vi.fn(), invites: vi.fn(), invite: vi.fn(), resend: vi.fn(),
   links: vi.fn(), create: vi.fn(), revoke: vi.fn(), update: vi.fn(), upload: vi.fn(), rename: vi.fn(),
 }));
 vi.mock("@/components/shell/app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -24,6 +24,7 @@ vi.mock("@/lib/live-org-admin", async importOriginal => ({
   updateOrganization: api.update, uploadOrgAvatar: api.upload,
 }));
 
+vi.mock("@/lib/live-member-credit-quota", () => ({ getMemberCreditQuotas: api.credits }));
 const invitation = { inviteId: "one", email: "lily@example.org", invitedBy: "Robin", invitedByUserId: "me", expiresAt: "2031-01-01T00:00:00Z", status: "pending" };
 const link = { linkId: "alpha-link", status: "active", expiry: "7d", usedCount: 0, maxUses: 3, orgRole: "consultant", createdBy: "Robin", createdByUserId: "me", expiresAt: "2031-01-01T00:00:00Z" };
 const profile = { name: "Alpha", description: "About Alpha", avatarUrl: null };
@@ -199,4 +200,61 @@ it("removes a previously revealed shared link when a write reports lost access",
   await screen.findByTestId("denied");
   expect(screen.queryByTestId("org-admin-shared-link-url")).toBeNull();
   expect(screen.queryByTestId("org-admin-shared-link-form")).toBeNull();
+});
+
+it("sorts normalized member matches locally, isolates the signed-in user and retries failed credits alone", async () => {
+  const members = ["Zoe", "Alice"].map((name, i) => ({
+    displayName: name, email: name+"@x.test", status: "active", orgRole: "admin", userId: i ? "me" : "other",
+    joinedAt: i ? "2026-12-05" : "2025-04-15",
+  }));
+  api.members.mockResolvedValue({ members });
+  api.credits.mockRejectedValueOnce(new Error()).mockResolvedValue({
+    enterprise: true, members: [{ ...members[1], usedCredits: 8, heldCredits: 2, monthlyLimit: 10 }],
+  });
+  render(<MembersTab orgId="alpha" isAdmin currentUserId="me" />, { wrapper: Wrapper });
+  fireEvent.click(await screen.findByText("Retry credit lookup"));
+  expect(await screen.findByText("Monthly cap reached")).toBeVisible();
+  expect(screen.getByText("Reserved 2")).toBeVisible();
+  expect(screen.getByRole("link", {name:"Adjust quota for Alice"})).toHaveAttribute("href", expect.stringContaining("member=me"));
+  fireEvent.change(screen.getByLabelText("Sort members"), { target: { value: "recent" } });
+  expect(byId("org-admin-member-list").firstElementChild).toHaveTextContent("Alice");
+  fireEvent.click(screen.getByText("Show only me"));
+  expect(screen.queryByTestId("org-admin-member-other")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Search name or email"), { target: { value: "Ａｌｉｃｅ" } });
+  expect(byId("org-admin-member-me")).toBeVisible();
+  expect(api.members).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText("Refresh members"));
+  await waitFor(() => expect(api.credits).toHaveBeenCalledTimes(3));
+  expect(screen.getByLabelText("Search name or email")).toHaveValue("Ａｌｉｃｅ");
+});
+
+it("finds pending invitations before sending, retains input on refresh and surfaces failed deliveries", async () => {
+  api.invites.mockResolvedValue({ invites: [invitation, { ...invitation, email:"b@x.test", inviteId:"failed", status:"send-failed", expiresAt:"2027-01-01" }] });
+  render(<OrgInvitesScreen />, { wrapper: Wrapper });
+  await screen.findByTestId("org-admin-invite-one");
+  fireEvent.change(screen.getByLabelText("Sort invitations"), {target:{value:"expiry"}});
+  expect(byId("org-admin-invite-list").firstElementChild).toHaveTextContent("b@x.test");
+  fireEvent.change(within(screen.getByRole("tabpanel")).getByLabelText("Status"), {target:{value:"attention"}});
+  expect(screen.queryByTestId("org-admin-invite-one")).toBeNull();
+  fireEvent.change(byId("org-admin-invite-email"), {target:{value:"Lily@example.org"}});
+  fireEvent.click(screen.getByText("Find invitation"));
+  expect(screen.queryByTestId("org-admin-invite-failed")).toBeNull();
+  fireEvent.click(screen.getByText("Refresh invitations"));
+  expect(await screen.findByTestId("org-admin-invite-one")).toBeVisible();
+  expect(byId("org-admin-invite-email")).toHaveValue("Lily@example.org");
+  expect(api.invite).not.toHaveBeenCalled();
+});
+
+it("paginates shared links locally, separates their summary and refreshes server-computed statuses", async () => {
+  api.links.mockResolvedValue({ links: Array.from({length:11}, (_,i)=>({...link,linkId:String(i)})) });
+  render(<OrgInvitesScreen />, {wrapper:Wrapper});
+  fireEvent.click(byId("org-shared-tab"));
+  await screen.findByText("11 active links");
+  const group = within(byId("org-admin-shared-links"));
+  expect(group.getAllByText("3 uses left")).toHaveLength(10);
+  fireEvent.click(group.getByRole("button", {name:"Next"}));
+  expect(group.getByRole("button", {name:"Revoke link 10 created by Robin"})).toBeVisible();
+  expect(api.links).toHaveBeenCalledTimes(1);
+  fireEvent.click(group.getByText("Refresh link statuses"));
+  await waitFor(()=>expect(api.links).toHaveBeenCalledTimes(2));
 });

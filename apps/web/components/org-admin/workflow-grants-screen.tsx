@@ -19,6 +19,8 @@ import {
 import { capabilityLevelCopy, capabilityCopy, describeWorkflowGrantFailure } from "@/lib/workflow-capability-grant-copy";
 import { memberLabel, useOrgMemberNames } from "@/lib/use-org-member-names";
 import { findBuiltinWorkflow, workflowDisplayName } from "@/lib/workflow-display-copy";
+import { matchesPeople, selectStyle } from "./people-controls";
+import { Input } from "@/components/ui/input";
 import { WorkflowGrantDialog } from "./workflow-grant-dialog";
 import { capabilityRows, workflowRows, type CapabilityRow } from "./workflow-grant-model";
 
@@ -56,6 +58,7 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
   const [query, setQuery] = React.useState("");
   const [details, setDetails] = React.useState<CapabilityRow | null>(null);
   const [view, setView] = React.useState<View>("capability");
+  const [flowQuery, setFlowQuery] = React.useState("");
   const [blockedOnly, setBlockedOnly] = React.useState(false);
   const [focusWorkflow, setFocusWorkflow] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState<CapabilityRow | null>(null);
@@ -145,6 +148,14 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
   });
   const blockedFlows = flows.filter((flow) => !flow.ready).length;
 
+  const flowMatches = matchesPeople(flowQuery);
+  const filteredFlows = flows.filter(({ workflow, ready, items }) =>
+    (!blockedOnly || !ready) && flowMatches(
+      workflow.workflowId, workflow.workflowKey, workflowDisplayName(workflow.workflowKey, workflow.title, locale),
+      ...items.flatMap(item => [item.category, capabilityCopy(item.category, locale).label]),
+    ),
+  );
+
   function edit(row: CapabilityRow) {
     setDialogError(null);
     setNotice(null);
@@ -179,7 +190,7 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                 </p>
                 <p className="text-12 opacity-80">{t("workflowGrants.summaryHint")}</p>
               </div>
-              {blockedFlows > 0 && <Button size="sm" variant="outline" onClick={() => { setBlockedOnly(true); setView("workflow"); }}>{t("orgPeople.viewBlocked")}</Button>}
+              {blockedFlows > 0 && <Button size="sm" variant="outline" onClick={() => { setFlowQuery(""); setBlockedOnly(true); setView("workflow"); }}>{t("orgPeople.viewBlocked")}</Button>}
             </div>
 
             <Tabs value={view} onValueChange={(key) => setView(key === "audit" ? "audit" : key === "workflow" ? "workflow" : "capability")} className="min-w-0">
@@ -191,7 +202,7 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                 ))}
               </TabsList>
 
-              {view === "workflow" && focusWorkflow && !(blockedOnly && focused?.ready) ? (
+              {view === "workflow" && focusWorkflow && (!focused || filteredFlows.includes(focused)) ? (
                 focused ? (
                   <p role="status" data-testid="workflow-grants-focus-chip" className="mt-3 inline-flex max-w-full items-center gap-1.5 break-all rounded-control border border-primary bg-card px-2 py-1 text-12">
                     <LocateFixed aria-hidden className="h-3.5 w-3.5 text-primary" />
@@ -277,16 +288,21 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                 )}
               </TabsContent>
               <TabsContent value="workflow">
-                <label className="mb-3 flex items-center gap-2 text-13">
-                  <input type="checkbox" checked={blockedOnly} onChange={e => setBlockedOnly(e.target.checked)} />
-                  {t("workflowGrants.blocked")}
-                </label>
-                {blockedOnly && flows.length > 0 && blockedFlows === 0 && (
+                {flows.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-3">
+                  <Input type="search" className="min-w-0 flex-1 basis-56" aria-label={t("orgPeople.workflowSearch")}
+                    placeholder={t("orgPeople.workflowSearch")} value={flowQuery} onChange={e => setFlowQuery(e.currentTarget.value)} />
+                  <label className="flex items-center gap-2 text-13">
+                    <input type="checkbox" checked={blockedOnly} onChange={e => setBlockedOnly(e.target.checked)} />
+                    {t("workflowGrants.blocked")}
+                  </label>
+                  {(flowQuery || blockedOnly) && <Button variant="ghost" size="sm" onClick={() => { setBlockedOnly(false); setFlowQuery(""); }}>{t("orgPeople.reset")}</Button>}
+                </div>}
+                {flows.length > 0 && !filteredFlows.length && (
                   <p role="status" className="py-6 text-center text-13 text-muted-foreground">{t("orgControlsRedesign.noMatches")}</p>
                 )}
                 {flows.length === 0 && <p className="text-12 text-muted-foreground">{t("workflowGrants.empty")}</p>}
                 <ul className="flex flex-col gap-3">
-                  {flows.filter(flow=>!blockedOnly || !flow.ready).map((f) => {
+                  {filteredFlows.map((f) => {
                     const isFocused = focused === f;
                     return (
                     <li
@@ -314,7 +330,8 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
                                 <span className="text-muted-foreground">{t("workflowGrants.requiredCurrent", { required: capabilityLevelCopy(i.requiredCap, locale).label, current: capabilityLevelCopy(i.current, locale).label })}</span>
                               </span>
                               {!i.ok && row ? (
-                                <Button size="xs" variant="outline" onClick={() => edit(row)}>{t("workflowGrants.authorize")}</Button>
+                                <Button size="xs" variant="outline" onClick={() => edit(row)}
+                                  aria-label={t("workflowGrants.editLabel", { action:t("workflowGrants.authorize"), label:capabilityCopy(i.category, locale).label })}>{t("workflowGrants.authorize")}</Button>
                               ) : null}
                             </li>
                           );
@@ -364,14 +381,38 @@ function GrantsForOrganization({ orgId, me, isAdmin }: {
 function AuditTrail({ entries, me, names }: { entries: readonly WorkflowCapabilityAuditEntry[]; me: string | null; names: ReadonlyMap<string, string> }) {
   const { locale, t } = useI18n();
   const titleId = React.useId();
+  const [query, setQuery] = React.useState("");
+  const [action, setAction] = React.useState("all");
+  const [mine, setMine] = React.useState(false);
+  const matches = matchesPeople(query);
+  const filtered = entries.filter(item =>
+    (!mine || item.actorId === me) && (action === "all" || action === item.action) &&
+    matches(item.capabilityCategory, capabilityCopy(item.capabilityCategory, locale).label, memberLabel(item.actorId, me, names, locale)),
+  );
   return (
     <section className="flex flex-col gap-2" aria-labelledby={titleId} data-testid="workflow-grants-audit">
       <div className="flex items-center gap-2">
         <History aria-hidden className="h-4 w-4 text-muted-foreground" />
         <h2 id={titleId} className="text-14 font-semibold">{t("workflowGrants.audit")}</h2>
       </div>
+      {entries.length > 0 && <div className="flex flex-wrap items-center gap-2">
+        <Input type="search" className="min-w-0 flex-1 basis-48" aria-label={t("orgPeople.grantHistory")}
+          placeholder={t("orgPeople.grantHistory")} value={query} onChange={e=>setQuery(e.currentTarget.value)} />
+        <select className={selectStyle} aria-label={t("workflowGrants.change")} value={action} onChange={e=>setAction(e.currentTarget.value)}>
+          <option value="all">{t("orgPeople.allStatuses")}</option>
+          <option value="granted">{t("workflowGrants.granted")}</option>
+          <option value="revoked">{t("workflowGrants.revoked")}</option>
+        </select>
+        {me && <label className="flex items-center gap-2 text-13">
+          <input type="checkbox" checked={mine} onChange={e=>setMine(e.currentTarget.checked)} />
+          {t("orgPeople.myChanges")}
+        </label>}
+        {(mine || query || action !== "all") && <Button size="sm" variant="ghost" onClick={() => { setMine(false); setAction("all"); setQuery(""); }}>{t("orgPeople.reset")}</Button>}
+      </div>}
       {entries.length === 0 ? (
         <p className="text-12 text-muted-foreground" data-testid="workflow-grants-audit-empty">{t("workflowGrants.auditEmpty")}</p>
+      ) : filtered.length === 0 ? (
+        <p role="status" className="py-6 text-center text-13 text-muted-foreground">{t("orgControlsRedesign.noMatches")}</p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-max text-left text-12">
@@ -384,7 +425,7 @@ function AuditTrail({ entries, me, names }: { entries: readonly WorkflowCapabili
               </tr>
             </thead>
             <tbody>
-              {entries.map((e) => (
+              {filtered.map((e) => (
                 <tr key={e.eventId} className="border-t border-border" data-testid="workflow-grants-audit-row">
                   <td className="whitespace-nowrap px-3 py-2">{formatAuditTime(e.at, locale)}</td>
                   <td className="px-3 py-2" data-testid="workflow-grants-audit-actor">{memberLabel(e.actorId, me, names, locale)}</td>

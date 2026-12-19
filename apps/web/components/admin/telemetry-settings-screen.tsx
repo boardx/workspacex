@@ -117,10 +117,19 @@ function TelemetryBody({ state }: { state: UiState }) {
   );
 }
 
+// An invalid response must never be interpreted as a privacy preference or exposed as report JSON.
+const readSettings = async () => T.operations.getTelemetrySettings.out.parse(await getTelemetrySettings());
+const readReport = async () => {
+  const response = await getLastTelemetryReport();
+  // Validate the strict contract but preserve the received JSON key order for inspection.
+  T.operations.getLastTelemetryReport.out.parse(response);
+  return response;
+};
+
 export function TelemetryConsentPanel() {
   const i18n = useI18n();
   const { t } = i18n;
-  const { state: settings, reload, accept } = useOperatorPanel(getTelemetrySettings, failureCause);
+  const { state: settings, reload, accept } = useOperatorPanel(readSettings, failureCause);
   const id = React.useId();
   const [proposed, setProposed] = React.useState<{ item: ConsentItem; next: boolean } | null>(null);
   const [receipt, setReceipt] = React.useState<{ item: ConsentItem; changed: boolean } | null>(null);
@@ -134,7 +143,7 @@ export function TelemetryConsentPanel() {
     setSaveError(null);
     try {
       // 只传要改的那一项——四项互相独立。成功后以服务端返回为准，不做乐观更新。
-      const out = await updateTelemetryConsent({ [item]: next });
+      const out = T.operations.updateTelemetryConsent.out.parse(await updateTelemetryConsent({ [item]: next }));
       accept(out);
       setReceipt({ item, changed: out.consent[item] === next });
     } catch (err) {
@@ -225,7 +234,16 @@ export function TelemetryConsentPanel() {
             title={t(proposed.next ? "telemetry.confirmOn" : "telemetry.confirmOff", { signal: t(CONSENT_TEXT[proposed.item].label) })}
             context={t("telemetry.scope")} cancel={() => setProposed(null)}
             submit={() => void toggle(proposed.item, proposed.next)} confirm={t("platformMembers.confirm")}>
-            <p className="rounded-control bg-warning-tint p-3 text-warning-tint-foreground">{t("telemetry.ifOff", { consequence: t(CONSENT_TEXT[proposed.item].ifOff) })}</p>
+            <p>{t("telemetry.changeSummary", {
+              from: t(settings.out.consent[proposed.item] ? "telemetry.on" : "telemetry.off"),
+              to: t(proposed.next ? "telemetry.on" : "telemetry.off"),
+            })}</p>
+            <p className="rounded-control bg-warning-tint p-3 text-warning-tint-foreground">
+              {settings.out.state !== "enabled" && <strong className="block">{t(STATE_TEXT[settings.out.state].title)}</strong>}
+              {proposed.next
+                ? t(settings.out.state === "enabled" ? "telemetry.onNote" : "telemetry.disabledDetail")
+                : t("telemetry.ifOff", { consequence: t(CONSENT_TEXT[proposed.item].ifOff) })}
+            </p>
           </PlatformConfirmation>}
         </>
       )}
@@ -236,8 +254,9 @@ export function TelemetryConsentPanel() {
 function LastReportPanel() {
   const i18n = useI18n();
   const { t, locale } = i18n;
-  const { state, reload } = useOperatorPanel(getLastTelemetryReport, failureCause);
+  const { state, reload } = useOperatorPanel(readReport, failureCause);
   const [wrap, setWrap] = React.useState(true);
+  const [compact, setCompact] = React.useState(false);
   const [expanded, setExpanded] = React.useState(true);
   const reportId = React.useId();
   const last = state.kind === "ready" ? state.out.last : null;
@@ -278,15 +297,29 @@ function LastReportPanel() {
             <p className="text-12 text-muted-foreground" data-testid="admin-telemetry-last-no-body">{t("telemetry.noBody")}</p>
           ) : (
             <>
+              <p className="text-12 text-muted-foreground">
+                {t("telemetry.reportPeriod", { time: formatTime(last.report.periodEnd, locale) })}
+                <span className="ml-2">{t("telemetry.reportVersion", { version: last.report.productVersion })}</span>
+              </p>
+              <details className="text-12">
+                <summary className="cursor-pointer py-1 font-medium">{t("telemetry.compare")}</summary>
+                <ul className="divide-y">
+                  {T.TelemetryConsentItem.options.map(item => <li key={item} className="flex justify-between gap-2 py-1">
+                    <span>{t(CONSENT_TEXT[item].label)}</span>
+                    <span>{t(last.report?.consent[item] ? "telemetry.on" : "telemetry.off")}</span>
+                  </li>)}
+                </ul>
+              </details>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button size="sm" variant="outline" aria-expanded={expanded} aria-controls={reportId}
                   onClick={() => setExpanded(!expanded)}>{t(expanded ? "telemetry.hideReport" : "telemetry.showReport")}</Button>
+                {expanded && <Checkbox checked={compact} onChange={event => setCompact(event.target.checked)} label={t("telemetry.compact")} />}
                 {expanded && <Checkbox checked={wrap} onChange={(event) => setWrap(event.target.checked)} label={t("telemetry.wrap")} />}
               </div>
               <pre id={reportId} hidden={!expanded} tabIndex={0} role="region" aria-label={t("telemetry.reportPayload")}
                 className={`max-h-96 overflow-auto rounded-md border border-border bg-card p-3 font-mono text-11 text-card-foreground ${wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre"}`}
                 data-testid="admin-telemetry-last-body">
-                {JSON.stringify(last.report, null, 2)}
+                {JSON.stringify(last.report, null, compact ? 0 : 2)}
               </pre>
             </>
           )}

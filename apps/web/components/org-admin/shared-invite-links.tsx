@@ -16,7 +16,7 @@ import {
   type ListOrgInviteLinksOut,
 } from "@/lib/live-org-admin";
 import { useI18n } from "@/lib/i18n/provider";
-import { matchesPeople, selectStyle, useLatestRead, useRevokeConfirmation } from "./people-controls";
+import { matchesPeople, selectStyle, usePeoplePage, useLatestRead, useRevokeConfirmation } from "./people-controls";
 import { PopoverSelect } from "./org-admin-screen";
 
 /**
@@ -345,6 +345,9 @@ function LinkRow({
         <span className="text-10 text-muted-foreground" data-testid={`org-admin-shared-link-${link.linkId}-used`}>
           {t("orgSharedInvites.joinedCount", { count: link.usedCount, limit: link.maxUses !== null ? ` / ${link.maxUses}` : "" })}
         </span>
+        {link.status === "active" && link.maxUses !== null && <span className="text-12 text-muted-foreground">
+          {t("orgPeople.remainingSeats", { count: Math.max(0, link.maxUses - link.usedCount) })}
+        </span>}
         <span className="break-all text-12 text-muted-foreground">{t("orgSharedInvites.createdBy", { name: link.createdBy })}</span>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {link.status === "pending-review" && !confirmingRevoke && (
@@ -375,6 +378,7 @@ function LinkRow({
             <Button
               type="button" size="xs" variant="ghost" disabled={busy}
               ref={trigger}
+              aria-label={t("orgPeople.revokeLink", { name: link.createdBy, id: link.linkId.slice(-6) })}
               className="text-destructive"
               onClick={() => setConfirmingRevoke(true)}
               data-testid={`org-admin-shared-link-${link.linkId}-revoke`}
@@ -452,6 +456,7 @@ export function SharedInviteLinksSection({
   const filtered = out?.links.filter(link => matches(link.createdBy) &&
     (!mine || currentUserId === link.createdByUserId) &&
     (status === "all" || status === link.status));
+  const { visibleRows, pagination } = usePeoplePage(filtered ?? [], [creator, status, String(mine)]);
   const startRead = useLatestRead();
   // Keep linked writes alive across row filtering, but not after a session
   // transition or a definitive rejection from the service.
@@ -509,9 +514,13 @@ export function SharedInviteLinksSection({
 
   return (
     <section className="flex flex-col gap-3 pt-2" data-testid="org-admin-shared-links" aria-label={t("orgSharedInvites.title")}>
-      <div className="flex items-center gap-2 border-t border-border pt-4">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
         <Link2 aria-hidden className="h-4 w-4 text-muted-foreground" />
         <h2 className="text-13 font-semibold">{t("orgSharedInvites.title")}</h2>
+        {out && <>
+          <span className="text-12 text-muted-foreground">{t("orgPeople.activeLinks", { count: out.links.filter(link => link.status === "active").length })}</span>
+          <Button size="sm" variant="ghost" type="button" className="ml-auto" disabled={state === "loading"} onClick={() => void load()}>{t("orgPeople.refreshLinks")}</Button>
+        </>}
       </div>
       <p className="text-11 text-muted-foreground">
         {t("orgSharedInvites.description")}
@@ -571,7 +580,7 @@ export function SharedInviteLinksSection({
         </div>
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border" data-testid="org-admin-shared-link-list">
           {filtered?.length === 0 && <li role="status" className="p-5 text-center text-13 text-muted-foreground">{t("orgPeople.noMatches")}</li>}
-          {filtered?.map((link) => (
+          {visibleRows.map((link) => (
             <LinkRow
               key={link.linkId}
               orgId={orgId}
@@ -586,6 +595,7 @@ export function SharedInviteLinksSection({
             />
           ))}
         </ul>
+        {pagination}
       </StateShell>
     </section>
   );

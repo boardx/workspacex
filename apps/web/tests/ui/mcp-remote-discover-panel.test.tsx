@@ -22,6 +22,43 @@ describe("McpRemoteDiscoverPanel：真实链路", () => {
     vi.unstubAllGlobals();
   });
 
+  it("checks HTTPS, resets secrets on endpoint changes, and never submits embedded passwords", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    render(<McpRemoteDiscoverPanel />);
+    const endpoint = screen.getByTestId("admin-mcp-remote-endpoint");
+    const token = screen.getByTestId("admin-mcp-remote-auth-token");
+    const submit = screen.getByTestId("admin-mcp-remote-discover-submit");
+    fireEvent.change(screen.getByTestId("admin-mcp-remote-server-id"), { target: { value: "crm" } });
+    fireEvent.change(endpoint, { target: { value: "http://example.test" } });
+    expect(submit).toBeDisabled();
+    expect(endpoint).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(token, { target: { value: "test" } });
+    fireEvent.change(endpoint, { target: { value: "https://me:test@example.test" } });
+    expect(token).toHaveValue("");
+    fireEvent.click(submit);
+    expect(screen.getByRole("alert")).toHaveTextContent("用户名和密码");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reports the affected tools and drops stale results when switching servers", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({
+      tools: [], added: [], removed: ["crm.gone"], signatureChanged: ["crm.changed"],
+      tightenedByCapRecheck: [{ toolFullName: "crm.limited", fromAuthScope: "全体成员", toAuthScope: "未开放", newSideEffect: "写入外部" }],
+    })));
+    render(<McpRemoteDiscoverPanel />);
+    const id = screen.getByTestId("admin-mcp-remote-server-id");
+    fireEvent.change(id, { target: { value: "crm" } });
+    fireEvent.change(screen.getByTestId("admin-mcp-remote-endpoint"), { target: { value: "https://example.test" } });
+    fireEvent.click(screen.getByTestId("admin-mcp-remote-discover-submit"));
+    expect(await screen.findByRole("status")).toHaveTextContent("暂未提供工具");
+    expect(screen.getByText(/crm.limited/)).toHaveTextContent("全体成员 → 未开放");
+    expect(screen.getByText(/crm.gone/)).toHaveTextContent("已移除");
+    expect(screen.getByText(/crm.changed/)).toHaveTextContent("签名变更");
+    fireEvent.change(id, { target: { value: "other" } });
+    expect(screen.queryByTestId("admin-mcp-remote-discover-tools")).toBeNull();
+  });
+
   it("成功：调用 discoverRemoteMcpTools 且展示真实工具列表（不是 mock 数据）", async () => {
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

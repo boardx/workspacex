@@ -365,3 +365,20 @@ it("does not assign an uploaded logo after the editor has left the organization"
   await act(async () => finish({ orgAvatarArtifactId: "old-asset" }));
   expect(api.orgUpdate).not.toHaveBeenCalled();
 });
+
+it("restores the last saved settings after confirmation and returns to the originating tab from preview", async () => {
+  render(<HomeConfigScreen />, { wrapper: Locale });
+  const title = await screen.findByTestId("home-config-title") as HTMLInputElement;
+  const original = title.value;
+  fireEvent.change(title, {target:{value:"Draft"}});
+  fireEvent.click(screen.getByText("Restore settings"));
+  expect(title).toHaveValue("Draft");
+  fireEvent.click(screen.getByText("Discard changes"));
+  expect(title).toHaveValue(original);
+  expect(screen.getByTestId("home-config-save")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("home-config-tab-layout"));
+  fireEvent.click(screen.getByTestId("home-config-tab-preview"));
+  fireEvent.click(screen.getByTestId("home-config-preview-back"));
+  expect(screen.getByTestId("home-config-tab-layout")).toHaveAttribute("aria-selected","true");
+  expect(api.get).toHaveBeenCalledTimes(1);
+});

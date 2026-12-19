@@ -1,6 +1,10 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
+import { usageShareLabel, useUsageRead } from "./ai-usage-read";
+import { matchesPeople } from "@/components/org-admin/people-controls";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { AiUsagePanel } from "./ai-usage-panel";
 import { BarChart3 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,7 +14,7 @@ import { memberFailure } from "@/lib/admin-member-copy";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import {
   getUsageReport, listLimitEvents,
-  type GetUsageReportOut, type ListLimitEventsOut, type UsageWindowKey,
+  type UsageWindowKey,
 } from "@/lib/live-org-admin";
 
 /**
@@ -47,7 +51,10 @@ function fmt(n: number, locale: "en" | "zh-CN"): string {
 /** 触顶动作的中文标签。与 `limit-rules-live.tsx` 的同一份映射同源于契约枚举。 */
 
 
-export function UsageMonitorTab({initialWindow = "week"}: {initialWindow?: UsageWindowKey} = {}) {
+export function UsageMonitorTab({ initialWindow = "week", onWindowChange }: {
+  initialWindow?: UsageWindowKey;
+  onWindowChange?: (window: UsageWindowKey) => void;
+} = {}) {
   const { locale, t } = useI18n();
 const WINDOW_LABEL: Record<UsageWindowKey, string> = {
   "5h": t("aiUsage.last5Hours"),
@@ -64,45 +71,15 @@ const ACTION_LABEL: Record<string, string> = {
   const orgId = session?.currentOrgId ?? null;
 
   const [windowKey, setWindowKey] = React.useState<UsageWindowKey>(initialWindow);
-  const [data, setData] = React.useState<GetUsageReportOut | null>(null);
-  const [events, setEvents] = React.useState<ListLimitEventsOut["events"] | null>(null);
-  const [error, setError] = React.useState<{ cause: unknown } | null>(null);
-
-  React.useEffect(() => {
-    if (!orgId) return;
-    let cancelled = false;
-    setError(null);
-    setData(null);
-    void (async () => {
-      try {
-        const out = await getUsageReport(orgId, windowKey);
-        if (!cancelled) setData(out);
-      } catch (err) {
-        if (!cancelled) {
-          setError({ cause: err });
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-    // windowKey 进依赖：换窗口 = 换一次请求，这就是本 feature 的全部主张。
-  }, [orgId, windowKey]);
-
-  // 限额事件不随统计窗口变：它是「近期发生过什么」，不是「这个窗口里的用量」。
-  React.useEffect(() => {
-    if (!orgId) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const out = await listLimitEvents(orgId);
-        if (!cancelled) setEvents(out.events);
-      } catch {
-        // 事件读失败不该把整屏用量拖成错误态——它是这一屏的附属块。
-        if (!cancelled) setEvents([]);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [orgId]);
-
+  const readUsage = React.useCallback((id: string) => getUsageReport(id, windowKey), [windowKey]);
+  const { data, error, refresh } = useUsageRead(orgId, readUsage);
+  const limits = useUsageRead(orgId, listLimitEvents);
+  const events = limits.data?.events ?? null;
+  const [query, setQuery] = React.useState("");
+  const [byUsage, setByUsage] = React.useState(false);
+  const matches = matchesPeople(query);
+  const rows = data?.rows.filter(r => matches(r.displayName, r.userId)) ?? [];
+  if (byUsage) rows.sort((a, b) => b.total - a.total);
   const empty = data !== null && data.callCount === 0;
 
   return (
@@ -115,7 +92,7 @@ const ACTION_LABEL: Record<string, string> = {
             <button
               key={w}
               type="button"
-              onClick={() => setWindowKey(w)}
+              onClick={() => { setWindowKey(w); onWindowChange?.(w); }}
               data-testid={`admin-usage-window-${w}`}
               aria-pressed={windowKey === w}
               className={
@@ -129,8 +106,9 @@ const ACTION_LABEL: Record<string, string> = {
             </button>
           ))}
         </div>
+        {orgId && <Button size="sm" variant="ghost" disabled={!data && !error} onClick={refresh}>{t("orgOverviewRedesign.refresh")}</Button>}
         <span className="ml-auto font-mono text-10 text-muted-foreground">
-          {data ? t("aiUsage.windowUnit", { window: WINDOW_LABEL[data.window] }) : t("aiUsage.loading")}
+          {data ? t("aiUsage.windowUnit", { window: WINDOW_LABEL[data.window] }) : orgId && !error ? t("aiUsage.loading") : "—"}
         </span>
       </div>
 
@@ -159,7 +137,7 @@ const ACTION_LABEL: Record<string, string> = {
             <Card data-testid="admin-usage-stat-calls">
               <CardContent className="flex flex-col gap-1.5 pt-3">
                 <span className="text-11 text-muted-foreground">{t("aiUsage.calls")}</span>
-                <span className="font-serif text-24 font-medium">{data.callCount.toLocaleString()}</span>
+                <span className="font-serif text-24 font-medium">{data.callCount.toLocaleString(locale)}</span>
                 <span className="font-mono text-10 text-muted-foreground">{t("aiUsage.includesFailedCalls")}</span>
               </CardContent>
             </Card>
@@ -167,7 +145,7 @@ const ACTION_LABEL: Record<string, string> = {
               <CardContent className="flex flex-col gap-1.5 pt-3">
                 <span className="text-11 text-muted-foreground">{t("aiUsage.failedCalls")}</span>
                 <span className={`font-serif text-24 font-medium ${data.failedCallCount > 0 ? "text-warning" : ""}`}>
-                  {data.failedCallCount.toLocaleString()}
+                  {data.failedCallCount.toLocaleString(locale)}
                 </span>
                 <span className="font-mono text-10 text-muted-foreground">{t("aiUsage.failuresCountAsCallsButNot")}</span>
               </CardContent>
@@ -190,6 +168,11 @@ const ACTION_LABEL: Record<string, string> = {
                 {t("aiUsage.seeQuotaUsageInMemberQuotas")}
               </span>
             </div>
+            {!empty && <div className="flex flex-wrap items-center gap-3">
+              <Input type="search" className="min-w-0 flex-1 basis-48" aria-label={t("orgPeople.subjectSearch")}
+                placeholder={t("orgPeople.subjectSearch")} value={query} onChange={e=>setQuery(e.currentTarget.value)} />
+              <label className="flex items-center gap-1.5 text-12"><input type="checkbox" checked={byUsage} onChange={e=>setByUsage(e.currentTarget.checked)} />{t("orgPeople.actualMembers")}</label>
+            </div>}
             <Card>
               <CardContent className="min-w-0 max-w-full overflow-x-auto p-0">
                 {empty ? (
@@ -208,7 +191,8 @@ const ACTION_LABEL: Record<string, string> = {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.rows.map((r) => (
+                      {!rows.length && <TableRow><TableCell colSpan={data.models.length+2} className="p-4 text-center"><span role="status">{t("orgPeople.noMatches")}</span></TableCell></TableRow>}
+                      {rows.map((r) => (
                         <TableRow
                           key={r.userId}
                           className="border-b border-border-subtle"
@@ -238,12 +222,13 @@ const ACTION_LABEL: Record<string, string> = {
                   <span className="text-11 text-muted-foreground">{t("aiUsage.noCallsInThisWindow")}</span>
                 )}
                 {data.distribution.map((m) => {
-                  const pct = Math.round(m.share * 100);
+                  const pct = Math.min(100, Math.max(0, m.share * 100));
                   return (
                     <div key={m.modelId} data-testid={`admin-usage-distribution-${m.modelId}`}>
                       <div className="mb-1 flex items-center gap-2 text-11">
-                        <span className="flex-1 truncate font-mono">{m.modelId}</span>
-                        <span className="font-mono text-10">{pct}%</span>
+                        <span className="min-w-0 flex-1 break-all font-mono">{m.modelId}</span>
+                        <span className="tabular-nums">{t("orgPeople.modelUsage", {count:m.tokens.toLocaleString(locale)})}</span>
+                        <span className="font-mono text-10">{usageShareLabel(m.share,locale)}</span>
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-inverse" style={{ width: `${pct}%` }} />
@@ -257,7 +242,11 @@ const ACTION_LABEL: Record<string, string> = {
             <Card data-testid="admin-usage-recent-events">
               <CardContent className="flex flex-col gap-2.5 pt-4">
                 <span className="text-12 font-medium">{t("aiUsage.recentLimitEvents")}</span>
-                {events === null && <span className="text-11 text-muted-foreground">{t("aiUsage.loading")}</span>}
+                {limits.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-12 text-muted-foreground" data-testid="admin-usage-events-failed">
+                  {t("adminOverview.limitFailure", { error: memberFailure(limits.error.cause, locale) })}
+                  <Button size="xs" variant="outline" onClick={limits.refresh}>{t("orgPeople.reloadLimits")}</Button>
+                </div>}
+                {events === null && !limits.error && <span className="text-11 text-muted-foreground">{t("aiUsage.loading")}</span>}
                 {events !== null && events.length === 0 && (
                   <span className="text-11 text-muted-foreground" data-testid="admin-usage-events-empty">
                     {t("aiUsage.noLimitRulesTriggeredRecently")}

@@ -62,7 +62,7 @@ describe("§1 一级导航：治理段有两个入口", () => {
     );
     const org = screen.getByTestId("rail-admin");
     const platform = screen.getByTestId("rail-platform-admin");
-    expect(org.getAttribute("href")).toBe("/admin");
+    expect(org.getAttribute("href")).toBe("/org-admin");
     expect(platform.getAttribute("href")).toBe("/platform-admin");
     expect(org).toHaveAccessibleName("组织后台");
     expect(platform).toHaveAccessibleName("平台后台");

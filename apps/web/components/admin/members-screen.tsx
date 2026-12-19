@@ -25,7 +25,7 @@ export function MembersScreen({ state }: { state: UiState }) {
     const url = new URLSearchParams(window.location.search);
     const value = url.get("tab");
     const range = url.get("window");
-    setPeriod(range === "today" || range === "month" ? range : "week");
+    setPeriod(range === "today" || range === "month" || range === "5h" ? range : "week");
     setTab(value === "usage" || value === "policy" ? value : "quota");
   }, []);
 
@@ -62,7 +62,7 @@ export function MembersScreen({ state }: { state: UiState }) {
             该 tab 内部仍是 mock 的那一小块（近期限额事件）自己带着提示，见其组件。 */}
         <TabsContent value="usage" data-testid="admin-members-tabpanel-usage">
           <div className="flex flex-col gap-3 pt-3">
-            <UsageMonitorTab initialWindow={period} />
+            <UsageMonitorTab initialWindow={period} onWindowChange={setPeriod} />
           </div>
         </TabsContent>
 

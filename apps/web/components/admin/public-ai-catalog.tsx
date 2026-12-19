@@ -71,7 +71,6 @@ function PublicCatalogScope({
   React.useEffect(() => {
     const request = ++generation.current;
     setStatus("loading");
-    setSelected(null);
     setDependencies(null);
     setError(null);
     setNotice(false);
@@ -80,6 +79,7 @@ function PublicCatalogScope({
       (result) => {
         if (generation.current === request) {
           setPage(result);
+          setSelected(key => result.entries.some(row => keyOf(row) === key) ? key : null);
           setStatus("ready");
         }
       },
@@ -97,22 +97,19 @@ function PublicCatalogScope({
   async function more() {
     if (!page.nextCursor || busy) return;
     const request = generation.current;
+    setError(null);
     setBusy(true);
     try {
       const next = await listPublicAiCatalog(orgId, kind, page.nextCursor);
       if (request === generation.current)
-        setPage((current) => ({
-          entries: [
-            ...current.entries,
-            ...next.entries.filter(
-              (row) =>
-                !current.entries.some(
-                  (existing) => keyOf(existing) === keyOf(row),
-                ),
-            ),
-          ],
-          nextCursor: next.nextCursor,
-        }));
+        setPage((current) => {
+          const entries = new Map(current.entries.map(row => [keyOf(row), row]));
+          for (const row of next.entries) entries.set(keyOf(row), row);
+          return {
+            entries: [...entries.values()],
+            nextCursor: next.nextCursor === page.nextCursor ? null : next.nextCursor,
+          };
+        });
     } catch (failure) {
       if (request === generation.current)
         setError(aiCatalogFailureText(failure, t));
@@ -290,7 +287,7 @@ function PublicCatalogScope({
           </>
         )}
       />
-      {page.nextCursor ? (
+      {status === "ready" && page.nextCursor ? (
         <Button variant="outline" disabled={busy} onClick={() => void more()}>
           {t("aiCatalog.more")}
         </Button>

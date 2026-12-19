@@ -83,7 +83,9 @@ export function DesignLoopDraftsScreen({
   onSubmitted?: (feedbackId: string) => void;
 }) {
   const managed = React.useContext(ManagementContext);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [attachmentsOnly, setAttachmentsOnly] = React.useState(false);
+  const [order, setOrder] = React.useState("newest");
   const [query, setQuery] = React.useState("");
   const [kind, setKind] = React.useState("");
   const [pending, setPending] = React.useState<FeedbackDraft | null>(null);
@@ -188,9 +190,17 @@ export function DesignLoopDraftsScreen({
   }
 
   const drafts: readonly FeedbackDraft[] = state === "default" && list.kind === "ready" ? list.items : [];
-  const needle = query.trim().toLowerCase();
+  const deleting = drafts.find(d => d.id === confirmDelete);
+  const clearFilters = () => { setQuery(""); setKind(""); setAttachmentsOnly(false); };
+  const needle = query.normalize("NFKC").trim().toLowerCase();
   const filtered = drafts.filter(d => (!kind || d.kind === kind) &&
-    (!needle || [d.title, d.detail, ...(d.tags ?? [])].some(text => text?.toLowerCase().includes(needle))));
+    (!attachmentsOnly || d.attachments.length > 0) &&
+    (!needle || [d.title, d.detail, ...(d.tags ?? [])].some(text => text?.normalize("NFKC").toLowerCase().includes(needle))));
+  filtered.sort((a, b) => {
+    if (order === "title") return (a.title || a.detail).localeCompare(b.title || b.detail, locale, { numeric: true });
+    const diff = Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
+    return order === "oldest" ? diff : -diff;
+  });
   const editing = drafts.find((d) => d.id === editId) ?? null;
   const refining = drafts.find((d) => d.id === refineId) ?? null;
 
@@ -201,7 +211,7 @@ export function DesignLoopDraftsScreen({
           {managed && <Link className="rounded-control border px-3 py-2 text-13 transition-colors duration-fast hover:bg-muted" href="/platform-admin/inbox">
             {t("adminNavigation.item.inbox")}
           </Link>}
-          <Button variant="primary" onClick={onNewDraft} data-testid="drafts-new">
+          <Button variant="primary" onClick={onNewDraft} disabled={busyId !== null} data-testid="drafts-new">
           <Plus aria-hidden className="size-4" />{t("englishCleanup.newDraft")}
           </Button>
         </div>
@@ -215,8 +225,22 @@ export function DesignLoopDraftsScreen({
           <select value={kind} onChange={e => setKind(e.target.value)} className="h-9 rounded-control border bg-card px-3 text-13"
             aria-label={t("adminNavigation.draftKind")} data-testid="drafts-filter">
             <option value="">{t("adminNavigation.draftKind")}</option>
-            {FEEDBACK_KINDS.map(value => <option key={value}>{value}</option>)}
+            {FEEDBACK_KINDS.map(value => <option key={value} value={value}>
+              {t(value === "缺陷" ? "feedbackOverlay.kind.bug" : "feedbackOverlay.kind.request")}
+            </option>)}
           </select>
+          <select value={order} onChange={e => setOrder(e.target.value)} className="h-9 max-w-full rounded-control border bg-card px-3 text-13"
+            aria-label={t("adminNavigation.draftOrder")} data-testid="drafts-order">
+            <option value="newest">{t("adminNavigation.draftNewest")}</option>
+            <option value="oldest">{t("adminNavigation.draftOldest")}</option>
+            <option value="title">{t("adminNavigation.draftByTitle")}</option>
+          </select>
+          <label className="flex min-h-9 items-center gap-2 text-13">
+            <input type="checkbox" data-testid="drafts-attachments" checked={attachmentsOnly} onChange={e => setAttachmentsOnly(e.target.checked)} />
+            {t("adminNavigation.draftWithAttachments")}
+          </label>
+          {(query || kind || attachmentsOnly) && filtered.length > 0 &&
+            <Button size="sm" variant="ghost" onClick={clearFilters}>{t("adminNavigation.clear")}</Button>}
           <span className="ml-auto text-13 text-muted-foreground" role="status">{t("adminNavigation.draftCount", { count: filtered.length })}</span>
         </div>
       )}
@@ -225,7 +249,7 @@ export function DesignLoopDraftsScreen({
           subtitle={t("adminNavigation.submitHint")}
           footer={<>
             <Button variant="outline" onClick={() => setPending(null)}>{t("aiCatalog.cancel")}</Button>
-            <Button variant="primary" onClick={() => { setPending(null); void submit(pending.id); }}>{t("adminNavigation.confirm")}</Button>
+            <Button variant="primary" disabled={busyId !== null} onClick={() => { setPending(null); setRefineId(null); void submit(pending.id); }}>{t("adminNavigation.confirm")}</Button>
           </>}>
           <p className="line-clamp-3 break-words">{pending.title || pending.detail}</p>
         </AdminModal>
@@ -252,21 +276,20 @@ export function DesignLoopDraftsScreen({
         </div>
       )}
 
-      {confirmDelete !== null && (
-        <div
-          className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-card border border-destructive/40 bg-destructive/5 px-3 py-2 text-12"
-          role="alertdialog"
-          aria-label="确认删除草稿"
-          data-testid="drafts-delete-confirm"
-        >
-          <span>删掉这条草稿？它只有这一份，删了找不回来。</span>
-          <Button size="xs" variant="outline" onClick={() => { const id = confirmDelete; setConfirmDelete(null); void remove(id); }} data-testid="drafts-delete-confirm-yes">
-            删掉
-          </Button>
-          <Button size="xs" variant="ghost" onClick={() => setConfirmDelete(null)} data-testid="drafts-delete-confirm-no">
-            不删了
-          </Button>
-        </div>
+      {deleting && (
+        <AdminModal title={t("adminNavigation.draftRemove")} subtitle={t("adminNavigation.draftRemoveHint")}
+          testid="drafts-delete-confirm" onClose={() => setConfirmDelete(null)}
+          footer={<>
+            <Button variant="outline" onClick={() => setConfirmDelete(null)} data-testid="drafts-delete-confirm-no">
+              {t("aiCatalog.cancel")}
+            </Button>
+            <Button variant="outline" className="text-destructive" disabled={busyId !== null}
+              onClick={() => { setConfirmDelete(null); void remove(deleting.id); }} data-testid="drafts-delete-confirm-yes">
+              {t("adminNavigation.draftDelete")}
+            </Button>
+          </>}>
+          <p className="line-clamp-3 break-words">{deleting.title || deleting.detail || t("adminNavigation.draftUntitled")}</p>
+        </AdminModal>
       )}
 
       {drafts.length === 0 ? (
@@ -276,7 +299,7 @@ export function DesignLoopDraftsScreen({
       ) : !filtered.length ? (
         <div className="grid min-h-48 place-content-center justify-items-center gap-3 rounded-card border text-14">
           {t("adminNavigation.draftEmpty")}
-          <Button variant="outline" onClick={() => { setKind(""); setQuery(""); }}>{t("adminNavigation.clear")}</Button>
+          <Button variant="outline" onClick={clearFilters}>{t("adminNavigation.clear")}</Button>
         </div>
       ) : (
         <ul className="divide-y rounded-card border" data-testid="drafts-list">
@@ -285,6 +308,7 @@ export function DesignLoopDraftsScreen({
               key={draft.id}
               draft={draft}
               busy={busyId === draft.id}
+              locked={busyId !== null}
               onEdit={() => setEditId(draft.id)}
               onRefine={() => setRefineId(draft.id)}
               onDelete={() => setConfirmDelete(draft.id)}
@@ -304,12 +328,15 @@ export function DesignLoopDraftsScreen({
         />
       )}
 
-      {refining !== null && (
+      {refining !== null && !pending && (
         <RefineOverlay
           draft={refining}
           busy={busyId === refining.id}
           onClose={() => setRefineId(null)}
-          onSubmit={() => void submit(refining.id)}
+          onSubmit={() => {
+            if (!managed) { void submit(refining.id); return; }
+            setPending(refining);
+          }}
           onUpdated={replaceDraft}
         />
       )}
@@ -318,29 +345,32 @@ export function DesignLoopDraftsScreen({
 }
 
 function DraftCard({
-  draft, busy, onEdit, onRefine, onDelete, onSubmit,
+  draft, busy, locked, onEdit, onRefine, onDelete, onSubmit,
 }: {
   draft: FeedbackDraft;
   busy: boolean;
+  locked: boolean;
   onEdit: () => void;
   onRefine: () => void;
   onDelete: () => void;
   onSubmit: () => void;
 }) {
+  const { t } = useI18n();
+  const title = draft.title?.trim() || t("adminNavigation.draftUntitled");
   const Icon = draft.attachments.length > 0 ? Paperclip : MessageSquare;
   return (
     <li
       data-testid={`draft-card-${draft.id}`}
       className="flex flex-col items-stretch gap-3 p-4 transition-colors duration-fast hover:bg-muted/40 lg:flex-row lg:items-center"
     >
-      <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 items-start gap-3 text-left" data-testid={`draft-open-${draft.id}`}>
+      <button type="button" disabled={locked} onClick={onEdit} className="flex min-w-0 flex-1 items-start gap-3 text-left" data-testid={`draft-open-${draft.id}`}>
         <span aria-hidden className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-control bg-panel text-muted-foreground">
           <Icon className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="rounded-control border border-border px-1.5 py-0.5 text-10 text-muted-foreground">{draft.kind}</span>
-            <span className="truncate text-14 font-medium">{draft.title ?? "（未命名草稿）"}</span>
+            <span className="rounded-control border border-border px-1.5 py-0.5 text-10 text-muted-foreground">{t(draft.kind === "缺陷" ? "feedbackOverlay.kind.bug" : "feedbackOverlay.kind.request")}</span>
+            <span className="truncate text-14 font-medium" title={title}>{title}</span>
           </div>
           <p className="mt-1 line-clamp-2 break-words text-13 text-muted-foreground">{draft.detail}</p>
           <p className="mt-2 text-12 text-muted-foreground">
@@ -350,24 +380,24 @@ function DraftCard({
               * 时间格式走 `lib/human-time` 这一份（版本历史 / 分享弹窗 / 访客页 / 对话气泡同源），
               * 这是第四处收敛进来的副本。
               */}
-            改于 {humanTime(draft.updatedAt)}
-            {draft.chat.length > 0 && `　完善过 ${Math.ceil(draft.chat.length / 2)} 轮`}
-            {draft.attachments.length > 0 && `　${draft.attachments.length} 个附件`}
+            <time dateTime={draft.updatedAt} title={new Date(draft.updatedAt).toLocaleString()}>{t("adminNavigation.draftUpdated", { time: humanTime(draft.updatedAt) })}</time>
+            {draft.chat.length > 0 && "　" + t("adminNavigation.draftRounds", { count: Math.ceil(draft.chat.length / 2) })}
+            {draft.attachments.length > 0 && "　" + t("adminNavigation.draftFiles", { count: draft.attachments.length })}
           </p>
         </div>
       </button>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-        <Button variant="ai" size="xs" onClick={onRefine} disabled={busy} data-testid={`draft-refine-${draft.id}`}>继续完善</Button>
+        <Button variant="ai" size="xs" onClick={onRefine} disabled={locked} data-testid={`draft-refine-${draft.id}`}>{t("adminNavigation.draftRefine")}</Button>
         <div className="flex gap-1">
           {/*
             * 迭代 34：「直接提交」此前不说提交之后会发生什么。页头写着「草稿只有你自己看得到」，
             * 那么提交恰恰是**把它从"只有你看得到"变成别人看得到**的那一步——这件事得在按下之前说。
             */}
-          <Button variant="outline" size="xs" onClick={onSubmit} disabled={busy} title="提交之后这条会进收件箱，团队里的人就看得到了；草稿列表里不再保留" data-testid={`draft-submit-${draft.id}`}>
+          <Button variant="outline" size="xs" onClick={onSubmit} disabled={locked} title={t("adminNavigation.draftActionHint")} data-testid={`draft-submit-${draft.id}`}>
             {busy && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
-            提交给团队
+            {t("adminNavigation.draftSubmit")}
           </Button>
-          <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={onDelete} disabled={busy} aria-label="删除草稿" data-testid={`draft-delete-${draft.id}`}>
+          <Button variant="ghost" size="icon" className="size-9 text-destructive" onClick={onDelete} disabled={locked} aria-label={t("adminNavigation.draftDelete") + " · " + title} data-testid={`draft-delete-${draft.id}`}>
             <Trash2 aria-hidden className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -549,7 +579,7 @@ function RefineOverlay({
 
   const send = async () => {
     const trimmed = text.trim();
-    if (trimmed === "") return;
+    if (trimmed === "" || sending || busy) return;
     setSending(true);
     setSendError(null);
     try {
@@ -630,6 +660,7 @@ function RefineOverlay({
           <div className="flex items-end gap-2 border-t border-border p-3">
             <Textarea
               value={text}
+              readOnly={sending || busy}
               onChange={(e) => setText(e.target.value)}
               rows={2}
               placeholder="补充边界、优先级、影响范围…"
@@ -639,7 +670,7 @@ function RefineOverlay({
             <Button
               variant="outline"
               size="icon"
-              disabled={text.trim() === "" || sending}
+              disabled={text.trim() === "" || sending || busy}
               onClick={() => void send()}
               aria-label="发送"
               data-testid="draft-refine-send"
@@ -649,9 +680,9 @@ function RefineOverlay({
           </div>
           <div className="flex justify-end gap-2 border-t border-border p-3">
             <Button variant="ghost" size="sm" onClick={onClose}>先关闭</Button>
-            <Button variant="primary" size="sm" disabled={busy} onClick={onSubmit} data-testid="draft-refine-submit">
+            <Button variant="primary" size="sm" disabled={busy || sending || text.trim() !== ""} onClick={onSubmit} data-testid="draft-refine-submit">
               {busy && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
-              准备好，提交到收件箱
+              {text.trim() && !sending ? "请先发送或清空补充内容" : "准备好，提交到收件箱"}
             </Button>
           </div>
         </div>

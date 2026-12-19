@@ -41,7 +41,7 @@ import { capabilityCardSpec } from "./capability-card";
 import { ResourceCard } from "@/components/ui/resource-card";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
 import * as React from "react";
-import { ChevronDown, ChevronRight, ChevronUp, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDownAZ, ArrowUpZA, ArrowDownUp, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -143,7 +143,7 @@ export function EntityCatalog<T>({
   rowList = false, sourceOf, statusOf, tabs, cardFilters, authorOf, availabilityOf,
   className,
 }: EntityCatalogProps<T>) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const capabilityKind = prefix.includes("agent") ? "agent" : prefix.includes("skill") ? "skill" : null;
   const [query, setQuery] = React.useState("");
   const [activeTags, setActiveTags] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -169,6 +169,8 @@ export function EntityCatalog<T>({
     return kept;
   }, [activeTags, tagIndex]);
 
+  const [usage, setUsage] = React.useState("");
+  const [order, setOrder] = React.useState<"default" | "ascending" | "descending">("default");
   const sourceFilter = authorOf ?? sourceOf;
   const [source, setSource] = React.useState("");
   const [state, setState] = React.useState("");
@@ -180,21 +182,36 @@ export function EntityCatalog<T>({
     if (state && !statuses.has(state)) setState("");
   }, [status.kind, source, sources, state, statuses]);
   const trimmedQuery = query.trim().toLowerCase();
+  const terms = React.useMemo(() => rowList && trimmedQuery
+    ? trimmedQuery.normalize("NFKC").split(/\s+/u) : [], [rowList, trimmedQuery]);
   const filtered = React.useMemo(() => {
-    return rows.filter((row) => {
+    const result = rows.filter((row) => {
       if (source && sourceFilter?.(row) !== source) return false;
       if (state && statusOf?.(row) !== state) return false;
-      if (trimmedQuery !== "" && !searchTextOf(row).toLowerCase().includes(trimmedQuery)) return false;
+      if (rowList) {
+        if (usage && availabilityOf?.(row) !== usage) return false;
+        if (terms.length) {
+          const text = searchTextOf(row).toLowerCase().normalize("NFKC");
+          if (!terms.every(term => text.includes(term))) return false;
+        }
+      } else if (trimmedQuery !== "" && !searchTextOf(row).toLowerCase().includes(trimmedQuery)) return false;
       if (effectiveTags.size === 0) return true;
       const own = new Set(tagsOf(row).map((t) => t.key));
       for (const key of effectiveTags) if (!own.has(key)) return false;
       return true;
     });
-  }, [rows, trimmedQuery, effectiveTags, searchTextOf, tagsOf, source, state, sourceFilter, statusOf]);
+    if (rowList && order !== "default") {
+      const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+      const direction = order === "ascending" ? 1 : -1;
+      result.sort((a, b) => direction * collator.compare(detailTitle(a), detailTitle(b)));
+    }
+    return result;
+  }, [rows, trimmedQuery, effectiveTags, searchTextOf, tagsOf, source, state, sourceFilter, statusOf,
+    rowList, usage, availabilityOf, terms, order, locale, detailTitle]);
 
   const selectedRow = React.useMemo(
-    () => (selectedKey === null ? null : ((rowList ? filtered : rows).find((row) => keyOf(row) === selectedKey) ?? null)),
-    [rows, filtered, rowList, selectedKey, keyOf],
+    () => (selectedKey === null || (rowList && status.kind !== "ready") ? null : ((rowList ? filtered : rows).find((row) => keyOf(row) === selectedKey) ?? null)),
+    [rows, filtered, rowList, selectedKey, keyOf, status.kind],
   );
 
   const [collapsed, setCollapsed] = React.useState(false);
@@ -222,22 +239,23 @@ export function EntityCatalog<T>({
   React.useEffect(() => {
     if (!rowList) return;
     const onShortcut = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key !== "/" || event.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (document.querySelector('[role="dialog"],dialog[open]') ||
         (event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable]"))) return;
       event.preventDefault();
       if (selectedRow && !wide) onSelect(null);
-      requestAnimationFrame(() => queryInput.current?.focus());
+      requestAnimationFrame(() => {
+        queryInput.current?.focus();
+        queryInput.current?.select();
+      });
     };
     document.addEventListener("keydown",onShortcut);
     return () => document.removeEventListener("keydown",onShortcut);
   }, [rowList, onSelect, selectedRow, wide]);
   const detailElement = React.useRef<HTMLElement>(null);
-  const lastTrigger = React.useRef<HTMLButtonElement | null>(null);
-  function openDetail(key: string, trigger: HTMLButtonElement) {
+  function openDetail(key: string) {
     setCollapsed(false);
-    lastTrigger.current = trigger;
-    onSelect(key);
+    if (selectedKey !== key) onSelect(key);
     if (window.matchMedia?.("(max-width: 1023px)")?.matches) {
       requestAnimationFrame(() => detailElement.current?.focus());
     }
@@ -247,20 +265,42 @@ export function EntityCatalog<T>({
     if (row === undefined) return;
     const button = listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-entry]")[index];
     button?.scrollIntoView?.({ block: "nearest" });
-    lastTrigger.current = button ?? null;
     onSelect(keyOf(row));
     if (detailElement.current) detailElement.current.scrollTop = 0;
   }
   const listRef = React.useRef<HTMLDivElement>(null);
   function closeDetail() {
-    const trigger = lastTrigger.current ?? listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"][data-entry]');
+    const trigger = listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"][data-entry]');
     requestAnimationFrame(() => trigger?.focus());
     setCollapsed(true);
     onSelect(null);
   }
 
-  const filterActive = !!source || !!state || trimmedQuery !== "" || effectiveTags.size > 0;
+  function focusRow(index: number) {
+    const row = filtered[index];
+    if (!row) return;
+    const button = listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-entry]")[index];
+    button?.focus();
+    if (wide && !collapsed && keyOf(row) !== selectedKey) onSelect(keyOf(row));
+  }
+  function onRowKey(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.metaKey || event.altKey || event.ctrlKey) return;
+    if (event.key === "Escape" && selectedRow) {
+      event.preventDefault();
+      closeDetail();
+      return;
+    }
+    const target = event.key === "ArrowDown" ? index + 1 : event.key === "ArrowUp" ? index - 1
+      : event.key === "Home" ? 0 : event.key === "End" ? filtered.length - 1 : null;
+    if (target !== null) {
+      event.preventDefault();
+      focusRow(target);
+    }
+  }
+  const filterActive = !!source || !!state || !!usage || trimmedQuery !== "" || effectiveTags.size > 0;
   const loading = status.kind === "loading";
+  const sortLabel = t(order === "default" ? "aiCatalog.sortAZ" : order === "ascending" ? "aiCatalog.sortZA" : "aiCatalog.sortReset");
+  const OrderIcon = order === "default" ? ArrowDownUp : order === "ascending" ? ArrowDownAZ : ArrowUpZA;
 
 
   const groups = new Map<string, { label: string; rows: T[] }>();
@@ -284,7 +324,8 @@ export function EntityCatalog<T>({
 
   function availability(row: T) {
     const value = availabilityOf?.(row);
-    return <span className={cn("hidden w-24 shrink-0 items-center justify-center gap-1.5 text-12 xl:flex",
+    return <span className={cn("shrink-0 items-center justify-center gap-1.5 text-12 xl:flex xl:w-24",
+      value === "disabled" ? "flex max-xl:mt-1" : "hidden",
       value === "enabled" ? "text-success" : value === "disabled" ? "text-destructive" : "text-muted-foreground")}>
       <span aria-hidden className="size-1.5 rounded-full bg-current" />
       {t(value === "enabled" ? "aiCatalog.stateEnabled" : value === "disabled" ? "aiCatalog.stateDisabled" : "aiCatalog.unavailable")}
@@ -303,19 +344,22 @@ export function EntityCatalog<T>({
             <span aria-hidden className="w-4" />
           </div>
         )}
-        {entries.map((row) => {
+        {entries.map((row, index) => {
           const key = keyOf(row);
           const card = renderCard(row);
           if (rowList) return (
             <button type="button" data-entry key={key} data-testid={cardTestId ? cardTestId(row) : `${prefix}-row-${key}`}
-              aria-pressed={key === selectedKey} onClick={event => openDetail(key, event.currentTarget)} className="aria-pressed:bg-accent/60 aria-pressed:border-brand-ink border-l-[3px] border-transparent flex w-full items-center gap-2 px-3 py-3.5 sm:gap-3 sm:px-4 text-left transition-colors hover:bg-muted focus-visible:bg-muted">
+              aria-pressed={key === selectedKey} onClick={() => openDetail(key)}
+              onKeyDown={event => onRowKey(event, index)} className="aria-pressed:bg-accent/60 aria-pressed:border-brand-ink border-l-[3px] border-transparent flex w-full items-center gap-2 px-3 py-3.5 sm:gap-3 sm:px-4 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
               {card.leading}
-              <span className="min-w-0 flex-1"><strong className="block truncate text-14 font-semibold">{card.title}</strong>
-                {card.description && <span className="mt-0.5 block truncate text-13 text-muted-foreground">{card.description}</span>}
+              <span className="min-w-0 flex-1"><strong title={typeof card.title === "string" ? card.title : undefined} className="block truncate text-14 font-semibold">{card.title}</strong>
+                {card.description && <span title={typeof card.description === "string" ? card.description : undefined} className="mt-0.5 block truncate text-13 text-muted-foreground">{card.description}</span>}
               </span>
               {sourceOf && !availabilityOf && <span className="hidden w-1/5 truncate text-12 text-muted-foreground md:block">{sourceOf(row)}</span>}
-              {statusOf && <span className="max-w-[40%] text-center md:w-20">{statusBadge(statusOf(row))}</span>}
-              {availabilityOf && availability(row)}
+              <span className="max-w-[42%] text-center xl:contents">
+                {statusOf && <span className="block md:w-20">{statusBadge(statusOf(row))}</span>}
+                {availabilityOf && availability(row)}
+              </span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground"/>
               {card.actions}
             </button>
@@ -351,7 +395,7 @@ export function EntityCatalog<T>({
           <div className="flex flex-wrap items-baseline gap-2">
             <h1 className="text-24 font-semibold tracking-tight md:text-30">{title}</h1>
             {status.kind === "ready" && (
-              <span className="text-12 text-muted-foreground" data-testid={`${prefix}-count`}>
+              <span className="text-12 text-muted-foreground" aria-live={rowList ? "polite" : undefined} data-testid={`${prefix}-count`}>
                 {filterActive ? t("catalog.filteredCount", { count: rows.length, filtered: filtered.length }) : t(rowList ? "aiCatalog.loaded" : "catalog.count", { count: rows.length })}
               </span>
             )}
@@ -370,7 +414,7 @@ export function EntityCatalog<T>({
       <div ref={listRef} className={rowList ? cn("min-w-0 space-y-4", selectedRow && "max-lg:hidden") : "contents"}>
 
       <div className={rowList || cardFilters ? "flex flex-wrap items-center gap-2" : "flex flex-col gap-2 rounded-card border border-border-subtle bg-panel p-3"}>
-        <label className={cn("relative flex min-w-40 flex-1 items-center", (rowList || cardFilters) && "max-sm:basis-full")}>
+        <label className={cn("relative flex min-w-40 flex-1 items-center", cardFilters && "max-sm:basis-full")}>
           <Search aria-hidden className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             ref={queryInput}
@@ -378,12 +422,30 @@ export function EntityCatalog<T>({
             className={rowList ? "pl-8 md:pr-10" : "pl-8"}
             placeholder={searchPlaceholder ?? t("catalog.searchPlaceholder")}
             value={query}
+            aria-keyshortcuts={rowList ? "/" : undefined}
+            onKeyDown={!rowList ? undefined : event => {
+              if (event.nativeEvent.isComposing || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                setQuery("");
+              } else if (filtered[0] !== undefined && status.kind === "ready") {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  openDetail(keyOf(filtered[0]));
+                  requestAnimationFrame(() => detailElement.current?.focus());
+                } else if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  focusRow(0);
+                }
+              }
+            }}
             onChange={(e) => setQuery(e.target.value)}
             aria-label={t("catalog.search", { title })}
             data-testid={`${prefix}-search`}
           />
           {rowList && !query && <kbd aria-hidden className="pointer-events-none absolute right-2.5 hidden rounded border px-1.5 text-12 text-muted-foreground md:block">/</kbd>}
         </label>
+        <div className={rowList ? "order-last flex min-w-0 basis-full flex-wrap items-center gap-2 sm:contents" : "contents"}>
         {(rowList || cardFilters) && (["status", "source"] as const).map(filter => {
           const isStatus = filter === "status";
           const getValue = isStatus ? statusOf : sourceFilter;
@@ -392,20 +454,40 @@ export function EntityCatalog<T>({
           const value = isStatus ? state : source;
           if (!options.size && !value) return null;
           const placeholder = isStatus ? cardFilters?.status ?? t("aiCatalog.statuses") : cardFilters?.source ?? t(authorOf ? "aiCatalog.allAuthors" : "aiCatalog.sources");
-          return <select data-testid={`${prefix}-${filter}`} key={filter} className="h-9 min-w-0 max-w-full rounded-control border bg-background px-3 text-13 max-sm:flex-1"
+          return <select data-testid={`${prefix}-${filter}`} key={filter} className={cn("h-9 min-w-0 max-w-full rounded-control border bg-background px-3 text-13 max-sm:flex-1", rowList && "max-sm:min-w-20 max-sm:px-1")}
             aria-label={cardFilters || authorOf ? placeholder : isStatus ? statusLabel : t("aiCatalog.source")}
             value={value} onChange={e => (isStatus ? setState : setSource)(e.target.value)}>
             <option value="">{placeholder}</option>
             {[...options].map(label => <option key={label}>{label}</option>)}
           </select>;
         })}
+        {rowList && availabilityOf && rows.length > 0 && (
+          <select data-testid={`${prefix}-availability`} aria-label={t("aiCatalog.availabilityStatus")}
+            className="h-9 min-w-0 max-w-full rounded-control border bg-background px-3 text-13 max-sm:min-w-20 max-sm:flex-1 max-sm:px-1"
+            value={usage} onChange={event => setUsage(event.target.value)}>
+            <option value="">{t("aiCatalog.anyAvailability")}</option>
+            <option value="enabled">{t("aiCatalog.stateEnabled")}</option>
+            <option value="disabled">{t("aiCatalog.stateDisabled")}</option>
+            <option value="unavailable">{t("aiCatalog.unavailable")}</option>
+          </select>
+        )}
+        </div>
+        {rowList && rows.length > 1 && (
+          <Button size="icon" variant={order === "default" ? "outline" : "secondary"}
+            aria-label={sortLabel} title={sortLabel}
+            onClick={() => setOrder(order === "default" ? "ascending" : order === "ascending" ? "descending" : "default")}>
+            <OrderIcon className="size-4" aria-hidden />
+          </Button>
+        )}
         {rowList && refreshButton}
         {(rowList || cardFilters) && filterActive && (
-          <Button variant="ghost" onClick={() => {
+          <Button variant="ghost" className={rowList ? "max-sm:h-9 max-sm:px-1.5" : undefined} onClick={() => {
             setQuery("");
             setSource("");
             setState("");
+            setUsage("");
             setActiveTags(new Set());
+            if (rowList) queryInput.current?.focus();
           }}>
             {t("aiCatalog.clearFilters")}
           </Button>
@@ -481,9 +563,13 @@ export function EntityCatalog<T>({
       )}
 
       </div>
-      {rowList && selectedRow && <aside ref={detailElement} tabIndex={-1} data-testid={detailTestId ?? `${prefix}-detail`} onKeyDown={event => { if (event.key === "Escape") closeDetail(); }} className="min-w-0 break-words rounded-card border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring max-lg:order-first lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-5">
+      {rowList && selectedRow && <aside ref={detailElement} tabIndex={-1} data-testid={detailTestId ?? `${prefix}-detail`} aria-label={detailTitle(selectedRow)} onKeyDown={event => {
+        if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing &&
+          !(event.target instanceof Element && event.target.closest("select,input,textarea,[contenteditable]"))) closeDetail();
+      }} className="min-w-0 break-words rounded-card border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring max-lg:order-first lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-5">
         <div className="mb-4 flex items-center gap-1 border-b pb-3">
           <span className="flex-1 text-13 font-semibold">{t("aiCatalog.entry")}</span>
+          <span aria-live="polite" className="text-12 tabular-nums text-muted-foreground">{selectedIndex + 1} / {filtered.length}</span>
           <Button size="icon" variant="ghost" aria-label={t("aiCatalog.previous")} disabled={selectedIndex <= 0} onClick={() => adjacent(selectedIndex-1)}><ChevronUp aria-hidden className="size-4"/></Button>
           <Button size="icon" variant="ghost" aria-label={t("aiCatalog.next")} disabled={selectedIndex >= filtered.length-1} onClick={() => adjacent(selectedIndex+1)}><ChevronDown aria-hidden className="size-4"/></Button>
           <Button variant="ghost" size="icon" aria-label={t("aiCatalog.closeDetail")} onClick={closeDetail}><X aria-hidden className="size-4"/></Button>

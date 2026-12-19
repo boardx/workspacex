@@ -172,6 +172,22 @@ describe("platform model catalog complete localization", () => {
     assertEnglish(screen.getByTestId("admin-model-no-match")); expect(sdk.list).toHaveBeenCalledTimes(1);
   });
 
+  it("distinguishes empty and free prices and prevents rounded context limits", async () => {
+    show("zh-CN"); await ready(); openRegistration(); fillRegistration();
+    const save = screen.getByTestId("admin-model-panel-save");
+    changeField("price", "");
+    expect(save).toBeDisabled();
+    expect(field("price")).toHaveAttribute("aria-invalid", "true");
+    language("en");
+    expect(screen.getByRole("alert")).toHaveTextContent("free models");
+    changeField("price", "0");
+    expect(save).toBeEnabled();
+    changeField("context", "9007199254740993");
+    expect(save).toBeDisabled();
+    expect(field("context")).toHaveAttribute("aria-invalid", "true");
+    expect(sdk.register).not.toHaveBeenCalled();
+  });
+
   it("retains registration inputs and uncommitted tags, validation and exact form payload while pending", async () => {
     const submit = deferred<RegisterModelOutput>(); sdk.register.mockReturnValue(submit.promise);
     show("zh-CN"); await ready(); const drawer = openRegistration();

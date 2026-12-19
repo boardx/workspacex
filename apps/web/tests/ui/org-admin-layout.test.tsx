@@ -51,6 +51,7 @@ afterEach(() => {
 
 describe("organization administration layout", () => {
   it.each([
+    ["/org-admin", "/home"],
     ["/org-admin/members", "/home"],
     ["/org-admin/tools", "/home"],
     ["/org-admin/agent/agent-id", "/home"],
@@ -62,6 +63,15 @@ describe("organization administration layout", () => {
     render(<OrgAdminLayout>Administration content</OrgAdminLayout>);
     expect(screen.queryByText("Administration content")).toBeNull();
     expect(viewer.replace).toHaveBeenCalledWith(destination);
+  });
+
+  it("shows session progress instead of a blank page while waiting for the role", () => {
+    viewer.status = "loading";
+    viewer.pathname = "/org-admin";
+    render(<OrgAdminLayout>Administration content</OrgAdminLayout>);
+    expect(screen.getByTestId("session-loading")).toBeVisible();
+    expect(screen.queryByText("Administration content")).toBeNull();
+    expect(viewer.replace).not.toHaveBeenCalled();
   });
 
   it("preserves the requested path and query while signing in", () => {

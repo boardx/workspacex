@@ -1,4 +1,13 @@
 export const modelTestbenchZhCN = {
+  "modelTestbench.edited": "组织搜索条件已更改，请先执行搜索，或还原条件后继续。",
+  "modelTestbench.restore": "还原搜索条件",
+  "modelTestbench.findCandidate": "按模型名称、标识或能力筛选",
+  "modelTestbench.readyOnly": "仅可测试",
+  "modelTestbench.candidateCount": "匹配 {count} / {total} 项",
+  "modelTestbench.noneMatch": "没有符合筛选条件的模型",
+  "modelTestbench.resetFilters": "重置模型筛选",
+  "modelTestbench.selection": "已选 {name} · {capability} · {id}",
+  "modelTestbench.hidden": "所选模型已被筛选隐藏，请还原筛选或选择其他模型。",
   "modelTestbench.module": "模型测试",
   "modelTestbench.title": "模型能力测试",
   "modelTestbench.linked": "已从模型池带入 {name}。请选择所属组织以核验可用性。",
@@ -125,6 +134,15 @@ export const modelTestbenchZhCN = {
 } as const;
 
 export const modelTestbenchEn = {
+  "modelTestbench.edited": "Search terms changed. Search or restore the previous terms to continue.",
+  "modelTestbench.restore": "Restore search",
+  "modelTestbench.findCandidate": "Filter by name, model ID or capability",
+  "modelTestbench.readyOnly": "Available only",
+  "modelTestbench.candidateCount": "{count} of {total} matching",
+  "modelTestbench.noneMatch": "No matching models",
+  "modelTestbench.resetFilters": "Reset model filters",
+  "modelTestbench.selection": "Selected {name} · {capability} · {id}",
+  "modelTestbench.hidden": "The selected model is hidden. Reset the filters or select another model.",
   "modelTestbench.module": "Model tests",
   "modelTestbench.title": "Platform model testbench",
   "modelTestbench.linked": "Select an organization to check availability of {name}.",

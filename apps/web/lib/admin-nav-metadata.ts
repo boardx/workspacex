@@ -72,7 +72,7 @@ export const AI_CAPABILITY_GROUP = adminNavigationZhCN["adminNavigation.group.ai
 export type AdminScope = "org" | "platform";
 
 export const ADMIN_SCOPE_META: Record<AdminScope, { title: string; intro: string; rootHref: string }> = {
-  org: { title: adminNavigationZhCN["navigation.admin"], intro: adminNavigationZhCN["adminNavigation.scope.org.intro"], rootHref: "/admin" },
+  org: { title: adminNavigationZhCN["navigation.admin"], intro: adminNavigationZhCN["adminNavigation.scope.org.intro"], rootHref: "/org-admin" },
   platform: { title: adminNavigationZhCN["navigation.platform-admin"], intro: adminNavigationZhCN["adminNavigation.scope.platform.intro"], rootHref: "/platform-admin" },
 };
 

@@ -547,3 +547,50 @@ it("management filters private drafts by tag and kind, and cancel keeps the draf
   expect(screen.queryByTestId("drafts-submit-confirm")).toBeNull();
   expect(callsTo("/feedback/drafts/d1/submit", "POST")).toHaveLength(0);
 });
+
+it("管理页完善私有草稿时保护未发内容，提交前可返回对话", async () => {
+  apiRequest.mockResolvedValue({ items: [draft()] });
+  render(<ManagementContext.Provider value><DesignLoopDraftsScreen /></ManagementContext.Provider>);
+  fireEvent.click(await screen.findByTestId("draft-refine-d1"));
+  fireEvent.change(screen.getByTestId("draft-refine-input"), { target: { value: "改动范围" } });
+  expect(screen.getByTestId("draft-refine-submit")).toBeDisabled();
+  fireEvent.change(screen.getByTestId("draft-refine-input"), { target: { value: "" } });
+  fireEvent.click(screen.getByTestId("draft-refine-submit"));
+  expect(screen.getByTestId("drafts-submit-confirm")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByTestId("draft-refine-overlay")).toBeVisible();
+  expect(callsTo("/feedback/drafts/d1/submit", "POST")).toHaveLength(0);
+});
+
+it("从完善对话确认提交失败后，补写正文的操作仍可见", async () => {
+  apiRequest.mockImplementation(async (path: string) => {
+    if (path.endsWith("/submit")) throw new ApiError(422, "DRAFT_EMPTY", { reasonCode: "DRAFT_EMPTY" });
+    return { items: [draft({ detail: "", title: null })] };
+  });
+  render(<ManagementContext.Provider value><DesignLoopDraftsScreen /></ManagementContext.Provider>);
+  fireEvent.click(await screen.findByTestId("draft-refine-d1"));
+  fireEvent.click(screen.getByTestId("draft-refine-submit"));
+  fireEvent.click(screen.getByRole("button", { name: "确认提交" }));
+  expect(await screen.findByTestId("drafts-submit-empty-edit")).toBeVisible();
+  expect(screen.queryByTestId("draft-refine-overlay")).toBeNull();
+});
+
+it("草稿按修改时间排序，可组合附件与全角检索，删除前明确对象", async () => {
+  apiRequest.mockResolvedValue({ items: [
+    draft({ id: "d2", title: "报告 2", updatedAt:"2026-01-02T00:00:00Z" }),
+    draft({ title: "Alpha", updatedAt:"2026-02-02T00:00:00Z", attachments:[{ id:"a1", url:"u", mime:"image/png" }] }),
+  ] });
+  render(<ManagementContext.Provider value><DesignLoopDraftsScreen /></ManagementContext.Provider>);
+  const list = await screen.findByTestId("drafts-list");
+  expect(list.firstElementChild).toHaveTextContent("Alpha");
+  fireEvent.change(screen.getByTestId("drafts-order"), { target:{ value:"oldest" } });
+  expect(list.firstElementChild).toHaveTextContent("报告 2");
+  fireEvent.click(screen.getByTestId("drafts-attachments"));
+  expect(list.children).toHaveLength(1);
+  fireEvent.change(screen.getByTestId("drafts-search"), { target:{ value:"ＡＬＰＨＡ" } });
+  fireEvent.click(screen.getByTestId("draft-delete-d1"));
+  expect(screen.getByTestId("drafts-delete-confirm")).toHaveTextContent("Alpha");
+  fireEvent.click(screen.getByTestId("drafts-delete-confirm-no"));
+  expect(callsTo("/feedback/drafts/d1", "DELETE")).toHaveLength(0);
+  expect(screen.getByTestId("draft-card-d1")).toBeVisible();
+});

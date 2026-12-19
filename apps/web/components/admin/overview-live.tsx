@@ -2,6 +2,9 @@
 import * as React from "react";
 import { Activity, BarChart3, ArrowUpRight, ShieldAlert, Users } from "lucide-react";
 import Link from "next/link";
+import { useUsageRead } from "./ai-usage-read";
+import { matchesPeople } from "@/components/org-admin/people-controls";
+import { Input } from "@/components/ui/input";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,8 +16,8 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { describeFailure } from "@/lib/design-failure";
 import { memberRoleLabel } from "@/lib/admin-member-copy";
 import { useI18n } from "@/lib/i18n/provider";
-import { getUsageReport, listOrgMembers, listLimitEvents, type GetUsageReportOut, type ListLimitEventsOut, type UsageWindowKey } from "@/lib/live-org-admin";
-import { queryProvenance, type ProvenanceEvent } from "@/lib/live-provenance";
+import { getUsageReport, listOrgMembers, listLimitEvents, type UsageWindowKey } from "@/lib/live-org-admin";
+import { queryProvenance } from "@/lib/live-provenance";
 import { provenanceEventLabel } from "@/lib/provenance-labels";
 
 /**
@@ -66,11 +69,7 @@ import { provenanceEventLabel } from "@/lib/provenance-labels";
  * 发生在同一次协调里，不存在中间态可以被提交。
  */
 
-type Loaded = {
-  readonly usage: GetUsageReportOut;
-  readonly events: readonly ProvenanceEvent[];
-  readonly names: ReadonlyMap<string, { displayName: string; orgRole: string }>;
-};
+const getActivity = (orgId: string) => queryProvenance(orgId, 20);
 
 export function OverviewLive() {
   const orgId = useOptionalSession()?.session?.currentOrgId ?? null;
@@ -86,91 +85,56 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
   const { t, locale } = useI18n();
   const fmt = new Intl.NumberFormat(locale);
   const [usageWindow, setUsageWindow] = React.useState<UsageWindowKey>("month");
-  const [refreshKey, setRefreshKey] = React.useState(0);
+
   const period = t(usageWindow === "today" ? "aiUsage.today" : usageWindow === "week" ? "aiUsage.thisWeek" : "aiUsage.thisMonth");
   const ACTION_LABEL: Record<string, string> = {
     warn: t("aiUsage.warning"), degrade: t("aiUsage.degraded"),
     block: t("aiUsage.blocked"), require_approval: t("aiUsage.awaitingApproval"),
   };
-  const [data, setData] = React.useState<Loaded | null>(null);
-  const [error, setError] = React.useState<{ cause: unknown } | null>(null);
+  const readUsage = React.useCallback((id: string) => getUsageReport(id, usageWindow), [usageWindow]);
+  const usage = useUsageRead(orgId, readUsage);
+  const members = useUsageRead(orgId, listOrgMembers);
+  const activity = useUsageRead(orgId, getActivity);
+  const limits = useUsageRead(orgId, listLimitEvents);
+  const limitEvents = limits.data?.events;
+  const limitError = limits.error;
   const [expanded, setExpanded] = React.useState(false);
   const [role, setRole] = React.useState("");
-  const [limitEvents, setLimitEvents] = React.useState<ListLimitEventsOut["events"] | null>(null);
-  const [limitError, setLimitError] = React.useState<{ cause: unknown } | null>(null);
-
-  React.useEffect(() => {
-    if (!orgId) return; // 初始 state 已经是全空（见上），没有请求要发。
-    let cancelled = false;
-    setData(null); setError(null);
-    void (async () => {
-      try {
-        const [usage, provenance, members] = await Promise.all([
-          getUsageReport(orgId, usageWindow),
-          queryProvenance(orgId, 20),
-          listOrgMembers(orgId),
-        ]);
-        if (cancelled) return;
-        setData({
-          usage,
-          events: provenance.events,
-          names: new Map(members.members.map((m) => [
-            m.userId, { displayName: m.displayName, orgRole: m.orgRole },
-          ])),
-        });
-      } catch (err) {
-        if (!cancelled) {
-          setError({ cause: err });
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [orgId, usageWindow, refreshKey]);
-
-  React.useEffect(() => {
-    if (!orgId) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const out = await listLimitEvents(orgId);
-        if (!cancelled) setLimitEvents(out.events);
-      } catch (err) {
-        if (!cancelled) {
-          setLimitError({ cause: err });
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [orgId]);
-
+  const [query, setQuery] = React.useState("");
+  const names = React.useMemo(() => new Map(members.data?.members.map(m => [m.userId, m])), [members.data]);
   const blockingCount = limitEvents?.filter((e) => e.actionTaken === "block" || e.actionTaken === "degrade").length ?? null;
 
   const usageHref = "/admin/members?tab=usage&window=" + usageWindow;
-  const roles = Array.from(new Set(data?.events.map(event => data.names.get(event.actorId)?.orgRole ?? "left")));
+  const roles: string[] = members.data ? Array.from(new Set(activity.data?.events.map(event => names.get(event.actorId)?.orgRole ?? "left"))) : [];
   const selectedRole = roles.includes(role) ? role : "";
-  const events = data?.events.filter(event => !selectedRole || (data.names.get(event.actorId)?.orgRole ?? "left") === selectedRole) ?? [];
+  const matches = matchesPeople(query);
+  const events = activity.data?.events.filter(event => {
+    const who = names.get(event.actorId);
+    return (!selectedRole || (who?.orgRole ?? "left") === selectedRole)
+      && matches(who?.displayName ?? "", event.actorId, provenanceEventLabel(event.type, locale));
+  }) ?? [];
   const roleLabel = (key: string) => key === "left" ? t("adminOverview.leftOrg") : memberRoleLabel(key,t);
   return (
     <>
       {/* ── 三块真指标 ── */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="admin-overview-live-metrics">
-        <MetricCard href="/org-admin/members" testid="admin-overview-metric-total-members" label={t("orgOverviewRedesign.members")} value={data ? fmt.format(data.names.size) : null} foot={data ? t("orgOverviewRedesign.adminCount", { count: [...data.names.values()].filter(m => m.orgRole === "admin").length }) : null} error={error !== null} icon={Users}/>
+        <MetricCard href="/org-admin/members" testid="admin-overview-metric-total-members" label={t("orgOverviewRedesign.members")} value={members.data ? fmt.format(names.size) : null} foot={members.data ? t("orgOverviewRedesign.adminCount", { count: [...names.values()].filter(m => m.orgRole === "admin").length }) : null} error={members.error !== null} icon={Users}/>
         <MetricCard
           href={usageHref} testid="admin-overview-metric-tokens"
           label={usageWindow === "month" ? t("adminOverview.tokens") : t("orgOverviewRedesign.tokens",{period})}
           icon={BarChart3}
-          value={data ? fmt.format(data.usage.totalTokens) : null}
-          foot={data ? t("adminOverview.calls", { calls: fmt.format(data.usage.callCount), failed: fmt.format(data.usage.failedCallCount) }) : null}
-          error={error !== null}
+          value={usage.data ? fmt.format(usage.data.totalTokens) : null}
+          foot={usage.data ? t("adminOverview.calls", { calls: fmt.format(usage.data.callCount), failed: fmt.format(usage.data.failedCallCount) }) : null}
+          error={usage.error !== null}
         />
         <MetricCard
           href={usageHref} testid="admin-overview-metric-members"
           label={t("aiUsage.activeMembers")}
           icon={Activity}
-          value={data ? t("adminOverview.people", { count: fmt.format(data.usage.activeMemberCount) }) : null}
+          value={usage.data ? t("adminOverview.people", { count: fmt.format(usage.data.activeMemberCount) }) : null}
           // 说清楚它是什么，否则「活跃成员 3 人」会被读成「组织只有 3 个人」。
           foot={usageWindow === "month" ? t("adminOverview.activeFoot") : t("orgOverviewRedesign.activeHint",{period})}
-          error={error !== null}
+          error={usage.error !== null}
         />
         <MetricCard
           href="/admin/members?tab=policy" testid="admin-overview-metric-anomaly"
@@ -189,11 +153,13 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
       </section>
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(20rem,1fr)]">
-      <OverviewUsageDistribution usage={data?.usage ?? null} error={error !== null} window={usageWindow} onWindowChange={setUsageWindow} onRefresh={()=>setRefreshKey(value=>value+1)}/>
+      <OverviewUsageDistribution usage={usage.data} error={usage.error !== null} window={usageWindow} onWindowChange={setUsageWindow} onRefresh={usage.refresh}/>
 
       {/* ── 限额事件（F162 真数据；不是 phase-03 F15 的异常检测） ── */}
       <OrganizationSection testId="admin-overview-anomalies" title={t("adminOverview.limitEvents")}
-        actions={<Link className="text-12 font-medium text-accent-foreground transition-colors duration-fast hover:underline" href="/admin/members?tab=policy">{t("adminMemberQuotas.policy")} ↗</Link>}>
+        actions={<>
+          <Button size="xs" variant="ghost" disabled={!limitEvents && !limitError} onClick={limits.refresh}>{t("orgPeople.reloadLimits")}</Button>
+          <Link className="text-12 font-medium text-accent-foreground transition-colors duration-fast hover:underline" href="/admin/members?tab=policy">{t("adminMemberQuotas.policy")} ↗</Link></>}>
           <div className="flex max-h-64 flex-col gap-2 overflow-auto px-5 py-3">
             {!limitEvents && !limitError && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
             {limitError && (
@@ -239,16 +205,24 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
       </OrganizationSection>
       </div>
 
-      <OrganizationSection title={t("orgOverviewRedesign.recentActivity")} testId="admin-overview-activity" actions={
-        roles.length > 0 && <select className="rounded-control border border-border bg-card px-2 py-1.5 text-12"
+      <OrganizationSection title={t("orgOverviewRedesign.recentActivity")} testId="admin-overview-activity" actions={<>
+        {!!activity.data?.events.length && <Input type="search" className="h-8 min-w-0 w-52 max-w-full" aria-label={t("orgPeople.auditSearch")}
+          placeholder={t("orgPeople.auditSearch")} value={query} onChange={e => { setQuery(e.currentTarget.value); setExpanded(false); }} />}
+        {roles.length > 0 && <select className="rounded-control border border-border bg-card px-2 py-1.5 text-12"
           aria-label={t("orgOverviewRedesign.identity")} value={selectedRole}
           onChange={e => { setRole(e.target.value); setExpanded(false); }}>
           <option value="">{t("orgPeople.allRoles")}</option>
           {roles.map(key => <option key={key} value={key}>{roleLabel(key)}</option>)}
-        </select>}>
-        {error && <p className="p-5 text-12 text-muted-foreground" data-testid="admin-overview-load-failed">{t("adminOverview.auditFailure",{error:describeFailure(error.cause,locale)})}</p>}
-        {!data && !error && <div className="h-32 animate-pulse bg-muted/30" data-testid="admin-overview-activity-loading"/>}
-        {data?.events.length === 0 && <p className="p-5 text-13 text-muted-foreground" data-testid="admin-overview-activity-empty">{t("adminOverview.auditEmpty")}</p>}
+        </select>}
+        <Button size="xs" variant="ghost" disabled={!activity.data && !activity.error} onClick={activity.refresh}>{t("orgPeople.reloadActivity")}</Button>
+        </>}>
+        {members.error && <div role="alert" className="flex flex-wrap items-center gap-2 px-5 py-2 text-12 text-muted-foreground">
+          {t("orgPeople.lookupFailed")}<Button size="xs" variant="outline" onClick={members.refresh}>{t("orgPeople.refreshMembers")}</Button>
+        </div>}
+        {activity.error && <p role="alert" className="p-5 text-12 text-muted-foreground" data-testid="admin-overview-audit-failed">{t("adminOverview.auditFailure",{error:describeFailure(activity.error.cause,locale)})}</p>}
+        {!activity.data && !activity.error && <div className="h-32 animate-pulse bg-muted/30" data-testid="admin-overview-activity-loading"/>}
+        {!!activity.data?.events.length && !events.length && <p role="status" className="p-5 text-13 text-muted-foreground">{t("orgPeople.noMatches")}</p>}
+        {activity.data?.events.length === 0 && <p className="p-5 text-13 text-muted-foreground" data-testid="admin-overview-activity-empty">{t("adminOverview.auditEmpty")}</p>}
         {events.length > 0 && <ActivityScrollViewport label={t("orgOverviewRedesign.recentActivity")}>
           <table className="w-full text-left text-13">
             <thead className="border-b border-border bg-muted/40 text-12 text-muted-foreground">
@@ -256,13 +230,13 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
                 <th key={key} scope="col" className="whitespace-nowrap px-5 py-3 font-medium last:text-right">{t(`orgOverviewRedesign.${key}`)}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border">{events.slice(0,expanded ? events.length : 3).map(event => {
-              const who = data?.names.get(event.actorId);
+              const who = names.get(event.actorId);
               const name = who?.displayName || event.actorId;
               return <tr key={event.id} data-testid={`admin-activity-${event.id}`} className="transition-colors hover:bg-muted/20">
                 <td className="max-w-xs break-words px-5 py-3 font-medium" title={event.actorId}>
                   <div className="flex min-w-28 items-center gap-2"><Avatar initials={name.slice(0,1)} size="sm"/><span className="min-w-0 break-all">{name}</span></div>
                 </td>
-                <td className="whitespace-nowrap px-5 py-3"><Badge tone={who?.orgRole === "admin" ? "primary" : "neutral"}>{roleLabel(who?.orgRole ?? "left")}</Badge></td>
+                <td className="whitespace-nowrap px-5 py-3"><Badge tone={who?.orgRole === "admin" ? "primary" : "neutral"}>{members.data ? roleLabel(who?.orgRole ?? "left") : t("orgPeople.unknownRole")}</Badge></td>
                 <td className="min-w-36 px-5 py-3">{provenanceEventLabel(event.type,locale)}</td>
                 <td className="whitespace-nowrap px-5 py-3 text-right text-12 text-muted-foreground">{new Date(event.at).toLocaleString(locale)}</td>
               </tr>;

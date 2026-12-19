@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ConfigurationLayout, configurationGroups as groups } from "@/components/admin/configuration-layout";
+import { ConfigurationLayout, configurationGroups as groups, type ConfigurationSection } from "@/components/admin/configuration-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -67,7 +67,7 @@ const samples: Sample[] = [
 
 export function ConfigurationPreview() {
   const [category, setCategory] = useState<keyof typeof groups>("module");
-  const [group, setGroup] = useState<string>("积分");
+  const [group, setGroup] = useState<ConfigurationSection>("积分");
   const [rows, setRows] = useState(samples);
   const [selection, setSelection] = useState<(typeof samples)[number] | null>(null);
   const [draft, setDraft] = useState("");

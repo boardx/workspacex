@@ -198,10 +198,11 @@ function MembersBody({ state }: { state: UiState }) {
         )}
 
         <PlatformMemberDirectory members={load.kind === "ready" ? load.members : []} disabled={writes > 0}>
-          {m => (
+          {(m, matching) => (
             <PlatformMemberItem
               key={m.userId}
               member={m}
+              matching={matching}
               onWriting={onWriting}
               onChanged={handleChanged}
               viewerIsSuperuser={viewerIsSuperuser}
@@ -216,9 +217,10 @@ function MembersBody({ state }: { state: UiState }) {
 
 // A search term can change while most of the rows remain in view.
 const PlatformMemberItem = React.memo(function PlatformMemberItem({
-  member, onChanged, viewerIsSuperuser, onAdminChanged, onWriting,
+  member, matching, onChanged, viewerIsSuperuser, onAdminChanged, onWriting,
 }: {
   viewerIsSuperuser: boolean;
+  matching: PlatformMembershipRow[];
   member: PlatformMemberRow;
   onWriting: (start: boolean) => void;
   onChanged: (userId: string, orgId: string, next: OrgRole, previous: OrgRole) => void;
@@ -241,10 +243,18 @@ const PlatformMemberItem = React.memo(function PlatformMemberItem({
                 <p className="text-13">{t("platformMembers.identity")} · <strong>
                   {t(member.platformSuperuser ? "platformMembers.superuser" : member.platformAdmin ? "platformMembers.admin" : "platformMembers.ordinary")}
                 </strong></p>
+                <p className="text-13">
+                  {t(member.emailVerified ? "platformMembers.verified" : "platformMembers.unverified")}
+                  <span aria-hidden> · </span>
+                  <time dateTime={member.createdAt}>{t("platformMembers.registered", { date: new Date(member.createdAt).toLocaleString(locale) })}</time>
+                </p>
                 <h3 className="text-13 font-semibold">{t("platformMembers.orgLabel")}</h3>
                 {member.memberships.length > 0 ? <ul className="divide-y divide-border">
                   {member.memberships.map(ms => <li key={ms.orgId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-13">
-                    <OrganizationLink membership={ms} />
+                    <div className="min-w-0">
+                      <OrganizationLink membership={ms} />
+                      <span className="text-12 text-muted-foreground">{ms.orgId}</span>
+                    </div>
                     <Badge tone="neutral">{t(`role.${ms.orgRole}`)}</Badge>
                   </li>)}
                 </ul> : <p className="text-13 text-muted-foreground">{t("platformMembers.noOrg")}</p>}
@@ -271,7 +281,7 @@ const PlatformMemberItem = React.memo(function PlatformMemberItem({
         </p>
       ) : (
         <ul className="flex min-w-0 flex-col gap-2">
-          {member.memberships.map((ms) => (
+          {matching.map((ms) => (
             <MembershipRow key={ms.orgId} member={member} onWriting={onWriting} membership={ms} onChanged={onChanged} />
           ))}
         </ul>

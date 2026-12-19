@@ -336,3 +336,31 @@ describe("platform roster search and consistency", () => {
     expect(screen.queryByTestId("admin-platform-members-banner")).toBeNull();
   });
 });
+
+it("limits role mutations to matching memberships and keeps full information available in the account view", async () => {
+  fetchMock.mockImplementation(routed());
+  render(<PlatformMembersScreen state="default" />);
+  const search = await screen.findByRole("searchbox");
+  fireEvent.change(search, { target: { value: "远洋" } });
+  expect(screen.queryByText("北极星")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "林可" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("北极星");
+  expect(screen.getByRole("dialog")).toHaveTextContent("org-b");
+  expect(screen.getByRole("dialog")).toHaveTextContent("邮箱已验证");
+});
+
+it("paginates large local rosters and moves a new search back to the first page", async () => {
+  const members = Array.from({length: 26}, (_, index) => ({ ...ROSTER.members[0], userId: "member-"+index, displayName: "name-"+index }));
+  fetchMock.mockImplementation(routed({ list: jsonResponse({ members }) }));
+  render(<PlatformMembersScreen state="default" />);
+  const search = await screen.findByRole("searchbox");
+  expect(screen.queryByText("name-25")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "下一页" }));
+  expect(screen.getByText("name-25")).toBeVisible();
+  fireEvent.change(search, { target: { value: "name-0" } });
+  expect(screen.getByText("name-0")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "清空关键词" }));
+  expect(search).toHaveFocus();
+  expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});

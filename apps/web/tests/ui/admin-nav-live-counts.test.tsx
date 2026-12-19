@@ -16,7 +16,7 @@ const sessionState = vi.hoisted(() => ({ currentOrgId: "org-881" as string | nul
 
 vi.mock("@/components/session/session-provider", () => ({
   useOptionalSession: () =>
-    sessionState.currentOrgId === null ? null : { session: { currentOrgId: sessionState.currentOrgId } },
+    sessionState.currentOrgId === null ? null : { identity: { orgRole: "admin" }, session: { currentOrgId: sessionState.currentOrgId } },
 }));
 
 import { AdminNav } from "@/components/admin/admin-nav";
@@ -107,4 +107,12 @@ describe("F3 · 取不到时的行为（I-24）", () => {
     expect(resolved.agent).toBe(1);
     expect(resolved.skill).toBe("—");
   });
+});
+
+it("组织导航不为不可见的计数读取组织能力或个人反馈", () => {
+  const requests = vi.fn();
+  vi.stubGlobal("fetch", requests);
+  render(<AdminNav active="org-members" />, { wrapper: QueryClientTestWrapper });
+  expect(screen.getByTestId("admin-nav-org-members")).toBeInTheDocument();
+  expect(requests).not.toHaveBeenCalled();
 });

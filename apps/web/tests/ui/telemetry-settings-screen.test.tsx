@@ -129,3 +129,27 @@ it("retries only the failed panel, distinguishes unchanged consent, and wraps JS
   expect(body.textContent).toBe(JSON.stringify(report, null, 2));
   expect(attempts).toBe(2);
 });
+
+it("shows a disabled reporter before enabling a signal, and renders compact JSON without changing the report", async () => {
+  apiRequest.mockImplementation(async (path: string) => path === S ? settings(undefined, "endpoint_unset") :
+    { last: { attemptedAt: report.periodEnd, outcome: "sent", omittedForLackOfData: [], report } });
+  render(<TelemetrySettingsScreen state="default" />);
+  const body = await screen.findByTestId("admin-telemetry-last-body");
+  expect(screen.getByText("产品版本 1.2.3")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("紧凑格式"));
+  expect(body.textContent).toBe(JSON.stringify(report));
+  const status = screen.getByTestId("admin-telemetry-state-endpoint_unset").firstElementChild?.textContent;
+  fireEvent.click(await screen.findByTestId("admin-telemetry-toggle-usage"));
+  expect(screen.getByRole("dialog")).toHaveTextContent(status!);
+  expect(apiRequest).toHaveBeenCalledTimes(2);
+});
+
+it("rejects invalid settings and unexpected report data without exposing private fields", async () => {
+  apiRequest.mockImplementation(async (path: string) => path === S ? {} :
+    { last: { attemptedAt: report.periodEnd, outcome: "sent", omittedForLackOfData: [], report: { ...report, extra: "unsafe" } } });
+  render(<TelemetrySettingsScreen state="default" />);
+  await screen.findByTestId("admin-telemetry-failed");
+  await screen.findByTestId("admin-telemetry-last-failed");
+  expect(document.body).not.toHaveTextContent("unsafe");
+  expect(screen.queryByRole("switch")).toBeNull();
+});

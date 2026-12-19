@@ -131,3 +131,20 @@ it("cancels an edited dialog without issuing a grant or revoke", async () => {
   expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible(); fireEvent.click(screen.getByRole("button", { name: "Cancel" })); expect(screen.queryByRole("dialog")).toBeNull();
   expect(api.setWorkflowCapabilityGrant).not.toHaveBeenCalled(); expect(api.revokeWorkflowCapabilityGrant).not.toHaveBeenCalled();
 });
+
+it("filters workflows by key and narrows audit history by actor and decision", async () => {
+  api.listWorkflowCapabilityGrants.mockResolvedValue(data(true));
+  render(<Page />);
+  fireEvent.click(await screen.findByTestId("workflow-grants-tab-workflow"));
+  fireEvent.change(screen.getByLabelText("Search workflows or required capabilities"),{target:{value:"custom-raw-key"}});
+  expect(screen.getByTestId("workflow-grants-workflow-custom-raw")).toBeVisible();
+  expect(screen.queryByTestId("workflow-grants-workflow-W029")).toBeNull();
+  fireEvent.click(screen.getByTestId("workflow-grants-tab-audit"));
+  const audit=within(screen.getByTestId("workflow-grants-audit"));
+  fireEvent.click(audit.getByLabelText("My changes only"));
+  expect(audit.getAllByTestId("workflow-grants-audit-row")).toHaveLength(1);
+  fireEvent.change(audit.getByRole("combobox"),{target:{value:"revoked"}});
+  expect(audit.queryByTestId("workflow-grants-audit-row")).toBeNull();
+  fireEvent.click(audit.getByText("Clear filters"));
+  expect(audit.getAllByTestId("workflow-grants-audit-row")).toHaveLength(2);
+});

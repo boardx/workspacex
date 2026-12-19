@@ -18,7 +18,8 @@ import {
   type AiCatalogPage,
   type AiCatalogWrite,
 } from "@/lib/ai-catalog-admin";
-import { CatalogOrganizationPicker } from "./catalog-organization-picker";
+import { Publish } from "@repo/contracts/ai-catalog-admin";
+import { CatalogOrganizationPicker, type CatalogTarget } from "./catalog-organization-picker";
 import { CatalogReviewAudit } from "./catalog-publication-reviews";
 import { AiCatalogList } from "./ai-catalog-list";
 import { AdminModal } from "./panel";
@@ -45,7 +46,11 @@ export function ManagedAiCatalog({
   const [audience, setAudience] = React.useState<CatalogAudience["audience"]>(
     orgId ? "internal" : "all",
   );
-  const [targets, setTargets] = React.useState<string[]>([]);
+  const [targets, setTargets] = React.useState<CatalogTarget[]>([]);
+  const publication = Publish.safeParse({
+    audience,
+    ...(audience === "organizations" ? { targetOrgIds: targets.map(org => org.orgId) } : {}),
+  });
   const [page, setPage] = React.useState<AiCatalogPage>({
     entries: [],
     nextCursor: null,
@@ -73,6 +78,8 @@ export function ManagedAiCatalog({
     null,
   );
   const [creating, setCreating] = React.useState(false);
+  const [dirty, setDirty] = React.useState(false);
+  const [discarding, setDiscarding] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const generation = React.useRef(0);
   const detailRequest = React.useRef(0);
@@ -96,15 +103,20 @@ export function ManagedAiCatalog({
   React.useEffect(() => {
     const request = ++generation.current;
     setStatus("loading");
-    setSelected(null);
+    // Preserve selection by key on refresh, but never reuse a previous version's publish scope.
+    setAudience(orgId ? "internal" : "all");
+    setTargets([]);
     setEditing(null);
     setCreating(false);
     setBusy(false);
+    setDirty(false);
+    setDiscarding(false);
     setError(null);
     void (author?.list ?? listPlatformAiCatalog)(kind).then(
       (result) => {
         if (request === generation.current) {
           setPage(result);
+          setSelected(key => result.entries.some(row => keyOf(row) === key) ? key : null);
           setStatus("ready");
         }
       },
@@ -205,14 +217,11 @@ export function ManagedAiCatalog({
     setError(null);
     setNotice(null);
     try {
-      const publication = {
-        audience,
-        ...(audience === "organizations" ? { targetOrgIds: targets } : {}),
-      };
-      if (author) await author.publish(row, publication);
-      else if (action === "publish")
-        await setPlatformAiCatalogState(row, action, publication);
-      else await setPlatformAiCatalogState(row, action);
+      if (action === "publish") {
+        if (!publication.success) return;
+        if (author) await author.publish(row, publication.data);
+        else await setPlatformAiCatalogState(row, action, publication.data);
+      } else await setPlatformAiCatalogState(row, action);
       if (request === generation.current) {
         if (action === "disable") setDisableEntry(null);
         else setPublishEntry(null);
@@ -229,6 +238,21 @@ export function ManagedAiCatalog({
     } finally {
       if (request === generation.current) setBusy(false);
     }
+  }
+  function closeEditor() {
+    setCreating(false);
+    setEditing(null);
+    setDirty(false);
+    setDiscarding(false);
+    setError(null);
+  }
+  function requestClose() {
+    if (busy) return;
+    // A rapid Escape can reach the parent while the confirmation gains focus.
+    // In either dialog, dismiss only the confirmation and keep the form mounted.
+    if (discarding) setDiscarding(false);
+    else if (dirty) setDiscarding(true);
+    else closeEditor();
   }
   function openEditor(fromFile: boolean) {
     setImporting(fromFile);
@@ -350,6 +374,7 @@ export function ManagedAiCatalog({
                 </div>
                 {row.authoredByMe && (
                   <div className="space-y-2 border-t pt-4">
+                    {!row.enabled && <p className="text-13 text-muted-foreground">{t("aiCatalog.disabledHint")}</p>}
                     <p className="text-12 font-medium">{t("aiCatalog.target")}</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
@@ -367,14 +392,19 @@ export function ManagedAiCatalog({
                       </select>
                       <Button
                         variant="primary"
-                        disabled={busy || !row.enabled || (audience === "organizations" && !targets.length)}
+                        disabled={busy || !row.enabled || !publication.success}
                         onClick={() => { setError(null); setPublishEntry(row); }}
                       >
                         {t(author && audience === "all" ? "aiCatalog.submitGlobal" : "aiCatalog.publish")}
                       </Button>
                     </div>
                     {!author && audience === "organizations" && (
-                      <CatalogOrganizationPicker value={targets} onChange={setTargets} />
+                      <>
+                        <CatalogOrganizationPicker value={targets} onChange={setTargets} />
+                        {!publication.success && <p role="status" className="text-12 text-muted-foreground">
+                          {t(targets.length ? "aiCatalog.checkTargets" : "aiCatalog.chooseTarget")}
+                        </p>}
+                      </>
                     )}
                   </div>
                 )}
@@ -421,6 +451,16 @@ export function ManagedAiCatalog({
               ? t("aiCatalog.selectedImpact", { count: targets.length })
               : t(audience === "internal" ? "aiCatalog.internalImpact" : author ? "aiCatalog.reviewImpact" : "aiCatalog.globalImpact")}
           </p>
+          {publishEntry.versionId && (
+            <p className="mt-2 break-all text-12 text-muted-foreground">{t("aiCatalog.version")} · {publishEntry.versionId}</p>
+          )}
+          {audience === "organizations" && (
+            <ul className="mt-3 divide-y rounded-control border text-13">
+              {targets.map(({ name, orgId: id }) => (
+                <li key={id} className="break-all p-2">{name}<span className="block text-12 text-muted-foreground">{id}</span></li>
+              ))}
+            </ul>
+          )}
           {error && <p role="alert" className="mt-3 text-destructive">{error}</p>}
         </AdminModal>
       )}
@@ -484,12 +524,7 @@ export function ManagedAiCatalog({
                 : "aiCatalog.new",
           )}
           testid="ai-catalog-editor"
-          onClose={() => {
-            if (!busy) {
-              setCreating(false);
-              setEditing(null);
-            }
-          }}
+          onClose={requestClose}
           width="lg"
         >
           {editing?.definition.kind === "skill-contract" ? (
@@ -520,14 +555,25 @@ export function ManagedAiCatalog({
               importing={creating && importing}
               busy={busy}
               onSave={(definition) => void save(definition)}
-              onCancel={() => {
-                setCreating(false);
-                setEditing(null);
-              }}
+              onCancel={requestClose}
+              onDirtyChange={setDirty}
             />
           )}
+          {discarding && (
+            <AdminModal
+              title={t("aiCatalog.discardTitle")}
+              testid="ai-catalog-discard-confirmation"
+              onClose={() => setDiscarding(false)}
+              footer={<>
+                <Button variant="outline" onClick={() => setDiscarding(false)}>{t("aiCatalog.continueEditing")}</Button>
+                <Button variant="destructive" onClick={closeEditor}>{t("aiCatalog.discard")}</Button>
+              </>}
+            >
+              <p className="text-14">{t("aiCatalog.discardHint")}</p>
+            </AdminModal>
+          )}
           {error ? (
-            <p role="alert" className="p-4">
+            <p role="alert" className="p-4 text-destructive">
               {error}
             </p>
           ) : null}

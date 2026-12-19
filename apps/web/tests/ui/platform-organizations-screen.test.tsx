@@ -288,3 +288,44 @@ it("opens the linked organization even if the list is on another page", async ()
     window.history.replaceState(null, "", "/");
   }
 });
+
+it("combines empty-organization filtering with a server search and keeps a truthful count", async () => {
+  mocks.list.mockResolvedValue({ organizations: [org, { ...org, orgId: "large", name: "Large", memberCount: 7 }], nextCursor: null });
+  render(<PlatformOrganizationsScreen state="default" />);
+  await screen.findByText("Large");
+  fireEvent.pointerDown(screen.getByRole("button", { name: "本页排序" }), { button: 0, ctrlKey: false, pointerType: "mouse" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "成员从多到少" }));
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("Large");
+  fireEvent.click(screen.getByRole("checkbox", { name: "仅空组织" }));
+  expect(screen.queryByText("Large")).toBeNull();
+  expect(screen.getByText("本页显示 1 / 2 个组织")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("搜索组织名称"), { target: { value: "SaaS" } });
+  fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+  await screen.findByText("Empty SaaS");
+  expect(screen.queryByText("Large")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "重置本页筛选" }));
+  expect(screen.getByText("Large")).toBeVisible();
+  expect(mocks.list).toHaveBeenCalledTimes(2);
+});
+
+it("can discard a local plan edit and look up changes without issuing a mutation", async () => {
+  mocks.list.mockResolvedValue({ organizations: [org], nextCursor: null });
+  mocks.detail.mockResolvedValue({ organization: org, changes: [
+    { version: 6, plan: "enterprise", previousPlan: "ordinary", reason: "Order renewal", actorId: "pat", changedAt: "2026-01-01T00:00:00Z" },
+    { version: 5, plan: "ordinary", previousPlan: null, reason: "First order", actorId: "sam", changedAt: "2025-12-01T00:00:00Z" },
+  ] });
+  render(<PlatformOrganizationsScreen state="default" />);
+  fireEvent.click(await screen.findByRole("button", { name: "详情与套餐" }));
+  const reason = await screen.findByLabelText("变更理由（写入审计记录）");
+  fireEvent.change(reason, { target: { value: "Correction" } });
+  fireEvent.click(screen.getByRole("button", { name: "放弃修改" }));
+  expect(reason).toHaveValue("");
+  expect(mocks.save).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "最近变更" }), { button: 0 });
+  const search = screen.getByLabelText("搜索操作人、版本或变更理由");
+  fireEvent.change(search, { target: { value: "6 PAT" } });
+  expect(screen.getByText("Order renewal")).toBeVisible();
+  expect(screen.queryByText("First order")).toBeNull();
+  fireEvent.change(search, { target: { value: "bad" } });
+  expect(screen.getByText("没有匹配的套餐变更")).toBeVisible();
+});

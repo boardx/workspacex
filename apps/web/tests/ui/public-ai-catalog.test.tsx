@@ -160,3 +160,16 @@ it("distinguishes an available upgrade from a disabled entry in the list and fil
   expect(screen.getByText("请联系组织管理员升级")).toBeVisible();
   expect(screen.queryByRole("button", { name: "升级到此版本" })).toBeNull();
 });
+
+it("merges public pages by identity and stops when the backend repeats its cursor", async () => {
+  const first = { ...page("Initial name"), nextCursor: "next" };
+  const updated = page("Updated name");
+  state.list.mockResolvedValueOnce(first).mockResolvedValueOnce({
+    entries: [...updated.entries, ...updated.entries], nextCursor: "next",
+  });
+  render(<PublicAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+  expect(await screen.findByText("Updated name")).toBeVisible();
+  expect(screen.queryByText("Initial name")).toBeNull();
+  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+});
