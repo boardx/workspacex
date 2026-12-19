@@ -5,31 +5,46 @@ import * as React from "react";
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
 import { computeSourceInsights, extractHostname } from "@/lib/research-source-insights";
 
+import { ExternalLink } from "lucide-react";
+
+export function browsableSources(sources: GuidedResearchRuntime["sources"]) {
+  return sources.filter(source => source.decision !== "excluded"
+    && !source.addedByUser && !source.url.startsWith("https://internal.workspacex.local/"));
+}
+
 export function GuidedResearchSourceWorkspace({ state, actions }: {
   state: GuidedResearchRuntime;
   actions: React.ReactNode;
 }) {
   const { t } = useI18n();
   const [focused, setFocused] = React.useState<string | null>(null);
-  const [expanded, setExpanded] = React.useState<string | null>(null);
+  const [expanded, setExpanded] = React.useState<Set<string>>(new Set());
+  const toggle = (id: string, open: boolean) => setExpanded(previous => {
+    const next = new Set(previous);
+    if (open) next.add(id);
+    else next.delete(id);
+    return next;
+  });
   const [filterQuery, setFilterQuery] = React.useState("");
-  const [verifiedOnly, setVerifiedOnly] = React.useState(false);
+  const [scope, setScope] = React.useState<"all" | "verified" | "summary">("all");
+  const [domain, setDomain] = React.useState("");
   const search = React.useRef<HTMLInputElement>(null);
   const reset = () => {
     setFilterQuery("");
-    setVerifiedOnly(false);
+    setScope("all");
+    setDomain("");
     search.current?.focus();
   };
   const descriptionId = React.useId();
-  const urls = state.sources.filter((source) => source.decision !== "excluded"
-    && source.addedByUser !== true
-    && !source.url.startsWith("https://internal.workspacex.local/"));
+  const urls = React.useMemo(() => browsableSources(state.sources), [state.sources]);
+  const domains = [...new Set(urls.map(source => extractHostname(source.url)).filter(Boolean))].sort();
 
   const insights = React.useMemo(() => computeSourceInsights(urls), [urls]);
   const terms = filterQuery.trim().normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean);
-  const filtering = verifiedOnly || terms.length > 0;
+  const filtering = scope !== "all" || Boolean(domain) || terms.length > 0;
   const filteredUrls = urls.filter(source => {
-    if (verifiedOnly && !source.document) return false;
+    if (scope !== "all" && (scope === "verified") !== Boolean(source.document)) return false;
+    if (domain && extractHostname(source.url) !== domain) return false;
     if (!terms.length) return true;
     const text = [source.title, source.presentation?.title, source.url, source.document?.summary,
       source.presentation?.summary, source.content, source.verifiedExcerpt].join(" ").normalize("NFKC").toLowerCase();
@@ -79,9 +94,17 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
             />
             <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm">
               <label className="flex min-h-10 cursor-pointer items-center gap-2">
-                <input type="checkbox" checked={verifiedOnly} onChange={e => setVerifiedOnly(e.target.checked)} />
+                <input type="checkbox" checked={scope === "verified"} onChange={e => setScope(e.target.checked ? "verified" : "all")} />
                 {t("research.sources.verifiedOnly")}
               </label>
+              <label className="flex min-h-10 cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={scope === "summary"} onChange={e => setScope(e.target.checked ? "summary" : "all")} />
+                {t("studioSuite.research.sourceWorkspace.snippetBadge")}
+              </label>
+              {(domains.length > 1 || domain) && <select aria-label={t("research.sources.site")} className="min-h-9 max-w-full rounded-lg border border-border bg-background px-2" value={domain} onChange={e => setDomain(e.target.value)}>
+                <option value="">{t("research.sources.sites")}</option>
+                {domains.map(host => <option key={host} value={host}>{host}</option>)}
+              </select>}
               <span role="status" className="text-muted-foreground">
                 {filtering && (filteredUrls.length ? t("research.sources.matches") + " " + filteredUrls.length + " / " + urls.length : t("research.sources.none"))}
               </span>
@@ -90,10 +113,14 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
           </div>
         )}
         <ol aria-label={t("research.sources.acquired")} aria-live="polite" aria-relevant="additions" className="mt-4 space-y-3">
-          {filteredUrls.map((source, index) => {
+          {filteredUrls.map((source) => {
             const title = source.presentation?.title ?? source.title;
             const duplicate = (titleCounts.get(title) ?? 0) > 1;
             const host = extractHostname(source.url);
+            const detailId = descriptionId + "-" + encodeURIComponent(source.id);
+            const open = expanded.has(source.id);
+            const summary = source.document?.summary ?? source.presentation?.summary ?? source.content;
+            const excerpt = source.verifiedExcerpt;
             const hasFullText = Boolean(source.document);
             return <li key={source.id} className="flex min-w-0 gap-3 text-sm">
             <span className="shrink-0 text-muted-foreground">{positions.get(source.id)}.</span>
@@ -103,11 +130,11 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                   data-testid={`research-source-description-${source.id}`}
                   onClick={(event) => { if (event.detail > 0 && !("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "touch") && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); setFocused(source.id); } }}
                   onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setFocused(source.id); }} onBlur={() => setFocused(null)}
-                  onKeyDown={event => { if (event.key === "Escape") setFocused(null); }}
-                  aria-describedby={focused === source.id || expanded === source.id ? `${descriptionId}-${index}` : undefined}
+                  onKeyDown={event => { if (event.key === "Escape") { setFocused(null); toggle(source.id, false); } }}
+                  aria-describedby={focused === source.id || open ? detailId : undefined}
                   onDoubleClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) window.open(source.url, "_blank", "noopener,noreferrer"); }}
                   className="min-w-0 [overflow-wrap:anywhere] rounded-sm font-medium leading-relaxed underline-offset-4 transition-colors hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
-                  {title}{duplicate && <span className="text-muted-foreground"> ({new URL(source.url).host})</span>}
+                  {title}{duplicate && <span className="sr-only"> ({host || positions.get(source.id)})</span>}
                 </a>
                 {host && (
                   <span className="rounded bg-muted px-1.5 py-0.5 text-11 text-muted-foreground">
@@ -125,16 +152,21 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                   target="_blank"
                   rel="noopener noreferrer"
                   data-testid={`research-source-open-${source.id}`}
-                  aria-label={`Open ${title}`}
-                  className="text-11 text-primary underline underline-offset-2 transition-colors hover:text-primary/80"
+                  aria-label={t("research.sources.newTab", { title })}
+                  title={t("research.sources.newTab", { title })}
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-primary transition-colors hover:bg-muted focus-visible:outline-ring"
                 >
-                  ↗
+                  <ExternalLink className="size-4" aria-hidden />
                 </a>
               </div>
-              <button type="button" className="inline-flex min-h-9 items-center text-xs text-primary underline" aria-expanded={expanded === source.id}
+              <button type="button" className="inline-flex min-h-9 items-center text-xs text-primary underline" aria-expanded={open} aria-controls={open ? detailId : undefined}
+              onKeyDown={e => { if (e.key === "Escape" && open) toggle(source.id, false); }}
               aria-label={t("research.sources.description", { title: source.presentation?.title ?? source.title })}
-              onClick={() => setExpanded(current => current === source.id ? null : source.id)}>{t("research.sources.summary")}</button>
-              {(focused === source.id || expanded === source.id) && <p id={`${descriptionId}-${index}`} className="mt-1 break-words text-xs text-muted-foreground">{source.document?.summary ?? source.presentation?.summary ?? source.content}
+              onClick={() => toggle(source.id, !open)}>{t("research.sources.summary")}</button>
+              {(focused === source.id || open) && <p id={detailId} className="mt-1 break-words text-sm leading-relaxed text-muted-foreground">
+                {title !== source.title && <span className="mb-1 block font-medium">{source.title}</span>}
+                {summary}
+                {excerpt && excerpt !== summary && <span className="mt-2 block border-l-2 border-border pl-3">{excerpt}</span>}
                 {source.documentError && !source.document && <span className="mt-1 block">{t("research.sources.fullTextUnavailable")}</span>}
                 <span className="mt-1 hidden [@media(pointer:fine)]:block">{t("research.sources.doubleClick")}</span>
               </p>}</div>

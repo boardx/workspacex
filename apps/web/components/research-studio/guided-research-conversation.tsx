@@ -54,9 +54,10 @@ function EarlierQuestions({ items }: { items: Runtime["messages"] }) {
   </div>;
 }
 
-export function GuidedResearchConversation({ node, messages, message, onMessageChange, busy, processing, onSend, proposal, proposalEdited, onApply, preview, pendingText, failed, compact = false, embedded = false }: {
+export function GuidedResearchConversation({ node, messages, message, onMessageChange, busy, processing, onSend, proposal, proposalEdited, onApply, preview, pendingText, failed, finishedReport = false, compact = false, embedded = false }: {
   pendingText?: string;
   failed?: boolean;
+  finishedReport?: boolean;
   compact?: boolean;
   embedded?: boolean;
   node: Runtime["currentNode"]; messages: Runtime["messages"]; message: string; onMessageChange: (value: string) => void;
@@ -108,6 +109,10 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
     composer.current?.focus();
   }
   const last = messages.at(-1);
+  const suggestions: MessageKey[] = finishedReport
+    ? ["research.canvas.keyPoints", "research.canvas.gaps", "research.canvas.shorten"]
+    : prompts[node];
+
   function send() {
     if (busy || tooLong || !message.trim()) return;
     followLatest.current = true;
@@ -116,7 +121,7 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
   }
   return <section className={embedded ? "flex h-full min-h-0 flex-col" : "flex h-full min-h-0 flex-col rounded-xl border border-border bg-card p-5 shadow-sm"} data-testid="research-skill-assistant">
     {!embedded && <h2 className="font-semibold">{t("research.assistant.name")}</h2>}
-    <p className="mt-2 text-12 text-muted-foreground">{t("research.conversation.hint")}</p>
+    <p className="mt-2 text-12 text-muted-foreground">{t(finishedReport ? "research.canvas.askHint" : "research.conversation.hint")}</p>
     <div ref={messagesArea} role="log" aria-label={t("research.assistant.name")} aria-relevant="additions" onScroll={event => {
       const area = event.currentTarget;
       followLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop <= 8;
@@ -136,12 +141,12 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
       {processing && <p role="status" className="flex items-center gap-2 text-12 text-muted-foreground"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{t(compact && node === "report" ? "research.conversation.answering" : "research.conversation.processing")}</p>}
 
     </div>
-    <p className="mb-2 text-12 font-medium">{t("research.conversation.current", { label: t(`research.node.${node}`) })}</p>
-    <div className="mb-3 flex flex-wrap gap-2">{prompts[node].map((prompt) => <Button key={prompt} variant="outline" size="sm" disabled={busy} className="h-auto whitespace-normal text-left text-12" onClick={() => insertPrompt(t(prompt))}>{t(prompt)}</Button>)}</div>
+    {!finishedReport && <p className="mb-2 text-12 font-medium">{t("research.conversation.current", { label: t(`research.node.${node}`) })}</p>}
+    <div className="research-prompts mb-3 flex flex-wrap gap-2">{suggestions.map((prompt) => <Button key={prompt} variant="outline" size="sm" disabled={busy} className="h-auto whitespace-normal text-left text-12" onClick={() => insertPrompt(t(prompt))}>{t(prompt)}</Button>)}</div>
     {compact && !tooLong && message.trim().length >= messageLimit * 0.9 &&
       <output className="mb-1 self-end text-12 tabular-nums text-muted-foreground">{message.trim().length} / {messageLimit}</output>}
     <div className="flex items-end gap-2"><Textarea ref={composer} onFocus={() => { positionedCaret.current = true; }} aria-invalid={tooLong || undefined} aria-describedby={tooLong ? limitId : undefined} aria-label={t("research.conversation.label")} value={message} disabled={busy} onChange={(event) => onMessageChange(event.target.value)} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
-      onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); send(); } }}
+      onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); if (!event.repeat) send(); } }}
       data-testid="research-skill-input" placeholder={t(compact && node === "report" ? "research.canvas.followUp" : placeholders[node])} rows={compact ? 1 : 3} /><Button variant="primary" disabled={busy || tooLong || !message.trim()} onClick={send} title={t("research.conversation.keyboard")} aria-label={t("research.conversation.send")}><Send className="size-4" aria-hidden /></Button></div>
     {tooLong && <p id={limitId} role="alert" className="mt-2 text-12 text-destructive">{t("research.conversation.limit", { count: messageLimit })}</p>}
     <p className="mt-2 text-12 text-muted-foreground">{t("research.conversation.keyboard")}</p>
