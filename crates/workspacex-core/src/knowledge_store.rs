@@ -217,6 +217,10 @@ impl LocalKnowledgeStore {
         conn.execute_batch(
             r#"
             PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
+            PRAGMA temp_store = MEMORY;
+            PRAGMA cache_size = -16000;
+            PRAGMA foreign_keys = ON;
             CREATE TABLE IF NOT EXISTS evidence_items (
                 id TEXT PRIMARY KEY,
                 source_id TEXT NOT NULL,

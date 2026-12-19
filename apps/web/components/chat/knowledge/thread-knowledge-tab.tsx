@@ -302,17 +302,19 @@ export function ThreadKnowledgeTab({ state }: { state: ThreadKnowledgeState }) {
   const jumpToSource = useJumpToSource(state.threadId);
   const nominations = usePromotionNominations(state.threadId, writeActions?.onPromote !== undefined);
   return (
-    <KnowledgePanel
-      // 换线程 = 换一份记忆：列表/图视图、抽屉、多选都从头来
-      key={state.threadId ?? "none"}
-      status={state.status}
-      data={state.data}
-      errorCode={state.errorCode}
-      onRetry={state.reload}
-      loadSources={loadSources}
-      writeActions={writeActions}
-      nominations={nominations}
-      onJumpToSource={jumpToSource}
-    />
+    <div className="animate-wsx-card-enter motion-reduce:animate-none">
+      <KnowledgePanel
+        // 换线程 = 换一份记忆：列表/图视图、抽屉、多选都从头来
+        key={state.threadId ?? "none"}
+        status={state.status}
+        data={state.data}
+        errorCode={state.errorCode}
+        onRetry={state.reload}
+        loadSources={loadSources}
+        writeActions={writeActions}
+        nominations={nominations}
+        onJumpToSource={jumpToSource}
+      />
+    </div>
   );
 }

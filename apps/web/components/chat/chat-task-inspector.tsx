@@ -222,7 +222,10 @@ export function ChatTaskInspector(props: ChatTaskInspectorProps): JSX.Element {
   React.useEffect(() => {
     if (useOverview || runStartedAt === null) return;
     setNowTick(Date.now());
-    const id = window.setInterval(() => setNowTick(Date.now()), 1_000);
+    const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      setNowTick(Date.now());
+    }, 1_000);
     return () => window.clearInterval(id);
   }, [runStartedAt, useOverview]);
   const runElapsedSeconds = runStartedAt === null

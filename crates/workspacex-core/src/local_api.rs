@@ -299,7 +299,10 @@ impl LocalWorkspaceStore {
                     std::fs::create_dir_all(parent).map_err(|e| format!("create sqlite dir failed: {e}"))?;
                 }
                 let c = Connection::open(path).map_err(|e| format!("open local_workspace sqlite failed: {e}"))?;
-                let _ = c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
+                let _ = c.busy_timeout(std::time::Duration::from_secs(5));
+                let _ = c.execute_batch(
+                    "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-32000; PRAGMA mmap_size=67108864; PRAGMA foreign_keys=ON;",
+                );
                 c
             }
         };

@@ -230,6 +230,39 @@ const config: Config = {
           "0%": { transform: "translateX(-110%)" },
           "100%": { transform: "translateX(240%)" },
         },
+        /**
+         * issue #8471（R13）—— 多人协作、知识图谱与全局交互微动效家族：
+         * 全部纯 CSS、零 JS 计时，调用处均配 `motion-reduce:animate-none` / `motion-reduce:hidden`。
+         */
+        "wsx-presence-pulse": {
+          "0%": { transform: "scale(1)", opacity: "0.7" },
+          "70%, 100%": { transform: "scale(2.15)", opacity: "0" },
+        },
+        "wsx-typing-dot": {
+          "0%, 60%, 100%": { transform: "translateY(0)", opacity: "0.45" },
+          "30%": { transform: "translateY(-3px)", opacity: "1" },
+        },
+        "wsx-msg-enter": {
+          "0%": { opacity: "0", transform: "translateY(6px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        "wsx-panel-in": {
+          "0%": { opacity: "0", transform: "translateX(12px)" },
+          "100%": { opacity: "1", transform: "translateX(0)" },
+        },
+        "wsx-card-enter": {
+          "0%": { opacity: "0", transform: "translateY(7px) scale(0.985)" },
+          "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
+        },
+        "wsx-success-pop": {
+          "0%": { transform: "scale(0.92)", opacity: "0.7" },
+          "55%": { transform: "scale(1.04)", opacity: "1" },
+          "100%": { transform: "scale(1)", opacity: "1" },
+        },
+        "wsx-stream-caret": {
+          "0%, 100%": { opacity: "1" },
+          "50%": { opacity: "0.22" },
+        },
       },
       animation: {
         "fade-in": "fade-in 160ms ease-out",
@@ -253,6 +286,13 @@ const config: Config = {
         "wsx-butterfly-orbit": "wsx-butterfly-orbit 9s linear infinite",
         "wsx-butterfly-spore": "wsx-butterfly-spore 2.4s ease-out infinite",
         "wsx-shimmer-bar": "wsx-shimmer-bar 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite",
+        "wsx-presence-pulse": "wsx-presence-pulse 2.2s cubic-bezier(0, 0, 0.2, 1) infinite",
+        "wsx-typing-dot": "wsx-typing-dot 1.1s ease-in-out infinite",
+        "wsx-msg-enter": "wsx-msg-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        "wsx-panel-in": "wsx-panel-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        "wsx-card-enter": "wsx-card-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        "wsx-success-pop": "wsx-success-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        "wsx-stream-caret": "wsx-stream-caret 1s ease-in-out infinite",
       },
       /**
        * ⚠ 语义化动效 token（F03；契约束 motion-microinteraction I-1，ADR 见

@@ -274,7 +274,7 @@ export function WorkspaceSavedMessagesView({
           {savedMessages.map((msg) => (
             <div key={msg.messageId} className="rounded-xl border border-border bg-card p-3.5">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">
+                <span className="font-semibold text-card-foreground">
                   {msg.authorDisplayName ?? msg.authorUserId}
                 </span>
                 <span>{new Date(msg.createdAt).toLocaleString(locale)}</span>
@@ -304,7 +304,7 @@ export function WorkspaceMessagingEmptyView({
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
           <UsersRound className="h-6 w-6" aria-hidden />
         </div>
-        <h2 className="text-lg font-semibold text-foreground">
+        <h2 className="text-lg font-semibold text-card-foreground">
           {isZh ? "WorkspaceX 实时协作消息中心" : "WorkspaceX Realtime Collaboration Hub"}
         </h2>
         <p className="text-sm text-muted-foreground">{t("workspaceFriends.choose")}</p>

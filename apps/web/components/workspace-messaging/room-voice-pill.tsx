@@ -53,7 +53,7 @@ export function RoomVoicePill({
       data-testid="room-live-voice-pill"
       className="relative flex flex-wrap items-center gap-1.5 rounded-full border border-success/40 bg-card px-2.5 py-1 shadow-sm"
     >
-      <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+      <span className="flex items-center gap-1.5 text-xs font-medium text-card-foreground">
         <span
           className={cn(
             "inline-block h-2 w-2 rounded-full",
@@ -133,7 +133,7 @@ export function RoomVoicePill({
           aria-label={isZh ? "选择语音输入设备" : "Select audio input device"}
           className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-border bg-popover p-2.5 text-xs shadow-lg"
         >
-          <p className="mb-1.5 flex items-center gap-1 font-semibold text-foreground">
+          <p className="mb-1.5 flex items-center gap-1 font-semibold text-card-foreground">
             <Radio className="h-3.5 w-3.5 text-primary" />
             {isZh ? "麦克风设备（支持回声消除）" : "Microphone (Echo Cancellation)"}
           </p>

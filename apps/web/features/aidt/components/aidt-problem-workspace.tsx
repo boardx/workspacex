@@ -64,7 +64,7 @@ export function AidtProblemWorkspace({ draft, revision, confirmed, projectId }: 
         </header>
         {theme && theme !== original && <p className="whitespace-pre-wrap break-words text-16 font-semibold">{theme}</p>}
         <dl className="grid gap-2 [@container(min-width:25rem)]:grid-cols-3">
-          {cardFields.map(([label, value], index) => <div key={label} className={`min-w-0 space-y-2 rounded-control border border-border bg-muted/40 p-3 ${index < 3 ? "border-t-2 border-t-foreground/70" : index === 4 ? "[@container(min-width:25rem)]:col-span-2" : ""}`}>
+          {cardFields.map(([label, value], index) => <div key={label} className={`min-w-0 space-y-2 rounded-control border border-border bg-muted/40 p-3 ${index < 3 ? "border-t-2 border-t-primary/70" : index === 4 ? "[@container(min-width:25rem)]:col-span-2" : ""}`}>
             <dt className="text-12 font-semibold">{label}</dt>
             <dd className="whitespace-pre-wrap break-words text-14">{value?.trim() || "待补充"}</dd>
           </div>)}

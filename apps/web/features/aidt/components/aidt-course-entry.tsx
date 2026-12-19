@@ -43,7 +43,7 @@ export function AidtCourseEntry({ groups, courseTags }: { groups: readonly AidtC
           <p className="mt-auto flex items-center justify-between text-13 text-muted-foreground">{project.readOnlyReason === "org-disabled" ? t("aidtHost.courseEntry.orgDisabledReadOnly") : project.status === "archived" || project.readOnlyReason === "archived" ? t("aidtHost.courseEntry.archivedReadOnly") : t("aidtHost.courseEntry.enterGroup")}<span aria-hidden>↗</span></p>
         </a>
         <div className="flex items-center justify-between border-t border-border-subtle pt-3">
-          <a href={`${aidtHref(project.id)}?members=1`} data-testid={`aidt-group-invite-${project.id}`} className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-12 font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <a href={`${aidtHref(project.id)}?members=1`} data-testid={`aidt-group-invite-${project.id}`} className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-12 font-medium text-card-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {t("aidtHost.members.quickManage")}
           </a>
         </div>

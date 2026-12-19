@@ -81,6 +81,7 @@ export function RunTraceLiveStrip({ entries, active }: {
     if (!active) { startedAt.current = null; setElapsedSec(0); return undefined; }
     startedAt.current ??= Date.now();
     const tick = (): void => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       setElapsedSec(Math.floor((Date.now() - (startedAt.current ?? Date.now())) / 1000));
     };
     tick();

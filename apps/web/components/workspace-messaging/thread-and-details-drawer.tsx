@@ -21,7 +21,7 @@ export type RightDrawerView =
   | { kind: "channel_info" }
   | { kind: "profile"; userId: string; displayName: string; avatarUrl?: string | null };
 
-export function ThreadAndDetailsDrawer({
+export const ThreadAndDetailsDrawer = React.memo(function ThreadAndDetailsDrawer({
   view,
   channel,
   members,
@@ -78,7 +78,7 @@ export function ThreadAndDetailsDrawer({
     <aside
       aria-label={isZh ? "详情侧栏" : "Details drawer"}
       data-testid="messaging-right-drawer"
-      className="flex h-full w-full flex-col border-l border-border bg-panel md:w-80 lg:w-96"
+      className="flex h-full w-full flex-col border-l border-border bg-panel animate-wsx-panel-in motion-reduce:animate-none md:w-80 lg:w-96"
     >
       <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold">
@@ -176,7 +176,7 @@ export function ThreadAndDetailsDrawer({
                       {isZh ? "取消置顶" : "Unpin"}
                     </Button>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-xs text-foreground">{msg.text}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-xs text-card-foreground">{msg.text}</p>
                 </div>
               ))
             )}
@@ -304,4 +304,4 @@ export function ThreadAndDetailsDrawer({
       </div>
     </aside>
   );
-}
+});

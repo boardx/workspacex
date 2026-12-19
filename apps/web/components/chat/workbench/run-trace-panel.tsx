@@ -161,7 +161,10 @@ export function RunTracePanel({ runId, events, running = false, expanded: contro
   const showPlanHere = shownTodos !== null && !(active && livePlan.todos !== null && livePlan.expanded);
   React.useEffect(() => {
     if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      setNow(Date.now());
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [active]);
   if (!events.length) return null;

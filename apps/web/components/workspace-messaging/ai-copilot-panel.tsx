@@ -15,7 +15,7 @@ import type {
 
 export type AiPanelTab = "digest" | "actions" | "polls" | "shortcuts";
 
-export function AiCopilotPanel({
+export const AiCopilotPanel = React.memo(function AiCopilotPanel({
   activeTab,
   onTabChange,
   digest,
@@ -402,7 +402,7 @@ export function AiCopilotPanel({
               { key: "/dnd", desc: isZh ? "一键切换勿扰模式" : "Toggle Do Not Disturb" },
             ].map((row) => (
               <div key={row.key} className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-1.5">
-                <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">{row.key}</kbd>
+                <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-card-foreground">{row.key}</kbd>
                 <span className="text-right text-muted-foreground">{row.desc}</span>
               </div>
             ))}
@@ -411,4 +411,4 @@ export function AiCopilotPanel({
       </div>
     </aside>
   );
-}
+});

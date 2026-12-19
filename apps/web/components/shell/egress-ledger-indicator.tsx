@@ -62,10 +62,19 @@ export function EgressLedgerIndicator({
       );
     };
     read();
-    const timer = setInterval(read, pollMs);
+    const tick = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      read();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") read();
+    };
+    const timer = setInterval(tick, pollMs);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [load, pollMs]);
 

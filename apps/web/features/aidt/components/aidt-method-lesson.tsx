@@ -8,7 +8,7 @@ export function AidtMethodLesson({ stage }: { stage: number }) {
   if (!lessons.length) return null;
   return <Dialog>
     <DialogTrigger asChild>
-      <button type="button" className="mt-2 rounded-lg border border-border bg-background px-3 py-1.5 font-semibold text-foreground">💡 本步方法微课</button>
+      <button type="button" className="mt-2 rounded-lg border border-border bg-background px-3 py-1.5 font-semibold text-card-foreground">💡 本步方法微课</button>
     </DialogTrigger>
     <DialogContent className="max-h-[80vh] overflow-y-auto">
       <DialogTitle>本步方法微课</DialogTitle>

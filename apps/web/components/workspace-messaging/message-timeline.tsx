@@ -74,7 +74,7 @@ function renderSafeRichText(text: string): React.ReactNode {
       if (!tok) return null;
       if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
         return (
-          <code key={i} className="rounded bg-muted px-1 py-0.5 font-mono text-[12px] text-foreground">
+          <code key={i} className="rounded bg-muted px-1 py-0.5 font-mono text-[12px] text-card-foreground">
             {tok.slice(1, -1)}
           </code>
         );
@@ -237,7 +237,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                 size="lg"
               />
               <div className="mt-3 flex items-center gap-2">
-                <h3 className="text-base font-semibold tracking-tight text-foreground">{activeExpert.displayName}</h3>
+                <h3 className="text-base font-semibold tracking-tight text-card-foreground">{activeExpert.displayName}</h3>
                 <span className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                   <Sparkles className="h-3 w-3" aria-hidden />{activeExpert.badgeLabel}
                 </span>
@@ -251,7 +251,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                       key={prompt}
                       type="button"
                       onClick={() => onSelectStarterPrompt(prompt)}
-                      className="rounded-xl border border-border bg-card px-3 py-2 text-left text-xs text-foreground shadow-xs transition-all hover:border-primary/40 hover:bg-primary/[0.04]"
+                      className="rounded-xl border border-border bg-card px-3 py-2 text-left text-xs text-card-foreground shadow-xs transition-all hover:border-primary/40 hover:bg-primary/[0.04]"
                     >
                       {prompt}
                     </button>
@@ -262,7 +262,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
           ) : (
             <div className="flex h-full min-h-48 flex-col items-center justify-center text-center text-muted-foreground">
               <MessageSquareText className="mb-2 h-8 w-8 opacity-40" aria-hidden />
-              <p className="text-sm font-medium text-foreground">还没有消息</p>
+              <p className="text-sm font-medium text-card-foreground">还没有消息</p>
               <p className="mt-1 text-xs">发送第一条消息，或输入 /3d 发起协作空间。</p>
             </div>
           )
@@ -299,7 +299,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                   data-testid={`workspace-message-${msg.messageId}`}
                   data-sender-kind={isExpertMsg ? "digital-expert" : "human"}
                   className={cn(
-                    "group relative flex gap-3 rounded-2xl px-3 py-2 transition-colors",
+                    "group relative flex gap-3 rounded-container px-3 py-2 transition-colors duration-fast ease-base animate-wsx-msg-enter motion-reduce:animate-none",
                     grouped ? "mt-0.5 py-1" : "mt-3",
                     isExpertMsg
                       ? "border border-primary/15 bg-primary/[0.03] hover:bg-primary/[0.06]"
@@ -337,7 +337,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                         <button
                           type="button"
                           onClick={() => onSelectAuthor?.(msg.authorUserId, authorName)}
-                          className="text-[13px] font-semibold text-foreground transition-colors hover:underline"
+                          className="text-[13px] font-semibold text-card-foreground transition-colors hover:underline"
                         >
                           {authorName}
                         </button>
@@ -413,7 +413,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                               <ExternalLink className="h-4 w-4 shrink-0 text-primary" aria-hidden />
                             )}
                             <div className="min-w-0 flex-1">
-                              <div className="truncate font-medium text-foreground">{att.title}</div>
+                              <div className="truncate font-medium text-card-foreground">{att.title}</div>
                               {att.subtitle && <div className="truncate text-[11px] text-muted-foreground">{att.subtitle}</div>}
                             </div>
                             {att.url && /^https?:\/\//i.test(att.url) && (
@@ -475,7 +475,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                         aria-label="添加表情回应"
                         title="表情回应"
                         onClick={() => setEmojiPickerFor((cur) => (cur === msg.messageId ? null : msg.messageId))}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
                       >
                         <SmilePlus className="h-3.5 w-3.5" />
                       </button>
@@ -484,7 +484,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                         aria-label="在话题中回复"
                         title="话题回复"
                         onClick={() => onOpenThread(msg)}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
                       >
                         <MessageSquareText className="h-3.5 w-3.5" />
                       </button>
@@ -494,7 +494,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                           aria-label="引用回复"
                           title="引用回复"
                           onClick={() => onQuoteMessage(msg)}
-                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
                         >
                           <Quote className="h-3.5 w-3.5" />
                         </button>
@@ -517,7 +517,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                               setTranslations((prev) => ({ ...prev, [msg.messageId]: tr })),
                             );
                           }}
-                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
                         >
                           <Languages className="h-3.5 w-3.5" />
                         </button>
@@ -528,7 +528,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                           aria-label="转为待办"
                           title="转为待办"
                           onClick={() => onConvertToAction(msg)}
-                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
                         >
                           <ListTodo className="h-3.5 w-3.5" />
                         </button>
@@ -542,7 +542,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                           setCopiedId(msg.messageId);
                           setTimeout(() => setCopiedId((cur) => (cur === msg.messageId ? null : cur)), 1500);
                         }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
                       >
                         {copiedId === msg.messageId ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>
@@ -553,7 +553,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                         onClick={() => onToggleSave(msg.messageId, !msg.saved)}
                         className={cn(
                           "rounded p-1 transition-colors hover:bg-muted",
-                          msg.saved ? "text-warning" : "text-muted-foreground hover:text-foreground",
+                          msg.saved ? "text-warning" : "text-muted-foreground hover:text-card-foreground",
                         )}
                       >
                         <Bookmark className="h-3.5 w-3.5" />
@@ -565,7 +565,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                         onClick={() => onPinMessage(msg.messageId, !msg.pinnedAt)}
                         className={cn(
                           "rounded p-1 transition-colors hover:bg-muted",
-                          msg.pinnedAt ? "text-warning" : "text-muted-foreground hover:text-foreground",
+                          msg.pinnedAt ? "text-warning" : "text-muted-foreground hover:text-card-foreground",
                         )}
                       >
                         <Pin className="h-3.5 w-3.5" />
@@ -580,7 +580,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
                               setEditingId(msg.messageId);
                               setEditDraft(msg.text);
                             }}
-                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -634,7 +634,7 @@ export const MessageTimeline = React.memo(function MessageTimeline({
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[13px] font-semibold text-foreground">
+                  <span className="text-[13px] font-semibold text-card-foreground">
                     {activeExpert?.displayName ?? "WorkspaceX AI"}
                   </span>
                   <span className="inline-flex items-center gap-0.5 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">

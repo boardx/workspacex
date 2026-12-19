@@ -498,7 +498,7 @@ export function SpatialMeetingScene({
   if (failed) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 bg-muted/40 p-6 text-center">
-        <p className="text-sm font-medium text-foreground">当前浏览器环境不支持 WebGL 3D 渲染</p>
+        <p className="text-sm font-medium text-card-foreground">当前浏览器环境不支持 WebGL 3D 渲染</p>
         <p className="text-xs text-muted-foreground">已自动提供 2D 共享白板协作视图，数据同样通过 Yjs 实时同步。</p>
         <Button type="button" size="sm" onClick={onFallbackTo2D}>
           <Presentation className="mr-1.5 h-4 w-4" />切换到 2D 共享白板
@@ -573,7 +573,7 @@ export function SpatialMeetingScene({
                   ? "rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground"
                   : occupant
                     ? "cursor-not-allowed rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
-                    : "rounded-full px-2 py-0.5 text-[11px] text-foreground transition-colors hover:bg-muted"
+                    : "rounded-full px-2 py-0.5 text-[11px] text-card-foreground transition-colors hover:bg-muted"
               }
             >
               {idx + 1}

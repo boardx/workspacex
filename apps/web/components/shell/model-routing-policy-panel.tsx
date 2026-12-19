@@ -267,6 +267,7 @@ export function ModelRoutingPolicyPanel({
   React.useEffect(() => {
     if (!hasActiveDownload) return;
     const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       void fetchCorePullStatus({ baseUrl }).then((map) => setPullProgress(map));
     }, 1500);
     return () => window.clearInterval(timer);

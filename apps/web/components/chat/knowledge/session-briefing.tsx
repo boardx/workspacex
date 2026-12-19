@@ -88,7 +88,7 @@ export function SessionBriefing({ onResume }: { onResume: (prompt: string) => vo
 
   return (
     <section
-      className="flex w-full max-w-lg flex-col gap-3 rounded-card border border-border-subtle bg-card p-4 text-left"
+      className="flex w-full max-w-lg flex-col gap-3 rounded-card border border-border-subtle bg-card p-4 text-left shadow-sm animate-wsx-card-enter motion-reduce:animate-none"
       aria-labelledby="session-briefing-title"
       data-testid="session-briefing"
     >
