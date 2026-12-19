@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 export function GuidedResearchReportWorkspace({ actions, contents, document, metrics, limitation }: {
   actions: React.ReactNode;
-  contents: React.ReactNode;
+  contents?: React.ReactNode;
   document: React.ReactNode;
   metrics: React.ReactNode;
   limitation: React.ReactNode;
@@ -18,7 +18,7 @@ export function GuidedResearchReportWorkspace({ actions, contents, document, met
   return <section className="space-y-5" data-testid="guided-research-report-workspace" data-reference-layout="report-document">
     {actions && <div className="flex flex-wrap justify-end gap-3">{actions}</div>}
     <div className="grid min-w-0 gap-5">
-      <aside className="min-w-0 px-5 sm:px-12 lg:px-16" data-testid="guided-research-report-contents"><h2 className="sr-only">{t("research.report.contentsLabel")}</h2><Button variant="ghost" className="w-full justify-between text-base font-semibold" aria-expanded={contentsOpen} aria-controls={contentsId} onClick={() => setContentsOpen(!contentsOpen)}>{t("research.report.contentsLabel")}<ChevronDown aria-hidden className={cn("size-4 transition-transform", contentsOpen && "rotate-180")} /></Button><div id={contentsId} className={cn("mt-3 min-w-0 break-words text-sm leading-relaxed [&_a]:break-words", !contentsOpen && "hidden")}>{contents}</div></aside>
+      {contents && <aside className="min-w-0 px-5 sm:px-12 lg:px-16" data-testid="guided-research-report-contents"><h2 className="sr-only">{t("research.report.contentsLabel")}</h2><Button variant="ghost" className="w-full justify-between text-base font-semibold" aria-expanded={contentsOpen} aria-controls={contentsId} onClick={() => setContentsOpen(!contentsOpen)}>{t("research.report.contentsLabel")}<ChevronDown aria-hidden className={cn("size-4 transition-transform", contentsOpen && "rotate-180")} /></Button><div id={contentsId} className={cn("mt-3 min-w-0 break-words text-sm leading-relaxed [&_a]:break-words", !contentsOpen && "hidden")}>{contents}</div></aside>}
       <div className="min-w-0 mx-auto w-full max-w-5xl p-5 sm:px-12 lg:px-16" data-testid="guided-research-report-body">{metrics && <div data-testid="guided-research-report-metrics" className="mb-6 rounded-lg border bg-muted/20 p-5">{metrics}</div>}{document}{limitation && <div data-testid="guided-research-report-limitation" className="mt-6 border-t pt-5">{limitation}</div>}</div>
     </div>
   </section>;

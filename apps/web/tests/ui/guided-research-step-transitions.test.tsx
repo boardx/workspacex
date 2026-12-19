@@ -87,12 +87,23 @@ describe("step-aligned research transitions", () => {
     expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument();
   });
 
-  it("marks a generated report complete without falsely completing failed research", async () => {
+  it("moves past steps to More on completed reports and keeps step navigation for failed research", async () => {
     const state = { ...runtimeFixture("report"), completed: true };
     vi.mocked(getResearchRuntime).mockResolvedValue(state);
     const view = render(<GuidedResearchLive sessionId="grs-live" onBack={vi.fn()} />);
     await screen.findByTestId("research-report");
-    expect(within(screen.getByRole("navigation",{name:"研究步骤"})).getByRole("button", { name: /生成报告/ }).querySelector(".lucide-check")).not.toBeNull();
+    expect(screen.queryByTitle("研究步骤")).not.toBeInTheDocument();
+    expect(screen.getByText(/报告已完成/)).toBeVisible();
+    const more = screen.getByRole("button", { name: "更多操作" });
+    expect(more.closest("header")).toBeInTheDocument();
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: "确认研究内容" })).toHaveAttribute("href", "/research/grs-live/import");
+    const plan = screen.getByRole("menuitem", { name: "研究计划" });
+    expect(plan).toHaveAttribute("href", "/research/grs-live/plan");
+    fireEvent.click(plan);
+    expect(await screen.findByTestId("guided-research-plan-panel")).toBeVisible();
+    expect(screen.getByTitle("研究步骤")).toBeInTheDocument();
+    expect(executeResearchRuntime).not.toHaveBeenCalled();
     view.unmount();
     const failed = runtimeFixture("research");
     vi.mocked(getResearchRuntime).mockResolvedValue({ ...failed, tasks: failed.tasks.map((task) => ({ ...task, status: "failed", errorCode: "RESEARCH_SEARCH_UNAVAILABLE" })) });

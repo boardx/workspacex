@@ -41,18 +41,41 @@ it("opens the report assistant without losing entered text when collapsed", asyn
   const state = runtimeFixture("report");
   vi.mocked(getResearchRuntime).mockResolvedValue(state);
   render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
-  await screen.findByTestId("research-report-actions");
-  expect(screen.queryByRole("button", { name: "修改报告" })).not.toBeInTheDocument();
+  await screen.findByTestId("research-report-more-actions");
+  expect(screen.queryByRole("button", { name: "让 AI 修改报告" })).not.toBeInTheDocument();
   fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "修改报告" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "让 AI 修改报告" }));
   const input = screen.getByRole("textbox", { name: "研究对话" });
+  await waitFor(() => expect(input).toHaveFocus());
   fireEvent.change(input, { target: { value: "请补充结论" } });
   fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("menuitem", { name: "收起助手" }));
   expect(screen.queryByRole("textbox",{name:"研究对话"})).not.toBeInTheDocument();
   fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "修改报告" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "让 AI 修改报告" }));
   expect(screen.getByRole("textbox", { name: "研究对话" })).toHaveValue("请补充结论");
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "研究对话" })).toHaveFocus());
+  expect(executeResearchRuntime).not.toHaveBeenCalled();
+});
+
+it("keeps a completed document free of duplicate controls and offers editing and previous steps in its header", async () => {
+  const state = { ...runtimeFixture("report"), completed: true };
+  vi.mocked(getResearchRuntime).mockResolvedValue(state);
+  render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+  await screen.findByTestId("research-report-document");
+  expect(screen.queryByTitle("研究步骤")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("guided-research-report-contents")).not.toBeInTheDocument();
+  expect(screen.queryByText("编辑报告 Markdown")).not.toBeInTheDocument();
+  expect(screen.queryByText("调整报告章节")).not.toBeInTheDocument();
+  const more = screen.getByRole("button", { name: "更多操作" });
+  expect(more.closest("#research-activity > header")).not.toBeNull();
+  fireEvent.pointerDown(more, { button: 0, ctrlKey: false });
+  await screen.findByRole("menu");
+  for (const name of ["在线查看", "让 AI 修改报告", "编辑报告 Markdown", "调整报告章节", "重新生成报告"]) {
+    expect(screen.getByRole("menuitem", { name })).not.toHaveAttribute("aria-disabled", "true");
+  }
+  expect(screen.getByRole("menuitem", { name: "确认研究内容" })).toHaveAttribute("href", "/research/grs-live/import");
+  expect(screen.getByRole("menuitem", { name: "研究计划" })).toHaveAttribute("href", "/research/grs-live/plan");
   expect(executeResearchRuntime).not.toHaveBeenCalled();
 });
 

@@ -108,7 +108,8 @@ describe("reference research workflow", () => {
     expect(screen.queryByRole("button", { name: "生成 PDF" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("research-report-cover")).toBeNull();
     expect(screen.getByTestId("research-report-document")).toHaveTextContent("政策研究报告");
-    expect(screen.getAllByRole("navigation", { name: /报告.*目录/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "目录" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "报告目录" })).not.toBeInTheDocument();
     fireEvent.pointerDown(await screen.findByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("menuitem", { name: "在线查看" })).toBeEnabled();
   });
@@ -270,7 +271,7 @@ describe("reference research workflow", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "重新生成报告" }));
     expect(executeResearchRuntime).toHaveBeenCalledWith(expect.objectContaining({ action: "generate_report", node: "report" }), expect.any(Function), expect.any(AbortSignal), expect.objectContaining({ sessionId: expect.any(String) }));
   });
-  it("groups completed report actions under one menu beside the primary completion action", async () => {
+  it("keeps completion in the document and groups secondary actions in the report header", async () => {
     const initial = runtimeFixture("report");
     vi.mocked(getResearchRuntime).mockResolvedValue(initial);
     vi.mocked(executeResearchRuntime).mockImplementation(() => new Promise(() => undefined));
@@ -280,8 +281,9 @@ describe("reference research workflow", () => {
     const report = screen.getByTestId("research-report");
     const toolbar = within(report).getByTestId("research-report-actions");
     expect(within(toolbar).getByRole("button", { name: "完成研究" })).toBeInTheDocument();
-    const more = within(toolbar).getByRole("button", { name: "更多操作" });
-    await screen.findByTestId("research-report");
+    expect(within(report).queryByRole("button", { name: "更多操作" })).not.toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "更多操作" });
+    expect(more.closest("#research-activity > header")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "下载 Word" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "生成 Word" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "生成 PDF" })).not.toBeInTheDocument();

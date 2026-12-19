@@ -188,7 +188,14 @@ describe("F180 signed guided-research visual contract", () => {
     const report = screen.getByTestId("research-report");
     expect(report).toHaveAttribute("data-layout", "full-width-report");
     expect(screen.queryByText(/查看研究资料/)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "报告目录" })).toBeInTheDocument();
+    expect(screen.queryByTestId("guided-research-report-contents")).not.toBeInTheDocument();
+    const contents = screen.getByRole("button", { name: "目录" });
+    expect(contents.closest("#research-activity > header")).not.toBeNull();
+    fireEvent.click(contents);
+    const directory = within(screen.getByRole("region", { name: "目录" }));
+    expect(directory.getByRole("button", { name: "执行摘要" })).toBeVisible();
+    expect(directory.getByRole("button", { name: "1. 政策章节" })).toBeVisible();
+    expect(directory.getByRole("button", { name: "参考来源" })).toBeVisible();
     expect(screen.getAllByRole("heading", { name: "政策研究报告" }).length).toBeGreaterThan(0);
   });
 });
