@@ -36,7 +36,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useOptionalSession } from "@/components/session/session-provider";
-import { DEMO_CONSULTING_PROJECT_ID } from "@/lib/consulting-demo-sandbox";
+import {
+  DEMO_CONSULTING_PROJECT_ID,
+  DEMO_INDUSTRY_PROJECTS,
+} from "@/lib/consulting-demo-sandbox";
 import { useI18n } from "@/lib/i18n/provider";
 import { bootstrapConsultingWorkbench } from "@/lib/live-consulting-io-board";
 import {
@@ -95,7 +98,26 @@ export function ConsultingHubScreen() {
     "云屿旅宿湖滨店 · 延迟退房协同试点",
   );
   const [clientName, setClientName] = React.useState<string>("云屿旅宿 · 湖滨店");
+  const [userEditedTitle, setUserEditedTitle] = React.useState<boolean>(false);
+  const [userEditedClient, setUserEditedClient] = React.useState<boolean>(false);
   const [sectorCode, setSectorCode] = React.useState<ConsultingSectorCode>("S01");
+
+  const handleSelectSector = (nextCode: ConsultingSectorCode) => {
+    setSectorCode(nextCode);
+    const meta = CONSULTING_SECTOR_CATALOG.find((s) => s.code === nextCode);
+    if (!meta) return;
+    if (!userEditedTitle) {
+      setEngagementTitle(
+        isZh
+          ? `${meta.name.zh} · AI 原生转型试点`
+          : `${meta.name.en} · AI-Native Pilot`,
+      );
+    }
+    if (!userEditedClient) {
+      const shortSector = meta.name.zh.split("（")[0] ?? meta.name.zh;
+      setClientName(isZh ? `${shortSector}试点业务团队` : `${meta.name.en} Team`);
+    }
+  };
   const [scopePreset, setScopePreset] =
     React.useState<ConsultingScopePreset>("full_transformation");
   const [creating, setCreating] = React.useState<boolean>(false);
@@ -255,6 +277,23 @@ export function ConsultingHubScreen() {
             <span>{isZh ? "打开样板看板" : "Open Sample Board"}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <span className="text-12 font-medium text-muted-foreground">
+            {isZh ? "快速体验 3 行业交互样板：" : "Try 3 Industry Samples:"}
+          </span>
+          {DEMO_INDUSTRY_PROJECTS.map((sample) => (
+            <Link
+              key={sample.id}
+              href={`/consulting/${sample.id}`}
+              data-testid={`open-sample-${sample.sectorCode.toLowerCase()}`}
+              className="inline-flex items-center gap-1.5 rounded-pill border border-border bg-muted px-3 py-1 text-12 font-medium text-card-foreground transition-colors duration-base hover:border-primary hover:bg-card"
+            >
+              <span>{isZh ? sample.name.zh : sample.name.en}</span>
+              <ArrowRight className="h-3 w-3 text-primary" aria-hidden="true" />
+            </Link>
+          ))}
         </div>
 
         <div className="grid grid-cols-2 gap-2 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-6">
@@ -450,7 +489,10 @@ export function ConsultingHubScreen() {
                   id="consulting-engagement-title"
                   data-testid="consulting-title-input"
                   value={engagementTitle}
-                  onChange={(e) => setEngagementTitle(e.target.value)}
+                  onChange={(e) => {
+                    setEngagementTitle(e.target.value);
+                    setUserEditedTitle(true);
+                  }}
                   placeholder={
                     isZh
                       ? "例如：门店自提库存核对协同试点"
@@ -467,7 +509,10 @@ export function ConsultingHubScreen() {
                   id="consulting-client-name"
                   data-testid="consulting-client-input"
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  onChange={(e) => {
+                    setClientName(e.target.value);
+                    setUserEditedClient(true);
+                  }}
                   placeholder={
                     isZh ? "例如：云屿旅宿 · 湖滨店" : "e.g. Cloud Isle Hotel"
                   }
@@ -496,7 +541,7 @@ export function ConsultingHubScreen() {
                       variant={active ? "primary" : "outline"}
                       aria-pressed={active}
                       data-testid={`sector-btn-${sector.code}`}
-                      onClick={() => setSectorCode(sector.code)}
+                      onClick={() => handleSelectSector(sector.code)}
                       className="h-8 rounded-pill px-3 text-12"
                     >
                       {isZh ? sector.name.zh : sector.name.en}

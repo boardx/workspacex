@@ -3,9 +3,44 @@ import type { z } from "zod";
 import { ApiError } from "./api-client";
 
 export const DEMO_CONSULTING_PROJECT_ID = "demo-hotel-h17";
+export const DEMO_MFG_PROJECT_ID = "demo-mfg-s03";
+export const DEMO_RETAIL_PROJECT_ID = "demo-retail-s04";
+
+export const DEMO_INDUSTRY_PROJECTS = [
+  {
+    id: DEMO_CONSULTING_PROJECT_ID,
+    sectorCode: "S01" as const,
+    name: { zh: "酒店住宿 · 金卡延退协同", en: "Hospitality · Late-Checkout" },
+    title: {
+      zh: "云屿旅宿湖滨店 H17 · 金卡延退 AI 原生转型样板间",
+      en: "Cloud Isle Hotel H17 · Gold Late-Checkout Transformation",
+    },
+    clientName: "云屿旅宿集团 · 湖滨旗舰店",
+  },
+  {
+    id: DEMO_MFG_PROJECT_ID,
+    sectorCode: "S03" as const,
+    name: { zh: "包装机械制造 · 备件查档", en: "Manufacturing · BOM Spare Parts" },
+    title: {
+      zh: "华峰包装机械 · 售后备件多版次 BOM 消歧试点",
+      en: "Huafeng Packaging Machinery · Multi-Revision BOM Disambiguation",
+    },
+    clientName: "华峰智能包装设备有限公司 · 售后部",
+  },
+  {
+    id: DEMO_RETAIL_PROJECT_ID,
+    sectorCode: "S04" as const,
+    name: { zh: "实体零售 · 门店自提核物", en: "Retail · Store Pickup Stock Check" },
+    title: {
+      zh: "星辰优品零售 · 门店自提三账核物防空跑试点",
+      en: "Starlight Retail · 3-Ledger Store Pickup Verification",
+    },
+    clientName: "星辰优品全国门店运营中心",
+  },
+] as const;
 
 export function isDemoConsultingProject(projectId: string): boolean {
-  return projectId === DEMO_CONSULTING_PROJECT_ID;
+  return DEMO_INDUSTRY_PROJECTS.some((item) => item.id === projectId);
 }
 
 const PERSONA_ACTORS: Record<
@@ -132,18 +167,27 @@ export function recomputeDemoDecisionSummaries(
     }
 
     if (missingTeams.length > 0) {
+      const teamZhMap: Record<CIB.ConsultingTeamTag, string> = {
+        frontline: "一线员工",
+        client_biz: "业务负责人",
+        client_it: "技术与风控",
+        consulting: "咨询顾问",
+        fde: "驻场工程师",
+        ai_candidate: "AI 建议",
+      };
+      const missingZh = missingTeams.map((t) => teamZhMap[t] ?? t).join("、");
       signals.push({
         id: `sig-teams-${tpl.templateId}`,
         templateId: tpl.templateId,
         category: "team_blind_spot",
         severity: "warning",
         title: {
-          zh: `跨团队视角缺位：尚缺 ${missingTeams.length} 方代表贴`,
-          en: `Cross-team blind spot: ${missingTeams.length} required team(s) missing`,
+          zh: `待补充视角：建议邀请 ${missingZh} 贴出本方依据`,
+          en: `Missing perspectives: ${missingTeams.length} team(s) not yet represented`,
         },
         detail: {
-          zh: `建议邀请 ${missingTeams.join(", ")} 补充一线事实或风控边界贴。`,
-          en: `Invite ${missingTeams.join(", ")} to post ground-truth or guardrail stickies.`,
+          zh: `建议邀请 ${missingZh} 补充一线事实或风控边界贴。`,
+          en: `Invite missing team leads to post ground-truth or guardrail stickies.`,
         },
         relatedStickyIds: [],
       });
@@ -208,7 +252,276 @@ export function recomputeDemoDecisionSummaries(
   });
 }
 
-export function buildInitialDemoWorkbench(): CIB.ConsultingIoBoardReadModel {
+export function buildInitialDemoWorkbench(
+  projectId: string = DEMO_CONSULTING_PROJECT_ID,
+): CIB.ConsultingIoBoardReadModel {
+  if (projectId === DEMO_MFG_PROJECT_ID) {
+    const mfgStickies: CIB.ConsultingStickyNote[] = [
+      {
+        id: "mfg-stk-fact-1",
+        templateId: "TPL-01",
+        ioRole: "input",
+        slotKey: "in_pain_fact",
+        kind: "fact",
+        teamTag: "frontline",
+        boundary: "joint_project_room",
+        title: "客户报修口语「热封切刀」对应 3 个机型版次，错发率 14%",
+        body: "一线售后每周需翻 6 份历史 PDF 图纸核对轴径与螺距，单次查档平均耗时 26 分钟，发错件导致客户产线停机索赔。",
+        authorId: "demo-user-frontline",
+        authorName: "After-Sales Engineer",
+        impactScore: 5,
+        riskScore: 2,
+        isNonAiBaseline: false,
+        sourceStickyIds: [],
+        voteUserIds: ["demo-user-frontline", "demo-user-client-biz"],
+        blockingObjection: null,
+        status: "accepted",
+        handoffToTeam: null,
+        submittedByUserId: null,
+        decidedByUserId: null,
+        decisionReason: null,
+        x: 120,
+        y: 160,
+        updatedAt: "2026-12-19T09:00:00.000Z",
+      },
+      {
+        id: "mfg-stk-fence-1",
+        templateId: "TPL-01",
+        ioRole: "input",
+        slotKey: "in_data_scope",
+        kind: "conflict",
+        teamTag: "client_it",
+        boundary: "joint_project_room",
+        title: "BOM 主数据绝对禁写红线：禁止 AI 承诺兼容或直接下发备件单",
+        body: "PLM 仅开放只读 BOM 索引与停用版次红标；同名异型件必须由高级售后工程师复核图号后方可报价。",
+        authorId: "demo-user-client-it",
+        authorName: "PLM & Quality Lead",
+        impactScore: 5,
+        riskScore: 4,
+        isNonAiBaseline: false,
+        sourceStickyIds: [],
+        voteUserIds: ["demo-user-client-it", "demo-user-consulting"],
+        blockingObjection: {
+          reason: "2019 年前老机型纸质图纸尚未完成版次红标录入，需在输出④明确人工兜底",
+          raisedByUserId: "demo-user-client-it",
+          raisedByTeam: "client_it",
+          resolved: false,
+          resolutionNote: null,
+        },
+        status: "draft",
+        handoffToTeam: null,
+        submittedByUserId: null,
+        decidedByUserId: null,
+        decisionReason: null,
+        x: 120,
+        y: 340,
+        updatedAt: "2026-12-19T09:05:00.000Z",
+      },
+      {
+        id: "mfg-stk-nonai-1",
+        templateId: "TPL-01",
+        ioRole: "output",
+        slotKey: "out_non_ai_option",
+        kind: "decision",
+        teamTag: "consulting",
+        boundary: "joint_project_room",
+        title: "非 AI 低成本基线：Top-50 俗称-图号速查表 + 停用版次红标清单",
+        body: "零模型投入即可覆盖 72% 高频备件查询，将常规查档从 26 分钟压至 9 分钟；AI 仅负责长尾多版次消歧。",
+        authorId: "demo-user-consulting",
+        authorName: "Transformation Partner",
+        impactScore: 4,
+        riskScore: 1,
+        isNonAiBaseline: true,
+        sourceStickyIds: ["mfg-stk-fact-1"],
+        voteUserIds: ["demo-user-client-biz", "demo-user-frontline"],
+        blockingObjection: null,
+        status: "accepted",
+        handoffToTeam: "client_biz",
+        submittedByUserId: "demo-user-consulting",
+        decidedByUserId: "demo-user-client-biz",
+        decisionReason: "售后主管已抽查 30 单验证有效",
+        x: 920,
+        y: 160,
+        updatedAt: "2026-12-19T09:10:00.000Z",
+      },
+      {
+        id: "mfg-stk-out-2",
+        templateId: "TPL-01",
+        ioRole: "output",
+        slotKey: "out_metric_pair",
+        kind: "decision",
+        teamTag: "consulting",
+        boundary: "joint_project_room",
+        title: "成对目标口径：备件图号核对 <= 5 分钟，错发件停机事故 = 0 起",
+        body: "统计基数：全部跨版次售后备件工单，按周与非 AI 速查表做对照复盘。",
+        authorId: "demo-user-consulting",
+        authorName: "Transformation Partner",
+        impactScore: 5,
+        riskScore: 2,
+        isNonAiBaseline: false,
+        sourceStickyIds: ["mfg-stk-fact-1"],
+        voteUserIds: ["demo-user-consulting", "demo-user-client-biz"],
+        blockingObjection: null,
+        status: "team_handoff",
+        handoffToTeam: "client_biz",
+        submittedByUserId: "demo-user-consulting",
+        decidedByUserId: null,
+        decisionReason: null,
+        x: 920,
+        y: 340,
+        updatedAt: "2026-12-19T09:12:00.000Z",
+      },
+    ];
+    const mfgEdges: CIB.ConsultingBoardEdge[] = [
+      {
+        id: "mfg-edge-1",
+        templateId: "TPL-01",
+        fromStickyId: "mfg-stk-fact-1",
+        toStickyId: "mfg-stk-nonai-1",
+        kind: "supports",
+      },
+      {
+        id: "mfg-edge-2",
+        templateId: "TPL-01",
+        fromStickyId: "mfg-stk-fact-1",
+        toStickyId: "mfg-stk-out-2",
+        kind: "supports",
+      },
+    ];
+    return CIB.ConsultingIoBoardReadModel.parse({
+      projectId: DEMO_MFG_PROJECT_ID,
+      title: "华峰包装机械 · 售后备件多版次 BOM 消歧试点",
+      clientName: "华峰智能包装设备有限公司 · 售后部",
+      sectorCode: "S03",
+      scopePreset: "full_transformation",
+      activeBoundary: "joint_project_room",
+      activeTemplateId: "TPL-01",
+      activeLens: "io_swimlane",
+      consultantRevoked: false,
+      linkedWhiteboardId: null,
+      lastSyncedAt: null,
+      templates: [...CIB.STANDARD_IO_TEMPLATES],
+      stickies: mfgStickies,
+      edges: mfgEdges,
+      decisionSummaries: recomputeDemoDecisionSummaries(mfgStickies, mfgEdges),
+    });
+  }
+
+  if (projectId === DEMO_RETAIL_PROJECT_ID) {
+    const retailStickies: CIB.ConsultingStickyNote[] = [
+      {
+        id: "ret-stk-fact-1",
+        templateId: "TPL-01",
+        ioRole: "input",
+        slotKey: "in_pain_fact",
+        kind: "fact",
+        teamTag: "frontline",
+        boundary: "joint_project_room",
+        title: "ERP 显示库存 2 件实为陈列样机，顾客到店扑空引发客诉",
+        body: "周末高峰门店自提单中 11% 因账面库存、锁定单与展示品未区分导致空跑，店员手工核仓平均耗时 14 分钟。",
+        authorId: "demo-user-frontline",
+        authorName: "Store Operations Lead",
+        impactScore: 5,
+        riskScore: 2,
+        isNonAiBaseline: false,
+        sourceStickyIds: [],
+        voteUserIds: ["demo-user-frontline", "demo-user-client-biz"],
+        blockingObjection: null,
+        status: "accepted",
+        handoffToTeam: null,
+        submittedByUserId: null,
+        decidedByUserId: null,
+        decisionReason: null,
+        x: 120,
+        y: 160,
+        updatedAt: "2026-12-19T09:00:00.000Z",
+      },
+      {
+        id: "ret-stk-fence-1",
+        templateId: "TPL-01",
+        ioRole: "input",
+        slotKey: "in_data_scope",
+        kind: "conflict",
+        teamTag: "client_it",
+        boundary: "joint_project_room",
+        title: "库存与外发绝对禁写红线：禁止 AI 自动锁库或向顾客发可取通知",
+        body: "ERP 仅开放只读三账快照；必须经门店员工物理复核货架并点击确认后，方可向顾客发送取货短信。",
+        authorId: "demo-user-client-it",
+        authorName: "Retail ERP Lead",
+        impactScore: 4,
+        riskScore: 4,
+        isNonAiBaseline: false,
+        sourceStickyIds: [],
+        voteUserIds: ["demo-user-client-it", "demo-user-consulting"],
+        blockingObjection: null,
+        status: "draft",
+        handoffToTeam: null,
+        submittedByUserId: null,
+        decidedByUserId: null,
+        decisionReason: null,
+        x: 120,
+        y: 340,
+        updatedAt: "2026-12-19T09:05:00.000Z",
+      },
+      {
+        id: "ret-stk-nonai-1",
+        templateId: "TPL-01",
+        ioRole: "output",
+        slotKey: "out_non_ai_option",
+        kind: "decision",
+        teamTag: "consulting",
+        boundary: "joint_project_room",
+        title: "非 AI 低成本基线：陈列样机物理红标 + 15 分钟人工核物回告 SLA",
+        body: "仅靠贴物理不可售标签即可把空跑率从 11% 降至 3.5%，作为评估 AI 三账核物草稿净增量的硬基准。",
+        authorId: "demo-user-consulting",
+        authorName: "Transformation Partner",
+        impactScore: 4,
+        riskScore: 1,
+        isNonAiBaseline: true,
+        sourceStickyIds: ["ret-stk-fact-1"],
+        voteUserIds: ["demo-user-client-biz", "demo-user-frontline"],
+        blockingObjection: null,
+        status: "accepted",
+        handoffToTeam: "client_biz",
+        submittedByUserId: "demo-user-consulting",
+        decidedByUserId: "demo-user-client-biz",
+        decisionReason: "2 家试点门店已验证有效",
+        x: 920,
+        y: 160,
+        updatedAt: "2026-12-19T09:10:00.000Z",
+      },
+    ];
+    const retailEdges: CIB.ConsultingBoardEdge[] = [
+      {
+        id: "ret-edge-1",
+        templateId: "TPL-01",
+        fromStickyId: "ret-stk-fact-1",
+        toStickyId: "ret-stk-nonai-1",
+        kind: "supports",
+      },
+    ];
+    return CIB.ConsultingIoBoardReadModel.parse({
+      projectId: DEMO_RETAIL_PROJECT_ID,
+      title: "星辰优品零售 · 门店自提三账核物防空跑试点",
+      clientName: "星辰优品全国门店运营中心",
+      sectorCode: "S04",
+      scopePreset: "full_transformation",
+      activeBoundary: "joint_project_room",
+      activeTemplateId: "TPL-01",
+      activeLens: "io_swimlane",
+      consultantRevoked: false,
+      linkedWhiteboardId: null,
+      lastSyncedAt: null,
+      templates: [...CIB.STANDARD_IO_TEMPLATES],
+      stickies: retailStickies,
+      edges: retailEdges,
+      decisionSummaries: recomputeDemoDecisionSummaries(
+        retailStickies,
+        retailEdges,
+      ),
+    });
+  }
+
   const stickies: CIB.ConsultingStickyNote[] = [
     {
       id: "demo-stk-fact-1",

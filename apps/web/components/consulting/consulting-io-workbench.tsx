@@ -29,6 +29,7 @@ import {
   Grid2x2,
   Lock,
   Plus,
+  Printer,
   RotateCcw,
   Settings2,
   Shield,
@@ -70,6 +71,7 @@ import {
 import { createBoard } from "@/lib/live-whiteboard";
 import { cn } from "@/lib/utils";
 import { ConsultingDecisionCopilot } from "./consulting-decision-copilot";
+import { ConsultingPrintStudio } from "./consulting-print-studio";
 import {
   HUMAN_STAGE_META,
   STICKY_KIND_LABELS,
@@ -162,6 +164,7 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
   const [rookieBlindMode, setRookieBlindMode] = React.useState<boolean>(false);
   const [filtersOpen, setFiltersOpen] = React.useState<boolean>(false);
   const [studioToolsOpen, setStudioToolsOpen] = React.useState<boolean>(false);
+  const [printStudioOpen, setPrintStudioOpen] = React.useState<boolean>(false);
 
   const [composerOpen, setComposerOpen] = React.useState<boolean>(false);
   const [composerAdvancedOpen, setComposerAdvancedOpen] =
@@ -223,7 +226,7 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
       if (isDemoMode) {
         setLoading(true);
         setErrorMsg(null);
-        const seeded = buildInitialDemoWorkbench();
+        const seeded = buildInitialDemoWorkbench(projectId);
         setWorkbench({
           ...seeded,
           activeBoundary: boundaryOverride ?? seeded.activeBoundary,
@@ -743,6 +746,18 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
             <Button
               type="button"
               size="sm"
+              variant="outline"
+              data-testid="open-print-studio-btn"
+              onClick={() => setPrintStudioOpen(true)}
+              className="h-8 gap-1.5 text-12"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isZh ? "打印 A4/A3/A1" : "Print A4/A3/A1"}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
               variant="primary"
               data-testid="open-sticky-composer-btn"
               onClick={openDefaultComposer}
@@ -1115,9 +1130,20 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
             onToggleFilters={() => setFiltersOpen((v) => !v)}
             onChangeLens={setActiveLens}
             onTogglePick={handleTogglePick}
-            onTriggerQuickAiDraft={() =>
-              void handleRunAiCoCreate("detect_conflicts_and_gaps")
-            }
+            onTriggerQuickAiDraft={(focusStickyId) => {
+              const target = focusStickyId
+                ? workbench.stickies.find((s) => s.id === focusStickyId)
+                : undefined;
+              if (target) {
+                setPickedStickyIds([target.id]);
+                void handleRunAiCoCreate(
+                  "draft_standardized_outputs",
+                  target.title,
+                );
+              } else {
+                void handleRunAiCoCreate("detect_conflicts_and_gaps");
+              }
+            }}
             onQuickFillSlot={({
               ioRole,
               slotKey,
@@ -1798,6 +1824,20 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
           </form>
         </DialogContent>
       </Dialog>
+      <ConsultingPrintStudio
+        open={printStudioOpen}
+        onOpenChange={setPrintStudioOpen}
+        isZh={isZh}
+        workbench={workbench}
+        activeTemplate={activeTemplate}
+        activeSummary={activeDecisionSummary}
+        sectorName={isZh ? sectorMeta.name.zh : sectorMeta.name.en}
+        sectorGuardrail={
+          isZh
+            ? sectorMeta.hardProhibitions.zh
+            : sectorMeta.hardProhibitions.en
+        }
+      />
     </div>
   );
 }

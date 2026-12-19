@@ -15,15 +15,16 @@ import {
   TEAM_TAG_LABELS,
 } from "./consulting-stage-meta";
 
-const STICKY_W = 228;
-const STICKY_H = 172;
-const FRAME_TOP_Y = 96;
+const STICKY_W = 288;
+const STICKY_H = 128;
+const LANE_W = 336;
+const FRAME_TOP_Y = 92;
 
 const MATRIX_BOUNDS = {
-  q1: { x: 40, y: FRAME_TOP_Y, width: 580, height: 400 },
-  q2: { x: 660, y: FRAME_TOP_Y, width: 580, height: 400 },
-  q3: { x: 40, y: FRAME_TOP_Y + 436, width: 580, height: 400 },
-  q4: { x: 660, y: FRAME_TOP_Y + 436, width: 580, height: 400 },
+  q1: { x: 36, y: FRAME_TOP_Y, width: 520, height: 340 },
+  q2: { x: 584, y: FRAME_TOP_Y, width: 520, height: 340 },
+  q3: { x: 36, y: FRAME_TOP_Y + 368, width: 520, height: 340 },
+  q4: { x: 584, y: FRAME_TOP_Y + 368, width: 520, height: 340 },
 } as const;
 
 export interface ConsultingWhiteboardScene {
@@ -71,6 +72,15 @@ function truncateLine(input: string, maxChars: number): string {
   return input.length > maxChars ? `${input.slice(0, maxChars - 1)}…` : input;
 }
 
+function cleanBoilerplateTitle(raw: string, rookieBlindMode: boolean): string {
+  let out = raw.trim();
+  if (rookieBlindMode) {
+    out = out.replace(/^\[AI[^\]]*\]\s*/i, "");
+  }
+  out = out.replace(/^输出[①②③④]\s*/, "").replace(/^输入[①②③④]\s*/, "");
+  return out;
+}
+
 function formatWhiteboardStickyText(params: {
   readonly sticky: CIB.ConsultingStickyNote;
   readonly isZh: boolean;
@@ -89,25 +99,26 @@ function formatWhiteboardStickyText(params: {
   const statusLabel = isZh
     ? STICKY_STATUS_LABELS[sticky.status].zh
     : STICKY_STATUS_LABELS[sticky.status].en;
-  const flags: string[] = [];
-  if (sticky.isNonAiBaseline) {
-    flags.push(isZh ? "非AI基线" : "Non-AI");
-  } else if (
-    sticky.blockingObjection !== null &&
-    !sticky.blockingObjection.resolved
-  ) {
-    flags.push(isZh ? "待解顾虑" : "Concern");
-  } else if (isOrphanOutput) {
-    flags.push(isZh ? "待补依据" : "Unlinked");
-  }
+  const tag = sticky.isNonAiBaseline
+    ? isZh
+      ? "非AI基线"
+      : "Non-AI"
+    : sticky.blockingObjection !== null && !sticky.blockingObjection.resolved
+      ? isZh
+        ? "待解顾虑"
+        : "Concern"
+      : isOrphanOutput
+        ? isZh
+          ? "待补依据"
+          : "Unlinked"
+        : null;
 
-  const headerLine = [roleLabel, statusLabel, ...flags].join(" · ");
-  const rawTitle =
-    rookieBlindMode && sticky.teamTag === "ai_candidate"
-      ? sticky.title.replace(/^\[AI[^\]]*\]\s*/i, "")
-      : sticky.title;
-  const cleanTitle = truncateLine(rawTitle, 26);
-  const bodyPreview = truncateLine(sticky.body, 32);
+  const headerLine = [roleLabel, statusLabel, tag].filter(Boolean).join(" · ");
+  const cleanTitle = truncateLine(
+    cleanBoilerplateTitle(sticky.title, rookieBlindMode),
+    24,
+  );
+  const bodyPreview = truncateLine(sticky.body.replace(/\s+/g, " "), 30);
 
   return `${headerLine}\n${cleanTitle}\n${bodyPreview}`;
 }
@@ -138,7 +149,7 @@ function makeFrameObject(params: {
     style: {
       fill: params.fill,
       stroke: params.stroke,
-      color: "#1E293B",
+      color: "#0F172A",
       fontSize: 16,
     },
     parentId: null,
@@ -152,9 +163,9 @@ function makeFrameObject(params: {
         mode: "freeform",
         autoExpand: false,
         clipContent: false,
-        padding: 24,
+        padding: 20,
         gap: 16,
-        columns: 2,
+        columns: 1,
         flowDirection: "vertical",
         shape: "rounded",
         template: "section",
@@ -173,26 +184,26 @@ export function deriveImpactRiskFromMatrixPoint(
 ): { readonly impactScore: number; readonly riskScore: number } {
   const centerX = x + STICKY_W / 2;
   const centerY = y + STICKY_H / 2;
-  const isRightHalf = centerX >= 640;
-  const isBottomHalf = centerY >= 514;
+  const isRightHalf = centerX >= 570;
+  const isBottomHalf = centerY >= FRAME_TOP_Y + 354;
 
   if (!isRightHalf && !isBottomHalf) {
-    const relImpact = centerY < 260 ? 5 : 4;
-    const relRisk = centerX < 300 ? 1 : 2;
+    const relImpact = centerY < FRAME_TOP_Y + 170 ? 5 : 4;
+    const relRisk = centerX < 280 ? 1 : 2;
     return { impactScore: relImpact, riskScore: relRisk };
   }
   if (isRightHalf && !isBottomHalf) {
-    const relImpact = centerY < 260 ? 5 : 4;
-    const relRisk = centerX > 920 ? 5 : 4;
+    const relImpact = centerY < FRAME_TOP_Y + 170 ? 5 : 4;
+    const relRisk = centerX > 850 ? 5 : 4;
     return { impactScore: relImpact, riskScore: relRisk };
   }
   if (!isRightHalf && isBottomHalf) {
-    const relImpact = centerY > 700 ? 1 : 2;
-    const relRisk = centerX < 300 ? 1 : 2;
+    const relImpact = centerY > FRAME_TOP_Y + 540 ? 1 : 2;
+    const relRisk = centerX < 280 ? 1 : 2;
     return { impactScore: relImpact, riskScore: relRisk };
   }
-  const relImpact = centerY > 700 ? 1 : 2;
-  const relRisk = centerX > 920 ? 5 : 4;
+  const relImpact = centerY > FRAME_TOP_Y + 540 ? 1 : 2;
+  const relRisk = centerX > 850 ? 5 : 4;
   return { impactScore: relImpact, riskScore: relRisk };
 }
 
@@ -218,6 +229,7 @@ export function buildConsultingWhiteboardScene(params: {
   const commands: WhiteboardCommand[] = [];
   const stickyObjectIdMap = new Map<string, CIB.ConsultingStickyNote>();
   const wbIdByStickyId = new Map<string, string>();
+  const laneIndexByStickyId = new Map<string, number>();
 
   const validInputIds = new Set(
     stickies
@@ -243,43 +255,32 @@ export function buildConsultingWhiteboardScene(params: {
     const inputList = stickies.filter((s) => s.ioRole === "input");
     const midList = stickies.filter((s) => s.ioRole === "cocreation");
     const outList = stickies.filter((s) => s.ioRole === "output");
-    const maxRows = Math.max(
-      2,
-      Math.ceil(inputList.length / 2),
-      Math.ceil(midList.length / 2),
-      Math.ceil(outList.length / 2),
-    );
-    const laneHeight = Math.max(480, 120 + maxRows * (STICKY_H + 24));
+    const maxItems = Math.max(2, inputList.length, midList.length, outList.length);
+    const laneHeight = Math.max(390, 96 + maxItems * (STICKY_H + 18));
 
     const lanes = [
       {
         id: "frame_lane_input",
-        x: 40,
+        x: 36,
         fill: "#F8FAFC",
         stroke: "#CBD5E1",
-        title: isZh
-          ? "1. 收集现场依据（一线痛点与系统边界）"
-          : "1. Field Evidence & Guardrails",
+        title: isZh ? "1. 输入 · 现场依据" : "1. Inputs · Field Evidence",
         items: inputList,
       },
       {
         id: "frame_lane_cocreation",
-        x: 600,
+        x: 416,
         fill: "#FAF5FF",
         stroke: "#DDD6FE",
-        title: isZh
-          ? "2. 团队讨论与 AI 推演（分歧与想法）"
-          : "2. Team Discussion & AI Synthesis",
+        title: isZh ? "2. 共创 · 冲突与 AI 推演" : "2. Synthesis · AI & Conflicts",
         items: midList,
       },
       {
         id: "frame_lane_output",
-        x: 1160,
+        x: 796,
         fill: "#F0FDF4",
-        stroke: "#BBF7D0",
-        title: isZh
-          ? "3. 确认本步 4 项结论（跨角色签认）"
-          : "3. Confirmed Step Conclusions",
+        stroke: "#86EFAC",
+        title: isZh ? "3. 输出 · 本步 4 项结论" : "3. Outputs · 4 Conclusions",
         items: outList,
       },
     ] as const;
@@ -292,7 +293,7 @@ export function buildConsultingWhiteboardScene(params: {
           title: lane.title,
           x: lane.x,
           y: FRAME_TOP_Y,
-          width: 524,
+          width: LANE_W,
           height: laneHeight,
           fill: lane.fill,
           stroke: lane.stroke,
@@ -301,10 +302,8 @@ export function buildConsultingWhiteboardScene(params: {
       });
 
       lane.items.forEach((sticky, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const gridX = lane.x + 24 + col * (STICKY_W + 20);
-        const gridY = FRAME_TOP_Y + 74 + row * (STICKY_H + 22);
+        const gridX = lane.x + Math.round((LANE_W - STICKY_W) / 2);
+        const gridY = FRAME_TOP_Y + 66 + idx * (STICKY_H + 18);
 
         const wbId = sanitizeWbId(sticky.id);
         const colorHex = resolveStickyPresetColor(sticky, rookieBlindMode);
@@ -312,6 +311,7 @@ export function buildConsultingWhiteboardScene(params: {
 
         stickyObjectIdMap.set(wbId, sticky);
         wbIdByStickyId.set(sticky.id, wbId);
+        laneIndexByStickyId.set(sticky.id, laneIdx);
 
         commands.push({
           type: "create",
@@ -334,7 +334,7 @@ export function buildConsultingWhiteboardScene(params: {
             }),
             style: {
               fill: colorHex,
-              color: "#29261E",
+              color: "#1E1B16",
               fontSize: 13,
               ...(isHighlighted ? { stroke: "#DC2626" } : {}),
             },
@@ -432,8 +432,10 @@ export function buildConsultingWhiteboardScene(params: {
       items.forEach((sticky, idx) => {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
-        const posX = quad.box.x + 32 + col * (STICKY_W + 32);
-        const posY = quad.box.y + 74 + row * (STICKY_H + 18);
+        const cardW = 232;
+        const cardH = 122;
+        const posX = quad.box.x + 20 + col * (cardW + 16);
+        const posY = quad.box.y + 62 + row * (cardH + 14);
         const wbId = sanitizeWbId(sticky.id);
         const colorHex = resolveStickyPresetColor(sticky, rookieBlindMode);
 
@@ -448,9 +450,9 @@ export function buildConsultingWhiteboardScene(params: {
             kind: "sticky",
             geometry: {
               x: posX,
-              y: Math.min(posY, quad.box.y + quad.box.height - STICKY_H - 12),
-              width: STICKY_W,
-              height: STICKY_H,
+              y: Math.min(posY, quad.box.y + quad.box.height - cardH - 12),
+              width: cardW,
+              height: cardH,
               rotation: 0,
             },
             text: formatWhiteboardStickyText({
@@ -461,8 +463,8 @@ export function buildConsultingWhiteboardScene(params: {
             }),
             style: {
               fill: colorHex,
-              color: "#29261E",
-              fontSize: 13,
+              color: "#1E1B16",
+              fontSize: 12,
             },
             parentId: null,
             orderKey: `10_matrix_${String(qIdx)}_${String(idx).padStart(3, "0")}`,
@@ -492,34 +494,34 @@ export function buildConsultingWhiteboardScene(params: {
     const colB = stickies.filter((s) => s.ioRole === "cocreation");
     const colC = stickies.filter((s) => s.ioRole === "output");
     const maxCount = Math.max(2, colA.length, colB.length, colC.length);
-    const graphHeight = Math.max(460, 110 + maxCount * (STICKY_H + 28));
+    const graphHeight = Math.max(390, 96 + maxCount * (STICKY_H + 22));
 
     const tiers = [
       {
         id: "frame_graph_evidence",
-        x: 40,
-        width: 340,
+        x: 36,
+        width: LANE_W,
         fill: "#F8FAFC",
         stroke: "#CBD5E1",
-        title: isZh ? "现场依据源" : "Field Evidence",
+        title: isZh ? "输入 · 现场依据源" : "Inputs · Evidence Source",
         items: colA,
       },
       {
         id: "frame_graph_synthesis",
-        x: 520,
-        width: 340,
+        x: 428,
+        width: LANE_W,
         fill: "#FAF5FF",
         stroke: "#DDD6FE",
-        title: isZh ? "讨论与冲突推演" : "Discussion & Conflicts",
+        title: isZh ? "推演 · 冲突与校验" : "Synthesis · Conflicts",
         items: colB,
       },
       {
         id: "frame_graph_conclusions",
-        x: 1000,
-        width: 340,
+        x: 820,
+        width: LANE_W,
         fill: "#F0FDF4",
-        stroke: "#BBF7D0",
-        title: isZh ? "结论与依据溯源" : "Conclusions & Lineage",
+        stroke: "#86EFAC",
+        title: isZh ? "输出 · 结论与溯源" : "Outputs · Traceable Decisions",
         items: colC,
       },
     ] as const;
@@ -545,6 +547,7 @@ export function buildConsultingWhiteboardScene(params: {
         const colorHex = resolveStickyPresetColor(sticky, rookieBlindMode);
         stickyObjectIdMap.set(wbId, sticky);
         wbIdByStickyId.set(sticky.id, wbId);
+        laneIndexByStickyId.set(sticky.id, tIdx);
 
         commands.push({
           type: "create",
@@ -554,7 +557,7 @@ export function buildConsultingWhiteboardScene(params: {
             kind: "sticky",
             geometry: {
               x: tier.x + Math.round((tier.width - STICKY_W) / 2),
-              y: FRAME_TOP_Y + 72 + idx * (STICKY_H + 26),
+              y: FRAME_TOP_Y + 66 + idx * (STICKY_H + 22),
               width: STICKY_W,
               height: STICKY_H,
               rotation: 0,
@@ -567,7 +570,7 @@ export function buildConsultingWhiteboardScene(params: {
             }),
             style: {
               fill: colorHex,
-              color: "#29261E",
+              color: "#1E1B16",
               fontSize: 13,
             },
             parentId: null,
@@ -593,12 +596,17 @@ export function buildConsultingWhiteboardScene(params: {
     });
   }
 
-  // Project edges as canonical Whiteboard connectors in flow and lineage lenses
+  // Project edges as anti-spaghetti curved Whiteboard connectors
   if (lens === "io_swimlane" || lens === "evidence_conflict_graph") {
     edges.forEach((edge, idx) => {
       const fromWbId = wbIdByStickyId.get(edge.fromStickyId);
       const toWbId = wbIdByStickyId.get(edge.toStickyId);
       if (!fromWbId || !toWbId || fromWbId === toWbId) return;
+
+      const fromLane = laneIndexByStickyId.get(edge.fromStickyId) ?? 0;
+      const toLane = laneIndexByStickyId.get(edge.toStickyId) ?? 2;
+      const skipsMiddleLane = Math.abs(toLane - fromLane) >= 2;
+      const sameLane = fromLane === toLane;
 
       const isConflict = edge.kind === "conflicts";
       const isDerives = edge.kind === "derives";
@@ -613,11 +621,60 @@ export function buildConsultingWhiteboardScene(params: {
           : "Conflict"
         : isDerives
           ? isZh
-            ? "推演"
-            : "Derives"
+            ? "AI 推演"
+            : "AI Draft"
           : isZh
             ? "支撑"
             : "Supports";
+
+      // Route skip-lane connectors along a smooth arc over the top margin so arrows never slice across middle-lane stickies
+      const arcLift = -(110 + (idx % 3) * 28);
+      const connectorSpec: WhiteboardObject["connector"] = sameLane
+        ? {
+            from: fromWbId,
+            to: toWbId,
+            fromAnchor: "bottom",
+            toAnchor: "top",
+            type: "straight",
+            startStyle: "none",
+            endStyle: isConflict ? "diamond" : "arrow",
+            lineStyle: isConflict ? "dashed" : "solid",
+            label,
+            semanticRelation: edge.kind,
+            strokeWidth: isConflict ? 2.5 : 2,
+          }
+        : skipsMiddleLane
+          ? {
+              from: fromWbId,
+              to: toWbId,
+              fromAnchor: "top",
+              toAnchor: "top",
+              type: "curve",
+              route: {
+                kind: "curve",
+                startOffset: { x: 40, y: arcLift },
+                endOffset: { x: -40, y: arcLift },
+              },
+              startStyle: "none",
+              endStyle: isConflict ? "diamond" : "arrow",
+              lineStyle: isConflict ? "dashed" : "solid",
+              label,
+              semanticRelation: edge.kind,
+              strokeWidth: isConflict ? 2.5 : 2,
+            }
+          : {
+              from: fromWbId,
+              to: toWbId,
+              fromAnchor: "right",
+              toAnchor: "left",
+              type: "curve",
+              startStyle: "none",
+              endStyle: isConflict ? "diamond" : "arrow",
+              lineStyle: isConflict ? "dashed" : "solid",
+              label,
+              semanticRelation: edge.kind,
+              strokeWidth: isConflict ? 2.5 : 2,
+            };
 
       commands.push({
         type: "create",
@@ -637,19 +694,7 @@ export function buildConsultingWhiteboardScene(params: {
           locked: true,
           hidden: false,
           zIndex: 6,
-          connector: {
-            from: fromWbId,
-            to: toWbId,
-            fromAnchor: "right",
-            toAnchor: "left",
-            type: "straight",
-            startStyle: "none",
-            endStyle: isConflict ? "diamond" : "arrow",
-            lineStyle: isConflict ? "dashed" : "solid",
-            label,
-            semanticRelation: edge.kind,
-            strokeWidth: isConflict ? 2.5 : 2,
-          },
+          connector: connectorSpec,
         },
       });
     });
@@ -665,14 +710,14 @@ export function buildConsultingWhiteboardScene(params: {
 
     let left = 0;
     let top = 0;
-    let right = 1360;
-    let bottom = 560;
+    let right = 1160;
+    let bottom = 520;
     const frameAndSticky = canonicalObjects.filter(
       (o) => o.kind === "frame" || o.kind === "sticky",
     );
     if (frameAndSticky.length > 0) {
       left = Math.min(...frameAndSticky.map((o) => o.geometry.x));
-      top = Math.min(...frameAndSticky.map((o) => o.geometry.y));
+      top = Math.min(...frameAndSticky.map((o) => o.geometry.y)) - 42;
       right = Math.max(
         ...frameAndSticky.map((o) => o.geometry.x + o.geometry.width),
       );
@@ -697,10 +742,10 @@ export function persistConsultingSceneToLocalWhiteboard(params: {
   readonly title: string;
   readonly canonicalObjects: readonly WhiteboardObject[];
 }): string {
-  const normalizedBoardId = params.boardId.startsWith("guest-") ||
-    params.boardId.startsWith("local-")
-    ? params.boardId
-    : `guest-${sanitizeWbId(params.boardId)}`;
+  const normalizedBoardId =
+    params.boardId.startsWith("guest-") || params.boardId.startsWith("local-")
+      ? params.boardId
+      : `guest-${sanitizeWbId(params.boardId)}`;
 
   if (typeof window === "undefined" || !window.localStorage) {
     return normalizedBoardId;
