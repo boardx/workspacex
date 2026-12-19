@@ -52,7 +52,7 @@ export function reportSectionHeadings(markdown: string) {
   return headings;
 }
 // Citation-like examples inside inline/fenced code remain literal Markdown.
-function outsideCode(text: string, transform: (part: string) => string): string {
+export function transformReportOutsideCode(text: string, transform: (part: string) => string): string {
   const code = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))|(`+)[^\n]*?\2/gm;
   let cursor = 0; let output = "";
   for (const match of text.matchAll(code)) {
@@ -137,7 +137,7 @@ export function researchReportDocument(report: ReportContent, sources: Source[],
 
 function escapeMarkdown(text: string): string { return text.replace(/[\\`*_[\]<>]/g, "\\$&").replace(/[\r\n]+/g, " "); }
 export function researchReportMarkdown(document: ReportDocument, _partial = false, _excludedEvidenceBatches = 0): string {
-  const footnotes = (text: string) => outsideCode(text, (part) => part.replace(/\[(\d+)\]\(#research-reference-\1\)/g, (_match, number: string) => `[^${number}]`));
+  const footnotes = (text: string) => transformReportOutsideCode(text, (part) => part.replace(/\[(\d+)\]\(#research-reference-\1\)/g, (_match, number: string) => `[^${number}]`));
   const blocks = [`# ${escapeMarkdown(document.title)}`];
   const headings = document.headings ?? C.guidedResearchReportFraming({ topic: document.title, goal: document.summary, focus: document.introduction ?? "" }).headings;
   if (document.summary) blocks.push(`## ${headings.summary}`, footnotes(document.summary));

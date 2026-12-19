@@ -51,9 +51,15 @@ export function GuidedResearchPlanEditor({ value, persistedValue = value, langua
   const incoming = React.useRef(value);
   React.useEffect(() => {
     if (JSON.stringify(incoming.current) !== JSON.stringify(value)) {
-      incoming.current = value; setRemoved(null); setItems(value); setEditing(null);
+      incoming.current = value;
+      // A recovered local draft is still editable, including its last deletion.
+      if (JSON.stringify(value) !== JSON.stringify(items)) {
+        setRemoved(null);
+        setItems(value);
+        setEditing(null);
+      }
     }
-  }, [value]);
+  }, [items, value]);
   // A retained draft is not an acknowledgement from the server.
   const dirty = JSON.stringify(items) !== JSON.stringify(persistedValue);
   React.useEffect(() => { if (!dirty) setError(false); }, [dirty]);

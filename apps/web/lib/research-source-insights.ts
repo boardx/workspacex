@@ -1,4 +1,4 @@
-import type { ReportDocument, ReportReference } from "./research-report-document";
+import { transformReportOutsideCode, type ReportDocument, type ReportReference } from "./research-report-document";
 
 export interface ReportMetrics {
   readonly wordCount: number;
@@ -84,12 +84,11 @@ function stripDuplicateChapterHeading(body: string, title: string): string {
 
 export function cleanInlineCitationsForMarkdown(text: string, cited?: Set<number>): string {
   // Local fragment links are useful only inside the report. Keep examples in code intact.
-  return text.replace(/`{3}[\s\S]*?`{3}|~~~[\s\S]*?~~~|`[^`\n]*`|\[(\d+)\]\(#research-(?:reference|citation)-\d+\)/g,
-    (raw, number?: string) => {
-      if (!number) return raw;
+  return transformReportOutsideCode(text, part =>
+    part.replace(/\[(\d+)\]\(#research-(?:reference|citation)-\d+\)/g, (_, number: string) => {
       cited?.add(Number(number));
       return "[" + number + "]";
-    });
+    }));
 }
 
 /** Produce clean, copy-ready Markdown with canonical section numbers and references (never raw diagnostics). */

@@ -26,7 +26,7 @@
  .research-split .research-chat button { padding:12px 18px }
  .research-split .research-composer { order:2; max-height:40dvh }
  .research-split .research-composer textarea { min-height:40px; max-height:14dvh }
- .research-paper { border-radius:24px; order:1; flex:1; min-height:200px }
+ .research-paper { border-radius:24px; order:1; flex:1; min-height:200px; container-type:size }
 
 }
 .research-composer section textarea { background:transparent !important }
@@ -151,7 +151,7 @@ button.research-start:hover { background:#93cdff }
 @media(max-width:850px){
  .research-paper>header>div>span {flex-basis:100%}
  .canvas-tools>div {position:static}
- .canvas-tools .canvas-pop {width:min(95%,360px);right:2%;max-height:38dvh}
+ .canvas-tools .canvas-pop {width:min(95%,360px);right:2%;max-height:min(38dvh, calc(100cqh - 108px))}
  .research-paper>header>div {gap:0}
  .research-paper>header>div>button:last-child {margin-left:auto}
 }
@@ -183,7 +183,7 @@ button.research-start:hover { background:#93cdff }
 @media(max-width:480px){
  .canvas-tools {gap:0}
  .canvas-tools>div>button {padding-inline:6px;min-height:44px}
- .canvas-tools .canvas-pop {max-height:min(36dvh,360px)}
+ .canvas-tools .canvas-pop {max-height:min(36dvh,360px,calc(100cqh - 104px))}
  .canvas-pop button {min-height:44px}
  .canvas-material {padding:20px 16px}
 }

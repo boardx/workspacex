@@ -93,3 +93,10 @@ it("offers the attempted text for manual copy and returns focus to sharing after
   expect(trigger).toHaveAttribute("aria-expanded", "false");
   expect(dialog).not.toBeInTheDocument();
 });
+
+it("leaves multi-backtick examples and incomplete fenced blocks intact", async () => {
+  const sample = "Inline ``a ` [2](#research-reference-2)``\n\n~~~md\n[1](#research-citation-1)";
+  const { writeText } = openShare({ ...report, summary: sample });
+  fireEvent.click(screen.getByRole("button", { name: "复制摘要" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(sample));
+});

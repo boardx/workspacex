@@ -154,7 +154,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                   data-testid={`research-source-open-${source.id}`}
                   aria-label={t("research.sources.newTab", { title })}
                   title={t("research.sources.newTab", { title })}
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-primary hover:bg-muted focus-visible:outline-ring"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-primary transition-colors hover:bg-muted focus-visible:outline-ring"
                 >
                   <ExternalLink className="size-4" aria-hidden />
                 </a>
