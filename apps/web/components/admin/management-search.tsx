@@ -6,7 +6,7 @@ import { ArrowUpRight, Delete, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
-import { matchesModule } from "./module-search";
+import { searchModules } from "./module-search";
 import { adminNavForViewer, ADMIN_MODULE_SCOPE, type AdminModuleKey, type AdminScope } from "@/lib/admin-nav-metadata";
 import { cn } from "@/lib/utils";
 
@@ -31,11 +31,10 @@ export function ManagementSearch({ active, scope, orgRole, platformOperator }: {
     ...adminNavForViewer(current, orgRole),
     ...(canSwitch ? adminNavForViewer(other, orgRole) : []),
   ];
-  const matches = allowed.flatMap(({ items, scope }) => items.flatMap(item => {
-    const name = `adminNavigation.item.${item.key}` as const;
-    const category = scope === "platform" ? "adminNavigation.platform" : "adminNavigation.org";
-    if (!matchesModule(item, scope, query)) return [];
-    return [{ ...item, title: t(name), scopeLabel: t(category) }];
+  const matches = searchModules(allowed, query).map(item => ({
+    ...item,
+    title: t(`adminNavigation.item.${item.key}`),
+    scopeLabel: t(item.scope === "platform" ? "adminNavigation.platform" : "adminNavigation.org"),
   }));
   const index = Math.max(0, Math.min(selection, matches.length - 1));
 

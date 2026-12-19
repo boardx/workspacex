@@ -76,6 +76,8 @@ export interface EntityCatalogProps<T> {
   notices?: React.ReactNode;
   status: CatalogStatus;
   rows: readonly T[];
+  /** Include authorized items normally grouped outside the grid during a text search. */
+  searchRows?: readonly T[];
   /** Optional display groups, applied after search and tag filtering. */
   groupBy?: (row: T) => { key: string; label: string };
   keyOf: (row: T) => string;
@@ -121,7 +123,8 @@ export function EntityCatalog<T>({
   headerActions,
   notices,
   status,
-  rows,
+  rows: defaultRows,
+  searchRows,
   groupBy,
   keyOf,
   searchTextOf,
@@ -146,6 +149,7 @@ export function EntityCatalog<T>({
   const { t, locale } = useI18n();
   const capabilityKind = prefix.includes("agent") ? "agent" : prefix.includes("skill") ? "skill" : null;
   const [query, setQuery] = React.useState("");
+  const rows = query.trim() && searchRows ? searchRows : defaultRows;
   const [activeTags, setActiveTags] = React.useState<ReadonlySet<string>>(() => new Set());
 
   // 标签汇总基于全部行——见文件头「数量不受搜索词与已选标签影响」。
@@ -168,6 +172,11 @@ export function EntityCatalog<T>({
     for (const key of activeTags) if (tagIndex.has(key)) kept.add(key);
     return kept;
   }, [activeTags, tagIndex]);
+  React.useEffect(() => {
+    if (searchRows && status.kind === "ready" && activeTags.size !== effectiveTags.size) {
+      setActiveTags(effectiveTags);
+    }
+  }, [searchRows, status.kind, activeTags, effectiveTags]);
 
   const [usage, setUsage] = React.useState("");
   const [order, setOrder] = React.useState<"default" | "ascending" | "descending">("default");
@@ -215,19 +224,25 @@ export function EntityCatalog<T>({
   );
 
   const [collapsed, setCollapsed] = React.useState(false);
-  // Allow the list to fill narrow screens until a row is explicitly opened.
+  const catalogRef = React.useRef<HTMLDivElement>(null);
+  // The two navigation columns can collapse independently of the viewport.
   const [wide, setWide] = React.useState(false);
   React.useEffect(() => {
-    if (!rowList) return;
-    const media = window.matchMedia?.("(min-width: 1024px)");
-    if (!media) return;
-    const update = () => {
-      setWide(media.matches);
-      if (!media.matches) onSelect(null);
+    const catalog = catalogRef.current;
+    if (!rowList || !catalog || typeof ResizeObserver === "undefined") return;
+    let previous = false;
+    const update = (width: number) => {
+      // Leave at least 504px for search, status columns and the name beside a 19rem detail.
+      const fits = width >= 832;
+      if (previous && !fits) onSelect(null);
+      previous = fits;
+      setWide(fits);
     };
-    setWide(media.matches);
-    media.addEventListener?.("change", update);
-    return () => media.removeEventListener?.("change", update);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) update(entry.contentRect.width);
+    });
+    observer.observe(catalog);
+    return () => observer.disconnect();
   }, [rowList, onSelect]);
   const firstKey = rowList && filtered[0] !== undefined ? keyOf(filtered[0]) : null;
   React.useEffect(() => {
@@ -253,22 +268,25 @@ export function EntityCatalog<T>({
     return () => document.removeEventListener("keydown",onShortcut);
   }, [rowList, onSelect, selectedRow, wide]);
   const detailElement = React.useRef<HTMLElement>(null);
-  function openDetail(key: string) {
+  function openDetail(key: string, focus = !wide) {
     setCollapsed(false);
     if (selectedKey !== key) onSelect(key);
-    if (window.matchMedia?.("(max-width: 1023px)")?.matches) {
-      requestAnimationFrame(() => detailElement.current?.focus());
-    }
+    if (focus) requestAnimationFrame(() => detailElement.current?.focus());
   }
   function adjacent(index: number) {
     const row = filtered[index];
     if (row === undefined) return;
     const button = listRef.current?.querySelectorAll<HTMLButtonElement>("button[data-entry]")[index];
-    button?.scrollIntoView?.({ block: "nearest" });
+    if (wide) button?.scrollIntoView?.({ block: "nearest" });
+    // A focused previous/next button loses focus as soon as it becomes disabled.
+    if (index === 0 || index === filtered.length - 1) {
+      detailElement.current?.focus({ preventScroll: true });
+    }
     onSelect(keyOf(row));
     if (detailElement.current) detailElement.current.scrollTop = 0;
   }
   const listRef = React.useRef<HTMLDivElement>(null);
+  const cardTrigger = React.useRef<HTMLElement | null>(null);
   function closeDetail() {
     const trigger = listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"][data-entry]');
     requestAnimationFrame(() => trigger?.focus());
@@ -368,7 +386,11 @@ export function EntityCatalog<T>({
             <ResourceCard
               key={key}
               testId={cardTestId ? cardTestId(row) : `${prefix}-row-${key}`}
-              onClick={() => onSelect(key)}
+              onClick={() => {
+                const focused = document.activeElement;
+                cardTrigger.current = focused instanceof HTMLElement && listRef.current?.contains(focused) ? focused : null;
+                onSelect(key);
+              }}
               selected={key === selectedKey}
               {...(capabilityKind ? capabilityCardSpec(capabilityKind, card) : card)}
             />
@@ -387,7 +409,7 @@ export function EntityCatalog<T>({
   );
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-4", className)} data-testid={rootTestId ?? `${prefix}-catalog`}>
+    <div ref={catalogRef} className={cn("flex min-w-0 flex-col gap-4", className)} data-testid={rootTestId ?? `${prefix}-catalog`}>
       {eyebrow}
 
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -410,8 +432,8 @@ export function EntityCatalog<T>({
 
       {tabs}
       {notices}
-      <div className={rowList && selectedRow ? "grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)] lg:gap-6" : "contents"}>
-      <div ref={listRef} className={rowList ? cn("min-w-0 space-y-4", selectedRow && "max-lg:hidden") : "contents"}>
+      <div className={rowList && selectedRow && wide ? "grid items-start gap-6 grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)]" : "contents"}>
+      <div ref={listRef} className={rowList ? cn("min-w-0 space-y-4", selectedRow && !wide && "hidden") : "contents"}>
 
       <div className={rowList || cardFilters ? "flex flex-wrap items-center gap-2" : "flex flex-col gap-2 rounded-card border border-border-subtle bg-panel p-3"}>
         <label className={cn("relative flex min-w-40 flex-1 items-center", cardFilters && "max-sm:basis-full")}>
@@ -431,8 +453,7 @@ export function EntityCatalog<T>({
               } else if (filtered[0] !== undefined && status.kind === "ready") {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  openDetail(keyOf(filtered[0]));
-                  requestAnimationFrame(() => detailElement.current?.focus());
+                  openDetail(keyOf(filtered[0]), true);
                 } else if (event.key === "ArrowDown") {
                   event.preventDefault();
                   focusRow(0);
@@ -566,7 +587,8 @@ export function EntityCatalog<T>({
       {rowList && selectedRow && <aside ref={detailElement} tabIndex={-1} data-testid={detailTestId ?? `${prefix}-detail`} aria-label={detailTitle(selectedRow)} onKeyDown={event => {
         if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing &&
           !(event.target instanceof Element && event.target.closest("select,input,textarea,[contenteditable]"))) closeDetail();
-      }} className="min-w-0 break-words rounded-card border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring max-lg:order-first lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-5">
+      }} className={cn("min-w-0 break-words rounded-card border bg-card p-4 focus-visible:ring-2 focus-visible:ring-ring",
+        wide && "sticky top-4 max-h-[calc(100dvh-6rem)] overflow-y-auto p-5")}>
         <div className="mb-4 flex items-center gap-1 border-b pb-3">
           <span className="flex-1 text-13 font-semibold">{t("aiCatalog.entry")}</span>
           <span aria-live="polite" className="text-12 tabular-nums text-muted-foreground">{selectedIndex + 1} / {filtered.length}</span>
@@ -583,6 +605,7 @@ export function EntityCatalog<T>({
       </aside>}
       {!rowList && selectedRow !== null && (
         <AdminDrawer
+          returnFocusRef={cardTrigger}
           testid={detailTestId ?? `${prefix}-detail`}
           title={detailTitle(selectedRow)}
           subtitle={detailSubtitle?.(selectedRow)}

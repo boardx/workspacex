@@ -5,29 +5,26 @@
  * 2026-08-16 已签核）之后**：「完全新建（契约表单）」入口已下线，`POST /skills`
  * 恒 410——本文件里所有原来打 `POST /skills` 的创建流程测试已随之移除或改写。
  * 「入口不可达」这条本身的反证锚在专门的 `skill-catalog-no-create-panel.test.tsx`，
- * 本文件此后只保留**未受本次收敛影响**的既有覆盖（空态 / 失败态 / tag 过滤 /
- * 导入路径 / G3 弹窗 / G2/G6 A-B 分流）。
- *
- * 这里的 `fetch` 是假的。组件测试里的「刷新」只是再调一次这个假 `fetch`，它**永远**
- * 分不出「写进了库」和「写进了 React state」。持久化那一条只有真实浏览器 +
- * 真实 PostgreSQL 证得了——真实写路径已经没有了，所以本文件不再需要那条持久化证明；
- * 唯一仍然真实存在的写路径（URL 导入）由下方「从 GitHub 导入」那条测试覆盖。
+ * 此处使用模拟 fetch 验证客户端请求与界面反馈，跨刷新持久化另由真实浏览器和数据库验证。
  *
  * 这里证的是**请求与渲染的形状**：
  *   ① 空结果渲染**真实空态**，不生成任何示例 skill；
  *   ② 列表读取失败态回显后端**真实错误信封**：reasonCode ＋ HTTP 状态，不糊成「加载失败」；
  *   ③ tag 过滤真的生效；
  *   ④ 「从 GitHub 导入」打的是契约的路径与方法，成功后真的刷新列表。
+ *   ⑤ 从模板保存组织草稿只写当前组织的目录，服务端确认后才显示成功入口。
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Entry } from "@repo/contracts/ai-catalog-admin";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { GUEST_SKILL_DRAFTS_STORAGE_KEY } from "@/lib/guest-skills-agents-store";
 
-const viewer = vi.hoisted(() => ({ role: "admin" }));
+const viewer = vi.hoisted(() => ({ role: "admin", path: "/skill" }));
 vi.mock("@/components/session/session-provider", () => ({
   useSession: () => ({
-    session: { currentOrgId: "org-520" },
+    session: { currentOrgId: "org-520", sessionToken: "tok-520" },
     identity: { org: { name: "测试组织" }, orgRole: viewer.role },
   }),
 }));
@@ -38,8 +35,8 @@ vi.mock("@/components/session/session-provider", () => ({
  * `/skill?screen=catalog`，必须回到真的点进来的那个屏）。
  */
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/skill",
-  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => viewer.path,
+  useSearchParams: () => new URLSearchParams(viewer.path === "/org-admin/skill" ? "screen=library" : ""),
 }));
 
 import { SkillCatalogLive } from "@/components/skill/skill-catalog-live";
@@ -87,7 +84,16 @@ describe("#520 Skill 库屏接真实 API", () => {
   });
 
   afterEach(() => {
+    viewer.path = "/skill";
     vi.unstubAllGlobals();
+  });
+
+  it("组织目录会话失效时显示 401，不以访客列表代替", async () => {
+    viewer.path = "/org-admin/skill";
+    install(() => jsonResponse({ error: "unauthorized", traceId: "expired-520" }, 401));
+    render(<SkillCatalogLive />);
+    expect(await screen.findByTestId("skill-catalog-error")).toHaveTextContent("401");
+    expect(screen.queryByTestId("skill-catalog-list")).toBeNull();
   });
 
   it("空结果渲染真实空态，不生成任何示例 skill", async () => {
@@ -98,6 +104,7 @@ describe("#520 Skill 库屏接真实 API", () => {
     // 反空转：确实是「读成功且为空」，不是「还在加载」。
     expect(screen.queryByTestId("skill-catalog-loading")).toBeNull();
     expect(screen.queryByTestId("skill-catalog-error")).toBeNull();
+    expect(screen.queryByTestId("skill-entry-points")).toBeNull();
     expect(screen.queryByTestId("skill-catalog-list")).toBeNull();
 
     const list = calls.find((c) => c.method === "GET" && c.pathname === "/skills");
@@ -211,8 +218,7 @@ describe("#520 Skill 库屏接真实 API", () => {
    *   · 「从 GitHub 导入」tab 打开的就是真实组件 `SkillUrlImportPanel`，
    *     点「确认导入」真的打 `POST /admin/skills/url-imports`，请求体形状对，
    *     导入成功后真的触发一次 `GET /skills` 刷新（`onImported` 接的是真实 `load`）。
-   *   · 「从市场挑一个改」tab 只显示「未接后端」的如实说明，**不发任何网络请求**——
-   *     防止有人为了让界面看起来完整而悄悄塞进 mock 数字或死按钮。
+   *   · 「从目录模板复制为草稿」在组织内走组织目录的创建接口，保留失败后的重试路径。
    */
   describe("新建 Skill 两条路径（F192 之后）", () => {
     it("默认 tab 是「从 GitHub 导入」：点 skill-create-open 后 SkillUrlImportPanel 立即可见，不需要先选 tab", async () => {
@@ -281,20 +287,90 @@ describe("#520 Skill 库屏接真实 API", () => {
       expect(listCallsAfterImport.length).toBeGreaterThanOrEqual(2);
     });
 
-    it("切到「从市场挑一个改」：只显示未接后端的说明，不发任何网络请求", async () => {
-      install(() => jsonResponse({ items: [], total: 0 }));
-      render(<SkillCatalogLive />);
-      await waitFor(() => expect(screen.getByTestId("skill-catalog-empty")).toBeTruthy());
+    const draftName = "季度竞品简报";
+    const prompt = "按销售区域输出竞品差异与行动建议。";
+    const createPath = `/organizations/${ORG}/ai-catalog`;
+    function savedDraft() {
+      return jsonResponse(Entry.parse({
+        orgId: ORG, id: "sk-org-520", kind: "skill", entityType: "skill", name: draftName,
+        description: "竞品差异分析", avatarUrl: null, versionId: "sv-org-520",
+        scope: "organization", published: false, enabled: true, authoredByMe: true, hasDraft: true,
+      }), 201);
+    }
 
-      const callsBefore = calls.length;
+    async function openTemplate(save: () => Response | Promise<Response>) {
+      viewer.path = "/org-admin/skill";
+      install(({ method, pathname }) => {
+        if (method === "GET" && pathname === "/skills") return jsonResponse({ items: [], total: 0 });
+        if (method === "POST" && pathname === createPath) return save();
+        return jsonResponse({ error: "Unexpected endpoint" }, 404);
+      });
+      render(<SkillCatalogLive />);
+      await screen.findByTestId("skill-catalog-empty");
       fireEvent.click(screen.getByTestId("skill-create-open"));
       fireEvent.click(screen.getByTestId("skill-create-mode-market"));
+      fireEvent.change(screen.getByTestId("skill-fork-name-input"), { target: { value: draftName } });
+      fireEvent.change(screen.getByTestId("skill-fork-prompt-input"), { target: { value: prompt } });
+      expect(calls.filter(call => call.method === "POST")).toHaveLength(0);
+    }
 
-      expect(screen.getByTestId("skill-create-market-unavailable")).toBeTruthy();
-      expect(screen.getByTestId("skill-create-market-unavailable").textContent).toContain("还没有后端");
-      // 没有假数字、没有可点的「浏览」按钮。
-      expect(screen.queryByText(/已同步/)).toBeNull();
-      expect(calls.length).toBe(callsBefore);
+    function expectDraftRequests(count: number) {
+      const writes = calls.filter(call => call.method === "POST");
+      expect(writes).toHaveLength(count);
+      for (const write of writes) {
+        expect(write).toMatchObject({
+          pathname: createPath,
+          body: { kind: "skill", input: { name: draftName, content: expect.stringContaining(prompt) } },
+        });
+      }
+      expect(window.localStorage.getItem(GUEST_SKILL_DRAFTS_STORAGE_KEY)).toBeNull();
+    }
+
+    it("等组织目录确认保存后才提供我的草稿入口，不写访客草稿", async () => {
+      let confirm!: (response: Response) => void;
+      const pending = new Promise<Response>(resolve => { confirm = resolve; });
+      await openTemplate(() => pending);
+      fireEvent.click(screen.getByTestId("skill-fork-submit"));
+      await waitFor(() => expectDraftRequests(1));
+      expect(screen.queryByTestId("skill-fork-drafts")).toBeNull();
+      expect(screen.queryByTestId("skill-catalog-notice")).toBeNull();
+      expect(screen.queryByTestId("skill-catalog-list")).toBeNull();
+      confirm(savedDraft());
+      expect(await screen.findByTestId("skill-fork-drafts")).toHaveAttribute("href", "/org-admin/skill?screen=drafts");
+      await waitFor(() => expect(screen.getByTestId("skill-fork-drafts")).toHaveFocus());
+      expectDraftRequests(1);
+    });
+
+    it("组织管理链接带 guest=1 时仍按已登录的组织会话保存", async () => {
+      const previous = window.location.href;
+      window.history.replaceState({}, "", "/org-admin/skill?screen=library&guest=1");
+      try {
+        await openTemplate(savedDraft);
+        fireEvent.click(screen.getByTestId("skill-fork-submit"));
+        expect(await screen.findByTestId("skill-fork-drafts")).toBeVisible();
+        expectDraftRequests(1);
+      } finally {
+        window.history.replaceState({}, "", previous);
+      }
+    });
+
+    it("组织草稿保存失败时提示错误、保留输入，原表单可以重试", async () => {
+      let attempts = 0;
+      await openTemplate(() => ++attempts === 1
+        ? jsonResponse({ error: "save_failed", traceId: "retry-520" }, 503)
+        : savedDraft());
+      fireEvent.click(screen.getByTestId("skill-fork-submit"));
+      const modal = within(screen.getByTestId("skill-create-modal"));
+      expect(await modal.findByRole("alert")).not.toBeEmptyDOMElement();
+      expect(modal.getByTestId("skill-fork-name-input")).toHaveValue(draftName);
+      expect(modal.getByTestId("skill-fork-prompt-input")).toHaveValue(prompt);
+      expect(screen.queryByTestId("skill-fork-drafts")).toBeNull();
+      expect(screen.queryByTestId("skill-catalog-notice")).toBeNull();
+      expect(screen.queryByTestId("skill-catalog-list")).toBeNull();
+      expectDraftRequests(1);
+      fireEvent.click(modal.getByTestId("skill-fork-submit"));
+      expect(await screen.findByTestId("skill-fork-drafts")).toHaveAttribute("href", "/org-admin/skill?screen=drafts");
+      expectDraftRequests(2);
     });
   });
 
@@ -320,6 +396,7 @@ describe("#520 Skill 库屏接真实 API", () => {
 
       fireEvent.click(screen.getByTestId("skill-create-modal-close"));
       expect(screen.queryByTestId("skill-create-modal")).toBeNull();
+      await waitFor(() => expect(screen.getByTestId("skill-create-open")).toHaveFocus());
     });
   });
 
@@ -451,7 +528,8 @@ describe("#520 Skill 库屏接真实 API", () => {
       await waitFor(() => expect(screen.getByTestId("skill-catalog-list")).toBeTruthy());
       fireEvent.click(screen.getByTestId("skill-catalog-row-sk-wave2"));
       const panel = screen.getByTestId("skill-detail-panel");
-      expect(within(panel).getByTestId("skill-detail-edit-source").getAttribute("href")).toBe("/platform-admin/skill/sk-wave2?from=%2Fskill");
+      const editor = within(panel).getByRole("link", { name: "编辑源码" });
+      expect(editor).toHaveAttribute("href", "/platform-admin/skill/sk-wave2?from=%2Fskill");
       expect(panel.textContent).toContain("销售");
       expect(calls.filter((c) => c.pathname.startsWith("/skills/"))).toHaveLength(0);
       expect(screen.queryByTestId("skill-detail-error")).toBeNull();

@@ -1,13 +1,34 @@
-import type { AdminModuleMeta, AdminScope } from "@/lib/admin-nav-metadata";
-import { adminNavigationEn, adminNavigationZhCN } from "@/lib/i18n/namespaces/admin-navigation";
+import type { AdminNavGroup } from "@/lib/admin-nav-metadata";
+import { adminNavigationEn, adminNavigationGroupKeys, adminNavigationZhCN } from "@/lib/i18n/namespaces/admin-navigation";
 
 const normalized = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s/-]+/g, "");
 
-export function matchesModule(item: AdminModuleMeta, scope: AdminScope, query: string, extra: string[] = []) {
-  if (!query.trim()) return true;
-  const name = `adminNavigation.item.${item.key}` as const;
-  const category = scope === "platform" ? "adminNavigation.platform" : "adminNavigation.org";
-  const fields = [item.href, adminNavigationZhCN[name], adminNavigationEn[name],
-    adminNavigationZhCN[category], adminNavigationEn[category], ...extra].map(normalized);
-  return query.trim().split(/\s+/).map(normalized).every(term => fields.some(field => field.includes(term)));
+/** Search only the groups authorized by the caller. Stable ties keep scope and navigation order. */
+export function searchModules(groups: AdminNavGroup[], query: string) {
+  const entries = groups.flatMap(({ group, scope, items }) => items.map(item => ({ ...item, group, scope })));
+  const raw = query.normalize("NFKC").trim().toLowerCase();
+  const text = raw.startsWith("/") ? raw.replace(/\/+$/, "") : raw;
+  if (!text) return entries;
+
+  const terms = text.split(/\s+/).map(term => term.includes("/") ? term : normalized(term));
+  const titleQuery = normalized(text);
+  return entries.flatMap(item => {
+    const name = `adminNavigation.item.${item.key}` as const;
+    const description = `adminNavigation.description.${item.key}` as const;
+    const scope = item.scope === "platform" ? "adminNavigation.platform" : "adminNavigation.org";
+    const groupKey = adminNavigationGroupKeys[item.group];
+    const titles = [adminNavigationZhCN[name], adminNavigationEn[name]].map(normalized);
+    const details = [adminNavigationZhCN, adminNavigationEn].flatMap(messages => [
+      messages[scope], groupKey ? messages[groupKey] : item.group, messages[description],
+    ]);
+    const fields = [...titles, ...[item.href, ...details].map(normalized)];
+    // Preserve path separators so /admin/members cannot match /platform-admin/members.
+    const matches = terms.every(term => term.includes("/")
+      ? item.href.includes(term)
+      : fields.some(field => field.includes(term)));
+    if (!matches) return [];
+
+    const rank = item.href === text ? 0 : titles.includes(titleQuery) ? 1 : 2;
+    return [{ item, rank }];
+  }).sort((a, b) => a.rank - b.rank).map(result => result.item);
 }
