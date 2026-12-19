@@ -444,19 +444,19 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target?.isContentEditable) return;
-      if (typeof document !== "undefined" && document.querySelector('[role="dialog"]')) return;
       const k = e.key.toLowerCase();
-      if (e.key === "?" || (e.shiftKey && k === "/")) {
-        e.preventDefault();
-        setShowShortcutsHelp((v) => !v);
-        return;
-      }
-      if (k === "escape") {
+      if (k === "escape" && !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable)) {
         setShowShortcutsHelp(false);
         setShowRoster(false);
         setShowEmoteWheel(false);
         if (focusedMonitor) exitMonitorFocus();
+        return;
+      }
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || target?.isContentEditable) return;
+      if (typeof document !== "undefined" && document.querySelector('[role="dialog"]')) return;
+      if (e.key === "?" || (e.shiftKey && k === "/")) {
+        e.preventDefault();
+        setShowShortcutsHelp((v) => !v);
         return;
       }
       if (k === "h") {
@@ -1238,96 +1238,131 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
         </div>
       ) : (
         <>
-          {/* Top-left Space Identity + Camera Modes */}
-          <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 px-2.5 py-1.5 shadow-sm backdrop-blur">
-            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{tpl.code}</span>
-            <span className="text-xs font-semibold text-card-foreground">{spaceConfig.customName}</span>
-            <span className="text-[11px] text-muted-foreground">({tpl.size} · {spaceConfig.monitors.filter((m) => m.enabled).length} 屏)</span>
-            <div className="mx-1 h-4 w-px bg-border" />
-            <Button type="button" size="sm" variant={cameraMode === "orbit" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("orbit")}>
-              <Camera className="h-3 w-3" />自由视角
-            </Button>
-            <Button type="button" size="sm" variant={cameraMode === "third_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("third_person")}>
-              <Gamepad2 className="h-3 w-3" />第三人称
-            </Button>
-            <Button type="button" size="sm" variant={cameraMode === "first_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("first_person")}>
-              <Eye className="h-3 w-3" />第一人称
-            </Button>
-          </div>
+          {/* Unified Responsive Top HUD + Zero-Overlap Banner Stack */}
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Top-left Space Identity + Camera Modes */}
+              <div
+                data-testid="spatial-top-left-bar"
+                className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-border/80 bg-background/90 px-2 py-1 shadow-sm backdrop-blur"
+              >
+                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{tpl.code}</span>
+                <span className="max-w-36 truncate text-xs font-semibold text-card-foreground">{spaceConfig.customName}</span>
+                <span className="hidden text-[11px] text-muted-foreground xl:inline">({tpl.size} · {spaceConfig.monitors.filter((m) => m.enabled).length} 屏)</span>
+                <div className="mx-0.5 h-4 w-px bg-border" />
+                <Button type="button" size="sm" variant={cameraMode === "orbit" ? "secondary" : "ghost"} className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => setCameraMode("orbit")}>
+                  <Camera className="h-3 w-3" />自由
+                </Button>
+                <Button type="button" size="sm" variant={cameraMode === "third_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => setCameraMode("third_person")}>
+                  <Gamepad2 className="h-3 w-3" />第三人称
+                </Button>
+                <Button type="button" size="sm" variant={cameraMode === "first_person" ? "secondary" : "ghost"} className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => setCameraMode("first_person")}>
+                  <Eye className="h-3 w-3" />第一人称
+                </Button>
+              </div>
 
-          {/* Top-right Studio Actions */}
-          <div className="absolute right-3 top-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 p-1.5 shadow-sm backdrop-blur">
-            <Button
-              type="button"
-              size="sm"
-              variant={showRoster ? "secondary" : "outline"}
-              className="h-7 gap-1 text-xs"
-              data-testid="spatial-roster-btn"
-              aria-label="查看在线成员名册"
-              onClick={() => setShowRoster((v) => !v)}
-            >
-              <Users className="h-3.5 w-3.5 text-success" />{peers.length + 1} 人在线
-            </Button>
-            <Button type="button" size="sm" variant={standupActive ? "primary" : "outline"} className="h-7 gap-1 text-xs" onClick={() => setStandupActive((v) => !v)}>
-              <Sparkles className="h-3.5 w-3.5" />{standupActive ? `AI 站会 ${standupSeconds}s` : "AI 主持站会"}
-            </Button>
-            <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onOpenAvatarStudio} data-testid="open-avatar-studio-btn">
-              <UserCheck className="h-3.5 w-3.5" />定制 Avatar
-            </Button>
-            <Button type="button" size="sm" variant="primary" className="h-7 gap-1 text-xs" onClick={onOpenSpaceConfigurator} data-testid="open-space-config-btn">
-              <SlidersHorizontal className="h-3.5 w-3.5" />20 空间 / 多屏配置
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7"
-              disabled={exportingGlb}
-              title="导出 Sand3D GLB 模型"
-              aria-label="导出 Sand3D GLB 模型"
-              onClick={() => {
-                if (!sceneRef.current || exportingGlb) return;
-                setExportingGlb(true);
-                showToast("正在导出 3D 空间 GLB 模型…");
-                void exportSpatialOfficeGlb(sceneRef.current, `${tpl.templateId}.glb`)
-                  .then(() => showToast(`已导出 GLB：${tpl.templateId}.glb`))
-                  .catch(() => showToast("导出 GLB 失败，请稍后重试"))
-                  .finally(() => setExportingGlb(false));
-              }}
-            >
-              <Download className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7"
-              data-testid="spatial-clean-view-btn"
-              title="纯净影院模式 (H)"
-              aria-label="纯净影院模式"
-              onClick={() => setCleanView(true)}
-            >
-              <EyeOff className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant={showShortcutsHelp ? "secondary" : "ghost"}
-              className="h-7 w-7"
-              data-testid="spatial-help-btn"
-              title="操作与快捷键指南 (?)"
-              aria-label="操作与快捷键指南"
-              onClick={() => setShowShortcutsHelp((v) => !v)}
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-            </Button>
-          </div>
+              {/* Top-right Studio Actions */}
+              <div
+                data-testid="spatial-top-right-bar"
+                className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-border/80 bg-background/90 p-1 shadow-sm backdrop-blur"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showRoster ? "secondary" : "outline"}
+                  className="h-7 gap-1 px-2 text-xs"
+                  data-testid="spatial-roster-btn"
+                  aria-label="查看在线成员名册"
+                  onClick={() => setShowRoster((v) => !v)}
+                >
+                  <Users className="h-3.5 w-3.5 text-success" />{peers.length + 1} 人
+                </Button>
+                <Button type="button" size="sm" variant={standupActive ? "primary" : "outline"} className="h-7 gap-1 px-2 text-xs" onClick={() => setStandupActive((v) => !v)}>
+                  <Sparkles className="h-3.5 w-3.5" />{standupActive ? `站会 ${standupSeconds}s` : "AI 站会"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 px-2 text-xs"
+                  onClick={() => {
+                    setShowRoster(false);
+                    setShowShortcutsHelp(false);
+                    setShowEmoteWheel(false);
+                    onOpenAvatarStudio();
+                  }}
+                  data-testid="open-avatar-studio-btn"
+                >
+                  <UserCheck className="h-3.5 w-3.5" />Avatar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  className="h-7 gap-1 px-2 text-xs"
+                  onClick={() => {
+                    setShowRoster(false);
+                    setShowShortcutsHelp(false);
+                    setShowEmoteWheel(false);
+                    dismissOnboarding();
+                    onOpenSpaceConfigurator();
+                  }}
+                  data-testid="open-space-config-btn"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />空间配置
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7"
+                  disabled={exportingGlb}
+                  title="导出 Sand3D GLB 模型"
+                  aria-label="导出 Sand3D GLB 模型"
+                  onClick={() => {
+                    if (!sceneRef.current || exportingGlb) return;
+                    setExportingGlb(true);
+                    showToast("正在导出 3D 空间 GLB 模型…");
+                    void exportSpatialOfficeGlb(sceneRef.current, `${tpl.templateId}.glb`)
+                      .then(() => showToast(`已导出 GLB：${tpl.templateId}.glb`))
+                      .catch(() => showToast("导出 GLB 失败，请稍后重试"))
+                      .finally(() => setExportingGlb(false));
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7"
+                  data-testid="spatial-clean-view-btn"
+                  title="纯净影院模式 (H)"
+                  aria-label="纯净影院模式"
+                  onClick={() => setCleanView(true)}
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={showShortcutsHelp ? "secondary" : "ghost"}
+                  className="h-7 w-7"
+                  data-testid="spatial-help-btn"
+                  title="操作与快捷键指南 (?)"
+                  aria-label="操作与快捷键指南"
+                  onClick={() => setShowShortcutsHelp((v) => !v)}
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
 
-          {/* Unified Stacked Top Banners (Zero-Overlap Guarantee) */}
-          <div
-            data-testid="spatial-top-banner-stack"
-            className="pointer-events-none absolute left-1/2 top-16 z-10 flex w-full max-w-xl -translate-x-1/2 flex-col items-center gap-1.5 px-3"
-          >
+            {/* Unified Stacked Top Banners (Zero-Overlap Guarantee) */}
+            <div
+              data-testid="spatial-top-banner-stack"
+              className="flex w-full flex-col items-center gap-1.5"
+            >
             {nearbyPeers.length > 0 && (
               <div
                 role="status"
@@ -1390,6 +1425,7 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
                 {actionToast}
               </div>
             )}
+          </div>
           </div>
 
           {/* First-Run Onboarding Guide Card */}
@@ -1522,80 +1558,87 @@ export const SpatialOfficeView = React.memo(function SpatialOfficeView({
         </div>
       )}
 
-      {/* Bottom-left Interactive Click-to-Teleport 2D Mini-Map Radar */}
+      {/* Unified Bottom Row: Radar (left) + Controls (center) — Zero Overlap */}
       {!cleanView && (
-        <div className="absolute bottom-3 left-3 z-10 rounded-xl border border-border/80 bg-background/85 p-2 shadow-sm backdrop-blur">
-          <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-muted-foreground">
-            <span>战术雷达</span>
-            <button
-              type="button"
-              aria-label={showMiniMap ? "收起战术雷达" : "展开战术雷达"}
-              onClick={() => setShowMiniMap((v) => !v)}
-              className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Minimize2 className="h-3 w-3" />
-            </button>
-          </div>
-          {showMiniMap && (
-            <button
-              type="button"
-              aria-label="点击小地图快速移动"
-              onClick={(ev) => {
-                const rect = ev.currentTarget.getBoundingClientRect();
-                const nx = (ev.clientX - rect.left) / rect.width;
-                const nz = (ev.clientY - rect.top) / rect.height;
-                walkTargetRef.current = {
-                  x: (nx - 0.5) * (tpl.dimensions.width - 1.6),
-                  z: (nz - 0.5) * (tpl.dimensions.depth - 1.6),
-                };
-                setSeated(false);
-              }}
-              className="relative block h-20 w-28 overflow-hidden rounded-md border border-border bg-muted/60 transition-colors hover:border-primary/60"
-            >
-              {/* Self dot with directional heading pointer */}
-              <span
-                title="我"
-                style={{
-                  left: `${Math.max(8, Math.min(92, ((hudPos.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
-                  top: `${Math.max(8, Math.min(92, ((hudPos.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
-                  transform: `translate(-50%, -50%) rotate(${Math.round((-hudPos.yaw * 180) / Math.PI)}deg)`,
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex items-end justify-between gap-2">
+          <div
+            data-testid="spatial-bottom-radar"
+            className="pointer-events-auto shrink-0 rounded-xl border border-border/80 bg-background/85 p-2 shadow-sm backdrop-blur"
+          >
+            <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-muted-foreground">
+              <span>战术雷达</span>
+              <button
+                type="button"
+                aria-label={showMiniMap ? "收起战术雷达" : "展开战术雷达"}
+                onClick={() => setShowMiniMap((v) => !v)}
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Minimize2 className="h-3 w-3" />
+              </button>
+            </div>
+            {showMiniMap && (
+              <button
+                type="button"
+                aria-label="点击小地图快速移动"
+                onClick={(ev) => {
+                  const rect = ev.currentTarget.getBoundingClientRect();
+                  const nx = (ev.clientX - rect.left) / rect.width;
+                  const nz = (ev.clientY - rect.top) / rect.height;
+                  walkTargetRef.current = {
+                    x: (nx - 0.5) * (tpl.dimensions.width - 1.6),
+                    z: (nz - 0.5) * (tpl.dimensions.depth - 1.6),
+                  };
+                  setSeated(false);
                 }}
-                className="absolute h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background after:absolute after:-top-1.5 after:left-1/2 after:h-1.5 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-primary"
-              />
-              {peers.map((peer) => (
+                className="relative block h-20 w-28 overflow-hidden rounded-md border border-border bg-muted/60 transition-colors hover:border-primary/60"
+              >
+                {/* Self dot with directional heading pointer */}
                 <span
-                  key={peer.userId}
-                  title={peer.displayName}
+                  title="我"
                   style={{
-                    left: `${Math.max(8, Math.min(92, ((peer.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
-                    top: `${Math.max(8, Math.min(92, ((peer.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+                    left: `${Math.max(8, Math.min(92, ((hudPos.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
+                    top: `${Math.max(8, Math.min(92, ((hudPos.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+                    transform: `translate(-50%, -50%) rotate(${Math.round((-hudPos.yaw * 180) / Math.PI)}deg)`,
                   }}
-                  className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
+                  className="absolute h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background after:absolute after:-top-1.5 after:left-1/2 after:h-1.5 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-primary"
                 />
-              ))}
-            </button>
-          )}
+                {peers.map((peer) => (
+                  <span
+                    key={peer.userId}
+                    title={peer.displayName}
+                    style={{
+                      left: `${Math.max(8, Math.min(92, ((peer.x + tpl.dimensions.width / 2) / tpl.dimensions.width) * 100))}%`,
+                      top: `${Math.max(8, Math.min(92, ((peer.z + tpl.dimensions.depth / 2) / tpl.dimensions.depth) * 100))}%`,
+                    }}
+                    className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-success"
+                  />
+                ))}
+              </button>
+            )}
+          </div>
+
+          <div
+            data-testid="spatial-bottom-controls"
+            className="pointer-events-auto mx-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-border/80 bg-background/90 px-2.5 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur"
+          >
+            <span className="hidden 2xl:inline">单击走动 · WASD · Space 跳 · F 入座 · V 视角</span>
+            <div className="mx-0.5 hidden h-3.5 w-px bg-border 2xl:block" />
+            <Button type="button" size="sm" variant={seated ? "secondary" : "ghost"} className="h-6 rounded-full px-2 text-xs" onClick={toggleSeat}>
+              {seated ? "起身" : "入座"}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-6 rounded-full px-2 text-xs" onClick={triggerJump}>
+              跳跃
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-6 rounded-full px-2 text-xs" onClick={resetCamera}>
+              重置视角
+            </Button>
+            <Button type="button" size="sm" variant={showEmoteWheel ? "primary" : "ghost"} className="h-6 gap-1 rounded-full px-2 text-xs" onClick={() => setShowEmoteWheel((v) => !v)}>
+              <Smile className="h-3.5 w-3.5" />表情
+            </Button>
+          </div>
+          <div className="hidden w-12 shrink-0 xl:block" aria-hidden />
         </div>
       )}
-
-      {/* Bottom-center Gaming Controls Hint & Quick Avatar Actions */}
-      <div className="absolute bottom-3 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-background/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
-        <span className="hidden 2xl:inline">单击地面走动 · WASD/Shift 疾跑 · Space 跳 · F 入座 · V 视角 · Q/R 转向</span>
-        <span className="hidden lg:inline 2xl:hidden">单击走动 · WASD · Space 跳 · F 座</span>
-        <div className="mx-0.5 hidden h-3.5 w-px bg-border lg:block" />
-        <Button type="button" size="sm" variant={seated ? "secondary" : "ghost"} className="h-6 rounded-full px-2 text-xs" onClick={toggleSeat}>
-          {seated ? "起身" : "入座"}
-        </Button>
-        <Button type="button" size="sm" variant="ghost" className="h-6 rounded-full px-2 text-xs" onClick={triggerJump}>
-          跳跃
-        </Button>
-        <Button type="button" size="sm" variant="ghost" className="h-6 rounded-full px-2 text-xs" onClick={resetCamera}>
-          重置视角
-        </Button>
-        <Button type="button" size="sm" variant={showEmoteWheel ? "primary" : "ghost"} className="h-6 gap-1 rounded-full px-2 text-xs" onClick={() => setShowEmoteWheel((v) => !v)}>
-          <Smile className="h-3.5 w-3.5" />表情
-        </Button>
-      </div>
 
       {showEmoteWheel && (
         <div className="animate-wsx-card-enter motion-reduce:animate-none absolute bottom-14 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full border border-border bg-popover px-3 py-1.5 shadow-lg">
