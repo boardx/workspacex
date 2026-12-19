@@ -991,6 +991,12 @@ fn ollama_binary_candidates() -> Vec<String> {
     }
     #[cfg(target_os = "windows")]
     {
+        if let Ok(user_profile) = std::env::var("USERPROFILE") {
+            let trimmed = user_profile.trim();
+            if !trimmed.is_empty() {
+                candidates.push(format!("{trimmed}\\.workspacex\\runtime\\ollama\\ollama.exe"));
+            }
+        }
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
             let trimmed = local_app_data.trim();
             if !trimmed.is_empty() {
@@ -1091,6 +1097,131 @@ pub async fn ensure_ollama_running_silent(
     Err("OLLAMA_STARTING".to_string())
 }
 
+#[cfg(target_os = "windows")]
+fn managed_windows_ollama_dir() -> Option<std::path::PathBuf> {
+    std::env::var("USERPROFILE")
+        .ok()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .map(|p| std::path::PathBuf::from(p).join(".workspacex").join("runtime").join("ollama"))
+}
+
+/// Ensures local Ollama is installed and running silently with zero user intervention.
+/// On Windows, if `ollama.exe` is not yet installed anywhere on the machine, automatically
+/// downloads and extracts the portable `ollama-windows-amd64.zip` into
+/// `%USERPROFILE%\.workspacex\runtime\ollama` (no UAC prompt, no terminal window) and launches
+/// `ollama.exe serve` silently in the background.
+pub async fn ensure_ollama_installed_and_running_silent(
+    client: &reqwest::Client,
+    base_url: &str,
+    max_wait_polls: usize,
+) -> Result<bool, String> {
+    match ensure_ollama_running_silent(client, base_url, max_wait_polls).await {
+        Ok(started) => return Ok(started),
+        Err(err) if err != "OLLAMA_NOT_INSTALLED" => return Err(err),
+        Err(_) => {}
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use futures_util::StreamExt;
+        use std::os::windows::process::CommandExt;
+        use tokio::io::AsyncWriteExt;
+
+        let Some(install_dir) = managed_windows_ollama_dir() else {
+            return Err("OLLAMA_NOT_INSTALLED".to_string());
+        };
+        let exe_path = install_dir.join("ollama.exe");
+        if !exe_path.is_file() {
+            if tokio::fs::create_dir_all(&install_dir).await.is_err() {
+                return Err("OLLAMA_INSTALL_DIR_FAILED".to_string());
+            }
+            let zip_part = install_dir.join("ollama-windows-amd64.zip.part");
+            let zip_final = install_dir.join("ollama-windows-amd64.zip");
+            let download_urls = [
+                "https://gh-proxy.com/https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip",
+                "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip",
+            ];
+            let dl_client = reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(20))
+                .timeout(Duration::from_secs(600))
+                .build()
+                .unwrap_or_else(|_| client.clone());
+
+            let mut downloaded = false;
+            for url in download_urls {
+                let Ok(resp) = dl_client.get(url).send().await else {
+                    continue;
+                };
+                if !resp.status().is_success() {
+                    continue;
+                }
+                let Ok(mut file) = tokio::fs::File::create(&zip_part).await else {
+                    continue;
+                };
+                let mut stream = resp.bytes_stream();
+                let mut write_ok = true;
+                while let Some(chunk_res) = stream.next().await {
+                    match chunk_res {
+                        Ok(chunk) => {
+                            if file.write_all(&chunk).await.is_err() {
+                                write_ok = false;
+                                break;
+                            }
+                        }
+                        Err(_) => {
+                            write_ok = false;
+                            break;
+                        }
+                    }
+                }
+                let _ = file.flush().await;
+                drop(file);
+                if write_ok && tokio::fs::rename(&zip_part, &zip_final).await.is_ok() {
+                    downloaded = true;
+                    break;
+                }
+                let _ = tokio::fs::remove_file(&zip_part).await;
+            }
+
+            if !downloaded {
+                return Err("OLLAMA_AUTO_DOWNLOAD_FAILED".to_string());
+            }
+
+            let ps_script = format!(
+                "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
+                zip_final.to_string_lossy().replace('\'', "''"),
+                install_dir.to_string_lossy().replace('\'', "''"),
+            );
+            let extract_ok = tokio::task::spawn_blocking(move || {
+                std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-NonInteractive", "-Command", &ps_script])
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .creation_flags(0x0800_0000)
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false)
+            })
+            .await
+            .unwrap_or(false);
+            let _ = tokio::fs::remove_file(&zip_final).await;
+
+            if !extract_ok || !exe_path.is_file() {
+                return Err("OLLAMA_AUTO_EXTRACT_FAILED".to_string());
+            }
+        }
+
+        return ensure_ollama_running_silent(client, base_url, max_wait_polls.max(40)).await;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("OLLAMA_NOT_INSTALLED".to_string())
+    }
+}
+
 async fn core_models_start_ollama(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let isolated = state.is_isolated();
     let base = match state.resolve_ollama_base_url() {
@@ -1144,20 +1275,20 @@ async fn core_models_start_ollama(State(state): State<Arc<GatewayState>>) -> imp
             .into_response();
     }
 
-    match ensure_ollama_running_silent(&state.client, &base, 16).await {
+    match ensure_ollama_installed_and_running_silent(&state.client, &base, 40).await {
         Ok(started) => Json(json!({
             "ok": true,
             "ollama_running": true,
             "started": started,
         }))
         .into_response(),
-        Err(code) if code == "OLLAMA_NOT_INSTALLED" => Json(json!({
+        Err(code) if code == "OLLAMA_NOT_INSTALLED" || code == "OLLAMA_AUTO_DOWNLOAD_FAILED" => Json(json!({
             "ok": false,
             "ollama_running": false,
             "ollama_installed": false,
             "started": false,
-            "errorCode": "OLLAMA_NOT_INSTALLED",
-            "error": "未找到本机 Ollama 可执行文件，请先下载安装 Ollama"
+            "errorCode": code,
+            "error": "本地 AI 引擎自动准备未完成，请检查网络连接后重试"
         }))
         .into_response(),
         Err(_) => Json(json!({
@@ -1331,10 +1462,10 @@ async fn core_models_pull(
         }
     }
 
-    // Transparently ensure local Ollama is running before pulling an Ollama model
-    // so users never have to manually launch Ollama first.
+    // Transparently ensure local Ollama is installed & running before pulling an Ollama model
+    // so Windows/macOS users never have to manually install or launch Ollama first.
     if !is_non_ollama && !state.is_isolated() {
-        let _ = ensure_ollama_running_silent(&state.client, &ollama_base, 16).await;
+        let _ = ensure_ollama_running_silent(&state.client, &ollama_base, 8).await;
     }
 
     let is_resuming = previous.as_ref().map(|p| p.resumable).unwrap_or(false) || prev_dl > 0;

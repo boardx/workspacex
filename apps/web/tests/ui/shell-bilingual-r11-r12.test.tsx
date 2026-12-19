@@ -322,7 +322,6 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     expect(screen.getByTestId("catalog-disk-space-warning")).toHaveTextContent(
       "Insufficient disk space",
     );
-    expect(screen.getByTestId("models-start-ollama-btn")).toHaveTextContent("Start Local Ollama");
     expect(screen.getByTestId("catalog-delete-qwen3-5-4b")).toHaveTextContent("Delete");
     expect(screen.getByTestId("catalog-pause-qwen3-asr-0-6b-int8")).toHaveTextContent("Pause");
     expect(screen.getByTestId("catalog-cancel-qwen3-asr-0-6b-int8")).toHaveTextContent("Cancel");

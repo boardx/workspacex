@@ -89,11 +89,6 @@ describe("ModelRoutingPolicyPanel desktop-web parity", () => {
 
     render(<ModelRoutingPolicyPanel initialTab="models" />);
 
-    const startBtn = await screen.findByTestId("models-start-ollama-btn");
-    expect(startBtn.textContent).toContain("启动本地 Ollama");
-
-    fireEvent.click(startBtn);
-
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/_core/models/start-ollama",
@@ -126,9 +121,6 @@ describe("ModelRoutingPolicyPanel desktop-web parity", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<ModelRoutingPolicyPanel initialTab="models" />);
-
-    const startBtn = await screen.findByTestId("models-start-ollama-btn");
-    fireEvent.click(startBtn);
 
     const notice = await screen.findByTestId("catalog-notice");
     expect(notice.textContent).toContain("启动本地 Ollama 失败");

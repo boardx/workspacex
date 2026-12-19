@@ -1515,37 +1515,68 @@ async fn pull_ollama_streaming(
     ollama_name: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
 ) {
-    let url = format!("{}/api/pull", ollama_base.trim_end_matches('/'));
-    let resp = match client
-        .post(&url)
-        .json(&json!({ "name": ollama_name, "stream": true }))
-        .send()
-        .await
+    // Transparently ensure local Ollama is installed & running inside the background task
+    // so Windows users never hit instant 0% failure on a fresh PC.
+    update_pull_progress(pulls_map, model_id, |st| {
+        st.status = "downloading".to_string();
+        st.message = "正在自动准备本地 AI 引擎（无需手动启动）…".to_string();
+        st.updated_at = now_ms();
+    });
+    if let Err(reason) =
+        crate::gateway::ensure_ollama_installed_and_running_silent(client, ollama_base, 40).await
     {
-        Ok(r) if r.status().is_success() => r,
-        Ok(r) => {
-            let code = r.status().as_u16();
-            update_pull_progress(pulls_map, model_id, |st| {
-                st.status = "error".to_string();
-                st.message = format!("Ollama 返回 HTTP {code}");
-                st.speed_bps = 0;
-                st.resumable = true;
-                st.error = Some(format!("ollama returned HTTP {code}"));
-                st.updated_at = now_ms();
-            });
-            return;
+        update_pull_progress(pulls_map, model_id, |st| {
+            st.status = "error".to_string();
+            st.message = format!("本地 AI 引擎准备失败（{reason}），请检查网络后重试");
+            st.speed_bps = 0;
+            st.resumable = true;
+            st.error = Some(reason);
+            st.updated_at = now_ms();
+        });
+        return;
+    }
+
+    let url = format!("{}/api/pull", ollama_base.trim_end_matches('/'));
+    let mut last_err: Option<String> = None;
+    let mut resp_opt = None;
+    for attempt in 0..3 {
+        match client
+            .post(&url)
+            .json(&json!({ "name": ollama_name, "stream": true }))
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => {
+                resp_opt = Some(r);
+                break;
+            }
+            Ok(r) => {
+                let code = r.status().as_u16();
+                last_err = Some(format!("Ollama 返回 HTTP {code}"));
+                if attempt < 2 {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                }
+            }
+            Err(e) => {
+                last_err = Some(format!("无法连接本机 AI 引擎: {e}"));
+                if attempt < 2 {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                }
+            }
         }
-        Err(e) => {
-            update_pull_progress(pulls_map, model_id, |st| {
-                st.status = "error".to_string();
-                st.message = "无法连接本机 Ollama 服务".to_string();
-                st.speed_bps = 0;
-                st.resumable = true;
-                st.error = Some(format!("无法连接本机 Ollama 服务: {e}"));
-                st.updated_at = now_ms();
-            });
-            return;
-        }
+    }
+
+    let Some(resp) = resp_opt else {
+        let err_msg = last_err.unwrap_or_else(|| "无法连接本机 AI 引擎".to_string());
+        update_pull_progress(pulls_map, model_id, |st| {
+            st.status = "error".to_string();
+            st.message = err_msg.clone();
+            st.speed_bps = 0;
+            st.resumable = true;
+            st.error = Some(err_msg);
+            st.updated_at = now_ms();
+        });
+        return;
     };
 
     let mut stream = resp.bytes_stream();
