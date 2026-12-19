@@ -261,6 +261,7 @@ export async function exportSurveyReportWord(
 export async function printSurveyReport(
   reportRoot: HTMLElement,
   report?: survey.CompiledSurveyReport,
+  isCurrent?: () => boolean,
 ): Promise<void> {
   const shareBlockedReason = report && surveyReportShareBlockedReason(report);
   if (shareBlockedReason) throw new Error(shareBlockedReason);
@@ -307,6 +308,10 @@ export async function printSurveyReport(
     // Hidden frames can suspend animation callbacks indefinitely. Yield a bounded
     // task after fonts and images are ready; native print performs final layout.
     await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    if (isCurrent && !isCurrent()) {
+      cleanup();
+      return;
+    }
     view.focus();
     view.print();
   } catch (error) {

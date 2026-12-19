@@ -70,23 +70,29 @@ function columnGroup(question: SurveyWorkflowQuestion, label: string, wide: bool
   };
 }
 
+export function csvLayout(questions: SurveyWorkflowQuestion[], anonymity: "anonymous" | "identified", options: SurveyCsvOptions) {
+  const identified = anonymity === "identified";
+  const allowed = options.questionIds && new Set(options.questionIds);
+  const columns = surveyCsvQuestions(questions, anonymity)
+    .filter(({ question }) => !allowed || allowed.has(question.id))
+    .map(({ question, label }) => ({ id: question.id, ...columnGroup(question, label, options.wide) }));
+  const headers = [
+    "response_id", "submitted_at_utc", "duration_seconds", "quality", "analysis",
+    ...(identified ? ["submitter"] : []),
+    ...(options.audit ? ["eligible", "answered", "missing_required", "invalid", "skipped", "completion_pct"] : []),
+    ...distinctHeaders(columns.flatMap(group => group.headers)),
+  ];
+  return { headers, columns, identified };
+}
+
 export function surveyResponseCsv(
   responses: SurveyResponse[],
   questions: SurveyWorkflowQuestion[],
   anonymity: "anonymous" | "identified",
   options: SurveyCsvOptions = { wide: false },
 ) {
-  const identified = anonymity === "identified";
-  const allowed = options.questionIds && new Set(options.questionIds);
-  const columns = surveyCsvQuestions(questions, anonymity)
-    .filter(({ question }) => !allowed || allowed.has(question.id))
-    .map(({ question, label }) => ({ id: question.id, ...columnGroup(question, label, options.wide) }));
-  const header = csvRow([
-    "response_id", "submitted_at_utc", "duration_seconds", "quality", "analysis",
-    ...(identified ? ["submitter"] : []),
-    ...(options.audit ? ["eligible", "answered", "missing_required", "invalid", "skipped", "completion_pct"] : []),
-    ...distinctHeaders(columns.flatMap(group => group.headers)),
-  ]);
+  const { headers, columns, identified } = csvLayout(questions, anonymity, options);
+  const header = csvRow(headers);
   const rows = responses.map(response => {
     const { answers, sample } = responseAnswers(response, questions);
     const stats = options.audit ? assessResponse(questions, sample) : null;

@@ -8,6 +8,7 @@ import {
   MapPin, PanelTop, PenLine, Percent, Phone, Plus, Rows2, Ruler, Search, SearchX,
   SlidersHorizontal, SquareCheck, Star, Table, Table2, Upload, X,
 } from "lucide-react";
+import { canonical, terms } from "./question-search";
 import { SURVEY_QUESTION_TYPES } from "@repo/contracts/survey-question-types";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,11 @@ const categories = [...groups, {
 export const libraryTypes = categories.flatMap(group => group.types);
 
 const keywords: Partial<Record<DisplayType, string>> = {
+  file: "附件 上传 简历 证明 upload cv", signature: "手写 签字 签名 签收 同意书 sign consent",
+  page_break: "分节 换页 分页 分屏", description: "段落 说明 引导语 图片介绍",
+  percentage: "比例 百分数 占比 % percent", allocation: "预算分配 比重 定额分配 分摊 budget split",
+  cascade: "多级联动 省市区 行政区划 地区", address: "详细地址 收件人 快递 邮寄",
+  datetime: "预约 报名", multiple_text: "多个空 多项填空",
   single: "单选题", multi: "多选题", short: "填空 简答", open: "问答 留言 反馈",
   scale: "态度 同意度 李克特 likert", nps: "净推荐值 净推荐分 推荐度",
   image_single: "图文 方案", image_multi: "图文 方案", matrix_scale: "矩阵评分",
@@ -54,18 +60,37 @@ const keywords: Partial<Record<DisplayType, string>> = {
   url: "网站 网址 url link", ranking: "排名 先后 次序", phone: "联系方式 电话 手机号",
   email: "电子信箱", number: "订单 数量", slider: "滑杆 评分 滑条", rating: "打分 满意度 星级",
 };
-const normalize = (text: string) => text.toLowerCase().replace(/\s/g, "");
-const searchIndex = new Map(libraryTypes.map(type => [type, normalize([
-  type, keywords[type], ...(["zh-CN", "en"] as const).flatMap(locale => [
+const searchIndex = new Map(libraryTypes.map(type => [type, canonical([
+  type, keywords[type], ...categories.filter(group => group.types.includes(type)).flatMap(group => [group.zh, group.en]), ...(["zh-CN", "en"] as const).flatMap(locale => [
     translate(locale, `survey.design.type.${type}.label`),
     translate(locale, `survey.design.type.${type}.description`),
   ]),
-].join(" "))]));
+].join(" ")).replace(/\s+/g, "")]));
 export function matchesQuestionType(type: DisplayType, query: string) {
-  return searchIndex.get(type)?.includes(normalize(query));
+  const index = searchIndex.get(type);
+  return index !== undefined && terms(query).every(token => index.includes(token));
 }
 
-export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert, onCloseFocus }: {
+export function navigateTypes(event: React.KeyboardEvent, container: HTMLElement | null) {
+  if (!container || !/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(event.key) ||
+    event.nativeEvent.isComposing || event.keyCode === 229 ||
+    event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>("button[data-survey-kind]:enabled"));
+  const current = buttons.findIndex(button => button === event.target);
+  const last = buttons.length - 1;
+  if (last < 0) return;
+  let index: number;
+  if (event.key === "ArrowDown" || (current >= 0 && event.key === "ArrowRight")) index = Math.min(last, current + 1);
+  else if (event.key === "ArrowUp" || (current >= 0 && event.key === "ArrowLeft")) index = current < 0 ? last : Math.max(0, current - 1);
+  else if (current >= 0 && event.key === "Home") index = 0;
+  else if (current >= 0 && event.key === "End") index = last;
+  else return;
+  event.preventDefault();
+  buttons[index]?.focus();
+}
+
+export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert, onCloseFocus, used }: {
+  used?: ReadonlySet<DisplayType>;
   open: boolean;
   onOpenChange: (value: boolean) => void;
   after?: { order: number; chapterId: string };
@@ -83,9 +108,9 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
     if (!open) { setCategory(""); setQuery(""); }
   }, [open]);
   React.useEffect(() => { if (grid.current) grid.current.scrollTop = 0; }, [category, query]);
-  const results = categories.filter(group => !category || group.en === category).map(group => ({
+  const results = categories.filter(group => !category || group.en === category || category === "used").map(group => ({
     ...group, types: group.types.filter(type =>
-      matchesQuestionType(type, query) || normalize(group.zh + group.en).includes(normalize(query))),
+      (category !== "used" || used?.has(type)) && matchesQuestionType(type, query)),
   })).filter(group => group.types.length);
   const visible = results.flatMap(group => group.types);
   const ordinal = after ? `Q${String(after.order).padStart(2, "0")}` : "";
@@ -123,7 +148,8 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
                 aria-label={t("survey.design.searchTypesHint")} placeholder={t("survey.design.searchTypesHint")}
                 value={query} onChange={event => setQuery(event.target.value)}
                 onKeyDown={event => {
-                  if (event.key === "Enter" && !event.nativeEvent.isComposing && !disabled && visible.length === 1) {
+                  navigateTypes(event, grid.current);
+                  if (event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing && event.keyCode !== 229 && !disabled && visible.length === 1) {
                     event.preventDefault();
                     onInsert(visible[0]!);
                   }
@@ -136,11 +162,12 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
               aria-label={en ? "Question category" : "题型分类"} data-testid="kind-filter"
               className="h-9 max-w-[42%] rounded-control border border-border bg-card px-2 text-13">
               <option value="">{en ? "All types" : "全部分类"}</option>
+              {!!used?.size && <option value="used">{en ? "Used here" : "本卷已用"}</option>}
               {categories.map(group => <option key={group.en} value={group.en}>{en ? group.en : group.zh}</option>)}
             </select>
           </div>
         </div>
-        <div ref={grid} tabIndex={-1} className="survey-scrollbar min-h-0 divide-y divide-border overflow-y-auto overscroll-contain px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5">
+        <div ref={grid} tabIndex={-1} onKeyDown={event => navigateTypes(event, grid.current)} className="survey-scrollbar min-h-0 divide-y divide-border overflow-y-auto overscroll-contain px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5">
           {results.map(group => (
             <section key={group.en} aria-label={en ? group.en : group.zh}
               className="grid min-w-0 items-center gap-1 py-2 lg:grid-cols-[5rem_minmax(0,1fr)]">
@@ -149,7 +176,7 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
                 {group.types.map(type => {
                   const Icon = questionTypeIcons[type];
                   return (
-                    <button key={type} type="button" disabled={disabled} data-testid={`add-kind-${type}`}
+                    <button key={type} data-survey-kind type="button" disabled={disabled} data-testid={`add-kind-${type}`}
                       onClick={() => onInsert(type)}
                       className="group flex min-h-14 min-w-0 items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-disabled-foreground lg:min-h-16">
                       <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${group.tint}`}><Icon aria-hidden className="size-5" strokeWidth={1.75} /></span>

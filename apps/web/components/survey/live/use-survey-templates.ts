@@ -3,7 +3,7 @@
 import * as React from "react";
 import { isSurveyPageElement } from "@repo/contracts/survey-question-types";
 import type { SurveyDraftInput } from "@repo/contracts/survey-runtime";
-import { SurveyLibraryTemplateSchema } from "@repo/contracts/survey-template-library";
+import { SurveyLibraryTemplateSchema, type SurveyLibraryTemplate } from "@repo/contracts/survey-template-library";
 import { getBuiltinSurveyTemplates, type BuiltinSurveyTemplate } from "@/lib/survey/builtin-templates";
 import { surveyErrorMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
 import { surveyRequest, unwrapSurveyCollectionPayload } from "@/lib/survey/runtime-client";
@@ -39,22 +39,26 @@ export function useSurveyTemplates(active: boolean) {
     void surveyRequest("/surveys/templates?kind=question").then(value => {
       if (cancelled) return;
       const rows = unwrapSurveyCollectionPayload(value);
-      const parsed = rows?.flatMap(entry => {
+      const reserved = new Set(builtins.map(entry => entry.id));
+      const valid = new Map<string, SurveyLibraryTemplate>();
+      for (const entry of rows ?? []) {
         const result = SurveyLibraryTemplateSchema.safeParse(entry);
-        return result.success ? [result.data] : [];
-      });
-      if (!rows || !parsed || (rows.length && !parsed.length) || parsed.some(row => row.kind !== "question")) {
-        setLoadError({ key: "survey.create.invalidTemplateData" });
-        return;
+        if (!result.success) continue;
+        const row = result.data;
+        if (row.kind !== "question" || reserved.has(row.id) || !row.questions.some(question => !isSurveyPageElement(question))) continue;
+        if ((valid.get(row.id)?.version ?? 0) < row.version) valid.set(row.id, row);
       }
-      setTemplates(parsed.filter(row => row.questions.some(question => !isSurveyPageElement(question))));
+      if (!rows || rows.length !== valid.size) setLoadError({ key: "survey.create.invalidTemplateData" });
+      setTemplates([...valid.values()]);
+      // Retrying a partial response must not silently replace a chosen snapshot.
+      setSelected(id => reserved.has(id) ? id : "");
     }).catch(error => {
       if (!cancelled) setLoadError(surveyErrorMessage(error, "survey.create.loadTemplatesFailed"));
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [active, attempt]);
+  }, [active, attempt, builtins]);
   const source = [...builtins, ...templates].find(entry => entry.id === selected);
   return { source, builtins, templates, onSelect: setSelected, loading, loadError, retry };
 }

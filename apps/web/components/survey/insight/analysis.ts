@@ -27,13 +27,8 @@ export type Measure = {
   matrix?: number[][];
 };
 
-export function localDate(date: Date) {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-}
+import { localDate } from "@/lib/survey/local-range";
+export { localDate };
 
 function accumulator(q: SurveyWorkflowQuestion, index: number, english: boolean) {
   const method = measureOf(q);
@@ -74,9 +69,7 @@ function accumulator(q: SurveyWorkflowQuestion, index: number, english: boolean)
     const rank = Array.from(counts).sort(([, a], [, b]) => b.num - a.num);
     const top = rank.slice(0, 6);
     const matrix =
-      multiple && top.length > 1
-        ? top.map(([a]) => top.map(([b]) => pairs.get(a)?.get(b) ?? 0))
-        : undefined;
+      multiple && top.length > 1 ? top.map(([a]) => top.map(([b]) => pairs.get(a)?.get(b) ?? 0)) : undefined;
     const score =
       n >= minimum && n === base && Number.isFinite(total)
         ? (method === "nps" ? "NPS " : english ? "Mean " : "均值 ") +
@@ -126,6 +119,9 @@ export function analyze({ questions, responses }: AnalysisBatch, english: boolea
   const duration = valid
     ? [Math.floor(seconds / 60), seconds % 60].map((v) => String(v).padStart(2, "0")).join(":")
     : "—";
+  // Nearest-rank quartiles only for reportable samples, no respondent-level values leave this function.
+  const durationBand =
+    valid >= minimum ? [0.25, 0.75].map((p) => durations[Math.ceil(valid * p) - 1]!) : undefined;
   const timeline = [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
   const measures = items.map((item) => item.finish());
   return {
@@ -134,7 +130,10 @@ export function analyze({ questions, responses }: AnalysisBatch, english: boolea
     excluded,
     pending: submitted - valid - excluded,
     duration,
+    durationBand,
     timeline,
+    from,
+    until,
     measures,
   };
 }

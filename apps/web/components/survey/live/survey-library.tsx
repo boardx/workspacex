@@ -10,7 +10,7 @@ import { filterLibrary, readLibraryRows, STATUS_ORDER, summarizeSurvey } from "@
 import { useLibraryShare } from "./survey-library-share";
 import {
   ArrowDownWideNarrow, Clock3, FileText,
-  MoreHorizontal, Plus, RefreshCw, Search,
+  MoreHorizontal, Plus, RefreshCw, Search, X,
 } from "lucide-react";
 import { surveyRequest, unwrapSurveyCollectionPayload } from "@/lib/survey/runtime-client";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
-import { aggregateTags } from "@/lib/tag-utils";
+import { aggregateTags, sameTag, type TagMatchMode } from "@/lib/tag-utils";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { RESOURCE_PAGE_CLASS, ResourcePageHeader, ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
 import { ProjectBreadcrumb, withProjectId } from "@/components/project/project-breadcrumb";
@@ -54,8 +54,9 @@ function LibraryLoading() {
   );
 }
 
+const PAGE_SIZE = 30;
 function SurveyRow({
-  row, status, busy, allowCopy, question, href, onOpen, onRemove, onPublish, onResponses,
+  row, status, busy, allowCopy, question, href, onOpen, onRemove, onPublish, onResponses, onReport,
 }: {
   row: ReturnType<typeof summarizeSurvey>;
   status: MessageKey | null;
@@ -67,6 +68,7 @@ function SurveyRow({
   onRemove: () => void;
   onPublish: () => void;
   onResponses: () => void;
+  onReport: () => void;
 }) {
   const { t, locale } = useI18n();
   const { item, titles, review, responseCount, included } = row;
@@ -142,6 +144,7 @@ function SurveyRow({
               </MenuTrigger>
               <MenuContent align="end" sideOffset={4} className="min-w-40">
                 {share.action}
+                {item.publication && <MenuItem onSelect={onReport}>{t("survey.workspace.reportStep")}</MenuItem>}
                 <MenuItem disabled={busy} onSelect={onRemove} className="text-destructive data-[highlighted]:text-destructive">{t("survey.library.delete")}</MenuItem>
               </MenuContent>
             </Menu>
@@ -173,6 +176,8 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   const [deleting, setDeleting] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
+  const [untagged, setUntagged] = React.useState(false);
+  const [tagMatch, setTagMatch] = React.useState<TagMatchMode>("any");
   const [statusFilter, setStatusFilter] = React.useState<MessageKey | null>(null);
   const [privacy, setPrivacy] = React.useState("");
   const [reviewOnly, setReviewOnly] = React.useState(false);
@@ -188,27 +193,58 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
   }, [initialCreateOpen]);
   const createControl = React.useRef<HTMLButtonElement>(null);
   const searchControl = React.useRef<HTMLInputElement>(null);
+  const searchHint = React.useId();
+  const cards = React.useRef<HTMLDivElement>(null);
+  const [limit, setLimit] = React.useState(PAGE_SIZE);
+  const nextCard = React.useRef<number | null>(null);
   const loading = React.useRef(false);
   const tagMap = React.useMemo(() => aggregateTags(items), [items]);
   const rows = React.useMemo(() => items.map(summarizeSurvey), [items]);
   const now = useCollectionClock(items.flatMap(item => item.publication ? [item.publication] : []));
-  const filtering = Boolean(query.trim() || selectedTags.length || statusFilter || privacy || reviewOnly);
-  const clearFilters = () => {
+  const filtering = Boolean(query.trim() || selectedTags.length || untagged || statusFilter || privacy || reviewOnly);
+  const clearSearch = () => {
     setQuery("");
-    setSelectedTags([]);
+    searchControl.current?.focus();
+  };
+  const chooseTags = (tags: readonly string[]) => {
+    setUntagged(false);
+    setSelectedTags(tags);
+    if (tags.length < 2) setTagMatch("any");
+  };
+  const clearFilters = () => {
+    clearSearch();
+    chooseTags([]);
     setStatusFilter(null);
     setPrivacy("");
     setReviewOnly(false);
-    searchControl.current?.focus();
   };
   const { matches, visibleItems } = filterLibrary(rows, {
-    query, tags: selectedTags, privacy, reviewOnly, statusFilter, sort, locale, now,
+    query, tags: selectedTags, untagged, tagMatch, privacy, reviewOnly, statusFilter, sort, locale, now,
   });
+  React.useEffect(() => {
+    setLimit(PAGE_SIZE);
+  }, [query, selectedTags, untagged, tagMatch, privacy, reviewOnly, statusFilter, sort]);
+  React.useEffect(() => {
+    if (nextCard.current === null) return;
+    cards.current?.children[nextCard.current]?.querySelector<HTMLAnchorElement>("a")?.focus();
+    nextCard.current = null;
+  }, [limit]);
 
-  const loadRows = React.useCallback((entries: unknown[], local: boolean) => {
-    const result = readLibraryRows(entries);
-    if (entries.length && !result.items.length) {
-      setError({ key: "survey.library.invalidData" });
+  React.useEffect(() => {
+    if (busy || error || !selectedTags.length) return;
+    const vocabulary = Array.from(tagMap.keys());
+    const kept = selectedTags.flatMap(tag => vocabulary.find(label => sameTag(label, tag)) ?? []);
+    if (kept.length !== selectedTags.length || kept.some((tag, i) => selectedTags[i] !== tag)) {
+      setSelectedTags(kept);
+      if (kept.length < 2) setTagMatch("any");
+    }
+  }, [tagMap, selectedTags, busy, error]);
+
+  const loadRows = React.useCallback((entries: unknown[] | null | undefined, local: boolean, updating = false) => {
+    const result = entries && readLibraryRows(entries);
+    if (!result || (!result.items.length && result.skipped)) {
+      if (updating) setStale(true);
+      else setError({ key: "survey.library.invalidData" });
       return;
     }
     setItems(result.items);
@@ -226,11 +262,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
     else setBusy(true);
     try {
       const entries = unwrapSurveyCollectionPayload(await surveyRequest<unknown>("/surveys"));
-      if (!entries) {
-        setError({ key: "survey.library.invalidData" });
-        return;
-      }
-      loadRows(entries, false);
+      loadRows(entries, false, mode === "update");
       if (mode === "retry") searchControl.current?.focus();
     } catch (reason) {
       const cause = reason instanceof Error ? reason.cause : null;
@@ -329,9 +361,26 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative w-full sm:min-w-52 sm:max-w-sm sm:flex-1">
               <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input ref={searchControl} className="w-full pl-9" aria-label={t("survey.library.search")}
+              <Input ref={searchControl} className="w-full px-9" aria-label={t("survey.library.search")}
                 placeholder={t("survey.library.searchHint")}
+                aria-describedby={searchHint}
+                onKeyDown={event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === "Escape" && query) {
+                    event.preventDefault();
+                    clearSearch();
+                  }
+                  if (event.key === "Enter" && query.trim() && !busy && !error && visibleItems.length === 1) {
+                    event.preventDefault();
+                    router.push(destination(visibleItems[0]!.row.item));
+                  }
+                }}
                 value={query} onChange={event => setQuery(event.target.value)} />
+              <span className="sr-only" id={searchHint}>{locale === "en"
+                ? "Separate keywords with spaces or enter a survey ID. Enter opens a single match. Escape clears search."
+                : "空格分隔关键词，也可输入问卷 ID。仅一条结果时回车打开，Esc 清除搜索。"}</span>
+              {query && <Button variant="ghost" size="icon" className="absolute right-0 top-0"
+                aria-label={t("survey.templates.clearSearch")} onClick={clearSearch}><X aria-hidden className="size-4" /></Button>}
             </div>
             {!busy && !error && !guestFallback && (
               <Button variant="outline" size="icon" disabled={refreshing || deleting || linking}
@@ -347,6 +396,8 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                   className="h-9 rounded-control border border-border bg-card pl-9 pr-3 text-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <option value="updated">{t("survey.library.recent")}</option>
                   <option value="responses">{t("survey.library.mostResponses")}</option>
+                  <option value="included">{locale === "en" ? "Most valid responses" : "有效答卷最多"}</option>
+                  <option value="review">{locale === "en" ? "Most pending reviews" : "待复核最多"}</option>
                   <option value="deadline">{t("survey.library.deadline")}</option>
                   <option value="name">{t("survey.library.byName")}</option>
                 </select>
@@ -383,7 +434,22 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                   );
                 })}
               </div>
-              <TagFilterBar tags={[...tagMap.entries()].map(([tag, count]) => ({ tag, count }))} selected={selectedTags} onChange={setSelectedTags} prefix="survey" business={t("survey.library.business")} maxVisible={7} />
+              <TagFilterBar tags={[...tagMap.entries()].map(([tag, count]) => ({ tag, count }))}
+                selected={selectedTags} onChange={chooseTags} match={tagMatch}
+                allActive={!untagged && selectedTags.length === 0}
+                extras={untagged || (tagMap.size > 0 && items.some(item => !item.tags?.length)) || selectedTags.length > 1 ? <>
+                  {(untagged || items.some(item => !item.tags?.length)) && <Button size="sm"
+                    aria-pressed={untagged} variant={untagged ? "primary" : "outline"}
+                    onClick={() => { chooseTags([]); setUntagged(!untagged); }}>
+                    {locale === "en" ? "Untagged" : "无标签"}
+                  </Button>}
+                  {selectedTags.length > 1 && <label className="inline-flex items-center gap-2 text-12">
+                    <input type="checkbox" checked={tagMatch === "all"}
+                      onChange={event => setTagMatch(event.target.checked ? "all" : "any")} />
+                    {locale === "en" ? "Require all tags" : "同时包含所选标签"}
+                  </label>}
+                </> : undefined}
+                prefix="survey" business={t("survey.library.business")} maxVisible={7} />
             </div>
           )}
 
@@ -400,23 +466,32 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
           </div>}
           {busy && <LibraryLoading />}
           {!busy && !error && visibleItems.length > 0 && (
-            <div className="divide-y divide-border overflow-hidden rounded-card border border-border">
-              {visibleItems.map(({ row, status, question }) => (
+            <div ref={cards} className="divide-y divide-border overflow-hidden rounded-card border border-border">
+              {visibleItems.slice(0, limit).map(({ row, status, question }) => (
                 <SurveyRow
                   key={row.item.id}
                   row={row}
                   status={status}
                   question={question}
                   allowCopy={!isGuest && !stale}
-                  busy={deleting || refreshing || linking || row.item.id === unlinked?.id}
+                  busy={stale || deleting || refreshing || linking || row.item.id === unlinked?.id}
                   href={destination(row.item)}
                   onOpen={() => router.push(destination(row.item))}
                   onRemove={() => void remove(row.item)}
                   onPublish={() => router.push(withProjectId(surveyPath(row.item.id, "publish"), itemProject(row.item.id)))}
                   onResponses={() => router.push(withProjectId(surveyPath(row.item.id, "responses"), itemProject(row.item.id)))}
+                  onReport={() => router.push(withProjectId(surveyPath(row.item.id, "report"), itemProject(row.item.id)))}
                 />
               ))}
             </div>
+          )}
+          {!busy && !error && limit < visibleItems.length && (
+            <Button variant="outline" className="w-full" onClick={() => {
+              nextCard.current = limit;
+              setLimit(limit + PAGE_SIZE);
+            }}>
+              {locale === "en" ? "Show more" : "加载更多"} · {limit} / {visibleItems.length}
+            </Button>
           )}
 
           {!busy && !error && items.length > 0 && !filtering && (

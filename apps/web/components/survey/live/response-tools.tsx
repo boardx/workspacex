@@ -4,22 +4,57 @@ import { isSurveyPageElement, SURVEY_OTHER_OPTION_ID, surveyChoices, type Survey
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/provider";
-import { surveyCsvQuestions, type SurveyCsvOptions } from "@/lib/survey/response-csv";
+import { recentRange } from "@/lib/survey/local-range";
+import { useState } from "react";
+import { csvLayout, surveyCsvQuestions, type SurveyCsvOptions } from "@/lib/survey/response-csv";
 import { emptyResponseFilter, type ResponseFilter } from "@/lib/survey/response-review";
 
 const selectStyle = "h-9 w-full min-w-0 rounded-control border border-input bg-card px-2 text-13 text-card-foreground focus-visible:ring-2 focus-visible:ring-ring";
 const fieldStyle = "grid min-w-0 gap-1 text-12 font-medium";
 
-export function ResponseFilters({ questions, value, onChange }: {
+type FilterProps = { value: ResponseFilter; onChange: (v: ResponseFilter) => void };
+
+export function FilterTags({ value, onChange }: FilterProps) {
+  const { t, locale } = useI18n();
+  const groups: [string, (keyof ResponseFilter)[]][] = [
+    [locale === "en" ? "Dates" : "日期", ["from", "to"]],
+    [t("survey.results.duration"), ["min", "max"]],
+    [t("survey.results.filterQuestion"), ["questionId","optionId"]],
+    [t("survey.results.reviewQuestion"), ["auditQuestion","auditState"]],
+    [t("survey.results.check"), ["check"]],
+    [t("survey.results.maxCompletion"), ["maxCompletion"]],
+    [t("survey.results.reasonQuery"), ["reason"]],
+    [t("survey.results.sortBy"), ["order"]],
+  ];
+  return <>{groups.map(([label,keys]) => {
+    if (!keys.some(k => value[k] !== emptyResponseFilter[k])) return null;
+    const clear = () => {
+      const next = { ...value };
+      for (const k of keys) next[k] = emptyResponseFilter[k];
+      onChange(next);
+    };
+    return <button type="button" key={keys[0]} className="min-h-8 rounded-control bg-muted px-2 text-12"
+      aria-label={(locale === "en" ? "Remove " : "移除") + label} onClick={clear}>{label} ×</button>;
+  })}</>;
+}
+
+export function ResponseFilters({ questions, value, onChange, latest }: {
+  latest?: number;
   questions: SurveyWorkflowQuestion[];
   value: ResponseFilter;
   onChange: (filter: ResponseFilter) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const choices = questions.filter(q => ["single", "multi", "dropdown", "image_single", "image_multi", "scale"].includes(q.type));
   const question = choices.find(q => q.id === value.questionId);
   return (
     <div className="grid min-w-0 grid-cols-1 items-end gap-3 rounded-control border border-border p-3 sm:grid-cols-2">
+      {latest !== undefined && Number.isFinite(latest) && <div className="flex flex-wrap items-center gap-2 text-12 sm:col-span-2">
+        {locale === "en" ? "Through last submission" : "截至最后提交日"}
+        {[7,30].map(n => <Button key={n} size="sm" variant="outline"
+          onClick={() => onChange({...value, ...recentRange(latest,n)})}>
+          {locale === "en" ? "Last "+n+" days" : "近 "+n+" 天"}</Button>)}
+      </div>}
       {([
         ["from", "survey.results.fromDay", "date"], ["to", "survey.results.toDay", "date"],
         ["min", "survey.results.minSeconds", "number"], ["max", "survey.results.maxSeconds", "number"],
@@ -107,8 +142,11 @@ export function CsvSettings({ questions, anonymity, value, onChange }: {
   value: SurveyCsvOptions;
   onChange: (value: SurveyCsvOptions) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
+  const [query, setQuery] = useState("");
   const fields = surveyCsvQuestions(questions, anonymity);
+  const shown = fields.filter(f => f.label.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = new Set(value.questionIds ?? fields.map(field => field.question.id));
   const canExpand = fields.some(({ question: q }) => q.type === "multi" || q.type === "image_multi" || q.type.startsWith("matrix_"));
   return (
@@ -130,8 +168,19 @@ export function CsvSettings({ questions, anonymity, value, onChange }: {
         <Button size="sm" variant="ghost" onClick={() => onChange({ ...value, questionIds: undefined })}>{t("survey.results.csvAll")}</Button>
         <Button size="sm" variant="ghost" onClick={() => onChange({ ...value, questionIds: [] })}>{t("survey.results.csvNone")}</Button>
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input type="search" className="h-8 min-w-0 flex-1" value={query}
+          aria-label={en ? "Search CSV fields" : "查找导出题目"}
+          placeholder={en ? "Question number or text" : "题号或题干"}
+          onChange={e => setQuery(e.target.value)} />
+        {query.trim() && <Button size="sm" variant="outline" disabled={!shown.length}
+          onClick={() => onChange({ ...value, questionIds: shown.map(f => f.question.id) })}>
+          {en ? "Only matches" : "仅选匹配项"} ({shown.length})
+        </Button>}
+        <span aria-live="polite">{csvLayout(questions, anonymity, value).headers.length}{en ? " CSV columns" : " 列（含元数据）"}</span>
+      </div>
       <div className="survey-scrollbar grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
-        {fields.map(({ question, label }) => (
+        {shown.map(({ question, label }) => (
           <label key={question.id} className="flex min-w-0 items-baseline gap-2 py-1">
             <input type="checkbox" checked={selected.has(question.id)} onChange={e => {
               const next = new Set(selected);

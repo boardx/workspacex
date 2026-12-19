@@ -1,3 +1,4 @@
+import { localDate } from "./local-range";
 import {
   formatSurveyAnswer, surveyReportSample, surveySelectedValues,
   type SurveyResponse, type SurveyWorkflowQuestion,
@@ -35,11 +36,6 @@ export function responseAnswers(response: SurveyResponse, questions: SurveyWorkf
   const { answers: unique, visible } = sample;
   const answers = new Map(Object.entries(unique).filter(([id]) => visible.has(id)));
   return { answers, visible, sample };
-}
-
-function localDay(iso: string) {
-  const date = new Date(iso);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 }
 
 export function responseSearchMatch(
@@ -87,7 +83,7 @@ export function filterSurveyResponses(
     if (quality === "excluded" ? response.analysis !== "excluded" :
         quality !== "all" && (response.analysis === "excluded" || response.quality !== quality)) return false;
     if (from || to) {
-      const day = localDay(response.submittedAt);
+      const day = localDate(new Date(response.submittedAt));
       if ((from && day < from) || (to && day > to)) return false;
     }
     if ((min && response.durationSeconds < Number(min)) || (max && response.durationSeconds > Number(max))) return false;

@@ -27,6 +27,7 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
   const { t, locale } = useI18n();
   const [anonymous, setAnonymous] = React.useState(true);
   const [name,setName]=React.useState("");
+  const followTemplateName = React.useRef(false);
   const [tags,setTags]=React.useState<readonly string[]>([]);
   const [pendingTag,setPendingTag]=React.useState("");
   const [mode,setMode]=React.useState<"blank"|"ai"|"template">("blank");
@@ -40,7 +41,7 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
   const templateInvalid = !!error && "key" in error && error.key === "survey.create.templateRequired";
   const lock=React.useRef(false);
   const navigated=React.useRef(false);
-  React.useEffect(()=>{if(open){navigated.current=false;setAnonymous(true);setName("");setTags([]);setPendingTag("");setMode("blank");setError(null);}},[open]);
+  React.useEffect(()=>{if(open){navigated.current=false;followTemplateName.current=false;setAnonymous(true);setName("");setTags([]);setPendingTag("");setMode("blank");setError(null);}},[open]);
   const waitingForSelection = mode === "template" && picker.loading && !source;
   function allTags(){return [...commitDraft(tags,pendingTag,TAG_LIMITS)];}
   async function create(event:React.FormEvent){
@@ -82,14 +83,26 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
           setError(null);
         }} />
       <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2 sm:gap-5">
-      <label className="block min-w-0 space-y-2 text-13 font-medium"><span className="block">{t("survey.create.name")}</span><Input ref={nameField} aria-label={t("survey.create.name")} disabled={busy} maxLength={SurveyDraftInputSchema.shape.title.maxLength ?? undefined} value={name} onChange={event=>setName(event.target.value)} /></label>
+      <label className="block min-w-0 space-y-2 text-13 font-medium">
+        <span className="block">{t("survey.create.name")}</span>
+        <Input ref={nameField} aria-label={t("survey.create.name")} disabled={busy}
+          maxLength={SurveyDraftInputSchema.shape.title.maxLength ?? undefined} value={name}
+          onChange={event => { followTemplateName.current = false; setName(event.target.value); }} />
+      </label>
       <TagField value={tags} onChange={setTags} draft={pendingTag} onDraftChange={setPendingTag} knownTags={knownTags} disabled={busy} {...TAG_LIMITS} testIdPrefix="survey-create-tag" label={t("survey.create.tags")} />
       </div>
       {mode === "template" && (
         <SurveyTemplatePicker
           {...picker} selectRef={templateSelect} busy={busy} errorId={templateInvalid ? templateErrorId : undefined}
-          adoptName={source && !name.trim() ? () => setName(source.title) : undefined}
+          adoptName={source && !name.trim() ? () => {
+            followTemplateName.current = true;
+            setName(source.title);
+          } : undefined}
           onSelect={id => {
+            if (id && followTemplateName.current) {
+              const next = [...picker.builtins, ...picker.templates].find(entry => entry.id === id);
+              if (next) setName(next.title);
+            }
             picker.onSelect(id);
             if (templateInvalid) setError(null);
           }}

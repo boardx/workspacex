@@ -7,13 +7,14 @@ import { useI18n } from "@/lib/i18n/provider";
 import { type DisplayType, surveyQuestionTypeDescription, surveyQuestionTypeLabel } from "@/lib/survey/question-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { libraryTypes, matchesQuestionType, questionTypeIcons } from "./question-library";
+import { libraryTypes, matchesQuestionType, navigateTypes, questionTypeIcons } from "./question-library";
 
-export function DesignerSidebar({ questions, selected, locked, disabled, outlineTrigger, onSelect, onPick, onAdd, onDragStart, onDragEnd }: {
+export function DesignerSidebar({ questions, selected, locked, disabled, full, outlineTrigger, onSelect, onPick, onAdd, onDragStart, onDragEnd }: {
   questions: Question[];
   selected?: string;
   locked: boolean;
   disabled: boolean;
+  full?: boolean;
   outlineTrigger: React.ReactNode;
   onSelect: (item: Question) => void;
   onPick: () => void;
@@ -92,14 +93,21 @@ export function DesignerSidebar({ questions, selected, locked, disabled, outline
             {expanded && <div className="relative">
               <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input type="search" className="h-9 pl-8 text-13" aria-label={t("survey.design.searchTypes")}
+                onKeyDown={event => {
+                  navigateTypes(event, rail.current);
+                  if (event.key === "Enter" && !event.repeat && !event.nativeEvent.isComposing && event.keyCode !== 229 && !disabled && !full && types.length === 1) {
+                    event.preventDefault();
+                    onAdd(types[0]!);
+                  }
+                }}
                 placeholder={t("survey.design.searchTypesHint")} value={query} onChange={event => setQuery(event.target.value)} />
             </div>}
-            <div ref={rail} className="survey-scrollbar grid min-h-0 grid-cols-2 gap-1 overflow-y-auto">
+            <div ref={rail} onKeyDown={event => navigateTypes(event, rail.current)} className="survey-scrollbar grid min-h-0 grid-cols-2 gap-1 overflow-y-auto">
               {!types.length && <p role="status" className="col-span-2 py-3 text-13 text-muted-foreground">{t("survey.design.noMatchingTypes")}</p>}
               {types.map(type => {
                 const Icon = questionTypeIcons[type];
                 return (
-                  <button key={type} type="button" disabled={disabled} draggable={!disabled}
+                  <button key={type} data-survey-kind type="button" disabled={disabled || full} draggable={!disabled && !full}
                     title={surveyQuestionTypeDescription(type, t)} data-testid={`add-question-${type}`}
                     onDragStart={event => onDragStart(event, type)} onDragEnd={onDragEnd} onClick={() => onAdd(type)}
                     className="flex min-h-8 min-w-0 cursor-grab items-center gap-1.5 rounded-control px-2 py-1 text-left text-12 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing">
@@ -109,7 +117,7 @@ export function DesignerSidebar({ questions, selected, locked, disabled, outline
                 );
               })}
             </div>
-            <Button type="button" disabled={disabled} variant="outline" className="shrink-0 text-accent-foreground"
+            <Button type="button" disabled={disabled || full} variant="outline" className="shrink-0 text-accent-foreground"
               onClick={onPick}><Plus aria-hidden className="size-4" />{t("survey.design.addQuestion")}</Button>
           </div>
         )}

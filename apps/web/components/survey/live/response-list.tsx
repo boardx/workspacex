@@ -10,7 +10,7 @@ import { surveyResponseCsv, type SurveyCsvOptions } from "@/lib/survey/response-
 import {
   emptyResponseFilter, filterSurveyResponses, responseAnswers, responseFilterIssue, responseScopeChanged, responseSearchMatch,
 } from "@/lib/survey/response-review";
-import { CsvSettings, ResponseFilters, ResponsePagination } from "./response-tools";
+import { FilterTags, CsvSettings, ResponseFilters, ResponsePagination } from "./response-tools";
 import type { AnalysisBatch } from "./summary-comparisons";
 import { ResponseSummary } from "./response-summary";
 import { ResponseQuestionReview } from "./response-question-review";
@@ -72,17 +72,22 @@ export function LiveResponseList({
     () => new Map(questions.map((question) => [question.id, question])),
     [questions],
   );
-  const filtered = React.useMemo(
+  const en = locale === "en";
+  const [onlyChecked, setOnlyChecked] = React.useState(false);
+  const checked = React.useMemo(() => new Set(selectedIds), [selectedIds]);
+  const matches = React.useMemo(
     () => filterSurveyResponses(responses, questionById, searchTerm, quality, anonymity === "identified", filter),
     [responses, questionById, searchTerm, quality, anonymity, filter],
   );
+  const narrowed = onlyChecked && checked.size > 0;
+  React.useEffect(() => { if (!checked.size) setOnlyChecked(false); }, [checked]);
+  const filtered = narrowed ? matches.filter(r => checked.has(r.id)) : matches;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const actualPage = Math.min(page, pages - 1);
   React.useEffect(() => {
     if (page !== actualPage) setPage(actualPage);
   }, [actualPage, page]);
   const visibleRows = filtered.slice(actualPage * pageSize, (actualPage + 1) * pageSize);
-  const checked = React.useMemo(() => new Set(selectedIds), [selectedIds]);
   const exportRows = React.useMemo(
     () => checked.size ? filtered.filter(response => checked.has(response.id)) : filtered,
     [filtered, checked],
@@ -99,6 +104,8 @@ export function LiveResponseList({
     if (item?.analysis === "excluded") setExclusionReason("");
   }, [item?.analysis]);
   const selectedIndex = filtered.findIndex((r) => r.id === selected);
+  const previousReview = item && filtered.slice(0, selectedIndex).reverse().find(r =>
+    r.quality === "review" && r.analysis !== "excluded");
   const nextReview = item && filtered.find((response, index) => index > selectedIndex &&
     response.quality === "review" && response.analysis !== "excluded");
   const detailsTitle = React.useRef<HTMLHeadingElement>(null);
@@ -139,6 +146,36 @@ export function LiveResponseList({
       setExporting(false);
     }
   };
+  function changeFilter(next: typeof filter) {
+    const changed = responseScopeChanged(filter, next);
+    if (changed) setSelectedIds([]);
+    if (!changed && item) {
+      const rows = filterSurveyResponses(responses, questionById, searchTerm, quality, anonymity === "identified", next);
+      const sorted = narrowed ? rows.filter(r => checked.has(r.id)) : rows;
+      setPage(Math.max(0, Math.floor(sorted.findIndex(r => r.id === item.id) / pageSize)));
+    } else setPage(0);
+    setFilter(next);
+  }
+  function clearSearch() {
+    setQuery("");
+    setSelectedIds([]);
+    setPage(0);
+  }
+  function closeDetails() {
+    setExclusionReason("");
+    selectedRowAction.current?.focus();
+    setSelected(null);
+  }
+  const sortHeader = (title: string, asc: string, desc: string, css = "") => {
+    const order = filter.order;
+    return <th scope="col" className={css}
+      aria-sort={order === asc ? "ascending" : order === desc ? "descending" : undefined}>
+      <button type="button" className="inline-flex min-h-9 items-center gap-1"
+        onClick={() => changeFilter({ ...filter, order: order === desc ? asc : desc })}>
+        {title}<span aria-hidden>{order === asc ? "↑" : order === desc ? "↓" : "↕"}</span>
+      </button>
+    </th>;
+  };
   const exportDisabled = busy || exporting || !exportRows.length;
   return (
     <section aria-label={summary ? undefined : t("survey.results.responseList")} data-testid="survey-response-review-layout" className="grid grid-cols-1 items-start gap-4 p-3 sm:p-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -176,6 +213,10 @@ export function LiveResponseList({
                     placeholder={t("survey.results.searchPlaceholder")}
                     className="pl-9"
                     value={query}
+                    onKeyDown={e => { if (query && e.key === "Escape" && !e.nativeEvent.isComposing) {
+                      e.stopPropagation();
+                      clearSearch();
+                    } }}
                     onChange={(e) => {
                       setQuery(e.target.value);
                       setSelectedIds([]);
@@ -189,11 +230,19 @@ export function LiveResponseList({
                 </Button>
               </div>
             </div>
-            {panel === "filters" && <ResponseFilters questions={questions} value={filter} onChange={next => {
-              if (responseScopeChanged(filter, next)) setSelectedIds([]);
-              setPage(0);
-              setFilter(next);
-            }} />}
+            {panel === "filters" && <ResponseFilters questions={questions} value={filter} onChange={changeFilter}
+              latest={responses.reduce((time,r) => Math.max(time, Date.parse(r.submittedAt)), -Infinity)} />}
+            {(filterActive || query || quality !== "all" || checked.size > 0) && <div className="flex flex-wrap items-center gap-2">
+              {checked.size > 0 && <Button variant={narrowed ? "secondary" : "outline"} size="sm" aria-pressed={narrowed}
+                onClick={() => { setOnlyChecked(!narrowed); setPage(0); }}>
+                {en ? "Selected only" : "只看勾选"}
+              </Button>}
+              {filterActive && <FilterTags value={filter} onChange={changeFilter} />}
+              {(filterActive || query || quality !== "all") && <Button size="sm" variant="ghost"
+                onClick={() => { clearSearch(); setQuality("all"); setFilter(emptyResponseFilter); }}>
+                {en ? "Clear all filters" : "清除全部条件"}
+              </Button>}
+            </div>}
             {filterIssue && <p role="alert" className="text-12 text-destructive">{t(filterIssue)}</p>}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-12 text-muted-foreground">
@@ -237,8 +286,8 @@ export function LiveResponseList({
                         ? [...new Set([...current, ...visibleRows.map((response) => response.id)])]
                         : current.filter((id) => !visibleRows.some((response) => response.id === id)))} /></th>
                     <th className="hidden p-3 sm:table-cell">{t("survey.results.id")}</th>
-                    <th>{t("survey.results.submittedAt")}</th>
-                    <th className="hidden sm:table-cell">{t("survey.results.duration")}</th>
+                    {sortHeader(t("survey.results.submittedAt"), "oldest", "newest")}
+                    {sortHeader(t("survey.results.duration"), "shortest", "longest", "hidden sm:table-cell")}
                     <th>{t("survey.results.quality")}</th>
                     <th className="py-3 pr-2 text-right">{t("survey.results.actions")}</th>
                   </tr>
@@ -247,12 +296,15 @@ export function LiveResponseList({
                   {visibleRows.map((r) => {
                     const match = searchTerm ? responseSearchMatch(r, questionById, searchTerm, anonymity === "identified",
                       responseAnswers(r, questions).answers) : null;
+                    const offset = searchTerm ? r.id.toLowerCase().indexOf(searchTerm) : -1;
+                    const number = offset < 0 ? r.id.slice(0, 12) :
+                      <span className="break-all">{r.id.slice(0, offset)}<mark>{r.id.slice(offset, offset+searchTerm.length)}</mark>{r.id.slice(offset+searchTerm.length)}</span>;
                     return <React.Fragment key={r.id}>
                       <tr className={`border-b border-border last:border-0 transition-colors hover:bg-muted motion-reduce:transition-none ${checked.has(r.id) ? 'bg-accent' : selected === r.id ? 'bg-muted' : ''}`}>
                         <td className="p-1 text-center"><label className="inline-flex size-10 cursor-pointer items-center justify-center"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={checked.has(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></label></td>
-                        <td className="hidden p-3 font-mono sm:table-cell">{r.id.slice(0, 12)}</td>
+                        <td className="hidden p-3 font-mono sm:table-cell">{number}</td>
                         <td className="pr-2">
-                          <span className="block break-all font-mono sm:hidden">{r.id.slice(0, 12)}</span>
+                          <span className="block break-all font-mono sm:hidden">{number}</span>
                           <time dateTime={r.submittedAt}>{new Date(r.submittedAt).toLocaleString(locale)}</time>
                         </td>
                         <td className="hidden sm:table-cell">{t("survey.results.seconds", { count: r.durationSeconds })}</td>
@@ -303,23 +355,31 @@ export function LiveResponseList({
                 )}
               </div>
               <ResponsePagination page={actualPage} pages={pages} size={pageSize} total={filtered.length}
-                onPage={setPage} onSize={size => { setPage(0); setPageSize(size); }} />
+                onPage={setPage} onSize={size => { setPage(item ? Math.floor(selectedIndex / size) : 0); setPageSize(size); }} />
             </div>
           </div>
           {item && (
             <section
               aria-label={t("survey.results.responseDetails")}
+              onKeyDown={e => {
+                if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing &&
+                    !(e.target as HTMLElement).closest("input,textarea,select,[contenteditable]")) closeDetails();
+              }}
               className="min-w-0 break-words rounded-lg border border-border bg-card p-5"
             >
               <div className="flex flex-wrap justify-between gap-2">
                 <h2 ref={detailsTitle} tabIndex={-1} className="text-16 font-semibold">{t("survey.results.responseDetails")}</h2>
-                <div className="flex min-w-0 flex-wrap gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="text-12 tabular-nums text-muted-foreground">{selectedIndex + 1} / {filtered.length}</span>
                   <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.previousResponse")} disabled={selectedIndex <= 0} onClick={() => selectResponse(filtered[selectedIndex - 1]!.id)}>{t("survey.results.previous")}</Button>
                   <Button size="xs" className="min-h-11 sm:min-h-0" variant="outline" aria-label={t("survey.results.nextResponse")} disabled={selectedIndex < 0 || selectedIndex >= filtered.length - 1} onClick={() => selectResponse(filtered[selectedIndex + 1]!.id)}>{t("survey.results.next")}</Button>
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <div className="flex min-w-0 flex-wrap gap-2">
+                  {!readOnly && previousReview && <Button variant="outline" disabled={busy} onClick={() => selectResponse(previousReview.id)}>
+                    {en ? "Previous flagged response" : "上一份待复核"}
+                  </Button>}
                   {!readOnly && nextReview && <Button variant="outline" disabled={busy} onClick={() => selectResponse(nextReview.id)}>
                     {t("survey.results.nextReview")}
                   </Button>}
@@ -340,11 +400,7 @@ export function LiveResponseList({
                   ) : (
                     <Button disabled={busy || !exclusionReason.trim()} variant="outline" onClick={() => onAnalysis(item.id, "excluded", exclusionReason.trim())}>{t("survey.results.exclude")}</Button>
                   ))}
-                  <Button variant="ghost" onClick={() => {
-                    setExclusionReason("");
-                    selectedRowAction.current?.focus();
-                    setSelected(null);
-                  }}>{t("survey.results.collapseDetails")}</Button>
+                  <Button variant="ghost" onClick={closeDetails}>{t("survey.results.collapseDetails")}</Button>
                 </div>
               </div>
               <p className="mt-3 text-12 text-muted-foreground">{t("survey.results.responseMeta", { id: item.id, date: new Date(item.submittedAt).toLocaleString(locale), seconds: item.durationSeconds })}</p>

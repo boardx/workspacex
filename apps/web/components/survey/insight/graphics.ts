@@ -1,3 +1,4 @@
+import { periods } from "./periods";
 import type { Graphic } from "./types";
 import { coverArt } from "./report-art";
 import { hasCitrusCover } from "../live/survey-citrus";
@@ -198,8 +199,12 @@ export function bars(title: string, source: string, rows: Count[], base: number)
   );
 }
 
-export function trend(days: Day[], validOnly: boolean, english: boolean) {
-  const series = days.slice(-7);
+export function trend(days: Day[], validOnly: boolean, english: boolean, from = "", until = "") {
+  const series = periods(days, from, until);
+  const grouped = series.some((d) => d.date !== d.end);
+  const crossYear = series[0]?.date.slice(0, 4) !== series.at(-1)?.end.slice(0, 4);
+  const labels = series.map((d) => d.date + (d.date !== d.end ? " – " + d.end : ""));
+  const short = (v: string) => (crossYear ? v : v.slice(5));
   const values = series.map((d) => (validOnly ? d.valid : d.total));
   const high = Math.max(1, Math.ceil(Math.max(...values) / 4)) * 4;
   let s = "";
@@ -228,16 +233,24 @@ export function trend(days: Day[], validOnly: boolean, english: boolean) {
       dot(x(i), y, 7, rust) +
       dot(x(i), y, 3.5, "white") +
       t(x(i), y - 17, n, 19, rust, 600, "middle") +
-      t(x(i), 302, series[i]!.date.slice(5), 18, grey, 450, "middle");
+      t(x(i), 302, short(series[i]!.date), crossYear ? 16 : 18, grey, 450, "middle") +
+      (grouped && series[i]!.date !== series[i]!.end
+        ? t(x(i), 325, "– " + short(series[i]!.end), crossYear ? 16 : 18, grey, 450, "middle")
+        : "");
   });
   return frame(
     english ? "Response trend" : "回收趋势",
-    english
-      ? "Last seven days with submissions, local time."
-      : "按本地日期统计，最多显示最近七个有提交的日期。",
-    315,
+    (english ? "Local dates · " : "本地日期 · ") +
+      (grouped
+        ? english
+          ? "Totals per interval, endpoints included"
+          : "分段合计，含首尾两日"
+        : english
+          ? "Daily totals"
+          : "按日合计"),
+    grouped ? 344 : 315,
     s,
-    series.map((d, i) => d.date + " · " + values[i]).join(", "),
+    labels.map((label, i) => label + " · " + values[i]).join(", "),
   );
 }
 

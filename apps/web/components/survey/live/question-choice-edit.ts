@@ -1,6 +1,7 @@
 import {
-  SURVEY_OTHER_OPTION_ID, surveyChoices, type SurveyWorkflowQuestion as Question,
+  SURVEY_OTHER_OPTION_ID, SurveyQuestionConfigSchema, surveyChoices, type SurveyWorkflowQuestion as Question,
 } from "@repo/contracts/survey-question-types";
+import { SurveyDraftInputSchema } from "@repo/contracts/survey-runtime";
 import { editedQuestion } from "./question-operations";
 
 export function moveEntry<T>(entries: T[], from: number, to: number) {
@@ -10,21 +11,58 @@ export function moveEntry<T>(entries: T[], from: number, to: number) {
   return next;
 }
 
-export function cleanLabels(text: string, existing: string[]) {
-  const seen = new Set(existing.map(value => value.trim()));
+const options = SurveyDraftInputSchema.shape.questions.element.shape.options.removeDefault();
+const rows = SurveyQuestionConfigSchema.shape.rows.unwrap();
+const fields = SurveyQuestionConfigSchema.shape.fields.unwrap();
+export const labelLimits = {
+  choices: { count: options._def.maxLength?.value, length: options.element.maxLength },
+  rows: { count: rows._def.maxLength?.value, length: rows.element.shape.label.maxLength },
+  fields: { count: fields._def.maxLength?.value, length: fields.element.shape.label.maxLength },
+};
+
+export function unusedLabel(base: string, items: { label: string }[]) {
+  const taken = new Set(items.map(item => item.label.trim()));
+  if (!taken.has(base)) return base;
+  let i = 2;
+  while (taken.has(base + " " + i)) i++;
+  return base + " " + i;
+}
+
+// Only suggest stripping an uninterrupted numbered list. Never split decimal prices or years.
+export function unnumber(text: string) {
+  const lines = text.trim().split(/\r?\n/);
+  if (lines.length < 2) return;
+  const output: string[] = [];
+  for (const line of lines) {
+    const entry = /^\s*(\d{1,3})(?:[.．]\s+|[、)）]\s*)(\S.*)$/.exec(line);
+    if (!entry || Number(entry[1]) !== output.length + 1) return;
+    output.push(entry[2]!.trim());
+  }
+  return output.join("\n");
+}
+
+export function cleanLabels(text: string, existing: string[], max?: number | null) {
+  const seen = new Map(existing.map(value => [value.trim(), 0]));
   const labels: string[] = [];
   let blanks = 0;
   let duplicates = 0;
+  let conflict: { line: number; previous: number } | undefined;
+  let oversized: number | undefined;
+  let line = 0;
   for (const raw of text ? text.split(/\r?\n/) : []) {
     const label = raw.trim();
+    line++;
+    if (max && label.length > max) oversized ??= line;
     if (!label) blanks++;
-    else if (seen.has(label)) duplicates++;
-    else {
-      seen.add(label);
+    else if (seen.has(label)) {
+      conflict ??= { line, previous: seen.get(label)! };
+      duplicates++;
+    } else {
+      seen.set(label, line);
       labels.push(label);
     }
   }
-  return { labels, blanks, duplicates };
+  return { labels, blanks, duplicates, conflict, oversized };
 }
 
 // Keep the contract's label fallback for old questions without explicit option IDs.

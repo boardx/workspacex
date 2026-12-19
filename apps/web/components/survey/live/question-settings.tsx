@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { InlineQuestionText } from "./inline-question-text";
 import { BulkLabels, PositionEditor } from "./choice-edit-tools";
-import { moveEntry, pastedOptionIds } from "./question-choice-edit";
+import { labelLimits, moveEntry, pastedOptionIds, unusedLabel } from "./question-choice-edit";
 type Config = NonNullable<SurveyWorkflowQuestion["config"]>;
 export function SurveyQuestionSettings({
   question: q,
@@ -33,9 +33,12 @@ export function SurveyQuestionSettings({
   showDescription?: boolean;
   showTools?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const en = locale === "en";
+  const focusOption = React.useRef<string | null>(null);
   const config = q.config ?? {};
   const focusField = React.useRef<string | null>(null);
+  const newField = React.useRef<string | null>(null);
   const addField = React.useRef<HTMLButtonElement>(null);
   const [blockedSelection, setBlockedSelection] = React.useState(false);
   const conflict = (settings: Config) =>
@@ -123,9 +126,28 @@ export function SurveyQuestionSettings({
       />
     </label>
   );
+  function atLimit(key: keyof typeof labelLimits) {
+    const max = labelLimits[key].count;
+    const size = key === "choices" ? q.options.length : (config[key]?.length ?? 0);
+    return max !== undefined && size >= max;
+  }
+  const limitNotice = (key: keyof typeof labelLimits) => atLimit(key) && (
+    <span role="status" className="text-12 text-warning">
+      {en ? `Limit of ${labelLimits[key].count} reached` : `已达 ${labelLimits[key].count} 项上限`}
+    </span>
+  );
   const fields = (key: "rows" | "fields", title: string) => (
     <div className="space-y-2">
-      <h3 className="text-13 font-medium">{title}</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="mr-auto text-13 font-medium">{title}</h3>
+        {(config[key]?.length ?? 0) > 1 && [true, false].map(required => (
+          <Button type="button" key={String(required)} variant="ghost" size="sm"
+            disabled={config[key]!.every(field => (field.required ?? q.required) === required)}
+            onClick={() => patch({ [key]: config[key]!.map(field => ({ ...field, required })) })}>
+            {required ? (en ? "Require all" : "全部必填") : (en ? "Make all optional" : "全部选填")}
+          </Button>
+        ))}
+      </div>
       {(config[key] ?? []).map((field, index) => (
         <div key={field.id} className="flex flex-wrap gap-2">
           <Input
@@ -133,6 +155,10 @@ export function SurveyQuestionSettings({
               if (input && focusField.current === field.id) {
                 focusField.current = null;
                 input.focus();
+                if (newField.current === field.id) {
+                  newField.current = null;
+                  input.select();
+                }
               }
             }}
             className="min-w-0 flex-1"
@@ -184,15 +210,16 @@ export function SurveyQuestionSettings({
         type="button"
         variant="outline"
         ref={addField}
+        disabled={atLimit(key)}
         onClick={() => {
           const id = crypto.randomUUID();
-          focusField.current = id;
+          focusField.current = newField.current = id;
           patch({
             [key]: [
               ...(config[key] ?? []),
               {
                 id,
-                label: t(key === "rows" ? "survey.design.newRow" : "survey.design.newField"),
+                label: unusedLabel(t(key === "rows" ? "survey.design.newRow" : "survey.design.newField"), config[key] ?? []),
                 required: q.required,
               },
             ],
@@ -201,6 +228,7 @@ export function SurveyQuestionSettings({
       >
         {t(key === "rows" ? "survey.design.addRow" : "survey.design.addField")}
       </Button>
+      {limitNotice(key)}
       <BulkLabels kind={key} existing={(config[key] ?? []).map(field => field.label)}
         onApply={labels => {
           const added = labels.map(label => ({ id: crypto.randomUUID(), label, required: q.required }));
@@ -237,6 +265,14 @@ export function SurveyQuestionSettings({
             : "space-y-2"}>
           {choices.map((choice, index) => (
             <div
+              ref={element => {
+                if (element && focusOption.current === choice.id) {
+                  focusOption.current = null;
+                  const control = element.querySelector<HTMLElement>("[data-survey-inline-edit], input");
+                  control?.focus();
+                  if (control instanceof HTMLInputElement) control.select();
+                }
+              }}
               key={stableOptionIds[index] ?? `${q.id}-opt-${index + 1}`}
               className={inline ? "group/option space-y-1" : "space-y-2 rounded-md border border-border p-2"}
             >
@@ -282,15 +318,16 @@ export function SurveyQuestionSettings({
             type="button"
             variant={inline ? "ghost" : "outline"}
             className={inline ? "px-1 text-12 text-accent-foreground" : undefined}
-            onClick={() =>
-              options(
-                [...q.options, t("survey.design.newOption")],
-                [...stableOptionIds, crypto.randomUUID()],
-              )
-            }
+            disabled={atLimit("choices")}
+            onClick={() => {
+              const id = crypto.randomUUID();
+              focusOption.current = id;
+              options([...q.options, t("survey.design.newOption")], [...stableOptionIds, id]);
+            }}
           >
             {inline && <Plus aria-hidden className="size-3.5" />}{t("survey.design.addOption")}
           </Button>
+          {limitNotice("choices")}
           <BulkLabels kind="choices" existing={q.options} onApply={(values, append) => {
             if (append) {
               options([...q.options, ...values], [...stableOptionIds, ...values.map(() => crypto.randomUUID())]);

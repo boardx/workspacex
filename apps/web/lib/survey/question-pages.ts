@@ -27,7 +27,21 @@ export function surveyQuestionPages(questions: SurveyWorkflowQuestion[], singleS
 }
 
 /** Switch layouts without losing the current question or its answers. */
-export function pageForItems(pages: SurveyWorkflowQuestion[][], current: SurveyWorkflowQuestion[]) {
-  const anchor = current.find(q => q.type !== "description") ?? current[0];
-  return anchor ? Math.max(0, pages.findIndex(page => page.includes(anchor))) : 0;
+export function pageForItems(pages: SurveyWorkflowQuestion[][], current: SurveyWorkflowQuestion[], lastEditedId?: string) {
+  const anchor = current.find(q => q.id === lastEditedId) ?? current.find(q => q.type !== "description") ?? current[0];
+  return anchor ? Math.max(0, pages.findIndex(page => page.some(q => q.id === anchor.id))) : 0;
+}
+
+/** A directory jump can leave another page's validation unfinished. Drop hidden errors. */
+export function mergePageErrors(
+  visible: SurveyWorkflowQuestion[],
+  checked: SurveyWorkflowQuestion[],
+  previous: Record<string, string[]>,
+  current: Record<string, string[]>,
+) {
+  const checkedIds = new Set(checked.map(q => q.id));
+  return Object.fromEntries(visible.flatMap(({ id }) => {
+    const messages = checkedIds.has(id) ? current[id] : previous[id];
+    return messages?.length ? [[id, messages] as const] : [];
+  }));
 }
