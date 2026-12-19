@@ -88,8 +88,8 @@ describe("3-Industry End-to-End Consulting Whiteboard & A4/A3/A1 Print Verificat
     const skipConnector = scene.canonicalObjects.find(
       (o) => o.kind === "connector",
     );
-    expect(skipConnector?.connector?.type).toBe("curve");
-    expect(skipConnector?.connector?.route?.kind).toBe("curve");
+    expect(skipConnector?.connector?.type).toBe("elbow");
+    expect(skipConnector?.connector?.route?.kind).toBe("elbow");
 
     render(<ConsultingIoWorkbench projectId={DEMO_CONSULTING_PROJECT_ID} />);
     await waitFor(() => {

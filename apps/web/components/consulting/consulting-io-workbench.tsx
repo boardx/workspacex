@@ -1118,6 +1118,12 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         <div className="lg:col-span-8">
           <ConsultingVisualBoard
             isZh={isZh}
+            projectTitle={workbench.title}
+            industryLabel={isZh ? sectorMeta.name.zh : sectorMeta.name.en}
+            stageOrder={Number(activeTemplate.templateId.replace(/\D+/g, "")) || 1}
+            stageQuestion={
+              isZh ? activeTemplate.summary.zh : activeTemplate.summary.en
+            }
             template={activeTemplate}
             lens={activeLens}
             stickies={workbench.stickies}
