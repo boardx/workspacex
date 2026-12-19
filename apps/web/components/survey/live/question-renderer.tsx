@@ -37,7 +37,8 @@ type Props = {
   showRequiredMark?: boolean;
   participant?: boolean;
 };
-const choiceRowClass = "flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-control border border-border px-3 py-3 text-14 hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring";
+const choiceStateClass = "has-[:enabled]:cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-disabled has-[:disabled]:text-disabled-foreground";
+const choiceRowClass = cn(choiceStateClass, "flex min-h-11 min-w-0 items-center gap-3 rounded-control border border-border px-3 py-3 text-14 has-[:enabled]:hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring");
 
 function StarChoice({ label, filled }: { label: string; filled: boolean }) {
   return (
@@ -113,7 +114,7 @@ export function SurveyQuestionRenderer({
   const showLimit = textEntry && ((config.minLength ?? 0) > 0 || maxLength <= 1000 || scalar.length >= maxLength - 100);
   const describedBy = [
     showDescription && config.description && `description-${q.id}`,
-    showLimit && `limit-${q.id}`,
+    textEntry && `limit-${q.id}`,
     messages.length && `error-${q.id}`,
   ].filter(Boolean).join(" ");
   const inputAttributes = participant ? {
@@ -130,18 +131,29 @@ export function SurveyQuestionRenderer({
     );
   }
   function choiceStatus(items: string[]) {
-    if (!participant || (config.minSelections === undefined && config.maxSelections === undefined)) return null;
+    if (!participant) return null;
     const limited = config.maxSelections !== undefined && items.length >= config.maxSelections &&
       !items.some(id => config.exclusiveOptionIds?.includes(id));
     return (
       <p className="text-13 text-muted-foreground" aria-live="polite">
         {[
+          q.type !== "matrix_multi" && (en ? "Multiple choice" : "多选题"),
           t("survey.public.choiceCount", { count: items.length }),
           config.minSelections && t("survey.public.choiceMin", { count: config.minSelections }),
           config.maxSelections && t("survey.public.choiceMax", { count: config.maxSelections }),
           limited && t("survey.public.choiceLimit"),
         ].filter(Boolean).join(" · ")}
       </p>
+    );
+  }
+  function starStatus(score: number, total: number) {
+    if (!participant) return null;
+    return (
+      <span className="text-12 tabular-nums text-muted-foreground" aria-live="polite">
+        {score > 0
+          ? (en ? `${score} out of ${total}` : `${score} / ${total} 分`)
+          : (en ? `Not rated · ${total} stars` : `未评分 · 满分 ${total} 分`)}
+      </span>
     );
   }
   const label = q.title || t("survey.design.untitledQuestion");
@@ -215,6 +227,9 @@ export function SurveyQuestionRenderer({
     const columns = config.optionColumns ?? (pictures ? 2 : 1);
     control = (
       <div className="space-y-2">
+        {participant && (q.type === "single" || q.type === "image_single") && (
+          <p className="text-13 text-muted-foreground">{en ? "Single choice" : "单选题"}</p>
+        )}
         {multi && choiceStatus(selected)}
         <div className={columns === 2 ? "grid grid-cols-2 gap-2" : "space-y-2"}>
           {visibleChoices.map((choice) => (
@@ -354,7 +369,7 @@ export function SurveyQuestionRenderer({
                 {choices.map((choice, index) => (
                   <label
                     key={choice.id}
-                    className={stars ? starClass : "flex min-h-9 cursor-pointer items-center gap-2 text-13"}
+                    className={stars ? starClass : cn(choiceStateClass, "flex min-h-9 items-center gap-2 rounded-control text-13")}
                   >
                     <input
                       className={stars ? "sr-only" : "size-4 accent-accent-foreground"}
@@ -397,6 +412,7 @@ export function SurveyQuestionRenderer({
                 ))}
               </div>
             )}
+            {stars && starStatus(choices.findIndex(choice => choice.id === record[row.id]) + 1, choices.length)}
             {participant && !(row.required ?? q.required) && record[row.id] &&
               (q.type === "matrix_single" || q.type === "matrix_scale") && (
                 <Button type="button" variant="ghost" size="sm" className="mt-2 text-muted-foreground"
@@ -493,7 +509,11 @@ export function SurveyQuestionRenderer({
       0,
       Math.floor((maximum - minimum) / step + 1e-8) + 1,
     );
-    const stars = !nps && minimum === 1 && step === 1 && count <= 5;
+    const stars = !nps && minimum === 1 && step === 1 && count > 0 && count <= 5;
+    const ratings = count > 101 ? [] : Array.from({ length: count }, (_, index) =>
+      Number((minimum + index * step).toFixed(10)),
+    );
+    const score = stars ? ratings.find(number => String(number) === scalar) ?? 0 : 0;
     control = (
       <div className={nps ? "space-y-2 [container-type:inline-size]" : "space-y-2"}>
         {count > 101 ? (
@@ -508,9 +528,7 @@ export function SurveyQuestionRenderer({
           />
         ) : (
           <div className={nps ? "grid grid-cols-6 gap-1.5 [@container(min-width:31rem)]:grid-cols-11" : "flex flex-wrap gap-2"}>
-            {Array.from({ length: count }, (_, index) =>
-              Number((minimum + index * step).toFixed(10)),
-            ).map((number) => (
+            {ratings.map((number) => (
               <label
                 key={number}
                 className={nps
@@ -524,15 +542,16 @@ export function SurveyQuestionRenderer({
                   checked={scalar === String(number)}
                   onChange={() => onChange(String(number))}
                 />
-                {stars ? <StarChoice label={t("survey.design.stars", { count: number })} filled={Number(scalar) >= number} />
+                {stars ? <StarChoice label={t("survey.design.stars", { count: number })} filled={score >= number} />
                   : q.type === "rating" ? t("survey.design.stars", { count: number }) : number}
               </label>
             ))}
           </div>
         )}
-        <div className="flex justify-between text-12 text-muted-foreground">
-          <span>{config.lowLabel}</span>
-          <span>{config.highLabel}</span>
+        <div className="flex flex-wrap justify-between gap-2 text-12 text-muted-foreground">
+          {config.lowLabel && <span>{config.lowLabel}</span>}
+          {stars && starStatus(score, count)}
+          {config.highLabel && <span className="ml-auto">{config.highLabel}</span>}
         </div>
       </div>
     );
@@ -846,11 +865,12 @@ export function SurveyQuestionRenderer({
         </div>
       )}
       {control}
-      {showLimit && (
-        <p id={`limit-${q.id}`} className="text-12 text-muted-foreground">
+      {textEntry && (
+        <p id={`limit-${q.id}`} className="text-12 tabular-nums text-muted-foreground">
           {config.minLength && scalar.trim().length < config.minLength
             ? (en ? `Minimum ${config.minLength} characters, excluding surrounding spaces · ` : `至少 ${config.minLength} 字（不计首尾空格） · `) : null}
-          {en ? `${Math.max(0, maxLength - scalar.length)} characters left` : `还可输入 ${Math.max(0, maxLength - scalar.length)} 字`}
+          {en ? `${scalar.length} characters entered` : `已输入 ${scalar.length} 字`}
+          {showLimit && (en ? ` · ${Math.max(0, maxLength - scalar.length)} characters left` : ` · 还可输入 ${Math.max(0, maxLength - scalar.length)} 字`)}
         </p>
       )}
       {(config.preset === "payment" || config.preset === "amount") && (
