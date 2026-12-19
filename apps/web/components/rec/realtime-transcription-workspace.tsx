@@ -45,6 +45,7 @@ function TranscriptionSession({
   connectionNotice,
   projectLinkFailed = false,
   localOnly = false,
+  signInRequired = false,
   onStart,
   onStop,
   onSaveContent,
@@ -67,6 +68,7 @@ function TranscriptionSession({
   connectionNotice?: string | null;
   projectLinkFailed?: boolean;
   localOnly?: boolean;
+  signInRequired?: boolean;
   onStart: () => void;
   onStop: () => void;
   onSaveContent?: (content: string) => Promise<void>;
@@ -321,6 +323,11 @@ function TranscriptionSession({
     }
   }
 
+  const readingHint = localOnly ? t(signInRequired ? "rec.workspace.guestHint" : "rec.workspace.localHint")
+    : editing ? t("rec.workspace.editHint")
+    : recording || busy ? t("rec.workspace.recordingHint")
+    : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint");
+
   const saveBlocked = saving || changedDuringEdit || recording || busy;
   async function saveContent() {
     if (!onSaveContent || saveBlocked || savePending.current) return;
@@ -441,7 +448,7 @@ function TranscriptionSession({
                     </span>
                   )}
                 </div>
-                <p data-testid="rec-live-reading-hint" id={localOnly ? "rec-local-hint" : undefined} className="mt-1 text-12 text-muted-foreground">{localOnly ? t("rec.workspace.localHint") : editing ? t("rec.workspace.editHint") : recording || busy ? t("rec.workspace.recordingHint") : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint")}</p>
+                <p data-testid="rec-live-reading-hint" id={localOnly ? "rec-local-hint" : undefined} className="mt-1 text-12 text-muted-foreground">{readingHint}</p>
                 {activeInterim && <p className="text-12 text-muted-foreground">{t("rec.workspace.confirmedOnly")}</p>}
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -460,7 +467,7 @@ function TranscriptionSession({
                       disabled={!copyText} onClick={() => exportTranscript("txt")}>
                       <Download aria-hidden className="mr-1 h-3.5 w-3.5" />.txt
                     </Button>
-                    <Button
+                    {!localOnly && <Button
                       data-testid="rec-live-distill-brain"
                       type="button"
                       size="sm"
@@ -486,7 +493,7 @@ function TranscriptionSession({
                         : distilledBrainCount !== null
                           ? (isZh ? `已入脑 (${distilledBrainCount})` : `Saved (${distilledBrainCount})`)
                           : (isZh ? "沉淀至大脑" : "Save to Brain")}
-                    </Button>
+                    </Button>}
                   </>
                 )}
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"

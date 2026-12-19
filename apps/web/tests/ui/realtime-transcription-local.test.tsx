@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api-client";
 import { TranscriptionHistory } from "@/components/rec/transcription-history";
 import {
   createGuestTranscription, deleteGuestTranscription, GUEST_LOCAL_OFFLINE_TOKEN, GUEST_TRANSCRIPTIONS_STORAGE_KEY,
@@ -37,6 +38,7 @@ afterEach(() => {
 it("explains offline storage and never opens ASR on a newly created local note", async () => {
   render(<TranscriptionHistory uiState="default" />);
   await waitFor(() => expect(screen.getByTestId("rec-mic-readiness-banner")).toHaveTextContent("本机"));
+  expect(screen.getByRole("button", { name: "重新加载" })).toBeEnabled();
   fireEvent.click(screen.getByTestId("rec-create-open"));
   fireEvent.click(await screen.findByTestId("rec-create-submit"));
   const toggle = await screen.findByTestId("rec-live-toggle");
@@ -48,6 +50,21 @@ it("explains offline storage and never opens ASR on a newly created local note",
   expect(screen.getByTestId("rec-live-back")).toBeEnabled();
 });
 
+it("guides cloud guests to sign in and keeps local text out of the Brain action", async () => {
+  api.list.mockRejectedValue(new ApiError(401, "GUEST_LOCAL_OFFLINE", {}));
+  const { sessionId } = createGuestTranscription({ name: "本机记录" });
+  updateGuestTranscriptionContent(sessionId, "仅保存在浏览器中的文本");
+  render(<TranscriptionHistory uiState="default" />);
+  const open = await screen.findByTestId(`rec-history-open-${sessionId}`);
+  expect(screen.getByTestId("rec-mic-readiness-banner")).toHaveTextContent("登录");
+  expect(screen.queryByRole("button", { name: "重新加载" })).toBeNull();
+  fireEvent.click(open);
+  expect(screen.getByTestId("rec-live-reading-hint")).toHaveTextContent("登录");
+  expect(screen.queryByTestId("rec-live-distill-brain")).toBeNull();
+  expect(screen.getByTestId("rec-live-export-txt")).toBeEnabled();
+  expect(screen.getByTestId("rec-live-edit")).toBeEnabled();
+});
+
 it("restores the local link and keeps edits local even when the remote list recovers", async () => {
   const { sessionId } = createGuestTranscription({ name: "本地评审" });
   updateGuestTranscriptionContent(sessionId, "目标一");
@@ -55,6 +72,7 @@ it("restores the local link and keeps edits local even when the remote list reco
   render(<TranscriptionHistory uiState="default" initialSessionId={sessionId} />);
   await screen.findByText("目标一");
   expect(api.read).not.toHaveBeenCalled();
+  expect(screen.queryByTestId("rec-live-distill-brain")).toBeNull();
   fireEvent.click(screen.getByTestId("rec-live-edit"));
   fireEvent.change(screen.getByTestId("rec-live-editor"), { target: { value: "目标二" } });
   fireEvent.click(screen.getByTestId("rec-live-save"));

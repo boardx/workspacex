@@ -117,7 +117,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     };
   }, []);
   const isGuest = sessionToken ? sessionToken === GUEST_LOCAL_OFFLINE_TOKEN : isGuestWorkspaceSession(sessionToken);
-  const [guestFallback, setGuestFallback] = React.useState(false);
+  const [guestFallback, setGuestFallback] = React.useState<"signIn" | "offline">();
   // The list may briefly lag a successful permanent delete, even on a new request.
   const deletedIds = React.useRef(new Set<string>());
   const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string } | null>(null);
@@ -214,7 +214,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       .then((result) => {
         if (!active) return;
         loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
-        setGuestFallback(false);
+        setGuestFallback(undefined);
         setItems(result.items.filter(entry => !deletedIds.current.has(entry.sessionId))
           .map((entry) => toHistoryItem(entry, localeRef.current)));
         setListWarning(result.partial ? "rec.history.partial" : null);
@@ -223,7 +223,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         if (!active) return;
         if (isGuest) {
           loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
-          setGuestFallback(true);
+          setGuestFallback(error instanceof ApiError && error.status === 401 ? "signIn" : "offline");
           setLoadError(null);
           setListWarning(null);
           setItems(listGuestTranscriptions(input).map((entry) => toHistoryItem(entry, localeRef.current)));
@@ -646,7 +646,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   useBrowserTitle(activeSession?.name || t("navigation.recording"));
 
   if (activeSession) {
-    return <RealtimeTranscriptionWorkspace localOnly={activeSession.localOnly} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
+    return <RealtimeTranscriptionWorkspace localOnly={activeSession.localOnly} signInRequired={guestFallback === "signIn"} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
       interimSegment={interimSegment} flowState={flowState} errorMessage={streamError ? t(streamError) : null} errorIdentity={streamError} reconnectableError={reconnectableError}
       reconnecting={reconnecting} connectionNotice={connectionNotice ? t(connectionNotice) : null}
       inputLevel={inputLevel} devices={micDevices.devices} selectedDeviceId={micDevices.selectedDeviceId}
@@ -692,7 +692,8 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
           <span className="inline-flex items-center gap-2">
             <Mic aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span>
-              {guestFallback ? t("rec.history.localOnly")
+              {guestFallback === "signIn" ? t("rec.history.guest")
+                : guestFallback ? t("rec.history.localOnly")
                 : micPermission === "denied"
                 ? t("studioSuite.rec.micBlocked")
                 : micDevices.devices.some((d) => d.label.trim().length > 0)
@@ -700,7 +701,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
                   : t("studioSuite.rec.micReadyConnect")}
             </span>
           </span>
-          {guestFallback ? (
+          {guestFallback === "signIn" ? null : guestFallback ? (
             <Button type="button" size="sm" variant="outline" onClick={() => { setListRevision(value => value + 1); void refreshTags(); }}>
               {t("rec.history.reload")}
             </Button>
