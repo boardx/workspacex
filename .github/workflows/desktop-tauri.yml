@@ -8,6 +8,16 @@ on:
         required: false
         type: boolean
         default: true
+      auto_publish_oss:
+        description: "Automatically publish macOS .dmg + Windows .exe + latest.json to Aliyun OSS after builds succeed"
+        required: false
+        type: boolean
+        default: true
+      release_notes:
+        description: "Optional custom release notes for latest.json"
+        required: false
+        type: string
+        default: ""
   push:
     branches: [develop]
     paths:
@@ -29,15 +39,25 @@ on:
   merge_group:
     branches: [develop]
 
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
 jobs:
   thin-client-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      version: ${{ steps.desktop-version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: ".nvmrc"
+      - id: desktop-version
+        name: Read desktop version from tauri.conf.json
+        run: echo "version=$(node -p "require('./apps/desktop-tauri/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
       - name: Run thin-client packaging gate & shell-ui tests
         run: |
           node --test apps/desktop-tauri/scripts/check-thin-client-bundle.test.mjs
@@ -83,11 +103,13 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
-      - name: Restore Next.js build cache (macOS)
+      - name: Restore Turbo and Next.js build cache (macOS)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: actions/cache@v4
         with:
-          path: apps/web/.next/cache
+          path: |
+            .turbo
+            apps/web/.next/cache
           key: nextjs-desktop-macos-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**') }}
           restore-keys: |
             nextjs-desktop-macos-${{ hashFiles('pnpm-lock.yaml') }}-
@@ -196,11 +218,13 @@ jobs:
         with:
           node-version-file: ".nvmrc"
           cache: "pnpm"
-      - name: Restore Next.js build cache (Windows)
+      - name: Restore Turbo and Next.js build cache (Windows)
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: actions/cache@v4
         with:
-          path: apps/web/.next/cache
+          path: |
+            .turbo
+            apps/web/.next/cache
           key: nextjs-desktop-windows-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**') }}
           restore-keys: |
             nextjs-desktop-windows-${{ hashFiles('pnpm-lock.yaml') }}-
@@ -246,3 +270,18 @@ jobs:
           name: WorkspaceX-Tauri-Windows-exe
           path: apps/desktop-tauri/src-tauri/target/release/bundle/nsis/*.exe
           compression-level: 0
+
+  publish-oss:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true && inputs.auto_publish_oss == true
+    needs: [thin-client-gate, macos-rust-tauri, windows-rust-tauri]
+    uses: ./.github/workflows/publish-desktop-oss.yml
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    with:
+      run_id: "${{ github.run_id }}"
+      artifact_name: "WorkspaceX-Tauri-Windows-exe"
+      macos_artifact_name: "WorkspaceX-Tauri-macOS-dmg"
+      version: ${{ needs.thin-client-gate.outputs.version }}
+      release_notes: ${{ inputs.release_notes }}

@@ -28,6 +28,31 @@ on:
         required: false
         default: ""
         type: string
+  workflow_call:
+    inputs:
+      run_id:
+        description: "GitHub Actions run ID containing the desktop release artifacts"
+        required: true
+        type: string
+      artifact_name:
+        description: "Windows artifact name to publish"
+        required: false
+        default: "WorkspaceX-Tauri-Windows-exe"
+        type: string
+      macos_artifact_name:
+        description: "Optional macOS .dmg artifact name to publish alongside Windows"
+        required: false
+        default: "WorkspaceX-Tauri-macOS-dmg"
+        type: string
+      version:
+        description: "Desktop release version"
+        required: true
+        type: string
+      release_notes:
+        description: "Optional custom release notes (defaults to dynamic version & binary sizes)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
