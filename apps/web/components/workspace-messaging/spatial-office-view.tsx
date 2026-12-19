@@ -224,6 +224,7 @@ export function SpatialOfficeView({
   React.useEffect(() => {
     if (!standupActive) return;
     const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       setStandupSeconds((s) => {
         if (s <= 1) {
           setStandupSpeakerIdx((idx) => (idx + 1) % Math.max(1, peers.length + 1));
@@ -839,7 +840,7 @@ export function SpatialOfficeView({
   if (failed) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-sm font-medium text-foreground">当前浏览器环境暂不支持 WebGL 3D 渲染</p>
+        <p className="text-sm font-medium text-card-foreground">当前浏览器环境暂不支持 WebGL 3D 渲染</p>
         <Button type="button" size="sm" variant="outline" onClick={onOpenSpaceConfigurator}>
           查看空间配置
         </Button>
@@ -854,7 +855,7 @@ export function SpatialOfficeView({
       {/* Top-left Space Identity + Camera Modes */}
       <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-background/90 px-2.5 py-1.5 shadow-sm backdrop-blur">
         <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{tpl.code}</span>
-        <span className="text-xs font-semibold text-foreground">{spaceConfig.customName}</span>
+        <span className="text-xs font-semibold text-card-foreground">{spaceConfig.customName}</span>
         <span className="text-[11px] text-muted-foreground">({tpl.size} · {spaceConfig.monitors.filter((m) => m.enabled).length} 屏)</span>
         <div className="mx-1 h-4 w-px bg-border" />
         <Button type="button" size="sm" variant={cameraMode === "orbit" ? "secondary" : "ghost"} className="h-6 gap-1 px-2 text-[11px]" onClick={() => setCameraMode("orbit")}>
@@ -905,7 +906,7 @@ export function SpatialOfficeView({
       )}
 
       {focusedMonitor && (
-        <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-primary/40 bg-background/90 px-3 py-1 text-xs text-foreground shadow-sm backdrop-blur">
+        <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-primary/40 bg-background/90 px-3 py-1 text-xs text-card-foreground shadow-sm backdrop-blur">
           <span className="inline-flex items-center gap-1.5">
             <Monitor className="h-3.5 w-3.5 text-primary" />已聚焦数据屏：{focusedMonitor}（双击地面返回漫游）
           </span>

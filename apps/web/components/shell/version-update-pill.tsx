@@ -133,6 +133,7 @@ export function VersionUpdatePill({
       stopPolling();
       const generation = pollGenerationRef.current;
       pollTimerRef.current = window.setInterval(() => {
+        if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
         if (pollInFlightRef.current || pollGenerationRef.current !== generation) return;
         pollInFlightRef.current = true;
         void pollDesktopUpdateStatus(mode)
@@ -239,6 +240,7 @@ export function VersionUpdatePill({
         }, 1500);
       }
       interval = window.setInterval(() => {
+        if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
         if (mountedRef.current) void runCheck(mode);
       }, AUTO_CHECK_INTERVAL_MS);
     });

@@ -1022,7 +1022,7 @@ function WorkspaceMessagingHub({
                     onClick={() => setRoomViewMode("chat")}
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-                      roomViewMode === "chat" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                      roomViewMode === "chat" ? "bg-background text-card-foreground shadow-xs" : "text-muted-foreground hover:text-card-foreground",
                     )}
                   >
                     <MessageSquare className="h-3.5 w-3.5" aria-hidden />{isZh ? "聊天" : "Chat"}
@@ -1034,7 +1034,7 @@ function WorkspaceMessagingHub({
                     onClick={() => setRoomViewMode("board")}
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-                      roomViewMode === "board" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                      roomViewMode === "board" ? "bg-background text-card-foreground shadow-xs" : "text-muted-foreground hover:text-card-foreground",
                     )}
                   >
                     <Presentation className="h-3.5 w-3.5" aria-hidden />{isZh ? "本地白板" : "Board"}
@@ -1046,7 +1046,7 @@ function WorkspaceMessagingHub({
                     onClick={() => setRoomViewMode("3d")}
                     className={cn(
                       "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-                      roomViewMode === "3d" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                      roomViewMode === "3d" ? "bg-background text-card-foreground shadow-xs" : "text-muted-foreground hover:text-card-foreground",
                     )}
                   >
                     <Building2 className="h-3.5 w-3.5" aria-hidden />{isZh ? "3D 空间" : "3D Space"}

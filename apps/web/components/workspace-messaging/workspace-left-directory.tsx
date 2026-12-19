@@ -33,7 +33,7 @@ export type WorkspaceDirectoryTarget =
   | { kind: "spatial_office"; scopeKind: "personal" | "room"; scopeId: string; title: string }
   | { kind: "saved" };
 
-export function WorkspaceLeftDirectory({
+export const WorkspaceLeftDirectory = React.memo(function WorkspaceLeftDirectory({
   target,
   onSelectTarget,
   busy,
@@ -252,7 +252,7 @@ export function WorkspaceLeftDirectory({
                   className="flex w-full items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-primary/15"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium text-foreground">{h.title}</div>
+                    <div className="truncate font-medium text-card-foreground">{h.title}</div>
                     <div className="text-[10px] text-muted-foreground">
                       {isZh ? `${h.participants.length} 人在房间内` : `${h.participants.length} in room`}
                     </div>
@@ -283,8 +283,8 @@ export function WorkspaceLeftDirectory({
                 }
                 aria-label={isZh ? "浏览公开频道" : "Browse public channels"}
                 className={cn(
-                  "rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground",
-                  showPublicDirectory && "bg-muted text-foreground",
+                  "rounded p-1 text-muted-foreground hover:bg-muted hover:text-card-foreground",
+                  showPublicDirectory && "bg-muted text-card-foreground",
                 )}
               >
                 <Compass className="h-3.5 w-3.5" />
@@ -295,7 +295,7 @@ export function WorkspaceLeftDirectory({
                 title={isZh ? "新建频道" : "New channel"}
                 aria-label={isZh ? "新建频道" : "New channel"}
                 data-testid="create-channel-button"
-                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -306,7 +306,7 @@ export function WorkspaceLeftDirectory({
               <button
                 type="button"
                 onClick={onOpenCreateChannel}
-                className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                className="flex w-full items-center gap-2 rounded-lg border border-dashed border-border px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-card-foreground"
               >
                 <Plus className="h-3.5 w-3.5" />
                 {isZh ? "创建第一个团队频道" : "Create first team channel"}
@@ -336,7 +336,7 @@ export function WorkspaceLeftDirectory({
                           onClick={() => onSelectTarget({ kind: "channel", roomId: ch.roomId })}
                           className={cn(
                             "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors",
-                            selected ? "bg-secondary font-semibold text-foreground" : "text-foreground/85 hover:bg-muted",
+                            selected ? "bg-secondary font-semibold text-card-foreground" : "text-card-foreground/85 hover:bg-muted",
                           )}
                         >
                           <span className="flex min-w-0 items-center gap-1.5">
@@ -464,7 +464,7 @@ export function WorkspaceLeftDirectory({
                       className={cn(
                         "flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors",
                         selected
-                          ? "bg-primary/15 text-foreground shadow-xs ring-1 ring-primary/30"
+                          ? "bg-primary/15 text-card-foreground shadow-xs ring-1 ring-primary/30"
                           : "hover:bg-primary/10",
                       )}
                     >
@@ -477,7 +477,7 @@ export function WorkspaceLeftDirectory({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-semibold text-foreground">{localizedName}</span>
+                          <span className="truncate text-xs font-semibold text-card-foreground">{localizedName}</span>
                           <span className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-1.5 py-0.2 text-[9px] font-medium text-primary">
                             AI
                           </span>
@@ -633,7 +633,7 @@ export function WorkspaceLeftDirectory({
         <div className="shrink-0 border-t border-primary/30 bg-primary/10 px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-foreground">{joinedHuddle.title}</p>
+              <p className="truncate text-xs font-semibold text-card-foreground">{joinedHuddle.title}</p>
               <p className="text-[10px] text-muted-foreground">
                 {isZh
                   ? `${joinedHuddle.participants.length} 人在 3D 会议中`
@@ -671,4 +671,4 @@ export function WorkspaceLeftDirectory({
       </div>
     </aside>
   );
-}
+});

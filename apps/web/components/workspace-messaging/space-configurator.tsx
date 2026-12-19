@@ -136,7 +136,7 @@ export function SpaceConfiguratorDrawer({
               onClick={() => setTab(t.id)}
               className={cn(
                 "flex items-center gap-1 rounded-md px-2 py-1 text-xs transition-colors",
-                tab === t.id ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                tab === t.id ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-card-foreground",
               )}
             >
               <Icon className="h-3.5 w-3.5" />{t.label}
@@ -176,7 +176,7 @@ export function SpaceConfiguratorDrawer({
               <Sparkles className="h-3.5 w-3.5" />{busy ? "AI 正在设计空间…" : "✨ AI 一键布置 3D 空间"}
             </Button>
             {aiRationale && (
-              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 leading-relaxed text-foreground">
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 leading-relaxed text-card-foreground">
                 <p className="mb-1 font-semibold text-primary">AI 空间设计说明</p>
                 <p>{aiRationale}</p>
               </div>
@@ -194,7 +194,7 @@ export function SpaceConfiguratorDrawer({
                   onClick={() => setScenarioFilter(sc)}
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[11px] transition-colors",
-                    scenarioFilter === sc ? "bg-primary font-medium text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
+                    scenarioFilter === sc ? "bg-primary font-medium text-primary-foreground" : "bg-muted text-muted-foreground hover:text-card-foreground",
                   )}
                 >
                   {SCENARIO_LABELS[sc]}
@@ -209,7 +209,7 @@ export function SpaceConfiguratorDrawer({
                   onClick={() => setZoneFilter(z)}
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[11px] transition-colors",
-                    zoneFilter === z ? "bg-secondary font-medium text-foreground" : "bg-muted/60 text-muted-foreground hover:bg-muted",
+                    zoneFilter === z ? "bg-secondary font-medium text-card-foreground" : "bg-muted/60 text-muted-foreground hover:bg-muted",
                   )}
                 >
                   {ZONE_LABELS[z]}
@@ -225,7 +225,7 @@ export function SpaceConfiguratorDrawer({
                   onClick={() => setSizeFilter(sz)}
                   className={cn(
                     "rounded px-2 py-0.5 text-[11px] transition-colors",
-                    sizeFilter === sz ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
+                    sizeFilter === sz ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-card-foreground",
                   )}
                 >
                   {sz === "all" ? "全部" : sz}
@@ -257,7 +257,7 @@ export function SpaceConfiguratorDrawer({
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-foreground">{sp.code} · {sp.name}</span>
+                      <span className="font-semibold text-card-foreground">{sp.code} · {sp.name}</span>
                       <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">{sp.size} · {sp.capacity}人</span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">{sp.styleLabel}</p>
@@ -333,7 +333,7 @@ export function SpaceConfiguratorDrawer({
                       }
                       className={cn(
                         "rounded px-1.5 py-0.5 text-[10px] transition-colors",
-                        mon.source === src.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
+                        mon.source === src.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-card-foreground",
                       )}
                     >
                       {src.label}

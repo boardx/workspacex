@@ -180,12 +180,12 @@ export function MultiplayerCommsHub({
   return (
     <section
       aria-label={`Multiplayer Comms Hub #${channelId}`}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-foreground"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground"
     >
       {/* Header: Channel, 4-Mode Switcher, Telemetry Pills & Notification Bell */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div className="flex items-center gap-3">
-          <h2 className="text-base font-semibold text-foreground">#{channelId}</h2>
+          <h2 className="text-base font-semibold text-card-foreground">#{channelId}</h2>
           <div
             role="tablist"
             aria-label="Communication Mode"
@@ -203,7 +203,7 @@ export function MultiplayerCommsHub({
                   className={
                     selected
                       ? "rounded px-2.5 py-1 text-xs font-medium bg-primary text-primary-foreground transition-colors"
-                      : "rounded px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground transition-colors"
+                      : "rounded px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-card hover:text-card-foreground transition-colors"
                   }
                 >
                   {tab.label}
@@ -216,19 +216,19 @@ export function MultiplayerCommsHub({
         <div className="flex flex-wrap items-center gap-2">
           <span
             data-testid="comms-p2p-pill"
-            className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-foreground"
+            className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-card-foreground"
           >
             P2P Mesh {telemetry.meshPeerCount}/{MAX_HUB_MESH_PEERS}
           </span>
           <span
             data-testid="comms-yjs-pill"
-            className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-foreground"
+            className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-card-foreground"
           >
             {yjsLabel}
           </span>
           <span
             data-testid="comms-local-ai-badge"
-            className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-foreground"
+            className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-card-foreground"
           >
             {localAiBadge}
           </span>
@@ -236,7 +236,7 @@ export function MultiplayerCommsHub({
             type="button"
             data-testid="comms-notif-toggle"
             onClick={() => setNotifOpen((prev) => !prev)}
-            className="flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+            className="flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-card-foreground hover:bg-muted transition-colors"
           >
             <span>Alerts</span>
             <span
@@ -264,7 +264,7 @@ export function MultiplayerCommsHub({
       {yjsSyncState !== "synced" && pendingOutboxCount > 0 && (
         <div
           data-testid="comms-outbox-banner"
-          className="flex items-center justify-between rounded-md border border-border bg-muted px-3 py-2 text-xs text-foreground"
+          className="flex items-center justify-between rounded-md border border-border bg-muted px-3 py-2 text-xs text-card-foreground"
         >
           <span>{pendingOutboxCount} offline messages queued in Yjs outbox.</span>
           <button
@@ -286,7 +286,7 @@ export function MultiplayerCommsHub({
           className="flex flex-col gap-2 rounded-md border border-border bg-muted p-3 text-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-medium text-foreground">
+            <span className="font-medium text-card-foreground">
               Friendly Notifications (Quiet Hours: 22:00 - 08:00)
             </span>
             <div className="flex items-center gap-1.5">
@@ -295,7 +295,7 @@ export function MultiplayerCommsHub({
                 data-testid="comms-toggle-dnd"
                 aria-pressed={dndEnabled}
                 onClick={handleToggleDnd}
-                className="rounded border border-border bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted transition-colors"
+                className="rounded border border-border bg-card px-2 py-0.5 text-xs text-card-foreground hover:bg-muted transition-colors"
               >
                 {dndEnabled ? "DND On" : "DND Off"}
               </button>
@@ -304,7 +304,7 @@ export function MultiplayerCommsHub({
                 data-testid="comms-toggle-channel-mute"
                 aria-pressed={channelMuted}
                 onClick={() => setChannelMuted((prev) => !prev)}
-                className="rounded border border-border bg-card px-2 py-0.5 text-xs text-foreground hover:bg-muted transition-colors"
+                className="rounded border border-border bg-card px-2 py-0.5 text-xs text-card-foreground hover:bg-muted transition-colors"
               >
                 {channelMuted ? "Channel Muted" : "Mute Channel"}
               </button>
@@ -334,7 +334,7 @@ export function MultiplayerCommsHub({
                         @Mention
                       </span>
                     )}
-                    <span className="text-foreground">{n.summary}</span>
+                    <span className="text-card-foreground">{n.summary}</span>
                   </div>
                   {n.coalescedCount > 1 && (
                     <span className="text-muted-foreground">{n.coalescedCount} updates</span>
@@ -353,7 +353,7 @@ export function MultiplayerCommsHub({
           className="flex flex-col gap-2 rounded-md border border-border bg-muted p-3 text-xs"
         >
           <div className="flex items-center justify-between">
-            <span className="font-medium text-foreground">
+            <span className="font-medium text-card-foreground">
               Zero-Server P2P Mesh ({telemetry.meshPeerCount} peers, {telemetry.meshEdges} links)
             </span>
             <span data-testid="comms-video-tier" className="text-muted-foreground">
@@ -379,7 +379,7 @@ export function MultiplayerCommsHub({
             data-testid="comms-toggle-mic"
             aria-pressed={micMuted}
             onClick={() => setMicMuted((prev) => !prev)}
-            className="rounded border border-border bg-card px-2.5 py-1 text-foreground hover:bg-muted transition-colors"
+            className="rounded border border-border bg-card px-2.5 py-1 text-card-foreground hover:bg-muted transition-colors"
           >
             {micMuted ? "Mic Muted" : "Mic Live"}
           </button>
@@ -388,7 +388,7 @@ export function MultiplayerCommsHub({
             data-testid="comms-toggle-screenshare"
             aria-pressed={screenSharing}
             onClick={() => setScreenSharing((prev) => !prev)}
-            className="rounded border border-border bg-card px-2.5 py-1 text-foreground hover:bg-muted transition-colors"
+            className="rounded border border-border bg-card px-2.5 py-1 text-card-foreground hover:bg-muted transition-colors"
           >
             {screenSharing ? "Stop Share" : "Share Screen"}
           </button>
@@ -397,7 +397,7 @@ export function MultiplayerCommsHub({
             data-testid="comms-toggle-denoise"
             aria-pressed={denoiseEnabled}
             onClick={() => setDenoiseEnabled((prev) => !prev)}
-            className="rounded border border-border bg-card px-2.5 py-1 text-foreground hover:bg-muted transition-colors"
+            className="rounded border border-border bg-card px-2.5 py-1 text-card-foreground hover:bg-muted transition-colors"
           >
             {denoiseEnabled ? "Local Denoise On" : "Local Denoise Off"}
           </button>
@@ -406,7 +406,7 @@ export function MultiplayerCommsHub({
             data-testid="comms-toggle-captions"
             aria-pressed={captionsOpen}
             onClick={() => setCaptionsOpen((prev) => !prev)}
-            className="rounded border border-border bg-card px-2.5 py-1 text-foreground hover:bg-muted transition-colors"
+            className="rounded border border-border bg-card px-2.5 py-1 text-card-foreground hover:bg-muted transition-colors"
           >
             Live Captions
           </button>
@@ -415,7 +415,7 @@ export function MultiplayerCommsHub({
             data-testid="comms-open-catchup"
             aria-pressed={catchUpOpen}
             onClick={() => setCatchUpOpen((prev) => !prev)}
-            className="rounded border border-border bg-card px-2.5 py-1 text-foreground hover:bg-muted transition-colors"
+            className="rounded border border-border bg-card px-2.5 py-1 text-card-foreground hover:bg-muted transition-colors"
           >
             Local Catch-Up ({unreadMessages.length})
           </button>
@@ -427,7 +427,7 @@ export function MultiplayerCommsHub({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search messages (CJK / EN)..."
-          className="rounded border border-border bg-card px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground"
+          className="rounded border border-border bg-card px-2.5 py-1 text-xs text-card-foreground placeholder:text-muted-foreground"
         />
       </div>
 
@@ -435,7 +435,7 @@ export function MultiplayerCommsHub({
       {captionsOpen && (
         <div
           data-testid="comms-live-captions-box"
-          className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-foreground"
+          className="rounded-md border border-border bg-muted px-3 py-2 text-xs text-card-foreground"
         >
           Local Whisper Live Captions ready (zero cloud egress).
         </div>
@@ -447,13 +447,13 @@ export function MultiplayerCommsHub({
           data-testid="comms-catchup-panel"
           className="flex flex-col gap-1 rounded-md border border-border bg-muted px-3 py-2 text-xs"
         >
-          <span className="font-medium text-foreground">
+          <span className="font-medium text-card-foreground">
             Local AI Unread Catch-Up (Processed Locally, 0 cloud bytes)
           </span>
           {unreadMessages.length === 0 ? (
             <span className="text-muted-foreground">No unread messages to summarize.</span>
           ) : (
-            <ul className="list-disc pl-4 text-foreground">
+            <ul className="list-disc pl-4 text-card-foreground">
               {unreadMessages.slice(0, 5).map((m) => (
                 <li key={m.id}>
                   {m.authorName}: {m.body}
@@ -481,10 +481,10 @@ export function MultiplayerCommsHub({
               className="flex flex-col gap-1 rounded-md border border-border bg-card px-3 py-2 text-sm"
             >
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">{msg.authorName}</span>
+                <span className="font-medium text-card-foreground">{msg.authorName}</span>
                 <span>{msg.createdAtLabel}</span>
               </div>
-              <p className="text-foreground">{msg.body}</p>
+              <p className="text-card-foreground">{msg.body}</p>
               {msg.threadReplyCount > 0 && (
                 <span className="text-xs text-muted-foreground">
                   {msg.threadReplyCount} replies
@@ -513,7 +513,7 @@ export function MultiplayerCommsHub({
             type="button"
             data-testid="comms-smart-reply-chip"
             onClick={() => setComposerText(chip)}
-            className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs text-foreground hover:bg-card transition-colors"
+            className="rounded-full border border-border bg-muted px-2.5 py-1 text-xs text-card-foreground hover:bg-card transition-colors"
           >
             {chip}
           </button>
@@ -528,7 +528,7 @@ export function MultiplayerCommsHub({
           value={composerText}
           onChange={(e) => setComposerText(e.target.value)}
           placeholder={`Message #${channelId}...`}
-          className="flex-1 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground"
+          className="flex-1 rounded-md border border-border bg-card px-3 py-1.5 text-sm text-card-foreground placeholder:text-muted-foreground"
         />
         <button
           type="button"

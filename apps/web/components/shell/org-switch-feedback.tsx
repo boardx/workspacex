@@ -114,7 +114,7 @@ export function OrgSwitchFailed({
     <div
       data-testid="org-switch-failed"
       role="alert"
-      className="fixed bottom-4 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 rounded-lg border border-destructive bg-card p-3 text-card-foreground shadow-lg"
+      className="fixed bottom-4 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 rounded-card border border-destructive bg-card p-3 text-card-foreground shadow-lg animate-wsx-card-enter motion-reduce:animate-none"
     >
       <p className="text-13 font-medium">{t("shell.orgSwitch.failedTitle", { name: toLabel })}</p>
       <p className="mt-1 text-12 leading-relaxed text-muted-foreground">
@@ -164,7 +164,7 @@ export function OrgSwitchLanded({
       data-testid="org-switch-landed"
       role="status"
       aria-live="polite"
-      className="pointer-events-auto fixed bottom-4 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 rounded-lg border border-border bg-card p-3 text-card-foreground shadow-lg"
+      className="pointer-events-auto fixed bottom-4 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 rounded-card border border-border bg-card p-3 text-card-foreground shadow-lg animate-wsx-card-enter motion-reduce:animate-none"
     >
       <p className="text-13 font-medium">{t("shell.orgSwitch.landedTitle", { name: toLabel })}</p>
       {note !== null && (

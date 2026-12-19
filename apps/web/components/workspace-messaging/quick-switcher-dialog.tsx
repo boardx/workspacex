@@ -169,7 +169,7 @@ export function QuickSwitcherDialog({
                       <span>{hit.authorDisplayName ?? hit.authorUserId} {hit.roomName ? `· #${hit.roomName}` : ""}</span>
                       <span>{new Date(hit.createdAt).toLocaleDateString()}</span>
                     </div>
-                    <p className="mt-0.5 truncate text-foreground">{hit.text}</p>
+                    <p className="mt-0.5 truncate text-card-foreground">{hit.text}</p>
                   </button>
                 ))}
               </div>

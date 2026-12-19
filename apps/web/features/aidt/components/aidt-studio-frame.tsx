@@ -763,7 +763,7 @@ export function AidtStudioFrame({
           <Link
             href={backHref}
             data-testid="aidt-studio-back"
-            className="inline-flex shrink-0 items-center gap-1 rounded-control px-2 py-1 text-12 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex shrink-0 items-center gap-1 rounded-control px-2 py-1 text-12 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
             {isEn ? "Back" : "返回"}
@@ -784,8 +784,8 @@ export function AidtStudioFrame({
                   onClick={() => setSelectedView(view.id)}
                   className={
                     isActive
-                      ? "rounded-control bg-card px-2.5 py-0.5 text-12 font-medium text-foreground shadow-sm transition-colors duration-fast ease-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      : "rounded-control px-2.5 py-0.5 text-12 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      ? "rounded-control bg-card px-2.5 py-0.5 text-12 font-medium text-card-foreground shadow-sm transition-colors duration-fast ease-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      : "rounded-control px-2.5 py-0.5 text-12 font-medium text-muted-foreground transition-colors duration-fast ease-fast hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   }
                 >
                   {isEn ? view.labelEn : view.labelZh}
@@ -941,10 +941,10 @@ export function AidtStudioFrame({
           data-testid="aidt-wsx-model-manager-dialog"
           className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
         >
-          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-container border border-border bg-card p-5 text-foreground shadow-xl">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-container border border-border bg-card p-5 text-card-foreground shadow-xl">
             <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
               <div>
-                <h2 className="text-16 font-semibold text-foreground">
+                <h2 className="text-16 font-semibold text-card-foreground">
                   {t("shell.modelManager.heading")}
                 </h2>
                 <p className="mt-0.5 text-12 text-muted-foreground">
@@ -963,7 +963,7 @@ export function AidtStudioFrame({
                   aria-label={t("shell.modelManager.closeAria")}
                   data-testid="aidt-wsx-model-manager-close"
                   onClick={() => setWsxModelManagerOpen(false)}
-                  className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-card-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X className="h-4 w-4" />
                 </button>

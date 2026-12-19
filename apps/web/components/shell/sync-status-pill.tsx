@@ -33,16 +33,25 @@ export function SyncStatusPill({
 
   React.useEffect(() => {
     void refreshCounts();
-    const timer = window.setInterval(() => void refreshCounts(), 5000);
+    const tick = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      void refreshCounts();
+    };
+    const timer = window.setInterval(tick, 5000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void refreshCounts();
+    };
     const onOnline = () => {
       setOnline(true);
       void refreshCounts();
     };
     const onOffline = () => setOnline(false);
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => {
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
@@ -77,12 +86,12 @@ export function SyncStatusPill({
       data-pending={String(pendingCount)}
       onClick={() => void handleClick()}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-11 font-medium transition-colors",
+        "inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-11 font-medium transition-all duration-fast ease-base active:scale-95",
         !online
           ? "border-warning/40 bg-warning/10 text-warning"
           : pendingCount > 0
             ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
-            : "border-border bg-panel text-muted-foreground hover:text-foreground",
+            : "border-border bg-panel text-muted-foreground hover:text-panel-foreground",
         className,
       )}
     >

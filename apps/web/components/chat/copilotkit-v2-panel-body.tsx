@@ -929,10 +929,16 @@ function useCopilotKitV2PanelController({
    */
   const [sessionToken, setSessionToken] = React.useState<string | null>(() => getStoredSessionToken());
   React.useEffect(() => {
-    const sync = (): void => setSessionToken(getStoredSessionToken());
+    const sync = (): void => {
+      const next = getStoredSessionToken();
+      setSessionToken((prev) => (prev === next ? prev : next));
+    };
     sync();
     window.addEventListener("storage", sync);
-    const interval = window.setInterval(sync, 2000);
+    const interval = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      sync();
+    }, 2000);
     return () => {
       window.removeEventListener("storage", sync);
       window.clearInterval(interval);

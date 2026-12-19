@@ -75,6 +75,10 @@ pub fn init_kg_schema(conn: &Connection) -> Result<(), String> {
             ON local_kg_claims(scope_kind, scope_id, status);
          CREATE INDEX IF NOT EXISTS idx_local_kg_claims_source
             ON local_kg_claims(source_ref);
+         CREATE INDEX IF NOT EXISTS idx_local_kg_claims_org_updated
+            ON local_kg_claims(org_id, scope_kind, updated_at DESC);
+         CREATE INDEX IF NOT EXISTS idx_local_kg_claims_derived
+            ON local_kg_claims(derived_from_claim_id);
 
          CREATE VIRTUAL TABLE IF NOT EXISTS local_kg_claims_fts USING fts5(
             claim_id UNINDEXED,
@@ -128,6 +132,8 @@ pub fn init_kg_schema(conn: &Connection) -> Result<(), String> {
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
          );
+         CREATE INDEX IF NOT EXISTS idx_local_kg_outbox_status
+            ON local_kg_outbox(status, updated_at DESC);
 
          CREATE TABLE IF NOT EXISTS local_kg_watched_folders (
             id TEXT PRIMARY KEY,
@@ -1420,4 +1426,65 @@ pub fn build_chat_turn_kg_grounding(
         }
     }
     (Some(block), items)
+}
+
+#[cfg(test)]
+mod multiuser_concurrency_tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::thread;
+    use crate::local_api::LocalWorkspaceStore;
+
+    #[test]
+    fn concurrent_multiuser_ingest_and_recall_has_zero_sqlite_busy() {
+        let dir = std::env::temp_dir().join(format!("wsx-kg-mu-{}", Uuid::new_v4().simple()));
+        let db_path = dir.join("workspace.sqlite");
+        let store = Arc::new(LocalWorkspaceStore::open(Some(&db_path)).expect("open sqlite"));
+        let mut handles = Vec::new();
+        for idx in 0..12 {
+            let s = Arc::clone(&store);
+            handles.push(thread::spawn(move || {
+                let conn = s.conn.lock().expect("lock");
+                let text = format!(
+                    "我们决定多人协作知识图谱并发写入方案-{idx}默认启用 WAL 与 5 秒锁等待保护。"
+                );
+                let claim = ExtractedClaimInput {
+                    kind: "decision".to_string(),
+                    statement: text.clone(),
+                    confidence: 0.92,
+                    entity_names: vec![format!("并发节点-{idx}")],
+                    valid_until: None,
+                };
+                let entity = ExtractedEntityInput {
+                    kind: "concept".to_string(),
+                    name: format!("并发节点-{idx}"),
+                    aliases: vec![],
+                };
+                let out = apply_extracted_knowledge(
+                    &conn,
+                    "personal",
+                    LOCAL_PERSONAL_SCOPE_ID,
+                    "chat_message",
+                    &format!("mu-ref-{idx}"),
+                    &format!("MU Doc {idx}"),
+                    &text,
+                    None,
+                    false,
+                    "multiuser-test",
+                    &[entity],
+                    &[claim],
+                    None,
+                );
+                assert!(out.is_ok(), "worker {idx} failed: {:?}", out.err());
+            }));
+        }
+        for h in handles {
+            h.join().expect("thread join");
+        }
+        let conn = store.conn.lock().expect("lock");
+        let hits = recall_hybrid(&conn, "多人协作知识图谱并发写入", None, None, None, 10)
+            .expect("recall");
+        assert!(!hits.is_empty(), "expected hybrid recall hits after 12-thread concurrent ingest");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

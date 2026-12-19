@@ -97,8 +97,11 @@ export function HuddleStage({
   // Live Zoom-style meeting duration timer
   React.useEffect(() => {
     const startMs = Date.parse(session.startedAt) || Date.now();
-    const update = () => setElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
-    update();
+    const update = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    };
+    setElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
   }, [session.startedAt]);
@@ -165,6 +168,7 @@ export function HuddleStage({
   React.useEffect(() => {
     if (reactions.length === 0) return;
     const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       const cutoff = Date.now() - 3_000;
       setReactions((prev) => prev.filter((r) => r.createdAt > cutoff));
     }, 500);

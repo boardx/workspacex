@@ -29,7 +29,7 @@ function StudioChoices({ label, values, selected, select, disabled }: {
     <legend className="text-13 font-semibold">{label}</legend>
     <div className="flex flex-wrap gap-2">{values.map(value =>
       <button type="button" key={value} aria-pressed={value === selected} onClick={() => select(value)}
-        className="rounded-full border border-border bg-card px-3 py-1.5 text-13 font-semibold aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background">{value}</button>)}</div>
+        className="rounded-full border border-border bg-card px-3 py-1.5 text-13 font-semibold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-background">{value}</button>)}</div>
   </fieldset>;
 }
 

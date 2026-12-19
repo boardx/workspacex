@@ -39,7 +39,7 @@ function colorIndex(seed: string): number {
   return h % AVATAR_COLORS.length;
 }
 
-export function UserPresenceAvatar({
+export const UserPresenceAvatar = React.memo(function UserPresenceAvatar({
   userId,
   displayName,
   avatarUrl,
@@ -121,15 +121,25 @@ export function UserPresenceAvatar({
           title={isExpert ? (isZh ? "AI 数字专家 · 随时待命" : "AI Digital Expert · Ready") : metaLabel}
           aria-label={isExpert ? (isZh ? "AI 数字专家 · 随时待命" : "AI Digital Expert · Ready") : metaLabel}
           className={cn(
-            "absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-background",
+            "absolute -bottom-0.5 -right-0.5 inline-flex items-center justify-center rounded-full ring-2 ring-background",
             dotDims,
             isExpert ? "bg-primary" : meta.dotClass,
           )}
-        />
+        >
+          {!isExpert && (presence === "online" || presence === "in_huddle") && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute inset-0 rounded-full animate-wsx-presence-pulse motion-reduce:hidden",
+                presence === "in_huddle" ? "bg-primary" : "bg-success",
+              )}
+            />
+          )}
+        </span>
       )}
     </span>
   );
-}
+});
 
 export function YjsConnectionBadge({
   state,
@@ -244,7 +254,7 @@ export function SelfPresencePicker({
       >
         <UserPresenceAvatar userId={userId} displayName={displayName} presence={presence} size="sm" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-semibold text-foreground">{displayName}</div>
+          <div className="truncate text-xs font-semibold text-card-foreground">{displayName}</div>
           <div className="truncate text-[11px] text-muted-foreground">
             {statusEmoji || statusText ? `${statusEmoji ?? ""} ${statusText ?? ""}`.trim() : presenceDisplay}
           </div>
@@ -258,7 +268,7 @@ export function SelfPresencePicker({
           aria-label={isZh ? "设置在线状态" : "Set status"}
           className="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border border-border bg-popover p-3 shadow-lg"
         >
-          <p className="mb-2 text-xs font-semibold text-foreground">
+          <p className="mb-2 text-xs font-semibold text-card-foreground">
             {isZh ? "在线状态（Yjs 实时同步）" : "Presence (Yjs Live Sync)"}
           </p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -273,7 +283,7 @@ export function SelfPresencePicker({
                 className={cn(
                   "flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs transition-colors",
                   effectivePresence === opt.value
-                    ? "border-primary bg-primary/10 font-medium text-foreground"
+                    ? "border-primary bg-primary/10 font-medium text-card-foreground"
                     : "border-transparent bg-muted/50 text-muted-foreground hover:bg-muted",
                 )}
               >
@@ -314,7 +324,7 @@ export function SelfPresencePicker({
                       setEmoji(preset.emoji);
                       setText(labelText);
                     }}
-                    className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+                    className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/80 hover:text-card-foreground"
                   >
                     {preset.emoji} {labelText}
                   </button>

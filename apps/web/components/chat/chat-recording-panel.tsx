@@ -340,7 +340,10 @@ export function ChatRecordingPanel({
    */
   React.useEffect(() => {
     if (phase !== "recording") return undefined;
-    const id = window.setInterval(() => setTick((t) => t + 1), 1_000);
+    const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      setTick((t) => t + 1);
+    }, 1_000);
     return () => window.clearInterval(id);
   }, [phase]);
 

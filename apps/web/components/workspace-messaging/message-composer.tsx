@@ -123,7 +123,7 @@ const TONE_OPTIONS: readonly { id: AiRewriteTone; label: string; labelEn: string
   { id: "bullets", label: "结构化要点", labelEn: "Bullet Points" },
 ];
 
-export function MessageComposer({
+export const MessageComposer = React.memo(function MessageComposer({
   roomId,
   placeholder,
   candidates,
@@ -595,7 +595,7 @@ export function MessageComposer({
               type="button"
               size="icon"
               variant="ghost"
-              className="h-7 w-7 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+              className="h-7 w-7 shrink-0 text-muted-foreground transition-colors duration-fast ease-base hover:text-card-foreground"
               disabled={disabled || !text.trim()}
               title="定时发送"
               aria-label="定时发送"
@@ -621,7 +621,14 @@ export function MessageComposer({
 
       {/* Typing & AI Thinking Indicator */}
       <div className="mt-1 flex min-h-4 items-center justify-between px-1 text-[11px] text-muted-foreground">
-        <span aria-live="polite">
+        <span aria-live="polite" className="inline-flex items-center gap-1.5">
+          {(aiThinking || typingNames.length > 0) && (
+            <span aria-hidden="true" className="inline-flex items-center gap-0.5">
+              <span className="h-1 w-1 rounded-full bg-brand animate-wsx-typing-dot motion-reduce:animate-none" />
+              <span className="h-1 w-1 rounded-full bg-brand-warm animate-wsx-typing-dot [animation-delay:160ms] motion-reduce:animate-none" />
+              <span className="h-1 w-1 rounded-full bg-brand animate-wsx-typing-dot [animation-delay:320ms] motion-reduce:animate-none" />
+            </span>
+          )}
           {aiThinking
             ? "✨ WorkspaceX AI 正在分析上下文并生成回复…"
             : typingNames.length > 0
@@ -632,4 +639,4 @@ export function MessageComposer({
       </div>
     </div>
   );
-}
+});
