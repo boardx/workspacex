@@ -117,7 +117,7 @@ describe("#3246 铃铛在图标导航栏里", () => {
     // 弹层归这个 trigger 所有：同一个 `task-notifications` 子树，不是飘在别处的孤儿层。
     expect(screen.getByTestId("task-notifications").contains(popover)).toBe(true);
     expect(within(popover).getAllByTestId("notification-item")).toHaveLength(2);
-    expect(within(popover).getByText("全部标为已读")).toBeInTheDocument();
+    expect(within(popover).getByTestId("notifications-mark-all-read-header")).toHaveAccessibleName("全部标为已读");
 
     // 点条目 → 跳那个对话（老位置用外壳软导航，图标栏是全局的，只能路由跳）。
     fireEvent.click(within(popover).getAllByTestId("notification-item")[0]!);
@@ -154,7 +154,7 @@ describe("#3246 老位置确实空了", () => {
     expect(shell).not.toContain('from "@/components/chat/workbench/task-notifications"');
     // 铃铛顺带承担的 10s / 回焦刷新不许跟着搬走——否则对话列表从此不再自动刷新，
     // 而没有任何断言会红。
-    expect(shell).toContain("useIntervalFocusRefresh(session ? reloadThreads : undefined)");
+    expect(shell).toContain("useIntervalFocusRefresh(session && !isGuestLocal ? reloadThreads : undefined)");
     const railSrc = readFileSync(path.join(process.cwd(), "components/shell/rail-notifications.tsx"), "utf8");
     expect(railSrc).toContain('variant="rail"');
   });

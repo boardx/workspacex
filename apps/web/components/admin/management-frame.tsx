@@ -3,8 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowUp, ArrowLeft, Building2, ChevronRight, Globe, LayoutGrid, Menu, PanelLeft } from "lucide-react";
+import { ArrowUp, ArrowLeft, Building2, ChevronLeft, ChevronRight, Globe, LayoutGrid, Menu } from "lucide-react";
 import { useOptionalSession } from "@/components/session/session-provider";
+import type { ManagementRail } from "@/components/shell/icon-rail";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { MAIN_CONTENT_ID } from "@/components/shell/skip-to-content";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -32,9 +33,10 @@ export function managementDestination(active: AdminModuleKey | null, target: Adm
     : ADMIN_SCOPE_META[target].rootHref;
 }
 
-export function ManagementFrame({ identity, navigation, account, organization, children }: {
+export function ManagementFrame({ identity, navigation, renderRail, account, organization, children }: {
   identity: Identity;
   navigation: React.ReactNode;
+  renderRail: (options: ManagementRail) => React.ReactNode;
   account: React.ReactNode;
   organization: React.ReactNode;
   children: React.ReactNode;
@@ -45,12 +47,14 @@ export function ManagementFrame({ identity, navigation, account, organization, c
   const [collapsed, setCollapsed] = React.useState(false);
   const [showTop, setShowTop] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [desktop, setDesktop] = React.useState<boolean | null>(null);
   const trigger = React.useRef<HTMLButtonElement>(null);
   // The caller passes the same AdminNav element for server routes and client-only template screens.
   const nav = React.isValidElement<{active: AdminModuleKey | null; scope?: AdminScope}>(navigation) ? navigation.props : null;
   const active = nav ? nav.active : "overview";
   const scope = active === null ? nav?.scope ?? "org" : ADMIN_MODULE_SCOPE[active];
   const home = ADMIN_SCOPE_META[scope].rootHref;
+  const destination = (target: AdminScope) => target === scope ? home : managementDestination(active, target);
   const preference = "management.sidebar." + scope;
   React.useEffect(() => {
     try { setCollapsed(window.sessionStorage.getItem(preference) === "collapsed"); }
@@ -77,12 +81,18 @@ export function ManagementFrame({ identity, navigation, account, organization, c
   }, [active, scope, identity.org.id]);
   React.useEffect(() => {
     const media = window.matchMedia?.("(min-width: 768px)");
-    const close = () => { if (media?.matches) setMobileOpen(false); };
-    media?.addEventListener?.("change", close);
-    return () => media?.removeEventListener?.("change", close);
+    // Mount only one set of organization, notification and account controls.
+    const sync = () => {
+      const wide = media?.matches ?? true;
+      setDesktop(wide);
+      if (wide) setMobileOpen(false);
+    };
+    sync();
+    media?.addEventListener?.("change", sync);
+    return () => media?.removeEventListener?.("change", sync);
   }, []);
 
-  const sidebar = (
+  const mobileMenu = (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain bg-panel" onClick={e => {
       if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.target instanceof Element && e.target.closest("a[href]")) setMobileOpen(false);
     }}>
@@ -101,7 +111,7 @@ export function ManagementFrame({ identity, navigation, account, organization, c
             return <span key={key} aria-current="true" className={cn(shared, selected)}>{label}</span>;
           }
           return <Link key={key} data-testid={`admin-scope-${key}`} prefetch={false}
-            href={current ? home : managementDestination(active, key)} aria-current={current ? "true" : undefined}
+            href={destination(key)} aria-current={current ? "true" : undefined}
             title={current ? t("adminNavigation.allModules") : undefined}
             className={cn(shared, "transition-colors duration-fast", current ? selected : "text-muted-foreground hover:bg-card hover:text-foreground")}>
             {label}
@@ -113,7 +123,7 @@ export function ManagementFrame({ identity, navigation, account, organization, c
         <Link href="/home" className="flex items-center gap-2 rounded-control px-2 py-2 text-13 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground">
           <ArrowLeft aria-hidden className="size-4" />{t("adminNavigation.back")}
         </Link>
-        {mobileOpen && <LanguageSwitcher className="my-2 w-full" />}
+        <LanguageSwitcher className="my-2 w-full" />
         <div className="flex items-center gap-3 px-2 py-1.5 [&>button]:mt-0">
           {account}
           <div className="min-w-0 text-13 font-medium">
@@ -126,21 +136,23 @@ export function ManagementFrame({ identity, navigation, account, organization, c
   );
 
   return <ManagementContext.Provider value>
-    {!collapsed && <aside id="management-sidebar" data-testid="shell-left-panel" className="hidden w-56 shrink-0 border-r md:block xl:w-60">{!mobileOpen && sidebar}</aside>}
+    {desktop && renderRail({
+      activeKey: scope === "org" ? "admin" : "platform-admin",
+      destinations: { admin: destination("org"), "platform-admin": destination("platform") },
+      platformOperator: access?.platformOperator === true,
+    })}
     <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
       <DialogContent className="left-0 top-0 h-dvh max-h-dvh w-72 max-w-[90vw] translate-x-0 translate-y-0 gap-0 rounded-none border-0 p-0" aria-describedby={undefined}
         onCloseAutoFocus={e => {e.preventDefault();trigger.current?.focus();}}>
         <DialogTitle className="sr-only">{scopeTitle}</DialogTitle>
-        {mobileOpen && sidebar}
+        {mobileOpen && mobileMenu}
       </DialogContent>
     </Dialog>
     <div className="flex min-w-0 flex-1 flex-col bg-card">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 text-13 text-muted-foreground sm:gap-3 lg:px-7">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 text-13 text-muted-foreground sm:gap-3 md:h-10 md:px-4">
         <Button ref={trigger} variant="ghost" size="icon" className="size-10 shrink-0 md:hidden" data-testid="admin-mobile-menu" aria-haspopup="dialog"
           aria-label={t("adminNavigation.open")} aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu aria-hidden className="size-4" /></Button>
-        <Button variant="ghost" size="icon" className="hidden shrink-0 md:inline-flex" aria-controls={collapsed ? undefined : "management-sidebar"} data-testid={collapsed ? "shell-left-expand" : "shell-left-collapse"}
-          aria-label={t(collapsed ? "ui.expandLeftPanel" : "ui.collapseLeftPanel")} aria-expanded={!collapsed} onClick={toggleSidebar}><PanelLeft aria-hidden className="size-4" /></Button>
-        <div className="flex min-w-0 items-center gap-2 md:border-l md:pl-4">
+        <div className="flex min-w-0 items-center gap-2">
           {active !== null && canOpenDirectory && <span className="hidden shrink-0 lg:inline">{scopeTitle}</span>}
           {active !== null && canOpenDirectory ? (
             <Link href={home} prefetch={false} data-testid="management-all-modules" title={t("adminNavigation.allModules")}
@@ -166,28 +178,44 @@ export function ManagementFrame({ identity, navigation, account, organization, c
         <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
           {showNavigation && <ManagementSearch key={active ?? scope} active={active} scope={scope} orgRole={identity.orgRole ?? null}
             platformOperator={access?.platformOperator === true} />}
-          <LanguageSwitcher className="hidden sm:block" />
-          {organizationBound && organization}
+          <LanguageSwitcher className="hidden sm:block md:hidden" />
+          {desktop === false && organizationBound && organization}
           <Link href="/home" className="rounded-control p-3 transition-colors md:p-2 duration-fast hover:bg-muted" aria-label={t("adminNavigation.back")} title={t("adminNavigation.back")}><ArrowLeft className="size-4" aria-hidden/></Link>
         </div>
       </header>
-      <main tabIndex={-1} aria-label={moduleName} onScroll={e => {
-        const main = e.currentTarget;
-        setShowTop(main.scrollTop > main.clientHeight);
-      }} key={organizationBound ? identity.org.id : scope} ref={page} id={MAIN_CONTENT_ID} data-testid="shell-main" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-        {active === null && !canOpenDirectory ? (
-          <div className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
-            <h1 className="text-20 font-semibold">{scopeTitle}</h1>
-            {scope === "platform" && access === undefined ? (
-              <div role="status" className="space-y-3 text-14 text-muted-foreground">
-                <p>{t("adminNavigation.checkAccess")}</p>
-                <Button variant="outline" size="sm" onClick={() => window.location.reload()}>{t("adminNavigation.retryAccess")}</Button>
-              </div>
-            ) : <p data-testid="management-directory-denied" role="alert" className="text-14">{t("adminNavigation.denied")}</p>}
-            <Link href="/home" className="text-14 underline underline-offset-4">{t("adminNavigation.back")}</Link>
-          </div>
-        ) : children}
-      </main>
+      <div className="flex min-h-0 flex-1">
+        {desktop && showNavigation && <div className="relative flex shrink-0 bg-panel">
+          <button type="button" aria-controls={collapsed ? undefined : "management-sidebar"}
+            data-testid={collapsed ? "shell-left-expand" : "shell-left-collapse"}
+            aria-label={t(collapsed ? "ui.expandLeftPanel" : "ui.collapseLeftPanel")} aria-expanded={!collapsed} onClick={toggleSidebar}
+            className={cn("flex w-6 items-center justify-center text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              collapsed ? "border-r" : "absolute right-1 top-1 z-10 h-6 rounded-control")}>
+            {collapsed ? <ChevronRight aria-hidden className="size-3.5" /> : <ChevronLeft aria-hidden className="size-3.5" />}
+          </button>
+          {!collapsed && (
+            <aside id="management-sidebar" data-testid="shell-left-panel" className="flex w-52 flex-col border-r lg:w-panel">
+              {navigation}
+            </aside>
+          )}
+        </div>}
+        <main tabIndex={-1} aria-label={moduleName} onScroll={e => {
+          const main = e.currentTarget;
+          setShowTop(main.scrollTop > main.clientHeight);
+        }} key={organizationBound ? identity.org.id : scope} ref={page} id={MAIN_CONTENT_ID} data-testid="shell-main" className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+          {active === null && !canOpenDirectory ? (
+            <div className="mx-auto flex max-w-lg flex-col items-start gap-4 px-6 py-16">
+              <h1 className="text-20 font-semibold">{scopeTitle}</h1>
+              {scope === "platform" && access === undefined ? (
+                <div role="status" className="space-y-3 text-14 text-muted-foreground">
+                  <p>{t("adminNavigation.checkAccess")}</p>
+                  <Button variant="outline" size="sm" onClick={() => window.location.reload()}>{t("adminNavigation.retryAccess")}</Button>
+                </div>
+              ) : <p data-testid="management-directory-denied" role="alert" className="text-14">{t("adminNavigation.denied")}</p>}
+              <Link href="/home" className="text-14 underline underline-offset-4">{t("adminNavigation.back")}</Link>
+            </div>
+          ) : children}
+        </main>
+      </div>
       {showTop && <Button variant="outline" size="icon" aria-label={t("adminNavigation.top")} title={t("adminNavigation.top")}
         className="absolute bottom-5 right-5 size-10 rounded-full bg-card shadow-sm" onClick={() => {
           if (page.current) {

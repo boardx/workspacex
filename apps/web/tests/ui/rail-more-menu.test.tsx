@@ -42,6 +42,27 @@ describe("IconRail 带名称的应用导航", () => {
     expect(screen.queryByTestId("rail-platform-admin")).toBeNull();
   });
 
+  it.each(["/canvas/template-admin", "/tpl/list"])("从 %s 管理模板只高亮平台后台", path => {
+    mockPath = path;
+    render(<IconRail identity={IDENTITY} organizations={ORGS} onSwitchOrganization={() => undefined} avatarInitial="X"
+      management={{ activeKey: "platform-admin", destinations: { admin: "/org-admin", "platform-admin": "/platform-admin" }, platformOperator: true }} />);
+    const current = screen.getByTestId("shell-rail").querySelectorAll('[aria-current="page"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toBe(screen.getByTestId("rail-platform-admin"));
+    expect(screen.getByTestId("rail-admin")).toHaveAttribute("href", "/org-admin");
+  });
+
+  it("仅有平台权限时保留同一条工作区导航，不展示组织后台", () => {
+    mockPath = "/platform-admin/skill";
+    render(<IconRail identity={{ ...IDENTITY, orgRole: "consultant" }} organizations={ORGS}
+      onSwitchOrganization={() => undefined} avatarInitial="X"
+      management={{ activeKey: "platform-admin", destinations: { admin: "/org-admin/skill", "platform-admin": "/platform-admin" }, platformOperator: true }} />);
+    expect(screen.queryByTestId("rail-admin")).toBeNull();
+    expect(screen.getByTestId("rail-platform-admin")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("rail-top")).toContainElement(screen.getByTestId("org-switcher"));
+    expect(screen.getByTestId("rail-bottom")).toContainElement(screen.getByTestId("rail-profile-menu"));
+  });
+
   it("保留的一级入口直接高亮", () => {
     for (const [path, key] of [["/studio/board", "whiteboard"], ["/studio/design-workbench", "design-workbench"]]) {
       mockPath = path!;

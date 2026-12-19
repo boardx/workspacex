@@ -8,7 +8,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { ManagementFrame } from "@/components/admin/management-frame";
-import { IconRail } from "./icon-rail";
+import { IconRail, type ManagementRail } from "./icon-rail";
 import { OrgMenu } from "./org-menu";
 import { PersonalMenu } from "./personal-menu";
 import { FeedbackButton } from "@/components/feedback/feedback-button";
@@ -452,6 +452,20 @@ export function ShellChrome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rightCollapsed]);
 
+  const renderRail = (admin?: ManagementRail) => !fullscreen && (
+    <div className="hidden shrink-0 md:flex">
+      <IconRail
+        management={admin}
+        identity={identity}
+        organizations={effectiveOrganizations}
+        onSwitchOrganization={handleSwitchOrganization}
+        switching={switching}
+        avatarInitial={identity.displayName.slice(0, 1)}
+        onLogout={onLogout}
+      />
+    </div>
+  );
+
   return (
     <FeedbackProvider>
     <div data-testid="app-shell" className="relative flex h-dvh w-full overflow-hidden bg-background">
@@ -464,24 +478,16 @@ export function ShellChrome({
       {management && left ? (
         <ManagementFrame
           navigation={left}
+          renderRail={renderRail}
           identity={identity}
-          account={<PersonalMenu avatarInitial={identity.displayName.slice(0, 1)} onLogout={onLogout} />}
-          organization={<OrgMenu identity={identity} organizations={effectiveOrganizations}
+          account={<PersonalMenu testIdSuffix="-mobile" avatarInitial={identity.displayName.slice(0, 1)} onLogout={onLogout} />}
+          organization={<OrgMenu testIdSuffix="-mobile" identity={identity} organizations={effectiveOrganizations}
             onSelect={handleSwitchOrganization} switching={switching} />}
         >
           {children}
         </ManagementFrame>
       ) : <>
-      {!fullscreen && <div className="hidden md:flex">
-        <IconRail
-          identity={identity}
-          organizations={effectiveOrganizations}
-          onSwitchOrganization={handleSwitchOrganization}
-          switching={switching}
-          avatarInitial={identity.displayName.slice(0, 1)}
-          onLogout={onLogout}
-        />
-      </div>}
+      {renderRail()}
       <div className="flex min-w-0 flex-1 flex-col">
         {/*
           2026-09-22 —— 版次标识条。「不受 `hideTopBar` 影响」：藏顶栏的页面（如全屏画布）

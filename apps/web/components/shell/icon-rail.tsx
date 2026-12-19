@@ -35,8 +35,15 @@ export const RAIL_NAV_CLASS =
   "flex h-full min-h-0 w-rail min-w-rail shrink-0 flex-col items-center gap-1 border-r border-border bg-rail py-3.5";
 export const RAIL_BOTTOM_CLASS = "flex w-full shrink-0 flex-col items-center border-t border-border pt-1";
 
+/** Management knows the selected scope even on template routes outside /platform-admin. */
+export interface ManagementRail {
+  activeKey: "admin" | "platform-admin";
+  destinations: { admin: string; "platform-admin": string };
+  platformOperator: boolean;
+}
+
 export function IconRail({
-  identity, organizations, onSwitchOrganization, switching, avatarInitial, onLogout,
+  identity, organizations, onSwitchOrganization, switching, avatarInitial, onLogout, management,
 }: {
   identity: Identity;
   organizations: ReadonlyArray<{ id: string; label: string }>;
@@ -44,6 +51,7 @@ export function IconRail({
   switching?: boolean;
   avatarInitial: string;
   onLogout?: () => void;
+  management?: ManagementRail;
 }) {
   const { t, locale } = useI18n();
   const pathname = usePathname();
@@ -55,26 +63,37 @@ export function IconRail({
   // 判定不写在这里——`navSegmentsForViewer` 是单一事实源，见 `lib/navigation.ts`。
   // ⚠ 过滤是展示层的事，不是权限：服务端的 guard 一条都没有因此变松。
   const session = useOptionalSession();
-  const access = usePlatformAccess(session?.session?.userId ?? null, session?.session?.sessionToken);
+  // Use the same access decision as the module menu. A second request could resolve differently.
+  const access = usePlatformAccess(management ? null : session?.session?.userId ?? null, session?.session?.sessionToken);
+  const platformOperator = management?.platformOperator ?? access?.platformOperator;
   const segments = localizeNavigation(navSegmentsForViewer({
     orgName: identity.org.name,
     orgRole: identity.orgRole,
-    platformOperator: access?.platformOperator,
+    platformOperator,
     workspaceMessaging,
   }), t);
+  const activeKey = management?.activeKey;
   useEffect(() => {
     const viewport = scrollArea.current;
     const active = viewport?.querySelector('[aria-current="page"]');
     if (!viewport || !active) return;
 
-    const viewportBounds = viewport.getBoundingClientRect();
-    const activeBounds = active.getBoundingClientRect();
-    if (activeBounds.bottom > viewportBounds.bottom) {
-      viewport.scrollTop += Math.ceil(activeBounds.bottom - viewportBounds.bottom);
-    } else if (activeBounds.top < viewportBounds.top) {
-      viewport.scrollTop -= Math.ceil(viewportBounds.top - activeBounds.top);
-    }
-  }, [pathname, access?.platformOperator, identity.orgRole, locale, previewNavigation, workspaceMessaging]);
+    const reveal = () => {
+      const viewportBounds = viewport.getBoundingClientRect();
+      const group = activeKey && active.closest('[role="group"]')?.getBoundingClientRect();
+      const activeBounds = group && group.height <= viewportBounds.height ? group : active.getBoundingClientRect();
+      if (activeBounds.bottom > viewportBounds.bottom) {
+        viewport.scrollTop += Math.ceil(activeBounds.bottom - viewportBounds.bottom);
+      } else if (activeBounds.top < viewportBounds.top) {
+        viewport.scrollTop -= Math.ceil(viewportBounds.top - activeBounds.top);
+      }
+    };
+    reveal();
+    if (!activeKey || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [pathname, activeKey, platformOperator, identity.orgRole, locale, previewNavigation, workspaceMessaging]);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -137,7 +156,11 @@ export function IconRail({
             {seg.label && <span aria-hidden title={seg.label} className="block w-full truncate px-0.5 text-center text-10 leading-tight font-medium text-muted-foreground">{seg.label}</span>}
             {items.map((item) => {
               const destination = previewNavigation?.destinations?.[item.key];
-              const active = destination?.active ?? isNavDestination(pathname, item.href);
+              const adminHref = item.key === "admin" || item.key === "platform-admin"
+                ? management?.destinations[item.key] : undefined;
+              const active = destination?.active ?? (management
+                ? management.activeKey === item.key
+                : isNavDestination(pathname, item.href));
               const Icon = item.icon;
               const previewUnread = previewNavigation?.item.key === item.key && previewNavigation.unread > 0
                 ? previewNavigation
@@ -146,7 +169,7 @@ export function IconRail({
                 <Tooltip key={item.key}>
                   <TooltipTrigger asChild>
                     <Link
-                      href={destination?.href ?? item.href}
+                      href={destination?.href ?? adminHref ?? item.href}
                       onClick={destination ? (event) => {
                         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();

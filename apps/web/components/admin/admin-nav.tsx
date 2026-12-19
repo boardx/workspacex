@@ -174,100 +174,102 @@ export function AdminNav({
       aria-label={t("adminNavigation.modules", { title: scopeTitle })}
       data-testid="admin-nav"
       data-admin-scope={resolvedScope}
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-3 py-3 [@media(max-height:540px)]:flex-none [@media(max-height:540px)]:overflow-visible"
+      className="flex min-h-0 flex-1 flex-col [@media(max-width:767px)_and_(max-height:540px)]:flex-none"
     >
-      <div className="sr-only">
-        <span className="text-13 font-semibold" data-testid="admin-nav-title">{scopeTitle}</span>
-        <span className="text-11 text-muted-foreground">{t(`adminNavigation.scope.${resolvedScope}.intro`)}</span>
+      <div className="sr-only shrink-0 md:not-sr-only md:px-4 md:pt-4">
+        <div className="pr-6 text-13 font-semibold" data-testid="admin-nav-title">{scopeTitle}</div>
+        <p className="mt-1 text-11 leading-4 text-muted-foreground">{t(`adminNavigation.scope.${resolvedScope}.intro`)}</p>
       </div>
-      {adminNavForViewer(resolvedScope, session ? session.identity?.orgRole ?? null : undefined).map((group) => (
-        <div key={group.group} className="flex shrink-0 flex-col gap-0.5">
-          <span className={cn("select-none px-2 pb-1 text-11 font-medium text-muted-foreground", group.items[0]?.key === "overview" && "sr-only")}>
-            {adminNavigationGroupKeys[group.group] ? t(adminNavigationGroupKeys[group.group]!) : group.group}
-          </span>
-          {group.items.map((item) => {
-            const label = t(`adminNavigation.item.${item.key}`);
-            const Icon = ADMIN_MODULE_ICONS[item.key];
-            const isActive = item.key === active;
-            const count = counts[item.key];
-            const countUnavailable = count === "—";
-            return (
-              <Link
-                key={item.key}
-                href={item.href}
-                title={label}
-                data-testid={ADMIN_NAV_TESTID[item.key]}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 items-center gap-2.5 rounded-control px-3 py-2 text-14 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-9 md:py-1.5",
-                  isActive
-                    ? "bg-accent font-semibold text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-background-foreground",
-                )}
-              >
-                <Icon aria-hidden className="h-4 w-4 shrink-0" />
-                <span className="flex-1 truncate">{label}</span>
-                <span
-                  data-testid={`${ADMIN_NAV_TESTID[item.key]}-count`}
-                  aria-hidden={countUnavailable && !countSources && item.key !== "feedback-drafts" ? true : undefined}
-                  aria-label={countUnavailable ? t("adminNavigation.count.unavailable", { label }) : t("adminNavigation.count.available", { label, count })}
-                  title={countUnavailable ? t("adminNavigation.count.description", { label }) : undefined}
-                  className={countUnavailable || !count ? "sr-only" : "rounded-control bg-muted px-1.5 text-11 tabular-nums text-muted-foreground"}
-                >
-                  {count}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      ))}
-
-      {/* #593 后台二级模块 —— 说明见本文件头注「#593」一节。2026-08-11：五个真合并的重复项
-          已从这里过滤掉（`MERGED_SECOND_LEVEL_KEYS`），这一组现在只剩「组织成员」一项。 */}
-      {secondLevelVisible.length > 0 && (
-        <div className="flex shrink-0 flex-col gap-0.5">
-          <span className="select-none px-2 pb-1 text-11 font-medium text-muted-foreground">
-            {t("adminNavigation.secondary.title")}
-          </span>
-          {secondLevelVisible.map((item) => {
-            const label = navigationLabel(item.key, item.label, t);
-            const Icon = item.icon;
-            return (
-              <div key={item.key} className="flex flex-col gap-0.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-3 py-3 md:gap-3.5 md:py-3.5 [@media(max-width:767px)_and_(max-height:540px)]:flex-none [@media(max-width:767px)_and_(max-height:540px)]:overflow-visible">
+        {adminNavForViewer(resolvedScope, session ? session.identity?.orgRole ?? null : undefined).map((group) => (
+          <div key={group.group} className="flex shrink-0 flex-col gap-0.5">
+            <span className="select-none px-1 pb-0.5 text-11 font-medium text-muted-foreground">
+              {adminNavigationGroupKeys[group.group] ? t(adminNavigationGroupKeys[group.group]!) : group.group}
+            </span>
+            {group.items.map((item) => {
+              const label = t(`adminNavigation.item.${item.key}`);
+              const Icon = ADMIN_MODULE_ICONS[item.key];
+              const isActive = item.key === active;
+              const count = counts[item.key];
+              const countUnavailable = count === "—";
+              return (
                 <Link
+                  key={item.key}
                   href={item.href}
-                  data-testid={adminSubNavTestId(item.key)}
-                  className="flex items-center gap-2 rounded-md px-2 py-1.5 text-12 text-muted-foreground transition-all duration-200 hover:bg-muted hover:text-background-foreground"
+                  title={label}
+                  data-testid={ADMIN_NAV_TESTID[item.key]}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-11 items-center gap-2.5 rounded-control px-3 py-2 text-14 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-8 md:gap-2 md:px-2 md:py-1 md:text-13",
+                    isActive
+                      ? "bg-card font-semibold text-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-muted hover:text-background-foreground",
+                  )}
                 >
                   <Icon aria-hidden className="h-4 w-4 shrink-0" />
                   <span className="flex-1 truncate">{label}</span>
-                  {item.isPrototype && (
-                    <Badge
-                      tone="warning"
-                      data-testid={`${adminSubNavTestId(item.key)}-prototype-badge`}
-                      aria-label={t("adminNavigation.secondary.previewDescription", { label })}
-                      className="shrink-0"
-                    >
-                      {t("adminNavigation.secondary.preview")}
-                    </Badge>
-                  )}
-                </Link>
-                {/* #700 后续修法：不再用一句模糊的「待归并」打发——每个原型项在标签下方
-                    显式说清楚它和「AI 能力/组织」组哪一项对应、差异是什么（见 navigation.ts
-                    的 prototypeNote 长注）。看得见，不需要 hover。 */}
-                {item.isPrototype && item.prototypeNote && (
-                  <p
-                    data-testid={`${adminSubNavTestId(item.key)}-prototype-note`}
-                    className="px-2 text-10 leading-snug text-muted-foreground/80"
+                  <span
+                    data-testid={`${ADMIN_NAV_TESTID[item.key]}-count`}
+                    aria-hidden={countUnavailable && !countSources && item.key !== "feedback-drafts" ? true : undefined}
+                    aria-label={countUnavailable ? t("adminNavigation.count.unavailable", { label }) : t("adminNavigation.count.available", { label, count })}
+                    title={countUnavailable ? t("adminNavigation.count.description", { label }) : undefined}
+                    className={cn("shrink-0 text-11 tabular-nums text-muted-foreground", countUnavailable && "opacity-60")}
                   >
-                    {item.prototypeNote}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+                    {count}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+
+        {/* #593 后台二级模块 —— 说明见本文件头注「#593」一节。2026-08-11：五个真合并的重复项
+            已从这里过滤掉（`MERGED_SECOND_LEVEL_KEYS`），这一组现在只剩「组织成员」一项。 */}
+        {secondLevelVisible.length > 0 && (
+          <div className="flex shrink-0 flex-col gap-0.5">
+            <span className="select-none px-2 pb-1 text-11 font-medium text-muted-foreground">
+              {t("adminNavigation.secondary.title")}
+            </span>
+            {secondLevelVisible.map((item) => {
+              const label = navigationLabel(item.key, item.label, t);
+              const Icon = item.icon;
+              return (
+                <div key={item.key} className="flex flex-col gap-0.5">
+                  <Link
+                    href={item.href}
+                    data-testid={adminSubNavTestId(item.key)}
+                    className="flex items-center gap-2 rounded-md px-2 py-1.5 text-12 text-muted-foreground transition-all duration-200 hover:bg-muted hover:text-background-foreground"
+                  >
+                    <Icon aria-hidden className="h-4 w-4 shrink-0" />
+                    <span className="flex-1 truncate">{label}</span>
+                    {item.isPrototype && (
+                      <Badge
+                        tone="warning"
+                        data-testid={`${adminSubNavTestId(item.key)}-prototype-badge`}
+                        aria-label={t("adminNavigation.secondary.previewDescription", { label })}
+                        className="shrink-0"
+                      >
+                        {t("adminNavigation.secondary.preview")}
+                      </Badge>
+                    )}
+                  </Link>
+                  {/* #700 后续修法：不再用一句模糊的「待归并」打发——每个原型项在标签下方
+                      显式说清楚它和「AI 能力/组织」组哪一项对应、差异是什么（见 navigation.ts
+                      的 prototypeNote 长注）。看得见，不需要 hover。 */}
+                  {item.isPrototype && item.prototypeNote && (
+                    <p
+                      data-testid={`${adminSubNavTestId(item.key)}-prototype-note`}
+                      className="px-2 text-10 leading-snug text-muted-foreground/80"
+                    >
+                      {item.prototypeNote}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

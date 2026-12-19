@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ManagementFrame } from "@/components/admin/management-frame";
 import { ManagementSearch } from "@/components/admin/management-search";
 import { I18nProvider } from "@/lib/i18n/provider";
@@ -91,8 +91,9 @@ const identity: Identity = {
   projectRole:null,projectName:null,groupName:null,
 };
 function Nav({ active }: { active: AdminModuleKey }) { return <span>{active}</span>; }
+const renderRail = vi.fn(() => null);
 function shell(active: AdminModuleKey) {
-  return <ManagementFrame identity={identity} account={null} organization={null} navigation={<Nav active={active} />}>
+  return <ManagementFrame renderRail={renderRail} identity={identity} account={null} organization={null} navigation={<Nav active={active} />}>
     <p>page</p>
   </ManagementFrame>;
 }
@@ -106,7 +107,11 @@ describe("管理框架", () => {
     expect(screen.getByTestId("shell-left-expand")).toBeVisible();
     other.rerender(shell("platform"));
     expect(screen.getByTestId("shell-left-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("admin-scope-org")).toHaveAttribute("href","/org-admin/members");
+    expect(screen.queryByTestId("admin-scope-org")).toBeNull();
+    expect(renderRail).toHaveBeenLastCalledWith({
+      activeKey: "platform-admin", platformOperator: true,
+      destinations: { admin: "/org-admin/members", "platform-admin": "/platform-admin" },
+    });
   });
   it("受限环境仍能折叠，长列表返回顶部并将焦点交给内容区", () => {
     vi.spyOn(Storage.prototype,"getItem").mockImplementation(() => { throw Error("disabled"); });
@@ -124,6 +129,8 @@ describe("管理框架", () => {
   it("未获平台权限时不显示平台导航或搜索", () => {
     render(shell("platform"));
     expect(screen.queryByTestId("management-find")).toBeNull();
-    expect(within(screen.getByTestId("shell-left-panel")).queryByText("platform")).toBeNull();
+    expect(screen.queryByTestId("shell-left-panel")).toBeNull();
+    expect(screen.queryByTestId("shell-left-collapse")).toBeNull();
+    expect(renderRail).toHaveBeenLastCalledWith(expect.objectContaining({ platformOperator: false }));
   });
 });
