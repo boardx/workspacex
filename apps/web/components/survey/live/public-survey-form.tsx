@@ -270,9 +270,10 @@ function SurveySession({ token }: { token: string }) {
       const payload = {
         submissionId,
         ...(uploadToken.current ? { uploadSessionToken: uploadToken.current } : {}),
-        answers: Object.entries(answers)
-          .filter(([id]) => numbers.has(id))
-          .map(([questionId, value]) => ({ questionId, value })),
+        // Undo re-inserts an object key. Keep the request in survey order even after a lost receipt.
+        answers: questions
+          .filter(({ id }) => Object.prototype.hasOwnProperty.call(answers, id))
+          .map(({ id }) => ({ questionId: id, value: answers[id]! })),
       };
       // The server hashes the full request. Retrying after a lost receipt must
       // replay even the original duration, while corrected answers use a new time.

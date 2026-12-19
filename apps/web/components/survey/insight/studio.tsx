@@ -31,7 +31,7 @@ type Snapshot = Draft & { basis: string };
 type LocalDraft = { current: Snapshot; undo: Snapshot[]; redo: Snapshot[] };
 type Drafts = Partial<Record<ReportKind, LocalDraft>>;
 type Brief = { name?: string; audience?: string; objective: string; focus: string; cost: string; margin: string };
-type Briefs = Partial<Record<ReportKind, Brief>>;
+type Briefs = Partial<Record<ReportKind, Partial<Brief>>>;
 const push = (stack: Snapshot[], value: Snapshot) => [...stack.slice(-9), value];
 
 export function InsightStudio({
@@ -453,15 +453,15 @@ function ReportDialog({
     };
   }
   const [forms, setForms] = useState<Record<ReportKind, Brief>>(() => ({
-    survey: saved?.survey ?? defaults("survey"),
-    consulting: saved?.consulting ?? defaults("consulting"),
+    survey: { ...defaults("survey"), ...saved?.survey },
+    consulting: { ...defaults("consulting"), ...saved?.consulting },
   }));
   const unfinished: Briefs = {};
   for (const id of kinds) {
     const initialValues = defaults(id);
-    if ((Object.keys(initialValues) as (keyof Brief)[]).some(field => forms[id][field] !== initialValues[field])) {
-      unfinished[id] = forms[id];
-    }
+    // Report edits made while the dialog is closed must win for untouched fields.
+    const changed = Object.entries(forms[id]).filter(([field, value]) => value !== initialValues[field as keyof Brief]);
+    if (changed.length) unfinished[id] = Object.fromEntries(changed);
   }
   function onSave(options: ReportOptions) {
     const remaining = { ...unfinished };

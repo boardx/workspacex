@@ -56,6 +56,22 @@ it("repairs an inverted date relative to the chosen start and returns focus to t
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it("labels the repair relative to now when the selected start has already passed", () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(new Date("2098-01-10T12:00").getTime());
+  try {
+    render(<Schedule />);
+    change(start(), "2098-01-09T08:00");
+    change(end(), "2098-01-08T08:00");
+    fireEvent.click(button("从现在起 30 天后截止"));
+    expect(start()).toHaveValue("2098-01-09T08:00");
+    expect(end()).toHaveValue("2098-02-09T12:00");
+    expect(end()).toHaveFocus();
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it("associates the live budget and validation message and preserves the response limit on recovery", () => {
   const changed = vi.fn();
   function Editor() {

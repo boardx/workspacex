@@ -84,6 +84,32 @@ it("restores cleared choices locally and submits only the original option identi
   expect(request.mock.calls[1]![1].body.answers).toEqual([{ questionId: "m", value: ["gift"] }]);
 });
 
+it("replays the identical visible answer sequence after a lost receipt and undo", async () => {
+  await show([single, multi, text, {
+    ...text, id: "hidden", title: "线上体验", order: 5,
+    config: { visibleWhen: [{ questionId: "s", operator: "equals", value: "web" }] },
+  }, { ...text, id: "untouched", title: "其他", order: 6 }]);
+  request.mockReset().mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ replayed: true });
+  fireEvent.click(screen.getByRole("radio", { name: "线上" }));
+  change(screen.getByLabelText("线上体验"), "不应提交");
+  fireEvent.click(screen.getByRole("checkbox", { name: "礼品" }));
+  change(screen.getByLabelText("建议"), "保留内容");
+  fireEvent.click(screen.getByRole("radio", { name: "门店" }));
+  await act(async () => { click("提交答卷"); });
+  const first = request.mock.calls[0]![1].body;
+  expect(first.answers).toEqual([
+    { questionId: "s", value: "store" },
+    { questionId: "m", value: ["gift"] },
+    { questionId: "t", value: "保留内容" },
+  ]);
+  fireEvent.click(screen.getAllByRole("button", { name: "清除回答" })[0]!);
+  click("撤销清除");
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "礼品" })).toHaveFocus());
+  await act(async () => { click("提交答卷"); });
+  expect(request.mock.calls[1]![1].body).toEqual(first);
+  expect(screen.getByRole("status")).toHaveTextContent("本次重试未重复计入");
+});
+
 it("discards undo when replacing an answer or leaving the question", async () => {
   await show([text, rating], "en");
   const input = screen.getByLabelText("建议");

@@ -87,7 +87,9 @@ export function CollectionScheduleFields({ starts, expires, onStartChange, onEnd
         applyDeadline(SURVEY_COLLECTION_DEFAULT_DAYS);
         endField.current?.focus();
       }}>
-      {locale === "en" ? `Close after ${SURVEY_COLLECTION_DEFAULT_DAYS} days` : `截止改为开始后 ${SURVEY_COLLECTION_DEFAULT_DAYS} 天`}
+      {Date.parse(starts) < Date.now()
+        ? (locale === "en" ? `Close ${SURVEY_COLLECTION_DEFAULT_DAYS} days from now` : `从现在起 ${SURVEY_COLLECTION_DEFAULT_DAYS} 天后截止`)
+        : (locale === "en" ? `Close after ${SURVEY_COLLECTION_DEFAULT_DAYS} days` : `截止改为开始后 ${SURVEY_COLLECTION_DEFAULT_DAYS} 天`)}
     </Button>}
   </fieldset>;
 }

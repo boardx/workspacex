@@ -25,6 +25,23 @@ const dialogButton = (name: string) => within(screen.getByRole("dialog")).getByR
 const switchTo = (name: string) => fireEvent.click(dialogButton(name));
 const objective = "研究目标（选填）";
 
+it("restores only the unfinished fields after editing an existing report", () => {
+  render(view());
+  click("生成图文报告");
+  click("生成调查报告");
+  click("新建报告");
+  change(objective, "核对下一批覆盖率");
+  close();
+  click("编辑报告");
+  change("报告标题", "编辑后标题");
+  change("阅读对象", "产品组");
+  click("保存修改");
+  click("新建报告");
+  expect(field("报告标题")).toHaveValue("编辑后标题");
+  expect(field("阅读对象")).toHaveValue("产品组");
+  expect(field(objective)).toHaveValue("核对下一批覆盖率");
+});
+
 it("restores both unfinished briefs on reopen and resets only the active type", () => {
   render(view());
   click("生成图文报告");
