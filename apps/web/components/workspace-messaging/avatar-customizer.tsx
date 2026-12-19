@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Sparkles, UserCheck } from "lucide-react";
+import { Shuffle, Sparkles, UserCheck } from "lucide-react";
 import type { AvatarConfig } from "@repo/contracts/workspace-spatial-3d";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,6 +28,24 @@ export const AvatarCustomizerDialog = React.memo(function AvatarCustomizerDialog
   React.useEffect(() => {
     if (open) setDraft(avatar);
   }, [open, avatar]);
+
+  const randomizeAvatar = React.useCallback(() => {
+    const archetypes = ["slim", "standard", "athletic"] as const;
+    const hairs = ["short", "bob", "bun", "spiky", "wave", "bald"] as const;
+    const accs = ["none", "glasses", "headphones", "hat", "vr_visor"] as const;
+    const emotes = ["👋", "🎉", "💡", "☕", "🔥", "🚀"] as const;
+    const pick = <T,>(arr: readonly T[]) => arr[Math.floor(Math.random() * arr.length)]!;
+    setDraft((prev) => ({
+      ...prev,
+      archetype: pick(archetypes),
+      skinTone: pick(SKIN_TONES),
+      hairStyle: pick(hairs),
+      hairColor: pick(HAIR_COLORS),
+      outfitColor: pick(OUTFIT_COLORS),
+      accessory: pick(accs),
+      favoriteEmote: pick(emotes),
+    }));
+  }, []);
 
   const submit = async () => {
     setBusy(true);
@@ -61,6 +79,52 @@ export const AvatarCustomizerDialog = React.memo(function AvatarCustomizerDialog
         </DialogHeader>
 
         <div className="space-y-3.5 text-xs">
+          {/* Live Interactive Avatar Preview Card */}
+          <div
+            data-testid="avatar-live-preview"
+            className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-3"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-border bg-background shadow-sm">
+                <svg viewBox="0 0 64 64" className="h-14 w-14" aria-label="3D Avatar 实时预览">
+                  <path
+                    d={draft.archetype === "athletic" ? "M12 60 C14 42, 50 42, 52 60 Z" : draft.archetype === "slim" ? "M18 60 C20 44, 44 44, 46 60 Z" : "M15 60 C17 43, 47 43, 49 60 Z"}
+                    fill={draft.outfitColor}
+                  />
+                  <circle cx="32" cy="27" r="12" fill={draft.skinTone} />
+                  {draft.hairStyle !== "bald" && (
+                    <path d="M20 25 C20 13, 44 13, 44 25 C40 19, 24 19, 20 25 Z" fill={draft.hairColor} />
+                  )}
+                  {draft.accessory === "glasses" && (
+                    <g stroke={draft.hairColor} strokeWidth="1.6" fill="none">
+                      <rect x="23" y="24" width="7" height="5" rx="1.5" />
+                      <rect x="34" y="24" width="7" height="5" rx="1.5" />
+                      <line x1="30" y1="26.5" x2="34" y2="26.5" />
+                    </g>
+                  )}
+                  {draft.accessory === "vr_visor" && (
+                    <rect x="21" y="23" width="22" height="7" rx="3" fill={draft.accentColor || "#38bdf8"} opacity="0.88" />
+                  )}
+                  {draft.accessory === "headphones" && (
+                    <path d="M19 28 C19 13, 45 13, 45 28" stroke={draft.outfitColor} strokeWidth="3" fill="none" />
+                  )}
+                  {draft.accessory === "hat" && (
+                    <path d="M17 20 L47 20 L42 12 L22 12 Z" fill={draft.outfitColor} />
+                  )}
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-card-foreground">实时预览 · {draft.favoriteEmote || "👋"}</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {draft.badgeTitle.trim() ? `头衔：${draft.badgeTitle}` : "暂未设置头衔铭牌"}
+                </p>
+              </div>
+            </div>
+            <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 gap-1 text-[11px]" onClick={randomizeAvatar}>
+              <Shuffle className="h-3 w-3" />随机装扮
+            </Button>
+          </div>
+
           <div>
             <p className="mb-1.5 font-medium">体型风格</p>
             <div className="grid grid-cols-3 gap-1.5">
