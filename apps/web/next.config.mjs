@@ -4,6 +4,7 @@ import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareDesign3DAssets } from "./scripts/prepare-design-3d-assets.mjs";
+import { releaseTypeCheck } from "./scripts/release-typecheck.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const releaseBuild = process.env.WORKSPACEX_RELEASE_BUILD === "1";
@@ -127,7 +128,10 @@ const nextConfig = {
    * 影响其它任何路由或依赖包的 CSS 处理。`@copilotkit/react-ui/styles.css`
    * （`globals.css` 已引入的那份，见其头注）是完全独立的另一个包/文件，不受影响。
    */
-  webpack(config, { webpack, isServer }) {
+  webpack(config, { webpack, isServer, dev }) {
+    if (releaseBuild && !desktopBuild && !dev && !isServer && nextConfig.distDir === ".next") {
+      config.plugins.push(releaseTypeCheck(__dirname, nextConfig.typescript.tsconfigPath));
+    }
     const receiptBuild=boardProviderReceiptBuild(process.env);
     if(receiptBuild){
       // Replace only the no-op observer dependency; actual provider/host code remains unchanged.

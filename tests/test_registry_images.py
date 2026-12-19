@@ -319,6 +319,46 @@ class Producer(unittest.TestCase):
                 (directory/(role+'.json')).write_text(json.dumps(row))
             with self.assertRaises(ValueError): m.aggregate(directory,'a'*40,'a'*40+'-123-2','registry.example/team')
 
+    def test_five_reused_filesystems_require_fresh_tags_and_matching_revisions(self):
+        m=module()
+        prefix='registry.example/team'
+        with tempfile.TemporaryDirectory() as tmp:
+            directory=Path(tmp)
+            fingerprints={}
+            for run,letter in [('123','a'),('124','b')]:
+                source=letter*40
+                tag=m.release_tag(source,run,'1')
+                for role,(repo,*_) in m.SERVICES.items():
+                    image_id='sha256:'+letter*64
+                    digest='sha256:'+('c' if letter=='a' else 'd')*64
+                    labels={'org.opencontainers.image.revision':source,
+                            'io.boardx.workspacex.release-tag':tag}
+                    image={'Os':'linux','Architecture':'amd64','Id':image_id,
+                           'RepoDigests':[prefix+'/'+repo+'@'+digest],
+                           'RootFS':{'Layers':['sha256:'+'e'*64,'sha256:'+'f'*64]},
+                           'Config':{'Labels':labels}}
+                    with patch.object(m,'run',side_effect=lambda *_,**kw: json.dumps([image])), \
+                         patch('builtins.print') as log:
+                        row=m.publication_row(role,prefix,tag,source,image_id,digest,False)
+                        fingerprint=log.call_args.args[0].split(' rootfs=')[1]
+                        self.assertEqual(fingerprint, fingerprints.setdefault(role,fingerprint))
+                        self.assertEqual(row['tag'],tag)
+                        labels['io.boardx.workspacex.release-tag']='122-1'
+                        with self.assertRaisesRegex(ValueError,'IMAGE_BUILD_IDENTITY'):
+                            m.publication_row(role,prefix,tag,source,image_id,digest,False)
+                    (directory/(role+'.json')).write_text(json.dumps(row))
+                manifest=m.aggregate(directory,source,tag,prefix)
+                self.assertEqual(len(manifest['images']),5)
+                self.assertEqual({(r['tag'],r['sourceRevision']) for r in manifest['images'].values()},
+                                 {(tag,source)})
+            row['tag']='123-1'
+            (directory/(role+'.json')).write_text(json.dumps(row))
+            with self.assertRaisesRegex(ValueError,'MIXED_BUILD_IDENTITY'):
+                m.aggregate(directory,source,tag,prefix)
+            (directory/(role+'.json')).unlink()
+            with self.assertRaisesRegex(ValueError,'INCOMPLETE_IMAGE_SET'):
+                m.aggregate(directory,source,tag,prefix)
+
     def test_manual_tag_deploy_skips_build_and_selects_cn(self):
         import os, subprocess, sys
         with tempfile.TemporaryDirectory() as tmp:

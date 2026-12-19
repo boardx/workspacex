@@ -37,6 +37,33 @@ it('allows explicit manual CN branch releases while retaining frozen source and 
  expect(w.jobs.deploy.steps.some((s:any)=>s.uses?.startsWith('actions/checkout'))).toBe(false);
 });
 
+it('omits only sprint archives from current image builds and keeps historical source intact',()=>{
+ const {jobs}=parse(readFileSync('.github/workflows/image-release.yml','utf8'));
+ const [current,historical]=jobs.build.steps.filter((s:any)=>s.uses==='actions/checkout@v5');
+ expect(current.with).toMatchObject({
+  ref:'${{ github.sha }}','persist-credentials':false,'sparse-checkout-cone-mode':false,
+ });
+ expect(current.with['sparse-checkout'].trim().split('\n')).toEqual(['/*','!/phases/']);
+ expect(historical.with.ref).toBe('${{ needs.plan.outputs.source }}');
+ expect(historical.with).not.toHaveProperty('sparse-checkout');
+});
+
+it('plans a full release from the pinned checkout and assembles all five receipts before deployment',()=>{
+ const {on,jobs}=parse(readFileSync('.github/workflows/image-release.yml','utf8'));
+ expect(on.workflow_dispatch.inputs.service.default).toBe('all');
+ const plan=jobs.plan.steps;
+ const checkout=plan.find((s:any)=>s.id==='checkout_source');
+ expect(checkout.if).toBe("steps.source.outputs.source != github.sha || inputs.baseline_revision != ''");
+ expect(checkout.with.ref).toBe('${{ steps.source.outputs.source }}');
+ expect(checkout.with).not.toHaveProperty('sparse-checkout');
+ expect(plan.find((s:any)=>s.id==='plan')['working-directory'])
+   .toBe("${{ steps.checkout_source.outcome == 'skipped' && 'control' || 'source' }}");
+ expect(jobs.build.strategy.matrix.service).toContain('needs.plan.outputs.services');
+ expect(jobs.manifest.if).toContain("needs.plan.outputs.fullset == 'true'");
+ expect(jobs.manifest.steps.find((s:any)=>s.run?.includes(' aggregate ')).env)
+   .toMatchObject({IMAGE_TAG:'${{ needs.plan.outputs.tag }}',SOURCE_REVISION:'${{ needs.plan.outputs.source }}'});
+});
+
 it('retains strict application-only release typechecking without bundling API E2E fixtures',()=>{
  execFileSync('python3',['-B','-m','unittest','discover','-s','tests','-p','test_web_builder_imports.py'],{timeout:60_000});
 });

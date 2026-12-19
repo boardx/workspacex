@@ -111,7 +111,37 @@ class DependencyCache(unittest.TestCase):
         cold, warm = self.build_args(), self.build_args(exists=True)
         reference = cold[cold.index('--cache-to') + 1].split('ref=')[1]
         self.assertIn('type=registry,ref=' + reference, warm)
+        self.assertFalse(any(value.endswith(':buildkit-cache-linux-amd64') for value in warm))
         self.assertNotIn('--cache-to', warm)
+
+    def test_sandbox_reuses_source_cache_across_tags_and_seeds_only_missing_keys(self):
+        m = module()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'src').mkdir()
+            (root/'scripts').mkdir()
+            source = root/'src/index.ts'
+            source.write_text('export const version = 1')
+            def lookup(revision, cached):
+                args = ['--build-arg', 'SOURCE_REVISION='+revision,
+                        '--label', 'io.boardx.workspacex.release-tag=123-'+revision[0]]
+                with patch.object(m, 'registry_cache_exists', side_effect=[True, cached]):
+                    return m.registry_dependency_cache_args('sandbox', 'registry.example/team',
+                                                            'skill-sandbox', root, args)
+            def exported(args):
+                return args[args.index('--cache-to')+1].split('ref=')[1]
+            seed = lookup('1'*40, False)
+            ref = exported(seed)
+            self.assertRegex(ref, r':build-linux-amd64-v1-[a-f0-9]{64}$')
+            warm = lookup('2'*40, True)
+            self.assertIn('type=registry,ref='+ref, warm)
+            self.assertNotIn('--cache-to', warm)
+            source.write_text('export const version = 2')
+            changed = lookup('3'*40, False)
+            self.assertNotEqual(exported(changed), ref)
+            self.assertEqual(seed[1], changed[1], 'source changes should keep dependency imports')
+            (root/'scripts/ocr-document.py').write_text('print(1)')
+            self.assertNotEqual(exported(lookup('4'*40, False)), exported(changed))
 
     def test_postgres_fresh_builder_reuses_dependency_manifest(self):
         cold = self.build_args(role='postgres')
