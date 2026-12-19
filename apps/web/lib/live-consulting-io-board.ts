@@ -3,13 +3,13 @@ import type { z } from "zod";
 import { apiRequest } from "./api-client";
 
 export type ConsultingIoBoardReadModel = z.infer<typeof CIB.ConsultingIoBoardReadModel>;
-export type BootstrapConsultingBoardIn = z.input<typeof CIB.BootstrapConsultingBoardIn>;
-export type UpsertConsultingStickyIn = z.input<typeof CIB.UpsertConsultingStickyIn>;
+export type BootstrapConsultingBoardIn = z.infer<typeof CIB.BootstrapConsultingBoardIn>;
+export type UpsertConsultingStickyIn = z.infer<typeof CIB.UpsertConsultingStickyIn>;
 export type InteractConsultingStickyIn = z.infer<typeof CIB.InteractConsultingStickyIn>;
-export type AiCoCreateStickiesIn = z.input<typeof CIB.AiCoCreateStickiesIn>;
+export type AiCoCreateStickiesIn = z.infer<typeof CIB.AiCoCreateStickiesIn>;
 export type AiCoCreateStickiesOut = z.infer<typeof CIB.AiCoCreateStickiesOut>;
 export type HandoffDecisionIn = z.infer<typeof CIB.HandoffDecisionIn>;
-export type SyncToWhiteboardIn = z.input<typeof CIB.SyncToWhiteboardIn>;
+export type SyncToWhiteboardIn = z.infer<typeof CIB.SyncToWhiteboardIn>;
 export type SyncToWhiteboardOut = z.infer<typeof CIB.SyncToWhiteboardOut>;
 
 function resolveProjectPath(templatePath: string, projectId: string, stickyId?: string): string {
@@ -41,7 +41,7 @@ export async function getConsultingWorkbench(
 
 export async function bootstrapConsultingWorkbench(
   projectId: string,
-  input: BootstrapConsultingBoardIn = {},
+  input: z.input<typeof CIB.BootstrapConsultingBoardIn> = {},
 ): Promise<ConsultingIoBoardReadModel> {
   const op = CIB.operations.bootstrapWorkbench;
   const body = op.in.parse(input);
@@ -54,7 +54,7 @@ export async function bootstrapConsultingWorkbench(
 
 export async function upsertConsultingSticky(
   projectId: string,
-  input: UpsertConsultingStickyIn,
+  input: z.input<typeof CIB.UpsertConsultingStickyIn>,
 ): Promise<ConsultingIoBoardReadModel> {
   const op = CIB.operations.upsertSticky;
   const body = op.in.parse(input);
@@ -81,7 +81,7 @@ export async function interactConsultingSticky(
 
 export async function aiCoCreateConsultingStickies(
   projectId: string,
-  input: AiCoCreateStickiesIn,
+  input: z.input<typeof CIB.AiCoCreateStickiesIn>,
 ): Promise<AiCoCreateStickiesOut> {
   const op = CIB.operations.aiCoCreateStickies;
   const body = op.in.parse(input);
@@ -107,7 +107,7 @@ export async function decideConsultingHandoff(
 
 export async function syncConsultingBoardToWhiteboard(
   projectId: string,
-  input: SyncToWhiteboardIn = {},
+  input: z.input<typeof CIB.SyncToWhiteboardIn> = {},
 ): Promise<SyncToWhiteboardOut> {
   const op = CIB.operations.syncToWhiteboard;
   const body = op.in.parse(input);
