@@ -2330,11 +2330,25 @@ async fn core_serve_generated_image(
 }
 
 async fn ws_local_realtime_asr(
-    ws: WebSocketUpgrade,
     axum::extract::Path((session_id, capture_id)): axum::extract::Path<(String, String)>,
     State(state): State<Arc<GatewayState>>,
-) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_local_realtime_asr_socket(socket, state, session_id, capture_id))
+    req: Request,
+) -> Response {
+    let use_local_asr = session_id.starts_with("rec-")
+        || state.config.api_upstream.trim().is_empty()
+        || state.is_isolated();
+    if !use_local_asr {
+        return dispatch_fallback(State(state), req).await;
+    }
+    let (mut parts, _body) = req.into_parts();
+    match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
+        Ok(ws) => ws
+            .on_upgrade(move |socket| {
+                handle_local_realtime_asr_socket(socket, state, session_id, capture_id)
+            })
+            .into_response(),
+        Err(rej) => rej.into_response(),
+    }
 }
 
 async fn handle_local_realtime_asr_socket(
@@ -3666,7 +3680,18 @@ async fn dispatch_fallback(
         // users immediately see their real profile & organizations instead of "本地访客" (UB-28).
         let has_cloud_origin =
             !state.config.isolated_mode && !mode_snapshot.cloud_origin.trim().is_empty();
-        if has_cloud_origin && (is_cloud_route || has_real_cloud_token) {
+        let is_identity_or_org_route = api_subpath == "/identity/me"
+            || api_subpath.starts_with("/identity/")
+            || api_subpath == "/organizations"
+            || api_subpath.starts_with("/organizations/")
+            || api_subpath.starts_with("/billing/");
+        let allow_cloud_proxy = if mode_snapshot.mode == "local-only" {
+            api_subpath.starts_with("/auth/")
+                || (has_real_cloud_token && is_identity_or_org_route)
+        } else {
+            is_cloud_route || has_real_cloud_token
+        };
+        if has_cloud_origin && allow_cloud_proxy {
             return proxy_cloud_api_request(
                 &state.updater_client,
                 &mode_snapshot.cloud_origin,
