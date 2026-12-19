@@ -610,6 +610,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   }
   const readingReport = reportVisible && !waiting && node === "report" && Boolean(displayReport || state.reportDraft);
   const finishedReport = Boolean(state.completed && state.report && !state.reportDraft);
+  const failureKey = error ?? errors[state.errorCode ?? ""] ?? "research.error.previous";
   const resumeReport = Boolean((state.errorCode && !finishedReport) || expired || state.reportDraft || state.controlStatus === "paused");
   const streamPreview = researchReportPreview(state.reportStream?.text ?? "");
   const hasRenderableReportPreview = Boolean(streamPreview.summary || streamPreview.introduction || streamPreview.conclusion || streamPreview.sections.some((section) => section.body) || state.reportCheckpoint?.chapters.some((chapter) => chapter.body));
@@ -675,7 +676,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       </div>
     </div></details>}
     {creditNotice && <CreditFailureDetails notice={creditNotice} />}
-    {!creditNotice && (error || ((node === state.currentNode || (reportVisible && state.currentNode === "research")) && state.errorCode)) && <p role="alert" className="text-12 text-destructive">{state.sourcePolicy?.mode === "materials" && state.errorCode === "RESEARCH_SOURCES_REQUIRED" ? t("studioSuite.research.live.materialsInsufficient") : t(error ?? errors[state.errorCode!] ?? "research.error.previous")}</p>}
+    {!creditNotice && (error || ((node === state.currentNode || (reportVisible && state.currentNode === "research")) && state.errorCode)) && <p role="alert" className="text-12 text-destructive">{state.sourcePolicy?.mode === "materials" && state.errorCode === "RESEARCH_SOURCES_REQUIRED" ? t("studioSuite.research.live.materialsInsufficient") : t(finishedReport && failureKey === "research.error.RESEARCH_WORKFLOW_UNAVAILABLE" ? "research.error.savedReport" : failureKey)}</p>}
     {!readingReport && node !== "research" && state.legacyCheckpoint && <details className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-12 text-muted-foreground"><summary>{t("research.legacy.heading")}</summary><p className="mt-2">{t("research.legacy.status", { status: t(state.legacyCheckpoint.status === "completed" ? "ui.completed" : "ui.inProgress") })}</p><p>{t("research.legacy.topic", { topic: state.legacyCheckpoint.brief.topic })}</p><ul>{state.legacyCheckpoint.directions.versions.at(-1)?.items.map((item) => <li key={item.id}>{item.title}：{item.description}</li>)}</ul><ul>{state.legacyCheckpoint.outline.versions.at(-1)?.items.map((item) => <li key={item.id}>{item.title}：{item.questions.join("；")}</li>)}</ul></details>}
     {expired && !recovery && !error && !state.errorCode && <p role="alert" className="text-12 text-destructive">{t("research.live.interrupted")}</p>}
         {reportVisible && !processing && !readingReport && <GuidedResearchEvidenceWarning state={state} />}
