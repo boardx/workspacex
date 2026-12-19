@@ -18,3 +18,5 @@ apps/web/vitest*.config.ts
 **/coverage
 **/test-results
 **/playwright-report
+# Runtime scripts use tests/support. Keep those helpers and exclude only specs.
+apps/api/tests/**/*.test.ts

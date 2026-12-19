@@ -48,11 +48,16 @@ COPY --chown=node:node apps/skill-sandbox/package.json ./apps/skill-sandbox/
 FROM sources AS build
 COPY --chown=node:node apps/web/package.json ./apps/web/
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter @repo/api... --filter web...
-COPY --from=api-source --chown=node:node /opt/workspacex/ ./
 # Match the Web release build heap budget for TypeScript's full program.
 ENV NODE_OPTIONS=--max-old-space-size=3072
-RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json \
- && pnpm --filter @repo/api exec tsc -p tsconfig.release.json \
+# Keep the standalone contracts check reusable across application changes.
+COPY --from=api-source --chown=node:node /opt/workspacex/packages/contracts/ ./packages/contracts/
+RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json
+COPY --from=api-source --chown=node:node /opt/workspacex/ ./
+# TypeScript revalidates changed inputs and their dependents. Only compiler
+# state is shared. The success marker must come from this build's check.
+RUN --network=none --mount=type=cache,id=workspacex-api-tsc-v1,target=/var/cache/workspacex-api-tsc,sharing=locked \
+    pnpm --filter @repo/api exec tsc -p tsconfig.release.json --incremental --tsBuildInfoFile /var/cache/workspacex-api-tsc/api.tsbuildinfo --diagnostics \
  && printf typechecked > /api-typecheck.ok
 # The thumbnail renderer imports Web modules transitively. Only its bundle
 # depends on the Web source tree, so a page edit never invalidates API tsc.
