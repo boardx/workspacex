@@ -64,7 +64,7 @@ describe("release image dependency context", () => {
   const web = readFileSync(resolve(root, "deploy/aliyun/images/web.Dockerfile"), "utf8");
   const payload = stage(api, "base AS api-source");
   const common = stage(api, "${NODE_IMAGE} AS base") + stage(api, "base AS sources");
-  const build = stage(api, "sources AS build");
+  const build = stage(api, "sources AS build-dependencies") + stage(api, "build-dependencies AS build");
   const runtime = stage(api, "sources AS runtime");
   const packages = packagesAt(root);
   const workspaceRoot = packages.find((pkg) => pkg.directory === ".")!.name;
@@ -72,7 +72,7 @@ describe("release image dependency context", () => {
   it.each([
     { name: "API build", inputs: common + build, roots: ["@repo/api", "web"] },
     { name: "API runtime", inputs: common + runtime, roots: ["@repo/api"] },
-    { name: "Web build", inputs: stage(web, "${NODE_IMAGE} AS builder"), roots: ["web", "@workspacex/aidt-studio"] },
+    { name: "Web build", inputs: stage(web, "${NODE_IMAGE} AS build-dependencies"), roots: ["web", "@workspacex/aidt-studio"] },
   ])("copies the root and transitive workspace manifests before $name install", ({ inputs, roots }) => {
     const expected = workspaceDirectories(packages, workspaceRoot, ...roots).map((dir) => join(dir, "package.json"));
     expect(installManifests(inputs)).toEqual(expected.sort());

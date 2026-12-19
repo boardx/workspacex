@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.release.json",
+  "exclude": ["node_modules", "__fixtures__", "e2e", "tests", "scripts", ".next", ".next-*"]
+}

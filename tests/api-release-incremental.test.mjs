@@ -11,10 +11,11 @@ const modules = join(root, 'apps/api/node_modules');
 
 test('API edits keep the contracts layer, but the API compiler sees the whole application', () => {
   const dockerfile = readFileSync(join(images, 'api.Dockerfile'), 'utf8');
-  const build = dockerfile.split('FROM sources AS build\n')[1].split('FROM sources AS runtime\n')[0];
-  const [contracts, application] = build.split('COPY --from=api-source --chown=node:node /opt/workspacex/ ./\n');
-  assert.match(contracts, /COPY --from=api-source .*packages\/contracts\/ .*packages\/contracts\/\nRUN --network=none pnpm --filter @repo\/contracts exec tsc/);
-  assert.doesNotMatch(contracts, /COPY .*apps\/api\/src/);
+  const dependencies = dockerfile.split('FROM sources AS build-dependencies\n')[1].split(/^FROM /m)[0];
+  assert.match(dependencies, /pnpm install --frozen-lockfile --filter @repo\/api\.\.\. --filter web\.\.\./);
+  assert.doesNotMatch(dependencies, /COPY --from=api-source|COPY .*apps\/api\/src/);
+  const build = dockerfile.split('FROM build-dependencies AS build\n')[1].split(/^FROM /m)[0];
+  const application = build.split('COPY --from=api-source --chown=node:node /opt/workspacex/ ./\n')[1];
   assert.match(application, /pnpm --filter @repo\/api exec tsc [^\n]+\n\s*&& printf typechecked > \/api-typecheck\.ok/);
   const ignore = readFileSync(join(images, 'api.Dockerfile.dockerignore'), 'utf8').split('\n');
   assert.ok(ignore.includes('apps/api/tests/**/*.test.ts'));

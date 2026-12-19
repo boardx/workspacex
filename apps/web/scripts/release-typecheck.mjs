@@ -1,16 +1,34 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 const name = "ReleaseTypeCheck";
 
 // Next 14 writes its incremental file before collecting semantic diagnostics.
-// Standard tsc saves those diagnostics too. Start it after the server and edge
-// compilers have emitted route types, while webpack builds the client. Join
-// before Next opens the same cache for its own final type and lint checks.
+// Standard tsc saves those diagnostics too. Join before Next opens the same
+// cache for its final check, which includes the newly generated route types.
 export function releaseTypeCheck(webRoot, tsconfig) {
   return {
     name,
     apply(compiler) {
+      const dir = process.env.WSX_RELEASE_TSC_DIR;
+      if (dir) {
+        // Docker starts the application-only check before server compilation.
+        // Only the client waits, after all three webpack compilers have run.
+        compiler.hooks.done.tapPromise(name, async () => {
+          const deadline = Date.now() + 15 * 60_000;
+          while (!existsSync(join(dir, "ready"))) {
+            if (!existsSync(dir) || Date.now() >= deadline) {
+              throw new Error("Release type check did not complete");
+            }
+            await delay(100);
+          }
+        });
+        return;
+      }
+      // Direct next builds have no parent precheck. Start after route generation.
       let child;
       let result;
       compiler.hooks.beforeRun.tap(name, () => {
