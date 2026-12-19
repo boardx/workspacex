@@ -11,6 +11,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { AnalysisBatch } from "@/lib/survey/summary-measures";
 import { analyze, type Insights } from "./analysis";
 import { Dashboard } from "./dashboard";
+import { DateComparison, submissionCalendar } from "./date-comparison";
+import type { DateRange } from "./periods";
 import { buildPaper, reportNames, type Draft, type ReportOptions } from "./paper";
 import type { ReportKind } from "./types";
 import { Reader } from "./reader";
@@ -41,7 +43,8 @@ export function InsightStudio({
   const { locale } = useI18n(),
     en = locale === "en";
   const say = (zh: string, english: string) => (en ? english : zh);
-  const [range, setRange] = useState({ from: "", until: "" });
+  const [range, setRange] = useState<DateRange>({ from: "", until: "" });
+  const [dayOrigin, setDayOrigin] = useState<DateRange>();
   const data = useMemo(
     () => analyze({ questions, responses }, en, range.from, range.until),
     [questions, responses, en, range],
@@ -86,10 +89,9 @@ export function InsightStudio({
   const invalid = !!range.until && range.from > range.until;
   const enough = data.valid >= minimum && !invalid;
   const picker = useRef<HTMLDetailsElement>(null);
-  const latest = useMemo(
-    () => responses.reduce((time, r) => Math.max(time, Date.parse(r.submittedAt)), -Infinity),
-    [responses],
-  );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const calendar = useMemo(() => submissionCalendar(responses), [responses]);
+  const { latest } = calendar;
   useEffect(() => {
     const outside = (e: PointerEvent) => {
       if (picker.current?.open && !picker.current.contains(e.target as Node)) picker.current.open = false;
@@ -102,13 +104,21 @@ export function InsightStudio({
     picker.current.open = false;
     picker.current.querySelector("summary")?.focus();
   };
-  function applyRange(from: string, until: string, close = true) {
-    if (close) closeRange();
+  function applyRange(from: string, until: string, close = true, origin?: DateRange) {
+    if (close && picker.current?.open) closeRange();
     if (from === range.from && until === range.until) return;
+    setDayOrigin(origin);
+    const restore = previous && previous.range.from === from && previous.range.until === until ? previous : undefined;
     if (Object.keys(drafts).length) setPrevious({ range, drafts });
+    else if (restore) setPrevious(undefined);
     setRange({ from, until });
-    setDrafts({});
+    setDrafts(restore?.drafts ?? {});
   }
+  const swapDates = invalid && (
+    <Button size="sm" variant="outline" onClick={() => applyRange(range.until, range.from)}>
+      {say("互换起止日期", "Swap dates")}
+    </Button>
+  );
   return (
     <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -138,8 +148,9 @@ export function InsightStudio({
           <div className="flex max-w-full flex-wrap items-center gap-2">
             {batchPicker}
             <details
-              className="relative"
+              className="relative max-w-full"
               ref={picker}
+              onToggle={e => setPickerOpen(e.currentTarget.open)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") closeRange();
               }}
@@ -150,7 +161,7 @@ export function InsightStudio({
                   ? [range.from || "…", range.until || "…"].join(" – ")
                   : say("全部日期", "All dates")}
               </summary>
-              <div className="absolute left-0 z-20 mt-1 grid w-56 max-w-[75vw] gap-3 rounded-lg border border-border bg-card p-4 shadow-lg sm:left-auto sm:right-0">
+              <div className="z-20 mt-1 grid w-56 max-w-[75vw] gap-3 rounded-lg border border-border bg-card p-4 shadow-lg sm:absolute sm:right-0">
                 {Number.isFinite(latest) && (
                   <div className="grid gap-1 text-12">
                     {say("截至本批次最后提交日", "Through last submission")}
@@ -177,6 +188,7 @@ export function InsightStudio({
                     <Input
                       className="h-9 w-full text-12"
                       type="date"
+                      aria-invalid={(field === "until" && invalid) || undefined}
                       aria-label={index ? say("截止日期", "End date") : say("起始日期", "Start date")}
                       value={range[field]}
                       onChange={(e) =>
@@ -187,6 +199,7 @@ export function InsightStudio({
                     />
                   </label>
                 ))}
+                {pickerOpen && swapDates}
                 <Button size="sm" variant="outline" onClick={() => applyRange("", "")}>
                   {say("清除日期", "Clear range")}
                 </Button>
@@ -222,11 +235,7 @@ export function InsightStudio({
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              setPrevious(Object.keys(drafts).length ? { range, drafts } : undefined);
-              setRange(previous.range);
-              setDrafts(previous.drafts);
-            }}
+            onClick={() => applyRange(previous.range.from, previous.range.until)}
           >
             {say("恢复范围与草稿", "Restore range and drafts")}
           </Button>
@@ -246,9 +255,19 @@ export function InsightStudio({
       ) : (
         <>
           {invalid ? (
-            <p role="alert">{say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-13 text-destructive">
+                {say("截止日期须晚于或等于起始日期。", "End date cannot precede start date.")}
+              </p>
+              {!pickerOpen && swapDates}
+            </div>
           ) : (
-            <Dashboard data={data} en={en} onScope={(day) => applyRange(day, day)} />
+            <>
+              <DateComparison en={en} data={data} calendar={calendar}
+                onShift={({ from, until }) => applyRange(from, until, true, dayOrigin)}
+                onBack={dayOrigin && (() => applyRange(dayOrigin.from, dayOrigin.until))} />
+              <Dashboard data={data} en={en} onScope={(day) => applyRange(day, day, true, day ? range : undefined)} />
+            </>
           )}
           {!enough && !invalid && (
             <p className="text-13 text-muted-foreground">
