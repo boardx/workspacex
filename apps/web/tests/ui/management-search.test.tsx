@@ -14,8 +14,8 @@ vi.mock("@/components/session/session-provider", () => ({ useOptionalSession: ()
 beforeEach(() => { permissions.platformOperator = false; window.sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-function search(role = "admin", platformOperator = false) {
-  render(<I18nProvider initialLocale="zh-CN"><ManagementSearch active="org-agent" orgRole={role} platformOperator={platformOperator} /></I18nProvider>);
+function search(role = "admin", platformOperator = false, active: AdminModuleKey = "org-agent") {
+  render(<I18nProvider initialLocale="zh-CN"><ManagementSearch active={active} orgRole={role} platformOperator={platformOperator} /></I18nProvider>);
   fireEvent.click(screen.getByTestId("management-find"));
   return screen.getByRole("combobox");
 }
@@ -51,6 +51,34 @@ describe("管理模块查找", () => {
     expect(current()).toHaveTextContent("画布模板");
     type(input, "members");
     expect(current()).toHaveAttribute("href", "/org-admin/members");
+  });
+  it("在平台查找完整路径，回车进入组织成员配额而非任一成员名单", () => {
+    const field = search("admin", true, "agent");
+    type(field, "/admin/");
+    expect(current()).toHaveAttribute("href", "/admin");
+    type(field, "/org-admin/agent/");
+    expect(current()).toHaveAttribute("href", "/org-admin/agent");
+    type(field, "/admin/members");
+    expect(options()).toHaveLength(1);
+    expect(current()).toHaveAttribute("href", "/admin/members");
+    const open = vi.fn((event: Event) => event.preventDefault());
+    current().addEventListener("click", open);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(open).toHaveBeenCalledOnce();
+  });
+  it("匹配首页相同的说明和分组，精确名称优先，清空还原当前后台顺序", () => {
+    const field = search("admin", true, "agent");
+    type(field, "计价");
+    expect(current()).toHaveAttribute("href", "/platform-admin/model");
+    type(field, "AI 能力 pricing");
+    expect(current()).toHaveAttribute("href", "/platform-admin/model");
+    type(field, "成员");
+    expect(current()).toHaveAttribute("href", "/org-admin/members");
+    type(field, "Agent 目录");
+    expect(options().map(n => n.getAttribute("href"))).toEqual(["/platform-admin/agent", "/org-admin/agent"]);
+    type(field, "");
+    expect(options()).toHaveLength(26);
+    expect(current()).toHaveAttribute("href", "/platform-admin/agent");
   });
   it("键盘循环选择，输入法确认不会误触跳页", () => {
     const field = search("admin", true);

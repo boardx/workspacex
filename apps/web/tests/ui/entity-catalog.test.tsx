@@ -11,7 +11,7 @@
  */
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { EntityCatalog, tagOf, tagSlug } from "@/components/admin/entity-catalog";
 
 interface Row {
@@ -110,6 +110,15 @@ describe("EntityCatalog · 卡片目录壳", () => {
     // 这一行被移出（比如停用后不再出现在目录里）⇒ 面板关掉，不留一份过期快照。
     view.rerender(<Harness rows={ROWS.filter((r) => r.id !== "b")} />);
     expect(screen.queryByTestId("t-detail")).toBeNull();
+  });
+
+  it("关闭详情后焦点回到打开它的卡片", async () => {
+    render(<Harness rows={ROWS} />);
+    const trigger = screen.getByTestId("t-row-b");
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    fireEvent.click(screen.getByTestId("t-detail-close"));
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("面板关闭按钮把 selectedKey 清回 null", () => {

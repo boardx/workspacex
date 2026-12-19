@@ -37,6 +37,16 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
   const initial = initialTab(props);
   const [active, setActive] = React.useState(initial);
   React.useEffect(() => setActive(initial), [initial, props.initialScreen]);
+  const activeButton = React.useRef<HTMLButtonElement>(null);
+  const restoreFocus = React.useRef<Tab | null>(null);
+  React.useLayoutEffect(() => {
+    // Inline lists can remount the tab strip. Only restore focus lost during activation.
+    const requested = restoreFocus.current;
+    restoreFocus.current = null;
+    if (requested === active && document.activeElement === document.body) {
+      activeButton.current?.focus({ preventScroll: true });
+    }
+  }, [active]);
   const [pending, setPending] = React.useState(0);
   const reviewing = active === "reviews";
   React.useEffect(() => {
@@ -51,7 +61,8 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
     return () => { current = false; };
   }, [scope, kind, reviewing]);
 
-  function select(tab: Tab) {
+  function select(tab: Tab, button: HTMLButtonElement) {
+    restoreFocus.current = tab !== active && document.activeElement === button ? tab : null;
     setActive(tab);
     const query = new URLSearchParams(window.location.search);
     query.set("screen", tab);
@@ -84,10 +95,11 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
         {tabs.map(({ id, label }) => (
           <button
             key={id}
+            ref={active === id ? activeButton : undefined}
             type="button"
             aria-pressed={active === id}
             className="border-b-2 border-transparent py-3 text-14 text-muted-foreground transition-colors hover:text-foreground aria-pressed:border-brand-ink aria-pressed:font-semibold aria-pressed:text-accent-foreground"
-            onClick={() => select(id)}
+            onClick={event => select(id, event.currentTarget)}
           >
             {label}
             {id === "reviews" && !reviewing && pending > 0 && (

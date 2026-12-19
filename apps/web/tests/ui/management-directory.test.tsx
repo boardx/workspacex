@@ -65,6 +65,31 @@ describe("管理首页", () => {
     expect(links()).toHaveLength(11);
   });
 
+  it("成员优先于说明和分组命中，分类数字和回车跟随可见结果", () => {
+    const field = mount("org");
+    filter(field, "成员");
+    expect(links()[0]).toHaveAttribute("href", "/org-admin/members");
+    expect(screen.getByRole("button", { name: /全部\s*5/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /成员与权限\s*4/ })).toBeVisible();
+    const open = vi.spyOn(screen.getByRole("link", { name: "成员" }), "click").mockImplementation(() => {});
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(open).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: /^组织\s*1/ }));
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/admin");
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(screen.getByRole("link")).toHaveFocus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(links()[0]).toHaveAttribute("href", "/admin");
+  });
+
+  it("只在当前后台筛选完整路径，支持另一种界面语言的说明和分组", () => {
+    const field = mount("platform", "en");
+    filter(field, "/admin/members");
+    expect(links()).toHaveLength(0);
+    filter(field, "AI 能力 计价");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/platform-admin/model");
+  });
+
   it("英文界面可按中文查找，读屏名称与说明分别关联", () => {
     const field = mount("org", "en");
     filter(field, "组织 Skill 目录");

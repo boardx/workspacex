@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ADMIN_MODULE_ICONS } from "./admin-nav";
-import { matchesModule } from "./module-search";
+import { searchModules } from "./module-search";
 
 const iconTones: Partial<Record<NonNullable<(typeof adminNavigationGroupKeys)[string]>, string>> = {
   "adminNavigation.group.ai": "bg-ai-tint text-ai-tint-foreground",
@@ -27,20 +27,14 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
   const search = React.useRef<HTMLInputElement>(null);
   const first = React.useRef<HTMLAnchorElement>(null);
   const groups = adminNavForViewer(scope, role);
-  const sections = groups.map(({ group, items }) => {
-    const key = adminNavigationGroupKeys[group];
-    const label = key ? t(key) : group;
-    return {
-      group, label,
-      items: items.filter(item => matchesModule(item, scope, query, [label, t(`adminNavigation.description.${item.key}`)])),
-      tone: (key && iconTones[key]) ?? "bg-accent text-accent-foreground",
-    };
-  });
-  const modules = sections.filter(section => !category || section.group === category)
-    .flatMap(({ items, tone }) => items.map(item => ({ ...item, tone })));
+  const matches = searchModules(groups, query);
+  const modules = matches.filter(item => !category || item.group === category);
   const categories = [
-    { group: "", label: t("adminNavigation.allGroups"), count: sections.reduce((n, section) => n + section.items.length, 0) },
-    ...sections.map(({ group, label, items }) => ({ group, label, count: items.length })),
+    { group: "", label: t("adminNavigation.allGroups"), count: matches.length },
+    ...groups.map(({ group }) => {
+      const key = adminNavigationGroupKeys[group];
+      return { group, label: key ? t(key) : group, count: matches.filter(item => item.group === group).length };
+    }),
   ];
 
   function reset() {
@@ -92,8 +86,10 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
         ))}
       </div>
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4 xl:grid-cols-3">
-        {modules.map(({ key, href, tone }, index) => {
+        {modules.map(({ key, href, group }, index) => {
           const Icon = ADMIN_MODULE_ICONS[key];
+          const groupKey = adminNavigationGroupKeys[group];
+          const tone = (groupKey && iconTones[groupKey]) ?? "bg-accent text-accent-foreground";
           return (
             <Link key={key} ref={index === 0 ? first : undefined} href={href} prefetch={false} data-module-key={key}
               aria-labelledby={`module-title-${key}`} aria-describedby={`module-desc-${key}`}

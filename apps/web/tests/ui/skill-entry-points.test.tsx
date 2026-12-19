@@ -18,8 +18,8 @@ vi.mock("@/components/session/session-provider", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/skill",
-  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/org-admin/skill",
+  useSearchParams: () => new URLSearchParams("screen=library"),
 }));
 
 import { SkillCatalogLive } from "@/components/skill/skill-catalog-live";
@@ -32,11 +32,11 @@ function row(skillId: string, name: string, platformStableName: string | null) {
 }
 
 const ITEMS = [
-  row("sk-web", "联网研究", "web-research"),
+  { ...row("sk-web", "联网研究", "web-research"), duty: "查看/编辑源码请点卡片上的「编辑源码」" },
   row("sk-mm", "会议纪要", "meeting-minutes"),
   row("sk-iv", "访谈综合", "interview-synthesis"),
   row("sk-rep", "项目周报", "project-status-report"),
-  row("sk-doc", "文档理解", "document-understanding"),
+  { ...row("sk-doc", "文档理解", "document-understanding"), tags: ["pdf"] },
   row("sk-own", "我的排序器", null),
 ];
 
@@ -91,5 +91,50 @@ describe("E6 Skill 库三个场景入口", () => {
     expect(screen.getByTestId("skill-catalog-list").textContent).toContain("文档理解");
     fireEvent.click(toggle);
     expect(screen.getByTestId("skill-catalog-list").textContent).not.toContain("文档理解");
+  });
+
+  it("只有折叠的底层能力时，搜索仍能命中，清空后恢复用户的显示偏好", async () => {
+    const items = [row("sk-diagram", "图表与画布", "diagram-and-canvas")];
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ items, total: items.length }));
+    render(<SkillCatalogLive />);
+    const toggle = await screen.findByTestId("skill-show-hidden");
+    const search = screen.getByTestId("skill-catalog-search");
+    const filter = (value: string) => fireEvent.change(search, { target: { value } });
+    expect(screen.getByTestId("skill-catalog-empty")).toHaveTextContent("输入关键词");
+    filter("图表与画布");
+    expect(screen.getByTestId("skill-catalog-list")).toHaveTextContent("图表与画布");
+    expect(screen.queryByTestId("skill-catalog-empty")).toBeNull();
+    expect(toggle).not.toBeChecked();
+    filter("不存在");
+    expect(screen.getByTestId("skill-catalog-no-match")).toBeVisible();
+    filter("  ");
+    expect(screen.queryByTestId("skill-catalog-list")).toBeNull();
+    fireEvent.click(toggle);
+    filter("不存在");
+    filter("");
+    expect(toggle).toBeChecked();
+    expect(screen.getByTestId("skill-catalog-list")).toHaveTextContent("图表与画布");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("清空后移除折叠项独有的标签，重新搜索场景项可进入同一源码页", async () => {
+    render(<SkillCatalogLive />);
+    const entry = await screen.findByTestId("skill-catalog-list");
+    const search = screen.getByTestId("skill-catalog-search");
+    expect(entry).not.toHaveTextContent("联网研究");
+    fireEvent.change(search, { target: { value: "文档" } });
+    fireEvent.click(screen.getByTestId("skill-catalog-tag-tag-pdf"));
+    expect(screen.getByTestId("skill-catalog-list")).toHaveTextContent("文档理解");
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByTestId("skill-catalog-list")).toHaveTextContent("我的排序器");
+    expect(screen.queryByTestId("skill-catalog-tag-tag-pdf")).toBeNull();
+    fireEvent.change(search, { target: { value: "联网研究" } });
+    const link = within(screen.getByTestId("skill-entry-points")).getByRole("link", { name: "联网研究" });
+    expect(link).toHaveAttribute("href", "/org-admin/skill/sk-web?from=%2Forg-admin%2Fskill%3Fscreen%3Dlibrary");
+    fireEvent.click(screen.getByTestId("skill-catalog-row-sk-web"));
+    expect(screen.getByTestId("skill-catalog-edit-source")).toHaveAttribute("href", link.getAttribute("href"));
+    const detail = screen.getByTestId("skill-detail-panel");
+    expect(detail).toHaveTextContent("此页面不支持删除或停用 Skill。");
+    expect(detail).not.toHaveTextContent(/POST \/skills|表来源|本波次/);
   });
 });

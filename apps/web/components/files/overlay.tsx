@@ -16,11 +16,12 @@ import {
  * 拿到的是统一的 Esc 关闭 / 点遮罩关闭 / Tab 焦点陷阱 / 深色模式，不用每个调用方各自补。
  */
 export function Modal({
-  title, subtitle, onClose, children, footer, testid, width = "md",
+  title, subtitle, onClose, onCloseAutoFocus, children, footer, testid, width = "md",
 }: {
   title: string;
   subtitle?: string;
   onClose: () => void;
+  onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
   children: React.ReactNode;
   footer?: React.ReactNode;
   testid: string;
@@ -29,6 +30,7 @@ export function Modal({
   return (
     <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
         data-testid={testid}
         closeTestId={`${testid}-close`}
         className={cn(

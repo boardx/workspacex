@@ -13,7 +13,11 @@ import { ResourceCardTags } from "@/components/ui/resource-card";
 import { dedupeTags } from "@/lib/tag-utils";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
+import { SkillWrite } from "@repo/contracts/ai-catalog-admin";
+import { authorCatalog } from "@/lib/ai-catalog-admin";
+import { aiCatalogFailureText } from "@/lib/ai-catalog-failure";
 import { localizedText } from "@/lib/entity-localization";
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Building2, Plus } from "lucide-react";
 import { useSession } from "@/components/session/session-provider";
@@ -24,6 +28,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api-client";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import { currentOrganizationLabel } from "@/lib/org-display";
 import { SkillUrlImportPanel } from "@/components/admin/skill-url-import-panel";
 import { SkillEntryPoints, isEntryManaged, isHiddenPlatformSkill } from "@/components/skill/skill-entry-points";
@@ -52,8 +57,7 @@ import {
   fetchGuestSkillsWithLocalCoreFallback,
   forkGuestSkillFromTemplate,
   getGuestSkillDetail,
-  isGuestModeActive,
-  listGuestSkills,
+  isGuestQueryParamActive,
   runSkillTrialWithFallback,
 } from "@/lib/guest-skills-agents-store";
 
@@ -141,7 +145,10 @@ type LoadState =
 export function SkillCatalogLive() {
   const { session, identity } = useSession();
   const { locale, t } = useI18n();
-  const isGuestLocal = isGuestModeActive(session?.sessionToken);
+  // A guest link cannot override an authenticated management session.
+  const isGuestLocal = session?.sessionToken
+    ? isGuestLocalSession(session.sessionToken)
+    : isGuestQueryParamActive();
   const orgId = session?.currentOrgId ?? (isGuestLocal ? "guest-local-org" : null);
 
   if (orgId === null) {
@@ -157,6 +164,7 @@ export function SkillCatalogLive() {
 
   return (
     <Catalog
+      key={orgId}
       orgId={orgId}
       orgName={isGuestLocal ? t("bilingualR13R14.skill.live.guestOrgName") : currentOrganizationLabel(identity?.org.name, locale)}
       canManage={isGuestLocal || identity?.orgRole === "admin"}
@@ -226,9 +234,31 @@ function Catalog({
   const [pending, setPending] = React.useState<readonly PendingRow[]>([]);
   const [creating, setCreating] = React.useState(false);
   const [createMode, setCreateMode] = React.useState<CreateMode>(isGuestLocal ? "market" : "import");
-  const [notice, setNotice] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<React.ReactNode>(null);
+  const [savingFork, setSavingFork] = React.useState(false);
+  const createTrigger = React.useRef<HTMLButtonElement>(null);
+  const draftLink = React.useRef<HTMLAnchorElement>(null);
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
   const [detailState, setDetailState] = React.useState<DetailState | null>(null);
+
+  async function saveTemplate(name: string, description: string, content: string) {
+    setSavingFork(true);
+    try {
+      await authorCatalog(orgId).create({
+        kind: "skill",
+        input: { name, description, content, stableName: `skill-${crypto.randomUUID()}` },
+      });
+      setCreating(false);
+      setNotice(<>
+        {t("aiCatalog.saved")}{" "}
+        <Link ref={draftLink} href="/org-admin/skill?screen=drafts" className="underline" data-testid="skill-fork-drafts">
+          {t("aiCatalog.myDrafts")}
+        </Link>
+      </>);
+    } finally {
+      setSavingFork(false);
+    }
+  }
 
   /** Returns whether the catalog refresh succeeded. */
   const load = React.useCallback(async (): Promise<boolean> => {
@@ -250,10 +280,6 @@ function Catalog({
       return true;
     } catch (error) {
       if (request !== generation.current || currentOrgId.current !== orgId) return false;
-      if (error instanceof ApiError && error.status === 401) {
-        setState({ orgId, status: "ready", rows: listGuestSkills(locale) });
-        return true;
-      }
       setState({ orgId, status: "error", message: describeError(error, locale) });
       return false;
     }
@@ -295,7 +321,7 @@ function Catalog({
 
   /**
    * backlog E6：平台 skill 按 `skillEntryPoints` 分进三个场景入口，不再平铺在网格里；
-   * 隐藏的底层能力默认不显示，勾选「显示底层能力」时才回到网格（数据从未被删掉）。
+   * 底层能力默认折叠。输入关键词时搜索本组织的所有可见行，清空后恢复原来的浏览偏好。
    */
   const [showHidden, setShowHidden] = React.useState(false);
   const hiddenCount = React.useMemo(() => rows.filter(isHiddenPlatformSkill).length, [rows]);
@@ -391,17 +417,9 @@ function Catalog({
       prefix="skill-catalog"
       rootTestId="skill-catalog-live"
       title={t("bilingualR13R14.skill.live.title")}
-      description={
-        <>
-          {t("bilingualR13R14.skill.live.descPart1")}
-          <strong className="text-background-foreground">{t("bilingualR13R14.skill.live.descDraftStrong")}</strong>
-          {t("bilingualR13R14.skill.live.descPart2")}
-          <strong className="text-background-foreground">{t("bilingualR13R14.skill.live.descAnotherStrong")}</strong>
-          {t("bilingualR13R14.skill.live.descPart3")}
-          <strong className="text-background-foreground">{t("bilingualR13R14.skill.live.descNoStrong")}</strong>
-          {t("bilingualR13R14.skill.live.descPart4")}
-        </>
-      }
+      description={isGuestLocal
+        ? t("bilingualR13R14.skill.live.guestDescription")
+        : t("bilingualR13R14.skill.live.description")}
       eyebrow={
         <div className="flex flex-wrap items-center gap-2 border-b border-border pb-4">
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-inverse text-inverse-foreground">
@@ -414,12 +432,13 @@ function Catalog({
           <Badge tone="outline">
             {isGuestLocal
               ? t("bilingualR13R14.skill.live.guestLocalBadge")
-              : t("bilingualR13R14.skill.live.realData")}
+              : t("bilingualR13R14.skill.live.organization")}
           </Badge>
         </div>
       }
       headerActions={canManage ?
         <Button
+          ref={createTrigger}
           size="sm"
           variant="primary"
           onClick={() => {
@@ -434,11 +453,11 @@ function Catalog({
       notices={
         <>
           {notice ? (
-            <p data-testid="skill-catalog-notice" className="text-12 text-muted-foreground">
+            <p role="status" data-testid="skill-catalog-notice" className="text-12 text-muted-foreground">
               {notice}
             </p>
           ) : null}
-          <SkillEntryPoints rows={rows} hrefOf={(row) => editSourceHref(row.skillId)} />
+          {rows.length > 0 && <SkillEntryPoints rows={rows} hrefOf={(row) => editSourceHref(row.skillId)} />}
           {hiddenCount > 0 ? (
             <Checkbox
               checked={showHidden}
@@ -457,6 +476,7 @@ function Catalog({
             : { kind: "loading" }
       }
       rows={gridRows}
+      searchRows={rows}
       keyOf={(row) => row.skillId}
       searchTextOf={searchTextOf}
       tagsOf={tagsOf}
@@ -524,9 +544,6 @@ function Catalog({
               <p className="text-11 text-muted-foreground">
                 {t("bilingualR13R14.skill.live.sourceBackedNote")}
               </p>
-              <Button asChild size="xs" variant="outline" className="self-start" data-testid="skill-detail-edit-source">
-                <a href={editSourceHref(row.skillId)}>{t("bilingualR13R14.skill.live.editSource")}</a>
-              </Button>
             </div>
           ) : null}
           {detailState?.skillId === row.skillId && detailState.status === "loading" ? (
@@ -550,17 +567,25 @@ function Catalog({
         <Modal
           title={t("bilingualR13R14.skill.live.modalTitle")}
           subtitle={t("bilingualR13R14.skill.live.modalSubtitleV2")}
-          onClose={() => setCreating(false)}
+          onClose={() => { if (!savingFork) setCreating(false); }}
+          onCloseAutoFocus={(event) => {
+            const target = draftLink.current ?? createTrigger.current;
+            if (!target || isGuestLocal) return;
+            event.preventDefault();
+            target.focus();
+          }}
           testid="skill-create-modal"
           width="lg"
         >
-          <div className="flex flex-col gap-3" data-testid="skill-create-launcher">
+          <fieldset disabled={savingFork} className="flex min-w-0 flex-col gap-3" data-testid="skill-create-launcher">
             <CreateModeTabs mode={createMode} onChange={setCreateMode} />
             {createMode === "import" ? (
               <SkillUrlImportPanel key={orgId} onImported={load} />
             ) : null}
             {createMode === "market" ? (
               <CatalogTemplateForkPanel
+                saving={savingFork}
+                saveToOrganization={isGuestLocal ? undefined : saveTemplate}
                 onForked={(created) => {
                   const afterRequest = generation.current;
                   setPending((prev) => [{ afterRequest, row: created }, ...prev]);
@@ -575,7 +600,7 @@ function Catalog({
                 }}
               />
             ) : null}
-          </div>
+          </fieldset>
         </Modal>
       ) : null}
     </EntityCatalog>
@@ -599,12 +624,7 @@ function Catalog({
  *     （`components/admin/skill-url-import-panel.tsx`，#881 F2）。这是 F192
  *     之后**默认**的 tab——声明式录入并入模型 A 的编辑器工作流（可以先用
  *     starter-pack / URL 导入起步，再用文件编辑器补内容）。
- *   · **从市场挑一个改** —— 没有对应后端。`packages/contracts/src/*.ts` 里
- *     不存在任何 market/marketplace 相关操作；「Claude Code 社区 1,842 个 ·
- *     已同步 34」这类数字只存在于 `components/asset-governance/ag-screens.tsx`
- *     的 `AgNewSkill`（签核用 UI 先行原型，`lib/mock/asset-governance.ts` 的
- *     `AG_MARKET_CARDS` 纯 mock）。这里**不**把那份 mock 数字搬过来冒充真实——
- *     `MarketPickUnavailable` 如实说「未接后端」，并指向登记这个缺口的 issue。
+ *   · 复制内置模板时，组织管理员通过组织目录创建私有草稿。访客继续保存在本地。
  *
  * ⚠ 「空白骨架 + 文件浏览器 + 代码编辑器从头写」这条路径在 `asset-governance`
  *   契约里也找不到对应操作：`getAssetDirectory` / `readAssetFile` /
@@ -650,10 +670,15 @@ function CreateModeTabs({
 
 function CatalogTemplateForkPanel({
   onForked,
+  saving,
+  saveToOrganization,
 }: {
   readonly onForked: (created: SkillListItem) => void;
+  readonly saving: boolean;
+  readonly saveToOrganization?: (name: string, description: string, content: string) => Promise<void>;
 }) {
   const { locale, t } = useI18n();
+  const [error, setError] = React.useState<string | null>(null);
   const [templateSkillId, setTemplateSkillId] = React.useState<string>(GUEST_CORE_SKILLS[0]!.skillId);
   const selectedSeed = React.useMemo(
     () => GUEST_CORE_SKILLS.find((item) => item.skillId === templateSkillId) ?? GUEST_CORE_SKILLS[0]!,
@@ -667,14 +692,28 @@ function CatalogTemplateForkPanel({
   );
 
   const handleTemplateChange = (nextId: string) => {
+    setError(null);
     setTemplateSkillId(nextId);
     const seed = GUEST_CORE_SKILLS.find((item) => item.skillId === nextId) ?? GUEST_CORE_SKILLS[0]!;
     setName(locale === "en" ? `${seed.name.en} (Custom)` : `${seed.name.zh}（自定义）`);
     setPromptTemplate(locale === "en" ? seed.promptTemplate.en : seed.promptTemplate.zh);
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (saving) return;
+    if (saveToOrganization) {
+      if (!name.trim()) return setError(t("aiCatalog.nameRequired"));
+      if (!promptTemplate.trim()) return setError(t("aiCatalog.bodyRequired"));
+      setError(null);
+      try {
+        const description = locale === "en" ? selectedSeed.duty.en : selectedSeed.duty.zh;
+        await saveToOrganization(name.trim(), description, promptTemplate);
+      } catch (failure) {
+        setError(aiCatalogFailureText(failure, t));
+      }
+      return;
+    }
     const created = forkGuestSkillFromTemplate(
       {
         templateSkillId,
@@ -714,6 +753,7 @@ function CatalogTemplateForkPanel({
           <Field id="skill-fork-name" label={t("bilingualR13R14.skill.live.forkNameLabel")}>
             <Input
               id="skill-fork-name"
+              maxLength={SkillWrite.shape.name.maxLength!}
               data-testid="skill-fork-name-input"
               value={name}
               placeholder={t("bilingualR13R14.skill.live.forkNamePlaceholder")}
@@ -723,6 +763,7 @@ function CatalogTemplateForkPanel({
           <Field id="skill-fork-prompt" label={t("bilingualR13R14.skill.live.forkPromptLabel")}>
             <textarea
               id="skill-fork-prompt"
+              maxLength={SkillWrite.shape.content.maxLength!}
               data-testid="skill-fork-prompt-input"
               rows={4}
               value={promptTemplate}
@@ -731,9 +772,10 @@ function CatalogTemplateForkPanel({
               className="w-full rounded-control border border-border bg-background px-2.5 py-2 text-12 text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </Field>
+          {error && <p role="alert" className="text-13 text-destructive">{error}</p>}
           <div className="flex justify-end">
             <Button type="submit" size="sm" variant="primary" data-testid="skill-fork-submit">
-              {t("bilingualR13R14.skill.live.forkSaveAction")}
+              {t(saving ? "aiCatalog.saving" : "bilingualR13R14.skill.live.forkSaveAction")}
             </Button>
           </div>
         </form>

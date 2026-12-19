@@ -82,8 +82,14 @@ test("platform and organization Agent and Skill management share the same catalo
       await expect(list.getByRole("button")).toHaveCount(2);
       await detail.getByRole("button", { name: labels["aiCatalog.next"] }).click();
       await expect(detail.getByRole("heading")).toHaveText("会议纪要");
+      await expect(detail).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(detail).toBeHidden();
+      await expect(list.getByRole("button").last()).toBeFocused();
+      await page.keyboard.press("Enter");
       await detail.getByRole("button", { name: labels["aiCatalog.previous"] }).click();
       await expect(detail.getByRole("heading")).toHaveText(platform ? "平台简报" : "组织简报");
+      await expect(detail).toBeFocused();
       await page.keyboard.press("/");
       await expect(search).toBeFocused();
       await catalog.getByTestId(`${prefix}-status`).selectOption({ label: labels["aiCatalog.draft"] });
@@ -104,13 +110,26 @@ test("platform and organization Agent and Skill management share the same catalo
       await page.screenshot({ path: info.outputPath(`${prefix}.png`) });
 
       for (const action of ["aiCatalog.import", "aiCatalog.new"] as const) {
-        await catalog.getByRole("button", { name: labels[action], exact: true }).click();
+        const trigger = catalog.getByRole("button", { name: labels[action], exact: true });
+        await trigger.click();
         const editor = page.getByTestId("ai-catalog-editor");
         await expect(editor.getByLabel(labels["aiCatalog.name"], { exact: true })).toBeVisible();
         await expect(editor.locator('input[type="file"]')).toHaveCount(action === "aiCatalog.import" ? 1 : 0);
         await editor.getByRole("button", { name: labels["aiCatalog.cancel"] }).click();
         await expect(editor).toBeHidden();
+        await expect(trigger).toBeFocused();
       }
+
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await expect(detail).toBeHidden();
+      await expect(nav).toBeVisible();
+      await expect(list).toBeVisible();
+      expect((await list.boundingBox())!.width).toBeGreaterThan(500);
+      await list.getByRole("button").first().click();
+      await expect(detail).toBeFocused();
+      await expect(list).toBeHidden();
+      await page.keyboard.press("Escape");
+      await expect(list.getByRole("button").first()).toBeFocused();
 
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(detail).toBeHidden();

@@ -13,6 +13,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+function restoreTrigger(event: Event, target?: HTMLElement | null) {
+  if (!target?.isConnected || target.matches(":disabled")) return;
+  event.preventDefault();
+  target.focus();
+}
+
 /**
  * 后台共用叠层原语 —— 让「配置 / 看工具 / 查看调用链 / 注册…」这些按钮点开有真东西。
  *
@@ -24,7 +30,7 @@ import {
  */
 
 export function AdminModal({
-  title, subtitle, onClose, children, footer, testid, width = "md",
+  title, subtitle, onClose, children, footer, testid, width = "md", returnFocusRef,
 }: {
   title: string;
   subtitle?: string;
@@ -33,12 +39,15 @@ export function AdminModal({
   footer?: React.ReactNode;
   testid: string;
   width?: "md" | "lg";
+  /** Async dialogs can open after the original trigger has been temporarily disabled. */
+  returnFocusRef?: React.RefObject<HTMLElement | null>;
 }) {
   return (
     <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent
         data-testid={testid}
         closeTestId={`${testid}-close`}
+        onCloseAutoFocus={event => restoreTrigger(event, returnFocusRef?.current)}
         className={cn(
           "flex max-h-[85vh] flex-col gap-0 p-0",
           width === "lg" ? "max-w-2xl" : "max-w-lg",
@@ -56,7 +65,7 @@ export function AdminModal({
 }
 
 export function AdminDrawer({
-  title, subtitle, onClose, children, footer, testid, width = "md",
+  title, subtitle, onClose, children, footer, testid, width = "md", returnFocusRef,
 }: {
   title: string;
   subtitle?: string;
@@ -64,6 +73,7 @@ export function AdminDrawer({
   children: React.ReactNode;
   footer?: React.ReactNode;
   testid: string;
+  returnFocusRef?: React.RefObject<HTMLElement | null>;
   /** `lg` 给内容多的实体面板（skill 契约 + 门禁、MCP 工具清单）；缺省 `md` 与从前一致。 */
   width?: "md" | "lg";
 }) {
@@ -72,6 +82,7 @@ export function AdminDrawer({
       <DialogContent
         data-testid={testid}
         closeTestId={`${testid}-close`}
+        onCloseAutoFocus={event => restoreTrigger(event, returnFocusRef?.current)}
         className={cn(
           "inset-y-0 left-auto right-0 top-auto h-full max-h-full w-full",
           width === "lg" ? "max-w-2xl" : "max-w-md",

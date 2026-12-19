@@ -164,7 +164,9 @@ export function ManagedAiCatalog({
     }
   }
   const [preview, setPreview] = React.useState<AiCatalogDetail | null>(null);
-  async function edit(row: AiCatalogEntry, readOnly = false) {
+  const dialogTrigger = React.useRef<HTMLButtonElement | null>(null);
+  async function edit(row: AiCatalogEntry, trigger: HTMLButtonElement, readOnly = false) {
+    dialogTrigger.current = trigger;
     const request = generation.current;
     const ticket = ++detailRequest.current;
     setBusy(true);
@@ -254,7 +256,8 @@ export function ManagedAiCatalog({
     else if (dirty) setDiscarding(true);
     else closeEditor();
   }
-  function openEditor(fromFile: boolean) {
+  function openEditor(trigger: HTMLButtonElement, fromFile: boolean) {
+    dialogTrigger.current = trigger;
     setImporting(fromFile);
     setCreating(true);
     setError(null);
@@ -291,10 +294,10 @@ export function ManagedAiCatalog({
         emptyLabel={draftsOnly ? t(page.nextCursor ? "aiCatalog.noLoadedDrafts" : "aiCatalog.noDrafts") : undefined}
         headerActions={
           <>
-            <Button variant="outline" disabled={busy} onClick={() => openEditor(true)}>
+            <Button variant="outline" disabled={busy} onClick={event => openEditor(event.currentTarget, true)}>
               <Upload aria-hidden className="size-4" />{t("aiCatalog.import")}
             </Button>
-            <Button variant="primary" disabled={busy} onClick={() => openEditor(false)}>
+            <Button variant="primary" disabled={busy} onClick={event => openEditor(event.currentTarget, false)}>
               <Plus aria-hidden className="size-4" />{t("aiCatalog.new")}
             </Button>
           </>
@@ -343,18 +346,18 @@ export function ManagedAiCatalog({
             {row.entityType === "skill-contract" ? (
               <>
                 <p className="text-13 text-muted-foreground">{t("aiCatalog.legacy")}</p>
-                <Button variant="outline" disabled={busy} onClick={() => void edit(row)}>
+                <Button variant="outline" disabled={busy} onClick={event => void edit(row, event.currentTarget)}>
                   {t("aiCatalog.details")}
                 </Button>
               </>
             ) : (
               <>
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" disabled={busy} onClick={() => void edit(row, true)}>
+                  <Button variant="outline" disabled={busy} onClick={event => void edit(row, event.currentTarget, true)}>
                     {t("aiCatalog.viewBody")}
                   </Button>
                   {row.authoredByMe && (
-                    <Button variant="outline" disabled={busy} onClick={() => void edit(row)}>
+                    <Button variant="outline" disabled={busy} onClick={event => void edit(row, event.currentTarget)}>
                       {t("aiCatalog.edit")}
                     </Button>
                   )}
@@ -421,7 +424,8 @@ export function ManagedAiCatalog({
       ) : null}
 
       {preview && (
-        <AdminModal title={preview.entry.name} testid="catalog-preview" onClose={() => setPreview(null)} width="lg">
+        <AdminModal title={preview.entry.name} testid="catalog-preview" onClose={() => setPreview(null)}
+          returnFocusRef={dialogTrigger} width="lg">
           <pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap break-words p-4 text-13">
             {preview.definition.kind === "agent" ? preview.definition.input.instructions : preview.definition.kind === "skill" ? preview.definition.input.content : preview.definition.input.declaration?.promptTemplate ?? preview.definition.input.description}
           </pre>
@@ -525,6 +529,7 @@ export function ManagedAiCatalog({
           )}
           testid="ai-catalog-editor"
           onClose={requestClose}
+          returnFocusRef={dialogTrigger}
           width="lg"
         >
           {editing?.definition.kind === "skill-contract" ? (

@@ -352,6 +352,20 @@ it.each(["agent", "skill"] as const)("filters %s drafts using ownership and the 
   expect(mocks.list).toHaveBeenCalledTimes(1);
 });
 
+it("restores the preview trigger after closing the asynchronous body dialog", async () => {
+  setup();
+  mocks.detail.mockResolvedValueOnce({
+    entry: row, definition: { kind: "agent", input: { instructions: "Preview text" } },
+  });
+  render(<PlatformAiCatalog kind="agent" />);
+  fireEvent.click(await screen.findByText(row.name));
+  const trigger = screen.getByRole("button", { name: "查看正文" });
+  fireEvent.click(trigger);
+  expect(await screen.findByText("Preview text")).toBeVisible();
+  fireEvent.click(screen.getByTestId("catalog-preview-close"));
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
 it("ignores a late preview after changing to drafts", async () => {
   setup();
   let finish!: (result: unknown) => void;
@@ -452,9 +466,15 @@ describe("目录查找与浏览", () => {
     await waitFor(() => expect(screen.getByTestId("platform-agent-detail")).toHaveFocus());
     fireEvent.keyDown(detail().getByRole("combobox"), { key: "Escape" });
     expect(detail().getByText("Brief 10")).toBeInTheDocument();
-    fireEvent.click(detail().getByRole("button", { name: "下一个条目" }));
-    fireEvent.keyDown(screen.getByTestId("platform-agent-detail"), { key: "Escape" });
-    await waitFor(() => expect(rows[1]).toHaveFocus());
+    const next = detail().getByRole("button", { name: "下一个条目" });
+    next.focus();
+    fireEvent.click(next);
+    expect(next).toHaveFocus();
+    fireEvent.click(next);
+    expect(next).toBeDisabled();
+    expect(screen.getByTestId("platform-agent-detail")).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(rows[2]).toHaveFocus());
   });
   it("keeps selection on refresh only while the same item exists", async () => {
     await open();
