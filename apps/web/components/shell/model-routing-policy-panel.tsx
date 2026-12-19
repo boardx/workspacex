@@ -514,15 +514,22 @@ export function ModelRoutingPolicyPanel({
     }
   };
 
-  const handleStartOllama = async () => {
+  const autoOllamaAttemptedRef = React.useRef(false);
+  const [autoOllamaFailed, setAutoOllamaFailed] = React.useState(false);
+
+  const handleStartOllama = React.useCallback(async (silent = false) => {
     setStartingOllama(true);
-    setModelNotice({ key: "shell.modelPolicy.modelNotice.ollamaStarting" });
+    setAutoOllamaFailed(false);
+    if (!silent) {
+      setModelNotice({ key: "shell.modelPolicy.modelNotice.ollamaStarting" });
+    }
     const base = baseUrl ? baseUrl.replace(/\/+$/, "") : "";
     try {
       const resp = await fetch(`${base}/_core/models/start-ollama`, {
         method: "POST",
       });
       if (!resp.ok) {
+        setAutoOllamaFailed(true);
         setModelNotice({
           key: "shell.modelPolicy.modelNotice.ollamaFailedHttp",
           params: { status: resp.status },
@@ -535,15 +542,17 @@ export function ModelRoutingPolicyPanel({
         error?: string;
       };
       if (!data.ollama_running && data.error) {
+        setAutoOllamaFailed(true);
         setModelNotice({
           key: "shell.modelPolicy.modelNotice.ollamaFailedDetail",
           params: { error: data.error },
         });
-      } else {
+      } else if (!silent) {
         setModelNotice({ key: "shell.modelPolicy.modelNotice.ollamaTriggered" });
       }
       await refreshModels();
     } catch (err) {
+      setAutoOllamaFailed(true);
       if (err instanceof Error && err.message) {
         setModelNotice({
           key: "shell.modelPolicy.modelNotice.ollamaUnreachable",
@@ -561,7 +570,19 @@ export function ModelRoutingPolicyPanel({
     } finally {
       setStartingOllama(false);
     }
-  };
+  }, [baseUrl, refreshModels]);
+
+  React.useEffect(() => {
+    if (
+      activeTab === "models" &&
+      modelsStatus !== null &&
+      !modelsStatus.ollama_running &&
+      !autoOllamaAttemptedRef.current
+    ) {
+      autoOllamaAttemptedRef.current = true;
+      void handleStartOllama(true);
+    }
+  }, [activeTab, modelsStatus, handleStartOllama]);
 
   const ollamaRunning = Boolean(modelsStatus?.ollama_running);
 
@@ -1292,18 +1313,23 @@ export function ModelRoutingPolicyPanel({
                 : t("shell.modelPolicy.hardware.disconnected")}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
-              {!ollamaRunning && (
+              {!ollamaRunning && startingOllama && (
+                <span
+                  data-testid="models-ollama-auto-starting"
+                  className="inline-flex items-center rounded-pill border border-border bg-card px-2.5 py-1 text-11 text-muted-foreground"
+                >
+                  {t("shell.modelPolicy.ollama.starting")}
+                </span>
+              )}
+              {!ollamaRunning && !startingOllama && autoOllamaFailed && (
                 <Button
                   type="button"
                   size="xs"
-                  variant="primary"
+                  variant="outline"
                   data-testid="models-start-ollama-btn"
-                  disabled={startingOllama}
-                  onClick={() => void handleStartOllama()}
+                  onClick={() => void handleStartOllama(false)}
                 >
-                  {startingOllama
-                    ? t("shell.modelPolicy.ollama.starting")
-                    : t("shell.modelPolicy.ollama.start")}
+                  {t("shell.modelPolicy.ollama.start")}
                 </Button>
               )}
               <Button

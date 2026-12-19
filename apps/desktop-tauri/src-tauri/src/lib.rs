@@ -1527,8 +1527,12 @@ pub fn run() {
             .unwrap_or_else(|_| reqwest::Client::new());
         let base_url = ollama_base_for_warmup;
         rt.spawn(async move {
-            let _ = workspacex_core::ensure_ollama_running_silent(&warmup_client, &base_url, 16)
-                .await;
+            let _ = workspacex_core::ensure_ollama_installed_and_running_silent(
+                &warmup_client,
+                &base_url,
+                40,
+            )
+            .await;
         });
     }
 
