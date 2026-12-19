@@ -51,9 +51,9 @@ function Content({ block, en }: { block: Block; en: boolean }) {
     <p
       className={
         block.kind === "callout"
-          ? "rounded-md bg-muted p-4 font-medium"
+          ? "whitespace-pre-line rounded-md bg-muted p-4 font-medium"
           : block.kind === "note"
-            ? "text-13 text-muted-foreground"
+            ? "whitespace-pre-line text-13 text-muted-foreground"
             : "whitespace-pre-line"
       }
     >
@@ -85,6 +85,7 @@ function EditPaper({
   }
   const en = paper.english;
   const [discard, setDiscard] = useState(false);
+  const lastField = useRef<HTMLElement | null>(null);
   const invalid =
     !working.title.trim() ||
     !working.audience.trim() ||
@@ -105,6 +106,11 @@ function EditPaper({
     >
       <DialogContent
         className="max-w-2xl overflow-y-auto"
+        onFocusCapture={({ target }) => {
+          if (target instanceof HTMLElement && target.matches("input, textarea, summary")) {
+            lastField.current = target;
+          }
+        }}
         onKeyDown={(e) => {
           if (
             (e.ctrlKey || e.metaKey) &&
@@ -118,20 +124,6 @@ function EditPaper({
           }
         }}
       >
-        {discard && (
-          <div
-            className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-3 text-13"
-            role="alert"
-          >
-            {en ? "Discard unsaved edits?" : "放弃未保存的修改？"}
-            <Button size="sm" variant="outline" onClick={() => setDiscard(false)}>
-              {en ? "Continue editing" : "继续编辑"}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={close}>
-              {en ? "Discard edits" : "放弃修改"}
-            </Button>
-          </div>
-        )}
         <DialogTitle>{en ? "Edit report" : "编辑报告"}</DialogTitle>
         <DialogDescription>
           {en
@@ -231,6 +223,30 @@ function EditPaper({
         <Button variant="primary" disabled={invalid} onClick={() => apply()}>
           {en ? "Apply edits" : "保存修改"}
         </Button>
+        <Dialog open={discard} onOpenChange={setDiscard}>
+          <DialogContent
+            role="alertdialog"
+            hideClose
+            onCloseAutoFocus={(event) => {
+              if (!lastField.current?.isConnected) return;
+              event.preventDefault();
+              lastField.current.focus();
+            }}
+          >
+            <DialogTitle>{en ? "Discard unsaved edits?" : "放弃未保存的修改？"}</DialogTitle>
+            <DialogDescription>
+              {en ? "Discarding restores the report as it was before editing." : "放弃后，报告将恢复到本次编辑前的内容。"}
+            </DialogDescription>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="primary" onClick={() => setDiscard(false)}>
+                {en ? "Continue editing" : "继续编辑"}
+              </Button>
+              <Button variant="outline" onClick={close}>
+                {en ? "Discard edits" : "放弃修改"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   );

@@ -26,12 +26,21 @@ function plain(value: string) {
     .replace(/([\\`*_{}[\]()#+.!|~$-])/g, "\\$1")
     .replace(/[\r\n]+/g, " ");
 }
+// Hard breaks belong in prose only. Table cells and heading labels stay on one line.
+function prose(value: string, quoted = false) {
+  const lines = value.trim().split(/\r\n?|\n/).map(plain);
+  return lines.map((line, i) => {
+    const prefix = quoted ? (line ? "> " : ">") : "";
+    // A line of equals signs would turn the previous line into a Setext heading.
+    return prefix + line.replace(/^=+$/, "\\$&") + (line && lines[i + 1] ? "  " : "");
+  }).join("\n");
+}
 const row = (cells: string[]) => "| " + cells.map(plain).join(" | ") + " |";
 export function manuscript(paper: Paper) {
   const lines = [
     "# " + plain(paper.title),
     [paper.subtitle, paper.audience, paper.scope, paper.date].map(plain).join(" · "),
-    plain(paper.summary),
+    prose(paper.summary),
   ];
   paper.chapters.forEach((chapter, i) => {
     lines.push("## " + (i + 1) + " · " + plain(chapter.label) + " — " + plain(chapter.title));
@@ -47,12 +56,12 @@ export function manuscript(paper: Paper) {
         );
       } else if (block.kind === "graphic") {
         if (block.title) lines.push("### " + plain(block.title));
-        lines.push(plain(block.alt));
+        lines.push(prose(block.alt));
       } else {
-        lines.push((block.kind === "callout" ? "> " : "") + plain(block.text));
+        lines.push(prose(block.text, block.kind === "callout"));
         continue;
       }
-      if (block.source) lines.push(plain(block.source));
+      if (block.source) lines.push(prose(block.source));
     }
   });
   return lines.join("\n\n") + "\n";

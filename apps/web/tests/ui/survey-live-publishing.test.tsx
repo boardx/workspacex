@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { SurveyPublishBlocker } from "@repo/contracts/survey";
+import { createSurveyQuestion } from "@repo/contracts/survey-question-types";
 import type { SurveyRuntime } from "@repo/contracts/survey-runtime";
+import { translate } from "@/lib/i18n/messages";
+import { I18nProvider } from "@/lib/i18n/provider";
+import { createDisplaySurveyQuestion } from "@/lib/survey/question-display";
 import { LiveSurveyWorkspace } from "@/components/survey/live/survey-workspace";
 
 const client = vi.hoisted(() => {
@@ -51,6 +55,73 @@ beforeEach(() => {
 });
 
 describe("live survey trusted publishing", () => {
+  it("repeatedly locates an untouched choice and clears its hint when the options are customized", async () => {
+    const question = createSurveyQuestion("single", "q2", 2);
+    client.request.mockResolvedValueOnce(runtime({
+      questions: [...runtime().questions, question],
+      template: { ...runtime().template, sections: [] },
+    }));
+    render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="design" />);
+    const checks = await screen.findByRole("region", { name: "设计检查" });
+    expect(checks).not.toHaveTextContent("设计检查通过");
+    const hint = within(checks).getByRole("button", { name: /第 2 题仍使用默认题干和选项/ });
+    fireEvent.click(hint);
+    const target = document.activeElement as HTMLElement;
+    expect(target).toHaveAttribute("data-survey-question-id", "q2");
+    target.scrollIntoView = vi.fn();
+    hint.focus();
+    fireEvent.click(hint);
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(target).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "编辑第 1 题：您愿意推荐我们吗？" }));
+    expect(target).not.toHaveAttribute("aria-current", "true");
+    fireEvent.click(hint);
+    expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(target).toHaveFocus();
+    expect(target).toHaveAttribute("aria-current", "true");
+    fireEvent.click(screen.getByRole("button", { name: "编辑选项 1：选项一" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "选项 1" }), { target: { value: "已解决" } });
+    expect(checks).toHaveTextContent("设计检查通过");
+    expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("recognizes untouched English choices without blocking publication", async () => {
+    const choice = createDisplaySurveyQuestion("multi", "q1", 1, "en", (key, params) => translate("en", key, params));
+    client.request.mockResolvedValueOnce(runtime({ questions: [choice], template: { ...runtime().template, sections: [] } }));
+    render(<I18nProvider initialLocale="en"><LiveSurveyWorkspace surveyId="survey-1" initialStep="design" /></I18nProvider>);
+    const checks = await screen.findByRole("region", { name: "Design checks" });
+    expect(checks).toHaveTextContent("Question 1 still uses the default wording and options");
+    fireEvent.click(screen.getByRole("button", { name: "Publish and collect" }));
+    expect(await screen.findByRole("button", { name: "Start collection" })).toBeEnabled();
+    expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not flag authored titles, template questions or built-in numeric scales", async () => {
+    client.request.mockResolvedValueOnce(runtime({
+      questions: [
+        { ...createSurveyQuestion("single", "q1", 1), title: "您更倾向于哪一项？" },
+        { ...createSurveyQuestion("single", "q2", 2), provenance: { source: "template" } },
+        createSurveyQuestion("scale", "q3", 3),
+      ],
+      template: { ...runtime().template, sections: [] },
+    }));
+    render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="design" />);
+    expect(await screen.findByRole("region", { name: "设计检查" })).toHaveTextContent("设计检查通过");
+  });
+
+  it("does not suggest editing a question in a locked publication", async () => {
+    const questions = [createSurveyQuestion("dropdown", "q1", 1)];
+    client.request.mockResolvedValueOnce(runtime({
+      questions,
+      template: { ...runtime().template, sections: [] },
+      status: "collecting",
+      publication: { token: "locked", version: 4, status: "collecting", expiresAt: "2030-12-20T10:00:00.000Z", questions },
+    }));
+    render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="design" />);
+    const checks = await screen.findByRole("region", { name: "设计检查" });
+    expect(within(checks).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("checks the current design automatically and updates errors after editing", async () => {
     const invalid = runtime({ questions: [{ ...runtime().questions[0]!, options: [] }] });
     client.request.mockResolvedValueOnce(invalid);

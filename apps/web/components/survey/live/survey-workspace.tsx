@@ -220,6 +220,7 @@ export function LiveSurveyWorkspace({
           questions: runtime.questions,
           template: runtime.template,
         }));
+  const staleSaveNotice = dirty && (notice === "survey.workspace.saved" || notice === "survey.workspace.templateSaved");
   useSurveyUnsavedNavigation(dirty);
   const previousCollectionStep = React.useRef(step);
   // Refresh collection data on return and while viewing results. Never replace local edits.
@@ -466,6 +467,13 @@ export function LiveSurveyWorkspace({
   const hasImportStep = creationMode === "ai" || initialStep === "import" || step === "import";
   const workflowSteps = (hasImportStep ? IMPORT_STEPS : STEPS).map(([id, key]) => [id, t(key)] as const);
   React.useEffect(() => {
+    // The editor consumes a navigation request in its layout effect. Release
+    // it for repeat clicks while keeping template mapping targets persistent.
+    if (step === "design" && repairQuestionId && draft?.questions.some(q => q.id === repairQuestionId)) {
+      setRepairQuestionId(null);
+    }
+  }, [step, repairQuestionId, draft?.questions]);
+  React.useEffect(() => {
     if (surveyId === "new") return;
     const restoreStep = () => {
       const prefix = `/studio/survey/${encodeURIComponent(surveyId)}/`;
@@ -618,7 +626,7 @@ export function LiveSurveyWorkspace({
           )}
         </div>
       )}
-      {notice && (
+      {notice && !staleSaveNotice && (
         <p role="status" className={step === "design" ? "sr-only" : "px-5 pt-3 text-12 text-success"}>
           {t(notice)}
         </p>
@@ -669,7 +677,7 @@ export function LiveSurveyWorkspace({
             <div className="flex justify-end"><Button variant="outline" onClick={() => {clearPendingAiImport(surveyId);selectStep("design");}}>{t("survey.workspace.skipImport")}</Button></div>
           </section>)}
           {(step === "design" || step === "template") && (
-            <DesignChecks draft={draft} readiness={readiness} onRepair={selectStep} />
+            <DesignChecks draft={draft} readiness={readiness} locked={!!runtime?.publication || step !== "design"} onRepair={selectStep} />
           )}
           {step === "design" && (<>
             <fieldset disabled={!projectedInSync} className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">

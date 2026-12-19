@@ -3,9 +3,10 @@
 import { CircleCheck, CircleAlert, Clock3 } from "lucide-react";
 import type { SurveyDraftInput } from "@repo/contracts/survey-runtime";
 import type { SurveyPublishBlocker } from "@repo/contracts/survey";
+import { createSurveyQuestion, type SurveyQuestionType, type SurveyWorkflowQuestion } from "@repo/contracts/survey-question-types";
 import type { PublishReadinessAssessment } from "@/lib/survey/publish-readiness";
 import { displaySurveyDiagnostic } from "@/lib/survey/display-diagnostic";
-import type { MessageKey } from "@/lib/i18n/messages";
+import { translate, type MessageKey } from "@/lib/i18n/messages";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button } from "@/components/ui/button";
 
@@ -17,6 +18,26 @@ const BLOCKER_MESSAGES: Record<SurveyPublishBlocker["code"], MessageKey> = {
   QUESTION_CONFIG_INVALID: "survey.workspace.blockerConfig",
   LOGIC_INVALID: "survey.workspace.blockerLogic",
 };
+
+// Saved question text stays in the language used when adding the question.
+const defaultChoices = new Map<SurveyQuestionType, { title: string; options: string[] }[]>();
+for (const type of ["single", "multi", "dropdown"] as const) {
+  const { title, options } = createSurveyQuestion(type, "default", 1);
+  defaultChoices.set(type, [
+    { title, options },
+    {
+      title: translate("en", `survey.design.type.${type}.label`),
+      options: options.map((_, index) => translate("en", "survey.design.defaultOption", { index: index + 1 })),
+    },
+  ]);
+}
+
+function usesDefaultChoiceText(question: SurveyWorkflowQuestion) {
+  if (question.provenance?.source !== "manual" || question.config?.preset) return false;
+  return defaultChoices.get(question.type)?.some(({ title, options }) =>
+    question.title === title && question.options.length === options.length &&
+    options.every((value, i) => value === question.options[i]));
+}
 
 export function DesignMetrics({ readiness }: { readiness: PublishReadinessAssessment }) {
   const { t } = useI18n();
@@ -34,10 +55,11 @@ export function DesignMetrics({ readiness }: { readiness: PublishReadinessAssess
   );
 }
 
-export function DesignChecks({ draft, readiness, onRepair }: {
+export function DesignChecks({ draft, readiness, onRepair, locked = false }: {
   draft: SurveyDraftInput;
   readiness: PublishReadinessAssessment;
   onRepair: (step: "template" | "design", questionId?: string) => void;
+  locked?: boolean;
 }) {
   const { t, locale } = useI18n();
   const displayRecommendation = (code: SurveyPublishBlocker["code"]) => t(({
@@ -49,12 +71,19 @@ export function DesignChecks({ draft, readiness, onRepair }: {
     LOGIC_INVALID: "survey.workspace.recommendLogic",
   } as const)[code]);
   const count = readiness.recommendations.length;
+  const untouched = !locked && !count ? draft.questions.find(usesDefaultChoiceText) : undefined;
   return (
     <section aria-label={t("survey.workspace.checks")} className="shrink-0 border-b border-border bg-card px-4 py-2 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={`inline-flex items-center gap-1.5 text-13 font-medium ${count ? "text-warning" : "text-success"}`}>
-          {count ? <CircleAlert aria-hidden className="size-4" /> : <CircleCheck aria-hidden className="size-4" />}
-          {count ? t("survey.workspace.issuesCount", { count }) : t("survey.workspace.checksPassed")}
+        <h2 className={`inline-flex min-w-0 items-center gap-1.5 text-13 font-medium ${count || untouched ? "text-warning" : "text-success"}`}>
+          {count || untouched ? <CircleAlert aria-hidden className="size-4 shrink-0" /> : <CircleCheck aria-hidden className="size-4" />}
+          {untouched ? (
+            <Button type="button" size="xs" variant="ghost" className="h-auto whitespace-normal px-0 text-left text-13 text-warning"
+              onClick={() => onRepair("design", untouched.id)}>
+              {t("survey.workspace.defaultChoice", { index: untouched.order })}
+              <span className="shrink-0 underline underline-offset-2">{t("survey.workspace.editChoice")}</span>
+            </Button>
+          ) : count ? t("survey.workspace.issuesCount", { count }) : t("survey.workspace.checksPassed")}
         </h2>
         <DesignMetrics readiness={readiness} />
       </div>
