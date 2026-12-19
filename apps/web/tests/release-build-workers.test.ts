@@ -51,3 +51,14 @@ it.each([
   expect(checks(true, false)).toHaveLength(0);
   expect(checks(false, true)).toHaveLength(0);
 });
+
+it("rejects the private E2E adapter before webpack resolves files absent from the release image", async () => {
+  vi.stubEnv("WORKSPACEX_RELEASE_BUILD", "1");
+  vi.stubEnv("WORKSPACEX_DESKTOP_WEB_BUILD", "0");
+  vi.stubEnv("FULLSTACK_E2E_BOARD_RECEIPTS", "1");
+  // @ts-expect-error Next loads this configuration as executable ESM.
+  const { default: config } = await import("../next.config.mjs");
+  const webpack = { NormalModuleReplacementPlugin: class {}, DefinePlugin: class {} };
+  expect(() => config.webpack({ plugins: [] }, { webpack, isServer: false, dev: false }))
+    .toThrow("ISOLATED_RECEIPT_OBSERVER_BUILD_REQUIRED");
+});

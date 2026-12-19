@@ -12,6 +12,15 @@ def rules(service):
 
 
 class ReleaseImageContexts(unittest.TestCase):
+    def test_revision_only_invalidates_release_metadata_and_the_sha_length_check(self):
+        for service in ("api", "web"):
+            dockerfile = (IMAGES / f"{service}.Dockerfile").read_text()
+            before, after = dockerfile.split("ARG SOURCE_REVISION\n")
+            self.assertNotIn("SOURCE_REVISION", before)
+            self.assertIn("LABEL org.opencontainers.image.revision=$SOURCE_REVISION", after)
+            self.assertEqual([line for line in after.splitlines() if line.startswith(("COPY ", "RUN "))],
+                             ['RUN test "${#SOURCE_REVISION}" = 40'])
+
     def test_only_api_ignores_web_routes_and_public_assets(self):
         api, web = rules("api"), rules("web")
         for path in ("apps/web/app", "apps/web/public"):
