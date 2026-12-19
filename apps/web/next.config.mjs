@@ -1,5 +1,6 @@
 import {boardProviderReceiptBuild} from './scripts/board-provider-receipt-build.mjs';
 import { cpSync, existsSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareDesign3DAssets } from "./scripts/prepare-design-3d-assets.mjs";
@@ -91,14 +92,14 @@ const nextConfig = {
       ],
     },
     proxyTimeout: 300_000,
-    // The release builder shares constrained hosts with provisioning verification.
-    // Keep compilers/traces sequential and static generation on one worker.
+    // The release builder shares its host with other images. Allow a second
+    // page worker when available, but keep memory-heavy server builds serial.
     ...(releaseBuild || desktopBuild ? {
       // Next 14 traces workspace packages and pnpm links from the monorepo root.
       outputFileTracingRoot: join(__dirname, "../.."),
     } : {}),
     ...(releaseBuild || desktopBuild ? {
-      cpus: 1,
+      cpus: releaseBuild && !desktopBuild ? Math.min(2, availableParallelism()) : 1,
       webpackBuildWorker: true,
       parallelServerCompiles: false,
       parallelServerBuildTraces: false,

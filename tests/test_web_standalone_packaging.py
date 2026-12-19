@@ -35,4 +35,22 @@ class WebStandalonePackaging(unittest.TestCase):
         text=(ROOT/'deploy/aliyun/images/web.Dockerfile').read_text()
         self.assertIn('test -f apps/web/.next/standalone/apps/web/server.js',text)
         self.assertIn('RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json',text)
+
+    def test_web_edits_reuse_prerequisites_but_still_build_and_validate_the_app(self):
+        dockerfile = (ROOT / 'deploy/aliyun/images/web.Dockerfile').read_text()
+        before, after = dockerfile.split('COPY apps/web ./apps/web\n')
+        self.assertLess(before.index('pnpm install --frozen-lockfile'), before.index('COPY packages ./packages'))
+        self.assertIn('pnpm --filter @repo/contracts exec tsc', before)
+        self.assertIn('pnpm --filter @workspacex/aidt-studio build', before)
+        build = next(line for line in after.replace('\\\n', ' ').splitlines() if 'pnpm --filter web build' in line)
+        self.assertIn('RUN --network=none --mount=type=cache,', build)
+        self.assertIn('target=/opt/workspacex/apps/web/.next/cache,sharing=locked', build)
+        self.assertIn('assert-runtime-image-dependencies.mjs', build)
+
+    def test_api_checks_survive_web_edits_but_renderer_sees_current_web_sources(self):
+        dockerfile = (ROOT / 'deploy/aliyun/images/api.Dockerfile').read_text()
+        build = dockerfile.split('FROM sources AS build\n')[1].split('FROM sources AS runtime\n')[0]
+        before, after = build.split('COPY --chown=node:node apps/web ./apps/web\n')
+        self.assertIn('pnpm --filter @repo/api exec tsc -p tsconfig.release.json', before)
+        self.assertIn('RUN --network=none node apps/api/scripts/build-board-thumbnail-renderer.mjs', after)
 if __name__=='__main__':unittest.main()

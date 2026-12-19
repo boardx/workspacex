@@ -1,38 +1,28 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { basename, join, normalize } from "node:path/posix";
 import { describe, expect, it } from "vitest";
 
 type WorkspacePackage = { name: string; directory: string; dependencies: Record<string, string> };
 const root = resolve(import.meta.dirname, "../../..");
 
 function packagesAt(repository: string): WorkspacePackage[] {
-  return ["apps", "packages"].flatMap((area) =>
+  const directories = ["apps", "packages"].flatMap((area) =>
     readdirSync(resolve(repository, area), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && existsSync(resolve(repository, area, entry.name, "package.json")))
-      .map((entry) => {
-        const manifest = JSON.parse(readFileSync(resolve(repository, area, entry.name, "package.json"), "utf8"));
-        return {
-          name: manifest.name as string,
-          directory: `${area}/${entry.name}`,
-          dependencies: { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies },
-        };
-      }),
+      .map((entry) => `${area}/${entry.name}`),
   );
+  return [".", ...directories].map((directory) => {
+    const manifest = JSON.parse(readFileSync(resolve(repository, directory, "package.json"), "utf8"));
+    return {
+      name: manifest.name as string,
+      directory,
+      dependencies: { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies },
+    };
+  });
 }
 
-/** Directory COPY coverage before dependency installation, not a package-name string check. */
-function missingWorkspaceDirectories(packages: WorkspacePackage[], dockerfile: string): string[] {
-  const install = dockerfile.indexOf("pnpm install");
-  if (install < 0) throw new Error("API dependency installation missing");
-  const copied = dockerfile.slice(0, install).replace(/\\\r?\n/g, " ").split("\n")
-    .filter((line) => /^\s*COPY\s/i.test(line) && !/--from(?:=|\s)/.test(line))
-    .flatMap((line) => {
-      const args = line.replace(/^\s*COPY\s+/i, "").replace(/--[\w-]+=[^\s]+\s*/g, "");
-      const tokens: string[] = args.trim().startsWith("[") ? JSON.parse(args) : args.trim().split(/\s+/);
-      const normalize = (value: string) => value.replace(/^\.\//, "").replace(/^\/opt\/workspacex\//, "").replace(/\/$/, "") || ".";
-      const destination = normalize(tokens.at(-1)!);
-      return tokens.slice(0, -1).map(normalize).filter((source) => source === destination);
-    });
+function workspaceDirectories(packages: WorkspacePackage[], ...roots: string[]): string[] {
   const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
   const visited = new Set<string>();
   function visit(name: string): void {
@@ -44,46 +34,81 @@ function missingWorkspaceDirectories(packages: WorkspacePackage[], dockerfile: s
       if (version.startsWith("workspace:")) visit(dependency);
     }
   }
-  visit("@repo/api");
-  return [...visited].map((name) => byName.get(name)!.directory)
-    .filter((directory) => !copied.some((source) => source === "." || directory === source || directory.startsWith(`${source}/`)))
-    .sort();
+  roots.forEach(visit);
+  return [...visited].map((name) => byName.get(name)!.directory).sort();
 }
 
-describe("API image dependency context", () => {
-  it("copies the S010 scoring policy into the sources stage shared by the API runtime", () => {
-    const dockerfile = readFileSync(resolve(root, "deploy/aliyun/images/api.Dockerfile"), "utf8");
-    const sources = dockerfile.split("FROM sources AS build")[0]!;
+// Follow only the declared parent stages. A sibling COPY is not an install input.
+function stage(dockerfile: string, declaration: string): string {
+  const body = dockerfile.split(`FROM ${declaration}\n`)[1];
+  if (body === undefined) throw new Error(`Missing stage: ${declaration}`);
+  return body.split(/^FROM /m)[0]!;
+}
+
+function installManifests(stageInputs: string): string[] {
+  const install = stageInputs.search(/^RUN .*pnpm (?:--filter-prod \S+ )?install /m);
+  if (install < 0) throw new Error("Missing pnpm install");
+  return stageInputs.slice(0, install).split("\n")
+    .filter((line) => /^COPY /.test(line) && !line.includes("--from="))
+    .flatMap((line) => {
+      const args = line.replace(/^COPY (?:--\S+ )*/, "");
+      const tokens: string[] = args.startsWith("[") ? JSON.parse(args) : args.split(/\s+/);
+      const target = tokens.pop()!.replace(/^\/opt\/workspacex\//, "");
+      return tokens.filter((source) => basename(source) === "package.json" &&
+        normalize(source) === (target.endsWith("/") ? join(target, "package.json") : normalize(target)));
+    }).sort();
+}
+
+describe("release image dependency context", () => {
+  const api = readFileSync(resolve(root, "deploy/aliyun/images/api.Dockerfile"), "utf8");
+  const web = readFileSync(resolve(root, "deploy/aliyun/images/web.Dockerfile"), "utf8");
+  const payload = stage(api, "base AS api-source");
+  const common = stage(api, "${NODE_IMAGE} AS base") + stage(api, "base AS sources");
+  const build = stage(api, "sources AS build");
+  const runtime = stage(api, "sources AS runtime");
+  const packages = packagesAt(root);
+  const workspaceRoot = packages.find((pkg) => pkg.directory === ".")!.name;
+
+  it.each([
+    { name: "API build", inputs: common + build, roots: ["@repo/api", "web"] },
+    { name: "API runtime", inputs: common + runtime, roots: ["@repo/api"] },
+    { name: "Web build", inputs: stage(web, "${NODE_IMAGE} AS builder"), roots: ["web", "@workspacex/aidt-studio"] },
+  ])("copies the root and transitive workspace manifests before $name install", ({ inputs, roots }) => {
+    const expected = workspaceDirectories(packages, workspaceRoot, ...roots).map((dir) => join(dir, "package.json"));
+    expect(installManifests(inputs)).toEqual(expected.sort());
+  });
+
+  it("overlays complete API workspaces and S010 policy after both installs", () => {
     const policy = "skills/work-research/risk-assessment/references/risk-scoring.json";
     expect(existsSync(resolve(root, policy))).toBe(true);
-    expect(sources.split("\n")).toContain(`COPY --chown=node:node ${policy} ./${policy}`);
-    expect(dockerfile).toContain("FROM sources AS runtime");
+    const sources = workspaceDirectories(packages, "@repo/api").map((dir) => dir.startsWith("packages/") ? "packages" : dir);
+    for (const path of new Set([...sources, policy])) {
+      expect(payload.split("\n")).toContain(`COPY --chown=node:node ${path} ./${path}`);
+    }
+    const overlay = "COPY --from=api-source --chown=node:node /opt/workspacex/ ./";
+    for (const [section, consumer] of [[build, "pnpm --filter @repo/api exec tsc"], [runtime, "node --import tsx"]] as const) {
+      const [before, after] = section.split(overlay);
+      expect(before).toContain("--frozen-lockfile");
+      expect(after).toContain(consumer);
+    }
+    expect(common + payload + runtime).not.toMatch(/apps\/web|--filter(?:-prod)? web|COPY --from=build .*node_modules/);
+    expect(runtime).toContain("pnpm --filter-prod @repo/api... install --prod --frozen-lockfile");
   });
 
-  it("copies every direct and transitive workspace package before pnpm installs API", () => {
-    const dockerfile = readFileSync(resolve(root, "deploy/aliyun/images/api.Dockerfile"), "utf8");
-    expect(missingWorkspaceDirectories(packagesAt(root), dockerfile)).toEqual([]);
-  });
-
-  const graph: WorkspacePackage[] = [
-    { name: "@repo/api", directory: "apps/api", dependencies: { "@repo/middle": "workspace:*" } },
-    { name: "@repo/middle", directory: "packages/middle", dependencies: { "@repo/local-asr-gateway": "workspace:*" } },
-    { name: "@repo/local-asr-gateway", directory: "apps/local-asr-gateway", dependencies: {} },
-  ];
-  const context = "COPY apps/api ./apps/api\nCOPY packages ./packages\n";
-  it("rejects a missing transitive app workspace", () => {
-    expect(missingWorkspaceDirectories(graph, context + "RUN pnpm install --filter @repo/api...\n"))
-      .toEqual(["apps/local-asr-gateway"]);
-  });
-  it("rejects copying only its manifest or copying its source after installation", () => {
-    for (const text of [
-      context + "COPY apps/local-asr-gateway/package.json ./apps/local-asr-gateway/\nRUN pnpm install\n",
-      context + "RUN pnpm install\nCOPY apps/local-asr-gateway ./apps/local-asr-gateway\n",
-      context + "COPY apps/local-asr-gateway ./wrong-directory\nRUN pnpm install\n",
-    ]) expect(missingWorkspaceDirectories(graph, text)).toEqual(["apps/local-asr-gateway"]);
-  });
-  it("accepts whole directory coverage and JSON COPY syntax", () => {
-    expect(missingWorkspaceDirectories(graph, context + 'COPY --chown=node:node ["apps/local-asr-gateway", "./apps/local-asr-gateway"]\nRUN pnpm install\n'))
-      .toEqual([]);
+  it("rejects missing, misplaced, late and sibling manifests even with full sources in another stage", () => {
+    const graph: WorkspacePackage[] = [
+      { name: "@repo/api", directory: "apps/api", dependencies: { "@repo/middle": "workspace:*" } },
+      { name: "@repo/middle", directory: "packages/middle", dependencies: { "@repo/gateway": "workspace:*" } },
+      { name: "@repo/gateway", directory: "apps/local-asr-gateway", dependencies: {} },
+    ];
+    expect(workspaceDirectories(graph, "@repo/api")).toContain("apps/local-asr-gateway");
+    const manifest = "apps/local-asr-gateway/package.json";
+    const copy = `COPY ${manifest} ./apps/local-asr-gateway/\n`;
+    const install = "RUN pnpm install --frozen-lockfile\n";
+    const sibling = `FROM base AS payload\n${copy}COPY apps/local-asr-gateway ./apps/local-asr-gateway\n`;
+    for (const section of [install, install + copy, `COPY ${manifest} ./wrong-directory/\n${install}`]) {
+      expect(installManifests(stage(sibling + "FROM base AS build\n" + section, "base AS build"))).toEqual([]);
+    }
+    expect(installManifests(`COPY --chown=node:node ["${manifest}", "./apps/local-asr-gateway/"]\n${install}`)).toEqual([manifest]);
   });
 });
