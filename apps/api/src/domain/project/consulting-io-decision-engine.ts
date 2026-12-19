@@ -166,17 +166,35 @@ export function analyzeBoardVisualDecisionSupport(params: {
   const missingTeams = template.requiredTeams.filter((t) => !participatingTeams.includes(t));
 
   if (missingTeams.length > 0) {
+    const teamZhMap: Record<CIB.ConsultingTeamTag, string> = {
+      frontline: "一线员工",
+      client_biz: "业务负责人",
+      client_it: "技术与风控",
+      consulting: "咨询顾问",
+      fde: "驻场工程师",
+      ai_candidate: "AI 建议",
+    };
+    const teamEnMap: Record<CIB.ConsultingTeamTag, string> = {
+      frontline: "Frontline",
+      client_biz: "Business Lead",
+      client_it: "IT & Risk",
+      consulting: "Consultant",
+      fde: "FDE Engineer",
+      ai_candidate: "AI Draft",
+    };
+    const missingZh = missingTeams.map((t) => teamZhMap[t] ?? t).join("、");
+    const missingEn = missingTeams.map((t) => teamEnMap[t] ?? t).join(", ");
     signals.push({
       id: `sig-team-${template.templateId}`,
       templateId: template.templateId,
       severity: "warning",
       category: "team_blind_spot",
       title: {
-        zh: `跨团队视角缺口：尚缺 ${missingTeams.join(" / ")} 便利贴`,
-        en: `Cross-team blind spot: missing ${missingTeams.join(", ")} stickies`,
+        zh: `待补充视角：建议邀请 ${missingZh} 贴出本方依据`,
+        en: `Missing perspectives: invite ${missingEn} to add notes`,
       },
       detail: {
-        zh: "当前模板建议多团队联合贴卡，避免仅由单一团队闭门推导方案。",
+        zh: "多团队同场贴卡可避免单一视角盲区。",
         en: "Invite missing frontline, IT, or business teams to post evidence stickies.",
       },
       relatedStickyIds: [],

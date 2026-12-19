@@ -11,6 +11,7 @@ import {
   Hand,
   Link2,
   Maximize2,
+  Minimize2,
   Minus,
   MoreHorizontal,
   MousePointer2,
@@ -20,6 +21,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   ThumbsUp,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,7 +63,8 @@ export interface ConsultingVisualBoardProps {
   readonly onToggleFilters?: () => void;
   readonly onChangeLens: (lens: CIB.BoardVisualLens) => void;
   readonly onTogglePick: (stickyId: string) => void;
-  readonly onTriggerQuickAiDraft?: () => void;
+  readonly onSelectStickyOnBoard?: (stickyId: string | null) => void;
+  readonly onTriggerQuickAiDraft?: (focusStickyId?: string) => void;
   readonly onQuickFillSlot: (params: {
     ioRole: CIB.StickyIoRole;
     slotKey: string;
@@ -150,6 +153,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
   const [selectedStickyId, setSelectedStickyId] = React.useState<string | null>(
     null,
   );
+  const [canvasExpanded, setCanvasExpanded] = React.useState<boolean>(false);
   const [expandedStickyId, setExpandedStickyId] = React.useState<string | null>(
     null,
   );
@@ -313,14 +317,24 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       const firstId = objectIds[0];
       if (!firstId) {
         setSelectedStickyId(null);
+        props.onSelectStickyOnBoard?.(null);
         return;
       }
       const matched = scene.stickyObjectIdMap.get(firstId);
       if (matched) {
         setSelectedStickyId(matched.id);
+        props.onSelectStickyOnBoard?.(matched.id);
       }
     },
-    [scene.stickyObjectIdMap],
+    [scene.stickyObjectIdMap, props],
+  );
+
+  const selectedSticky = React.useMemo(
+    () =>
+      selectedStickyId
+        ? (templateStickies.find((s) => s.id === selectedStickyId) ?? null)
+        : null,
+    [selectedStickyId, templateStickies],
   );
 
   const handleObjectTransform = React.useCallback(
@@ -1017,7 +1031,10 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         ref={canvasWrapRef}
         data-testid="consulting-whiteboard-stage"
         aria-label={isZh ? "咨询可视化交互白板" : "Consulting Interactive Whiteboard"}
-        className="relative h-[460px] w-full overflow-hidden rounded-container border border-border bg-card shadow-sm md:h-[520px]"
+        className={cn(
+          "relative w-full overflow-hidden rounded-container border border-border bg-card shadow-sm transition-all duration-base",
+          canvasExpanded ? "h-[78vh] min-h-[620px]" : "h-[500px] md:h-[560px]",
+        )}
         style={boardDotGridStyle(viewport)}
       >
         <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2">
@@ -1094,6 +1111,31 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
             >
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
               <span>{isZh ? "适应" : "Fit"}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="whiteboard-expand-btn"
+              aria-pressed={canvasExpanded}
+              onClick={() => {
+                setCanvasExpanded((prev) => !prev);
+                setTimeout(() => fitWhiteboardScene(), 60);
+              }}
+              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2.5 text-11 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
+            >
+              {canvasExpanded ? (
+                <Minimize2 className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>
+                {canvasExpanded
+                  ? isZh
+                    ? "收起"
+                    : "Compact"
+                  : isZh
+                    ? "放大画布"
+                    : "Expand"}
+              </span>
             </button>
           </div>
 
@@ -1196,6 +1238,155 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
             readOnly={busy}
           />
         )}
+
+        {selectedSticky && (
+          <div
+            data-testid="whiteboard-selected-inspector"
+            className="absolute inset-x-3 bottom-3 z-20 flex flex-col gap-2 rounded-container border border-border bg-card p-3.5 shadow-lg"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone="neutral">
+                    {selectedSticky.ioRole === "output"
+                      ? isZh
+                        ? "输出结论"
+                        : "Output"
+                      : selectedSticky.ioRole === "input"
+                        ? isZh
+                          ? "输入依据"
+                          : "Input"
+                        : isZh
+                          ? "讨论推演"
+                          : "Synthesis"}
+                  </Badge>
+                  <span className="text-11 font-medium text-muted-foreground">
+                    {rookieBlindMode && selectedSticky.teamTag === "ai_candidate"
+                      ? isZh
+                        ? "待核实建议"
+                        : "Proposal"
+                      : isZh
+                        ? TEAM_TAG_LABELS[selectedSticky.teamTag].zh
+                        : TEAM_TAG_LABELS[selectedSticky.teamTag].en}
+                  </span>
+                  <Badge
+                    tone={
+                      selectedSticky.status === "accepted"
+                        ? "success"
+                        : selectedSticky.status === "team_handoff"
+                          ? "attention"
+                          : selectedSticky.teamTag === "ai_candidate" &&
+                              !rookieBlindMode
+                            ? "ai"
+                            : "neutral"
+                    }
+                  >
+                    {isZh
+                      ? STICKY_STATUS_LABELS[selectedSticky.status].zh
+                      : STICKY_STATUS_LABELS[selectedSticky.status].en}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-13 font-semibold text-card-foreground">
+                  {rookieBlindMode && selectedSticky.teamTag === "ai_candidate"
+                    ? selectedSticky.title.replace(/^\[AI[^\]]*\]\s*/i, "")
+                    : selectedSticky.title}
+                </p>
+                <p className="mt-0.5 text-12 leading-relaxed text-muted-foreground">
+                  {selectedSticky.body}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={isZh ? "关闭卡片预览" : "Close inspector"}
+                data-testid="close-whiteboard-inspector-btn"
+                onClick={() => {
+                  setSelectedStickyId(null);
+                  props.onSelectStickyOnBoard?.(null);
+                }}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-pill text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  data-testid="inspector-vote-btn"
+                  onClick={() => props.onVote(selectedSticky.id)}
+                  className="h-7 gap-1 px-2 text-12 text-muted-foreground transition-colors hover:bg-muted hover:text-card-foreground"
+                >
+                  <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{selectedSticky.voteUserIds.length}</span>
+                </Button>
+                {template.aiPermitted &&
+                  !rookieBlindMode &&
+                  props.onTriggerQuickAiDraft && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      data-testid="inspector-ai-focus-btn"
+                      onClick={() =>
+                        props.onTriggerQuickAiDraft?.(selectedSticky.id)
+                      }
+                      className="h-7 gap-1 text-12"
+                    >
+                      <Sparkles
+                        className="h-3.5 w-3.5 text-primary"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isZh ? "AI 围绕此贴深化推演" : "AI Deepen This Note"}
+                      </span>
+                    </Button>
+                  )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {selectedSticky.teamTag === "ai_candidate" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    disabled={busy}
+                    data-testid="inspector-adopt-btn"
+                    onClick={() =>
+                      props.onAdoptAiSticky(selectedSticky.id, "consulting")
+                    }
+                    className="h-7 gap-1 text-12"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isZh ? "采纳为团队草稿" : "Adopt Draft"}</span>
+                  </Button>
+                )}
+                {selectedSticky.ioRole === "output" &&
+                  selectedSticky.teamTag !== "ai_candidate" &&
+                  selectedSticky.status === "team_handoff" && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      disabled={busy}
+                      data-testid="inspector-approve-btn"
+                      onClick={() =>
+                        props.onAcceptOutput(selectedSticky.id, "client_biz")
+                      }
+                      className="h-7 gap-1 text-12"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isZh ? "确认通过" : "Approve"}</span>
+                    </Button>
+                  )}
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {hasActiveFilter && visibleStickies.length === 0 && (
@@ -1225,153 +1416,30 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       {lens === "io_swimlane" && (
         <div
           data-testid="board-view-io-swimlane"
-          className="grid grid-cols-1 gap-4 xl:grid-cols-3"
+          className="flex flex-col gap-4"
         >
-          <section className="flex flex-col gap-3 rounded-container border border-border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <h3 className="text-13 font-semibold text-card-foreground">
-                {isZh ? "1. 现场依据清单与贴卡" : "1. Field Evidence Slots"}
-              </h3>
-              <Badge tone="neutral">{inputLaneStickies.length}</Badge>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              {template.inputSlots.map((slot) => {
-                const slotKebab = slot.slotKey.replaceAll("_", "-");
-                const matchingInputs = inputLaneStickies.filter(
-                  (s) => s.slotKey === slot.slotKey,
-                );
-                const cleanTitle = (
-                  isZh ? slot.label.zh : slot.label.en
-                ).replace(/^(输入[①②③④]\s*|Input\s*\d+:\s*)/i, "");
-                return (
-                  <div
-                    key={slot.slotKey}
-                    className="flex flex-col gap-2 rounded-card border border-border bg-muted p-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {matchingInputs.length > 0 ? (
-                          <CheckCircle2
-                            className="h-3.5 w-3.5 shrink-0 text-primary"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-border"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="text-12 font-semibold text-card-foreground">
-                          {cleanTitle}
-                        </span>
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy}
-                        data-testid={`quick-fill-slot-${slotKebab}`}
-                        onClick={() =>
-                          props.onQuickFillSlot({
-                            ioRole: "input",
-                            slotKey: slot.slotKey,
-                            kind: slot.slotKey.includes("conflict")
-                              ? "conflict"
-                              : slot.slotKey.includes("action")
-                                ? "action"
-                                : "fact",
-                            teamTag: slot.recommendedTeam,
-                            label: cleanTitle,
-                            hintText: isZh ? slot.hint.zh : slot.hint.en,
-                            autoNonAiBaseline: false,
-                          })
-                        }
-                        className="h-6 gap-1 px-2 text-11 text-primary transition-colors hover:bg-card"
-                      >
-                        <Plus className="h-3 w-3" aria-hidden="true" />
-                        <span>{isZh ? "贴上白板" : "Add"}</span>
-                      </Button>
-                    </div>
-
-                    {!rookieBlindMode && matchingInputs.length === 0 && (
-                      <p
-                        data-testid={`slot-hint-${slotKebab}`}
-                        className="text-11 text-muted-foreground"
-                      >
-                        {isZh ? slot.hint.zh : slot.hint.en}
-                      </p>
-                    )}
-
-                    {matchingInputs.map((s) => renderStickyCard(s))}
-                  </div>
-                );
-              })}
-
-              {inputLaneStickies
-                .filter(
-                  (s) =>
-                    !template.inputSlots.some(
-                      (slot) => slot.slotKey === s.slotKey,
-                    ),
-                )
-                .map((s) => renderStickyCard(s))}
-            </div>
-          </section>
-
-          <section className="flex flex-col gap-3 rounded-container border border-border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <h3 className="text-13 font-semibold text-card-foreground">
-                {isZh ? "2. 团队讨论与 AI 推演贴" : "2. Discussion & AI Notes"}
-              </h3>
-              <Badge tone="ai">{coCreationLaneStickies.length}</Badge>
-            </div>
-
-            {coCreationLaneStickies.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2.5 rounded-card border border-dashed border-border bg-muted px-4 py-8 text-center">
-                <p className="text-12 text-muted-foreground">
+          <section
+            data-testid="structured-outputs-panel"
+            className="flex flex-col gap-3 rounded-container border border-border bg-card p-4 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Badge tone="success">{isZh ? "核心输出" : "Outputs"}</Badge>
+                <h3 className="text-14 font-semibold text-card-foreground">
                   {isZh
-                    ? "点击右侧 AI 按钮，自动在白板中间生成冲突检查或讨论便利贴。"
-                    : "Use the AI assistant on the right to drop conflict or synthesis stickies onto the whiteboard."}
-                </p>
-                {template.aiPermitted &&
-                  !rookieBlindMode &&
-                  props.onTriggerQuickAiDraft && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={props.onTriggerQuickAiDraft}
-                      className="h-7 gap-1.5 text-12"
-                    >
-                      <Sparkles
-                        className="h-3.5 w-3.5 text-primary"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {isZh ? "AI 排查潜在冲突" : "AI Spot Conflicts"}
-                      </span>
-                    </Button>
-                  )}
+                    ? "本步 4 项结构化输出交付（金字塔结论）"
+                    : "4 Structured Executive Outputs"}
+                </h3>
               </div>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {coCreationLaneStickies.map((s) => renderStickyCard(s))}
-              </div>
-            )}
-          </section>
-
-          <section className="flex flex-col gap-3 rounded-container border border-border bg-card p-4 shadow-sm">
-            <div className="flex items-center justify-between">
-              <h3 className="text-13 font-semibold text-card-foreground">
-                {isZh ? "3. 本步 4 项结论确认" : "3. Step Conclusions"}
-              </h3>
-              <Badge tone="success">{outputLaneStickies.length}</Badge>
+              <span className="text-12 text-muted-foreground">
+                {isZh
+                  ? `已起草 ${outputLaneStickies.length} 张 · 需跨角色确认`
+                  : `${outputLaneStickies.length} drafted · cross-team sign-off`}
+              </span>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              {template.outputSlots.map((slot) => {
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {template.outputSlots.map((slot, slotIdx) => {
                 const slotKebab = slot.slotKey.replaceAll("_", "-");
                 const matchingOutputs = outputLaneStickies.filter(
                   (s) => s.slotKey === slot.slotKey,
@@ -1390,26 +1458,25 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
                   <div
                     key={slot.slotKey}
                     className={cn(
-                      "flex flex-col gap-2 rounded-card border p-3",
+                      "flex flex-col gap-2 rounded-card border p-3.5",
                       isSignedOff
                         ? "border-primary bg-muted"
                         : "border-border bg-muted",
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {isSignedOff ? (
-                          <CheckCircle2
-                            className="h-3.5 w-3.5 shrink-0 text-primary"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-border"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="text-12 font-semibold text-card-foreground">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-11 font-semibold",
+                            isSignedOff
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-card text-muted-foreground",
+                          )}
+                        >
+                          {slotIdx + 1}
+                        </span>
+                        <span className="text-13 font-semibold text-card-foreground">
                           {cleanTitle}
                         </span>
                       </div>
@@ -1432,7 +1499,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
                             autoNonAiBaseline: autoNonAi,
                           })
                         }
-                        className="h-6 gap-1 px-2 text-11 text-primary transition-colors hover:bg-card"
+                        className="h-7 gap-1 px-2 text-11 text-primary transition-colors hover:bg-card"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         <span>{isZh ? "起草" : "Draft"}</span>
@@ -1456,6 +1523,152 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
               })}
             </div>
           </section>
+
+          <div
+            data-testid="structured-inputs-panel"
+            className="grid grid-cols-1 gap-4 xl:grid-cols-2"
+          >
+            <section className="flex flex-col gap-3 rounded-container border border-border bg-card p-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Badge tone="neutral">{isZh ? "现场输入" : "Inputs"}</Badge>
+                  <h3 className="text-13 font-semibold text-card-foreground">
+                    {isZh ? "一线事实与边界依据" : "Field Facts & Guardrails"}
+                  </h3>
+                </div>
+                <Badge tone="neutral">{inputLaneStickies.length}</Badge>
+              </div>
+
+              <div className="flex flex-col gap-2.5">
+                {template.inputSlots.map((slot) => {
+                  const slotKebab = slot.slotKey.replaceAll("_", "-");
+                  const matchingInputs = inputLaneStickies.filter(
+                    (s) => s.slotKey === slot.slotKey,
+                  );
+                  const cleanTitle = (
+                    isZh ? slot.label.zh : slot.label.en
+                  ).replace(/^(输入[①②③④]\s*|Input\s*\d+:\s*)/i, "");
+                  return (
+                    <div
+                      key={slot.slotKey}
+                      className="flex flex-col gap-2 rounded-card border border-border bg-muted p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          {matchingInputs.length > 0 ? (
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-primary"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full bg-border"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="text-12 font-semibold text-card-foreground">
+                            {cleanTitle}
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          data-testid={`quick-fill-slot-${slotKebab}`}
+                          onClick={() =>
+                            props.onQuickFillSlot({
+                              ioRole: "input",
+                              slotKey: slot.slotKey,
+                              kind: slot.slotKey.includes("conflict")
+                                ? "conflict"
+                                : slot.slotKey.includes("action")
+                                  ? "action"
+                                  : "fact",
+                              teamTag: slot.recommendedTeam,
+                              label: cleanTitle,
+                              hintText: isZh ? slot.hint.zh : slot.hint.en,
+                              autoNonAiBaseline: false,
+                            })
+                          }
+                          className="h-6 gap-1 px-2 text-11 text-primary transition-colors hover:bg-card"
+                        >
+                          <Plus className="h-3 w-3" aria-hidden="true" />
+                          <span>{isZh ? "贴上白板" : "Add"}</span>
+                        </Button>
+                      </div>
+
+                      {!rookieBlindMode && matchingInputs.length === 0 && (
+                        <p
+                          data-testid={`slot-hint-${slotKebab}`}
+                          className="text-11 text-muted-foreground"
+                        >
+                          {isZh ? slot.hint.zh : slot.hint.en}
+                        </p>
+                      )}
+
+                      {matchingInputs.map((s) => renderStickyCard(s))}
+                    </div>
+                  );
+                })}
+
+                {inputLaneStickies
+                  .filter(
+                    (s) =>
+                      !template.inputSlots.some(
+                        (slot) => slot.slotKey === s.slotKey,
+                      ),
+                  )
+                  .map((s) => renderStickyCard(s))}
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-3 rounded-container border border-border bg-card p-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Badge tone="ai">{isZh ? "人机共创" : "AI & Team"}</Badge>
+                  <h3 className="text-13 font-semibold text-card-foreground">
+                    {isZh ? "冲突诊断与讨论推演" : "Conflicts & AI Synthesis"}
+                  </h3>
+                </div>
+                <Badge tone="ai">{coCreationLaneStickies.length}</Badge>
+              </div>
+
+              {coCreationLaneStickies.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2.5 rounded-card border border-dashed border-border bg-muted px-4 py-8 text-center">
+                  <p className="text-12 text-muted-foreground">
+                    {isZh
+                      ? "点击白板上的卡片或右侧 AI 按钮，快速生成冲突排查与反例推演便利贴。"
+                      : "Select a sticky on the whiteboard or use the AI assistant to spot conflicts and counterexamples."}
+                  </p>
+                  {template.aiPermitted &&
+                    !rookieBlindMode &&
+                    props.onTriggerQuickAiDraft && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => props.onTriggerQuickAiDraft?.()}
+                        className="h-7 gap-1.5 text-12"
+                      >
+                        <Sparkles
+                          className="h-3.5 w-3.5 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isZh ? "AI 排查潜在冲突" : "AI Spot Conflicts"}
+                        </span>
+                      </Button>
+                    )}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {coCreationLaneStickies.map((s) => renderStickyCard(s))}
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       )}
 
