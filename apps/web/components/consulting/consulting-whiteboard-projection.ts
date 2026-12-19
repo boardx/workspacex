@@ -308,6 +308,7 @@ export function buildConsultingWhiteboardScene(params: {
   readonly highlightedStickyIds: readonly string[];
   readonly rookieBlindMode: boolean;
   readonly selectedStickyId?: string | null;
+  readonly customPositions?: Readonly<Record<string, { x: number; y: number }>>;
 }): ConsultingWhiteboardScene {
   const {
     isZh,
@@ -318,6 +319,7 @@ export function buildConsultingWhiteboardScene(params: {
     highlightedStickyIds,
     rookieBlindMode,
     selectedStickyId = null,
+    customPositions,
   } = params;
 
   const commands: WhiteboardCommand[] = [];
@@ -422,8 +424,11 @@ export function buildConsultingWhiteboardScene(params: {
       });
 
       lane.items.forEach((sticky, idx) => {
-        const gridX = lane.x + Math.round((LANE_W - STICKY_W) / 2);
+        const override = customPositions?.[sticky.id];
+        const gridX =
+          override?.x ?? lane.x + Math.round((LANE_W - STICKY_W) / 2);
         const gridY =
+          override?.y ??
           FRAME_TOP_Y + FRAME_HEADER_PAD + idx * (STICKY_H + STICKY_GAP_Y);
 
         const wbId = sanitizeWbId(sticky.id);
@@ -563,8 +568,14 @@ export function buildConsultingWhiteboardScene(params: {
       items.forEach((sticky, idx) => {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
-        const posX = quad.box.x + 20 + col * (STICKY_W + 20);
-        const posY = quad.box.y + FRAME_HEADER_PAD + row * (STICKY_H + 18);
+        const override = customPositions?.[sticky.id];
+        const posX = override?.x ?? quad.box.x + 20 + col * (STICKY_W + 20);
+        const posY =
+          override?.y ??
+          Math.min(
+            quad.box.y + FRAME_HEADER_PAD + row * (STICKY_H + 18),
+            quad.box.y + quad.box.height - STICKY_H - 12,
+          );
         const wbId = sanitizeWbId(sticky.id);
         const colorHex = resolveStickyPresetColor(sticky, rookieBlindMode);
 
@@ -578,7 +589,7 @@ export function buildConsultingWhiteboardScene(params: {
             kind: "sticky",
             geometry: {
               x: posX,
-              y: Math.min(posY, quad.box.y + quad.box.height - STICKY_H - 12),
+              y: posY,
               width: STICKY_W,
               height: STICKY_H,
               rotation: 0,
@@ -743,15 +754,16 @@ export function buildConsultingWhiteboardScene(params: {
       } else if (skipsMiddleLane) {
         const trackIdx = skipTrackCounter;
         skipTrackCounter += 1;
-        // Strictly above FRAME_TOP_Y (148): tracks sit at y = 114, 88, 62, 36...
-        const trackY = Math.max(18, FRAME_TOP_Y - 34 - trackIdx * 26);
-        const goingRight = toMeta.laneIdx > fromMeta.laneIdx;
+        // Dynamically stay strictly above both FRAME_TOP_Y and any user-dragged sticky
+        const topCeiling = Math.min(FRAME_TOP_Y, fromMeta.y, toMeta.y);
+        const trackY = topCeiling - 34 - trackIdx * 26;
+        const goingRight = toMeta.x >= fromMeta.x;
         const exitGutterX = goingRight
-          ? fromMeta.laneX + fromMeta.laneW + 18 + (trackIdx % 3) * 18
-          : fromMeta.laneX - 18 - (trackIdx % 3) * 18;
+          ? fromMeta.x + fromMeta.w + 26 + (trackIdx % 3) * 18
+          : fromMeta.x - 26 - (trackIdx % 3) * 18;
         const entryGutterX = goingRight
-          ? toMeta.laneX - 18 - (trackIdx % 3) * 18
-          : toMeta.laneX + toMeta.laneW + 18 + (trackIdx % 3) * 18;
+          ? toMeta.x - 26 - (trackIdx % 3) * 18
+          : toMeta.x + toMeta.w + 26 + (trackIdx % 3) * 18;
 
         connectorSpec = {
           from: fromMeta.wbId,
@@ -782,13 +794,14 @@ export function buildConsultingWhiteboardScene(params: {
           strokeWidth,
         };
       } else {
-        const goingRight = toMeta.laneIdx > fromMeta.laneIdx;
+        const goingRight = toMeta.x >= fromMeta.x;
         const gutterKey = Math.min(fromMeta.laneIdx, toMeta.laneIdx);
         const gutterSlot = gutterCounters.get(gutterKey) ?? 0;
         gutterCounters.set(gutterKey, gutterSlot + 1);
-        const gutterLeft =
-          LANE_START_X + (gutterKey + 1) * LANE_W + gutterKey * LANE_GUTTER_W;
-        const channelX = gutterLeft + 18 + (gutterSlot % 4) * 16;
+        const midX = goingRight
+          ? Math.round((fromMeta.x + fromMeta.w + toMeta.x) / 2)
+          : Math.round((toMeta.x + toMeta.w + fromMeta.x) / 2);
+        const channelX = midX + ((gutterSlot % 4) - 1.5) * 14;
 
         connectorSpec = {
           from: fromMeta.wbId,

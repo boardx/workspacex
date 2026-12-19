@@ -12,6 +12,10 @@ import {
   buildConsultingTemplateMarkdown,
   ensureConsultingFabricTemplatesRegistered,
 } from "@/components/consulting/consulting-fabric-templates";
+import {
+  analyzeConsultingBoardReasoning,
+  runInteractiveAiReasoningTurn,
+} from "@/components/consulting/consulting-ai-reasoning-engine";
 import { ConsultingIoWorkbench } from "@/components/consulting/consulting-io-workbench";
 
 describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fabric-markdown Templates", () => {
@@ -145,5 +149,84 @@ describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fab
     ) as HTMLTextAreaElement;
     expect(textarea.value).toContain("template: swot");
     expect(textarea.value).toContain("## 优势");
+  });
+
+  it("keeps connectors dynamically attached when a sticky is dragged to customPositions and verifies AI-Native reasoning + 3-Expert Council", () => {
+    const wb = buildInitialDemoWorkbench("demo-mfg-s03");
+    const tpl = wb.templates[0]!;
+    const stickies = wb.stickies.filter((s) => s.templateId === tpl.templateId);
+    const edges = wb.edges.filter((e) => e.templateId === tpl.templateId);
+    const targetEdge = edges[0]!;
+
+    const beforeScene = buildConsultingWhiteboardScene({
+      isZh: true,
+      template: tpl,
+      lens: "io_swimlane",
+      stickies,
+      edges,
+      highlightedStickyIds: [],
+      rookieBlindMode: false,
+    });
+    const afterScene = buildConsultingWhiteboardScene({
+      isZh: true,
+      template: tpl,
+      lens: "io_swimlane",
+      stickies,
+      edges,
+      highlightedStickyIds: [],
+      rookieBlindMode: false,
+      customPositions: {
+        [targetEdge.toStickyId]: { x: 980, y: 80 },
+      },
+    });
+
+    const movedSticky = afterScene.canonicalObjects.find(
+      (o) => o.kind === "sticky" && o.id === targetEdge.toStickyId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 110),
+    );
+    expect(movedSticky?.geometry.x).toBe(980);
+    expect(movedSticky?.geometry.y).toBe(80);
+
+    const connBefore = beforeScene.canonicalObjects.find(
+      (o) => o.kind === "connector",
+    );
+    const connAfter = afterScene.canonicalObjects.find(
+      (o) => o.kind === "connector",
+    );
+    const wpBefore =
+      connBefore?.connector?.route?.kind === "elbow"
+        ? connBefore.connector.route.waypoints
+        : [];
+    const wpAfter =
+      connAfter?.connector?.route?.kind === "elbow"
+        ? connAfter.connector.route.waypoints
+        : [];
+    expect(wpAfter).not.toEqual(wpBefore);
+    // Final waypoint y must match the moved sticky's new vertical center (80 + 180/2 = 170)
+    expect(wpAfter[wpAfter.length - 1]!.y).toBe(170);
+
+    // AI-Native Reasoning Engine assertions
+    const reasoning = analyzeConsultingBoardReasoning({
+      isZh: true,
+      projectTitle: wb.title,
+      sectorName: "装备制造",
+      sectorGuardrail: "禁止 AI 写回 BOM 主数据",
+      template: tpl,
+      stickies,
+      edges,
+    });
+    expect(reasoning.reasoningSteps.length).toBe(4);
+    expect(reasoning.council.length).toBe(3);
+    expect(reasoning.socraticQuestions.length).toBe(3);
+
+    const turn = runInteractiveAiReasoningTurn({
+      isZh: true,
+      prompt: "不用 AI 怎么做最简单？",
+      sectorName: "装备制造",
+      sectorGuardrail: "禁止 AI 写回 BOM 主数据",
+      stageTitle: tpl.title.zh,
+      stickies,
+    });
+    expect(turn.proposal?.isNonAiBaseline).toBe(true);
+    expect(turn.reasoningTrace?.length).toBeGreaterThanOrEqual(3);
   });
 });

@@ -158,10 +158,17 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
   const [selectedStickyId, setSelectedStickyId] = React.useState<string | null>(
     null,
   );
+  const [dragPositions, setDragPositions] = React.useState<
+    Record<string, { x: number; y: number }>
+  >({});
   const [canvasMode, setCanvasMode] = React.useState<
     "whiteboard" | "fabric_markdown"
   >("whiteboard");
   const [canvasExpanded, setCanvasExpanded] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    setDragPositions({});
+  }, [template.templateId, lens]);
   const [expandedStickyId, setExpandedStickyId] = React.useState<string | null>(
     null,
   );
@@ -282,6 +289,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         highlightedStickyIds,
         rookieBlindMode,
         selectedStickyId,
+        customPositions: dragPositions,
       }),
     [
       isZh,
@@ -292,14 +300,23 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       highlightedStickyIds,
       rookieBlindMode,
       selectedStickyId,
+      dragPositions,
     ],
   );
 
+  const sceneBoundsRef = React.useRef(scene.sceneBounds);
+  sceneBoundsRef.current = scene.sceneBounds;
+
   const fitWhiteboardScene = React.useCallback(() => {
     const host = canvasWrapRef.current;
-    const width = host?.clientWidth || 920;
-    const height = host?.clientHeight || 520;
-    const nextFit = fitBoardContent(width, height, scene.sceneBounds, FIT_INSETS);
+    const width = host?.clientWidth || 1040;
+    const height = host?.clientHeight || 640;
+    const nextFit = fitBoardContent(
+      width,
+      height,
+      sceneBoundsRef.current,
+      FIT_INSETS,
+    );
     setViewport((prev) => ({
       ...prev,
       zoom: clampBoardZoom(Math.min(nextFit.zoom, 1.05)),
@@ -308,7 +325,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       fitRequest: (prev.fitRequest ?? 0) + 1,
       fitMode: "board",
     }));
-  }, [scene.sceneBounds]);
+  }, []);
 
   React.useEffect(() => {
     fitWhiteboardScene();
@@ -351,6 +368,12 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
     (objectId: string, geometry: BoardFabricGeometry) => {
       const matched = scene.stickyObjectIdMap.get(objectId);
       if (!matched) return false;
+      const nextX = Math.round(geometry.x);
+      const nextY = Math.round(geometry.y);
+      setDragPositions((prev) => ({
+        ...prev,
+        [matched.id]: { x: nextX, y: nextY },
+      }));
       const nextScores =
         lens === "impact_risk_matrix"
           ? deriveImpactRiskFromMatrixPoint(geometry.x, geometry.y)
@@ -362,8 +385,8 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       if (props.onMoveStickyOnCanvas) {
         props.onMoveStickyOnCanvas(
           matched.id,
-          Math.round(geometry.x),
-          Math.round(geometry.y),
+          nextX,
+          nextY,
           nextScores.impactScore,
           nextScores.riskScore,
         );
@@ -1117,7 +1140,9 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         aria-label={isZh ? "咨询可视化交互白板" : "Consulting Interactive Whiteboard"}
         className={cn(
           "relative w-full overflow-hidden rounded-container border border-border bg-card shadow-sm transition-all duration-base",
-          canvasExpanded ? "h-[78vh] min-h-[620px]" : "h-[500px] md:h-[560px]",
+          canvasExpanded
+            ? "h-[84vh] min-h-[700px]"
+            : "h-[calc(100vh-204px)] min-h-[640px]",
         )}
         style={boardDotGridStyle(viewport)}
       >
@@ -1196,6 +1221,17 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
               <span>{isZh ? "适应" : "Fit"}</span>
             </button>
+            {Object.keys(dragPositions).length > 0 && (
+              <button
+                type="button"
+                data-testid="whiteboard-reset-layout-btn"
+                onClick={() => setDragPositions({})}
+                className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2.5 text-11 font-medium text-primary transition-colors hover:bg-muted"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>{isZh ? "整理对齐" : "Auto-Align"}</span>
+              </button>
+            )}
             <button
               type="button"
               data-testid="whiteboard-expand-btn"
