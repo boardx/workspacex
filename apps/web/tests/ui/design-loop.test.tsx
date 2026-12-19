@@ -336,6 +336,46 @@ describe("⑤ 看板拖放触发真实状态迁移", () => {
 });
 
 describe("⑫ 归档动作：只对 feedback 且 sourceStatus ∈ {已修复,不做} 显示，点击调 triageFeedback(已归档)", () => {
+  it.each([false, true])("慢请求失败后只重查当前筛选，不向新列表插入旧条目（从归档箱恢复=%s）", async (reopening) => {
+    const active = feedbackItem({ sourceStatus: "已修复", stage: "done", title: "匹配 活跃" });
+    const archived = feedbackItem({ id: "a1", code: "B-9", sourceStatus: "已归档", stage: "archived", title: "匹配 归档" });
+    let failWrite!: (error: Error) => void;
+    apiRequest.mockImplementation(async (path: string, opts?: Call[1]) => {
+      if (path === "/inbox") return {
+        items: [opts?.query?.view === "archived" ? archived : active], nextCursor: null, sources: baseCounts.sources,
+      };
+      if (path === "/inbox/counts") return { ...baseCounts, archived: 1 };
+      if (path === (reopening ? "/feedback/a1/status" : "/feedback/x1/status") && opts?.method === "PUT") {
+        return new Promise((_, reject) => { failWrite = reject; });
+      }
+      throw new Error(path);
+    });
+    render(<DesignLoopInboxScreen state="default" />);
+    await screen.findByTestId("inbox-card-B-1");
+    const toggle = screen.getByTestId("inbox-toggle-archived");
+    if (reopening) fireEvent.click(toggle);
+    const menu = reopening ? "inbox-row-menu" : "inbox-card-menu";
+    fireEvent.pointerDown(await screen.findByTestId(menu + (reopening ? "-B-9" : "-B-1")), { button: 0 });
+    fireEvent.click(await screen.findByTestId(menu + (reopening ? "-reopen-B-9" : "-archive-B-1")));
+    await waitFor(() => expect(failWrite).toBeTypeOf("function"));
+    fireEvent.click(toggle);
+    const search = screen.getByTestId("inbox-search");
+    fireEvent.change(search, { target: { value: "匹配" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    const expected = reopening ? "inbox-card-B-1" : "inbox-row-B-9";
+    const unexpected = reopening ? "inbox-card-B-9" : "inbox-row-B-1";
+    await screen.findByTestId(expected);
+    const reads = callsTo("/inbox").length;
+    const counts = callsTo("/inbox/counts").length;
+    await act(async () => { failWrite(new Error("offline")); });
+    await waitFor(() => expect(callsTo("/inbox")).toHaveLength(reads + 1));
+    expect(callsTo("/inbox").at(-1)?.[1]?.query).toMatchObject({ q: "匹配", view: reopening ? "active" : "archived" });
+    expect(callsTo("/inbox/counts")).toHaveLength(counts + 1);
+    expect(await screen.findByTestId(expected)).toBeVisible();
+    expect(screen.queryByTestId(unexpected)).toBeNull();
+    expect(screen.getByTestId("inbox-archived-count")).toHaveTextContent("1");
+  });
+
   it("已修复的反馈卡片：菜单里有「归档」，点击后离开看板进「归档箱」（计数 +1）并调 PUT /feedback/:id/status(已归档)", async () => {
     mockInbox([feedbackItem({ id: "x1", sourceStatus: "已修复", stage: "done" }), feedbackItem({ id: "x2", code: "B-2" })]);
     render(<DesignLoopInboxScreen state="default" />);
@@ -435,6 +475,38 @@ describe("⑬ 列内排序：↑↓ 按钮与拖拽落库，且不触发跨列�
 });
 
 describe("⑥ 系统异常 withheld：Chip 禁用并提示仅平台运维可见", () => {
+  it.each(["list", "counts", "counts-only"])("静默刷新从 %s 收到权限撤销后清除异常及其详情，保留反馈", async (source) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let revoked = false;
+      apiRequest.mockImplementation(async (path: string) => {
+        if (revoked && source === "counts-only" && path === "/inbox") throw new Error("offline");
+        if (path === "/inbox") return {
+          items: revoked && source === "list" ? [feedbackItem()] : [feedbackItem(), exceptionItem()],
+          nextCursor: null, sources: { exception: revoked && source === "list" ? "withheld" : "included" },
+        };
+        if (path === "/inbox/counts") return { ...baseCounts, sources: { exception: revoked && source !== "list" ? "withheld" : "included" } };
+        throw new Error(path);
+      });
+      render(<DesignLoopInboxScreen state="default" />);
+      fireEvent.click(await screen.findByTestId("inbox-toggle-show-exceptions"));
+      fireEvent.click(await screen.findByTestId("inbox-card-E-1"));
+      expect(await screen.findByTestId("inbox-drawer")).toHaveTextContent("异常一");
+      revoked = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(INBOX_REFRESH_MS + 50); });
+      expect(screen.getByTestId("inbox-kind-exception")).toBeDisabled();
+      expect(screen.queryByTestId("inbox-card-E-1")).toBeNull();
+      expect(screen.queryByTestId("inbox-drawer")).toBeNull();
+      expect(screen.getByTestId("inbox-card-B-1")).toBeVisible();
+      revoked = false;
+      await act(async () => { await vi.advanceTimersByTimeAsync(INBOX_REFRESH_MS + 50); });
+      expect(screen.getByTestId("inbox-card-E-1")).toBeVisible();
+      expect(screen.queryByTestId("inbox-drawer")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sources.exception === withheld ⇒ 系统异常 Chip 禁用、旁边有提示，点它不生效", async () => {
     mockInbox([feedbackItem()], { exception: "withheld" });
     render(<DesignLoopInboxScreen state="default" />);

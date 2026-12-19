@@ -203,6 +203,7 @@ export function DesignLoopInboxScreen({
   const [query, setQuery] = React.useState("");
   const searchInput = React.useRef<HTMLInputElement>(null);
   const listRevision = React.useRef(0);
+  const countsRevision = React.useRef(0);
   const clearSearch = () => {
     setQueryInput("");
     setQuery("");
@@ -216,7 +217,7 @@ export function DesignLoopInboxScreen({
   // Only an explicitly saved feedback opens a fresh submission view. Linked navigation
   // merely changes openId and retains already loaded pages, filters and scroll state.
   const handledSubmission = React.useRef(savedFeedbackId === initialOpenId ? savedFeedbackId : null);
-  const [submissionRefresh, setSubmissionRefresh] = React.useState(0);
+  const [refreshVersion, refreshListAndCounts] = React.useReducer((version: number) => version + 1, 0);
   React.useEffect(() => {
     if (savedFeedbackId == null || savedFeedbackId !== initialOpenId || handledSubmission.current === savedFeedbackId) return;
     handledSubmission.current = savedFeedbackId;
@@ -227,7 +228,7 @@ export function DesignLoopInboxScreen({
     setTagFilter(null);
     setQueryInput("");
     setQuery("");
-    setSubmissionRefresh((version) => version + 1);
+    refreshListAndCounts();
   }, [savedFeedbackId, initialOpenId]);
   const [openDeclineOnOpen, setOpenDeclineOnOpen] = React.useState(false);
   /** 2026-09-05——从「开始处理」/拖进「进行中」进来的反馈（尚无 issue）：直接展开 issue 确认表单。 */
@@ -283,22 +284,25 @@ export function DesignLoopInboxScreen({
   }, [kindFilter, hidingExceptions, query, tagFilter, inboxView]);
 
   const reloadCounts = React.useCallback(async () => {
+    const revision = ++countsRevision.current;
     try {
-      setCounts(await getInboxCounts());
+      const out = await getInboxCounts();
+      if (revision === countsRevision.current) setCounts(out);
     } catch {
       /* 列头/Chip 徽标是锦上添花，拉不到就不显示数字，不让整屏因此失败 */
+      if (revision === countsRevision.current) setCounts(prev => prev?.sources.exception === "withheld" ? prev : null);
     }
   }, []);
 
   React.useEffect(() => {
     if (state !== "default") return;
     void reload();
-  }, [reload, state, submissionRefresh]);
+  }, [reload, state, refreshVersion]);
 
   React.useEffect(() => {
     if (state !== "default") return;
     void reloadCounts();
-  }, [reloadCounts, state]);
+  }, [reloadCounts, state, refreshVersion]);
 
   /**
    * 静默刷新（见文件头）：按 id 原地合并首页结果——已加载的条目更新字段（状态/徽标），首页里
@@ -306,6 +310,7 @@ export function DesignLoopInboxScreen({
    */
   const refreshSilently = React.useCallback(async () => {
     const revision = listRevision.current;
+    const countRequest = ++countsRevision.current;
     try {
       const [out, nextCounts] = await Promise.all([
         listInbox({
@@ -315,19 +320,22 @@ export function DesignLoopInboxScreen({
           tag: tagFilter ?? undefined,
           view: inboxView,
           limit: PAGE_LIMIT,
-        }),
+        }).catch(() => null),
         getInboxCounts().catch(() => null),
       ]);
       if (revision !== listRevision.current) return;
+      if (nextCounts !== null && countRequest === countsRevision.current) setCounts(nextCounts);
+      if (out === null) return;
+      const withheld = out.sources.exception === "withheld" || nextCounts?.sources.exception === "withheld";
       setLoad((prev) => {
         if (prev.kind !== "ready") return prev;
         const fresh = new Map(out.items.map((i) => [i.id, i] as const));
         const merged = prev.items.map((i) => fresh.get(i.id) ?? i);
         const known = new Set(prev.items.map((i) => i.id));
         const added = out.items.filter((i) => !known.has(i.id));
-        return { ...prev, items: [...added, ...merged], sources: out.sources };
+        const items = [...added, ...merged];
+        return { ...prev, items: withheld ? items.filter(i => i.kind !== "exception") : items, sources: out.sources };
       });
-      if (nextCounts !== null) setCounts(nextCounts);
     } catch {
       /* 定时刷新是锦上添花：这一轮失败就等下一轮，不打断用户正在做的事 */
     }
@@ -367,9 +375,10 @@ export function DesignLoopInboxScreen({
     }
   };
 
-  const items = load.kind === "ready" ? load.items : [];
   const sources = load.kind === "ready" || load.kind === "refreshing" ? load.sources : null;
   const exceptionWithheld = sources?.exception === "withheld" || counts?.sources.exception === "withheld";
+  const loadedItems = load.kind === "ready" ? load.items : [];
+  const items = exceptionWithheld ? loadedItems.filter(i => i.kind !== "exception") : loadedItems;
   /**
    * 契约 `unavailable`（#3921）：**查了但这一路读失败了**——既不是「不让看」，也不是「零异常」。
    * 本地版的 PGlite 不区分数据库角色，系统异常这一路必然读不到；原来整个收件箱跟着一起 500。
@@ -381,10 +390,10 @@ export function DesignLoopInboxScreen({
   // 服务端已按 `excludeKind` 排除，这里再滤一次只是兜底（旧后端 / mock 不认该参数时不漏）。
   const visibleItems = hidingExceptions ? items.filter((i) => i.kind !== "exception") : items;
   /** 「全部」= 反馈 + 设计方案；隐藏系统异常时徽标数也不含异常，否则 167 vs 1 张卡对不上。 */
-  const allCount = counts === null ? null : hidingExceptions ? counts.total - counts.byKind.exception : counts.total;
+  const allCount = counts === null ? null : hidingExceptions || exceptionWithheld ? counts.total - counts.byKind.exception : counts.total;
   /** 列表为空但后端有系统异常 ⇒ 是「被默认隐藏」，不是「收件箱是空的」。 */
   const filtering = kindFilter !== "all" || query !== "" || tagFilter !== null;
-  const onlyExceptionsHidden = hidingExceptions && !filtering && (counts?.byKind.exception ?? 0) > 0;
+  const onlyExceptionsHidden = !exceptionBlocked && hidingExceptions && !filtering && (counts?.byKind.exception ?? 0) > 0;
 
   const filtered = visibleItems.filter(
     (i) => archivedView || stageFilter === "all" || i.stage === stageFilter,
@@ -397,6 +406,19 @@ export function DesignLoopInboxScreen({
   }, [counts, tagFilter]);
   // drawer 按 id 查找仍然在完整 `items` 里找——已经打开的一条不该因为开关状态变化而消失。
   const open = items.find((i) => i.id === openId) ?? null;
+  React.useEffect(() => {
+    if (!exceptionWithheld || load.kind !== "ready") return;
+    if (kindFilter === "exception") setKindFilter("all");
+    if (openId !== null && open === null) {
+      setOpenId(null);
+      setOpenDeclineOnOpen(false);
+      setOpenIssueFormOnOpen(false);
+    }
+    // Counts and pagination can also report a revoked permission outside a silent refresh.
+    if (load.items.some(i => i.kind === "exception")) {
+      setLoad(prev => prev.kind === "ready" ? { ...prev, items: prev.items.filter(i => i.kind !== "exception") } : prev);
+    }
+  }, [exceptionWithheld, kindFilter, load, open, openId]);
 
   const flashSaved = (msg: InboxMessage) => {
     setSaved(msg);
@@ -432,6 +454,9 @@ export function DesignLoopInboxScreen({
   /** 条目离开当前视图（归档 / 从归档箱重新打开）：本地直接移除，不等下一次轮询。 */
   const removeItem = (id: string) =>
     setLoad((prev) => (prev.kind === "ready" ? { ...prev, items: prev.items.filter((i) => i.id !== id) } : prev));
+  const restoreRemovedItem = (item: InboxItem) =>
+    setLoad(prev => prev.kind === "ready" && !prev.items.some(i => i.id === item.id)
+      ? { ...prev, items: [item, ...prev.items] } : prev);
 
   /** 归档箱条数乐观跟随（`counts.archived` 与 `byStage`/`total` 互斥，见契约 `getInboxCounts` 头注）。 */
   const bumpArchived = (delta: number, activeStage: InboxStage) =>
@@ -484,6 +509,7 @@ export function DesignLoopInboxScreen({
     // 2026-09-08 ③——归档箱里「重新打开」：这条会离开归档箱回到看板，本地直接移除 + 计数跟随；
     // 失败时把它放回列表（`items` 是按 id 合并的，放回原对象即可）。
     const leavingArchive = isArchivedInboxItem(item);
+    const revision = listRevision.current;
     if (leavingArchive) {
       removeItem(item.id);
       bumpArchived(-1, targetStage);
@@ -499,10 +525,13 @@ export function DesignLoopInboxScreen({
         await updateSystemErrorLifecycle(item.id, { status: status as SystemErrorStatus });
       }
       flashSaved({ render: (locale: Locale) => leavingArchive ? translate(locale, "inbox.reopenedIn", { v0: inboxStageLabel(targetStage, locale) }) : translate(locale, "inbox.movedTo", { v0: inboxStageLabel(targetStage, locale) }) });
-      if (leavingArchive) setOpenId(null);
+      if (revision !== listRevision.current) refreshListAndCounts();
+      else if (leavingArchive) setOpenId(id => id === item.id ? null : id);
     } catch (err) {
-      if (leavingArchive) {
-        setLoad((prev) => (prev.kind === "ready" ? { ...prev, items: [item, ...prev.items] } : prev));
+      if (revision !== listRevision.current) {
+        refreshListAndCounts();
+      } else if (leavingArchive) {
+        restoreRemovedItem(item);
         bumpArchived(1, targetStage);
       } else {
         replaceItem(item.id, { stage: prevStage });
@@ -511,7 +540,7 @@ export function DesignLoopInboxScreen({
       setDragError({ render: (locale: Locale) => translate(locale, "inbox.couldNotMoveThisItemOriginalStatusRestored", { v0: describeFailure(err, locale) }) });
       window.setTimeout(() => setDragError(null), 3000);
     } finally {
-      setBusyId(null);
+      setBusyId(id => id === item.id ? null : id);
     }
   };
 
@@ -620,6 +649,7 @@ export function DesignLoopInboxScreen({
    */
   const archiveItem = async (item: InboxItem) => {
     if (!canArchiveInboxItem(item)) return;
+    const revision = listRevision.current;
     const prevStage = item.stage;
     // 2026-09-08 ③——归档 = 离开看板进「归档箱」（服务端默认视图不含已归档，见契约
     // `isArchivedInboxItem`），不再挪到「不做」列；本地直接移除 + 归档箱计数 +1。
@@ -629,14 +659,19 @@ export function DesignLoopInboxScreen({
     setBusyId(item.id);
     try {
       await triageFeedback(item.id, "已归档", null, null);
+      if (revision !== listRevision.current) refreshListAndCounts();
       flashSaved({ render: (locale: Locale) => translate(locale, "inbox.archivedFindItInTheArchive") });
     } catch (err) {
-      setLoad((prev) => (prev.kind === "ready" ? { ...prev, items: [item, ...prev.items] } : prev));
-      bumpArchived(-1, prevStage);
+      if (revision !== listRevision.current) {
+        refreshListAndCounts();
+      } else {
+        restoreRemovedItem(item);
+        bumpArchived(-1, prevStage);
+      }
       setDragError({ render: (locale: Locale) => translate(locale, "inbox.couldNotArchiveItemRestored", { v0: describeFailure(err, locale) }) });
       window.setTimeout(() => setDragError(null), 3000);
     } finally {
-      setBusyId(null);
+      setBusyId(id => id === item.id ? null : id);
     }
   };
 
@@ -945,7 +980,7 @@ export function DesignLoopInboxScreen({
           />
           {queryInput !== "" && (
             <button type="button" onClick={clearSearch} aria-label={t("inbox.clearSearch")} data-testid="inbox-search-clear"
-              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-control p-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              className="absolute right-1 top-1/2 -translate-y-1/2 rounded-control p-1.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <X aria-hidden className="size-3.5" />
             </button>
           )}
@@ -1014,7 +1049,7 @@ export function DesignLoopInboxScreen({
               // 不动这个值,所以刚被拖进来的卡片仍按它旧的 `boardOrder` 落座,不是恒在列尾/列首。
               const colItems = sortByBoardOrder(filtered.filter((i) => i.stage === col));
               const colIds = colItems.map((i) => i.id);
-              const colCount = counts === null || hidingExceptions || filtering ? colItems.length : counts.byStage[col];
+              const colCount = counts === null || hidingExceptions || exceptionWithheld || filtering ? colItems.length : counts.byStage[col];
               /** 同列内拖拽 = 排序；跨列拖拽 = 状态迁移。`beforeId===null` 表示拖到列尾（空白处）。 */
               const dropInColumn = (draggedId: string, beforeId: string | null) => {
                 const dragged = items.find((i) => i.id === draggedId);

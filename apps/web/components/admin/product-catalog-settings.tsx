@@ -7,6 +7,7 @@ import { apiRequest, ApiError } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { PlatformConfirmation } from "./platform-controls";
 import { WelcomeCreditSettings } from "./welcome-credit-settings";
 import { Input } from "@/components/ui/input";
 
@@ -51,6 +52,7 @@ export function ProductCatalogSettings({ kind, market }: { kind: Product["kind"]
   const opener = useRef<HTMLButtonElement | null>(null);
   const price = useRef<HTMLInputElement>(null);
   const [changed, setChanged] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -71,8 +73,15 @@ export function ProductCatalogSettings({ kind, market }: { kind: Product["kind"]
     if (editing) price.current?.focus();
   }, [editing]);
 
+  function requestClose() {
+    if (inFlight.current) return;
+    if (changed) setDiscarding(true);
+    else closeEditor();
+  }
+
   function closeEditor() {
     if (inFlight.current) return;
+    setDiscarding(false);
     setEditing(undefined);
     setMessage("");
     setConflict(false);
@@ -184,7 +193,7 @@ export function ProductCatalogSettings({ kind, market }: { kind: Product["kind"]
         </div>
       )}
       {editing && (
-        <Dialog open onOpenChange={open => { if (!open) closeEditor(); }}>
+        <Dialog open onOpenChange={open => { if (!open) requestClose(); }}>
           <DialogContent hideClose={busy} aria-describedby={undefined} aria-busy={busy}
             onCloseAutoFocus={event => { event.preventDefault(); opener.current?.focus(); }}
             className="inset-y-0 left-auto right-0 top-auto h-full max-h-none w-full max-w-md translate-x-0 translate-y-0 overflow-y-auto rounded-none border-y-0 border-r-0 bg-card">
@@ -211,7 +220,7 @@ export function ProductCatalogSettings({ kind, market }: { kind: Product["kind"]
                 {zh ? "上架" : "Enabled"}
               </label>
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" disabled={busy} onClick={closeEditor}>{zh ? "取消" : "Cancel"}</Button>
+                <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>{zh ? "取消" : "Cancel"}</Button>
                 <Button variant="primary" type="submit" disabled={busy || !changed || conflict || !data?.writable}>{zh ? "保存并生效" : "Save and apply"}</Button>
               </div>
               {message && <p role="alert" className="text-13 text-destructive">{message}</p>}
@@ -222,6 +231,14 @@ export function ProductCatalogSettings({ kind, market }: { kind: Product["kind"]
                 </Button>
               </div>}
             </form>
+            {discarding && <PlatformConfirmation
+              title={zh ? "放弃商品修改？" : "Discard product changes?"}
+              context={editing.sku}
+              confirm={zh ? "放弃修改" : "Discard changes"}
+              cancel={() => { setDiscarding(false); requestAnimationFrame(() => price.current?.focus()); }}
+              submit={closeEditor}>
+              {zh ? "尚未保存的价格、积分和上架状态将丢失。" : "Unsaved pricing, credit and availability changes will be lost."}
+            </PlatformConfirmation>}
           </DialogContent>
         </Dialog>
       )}

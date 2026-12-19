@@ -53,6 +53,21 @@ describe("商品目录侧栏", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it("修改后按 Esc 可继续编辑或明确放弃，不发写请求", async () => {
+    request.mockResolvedValueOnce(initial);
+    const trigger = await openEditor();
+    fireEvent.change(price(), { target: { value: "29.01" } });
+    fireEvent.keyDown(price(), { key: "Escape" });
+    const confirm = await screen.findByRole("dialog", { name: "放弃商品修改？" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(price()).toHaveFocus());
+    expect(price()).toHaveValue(29.01);
+    fireEvent.keyDown(price(), { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "放弃修改" }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it("保存只发送一次，锁定输入和退出，重开后不保留旧回执", async () => {
     let resolve!: (out: typeof product) => void;
     const pending = new Promise<typeof product>(done => { resolve = done; });
