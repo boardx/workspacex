@@ -28,26 +28,36 @@ export function unusedLabel(base: string, items: { label: string }[]) {
   return base + " " + i;
 }
 
-// Only suggest stripping an uninterrupted numbered list. Never split decimal prices or years.
+// Only strip consecutive list numbers or a consistent bullet. Preserve the label's original width.
 export function unnumber(text: string) {
   const lines = text.trim().split(/\r?\n/);
   if (lines.length < 2) return;
   const output: string[] = [];
+  let bullet: string | undefined;
   for (const line of lines) {
-    const entry = /^\s*(\d{1,3})(?:[.．]\s+|[、)）]\s*)(\S.*)$/.exec(line);
-    if (!entry || Number(entry[1]) !== output.length + 1) return;
-    output.push(entry[2]!.trim());
+    const marker = /^\s*([•●○▪◦·]|[-*](?=\s))\s*(\S.*)$/.exec(line);
+    if (marker) {
+      if (output.length && marker[1] !== bullet) return;
+      bullet = marker[1];
+      output.push(marker[2]!.trim());
+      continue;
+    }
+    if (bullet) return;
+    const entry = /^\s*(?:[(（]([0-9０-９]{1,3})[)）]|([0-9０-９]{1,3})(?:[.．](?![0-9０-９])|[、)）]))\s*(\S.*)$/.exec(line);
+    if (!entry || Number((entry[1] ?? entry[2])!.normalize("NFKC")) !== output.length + 1) return;
+    output.push(entry[3]!.trim());
   }
   return output.join("\n");
 }
 
-export function cleanLabels(text: string, existing: string[], max?: number | null) {
+export function cleanLabels(text: string, existing: string[], max?: number | null, limit?: number) {
   const seen = new Map(existing.map(value => [value.trim(), 0]));
   const labels: string[] = [];
   let blanks = 0;
   let duplicates = 0;
   let conflict: { line: number; previous: number } | undefined;
   let oversized: number | undefined;
+  let overflow: number | undefined;
   let line = 0;
   for (const raw of text ? text.split(/\r?\n/) : []) {
     const label = raw.trim();
@@ -60,9 +70,10 @@ export function cleanLabels(text: string, existing: string[], max?: number | nul
     } else {
       seen.set(label, line);
       labels.push(label);
+      if (limit !== undefined && existing.length + labels.length > limit) overflow ??= line;
     }
   }
-  return { labels, blanks, duplicates, conflict, oversized };
+  return { labels, blanks, duplicates, conflict, oversized, overflow };
 }
 
 // Keep the contract's label fallback for old questions without explicit option IDs.

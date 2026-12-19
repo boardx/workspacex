@@ -82,29 +82,36 @@ export function BulkLabels(props: BulkLabelProps) {
   );
 }
 
+type PasteMode = "append" | "replace";
+type PasteDraft = { text: string; base: string };
+
 function BulkLabelForm({kind, existing, onApply}: BulkLabelProps) {
   const { t, locale } = useI18n();
   const en = locale === "en";
   const input = React.useRef<HTMLTextAreaElement>(null);
-  const [append, setAppend] = React.useState(kind !== "choices");
-  const [draft, setDraft] = React.useState<{ text: string; base: string }>();
+  const diagnostics = React.useId();
+  const [mode, setMode] = React.useState<PasteMode>(kind === "choices" ? "replace" : "append");
+  const [drafts, setDrafts] = React.useState<Partial<Record<PasteMode, PasteDraft>>>({});
+  const append = mode === "append";
+  const draft = drafts[mode];
   const base = existing.join("\n");
-  const pending = React.useRef<string>();
+  const pending = React.useRef<{ mode: PasteMode; result: string }>();
   React.useEffect(() => {
     // Confirmation can be cancelled. Keep the pasted draft until the proposed labels actually arrive.
-    if (pending.current === base) {
+    if (pending.current?.result === base) {
+      const applied = pending.current.mode;
       pending.current = undefined;
-      setDraft(undefined);
+      setDrafts(prev => ({ ...prev, [applied]: undefined }));
     }
   }, [base]);
   const text = draft?.text ?? (append ? "" : base);
   const stale = !append && !!draft && draft.base !== base;
-  const max = labelLimits[kind].length;
-  const { labels, duplicates, blanks, conflict, oversized } = cleanLabels(text, append ? existing : [], max);
+  const { length: max, count: limit } = labelLimits[kind];
+  const { labels, duplicates, blanks, conflict, oversized, overflow } = cleanLabels(text, append ? existing : [], max, limit);
   const plain = unnumber(text);
   const replace = (next: string) => {
     pending.current = undefined;
-    setDraft({ text: next, base: draft?.base ?? base });
+    setDrafts(prev => ({ ...prev, [mode]: { text: next, base: draft?.base ?? base } }));
   };
   const locate = (line: number) => {
     const parts = text.split("\n");
@@ -123,42 +130,66 @@ function BulkLabelForm({kind, existing, onApply}: BulkLabelProps) {
     : !!labels.length && !SurveyQuestionConfigSchema.shape[kind].safeParse([
       ...existing, ...labels,
     ].map((label, i) => ({ id: String(i), label }))).success;
-  const invalid = unchanged || badLength || !labels.length || !!duplicates || stale || (kind === "choices" && total < 2);
+  const tooFew = kind === "choices" && total < 2;
+  const hasError = badLength || !!duplicates || stale || tooFew;
+  const invalid = unchanged || hasError || !labels.length;
   return (
     <div className="space-y-2 rounded-control bg-muted/50 p-3">
         {kind === "choices" && (
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={append} onChange={event => setAppend(event.target.checked)} />
+            <input type="checkbox" checked={append} onChange={event => {
+              // Carry the paste over once. Resetting or applying it must not re-import it later.
+              if (event.target.checked && !("append" in drafts)) {
+                setDrafts(prev => ({ ...prev, append: prev.replace }));
+              }
+              setMode(event.target.checked ? "append" : "replace");
+            }} />
             {t("survey.design.appendOptions")}
           </label>
         )}
         <Textarea ref={input} rows={4} aria-label={t(kind === "choices" ? "survey.design.bulkOptionsInput" : "survey.design.bulkFieldInput")}
-          aria-invalid={!!(badLength || duplicates || stale)} value={text} onChange={event => replace(event.target.value)} />
-        <p role="status" className="text-muted-foreground">{t("survey.design.bulkStats", { total, blanks, duplicates })}</p>
-        {conflict && <button type="button" className="block text-left text-warning underline" onClick={() => locate(conflict.line)}>
-          {en
-            ? `Line ${conflict.line} duplicates ${conflict.previous ? "line " + conflict.previous : "an existing item"}`
-            : `第 ${conflict.line} 行与${conflict.previous ? "第 " + conflict.previous + " 行" : "已有内容"}重复`}
-        </button>}
-        {oversized && <button type="button" className="block text-left text-destructive underline" onClick={() => locate(oversized)}>
-          {en ? `Line ${oversized} exceeds ${max} characters` : `第 ${oversized} 行超过 ${max} 字符`}
-        </button>}
-        {!append && !!draft && !stale && !!removed.length && (
+          aria-describedby={diagnostics} aria-invalid={hasError} value={text} onChange={event => replace(event.target.value)} />
+        <div id={diagnostics} className="space-y-1">
+          <p role="status" className="text-muted-foreground">
+            {t("survey.design.bulkStats", { total, blanks, duplicates })}
+            {limit !== undefined && <span className="block">
+              {en ? `Limit ${limit} · ${Math.max(0, limit - total)} remaining` : `上限 ${limit} 项 · 剩余 ${Math.max(0, limit - total)} 项`}
+            </span>}
+            {unchanged && !stale && <span className="block">{en ? "No changes to apply" : "选项没有变化"}</span>}
+            {!labels.length && !duplicates && <span className="block">{en ? "Enter one item per line" : "请输入内容，每行一项"}</span>}
+          </p>
+          {conflict && <button type="button" className="block text-left text-warning underline" onClick={() => locate(conflict.line)}>
+            {en
+              ? `Line ${conflict.line} duplicates ${conflict.previous ? "line " + conflict.previous : "an existing item"}`
+              : `第 ${conflict.line} 行与${conflict.previous ? "第 " + conflict.previous + " 行" : "已有内容"}重复`}
+          </button>}
+          {oversized && <button type="button" className="block text-left text-destructive underline" onClick={() => locate(oversized)}>
+            {en ? `Line ${oversized} exceeds ${max} characters` : `第 ${oversized} 行超过 ${max} 字符`}
+          </button>}
+          {overflow && <button type="button" className="block text-left text-destructive underline" onClick={() => locate(overflow)}>
+            {en ? `Line ${overflow} exceeds the item limit` : `第 ${overflow} 行超出项数上限`}
+          </button>}
+          {stale && <p role="alert" className="text-warning">{t("survey.design.bulkStale")}</p>}
+          {badLength && !overflow && !oversized && <p role="alert" className="text-destructive">{t("survey.design.bulkLimit")}</p>}
+          {tooFew && <p role="alert" className="text-destructive">{t("survey.design.bulkMin")}</p>}
+        </div>
+        {!append && !!draft && !stale && (removed.length > 0 || added.length > 0) && (
           <details>
-            <summary className="cursor-pointer text-warning">
+            <summary className={removed.length ? "cursor-pointer text-warning" : "cursor-pointer"}>
               {en ? `${added.length} added · ${removed.length} removed` : `新增 ${added.length} 项 · 移除 ${removed.length} 项`}
             </summary>
             <ul className="max-h-28 list-inside list-disc overflow-y-auto break-words">
-              {removed.map((label, i) => <li key={i}>{label}</li>)}
+              {added.map((label, i) => <li key={`add-${i}`}><span className="mr-1 text-muted-foreground">{en ? "Add" : "新增"}</span>{label}</li>)}
+              {removed.map((label, i) => <li key={i}><span className="mr-1 text-warning">{en ? "Remove" : "移除"}</span>{label}</li>)}
             </ul>
           </details>
         )}
-        {stale && <p role="alert" className="text-warning">{t("survey.design.bulkStale")}</p>}
-        {badLength && <p role="alert" className="text-destructive">{t("survey.design.bulkLimit")}</p>}
-        {kind === "choices" && total < 2 && <p role="alert" className="text-destructive">{t("survey.design.bulkMin")}</p>}
+        {!append && !invalid && !added.length && !removed.length && (
+          <p className="text-muted-foreground">{en ? "Only the order will change" : "仅调整选项顺序"}</p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" disabled={invalid} onClick={() => {
-            pending.current = (append ? [...existing, ...labels] : labels).join("\n");
+            pending.current = { mode, result: (append ? [...existing, ...labels] : labels).join("\n") };
             onApply(labels, append);
           }}>
             {kind === "choices" ? t("survey.design.applyOptions") : t("survey.design.applyFields", { count: labels.length })}
@@ -174,7 +205,10 @@ function BulkLabelForm({kind, existing, onApply}: BulkLabelProps) {
               {t("survey.design.cleanLabels")}
             </Button>
           )}
-          {draft && <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(undefined)}>{t("survey.design.resetBulk")}</Button>}
+          {draft && (!append || !!text) && <Button type="button" size="sm" variant="ghost" onClick={() => {
+            pending.current = undefined;
+            setDrafts(prev => ({ ...prev, [mode]: undefined }));
+          }}>{append ? (en ? "Clear draft" : "清空草稿") : t("survey.design.resetBulk")}</Button>}
         </div>
     </div>
   );
