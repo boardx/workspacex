@@ -45,6 +45,7 @@ import { translate, type MessageKey } from "@/lib/i18n/messages";
 import {
   createGuestTranscription,
   deleteGuestTranscription,
+  GUEST_LOCAL_OFFLINE_TOKEN,
   isGuestWorkspaceSession,
   listGuestTranscriptions,
   listGuestTranscriptionTags,
@@ -115,7 +116,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       permStatus?.removeEventListener?.("change", handleChange);
     };
   }, []);
-  const isGuest = isGuestWorkspaceSession(sessionToken);
+  const isGuest = sessionToken ? sessionToken === GUEST_LOCAL_OFFLINE_TOKEN : isGuestWorkspaceSession(sessionToken);
   const [guestFallback, setGuestFallback] = React.useState(false);
   // The list may briefly lag a successful permanent delete, even on a new request.
   const deletedIds = React.useRef(new Set<string>());
@@ -162,7 +163,9 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   const [editItem, setEditItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [deleteItem, setDeleteItem] = React.useState<TranscriptionHistoryItem | null>(null);
   const [notice, setNotice] = React.useState<{ key: MessageKey; name: string } | null>(null);
-  const [activeSession, setActiveSession] = React.useState<PersonalTranscriptionDetail | null>(null);
+  // A background list refresh can change its data source while a note is open.
+  // Keep the source on the detail itself so drafts never cross storage boundaries.
+  const [activeSession, setActiveSession] = React.useState<(PersonalTranscriptionDetail & { localOnly?: true }) | null>(null);
   const returnFocusId = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (activeSession || loading || !returnFocusId.current) return;
@@ -283,7 +286,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       setListRevision(current => current + 1);
       setNotice({ key: "rec.notice.created", name: draft.name });
       replaceTranscriptionLocation(detail.sessionId);
-      setActiveSession(detail);
+      setActiveSession({ ...detail, localOnly: true });
       void refreshTags();
       return;
     }
@@ -313,10 +316,9 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         draft.tags.every((tag, index) => tag === item.tags[index])) return;
     if (guestFallback) {
       const updated = updateGuestTranscriptionMetadata(item.id, { name: draft.name, tags: [...draft.tags] });
-      if (updated) {
-        setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry));
-        setNotice({ key: "rec.notice.updated", name: updated.name });
-      }
+      if (!updated) throw new Error("TRANSCRIPTION_METADATA_SAVE_FAILED");
+      setItems(current => current.map(entry => entry.id === item.id ? toHistoryItem(updated, localeRef.current) : entry));
+      setNotice({ key: "rec.notice.updated", name: updated.name });
       setOperationError(null);
       setListRevision((current) => current + 1);
       void refreshTags();
@@ -379,7 +381,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         const localDetail = readGuestTranscription(item.id);
         if (localDetail) {
           replaceTranscriptionLocation(localDetail.sessionId);
-          setActiveSession(localDetail);
+          setActiveSession({ ...localDetail, localOnly: true });
         }
         return;
       }
@@ -395,7 +397,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   }
 
   async function startRealtimeTranscription(automatic = false) {
-    if (!activeSession || streamRef.current || stoppingRef.current || openingRef.current) return;
+    if (!activeSession || activeSession.localOnly || streamRef.current || stoppingRef.current || openingRef.current) return;
     const recovering = automatic || reconnectableError || needsReadback.current;
     if (!automatic) { retryRef.current!.begin(); if (!recovering) setConnectionNotice(null); }
     const generation = ++generationRef.current;
@@ -404,6 +406,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     abortRef.current = abort;
     openingRef.current = true;
     let failed = false;
+    let captureStarted = false;
     let retryableFailure = false;
     const reportFailure = (reason: string, message = streamErrorKey(reason)) => {
       if (!current() || failed || stoppingRef.current) return;
@@ -417,7 +420,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       needsReadback.current = true;
       setStreamError(message);
       setReconnecting(retryable);
-      if (retryable) setConnectionNotice("rec.error.interrupted");
+      if (retryable && captureStarted) setConnectionNotice("rec.error.interrupted");
       if (!retryable) retryRef.current!.cancel();
       else if (!openingRef.current) retryRef.current!.failed(true);
     };
@@ -448,7 +451,12 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
               return;
             }
             setStreamState(state);
-            if (state === "recording") { setReconnecting(false); setStreamError(null); retryRef.current!.connected(); }
+            if (state === "recording") {
+              captureStarted = true;
+              setReconnecting(false);
+              setStreamError(null);
+              retryRef.current!.connected();
+            }
           },
           onInterim: (text) => { if (current() && !failed) setInterimSegment(text); },
           onFinal: (event) => {
@@ -545,7 +553,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       if (handle) await handle.stop();
       else {
         // A legacy recording has no local stream. Its stop response owns the status.
-        const updated = guestFallback ? stopGuestTranscription(sessionId) : await stopPersonalTranscription(sessionId, sessionToken);
+        const updated = activeSession.localOnly ? stopGuestTranscription(sessionId) : await stopPersonalTranscription(sessionId, sessionToken);
         if (!updated) throw new Error("TRANSCRIPTION_STOP_FAILED");
         setActiveSession(current => current?.sessionId === sessionId ? { ...current, ...updated } : current);
         setListRevision(value => value + 1);
@@ -576,9 +584,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     if (!activeSession) return;
     setStreamError(null);
     try {
-      if (guestFallback) {
+      if (activeSession.localOnly) {
         const updated = updateGuestTranscriptionContent(activeSession.sessionId, content);
-        if (updated) setActiveSession(updated);
+        if (!updated) throw new Error("TRANSCRIPTION_CONTENT_SAVE_FAILED");
+        setActiveSession({ ...updated, localOnly: true });
         setListRevision((current) => current + 1);
         return;
       }
@@ -611,6 +620,12 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       openedLink.current = initialSessionId;
       return;
     }
+    const local = isGuest && readGuestTranscription(initialSessionId);
+    if (local) {
+      openedLink.current = initialSessionId;
+      setActiveSession({ ...local, localOnly: true });
+      return;
+    }
     const request = new AbortController();
     openRequest.current?.abort();
     openRequest.current = request;
@@ -626,12 +641,12 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         setOperationError("TRANSCRIPTION_READ_FAILED");
       });
     return () => request.abort();
-  }, [initialSessionId, sessionToken, currentSessionId]);
+  }, [initialSessionId, sessionToken, currentSessionId, isGuest]);
 
   useBrowserTitle(activeSession?.name || t("navigation.recording"));
 
   if (activeSession) {
-    return <RealtimeTranscriptionWorkspace projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
+    return <RealtimeTranscriptionWorkspace localOnly={activeSession.localOnly} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
       interimSegment={interimSegment} flowState={flowState} errorMessage={streamError ? t(streamError) : null} errorIdentity={streamError} reconnectableError={reconnectableError}
       reconnecting={reconnecting} connectionNotice={connectionNotice ? t(connectionNotice) : null}
       inputLevel={inputLevel} devices={micDevices.devices} selectedDeviceId={micDevices.selectedDeviceId}
@@ -640,11 +655,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       onReconnect={() => void startRealtimeTranscription()}
       onSaveContent={saveContent}
       onRename={async (name) => {
-        if (guestFallback) {
+        if (activeSession.localOnly) {
           const updated = updateGuestTranscriptionMetadata(activeSession.sessionId, { name, tags: [...activeSession.tags] });
-          if (updated) {
-            setActiveSession((current) => current?.sessionId === updated.sessionId ? { ...current, name: updated.name, tags: updated.tags } : current);
-          }
+          if (!updated) throw new Error("TRANSCRIPTION_METADATA_SAVE_FAILED");
+          setActiveSession({ ...updated, localOnly: true });
           setListRevision((current) => current + 1);
           return;
         }
@@ -678,16 +692,23 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
           <span className="inline-flex items-center gap-2">
             <Mic aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span>
-              {micPermission === "denied"
+              {guestFallback ? t("rec.history.localOnly")
+                : micPermission === "denied"
                 ? t("studioSuite.rec.micBlocked")
                 : micDevices.devices.some((d) => d.label.trim().length > 0)
                   ? t("studioSuite.rec.micReadyCount", { count: micDevices.devices.length })
                   : t("studioSuite.rec.micReadyConnect")}
             </span>
           </span>
-          <Button type="button" size="xs" variant="ghost" onClick={micDevices.refresh} data-testid="rec-mic-refresh">
-            {t("studioSuite.rec.checkMic")}
-          </Button>
+          {guestFallback ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => { setListRevision(value => value + 1); void refreshTags(); }}>
+              {t("rec.history.reload")}
+            </Button>
+          ) : (
+            <Button type="button" size="xs" variant="ghost" onClick={micDevices.refresh} data-testid="rec-mic-refresh">
+              {t("studioSuite.rec.checkMic")}
+            </Button>
+          )}
         </div>
         <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 

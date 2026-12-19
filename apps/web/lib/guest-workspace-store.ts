@@ -319,6 +319,22 @@ export function readGuestTranscription(
   );
 }
 
+// History views may fall back to an empty list, but a mutation must never
+// replace unreadable history or report success before the browser stores it.
+function openTranscriptionsForWrite(storage?: Storage) {
+  const store = getStorage(storage);
+  if (!store) throw new Error("TRANSCRIPTION_STORAGE_UNAVAILABLE");
+  const raw = store.getItem(GUEST_TRANSCRIPTIONS_STORAGE_KEY);
+  const items: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(items)) throw new Error("TRANSCRIPTION_STORAGE_INVALID");
+  return {
+    items: items as PersonalTranscriptionDetail[],
+    save(next: readonly PersonalTranscriptionDetail[]) {
+      store.setItem(GUEST_TRANSCRIPTIONS_STORAGE_KEY, JSON.stringify(next));
+    },
+  };
+}
+
 export function createGuestTranscription(
   input: { name: string; tags?: readonly string[] },
   storage?: Storage,
@@ -334,8 +350,8 @@ export function createGuestTranscription(
     updatedAt: now,
     content: "",
   };
-  const next = [detail, ...readJsonList<PersonalTranscriptionDetail>(GUEST_TRANSCRIPTIONS_STORAGE_KEY, storage)];
-  writeJsonList(GUEST_TRANSCRIPTIONS_STORAGE_KEY, next, storage);
+  const { items, save } = openTranscriptionsForWrite(storage);
+  save([detail, ...items]);
   return detail;
 }
 
@@ -346,7 +362,8 @@ export function updateGuestTranscriptionMetadata(
 ): PersonalTranscriptionDetail | null {
   const now = new Date().toISOString();
   let updated: PersonalTranscriptionDetail | null = null;
-  const next = readJsonList<PersonalTranscriptionDetail>(GUEST_TRANSCRIPTIONS_STORAGE_KEY, storage).map((item) => {
+  const { items, save } = openTranscriptionsForWrite(storage);
+  const next = items.map((item) => {
     if (item.sessionId !== sessionId) return item;
     updated = {
       ...item,
@@ -356,7 +373,7 @@ export function updateGuestTranscriptionMetadata(
     };
     return updated;
   });
-  if (updated) writeJsonList(GUEST_TRANSCRIPTIONS_STORAGE_KEY, next, storage);
+  if (updated) save(next);
   return updated;
 }
 
@@ -367,7 +384,8 @@ export function updateGuestTranscriptionContent(
 ): PersonalTranscriptionDetail | null {
   const now = new Date().toISOString();
   let updated: PersonalTranscriptionDetail | null = null;
-  const next = readJsonList<PersonalTranscriptionDetail>(GUEST_TRANSCRIPTIONS_STORAGE_KEY, storage).map((item) => {
+  const { items, save } = openTranscriptionsForWrite(storage);
+  const next = items.map((item) => {
     if (item.sessionId !== sessionId) return item;
     updated = {
       ...item,
@@ -376,7 +394,7 @@ export function updateGuestTranscriptionContent(
     };
     return updated;
   });
-  if (updated) writeJsonList(GUEST_TRANSCRIPTIONS_STORAGE_KEY, next, storage);
+  if (updated) save(next);
   return updated;
 }
 
@@ -386,7 +404,8 @@ export function stopGuestTranscription(
 ): PersonalTranscriptionDetail | null {
   const now = new Date().toISOString();
   let updated: PersonalTranscriptionDetail | null = null;
-  const next = readJsonList<PersonalTranscriptionDetail>(GUEST_TRANSCRIPTIONS_STORAGE_KEY, storage).map((item) => {
+  const { items, save } = openTranscriptionsForWrite(storage);
+  const next = items.map((item) => {
     if (item.sessionId !== sessionId) return item;
     updated = {
       ...item,
@@ -395,15 +414,13 @@ export function stopGuestTranscription(
     };
     return updated;
   });
-  if (updated) writeJsonList(GUEST_TRANSCRIPTIONS_STORAGE_KEY, next, storage);
+  if (updated) save(next);
   return updated;
 }
 
 export function deleteGuestTranscription(sessionId: string, storage?: Storage): void {
-  const next = readJsonList<PersonalTranscriptionDetail>(GUEST_TRANSCRIPTIONS_STORAGE_KEY, storage).filter(
-    (item) => item.sessionId !== sessionId,
-  );
-  writeJsonList(GUEST_TRANSCRIPTIONS_STORAGE_KEY, next, storage);
+  const { items, save } = openTranscriptionsForWrite(storage);
+  save(items.filter((item) => item.sessionId !== sessionId));
 }
 
 // ---------------------------------------------------------------------------

@@ -44,6 +44,7 @@ function TranscriptionSession({
   reconnecting = false,
   connectionNotice,
   projectLinkFailed = false,
+  localOnly = false,
   onStart,
   onStop,
   onSaveContent,
@@ -65,6 +66,7 @@ function TranscriptionSession({
   reconnecting?: boolean;
   connectionNotice?: string | null;
   projectLinkFailed?: boolean;
+  localOnly?: boolean;
   onStart: () => void;
   onStop: () => void;
   onSaveContent?: (content: string) => Promise<void>;
@@ -129,6 +131,8 @@ function TranscriptionSession({
   }
   const [editing, setEditing] = React.useState(false);
   const editButtonRef = React.useRef<HTMLButtonElement>(null);
+  const editorRef = React.useRef<HTMLTextAreaElement>(null);
+  const editOffset = React.useRef<number>();
   const restoreEditFocus = React.useRef(false);
   const editSessionRef = React.useRef(session.sessionId);
   React.useEffect(() => {
@@ -237,13 +241,51 @@ function TranscriptionSession({
     const body = transcriptScrollRef.current;
     const mark = activeMark.current;
     if (!browsingMatches || !body || !mark) return;
-    // Move only the transcript viewport, leaving the shell and keyboard focus in place.
-    const viewport = body.getBoundingClientRect();
-    const hit = mark.getBoundingClientRect();
-    if (hit.top < viewport.top || hit.bottom > viewport.bottom) {
-      body.scrollTop += hit.top - viewport.top - (body.clientHeight - hit.height) / 2;
-    }
+    // Resizing the reading pane (e.g. when recording starts) can hide the hit.
+    // Observe its viewport, not the growing text, so new words do not steal scroll.
+    const reveal = () => {
+      const hit = activeMark.current?.getBoundingClientRect();
+      const viewport = body.getBoundingClientRect();
+      if (hit && (hit.top < viewport.top || hit.bottom > viewport.bottom)) {
+        body.scrollTop += hit.top - viewport.top - (body.clientHeight - hit.height) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(body);
+    return () => observer.disconnect();
   }, [browsingMatches, activeIndex, searchQuery]);
+
+  function beginEdit() {
+    editSessionRef.current = session.sessionId;
+    restoreEditFocus.current = true;
+    editOffset.current = matches[activeIndex];
+    editOriginal.current = session.content;
+    setSaveError(null);
+    setDraft(session.content);
+    setEditing(true);
+  }
+
+  React.useEffect(() => {
+    const editor = editorRef.current;
+    const offset = editOffset.current;
+    if (!editing || !editor || offset === undefined) return;
+    // Textarea indices use LF even for a CRLF export. Keep the caret collapsed
+    // so the first keystroke cannot silently replace the search result.
+    const start = editOriginal.current.slice(0, offset).replace(/\r\n?/g, "\n").length;
+    editor.setSelectionRange(start, start);
+    if (editor.scrollHeight <= editor.clientHeight) return;
+    // Measure the wrapped lines up to the caret using the editor's typography.
+    const probe = editor.cloneNode(false) as HTMLTextAreaElement;
+    probe.removeAttribute("data-testid");
+    probe.removeAttribute("autofocus");
+    probe.value = editor.value.slice(0, start + 1);
+    Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: editor.offsetWidth + "px", height: "0", minHeight: "0" });
+    editor.after(probe);
+    editor.scrollTop = probe.scrollHeight - editor.clientHeight / 2;
+    probe.remove();
+  }, [editing]);
 
   function exportTranscript(format: "md" | "txt") {
     if (!copyText) return;
@@ -298,9 +340,9 @@ function TranscriptionSession({
   }
 
   return (
-    <section data-testid="rec-live-workspace" className="flex h-full flex-col bg-background px-4 py-4 md:px-6">
-      <div className="mx-auto flex min-h-0 w-full max-w-screen-xl flex-1 flex-col gap-4 md:gap-6">
-        <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <section data-testid="rec-live-workspace" className="flex h-full flex-col overflow-y-auto bg-background p-3 sm:p-4 md:px-6">
+      <div className="mx-auto flex min-h-0 w-full max-w-screen-xl flex-1 flex-col gap-2 sm:gap-4">
+        <header className="flex shrink-0 flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-center gap-3 md:flex-1">
             <Button data-testid="rec-live-back" type="button" variant="ghost" size="icon" aria-label={t("rec.workspace.back")} disabled={returnBlocked} aria-describedby={returnBlocked ? "rec-return-hint" : undefined} onClick={onBack}>
               <ArrowLeft aria-hidden className="h-4 w-4" />
@@ -327,10 +369,9 @@ function TranscriptionSession({
               </div>
             </div>
           </div>
-          <div className="flex w-full flex-wrap items-center gap-3 md:w-auto md:justify-end">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 md:w-auto md:max-w-[65%] md:justify-end">
             <MicDevicePicker devices={devices} selectedDeviceId={selectedDeviceId}
               disabled={recording || busy} onSelect={onSelectDevice} testIdPrefix="rec" side="down" />
-            <p data-testid="rec-input-device-name" className="w-full break-words text-12 text-muted-foreground">{t("rec.micCheck.device", { name: inputDeviceName })}</p>
             <Button ref={micCheckOpener} type="button" size="sm" variant="outline" disabled={recording || busy || checkingMic} onClick={() => setCheckingMic(true)}>{t("rec.micCheck.open")}</Button>
             <div className="flex items-end gap-0.5" role="meter" aria-label={t("rec.workspace.level")}
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(inputLevel * 100)}
@@ -363,19 +404,20 @@ function TranscriptionSession({
               className="w-full sm:ml-auto sm:w-auto"
               type="button"
               variant="primary"
-              disabled={streamState === "stopping" || renaming || checkingMic || (editing && !canStop)}
-              aria-describedby={editing && !canStop ? "rec-edit-capture-hint" : undefined}
+              disabled={streamState === "stopping" || renaming || checkingMic || ((editing || localOnly) && !canStop)}
+              aria-describedby={localOnly && !canStop ? "rec-local-hint" : editing && !canStop ? "rec-edit-capture-hint" : undefined}
               loading={streamState === "stopping"}
               onClick={canStop ? onStop : onStart}
             >
-              {reconnecting ? t("rec.workspace.stop") : streamState === "connecting" ? t("rec.workspace.cancelConnection") : streamState === "stopping" ? t("rec.workspace.stopping") : recording ? t("rec.workspace.stop") : session.content ? t("rec.workspace.resume") : t("rec.workspace.start")}
+              {localOnly && !canStop ? t("rec.workspace.localToggle") : reconnecting ? t("rec.workspace.stop") : streamState === "connecting" ? t("rec.workspace.cancelConnection") : streamState === "stopping" ? t("rec.workspace.stopping") : recording ? t("rec.workspace.stop") : session.content ? t("rec.workspace.resume") : t("rec.workspace.start")}
             </WorkflowActionButton>
+            <p data-testid="rec-input-device-name" className="w-full break-words text-12 text-muted-foreground md:text-right">{t("rec.micCheck.device", { name: inputDeviceName })}</p>
           </div>
         </header>
 
         {checkingMic && !recording && !busy && <LocalMicrophoneCheck key={session.sessionId} deviceId={selectedDeviceId} onClose={() => { restoreMicFocus.current = true; setCheckingMic(false); }} />}
 
-        {editing && !canStop && <p id="rec-edit-capture-hint" className="text-12 text-muted-foreground">{t("rec.workspace.editCaptureHint")}</p>}
+        {editing && !canStop && !localOnly && <p id="rec-edit-capture-hint" className="text-12 text-muted-foreground">{t("rec.workspace.editCaptureHint")}</p>}
         {returnBlocked && <p id="rec-return-hint" className="text-12 text-muted-foreground">{returnHint}</p>}
         {downloadFailed && <p role="alert" className="text-12 text-destructive">{t("rec.workspace.downloadFailed")}</p>}
         {copyError && <p role="alert" data-testid="rec-live-copy-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(copyError)}</p>}
@@ -383,9 +425,9 @@ function TranscriptionSession({
         {projectLinkFailed && <p role="alert" data-testid="rec-project-link-error" className="text-12 text-destructive">{t("rec.history.projectLinkFailed")}</p>}
         {connectionNotice && <p role="status" className="text-12 text-muted-foreground">{connectionNotice}</p>}
 
-        <Card className={`flex min-w-0 flex-1 flex-col p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">
-          <div className="shrink-0 border-b border-border pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <Card className={`flex min-w-0 flex-1 flex-col p-3 sm:p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">
+          <div className="shrink-0 border-b border-border pb-2 sm:pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-16 font-semibold">{t("rec.workspace.transcript")}</h2>
@@ -399,10 +441,10 @@ function TranscriptionSession({
                     </span>
                   )}
                 </div>
-                <p data-testid="rec-live-reading-hint" className="mt-1 text-12 text-muted-foreground">{editing ? t("rec.workspace.editHint") : recording || busy ? t("rec.workspace.recordingHint") : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint")}</p>
+                <p data-testid="rec-live-reading-hint" id={localOnly ? "rec-local-hint" : undefined} className="mt-1 text-12 text-muted-foreground">{localOnly ? t("rec.workspace.localHint") : editing ? t("rec.workspace.editHint") : recording || busy ? t("rec.workspace.recordingHint") : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint")}</p>
                 {activeInterim && <p className="text-12 text-muted-foreground">{t("rec.workspace.confirmedOnly")}</p>}
               </div>
-              <div className={`grid w-full gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center ${editing ? "grid-cols-1" : "grid-cols-2"}`}>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <WorkflowActionButton data-testid="rec-live-copy" type="button" variant="outline"
                   disabled={!copyText} loading={copying} onClick={() => void copyContent()}>
                   {copied ? <Check aria-hidden className="h-4 w-4" /> : <Copy aria-hidden className="h-4 w-4" />}
@@ -448,13 +490,13 @@ function TranscriptionSession({
                   </>
                 )}
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
-                  disabled={recording || busy || renaming || !onSaveContent} onClick={() => { editSessionRef.current = session.sessionId; restoreEditFocus.current = true; setSaveError(null); editOriginal.current = session.content; setDraft(session.content); setEditing(true); }}>
+                  disabled={recording || busy || renaming || !onSaveContent} onClick={beginEdit}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
                 </WorkflowActionButton>}
               </div>
             </div>
             {!editing && session.content && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2 sm:mt-3">
                 <div className="relative min-w-32 flex-1">
                   <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -502,7 +544,7 @@ function TranscriptionSession({
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
               {changedDuringEdit && <p role="alert" className="text-sm text-destructive">{t("rec.workspace.editConflict")}</p>}
-              <Textarea autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
+              <Textarea ref={editorRef} autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -524,7 +566,7 @@ function TranscriptionSession({
               </WorkflowActionBar>
             </div>
           ) : visibleContent ? (
-            <div className="relative mt-4 flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="mt-2 flex min-h-24 min-w-0 flex-1 flex-col sm:mt-4">
               <div ref={transcriptScrollRef} onScroll={event => {
                   const body = event.currentTarget;
                   const atBottom = body.scrollHeight - body.clientHeight - body.scrollTop <= 4;
@@ -560,7 +602,7 @@ function TranscriptionSession({
                       transcriptScrollRef.current.scrollTop = transcriptScrollRef.current.scrollHeight;
                     }
                   }}
-                  className="absolute bottom-2 right-2 shadow-sm"
+                  className="mt-1 shrink-0 self-end"
                 >
                   <ArrowDown aria-hidden className="mr-1 h-3.5 w-3.5" />{t("studioSuite.rec.jumpLatest")}
                 </Button>

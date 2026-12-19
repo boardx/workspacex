@@ -151,3 +151,40 @@ describe("transcript reading and export", () => {
     expect(onSaveContent).not.toHaveBeenCalled();
   });
 });
+
+describe("proofreading a search result", () => {
+  it("places the caret on the current match after CRLF normalization without selecting text", () => {
+    render(<RealtimeTranscriptionWorkspace {...props} session={{ ...session, content: "计划一\r\n📝计划二" }} onSaveContent={vi.fn()} />);
+    fireEvent.keyDown(search(" 计划 "), { key: "Enter" });
+    fireEvent.click(screen.getByTestId("rec-live-edit"));
+    const editor = screen.getByRole("textbox", { name: "逐字稿正文" }) as HTMLTextAreaElement;
+    expect(editor).toHaveFocus();
+    expect(editor.selectionStart).toBe(editor.value.lastIndexOf("计划"));
+    expect(editor.selectionEnd).toBe(editor.selectionStart);
+    fireEvent.keyDown(editor, { key: "Escape" });
+    expect(screen.getByRole("status")).toHaveTextContent("第 2 处");
+  });
+
+  it("reveals a clipped hit on resize and releases its observer on clearing the query", () => {
+    const disconnect = vi.fn();
+    const observe = vi.fn();
+    let resized: (() => void) | undefined;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resized = callback; }
+      observe = observe;
+      disconnect = disconnect;
+    });
+    render(<RealtimeTranscriptionWorkspace {...props} />);
+    const field = search("第二");
+    const body = screen.getByTestId("rec-live-scroll");
+    expect(observe).toHaveBeenCalledWith(body);
+    const hit = body.querySelector("mark")!;
+    vi.spyOn(body, "getBoundingClientRect").mockReturnValue({ top: 400, bottom: 500 } as DOMRect);
+    vi.spyOn(hit, "getBoundingClientRect").mockReturnValue({ top: 540, height: 20, bottom: 560 } as DOMRect);
+    Object.defineProperty(body, "clientHeight", { value: 100 });
+    resized!();
+    expect(body.scrollTop).toBe(100);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(disconnect).toHaveBeenCalled();
+  });
+});
