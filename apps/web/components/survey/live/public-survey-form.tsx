@@ -419,7 +419,7 @@ function SurveySession({ token }: { token: string }) {
                   </select>
                 )}
                 {flagged.length > 0 && (
-                  <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-control px-1 text-accent-foreground hover:bg-muted"
+                  <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-control px-1 text-accent-foreground transition-colors hover:bg-muted"
                     disabled={busy || !!pendingMaterialOperations} onClick={nextFlag}>
                     <Flag className="size-3.5 fill-current" aria-hidden />
                     {locale === "en" ? `Next flagged (${flagged.length})` : `下一处标记（${flagged.length}）`}
