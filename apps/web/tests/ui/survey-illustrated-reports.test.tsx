@@ -1,3 +1,4 @@
+import { FocusCoverage } from "@/components/survey/insight/focus-coverage";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { createSurveyQuestion, type SurveyWorkflowQuestion } from "@repo/contracts/survey-question-types";
@@ -172,3 +173,15 @@ it("preserves in-progress edits on refresh and blocks stale exports until regene
   fireEvent.click(button("生成调查报告"));
   expect(button("导出 Word")).toBeEnabled();
 }, 15000);
+
+it("uses valid responses as the focus coverage denominator and never interprets raw text", () => {
+  const item = { id: "q", name: "Q1", multiple: false, base: threshold, visible: threshold + 1, options: [] };
+  const { rerender, container } = render(<FocusCoverage item={item} valid={threshold * 2} en={false} />);
+  expect(container).toHaveTextContent("有效作答覆盖率 50.0%");
+  expect(container).toHaveTextContent(`逻辑跳过 ${threshold - 1} · 展示未有效作答 1`);
+  expect(container).toHaveTextContent("不解读回答原文");
+  rerender(<FocusCoverage item={{ ...item, score: "Mean 4.25" }} valid={threshold * 2} en />);
+  expect(container).toHaveTextContent("Quantitative summary · Mean 4.25");
+  rerender(<FocusCoverage item={{ ...item, base: threshold - 1 }} valid={threshold * 2} en />);
+  expect(container).toBeEmptyDOMElement();
+});
