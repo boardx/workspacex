@@ -37,6 +37,17 @@ it('allows explicit manual CN branch releases while retaining frozen source and 
  expect(w.jobs.deploy.steps.some((s:any)=>s.uses?.startsWith('actions/checkout'))).toBe(false);
 });
 
+it('omits only sprint archives from current image builds and keeps historical source intact',()=>{
+ const {jobs}=parse(readFileSync('.github/workflows/image-release.yml','utf8'));
+ const [current,historical]=jobs.build.steps.filter((s:any)=>s.uses==='actions/checkout@v5');
+ expect(current.with).toMatchObject({
+  ref:'${{ github.sha }}','persist-credentials':false,'sparse-checkout-cone-mode':false,
+ });
+ expect(current.with['sparse-checkout'].trim().split('\n')).toEqual(['/*','!/phases/']);
+ expect(historical.with.ref).toBe('${{ needs.plan.outputs.source }}');
+ expect(historical.with).not.toHaveProperty('sparse-checkout');
+});
+
 it('retains strict application-only release typechecking without bundling API E2E fixtures',()=>{
  execFileSync('python3',['-B','-m','unittest','discover','-s','tests','-p','test_web_builder_imports.py'],{timeout:60_000});
 });

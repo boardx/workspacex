@@ -160,6 +160,12 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           path: ${{ needs.plan.outputs.source == github.sha && 'source' || 'control' }}
+          # No current image consumes sprint archives. Keep historical sources
+          # in the separate checkout below complete for older Dockerfiles.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/phases/
       - uses: actions/checkout@v5
         if: needs.plan.outputs.source != github.sha
         with:
