@@ -43,6 +43,51 @@ function decodeYjs(base64: string): Uint8Array {
  * Mounts on `/messaging/yjs` using the same `PrincipalResolverPort` bearer
  * subprotocol pattern as `whiteboard.gateway.ts`.
  */
+const MAX_BUFFERED_BYTES = 2 * 1024 * 1024;
+export const MAX_ROOM_DOCS = 256;
+const SPATIAL_COORD_LIMIT = 25;
+
+export function extractRoomIdFromDocKey(scope: string): string | null {
+  if (scope.startsWith("room:")) {
+    const rest = scope.slice("room:".length);
+    return rest.split(":")[0] || null;
+  }
+  if (scope.startsWith("huddle:")) {
+    const rest = scope.slice("huddle:".length);
+    return rest.split(":")[0] || null;
+  }
+  return null;
+}
+
+export function sanitizeHuddlePayload(
+  signalType: string,
+  payload: Record<string, unknown>,
+): Record<string, unknown> | null {
+  const clean: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(payload)) {
+    if (typeof val === "number") {
+      if (!Number.isFinite(val)) {
+        if (signalType === "seat" && (key === "x" || key === "z" || key === "yaw")) {
+          return null;
+        }
+        continue;
+      }
+      if (signalType === "seat" && (key === "x" || key === "z")) {
+        clean[key] = Math.max(-SPATIAL_COORD_LIMIT, Math.min(SPATIAL_COORD_LIMIT, val));
+      } else if (signalType === "seat" && key === "yaw") {
+        clean[key] = Math.atan2(Math.sin(val), Math.cos(val));
+      } else {
+        clean[key] = val;
+      }
+    } else if (signalType === "reaction" && key === "emoji" && typeof val === "string") {
+      clean[key] = val.slice(0, 12);
+    } else {
+      clean[key] = val;
+    }
+  }
+  return clean;
+}
+
 export function attachWorkspaceMessagingGateway(
   server: Server,
   deps: WorkspaceMessagingGatewayDeps,
@@ -65,15 +110,44 @@ export function attachWorkspaceMessagingGateway(
     const key = `${orgId}:${scope}`;
     let doc = docs.get(key);
     if (!doc) {
+      if (docs.size >= MAX_ROOM_DOCS) {
+        for (const [existingKey, existingDoc] of docs.entries()) {
+          if (existingKey.endsWith(":org:presence")) continue;
+          existingDoc.destroy();
+          docs.delete(existingKey);
+          if (docs.size < MAX_ROOM_DOCS) break;
+        }
+      }
       doc = new Y.Doc();
       docs.set(key, doc);
     }
     return doc;
   }
 
+  function evictIdleDocs(orgId: string, candidateRoomIds: Iterable<string>) {
+    for (const roomId of candidateRoomIds) {
+      let stillReferenced = false;
+      for (const p of peers) {
+        if (p.principal.orgId === orgId && p.subscribedRooms.has(roomId)) {
+          stillReferenced = true;
+          break;
+        }
+      }
+      if (!stillReferenced) {
+        const prefix = `${orgId}:room:${roomId}`;
+        for (const [key, doc] of docs.entries()) {
+          if (key === prefix || key.startsWith(`${prefix}:`) || key === `${orgId}:huddle:${roomId}`) {
+            doc.destroy();
+            docs.delete(key);
+          }
+        }
+      }
+    }
+  }
+
   function send(ws: WebSocket, event: WorkspaceMessagingEvent) {
     if (ws.readyState !== ws.OPEN) return;
-    if (ws.bufferedAmount > 2 * 1024 * 1024) {
+    if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
       ws.close(1013, "slow client");
       return;
     }
@@ -87,7 +161,7 @@ export function attachWorkspaceMessagingGateway(
       if (peer.principal.orgId !== orgId) continue;
       if (targets && !targets.has(peer.principal.userId)) continue;
       if (peer.ws.readyState !== peer.ws.OPEN) continue;
-      if (peer.ws.bufferedAmount > 2 * 1024 * 1024) {
+      if (peer.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
         peer.ws.close(1013, "slow client");
         continue;
       }
@@ -241,6 +315,7 @@ export function attachWorkspaceMessagingGateway(
               for (const roomId of frame.roomIds) {
                 peer.subscribedRooms.delete(roomId);
               }
+              evictIdleDocs(principal.orgId, frame.roomIds);
               break;
             case "presence-update":
               deps.presence.updatePresence(principal.orgId, principal.userId, displayName, {
@@ -250,15 +325,21 @@ export function attachWorkspaceMessagingGateway(
                 activeRoomId: frame.activeRoomId,
               });
               break;
-            case "typing":
-              broadcastOrg(principal.orgId, {
+            case "typing": {
+              const typingEvent: WorkspaceMessagingEvent = {
                 type: "typing",
                 roomId: frame.roomId,
                 userId: principal.userId,
                 displayName,
                 isTyping: frame.isTyping,
-              });
+              };
+              for (const other of peers) {
+                if (other === peer || other.principal.orgId !== principal.orgId) continue;
+                if (!other.subscribedRooms.has(frame.roomId)) continue;
+                send(other.ws, typingEvent);
+              }
               break;
+            }
             case "yjs-update": {
               const updateBytes = decodeYjs(frame.updateBase64);
               const doc = getDoc(principal.orgId, frame.scope);
@@ -267,6 +348,7 @@ export function attachWorkspaceMessagingGateway(
               } catch {
                 return;
               }
+              const scopedRoomId = extractRoomIdFromDocKey(frame.scope);
               const relay = JSON.stringify({
                 type: "yjs-sync",
                 scope: frame.scope,
@@ -274,22 +356,34 @@ export function attachWorkspaceMessagingGateway(
               } satisfies WorkspaceMessagingEvent);
               for (const other of peers) {
                 if (other === peer || other.principal.orgId !== principal.orgId) continue;
-                if (other.ws.readyState === other.ws.OPEN) other.ws.send(relay);
+                if (scopedRoomId && !other.subscribedRooms.has(scopedRoomId)) continue;
+                if (other.ws.readyState !== other.ws.OPEN) continue;
+                if (other.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+                  other.ws.close(1013, "slow client");
+                  continue;
+                }
+                other.ws.send(relay);
               }
               break;
             }
             case "huddle-signal": {
+              const sanitized = sanitizeHuddlePayload(frame.signalType, frame.payload);
+              if (!sanitized) break;
               const targets = frame.targetUserId ? [frame.targetUserId] : undefined;
               const event: WorkspaceMessagingEvent = {
                 type: "huddle-signal",
                 roomId: frame.roomId,
                 fromUserId: principal.userId,
                 signalType: frame.signalType,
-                payload: frame.payload,
+                payload: sanitized,
               };
               for (const other of peers) {
                 if (other === peer || other.principal.orgId !== principal.orgId) continue;
-                if (targets && !targets.includes(other.principal.userId)) continue;
+                if (targets) {
+                  if (!targets.includes(other.principal.userId)) continue;
+                } else if (!other.subscribedRooms.has(frame.roomId)) {
+                  continue;
+                }
                 send(other.ws, event);
               }
               break;
@@ -298,8 +392,12 @@ export function attachWorkspaceMessagingGateway(
         });
 
         ws.on("close", () => {
+          const prevRooms = Array.from(peer.subscribedRooms);
           peers.delete(peer);
           deps.presence.disconnect(principal.orgId, principal.userId, connId);
+          if (prevRooms.length > 0) {
+            evictIdleDocs(principal.orgId, prevRooms);
+          }
         });
       });
     })();

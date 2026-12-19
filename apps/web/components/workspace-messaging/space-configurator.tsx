@@ -52,7 +52,7 @@ const PROP_TEMPLATES: readonly { kind: SpatialPropPlacement["kind"]; label: stri
   { kind: "ai_pedestal", label: "AI 全息中枢台" },
 ];
 
-export function SpaceConfiguratorDrawer({
+export const SpaceConfiguratorDrawer = React.memo(function SpaceConfiguratorDrawer({
   config,
   onSave,
   onAiDesign,
@@ -110,7 +110,7 @@ export function SpaceConfiguratorDrawer({
     <aside
       aria-label="3D 办公空间配置器"
       data-testid="spatial-office-configurator"
-      className="flex h-full w-full flex-col border-l border-border bg-panel md:w-96"
+      className="animate-wsx-panel-in motion-reduce:animate-none flex h-full w-full flex-col border-l border-border bg-panel md:w-96"
     >
       <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold">
@@ -370,7 +370,10 @@ export function SpaceConfiguratorDrawer({
 
         {tab === "props" && (
           <div className="space-y-3">
-            <p className="font-medium">添加 3D 原型与办公空间道具</p>
+            <div className="flex items-center justify-between">
+              <p className="font-medium">添加 3D 原型与办公空间道具（最多 24 个）</p>
+              <span className="text-[11px] text-muted-foreground">{draft.props.length}/24</span>
+            </div>
             <div className="grid grid-cols-2 gap-1.5">
               {PROP_TEMPLATES.map((tpl) => (
                 <Button
@@ -378,26 +381,31 @@ export function SpaceConfiguratorDrawer({
                   type="button"
                   size="sm"
                   variant="outline"
+                  disabled={draft.props.length >= 24}
                   className="h-8 justify-start gap-1 text-[11px]"
                   onClick={() => {
+                    if (!(draft.props.length < 24)) return;
                     const angle = draft.props.length * 1.1;
-                    setDraft((p) => ({
-                      ...p,
-                      props: [
-                        ...p.props,
-                        {
-                          propId: `prop-${Date.now()}`,
-                          kind: tpl.kind,
-                          label: tpl.label,
-                          sand3dAssetId: tpl.sand3dAssetId,
-                          x: Number((Math.cos(angle) * 3.2).toFixed(2)),
-                          y: tpl.kind === "sand3d_glb" ? 1.0 : 0,
-                          z: Number((Math.sin(angle) * 2.2).toFixed(2)),
-                          yawDeg: Math.round((angle * 45) % 360),
-                          scale: 1,
-                        },
-                      ],
-                    }));
+                    setDraft((p) => {
+                      if (p.props.length >= 24) return p;
+                      return {
+                        ...p,
+                        props: [
+                          ...p.props,
+                          {
+                            propId: `prop-${Date.now()}`,
+                            kind: tpl.kind,
+                            label: tpl.label,
+                            sand3dAssetId: tpl.sand3dAssetId,
+                            x: Number((Math.cos(angle) * 3.2).toFixed(2)),
+                            y: tpl.kind === "sand3d_glb" ? 1.0 : 0,
+                            z: Number((Math.sin(angle) * 2.2).toFixed(2)),
+                            yawDeg: Math.round((angle * 45) % 360),
+                            scale: 1,
+                          },
+                        ],
+                      };
+                    });
                   }}
                 >
                   <Plus className="h-3 w-3 shrink-0" /><span className="truncate">{tpl.label}</span>
@@ -435,4 +443,4 @@ export function SpaceConfiguratorDrawer({
       </footer>
     </aside>
   );
-}
+});

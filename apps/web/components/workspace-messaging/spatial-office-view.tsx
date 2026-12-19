@@ -52,6 +52,34 @@ export interface SpatialPeerState {
 }
 
 const EMOTE_WHEEL = ["👋", "👏", "🎉", "💡", "☕", "🤔", "❤️", "👍"] as const;
+const POSITION_EPSILON = 0.02;
+const YAW_EPSILON = 0.02;
+const HEARTBEAT_MS = 3_000;
+const SEAT_OCCUPANCY_RADIUS = 0.65;
+
+interface PeerAvatarEntry {
+  mesh: THREE.Object3D;
+  visualKey: string;
+  targetX: number;
+  targetZ: number;
+  targetYaw: number;
+}
+
+interface MonitorUpdaterEntry {
+  monitor: SpatialOfficeConfig["monitors"][number];
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture;
+  boardProjection?: { update: (objs: readonly PreviewBoardObject[]) => void; dispose: () => void };
+}
+
+function clampAvatarPosition(x: number, z: number, W: number, D: number): { x: number; z: number } {
+  const safeX = Number.isFinite(x) ? x : 0;
+  const safeZ = Number.isFinite(z) ? z : 0;
+  return {
+    x: Math.max(-W / 2 + 0.75, Math.min(W / 2 - 0.75, safeX)),
+    z: Math.max(-D / 2 + 0.75, Math.min(D / 2 - 0.75, safeZ)),
+  };
+}
 
 function disposeTree(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -70,7 +98,7 @@ function disposeTree(root: THREE.Object3D): void {
   });
 }
 
-export function SpatialOfficeView({
+export const SpatialOfficeView = React.memo(function SpatialOfficeView({
   spaceConfig,
   myAvatar,
   selfUserId,
@@ -105,7 +133,29 @@ export function SpatialOfficeView({
   const controlsRef = React.useRef<OrbitControls | null>(null);
   const floorMeshRef = React.useRef<THREE.Mesh | null>(null);
   const monitorMeshesRef = React.useRef<THREE.Mesh[]>([]);
+  const monitorUpdatersRef = React.useRef<MonitorUpdaterEntry[]>([]);
+  const lastMonitorSignatureRef = React.useRef<string>("");
   const avatarsGroupRef = React.useRef<THREE.Group | null>(null);
+  const peerAvatarsRef = React.useRef<Map<string, PeerAvatarEntry>>(new Map());
+  const selfVisualKeyRef = React.useRef<string>("");
+  const aiVisualKeyRef = React.useRef<string>("");
+  const focusTransitionRef = React.useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  const lastBroadcastRef = React.useRef<{ x: number; z: number; yaw: number; at: number }>({
+    x: Number.NaN,
+    z: Number.NaN,
+    yaw: Number.NaN,
+    at: 0,
+  });
+  const peersRef = React.useRef(peers);
+  peersRef.current = peers;
+  const yjsClientRef = React.useRef(yjsClient);
+  yjsClientRef.current = yjsClient;
+  const roomIdRef = React.useRef(roomId);
+  roomIdRef.current = roomId;
+  const boardObjectsRef = React.useRef(boardObjects);
+  boardObjectsRef.current = boardObjects;
+  const telemetryRef = React.useRef(telemetry);
+  telemetryRef.current = telemetry;
 
   const [cameraMode, setCameraMode] = React.useState<SpatialCameraMode>("orbit");
   const cameraModeRef = React.useRef<SpatialCameraMode>(cameraMode);
@@ -136,15 +186,33 @@ export function SpatialOfficeView({
     setSeated((wasSeated) => {
       if (!wasSeated && seatPointsRef.current.length > 0) {
         const p = playerPosRef.current;
-        let best = seatPointsRef.current[0]!;
+        const activePeers = peersRef.current;
+        const isSeatOccupied = (sx: number, sz: number) =>
+          activePeers.some(
+            (peer) =>
+              peer.userId !== selfUserId &&
+              Math.hypot(peer.x - sx, peer.z - sz) < SEAT_OCCUPANCY_RADIUS,
+          );
+        let best: { x: number; z: number; ry: number } | null = null;
         let bestDist = Infinity;
         for (const s of seatPointsRef.current) {
+          if (isSeatOccupied(s.x, s.z)) continue;
           const d = Math.hypot(s.x - p.x, s.z - p.z);
           if (d < bestDist) {
             bestDist = d;
             best = s;
           }
         }
+        if (!best) {
+          for (const s of seatPointsRef.current) {
+            const d = Math.hypot(s.x - p.x, s.z - p.z);
+            if (d < bestDist) {
+              bestDist = d;
+              best = s;
+            }
+          }
+        }
+        if (!best) return false;
         p.x = best.x;
         p.z = best.z;
         p.yaw = best.ry;
@@ -155,7 +223,7 @@ export function SpatialOfficeView({
       }
       return false;
     });
-  }, []);
+  }, [selfUserId]);
 
   const triggerJump = React.useCallback(() => {
     setSeated(false);
@@ -371,8 +439,10 @@ export function SpatialOfficeView({
 
     // Multi-Monitor Data Visualization Wall (1 to 6 live monitors!)
     monitorMeshesRef.current = [];
+    monitorUpdatersRef.current = [];
+    lastMonitorSignatureRef.current = "";
     const monTransforms = computeMonitorTransforms(tpl, spaceConfig.monitors);
-    const boardProjections: { dispose: () => void }[] = [];
+    const boardProjections: { update: (objs: readonly PreviewBoardObject[]) => void; dispose: () => void }[] = [];
     for (const entry of monTransforms) {
       const bezel = new THREE.Mesh(
         new THREE.BoxGeometry(entry.w + 0.16, entry.h + 0.16, 0.1),
@@ -385,15 +455,17 @@ export function SpatialOfficeView({
       const canvas = document.createElement("canvas");
       canvas.width = 1024;
       canvas.height = 512;
+      let boardProjection: { update: (objs: readonly PreviewBoardObject[]) => void; dispose: () => void } | undefined;
       if (entry.monitor.source === "whiteboard") {
-        const proj = createPreviewBoardProjection(canvas);
-        proj.update(boardObjects);
-        boardProjections.push(proj);
+        boardProjection = createPreviewBoardProjection(canvas);
+        boardProjection.update(boardObjectsRef.current);
+        boardProjections.push(boardProjection);
       } else {
-        renderMonitorCanvas(canvas, entry.monitor, telemetry);
+        renderMonitorCanvas(canvas, entry.monitor, telemetryRef.current);
       }
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
+      monitorUpdatersRef.current.push({ monitor: entry.monitor, canvas, tex, boardProjection });
 
       const screen = new THREE.Mesh(
         new THREE.PlaneGeometry(entry.w, entry.h),
@@ -411,9 +483,13 @@ export function SpatialOfficeView({
 
     // Sand3D & Steelcase Furniture Props
     const propsGroup = new THREE.Group();
+    const spinOrbs: THREE.Object3D[] = [];
     for (const prop of spaceConfig.props) {
       propsGroup.add(buildProceduralProp(prop));
     }
+    propsGroup.traverse((obj) => {
+      if (obj.userData.spin) spinOrbs.push(obj);
+    });
     scene.add(propsGroup);
 
     // Studio PBR Lighting (Sand3D 3-point light rig)
@@ -427,6 +503,7 @@ export function SpatialOfficeView({
     rimLight.position.set(-5, 5, -5);
     scene.add(rimLight);
 
+    const peerAvatars = peerAvatarsRef.current;
     // Dynamic Avatars Layer
     const avatarsGroup = new THREE.Group();
     scene.add(avatarsGroup);
@@ -434,6 +511,10 @@ export function SpatialOfficeView({
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
+    const cancelFocusTransition = () => {
+      focusTransitionRef.current = null;
+    };
+    controls.addEventListener("start", cancelFocusTransition);
     controls.target.set(initialPose.lookAt.x, initialPose.lookAt.y, initialPose.lookAt.z);
     cameraLookTargetRef.current.set(initialPose.lookAt.x, initialPose.lookAt.y, initialPose.lookAt.z);
     controls.minDistance = 1.5;
@@ -461,8 +542,9 @@ export function SpatialOfficeView({
     scene.add(waypointRing);
 
     const clampAndAvoidTable = (x: number, z: number) => {
-      let nx = Math.max(-W / 2 + 0.75, Math.min(W / 2 - 0.75, x));
-      let nz = Math.max(-D / 2 + 0.75, Math.min(D / 2 - 0.75, z));
+      const clamped = clampAvatarPosition(x, z, W, D);
+      let nx = clamped.x;
+      let nz = clamped.z;
       const tableHalfX = Math.min(W * 0.22, 1.55) + 0.35;
       const tableHalfZ = Math.min(D * 0.14, 0.85) + 0.35;
       if (Math.abs(nx) < tableHalfX && Math.abs(nz) < tableHalfZ) {
@@ -521,10 +603,20 @@ export function SpatialOfficeView({
           tpl.dimensions,
         );
         controls.enabled = true;
-        camera.position.set(focusPos.x, focusPos.y, focusPos.z);
-        cameraLookTargetRef.current.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
-        controls.target.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
-        controls.update();
+        const reducedMotion =
+          typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        if (reducedMotion) {
+          focusTransitionRef.current = null;
+          camera.position.set(focusPos.x, focusPos.y, focusPos.z);
+          cameraLookTargetRef.current.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
+          controls.target.set(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]);
+          controls.update();
+        } else {
+          focusTransitionRef.current = {
+            pos: new THREE.Vector3(focusPos.x, focusPos.y, focusPos.z),
+            target: new THREE.Vector3(ud.worldPos[0], ud.worldPos[1], ud.worldPos[2]),
+          };
+        }
         return;
       }
 
@@ -568,11 +660,15 @@ export function SpatialOfficeView({
       }
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+      const reducedMotion =
+        typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-      // Spin AI pedestal orbs
-      propsGroup.traverse((obj) => {
-        if (obj.userData.spin) obj.rotation.y += dt * 1.4;
-      });
+      // Spin cached AI pedestal orbs without per-frame scene graph traversal
+      if (!reducedMotion) {
+        for (const orb of spinOrbs) {
+          orb.rotation.y += dt * 1.4;
+        }
+      }
 
       // Camera-relative WASD + Shift-to-Sprint + smooth inertia + shortest-angle yaw + Space jump
       const p = playerPosRef.current;
@@ -736,13 +832,58 @@ export function SpatialOfficeView({
         camera.lookAt(cameraLookTargetRef.current);
       }
 
+      // Smoothly interpolate remote peer avatars toward their latest network target pose
+      const peerBlend = reducedMotion ? 1 : Math.min(1, dt * 10);
+      for (const entry of peerAvatarsRef.current.values()) {
+        const dx = entry.targetX - entry.mesh.position.x;
+        const dz = entry.targetZ - entry.mesh.position.z;
+        if (Math.hypot(dx, dz) > 6) {
+          entry.mesh.position.x = entry.targetX;
+          entry.mesh.position.z = entry.targetZ;
+        } else {
+          entry.mesh.position.x += dx * peerBlend;
+          entry.mesh.position.z += dz * peerBlend;
+        }
+        const yawDiff = Math.atan2(
+          Math.sin(entry.targetYaw - entry.mesh.rotation.y),
+          Math.cos(entry.targetYaw - entry.mesh.rotation.y),
+        );
+        entry.mesh.rotation.y += yawDiff * peerBlend;
+      }
+
+      // Smooth damped camera focus transition for clicked monitors
+      const focusTr = focusTransitionRef.current;
+      if (focusTr && mode === "orbit") {
+        camera.position.lerp(focusTr.pos, Math.min(1, dt * 9));
+        controls.target.lerp(focusTr.target, Math.min(1, dt * 9));
+        cameraLookTargetRef.current.copy(controls.target);
+        if (
+          camera.position.distanceTo(focusTr.pos) < 0.03 &&
+          controls.target.distanceTo(focusTr.target) < 0.03
+        ) {
+          camera.position.copy(focusTr.pos);
+          controls.target.copy(focusTr.target);
+          cameraLookTargetRef.current.copy(focusTr.target);
+          focusTransitionRef.current = null;
+        }
+      }
+
       if (now - lastSyncAt > 180) {
         lastSyncAt = now;
         setHudPos((prev) =>
           Math.abs(prev.x - p.x) > 0.05 || Math.abs(prev.z - p.z) > 0.05 ? { x: p.x, z: p.z } : prev,
         );
-        onSelfPositionChangeRef.current?.({ x: p.x, z: p.z, yaw: p.yaw });
-        yjsClient?.sendHuddleSignal(roomId, "seat", { x: p.x, z: p.z, yaw: p.yaw });
+        const lb = lastBroadcastRef.current;
+        const movedEnough =
+          !Number.isFinite(lb.x) ||
+          Math.hypot(p.x - lb.x, p.z - lb.z) > POSITION_EPSILON ||
+          Math.abs(Math.atan2(Math.sin(p.yaw - lb.yaw), Math.cos(p.yaw - lb.yaw))) > YAW_EPSILON;
+        const heartbeatDue = now - lb.at >= HEARTBEAT_MS;
+        if (movedEnough || heartbeatDue) {
+          lastBroadcastRef.current = { x: p.x, z: p.z, yaw: p.yaw, at: now };
+          onSelfPositionChangeRef.current?.({ x: p.x, z: p.z, yaw: p.yaw });
+          yjsClientRef.current?.sendHuddleSignal(roomIdRef.current, "seat", { x: p.x, z: p.z, yaw: p.yaw });
+        }
       }
 
       if (controls.enabled) {
@@ -770,7 +911,13 @@ export function SpatialOfficeView({
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
       renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
       for (const proj of boardProjections) proj.dispose();
+      monitorUpdatersRef.current = [];
+      peerAvatars.clear();
+      selfVisualKeyRef.current = "";
+      aiVisualKeyRef.current = "";
+      focusTransitionRef.current = null;
       ro.disconnect();
+      controls.removeEventListener("start", cancelFocusTransition);
       controls.dispose();
       disposeTree(scene);
       renderer.dispose();
@@ -778,64 +925,128 @@ export function SpatialOfficeView({
       avatarsGroupRef.current = null;
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
-  }, [tpl, spaceConfig, boardObjects, telemetry, yjsClient, roomId]);
+  }, [tpl, spaceConfig]);
 
-  // Update dynamic 3D avatars (self + teammates + AI Spatial Host)
+  // Update monitor wall & whiteboard CanvasTextures in-place without rebuilding WebGLRenderer
+  React.useEffect(() => {
+    const updaters = monitorUpdatersRef.current;
+    if (updaters.length === 0) return;
+    const sig = `${boardObjects.length}:${boardObjects.map((o) => `${o.id}@${Math.round(o.x)},${Math.round(o.y)}`).join("|")}::${JSON.stringify(telemetry)}`;
+    if (sig === lastMonitorSignatureRef.current) return;
+    lastMonitorSignatureRef.current = sig;
+    for (const entry of updaters) {
+      if (entry.boardProjection) {
+        entry.boardProjection.update(boardObjects);
+      } else {
+        renderMonitorCanvas(entry.canvas, entry.monitor, telemetry);
+      }
+      entry.tex.needsUpdate = true;
+    }
+  }, [boardObjects, telemetry]);
+
+  // Incrementally sync dynamic 3D avatars (self + persistent peer mesh registry + AI Spatial Host)
   React.useEffect(() => {
     const group = avatarsGroupRef.current;
     if (!group) return;
-    while (group.children.length > 0) {
-      const child = group.children[0]!;
-      group.remove(child);
-      disposeTree(child);
+
+    const selfKey = JSON.stringify([myAvatar, selfDisplayName, selfSpeaking, nearbyPeers.length > 0]);
+    if (selfVisualKeyRef.current !== selfKey || !group.getObjectByName("self-avatar")) {
+      const oldSelf = group.getObjectByName("self-avatar");
+      if (oldSelf) {
+        group.remove(oldSelf);
+        disposeTree(oldSelf);
+      }
+      const selfAvatarMesh = buildCustomizableAvatar(myAvatar, {
+        name: `${selfDisplayName} (我)`,
+        speaking: selfSpeaking,
+        inProximity: nearbyPeers.length > 0,
+      });
+      selfAvatarMesh.name = "self-avatar";
+      const showSelf = cameraModeRef.current !== "first_person";
+      selfAvatarMesh.visible = showSelf;
+      const selfNameplate = selfAvatarMesh.getObjectByName("avatar-nameplate");
+      if (selfNameplate) selfNameplate.visible = showSelf;
+      selfAvatarMesh.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
+      selfAvatarMesh.rotation.y = playerPosRef.current.yaw;
+      group.add(selfAvatarMesh);
+      selfVisualKeyRef.current = selfKey;
     }
 
-    const selfAvatarMesh = buildCustomizableAvatar(myAvatar, {
-      name: `${selfDisplayName} (我)`,
-      speaking: selfSpeaking,
-      inProximity: nearbyPeers.length > 0,
-    });
-    selfAvatarMesh.name = "self-avatar";
-    const showSelf = cameraModeRef.current !== "first_person";
-    selfAvatarMesh.visible = showSelf;
-    const selfNameplate = selfAvatarMesh.getObjectByName("avatar-nameplate");
-    if (selfNameplate) selfNameplate.visible = showSelf;
-    selfAvatarMesh.position.set(playerPosRef.current.x, 0, playerPosRef.current.z);
-    selfAvatarMesh.rotation.y = playerPosRef.current.yaw;
-    group.add(selfAvatarMesh);
-
+    const activeIds = new Set<string>();
     for (const peer of peers) {
       if (peer.userId === selfUserId) continue;
-      const inProx = Math.hypot(peer.x - playerPosRef.current.x, peer.z - playerPosRef.current.z) <= spaceConfig.socialRadiusMeters;
-      const peerMesh = buildCustomizableAvatar(peer.avatar, {
-        name: peer.displayName,
-        speaking: peer.speaking,
-        handRaised: peer.handRaised,
-        inProximity: inProx,
-      });
-      peerMesh.position.set(peer.x, 0, peer.z);
-      peerMesh.rotation.y = peer.yaw;
-      group.add(peerMesh);
+      activeIds.add(peer.userId);
+      const safeX = Number.isFinite(peer.x) ? peer.x : 0;
+      const safeZ = Number.isFinite(peer.z) ? peer.z : 0;
+      const safeYaw = Number.isFinite(peer.yaw) ? peer.yaw : 0;
+      const inProx = Math.hypot(safeX - playerPosRef.current.x, safeZ - playerPosRef.current.z) <= spaceConfig.socialRadiusMeters;
+      const visualKey = JSON.stringify([peer.avatar, peer.displayName, Boolean(peer.speaking), Boolean(peer.handRaised), inProx]);
+      const existing = peerAvatarsRef.current.get(peer.userId);
+      if (existing && existing.visualKey === visualKey) {
+        existing.targetX = safeX;
+        existing.targetZ = safeZ;
+        existing.targetYaw = safeYaw;
+      } else {
+        if (existing) {
+          group.remove(existing.mesh);
+          disposeTree(existing.mesh);
+        }
+        const peerMesh = buildCustomizableAvatar(peer.avatar, {
+          name: peer.displayName,
+          speaking: peer.speaking,
+          handRaised: peer.handRaised,
+          inProximity: inProx,
+        });
+        peerMesh.position.set(existing ? existing.mesh.position.x : safeX, 0, existing ? existing.mesh.position.z : safeZ);
+        peerMesh.rotation.y = existing ? existing.mesh.rotation.y : safeYaw;
+        group.add(peerMesh);
+        peerAvatarsRef.current.set(peer.userId, {
+          mesh: peerMesh,
+          visualKey,
+          targetX: safeX,
+          targetZ: safeZ,
+          targetYaw: safeYaw,
+        });
+      }
     }
 
-    if (spaceConfig.aiHostEnabled) {
-      const aiMesh = buildCustomizableAvatar(myAvatar, {
-        name: "✨ AI 空间向导",
-        speaking: standupActive,
-        isAi: true,
-      });
-      aiMesh.position.set(tpl.dimensions.width * 0.28, 0, -tpl.dimensions.depth * 0.12);
-      aiMesh.rotation.y = -0.5;
-      group.add(aiMesh);
+    // Dispose meshes only for peers that actually left
+    for (const [uid, entry] of peerAvatarsRef.current.entries()) {
+      if (!activeIds.has(uid)) {
+        group.remove(entry.mesh);
+        disposeTree(entry.mesh);
+        peerAvatarsRef.current.delete(uid);
+      }
+    }
+
+    const aiKey = spaceConfig.aiHostEnabled ? `on:${standupActive}:${tpl.dimensions.width}:${tpl.dimensions.depth}` : "off";
+    if (aiVisualKeyRef.current !== aiKey) {
+      const oldAi = group.getObjectByName("ai-spatial-host");
+      if (oldAi) {
+        group.remove(oldAi);
+        disposeTree(oldAi);
+      }
+      if (spaceConfig.aiHostEnabled) {
+        const aiMesh = buildCustomizableAvatar(myAvatar, {
+          name: "✨ AI 空间向导",
+          speaking: standupActive,
+          isAi: true,
+        });
+        aiMesh.name = "ai-spatial-host";
+        aiMesh.position.set(tpl.dimensions.width * 0.28, 0, -tpl.dimensions.depth * 0.12);
+        aiMesh.rotation.y = -0.5;
+        group.add(aiMesh);
+      }
+      aiVisualKeyRef.current = aiKey;
     }
   }, [myAvatar, selfDisplayName, selfUserId, selfSpeaking, peers, nearbyPeers.length, spaceConfig.aiHostEnabled, spaceConfig.socialRadiusMeters, standupActive, tpl.dimensions]);
 
-  const triggerEmote = (emoji: string) => {
+  const sendEmote = React.useCallback((emoji: string) => {
     setActiveEmote(emoji);
     setShowEmoteWheel(false);
-    yjsClient?.sendHuddleSignal(roomId, "reaction", { emoji });
+    yjsClientRef.current?.sendHuddleSignal(roomIdRef.current, "reaction", { emoji });
     setTimeout(() => setActiveEmote((cur) => (cur === emoji ? null : cur)), 2500);
-  };
+  }, []);
 
   if (failed) {
     return (
@@ -897,7 +1108,10 @@ export function SpatialOfficeView({
 
       {/* Proximity Social Ring HUD */}
       {nearbyPeers.length > 0 && (
-        <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-success/40 bg-background/90 px-3.5 py-1 text-xs font-medium text-success shadow-md backdrop-blur">
+        <div
+          role="status"
+          className="animate-wsx-card-enter motion-reduce:animate-none absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-success/40 bg-background/90 px-3.5 py-1 text-xs font-medium text-success shadow-md backdrop-blur"
+        >
           <span className="inline-flex items-center gap-1.5">
             <Users className="h-3.5 w-3.5" />
             近场社交圈（{spaceConfig.socialRadiusMeters}m）：正与 {nearbyPeers.map((p) => p.displayName).join("、")} 面对面交流
@@ -906,7 +1120,10 @@ export function SpatialOfficeView({
       )}
 
       {focusedMonitor && (
-        <div className="absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-primary/40 bg-background/90 px-3 py-1 text-xs text-card-foreground shadow-sm backdrop-blur">
+        <div
+          role="status"
+          className="animate-wsx-card-enter motion-reduce:animate-none absolute left-1/2 top-16 -translate-x-1/2 rounded-full border border-primary/40 bg-background/90 px-3 py-1 text-xs text-card-foreground shadow-sm backdrop-blur"
+        >
           <span className="inline-flex items-center gap-1.5">
             <Monitor className="h-3.5 w-3.5 text-primary" />已聚焦数据屏：{focusedMonitor}（双击地面返回漫游）
           </span>
@@ -984,13 +1201,14 @@ export function SpatialOfficeView({
       </div>
 
       {showEmoteWheel && (
-        <div className="absolute bottom-14 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full border border-border bg-popover px-3 py-1.5 shadow-lg">
+        <div className="animate-wsx-card-enter motion-reduce:animate-none absolute bottom-14 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full border border-border bg-popover px-3 py-1.5 shadow-lg">
           {EMOTE_WHEEL.map((em) => (
             <button
               key={em}
               type="button"
-              onClick={() => triggerEmote(em)}
-              className={cn("rounded-full p-1 text-xl transition-transform hover:scale-125 hover:bg-muted")}
+              aria-label={`发送表情 ${em}`}
+              onClick={() => sendEmote(em)}
+              className={cn("rounded-full p-1 text-xl transition-transform hover:scale-125 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
             >
               {em}
             </button>
@@ -999,7 +1217,7 @@ export function SpatialOfficeView({
       )}
 
       {standupActive && (
-        <div className="absolute bottom-14 right-3 rounded-xl border border-primary/40 bg-popover p-3 text-xs shadow-lg">
+        <div role="status" className="animate-wsx-card-enter motion-reduce:animate-none absolute bottom-14 right-3 rounded-xl border border-primary/40 bg-popover p-3 text-xs shadow-lg">
           <p className="font-semibold text-primary">✨ AI 3D 站会进行中</p>
           <p className="mt-0.5 text-muted-foreground">
             当前发言席位：#{standupSpeakerIdx + 1} · 剩余 {standupSeconds} 秒
@@ -1008,4 +1226,4 @@ export function SpatialOfficeView({
       )}
     </div>
   );
-}
+});
