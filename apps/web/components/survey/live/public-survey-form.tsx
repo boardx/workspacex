@@ -3,6 +3,7 @@ import { mergePageErrors, pageForItems, surveyQuestionPages } from "@/lib/survey
 import { useI18n } from "@/lib/i18n/provider";
 import { LanguageSwitcher } from "@/components/shell/language-switcher";
 import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
+import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
 import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
 import * as React from "react";
@@ -18,7 +19,7 @@ import {
   type SurveyAnswerValue,
 } from "@repo/contracts/survey-question-types";
 import { guestAwareSurveyRequest as surveyRequest } from "@/lib/survey-guest-runtime";
-import { apiUrl } from "@/lib/api-client";
+import { ApiError, apiUrl } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -54,8 +55,8 @@ function SurveySession({ token }: { token: string }) {
   const [error, setError] = React.useState<Error | SurveyDisplayMessage | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [pendingMaterialOperations, setPendingMaterialOperations] = React.useState(0);
-  const [done, setDone] = React.useState(false);
-  const submittedHere = React.useRef(false);
+  const [receipt, setReceipt] = React.useState<{ answered: number; skipped: number; replayed: boolean }>();
+  const done = !!receipt || !!data?.alreadySubmitted;
   const lastEdited = React.useRef<string>();
   const submitFailure = React.useRef<HTMLParagraphElement>(null);
   React.useEffect(() => {
@@ -63,8 +64,8 @@ function SurveySession({ token }: { token: string }) {
   }, [error, busy]);
   const confirmation = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
-    if (done && submittedHere.current) confirmation.current?.focus();
-  }, [done]);
+    if (receipt) confirmation.current?.focus();
+  }, [receipt]);
   const [marked, setMarked] = React.useState<Set<string>>(() => new Set());
   const [offline, setOffline] = React.useState(false);
   React.useEffect(() => {
@@ -100,7 +101,6 @@ function SurveySession({ token }: { token: string }) {
         if (active) {
           started.current = performance.now();
           setData(value);
-          setDone(!!value.alreadySubmitted);
         }
       })
       .catch((e) => {
@@ -286,7 +286,7 @@ function SurveySession({ token }: { token: string }) {
           ),
         };
       }
-      await surveyRequest(
+      const result = await surveyRequest<{ replayed?: boolean }>(
         `/public/surveys/${encodeURIComponent(token)}/responses`,
         {
           method: "POST",
@@ -294,7 +294,12 @@ function SurveySession({ token }: { token: string }) {
           body: { ...payload, durationSeconds: previousAttempt.current.durationSeconds },
         },
       );
-      // Keep retry data only until the server has acknowledged the response.
+      // Retain only counts from this submission's visible questions, never an answer or a receipt ID.
+      setReceipt({
+        answered: completed.size,
+        skipped: questions.filter(q => !q.required && !completed.has(q.id)).length,
+        replayed: result?.replayed === true,
+      });
       previousAttempt.current = undefined;
       uploadSession.current = undefined;
       uploadToken.current = undefined;
@@ -302,8 +307,6 @@ function SurveySession({ token }: { token: string }) {
       setAnswers({});
       setCleared(undefined);
       setMarked(new Set());
-      submittedHere.current = true;
-      setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err : { key: "survey.public.submitFailed" });
     } finally {
@@ -378,9 +381,19 @@ function SurveySession({ token }: { token: string }) {
           )}
         </header>
         {done ? (
-          <section ref={confirmation} tabIndex={-1} role="status" className="space-y-4 px-5 py-12 text-center text-16 sm:px-9">
+          <section ref={confirmation} tabIndex={-1} role="status" className="min-w-0 space-y-4 px-5 py-12 text-center text-16 sm:px-9">
             <CircleCheck aria-hidden="true" className="mx-auto size-10 text-primary" />
-            {data?.alreadySubmitted && <p>{t("survey.public.previousSubmission")}</p>}
+            <h2 className="text-18 font-semibold">{locale === "en" ? "Response submitted" : "答卷已提交"}</h2>
+            {receipt ? (
+              <div className="space-y-2 text-13 text-muted-foreground">
+                {receipt.replayed && <p>{locale === "en"
+                  ? "Your original response was received. This retry was not counted twice."
+                  : "已收到原答卷，本次重试未重复计入。"}</p>}
+                <p className="text-balance tabular-nums">{locale === "en"
+                  ? `Answered ${receipt.answered} · Optional questions skipped ${receipt.skipped}`
+                  : `本次已答 ${receipt.answered} 题 · 跳过 ${receipt.skipped} 道选答题`}</p>
+              </div>
+            ) : <p className="text-13 text-muted-foreground">{t("survey.public.previousSubmission")}</p>}
             <SurveySuccessMarkdown markdown={data?.successMessageMarkdown ?? t("survey.public.success")} />
           </section>
         ) : data ? (
@@ -568,7 +581,18 @@ function SurveySession({ token }: { token: string }) {
                   </div>
                 </div>
               )}
-              {error && <p ref={submitFailure} tabIndex={-1} role="alert" className="pb-4 text-13 text-destructive">{errorMessage}</p>}
+              {error && (
+                <p ref={submitFailure} tabIndex={-1} role="alert" className="pb-4 text-13 text-destructive">
+                  {errorMessage}
+                  <span className="mt-1 block text-muted-foreground">
+                    {locale === "en"
+                      ? "Your answers are still on this page. Keep it open and do not refresh."
+                      : "回答仍保留在本页，请勿刷新或关闭。"}
+                    {error instanceof Error && error.message === surveyRuntimeMessages.network && !(error.cause instanceof ApiError) &&
+                      (locale === "en" ? " Submit again when you reconnect." : "网络恢复后可再次提交。")}
+                  </span>
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border py-5">
                 <AnswerReview questions={questions} answers={answers} names={attachmentNames} completed={completed} marked={marked}
                   disabled={busy || !!pendingMaterialOperations} onNavigate={q => focusQuestion(q, true)} />
