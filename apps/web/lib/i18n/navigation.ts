@@ -6,6 +6,7 @@ const keys: Record<string, MessageKey | undefined> = {
   "workspace-messaging": "navigation.workspace-messaging",
   "aidt": "navigation.aidt",
   "projects": "navigation.projects",
+  "consulting": "navigation.consulting",
   "whiteboard": "navigation.whiteboard",
   "research": "navigation.research",
   "interview": "navigation.interview",

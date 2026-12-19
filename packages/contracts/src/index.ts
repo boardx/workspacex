@@ -200,3 +200,4 @@ export * as crossPlatformCapabilityMatrix from "./cross-platform-capability-matr
 
 /* ── Project Brain v1.0 (S00 & industry packs exposed via subpath exports) ── */
 export * as projectBrain from "./project-brain";
+export * as consultingIoBoard from "./consulting-io-board";

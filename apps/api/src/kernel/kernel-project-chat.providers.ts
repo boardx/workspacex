@@ -100,6 +100,13 @@ import {
   type ProjectBrainRepositoryPort,
 } from "../application/project/project-brain-service";
 import { PgProjectBrainRepository } from "../infrastructure/project/pg-project-brain-repository";
+import {
+  CONSULTING_IO_BOARD_REPOSITORY,
+  CONSULTING_IO_BOARD_SERVICE,
+  ConsultingIoBoardService,
+  type ConsultingIoBoardRepositoryPort,
+} from "../application/project/consulting-io-board-service";
+import { PgConsultingIoBoardRepository } from "../infrastructure/project/pg-consulting-io-board-repository";
 
 export const kernelProjectChatProviders: Provider[] = [
   {
@@ -406,5 +413,19 @@ export const kernelProjectChatProviders: Provider[] = [
       provide: PROJECT_BRAIN_SERVICE,
       useFactory: (repo: ProjectBrainRepositoryPort) => new ProjectBrainService(repo),
       inject: [PROJECT_BRAIN_REPOSITORY],
+    },
+    {
+      provide: CONSULTING_IO_BOARD_REPOSITORY,
+      useFactory: (
+        db: DatabasePort,
+        repo: IdentityRepository,
+        ids: DecisionIdFactory,
+      ) => new PgConsultingIoBoardRepository(db, { repo, ids }),
+      inject: [DATABASE_PORT, IDENTITY_REPOSITORY, DECISION_ID_FACTORY],
+    },
+    {
+      provide: CONSULTING_IO_BOARD_SERVICE,
+      useFactory: (repo: ConsultingIoBoardRepositoryPort) => new ConsultingIoBoardService(repo),
+      inject: [CONSULTING_IO_BOARD_REPOSITORY],
     },
 ];
