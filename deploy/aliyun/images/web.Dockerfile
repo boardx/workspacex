@@ -17,11 +17,14 @@ COPY packages/whiteboard-core/package.json ./packages/whiteboard-core/
 COPY apps/aidt-studio/package.json ./apps/aidt-studio/
 COPY apps/web/package.json ./apps/web/
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter web... --filter @workspacex/aidt-studio...
-COPY packages ./packages
-COPY shared ./shared
-RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json
+# Build the independent embedded app before workspace source edits can
+# invalidate it. The release contracts check needs only its own sources.
 COPY apps/aidt-studio ./apps/aidt-studio
 RUN --network=none pnpm --filter @workspacex/aidt-studio build
+COPY packages/contracts ./packages/contracts
+RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json
+COPY packages ./packages
+COPY shared ./shared
 COPY skills/localizations ./skills/localizations
 COPY skills/aidt-methods-candidates ./skills/aidt-methods-candidates
 COPY skills/aidt-methods/aidt-empathize/starter.json ./skills/aidt-methods/aidt-empathize/starter.json
@@ -41,7 +44,7 @@ RUN --network=none --mount=type=cache,id=workspacex-next-${NEXT_PUBLIC_ENABLE_AI
  && cp -r apps/aidt-studio/dist/. apps/web/public/_aidt/ \
  && test -f apps/web/public/_aidt/index.html \
  && if test -d apps/web/.next/cache/webpack; then echo "Next.js webpack cache present"; else echo "Next.js webpack cache empty"; fi \
- && WORKSPACEX_RELEASE_BUILD=1 NODE_OPTIONS=--max-old-space-size=3072 pnpm --filter web build \
+ && NEXT_WEBPACK_LOGGING=summary-server,summary-client WORKSPACEX_RELEASE_BUILD=1 NODE_OPTIONS=--max-old-space-size=3072 pnpm --filter web build \
  && test -f apps/web/.next/standalone/apps/web/server.js \
  && node apps/web/scripts/assert-runtime-image-dependencies.mjs apps/web/.next/standalone
 # A clean runtime starts from the same pinned base: no builder dependencies/cache layers.

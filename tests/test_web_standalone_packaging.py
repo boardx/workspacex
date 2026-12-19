@@ -39,9 +39,17 @@ class WebStandalonePackaging(unittest.TestCase):
     def test_web_edits_reuse_prerequisites_but_still_build_and_validate_the_app(self):
         dockerfile = (ROOT / 'deploy/aliyun/images/web.Dockerfile').read_text()
         before, after = dockerfile.split('COPY apps/web ./apps/web\n')
-        self.assertLess(before.index('pnpm install --frozen-lockfile'), before.index('COPY packages ./packages'))
-        self.assertIn('pnpm --filter @repo/contracts exec tsc', before)
-        self.assertIn('pnpm --filter @workspacex/aidt-studio build', before)
+        steps = ['pnpm install --frozen-lockfile', 'COPY apps/aidt-studio ./apps/aidt-studio',
+                 'pnpm --filter @workspacex/aidt-studio build', 'COPY packages/contracts ./packages/contracts',
+                 'pnpm --filter @repo/contracts exec tsc']
+        positions = [before.index(step) for step in steps]
+        self.assertEqual(positions, sorted(positions))
+        for copy in ('COPY packages ./packages', 'COPY shared ./shared'):
+            self.assertLess(positions[-1], before.index(copy))
+        excluded = (ROOT / 'deploy/aliyun/images/web.Dockerfile.dockerignore').read_text().splitlines()
+        self.assertIn('apps/aidt-studio/docs-guide', excluded)
+        self.assertIn('apps/aidt-studio/tests', excluded)
+        self.assertNotIn('apps/aidt-studio/public', excluded)
         build = next(line for line in after.replace('\\\n', ' ').splitlines() if 'pnpm --filter web build' in line)
         self.assertIn('RUN --network=none --mount=type=cache,', build)
         self.assertIn('target=/opt/workspacex/apps/web/.next/cache,sharing=locked', build)

@@ -4,9 +4,15 @@ on:
     branches: [develop]
     paths:
       - 'deploy/aliyun/images/web.Dockerfile'
+      - 'deploy/aliyun/images/web.Dockerfile.dockerignore'
       - 'deploy/aliyun/images/api.Dockerfile'
+      - 'deploy/aliyun/images/api.Dockerfile.dockerignore'
+      - 'deploy/aliyun/images/api.tsconfig.json'
+      - 'apps/api/tsconfig.json'
+      - 'apps/api/package.json'
       - 'packages/contracts/**'
       - 'tests/contracts-release-typecheck.test.mjs'
+      - 'tests/api-release-incremental.test.mjs'
       - 'apps/web/next.config.mjs'
       - 'apps/web/package.json'
       - 'pnpm-lock.yaml'
@@ -28,5 +34,5 @@ jobs:
           package-manager-cache: false
       - run: python3 -I -B tests/test_web_standalone_packaging.py
       - run: corepack enable
-      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @repo/contracts
-      - run: node --test tests/contracts-release-typecheck.test.mjs
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @repo/contracts --filter @repo/api
+      - run: node --test tests/contracts-release-typecheck.test.mjs tests/api-release-incremental.test.mjs
