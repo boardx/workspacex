@@ -23,11 +23,28 @@ export class AgentStarterImportController {
     @Inject(OFFICIAL_AGENT_ROLE_PACK_IMPORT_REPOSITORY) private readonly officialImports: OfficialAgentRolePackImportRepository,
     @Inject(OFFICIAL_ROLE_UPGRADE_REPOSITORY) private readonly upgrades: OfficialRoleUpgradeRepository,
   ) {}
-  /** 官方数字人待启用要约：成员可读（只展示），管理员据 `canEnable` 一键启用（走下方 POST）。 */
+  /** 官方数字人默认启用策略：当组织管理员读取要约且仍有未启用的官方数字人时，自动幂等启用。 */
   @Get(R.operations.getOfficialRolePackOffer.path)
   async officialRolePackOffer(@CurrentPrincipal() principal: Principal) {
     assertPrincipal(principal);
-    const offer = await getOfficialRolePackOffer({ identities: this.identities, imports: this.officialImports, upgrades: this.upgrades }, { actorId: principal.userId, orgId: principal.orgId });
+    let offer = await getOfficialRolePackOffer({ identities: this.identities, imports: this.officialImports, upgrades: this.upgrades }, { actorId: principal.userId, orgId: principal.orgId });
+    if (offer.canEnable && offer.pending.length > 0) {
+      try {
+        await importOfficialAgentRolePack(
+          { identities: this.identities, packs: this.packs, workflows: this.workflows, imports: this.officialImports },
+          {
+            actorId: principal.userId,
+            orgId: principal.orgId,
+            packId: offer.packId,
+            packVersion: offer.packVersion,
+            idempotencyKey: `auto-enable-${offer.packId}@${offer.packVersion}`,
+          },
+        );
+        offer = await getOfficialRolePackOffer({ identities: this.identities, imports: this.officialImports, upgrades: this.upgrades }, { actorId: principal.userId, orgId: principal.orgId });
+      } catch {
+        // Best-effort auto-enable; fall back to returning the offer if prerequisites are absent.
+      }
+    }
     return R.operations.getOfficialRolePackOffer.out.parse(offer);
   }
 
