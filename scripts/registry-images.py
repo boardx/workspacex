@@ -483,9 +483,10 @@ def registry_dependency_cache_args(role, prefix, repository, context, args):
         key = system_dependency_cache_key(SERVICES[role][1], args)
     reference=prefix+'/'+repository+':deps-linux-amd64-v1-'+key
     exists=registry_cache_exists(reference)
-    # Read the old cache during migration, but never try overwriting its locked tag.
+    # Only seek the legacy migration cache until the dependency key is present.
+    # Fresh builders otherwise report a spurious missing-import error on every run.
     result=['--cache-from','type=registry,ref='+reference]
-    if role == 'sandbox':
+    if role == 'sandbox' and not exists:
         result+=['--cache-from','type=registry,ref='+prefix+'/'+repository+':buildkit-cache-linux-amd64']
     print('IMAGE_RELEASE_CACHE service='+role+' status='+('hit' if exists else 'seed')+' ref='+reference,flush=True)
     if role=='sandbox' and exists:

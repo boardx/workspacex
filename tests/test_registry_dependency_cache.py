@@ -111,6 +111,7 @@ class DependencyCache(unittest.TestCase):
         cold, warm = self.build_args(), self.build_args(exists=True)
         reference = cold[cold.index('--cache-to') + 1].split('ref=')[1]
         self.assertIn('type=registry,ref=' + reference, warm)
+        self.assertFalse(any(value.endswith(':buildkit-cache-linux-amd64') for value in warm))
         self.assertNotIn('--cache-to', warm)
 
     def test_sandbox_reuses_source_cache_across_tags_and_seeds_only_missing_keys(self):
