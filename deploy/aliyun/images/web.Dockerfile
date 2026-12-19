@@ -1,6 +1,6 @@
 # Build from repository root. One image serves any prepared same-origin /api domain.
 ARG NODE_IMAGE
-FROM ${NODE_IMAGE} AS builder
+FROM ${NODE_IMAGE} AS build-dependencies
 ARG NPM_REGISTRY=https://registry.npmjs.org
 WORKDIR /opt/workspacex
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -17,12 +17,20 @@ COPY packages/whiteboard-core/package.json ./packages/whiteboard-core/
 COPY apps/aidt-studio/package.json ./apps/aidt-studio/
 COPY apps/web/package.json ./apps/web/
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter web... --filter @workspacex/aidt-studio...
-# Build the independent embedded app before workspace source edits can
-# invalidate it. The release contracts check needs only its own sources.
+
+# Share incremental diagnostics with API on the same builder. Only this
+# stage can produce the marker required by the application build.
+FROM build-dependencies AS contracts-check
+COPY packages/contracts/tsconfig.json packages/contracts/tsconfig.release.json ./packages/contracts/
+COPY packages/contracts/src ./packages/contracts/src
+RUN --network=none --mount=type=cache,id=workspacex-contracts-tsc-v1,target=/var/cache/workspacex-contracts-tsc,sharing=locked \
+    pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json --incremental --tsBuildInfoFile /var/cache/workspacex-contracts-tsc/contracts.tsbuildinfo --diagnostics \
+ && printf typechecked > /contracts-typecheck.ok
+
+FROM build-dependencies AS builder
+# Build the embedded app before copying workspace sources.
 COPY apps/aidt-studio ./apps/aidt-studio
 RUN --network=none pnpm --filter @workspacex/aidt-studio build
-COPY packages/contracts ./packages/contracts
-RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json
 COPY packages ./packages
 COPY shared ./shared
 COPY skills/localizations ./skills/localizations
@@ -44,9 +52,11 @@ RUN --network=none --mount=type=cache,id=workspacex-next-${NEXT_PUBLIC_ENABLE_AI
  && cp -r apps/aidt-studio/dist/. apps/web/public/_aidt/ \
  && test -f apps/web/public/_aidt/index.html \
  && if test -d apps/web/.next/cache/webpack; then echo "Next.js webpack cache present"; else echo "Next.js webpack cache empty"; fi \
- && NEXT_WEBPACK_LOGGING=summary-server,summary-client WORKSPACEX_RELEASE_BUILD=1 NODE_OPTIONS=--max-old-space-size=3072 pnpm --filter web build \
+ && NEXT_WEBPACK_LOGGING=summary-server,summary-client WORKSPACEX_RELEASE_BUILD=1 NODE_OPTIONS=--max-old-space-size=3072 node apps/web/scripts/with-release-typecheck.mjs pnpm --filter web build \
  && test -f apps/web/.next/standalone/apps/web/server.js \
  && node apps/web/scripts/assert-runtime-image-dependencies.mjs apps/web/.next/standalone
+COPY --from=contracts-check /contracts-typecheck.ok /contracts-typecheck.ok
+
 # A clean runtime starts from the same pinned base: no builder dependencies/cache layers.
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /opt/workspacex

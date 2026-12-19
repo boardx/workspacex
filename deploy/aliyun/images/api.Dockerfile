@@ -45,14 +45,22 @@ COPY --chown=node:node apps/api/package.json ./apps/api/
 COPY --chown=node:node apps/local-asr-gateway/package.json ./apps/local-asr-gateway/
 COPY --chown=node:node apps/skill-sandbox/package.json ./apps/skill-sandbox/
 
-FROM sources AS build
+FROM sources AS build-dependencies
 COPY --chown=node:node apps/web/package.json ./apps/web/
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter @repo/api... --filter web...
 # Match the Web release build heap budget for TypeScript's full program.
 ENV NODE_OPTIONS=--max-old-space-size=3072
-# Keep the standalone contracts check reusable across application changes.
-COPY --from=api-source --chown=node:node /opt/workspacex/packages/contracts/ ./packages/contracts/
-RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json
+
+# Share incremental diagnostics with Web on the same builder. Only this
+# stage can produce the marker required by the application build.
+FROM build-dependencies AS contracts-check
+COPY packages/contracts/tsconfig.json packages/contracts/tsconfig.release.json ./packages/contracts/
+COPY packages/contracts/src ./packages/contracts/src
+RUN --network=none --mount=type=cache,id=workspacex-contracts-tsc-v1,target=/var/cache/workspacex-contracts-tsc,sharing=locked \
+    pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json --incremental --tsBuildInfoFile /var/cache/workspacex-contracts-tsc/contracts.tsbuildinfo --diagnostics \
+ && printf typechecked > /contracts-typecheck.ok
+
+FROM build-dependencies AS build
 COPY --from=api-source --chown=node:node /opt/workspacex/ ./
 # TypeScript revalidates changed inputs and their dependents. Only compiler
 # state is shared. The success marker must come from this build's check.
@@ -63,6 +71,8 @@ RUN --network=none --mount=type=cache,id=workspacex-api-tsc-v1,target=/var/cache
 # depends on the Web source tree, so a page edit never invalidates API tsc.
 COPY --chown=node:node apps/web ./apps/web
 RUN --network=none node apps/api/scripts/build-board-thumbnail-renderer.mjs
+COPY --from=contracts-check /contracts-typecheck.ok /contracts-typecheck.ok
+
 # Only production dependencies enter the distributed runtime layers.
 FROM sources AS runtime
 ARG ENABLE_AIDT_MODULE=1

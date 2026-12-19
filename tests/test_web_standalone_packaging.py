@@ -34,14 +34,16 @@ class WebStandalonePackaging(unittest.TestCase):
     def test_builder_requires_actual_standalone_entry(self):
         text=(ROOT/'deploy/aliyun/images/web.Dockerfile').read_text()
         self.assertIn('test -f apps/web/.next/standalone/apps/web/server.js',text)
-        self.assertIn('RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json',text)
+        self.assertIn('pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json',text)
 
     def test_web_edits_reuse_prerequisites_but_still_build_and_validate_the_app(self):
         dockerfile = (ROOT / 'deploy/aliyun/images/web.Dockerfile').read_text()
-        before, after = dockerfile.split('COPY apps/web ./apps/web\n')
-        steps = ['pnpm install --frozen-lockfile', 'COPY apps/aidt-studio ./apps/aidt-studio',
-                 'pnpm --filter @workspacex/aidt-studio build', 'COPY packages/contracts ./packages/contracts',
-                 'pnpm --filter @repo/contracts exec tsc']
+        dependencies = dockerfile.split('FROM ${NODE_IMAGE} AS build-dependencies\n')[1].split('\nFROM ',1)[0]
+        self.assertIn('pnpm install --frozen-lockfile', dependencies)
+        self.assertNotIn('COPY packages/contracts/src', dependencies)
+        builder = dockerfile.split('FROM build-dependencies AS builder\n')[1].split('\nFROM ',1)[0]
+        before, after = builder.split('COPY apps/web ./apps/web\n')
+        steps = ['COPY apps/aidt-studio ./apps/aidt-studio', 'pnpm --filter @workspacex/aidt-studio build']
         positions = [before.index(step) for step in steps]
         self.assertEqual(positions, sorted(positions))
         for copy in ('COPY packages ./packages', 'COPY shared ./shared'):
@@ -57,7 +59,7 @@ class WebStandalonePackaging(unittest.TestCase):
 
     def test_api_checks_survive_web_edits_but_renderer_sees_current_web_sources(self):
         dockerfile = (ROOT / 'deploy/aliyun/images/api.Dockerfile').read_text()
-        build = dockerfile.split('FROM sources AS build\n')[1].split('FROM sources AS runtime\n')[0]
+        build = dockerfile.split('FROM build-dependencies AS build\n')[1].split('FROM sources AS runtime\n')[0]
         before, after = build.split('COPY --chown=node:node apps/web ./apps/web\n')
         self.assertIn('pnpm --filter @repo/api exec tsc -p tsconfig.release.json', before)
         self.assertIn('RUN --network=none node apps/api/scripts/build-board-thumbnail-renderer.mjs', after)
