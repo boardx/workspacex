@@ -32,14 +32,16 @@ import { WebRtcVoiceMesh } from "@/lib/workspace-messaging/webrtc-voice-mesh";
 import { computeSpatialAudioGain } from "@/lib/workspace-messaging/audio-cues";
 import type { SpatialReactionBurst } from "./spatial-meeting-scene";
 import { UserPresenceAvatar } from "./presence-badge";
+import { WorkspaceXButterflyLoader } from "@/components/shell/workspacex-butterfly-loader";
 
 const SpatialMeetingScene = dynamic(
   () => import("./spatial-meeting-scene").then((m) => m.SpatialMeetingScene),
   {
     ssr: false,
     loading: () => (
-      <div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">
-        正在载入 3D 空间会议室…
+      <div role="status" className="flex h-full flex-col items-center justify-center gap-3 bg-background/80">
+        <WorkspaceXButterflyLoader size="md" showProgressTrack />
+        <span className="text-xs text-muted-foreground">正在载入 3D 空间会议室…</span>
       </div>
     ),
   },

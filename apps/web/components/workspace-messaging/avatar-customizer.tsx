@@ -11,7 +11,7 @@ const SKIN_TONES = ["#f4d1bc", "#d8ab8e", "#b98462", "#8d5b3e", "#5c3b28"] as co
 const HAIR_COLORS = ["#2c2e35", "#6b4423", "#b58143", "#c84b31", "#4b5563", "#e2e8f0"] as const;
 const OUTFIT_COLORS = ["#3b6e66", "#2563eb", "#4f46e5", "#b45309", "#be123c", "#1e293b", "#0f766e"] as const;
 
-export function AvatarCustomizerDialog({
+export const AvatarCustomizerDialog = React.memo(function AvatarCustomizerDialog({
   open,
   onOpenChange,
   avatar,
@@ -52,7 +52,7 @@ export function AvatarCustomizerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="animate-wsx-card-enter motion-reduce:animate-none max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <UserCheck className="h-4 w-4 text-primary" />定制我的 3D Avatar 化身
@@ -190,4 +190,4 @@ export function AvatarCustomizerDialog({
       </DialogContent>
     </Dialog>
   );
-}
+});

@@ -156,7 +156,7 @@ function disposeObject3D(root: THREE.Object3D): void {
  * - Real-time Yjs whiteboard projected onto the conference wall screen
  * - Interactive seat selection, camera presets, WebGL fallback, and clean GPU disposal
  */
-export function SpatialMeetingScene({
+export const SpatialMeetingScene = React.memo(function SpatialMeetingScene({
   objects,
   participants,
   selfUserId,
@@ -344,6 +344,7 @@ export function SpatialMeetingScene({
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
+      if (typeof document !== "undefined" && document.hidden) return;
       const elapsed = (now - startTime) / 1000;
       if (!reducedMotion) {
         for (const child of avatarsGroup.children) {
@@ -375,6 +376,16 @@ export function SpatialMeetingScene({
     };
     rafId = requestAnimationFrame(tick);
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setFailed(true);
+    };
+    const onContextRestored = () => {
+      setFailed(false);
+    };
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
+
     return () => {
       savedPoseRef.current = {
         pos: [camera.position.x, camera.position.y, camera.position.z],
@@ -383,6 +394,8 @@ export function SpatialMeetingScene({
       transitionRef.current = null;
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
       controls.removeEventListener("start", cancelTransition);
       controls.dispose();
       boardUpdaterRef.current = null;
@@ -483,7 +496,7 @@ export function SpatialMeetingScene({
       disposeObject3D(child);
     }
     const byUser = new Map(participants.map((p) => [p.userId, p.seatIndex]));
-    for (const burst of reactions) {
+    for (const burst of reactions.slice(-24)) {
       const seatIdx = (byUser.get(burst.userId) ?? 0) % SEAT_COORDINATES.length;
       const coord = SEAT_COORDINATES[seatIdx]!;
       const sprite = makeEmojiSprite(burst.emoji);
@@ -567,13 +580,14 @@ export function SpatialMeetingScene({
               type="button"
               disabled={Boolean(occupant && !isMine)}
               onClick={() => onSelectSeat(idx)}
+              aria-label={occupant ? `座位 ${idx + 1}：${occupant.displayName}` : `入座座位 ${idx + 1}`}
               title={occupant ? `${seat.label}: ${occupant.displayName}` : `入座 ${seat.label}`}
               className={
                 isMine
-                  ? "rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground"
+                  ? "rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   : occupant
                     ? "cursor-not-allowed rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
-                    : "rounded-full px-2 py-0.5 text-[11px] text-card-foreground transition-colors hover:bg-muted"
+                    : "rounded-full px-2 py-0.5 text-[11px] text-card-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               }
             >
               {idx + 1}
@@ -588,4 +602,4 @@ export function SpatialMeetingScene({
       </div>
     </div>
   );
-}
+});
