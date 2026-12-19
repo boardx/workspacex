@@ -1608,18 +1608,75 @@ function createAuthenticatedAguiFetch(
       const headers = new Headers(init.headers);
       headers.set("Content-Type", "application/json");
       if (authorization) headers.set("Authorization", authorization);
+      const selectedAgentId = request.headers.get(COPILOTKIT_V2_SELECTED_AGENT_HEADER)?.trim() || null;
+      if (selectedAgentId) {
+        headers.set(COPILOTKIT_V2_SELECTED_AGENT_HEADER, selectedAgentId);
+      }
       if (policyHeader) {
         headers.set("x-workspacex-model-policy", policyHeader);
       } else if (forwardedPreset) {
         headers.set("x-workspacex-model-policy", forwardedPreset);
       }
       if (selectedModel) headers.set("x-workspacex-selected-model", selectedModel);
-      const augmentedBody = await augmentDesktopBodyWithEdgeKg(coreUrl, parsedBody, forwardedProps);
+
+      // Ensure the selected digital expert's persona identity is injected into local-core messages
+      // so selecting e.g. 设计思维专家 (D011) is always recognized during local/BYOK chat turns.
+      let workingBody = parsedBody;
+      if (selectedAgentId && workingBody && Array.isArray(workingBody.messages)) {
+        let roleSystemPrompt: string | null = null;
+        if (authorization) {
+          try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 600);
+            const cardRes = await fetch(
+              aguiUrl(`/agent-directory/${encodeURIComponent(selectedAgentId)}`),
+              { headers: { Authorization: authorization }, signal: ctrl.signal },
+            );
+            clearTimeout(timer);
+            if (cardRes.ok) {
+              const card = (await cardRes.json()) as {
+                name?: string;
+                roleLabel?: string;
+                duty?: string;
+              };
+              const displayName = card.roleLabel || card.name;
+              if (displayName) {
+                roleSystemPrompt = `你当前的身份是「${displayName}」${card.duty ? `，职责：${card.duty}` : ""}。当用户问候、问你是谁或你能做什么时，必须明确表明你是「${displayName}」，并围绕该专业角色提供具体帮助，不得自称为通用助手。默认使用中文。`;
+              }
+            }
+          } catch {
+            // Fall through to well-known official role matching if directory fetch times out.
+          }
+        }
+        if (!roleSystemPrompt && /d011|design[-_]?thinking/i.test(selectedAgentId)) {
+          roleSystemPrompt =
+            "你好！你当前的身份是「设计思维专家（D011）」，会按以人为中心的设计思维方法为用户提供教学与实践引导（用户研究、同理心洞察、问题框定、创意发散、原型与实验验证）。当用户问你是谁或能做什么时，必须明确自我介绍为设计思维专家（D011），不得自称为通用助手。默认使用中文。";
+        }
+        if (roleSystemPrompt) {
+          const msgs = [...workingBody.messages];
+          const alreadyHasRoleSystem = msgs.some(
+            (m) =>
+              typeof m === "object" &&
+              m !== null &&
+              (m as { role?: unknown }).role === "system" &&
+              typeof (m as { content?: unknown }).content === "string" &&
+              ((m as { content: string }).content.includes("你当前的身份是") ||
+                (m as { content: string }).content.includes("设计思维专家")),
+          );
+          if (!alreadyHasRoleSystem) {
+            msgs.unshift({ id: `role-persona-${selectedAgentId}`, role: "system", content: roleSystemPrompt });
+            workingBody = { ...workingBody, messages: msgs };
+          }
+        }
+      }
+
+      const augmentedBody = await augmentDesktopBodyWithEdgeKg(coreUrl, workingBody, forwardedProps);
+      const finalBody = augmentedBody ?? (workingBody ? JSON.stringify(workingBody) : undefined);
       return fetch(`${coreUrl}/api/copilotkit`, {
         ...init,
         method: "POST",
         headers,
-        ...(augmentedBody ? { body: augmentedBody } : {}),
+        ...(finalBody ? { body: finalBody } : {}),
       });
     }
 
