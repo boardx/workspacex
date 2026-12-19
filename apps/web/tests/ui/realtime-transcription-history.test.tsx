@@ -213,6 +213,16 @@ describe("实时转录历史工作台", () => {
     expect(document.title).toBe("录音转写");
   });
 
+  it("does not claim missing audio when the very first connection never reached capture", async () => {
+    api.openAsr.mockRejectedValueOnce(new TypeError("offline"));
+    renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    expect(await screen.findByText("正在重连")).toBeVisible();
+    expect(screen.queryByText(/断线期间的音频未转录/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+  });
+
   it("offers manual reconnect after five failed retries and stops retrying", async () => {
     renderHistory();
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
