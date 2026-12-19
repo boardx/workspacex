@@ -10,8 +10,11 @@ import { GraphicView } from "./graphic-view";
 import { objectiveBlock, type Draft } from "./paper";
 import type { Block, Paper } from "./types";
 
-function Content({ block, en }: { block: Block; en: boolean }) {
-  if (block.kind === "graphic") return <GraphicView graphic={block} en={en} />;
+type ReportFormat = "docx" | "pdf" | "md";
+const formatNames = { docx: "Word", pdf: "PDF", md: "Markdown" };
+
+function Content({ block, en, canShare }: { block: Block; en: boolean; canShare: boolean }) {
+  if (block.kind === "graphic") return <GraphicView graphic={block} en={en} canShare={canShare} />;
   if (block.kind === "table")
     return (
       <figure className="space-y-2">
@@ -75,7 +78,18 @@ function EditPaper({
 }) {
   const [working, setWorking] = useState(paper);
   const [goal, setGoal] = useState(objective);
+  const [beforeReset, setBeforeReset] = useState<{ working: Paper; goal: string }>();
+  const editor = useRef<HTMLDivElement>(null);
+  function locateMissing() {
+    const field = editor.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!field) return;
+    const chapter = field.closest("details");
+    if (chapter) chapter.open = true;
+    field.focus();
+    field.scrollIntoView?.({ block: "center" });
+  }
   function apply() {
+    if (!changed || discard || invalid) return;
     const chapters = working.chapters.map((c, i) => {
       if (i !== 0) return c;
       const rest = c.blocks.filter((b) => !("purpose" in b && b.purpose === "objective"));
@@ -86,13 +100,25 @@ function EditPaper({
   const en = paper.english;
   const [discard, setDiscard] = useState(false);
   const lastField = useRef<HTMLElement | null>(null);
-  const invalid =
-    !working.title.trim() ||
-    !working.audience.trim() ||
-    !working.summary.trim() ||
-    working.chapters.some((c) => !c.title.trim());
+  const missing = [
+    !working.title.trim() && (en ? "Title" : "报告标题"),
+    !working.audience.trim() && (en ? "Audience" : "阅读对象"),
+    !working.summary.trim() && (en ? "Summary" : "执行摘要"),
+    ...working.chapters.map((c, i) => !c.title.trim() && (c.label || (en ? "Chapter " + (i + 1) : "第 " + (i + 1) + " 章"))),
+  ].filter(Boolean);
+  const invalid = missing.length > 0;
   const changed =
-    goal !== objective || (working !== paper && JSON.stringify(working) !== JSON.stringify(paper));
+    goal.trim() !== objective.trim() ||
+    working.title !== paper.title || working.audience !== paper.audience || working.summary !== paper.summary ||
+    working.chapters.some((chapter, i) => {
+      const original = paper.chapters[i]!;
+      if (chapter === original) return false;
+      if (chapter.title !== original.title) return true;
+      return chapter.blocks.some((block, j) => {
+        const before = original.blocks[j]!;
+        return "text" in block && "text" in before && block.text !== before.text;
+      });
+    });
   const area = "w-full rounded-md border border-border bg-card p-3 text-14";
   return (
     <Dialog
@@ -105,7 +131,9 @@ function EditPaper({
       }}
     >
       <DialogContent
+        ref={editor}
         className="max-w-2xl overflow-y-auto"
+        onChangeCapture={() => { if (beforeReset) setBeforeReset(undefined); }}
         onFocusCapture={({ target }) => {
           if (target instanceof HTMLElement && target.matches("input, textarea, summary")) {
             lastField.current = target;
@@ -116,11 +144,11 @@ function EditPaper({
             (e.ctrlKey || e.metaKey) &&
             e.key === "Enter" &&
             !e.nativeEvent.isComposing &&
-            !invalid &&
             !discard
           ) {
             e.preventDefault();
-            apply();
+            if (invalid) locateMissing();
+            else apply();
           }
         }}
       >
@@ -135,6 +163,7 @@ function EditPaper({
           <Input
             maxLength={240}
             value={working.title}
+            required aria-invalid={!working.title.trim() || undefined}
             onChange={(e) => setWorking({ ...working, title: e.target.value })}
           />
         </label>
@@ -143,6 +172,7 @@ function EditPaper({
           <Input
             maxLength={80}
             value={working.audience}
+            required aria-invalid={!working.audience.trim() || undefined}
             onChange={(e) => setWorking({ ...working, audience: e.target.value })}
           />
         </label>
@@ -156,6 +186,7 @@ function EditPaper({
             rows={4}
             className={area}
             value={working.summary}
+            required aria-invalid={!working.summary.trim() || undefined}
             onChange={(e) => setWorking({ ...working, summary: e.target.value })}
           />
         </label>
@@ -164,23 +195,34 @@ function EditPaper({
           <Button
             size="sm"
             variant="ghost"
-            disabled={!changed}
+            disabled={!changed && !beforeReset}
             onClick={() => {
+              if (beforeReset) {
+                setWorking(beforeReset.working);
+                setGoal(beforeReset.goal);
+                setBeforeReset(undefined);
+                return;
+              }
+              setBeforeReset({ working, goal });
               setWorking(paper);
               setGoal(objective);
               setDiscard(false);
             }}
           >
-            {en ? "Reset edits" : "重置本次修改"}
+            {beforeReset ? (en ? "Undo reset" : "撤销重置") : (en ? "Reset edits" : "重置本次修改")}
           </Button>
         </div>
         {working.chapters.map((c, i) => (
           <details key={i} className="rounded-md border border-border p-3">
-            <summary className="cursor-pointer text-14 font-medium">{c.label}</summary>
+            <summary className="cursor-pointer text-14 font-medium">
+              {c.label}
+              {!c.title.trim() && <span className="ml-2 text-12 text-destructive">{en ? "Title required" : "请填写章节标题"}</span>}
+            </summary>
             <Input
               className="mt-2"
               aria-label={c.label}
               value={c.title}
+              required aria-invalid={!c.title.trim() || undefined}
               onChange={(e) =>
                 setWorking({
                   ...working,
@@ -214,13 +256,17 @@ function EditPaper({
           </details>
         ))}
         {invalid && (
-          <p className="text-13 text-destructive" role="alert">
-            {en
-              ? "Fill in the title, audience, summary and chapter titles."
-              : "请填写报告标题、阅读对象、执行摘要和所有章节标题。"}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 break-words text-13 text-destructive" role="alert">
+              {en ? "Required fields missing (" + missing.length + "). Complete " + missing[0] + " first."
+                : "有 " + missing.length + " 个必填项未填，请先补全「" + missing[0] + "」。"}
+            </p>
+            <Button size="sm" variant="outline" onClick={locateMissing}>
+              {en ? "Go to first missing field" : "定位首个未填项"}
+            </Button>
+          </div>
         )}
-        <Button variant="primary" disabled={invalid} onClick={() => apply()}>
+        <Button variant="primary" disabled={invalid || !changed} onClick={apply}>
           {en ? "Apply edits" : "保存修改"}
         </Button>
         <Dialog open={discard} onOpenChange={setDiscard}>
@@ -254,6 +300,7 @@ function EditPaper({
 
 export function Reader({
   draft,
+  onExportingChange,
   stale,
   undo,
   redo,
@@ -262,6 +309,7 @@ export function Reader({
   onBack,
 }: {
   draft: Draft;
+  onExportingChange?: (busy: boolean) => void;
   stale: boolean;
   undo?: () => void;
   redo?: () => void;
@@ -273,24 +321,72 @@ export function Reader({
   const en = paper.english;
   const [selected, setSelected] = useState(0);
   const [query, setQuery] = useState("");
+  const chapterSearch = useRef<HTMLInputElement>(null);
+  const chapterList = useRef<HTMLDivElement>(null);
+  const [cursor, setCursor] = useState<number>();
   const matches = paper.chapters.map((c, i) => (matchesChapter(c, query) ? i : -1)).filter((i) => i >= 0);
+  const candidate = cursor !== undefined && matches.includes(cursor) ? cursor : undefined;
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [preparing, setPreparing] = useState<ReportFormat>();
+  const busy = preparing !== undefined;
+  const [failed, setFailed] = useState<{ format: ReportFormat; draft: Draft }>();
+  useEffect(() => {
+    if (!busy || !onExportingChange) return;
+    onExportingChange(true);
+    return () => onExportingChange(false);
+  }, [busy, onExportingChange]);
   const article = useRef<HTMLElement>(null);
   const toc = en ? "Contents" : "报告目录";
   const number = (i: number) => String(i + 1).padStart(2, "0");
   const navigate = (index: number) => {
     const section = article.current?.querySelectorAll("section")[index];
     if (section) {
+      setCursor(undefined);
       section.focus({ preventScroll: true });
       section.scrollIntoView?.({ block: "start" });
       setSelected(index);
     }
   };
+  function clearChapterSearch() {
+    setQuery("");
+    setCursor(undefined);
+    chapterSearch.current?.focus();
+  }
+  function chapterKey(event: React.KeyboardEvent, chapter?: number) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (event.key === "Escape" && query) {
+      event.preventDefault();
+      event.stopPropagation();
+      clearChapterSearch();
+      return;
+    }
+    if (!matches.length) return;
+    const currentIndex = chapter ?? candidate;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (!event.repeat) navigate(currentIndex ?? matches[0]!);
+      return;
+    }
+    const position = currentIndex === undefined ? -1 : matches.indexOf(currentIndex);
+    const last = matches.length - 1;
+    const target = event.key === "Home" ? 0 : event.key === "End" ? last
+      : event.key === "ArrowDown" ? Math.min(position + 1, last)
+      : event.key === "ArrowUp" ? (position < 0 ? last : Math.max(0, position - 1)) : undefined;
+    if (target === undefined) return;
+    event.preventDefault();
+    const button = chapterList.current?.querySelectorAll("button")[target];
+    if (chapter !== undefined) button?.focus();
+    else setCursor(matches[target]);
+    button?.scrollIntoView?.({ block: "nearest" });
+  }
   useEffect(() => {
+    // Each generated report owns a new cover. Edits and their history retain it.
     setSelected(0);
     setQuery("");
+    setCursor(undefined);
+  }, [paper.cover, paper.kind, paper.scope]);
+  useEffect(() => {
     if (!article.current || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -304,15 +400,15 @@ export function Reader({
     );
     article.current.querySelectorAll("section").forEach((s) => observer.observe(s));
     return () => observer.disconnect();
-  }, [paper.chapters]);
+  }, [paper.chapters.length]);
   const current = useRef<Draft | undefined>(undefined);
   useEffect(() => {
     current.current = stale ? undefined : draft;
   }, [draft, stale]);
-  const download = async (format: "docx" | "pdf" | "md") => {
+  const download = async (format: ReportFormat) => {
     if (stale || !exportable || busy || !article.current) return;
-    setBusy(true);
-    setFailed(false);
+    setPreparing(format);
+    setFailed(undefined);
     try {
       if (format !== "pdf") {
         const blob =
@@ -337,9 +433,9 @@ export function Reader({
           () => !!article.current && current.current === draft,
         );
     } catch {
-      setFailed(true);
+      if (current.current === draft) setFailed({ format, draft });
     } finally {
-      setBusy(false);
+      setPreparing(undefined);
     }
   };
   return (
@@ -350,6 +446,7 @@ export function Reader({
             variant="ghost"
             size="sm"
             aria-label={en ? "Back to dashboard" : "返回看板"}
+            disabled={busy}
             onClick={onBack}
           >
             <ChevronLeft className="size-4" aria-hidden />
@@ -433,38 +530,52 @@ export function Reader({
             : "报告中含有低于披露门槛的分组、选项或日期，仅供内部查看，已停用导出。"}
         </p>
       )}
-      {failed && (
-        <p role="alert" className="text-13 text-destructive">
-          {en ? "Export failed. Please retry." : "导出失败，请重试。"}
-        </p>
+      {failed && failed.draft === draft && !stale && exportable && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-13 text-destructive">
+          {failed.format === "pdf"
+            ? (en ? "Unable to prepare the print preview." : "无法准备 PDF 打印预览。")
+            : (en ? `Unable to create the ${formatNames[failed.format]} file.` : `无法生成 ${formatNames[failed.format]} 文件。`)}
+          <Button size="sm" variant="outline" onClick={() => void download(failed.format)}>
+            {(en ? "Retry " : "重试导出 ") + formatNames[failed.format]}
+          </Button>
+        </div>
       )}
-      {busy && <p role="status">{en ? "Preparing charts…" : "正在准备图表…"}</p>}
+      {preparing && <p role="status" className="text-13 text-muted-foreground">{en
+        ? `Preparing ${formatNames[preparing]}… Keep this page open.`
+        : `正在准备 ${formatNames[preparing]}，请保持当前页面打开。`}</p>}
       <div className="mx-auto grid max-w-6xl items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
         <nav aria-label={toc} className="sticky top-0 z-10 min-w-0 bg-background py-2 lg:top-4">
           <h2 className="mb-3 hidden px-3 text-16 font-semibold lg:block">{toc}</h2>
           <Input
+            ref={chapterSearch}
             type="search"
             className="mb-2"
             value={query}
             aria-label={en ? "Search chapters" : "搜索报告章节"}
             placeholder={en ? "Search text and tables" : "搜索正文与表格"}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Escape") setQuery("");
-              if (e.key === "Enter" && matches.length) navigate(matches[0]!);
-            }}
+            onChange={e => { setQuery(e.target.value); setCursor(undefined); }}
+            onBlur={() => setCursor(undefined)}
+            onKeyDown={e => chapterKey(e)}
           />
-          {query.trim() && (
-            <p className="mb-2 text-12 text-muted-foreground" role="status">
-              {en ? matches.length + " matching chapters" : "匹配 " + matches.length + " 个章节"}
+          {query.trim() && !matches.length ? (
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+              <p role="status" className="text-12 text-muted-foreground">{en ? "No matching chapters" : "没有匹配的章节"}</p>
+              <Button type="button" variant="ghost" size="sm" onClick={clearChapterSearch}>
+                {en ? "Clear search" : "清除搜索"}
+              </Button>
+            </div>
+          ) : (query.trim() || candidate !== undefined) && (
+            <p className="mb-2 break-words text-12 text-muted-foreground" role="status">
+              {candidate !== undefined
+                ? `${matches.indexOf(candidate) + 1} / ${matches.length} · ${paper.chapters[candidate]!.label}`
+                : en ? matches.length + " matching chapters" : "匹配 " + matches.length + " 个章节"}
             </p>
           )}
           <select
             className="h-10 w-full rounded-lg border border-border bg-card px-2 text-14 lg:hidden"
             aria-label={toc}
             disabled={!matches.length}
-            value={matches.includes(selected) ? selected : ""}
+            value={candidate ?? (matches.includes(selected) ? selected : "")}
             onChange={(e) => navigate(Number(e.target.value))}
           >
             {!matches.includes(selected) && (
@@ -512,7 +623,7 @@ export function Reader({
               →
             </Button>
           </div>
-          <div className="hidden max-h-[60vh] space-y-1 overflow-y-auto lg:block">
+          <div ref={chapterList} className="hidden max-h-[60vh] space-y-1 overflow-y-auto lg:block">
             {paper.chapters.map(
               (c, i) =>
                 matches.includes(i) && (
@@ -520,9 +631,10 @@ export function Reader({
                     key={i}
                     type="button"
                     onClick={() => navigate(i)}
+                    onKeyDown={event => chapterKey(event, i)}
                     aria-current={i === selected ? "location" : undefined}
                     className={
-                      i === selected
+                      i === (candidate ?? selected)
                         ? "w-full rounded-lg bg-accent px-3 py-3 text-left text-13 font-medium text-accent-foreground"
                         : "w-full rounded-lg px-3 py-3 text-left text-13 text-muted-foreground transition-colors hover:bg-muted"
                     }
@@ -569,7 +681,7 @@ export function Reader({
                 <h2 className="mt-1 text-20 font-semibold">{chapter.title}</h2>
               </div>
               {chapter.blocks.map((block, j) => (
-                <Content key={j} block={block} en={en} />
+                <Content key={j} block={block} en={en} canShare={exportable && !stale && !busy} />
               ))}
             </section>
           ))}

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ZoomIn } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { FigureActions } from "./figure-actions";
 import type { Graphic } from "./types";
 
 // Render escaped SVG as inert image data in the reader, enlarged view and print frame.
@@ -10,10 +11,12 @@ export function GraphicView({
   graphic,
   en,
   hideTitle = false,
+  canShare = false,
 }: {
   graphic: Graphic;
   en: boolean;
   hideTitle?: boolean;
+  canShare?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -98,6 +101,7 @@ export function GraphicView({
             <Button variant="ghost" size="sm" onClick={() => setZoom(0)}>
               {en ? "Fit" : "适应宽度"}
             </Button>
+            {open && canShare && <FigureActions graphic={graphic} en={en} />}
           </div>
           <div className="max-h-[60vh] overflow-auto" tabIndex={0}>
             <div style={{ width: zoom ? zoom * 9 : "100%" }}>{img}</div>

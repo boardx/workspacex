@@ -54,6 +54,7 @@ export function InsightStudio({
   );
   const [active, setActive] = useState<ReportKind | "dashboard">("dashboard");
   const briefs = useRef(new Map<string, Briefs>());
+  const [exporting, setExporting] = useState(false);
   const [creating, setCreating] = useState<{ kind: ReportKind; key: string; saved?: Briefs }>();
   const [drafts, setDrafts] = useState<Drafts>({});
   const [previous, setPrevious] = useState<{ range: typeof range; drafts: Drafts }>();
@@ -148,6 +149,7 @@ export function InsightStudio({
                 size="sm"
                 variant="ghost"
                 aria-pressed={active === id}
+                disabled={exporting}
                 className={
                   active === id
                     ? "bg-accent px-2 text-accent-foreground sm:px-3"
@@ -261,6 +263,7 @@ export function InsightStudio({
       {draft ? (
         <Reader
           key={draft.paper.kind}
+          onExportingChange={setExporting}
           draft={draft}
           stale={draft.basis !== basis}
           undo={history?.undo.length ? () => step("undo") : undefined}
