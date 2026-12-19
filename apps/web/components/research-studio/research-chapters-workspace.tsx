@@ -11,8 +11,9 @@ import { prepareResearchOutline, researchPlanTitle, researchQuestionsForTitle } 
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
 
 type Outline = GuidedResearchRuntime["outline"];
-export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, onBack, onDirtyChange }: {
+export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, onBack, onDirtyChange, restore }: {
   runtime: GuidedResearchRuntime; disabled: boolean; onSave: (value: Outline) => void;
+  restore?: { outline: Outline; consumed: () => void };
   onOptimize: (value: Outline) => void; onNext?: () => void; onBack?: () => void; onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -31,6 +32,14 @@ export function ResearchChaptersWorkspace({ runtime, disabled, onSave, onNext, o
       previous.current = runtime.outline; setDeleted(null); setChapters(runtime.outline);
     }
   }, [runtime.outline]);
+  React.useEffect(() => {
+    if (!restore) return;
+    focusId.current = restore.outline.find(chapter => chapter.enabled && chapter.id === selectedId)?.id
+      ?? restore.outline.find(chapter => chapter.enabled)?.id ?? null;
+    setDeleted(null);
+    setChapters(restore.outline);
+    restore.consumed();
+  }, [restore, selectedId]);
   const enabled = chapters.filter((chapter) => chapter.enabled).sort((a, b) => a.order - b.order);
   const selected = enabled.find((chapter) => chapter.id === selectedId) ?? enabled[0];
   const index = enabled.findIndex((chapter) => chapter.id === selected?.id);

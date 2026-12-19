@@ -225,7 +225,7 @@ it("observes report conversation generation without classifying user intent in t
   });
   render(<GuidedResearchLive sessionId={initial.sessionId} onBack={vi.fn()} />);
   fireEvent.pointerDown(await screen.findByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "修改报告" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "让 AI 修改报告" }));
   const input = await screen.findByRole("textbox", { name: "研究对话" });
   expect(screen.getByTestId("research-report-document")).toHaveTextContent("旧报告");
   fireEvent.change(input, { target: { value: "重新生成报告" } });
@@ -371,7 +371,7 @@ describe("terminal stream recovery", () => {
     await act(async () => {});
     fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
     await act(async () => {});
-    fireEvent.click(screen.getByRole("menuitem", { name: "修改报告" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "让 AI 修改报告" }));
     fireEvent.change(screen.getByRole("textbox", { name: "研究对话" }), { target: { value: "保留我的报告修改" } });
     fireEvent.click(screen.getByRole("button", { name: "发送研究消息" }));
     await act(async () => {});
@@ -396,7 +396,7 @@ describe("terminal stream recovery", () => {
     await act(async () => {});
     fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
     await act(async () => {});
-    fireEvent.click(screen.getByRole("menuitem", { name: "修改报告" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "让 AI 修改报告" }));
     fireEvent.change(screen.getByRole("textbox", { name: "研究对话" }), { target: { value: "保留我的报告修改" } });
     fireEvent.click(screen.getByRole("button", { name: "发送研究消息" }));
     await act(async () => {});

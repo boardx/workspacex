@@ -38,6 +38,16 @@ test("research locale preserves the real intake, plan, saved report and history 
       const progress = page.getByTestId("research-flow-progress");
       if (new URL(page.url()).pathname === "/research") {
         await expect(progress).toHaveCount(0);
+      } else if (name === "report-en" || name === "report-history-en") {
+        await expect(progress).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Contents", exact: true })).toBeVisible();
+        if (name === "report-en") {
+          await page.getByRole("button", { name: "More actions", exact: true }).click();
+          for (const text of ["Confirm research details", "Research plan"]) {
+            await expect(page.getByRole("menuitem", { name: text, exact: true })).toBeVisible();
+          }
+          await page.keyboard.press("Escape");
+        }
       } else {
         await expect(progress).toHaveCount(1);
         for (const text of ["Confirm research details", "Research plan", "Generate report"]) {
@@ -118,13 +128,17 @@ test("research locale preserves the real intake, plan, saved report and history 
   expect(body.outline[0]!.title).toBe(rawPlan);
   await expect(page.getByTestId("research-report-document")).toContainText(body.report!.title);
   await expect(page.getByTestId("research-report-document")).toContainText("执行摘要");
-  await expect(page.getByTestId("guided-research-report-contents")).toContainText("Report contents");
+  const contents = page.getByRole("button", { name: "Contents", exact: true });
+  await expect(contents).toBeVisible();
   const terminalCommands = commands;
   await language("zh-CN");
   await expect(page.getByTestId("research-report-document")).toContainText("执行摘要");
+  await expect(page.getByRole("button", { name: "目录", exact: true })).toBeVisible();
   await language("en");
+  await page.getByRole("button", { name: "Share and export", exact: true }).click();
   await expect(page.getByRole("button", { name: "Generate PDF", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Generate Word", exact: true })).toBeEnabled();
+  await page.keyboard.press("Escape");
   expect(commands).toBe(terminalCommands);
   const unchanged = await page.request.get(runtimeUrl, { headers: { authorization: stream.request().headers()["authorization"]! } });
   expect(unchanged.ok()).toBe(true);
@@ -143,13 +157,14 @@ test("research locale preserves the real intake, plan, saved report and history 
     return saved.version > regeneration.request().postDataJSON().expectedVersion && !saved.busy && saved.completed && Boolean(saved.reportPrevious?.report);
   }, { timeout: 60_000 }).toBe(true);
   const history = page.getByTestId("research-report-history");
-  await expect(history.locator("summary")).toHaveText("Previous report · Historical content, read only");
-  await history.locator("summary").click();
+  await contents.click();
+  await page.getByRole("button", { name: "Version history", exact: true }).click();
+  await expect(history).toContainText("Previous report · Read only");
   const previousReport = history.getByRole("article");
   await expect(previousReport).toHaveCount(1);
   await expect(previousReport).toContainText(body.report!.title);
   await language("zh-CN");
-  await expect(history.locator("summary")).toHaveText("上一轮报告 · 历史内容，仅供查看");
+  await expect(history).toContainText("上一轮报告 · 只读");
   await language("en");
   await expect(previousReport).toContainText(body.report!.title);
   expect(commands).toBe(terminalCommands + 1);

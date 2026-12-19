@@ -209,7 +209,10 @@ describe("guided research session routing and lifecycle", () => {
     expect((await screen.findAllByText("有来源支持的结论")).length).toBeGreaterThan(0);
     for (const link of screen.getAllByRole("link", { name: "Official policy" })) expect(link).toHaveAttribute("href", "https://example.org/policy");
     fireEvent.click(screen.getByRole("button", { name: "完成研究" }));
-    expect(await screen.findByText("研究报告")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "完成研究" })).toBeNull());
+    expect(await screen.findByText(/^报告已完成/)).toBeVisible();
+    expect(screen.getByTestId("research-report-document")).toBeVisible();
+    expect(screen.getByRole("button", { name: "更多操作" })).toBeEnabled();
     expect(vi.mocked(executeResearchRuntime).mock.calls.map(([input]) => input)).toContainEqual(expect.objectContaining({ action: "complete", node: "report" }));
   });
   it("does not fabricate a report or citations when generation failed", async () => {

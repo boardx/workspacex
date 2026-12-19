@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, expect, it, vi } from "vitest";
 import { runtimeFixture } from "../guided-runtime-fixture";
 import { GuidedResearchLive } from "@/components/research-studio/guided-research-live";
-const { read, execute } = vi.hoisted(() => ({ read: vi.fn(), execute: vi.fn() }));
-vi.mock("@/lib/guided-research-api", () => ({ getResearchRuntime: read, getResearchRuntimeProgress: vi.fn(), executeResearchRuntime: execute, mergeResearchProgress: vi.fn((_current, next) => next) }));
+const { read, execute, progress } = vi.hoisted(() => ({ read: vi.fn(), execute: vi.fn(), progress: vi.fn() }));
+vi.mock("@/lib/guided-research-api", () => ({ getResearchRuntime: read, getResearchRuntimeProgress: progress, executeResearchRuntime: execute, mergeResearchProgress: vi.fn((_current, next) => next) }));
 vi.mock("@/lib/guided-research-memory", () => ({ readResearchMemory: () => undefined, getResearchMemoryScope: () => null, writeResearchMemory: vi.fn(), forgetResearchMemory: vi.fn(), readResearchOnce: (_id: string, _kind: string, _scope: string | null, read: () => Promise<unknown>) => read() }));
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
@@ -41,25 +41,76 @@ it("keeps a failed historical topic on the plan step until explicit retry", asyn
   expect(window.location.pathname).toBe("/research/grs-live/plan");
 });
 
+async function openChapters() {
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "调整报告章节" }));
+  return screen.findByRole("textbox", { name: "章节标题" });
+}
 async function editedChapter() {
   read.mockResolvedValue(runtimeFixture("report"));
   render(<GuidedResearchLive sessionId="grs-live" initialNode="report" visualStage="report" onBack={vi.fn()} />);
-  const summary = await screen.findByText("调整报告章节");
-  const details = summary.closest("details")!;
-  details.open = true; fireEvent(details, new Event("toggle"));
-  const input = await screen.findByRole("textbox", {name:"章节标题"});
+  const input = await openChapters();
   fireEvent.change(input, {target:{value:"编辑后的章节"}});
-  return details;
+  return input;
 }
-it("keeps unsaved chapter edits through collapse and reopening", async () => {
-  const details = await editedChapter();
-  details.open = false; fireEvent(details, new Event("toggle"));
-  expect(screen.getByDisplayValue("编辑后的章节")).toBeInTheDocument();
-  details.open = true; fireEvent(details, new Event("toggle"));
-  expect(await screen.findByRole("textbox", {name:"章节标题"})).toHaveValue("编辑后的章节");
+it("keeps unsaved chapter edits through returning to the report and reopening from More", async () => {
+  const input = await editedChapter();
+  fireEvent.click(screen.getByRole("button", { name: "返回正文" }));
+  expect(input).not.toBeVisible();
+  expect(screen.getByTestId("research-report-document")).toBeVisible();
+  expect(await openChapters()).toHaveValue("编辑后的章节");
   expect(screen.getByRole("button", {name:"保存章节结构"})).toBeEnabled();
   expect(execute).not.toHaveBeenCalled();
 });
+it("keeps failed chapter changes in the report editor and allows a retry", async () => {
+  execute.mockResolvedValueOnce({ ...runtimeFixture("report"), version: 5, errorCode: "RESEARCH_SAVE_FAILED" })
+    .mockResolvedValueOnce({ ...runtimeFixture("research"), version: 6 });
+  await editedChapter();
+  fireEvent.click(screen.getByRole("button", { name: "保存章节结构" }));
+  await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole("button", { name: "保存章节结构" })).toBeEnabled());
+  expect(screen.getByRole("textbox", { name: "章节标题" })).toHaveValue("编辑后的章节");
+  expect(screen.queryByTestId("guided-research-plan-panel")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "保存章节结构" }));
+  await waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+  expect(execute.mock.calls[1]?.[0]).toMatchObject({ action: "save_chapters", expectedVersion: 5 });
+});
+
+it.each([true, false])("respects the recovery choice after a disconnected chapter save (keep=%s)", async keep => {
+  await editedChapter();
+  execute.mockRejectedValueOnce(new Error("offline"));
+  const latest = runtimeFixture("report");
+  if (keep) latest.outline[0]!.title = "另一人修改的标题";
+  read.mockResolvedValueOnce({ ...latest, version: 5 });
+  fireEvent.click(screen.getByRole("button", { name: "保存章节结构" }));
+  const recovery = await screen.findByTestId("research-recovery");
+  fireEvent.click(within(recovery).getByText(/需要核对研究进度/));
+  const choice = await within(recovery).findByRole("button", { name: keep ? "继续编辑保留的内容" : "使用最新进度" });
+  await waitFor(() => expect(choice).toBeEnabled());
+  fireEvent.click(choice);
+  if (keep) {
+    expect(screen.getByRole("textbox", { name: "章节标题" })).toHaveValue("编辑后的章节");
+    expect(screen.getByRole("textbox", { name: "章节标题" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "保存章节结构" })).toBeEnabled();
+  } else {
+    expect(screen.getByTestId("research-report-document")).toBeVisible();
+    expect(await openChapters()).toHaveValue("政策章节");
+  }
+  expect(execute).toHaveBeenCalledTimes(1);
+});
+
+it("closes the chapter editor when polling confirms the save before the POST returns", async () => {
+  await editedChapter();
+  execute.mockImplementationOnce(() => new Promise(() => undefined));
+  progress.mockResolvedValueOnce({ ...runtimeFixture("research"), version: 5 });
+  fireEvent.click(screen.getByRole("button", { name: "保存章节结构" }));
+  await waitFor(() => expect(progress).toHaveBeenCalled(), { timeout: 3500 });
+  expect(await screen.findByTestId("research-report-primary-action")).toBeEnabled();
+  expect(screen.queryByTestId("research-chapters-workspace")).toBeNull();
+  expect(screen.queryByTestId("research-report-document")).toBeNull();
+  expect(execute).toHaveBeenCalledTimes(1);
+});
+
 it("regenerates from the unlocked server node after saving chapters", async () => {
   const next = {...runtimeFixture("research"), version:5};
   execute.mockResolvedValueOnce(next).mockResolvedValueOnce(runtimeFixture("report"));
