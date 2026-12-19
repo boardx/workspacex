@@ -988,3 +988,23 @@ fn aidt_engine_env_passes_models_gateway_and_isolated_ollama_port() {
         Some("45551")
     );
 }
+
+#[test]
+fn strip_windows_verbatim_prefix_normalizes_win32_and_unc_paths() {
+    assert_eq!(
+        strip_windows_verbatim_prefix(PathBuf::from(
+            r"\\?\C:\Users\Alice\AppData\Local\WorkspaceX\web-standalone\apps\web\server.js"
+        )),
+        PathBuf::from(
+            r"C:\Users\Alice\AppData\Local\WorkspaceX\web-standalone\apps\web\server.js"
+        )
+    );
+    assert_eq!(
+        strip_windows_verbatim_prefix(PathBuf::from(r"\\?\UNC\server\share\web-standalone")),
+        PathBuf::from(r"\\server\share\web-standalone")
+    );
+    assert_eq!(
+        strip_windows_verbatim_prefix(PathBuf::from("/Applications/WorkspaceX.app/Contents/Resources/web-standalone")),
+        PathBuf::from("/Applications/WorkspaceX.app/Contents/Resources/web-standalone")
+    );
+}

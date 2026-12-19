@@ -245,6 +245,19 @@ fn install_update(
     })
 }
 
+/// Strips the Windows verbatim UNC prefix (`\\?\`) returned by `std::fs::canonicalize()`
+/// so Node.js (`node.exe`) and Next.js standalone `server.js` receive clean Win32 paths.
+pub(crate) fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(unc_rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{unc_rest}"));
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        return PathBuf::from(rest);
+    }
+    path
+}
+
 fn resolve_web_standalone_dir(isolated_mode: bool) -> Option<(PathBuf, PathBuf, PathBuf)> {
     let node_bin_name = if cfg!(target_os = "windows") {
         "node.exe"
@@ -277,9 +290,12 @@ fn resolve_web_standalone_dir(isolated_mode: bool) -> Option<(PathBuf, PathBuf, 
         let server_js = dir.join("apps").join("web").join("server.js");
         let node_bin = dir.join(node_bin_name);
         if server_js.is_file() && node_bin.is_file() {
-            let c_dir = std::fs::canonicalize(&dir).unwrap_or(dir);
-            let c_node = std::fs::canonicalize(&node_bin).unwrap_or(node_bin);
-            let c_srv = std::fs::canonicalize(&server_js).unwrap_or(server_js);
+            let c_dir = strip_windows_verbatim_prefix(std::fs::canonicalize(&dir).unwrap_or(dir));
+            let c_node =
+                strip_windows_verbatim_prefix(std::fs::canonicalize(&node_bin).unwrap_or(node_bin));
+            let c_srv = strip_windows_verbatim_prefix(
+                std::fs::canonicalize(&server_js).unwrap_or(server_js),
+            );
             return Some((c_dir, c_node, c_srv));
         }
     }
@@ -1491,11 +1507,30 @@ pub fn run() {
     let aidt_engine_url_for_web = config.aidt_upstream.clone();
     let aidt_static_cwd = config.aidt_static_dir.clone();
 
+    let ollama_base_for_warmup = config
+        .ollama_base_url
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "http://127.0.0.1:11434".to_string());
     let handle = rt
         .block_on(start_gateway(config))
         .expect("failed to start workspacex-core local gateway");
     let gateway_url = handle.url.clone();
     let updater = handle.updater();
+
+    // Transparently warm up local Ollama in the background in normal desktop mode
+    // (never in isolated mode) so Windows/macOS users never have to launch Ollama manually.
+    if !is_isolated_mode {
+        let warmup_client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(2))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        let base_url = ollama_base_for_warmup;
+        rt.spawn(async move {
+            let _ = workspacex_core::ensure_ollama_running_silent(&warmup_client, &base_url, 16)
+                .await;
+        });
+    }
 
     let sidecar_registry_dir = isolated_profile
         .as_ref()

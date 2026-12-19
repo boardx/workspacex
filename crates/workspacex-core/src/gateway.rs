@@ -972,6 +972,125 @@ async fn core_models_delete(
     }
 }
 
+fn ollama_binary_candidates() -> Vec<String> {
+    let mut candidates: Vec<String> = Vec::new();
+    for env_key in ["WORKSPACEX_OLLAMA_BIN", "AIDT_OLLAMA_BIN"] {
+        if let Ok(val) = std::env::var(env_key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                candidates.push(trimmed.to_string());
+            }
+        }
+    }
+    candidates.push("ollama".to_string());
+    #[cfg(target_os = "macos")]
+    {
+        candidates.push("/usr/local/bin/ollama".to_string());
+        candidates.push("/opt/homebrew/bin/ollama".to_string());
+        candidates.push("/Applications/Ollama.app/Contents/Resources/ollama".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let trimmed = local_app_data.trim();
+            if !trimmed.is_empty() {
+                candidates.push(format!("{trimmed}\\Programs\\Ollama\\ollama.exe"));
+                candidates.push(format!("{trimmed}\\Ollama\\ollama.exe"));
+            }
+        }
+        if let Ok(program_files) = std::env::var("ProgramFiles") {
+            let trimmed = program_files.trim();
+            if !trimmed.is_empty() {
+                candidates.push(format!("{trimmed}\\Ollama\\ollama.exe"));
+            }
+        }
+        if let Ok(user_profile) = std::env::var("USERPROFILE") {
+            let trimmed = user_profile.trim();
+            if !trimmed.is_empty() {
+                candidates.push(format!("{trimmed}\\AppData\\Local\\Programs\\Ollama\\ollama.exe"));
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(exe_dir) = exe.parent() {
+                for rel in [
+                    exe_dir.join("aidt-engine").join("ollama-runtime").join("ollama.exe"),
+                    exe_dir
+                        .join("resources")
+                        .join("aidt-engine")
+                        .join("ollama-runtime")
+                        .join("ollama.exe"),
+                ] {
+                    if rel.is_file() {
+                        candidates.push(rel.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
+    }
+    candidates
+}
+
+/// Transparently checks whether local Ollama is reachable and, if not, silently launches
+/// `ollama serve` in the background (with `CREATE_NO_WINDOW` on Windows so no CMD window flashes).
+/// Returns `Ok(true)` if Ollama was newly started and became ready, `Ok(false)` if it was already
+/// running, or `Err(reason)` if Ollama is not installed or still warming up.
+pub async fn ensure_ollama_running_silent(
+    client: &reqwest::Client,
+    base_url: &str,
+    max_wait_polls: usize,
+) -> Result<bool, String> {
+    let tags_url = format!("{}/api/tags", base_url.trim_end_matches('/'));
+    if client
+        .get(&tags_url)
+        .timeout(Duration::from_secs(1))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
+    {
+        return Ok(false);
+    }
+
+    let mut spawned = false;
+    for bin in ollama_binary_candidates() {
+        let mut cmd = std::process::Command::new(&bin);
+        cmd.arg("serve")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // CREATE_NO_WINDOW keeps background Ollama completely invisible on Windows.
+            cmd.creation_flags(0x0800_0000);
+        }
+        if cmd.spawn().is_ok() {
+            spawned = true;
+            break;
+        }
+    }
+
+    if !spawned {
+        return Err("OLLAMA_NOT_INSTALLED".to_string());
+    }
+
+    for _ in 0..max_wait_polls {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if client
+            .get(&tags_url)
+            .timeout(Duration::from_secs(1))
+            .send()
+            .await
+            .map(|r| r.status().is_success())
+            .unwrap_or(false)
+        {
+            return Ok(true);
+        }
+    }
+
+    Err("OLLAMA_STARTING".to_string())
+}
+
 async fn core_models_start_ollama(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let isolated = state.is_isolated();
     let base = match state.resolve_ollama_base_url() {
@@ -1025,71 +1144,32 @@ async fn core_models_start_ollama(State(state): State<Arc<GatewayState>>) -> imp
             .into_response();
     }
 
-    let mut candidates: Vec<String> = vec!["ollama".to_string()];
-    #[cfg(target_os = "macos")]
-    {
-        candidates.push("/usr/local/bin/ollama".to_string());
-        candidates.push("/opt/homebrew/bin/ollama".to_string());
-        candidates.push("/Applications/Ollama.app/Contents/Resources/ollama".to_string());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-            candidates.push(format!("{local_app_data}\\Programs\\Ollama\\ollama.exe"));
-        }
-    }
-
-    let mut spawned = false;
-    for bin in candidates {
-        let res = std::process::Command::new(&bin)
-            .arg("serve")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-        if res.is_ok() {
-            spawned = true;
-            break;
-        }
-    }
-
-    if !spawned {
-        return Json(json!({
+    match ensure_ollama_running_silent(&state.client, &base, 16).await {
+        Ok(started) => Json(json!({
+            "ok": true,
+            "ollama_running": true,
+            "started": started,
+        }))
+        .into_response(),
+        Err(code) if code == "OLLAMA_NOT_INSTALLED" => Json(json!({
             "ok": false,
             "ollama_running": false,
+            "ollama_installed": false,
             "started": false,
+            "errorCode": "OLLAMA_NOT_INSTALLED",
             "error": "未找到本机 Ollama 可执行文件，请先下载安装 Ollama"
         }))
-        .into_response();
+        .into_response(),
+        Err(_) => Json(json!({
+            "ok": false,
+            "ollama_running": false,
+            "ollama_installed": true,
+            "started": true,
+            "errorCode": "OLLAMA_STARTING",
+            "error": "本地推理引擎正在后台启动，请稍候片刻"
+        }))
+        .into_response(),
     }
-
-    for _ in 0..10 {
-        tokio::time::sleep(Duration::from_millis(250)).await;
-        if state
-            .client
-            .get(&tags_url)
-            .timeout(Duration::from_secs(1))
-            .send()
-            .await
-            .map(|r| r.status().is_success())
-            .unwrap_or(false)
-        {
-            return Json(json!({
-                "ok": true,
-                "ollama_running": true,
-                "started": true,
-            }))
-            .into_response();
-        }
-    }
-
-    Json(json!({
-        "ok": false,
-        "ollama_running": false,
-        "started": true,
-        "error": "Ollama 正在启动中，请稍候点击刷新重试"
-    }))
-    .into_response()
 }
 
 async fn core_models_pull(
@@ -1249,6 +1329,12 @@ async fn core_models_pull(
                 }
             }
         }
+    }
+
+    // Transparently ensure local Ollama is running before pulling an Ollama model
+    // so users never have to manually launch Ollama first.
+    if !is_non_ollama && !state.is_isolated() {
+        let _ = ensure_ollama_running_silent(&state.client, &ollama_base, 16).await;
     }
 
     let is_resuming = previous.as_ref().map(|p| p.resumable).unwrap_or(false) || prev_dl > 0;
