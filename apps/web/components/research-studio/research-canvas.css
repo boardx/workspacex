@@ -159,3 +159,32 @@ button.research-start:hover { background:#93cdff }
   .research-composer [data-testid=research-skill-messages] { max-height:none; margin-top:0 }
 }
 .canvas-contents button[aria-pressed=true] { background:#dae5ef;font-weight:600 }
+.canvas-pop p {padding:8px 16px;font-size:13px;line-height:1.6;color:#444746}
+.canvas-pop .canvas-title {font-weight:600}
+.canvas-pop .canvas-search {position:sticky;top:0;background:white;border-radius:20px;margin:4px 12px;width:calc(100% - 24px);padding:9px 14px}
+.canvas-pop form button {width:auto;min-height:44px;border-radius:24px;margin-right:8px}
+.canvas-pop form button[type=submit]:enabled,.canvas-study button[aria-pressed=true] {background:#c2e7ff;color:#004a77}
+.canvas-pop fieldset {min-width:0}
+.canvas-tools :is(input,button,a):focus-visible,.canvas-material :is(button,select):focus-visible {outline:2px solid #185abc;outline-offset:-3px}
+.canvas-material {max-width:min(92vw,640px);overscroll-behavior:contain}
+.canvas-material :is(h3,blockquote,p) {overflow-wrap:anywhere;line-height:1.75}
+.canvas-material h3 {font-size:1.2rem;font-weight:600}
+.canvas-material blockquote {padding:14px 18px;background:#f0f4f9;color:#202124;border-radius:16px}
+.canvas-material select {min-height:44px;border:1px solid #a8b2c0;border-radius:12px;padding:4px 10px;background:transparent}
+.canvas-study {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.canvas-study button {min-height:44px;overflow-wrap:anywhere}
+.canvas-study progress,.canvas-material meter {accent-color:#185abc}
+.canvas-material button:disabled {cursor:not-allowed}
+.canvas-tools output {max-width:90vw;pointer-events:none}
+@media(max-width:480px){
+ .canvas-tools {gap:0}
+ .canvas-tools>div>button {padding-inline:6px;min-height:44px}
+ .canvas-tools .canvas-pop {max-height:min(36dvh,360px)}
+ .canvas-pop button {min-height:44px}
+ .canvas-material {padding:20px 16px}
+}
+@media(max-width:850px){
+ .canvas-create .canvas-pop:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .canvas-create form {grid-column:1/-1;min-width:0}
+ .canvas-create form input {min-height:32px}
+}
