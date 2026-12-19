@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ResourceCard, ResourceCardTags } from "@/components/ui/resource-card";
 import { TagFilterBar } from "@/components/ui/tag-filter-bar";
-import { searchPlaceholder } from "@/lib/tag-utils";
+import { matchesQuery, searchPlaceholder } from "@/lib/tag-utils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
@@ -51,8 +51,7 @@ type IntakeQuestion = designWorkbench.IntakeQuestion;
  *
  * ## 这一屏刻意的几个设计取舍
  *
- *   · **搜索 `query` 是服务端参数**（`listMyProjects({ q })`），不是本地过滤——同
- *     `inbox-screen.tsx` 的 `q`，避免"列表已加载"和"搜索结果"分裂成两份状态。
+ *   · 服务端按首词和所选标签返回我的全部匹配项目，后续搜索词在该集合内逐一匹配名称或标签。
  *   · **"生成中过渡"改为等待 `createProject` 真实返回**（backlog B4.5 原文）：不再是
  *     固定 1.1s 的 `window.setTimeout` 假过渡，`generating` 态持续到 `createProject`
  *     真正 resolve/reject——失败时退回弹窗并提示错误，不静默吞掉。
@@ -110,6 +109,9 @@ export function DesignWorkbenchHome({
   const { locale, t } = useI18n();
   const [queryInput, setQueryInput] = React.useState("");
   const [query, setQuery] = React.useState("");
+  const searchInput = React.useRef<HTMLInputElement>(null);
+  const terms = React.useMemo(() => query.split(/\s+/u).filter(Boolean), [query]);
+  const firstTerm = terms[0];
   const [load, setLoad] = React.useState<Load>({ kind: "loading" });
   /** 手上已经有结果、但正在按新的筛选条件重取——这时保留旧结果，别把屏清空。 */
   const [refreshing, setRefreshing] = React.useState(false);
@@ -183,10 +185,10 @@ export function DesignWorkbenchHome({
     setRefreshing(true);
     setRefreshError(null);
     try {
-      const out = await listMyProjects(query === "" ? undefined : query, selectedTags, controller.signal);
+      const out = await listMyProjects(firstTerm, selectedTags, controller.signal);
       if (controller.signal.aborted) return;
       setLoad({ kind: "ready", items: [...out.items] });
-      if (query === "" && selectedTags.length === 0) {
+      if (!firstTerm && selectedTags.length === 0) {
         setVocabulary([...new Set(out.items.flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b, "zh-CN")));
       }
     } catch (err) {
@@ -196,7 +198,7 @@ export function DesignWorkbenchHome({
     } finally {
       if (!controller.signal.aborted) setRefreshing(false);
     }
-  }, [query, selectedTags]);
+  }, [firstTerm, selectedTags]);
 
   React.useEffect(() => {
     if (state !== "default") return;
@@ -208,11 +210,12 @@ export function DesignWorkbenchHome({
   const items = React.useMemo(() => {
     const matches = loaded.filter((project) =>
       (category === "all" || project.template === category) &&
-      (statusFilter === "all" || project.pushed === (statusFilter === "pushed")));
+      (statusFilter === "all" || project.pushed === (statusFilter === "pushed")) &&
+      (terms.length < 2 || terms.every(term => matchesQuery(term, [project.name], project.tags))));
     return order === "name"
       ? [...matches].sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true }))
       : matches;
-  }, [loaded, category, statusFilter, order, locale]);
+  }, [loaded, category, statusFilter, terms, order, locale]);
   const knownTags = React.useMemo(() => {
     const counts = new Map<string, number>();
     for (const project of loaded) for (const tag of project.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
@@ -269,7 +272,7 @@ export function DesignWorkbenchHome({
   }
 
   const filtering = query !== "" || selectedTags.length > 0 || category !== "all" || statusFilter !== "all";
-  const clearSearch = () => { setQueryInput(""); setQuery(""); };
+  const clearSearch = () => { setQueryInput(""); setQuery(""); searchInput.current?.focus(); };
   const clearFilters = () => { clearSearch(); setSelectedTags([]); setCategory("all"); setStatusFilter("all"); };
 
   /**
@@ -475,9 +478,11 @@ export function DesignWorkbenchHome({
           <div className="relative min-w-48 flex-1 sm:flex-none">
             <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
+              ref={searchInput}
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
                 if (event.key === "Enter") setQuery(queryInput.trim());
                 if (event.key === "Escape") clearSearch();
               }}
@@ -525,7 +530,7 @@ export function DesignWorkbenchHome({
         </div>
       </div>
 
-      {(vocabulary.length > 0 || filtering) && (
+      {(vocabulary.length > 0 || (filtering && items.length > 0)) && (
         <div className="flex flex-wrap items-center gap-2 pb-4" data-testid="workbench-tag-filter">
           {vocabulary.length > 0 && (
             <TagFilterBar
@@ -537,7 +542,7 @@ export function DesignWorkbenchHome({
               match="all"
             />
           )}
-          {filtering && <Button variant="ghost" size="sm" data-testid="workbench-clear-filters" onClick={clearFilters}>
+          {filtering && items.length > 0 && <Button variant="ghost" size="sm" data-testid="workbench-clear-filters" onClick={clearFilters}>
             <X aria-hidden className="size-3.5" />{t("workbenchHome.clearFilters")}
           </Button>}
         </div>

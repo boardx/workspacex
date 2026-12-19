@@ -84,7 +84,7 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
     expect(screen.getByRole("region", { name: /prepare.*test/i })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: /execution.*settlement/i })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /search.*organi/i })).toHaveAttribute("placeholder", expect.stringMatching(/search/i));
-    expect(screen.getByRole("button", { name: /next.*organi/i })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /next.*organi/i })).toBeNull();
     expect(screen.getByRole("form", { name: /recover.*test/i })).toBeInTheDocument();
     expect(field("recovery-id")).toHaveAccessibleName(/existing.*UUID/i);
     expect(screen.getByTestId("shell-copy").textContent).not.toMatch(/[\u3400-\u9fff]/);
@@ -94,7 +94,7 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
 
   it("retains organization search and cursor protocol while retranslating empty results", async () => {
     mocks.orgs.mockResolvedValueOnce(organizations).mockResolvedValueOnce({ ...organizations, nextCursor: "cursor-原值" }).mockResolvedValue({ organizations: [], nextCursor: null });
-    show(); await screen.findByRole("button", { name: "下一页组织" });
+    show(); await screen.findByRole("button", { name: "测试所属组织" });
     const search = screen.getByLabelText("搜索测试组织"); fireEvent.change(search, { target: { value: raw } });
     fireEvent.click(screen.getByRole("button", { name: "搜索" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "下一页组织" })).toBeEnabled());
@@ -104,6 +104,23 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
     expect(search).toHaveValue(raw); expect(mocks.orgs).toHaveBeenLastCalledWith(raw, "cursor-原值");
     expect(screen.getByText(/no.*matching.*organi/i)).toBeInTheDocument();
     expect(mocks.orgs).toHaveBeenCalledTimes(3); noMutations();
+  });
+
+  it("announces empty searches and restores the first page and focus without a model request", async () => {
+    mocks.orgs.mockResolvedValueOnce(organizations).mockResolvedValueOnce({ organizations: [], nextCursor: null }).mockResolvedValue(organizations);
+    show(); await screen.findByRole("button", { name: "测试所属组织" });
+    const search = screen.getByLabelText("搜索测试组织");
+    fireEvent.change(search, { target: { value: "unknown-org" } });
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    expect(await screen.findByText("没有匹配组织，请调整搜索。")).toHaveAttribute("role", "status");
+    expect(screen.queryByText("第 1 页")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "清空搜索并查看所有组织" }));
+    await waitFor(() => expect(search).toHaveFocus());
+    expect(search).toHaveValue("");
+    expect(mocks.orgs).toHaveBeenLastCalledWith("", undefined);
+    expect(screen.getByRole("button", { name: "测试所属组织" })).toBeEnabled();
+    expect(mocks.candidates).not.toHaveBeenCalled();
+    noMutations();
   });
 
   it("keeps deferred organization and candidate reads owned through locale switches without abort/reload", async () => {
@@ -185,10 +202,22 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
   });
 
   it("retranslates local validation without a request and retains invalid UUID", async () => {
-    show(); await chooseOrg(); fill("recovery-id", "not-a-uuid"); fireEvent.click(screen.getByRole("button", { name: "恢复原测试（仅查询）" }));
-    const error = await screen.findByRole("alert"); const chinese = error.textContent; language("en");
+    show(); await chooseOrg(); fill("recovery-id", "not-a-uuid");
+    const input = field("recovery-id");
+    expect(input).toHaveAttribute("aria-invalid", "false");
+    fireEvent.blur(input);
+    const error = await screen.findByRole("alert");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute("aria-describedby", error.id + " test-recovery-hint");
+    fireEvent.click(screen.getByRole("button", { name: "恢复原测试（仅查询）" }));
+    expect(input).toHaveFocus();
+    const chinese = error.textContent; language("en");
     expect(error).toHaveTextContent(/select.*(?:original|organization).*valid.*UUID/i); expect(field("recovery-id")).toHaveValue("not-a-uuid");
     language("zh-CN"); expect(error.textContent).toBe(chinese); expect(mocks.get).not.toHaveBeenCalled(); noMutations();
+    fill("recovery-id", uuid);
+    expect(input).toHaveAttribute("aria-invalid", "false");
+    expect(input).toHaveAttribute("aria-describedby", "test-recovery-hint");
+    expect(error).not.toBeInTheDocument();
   });
 
   it("translates over-bound validation and never rounds seven-decimal amounts into authorization", async () => {
@@ -204,6 +233,9 @@ describe("complete platform model testbench localization (mocked SDK)", () => {
   ] as const)("retranslates safe HTTP %s failures after recovery; retry keeps original identity", async (status, english) => {
     mocks.get.mockRejectedValue(new ApiError(status, "PRIVATE_RAW_ERROR", { message: "PRIVATE_DETAIL" })); show(); await chooseOrg(); fill("recovery-id", uuid);
     fireEvent.click(screen.getByRole("button", { name: "恢复原测试（仅查询）" })); const failure = await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "修改测试 UUID" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "取消本次测试" })).toBeNull();
+    expect(screen.queryByText(/旧测试预算预留/)).toBeNull();
     const original = failure.textContent; language("en");
     expect(failure).toHaveTextContent(english); expect(document.body).not.toHaveTextContent("PRIVATE_RAW_ERROR"); expect(document.body).not.toHaveTextContent("PRIVATE_DETAIL");
     expect(field("recovery-id")).toHaveValue(uuid); mocks.get.mockResolvedValue(record({ testId: uuid, orgId: "org-a" }));

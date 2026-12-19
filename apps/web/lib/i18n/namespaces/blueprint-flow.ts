@@ -5,7 +5,8 @@ import { blueprintFlowPart4ZhCN, blueprintFlowPart4En } from "./blueprint-flow-p
 import { blueprintFlowPart5ZhCN, blueprintFlowPart5En } from "./blueprint-flow-parts/part-05";
 export const blueprintFlowZhCN = {
   "blueprintFlow.templateState": "按发布状态筛选",
-  "blueprintFlow.findTemplate": "搜索模板名称或标识",
+  "blueprintFlow.findTemplate": "搜索模板名称或标识，多个词用空格隔开",
+  "blueprintFlow.dismissTemplateSaved": "关闭模板保存提示",
   "blueprintFlow.templateInfo": "编排项目环节和引导任务，预览时间安排后发布。",
   "blueprintFlow.templateOrder": "排序方式",
   "blueprintFlow.defaultSort": "默认排序",
@@ -40,7 +41,8 @@ export const blueprintFlowZhCN = {
 } as const;
 export const blueprintFlowEn: Record<keyof typeof blueprintFlowZhCN, string> = {
   "blueprintFlow.templateState": "Filter by publishing status",
-  "blueprintFlow.findTemplate": "Search template name or ID",
+  "blueprintFlow.findTemplate": "Search name or ID, separating terms with spaces",
+  "blueprintFlow.dismissTemplateSaved": "Dismiss template saved message",
   "blueprintFlow.templateInfo": "Plan the agenda and tasks, then review the schedule before publishing.",
   "blueprintFlow.templateOrder": "Sort templates",
   "blueprintFlow.defaultSort": "Default order",

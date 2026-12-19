@@ -1,6 +1,9 @@
 export const modelTestbenchZhCN = {
   "modelTestbench.edited": "组织搜索条件已更改，请先执行搜索，或还原条件后继续。",
   "modelTestbench.restore": "还原搜索条件",
+  "modelTestbench.editRecovery": "修改测试 UUID",
+  "modelTestbench.lookupOnly": "未读取到测试记录。此次查询未发起新测试。",
+  "modelTestbench.clearSearch": "清空搜索并查看所有组织",
   "modelTestbench.findCandidate": "按模型名称、标识或能力筛选",
   "modelTestbench.readyOnly": "仅可测试",
   "modelTestbench.candidateCount": "匹配 {count} / {total} 项",
@@ -136,6 +139,9 @@ export const modelTestbenchZhCN = {
 export const modelTestbenchEn = {
   "modelTestbench.edited": "Search terms changed. Search or restore the previous terms to continue.",
   "modelTestbench.restore": "Restore search",
+  "modelTestbench.editRecovery": "Edit test UUID",
+  "modelTestbench.lookupOnly": "No record was retrieved. This lookup did not start a test.",
+  "modelTestbench.clearSearch": "Clear search and show all organizations",
   "modelTestbench.findCandidate": "Filter by name, model ID or capability",
   "modelTestbench.readyOnly": "Available only",
   "modelTestbench.candidateCount": "{count} of {total} matching",

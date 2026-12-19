@@ -166,7 +166,9 @@ describe("testbench organization and draft ownership", () => {
     expect(mocks.orgs).toHaveBeenLastCalledWith("", "after-a");
     expect(screen.queryByText("发起一次真实测试")).toBeNull();
     fireEvent.click(screen.getByText("上一页组织"));
-    await screen.findByText("第 1 页");
+    await waitFor(() => expect(screen.queryByText("第 2 页")).toBeNull());
+    expect(screen.queryByText("第 1 页")).toBeNull();
+    expect(screen.queryByText("下一页组织")).toBeNull();
     expect(mocks.orgs).toHaveBeenLastCalledWith("", undefined);
     expect(mocks.start).not.toHaveBeenCalled();
   });

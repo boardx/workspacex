@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { workSkillMeta } from "@repo/contracts";
 import { AdminNav } from "@/components/admin/admin-nav";
@@ -66,14 +66,31 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   const isZh = locale === "zh-CN";
   const [view, setView] = useState("bindings");
   const [editor, setEditor] = useState<"new" | "edit" | null>(category ? "new" : null);
+  const categoryInput = useRef<HTMLInputElement>(null);
+  const toolInput = useRef<HTMLInputElement>(null);
+  const decisionButton = useRef<HTMLButtonElement>(null);
+  const pendingEditorFocus = useRef(!!category);
+  const [attempted, setAttempted] = useState(false);
   const [removal, setRemoval] = useState<OrgToolCapabilityGrantItem | null>(null);
   const [decision, setDecision] = useState("all");
   const [serverQuery, setServerQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("all");
   useEffect(() => {
-    const tab = new URLSearchParams(window.location.search).get("tab");
-    if (tab === "connections" || tab === "standing") setView(tab);
+    const restoreTab = () => {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      setView(tab === "connections" || tab === "standing" ? tab : "bindings");
+    };
+    restoreTab();
+    window.addEventListener("popstate", restoreTab);
+    return () => window.removeEventListener("popstate", restoreTab);
   }, []);
+  function selectTab(tab: string) {
+    setView(tab);
+    const url = new URL(window.location.href);
+    if (tab === "bindings") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }
   const [attempt, setAttempt] = useState(0);
   const [servers, setServers] = useState<ListMcpServersOut | "error" | null>(null);
   const [status, setStatus] = useState<ToolStatus | "error" | null>(null);
@@ -86,26 +103,50 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   const [revoking, setRevoking] = useState(false);
   const [bindingRevision, setBindingRevision] = useState(0);
   const [query, setQuery] = useState("");
-  const [feedback, setFeedback] = useState<"saved" | "missing" | "invalid" | "denied" | "unregistered" | "failed" | null>(null);
+  const [feedback, setFeedback] = useState<"saved" | "removed" | "missing" | "invalid" | "denied" | "unregistered" | "failed" | null>(null);
   const feedbackText = {
     saved: t("state.saved"),
-    missing: isZh ? "请填写能力分类和工具标识。" : "Capability category and tool reference are required.",
+    removed: t("orgTools.removed"),
+    missing: t("orgTools.bindingGone"),
     invalid: isZh ? "请填写合法的能力分类（如 knowledge.search）与工具标识。" : "Provide a valid capability category and tool reference.",
     denied: isZh ? "需要组织管理员权限才能修改工具能力绑定。" : "Organization admin permission is required.",
     unregistered: t("orgTools.unregistered"),
     failed: t("orgTools.unavailable"),
   };
   const bindings = typeof grants === "string" ? null : grants;
+  const decisionLabel = (value: OrgToolCapabilityGrantState) =>
+    value === "granted" ? (isZh ? "允许" : "Granted") : (isZh ? "拒绝" : "Denied");
   const search = matchesPeople(query);
   const serverMatches = matchesPeople(serverQuery);
   const visibleServers = Array.isArray(servers) ? servers.filter(server => serverMatches(server.name, server.serverId)) : [];
   const matches = bindings?.filter(({ category, toolRef, enabled, grantState, updatedBy }) =>
     (stateFilter === "all" || enabled === (stateFilter === "enabled")) &&
     (decision === "all" || grantState === decision) &&
-    search(category, toolRef, updatedBy),
+    search(category, toolRef, updatedBy, decisionLabel(grantState),
+      t(enabled ? "orgPeople.bindingEnabled" : "orgPeople.bindingDisabled")),
   );
   const existing = bindings?.find((item) => item.category === grantCategory.trim() && item.toolRef === toolRef.trim());
+  const savedHidden = feedback === "saved" && existing && !matches?.includes(existing);
   const unchanged = existing?.enabled === enabled && existing.grantState === grantState;
+  const editTargetGone = editor === "edit" && !!bindings && !existing;
+  const canSubmitGrant = !!editor && !!bindings && !busy && !unchanged &&
+    (editor === "edit" ? !!existing : !existing);
+  useEffect(() => {
+    // The API is an upsert. Never recreate a binding missing from a successful refresh.
+    if (editTargetGone) {
+      setEditor(null);
+      setFeedback("missing");
+    }
+  }, [editTargetGone]);
+  useEffect(() => {
+    if (!pendingEditorFocus.current || !editor || !bindings || view !== "bindings" || busy || editTargetGone) return;
+    pendingEditorFocus.current = false;
+    (editor === "new" ? categoryInput : decisionButton).current?.focus();
+  }, [editor, bindings, view, busy, editTargetGone]);
+  const categoryHint = t("orgPeople.categoryHint", { limit: workSkillMeta.CapabilityCategory.maxLength! });
+  const toolHint = t("orgPeople.toolHint", { limit: workSkillMeta.OrgToolCapabilityGrantRef.maxLength! });
+  const invalidCategory = !workSkillMeta.CapabilityCategory.safeParse(grantCategory.trim()).success;
+  const invalidTool = !workSkillMeta.OrgToolCapabilityGrantRef.safeParse(toolRef.trim()).success;
 
   useEffect(() => {
     let current = true;
@@ -164,7 +205,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     unavailable: isZh ? "暂不可用" : "Unavailable",
   };
 
-  const applyGrantMutation = async (fn: () => Promise<unknown>) => {
+  const applyGrantMutation = async (fn: () => Promise<unknown>, success: "saved" | "removed" = "saved") => {
     if (busy || !bindings) return;
     setBusy(true);
     setFeedback(null);
@@ -173,7 +214,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
       // Use the same cancellable reads as manual refresh so earlier responses cannot overwrite a write.
       setGrants(null);
       setStatus(null);
-      setFeedback("saved");
+      setFeedback(success);
       setBindingRevision((value) => value + 1);
     } catch (cause) {
       if (apiErrorCode(cause) === "WORK_SKILL_CAPABILITY_UNREGISTERED") setFeedback("unregistered");
@@ -188,6 +229,9 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
   };
 
   function openEditor(item?: OrgToolCapabilityGrantItem) {
+    if (item && editor === "edit") decisionButton.current?.focus();
+    else pendingEditorFocus.current = true;
+    setAttempted(false);
     setEditor(item ? "edit" : "new");
     setGrantCategory(item?.category ?? category ?? "");
     setToolRef(item?.toolRef ?? "");
@@ -200,9 +244,10 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
     event.preventDefault();
     const targetCategory = grantCategory.trim();
     const targetTool = toolRef.trim();
-    if (unchanged || (editor === "new" && existing)) return;
-    if (!targetCategory || !targetTool) {
-      setFeedback("missing");
+    if (!canSubmitGrant) return;
+    if (invalidCategory || invalidTool) {
+      setAttempted(true);
+      (invalidCategory ? categoryInput : toolInput).current?.focus();
       return;
     }
     const input = workSkillMeta.UpsertOrgToolCapabilityGrant.safeParse({
@@ -255,42 +300,60 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
           </OrganizationSection>
         )}
 
-        <Tabs value={view} onValueChange={setView}>
+        <Tabs value={view} onValueChange={selectTab}>
           <TabsList className="flex w-full flex-wrap gap-2">
             {([["bindings","orgPeople.bindings"],["connections","orgPeople.linkedTools"],["standing","orgProfile.grantsTitle"]] as const).map(([key,label]) =>
-              <TabsTrigger key={key} value={key} onClick={()=>setView(key)} data-testid={"org-tools-"+key+"-tab"}>{t(label)}</TabsTrigger>)}
+              <TabsTrigger key={key} value={key} onClick={()=>selectTab(key)} data-testid={"org-tools-"+key+"-tab"}>{t(label)}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="bindings" forceMount hidden={view !== "bindings"}>
             <OrganizationSection
               testId="organization-tools-capability-grants"
             >
               <div className="flex flex-col gap-4 px-5 py-4 text-13">
-                <form id="org-binding-form" hidden={!editor} onSubmit={handleSubmitGrant} onChange={() => setFeedback(null)}>
+                <form id="org-binding-form" hidden={!editor} noValidate onSubmit={handleSubmitGrant} onChange={() => setFeedback(null)}>
                   <fieldset disabled={busy || !bindings} className="flex min-w-0 flex-col gap-3 rounded-control border border-border bg-muted/30 p-4">
                     <legend className="px-1 text-14 font-medium">{t(editor === "edit" ? "orgPeople.editBinding" : "orgPeople.newBinding")}</legend>
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="flex flex-col gap-1.5">
-                        <span className="text-12 font-medium text-foreground">
+                      <div className="flex min-w-0 flex-col gap-1.5">
+                        <label htmlFor="binding-category" className="text-12 font-medium text-foreground">
                           {isZh ? "能力分类" : "Capability category"}
-                        </span>
+                          {editor === "new" && <span aria-hidden="true" className="text-destructive"> *</span>}
+                        </label>
                         <Input
+                          id="binding-category" ref={categoryInput} required={editor === "new"}
+                          aria-describedby={editor === "new" ? "binding-category-hint" : undefined}
+                          aria-invalid={attempted && invalidCategory}
                           value={grantCategory} readOnly={editor === "edit"}
                           onChange={(e) => setGrantCategory(e.target.value)}
                           placeholder="knowledge.search"
                           data-testid="org-tools-grant-category"
                         />
-                      </label>
-                      <label className="flex flex-col gap-1.5">
-                        <span className="text-12 font-medium text-foreground">
+                        {editor === "new" && (attempted && invalidCategory ? (
+                          <span id="binding-category-hint" role="alert" className="text-12 text-destructive">
+                            {grantCategory.trim() ? t("orgPeople.invalidCategory") : t("orgPeople.categoryRequired")} {categoryHint}
+                          </span>
+                        ) : <span id="binding-category-hint" className="text-12 text-muted-foreground">{categoryHint}</span>)}
+                      </div>
+                      <div className="flex min-w-0 flex-col gap-1.5">
+                        <label htmlFor="binding-tool" className="text-12 font-medium text-foreground">
                           {isZh ? "工具标识" : "Tool reference (toolRef)"}
-                        </span>
+                          {editor === "new" && <span aria-hidden="true" className="text-destructive"> *</span>}
+                        </label>
                         <Input
+                          id="binding-tool" ref={toolInput} required={editor === "new"}
+                          aria-describedby={editor === "new" ? "binding-tool-hint" : undefined}
+                          aria-invalid={attempted && invalidTool}
                           value={toolRef} readOnly={editor === "edit"}
                           onChange={(e) => setToolRef(e.target.value)}
                           placeholder="mcp:knowledge-server"
                           data-testid="org-tools-grant-tool-ref"
                         />
-                      </label>
+                        {editor === "new" && (attempted && invalidTool ? (
+                          <span id="binding-tool-hint" role="alert" className="text-12 text-destructive">
+                            {toolRef.trim() ? t("orgPeople.toolTooLong") : t("orgPeople.toolRequired")} {toolHint}
+                          </span>
+                        ) : <span id="binding-tool-hint" className="text-12 text-muted-foreground">{toolHint}</span>)}
+                      </div>
                     </div>
 
                     {editor !== "edit" && Array.isArray(servers) && servers.length > 0 && (
@@ -324,7 +387,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                           <Button
                             type="button"
                             size="sm"
-                            aria-pressed={grantState === "granted"}
+                            ref={decisionButton} aria-pressed={grantState === "granted"}
                             variant={grantState === "granted" ? "primary" : "outline"}
                             data-testid="org-tools-grant-state-granted"
                             onClick={() => { setGrantState("granted"); setFeedback(null); }}
@@ -354,15 +417,17 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                         <span role="status">{t("orgPeople.existingBinding")}</span>
                         <Button type="button" size="sm" variant="outline" onClick={()=>openEditor(existing)}>{t("orgPeople.editBinding")}</Button>
                       </div>}
-                      <Button type="submit" disabled={unchanged || busy || !bindings || (editor === "new" && !!existing)} data-testid="org-tools-grant-submit">
-                        {busy ? t("common.saving") : unchanged ? (isZh ? "绑定未改变" : "Binding unchanged") : (isZh ? "保存能力绑定" : "Save binding")}
+                      <Button type="submit" disabled={!canSubmitGrant} data-testid="org-tools-grant-submit">
+                        {busy ? t("common.saving") : editor === "edit" && unchanged ? (isZh ? "绑定未改变" : "Binding unchanged") : (isZh ? "保存能力绑定" : "Save binding")}
                       </Button>
                     </div>
                   </fieldset>
                 </form>
 
-                {feedback === "saved" ? (
-                  <p role="status" className="text-12 text-success">{feedbackText.saved}</p>
+                {feedback === "saved" || feedback === "removed" ? (
+                  <p role="status" className="text-12 text-success">
+                    {savedHidden ? t("orgTools.savedHidden") : feedbackText[feedback]}
+                  </p>
                 ) : feedback ? (
                   <p role="alert" data-testid="org-tools-grant-error" className="text-12 text-destructive">{feedbackText[feedback]}</p>
                 ) : null}
@@ -397,8 +462,8 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                     </select>
                     <select className={selectStyle} aria-label={t("orgPeople.grantDecision")} value={decision} onChange={event => setDecision(event.currentTarget.value)}>
                       <option value="all">{t("orgPeople.allDecisions")}</option>
-                      <option value="granted">{isZh ? "允许" : "Granted"}</option>
-                      <option value="denied">{isZh ? "拒绝" : "Denied"}</option>
+                      <option value="granted">{decisionLabel("granted")}</option>
+                      <option value="denied">{decisionLabel("denied")}</option>
                     </select>
                     {(query || decision !== "all" || stateFilter !== "all") && <Button variant="ghost" size="sm"
                       onClick={() => { setQuery(""); setStateFilter("all"); setDecision("all"); }}>{t("orgPeople.reset")}</Button>}
@@ -412,7 +477,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                           <span className="break-all font-medium">{item.category}</span>
                           <code className="break-all text-12 text-muted-foreground">{item.toolRef}</code>
                           <Badge tone={item.grantState === "granted" ? "primary" : "warning"}>
-                            {item.grantState === "granted" ? (isZh ? "允许" : "Granted") : (isZh ? "拒绝" : "Denied")}
+                            {decisionLabel(item.grantState)}
                           </Badge>
                           <Badge tone={item.enabled ? "success" : "neutral"}>
                             {t(item.enabled ? "orgPeople.bindingEnabled" : "orgPeople.bindingDisabled")}
@@ -481,7 +546,7 @@ function OrganizationTools({ category, skillId }: { category?: string; skillId?:
                 void applyGrantMutation(async () => {
                   await deleteOrgToolCapabilityGrant({category: removal.category, toolRef: removal.toolRef});
                   if (existing === removal) setEditor(null);
-                });
+                }, "removed");
               }}>{t("orgPeople.removeBinding")}</Button>
             </DialogFooter>
           </DialogContent>}

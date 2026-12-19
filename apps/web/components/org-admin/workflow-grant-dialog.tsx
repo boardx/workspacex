@@ -102,7 +102,7 @@ export function WorkflowGrantDialog({
               {t("workflowGrants.stillBlocked", { titles: stillBlocked.map((u) => workflowDisplayName(u.workflowKey, u.title, locale)).join(t("workflowGrants.listSeparator")) })}
             </p>
           ) : (
-            <p className="text-muted-foreground">{t("workflowGrants.allReady")}</p>
+            <p className="text-muted-foreground">{t(row.uses.length ? "workflowGrants.allReady" : "workflowGrants.noUses")}</p>
           )}
           <p className="text-muted-foreground">{t("workflowGrants.auditHint")}</p>
         </div>

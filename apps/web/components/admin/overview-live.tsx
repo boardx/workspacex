@@ -69,7 +69,8 @@ import { provenanceEventLabel } from "@/lib/provenance-labels";
  * 发生在同一次协调里，不存在中间态可以被提交。
  */
 
-const getActivity = (orgId: string) => queryProvenance(orgId, 20);
+const ACTIVITY_LIMIT = 20;
+const getActivity = (orgId: string) => queryProvenance(orgId, ACTIVITY_LIMIT);
 
 export function OverviewLive() {
   const orgId = useOptionalSession()?.session?.currentOrgId ?? null;
@@ -99,6 +100,9 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
   const limitEvents = limits.data?.events;
   const limitError = limits.error;
   const [expanded, setExpanded] = React.useState(false);
+  const searchRef = React.useRef<HTMLInputElement>(null);
+  const userId = useOptionalSession()?.session?.userId;
+  const [mine, setMine] = React.useState(false);
   const [role, setRole] = React.useState("");
   const [query, setQuery] = React.useState("");
   const names = React.useMemo(() => new Map(members.data?.members.map(m => [m.userId, m])), [members.data]);
@@ -107,13 +111,15 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
   const usageHref = "/admin/members?tab=usage&window=" + usageWindow;
   const roles: string[] = members.data ? Array.from(new Set(activity.data?.events.map(event => names.get(event.actorId)?.orgRole ?? "left"))) : [];
   const selectedRole = roles.includes(role) ? role : "";
+  const roleLabel = (key: string) => key === "left" ? t("adminOverview.leftOrg") : memberRoleLabel(key,t);
   const matches = matchesPeople(query);
   const events = activity.data?.events.filter(event => {
     const who = names.get(event.actorId);
-    return (!selectedRole || (who?.orgRole ?? "left") === selectedRole)
-      && matches(who?.displayName ?? "", event.actorId, provenanceEventLabel(event.type, locale));
+    return (!mine || event.actorId === userId) && (!selectedRole || (who?.orgRole ?? "left") === selectedRole)
+      && matches(who?.displayName ?? "", event.actorId, provenanceEventLabel(event.type, locale),
+        members.data ? roleLabel(who?.orgRole ?? "left") : t("orgPeople.unknownRole"),
+        new Date(event.at).toLocaleString(locale));
   }) ?? [];
-  const roleLabel = (key: string) => key === "left" ? t("adminOverview.leftOrg") : memberRoleLabel(key,t);
   return (
     <>
       {/* ── 三块真指标 ── */}
@@ -205,15 +211,27 @@ function OverviewLiveInner({ orgId }: { orgId: string | null }) {
       </OrganizationSection>
       </div>
 
-      <OrganizationSection title={t("orgOverviewRedesign.recentActivity")} testId="admin-overview-activity" actions={<>
-        {!!activity.data?.events.length && <Input type="search" className="h-8 min-w-0 w-52 max-w-full" aria-label={t("orgPeople.auditSearch")}
-          placeholder={t("orgPeople.auditSearch")} value={query} onChange={e => { setQuery(e.currentTarget.value); setExpanded(false); }} />}
+      <OrganizationSection title={t("orgOverviewRedesign.recentActivity")} testId="admin-overview-activity"
+        description={activity.data && <span role="status" className="tabular-nums">
+          {t("adminOverview.recentScope", { limit: ACTIVITY_LIMIT, count: events.length, total: activity.data.events.length })}
+        </span>}
+        actions={<>
+        {!!activity.data?.events.length && <Input ref={searchRef} type="search" className="h-8 min-w-0 w-60 max-w-full" aria-label={t("orgPeople.auditSearch")}
+          placeholder={t("adminOverview.searchHint")} value={query} onChange={e => { setQuery(e.currentTarget.value); setExpanded(false); }} />}
         {roles.length > 0 && <select className="rounded-control border border-border bg-card px-2 py-1.5 text-12"
           aria-label={t("orgOverviewRedesign.identity")} value={selectedRole}
           onChange={e => { setRole(e.target.value); setExpanded(false); }}>
           <option value="">{t("orgPeople.allRoles")}</option>
           {roles.map(key => <option key={key} value={key}>{roleLabel(key)}</option>)}
         </select>}
+        {!!activity.data?.events.length && userId && <label className="flex items-center gap-1.5 text-12">
+          <input type="checkbox" checked={mine} onChange={e => { setMine(e.target.checked); setExpanded(false); }} />
+          {t("orgPeople.myChanges")}
+        </label>}
+        {!!activity.data?.events.length && (query || selectedRole || mine) && <Button size="xs" variant="ghost"
+          onClick={() => { setQuery(""); setRole(""); setMine(false); setExpanded(false); searchRef.current?.focus(); }}>
+          {t("orgPeople.reset")}
+        </Button>}
         <Button size="xs" variant="ghost" disabled={!activity.data && !activity.error} onClick={activity.refresh}>{t("orgPeople.reloadActivity")}</Button>
         </>}>
         {members.error && <div role="alert" className="flex flex-wrap items-center gap-2 px-5 py-2 text-12 text-muted-foreground">

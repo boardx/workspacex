@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ManagementContext } from "@/components/admin/management-context";
 import { useI18n } from "@/lib/i18n/provider";
 import { FeedbackTagsInput, commitFeedbackTags } from "@/components/feedback/feedback-tags";
+import { feedbackLoop } from "@repo/contracts";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import * as React from "react";
 import { Plus, X, Trash2, MessageSquare, Paperclip, Send, ShieldAlert, PlugZap, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,7 +54,7 @@ import { useDialogFocus } from "./use-dialog-focus";
  * 一个能点的「去编辑」，不是把 reasonCode 原样丢给用户。
  */
 
-const KIND_OPTIONS = FEEDBACK_KINDS.map((k) => ({ value: k, label: k }));
+const DETAIL_MAX = feedbackLoop.operations.updateFeedbackDraft.in.shape.detail.unwrap().maxLength!;
 
 type ListState =
   | { kind: "loading" }
@@ -104,6 +106,7 @@ export function DesignLoopDraftsScreen({
    * 确认只做一层：谁点的都落到这同一个确认，不在两处各写一遍。
    */
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
+  const deleteTrigger = React.useRef<HTMLButtonElement | null>(null);
 
   const load = React.useCallback(async () => {
     setList({ kind: "loading" });
@@ -153,6 +156,7 @@ export function DesignLoopDraftsScreen({
     } catch (err) {
       setActionError({ draftId, empty: false, reason: describeFailure(err) });
     } finally {
+      setConfirmDelete(null);
       setBusyId(null);
     }
   };
@@ -254,7 +258,7 @@ export function DesignLoopDraftsScreen({
           <p className="line-clamp-3 break-words">{pending.title || pending.detail}</p>
         </AdminModal>
       )}
-      {actionError !== null && (
+      {actionError !== null && actionError.draftId !== editId && (
         <div
           className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-card border border-destructive/40 bg-destructive/5 px-3 py-2 text-12"
           role="alert"
@@ -278,13 +282,15 @@ export function DesignLoopDraftsScreen({
 
       {deleting && (
         <AdminModal title={t("adminNavigation.draftRemove")} subtitle={t("adminNavigation.draftRemoveHint")}
-          testid="drafts-delete-confirm" onClose={() => setConfirmDelete(null)}
+          testid="drafts-delete-confirm" returnFocusRef={deleteTrigger}
+          onClose={() => { if (!busyId) setConfirmDelete(null); }}
           footer={<>
-            <Button variant="outline" onClick={() => setConfirmDelete(null)} data-testid="drafts-delete-confirm-no">
+            <Button variant="outline" disabled={busyId !== null} onClick={() => setConfirmDelete(null)} data-testid="drafts-delete-confirm-no">
               {t("aiCatalog.cancel")}
             </Button>
             <Button variant="outline" className="text-destructive" disabled={busyId !== null}
-              onClick={() => { setConfirmDelete(null); void remove(deleting.id); }} data-testid="drafts-delete-confirm-yes">
+              onClick={() => void remove(deleting.id)} data-testid="drafts-delete-confirm-yes">
+              {busyId === deleting.id && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
               {t("adminNavigation.draftDelete")}
             </Button>
           </>}>
@@ -309,9 +315,9 @@ export function DesignLoopDraftsScreen({
               draft={draft}
               busy={busyId === draft.id}
               locked={busyId !== null}
-              onEdit={() => setEditId(draft.id)}
+              onEdit={() => { setActionError(null); setEditId(draft.id); }}
               onRefine={() => setRefineId(draft.id)}
-              onDelete={() => setConfirmDelete(draft.id)}
+              onDelete={target => { deleteTrigger.current = target; setConfirmDelete(draft.id); }}
               onSubmit={() => managed ? setPending(draft) : void submit(draft.id)}
             />
           ))}
@@ -320,11 +326,15 @@ export function DesignLoopDraftsScreen({
 
       {editing !== null && (
         <EditDrawer
+          key={editing.id}
           draft={editing}
-          onClose={() => setEditId(null)}
+          confirming={deleting?.id === editing.id}
+          deleteError={actionError?.draftId === editing.id ? actionError.reason : null}
+          clearDeleteError={() => setActionError(null)}
+          onClose={() => { setActionError(null); setEditId(null); }}
           onSaved={replaceDraft}
-          onDelete={() => { setEditId(null); setConfirmDelete(editing.id); }}
-          onRefine={() => { setEditId(null); setRefineId(editing.id); }}
+          onDelete={target => { deleteTrigger.current = target; setActionError(null); setConfirmDelete(editing.id); }}
+          onRefine={() => { setActionError(null); setEditId(null); setRefineId(editing.id); }}
         />
       )}
 
@@ -352,7 +362,7 @@ function DraftCard({
   locked: boolean;
   onEdit: () => void;
   onRefine: () => void;
-  onDelete: () => void;
+  onDelete: (target: HTMLButtonElement) => void;
   onSubmit: () => void;
 }) {
   const { t } = useI18n();
@@ -397,7 +407,7 @@ function DraftCard({
             {busy && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
             {t("adminNavigation.draftSubmit")}
           </Button>
-          <Button variant="ghost" size="icon" className="size-9 text-destructive" onClick={onDelete} disabled={locked} aria-label={t("adminNavigation.draftDelete") + " · " + title} data-testid={`draft-delete-${draft.id}`}>
+          <Button variant="ghost" size="icon" className="size-9 text-destructive" onClick={event => onDelete(event.currentTarget)} disabled={locked} aria-label={t("adminNavigation.draftDelete") + " · " + title} data-testid={`draft-delete-${draft.id}`}>
             <Trash2 aria-hidden className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -407,14 +417,18 @@ function DraftCard({
 }
 
 function EditDrawer({
-  draft, onClose, onSaved, onDelete, onRefine,
+  draft, confirming, deleteError, clearDeleteError, onClose, onSaved, onDelete, onRefine,
 }: {
   draft: FeedbackDraft;
+  confirming: boolean;
+  deleteError: string | null;
+  clearDeleteError: () => void;
   onClose: () => void;
   onSaved: (draft: FeedbackDraft) => void;
-  onDelete: () => void;
+  onDelete: (target: HTMLButtonElement) => void;
   onRefine: () => void;
 }) {
+  const { t } = useI18n();
   const [kind, setKind] = React.useState<FeedbackKind>(draft.kind);
   const [detail, setDetail] = React.useState(draft.detail);
   const [tags, setTags] = React.useState<readonly string[]>(draft.tags ?? []);
@@ -430,76 +444,105 @@ function EditDrawer({
    * 修法不是弹二次确认打断他，而是**先替他存下来**：关闭时若有未保存改动就跑一次 `save()`，
    * 存成功才关。存失败则留在原地并把原因显示出来（`error` 那条已有的提示），不假装存好了。
    */
-  const dirtyRef = React.useRef(false);
-  const closeRef = React.useRef<() => void>(onClose);
-  const requestClose = React.useCallback(() => { closeRef.current(); }, []);
-  /** B6.5：焦点进 drawer / Esc 关闭 / 关闭后焦点回到触发卡片（见 `use-dialog-focus.ts`）。 */
-  const panelRef = React.useRef<HTMLElement>(null);
-  useDialogFocus(panelRef, requestClose);
+  const savingRef = React.useRef(false);
+  const bodyRef = React.useRef<HTMLTextAreaElement>(null);
+  const opener = React.useRef<HTMLElement | null>(null);
+  const openingConfirmation = React.useRef(false);
+  const tooLong = detail.length > DETAIL_MAX;
+  const nextTags = React.useMemo(() => {
+    try { return commitFeedbackTags(tags, tagDraft); }
+    catch { return null; }
+  }, [tags, tagDraft]);
+  const tagsChanged = JSON.stringify(nextTags) !== JSON.stringify(draft.tags ?? []);
+  const dirty = kind !== draft.kind || detail !== draft.detail || tagsChanged;
+  const invalid = tooLong || !nextTags;
+  function clearError() {
+    setError(null);
+    if (deleteError !== null) clearDeleteError();
+  }
 
   /** 只发**改了**的字段（契约四个都 optional）；什么都没改就不打空请求，直接算保存成功。 */
   const save = async (): Promise<boolean> => {
+    if (savingRef.current || confirming) return false;
+    if (tooLong) { bodyRef.current?.focus(); return false; }
+    if (!nextTags) return false;
     const patch: { kind?: FeedbackKind; detail?: string; tags?: string[] } = {};
-    try {
-      const next = commitFeedbackTags(tags, tagDraft);
-      if (JSON.stringify(next) !== JSON.stringify(draft.tags ?? [])) patch.tags = next;
-    } catch { setError("标签格式无效，请使用普通分类标签"); return false; }
+    if (tagsChanged) patch.tags = nextTags;
     if (kind !== draft.kind) patch.kind = kind;
     if (detail !== draft.detail) patch.detail = detail;
     if (Object.keys(patch).length === 0) return true;
+    savingRef.current = true;
     setSaving(true);
-    setError(null);
+    clearError();
     try {
-      onSaved(await updateFeedbackDraft(draft.id, patch));
+      const saved = await updateFeedbackDraft(draft.id, patch);
+      setTags(saved.tags ?? []);
+      setTagDraft("");
+      setDetail(saved.detail);
+      setKind(saved.kind);
+      onSaved(saved);
       return true;
     } catch (err) {
       setError(describeFailure(err));
       return false;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
-  const dirty =
-    kind !== draft.kind ||
-    detail !== draft.detail ||
-    JSON.stringify(tags) !== JSON.stringify(draft.tags ?? []) ||
-    tagDraft.trim() !== "";
-  dirtyRef.current = dirty;
-  closeRef.current = () => {
-    if (!dirtyRef.current) { onClose(); return; }
+  const requestClose = () => {
+    if (savingRef.current || openingConfirmation.current) return;
+    if (!dirty) { onClose(); return; }
     void save().then((ok) => { if (ok) onClose(); });
   };
 
+  // Keep the edits in React, but never leave two focus traps or Escape handlers mounted.
+  if (confirming) return null;
   return (
-    <>
-      <div className="fixed inset-x-0 bottom-0 top-[54px] z-40 bg-inverse/30" onClick={requestClose} aria-hidden />
-      {/* 宽度：26rem 上限 + max-w-full ⇒ 375 下自然全宽（U8）。 */}
-      <aside
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="编辑草稿"
+    <Dialog open onOpenChange={open => { if (!open) requestClose(); }}>
+      <DialogContent hideClose aria-describedby={undefined} aria-busy={saving}
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          if (!openingConfirmation.current && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+          openingConfirmation.current = false;
+          bodyRef.current?.focus();
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          if (!openingConfirmation.current && opener.current?.isConnected) opener.current.focus();
+        }}
         data-testid="draft-edit-drawer"
-        className="fixed bottom-0 right-0 top-[54px] z-40 flex w-[26rem] max-w-full flex-col border-l border-border bg-card shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="bottom-0 left-auto right-0 top-[54px] max-h-none w-[26rem] max-w-full translate-x-0 translate-y-0 gap-0 rounded-none border-y-0 border-r-0 bg-card p-0"
       >
         <header className="flex items-center justify-between border-b border-border p-4">
-          <h3 className="text-14 font-semibold">编辑草稿</h3>
-          <Button variant="ghost" size="icon" onClick={requestClose} aria-label="关闭" data-testid="draft-edit-close">
+          <DialogTitle className="text-14 font-semibold">{t("adminNavigation.draftEdit")}</DialogTitle>
+          <Button variant="ghost" size="icon" disabled={saving} onClick={requestClose} aria-label={t("common.close")} data-testid="draft-edit-close">
             <X aria-hidden className="h-4 w-4" />
           </Button>
         </header>
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
           <div className="flex flex-col gap-1">
-            <span className="text-11 font-medium text-muted-foreground">类型</span>
-            <Select options={KIND_OPTIONS} value={kind} onValueChange={(v) => setKind(v as FeedbackKind)} data-testid="draft-edit-type" />
+            <span className="text-11 font-medium text-muted-foreground">{t("adminNavigation.draftType")}</span>
+            <Select options={FEEDBACK_KINDS.map(value => ({ value, label: t(value === "缺陷" ? "feedbackOverlay.kind.bug" : "feedbackOverlay.kind.request") }))}
+              value={kind} aria-label={t("adminNavigation.draftType")} disabled={saving}
+              onValueChange={(v) => { setKind(v as FeedbackKind); clearError(); }} data-testid="draft-edit-type" />
           </div>
           <div className="flex flex-col gap-1">
-            <label htmlFor="draft-edit-body" className="text-11 font-medium text-muted-foreground">正文</label>
-            <Textarea id="draft-edit-body" value={detail} onChange={(e) => setDetail(e.target.value)} rows={8} data-testid="draft-edit-body" />
+            <label htmlFor="draft-edit-body" className="text-11 font-medium text-muted-foreground">{t("adminNavigation.draftBody")}</label>
+            <Textarea id="draft-edit-body" ref={bodyRef} value={detail} readOnly={saving} aria-invalid={tooLong}
+              aria-describedby={tooLong ? "draft-edit-length draft-edit-limit" : "draft-edit-length"}
+              onChange={(e) => { setDetail(e.target.value); clearError(); }} rows={8} data-testid="draft-edit-body" />
+            <span id="draft-edit-length" className="text-right text-11 tabular-nums text-muted-foreground">{detail.length}/{DETAIL_MAX}</span>
+            {tooLong && <p id="draft-edit-limit" role="alert" className="text-11 text-destructive">
+              {t("adminNavigation.draftTooLong", { count: detail.length - DETAIL_MAX })}
+            </p>}
           </div>
-          <FeedbackTagsInput tags={tags} onChange={setTags} draft={tagDraft} onDraftChange={setTagDraft} disabled={saving} />
+          <FeedbackTagsInput tags={tags} onChange={next => { setTags(next); clearError(); }} draft={tagDraft}
+            onDraftChange={next => { setTagDraft(next); clearError(); }} disabled={saving} />
+          {deleteError !== null && <p role="alert" className="text-11 text-destructive" data-testid="drafts-action-error">
+            {t("adminNavigation.draftDeleteFailed", { reason: deleteError })}
+          </p>}
           {draft.structured !== null && (
             <div className="flex flex-col gap-1">
               <span className="text-11 font-medium text-muted-foreground">结构化字段</span>
@@ -520,37 +563,38 @@ function EditDrawer({
               </ul>
             </div>
           )}
-          {dirty && (
+          {dirty && !invalid && (
             <p className="text-10 text-muted-foreground" data-testid="draft-edit-dirty">
-              改动会在关闭时自动保存。
+              {t("adminNavigation.draftAutosave")}
             </p>
           )}
           {error !== null && (
-            <p className="text-11 text-destructive" data-testid="draft-edit-error">没能保存（{error}）。草稿还是原来的样子，可以再试一次。</p>
+            <p role="alert" className="text-11 text-destructive" data-testid="draft-edit-error">{t("adminNavigation.draftSaveFailed", { reason: error })}</p>
           )}
         </div>
         <footer className="flex items-center justify-between border-t border-border p-4">
-          <Button variant="ghost" size="sm" className="text-destructive" onClick={onDelete} data-testid="draft-edit-delete">
-            <Trash2 aria-hidden className="h-3.5 w-3.5" /> 删除草稿
+          <Button variant="ghost" size="sm" className="text-destructive" disabled={saving}
+            onClick={event => { openingConfirmation.current = true; onDelete(event.currentTarget); }} data-testid="draft-edit-delete">
+            <Trash2 aria-hidden className="h-3.5 w-3.5" /> {t("adminNavigation.draftDelete")}
           </Button>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={saving} onClick={() => void save()} data-testid="draft-edit-save">
+            <Button variant="outline" size="sm" disabled={saving || invalid || !dirty} onClick={() => void save()} data-testid="draft-edit-save">
               {saving && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
-              保存
+              {t("common.save")}
             </Button>
             <Button
               variant="primary"
               size="sm"
-              disabled={saving}
+              disabled={saving || invalid}
               onClick={() => void save().then((ok) => { if (ok) onRefine(); })}
               data-testid="draft-edit-refine"
             >
-              继续完善
+              {t("adminNavigation.draftRefine")}
             </Button>
           </div>
         </footer>
-      </aside>
-    </>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -54,6 +54,8 @@ function TestbenchBody() {
   }, []);
   const [orgs, setOrgs] = React.useState<OrganizationList | null>(null), [search, setSearch] = React.useState("");
   const [directory, setDirectory] = React.useState<{ query: string; cursors: string[] }>({ query: "", cursors: [] });
+  const orgSearchInput = React.useRef<HTMLInputElement>(null);
+  const focusAfterReset = React.useRef(false);
   const [orgError, setOrgError] = React.useState<ModelTestbenchKey | null>(null);
   const [filter, setFilter] = React.useState("");
   const [readyOnly, setReadyOnly] = React.useState(false);
@@ -65,6 +67,8 @@ function TestbenchBody() {
   const [cost, setCost] = React.useState(""), [timeout, setTimeoutValue] = React.useState(""), [output, setOutput] = React.useState(""), [quantity, setQuantity] = React.useState(""), [confirmed, setConfirmed] = React.useState(false);
   const [record, setRecord] = React.useState<PlatformModelTestRecord | null>(null), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<ModelTestbenchKey | null>(null), [loadingOrgs, setLoadingOrgs] = React.useState(false);
   const [recoveryId, setRecoveryId] = React.useState("");
+  const [recoveryTouched, setRecoveryTouched] = React.useState(false);
+  const recoveryInput = React.useRef<HTMLInputElement>(null);
   const [acknowledgeHold, setAcknowledgeHold] = React.useState(false), [previous, setPrevious] = React.useState<{testId:string;orgId:string;record:PlatformModelTestRecord|null}[]>([]);
   const attempt = React.useRef<{ testId: string; orgId: string; modelId?: string; capability?: PlatformModelTestCapability } | null>(null), mounted = React.useRef(true), generation = React.useRef(0), orgGeneration = React.useRef(0);
   const [historyError, setHistoryError] = React.useState<ModelTestbenchKey | null>(null);
@@ -77,10 +81,20 @@ function TestbenchBody() {
     return fields.some(value => value.toLowerCase().includes(filter.trim().toLowerCase())) ? [{ row, index }] : [];
   });
   const selectionHidden = !!candidate && !matches.some(({ index }) => String(index) === selected);
+  // A failed GET carries no evidence of a dispatch or budget hold.
+  const lookupOnly = attempt.current !== null && attempt.current.modelId === undefined && !record;
   const locked = busy || (attempt.current !== null && unsettled(record));
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; active.current?.abort(); candidateAbort.current?.abort(); }; }, []);
   const directoryLocked = loadingOrgs || busy || attempt.current !== null;
   const queryEdited = search.trim() !== directory.query;
+  const recoveryInvalid = !attempt.current && recoveryTouched && !!recoveryId.trim()
+    && !ModelTestContract.get.in.shape.testId.safeParse(recoveryId.trim()).success;
+  React.useEffect(() => {
+    if (focusAfterReset.current && !directoryLocked) {
+      focusAfterReset.current = false;
+      orgSearchInput.current?.focus();
+    }
+  }, [directoryLocked, directory, orgError]);
   function clearInputs() {
     setCost(""); setTimeoutValue(""); setQuantity(""); setOutput("");
     setPrompt(""); setAudio(""); setVoice(""); setLanguage(""); setDocuments("");
@@ -94,7 +108,7 @@ function TestbenchBody() {
     clearInputs();
     resetFilters();
     setCandidates(null); setSelected(""); setCandidateError(null); setError(null);
-    if (orgId) setRecoveryId("");
+    if (orgId) { setRecoveryId(""); setRecoveryTouched(false); }
     setOrgId(id);
   }
   async function loadOrganizations(query = search.trim(), cursors: string[] = []) {
@@ -144,7 +158,7 @@ function TestbenchBody() {
     if (mounted.current && attempt.current === current) setRecord(value);
   }
   async function update(cancel = false) {
-    const current = attempt.current; if (!current || operationBusy.current) return;
+    const current = attempt.current; if (!current || operationBusy.current || (cancel && lookupOnly)) return;
     operationBusy.current = true;
     active.current?.abort(); const abort = new AbortController(); active.current = abort; setBusy(true); setError(null);
     try { accept(await (cancel ? cancelModelTest : getModelTest)(current.testId, current.orgId, abort.signal), current); }
@@ -164,9 +178,9 @@ function TestbenchBody() {
     finally { operationBusy.current = false; if (mounted.current && attempt.current === current) setBusy(false); }
   }
   async function recover() {
-    if (operationBusy.current || attempt.current || loadingOrgs || orgError || queryEdited) return;
+    if (operationBusy.current || attempt.current || loadingOrgs || orgError || queryEdited || !orgId || !recoveryId.trim()) return;
     const identity = ModelTestContract.get.in.safeParse({ testId: recoveryId.trim(), orgId });
-    if (!identity.success) { setError("modelTestbench.error.recovery"); return; }
+    if (!identity.success) { setRecoveryTouched(true); recoveryInput.current?.focus(); return; }
     const current = identity.data; attempt.current = current; operationBusy.current = true;
     active.current?.abort(); const abort = new AbortController(); active.current = abort;
     setBusy(true); setError(null); setRecord(null); setSelected(""); setRecoveryId(current.testId);
@@ -182,7 +196,7 @@ function TestbenchBody() {
       ...rows.filter(row => row.testId !== previousAttempt.testId || row.orgId !== previousAttempt.orgId),
     ]);
     active.current?.abort(); attempt.current = null; setRecord(null); setConfirmed(false); setAcknowledgeHold(false); setError(null);
-    setRecoveryId(""); clearInputs();
+    setRecoveryId(""); setRecoveryTouched(false); clearInputs();
   }
   async function refreshPrevious(testId: string, previousOrgId: string) {
     if (operationBusy.current) return;
@@ -251,7 +265,7 @@ function TestbenchBody() {
         </p>}
         <form className="flex min-w-0 gap-2 [&>input]:min-w-0 [&>button]:shrink-0"
           onSubmit={event => { event.preventDefault(); if (!directoryLocked) void loadOrganizations(); }}>
-          <Input aria-label={t("modelTestbench.searchAria")} value={search} placeholder={t("modelTestbench.searchPlaceholder")}
+          <Input ref={orgSearchInput} aria-label={t("modelTestbench.searchAria")} value={search} placeholder={t("modelTestbench.searchPlaceholder")}
             disabled={directoryLocked} onChange={event => { setSearch(event.target.value); resetConfirmation(); }} />
           <Button type="submit" variant="primary" disabled={directoryLocked}>{t("modelTestbench.search")}</Button>
         </form>
@@ -271,8 +285,15 @@ function TestbenchBody() {
             }))}
             className="h-auto min-h-8 min-w-0 max-w-full whitespace-normal text-left [&>span]:break-words" />
           {orgId && <p className="break-all text-12 text-muted-foreground">{t("modelTestbench.orgIdentity", { orgId })}</p>}
-          {!orgError && !loadingOrgs && orgs.organizations.length === 0 && <p data-testid="empty">{t("modelTestbench.noOrganizations")}</p>}
-          <div className="flex flex-wrap items-center gap-2">
+          {!orgError && !loadingOrgs && !queryEdited && orgs.organizations.length === 0 && <div className="flex flex-wrap items-center gap-2">
+            <p data-testid="empty" role="status">{t("modelTestbench.noOrganizations")}</p>
+            {(!!directory.query || directory.cursors.length > 0) && <Button variant="outline" disabled={directoryLocked} onClick={() => {
+              setSearch(""); resetConfirmation();
+              focusAfterReset.current = true;
+              void loadOrganizations("");
+            }}>{t("modelTestbench.clearSearch")}</Button>}
+          </div>}
+          {(directory.cursors.length > 0 || !!orgs.nextCursor) && <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" disabled={directoryLocked || queryEdited || !directory.cursors.length}
               onClick={() => void loadOrganizations(directory.query, directory.cursors.slice(0, -1))}>
               {t("modelTestbench.previousOrganizations")}
@@ -282,7 +303,7 @@ function TestbenchBody() {
               onClick={() => { if (orgs.nextCursor) void loadOrganizations(directory.query, [...directory.cursors, orgs.nextCursor]); }}>
               {t("modelTestbench.nextOrganizations")}
             </Button>
-          </div>
+          </div>}
         </>}
         <p className="text-12 text-muted-foreground">{t("modelTestbench.attribution")}</p>
         {candidateError && <div className="space-y-2">
@@ -292,7 +313,7 @@ function TestbenchBody() {
           </Button>
         </div>}
         {orgId && candidates === null && !candidateError && <p data-testid="loading" role="status">{t("modelTestbench.loadingCandidates")}</p>}
-        {candidates && candidates.length === 0 && <p data-testid="empty">{t("modelTestbench.noCandidates")}</p>}
+        {candidates && candidates.length === 0 && <p data-testid="empty" role="status">{t("modelTestbench.noCandidates")}</p>}
         {candidates && candidates.length > 1 && <div className="space-y-2">
           <Input aria-label={t("modelTestbench.findCandidate")} placeholder={t("modelTestbench.findCandidate")}
             value={filter} disabled={directoryLocked} onChange={event => { setFilter(event.target.value); resetConfirmation(); }} />
@@ -347,22 +368,36 @@ function TestbenchBody() {
         <h2 className="border-b pb-4 text-16 font-semibold">{t("modelTestbench.resultsHeading")}</h2>
         {error && <p role="alert" data-testid="err-test" className="text-destructive">{t(error)}</p>}
         {!attempt.current && <p data-testid="empty" className="flex flex-col items-center gap-3 px-3 py-12 text-center text-muted-foreground"><Activity aria-hidden className="h-9 w-9" strokeWidth={1.5} />{t("modelTestbench.resultsEmpty")}</p>}
-        {attempt.current && <><p className="break-all text-12 text-muted-foreground">{t("modelTestbench.testId", { id: attempt.current.testId })}</p><p role="status">{busy ? t("modelTestbench.requesting") : record ? t(states[record.state]) : t("modelTestbench.startUnconfirmed")}</p>
-          <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => void update()}>{t("modelTestbench.query")}</Button><Button variant="outline" disabled={busy || (!!record && ["succeeded", "failed", "cancelled"].includes(record.state))} onClick={() => void update(true)}>{t("modelTestbench.cancel")}</Button></div>
-          <p className="text-12 text-muted-foreground">{t("modelTestbench.cancelWarning")}</p></>}
+        {attempt.current && <><p className="break-all text-12 text-muted-foreground">{t("modelTestbench.testId", { id: attempt.current.testId })}</p><p role="status">{busy ? t("modelTestbench.requesting") : record ? t(states[record.state]) : t(lookupOnly ? "modelTestbench.lookupOnly" : "modelTestbench.startUnconfirmed")}</p>
+          <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => void update()}>{t("modelTestbench.query")}</Button>
+            {lookupOnly ? <Button variant="outline" disabled={busy} onClick={() => {
+              if (operationBusy.current) return;
+              attempt.current = null;
+              setError(null);
+              setRecoveryTouched(false);
+              resetConfirmation();
+              requestAnimationFrame(() => recoveryInput.current?.select());
+            }}>{t("modelTestbench.editRecovery")}</Button> : <Button variant="outline" disabled={busy || (!!record && ["succeeded", "failed", "cancelled"].includes(record.state))} onClick={() => void update(true)}>{t("modelTestbench.cancel")}</Button>}
+          </div>
+          {!lookupOnly && <p className="text-12 text-muted-foreground">{t("modelTestbench.cancelWarning")}</p>}</>}
         {record && <><p>{t("modelTestbench.settlement", { state: record.settlementState === "settled" ? t("modelTestbench.settled") : record.settlementState === "held" ? t("modelTestbench.held") : t("modelTestbench.pending") })}</p>
           {unsettled(record) && <p className="rounded border bg-muted p-3">{t("modelTestbench.holdWarning")}</p>}
           {record.failureReason && <p>{t("modelTestbench.statusReason", { reason: reasonLabel(record.failureReason, t) })}</p>}
           <p>{t("modelTestbench.usageCost", { cost: record.usage?.costMicros == null || !record.usage.currency ? t("modelTestbench.unknown") : `${modelTestMicrosToAmount(record.usage.costMicros) ?? t("modelTestbench.unknown")} ${record.usage.currency}`, currency: record.usage?.currency ?? t("modelTestbench.unknown") })}</p><p>{t("modelTestbench.totalTokens", { tokens: record.usage?.tokens ?? t("modelTestbench.unknown") })}</p><p>{t("modelTestbench.partialTokens", { input: record.usage?.inputTokens ?? t("modelTestbench.unknown"), output: record.usage?.outputTokens ?? t("modelTestbench.unknown") })}</p><p>{t("modelTestbench.nativeQuantity", { quantity: record.usage?.nativeQuantity ?? t("modelTestbench.unknown"), unit: record.usage?.nativeUnit ?? "" })}</p>
           {record.result && <TestResult result={record.result} />}
           </>}
-        {attempt.current && <>
+        {attempt.current && !lookupOnly && <>
           {unsettled(record) && <label className="flex items-start gap-2 text-14 [&>input]:shrink-0"><Checkbox aria-label={t("modelTestbench.holdAria")} checked={acknowledgeHold} disabled={busy} onChange={event=>setAcknowledgeHold(event.target.checked)} />{t("modelTestbench.holdConsent")}</label>}
           <Button variant="outline" disabled={busy || (!!record && ["queued","dispatching"].includes(record.state)) || (unsettled(record) && !acknowledgeHold)} onClick={prepareAnother}>{t("modelTestbench.prepareAnother")}</Button>
         </>}
         <form aria-label={t("modelTestbench.recoverAria")} className="space-y-2 rounded border p-3 [&>button]:h-auto [&>button]:whitespace-normal" onSubmit={event => { event.preventDefault(); void recover(); }}>
           <label htmlFor="test-recovery-id" className="text-14 font-medium">{t("modelTestbench.recoveryId")}</label>
-          <Input id="test-recovery-id" aria-describedby="test-recovery-hint" value={recoveryId} disabled={busy || attempt.current !== null} onChange={event => { setRecoveryId(event.target.value); if (error === "modelTestbench.error.recovery") setError(null); }} placeholder={t("modelTestbench.recoveryPlaceholder")} />
+          <Input ref={recoveryInput} id="test-recovery-id" value={recoveryId} disabled={busy || attempt.current !== null}
+            aria-invalid={recoveryInvalid} aria-describedby={recoveryInvalid ? "test-recovery-error test-recovery-hint" : "test-recovery-hint"}
+            onBlur={() => setRecoveryTouched(!!recoveryId.trim())}
+            onChange={event => { setRecoveryId(event.target.value); if (!event.target.value.trim()) setRecoveryTouched(false); }}
+            placeholder={t("modelTestbench.recoveryPlaceholder")} />
+          {recoveryInvalid && <p id="test-recovery-error" data-testid="err-test" role="alert" className="text-12 text-destructive">{t("modelTestbench.error.recovery")}</p>}
           <p id="test-recovery-hint" className="text-12 text-muted-foreground">{t("modelTestbench.recoveryHint")}</p>
           <Button type="submit" variant="primary" disabled={!orgId || !recoveryId.trim() || queryEdited || directoryLocked || !!orgError}>{t("modelTestbench.recover")}</Button>
         </form>

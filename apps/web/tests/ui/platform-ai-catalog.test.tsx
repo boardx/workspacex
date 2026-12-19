@@ -518,6 +518,51 @@ describe("编辑与发布保护", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it("associates each required Skill field with its count, blur warning and applicable hint", async () => {
+    const editor = await create("skill");
+    for (const [label, warning] of [
+      ["名称", /请输入名称/], ["稳定名称", /请输入稳定名称/], ["SKILL.md 内容", /请填写 Skill 正文/],
+    ] as const) {
+      const field = editor.getByLabelText(label);
+      expect(field).toHaveAccessibleDescription(/0 \/ \d+/);
+      fireEvent.change(field, { target: { value: "  " } });
+      expect(field).toHaveAttribute("aria-invalid", "false");
+      fireEvent.blur(field);
+      expect(field).toHaveAccessibleDescription(warning);
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      if (label === "稳定名称") expect(field).toHaveAccessibleDescription(/meeting-notes/);
+      fireEvent.change(field, { target: { value: "test" } });
+      expect(field).toHaveAccessibleDescription(/4 \/ \d+/);
+      expect(field).not.toHaveAccessibleDescription(warning);
+      expect(editor.queryByRole("alert")).toBeNull();
+    }
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it.each(["metaKey", "ctrlKey"])("saves with %s+S once, respecting validation, composition and busy state", async key => {
+    const editor = await create();
+    const name = editor.getByLabelText("名称");
+    const body = editor.getByLabelText("角色指令");
+    fireEvent.blur(body);
+    expect(body).toHaveAttribute("aria-invalid", "false");
+    const shortcut = { key: "s", [key]: true };
+    fireEvent.keyDown(body, shortcut);
+    expect(name).toHaveFocus();
+    expect(name).toHaveAccessibleDescription(/请输入名称/);
+    fireEvent.change(name, { target: { value: row.name } });
+    fireEvent.keyDown(name, { ...shortcut, isComposing: true });
+    fireEvent.keyDown(name, { ...shortcut, repeat: true });
+    expect(mocks.create).not.toHaveBeenCalled();
+    let finish!: () => void;
+    mocks.create.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(row); }));
+    fireEvent.keyDown(name, shortcut);
+    expect(name).toBeDisabled();
+    fireEvent.keyDown(name, shortcut);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(); });
+    expect(screen.queryByTestId("ai-catalog-editor")).toBeNull();
+  });
+
   it("reports overlong Skill fields while typing and preserves pasted values for correction", async () => {
     const editor = await create("skill");
     const fields = [["名称", 201], ["简短描述", 2001], ["稳定名称", 201]] as const;

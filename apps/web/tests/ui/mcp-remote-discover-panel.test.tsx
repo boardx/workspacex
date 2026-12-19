@@ -30,6 +30,9 @@ describe("McpRemoteDiscoverPanel：真实链路", () => {
     const token = screen.getByTestId("admin-mcp-remote-auth-token");
     const submit = screen.getByTestId("admin-mcp-remote-discover-submit");
     fireEvent.change(screen.getByTestId("admin-mcp-remote-server-id"), { target: { value: "crm" } });
+    fireEvent.change(token, { target: { value: "first" } });
+    fireEvent.change(screen.getByTestId("admin-mcp-remote-server-id"), { target: { value: "other" } });
+    expect(token).toHaveValue("");
     fireEvent.change(endpoint, { target: { value: "http://example.test" } });
     expect(submit).toBeDisabled();
     expect(endpoint).toHaveAttribute("aria-invalid", "true");

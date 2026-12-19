@@ -248,9 +248,11 @@ export function EntityCatalog<T>({
   }, [rowList, onSelect]);
   const firstKey = rowList && filtered[0] !== undefined ? keyOf(filtered[0]) : null;
   React.useEffect(() => {
-    if (!firstKey || collapsed || selectedRow || status.kind !== "ready") return;
+    // A requested entry can still be loading or hidden by local filters.
+    // Never show another entry's actions in place of the requested detail.
+    if (!firstKey || collapsed || selectedKey !== null || status.kind !== "ready") return;
     if (wide) onSelect(firstKey);
-  }, [firstKey, collapsed, selectedRow, status.kind, onSelect, wide]);
+  }, [firstKey, collapsed, selectedKey, status.kind, onSelect, wide]);
   const selectedIndex = selectedRow ? filtered.indexOf(selectedRow) : -1;
   const queryInput = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {

@@ -12,14 +12,16 @@ import { BANNER_PRESET_CATALOG, BANNER_PRESET_ORDER, isValidBannerColor } from "
 import { describeHomeConfigFailure } from "@/lib/home-config-failure";
 import { HOME_BANNER_ACCEPT, HOME_BANNER_MAX_BYTES, uploadHomeBanner } from "@/lib/live-home-config";
 import { cn } from "@/lib/utils";
-import type { HomeAssetProps, HomeConfigFormState } from "./home-config-form-model";
+import { validateForm, type HomeAssetProps, type HomeConfigFormState } from "./home-config-form-model";
 
 type Props = { form: HomeConfigFormState; onChange: (next: HomeConfigFormState) => void };
 
 const SECTION = "flex flex-col gap-4 rounded-lg border border-border bg-panel p-4";
 
 export function BasicFieldsSection({ form, onChange, errors = {} }: Props & { errors?: Record<string, string> }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [touched, setTouched] = React.useState<Partial<Record<keyof HomeConfigFormState, boolean>>>({});
+  const violations = validateForm(form, locale);
   const fields = [
     ["title", "title", t("homeConfig.titleLabel"), 24, true],
     ["tagline", "tagline", t("homeConfig.taglineLabel"), 80, false],
@@ -31,11 +33,15 @@ export function BasicFieldsSection({ form, onChange, errors = {} }: Props & { er
       <h2 className="text-13 font-semibold text-card-foreground">{t("homeConfig.basic")}</h2>
       {fields.map(([field, slug, label, maxLength, required]) => {
         const id = `home-config-${slug}`;
+        const error = errors[field] ?? (touched[field] ? violations[field] : undefined);
         const InputControl = field === "bannerTagline" ? Textarea : Input;
         return (
           <div key={field} className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
-              <Label htmlFor={id}>{label}</Label>
+              <div className="flex items-center gap-1">
+                <Label htmlFor={id}>{label}</Label>
+                {required && <span aria-hidden="true" className="text-12 text-destructive">*</span>}
+              </div>
               <span className="shrink-0 text-11 tabular-nums text-muted-foreground">{form[field].length} / {maxLength}</span>
             </div>
             <InputControl
@@ -44,12 +50,13 @@ export function BasicFieldsSection({ form, onChange, errors = {} }: Props & { er
               value={form[field]}
               maxLength={maxLength}
               aria-required={required}
-              aria-invalid={!!errors[field]}
-              aria-describedby={errors[field] ? `${id}-error` : undefined}
+              aria-invalid={!!error}
+              aria-describedby={error ? `${id}-error` : undefined}
+              onBlur={() => setTouched(previous => previous[field] ? previous : { ...previous, [field]: true })}
               onChange={(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...form, [field]: event.target.value })}
             />
-            {errors[field] && (
-              <p role="alert" id={`${id}-error`} data-testid={`err-${field}`} className="text-12 text-destructive">{errors[field]}</p>
+            {error && (
+              <p role="alert" id={`${id}-error`} data-testid={`err-${field}`} className="text-12 text-destructive">{error}</p>
             )}
           </div>
         );

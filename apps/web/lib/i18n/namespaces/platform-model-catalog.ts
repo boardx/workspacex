@@ -41,7 +41,7 @@ const copy = {
   "catalog.filteredCount": ["共 {count} 个 · 筛选后 {filtered} 个", "{count} total · {filtered} matching"],
   "catalog.loading": ["加载中…", "Loading…"],
   "catalog.search": ["搜索{title}", "Search {title}"],
-  "catalog.reading": ["正在读取当前组织的{title}…", "Reading the current organization's {title}…"],
+  "catalog.reading": ["正在读取{title}…", "Loading {title}…"],
   "catalog.failed": ["{title}读取失败：{message}", "Failed to read {title}: {message}"],
   "catalog.noMatch": ["没有匹配当前搜索 / 标签的{title}", "No {title} match the current search / tags"],
   "catalog.clearHint": ["共 {count} 个，清空搜索框或标签就能看到全部。", "{count} total. Clear the search or tags to see all entries."],

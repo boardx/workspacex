@@ -262,7 +262,7 @@ describe("预览首页（所见即所得）", () => {
   it("表单不合法时提示并禁用保存；无改动时保存也禁用；可保存时点击触发保存", () => {
     const form = toFormState(CONFIG);
     const { rerender } = render(<HomePreviewPane {...base} form={form} invalid dirty />);
-    expect(screen.getByTestId("home-config-preview-invalid")).toBeTruthy();
+    expect(screen.getByTestId("home-config-preview-invalid")).toHaveTextContent("外观");
     expect((screen.getByTestId("home-config-preview-save") as HTMLButtonElement).disabled).toBe(true);
     rerender(<HomePreviewPane {...base} form={form} />);
     expect((screen.getByTestId("home-config-preview-save") as HTMLButtonElement).disabled).toBe(true);
@@ -288,4 +288,36 @@ it("推荐名称按契约的 UTF-16 长度截断，不能在边界留下半个�
   const { clampSnapshot } = await import("@/components/org-admin/home-config-recommend-sections");
   expect(clampSnapshot("a".repeat(59) + "🎨")).toBe("a".repeat(59));
   expect(clampSnapshot("🎨".repeat(60))).toBe("🎨".repeat(30));
+});
+
+it("快捷入口批量切换后统计一致，单独切换和草稿其他字段不受影响", async () => {
+  const { QuickActionsSection } = await import("@/components/org-admin/home-config-content-sections");
+  const { QUICK_ACTION_ORDER } = await import("@/lib/home-config-catalog");
+  render(<Harness>{(p) => <QuickActionsSection {...p} />}</Harness>);
+  const total = QUICK_ACTION_ORDER.length;
+  expect(screen.getByRole("button", { name: "清空入口" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "全选入口" }));
+  expect(screen.getByRole("status")).toHaveTextContent(`已选 ${total} / ${total}`);
+  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(total);
+  fireEvent.click(screen.getByTestId("home-config-quick-action-chat"));
+  expect(screen.getByRole("status")).toHaveTextContent(`已选 ${total - 1} / ${total}`);
+  fireEvent.click(screen.getByRole("button", { name: "清空入口" }));
+  expect(screen.getByRole("status")).toHaveTextContent(`已选 0 / ${total}`);
+  expect(latest.title).toBe(CONFIG.title);
+});
+
+it("推荐 Skill 数量随添加移除变化，无候选时可在新标签页启用", async () => {
+  listSkills.mockResolvedValueOnce([]).mockResolvedValueOnce([{ skillId: "s1", name: "记录", status: "已启用" }]);
+  render(<Harness>{(p) => <RecommendedSkillsSection orgId="o1" {...p} />}</Harness>);
+  const add = screen.getByTestId("home-config-add-recommendation");
+  fireEvent.click(add);
+  const link = await screen.findByRole("link", { name: /Skill 目录/ });
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(link).toHaveAttribute("href", "/org-admin/skill?screen=public");
+  fireEvent.click(add);
+  fireEvent.click(add);
+  fireEvent.click(await screen.findByTestId("home-config-picker-skill-s1"));
+  expect(screen.getByText("已选 1 / 6")).toBeVisible();
+  fireEvent.click(screen.getByTestId("home-config-remove-skill-s1"));
+  expect(screen.getByText("已选 0 / 6")).toBeVisible();
 });

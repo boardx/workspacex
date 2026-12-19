@@ -138,3 +138,38 @@ describe("EntityCatalog · 卡片目录壳", () => {
     expect(tagSlug("推理")).not.toBe(odd);
   });
 });
+
+it("宽屏保存目标未加载或被隐藏时不回选旧行，清空筛选后显示新条目", () => {
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private notify: (entries: { contentRect: { width: number } }[]) => void) {}
+    observe() { this.notify([{ contentRect: { width: 1000 } }]); }
+    disconnect() {}
+  });
+  try {
+    const select = vi.fn();
+    const catalog = (rows: readonly Row[], selectedKey: string) => (
+      <EntityCatalog<Row> rowList prefix="managed" title="测试目录" status={{ kind: "ready" }}
+        rows={rows} selectedKey={selectedKey} onSelect={select} onRefresh={() => {}} emptyState="空"
+        keyOf={row => row.id} tagsOf={() => []} searchTextOf={row => row.name}
+        renderCard={row => ({ title: row.name })} detailTitle={row => row.name}
+        renderDetail={row => <p>{row.id}</p>} />
+    );
+    const oldPage = ROWS.slice(0, 2);
+    const page = render(catalog(oldPage, "a"));
+    const search = screen.getByTestId("managed-search");
+    fireEvent.change(search, { target: { value: "排序" } });
+    expect(screen.getByTestId("managed-detail")).toHaveTextContent("排序器");
+    page.rerender(catalog(oldPage, "c"));
+    expect(screen.queryByTestId("managed-detail")).toBeNull();
+    page.rerender(catalog(ROWS, "c"));
+    expect(search).toHaveValue("排序");
+    expect(screen.queryByTestId("managed-detail")).toBeNull();
+    expect(screen.getByTestId("managed-row-a")).toHaveAttribute("aria-pressed", "false");
+    expect(select).not.toHaveBeenCalled();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByTestId("managed-detail")).toHaveTextContent("摘要器");
+    expect(screen.getByTestId("managed-row-c")).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

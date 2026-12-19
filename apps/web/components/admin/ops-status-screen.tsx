@@ -54,8 +54,27 @@ export function OpsStatusScreen(props: { state: UiState }) {
   return <OperatorSessionBoundary><OperationsBody {...props} /></OperatorSessionBoundary>;
 }
 
+function operationsTab(value: string | null) {
+  return value === "mail" || value === "cost" || value === "memory" ? value : "uptime";
+}
+
 function OperationsBody({ state }: { state: UiState }) {
   const { t } = useI18n();
+  const [tab, setTab] = React.useState<ReturnType<typeof operationsTab>>("uptime");
+  React.useEffect(() => {
+    const restore = () => setTab(operationsTab(new URLSearchParams(window.location.search).get("tab")));
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  function selectTab(value: string) {
+    const next = operationsTab(value);
+    if (next === tab) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.pushState(window.history.state, "", url);
+    setTab(next);
+  }
   return (
     <AdminScreen
       state={state}
@@ -69,7 +88,7 @@ function OperationsBody({ state }: { state: UiState }) {
       denialReason={t("platformOps.denial")}
       successMessage={t("platformOps.success")}
     >
-      <Tabs defaultValue="uptime" className="min-w-0">
+      <Tabs value={tab} onValueChange={selectTab} className="min-w-0">
         <TabsList aria-label={t("platformOps.title")} className="flex flex-wrap gap-x-3 sm:gap-x-6">
           <PlatformTab value="uptime">{t("platformOps.uptime.title")}</PlatformTab>
           <PlatformTab value="mail">{t("platformOps.mailTab")}</PlatformTab>
@@ -125,20 +144,21 @@ function DiagnosticEmailForm({ action, pending, onEdit, run }: {
   const { t } = useI18n();
   const id = React.useId();
   const [email, setEmail] = React.useState("");
-  const [invalid, setInvalid] = React.useState(false);
+  const [checked, setChecked] = React.useState(false);
   const inFlight = React.useRef(false);
   const input = React.useRef<HTMLInputElement>(null);
   const mail = action === "mail";
   const target = email.trim();
+  const valid = mail
+    ? systemErrorLogs.operations.sendTestEmail.in.safeParse(target ? { to: target } : {}).success
+    : auth.operations.inspectPasswordResetThrottle.in.safeParse({ email: target }).success;
+  const invalid = checked && !valid;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (inFlight.current || pending) return;
-    const valid = mail
-      ? systemErrorLogs.operations.sendTestEmail.in.safeParse(target ? { to: target } : {})
-      : auth.operations.inspectPasswordResetThrottle.in.safeParse({ email: target });
-    if (!valid.success) {
-      setInvalid(true);
+    if (!valid) {
+      setChecked(true);
       input.current?.focus();
       return;
     }
@@ -152,13 +172,14 @@ function DiagnosticEmailForm({ action, pending, onEdit, run }: {
         <input
           ref={input} spellCheck={false} autoCapitalize="none" autoCorrect="off"
           value={email} readOnly={pending} required={!mail} autoComplete="off"
-          onChange={(e) => { setEmail(e.target.value); setInvalid(false); onEdit(); }}
+          onBlur={() => setChecked(true)}
+          onChange={(e) => { setEmail(e.target.value); if (!e.target.value.trim()) setChecked(false); onEdit(); }}
           placeholder={t(mail ? "platformOps.mail.placeholder" : "platformOps.throttle.placeholder")}
           aria-label={t(mail ? "platformOps.mail.recipient" : "platformOps.throttle.email")}
           aria-invalid={invalid} aria-describedby={invalid ? id : undefined}
           type="email"
           data-testid={mail ? "admin-ops-status-test-mail-to" : "admin-ops-status-reset-throttle-email"}
-          className="h-8 w-80 max-w-full rounded-md border border-border-subtle bg-card px-2.5 text-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-8 w-80 max-w-full rounded-md border border-border-subtle bg-card px-2.5 text-12 aria-[invalid=true]:border-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <Button type="submit" size="sm" variant="primary" disabled={pending || (!mail && !target)}
           data-testid={mail ? "admin-ops-status-test-mail-send" : "admin-ops-status-reset-throttle-check"}>
@@ -167,7 +188,7 @@ function DiagnosticEmailForm({ action, pending, onEdit, run }: {
             : t(mail ? "platformOps.mail.send" : "platformOps.throttle.check")}
         </Button>
         {email && <Button type="button" size="sm" variant="outline" disabled={pending}
-          onClick={() => { setEmail(""); setInvalid(false); onEdit(); input.current?.focus(); }}>
+          onClick={() => { setEmail(""); setChecked(false); onEdit(); input.current?.focus(); }}>
           {t(mail ? "platformOps.clearMail" : "platformOps.clearThrottle")}
         </Button>}
       </div>
@@ -314,11 +335,30 @@ function PasswordResetThrottlePanel() {
   );
 }
 
-function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
+type TimelineView = {
+  expanded: boolean;
+  filter: "all" | "issues" | "down";
+  selectedTime: number | null;
+};
+
+function UptimeTimeline({ buckets, view, onChange }: {
+  buckets: UptimeBucket[];
+  view: TimelineView;
+  onChange: (view: TimelineView) => void;
+}) {
   const { t, locale } = useI18n();
-  const [cursor, setCursor] = React.useState(buckets.length - 1);
-  const [problemsOnly, setProblemsOnly] = React.useState(true);
-  const [downOnly, setDownOnly] = React.useState(false);
+  const { selectedTime, filter, expanded } = view;
+  // The server shifts every bucket boundary on each read. Anchor a selection at
+  // its midpoint; follow the latest interval when the selection ages out.
+  const selected = selectedTime === null ? -1 : buckets.findIndex(bucket =>
+    Date.parse(bucket.from) <= selectedTime && selectedTime < Date.parse(bucket.to));
+  const cursor = selected === -1 ? buckets.length - 1 : selected;
+  function setCursor(index: number) {
+    const bucket = buckets[index];
+    if (!bucket) return;
+    const midpoint = (Date.parse(bucket.from) + Date.parse(bucket.to)) / 2;
+    onChange({ ...view, selectedTime: index === buckets.length - 1 || !Number.isFinite(midpoint) ? null : midpoint });
+  }
   const date = new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" });
   const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const intervals = buckets.map((bucket, index) => {
@@ -333,10 +373,10 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
       : t("platformOps.uptime.down", { down: bucket.downChecks, checks: bucket.checks });
     return { ...bucket, index, range, label: `${range} · ${status}` };
   });
-  const problems = intervals.filter(b => b.status !== "up");
+  const problems = intervals.filter(b => filter === "down" ? b.status === "down" : b.status !== "up");
   const previous = problems.filter(b => b.index < cursor).at(-1);
   const next = problems.find(b => b.index > cursor);
-  const visible = downOnly ? problems.filter(b => b.status === "down") : problemsOnly ? problems : intervals;
+  const visible = filter === "all" ? intervals : problems;
   const gaps = intervals.filter((b) => b.status === "no_data").length;
 
   return (
@@ -370,15 +410,18 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
         </div>
       </>}
       {gaps > 0 && <p className="text-12 text-muted-foreground">{t("platformOps.uptime.gaps", { count: gaps })}</p>}
-      <details className="mt-2 border-t border-border pt-3 text-13">
-        <summary className="cursor-pointer py-1 font-medium">{t("platformOps.uptime.details")}</summary>
+      <details open={expanded} className="mt-2 border-t border-border pt-3 text-13">
+        <summary className="cursor-pointer py-1 font-medium"
+          onClick={event => { event.preventDefault(); onChange({ ...view, expanded: !expanded }); }}>
+          {t("platformOps.uptime.details")}
+        </summary>
         <div className="my-2 flex flex-wrap gap-3">
-          <Checkbox checked={problemsOnly} onChange={event => { setProblemsOnly(event.target.checked); setDownOnly(false); }}
+          <Checkbox checked={filter !== "all"} onChange={event => onChange({ ...view, filter: event.target.checked ? "issues" : "all" })}
             label={t("platformOps.uptime.problems")} />
-          <Checkbox checked={downOnly} onChange={event => { setDownOnly(event.target.checked); if (event.target.checked) setProblemsOnly(true); }}
+          <Checkbox checked={filter === "down"} onChange={event => onChange({ ...view, filter: event.target.checked ? "down" : "issues" })}
             label={t("platformOps.downOnly")} />
         </div>
-        {visible.length === 0 ? <p role="status">{t(downOnly ? "platformOps.noDown" : "platformOps.uptime.allClear")}</p> : (
+        {visible.length === 0 ? <p role="status">{t(filter === "down" ? "platformOps.noDown" : "platformOps.uptime.allClear")}</p> : (
           <ol tabIndex={0} aria-label={t("platformOps.uptime.details")} className="max-h-64 divide-y divide-border overflow-y-auto tabular-nums">
             {visible.map(b => <li key={b.from}>
               <button type="button" aria-pressed={cursor === b.index} onClick={() => setCursor(b.index)}
@@ -396,6 +439,7 @@ function UptimeTimeline({ buckets }: { buckets: UptimeBucket[] }) {
 function ServiceUptimePanel() {
   const { t, locale } = useI18n();
   const { state, reload } = useOperatorPanel(getServiceUptimeStatus, describeFailure);
+  const [timeline, setTimeline] = React.useState<TimelineView>({ expanded: false, filter: "issues", selectedTime: null });
 
   const downBuckets = state.kind === "ready" && Array.isArray(state.out.buckets) ? state.out.buckets.filter((b) => b.status === "down").length : 0;
 
@@ -454,7 +498,7 @@ function ServiceUptimePanel() {
       )}
       {state.kind === "ready" && state.out.configured && state.out.totalChecks > 0 && (
         <div className="flex flex-col gap-1.5">
-          <UptimeTimeline buckets={state.out.buckets} />
+          <UptimeTimeline buckets={state.out.buckets} view={timeline} onChange={setTimeline} />
           <p role="status" className="text-12 text-card-foreground" data-testid="admin-ops-status-uptime-percent">
             {t("platformOps.uptime.availability")}<span className="font-medium tabular-nums">{state.out.availabilityPercent === null ? t("platformOps.uptime.unavailable") : `${state.out.availabilityPercent.toFixed(2)}%`}</span>
             <span className="ml-1 text-muted-foreground">

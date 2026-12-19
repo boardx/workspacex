@@ -6,6 +6,7 @@ import { Lock, ShieldCheck, RefreshCw } from "lucide-react";
 import { AdminScreen } from "@/components/admin/admin-screen";
 import { LocalExportPanel } from "@/components/admin/local-export-panel";
 import { LocalOrgLive } from "@/components/admin/local-org-live";
+import { useAuthenticatedSessionScope } from "@/lib/authenticated-session-scope";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { LOCAL_ORG_GUARANTEES, LOCAL_RUNTIME_STARTUP_HINT } from "@/lib/identity";
@@ -39,6 +40,7 @@ import type { UiState } from "@/lib/ui-state";
  */
 export function LocalOrgScreen({ state }: { state: UiState }) {
   const { t } = useI18n();
+  const scope = useAuthenticatedSessionScope();
   const [attempt,refresh] = React.useReducer((n:number)=>n+1,0);
   return (
     <AdminScreen
@@ -76,11 +78,10 @@ export function LocalOrgScreen({ state }: { state: UiState }) {
           </Card>
         </section>
 
-        {/* ── 导出豁口（F17）：三条承诺唯一被允许打开的口子，就放在承诺下面 ── */}
-        <div className="order-5 min-w-0 lg:col-start-1"><LocalExportPanel /></div>
-
-        {/* ── 成员 / 可用模型 / 本地运行时：真端点 ── */}
-        <LocalOrgLive key={attempt} />
+        {/* 切换会话或刷新时先重新确认本地身份，再展示成员、模型与导出面板。 */}
+        <LocalOrgLive key={`${scope}:${attempt}`}>
+          <div className="order-5 min-w-0 lg:col-start-1"><LocalExportPanel /></div>
+        </LocalOrgLive>
       </div>
     </AdminScreen>
   );

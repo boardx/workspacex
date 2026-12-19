@@ -33,6 +33,7 @@ vi.mock("@/lib/live-capabilities", () => ({
 }));
 
 import { LocalOrgLive } from "@/components/admin/local-org-live";
+import { ApiError } from "@/lib/api-client";
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -57,6 +58,37 @@ function arrange(opts: {
 }
 
 describe("#1172 「我的本地」真栈", () => {
+  it("未确认身份及账号没有本地组织时，不显示所有者、导出或本机服务", async () => {
+    getLocalOrg.mockRejectedValueOnce(new ApiError(404, null, {}));
+    render(<LocalOrgLive><span>导出面板</span></LocalOrgLive>);
+    expect(screen.getByRole("status")).toHaveTextContent("读取中");
+    expect(screen.queryByText("所有者")).toBeNull();
+    expect(screen.queryByText("导出面板")).toBeNull();
+    expect(await screen.findByTestId("local-org-missing")).toHaveTextContent("尚未创建本地组织");
+    expect(screen.queryByTestId("local-org-members")).toBeNull();
+    expect(screen.queryByTestId("local-org-runtime")).toBeNull();
+    expect(screen.queryByTestId("local-org-models")).toBeNull();
+    expect(screen.queryByText("导出面板")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(listCapabilities).not.toHaveBeenCalled();
+    expect(getLocalRuntimeStatus).not.toHaveBeenCalled();
+  });
+
+  it("读取异常不当成未创建，重试确认后才能查看本机数据", async () => {
+    arrange({});
+    getLocalOrg.mockRejectedValueOnce(new ApiError(503, "private detail", {}));
+    render(<LocalOrgLive><span>导出面板</span></LocalOrgLive>);
+    expect(await screen.findByRole("alert")).not.toHaveTextContent("private detail");
+    expect(screen.queryByTestId("local-org-missing")).toBeNull();
+    expect(screen.queryByTestId("local-org-members")).toBeNull();
+    expect(screen.queryByText("导出面板")).toBeNull();
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText("林可")).toBeVisible();
+    expect(screen.getByText("导出面板")).toBeVisible();
+    expect(getLocalOrg).toHaveBeenCalledTimes(2);
+    expect(getLocalRuntimeStatus).toHaveBeenCalledTimes(1);
+  });
+
   it("成员数来自 getLocalOrg，运行时状态按本地组织自己的 id 查——不是会话的当前组织", async () => {
     arrange({});
     render(<LocalOrgLive />);
