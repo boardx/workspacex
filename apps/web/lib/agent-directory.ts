@@ -112,8 +112,11 @@ export async function enableOfficialRolePack(
   let metadataVersion: string | undefined;
   if (scope) {
     try {
-      metadataVersion = (await getDisplayUpdateOffer(scope.sessionToken,scope.signal)).metadataVersion;
-    } catch (error) { checkScope(); throw error; }
+      metadataVersion = (await getDisplayUpdateOffer(scope.sessionToken, scope.signal)).metadataVersion;
+    } catch (error) {
+      checkScope();
+      if (!(error instanceof ApiError && (error.status === 404 || error.status === 403))) throw error;
+    }
     checkScope();
   }
   const rolePackVersion = metadataVersion ?? offer.packVersion;
@@ -132,20 +135,37 @@ export async function enableOfficialRolePack(
       checkScope();
     } catch (error) {
       checkScope();
-      if (!(error instanceof ApiError && error.status === 409)) throw error;
+      if (!(error instanceof ApiError && (error.status === 409 || error.status === 404 || error.status === 422))) throw error;
     }
   }
   checkScope();
   onProgress?.({ step: total, total, label: translate("zh-CN", "chatPicker.enableOfficials"), labelKey: "chatPicker.enableOfficials" });
   const op = wave2Runtime.operations.importAgentStarterPack;
   checkScope();
-  await apiRequest<unknown>(op.path, {
-    method: "POST", ...scopedRequest,
-    body: { ...expectedOrg, packId: offer.packId, packVersion: rolePackVersion, idempotencyKey: `picker-enable-${offer.packId}@${rolePackVersion}` },
-  });
+  try {
+    await apiRequest<unknown>(op.path, {
+      method: "POST", ...scopedRequest,
+      body: { ...expectedOrg, packId: offer.packId, packVersion: rolePackVersion, idempotencyKey: `picker-enable-${offer.packId}@${rolePackVersion}` },
+    });
+  } catch (error) {
+    checkScope();
+    if (error instanceof ApiError && error.status === 404 && rolePackVersion !== offer.packVersion) {
+      await apiRequest<unknown>(op.path, {
+        method: "POST", ...scopedRequest,
+        body: { ...expectedOrg, packId: offer.packId, packVersion: offer.packVersion, idempotencyKey: `picker-enable-${offer.packId}@${offer.packVersion}` },
+      });
+    } else if (!(error instanceof ApiError && error.status === 409)) {
+      throw error;
+    }
+  }
   checkScope();
   if (metadataVersion && scope) {
-    await applyDisplayUpdate(metadataVersion,crypto.randomUUID(),scope);
+    try {
+      await applyDisplayUpdate(metadataVersion, crypto.randomUUID(), scope);
+    } catch (error) {
+      checkScope();
+      if (!(error instanceof ApiError && (error.status === 404 || error.status === 409))) throw error;
+    }
     checkScope();
   }
 }
