@@ -151,10 +151,17 @@ export function GuidedResearchLive(props: { sessionId: string; researchName?: st
   // A new credential or research gets a fresh component before it can render old data.
   return <GuidedResearchLiveSession key={JSON.stringify([getResearchMemoryScope(), props.sessionId])} {...props} />;
 }
-type FollowUp = { text: string; previousIds: Set<string> };
+type FollowUp = { text: string; version: number; previousIds: Set<string>; retryId?: string };
 
 function hasRecordedFollowUp(state: Runtime, turn: FollowUp) {
-  return state.messages.some(item => item.role === "user" && item.text.trim() === turn.text && !turn.previousIds.has(item.id));
+  return state.messages.some((item, index) => {
+    if (item.node !== "report" || item.role !== "user" || item.text.trim() !== turn.text) return false;
+    if (!turn.previousIds.has(item.id)) return true;
+    if (item.id !== turn.retryId) return false;
+    // A collaborator's unrelated question can also advance the session version.
+    const reply = state.messages[index + 1];
+    return reply ? reply.node === "report" && reply.role === "assistant" : Boolean(state.errorCode);
+  });
 }
 
 function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetry, initialNode, visualStage: routeStage }: { sessionId: string; researchName?: string; onBack: () => void; onLoadRetry?: () => void; initialNode?: Command["node"]; visualStage?: GuidedResearchVisualStage }) {
@@ -202,6 +209,19 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     preferredNode.current = initialNode; routeInput.current = { initialNode, routeStage };
   }
   const [recovery, setRecovery] = React.useState<Recovery | null>(null);
+  React.useLayoutEffect(() => {
+    // Reconcile the same way after a POST, terminal poll or reconnect. A failed
+    // retry already has a bubble, so seeing the old snapshot alone is not an ACK.
+    if (!followUp || pending || !state) return;
+    if (state.version > followUp.version && hasRecordedFollowUp(state, followUp)) {
+      setMessage(value => value.trim() === followUp.text ? "" : value);
+      // Prefer the recovered outcome over the disconnected POST's network warning.
+      setError(null);
+      setFollowUp(undefined);
+    } else if (!recovery && !state.busy) {
+      setFollowUp(undefined);
+    }
+  }, [state, pending, recovery, followUp]);
   const recoveryRef = React.useRef<Recovery | null>(null);
   function updateRecovery(value: Recovery | null) { recoveryRef.current = value; setRecovery(value); }
   const snapshotRef = React.useRef<Runtime | null>(cachedRuntime ?? null);
@@ -380,6 +400,8 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
           else sessionGeneration.current += 1;
           streamController.current?.abort(); streamController.current = null;
           setPending(false); setLoadingNode(null);
+          // Terminal progress can confirm success before the full message list arrives.
+          if (followUp && !next.errorCode) setMessage(value => value.trim() === followUp.text ? "" : value);
           if (next.errorCode) {
             setError(errors[next.errorCode] ?? "research.error.processing");
             if (messageDraft.current) {
@@ -388,9 +410,6 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
               if (!browsingRef.current) { setNode(saved.node); setDraft(saved.draft); }
               else setDraft(draftOf(next, nodeRef.current));
             }
-          }
-          if (followUp && (!next.errorCode || hasRecordedFollowUp(next, followUp))) {
-            setMessage(value => value.trim() === followUp.text ? "" : value);
           }
           messageDraft.current = null;
         }
@@ -436,14 +455,15 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   }
   async function run(action: Command["action"], extra: Partial<Command> = {}) {
     const state = snapshotRef.current;
-    if (!state || busy) return;
+    if (!state || busy || (action === "message" && streamController.current && !streamController.current.signal.aborted)) return;
     browsingRef.current = false; setBrowsing(false);
     const generation = sessionGeneration.current;
     const isCurrent = () => sessionRef.current === sessionId && sessionGeneration.current === generation;
     const approvedAction = action === "apply" ? state.proposal?.action : action;
     const requestNode = extra.node ?? node;
     setFollowUp(action === "message" && requestNode === "report" && extra.message
-      ? { text: extra.message, previousIds: new Set(state.messages.map(item => item.id)) } : undefined);
+      ? { text: extra.message, version: state.version, previousIds: new Set(state.messages.map(item => item.id)),
+          retryId: C.reportFollowUpRetryId(state, extra.message) } : undefined);
     setPendingNode(requestNode);
     const following = action === "prepare_plan" ? "outline" : action === "generate_report" && requestNode === "outline" ? "research" : (approvedAction === "confirm" || approvedAction === "complete") && requestNode !== "report" ? steps[steps.indexOf(requestNode) + 1] : undefined;
     const recoveryState = state;
@@ -507,7 +527,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
         updateRecovery({ draft: recoveryDraft, node: requestNode, synchronized: true });
       }
       if (action === "message") {
-        const recorded = next.messages.some(item => item.role === "user" && item.text.trim() === extra.message
+        const recorded = requestNode !== "report" && next.messages.some(item => item.role === "user" && item.text.trim() === extra.message
           && !state.messages.some(previous => previous.id === item.id));
         if (!next.errorCode || recorded) setMessage(current => current.trim() === extra.message ? "" : current);
       }
@@ -649,7 +669,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
       if (historyEntry !== "existing") window.history.pushState({}, "", withProjectId(guidedResearchRoute(sessionId, stage), new URLSearchParams(window.location.search).get("projectId")));
     }
   };
-  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} pendingText={asking && followUp && !hasRecordedFollowUp(state, followUp) ? followUp.text : undefined}
+  const conversation = <GuidedResearchConversation embedded compact={reportVisible} node={node} messages={state.messages} pendingText={asking && followUp && !followUp.retryId && !hasRecordedFollowUp(state, followUp) ? followUp.text : undefined}
     failed={Boolean(state.errorCode)} message={asking ? "" : message} onMessageChange={setMessage} busy={busy} processing={asking || (processing && !reportVisible)}
     onSend={(text) => { if (text.trim()) void run("message", { message: text.trim(), ...(draft ? { draft } : {}) }); }}
     proposal={proposal} proposalEdited={proposalEdited} onApply={() => void run("apply", { proposalId: proposal?.id })}
@@ -663,7 +683,7 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
     : hasOutput && view !== "activity" ? "output" : "activity";
   const writing = waiting && !resumeReport && Boolean(state.reportStream) && !hasOutput;
 
-  const notices = <>
+  const notices = asking && state.version === followUp?.version && (state.errorCode || expired) ? null : <>
         {proposal && !waiting && <p role="status" className="rounded-lg border border-primary/30 bg-muted/30 px-4 py-3 text-12" data-testid="research-conversation-draft">{t("research.live.proposal", { label: t(`research.node.${node}`) })}{proposalEdited && t("research.live.proposalEdited")}</p>}
     {recovery && <details className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-12" data-testid="research-recovery"><summary className="cursor-pointer font-medium">{t("research.recovery.heading")}{recovery.draft ? t("research.recovery.draftLabel") : ""}</summary><div className="mt-3 space-y-3">
       <p role="status" className="text-12">{recovery.synchronized ? processing ? t("research.recovery.processing") : t("research.recovery.loaded") : t("research.recovery.unsynchronized")}{recovery.draft && t("research.recovery.draftPreserved")}</p>

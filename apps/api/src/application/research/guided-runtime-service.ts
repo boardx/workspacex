@@ -212,6 +212,8 @@ export class GuidedRuntimeService {
       assertInternalSourceAccess(requestedInternalSources, authorized);
       internalSources = await this.internalSourceAccess!.loadAuthorizedSources(actor, requestedInternalSources);
     }
+    const retryMessageId = command.action === "message" && command.node === "report" && command.message
+      && current.version === command.expectedVersion ? C.reportFollowUpRetryId(current, command.message) : undefined;
     diagnostic.phase = "claim";
     const { state, replay } = await this.store.claim(actor, command, fingerprint(command));
     const observe: RuntimeObserver = (event) => { try { observer?.(event); } catch (creditError) { rethrowCreditConsumption(creditError); /* A disconnected observer cannot cancel durable work. */ } };
@@ -240,7 +242,7 @@ export class GuidedRuntimeService {
     let creditError: unknown;
     state.creditFailure = null;
     try {
-      await this.perform(state, command, persist, internalSources);
+      await this.perform(state, command, persist, internalSources, { retryMessageId });
       state.progress = null;
     } catch (error) {
       const credit = ownedRunCreditFailure(error, actor.userId, actor.orgId);
@@ -340,7 +342,8 @@ export class GuidedRuntimeService {
     return { brief: state.brief, directions: state.directions.filter((item) => item.enabled), outline: state.outline.filter((item) => item.enabled),
       tasks: state.tasks, sources: state.sources.filter((item) => state.currentNode !== "report" || item.decision === "accepted").map((item) => ({ ...item, content: item.content.slice(0, 4000) })), report: state.report,
       evidenceGaps: state.reportPartial ? state.tasks.filter((task) => task.status === "failed").map(({ sectionId, query, errorCode }) => ({ sectionId, query, errorCode })) : [],
-      reportPartial: state.reportPartial ?? false, messages: state.messages.slice(-20) };
+      reportPartial: state.reportPartial ?? false,
+      messages: C.groupReportFollowUps(state.messages.slice(-20)).map(group => group.at(-1)!) };
   }
   private async generate(state: ResearchRuntime, node: Node, persist: RuntimePersistence, instruction?: string, resume = false, earlyChapter?: EarlyReportChapter) {
     // For a named brief the generated topic would be discarded below, and all
@@ -606,7 +609,8 @@ export class GuidedRuntimeService {
     if (!state.sources.some((source) => source.decision === "accepted")) throw new ResearchRuntimeError("RESEARCH_SOURCES_REQUIRED");
   }
   private async perform(state: ResearchRuntime, command: RuntimeCommand, persist: RuntimePersistence,
-    internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = [], compositeContinuation = false, earlyChapter?: EarlyReportChapter) {
+    internalSources: Awaited<ReturnType<GuidedInternalSourceAccessPort["loadAuthorizedSources"]>> = [],
+    { compositeContinuation, earlyChapter, retryMessageId }: { compositeContinuation?: boolean; earlyChapter?: EarlyReportChapter; retryMessageId?: string } = {}) {
     const { node, action } = command;
     if (!compositeContinuation && (["prepare_plan", "generate_report"].includes(action) || (action === "retry" && state.executionGoal))) {
       const resumeSearch = action === "retry" && state.executionGoal === "report" && state.currentNode === "research" && !state.reportCheckpoint;
@@ -614,7 +618,7 @@ export class GuidedRuntimeService {
       await executeComposite(state, command, persist, {
         save: draft => this.perform(state, { ...command, node: draft.node, action: "save", draft }, persist, internalSources),
         generate: (target, resume) => this.generate(state, target, persist, undefined, resume, preparation),
-        search: resume => this.perform(state, { ...command, node: "research", action: resume ? "retry" : "start", draft: undefined }, persist, internalSources, true, preparation),
+        search: resume => this.perform(state, { ...command, node: "research", action: resume ? "retry" : "start", draft: undefined }, persist, internalSources, { compositeContinuation: true, earlyChapter: preparation }),
         completeReport: () => this.perform(state, { ...command, node: "report", action: "complete", draft: undefined }, persist, internalSources),
         validateOutline: () => validateRuntimeDraft(state, { node: "outline", value: state.outline }),
         activity: (stage, summary, status) => appendActivity(state, stage, summary, status),
@@ -666,7 +670,10 @@ export class GuidedRuntimeService {
     state.proposal = pendingProposal ?? null;
     if (action === "message") {
       if (!command.message) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
-      state.messages.push({ id: randomUUID(), node, role: "user", text: command.message, createdAt: new Date().toISOString() });
+      // A fresh request can retry the model without recording another copy of the failed turn.
+      if (!retryMessageId || state.messages.at(-1)?.id !== retryMessageId) {
+        state.messages.push({ id: randomUUID(), node, role: "user", text: command.message, createdAt: new Date().toISOString() });
+      }
       await persist();
       if (node === "report" && requestsReportRegeneration(command.message)) {
         state.proposal = null;

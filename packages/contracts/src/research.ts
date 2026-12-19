@@ -1,4 +1,5 @@
 import { CreditRequiredBody } from "./billing-consumption";
+export { groupReportFollowUps, reportFollowUpRetryId } from "./research-follow-ups";
 export { researchReportPreview } from "./research-report-preview";
 import { GenerationStreamStage, GenerationStreamDelta, GenerationStreamCompleted, GenerationStreamFailed } from "./generation-stream";
 export { mapGuidedResearchCitations } from "./guided-research-citations";

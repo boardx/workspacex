@@ -1,6 +1,6 @@
 import * as React from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { GuidedResearchLive } from "@/components/research-studio/guided-research-live";
 import { executeResearchRuntime, getResearchRuntime, type GuidedResearchRuntime } from "@/lib/guided-research-api";
 import { runtimeFixture } from "../guided-runtime-fixture";
@@ -141,4 +141,72 @@ it("returns to the start of a long report and restores keyboard focus on close",
   fireEvent.keyDown(paper, { key: "Escape" });
   expect(paper).not.toBeVisible();
   expect(document.activeElement).toHaveAttribute("aria-controls", "research-activity");
+});
+
+it("shows one bubble throughout a failed retry and restores the edit action", async () => {
+  const text = "你能做什么";
+  const state: GuidedResearchRuntime = { ...runtimeFixture("report"), completed: true,
+    errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE",
+    messages: [{ id: "m1", role: "user", node: "report", text, createdAt: "now" }] };
+  vi.mocked(getResearchRuntime).mockResolvedValue(state);
+  let respond!: (next: GuidedResearchRuntime) => void;
+  vi.mocked(executeResearchRuntime).mockImplementationOnce(async () =>
+    new Promise<GuidedResearchRuntime>(resolve => { respond = resolve; }));
+  render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "重新编辑这条消息" }));
+  const input = screen.getByTestId("research-skill-input");
+  fireEvent.keyDown(input, { key: "Enter" });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("正在回复…")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getAllByText(text)).toHaveLength(1);
+  respond({ ...state, version: state.version + 1 });
+  expect(await screen.findByRole("button", { name: "重新编辑这条消息" })).toBeVisible();
+  expect(input).toHaveValue("");
+  expect(screen.getAllByText(text)).toHaveLength(1);
+});
+
+it.each([true, false])("reconciles an interrupted POST only when recovery confirms delivery (%s)", async delivered => {
+  const text = "请解释结论";
+  const state: GuidedResearchRuntime = { ...runtimeFixture("report"), completed: true };
+  vi.mocked(getResearchRuntime).mockResolvedValueOnce(state).mockResolvedValue(delivered
+    ? { ...state, version: state.version + 1, messages: [
+        { id: "m1", role: "user", node: "report", text, createdAt: "now" },
+        { id: "m2", role: "assistant", node: "report", text: "已经送达", createdAt: "now" },
+      ] }
+    : state);
+  vi.mocked(executeResearchRuntime).mockRejectedValueOnce(new Error("disconnected"));
+  render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+  const input = await screen.findByTestId("research-skill-input");
+  fireEvent.change(input, { target: { value: text } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() => expect(getResearchRuntime).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(input).toBeEnabled());
+  if (delivered) {
+    expect(await screen.findByText("已经送达")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  }
+  expect(input).toHaveValue(delivered ? "" : text);
+  expect(executeResearchRuntime).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the retry draft when another question advanced the shared report during a disconnect", async () => {
+  const text = "你能做什么";
+  const state: GuidedResearchRuntime = { ...runtimeFixture("report"), completed: true,
+    errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE",
+    messages: [{ id: "m1", role: "user", node: "report", text, createdAt: "now" }] };
+  vi.mocked(getResearchRuntime).mockResolvedValueOnce(state).mockResolvedValue({
+    ...state, version: state.version + 1, errorCode: null, messages: [
+      ...state.messages,
+      { id: "m2", role: "user", node: "report", text: "其他问题", createdAt: "now" },
+      { id: "m3", role: "assistant", node: "report", text: "其他回答", createdAt: "now" },
+    ] });
+  vi.mocked(executeResearchRuntime).mockRejectedValueOnce(new Error("disconnected"));
+  render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "重新编辑这条消息" }));
+  const input = screen.getByTestId("research-skill-input");
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(await screen.findByText("其他回答")).toBeVisible();
+  expect(input).toHaveValue(text);
 });
