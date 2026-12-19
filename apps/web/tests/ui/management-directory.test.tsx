@@ -65,6 +65,57 @@ describe("管理首页", () => {
     expect(links()).toHaveLength(11);
   });
 
+  it("当前分类没有结果时查看全部匹配保留关键词，非空结果也可重置", () => {
+    const field = mount("org");
+    const group = screen.getByRole("button", { name: /AI 能力/ });
+    fireEvent.click(group);
+    filter(field, "邀请");
+    expect(links()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /查看全部匹配/ }));
+    expect(field).toHaveValue("邀请");
+    expect(group).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("link", { name: "邀请" })).toHaveAttribute("href", "/org-admin/invites");
+    fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    expect(links()).toHaveLength(11);
+  });
+
+  it("搜索框按两次 Esc 依次取消关键词、分类", () => {
+    const field = mount("org");
+    const group = screen.getByRole("button", { name: /AI 能力/ });
+    fireEvent.click(group);
+    const groupResults = links().length;
+    filter(field, "邀请");
+    field.focus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(field).toHaveValue("");
+    expect(group).toHaveAttribute("aria-pressed", "true");
+    expect(links()).toHaveLength(groupResults);
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(group).toHaveAttribute("aria-pressed", "false");
+    expect(links()).toHaveLength(11);
+  });
+
+  it("搜索框向上进入末项，卡片支持首末定位与保留查询返回", () => {
+    const field = mount("org");
+    filter(field, "成员");
+    const cards = links();
+    expect(cards.length).toBeGreaterThan(1);
+    const first = cards[0]!;
+    const last = cards[cards.length - 1]!;
+    field.focus();
+    fireEvent.keyDown(field, { key: "ArrowUp" });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last, { key: "Home" });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: "End" });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last, { key: "Escape" });
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("成员");
+  });
+
   it("成员优先于说明和分组命中，分类数字和回车跟随可见结果", () => {
     const field = mount("org");
     filter(field, "成员");

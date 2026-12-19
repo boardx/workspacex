@@ -88,6 +88,7 @@ export interface EntityCatalogProps<T> {
   renderCard: (row: T) => EntityCardSpec;
   /** 卡片 testid，缺省 `${prefix}-row-${keyOf(row)}`。 */
   cardTestId?: (row: T) => string;
+  refreshing?: boolean;
   onRefresh: () => void;
   /** 服务端真实空态（`rows.length === 0`）时显示的内容。 */
   emptyState: React.ReactNode;
@@ -131,6 +132,7 @@ export function EntityCatalog<T>({
   tagsOf,
   renderCard,
   cardTestId,
+  refreshing = false,
   onRefresh,
   emptyState,
   searchPlaceholder,
@@ -316,7 +318,7 @@ export function EntityCatalog<T>({
     }
   }
   const filterActive = !!source || !!state || !!usage || trimmedQuery !== "" || effectiveTags.size > 0;
-  const loading = status.kind === "loading";
+  const loading = refreshing || status.kind === "loading";
   const sortLabel = t(order === "default" ? "aiCatalog.sortAZ" : order === "ascending" ? "aiCatalog.sortZA" : "aiCatalog.sortReset");
   const OrderIcon = order === "default" ? ArrowDownUp : order === "ascending" ? ArrowDownAZ : ArrowUpZA;
 

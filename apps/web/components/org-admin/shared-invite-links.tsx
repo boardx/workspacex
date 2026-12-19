@@ -16,7 +16,7 @@ import {
   type ListOrgInviteLinksOut,
 } from "@/lib/live-org-admin";
 import { useI18n } from "@/lib/i18n/provider";
-import { matchesPeople, selectStyle, usePeoplePage, useLatestRead, useRevokeConfirmation } from "./people-controls";
+import { PeopleSearch, matchesPeople, selectStyle, usePeoplePage, useLatestRead, useRevokeConfirmation } from "./people-controls";
 import { PopoverSelect } from "./org-admin-screen";
 
 /**
@@ -182,7 +182,7 @@ function CreateLinkForm({
   onFailed: (msg: Feedback) => void;
   onDenied: (error: ApiError) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const orgRole = "consultant" as const;
   const [expiry, setExpiry] = React.useState<Expiry>("7d"); // 拍板②：默认 7 天
   const [maxUsesRaw, setMaxUsesRaw] = React.useState(""); // 空 = 无上限（拍板②默认）
@@ -190,19 +190,20 @@ function CreateLinkForm({
   const usesRef = React.useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
+  const trimmed = maxUsesRaw.trim();
+  const maxUses = trimmed ? Number(trimmed) : null;
+  const invalid = maxUses !== null && (!/^\d+$/.test(trimmed) || maxUses <= 0 || maxUses > MAX_LINK_USES);
+  const limitText = (t: Translate) => maxUses === null
+    ? t("orgSharedInvites.unlimitedNotice")
+    : t("orgSharedInvites.limitNotice", { count: maxUses });
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return;
-    let maxUses: number | null = null;
-    const trimmed = maxUsesRaw.trim();
-    if (trimmed.length > 0) {
-      const n = Number(trimmed);
-      if (!/^\d+$/.test(trimmed) || n <= 0 || n > MAX_LINK_USES) {
-        setFieldError(true);
-        usesRef.current?.focus();
-        return;
-      }
-      maxUses = n;
+    if (invalid) {
+      setFieldError(true);
+      usesRef.current?.focus();
+      return;
     }
     setFieldError(false);
     setSubmitting(true);
@@ -214,10 +215,9 @@ function CreateLinkForm({
         onFailed(t => t("orgPeople.linkUnavailable"));
         return;
       }
-      setMaxUsesRaw("");
       const notice: Feedback = (t) => t("orgSharedInvites.createdNotice", {
         expiry: expiryLabelFor(expiry, t),
-        limit: maxUses === null ? t("orgSharedInvites.unlimitedNotice") : t("orgSharedInvites.limitNotice", { count: maxUses }),
+        limit: limitText(t),
       });
       onCreated({ linkId: out.linkId, linkToken: out.linkToken, orgRole }, notice);
     } catch (err) {
@@ -255,8 +255,9 @@ function CreateLinkForm({
             ref={usesRef}
             aria-describedby={fieldError ? "err-shared-link-max-uses" : undefined}
             value={maxUsesRaw}
+            onBlur={() => setFieldError(invalid)}
             onChange={(e) => {
-              setMaxUsesRaw(e.currentTarget.value);
+              setMaxUsesRaw(e.currentTarget.value.replace(/[０-９]/g, digit => digit.normalize("NFKC")));
               if (fieldError) setFieldError(false);
             }}
             placeholder={t("orgSharedInvites.unlimited")}
@@ -267,10 +268,13 @@ function CreateLinkForm({
         </div>
       </div>
       {fieldError ? (
-        <p role="alert" id="err-shared-link-max-uses" data-testid="err-shared-link-max-uses" className="text-12 text-destructive">{t("orgPeople.linkMax", { max: MAX_LINK_USES })}</p>
+        <p role="alert" id="err-shared-link-max-uses" data-testid="err-shared-link-max-uses" className="text-12 text-destructive">{t("orgPeople.linkMax", { max: MAX_LINK_USES.toLocaleString(locale) })}</p>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-12 text-muted-foreground">
+          {!invalid && <span role="status" className="mr-2 font-medium text-foreground">
+            {t("orgPeople.linkSummary", { expiry: expiryLabelFor(expiry, t), limit: limitText(t) })}
+          </span>}
           {t("orgSharedInvites.joinNote")}
         </p>
         <Button type="submit" size="sm" variant="primary" disabled={submitting} data-testid="org-admin-shared-link-create">
@@ -287,7 +291,7 @@ function LinkRow({
 }: {
   orgId: string;
   link: ListOrgInviteLinksOut["links"][number];
-  onRevoked: () => void;
+  onRevoked: (restoreFocus: boolean) => void;
   onDenied: (error: ApiError) => void;
   active: () => boolean;
   onChanged: () => void;
@@ -407,7 +411,8 @@ function LinkRow({
               onClick={() =>
                 run(async () => {
                   await revokeOrgInviteLink(orgId, link.linkId);
-                  onRevoked();
+                  const focused = document.activeElement;
+                  onRevoked(focused === document.body || Boolean(cancel.current?.closest("li")?.contains(focused)));
                   return (t) => t("orgSharedInvites.revokedNotice", { role: roleLabelFor(link.orgRole, t) });
                 })
               }
@@ -441,7 +446,7 @@ export function SharedInviteLinksSection({
   currentUserId: string | null;
   /** Scoped to the current organization and signed-in administrator. */
   reveal: SharedLinkReveal | null;
-  onReveal: (reveal: SharedLinkReveal | null) => void;
+  onReveal: React.Dispatch<React.SetStateAction<SharedLinkReveal | null>>;
 }) {
   const { t } = useI18n();
   const [state, setState] = React.useState<UiState>("loading");
@@ -449,11 +454,13 @@ export function SharedInviteLinksSection({
   const [out, setOut] = React.useState<ListOrgInviteLinksOut | null>(null);
   const [banner, setBanner] = React.useState<{ tone: "success" | "error"; text: Feedback } | null>(null);
 
+  const search = React.useRef<HTMLInputElement>(null);
+  const formHeading = React.useRef<HTMLHeadingElement>(null);
   const [creator, setCreator] = React.useState("");
   const [status, setStatus] = React.useState("all");
   const [mine, setMine] = React.useState(false);
   const matches = matchesPeople(creator);
-  const filtered = out?.links.filter(link => matches(link.createdBy) &&
+  const filtered = out?.links.filter(link => matches(link.createdBy, statusLabelFor(link.status, t)) &&
     (!mine || currentUserId === link.createdByUserId) &&
     (status === "all" || status === link.status));
   const { visibleRows, pagination } = usePeoplePage(filtered ?? [], [creator, status, String(mine)]);
@@ -516,7 +523,7 @@ export function SharedInviteLinksSection({
     <section className="flex flex-col gap-3 pt-2" data-testid="org-admin-shared-links" aria-label={t("orgSharedInvites.title")}>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
         <Link2 aria-hidden className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-13 font-semibold">{t("orgSharedInvites.title")}</h2>
+        <h2 ref={formHeading} tabIndex={-1} className="text-13 font-semibold">{t("orgSharedInvites.title")}</h2>
         {out && <>
           <span className="text-12 text-muted-foreground">{t("orgPeople.activeLinks", { count: out.links.filter(link => link.status === "active").length })}</span>
           <Button size="sm" variant="ghost" type="button" className="ml-auto" disabled={state === "loading"} onClick={() => void load()}>{t("orgPeople.refreshLinks")}</Button>
@@ -566,7 +573,7 @@ export function SharedInviteLinksSection({
         denial={{ layer: "organization", reason: t(failureMessage instanceof ApiError && failureMessage.status === 401 ? "common.http.auth" : "orgSharedInvites.denied") }}
       >
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <Input type="search" className="flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.linkCreator")} placeholder={t("orgPeople.linkCreator")} value={creator} onChange={e => setCreator(e.target.value)} />
+          <PeopleSearch input={search} label={t("orgPeople.linkCreator")} hint={t("orgPeople.linkSearch")} value={creator} onChange={setCreator} />
           <select className={selectStyle} value={status} onChange={e => setStatus(e.target.value)} aria-label={t("orgPeople.linkFilter")}>
             <option value="all">{t("orgPeople.allStatuses")}</option>
             {orgAdmin.OrgInviteLinkStatus.options.map(option => <option key={option} value={option}>{statusLabelFor(option, t)}</option>)}
@@ -587,7 +594,11 @@ export function SharedInviteLinksSection({
               link={link}
               onDenied={deny}
               active={active}
-              onRevoked={() => { if (reveal?.linkId === link.linkId) onReveal(null); }}
+              onRevoked={restoreFocus => {
+                if (!active()) return;
+                onReveal(current => current?.linkId === link.linkId ? null : current);
+                if (restoreFocus) formHeading.current?.focus();
+              }}
               onReveal={onReveal}
               onChanged={() => void load()}
               onSucceeded={(text) => setBanner({ tone: "success", text })}

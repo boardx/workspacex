@@ -52,16 +52,20 @@ test("operator and organization admin can narrow and reset their own rosters on 
       await field.fill(platform ? "ACCOUNT26 Directory" : "ACCOUNT26 Person");
       await check(page.getByTestId(`${prefix}-person-26`)).toBeVisible();
       await check(page.getByTestId(`${prefix}-${userId}`)).toHaveCount(0);
+      const clear = page.getByRole("button", { name: "清空关键词", exact: true });
+      await check(clear).toBeVisible();
+      const [inputBox, clearBox] = await Promise.all([field.boundingBox(), clear.boundingBox()]);
+      expect(Math.abs(inputBox!.y - clearBox!.y)).toBeLessThan(4);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: test.info().outputPath(`${scope}-${width}.png`) });
       await page.getByRole("button", { name: platform ? "重置筛选" : "清除筛选" }).click();
       await check(field).toHaveValue("");
       await check(page.getByTestId(`${prefix}-${userId}`)).toBeVisible();
     }
-    if (!platform) {
-      await page.getByRole("button", { name: "最后一页" }).click();
-      await check(page.getByTestId(`${prefix}-person-26`)).toBeVisible();
-    }
+    await page.getByRole("button", { name: "最后一页" }).click();
+    await check(page.getByTestId(`${prefix}-person-26`)).toBeVisible();
+    await page.getByRole("button", { name: "第一页" }).click();
+    await check(page.getByTestId(`${prefix}-${userId}`)).toBeVisible();
   }
   expect(writes).toEqual([]);
 });

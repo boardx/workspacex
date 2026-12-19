@@ -525,7 +525,7 @@ export function ManagedAiCatalog({
               ? "aiCatalog.details"
               : editing
                 ? "aiCatalog.edit"
-                : "aiCatalog.new",
+                : kind === "agent" ? "aiCatalog.createAgent" : "aiCatalog.createSkill",
           )}
           testid="ai-catalog-editor"
           onClose={requestClose}

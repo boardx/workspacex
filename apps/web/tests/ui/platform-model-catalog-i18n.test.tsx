@@ -172,6 +172,24 @@ describe("platform model catalog complete localization", () => {
     assertEnglish(screen.getByTestId("admin-model-no-match")); expect(sdk.list).toHaveBeenCalledTimes(1);
   });
 
+  it("searches localized status and model kind without reloading the pool", async () => {
+    show(); await ready();
+    const search = screen.getByTestId("admin-model-search");
+    fireEvent.change(search, { target: { value: "Enabled" } });
+    expect(screen.getByTestId("admin-model-card-" + hosted.modelId)).toBeVisible();
+    expect(screen.queryByTestId("admin-model-card-m-disabled")).toBeNull();
+    fireEvent.change(search, { target: { value: "Untested" } });
+    expect(screen.getByTestId("admin-model-card-m-self")).toBeVisible();
+    expect(screen.queryByTestId(`admin-model-card-${hosted.modelId}`)).toBeNull();
+    expect(screen.queryByTestId("admin-model-card-m-disabled")).toBeNull();
+    language("zh-CN");
+    fireEvent.change(search, { target: { value: "闭源 API" } });
+    expect(screen.getByTestId(`admin-model-card-${hosted.modelId}`)).toBeVisible();
+    expect(screen.getByTestId("admin-model-card-m-disabled")).toBeVisible();
+    expect(screen.queryByTestId("admin-model-card-m-self")).toBeNull();
+    expect(sdk.list).toHaveBeenCalledTimes(1);
+  });
+
   it("distinguishes empty and free prices and prevents rounded context limits", async () => {
     show("zh-CN"); await ready(); openRegistration(); fillRegistration();
     const save = screen.getByTestId("admin-model-panel-save");
@@ -236,6 +254,21 @@ describe("platform model catalog complete localization", () => {
     expect(screen.queryByTestId("admin-model-toast")).toBeNull();
   });
 
+  it("focuses the model name on open and the sanitized error after registration fails", async () => {
+    sdk.register.mockRejectedValueOnce(new Error("PRIVATE_REGISTRATION_DETAIL"));
+    show(); await ready(); const drawer = openRegistration();
+    await waitFor(() => expect(field("name")).toHaveFocus());
+    fillRegistration();
+    fireEvent.click(screen.getByTestId("admin-model-panel-save"));
+    const error = await screen.findByTestId("admin-model-panel-error");
+    await waitFor(() => expect(error).toHaveFocus());
+    expect(error).toHaveTextContent(/failed|failure/i);
+    expect(drawer).not.toHaveTextContent("PRIVATE_REGISTRATION_DETAIL");
+    expect(field("name")).toHaveValue("  新模型 {name}  ");
+    expect(screen.getByTestId("admin-model-panel-save")).toBeEnabled();
+    expect(sdk.register).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps manual admission checks and local-only success semantics through locale switches", async () => {
     show(); await ready(); fireEvent.click(screen.getByTestId("admin-model-card-m-self"));
     fireEvent.click(within(screen.getByTestId("admin-model-detail")).getByTestId("admin-model-test-m-self"));
@@ -259,7 +292,7 @@ describe("platform model catalog complete localization", () => {
     fireEvent.click(within(screen.getByTestId("admin-model-detail")).getByTestId(`admin-model-detail-disable-${hosted.modelId}`));
     const dialog = screen.getByTestId("admin-model-disable-dialog"), reason = screen.getByTestId("admin-model-disable-dialog-reason"), confirm = screen.getByTestId("admin-model-disable-dialog-confirm");
     assertEnglish(dialog); expect(within(dialog).getByRole("radiogroup")).toHaveAccessibleName(/disable/i);
-    expect(screen.getByTestId("admin-model-disable-dialog-inflight")).toHaveTextContent(/0.*(calls|in progress)/i);
+    expect(screen.getByTestId("admin-model-disable-dialog-inflight")).toHaveTextContent(/unavailable/i);
     expect(confirm).toBeDisabled(); fireEvent.change(reason, { target: { value: "abc" } }); expect(confirm).toBeDisabled();
     fireEvent.click(screen.getByTestId("admin-model-disable-dialog-mode-drain"));
     fireEvent.change(reason, { target: { value: "原始下线理由 {reason}" } }); language("zh-CN");
@@ -284,6 +317,16 @@ describe("platform model catalog complete localization", () => {
     fireEvent.click(screen.getByTestId("admin-model-retry"));
     const empty = await screen.findByTestId("admin-model-empty"); expect(empty).toHaveTextContent(/empty/i); assertEnglish(empty);
     expect(screen.queryByTestId("admin-model-list")).toBeNull(); expect(sdk.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not expose transport exception text when reading the model pool", async () => {
+    sdk.list.mockRejectedValueOnce(new Error("PRIVATE_TRANSPORT_DETAIL"));
+    show();
+    const error = await screen.findByTestId("admin-model-error");
+    expect(error).not.toHaveTextContent("PRIVATE_TRANSPORT_DETAIL");
+    language("zh-CN");
+    expect(error).not.toHaveTextContent("PRIVATE_TRANSPORT_DETAIL");
+    expect(sdk.list).toHaveBeenCalledTimes(1);
   });
 
   it("preserves unknown list protocol reasons exactly across locales", async () => {

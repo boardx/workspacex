@@ -197,7 +197,7 @@ function MembersBody({ state }: { state: UiState }) {
           <p role="status" className="text-12 text-muted-foreground" data-testid="admin-platform-members-empty">{t("platformMembers.empty")}</p>
         )}
 
-        <PlatformMemberDirectory members={load.kind === "ready" ? load.members : []} disabled={writes > 0}>
+        <PlatformMemberDirectory viewerUserId={viewerUserId} members={load.kind === "ready" ? load.members : []} disabled={writes > 0}>
           {(m, matching) => (
             <PlatformMemberItem
               key={m.userId}
@@ -239,7 +239,7 @@ const PlatformMemberItem = React.memo(function PlatformMemberItem({
               </DialogTrigger>
               <DialogContent className="overflow-y-auto [overflow-wrap:anywhere]">
                 <DialogTitle>{t("platformMembers.permissions")}</DialogTitle>
-                <DialogDescription>{member.displayName} · {member.email} · {member.userId}</DialogDescription>
+                <DialogDescription>{[...new Set([member.displayName, member.email, member.userId])].filter(Boolean).join(" · ")}</DialogDescription>
                 <p className="text-13">{t("platformMembers.identity")} · <strong>
                   {t(member.platformSuperuser ? "platformMembers.superuser" : member.platformAdmin ? "platformMembers.admin" : "platformMembers.ordinary")}
                 </strong></p>
@@ -260,7 +260,7 @@ const PlatformMemberItem = React.memo(function PlatformMemberItem({
                 </ul> : <p className="text-13 text-muted-foreground">{t("platformMembers.noOrg")}</p>}
               </DialogContent>
             </Dialog>
-            <span className="break-all text-12 text-muted-foreground">{member.email}</span>
+            {member.displayName !== member.email && <span className="break-all text-12 text-muted-foreground">{member.email}</span>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1">

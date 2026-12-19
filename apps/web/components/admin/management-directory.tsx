@@ -26,9 +26,13 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
   const [query, setQuery] = React.useState("");
   const search = React.useRef<HTMLInputElement>(null);
   const first = React.useRef<HTMLAnchorElement>(null);
+  const grid = React.useRef<HTMLDivElement>(null);
+  const hint = React.useId();
   const groups = adminNavForViewer(scope, role);
   const matches = searchModules(groups, query);
   const modules = matches.filter(item => !category || item.group === category);
+  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const filtering = Boolean(query || category);
   const categories = [
     { group: "", label: t("adminNavigation.allGroups"), count: matches.length },
     ...groups.map(({ group }) => {
@@ -36,6 +40,23 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
       return { group, label: key ? t(key) : group, count: matches.filter(item => item.group === group).length };
     }),
   ];
+
+  function moveCard(event: React.KeyboardEvent<HTMLAnchorElement>, index: number) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !grid.current) return;
+    const cards = grid.current.querySelectorAll<HTMLAnchorElement>("[data-module-key]");
+    const columns = getComputedStyle(grid.current).gridTemplateColumns.split(" ").length;
+    const targets: Record<string, number> = {
+      Home: 0, End: cards.length - 1, ArrowUp: index - columns, ArrowDown: index + columns,
+      ArrowLeft: index - 1, ArrowRight: index + 1,
+    };
+    if (event.key === "Escape") {
+      event.preventDefault();
+      search.current?.focus();
+    } else if (Object.hasOwn(targets, event.key)) {
+      event.preventDefault();
+      cards[targets[event.key]!]?.focus();
+    }
+  }
 
   function reset() {
     setQuery("");
@@ -52,16 +73,26 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
           </h1>
           <span role="status" className="text-13 tabular-nums text-muted-foreground">
             {t("adminNavigation.moduleCount", { count: modules.length })}
+            {filtering && <span> / {t("adminNavigation.ofTotal", { count: total })}</span>}
           </span>
         </div>
         <div className="relative w-full min-w-0 sm:w-64 lg:w-80">
           <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input ref={search} type="text" role="searchbox" value={query} autoComplete="off"
+          <span className="sr-only" id={hint}>{t("adminNavigation.filterKeys")}</span>
+          <input ref={search} aria-describedby={hint} title={t("adminNavigation.filterKeys")} type="text" role="searchbox" value={query} autoComplete="off"
             aria-label={t("adminNavigation.filterModules")} placeholder={t("adminNavigation.filterModules")}
             onChange={event => setQuery(event.target.value)}
             onKeyDown={event => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-              if (event.key === "Escape") reset();
+              if (event.key === "Escape") {
+                event.preventDefault();
+                if (query) setQuery("");
+                else reset();
+              }
+              if (event.key === "ArrowUp") {
+                event.preventDefault();
+                grid.current?.querySelector<HTMLAnchorElement>("[data-module-key]:last-child")?.focus();
+              }
               if (event.key === "ArrowDown" || event.key === "Enter") {
                 event.preventDefault();
                 if (event.key === "Enter") first.current?.click();
@@ -84,14 +115,17 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
             {label}<span className="text-12 tabular-nums">{count}</span>
           </button>
         ))}
+        {filtering && modules.length > 0 && <Button size="sm" variant="ghost" className="ml-auto" onClick={reset}>
+          {t("adminNavigation.resetModules")}
+        </Button>}
       </div>
-      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4 xl:grid-cols-3">
+      <div ref={grid} className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4 xl:grid-cols-3">
         {modules.map(({ key, href, group }, index) => {
           const Icon = ADMIN_MODULE_ICONS[key];
           const groupKey = adminNavigationGroupKeys[group];
           const tone = (groupKey && iconTones[groupKey]) ?? "bg-accent text-accent-foreground";
           return (
-            <Link key={key} ref={index === 0 ? first : undefined} href={href} prefetch={false} data-module-key={key}
+            <Link key={key} ref={index === 0 ? first : undefined} href={href} prefetch={false} data-module-key={key} onKeyDown={e => moveCard(e, index)}
               aria-labelledby={`module-title-${key}`} aria-describedby={`module-desc-${key}`}
               className="group flex min-w-0 items-start gap-3 rounded-card border border-border bg-card p-4 transition-colors duration-fast hover:border-brand-ink/40 hover:bg-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:p-5">
               <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-control", tone)}>
@@ -108,7 +142,10 @@ export function ManagementDirectory({ scope }: { scope: AdminScope }) {
       </div>
       {!modules.length && <div className="flex flex-col items-center gap-3 rounded-card border border-dashed p-10 text-center">
         <SearchX className="size-6 text-muted-foreground" aria-hidden />
-        <p className="text-14">{t("adminNavigation.findEmpty")}</p>
+        <p className="text-14">{matches.length ? t("adminNavigation.outsideGroup") : t("adminNavigation.findEmpty")}</p>
+        {matches.length > 0 && <Button onClick={() => { setCategory(""); search.current?.focus(); }}>
+          {t("adminNavigation.showMatches")}
+        </Button>}
         <Button variant="outline" onClick={reset}>{t("adminNavigation.resetModules")}</Button>
       </div>}
     </div>

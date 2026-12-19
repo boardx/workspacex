@@ -225,6 +225,72 @@ describe("platform roster search and consistency", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0, ctrlKey: false, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
   }
+  it("sorts scoped accounts by their total memberships without rendering other organizations", async () => {
+    window.history.replaceState(null, "", "/?organization=org-a");
+    try {
+      const member = ROSTER.members[1]!;
+      fetchMock.mockImplementation(routed({ list: jsonResponse({ members: [
+        { ...ROSTER.members[0], memberships: member.memberships.slice(0, 1) }, member,
+      ] }) }));
+      render(<PlatformMembersScreen state="default" />);
+      await screen.findByRole("searchbox");
+      await pick(/排序/, "组织数从多到少");
+      expect(screen.getByTestId("admin-platform-members-list").firstElementChild).toHaveTextContent("林可");
+      expect(screen.queryByText("北极星")).toBeNull();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("搜索匹配平台身份、邮箱验证状态和同一组织的角色", async () => {
+    fetchMock.mockImplementation(routed());
+    render(<PlatformMembersScreen state="default" />);
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: "普通账号 邮箱已验证 北极星 管理员" } });
+    expect(screen.getByText("林可")).toBeVisible();
+    expect(screen.queryByText("远洋咨询")).toBeNull();
+    fireEvent.change(search, { target: { value: "远洋咨询 管理员" } });
+    expect(screen.queryByText("林可")).toBeNull();
+    fireEvent.change(search, { target: { value: "平台超管 邮箱已验证" } });
+    expect(screen.getByText("运维")).toBeVisible();
+    expect(screen.queryByText("林可")).toBeNull();
+  });
+
+  it("筛选本人或已验证邮箱，空白姓名使用邮箱作为详情入口", async () => {
+    sessionMock.userId = "u-linke";
+    fetchMock.mockImplementation(routed({ list: jsonResponse({ members: [
+      ROSTER.members[0], { ...ROSTER.members[1], displayName: "   ", emailVerified: false },
+    ] }) }));
+    render(<PlatformMembersScreen state="default" />);
+    await screen.findByRole("searchbox");
+    await pick(/账号筛选/, "仅看自己");
+    expect(screen.getByRole("button", { name: "l@x.test" })).toBeVisible();
+    expect(screen.queryByText("运维")).toBeNull();
+    await pick(/账号筛选/, "邮箱已验证");
+    expect(screen.getByText("运维")).toBeVisible();
+    expect(screen.queryByTestId("admin-platform-member-u-linke-name")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("多页名册能直达首末页，增大每页数量后单页隐藏翻页按钮", async () => {
+    const members = Array.from({ length: 51 }, (_, i) => ({
+      ...ROSTER.members[0], userId: "user-" + i, displayName: (i < 26 ? "Alpha" : "Beta") + i,
+    }));
+    fetchMock.mockImplementation(routed({ list: jsonResponse({ members }) }));
+    render(<PlatformMembersScreen state="default" />);
+    const search = await screen.findByRole("searchbox");
+    fireEvent.click(screen.getByRole("button", { name: "最后一页" }));
+    expect(screen.getByText("Beta50")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "第一页" }));
+    expect(screen.getByText("Alpha0")).toBeVisible();
+    fireEvent.change(search, { target: { value: "Alpha" } });
+    expect(screen.queryByText("Alpha25")).toBeNull();
+    await pick(/每页账号数/, "每页 50 个");
+    expect(screen.getByText("Alpha25")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "下一页" })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the account's organization roles and links to the correct organization", async () => {
     fetchMock.mockImplementation(routed());
     render(<PlatformMembersScreen state="default" />);

@@ -92,9 +92,17 @@ function OrganizationsBody({ state }: { state: UiState }) {
   const rows = data?.organizations.filter(row =>
     (!zeroMembers || row.memberCount === 0) && (planFilter === "all" || tier(row) === planFilter)
   ) ?? [];
-  if (sort === "sortMembers") rows.sort((a, b) => b.memberCount - a.memberCount);
-  if (sort === "sortBalance") rows.sort((a, b) =>
-    (a.billingSummary?.wallet.balance ?? Infinity) - (b.billingSummary?.wallet.balance ?? Infinity));
+  const pendingSearch = search.trim() !== query;
+  if (sort === "sortMembers" || sort === "sortFewest") {
+    rows.sort((a, b) => (sort === "sortFewest" ? 1 : -1) * (a.memberCount - b.memberCount));
+  }
+  if (sort === "sortBalance" || sort === "sortHighest") rows.sort((a, b) => {
+    const left = a.billingSummary?.wallet.balance;
+    const right = b.billingSummary?.wallet.balance;
+    if (left == null) return right == null ? 0 : 1;
+    if (right == null) return -1;
+    return sort === "sortHighest" ? right - left : left - right;
+  });
   if (sort === "sortName") rows.sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true }));
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -125,13 +133,19 @@ function OrganizationsBody({ state }: { state: UiState }) {
   }, [query, cursor, revision]);
 
   function refresh() { setRevision(n => n + 1); }
-  function clearSelection() {
-    setSelectedId(null);
+  function selectOrganization(id: string | null) {
+    setSelectedId(id);
     const url = new URL(window.location.href);
     if (url.searchParams.has("organization")) {
-      url.searchParams.delete("organization");
+      if (id) url.searchParams.set("organization", id);
+      else url.searchParams.delete("organization");
       window.history.replaceState(window.history.state, "", url);
     }
+  }
+  function clearSelection() { selectOrganization(null); }
+  function changeOrder(value: string) {
+    if (activeId) setSelectedId(activeId);
+    setSort(value);
   }
   function applyQuery(value: string) {
     setHistory([]);
@@ -141,6 +155,12 @@ function OrganizationsBody({ state }: { state: UiState }) {
     refresh();
   }
 
+  const resetFilters = filtered && <Button size="sm" variant="ghost" onClick={() => {
+    clearSelection();
+    setPlanFilter("all");
+    setZeroMembers(false);
+    searchInput.current?.focus();
+  }}>{t(zeroMembers ? "platformOrgs.clearFilters" : "platformOrgs.resetFilter")}</Button>;
   const title = t("adminNavigation.item.organizations");
   return <AdminScreen state={state} moduleLabel={title} title={title} hideOrgIdentity liveBacked
     titleAside={<PlatformLink href="/platform-admin/members"><Users aria-hidden className="h-4 w-4" />{t("adminNavigation.item.platform")}</PlatformLink>}
@@ -152,6 +172,11 @@ function OrganizationsBody({ state }: { state: UiState }) {
       onSubmit={e => { e.preventDefault(); applyQuery(search.trim()); }}>
       <label className="sr-only" htmlFor="organization-search">{t("platformOrgs.searchName")}</label>
       <Input type="search" ref={searchInput} id="organization-search" className="basis-full sm:basis-60 sm:flex-1"
+        onKeyDown={event => {
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          setSearch(query);
+        }}
         value={search} maxLength={queryLimit} placeholder={t("platformOrgs.searchName")} onChange={e => setSearch(e.target.value)} />
       <Select value={planFilter} aria-label={t("platformOrgs.filter")} onValueChange={value => { clearSelection(); setPlanFilter(value); }}
         options={[{ value: "all", label: t("platformOrgs.allPlans") },
@@ -162,15 +187,17 @@ function OrganizationsBody({ state }: { state: UiState }) {
         {t("platformOrgs.clear")}
       </Button>}
     </form>
+    {pendingSearch && <p role="status" className="text-12 text-muted-foreground">{t("platformOrgs.searchPending")}</p>}
     <div className="flex min-w-0 flex-wrap items-center gap-3 text-13">
-      <Select value={sort} className="min-w-0" aria-label={t("platformOrgs.sort")} onValueChange={value => { if (activeId) setSelectedId(activeId); setSort(value); }}
-        options={ (["sortDefault", "sortMembers", "sortName", "sortBalance"] as const).map(key =>
+      <Select value={sort} className="min-w-0" aria-label={t("platformOrgs.sort")} onValueChange={changeOrder}
+        options={ (["sortDefault", "sortMembers", "sortFewest", "sortName", "sortBalance", "sortHighest"] as const).map(key =>
           ({ value: key, label: t(`platformOrgs.${key}`) })) } />
+      {sort !== "sortDefault" && <Button variant="ghost" size="sm" onClick={() => changeOrder("sortDefault")}>
+        {t("platformOrgs.resetSort")}
+      </Button>}
       <Checkbox label={t("platformOrgs.noMembers")} checked={zeroMembers}
         onChange={e => { clearSelection(); setZeroMembers(e.target.checked); }} />
-      {filtered && <Button size="sm" variant="ghost" onClick={() => { clearSelection(); setPlanFilter("all"); setZeroMembers(false); }}>
-        {t(zeroMembers ? "platformOrgs.clearFilters" : "platformOrgs.resetFilter")}
-      </Button>}
+      {(!data?.organizations.length || rows.length > 0) && resetFilters}
     </div>
     {query && <p className="text-13 font-medium [overflow-wrap:anywhere]">{t("platformOrgs.applied", { query })}</p>}
     {error && <p role="alert" className="text-destructive">{t(error)}</p>}
@@ -205,7 +232,7 @@ function OrganizationsBody({ state }: { state: UiState }) {
               <Button variant="ghost" size="icon" aria-describedby={`platform-org-${index}`} aria-haspopup={split ? undefined : "dialog"}
                 aria-pressed={split ? activeId === org.orgId : undefined} aria-label={t("platformOrgs.details")}
                 className="h-7 w-6 after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-                onClick={event => { detailTrigger.current = event.currentTarget; setSelectedId(org.orgId); }}>
+                onClick={event => { detailTrigger.current = event.currentTarget; selectOrganization(org.orgId); }}>
                 <ChevronRight aria-hidden className="h-4 w-4" />
               </Button>
             </TableCell>
@@ -214,10 +241,11 @@ function OrganizationsBody({ state }: { state: UiState }) {
       </div>}
       {!rows.length && (data.organizations.length ? <div className="grid justify-items-center gap-3 rounded-xl border border-border p-6 text-13">
         <p role="status">{t(zeroMembers ? "platformOrgs.filterEmpty" : "platformOrgs.noPlanMatch")}</p>
+        {resetFilters}
       </div> : <p role="status">{t(cursor ? "platformOrgs.emptyPage" : query ? "platformOrgs.noMatch" : "platformOrgs.empty")}</p>)}
       <p role="status" className="text-12 tabular-nums text-muted-foreground">
         {t("platformOrgs.page", { page, count: data.organizations.length })}
-        {filtered && <span className="ml-2">{t("platformOrgs.filterResult", { shown: rows.length, total: data.organizations.length })}</span>}
+        {filtered && <> · <span>{t("platformOrgs.filterResult", { shown: rows.length, total: data.organizations.length })}</span></>}
       </p>
     </>}
     {(data || cursor) && <nav className="flex flex-wrap gap-2" aria-label={t("platformOrgs.pages")}>
@@ -251,6 +279,7 @@ function OrganizationDrawer({ orgId, onApplied, onClose, onRestoreFocus, split }
 }) {
   const { t, locale } = useI18n();
   const [detail, setDetail] = React.useState<OrganizationDetail | null>(null);
+  const auditInput = React.useRef<HTMLInputElement>(null);
   const [auditQuery, setAuditQuery] = React.useState("");
   const [policyOpened, setPolicyOpened] = React.useState(false);
   const [selection, setSelection] = React.useState<PlanInput["plan"] | null>(null);
@@ -290,9 +319,11 @@ function OrganizationDrawer({ orgId, onApplied, onClose, onRestoreFocus, split }
     return () => { active = false; };
   }, [orgId, request]);
 
-  const auditTerms = auditQuery.trim().toLowerCase().split(/\s+/);
+  const auditTerms = auditQuery.normalize("NFKC").trim().toLowerCase().split(/\s+/);
   const changes = detail?.changes.filter(change => {
-    const text = [change.actorId, change.version, change.reason].join(" ").toLowerCase();
+    const text = [
+      change.actorId, change.version, change.reason, planLabel(t, change.previousPlan), planLabel(t, change.plan),
+    ].join(" ").normalize("NFKC").toLowerCase();
     return auditTerms.every(term => text.includes(term));
   }) ?? [];
   const organization = detail?.organization;
@@ -410,8 +441,18 @@ function OrganizationDrawer({ orgId, onApplied, onClose, onRestoreFocus, split }
           <TabsContent value="policy" forceMount className="data-[state=inactive]:hidden">{policyOpened && <AiPolicyPanel orgId={orgId} />}</TabsContent>
           <TabsContent value="usage" className="min-w-0 overflow-x-auto"><AiUsagePanel orgId={orgId} platform /></TabsContent>
           <TabsContent value="changes">
-          {detail.changes.length > 0 && <Input type="search" value={auditQuery} placeholder={t("platformOrgs.auditSearch")}
-            aria-label={t("platformOrgs.auditSearch")} onChange={event => setAuditQuery(event.target.value)} />}
+          {detail.changes.length > 0 && <>
+            <Input ref={auditInput} type="search" value={auditQuery} placeholder={t("platformOrgs.auditSearch")}
+              aria-label={t("platformOrgs.auditSearch")} onChange={event => setAuditQuery(event.target.value)} />
+            {auditQuery && <div className="flex flex-wrap items-center justify-between gap-2">
+              <span role="status" className="text-12 tabular-nums text-muted-foreground">
+                {t("platformOrgs.auditCount", { count: changes.length, total: detail.changes.length })}
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setAuditQuery(""); auditInput.current?.focus(); }}>
+                {t("platformOrgs.auditClear")}
+              </Button>
+            </div>}
+          </>}
           {changes.length === 0 ? <p role="status">{t(detail.changes.length ? "platformOrgs.auditEmpty" : "platformOrgs.noChanges")}</p> :
             <ol className="divide-y divide-border">{changes.map(change => <li key={change.version} className="space-y-1 py-2 text-13">
               <p className="font-medium">{t("platformOrgs.change", { version: change.version,

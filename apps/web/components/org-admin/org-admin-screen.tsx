@@ -29,7 +29,7 @@ import { ApiError, apiUrl, getStoredSessionToken } from "@/lib/api-client";
 import { useAuthedImageSrc } from "@/lib/use-authed-image-src";
 import { invalidateOrgAvatar } from "@/components/shell/org-menu";
 import { contractFieldIssues } from "@/lib/auth";
-import { matchesPeople, selectStyle, usePeoplePage, useLatestRead, useRevokeConfirmation } from "./people-controls";
+import { PeopleSearch, matchesPeople, selectStyle, usePeoplePage, useLatestRead, useRevokeConfirmation } from "./people-controls";
 import { type OrgRole } from "@/lib/identity";
 import { AssignableOrgRole, OrgRole as OrgRoleSchema } from "@repo/contracts/identity";
 import { auth as authContract, orgAdmin } from "@repo/contracts";
@@ -361,6 +361,7 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
   const [failureMessage, setFailureMessage] = React.useState<unknown>(null);
   const [out, setOut] = React.useState<ListOrgMembersOut | null>(null);
   const [query, setQuery] = React.useState("");
+  const memberSearch = React.useRef<HTMLInputElement>(null);
   const showCredits = isAdmin && !!currentUserId && out !== null && state === "default";
   const [creditFailed, setCreditFailed] = React.useState(false);
   const [retry, retryCredits] = React.useReducer((n: number) => n + 1, 0);
@@ -425,12 +426,13 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
 
   const matches = matchesPeople(query);
   const filteredMembers = (out?.members ?? []).filter(m =>
-    matches(m.displayName, m.email, m.userId) &&
+    matches(m.displayName, m.email, m.userId, t(`role.${m.orgRole}`), t(m.status === "suspended" ? "orgMembers.suspended" : "orgPeople.active")) &&
     (!selfOnly || m.userId === currentUserId) &&
     (roleFilter === "all" || m.orgRole === roleFilter) &&
     (statusFilter === "all" || m.status === statusFilter),
   );
   if (sort === "name") filteredMembers.sort((a, b) => a.displayName.localeCompare(b.displayName, locale, { numeric: true }));
+  if (sort === "earliest") filteredMembers.sort((a, b) => Date.parse(a.joinedAt) - Date.parse(b.joinedAt));
   if (sort === "recent") filteredMembers.sort((a, b) => Date.parse(b.joinedAt) - Date.parse(a.joinedAt));
   const { visibleRows, pagination } = usePeoplePage(filteredMembers, [query, roleFilter, statusFilter, sort, String(selfOnly)]);
   // Legacy roles are readable and filterable. Only assignable roles may be written.
@@ -467,7 +469,7 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
           </Button>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchMembers")} placeholder={t("orgPeople.searchMembers")} value={query} onChange={e => setQuery(e.target.value)} />
+          <PeopleSearch input={memberSearch} label={t("orgPeople.searchMembers")} hint={t("orgPeople.searchHint")} value={query} onChange={setQuery} />
           <select className={selectStyle} aria-label={t("orgMembers.organizationRole")} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
             <option value="all">{t("orgPeople.allRoles")}</option>{roles.map(role => <option key={role} value={role}>{t(`role.${role}`)}</option>)}
           </select>
@@ -478,16 +480,20 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
             <option value="default">{t("orgPeople.original")}</option>
             <option value="name">{t("orgPeople.byName")}</option>
             <option value="recent">{t("orgPeople.recent")}</option>
+            <option value="earliest">{t("orgPeople.earliest")}</option>
           </select>
           {currentUserId && <label className="flex items-center gap-2 text-13">
             <input type="checkbox" checked={selfOnly} onChange={e => setSelfOnly(e.currentTarget.checked)} />{t("orgPeople.thisAccount")}
           </label>}
           {(query || roleFilter !== "all" || statusFilter !== "all" || selfOnly || sort !== "default") && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setRoleFilter("all"); setStatusFilter("all"); setSort("default"); setSelfOnly(false); }}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setQuery(""); setRoleFilter("all"); setStatusFilter("all"); setSort("default"); setSelfOnly(false); memberSearch.current?.focus(); }}>
               {t("orgPeople.reset")}
             </Button>
           )}
         </div>
+        {(query.trim() || roleFilter !== "all" || statusFilter !== "all" || selfOnly) && <p role="status" className="text-12 tabular-nums text-muted-foreground">
+          {t("orgPeople.moreResults", { count: filteredMembers.length, total: out.members.length })}
+        </p>}
         {creditFailed && <div role="status" className="flex flex-wrap items-center gap-2 text-12 text-muted-foreground">
           {t("orgPeople.creditUnavailable")}
           <Button type="button" size="sm" variant="outline" onClick={retryCredits}>{t("orgPeople.retryCredits")}</Button>
@@ -531,7 +537,7 @@ function MembersTabContent({ orgId, isAdmin, currentUserId }: MembersTabProps) {
               {credits && <MemberCredits member={quotaById.get(m.userId)} orgId={orgId} />}
             </li>
           ))}
-          {filteredMembers.length === 0 && <li className="p-8 text-center text-13 text-muted-foreground">{t("orgPeople.noMatches")}</li>}
+          {filteredMembers.length === 0 && <li className="p-8 text-center text-13 text-muted-foreground"><span>{t("orgPeople.noMatches")}</span><p className="mt-1">{t("orgPeople.tryClear")}</p></li>}
         </ul>
         </div>
         {pagination}
@@ -762,8 +768,19 @@ export function InviteMemberForm({
   const [fieldError, setFieldError] = React.useState<Feedback | null>(null);
   const emailRef = React.useRef<HTMLInputElement>(null);
   const existing = pendingEmails?.find(value => value.toLowerCase() === email.trim().toLowerCase());
+  const [blurred, setBlurred] = React.useState(false);
+  const restoreEmail = React.useRef(false);
+  function validateEmail(value: string): Feedback | null {
+    if (!value) return t => t("orgMembers.emailIsRequired");
+    if (/[,，;；]/.test(value)) return t => t("orgPeople.oneAddress");
+    if (!authContract.EmailAddress.safeParse(value).success) return t => t("orgMembers.invalidEmail", { email: value });
+    return null;
+  }
+  const error = fieldError ?? (blurred && email.trim() ? validateEmail(email.trim()) : null);
   React.useEffect(() => {
-    if (fieldError && !submitting) emailRef.current?.focus();
+    if (submitting) return;
+    if (fieldError || (restoreEmail.current && document.activeElement === document.body)) emailRef.current?.focus();
+    restoreEmail.current = false;
   }, [fieldError, submitting]);
 
   function report(tone: "success" | "error", text: Feedback) {
@@ -774,16 +791,15 @@ export function InviteMemberForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || existing) return;
     const trimmed = email.trim();
-    if (trimmed.length === 0) {
-      setFieldError(() => (t: Translator) => t("orgMembers.emailIsRequired"));
+    const validation = validateEmail(trimmed);
+    if (validation) {
+      setFieldError(() => validation);
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+$/.test(trimmed)) {
-      setFieldError(() => (t: Translator) => t("orgMembers.invalidEmail", { email: trimmed }));
-      return;
-    }
+    restoreEmail.current = e.currentTarget.contains(document.activeElement);
+    setBlurred(false);
     setFieldError(null);
     setSubmitting(true);
     try {
@@ -829,27 +845,29 @@ export function InviteMemberForm({
             id="org-admin-invite-email"
             ref={emailRef}
             autoComplete="off"
+            onBlur={() => setBlurred(true)}
             autoCapitalize="none"
             spellCheck={false}
             required
-            aria-describedby={fieldError ? "err-invite-email" : existing ? "pending-email" : undefined}
+            aria-describedby={error ? "err-invite-email" : existing ? "pending-email" : undefined}
             type="email"
             value={email}
             onChange={(e) => {
               setEmail(e.currentTarget.value);
+              setBlurred(false);
               if (fieldError) setFieldError(null);
             }}
             placeholder="name@example.com"
             disabled={submitting}
             data-testid="org-admin-invite-email"
-            aria-invalid={fieldError !== null}
+            aria-invalid={error !== null}
           />
-          {existing && !fieldError && <div id="pending-email" role="status" className="flex flex-wrap items-center gap-1 text-12 text-warning">
+          {existing && !error && <div id="pending-email" role="status" className="flex flex-wrap items-center gap-1 text-12 text-warning">
             {t("orgPeople.pendingExists")}
             <Button variant="ghost" size="sm" type="button" onClick={() => onFind?.(existing)}>{t("orgPeople.viewExisting")}</Button>
           </div>}
-          {fieldError ? (
-            <p role="alert" id="err-invite-email" data-testid="err-invite-email" className="break-all text-12 text-destructive">{fieldError(t, locale)}</p>
+          {error ? (
+            <p role="alert" id="err-invite-email" data-testid="err-invite-email" className="break-all text-12 text-destructive">{error(t, locale)}</p>
           ) : null}
         </div>
       </div>
@@ -861,7 +879,7 @@ export function InviteMemberForm({
           type="submit"
           size="sm"
           variant="primary"
-          disabled={submitting || email.trim().length === 0}
+          disabled={submitting || Boolean(existing) || email.trim().length === 0}
           data-testid="org-admin-invite-submit"
         >
           <Send aria-hidden className="h-3.5 w-3.5" />
@@ -1043,17 +1061,19 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
     return () => clearTimeout(t);
   }, [banner]);
 
+  const inviteSearch = React.useRef<HTMLInputElement>(null);
   const [inviteSort, setInviteSort] = React.useState("default");
   const [inviteQuery, setInviteQuery] = React.useState("");
   const [inviteStatus, setInviteStatus] = React.useState("all");
   const [mine, setMine] = React.useState(false);
   const matches = matchesPeople(inviteQuery);
   const filteredInvites = (out?.invites ?? []).filter(inv =>
-    matches(inv.email, inv.invitedBy) &&
+    matches(inv.email, inv.invitedBy, inviteStatusLabel(inv.status, t)) &&
     (!mine || inv.invitedByUserId === session?.userId) &&
     (inviteStatus === "all" || inv.status === inviteStatus ||
       (inviteStatus === "attention" && (inv.status === "send-failed" || inv.status === "awaiting-review"))),
   );
+  if (inviteSort === "latest") filteredInvites.sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
   if (inviteSort === "expiry") filteredInvites.sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
   const { visibleRows, pagination } = usePeoplePage(filteredInvites, [inviteQuery, inviteStatus, String(mine), inviteSort]);
   const canManage = isAdmin && state !== "denied";
@@ -1079,8 +1099,8 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
           <TabsTrigger value="shared" onClick={()=>setInviteTab("shared")} data-testid="org-shared-tab">{t("orgSharedInvites.title")}</TabsTrigger>
         </TabsList>}
         <TabsContent forceMount hidden={view !== "email"} value="email" className={view === "email" ? "flex flex-col gap-4" : "hidden"}>
-      {out && <div className="flex flex-wrap items-center gap-3">
-        <Input type="search" className="min-w-0 flex-1 basis-full lg:basis-48" aria-label={t("orgPeople.searchInvites")} placeholder={t("orgPeople.searchInvites")} value={inviteQuery} onChange={e => setInviteQuery(e.target.value)} />
+      {out && out.invites.length > 0 && <div className="flex flex-wrap items-center gap-3">
+        <PeopleSearch input={inviteSearch} label={t("orgPeople.searchInvites")} hint={t("orgPeople.inviteHint")} value={inviteQuery} onChange={setInviteQuery} />
         <select className={selectStyle} aria-label={t("orgPeople.status")} value={inviteStatus} onChange={e => setInviteStatus(e.target.value)}>
           <option value="all">{t("orgPeople.allStatuses")}</option>
           <option value="attention">{t("orgPeople.actionNeeded")}</option>
@@ -1089,12 +1109,13 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         <select className={selectStyle} aria-label={t("orgPeople.sortInvites")} value={inviteSort} onChange={e => setInviteSort(e.currentTarget.value)}>
           <option value="default">{t("orgPeople.original")}</option>
           <option value="expiry">{t("orgPeople.soonest")}</option>
+          <option value="latest">{t("orgPeople.lastExpiry")}</option>
         </select>
         {session?.userId && <label className="flex items-center gap-2 text-13">
           <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t("orgPeople.mine")}
         </label>}
         {(inviteQuery || inviteStatus !== "all" || mine || inviteSort !== "default") && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => { setInviteQuery(""); setInviteStatus("all"); setMine(false); setInviteSort("default"); }}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setInviteQuery(""); setInviteStatus("all"); setMine(false); setInviteSort("default"); inviteSearch.current?.focus(); }}>
             {t("orgPeople.reset")}
           </Button>
         )}
@@ -1108,7 +1129,7 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         <InviteMemberForm
           orgId={orgId}
           pendingEmails={out?.invites.filter(i => i.status === "pending").map(i => i.email)}
-          onFind={email => { setInviteQuery(email); setInviteStatus("pending"); setMine(false); }}
+          onFind={email => { setInviteQuery(email); setInviteStatus("pending"); setMine(false); inviteSearch.current?.focus(); }}
           onSucceeded={(text) => {
             setBanner({ tone: "success", text: () => text });
             void load();
@@ -1181,6 +1202,7 @@ function InvitesTab({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
 
 /* ═══════════════════════════════ 组织资料（#363，仅 admin） ═══════════════════════════════ */
 
+const profileDescription = (value?: string | null) => value?.trim() ? value : "";
 const DESCRIPTION_MAX = orgAdmin.operations.updateOrganization.in.shape.description.unwrap().maxLength!;
 const avatarSchema = orgAdmin.operations.uploadOrgAvatar.in.shape;
 
@@ -1249,7 +1271,21 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
     void load();
   }, [load]);
 
-  const dirty = profile !== null && (name.trim() !== profile.name || description !== (profile.description ?? ""));
+  const previewName = name.trim() || profile?.name || t("ui.organization");
+  // Preserve formatting for any non-blank plain text. An empty description and spaces alone are equivalent.
+  const draftDescription = profileDescription(description);
+  const savedDescription = profileDescription(profile?.description);
+  const dirty = profile !== null && (name.trim() !== profile.name || draftDescription !== savedDescription);
+  const remaining = DESCRIPTION_MAX - description.length;
+  function clearViolation(field: string) {
+    setSaveError(null);
+    if (state !== "default") setState("default");
+    if (invalidFields[field]) setInvalidFields(previous => {
+      const corrected = { ...previous };
+      delete corrected[field];
+      return corrected;
+    });
+  }
 
   React.useEffect(() => {
     if (!dirty || state === "denied") return;
@@ -1294,7 +1330,7 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
       const out = await updateOrganization({
         orgId,
         ...(trimmed === profile.name ? {} : { name: trimmed }),
-        ...(description === (profile.description ?? "") ? {} : { description }),
+        ...(draftDescription === savedDescription ? {} : { description: draftDescription }),
       });
       if (!isCurrent()) return;
       setProfile(out);
@@ -1378,7 +1414,13 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
         successMessage={t("state.saved")}
       >
         <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)]">
-          <form className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6" onSubmit={handleSave} noValidate aria-busy={saving} data-testid="org-admin-profile-form">
+          <form className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6" onSubmit={handleSave} noValidate aria-busy={writing} data-testid="org-admin-profile-form"
+            onKeyDown={e => {
+              if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey ||
+                !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "s") return;
+              e.preventDefault();
+              if (!e.repeat && dirty && !writing) e.currentTarget.requestSubmit();
+            }}>
             <h2 className="border-b border-border pb-4 text-16 font-semibold">{t("orgPeople.basicSettings")}</h2>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="org-admin-name">{t("orgProfile.name")}</Label>
@@ -1387,17 +1429,21 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
                 ref={nameRef}
                 required
                 value={name}
+                onBlur={e => {
+                  if (!e.currentTarget.value.trim()) {
+                    setInvalidFields(prev => ({ ...prev, name: currentT => currentT("orgProfile.nameRequired") }));
+                  }
+                }}
                 disabled={saving}
-                aria-describedby={state === "invalid" && invalidFields.name ? "org-name-error" : undefined}
+                aria-describedby={invalidFields.name ? "org-name-error" : undefined}
                 onChange={(e) => {
                   setName(e.currentTarget.value);
-                  setSaveError(null);
-                  if (state !== "default") setState("default");
+                  clearViolation("name");
                 }}
                 data-testid="org-admin-name-input"
-                aria-invalid={state === "invalid" && name.trim().length === 0}
+                aria-invalid={Boolean(invalidFields.name)}
               />
-              {state === "invalid" && invalidFields.name && (
+              {invalidFields.name && (
                 <p id="org-name-error" role="alert" data-testid="err-name" className="text-12 text-destructive">{invalidFields.name(t)}</p>
               )}
             </div>
@@ -1408,22 +1454,24 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
                 id="org-admin-description"
                 ref={descriptionRef}
                 value={description}
-                aria-describedby={state === "invalid" && invalidFields.description ? "org-description-help org-description-error" : "org-description-help"}
+                aria-describedby={invalidFields.description ? "org-description-help org-description-error" : "org-description-help"}
                 disabled={saving}
                 maxLength={DESCRIPTION_MAX}
                 onChange={(e) => {
                   setDescription(e.currentTarget.value);
-                  setSaveError(null);
-                  if (state !== "default") setState("default");
+                  clearViolation("description");
                 }}
                 data-testid="org-admin-description-input"
-                aria-invalid={state === "invalid" && description.length > DESCRIPTION_MAX}
+                aria-invalid={Boolean(invalidFields.description)}
               />
-              {state === "invalid" && invalidFields.description && (
+              {invalidFields.description && (
                 <p id="org-description-error" role="alert" data-testid="err-description" className="text-12 text-destructive">{invalidFields.description(t)}</p>
               )}
               <p id="org-description-help" className="text-12 text-muted-foreground">
                 {t("orgProfile.descriptionHelp", { count: description.length, max: DESCRIPTION_MAX })}
+                {remaining >= 0 && remaining <= 50 && <span role="status" className="ml-2 font-medium tabular-nums text-foreground">
+                  {t("orgProfile.remaining", { count: remaining })}
+                </span>}
               </p>
             </div>
 
@@ -1438,6 +1486,8 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
                 variant="primary"
                 size="sm"
                 disabled={writing || !dirty}
+                aria-keyshortcuts="Control+s Meta+s"
+                title={t("orgProfile.saveShortcut")}
                 data-testid="org-admin-profile-save"
               >
                 {saving ? t("common.saving") : t("common.save")}
@@ -1458,11 +1508,11 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
                 data-testid="org-admin-avatar-image"
               />
             ) : (
-              <div className="-mt-5"><Avatar initials={(name || t("ui.organization")).slice(0, 1)} size="lg" /></div>
+              <div className="-mt-5"><Avatar initials={Array.from(previewName)[0] ?? ""} size="lg" /></div>
             )}
             <div className="flex w-full min-w-0 flex-col gap-2">
-              <h2 className="break-words text-16 font-semibold">{name}</h2>
-              {description && <p className="whitespace-pre-wrap break-words text-13 text-muted-foreground">{description}</p>}
+              <h2 className="break-words text-16 font-semibold">{previewName}</h2>
+              <p className="whitespace-pre-wrap break-words text-13 text-muted-foreground">{draftDescription || t("orgProfile.emptyPreview")}</p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1488,7 +1538,7 @@ function OrgProfileTab({ orgId }: { orgId: string }) {
               <p id="org-avatar-help" className="text-12 text-muted-foreground">{t("orgProfile.avatarHelp")}</p>
               {avatarSavedNotice && (
                 <p role="status" data-testid="org-admin-avatar-saved" className="text-10 text-success">
-                  {t("orgProfile.avatarSaved")}
+                  {t(dirty ? "orgProfile.avatarSeparate" : "orgProfile.avatarSaved")}
                 </p>
               )}
               {avatarError && (
