@@ -60,7 +60,8 @@ import {
 } from "../../application/recording/asr-ports";
 
 const DEFAULT_ASR_TURN_SILENCE_MS = 400;
-const DEFAULT_RECORDING_TURN_SILENCE_MS = 1200;
+// #8487: keep short breaths within a turn without merging speakers at ~1 s pauses.
+const DEFAULT_RECORDING_TURN_SILENCE_MS = 900;
 const MAX_UPSTREAM_AUDIO_BACKLOG_BYTES = 48_000;
 const UPSTREAM_AUDIO_BYTES_PER_SECOND = MAX_UPSTREAM_AUDIO_BACKLOG_BYTES;
 // Draft dictation can receive a burst after upstream admission or a brief network stall.
@@ -182,6 +183,40 @@ export function parseDashscopeTranscriptEvent(event: unknown): ParsedTranscriptE
 
 function validTranscriptIdentity(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\x00-\x20\x7f]/.test(value);
+}
+
+/** VAD events and the corresponding final can be interleaved with later items. */
+class RecordingSpeechRanges {
+  private readonly items = new Map<string, { startMs: number; endMs?: number }>();
+
+  observe(event: { type?: unknown; item_id?: unknown; audio_start_ms?: unknown; audio_end_ms?: unknown }): void {
+    const { type, item_id: id, audio_start_ms: startMs, audio_end_ms: endMs } = event;
+    if (!validTranscriptIdentity(id)) return;
+    if (type === "input_audio_buffer.speech_started") {
+      this.items.delete(id);
+      if (typeof startMs !== "number" || !Number.isSafeInteger(startMs) || startMs < 0) return;
+      // A dropped final must not retain an item for the rest of a long recording.
+      if (this.items.size >= 8) {
+        const oldest = this.items.keys().next();
+        if (!oldest.done) this.items.delete(oldest.value);
+      }
+      this.items.set(id, { startMs });
+    } else if (type === "input_audio_buffer.speech_stopped") {
+      const item = this.items.get(id);
+      if (!item) return;
+      if (typeof endMs !== "number" || !Number.isSafeInteger(endMs) || endMs <= item.startMs) {
+        this.items.delete(id);
+        return;
+      }
+      item.endMs = endMs;
+    }
+  }
+
+  take(id: string) {
+    const item = this.items.get(id);
+    this.items.delete(id);
+    return item?.endMs === undefined ? undefined : { startMs: item.startMs, endMs: item.endMs };
+  }
 }
 
 export class ConfiguredRealtimeAsrProvider implements AsrProviderPort {
@@ -338,6 +373,7 @@ export class ConfiguredRealtimeAsrProvider implements AsrProviderPort {
       handlers.onError(reason, detail);
     };
 
+    const ranges = options?.turnDetection === "recording" ? new RecordingSpeechRanges() : undefined;
     socket.on("message", (raw: Buffer | ArrayBuffer | Buffer[]) => {
       if (sessionFinished) return;
       let event: { type?: unknown; error?: unknown };
@@ -348,6 +384,10 @@ export class ConfiguredRealtimeAsrProvider implements AsrProviderPort {
         return;
       }
       const type = typeof event.type === "string" ? event.type : "";
+      if (type === "input_audio_buffer.speech_started" || type === "input_audio_buffer.speech_stopped") {
+        ranges?.observe(event);
+        return;
+      }
       if (type === "session.finished") {
         if (!finishRequested) { reportError(PROVIDER_UNAVAILABLE, "upstream finished before client completion"); return; }
         sessionFinished = true;
@@ -364,9 +404,11 @@ export class ConfiguredRealtimeAsrProvider implements AsrProviderPort {
         return;
       }
       if (transcript?.kind === "final") {
+        const speechRange = transcript.itemId ? ranges?.take(transcript.itemId) : undefined;
         handlers.onFinal({
           text: transcript.text,
           confidence: transcript.confidence,
+          ...(speechRange ? {speechRange} : {}),
           ...(transcript.itemId ? {itemId: transcript.itemId} : {}),
           ...(transcript.eventId ? {eventId: transcript.eventId} : {}),
         });

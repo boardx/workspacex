@@ -229,7 +229,7 @@ describe("ConfiguredRealtimeAsrProvider -- real dashscope realtime protocol shap
   });
 
   it.each([undefined, "", "abc", "0", "199", "2001", "600.5", Infinity])("bounds invalid recording endpointing override %s", raw => {
-    expect(resolveRecordingTurnSilenceMs(raw)).toBe(1200);
+    expect(resolveRecordingTurnSilenceMs(raw)).toBe(900);
   });
   it.each([200, 400, 800, 1200, 2000])("accepts recording endpointing override %s", value => {
     expect(resolveRecordingTurnSilenceMs(String(value))).toBe(value);
@@ -295,7 +295,7 @@ describe("ConfiguredRealtimeAsrProvider -- real dashscope realtime protocol shap
     session.abort();
   });
 
-  it.each([undefined, 650])("uses an isolated recording silence window (%s) without buffering interim text or rewriting finals", async (override) => {
+  it.each([undefined, 650, 1200])("uses an isolated recording silence window (%s) without buffering interim text or rewriting finals", async (override) => {
     const text = "今天 3.14 元，明天呢？可以！";
     upstream = await startFakeUpstream((frame, ws) => {
       if (frame.type === "session.update") ws.send(JSON.stringify({ type: "session.updated" }));
@@ -314,7 +314,7 @@ describe("ConfiguredRealtimeAsrProvider -- real dashscope realtime protocol shap
     const session = await provider.open(handlers, AUDIO, { turnDetection: "recording" });
     try {
       await expect.poll(() => upstream?.seenFrames.find(f => f.type === "session.update")?.session).toMatchObject({
-        turn_detection: { type: "server_vad", silence_duration_ms: override ?? 1200 },
+        turn_detection: { type: "server_vad", silence_duration_ms: override ?? 900 },
       });
       session.pushAudio(new Uint8Array(3200));
       // No final exists yet: partial delivery cannot wait for sentence completion.
@@ -324,6 +324,42 @@ describe("ConfiguredRealtimeAsrProvider -- real dashscope realtime protocol shap
       expect(handlers.finals).toEqual([text]);
       expect(handlers.errors).toEqual([]);
       expect(upstream.seenFrames.some(f => f.type === "input_audio_buffer.commit")).toBe(false);
+    } finally { session.abort(); }
+  });
+
+  it("pairs recording VAD boundaries by item, consumes each pair once and rejects invalid clocks", async () => {
+    upstream = await startFakeUpstream((frame, ws) => {
+      if (frame.type !== "session.finish") return;
+      const send = (type: string, item_id: string, data: object) => ws.send(JSON.stringify({ type, item_id, ...data }));
+      for (const [id, start, end] of [["a", 0, 40], ["b", 45, 75], ["c", 85, 80], ["d", "0", 100]] as const) {
+        send("input_audio_buffer.speech_started", id, { audio_start_ms: start });
+        send("input_audio_buffer.speech_stopped", id, { audio_end_ms: end });
+      }
+      for (const id of ["a", "b", "b", "c", "d"]) {
+        send("conversation.item.input_audio_transcription.completed", id, { transcript: "重复" });
+      }
+      // Missing finals must not accumulate unbounded timing metadata.
+      for (let n = 0; n < 9; n++) {
+        send("input_audio_buffer.speech_started", String(n), { audio_start_ms: 80 + n });
+        send("input_audio_buffer.speech_stopped", String(n), { audio_end_ms: 81 + n });
+      }
+      for (const id of ["0", "8"]) {
+        send("conversation.item.input_audio_transcription.completed", id, { transcript: "积压" });
+      }
+      ws.send(JSON.stringify({ type: "session.finished" }));
+    });
+    const ranges: unknown[] = [];
+    const provider = new ConfiguredRealtimeAsrProvider({ provider: "dashscope",
+      baseUrl: `ws://127.0.0.1:${upstream.port}`, apiKey: "k", model: MODEL });
+    const session = await provider.open({ ...recordingHandlers(), onFinal: t => ranges.push(t.speechRange) },
+      AUDIO, { turnDetection: "recording" });
+    try {
+      session.pushAudio(new Uint8Array(3200));
+      await session.finish();
+      expect(ranges).toEqual([
+        { startMs: 0, endMs: 40 }, { startMs: 45, endMs: 75 },
+        undefined, undefined, undefined, undefined, { startMs: 88, endMs: 89 },
+      ]);
     } finally { session.abort(); }
   });
 
@@ -379,7 +415,7 @@ describe("ConfiguredRealtimeAsrProvider -- real dashscope realtime protocol shap
       sessions.push(await provider.open(recordingHandlers(), AUDIO, { turnDetection: "manual" }));
       await expect.poll(() => upstream?.seenFrames.filter(f => f.type === "session.update").length).toBe(3);
       expect(upstream.seenFrames.filter(f => f.type === "session.update").map(f => f.session)).toEqual([
-        expect.objectContaining({ turn_detection: { type: "server_vad", silence_duration_ms: value === "650" ? 650 : 1200 } }),
+        expect.objectContaining({ turn_detection: { type: "server_vad", silence_duration_ms: value === "650" ? 650 : 900 } }),
         expect.objectContaining({ turn_detection: { type: "server_vad", silence_duration_ms: 350 } }),
         expect.objectContaining({ turn_detection: null }),
       ]);
