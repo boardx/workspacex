@@ -1,6 +1,6 @@
 # Build from repository root. NODE_IMAGE must be a reviewed digest-pinned image.
 ARG NODE_IMAGE
-FROM ${NODE_IMAGE} AS sources
+FROM ${NODE_IMAGE} AS base
 ARG APT_MIRROR=https://deb.debian.org
 RUN set -eu; \
     apt_host="${APT_MIRROR#*://}"; apt_host="${apt_host%%/*}"; \
@@ -12,8 +12,9 @@ RUN set -eu; \
 ARG NPM_REGISTRY=https://registry.npmjs.org
 WORKDIR /opt/workspacex
 RUN corepack enable && npm_config_registry="$NPM_REGISTRY" corepack prepare pnpm@9.15.0 --activate
-COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
-COPY --chown=node:node patches ./patches
+# Assemble the same source tree for typechecking and production. Overlay it
+# after each frozen install so application edits leave both installs cached.
+FROM base AS api-source
 COPY --chown=node:node packages ./packages
 COPY --chown=node:node shared ./shared
 COPY --chown=node:node skills/localizations ./skills/localizations
@@ -30,15 +31,32 @@ COPY --chown=node:node apps/local-asr-gateway ./apps/local-asr-gateway
 COPY --chown=node:node apps/skill-sandbox ./apps/skill-sandbox
 COPY --chown=node:node apps/deep-agent-service/langgraph.json ./apps/api/config/agent-graphs.json
 COPY --chown=node:node deploy/aliyun/images/api.tsconfig.json ./apps/api/tsconfig.release.json
+
+FROM base AS sources
+COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY --chown=node:node patches ./patches
+COPY --chown=node:node packages/cloud-deploy/package.json ./packages/cloud-deploy/
+COPY --chown=node:node packages/contracts/package.json ./packages/contracts/
+COPY --chown=node:node packages/dev-mode-accounts/package.json ./packages/dev-mode-accounts/
+COPY --chown=node:node packages/fabric-markdown/package.json ./packages/fabric-markdown/
+COPY --chown=node:node packages/whiteboard-core/package.json ./packages/whiteboard-core/
+COPY --chown=node:node apps/api/package.json ./apps/api/
+COPY --chown=node:node apps/local-asr-gateway/package.json ./apps/local-asr-gateway/
+COPY --chown=node:node apps/skill-sandbox/package.json ./apps/skill-sandbox/
+
 FROM sources AS build
-COPY --chown=node:node apps/web ./apps/web
+COPY --chown=node:node apps/web/package.json ./apps/web/
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm install --frozen-lockfile --filter @repo/api... --filter web...
+COPY --from=api-source --chown=node:node /opt/workspacex/ ./
 # Match the Web release build heap budget for TypeScript's full program.
 ENV NODE_OPTIONS=--max-old-space-size=3072
 RUN --network=none pnpm --filter @repo/contracts exec tsc -p tsconfig.release.json \
  && pnpm --filter @repo/api exec tsc -p tsconfig.release.json \
- && node apps/api/scripts/build-board-thumbnail-renderer.mjs \
  && printf typechecked > /api-typecheck.ok
+# The thumbnail renderer imports Web modules transitively. Only its bundle
+# depends on the Web source tree, so a page edit never invalidates API tsc.
+COPY --chown=node:node apps/web ./apps/web
+RUN --network=none node apps/api/scripts/build-board-thumbnail-renderer.mjs
 # Only production dependencies enter the distributed runtime layers.
 FROM sources AS runtime
 ARG ENABLE_AIDT_MODULE=1
@@ -46,8 +64,10 @@ ARG ENABLE_PROJECT_MEMBER_CHAT=1
 RUN case "$ENABLE_AIDT_MODULE" in 0|1) ;; *) exit 1;; esac \
  && case "$ENABLE_PROJECT_MEMBER_CHAT" in 0|1) ;; *) exit 1;; esac
 ENV ENABLE_AIDT_MODULE=${ENABLE_AIDT_MODULE} ENABLE_PROJECT_MEMBER_CHAT=${ENABLE_PROJECT_MEMBER_CHAT}
+COPY --chown=node:node apps/api/scripts/prune-optional-canvas-runtime.mjs ./apps/api/scripts/
 RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/store npm_config_registry="$NPM_REGISTRY" pnpm --filter-prod @repo/api... install --prod --frozen-lockfile \
  && node apps/api/scripts/prune-optional-canvas-runtime.mjs /opt/workspacex
+COPY --from=api-source --chown=node:node /opt/workspacex/ ./
 COPY --from=build /opt/workspacex/apps/api/generated/board-thumbnail-renderer.js /opt/workspacex/apps/api/generated/board-thumbnail-renderer.js
 COPY --from=build /api-typecheck.ok /opt/workspacex/.api-typecheck.ok
 ARG SOURCE_REVISION
