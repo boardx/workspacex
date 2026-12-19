@@ -61,3 +61,14 @@ it("stages a custom request for review without executing it", async () => {
   expect(input).toHaveValue("");
   expect(executeResearchRuntime).not.toHaveBeenCalled();
 });
+
+it("finds nested report headings and scopes a previous failure to the last action", async () => {
+  const state = runtimeFixture("report");
+  state.report!.sections[0]!.body = "## 市场分析\n\n### 东南亚出口潜力评估\n\n有来源支持的结论";
+  vi.mocked(getResearchRuntime).mockResolvedValue({ ...state, completed: true, errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE" });
+  render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+  fireEvent.click(await screen.findByTestId("canvas-contents"));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "东南亚" } });
+  expect(screen.getByRole("button", { name: "东南亚出口潜力评估" })).toBeVisible();
+  expect(screen.getByText(/报告已保留，可继续阅读/)).toBeVisible();
+});

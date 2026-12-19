@@ -16,6 +16,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import type { ReportDocument } from "@/lib/research-report-document";
 import type { PaperView } from "./research-paper";
 
+import { chapterBody, reportSectionHeadings } from "./guided-research-report-document";
 import { Material } from "./research-material";
 const formats = {
   page: PanelsTopLeft,
@@ -40,7 +41,13 @@ function outline(report: ReportDocument, labels: Record<string, string>) {
   return [
     ...(report.summary ? [{ id: "summary", title: h.summary }] : []),
     ...(report.introduction ? [{ id: "introduction", title: h.introduction }] : []),
-    ...report.sections.map((section, i) => ({ id: "section-" + i, title: section.title })),
+    ...report.sections.flatMap((section, i) => [
+      { id: "section-" + i, title: section.title },
+      ...reportSectionHeadings(chapterBody(section.body, section.title)).map(heading => ({
+        id: `section-${i}-subsection-${heading.index}`,
+        title: heading.title,
+      })),
+    ]),
     ...(report.conclusion ? [{ id: "conclusion", title: h.conclusion }] : []),
     ...(report.references.length ? [{ id: "references", title: h.references }] : []),
   ];
@@ -54,13 +61,17 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
   const [request, setRequest] = React.useState("");
   const [manual, setManual] = React.useState("");
   const [copying, setCopying] = React.useState(false);
-  const labels = {
+  const labels = React.useMemo(() => ({
     summary: t("research.sources.summary"),
     introduction: t("research.canvas.intro"),
     conclusion: t("research.canvas.end"),
     references: t("research.canvas.refs"),
-  };
-  const entries = report ? outline(report, labels) : [];
+  }), [t]);
+  const browsing = menu === "contents";
+  const entries = React.useMemo(
+    () => browsing && report ? outline(report, labels) : [],
+    [browsing, report, labels],
+  );
   const matches = entries.filter((entry) => entry.title.toLowerCase().includes(query.trim().toLowerCase()));
   const citations =
     report?.references.map((r) => ["[" + r.number + "]", r.title, r.url].join(" ")).join("\n") ?? "";
@@ -219,7 +230,7 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
               />
               {!matches.length && <p role="status">{t("research.canvas.none")}</p>}
               {matches.map((entry) => (
-                <button className="canvas-chapter" key={entry.id} onClick={() => jump("output", entry.id)}>
+                <button className="canvas-chapter" data-subsection={entry.id.includes("-subsection-")} key={entry.id} onClick={() => jump("output", entry.id)}>
                   {entry.title}
                 </button>
               ))}

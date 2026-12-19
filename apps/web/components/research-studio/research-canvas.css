@@ -188,3 +188,10 @@ button.research-start:hover { background:#93cdff }
  .canvas-create form {grid-column:1/-1;min-width:0}
  .canvas-create form input {min-height:32px}
 }
+.canvas-contents .canvas-chapter[data-subsection=true] {
+  padding-left:48px;
+  min-height:44px;
+  color:#444746;
+  font-size:13px;
+}
+.research-paper [id*="-subsection-"] { scroll-margin-top:112px }
