@@ -204,6 +204,16 @@ def resolve(docker, prefix, tag, role, pull=True, expected_source=None, expected
     need(re.fullmatch(r'sha256:[a-f0-9]{64}',value['Id']),'IMAGE_ID')
     digests=[v for v in value.get('RepoDigests',[]) if re.fullmatch(re.escape(repository)+r'@sha256:[a-f0-9]{64}',v)]
     need(len(set(digests))==1,'IMAGE_DIGEST')
+    # A new release changes config/manifest digests, even when all filesystem
+    # layers are reused. Report the ordered diff IDs from the pulled image
+    # separately, without changing the registry-images-v1 manifest contract.
+    if expected_source is not None and 'RootFS' in value:
+        layers=value['RootFS'].get('Layers')
+        need(isinstance(layers,list) and layers and all(
+            isinstance(layer,str) and re.fullmatch(r'sha256:[a-f0-9]{64}',layer)
+            for layer in layers),'INVALID_IMAGE_LAYERS')
+        fingerprint=hashlib.sha256('\n'.join(layers).encode()).hexdigest()
+        print(f'IMAGE_RELEASE_LAYERS service={role} tag={tag} source={source} count={len(layers)} rootfs=sha256:{fingerprint}',flush=True)
     return {'service':role,'sourceRevision':source,'tag':tag,'image':digests[0],'imageId':value['Id']}
 
 def run_release_stage(role, stage, args, timeout):
@@ -442,22 +452,50 @@ def system_dependency_cache_key(dockerfile, args):
     return digest.hexdigest()
 
 
+def sandbox_build_cache_key(context, dependency_key):
+    # Each sandbox job has a fresh builder. The immutable dependency cache
+    # cannot learn about later changes to the TS compiler inputs or scripts.
+    root=Path(context)
+    digest=hashlib.sha256(dependency_key.encode())
+    for folder in ('src', 'scripts'):
+        for path in sorted((root/folder).rglob('*')):
+            if not path.is_file() or path.is_symlink():
+                continue
+            digest.update(b'\0'+path.relative_to(root).as_posix().encode()+b'\0')
+            digest.update(str(path.stat().st_mode & 0o777).encode()+b'\0')
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def registry_cache_exists(reference):
+    probe=subprocess.run(['docker','buildx','imagetools','inspect','--raw',reference],
+                         capture_output=True,text=True,timeout=60)
+    exists=probe.returncode==0
+    need(exists or re.search(r'manifest unknown|no such manifest|MANIFEST_UNKNOWN|: not found\s*$',probe.stderr,re.I),
+         'DEPENDENCY_CACHE_UNVERIFIED')
+    return exists
+
+
 def registry_dependency_cache_args(role, prefix, repository, context, args):
     if role == 'sandbox':
         key = sandbox_dependency_cache_key(context, args)
     else:
         key = system_dependency_cache_key(SERVICES[role][1], args)
     reference=prefix+'/'+repository+':deps-linux-amd64-v1-'+key
-    probe=subprocess.run(['docker','buildx','imagetools','inspect','--raw',reference],
-                         capture_output=True,text=True,timeout=60)
-    exists=probe.returncode==0
-    need(exists or re.search(r'manifest unknown|no such manifest|MANIFEST_UNKNOWN|: not found\s*$',probe.stderr,re.I),
-         'DEPENDENCY_CACHE_UNVERIFIED')
+    exists=registry_cache_exists(reference)
     # Read the old cache during migration, but never try overwriting its locked tag.
     result=['--cache-from','type=registry,ref='+reference]
     if role == 'sandbox':
         result+=['--cache-from','type=registry,ref='+prefix+'/'+repository+':buildkit-cache-linux-amd64']
     print('IMAGE_RELEASE_CACHE service='+role+' status='+('hit' if exists else 'seed')+' ref='+reference,flush=True)
+    if role=='sandbox' and exists:
+        # BuildKit still validates COPY inputs and all build args. This key
+        # selects a cache to import, never an image to relabel or promote.
+        reference=prefix+'/'+repository+':build-linux-amd64-v1-'+sandbox_build_cache_key(context,key)
+        exists=registry_cache_exists(reference)
+        if exists:
+            result+=['--cache-from','type=registry,ref='+reference]
+        print('IMAGE_RELEASE_CACHE service=sandbox scope=build status='+('hit' if exists else 'seed')+' ref='+reference,flush=True)
     if not exists:
         # Two first writers can race on the same immutable key. The registry keeps
         # the first complete manifest; a duplicate cache export must not fail an

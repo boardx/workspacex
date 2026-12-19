@@ -71,9 +71,6 @@ RUN --mount=type=cache,id=workspacex-cloud-pnpm,target=/root/.local/share/pnpm/s
 COPY --from=api-source --chown=node:node /opt/workspacex/ ./
 COPY --from=build /opt/workspacex/apps/api/generated/board-thumbnail-renderer.js /opt/workspacex/apps/api/generated/board-thumbnail-renderer.js
 COPY --from=build /api-typecheck.ok /opt/workspacex/.api-typecheck.ok
-ARG SOURCE_REVISION
-RUN test "${#SOURCE_REVISION}" = 40
-LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 ENV NODE_ENV=production
 ENV SKILL_STARTER_PACK_ROOT=/opt/workspacex/skills/starter-packs
 USER node
@@ -95,5 +92,10 @@ RUN set -eu; for entry in \
   test -n "$(find migrations -maxdepth 1 -type f -print -quit)"; \
   node --import tsx --input-type=module -e "await import('./src/application/work-eval/loopback-agents.ts'); await import('zod'); const {loadInterviewReportSkill}=await import('./src/infrastructure/skill/interview-report-skill.ts'); const {FileSkillStarterPackSource,resolveSkillStarterPackRoot}=await import('./src/infrastructure/skill/file-skill-starter-pack-source.ts'); await loadInterviewReportSkill(new FileSkillStarterPackSource(resolveSkillStarterPackRoot()))"; \
   node --import tsx scripts/verify-official-role-packs.ts
+# Only the release identity varies on a tag-only rebuild. Keep the complete
+# runtime verification above this ARG so identical inputs reuse its result.
+ARG SOURCE_REVISION
+RUN test "${#SOURCE_REVISION}" = 40
+LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 EXPOSE 3200
 CMD ["node", "--import", "tsx", "src/main.ts"]

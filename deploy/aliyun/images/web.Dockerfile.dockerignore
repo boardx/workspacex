@@ -1,3 +1,11 @@
+# The org-home preview imports tests/fixtures/org-home-redesign.ts.
+# Keep the exception before the global exclusions below.
+apps/web/tests/*
+!apps/web/tests/fixtures
+apps/web/e2e
+apps/web/playwright*.config.ts
+apps/web/vitest*.config.ts
+
 **/node_modules
 **/.git
 **/.env

@@ -1,3 +1,12 @@
+# The thumbnail bundle uses Web components, libraries, features and its script.
+# Route, static asset and browser test changes do not affect that bundle.
+apps/web/app
+apps/web/public
+apps/web/tests
+apps/web/e2e
+apps/web/playwright*.config.ts
+apps/web/vitest*.config.ts
+
 **/node_modules
 **/.git
 **/.env
