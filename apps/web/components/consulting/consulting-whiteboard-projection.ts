@@ -113,13 +113,20 @@ function wrapToMaxLines(
 ): string {
   const clean = input.replace(/\s+/g, " ").trim();
   if (!clean) return "";
+  // Tokenize so alphanumeric/time/metric groups like "16:00", "Top-50", "<=5", "88%" never split mid-token
+  const tokens = clean.match(/[A-Za-z0-9_.:%<=+\-/]+|./g) ?? [];
   const lines: string[] = [];
   let current = "";
   let units = 0;
 
-  for (let i = 0; i < clean.length; i += 1) {
-    const ch = clean[i]!;
-    const w = charDisplayUnits(ch);
+  const tokenUnits = (tok: string): number => {
+    let sum = 0;
+    for (const ch of tok) sum += charDisplayUnits(ch);
+    return sum;
+  };
+
+  for (const tok of tokens) {
+    const w = tokenUnits(tok);
     if (units + w > maxUnitsPerLine && current.length > 0) {
       if (lines.length === maxLines - 1) {
         const trimmed = current.trimEnd();
@@ -129,10 +136,10 @@ function wrapToMaxLines(
         return lines.join("\n");
       }
       lines.push(current.trimEnd());
-      current = ch === " " ? "" : ch;
-      units = ch === " " ? 0 : w;
+      current = tok === " " ? "" : tok;
+      units = tok === " " ? 0 : w;
     } else {
-      current += ch;
+      current += tok;
       units += w;
     }
   }
@@ -153,15 +160,19 @@ function cleanBoilerplateTitle(raw: string, rookieBlindMode: boolean): string {
 
 /**
  * Formats sticky note text within a strict 5-line CJK display budget so text
- * NEVER clips or overflows inside the fixed 240×180 (4:3) sticky box.
+ * NEVER clips or overflows inside the fixed 240×180 (4:3) sticky box, while
+ * providing clear semantic icon hierarchy and bottom vote/evidence metadata.
  */
 export function formatWhiteboardStickyText(params: {
   readonly sticky: CIB.ConsultingStickyNote;
   readonly isZh: boolean;
   readonly rookieBlindMode: boolean;
   readonly isOrphanOutput: boolean;
+  readonly outputIndex?: number;
 }): string {
-  const { sticky, isZh, rookieBlindMode, isOrphanOutput } = params;
+  const { sticky, isZh, rookieBlindMode, isOrphanOutput, outputIndex } = params;
+  const hasOpenObjection =
+    sticky.blockingObjection !== null && !sticky.blockingObjection.resolved;
   const roleLabel =
     rookieBlindMode && sticky.teamTag === "ai_candidate"
       ? isZh
@@ -173,22 +184,19 @@ export function formatWhiteboardStickyText(params: {
   const statusLabel = isZh
     ? STICKY_STATUS_LABELS[sticky.status].zh
     : STICKY_STATUS_LABELS[sticky.status].en;
-  const tag = sticky.isNonAiBaseline
-    ? isZh
-      ? "非AI基线"
-      : "Non-AI"
-    : sticky.blockingObjection !== null && !sticky.blockingObjection.resolved
-      ? isZh
-        ? "待解顾虑"
-        : "Concern"
-      : isOrphanOutput
-        ? isZh
-          ? "待补依据"
-          : "Unlinked"
-        : null;
+
+  const badgePrefix = hasOpenObjection || sticky.kind === "conflict"
+    ? "⚠ "
+    : sticky.ioRole === "output"
+      ? outputIndex !== undefined
+        ? `◎ 输出${["①", "②", "③", "④"][outputIndex] ?? ""} · `
+        : "◎ "
+      : sticky.teamTag === "ai_candidate" && !rookieBlindMode
+        ? "✦ "
+        : "▪ ";
 
   const headerLine = wrapToMaxLines(
-    [roleLabel, statusLabel, tag].filter(Boolean).join(" · "),
+    `${badgePrefix}${roleLabel} · ${statusLabel}`,
     14.5,
     1,
   );
@@ -197,9 +205,34 @@ export function formatWhiteboardStickyText(params: {
     12.5,
     2,
   );
-  const bodyLines = wrapToMaxLines(sticky.body, 13.5, 2);
+  const bodyLines = wrapToMaxLines(sticky.body, 13.5, 1);
 
-  return [headerLine, titleLines, bodyLines].filter(Boolean).join("\n");
+  const footerParts: string[] = [];
+  if (sticky.isNonAiBaseline) {
+    footerParts.push(isZh ? "✓ 非AI基线" : "✓ Non-AI");
+  }
+  if (hasOpenObjection) {
+    footerParts.push(isZh ? "待解顾虑" : "Open Concern");
+  } else if (isOrphanOutput) {
+    footerParts.push(isZh ? "待补依据" : "Needs Fact");
+  } else if (sticky.sourceStickyIds.length > 0) {
+    footerParts.push(
+      isZh
+        ? `依据×${sticky.sourceStickyIds.length}`
+        : `Ref×${sticky.sourceStickyIds.length}`,
+    );
+  }
+  if (sticky.voteUserIds.length > 0) {
+    footerParts.push(`👍${sticky.voteUserIds.length}`);
+  }
+  const footerLine =
+    footerParts.length > 0
+      ? wrapToMaxLines(footerParts.join(" · "), 14.5, 1)
+      : "";
+
+  return [headerLine, titleLines, bodyLines, footerLine]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function makeFrameObject(params: {
@@ -299,6 +332,8 @@ interface PlacedStickyMeta {
   readonly h: number;
 }
 
+export type WhiteboardEdgeFilter = "all" | "supports" | "conflicts" | "derives";
+
 export function buildConsultingWhiteboardScene(params: {
   readonly isZh: boolean;
   readonly template: CIB.StandardizedIoTemplateSpec;
@@ -309,6 +344,7 @@ export function buildConsultingWhiteboardScene(params: {
   readonly rookieBlindMode: boolean;
   readonly selectedStickyId?: string | null;
   readonly customPositions?: Readonly<Record<string, { x: number; y: number }>>;
+  readonly edgeFilter?: WhiteboardEdgeFilter;
 }): ConsultingWhiteboardScene {
   const {
     isZh,
@@ -320,6 +356,7 @@ export function buildConsultingWhiteboardScene(params: {
     rookieBlindMode,
     selectedStickyId = null,
     customPositions,
+    edgeFilter = "all",
   } = params;
 
   const commands: WhiteboardCommand[] = [];
@@ -467,6 +504,7 @@ export function buildConsultingWhiteboardScene(params: {
               isZh,
               rookieBlindMode,
               isOrphanOutput: checkOrphan(sticky),
+              outputIndex: laneIdx === 2 ? idx : undefined,
             }),
             style: {
               fill: colorHex,
@@ -499,6 +537,63 @@ export function buildConsultingWhiteboardScene(params: {
           },
         });
       });
+      // Eliminate empty middle-lane void: project a live AI Reasoning Bridge card in Lane 2
+      // whenever there are no manual cocreation stickies yet so Human <-> AI synthesis is visible on canvas.
+      if (laneIdx === 1 && lane.items.length === 0 && (inputList.length > 0 || outList.length > 0)) {
+        const openObjCount = stickies.filter(
+          (s) => s.blockingObjection !== null && !s.blockingObjection.resolved,
+        ).length;
+        const hasNonAi = stickies.some((s) => s.isNonAiBaseline);
+        const bridgeX = lane.x + Math.round((LANE_W - STICKY_W) / 2);
+        const bridgeY = FRAME_TOP_Y + FRAME_HEADER_PAD;
+        const bridgeText = isZh
+          ? [
+              "✦ AI 实时推演桥 · 持续感知",
+              `已接入 ${inputList.length} 条依据 → ${outList.length}/4 输出`,
+              openObjCount > 0
+                ? `发现 ${openObjCount} 处红线顾虑待优先化解`
+                : hasNonAi
+                  ? "非 AI 基线已备 · 可深化 4 项结论"
+                  : "建议先立非 AI 基线再推演 AI",
+              "点击右侧「AI 架构师」一键落板",
+            ].join("\n")
+          : [
+              "✦ AI Live Synthesis Bridge",
+              `${inputList.length} inputs → ${outList.length}/4 outputs`,
+              openObjCount > 0
+                ? `${openObjCount} redline concern(s) open`
+                : "Ready to synthesize 4 outputs",
+              "Use AI Architect to post cards",
+            ].join("\n");
+
+        commands.push({
+          type: "create",
+          object: {
+            id: "ai_live_synthesis_bridge",
+            schemaVersion: 1,
+            kind: "rectangle",
+            geometry: {
+              x: bridgeX,
+              y: bridgeY,
+              width: STICKY_W,
+              height: STICKY_H,
+              rotation: 0,
+            },
+            text: bridgeText,
+            style: {
+              fill: "#F3E8FF",
+              stroke: "#7C3AED",
+              color: "#1E1B4B",
+              fontSize: 12,
+            },
+            parentId: null,
+            orderKey: "10_bridge_1",
+            locked: true,
+            hidden: false,
+            zIndex: 8,
+          },
+        });
+      }
     });
   } else {
     const quadrants = [
@@ -641,6 +736,7 @@ export function buildConsultingWhiteboardScene(params: {
     const dedupedEdges: CIB.ConsultingBoardEdge[] = [];
     const seenPairs = new Set<string>();
     for (const edge of edges) {
+      if (edgeFilter !== "all" && edge.kind !== edgeFilter) continue;
       const fromMeta = placedByStickyId.get(edge.fromStickyId);
       const toMeta = placedByStickyId.get(edge.toStickyId);
       if (!fromMeta || !toMeta || fromMeta.wbId === toMeta.wbId) continue;
