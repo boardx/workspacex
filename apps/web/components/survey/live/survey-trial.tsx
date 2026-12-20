@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Clock3, LockKeyhole, Monitor, Smartphone, Tablet } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleAlert, Pencil, Clock3, LockKeyhole, Monitor, Smartphone, Tablet } from "lucide-react";
 import {
   formatSurveyAnswer,
   isSurveyAnswerEmpty,
@@ -204,29 +204,37 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
 
   const cover = appearance ?? initialAppearance(surveyTitle);
   const title = surveyTitle || t("survey.design.untitledSurvey");
+  const completedIds = new Set(answered.map(q => q.id));
+  const remaining = eligible.filter(q => q.required && !completedIds.has(q.id));
   const path = (
-    <ol aria-label={t("survey.design.trialRoute")} className="max-h-64 divide-y divide-border overflow-auto">
+    <ol aria-label={t("survey.design.trialRoute")} className="survey-scrollbar max-h-64 divide-y divide-border overflow-auto overscroll-contain">
       {fields.map((q, index) => {
         const name = q.title || t("survey.design.untitledQuestion");
         const active = !intro && step === q;
+        const shown = visibleSet.has(q);
+        const edit = t("survey.design.editFromTrial", { title: name });
+        const jump = locale === "en" ? `Go to question ${index + 1}: ${name}` : `定位第 ${index + 1} 题，${name}`;
         return (
           <li key={q.id} ref={active ? activeStep : undefined} aria-current={active ? "step" : undefined}
-            className={`flex items-center justify-between gap-2 rounded-control px-2 ${active ? "bg-accent font-medium text-accent-foreground" : ""}`}>
-            <button type="button" aria-label={t("survey.design.editFromTrial", { title: name })}
-              className="min-w-0 break-words py-2 text-left transition-colors hover:text-accent-foreground hover:underline" onClick={() => onExit(q.id)}>
+            className={cn("flex items-center gap-1 rounded-control pr-1 text-13",
+              active && "bg-accent font-medium text-accent-foreground ring-1 ring-inset ring-accent-foreground")}>
+            <button type="button" disabled={!shown} aria-label={jump} title={shown ? jump : undefined}
+              className="min-h-10 min-w-0 flex-1 break-words rounded-control px-2 py-2 text-left hover:enabled:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:text-muted-foreground"
+              onClick={() => visit(q)}>
               {index + 1}. {name}
+              {q.required && <span className="ml-1 text-accent-foreground" aria-label={t("survey.design.required")}>*</span>}
             </button>
-            <span className="max-w-[50%] shrink-0 text-right text-12 text-muted-foreground">
-              {visibleSet.has(q) ? (
-                <button type="button" className="py-2 text-accent-foreground underline underline-offset-4"
-                  aria-label={locale === "en" ? `Go to question ${index + 1}: ${name}` : `定位第 ${index + 1} 题，${name}`}
-                  onClick={() => visit(q)}>
-                  {t("survey.design.trialShown")}
-                </button>
-              )
-                : skipped.has(q.id) ? t("survey.design.trialSkipped", { index: skipped.get(q.id)! })
-                : t("survey.design.trialHidden")}
-            </span>
+            {!shown ? <span className="max-w-[42%] text-right text-12 text-muted-foreground">
+              {skipped.has(q.id) ? t("survey.design.trialSkipped", { index: skipped.get(q.id)! }) : t("survey.design.trialHidden")}
+            </span> : completedIds.has(q.id) ? (
+              <CheckCircle2 aria-label={locale === "en" ? "Answered" : "已答"} className="size-4 shrink-0 text-success" />
+            ) : errors[q.id]?.length ? (
+              <CircleAlert aria-label={locale === "en" ? "Check answer" : "需检查"} className="size-4 shrink-0 text-destructive" />
+            ) : null}
+            <button type="button" aria-label={edit} title={edit} onClick={() => onExit(q.id)}
+              className="grid size-9 shrink-0 place-items-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <Pencil aria-hidden className="size-3.5" />
+            </button>
           </li>
         );
       })}
@@ -319,10 +327,19 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
                   </div>
                 )}
                 {!!eligible.length && (
-                  <Progress value={answered.length} max={eligible.length} label={t("survey.public.progress")} className="[&>div]:bg-accent-foreground" />
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-12 tabular-nums text-muted-foreground">
+                      <span>{t("survey.public.completed", { answered: answered.length, total: eligible.length })}</span>
+                      {remaining[0] && <button type="button" className="min-h-7 text-accent-foreground underline-offset-4 hover:underline"
+                        onClick={() => visit(remaining[0]!)}>
+                        {t("survey.public.remaining", { count: remaining.length })}
+                      </button>}
+                    </div>
+                    <Progress value={answered.length} max={eligible.length} label={t("survey.public.progress")} className="[&>div]:bg-accent-foreground" />
+                  </div>
                 )}
                 {items.length ? items.map(q => (
-                  <div key={q.id} className={focused ? "min-w-0 [&>fieldset>legend]:text-18 [&>fieldset>legend]:font-semibold" : "min-w-0"}>
+                  <div key={q.id} className={focused ? "min-w-0 [&>fieldset>legend]:text-18 [&>fieldset>legend]:font-semibold" : "min-w-0 [overflow-wrap:anywhere]"}>
                     {step === q && (
                       <div className="mb-2 flex min-h-7 flex-wrap items-center gap-2 text-12 text-muted-foreground">
                         {surveyQuestionTypeLabel(q.config?.preset ?? q.type, t)}
@@ -371,7 +388,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
         {focused && !complete && !!fields.length && (
           <aside className="w-full space-y-3 self-start rounded-container border border-border bg-background p-4 text-13 lg:w-72 lg:shrink-0">
             <h2 className="text-16 font-semibold">{t("survey.design.trialRoute")}</h2>
-            <p className="text-12 text-muted-foreground">{t("survey.design.trialHint")}</p>
+            <p className="text-12 text-muted-foreground">{locale === "en" ? "Select a title to jump. Use the pencil to return to the editor." : "点题干可定位，点铅笔返回设计并编辑。"}</p>
             {path}
           </aside>
         )}
