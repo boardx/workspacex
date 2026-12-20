@@ -204,6 +204,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
 
   const cover = appearance ?? initialAppearance(surveyTitle);
   const title = surveyTitle || t("survey.design.untitledSurvey");
+  const pathId = React.useId();
   const completedIds = new Set(answered.map(q => q.id));
   const remaining = eligible.filter(q => q.required && !completedIds.has(q.id));
   const path = (
@@ -212,24 +213,29 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
         const name = q.title || t("survey.design.untitledQuestion");
         const active = !intro && step === q;
         const shown = visibleSet.has(q);
+        const statusId = `${pathId}-${index}`;
+        const status = completedIds.has(q.id) ? (locale === "en" ? "Answered" : "已答") :
+          errors[q.id]?.length ? (locale === "en" ? "Check answer" : "需检查") : "";
+        const description = [q.required && t("survey.design.required"), status].filter(Boolean).join(" · ");
         const edit = t("survey.design.editFromTrial", { title: name });
         const jump = locale === "en" ? `Go to question ${index + 1}: ${name}` : `定位第 ${index + 1} 题，${name}`;
         return (
           <li key={q.id} ref={active ? activeStep : undefined} aria-current={active ? "step" : undefined}
             className={cn("flex items-center gap-1 rounded-control pr-1 text-13",
               active && "bg-accent font-medium text-accent-foreground ring-1 ring-inset ring-accent-foreground")}>
-            <button type="button" disabled={!shown} aria-label={jump} title={shown ? jump : undefined}
+            <button type="button" disabled={!shown} aria-label={jump} aria-describedby={description ? statusId : undefined} title={shown ? jump : undefined}
               className="min-h-10 min-w-0 flex-1 break-words rounded-control px-2 py-2 text-left transition-colors hover:enabled:text-accent-foreground hover:enabled:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:text-muted-foreground"
               onClick={() => visit(q)}>
+              {description && <span hidden id={statusId}>{description}</span>}
               {index + 1}. {name}
               {q.required && <span className="ml-1 text-accent-foreground" aria-label={t("survey.design.required")}>*</span>}
             </button>
             {!shown ? <span className="max-w-[42%] text-right text-12 text-muted-foreground">
               {skipped.has(q.id) ? t("survey.design.trialSkipped", { index: skipped.get(q.id)! }) : t("survey.design.trialHidden")}
             </span> : completedIds.has(q.id) ? (
-              <CheckCircle2 aria-label={locale === "en" ? "Answered" : "已答"} className="size-4 shrink-0 text-success" />
+              <CheckCircle2 aria-hidden className="size-4 shrink-0 text-success" />
             ) : errors[q.id]?.length ? (
-              <CircleAlert aria-label={locale === "en" ? "Check answer" : "需检查"} className="size-4 shrink-0 text-destructive" />
+              <CircleAlert aria-hidden className="size-4 shrink-0 text-destructive" />
             ) : null}
             <button type="button" aria-label={edit} title={edit} onClick={() => onExit(q.id)}
               className="grid size-9 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">

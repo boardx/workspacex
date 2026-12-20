@@ -85,7 +85,10 @@ it("jumps to an unanswered required item in a trial and only exits through the e
   fill(second.title, "保留补充意见");
   click("还剩 1 道必答题");
   expect(screen.getByRole("group", { name: first.title }).contains(document.activeElement)).toBe(true);
+  const jump = screen.getByRole("button", { name: "定位第 1 题，公司名称" });
+  expect(jump).toHaveAccessibleDescription("必答");
   fill(first.title, "已补填");
+  expect(jump).toHaveAccessibleDescription("必答 · 已答");
   expect(screen.queryByRole("button", { name: /还剩.*必答题/ })).toBeNull();
   click("定位第 2 题，补充意见");
   expect(screen.getByLabelText(second.title)).toHaveValue("保留补充意见");

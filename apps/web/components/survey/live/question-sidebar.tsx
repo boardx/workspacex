@@ -25,6 +25,7 @@ export function DesignerSidebar({ questions, selected, locked, disabled, full, o
   const { t } = useI18n();
   const [expanded, setExpanded] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const outlineId = React.useId();
   const list = React.useRef<HTMLElement>(null);
   const rail = React.useRef<HTMLDivElement>(null);
   const types = query.trim() ? libraryTypes.filter(type => matchesQuestionType(type, query)) :
@@ -77,15 +78,17 @@ export function DesignerSidebar({ questions, selected, locked, disabled, full, o
               </summary>
               {items.map(item => {
                 const Icon = questionTypeIcons[item.config?.preset ?? item.type];
+                const descriptionId = `${outlineId}-${item.order}`;
                 const kind = surveyQuestionTypeLabel(item.config?.preset ?? item.type, t);
                 const logic = !!(item.config?.jumpTo?.length || item.config?.visibleWhen?.length);
                 const description = [kind, item.required && t("survey.design.required"), logic && t("survey.design.filterLogic")].filter(Boolean).join(" · ");
                 const title = item.title || t("survey.design.untitledQuestion");
                 return (
                   <button key={item.id} type="button" disabled={disabled} onClick={() => onSelect(item)}
-                    title={`${title} · ${description}`} aria-description={description} aria-label={t("survey.design.selectQuestion", { index: item.order, title })}
+                    title={`${title} · ${description}`} aria-describedby={descriptionId} aria-label={t("survey.design.selectQuestion", { index: item.order, title })}
                     aria-current={item.id === selected ? "true" : undefined}
                     className="group/row flex min-h-10 w-full min-w-0 items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-13 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-accent-foreground">
+                    <span hidden id={descriptionId}>{description}</span>
                     <span className="text-12 tabular-nums text-muted-foreground group-aria-[current=true]/row:text-accent-foreground">{String(item.order).padStart(2, "0")}</span>
                     <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-aria-[current=true]/row:text-accent-foreground" />
                     <span className={item.id === selected ? "line-clamp-2 min-w-0 flex-1 break-words" : "flex-1 truncate"}>{title}</span>

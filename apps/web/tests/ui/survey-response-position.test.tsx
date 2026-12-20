@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { createSurveyQuestion, type SurveyResponse } from "@repo/contracts/survey";
+import * as markdown from "@/lib/survey/response-markdown";
 import { LiveResponseList } from "@/components/survey/live/response-list";
 import { I18nProvider } from "@/lib/i18n/provider";
 
@@ -96,4 +97,17 @@ it("recovers from an empty review queue and restores the complete export scope",
   expect(screen.getByLabelText("搜索答卷")).toHaveFocus();
   expect(screen.getByLabelText("选择答卷 row-1")).toBeVisible();
   expect(button("导出 CSV")).toBeEnabled();
+});
+
+it("continues to announce a Markdown export failure after filtering the table to no matches", async () => {
+  const exporter = vi.spyOn(markdown, "surveyResponseMarkdown").mockRejectedValueOnce(new Error("Download failed"));
+  try {
+    show(1);
+    fireEvent.click(button("导出 Markdown"));
+    fireEvent.click(button("待复核 0"));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeVisible());
+    expect(screen.queryByRole("table")).toBeNull();
+  } finally {
+    exporter.mockRestore();
+  }
 });

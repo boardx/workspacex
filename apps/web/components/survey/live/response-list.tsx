@@ -257,6 +257,7 @@ export function LiveResponseList({
               {hasCriteria && !emptyResults && resetFilters}
             </div>}
             {filterIssue && <p role="alert" className="text-12 text-destructive">{t(filterIssue)}</p>}
+            {downloadError?.responseId === "export" && <p role="alert" className="text-13 text-destructive">{displaySurveyRuntimeError(downloadError.error,t,locale)}</p>}
             {emptyResults && (
               <div className="flex flex-col items-center gap-3 rounded-card bg-muted px-4 py-8">
                 <p role="status" className="text-14 font-medium">{t("survey.results.noMatches")}</p>
@@ -295,7 +296,6 @@ export function LiveResponseList({
               <p>{t(anonymity === "identified" ? "survey.results.identifiedCsv" : "survey.results.anonymousCsv")}</p>
               <p>{t("survey.results.markdownPrivacy")}</p>
             </div>
-            {downloadError?.responseId === "export" && <p role="alert">{displaySurveyRuntimeError(downloadError.error,t,locale)}</p>}
             <div className="overflow-auto rounded-control border border-border">
               <table className="w-full text-left text-12 tabular-nums">
                 <thead>
