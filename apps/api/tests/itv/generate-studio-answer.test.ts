@@ -58,6 +58,8 @@ describe("studio simulation", () => {
     const result = await service.simulate(actor, { ...request, probe: "谁能变更？" });
     expect(result.items).toEqual([{ questionId: "common", answer: "先查看申请人的权限和审批流。" }]);
     const prompt = complete.mock.calls[0]![0].user;
+    expect(prompt).toContain("聚焦协作质量");
+    expect(prompt).not.toContain("工作台");
     expect(prompt).toContain("谁能变更？");
     expect(prompt).toContain("取决于采购方");
     expect(prompt).not.toContain("独立提问");

@@ -30,12 +30,31 @@ describe("B2-S2 访谈 Studio 带 ?projectId= 新建 ⇒ 访谈归到项目", ()
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
       if (url.pathname === "/interviews/digital" && (init?.method ?? "GET") === "GET") return json({ items: [] });
+      if (url.pathname === "/interviews/digital/name-suggestions" && init?.method === "POST") {
+        return json({ names: ["采购审批", "供应商筛选", "决策人访谈"] });
+      }
       if (url.pathname === "/interviews/digital" && init?.method === "POST") return json({ interviewId: "itv-new" });
       if (url.pathname === "/interviews/digital/itv-new/studio" && init?.method === "PUT") return json({version:1,data:JSON.parse(String(init.body)).data});
       throw new Error(`unexpected fetch ${url.pathname}`);
     }));
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("sends only the scoped topic for naming and does not create a draft on selection", async () => {
+    render(<InterviewStudioHome initialCreateOpen projectId="p1" />);
+    fireEvent.change(screen.getByTestId("goal"), { target: { value: "采购决策由谁批准？" } });
+    fireEvent.change(screen.getByTestId("itv-create-name"), { target: { value: "内部代号" } });
+    fireEvent.click(screen.getByTestId("ai-name"));
+    fireEvent.click(await screen.findByTestId("name-option-2"));
+    expect(screen.getByTestId("itv-create-name")).toHaveValue("决策人访谈");
+    const writes = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(writes).toHaveLength(1);
+    expect(String(writes[0]![0])).toContain("/interviews/digital/name-suggestions");
+    expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({
+      topic: "采购决策由谁批准？", projectId: "p1", locale: "zh-CN",
+    });
+    expect(push).not.toHaveBeenCalled();
+  });
 
   it("面包屑回项目、scope 是 project、创建后 setup 页续上 projectId", async () => {
     render(<InterviewStudioHome initialCreateOpen projectId="p1" />);

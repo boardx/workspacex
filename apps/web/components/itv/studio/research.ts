@@ -170,7 +170,7 @@ function collectedSummary({ name, clips, brief }: GroupInput, shared: Clip[][]):
   if (highlights.length)
     sections.push({
       title: "关键信息摘要",
-      lines: brief.trim() ? ["研究目标　" + brief.trim()] : [],
+      lines: brief.trim() ? ["访谈主题　" + brief.trim()] : [],
       head: ["受访者", "回答摘录", "研究员笔记"],
       rows: highlights.map((c) =>
         row(
@@ -273,7 +273,7 @@ export function groupReport(input: GroupInput): ReportData {
     " / " +
     (plannedAnswers ?? clips.length) +
     " 条";
-  data.sections.unshift({ title: "研究目标与范围", lines: [input.brief, scopeLine, perPerson] });
+  data.sections.unshift({ title: "访谈主题与范围", lines: [input.brief, scopeLine, perPerson] });
   if (clips.length) {
     const partial = shared.find((g) => countPeople(g) < people.length);
     const target = partial?.[0] ?? clips.find((c) => c.note?.trim()) ?? clips[0]!;

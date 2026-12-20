@@ -161,7 +161,8 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     expect(screen.getByTestId("itv-create-dialog")).toBeVisible();
     expect(screen.getByTestId("itv-create-scope")).toHaveTextContent(projectId ? "本项目访谈" : "独立访谈");
     expect(push).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回访谈列表" }));
+    expect(screen.queryByTestId("itv-create-dialog")).not.toBeInTheDocument();
     expect(screen.queryByTestId("itv-create-card")).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId("itv-create"));
     expect(screen.getByTestId("itv-create-dialog")).toBeVisible();
@@ -169,11 +170,11 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 
-  it("selects the default name so typing immediately replaces it", async () => {
+  it("starts with the topic focused and an empty editable name", async () => {
     render(<InterviewStudioHome initialCreateOpen />);
-    const input = await screen.findByLabelText("访谈名称") as HTMLInputElement;
-    await waitFor(() => expect(input).toHaveFocus());
-    expect(input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)).toBe("未命名访谈");
+    await waitFor(() => expect(screen.getByTestId("goal")).toHaveFocus());
+    expect(screen.getByLabelText("访谈名称")).toHaveValue("");
+    expect(screen.getByLabelText("访谈名称")).toBeEnabled();
   });
 
   it("returns keyboard focus to the header after dismissing creation", async () => {
@@ -181,8 +182,8 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     await screen.findByTestId("itv-history-card-itv-1");
     const trigger = screen.getByTestId("itv-create"); trigger.focus();
     fireEvent.click(trigger);
-    await waitFor(() => expect(screen.getByLabelText("访谈名称")).toHaveFocus());
-    fireEvent.click(screen.getByRole("button", {name:"取消"}));
+    await waitFor(() => expect(screen.getByTestId("goal")).toHaveFocus());
+    fireEvent.click(screen.getByTestId("cancel-start"));
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
@@ -355,6 +356,8 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     fireEvent.change(within(dialog).getByTestId("itv-create-name"), {
       target: { value: "德国采购决策链" },
     });
+    expect(within(dialog).queryByTestId("itv-create-tag-input")).toBeNull();
+    fireEvent.click(within(dialog).getByTestId("open-tags"));
     const tagInput = within(dialog).getByTestId("itv-create-tag-input");
     for (const tag of ["采购", "德国", "储能", "决策", "B2B"]) {
       fireEvent.change(tagInput, { target: { value: tag } });
@@ -366,6 +369,8 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
 
     fireEvent.click(within(dialog).getByLabelText("移除标签 B2B"));
     expect(tagInput).toBeEnabled();
+    fireEvent.click(within(dialog).getByTestId("done-tags"));
+    expect(within(dialog).queryByTestId("itv-create-tag-input")).toBeNull();
     expect(within(dialog).getByTestId("to-real-people")).toBeEnabled();
     fireEvent.change(within(dialog).getByTestId("goal"),{target:{value:"比较采购决策链"}});
     fireEvent.click(within(dialog).getByTestId("to-sim-people"));
@@ -403,8 +408,10 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     });
     render(<InterviewStudioHome initialTab="history" initialCreateOpen />);
     fireEvent.change(screen.getByTestId("itv-create-name"), { target: { value: "保留的创建输入" } });
+    fireEvent.click(screen.getByTestId("open-tags"));
     fireEvent.change(screen.getByTestId("itv-create-tag-input"), { target: { value: "采购" } });
     fireEvent.keyDown(screen.getByTestId("itv-create-tag-input"), { key: "Enter" });
+    fireEvent.click(screen.getByTestId("done-tags"));
 
     fireEvent.change(screen.getByTestId("goal"),{target:{value:"比较采购决策链"}}); fireEvent.click(screen.getByTestId("to-sim-people"));
     expect(await screen.findByRole("alert")).toHaveTextContent("服务暂时不可用");

@@ -150,7 +150,6 @@ function Picker({
   save,
   invite,
   brief,
-  title,
   next,
   pop,
 }: {
@@ -159,7 +158,6 @@ function Picker({
   save: (v: SimState) => void;
   invite: unknown;
   brief: string;
-  title: string;
   next: StudioProps["next"];
   pop: StudioProps["pop"];
 }) {
@@ -170,7 +168,7 @@ function Picker({
   const chosen = selected.map((i) => list.findIndex((x) => x.id === profiles[i]!.id)).filter((i) => i >= 0);
   const toggle = (e: Expert) => {
     if (s.locked && !window.confirm("更改专家将创建新的提纲修订，上一版问题和回答会保留。要继续吗？")) return;
-    save(toggleMember(s, e, title));
+    save(toggleMember(s, e, brief));
   };
   const invited = useRef(false);
   useEffect(() => {
@@ -184,8 +182,8 @@ function Picker({
       return;
     }
     invited.current = true;
-    save(toggleMember(s, p, title));
-  }, [catalog.loading, catalog.error, invite, list, s, title, save, pop]);
+    save(toggleMember(s, p, brief));
+  }, [catalog.loading, catalog.error, invite, list, s, brief, save, pop]);
   const startGuide = () => {
     save({ ...s, planned: true });
     next("sim-guide");
@@ -194,7 +192,7 @@ function Picker({
     <>
       <main className="choose-main">
         <Title
-          note={"研究目标　" + brief}
+          note={"访谈主题　" + brief}
           action={
             <B id="gen-sim" c="black" off={!selected.length} act={startGuide}>
               <Sparkles />
@@ -349,7 +347,6 @@ function Interview({
         scopeKey={scopeKey}
         s={s}
         save={commit}
-        title={study}
         invite={data.payload.expertId}
         brief={brief}
         next={next}
@@ -470,7 +467,7 @@ function Interview({
         const answers = local
           ? qs.map((q) => ({
               questionId: q.id,
-              answer: guestAnswer(profiles[member]!, q, study, probe),
+              answer: guestAnswer(profiles[member]!, q, brief, probe),
             }))
           : interview.operations.simulateStudioAnswers.out.parse(
               await apiRequest(

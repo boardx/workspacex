@@ -440,7 +440,7 @@ function LiveWorkspace({
         <main className="lv-main">
           <Title text="受访者名单" note="先添加受访者，再为他们拟定共有问题和专属问题。" />
           <div className="lv-brief">
-            <strong>研究目标</strong>
+            <strong>访谈主题</strong>
             <span>{data.brief}</span>
           </div>
           <div className="lv-first">
@@ -727,7 +727,7 @@ function LiveWorkspace({
             </B>
           </Title>
           <div className="lv-brief">
-            <strong>研究目标</strong>
+            <strong>访谈主题</strong>
             <span>{data.brief}</span>
           </div>
           <div className="between wrap lv-bar">

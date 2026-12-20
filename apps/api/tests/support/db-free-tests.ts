@@ -45,6 +45,8 @@ export const DB_FREE_TEST_PREFIXES = [
   "tests/localization/entity-localization-controller.test.ts",
   "tests/localization/entity-display-projection.test.ts",
   "tests/itv/interview-analysis-generation.test.ts",
+  "tests/itv/generate-studio-answer.test.ts",
+  "tests/itv/suggest-interview-names.test.ts",
   "tests/work-eval/machine-schema-vocabulary.test.ts",
   "tests/agent/pending-skill-display-name.test.ts",
   "tests/work-skill/manifest-frontmatter-lint.test.ts",

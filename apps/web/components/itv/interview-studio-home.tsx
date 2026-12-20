@@ -19,7 +19,7 @@ import { ResourceCard } from "@/components/ui/resource-card";
 import { StudioHistoryFilters, StudioHistoryCard, type HistorySort } from "@/components/studio/studio-history";
 import { Badge } from "@/components/ui/badge";
 import { ApiError } from "@/lib/api-client";
-import { matchesQuery, matchesTags } from "@/lib/tag-utils";
+import { aggregateTags, hasTag, matchesQuery, matchesTags } from "@/lib/tag-utils";
 import {
   loadDigitalExperts,
   loadDigitalInterviewHistory,
@@ -154,16 +154,10 @@ export function InterviewStudioHome({
     if(ids.length)void listStudios(scopeKey,ids).then(cards=>{if(active)setStudios(cards)},()=>{if(active)setStudioError(true)});
     return ()=>{active=false};
   },[historyItems,scopeKey]);
-  const availableTags = React.useMemo(() => {
-    const tags = new Set<string>();
-    for (const item of historyItems) {
-      for (const tag of item.tags) {
-        const normalizedTag = tag.trim();
-        if (normalizedTag) tags.add(normalizedTag);
-      }
-    }
-    return Array.from(tags);
-  }, [historyItems]);
+  // Metadata edits change the history name without rewriting saved studio snapshots.
+  const knownNames = React.useMemo(() => historyItems.map(item => item.name), [historyItems]);
+  const knownTags = React.useMemo(() => aggregateTags(historyItems), [historyItems]);
+  const availableTags = React.useMemo(() => Array.from(knownTags.keys()), [knownTags]);
   const modeOf=(item:DigitalInterviewHistoryRow)=>studios.get(item.interviewId)?.data.mode??"sim";
   const terms = query.normalize("NFKC").trim().split(/\s+/u);
   const filtered = Boolean(mode || phase || query.trim() || selectedTags.length);
@@ -189,7 +183,7 @@ export function InterviewStudioHome({
     : expertItems.filter((expert) => expert.domains.includes(domain));
 
   React.useEffect(() => {
-    if (history.kind === "ready" && selectedTags.some(t => !availableTags.includes(t))) setSelectedTags(selectedTags.filter(t => availableTags.includes(t)));
+    if (history.kind === "ready" && selectedTags.some(t => !hasTag(availableTags, t))) setSelectedTags(selectedTags.filter(t => hasTag(availableTags, t)));
   }, [availableTags, history.kind, selectedTags]);
 
   return (
@@ -273,7 +267,7 @@ export function InterviewStudioHome({
           url.searchParams.delete("create");
           window.history.replaceState(window.history.state, "", url);
         }
-      }} projectId={projectId} knownTags={new Map(availableTags.map((t) => [t, 0] as const))} />
+      }} projectId={projectId} knownTags={knownTags} knownNames={knownNames} />
     </main>
   );
 }
