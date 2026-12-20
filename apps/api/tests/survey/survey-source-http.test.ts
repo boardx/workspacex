@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { randomBytes } from "node:crypto";
+import { Transformer } from "@napi-rs/image";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { SurveyRuntimeSchema, type SurveyRuntime } from "@repo/contracts/survey-runtime";
 import { addOrgMember, migrateOnce, resetOrgs, seedOrg } from "../support/db";
@@ -32,6 +34,51 @@ beforeAll(async () => {
   base = await app.getUrl();
 }, 120000);
 afterAll(async () => { await app?.close(); await resetOrgs(ORG, OTHER); });
+
+it("saves a large raster logo and publishes the frozen appearance", async () => {
+  // Exercise the full HTTP and PostgreSQL path above Express's default 100 KiB.
+  const png = Transformer.fromRgbaPixels(randomBytes(190 * 108 * 4), 190, 108).pngSync();
+  const src = `data:image/png;base64,${png.toString("base64")}`;
+  expect(src.length).toBeGreaterThan(100 * 1024);
+  const appearance = { theme: "team", plain: false, logo: { src, position: "center", height: 36, backing: true } };
+  const draft = {
+    title: "团队体验",
+    questions: [{ id: "Q1", order: 1, chapterId: "general", title: "有什么建议？", type: "open", required: true }],
+    template: { id: "r", title: "报告", sections: [] },
+    appearance,
+  };
+  const created = await request("/surveys", "POST", draft);
+  expect(created.status).toBe(201);
+  const model = SurveyRuntimeSchema.parse(await created.json());
+  const path = `/surveys/${model.id}`;
+  const documents = model.source!.documents;
+  const next = { ...appearance, theme: "business" };
+  const command = {
+    expectedVersion: model.version, appearance: next,
+    documents: {
+      design: documents.design.markdown, publication: documents.publication.markdown,
+      reportTemplate: documents.reportTemplate.markdown,
+    },
+  };
+  expect((await request(path + "/source", "PUT", command, auth(INTRUDER))).status).toBe(404);
+  expect((await request(path + "/source", "PUT", {
+    ...command, appearance: { ...next, logo: { ...next.logo, src: "https://example.org/logo.png" } },
+  })).status).toBe(400);
+  expect((await request(path + "/source", "PUT", { oversized: src.repeat(3) })).status).toBe(413);
+  expect((await request(path + "/source", "PUT", command)).status).toBe(200);
+  expect((await request(path + "/source", "PUT", command)).status).toBe(409);
+  const saved = SurveyRuntimeSchema.parse(await (await request(path)).json());
+  expect(saved.appearance).toEqual(next);
+  expect(JSON.stringify(saved.source)).not.toContain("data:image/");
+  const published = SurveyRuntimeSchema.parse(await (await request(path + "/publish", "POST", { expectedVersion: saved.version })).json());
+  expect(published.publication?.appearance).toEqual(next);
+  expect(published.collectionBatches?.[0]?.appearance).toEqual(next);
+  expect((await request(path, "PUT", { ...draft, expectedVersion: published.version })).status).toBe(410);
+  const publicPath = `/public/surveys/${published.publication!.token}`;
+  const publicView = await (await request(publicPath, "GET", undefined, {})).json();
+  expect(publicView.appearance).toEqual(next);
+  expect(publicView).not.toHaveProperty("source");
+});
 
 it('exposes authenticated bounded AI proposals and refuses inaccessible transcripts',async()=>{
   expect((await request('/surveys/markdown-proposals','POST',{text:'客户反馈'} , {'content-type':'application/json'})).status).toBe(401);

@@ -152,7 +152,7 @@ export class SurveyController {
   ) {
     assertPrincipal(p);
     const input = parse(SurveySourceSaveCommandSchema, body);
-    return run(() => this.service.saveSource(p.orgId, p.userId, id, input.expectedVersion, input.documents));
+    return run(() => this.service.saveSource(p.orgId, p.userId, id, input.expectedVersion, input.documents, input.appearance));
   }
   @Put("/:id") save(
     @CurrentPrincipal() p: Principal,

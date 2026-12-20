@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { SurveyRuntime } from '@repo/contracts/survey-runtime';
 import { parseSurveyDesignMarkdown, parseSurveyReportTemplateMarkdown, serializeSurveyPublicationMarkdown } from '@repo/contracts/survey-source';
 import { LiveSurveyWorkspace } from '@/components/survey/live/survey-workspace';
@@ -16,6 +16,38 @@ const openOptionalReport=()=>{
  return report;
 };
 describe('live survey workspace persistence',()=>{
+ it('previews all themes without committing on cancel and autosaves appearance without changing Markdown',async()=>{
+  const appearance = {theme:'team',plain:false} as const;
+  request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce(runtime({appearance,version:5}));
+  render(<LiveSurveyWorkspace surveyId="saved-survey"/>);
+  const open = await screen.findByRole('button',{name:'问卷外观'});
+  fireEvent.click(open);
+  const panel = within(screen.getByRole('dialog'));
+  const themes = within(panel.getByRole('group',{name:'问卷主题'}));
+  expect(themes.getAllByRole('button')).toHaveLength(12);
+  fireEvent.click(panel.getByRole('radio',{name:'甲'}));
+  fireEvent.click(themes.getByRole('button',{name:'团队与成长'}));
+  expect(panel.getByRole('radio',{name:'甲'})).toBeChecked();
+  const preview = panel.getByRole('region',{name:'填写效果预览'});
+  expect(preview).toHaveAttribute('data-survey-theme','team');
+  fireEvent.click(panel.getByLabelText('纯色背景'));
+  expect(preview.querySelector('header img')).toBeNull();
+  fireEvent.click(panel.getByRole('button',{name:'取消'}));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(request).toHaveBeenCalledTimes(1);
+  fireEvent.click(open);
+  const next = within(screen.getByRole('dialog'));
+  expect(next.getByRole('button',{name:'品牌默认'})).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(next.getByRole('button',{name:'团队与成长'}));
+  fireEvent.click(next.getByRole('button',{name:'应用外观'}));
+  await flushAutosave();
+  const save = request.mock.calls.find(([url])=>url==='/surveys/saved-survey/source');
+  expect(save?.[1].body).toMatchObject({expectedVersion:4,appearance});
+  expect(save?.[1].body.documents.design).not.toContain('appearance');
+  expect(screen.getByRole('region',{name:'问卷封面'}).querySelector('img')).toHaveAttribute('src','/images/survey-team.svg');
+  fireEvent.click(screen.getByRole('button',{name:'试填问卷'}));
+  expect(screen.getByRole('region',{name:'问卷试填'})).toHaveAttribute('data-survey-theme','team');
+ });
  it('saves before opening publish and stays in the designer when that save fails',async()=>{
   request.mockResolvedValueOnce(runtime()).mockRejectedValueOnce(new Error('保存服务暂不可用'));
   render(<LiveSurveyWorkspace surveyId="saved-survey"/>);

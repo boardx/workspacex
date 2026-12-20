@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { SurveyRuntimeSchema, archiveSurveyBatchReport, currentSurveyReport, surveyBatchResponses } from "./survey-runtime";
+import {
+  SurveyAppearanceSchema, SurveyRuntimeSchema, archiveSurveyBatchReport, currentSurveyReport, surveyBatchResponses,
+  SURVEY_LOGO_MAX_LENGTH,
+} from "./survey-runtime";
 
 const publication = {
   token: "collection-token", status: "closed", version: 2,
@@ -12,6 +15,36 @@ const legacyRuntime = {
   updatedAt: "2026-09-29T00:00:00.000Z", responses: [], publication, report: null,
   reportBasisVersion: null, reportGeneratedAt: null,
 };
+
+describe("survey branding", () => {
+  const logo = {
+    src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    height: 20, position: "left", backing: true,
+  };
+  const appearance = { theme: "brand", plain: false, logo };
+
+  it("accepts each predefined theme with optional raster branding", () => {
+    expect(SurveyAppearanceSchema.shape.theme.options).toHaveLength(12);
+    for (const theme of SurveyAppearanceSchema.shape.theme.options) {
+      expect(SurveyAppearanceSchema.parse({ theme, plain: true })).toEqual({ theme, plain: true });
+    }
+    expect(SurveyAppearanceSchema.parse(appearance)).toEqual(appearance);
+    const webp = { src: "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", height: 72, position: "right", backing: false };
+    expect(SurveyAppearanceSchema.parse({ ...appearance, logo: webp }).logo).toEqual(webp);
+  });
+
+  it("rejects unrecognized themes, out-of-range layout, remote, vector, spoofed and oversized images", () => {
+    expect(SurveyAppearanceSchema.safeParse({ ...appearance, theme: "unknown" }).success).toBe(false);
+    for (const change of [
+      { height: 19 }, { height: 73 }, { height: 30.1 }, { position: "fixed" }, { style: "display:none" },
+      { src: "https://example.org/logo.png" }, { src: "data:image/svg+xml;base64,PHN2Zy8+" },
+      { src: logo.src.replace("png", "webp") }, { src: logo.src + "!" }, { src: logo.src.slice(0, -1) },
+      { src: logo.src.slice(0, -1) + "A".repeat(SURVEY_LOGO_MAX_LENGTH) },
+    ]) {
+      expect(SurveyAppearanceSchema.safeParse({ ...appearance, logo: { ...logo, ...change } }).success).toBe(false);
+    }
+  });
+});
 
 describe("survey collection batch runtime contract", () => {
   it("parses immutable batches and attributes responses to their batch", () => {

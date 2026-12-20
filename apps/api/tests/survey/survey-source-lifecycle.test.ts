@@ -32,6 +32,44 @@ function setup() {
 }
 
 describe("survey Markdown source lifecycle", () => {
+  it("preserves omitted branding, handles explicit logo removal and withdraws a ready draft", async () => {
+    const { service } = setup();
+    const appearance = {
+      theme: "health", plain: false,
+      logo: { src: "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", height: 24, position: "left", backing: false },
+    } as const;
+    const created = await service.create(org, owner, { ...draft, appearance });
+    const documents = {
+      design: created.source!.documents.design.markdown,
+      publication: "# 发布设置\n",
+      reportTemplate: reportTemplateMarkdown,
+    };
+    const unchanged = await service.saveSource(org, owner, created.id, created.version, documents);
+    expect(unchanged.appearance).toEqual(appearance);
+    const preserved = await service.save(org, owner, created.id, unchanged.version, draft);
+    expect(preserved.appearance).toEqual(appearance);
+    const ready = await service.prepare(org, owner, created.id, preserved.version);
+    const withoutLogo = { theme: appearance.theme, plain: true };
+    const changed = await service.save(org, owner, created.id, ready.version, { ...draft, appearance: withoutLogo });
+    expect(changed.status).toBe("draft");
+    expect(changed.appearance).toEqual(withoutLogo);
+    expect(JSON.stringify(changed)).not.toContain("data:image/");
+  });
+
+  it("never exposes draft branding through a legacy or frozen publication", async () => {
+    for (const appearance of [undefined, { theme: "citrus" as const, plain: false }]) {
+      const { service, rows } = setup();
+      const created = await service.create(org, owner, { ...draft, appearance });
+      const published = await service.publish(org, owner, created.id, created.version);
+      const token = published.publication!.token;
+      const stored = rows.get(`${org}:${created.id}`)!;
+      stored.model.appearance = { theme: "team", plain: true };
+      if (!appearance) delete stored.model.collectionBatches;
+      expect((await service.openPublic(token)).data.appearance).toEqual(appearance);
+      expect((await service.publicGet(token)).appearance).toEqual(appearance);
+    }
+  });
+
   it('enforces browser limits after receipt replay and freezes success Markdown', async () => {
     const {service}=setup(); const created=await service.create(org,owner,draft);
     const saved=await service.saveSource(org,owner,created.id,created.version,{

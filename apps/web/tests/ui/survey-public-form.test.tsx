@@ -7,6 +7,16 @@ vi.mock('@/lib/survey/runtime-client',()=>({surveyRequest:request}));
 const published={id:'survey',title:'匿名调研',version:1,expiresAt:'2026-12-01T00:00:00.000Z',questions:[{id:'multi',title:'选择工具',type:'multi',chapterId:'general',order:1,required:true,options:['工具甲','工具乙']}]};
 beforeEach(()=>request.mockReset());
 describe('public survey submission',()=>{
+ it.each([
+  [undefined, 'citrus'],
+  [{ theme: 'team', plain: false }, 'team'],
+ ] as const)('matches the designer cover for a citrus survey with appearance %j', async (appearance, art) => {
+  const title = '赣南脐橙消费调研';
+  request.mockResolvedValueOnce({ ...published, title, appearance });
+  const { container } = render(<PublicSurveyForm token="public-token" />);
+  await screen.findByRole('heading', { name: title });
+  expect(container.querySelector('header img')).toHaveAttribute('src', `/images/survey-${art}.svg`);
+ });
  it('renders frozen success Markdown without executable HTML after a prior browser submission',async()=>{
   request.mockResolvedValueOnce({...published,alreadySubmitted:true,successMessageMarkdown:'# 感谢参与\n\n**我们已收到反馈**\n<script>alert(1)</script>\n[危险](javascript:alert(1))'});
   const {container}=render(<PublicSurveyForm token="public-token"/>);

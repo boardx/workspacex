@@ -1,5 +1,6 @@
 import { registerAiCatalogBodyParsers } from "./interface/middleware/ai-catalog-body-parser";
 import { registerAidtStageBodyParser } from "./interface/middleware/aidt-stages-body-parser";
+import { registerSurveyDraftBodyParser } from "./interface/middleware/survey-draft-body-parser";
 import {registerRuntimeAdmissionBodyParser} from "./interface/middleware/runtime-admission-body-parser";
 import { TOKEN_USAGE_METER } from "./application/agent-run/ports";
 import { registerBillingRawBodyParser } from "./interface/middleware/billing-raw-body-parser";
@@ -131,6 +132,7 @@ export async function createApp(): Promise<NestExpressApplication> {
   registerGuidedResearchBodyParsers(app.getHttpAdapter().getInstance());
   registerAiCatalogBodyParsers(app.getHttpAdapter().getInstance());
   registerAidtStageBodyParser(app.getHttpAdapter().getInstance());
+  registerSurveyDraftBodyParser(app.getHttpAdapter().getInstance());
   // Only the private multi-participant working copy needs a larger JSON envelope.
   const studioParser = json({ limit: interview.DIGITAL_INTERVIEW_STUDIO_MAX_BYTES });
   app.getHttpAdapter().getInstance().put(interview.operations.saveDigitalInterviewStudio.path,

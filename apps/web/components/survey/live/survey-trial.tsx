@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, Clock3, FileText, LockKeyhole, Monitor, Smartphone, Tablet } from "lucide-react";
+import { ArrowRight, Clock3, LockKeyhole, Monitor, Smartphone, Tablet } from "lucide-react";
 import {
   formatSurveyAnswer,
   isSurveyAnswerEmpty,
@@ -24,7 +24,9 @@ import { surveyQuestionTypeLabel } from "@/lib/survey/question-display";
 import { assessPublishReadiness } from "@/lib/survey/publish-readiness";
 import { scenarioIntroduction } from "@/lib/survey/scenario-intro";
 import { SurveyQuestionRenderer } from "./question-renderer";
-import { SurveyCitrus, hasCitrusCover } from "./survey-citrus";
+import type { SurveyAppearance } from "@repo/contracts/survey-runtime";
+import { cn } from "@/lib/utils";
+import { CoverBody, SurveyLogo, appearanceStyle, initialAppearance, coverBackground } from "./survey-appearance";
 
 const deviceIcons = { desktop: Monitor, tablet: Tablet, mobile: Smartphone };
 type Device = keyof typeof deviceIcons;
@@ -67,9 +69,10 @@ function skippedBy(questions: Question[], visible: Question[], answers: Record<s
   return byId;
 }
 
-export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary, singleStep = false, onExit }: Preview & {
+export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearance, summary, singleStep = false, onExit }: Preview & {
   questions: Question[];
   surveyTitle?: string;
+  appearance?: SurveyAppearance;
   summary?: string;
   singleStep?: boolean;
   onExit: (questionId?: string) => void;
@@ -199,6 +202,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
     document.getElementById(`answer-${q.id}`)?.focus();
   }
 
+  const cover = appearance ?? initialAppearance(surveyTitle);
   const title = surveyTitle || t("survey.design.untitledSurvey");
   const path = (
     <ol aria-label={t("survey.design.trialRoute")} className="max-h-64 divide-y divide-border overflow-auto">
@@ -229,7 +233,8 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
     </ol>
   );
   return (
-    <section aria-label={t("survey.design.trial")} className="flex min-h-0 flex-1 flex-col bg-muted/30 lg:h-full lg:overflow-hidden">
+    <section aria-label={t("survey.design.trial")} style={appearanceStyle(appearance)} data-survey-theme={cover.theme}
+      className={cn("flex min-h-0 flex-1 flex-col bg-muted/30 lg:h-full lg:overflow-hidden", appearance && "wx-light text-card-foreground")}>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-3">
         <div>
           <h2 ref={heading} tabIndex={-1} className="text-16 font-semibold">{t("survey.design.trialMode")}</h2>
@@ -249,23 +254,20 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
       <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col items-stretch justify-center gap-4 p-2 sm:p-5 lg:flex-row">
         <div ref={scroller} tabIndex={-1} className={`relative survey-scrollbar mx-auto w-full min-w-0 overflow-y-auto bg-background shadow-sm ${device === "mobile" ? "max-w-sm rounded-3xl border-4 border-border" : device === "tablet" ? "max-w-2xl rounded-container border border-border" : "max-w-4xl rounded-container border border-border"}`}>
           <div className="flex min-h-full flex-col gap-5 break-words px-5 pt-6">
-            {intro && !complete && (hasCitrusCover(title) ? (
-              <div className="-mx-5 -mt-6 flex justify-center overflow-hidden bg-warning-tint">
-                <SurveyCitrus className="h-52 w-full object-contain" />
-              </div>
-            ) : (
-              <div className="flex min-h-36 items-center justify-center rounded-container bg-accent text-accent-foreground">
-                <FileText aria-hidden className="size-10" />
-              </div>
-            ))}
-            <header className={focused && !intro && !complete ? "sr-only" : "space-y-2 border-b border-border pb-5"}>
-              {intro && estimatedSeconds !== null && <p className="flex items-center gap-2 text-13 text-muted-foreground">
-                <Clock3 aria-hidden className="size-4" />
-                {t("survey.public.trialTime", { count: Math.ceil(estimatedSeconds / 60) })}
-              </p>}
-              <h1 className="break-words text-20 font-semibold tracking-tight sm:text-24">{title}</h1>
-              {headingSummary && <p className="whitespace-pre-wrap text-14 text-muted-foreground">{headingSummary}</p>}
-              {!complete && !focused && <p className="text-12 text-muted-foreground">{t("survey.design.trialInstructions")}</p>}
+            <header className={focused && !intro && !complete ? "sr-only" :
+              cn("-mx-5 -mt-6 overflow-hidden border-b border-border px-5 py-5 sm:px-9 sm:py-6", coverBackground(cover))}>
+              <SurveyLogo logo={cover.logo} />
+              <CoverBody appearance={cover}>
+                <div className="space-y-2">
+                {intro && estimatedSeconds !== null && <p className="flex items-center gap-2 text-13 text-muted-foreground">
+                  <Clock3 aria-hidden className="size-4" />
+                  {t("survey.public.trialTime", { count: Math.ceil(estimatedSeconds / 60) })}
+                </p>}
+                <h1 className="break-words text-20 font-semibold tracking-tight sm:text-24">{title}</h1>
+                {headingSummary && <p className="whitespace-pre-wrap text-14 text-muted-foreground">{headingSummary}</p>}
+                {!complete && !focused && <p className="text-12 text-muted-foreground">{t("survey.design.trialInstructions")}</p>}
+                </div>
+              </CoverBody>
             </header>
             {visible.some(material) && <p className="text-12 text-muted-foreground">{t("survey.design.trialMaterials")}</p>}
             {complete ? (

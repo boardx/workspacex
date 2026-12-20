@@ -16,6 +16,7 @@ import {
 } from "@repo/contracts/survey-question-types";
 import { activeSurveyBatchId, archiveSurveyBatchReport, surveyBatchResponses } from "@repo/contracts/survey-runtime";
 import type {
+  SurveyAppearance,
   SurveyDraftInput,
   SurveyRuntime,
   SurveySourceState,
@@ -269,9 +270,12 @@ export class SurveyService {
         throw new SurveyError("anonymity_immutable");
       if (forbidden.status !== undefined)
         throw new SurveyError("status_command_required");
-      if (m.publication && !isDeepStrictEqual(m.questions, input.questions))
+      const appearanceChanged = input.appearance !== undefined &&
+        !isDeepStrictEqual(m.appearance, input.appearance);
+      if (m.publication && (appearanceChanged || !isDeepStrictEqual(m.questions, input.questions)))
         throw new SurveyError("closed");
       const contentChanged =
+        appearanceChanged ||
         m.title !== input.title ||
         !isDeepStrictEqual(m.questions, input.questions) ||
         !isDeepStrictEqual(m.template, input.template);
@@ -280,6 +284,7 @@ export class SurveyService {
       }
       m.title = input.title;
       m.tags = input.tags ?? m.tags;
+      if (input.appearance !== undefined) m.appearance = input.appearance;
       m.questions = preserveTrustedCertification(input.questions, m.questions);
       m.template = input.template;
       const publishedDesign = m.publication ? m.source?.documents.design : undefined;
@@ -301,6 +306,7 @@ export class SurveyService {
     id: string,
     version: number,
     documents: { design: string; publication: string; reportTemplate: string },
+    appearance?: SurveyAppearance,
   ) {
     return this.change(orgId, actor, id, version, (model) => {
       if (model.publication) throw new SurveyError("closed");
@@ -324,6 +330,8 @@ export class SurveyService {
       model.source = { documents: nextDocuments, compiledVersion: revision, contentHash: sourceContentHash(Object.values(nextDocuments)) };
       model.title = design.draft.title;
       model.tags = design.draft.tags;
+      // Older clients send only Markdown. Preserve branding unless explicitly replaced.
+      if (appearance !== undefined) model.appearance = appearance;
       model.questions = preserveTrustedCertification(design.draft.questions, model.questions);
       model.template = reportTemplate.template;
       if (model.status === "ready")
@@ -378,6 +386,7 @@ export class SurveyService {
     const publication: NonNullable<SurveyRuntime["publication"]> = {
       token,
       status: "collecting",
+      appearance: structuredClone(model.appearance),
       questions: structuredClone(model.questions),
       version: model.version,
       startsAt: start.toISOString(),
@@ -620,6 +629,7 @@ export class SurveyService {
       return {
         id,
         title: r.model.title,
+        appearance: p.appearance,
         questions: p.questions,
         version: p.version,
         startsAt: p.startsAt,
@@ -651,6 +661,7 @@ export class SurveyService {
         data: {
           id,
           title: p.sourceSnapshot?.compiled.title ?? r.model.title,
+          appearance: p.appearance,
           questions: p.questions,
           version: p.version,
           anonymity: r.model.anonymity,
