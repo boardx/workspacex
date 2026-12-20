@@ -966,55 +966,99 @@ fn strip_windows_verbatim_prefix_str(raw: &str) -> String {
     raw.to_string()
 }
 
+fn ps_single_quote(raw: &str) -> String {
+    raw.replace('\'', "''")
+}
+
+/// Generates a 100% hidden, zero-terminal PowerShell (`.ps1`) Windows self-update script.
+///
+/// Key guarantees:
+/// - Launched via `powershell.exe -WindowStyle Hidden` with `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`
+///   (and NEVER `DETACHED_PROCESS`, which causes Windows to ignore `CREATE_NO_WINDOW` and flash a console).
+/// - Written with UTF-8 BOM so non-ASCII (e.g. Chinese) Windows usernames/paths work cleanly.
+/// - Cleanly terminates any residual app/sidecar processes (`workspacex-desktop-tauri`, `WorkspaceX`,
+///   `workspacex-core`, `aidt-engine`, and bundled `web-standalone` `node.exe`) before running NSIS `/S`.
+/// - Waits up to 15s for the newly installed `.exe` (including Uninstall Registry lookup for custom dirs)
+///   and launches it into the foreground via `Start-Process` (`ShellExecuteExW`).
 pub fn generate_windows_update_script(installer_path: &str, target_exe: &str) -> String {
-    let clean_installer = strip_windows_verbatim_prefix_str(installer_path);
-    let clean_target = strip_windows_verbatim_prefix_str(target_exe);
+    let clean_installer = ps_single_quote(&strip_windows_verbatim_prefix_str(installer_path));
+    let clean_target = ps_single_quote(&strip_windows_verbatim_prefix_str(target_exe));
     format!(
-        "@echo off\r\n\
-chcp 65001 >nul\r\n\
-setlocal\r\n\
-set \"INSTALLER={installer}\"\r\n\
-set \"TARGET_EXE={target_exe}\"\r\n\
-set \"LOG=%TEMP%\\workspacex-auto-update.log\"\r\n\
-echo [%DATE% %TIME%] Start WorkspaceX Windows NSIS self-update >> \"%LOG%\"\r\n\
-echo [%DATE% %TIME%] INSTALLER=%INSTALLER% TARGET_EXE=%TARGET_EXE% >> \"%LOG%\"\r\n\
-ping 127.0.0.1 -n 4 >nul\r\n\
-taskkill /T /IM workspacex-desktop-tauri.exe /F >nul 2>&1\r\n\
-taskkill /T /IM WorkspaceX.exe /F >nul 2>&1\r\n\
-taskkill /T /IM workspacex-core.exe /F >nul 2>&1\r\n\
-taskkill /T /IM aidt-engine.exe /F >nul 2>&1\r\n\
-ping 127.0.0.1 -n 3 >nul\r\n\
-start \"\" /wait \"%INSTALLER%\" /S\r\n\
-set \"EXIT_CODE=%ERRORLEVEL%\"\r\n\
-echo [%DATE% %TIME%] Silent installer exit code: %EXIT_CODE% >> \"%LOG%\"\r\n\
-if not \"%EXIT_CODE%\"==\"0\" (\r\n\
-  echo [%DATE% %TIME%] Silent install failed (exit=%EXIT_CODE%); launching interactive installer >> \"%LOG%\"\r\n\
-  if exist \"%INSTALLER%\" (\r\n\
-    start \"\" \"%INSTALLER%\"\r\n\
-  ) else if not \"%TARGET_EXE%\"==\"\" if exist \"%TARGET_EXE%\" (\r\n\
-    start \"\" \"%TARGET_EXE%\"\r\n\
-  )\r\n\
-  del /f /q \"%~f0\" >nul 2>&1\r\n\
-  exit /b %EXIT_CODE%\r\n\
-)\r\n\
-ping 127.0.0.1 -n 3 >nul\r\n\
-if not \"%TARGET_EXE%\"==\"\" if exist \"%TARGET_EXE%\" (\r\n\
-  start \"\" \"%TARGET_EXE%\"\r\n\
-) else if exist \"%LOCALAPPDATA%\\WorkspaceX\\workspacex-desktop-tauri.exe\" (\r\n\
-  start \"\" \"%LOCALAPPDATA%\\WorkspaceX\\workspacex-desktop-tauri.exe\"\r\n\
-) else if exist \"%LOCALAPPDATA%\\WorkspaceX\\WorkspaceX.exe\" (\r\n\
-  start \"\" \"%LOCALAPPDATA%\\WorkspaceX\\WorkspaceX.exe\"\r\n\
-) else if exist \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\workspacex-desktop-tauri.exe\" (\r\n\
-  start \"\" \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\workspacex-desktop-tauri.exe\"\r\n\
-) else if exist \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\WorkspaceX.exe\" (\r\n\
-  start \"\" \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\WorkspaceX.exe\"\r\n\
-) else if exist \"%ProgramFiles%\\WorkspaceX\\workspacex-desktop-tauri.exe\" (\r\n\
-  start \"\" \"%ProgramFiles%\\WorkspaceX\\workspacex-desktop-tauri.exe\"\r\n\
-) else if exist \"%ProgramFiles%\\WorkspaceX\\WorkspaceX.exe\" (\r\n\
-  start \"\" \"%ProgramFiles%\\WorkspaceX\\WorkspaceX.exe\"\r\n\
-)\r\n\
-echo [%DATE% %TIME%] Relaunched WorkspaceX >> \"%LOG%\"\r\n\
-del /f /q \"%~f0\" >nul 2>&1\r\n",
+        "\u{FEFF}$ErrorActionPreference = 'SilentlyContinue'\r\n\
+$installer = '{installer}'\r\n\
+$targetExe = '{target_exe}'\r\n\
+$logPath = Join-Path $env:TEMP 'workspacex-auto-update.log'\r\n\
+function Write-Log([string]$msg) {{\r\n\
+  Add-Content -Path $logPath -Value \"[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $msg\" -Encoding UTF8\r\n\
+}}\r\n\
+Write-Log \"Start WorkspaceX Windows NSIS self-update (installer=$installer target=$targetExe)\"\r\n\
+Start-Sleep -Seconds 2\r\n\
+foreach ($name in @('workspacex-desktop-tauri', 'WorkspaceX', 'workspacex-core', 'aidt-engine')) {{\r\n\
+  Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\r\n\
+}}\r\n\
+try {{\r\n\
+  Get-CimInstance Win32_Process -Filter \"Name = 'node.exe'\" -ErrorAction SilentlyContinue | Where-Object {{ $_.CommandLine -like '*web-standalone*' }} | ForEach-Object {{\r\n\
+    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue\r\n\
+  }}\r\n\
+}} catch {{}}\r\n\
+Start-Sleep -Milliseconds 1500\r\n\
+if (-not (Test-Path -LiteralPath $installer)) {{\r\n\
+  Write-Log \"Installer missing: $installer\"\r\n\
+  if ($targetExe -and (Test-Path -LiteralPath $targetExe)) {{\r\n\
+    Start-Process -FilePath $targetExe -WorkingDirectory (Split-Path -Parent $targetExe)\r\n\
+  }}\r\n\
+  Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n\
+  exit 1\r\n\
+}}\r\n\
+$proc = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden\r\n\
+$exitCode = if ($null -ne $proc) {{ $proc.ExitCode }} else {{ 1 }}\r\n\
+Write-Log \"Silent NSIS installer exit code: $exitCode\"\r\n\
+if ($exitCode -ne 0) {{\r\n\
+  Write-Log \"Silent install failed (exit=$exitCode); launching interactive installer\"\r\n\
+  Start-Process -FilePath $installer\r\n\
+  Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n\
+  exit $exitCode\r\n\
+}}\r\n\
+function Find-WorkspaceXExe {{\r\n\
+  $cands = New-Object System.Collections.Generic.List[string]\r\n\
+  if ($targetExe) {{ $cands.Add($targetExe) }}\r\n\
+  foreach ($base in @(\r\n\
+    (Join-Path $env:LOCALAPPDATA 'WorkspaceX'),\r\n\
+    (Join-Path $env:LOCALAPPDATA 'Programs\\WorkspaceX'),\r\n\
+    (Join-Path $env:ProgramFiles 'WorkspaceX')\r\n\
+  )) {{\r\n\
+    $cands.Add((Join-Path $base 'workspacex-desktop-tauri.exe'))\r\n\
+    $cands.Add((Join-Path $base 'WorkspaceX.exe'))\r\n\
+  }}\r\n\
+  foreach ($regRoot in @(\r\n\
+    'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*',\r\n\
+    'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'\r\n\
+  )) {{\r\n\
+    try {{\r\n\
+      Get-ItemProperty -Path $regRoot -ErrorAction SilentlyContinue | Where-Object {{ $_.DisplayName -like '*WorkspaceX*' -and $_.InstallLocation }} | ForEach-Object {{\r\n\
+        $cands.Add((Join-Path $_.InstallLocation 'workspacex-desktop-tauri.exe'))\r\n\
+        $cands.Add((Join-Path $_.InstallLocation 'WorkspaceX.exe'))\r\n\
+      }}\r\n\
+    }} catch {{}}\r\n\
+  }}\r\n\
+  foreach ($c in $cands) {{\r\n\
+    if ($c -and (Test-Path -LiteralPath $c)) {{ return $c }}\r\n\
+  }}\r\n\
+  return $null\r\n\
+}}\r\n\
+$launchExe = $null\r\n\
+for ($i = 0; $i -lt 30; $i++) {{\r\n\
+  Start-Sleep -Milliseconds 500\r\n\
+  $launchExe = Find-WorkspaceXExe\r\n\
+  if ($launchExe) {{ break }}\r\n\
+}}\r\n\
+if ($launchExe) {{\r\n\
+  Write-Log \"Relaunching WorkspaceX: $launchExe\"\r\n\
+  Start-Process -FilePath $launchExe -WorkingDirectory (Split-Path -Parent $launchExe)\r\n\
+}} else {{\r\n\
+  Write-Log \"ERROR: Could not locate WorkspaceX executable after install\"\r\n\
+}}\r\n\
+Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\r\n",
         installer = clean_installer,
         target_exe = clean_target,
     )
@@ -1932,12 +1976,12 @@ impl UpdateManager {
             }
 
             let target_exe = detect_windows_target_exe();
-            let bat_script = generate_windows_update_script(&file_path, &target_exe);
-            let bat_path = std::env::temp_dir().join(format!(
-                "workspacex-auto-update-{pid}-{}.cmd",
+            let ps1_script = generate_windows_update_script(&file_path, &target_exe);
+            let ps1_path = std::env::temp_dir().join(format!(
+                "workspacex-auto-update-{pid}-{}.ps1",
                 now_epoch_ms()
             ));
-            let bat_path_str = bat_path.to_string_lossy().to_string();
+            let ps1_path_str = ps1_path.to_string_lossy().to_string();
 
             if req.dry_run {
                 return Ok(InstallUpdateResult {
@@ -1951,13 +1995,13 @@ impl UpdateManager {
                     } else {
                         Some(target_exe)
                     },
-                    script_path: Some(bat_path_str),
-                    script_content: Some(bat_script),
+                    script_path: Some(ps1_path_str),
+                    script_content: Some(ps1_script),
                     error: None,
                 });
             }
 
-            std::fs::write(&bat_path, &bat_script)
+            std::fs::write(&ps1_path, &ps1_script)
                 .map_err(|e| format!("failed to write Windows update script: {e}"))?;
 
             let mut next_state = state;
@@ -1968,17 +2012,28 @@ impl UpdateManager {
             #[cfg(target_os = "windows")]
             {
                 use std::os::windows::process::CommandExt;
-                const DETACHED_PROCESS: u32 = 0x0000_0008;
+                // IMPORTANT: Do NOT combine DETACHED_PROCESS with CREATE_NO_WINDOW;
+                // Windows CreateProcessW ignores CREATE_NO_WINDOW when DETACHED_PROCESS is set,
+                // which caused a visible black terminal window to flash during updates.
                 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
                 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                std::process::Command::new("cmd.exe")
-                    .args(["/C", &bat_path_str])
-                    .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
+                std::process::Command::new("powershell.exe")
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-WindowStyle",
+                        "Hidden",
+                        "-File",
+                        &ps1_path_str,
+                    ])
+                    .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .spawn()
-                    .map_err(|e| format!("failed to spawn detached Windows updater: {e}"))?;
+                    .map_err(|e| format!("failed to spawn hidden Windows updater: {e}"))?;
             }
 
             return Ok(InstallUpdateResult {
@@ -1992,7 +2047,7 @@ impl UpdateManager {
                 } else {
                     Some(target_exe)
                 },
-                script_path: Some(bat_path_str),
+                script_path: Some(ps1_path_str),
                 script_content: None,
                 error: None,
             });
@@ -2072,19 +2127,16 @@ mod tests {
             r"\\?\C:\Users\测试\Downloads\WorkspaceX-Setup-0.4.0.exe",
             r"\\?\C:\Users\测试\AppData\Local\WorkspaceX\workspacex-desktop-tauri.exe",
         );
-        assert!(win.contains("chcp 65001 >nul"));
+        assert!(win.starts_with('\u{FEFF}'));
         assert!(!win.contains(r"\\?\"));
-        assert!(win.contains("ping 127.0.0.1 -n 4 >nul"));
-        assert!(!win.contains("timeout /t"));
-        assert!(win.contains("start \"\" /wait \"%INSTALLER%\" /S"));
+        assert!(win.contains("Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden"));
         assert!(!win.contains("/VERYSILENT"));
-        assert!(win.contains("set \"EXIT_CODE=%ERRORLEVEL%\""));
-        assert!(win.contains("if not \"%EXIT_CODE%\"==\"0\""));
-        assert!(win.contains("taskkill /T /IM workspacex-desktop-tauri.exe /F"));
-        assert!(win.contains("taskkill /T /IM WorkspaceX.exe /F"));
-        assert!(win.contains("taskkill /T /IM aidt-engine.exe /F"));
-        assert!(win.contains(r"%LOCALAPPDATA%\WorkspaceX\workspacex-desktop-tauri.exe"));
-        assert!(win.contains("del /f /q \"%~f0\""));
+        assert!(win.contains("if ($exitCode -ne 0)"));
+        assert!(win.contains("workspacex-desktop-tauri"));
+        assert!(win.contains("aidt-engine"));
+        assert!(win.contains("Find-WorkspaceXExe"));
+        assert!(win.contains("Start-Process -FilePath $launchExe -WorkingDirectory"));
+        assert!(win.contains("Remove-Item -LiteralPath $MyInvocation.MyCommand.Path"));
     }
 
     #[test]
