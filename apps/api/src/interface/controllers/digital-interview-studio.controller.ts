@@ -1,10 +1,18 @@
-import { Body, ConflictException, Controller, Get, Header, Inject, NotFoundException, Param, Put } from "@nestjs/common";
+import {
+  Body, ConflictException, Controller, Get, Header, HttpCode, Inject, NotFoundException,
+  Param, Post, Put, Res, ServiceUnavailableException,
+} from "@nestjs/common";
+import type { Response } from "express";
 import { interview } from "@repo/contracts";
 import { DECISION_ID_FACTORY, type DecisionIdFactory } from "../../application/identity/ports";
 import {
   DIGITAL_INTERVIEW_STUDIO, discloseStudio, type DigitalInterviewStudioStore, type StudioSave,
 } from "../../application/interview/digital-interview-studio";
 import { DigitalInterviewConcurrentModificationError, NoInterviewAccessError } from "../../application/interview/errors";
+import {
+  INTERVIEW_NAME_SUGGESTER, type InterviewNameSuggester, type SuggestNamesInput,
+} from "../../application/interview/suggest-interview-names";
+import { DigitalInterviewWorkflowError } from "../../application/interview/workflow/digital-interview-runtime.port";
 import { assertPrincipal, type Principal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
 import { ZodBodyPipe } from "../pipes/zod-body.pipe";
@@ -14,7 +22,32 @@ export class DigitalInterviewStudioController {
   constructor(
     @Inject(DIGITAL_INTERVIEW_STUDIO) private readonly store: DigitalInterviewStudioStore,
     @Inject(DECISION_ID_FACTORY) private readonly decisions: DecisionIdFactory,
+    @Inject(INTERVIEW_NAME_SUGGESTER) private readonly names: InterviewNameSuggester,
   ) {}
+
+  @Post(interview.operations.suggestInterviewNames.path)
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  async suggestNames(
+    @CurrentPrincipal() actor: Principal,
+    @Body(new ZodBodyPipe(interview.operations.suggestInterviewNames.in)) input: SuggestNamesInput,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    assertPrincipal(actor);
+    const disconnect = new AbortController();
+    const cancel = () => disconnect.abort();
+    response.once("close", cancel);
+    try {
+      return await this.names.suggest(actor, input, disconnect.signal);
+    } catch (error) {
+      if (error instanceof DigitalInterviewWorkflowError && error.code === "AI_GENERATION_UNAVAILABLE") {
+        throw new ServiceUnavailableException({ reasonCode: error.code });
+      }
+      this.fail(error);
+    } finally {
+      response.off("close", cancel);
+    }
+  }
 
   @Get(interview.operations.listDigitalInterviewStudios.path)
   @Header("Cache-Control", "private, no-store")

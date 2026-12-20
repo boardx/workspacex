@@ -85,6 +85,10 @@ it("renders original experts as cards, preserves cross-domain selection and grou
   expect(view.get().summary).toMatchObject({ people: 2, total: 10, done: 0 });
   expect(screen.getByTestId("common-list").children.length).toBe(3);
   expect(screen.getByTestId("personal-list").children.length).toBe(2);
+  for (const id of ["common-list", "personal-list"]) {
+    expect(screen.getByTestId(id)).toHaveTextContent(initial.brief);
+    expect(screen.getByTestId(id)).not.toHaveTextContent(initial.title);
+  }
   const state = restore(view.get())!;
   expect(state.profiles.map((p) => p.id)).toEqual(
     [0, different].map((i) => personaAnchorId(INTERVIEW_PERSONAS[i]!)),
@@ -122,17 +126,29 @@ it("preserves previous versions and does not attach old answers to new questions
     custom: true,
     disabled: false,
   };
-  const s = toggleMember(restore(initial)!, p, initial.title);
+  const s = toggleMember(restore(initial)!, p, initial.brief);
   const q = s.items[0]!;
   const answered = { ...s, locked: true, entries: { "0|c0": { question: q.text, a: "回答" } } };
   const next = revise(answered, [{ ...q, text: "新的问题？" }]);
   expect(summary(next).done).toBe(0);
   expect(next.history[0]!.answers["0|c0"]?.a).toBe("回答");
-  const removed = toggleMember(answered, p, initial.title);
-  const restored = toggleMember(removed, { ...p, role: "运营负责人" }, initial.title);
+  const removed = toggleMember(answered, p, initial.brief);
+  const restored = toggleMember(removed, { ...p, role: "运营负责人" }, initial.brief);
   expect(restored.profiles[0]!.role).toBe("运营");
   expect(restored.profiles[1]!.role).toBe("运营负责人");
   expect(restored.selected).toEqual([1]);
+});
+it("keeps the display name out of guest answers and preserves the saved guide after renaming", async () => {
+  const view = setup(initial, "guest-itv-topic");
+  await screen.findByTestId("dir-picker");
+  click("dir-pick-0");
+  click("gen-sim");
+  click("confirm-guide");
+  click("one");
+  expect(await screen.findByTestId("sim-answer")).toHaveTextContent(initial.brief);
+  expect(screen.getByTestId("sim-answer")).not.toHaveTextContent(initial.title);
+  const saved = view.get();
+  expect(restore({ ...saved, title: "第二轮" })).toEqual(restore(saved));
 });
 it("rejects failed generation without filling a fabricated answer and supports retry", async () => {
   const view = setup({ ...initial, payload: { expertId: personaAnchorId(INTERVIEW_PERSONAS[0]!) } });

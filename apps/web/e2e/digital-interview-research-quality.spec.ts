@@ -463,9 +463,13 @@ test("prototype journey keeps the list shell separate from all six full-screen s
   const createDialog = page.getByTestId("itv-create-dialog");
   await expect(createDialog).toBeVisible();
   await expect(createDialog.getByTestId("itv-create-name")).toBeVisible();
+  await expect(createDialog.getByTestId("goal")).toBeFocused();
+  await createDialog.getByTestId("open-tags").click();
   await expect(createDialog.getByTestId("itv-create-tag-input")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(createDialog.getByTestId("open-tags")).toBeFocused();
   await expect(page).toHaveURL(/\/itv$/u);
-  await createDialog.getByRole("button", { name: "取消" }).click();
+  await createDialog.getByTestId("cancel-start").click();
   await page.getByTestId(`itv-history-card-${view.interviewId}`).getByRole("link", { name: /继续访谈/u }).click();
   // This is a client transition to a cold Next dev route. The trace shows the
   // intake RSC request remaining pending beyond the default 5s assertion budget.
@@ -477,7 +481,7 @@ test("prototype journey keeps the list shell separate from all six full-screen s
   await page.goto("/itv/new");
   await expect(page).toHaveURL(/\/itv\?create=1$/u);
   await expect(page.getByTestId("itv-create-dialog")).toBeVisible();
-  await expect(page.getByTestId("itv-create-tag-input")).toBeVisible();
+  await expect(page.getByTestId("open-tags")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("01-create.png"), fullPage: true });
 
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -592,7 +596,7 @@ test("prototype journey keeps the list shell separate from all six full-screen s
         await expect(report.getByText("采购决策不是单个职位的一次选择。", { exact: false })).toBeVisible();
         const bounds = await report.evaluate((element) => {
           const parent = element.getBoundingClientRect();
-          return [...element.querySelectorAll("h1,h2,p,li,table")].map((node) => {
+          return [...element.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,table")].map((node) => {
             const child = node.getBoundingClientRect();
             return { tag: node.tagName, width: child.width, left: child.left, right: child.right,
               parentLeft: parent.left, parentRight: parent.right };

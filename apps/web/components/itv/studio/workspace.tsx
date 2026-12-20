@@ -131,7 +131,12 @@ function LoadWorkspace({ scopeKey, identity }: { scopeKey: string; identity: Dig
       scopeKey={scopeKey}
       interviewId={interviewId}
       back={back}
-      initial={{ ...result.data, title: identity.name, tags: identity.tags }}
+      initial={{
+        ...result.data,
+        title: identity.name,
+        tags: identity.tags,
+        brief: result.data.brief.trim() ? result.data.brief : identity.topic ?? "",
+      }}
       version={result.version}
     />
   );

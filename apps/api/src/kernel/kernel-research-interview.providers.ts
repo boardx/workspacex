@@ -66,6 +66,7 @@ import { DIGITAL_INTERVIEW_RUNTIME } from "../application/interview/workflow/dig
 import { PgDigitalInterviewRepository } from "../infrastructure/interview/pg-digital-interview-repository";
 import { STUDIO_REPORT_GENERATOR, StudioReportGenerator } from "../application/interview/generate-studio-report";
 import { STUDIO_SIMULATOR, StudioSimulator } from "../application/interview/generate-studio-answer";
+import { INTERVIEW_NAME_SUGGESTER, InterviewNameSuggester } from "../application/interview/suggest-interview-names";
 import { DIGITAL_INTERVIEW_STUDIO } from "../application/interview/digital-interview-studio";
 import { PgDigitalInterviewStudio } from "../infrastructure/interview/pg-digital-interview-studio";
 import { PgInterviewMarkdownReader } from "../infrastructure/interview/pg-interview-markdown-reader";
@@ -206,6 +207,14 @@ export const kernelResearchInterviewProviders: Provider[] = [
         model: ModelCallPort,
       ) => new StudioReportGenerator(store, decisions, model, readDigitalInterviewModelConfig()),
       inject: [DIGITAL_INTERVIEW_STUDIO, DECISION_ID_FACTORY, MODEL_CALL_PORT],
+    },
+  {
+      provide: INTERVIEW_NAME_SUGGESTER,
+      useFactory: (
+        scope: import("../application/interview/ports").InterviewScopeRepository,
+        model: ModelCallPort,
+      ) => new InterviewNameSuggester(scope, model, readDigitalInterviewModelConfig()),
+      inject: [INTERVIEW_SCOPE_REPOSITORY, MODEL_CALL_PORT],
     },
   {
       provide: STUDIO_SIMULATOR,

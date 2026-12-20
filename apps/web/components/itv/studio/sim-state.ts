@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { forMember, keyOf, readAnswer, type Item, type Entry } from "./questions";
-import { pretty } from "./material";
+import { pretty, topicExcerpt } from "./material";
 import { profileSchema, type Expert } from "./catalog";
 import type { StudioData, Summary } from "./studio-types";
 const member = z.number().int().nonnegative();
@@ -40,8 +40,7 @@ const focus = (p: Expert) => pretty(p.focus.split(/[。\n]/)[0] || p.category, 4
 export function restore(data: StudioData): SimState | null {
   const value = data.payload;
   if (Object.keys(value).some((k) => k !== "expertId")) return payload.safeParse(value).data ?? null;
-  const title = pretty(data.title, 50);
-  const goal = pretty(data.brief, 60);
+  const topic = topicExcerpt(data.brief);
   return {
     profiles: [],
     selected: [],
@@ -52,9 +51,9 @@ export function restore(data: StudioData): SimState | null {
         id: "c0",
         owner: null,
         label: "关键决策",
-        text: "在「" + title + "」中，哪一步最容易改变最终选择？谁会参与决定？",
+        text: "围绕「" + topic + "」，哪一步最容易改变最终选择？谁会参与决定？",
       },
-      { id: "c1", owner: null, label: "影响因素", text: "针对「" + goal + "」，你会先核实哪些影响因素？" },
+      { id: "c1", owner: null, label: "影响因素", text: "你会先核实哪些影响因素？可以举个具体的例子吗？" },
       {
         id: "c2",
         owner: null,
@@ -115,7 +114,7 @@ export function revise(s: SimState, items: Item[], selected = s.selected): SimSt
     version: s.version + Number(s.locked),
   };
 }
-export function toggleMember(s: SimState, p: Expert, title: string): SimState {
+export function toggleMember(s: SimState, p: Expert, brief: string): SimState {
   const before = s.selected.find((i) => s.profiles[i]!.id === p.id) ?? -1;
   if (s.selected.includes(before)) {
     const selected = s.selected.filter((n) => n !== before);
@@ -135,7 +134,7 @@ export function toggleMember(s: SimState, p: Expert, title: string): SimState {
       id: "p" + owner + "-0",
       owner,
       label: "专业判断",
-      text: "在「" + pretty(title, 40) + "」中，作为" + roleText(p) + "，你最希望先核实哪项风险？",
+      text: "针对「" + topicExcerpt(brief) + "」，作为" + roleText(p) + "，你最希望先核实哪项风险？",
     },
     {
       id: "p" + owner + "-1",
@@ -146,9 +145,9 @@ export function toggleMember(s: SimState, p: Expert, title: string): SimState {
   ];
   return { ...revise(s, [...s.items, ...extra], [...s.selected, owner]), profiles: [...s.profiles, p] };
 }
-export function guestAnswer(p: Expert, q: Item, title: string, probe?: string): string {
+export function guestAnswer(p: Expert, q: Item, brief: string, probe?: string): string {
   const direction = focus(p);
-  const subject = pretty(title, 40);
+  const subject = topicExcerpt(brief);
   if (probe)
     return (
       "对于「" +

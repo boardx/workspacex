@@ -2,6 +2,7 @@ import { z } from "zod";
 import { forMember, keyOf, validPlan, type Item, type Entry, type Snapshot } from "./questions";
 import type { Clip } from "./research";
 import type { StudioData, Summary } from "./studio-types";
+import { topicExcerpt } from "./material";
 
 // The API stores a private working copy. Parse it before using participant IDs
 // as indexes. Audio URLs always come from this browser, never from a payload.
@@ -87,7 +88,7 @@ export function readStudy(data: StudioData): Study | null {
           id: "c0",
           owner: null,
           label: "经历背景",
-          text: "请回忆最近一次与「" + data.title + "」有关的经历，当时想完成什么？",
+          text: "请回忆最近一次与「" + topicExcerpt(data.brief) + "」有关的经历，当时想完成什么？",
         },
         { id: "c1", owner: null, label: "操作过程", text: "你当时是怎么开始的？可以按顺序讲讲吗？" },
         { id: "c2", owner: null, label: "判断依据", text: "在哪一步你需要作出选择？当时考虑了什么？" },

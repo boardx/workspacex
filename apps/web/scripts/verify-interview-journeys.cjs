@@ -16,38 +16,39 @@ const journeys = [
     run: async ({ p, id, click, fill, visible, has, attr, check, shot, create, real, enter, role, flag }) => {
       await enter();
       await click("to-real-people");
-      check("遗漏目标后直接定位到输入框", await id("goal").evaluate((e) => e === document.activeElement));
-      check(
-        "目标框向读屏器关联具体错误",
-        (await flag("goal", "aria-invalid")) &&
-          (await attr("goal", "aria-describedby")).includes("goal-error"),
-      );
+      check("遗漏主题后直接定位到输入框", await id("goal").evaluate((e) => e === document.activeElement));
+      check("主题框向读屏器关联具体错误", (await flag("goal", "aria-invalid")) &&
+        (await attr("goal", "aria-describedby")).includes("goal-error"));
       check("访客能预知资料只留在本机", await has("访客资料仅保存在此浏览器"));
+      await fill("goal", "采购复盘。哪些材料需要补交？");
+      check("根据主题首句自动填写名称", (await id("itv-create-name").inputValue()) === "采购复盘");
       await fill("itv-create-name", " ");
       check("空白名称标成无效", await flag("itv-create-name", "aria-invalid"));
-      await fill("itv-create-name", "采购复盘");
-      await fill("goal", "研究目标");
-      check("显示目标字数及上限", await has("4 / 65536"));
-      check("可以从目标自动拟定访谈名称", await role("用目标命名").isVisible());
-      check("长目标可以一键清空", await role("清空目标").isVisible());
-      check("提供区别于新手邀请的业务流程示例", await role("流程复盘").isVisible());
-      check("提示访谈目标不要包含可识别信息", await has("请用代号代替姓名"));
-      await shot();
-      await role("取消").click();
-      check("取消有内容的草稿前允许继续编辑", await role("继续编辑").isVisible());
-
+      await fill("itv-create-name", "采购复盘 · 第一轮");
+      await fill("goal", "采购流程");
+      check("修改主题保留自定义名称", (await id("itv-create-name").inputValue()) === "采购复盘 · 第一轮");
+      check("长主题可以一键清空", await visible("clear"));
+      await click("use-example");
+      check("提供采购审批流程示例", await visible("sample-1"));
       await p.keyboard.press("Escape");
-      if (!(await visible("goal")) || (await id("goal").inputValue()) !== "研究目标")
+      check("提示不填写个人联系方式", await has("避免填写联系方式"));
+      await shot();
+      await click("cancel-start");
+      check("取消有内容的草稿前允许继续编辑", await role("继续编辑").isVisible());
+      await p.keyboard.press("Escape");
+      if (!(await visible("goal")) || (await id("goal").inputValue()) !== "采购流程")
         throw Error("在放弃对话框按 Escape 必须保留草稿");
-      await role("清空目标").click();
-      await fill("goal", "新的审核目标");
-      await role("流程复盘").click();
-      await role("恢复原文").click();
-      if ((await id("goal").inputValue()) !== "新的审核目标") throw Error("示例覆盖后应恢复最近输入");
+      await click("clear");
+      await fill("goal", "新的审核主题");
+      await click("use-example");
+      await click("sample-1");
+      await click("replace");
+      await click("undo");
+      if ((await id("goal").inputValue()) !== "新的审核主题") throw Error("示例覆盖后应恢复最近输入");
       await p.keyboard.press("Escape");
       await role("继续编辑").waitFor();
       await p.keyboard.press("Escape");
-      if (!(await visible("goal")) || (await id("goal").inputValue()) !== "新的审核目标")
+      if (!(await visible("goal")) || (await id("goal").inputValue()) !== "新的审核主题")
         throw Error("连续按 Escape 必须保留编辑内容");
     },
   },
