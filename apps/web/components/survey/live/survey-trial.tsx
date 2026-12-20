@@ -22,6 +22,7 @@ import { participantFieldIssues } from "@/lib/survey/participant-fields";
 import { mergePageErrors, pageForItems, surveyQuestionPages } from "@/lib/survey/question-pages";
 import { surveyQuestionTypeLabel } from "@/lib/survey/question-display";
 import { assessPublishReadiness } from "@/lib/survey/publish-readiness";
+import { scenarioIntroduction } from "@/lib/survey/scenario-intro";
 import { SurveyQuestionRenderer } from "./question-renderer";
 import { SurveyCitrus, hasCitrusCover } from "./survey-citrus";
 
@@ -87,6 +88,9 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
   const lastEdited = React.useRef<string>();
   const [target, setTarget] = React.useState<{ id: string; field?: string }>();
   const visible = visibleSurveyQuestions(questions, answers);
+  const firstQuestion = visible.find(q => !isSurveyPageElement(q));
+  const introduction = scenarioIntroduction(firstQuestion);
+  const headingSummary = summary || introduction;
   const visibleSet = new Set(visible);
   const skipped = skippedBy(questions, visible, answers);
   const pages = surveyQuestionPages(visible, focused);
@@ -260,7 +264,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
                 {t("survey.public.trialTime", { count: Math.ceil(estimatedSeconds / 60) })}
               </p>}
               <h1 className="break-words text-20 font-semibold tracking-tight sm:text-24">{title}</h1>
-              {summary && <p className="whitespace-pre-wrap text-14 text-muted-foreground">{summary}</p>}
+              {headingSummary && <p className="whitespace-pre-wrap text-14 text-muted-foreground">{headingSummary}</p>}
               {!complete && !focused && <p className="text-12 text-muted-foreground">{t("survey.design.trialInstructions")}</p>}
             </header>
             {visible.some(material) && <p className="text-12 text-muted-foreground">{t("survey.design.trialMaterials")}</p>}
@@ -329,6 +333,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, summary,
                       </div>
                     )}
                     <SurveyQuestionRenderer question={q} value={answers[q.id]} participant showRequiredMark={!focused}
+                      showDescription={q !== firstQuestion || !introduction || introduction !== headingSummary}
                       errors={errors[q.id]?.map(message => displaySurveyAnswerMessage(q, message, t))}
                       onChange={value => {
                         lastEdited.current = q.id;

@@ -5,6 +5,8 @@ import {
 } from "@repo/contracts/survey-question-types";
 import type { SurveyTemplateInput } from "@repo/contracts/survey-template-library";
 import type { SurveyReportBlock } from "@repo/contracts/survey-report";
+import { scenarioDescriptions } from "./scenario-intro";
+
 type Item = [
   chapter: string,
   title: string,
@@ -20,8 +22,7 @@ export const SURVEY_SCENARIOS: {
   {
     id: "digital-collaboration",
     title: "企业数字协作成熟度诊断",
-    description:
-      "从战略治理、流程协同、知识共享、数据能力与工具体验评估组织数字协作。建议由不同部门成员分别填写。",
+    description: scenarioDescriptions["digital-collaboration"],
     items: [
       [
         "组织画像",
@@ -76,14 +77,13 @@ export const SURVEY_SCENARIOS: {
   {
     id: "team-health",
     title: "团队协作健康度调查",
-    description:
-      "围绕目标共识、心理安全、工作负荷、沟通与成长评估团队体验，不用于评价个人绩效。",
+    description: scenarioDescriptions["team-health"],
     items: [
       [
         "基本情况",
         "您加入当前团队多久了？",
         "single",
-        ["不足3个月", "3–12个月", "1–3年", "3年以上"],
+        ["不足 3 个月", "3 个月至不满 1 年", "1 年至不满 3 年", "3 年及以上"],
       ],
       [
         "基本情况",
@@ -136,8 +136,7 @@ export const SURVEY_SCENARIOS: {
   {
     id: "project-review",
     title: "客户项目复盘问卷",
-    description:
-      "复盘项目目标、交付质量、沟通、风险与后续改进。适合客户与项目成员填写，并按实际参与情况解释结果。",
+    description: scenarioDescriptions["project-review"],
     items: [
       ["项目背景", "本次复盘的项目名称", "short"],
       [
@@ -178,8 +177,7 @@ export const SURVEY_SCENARIOS: {
   {
     id: "tool-satisfaction",
     title: "员工数字工具满意度",
-    description:
-      "识别工具使用频率、易用性、可靠性和改进优先级，结合实际任务场景评价工具价值。",
+    description: scenarioDescriptions["tool-satisfaction"],
     items: [
       ["使用背景", "您主要使用的工具名称", "short"],
       [
@@ -231,8 +229,7 @@ export const SURVEY_SCENARIOS: {
   {
     id: "meeting-feedback",
     title: "会议反馈调查",
-    description:
-      "会后快速收集目标、内容、参与和行动项反馈，适合持续改进例会或工作坊。",
+    description: scenarioDescriptions["meeting-feedback"],
     items: [
       ["会议信息", "会议名称", "short"],
       ["会议信息", "会议日期", "date"],
@@ -252,8 +249,7 @@ export const SURVEY_SCENARIOS: {
   {
     id: "knowledge-governance",
     title: "组织知识治理评估",
-    description:
-      "评估知识获取、沉淀、复用、质量与治理责任，形成基于成员体验的知识管理改进依据。",
+    description: scenarioDescriptions["knowledge-governance"],
     items: [
       [
         "组织背景",
