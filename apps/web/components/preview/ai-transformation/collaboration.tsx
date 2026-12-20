@@ -30,14 +30,16 @@ export const sampleTasks: Task[] = [
 ];
 export function Tasks({ role, tasks, update }: { role: Role; tasks: Task[]; update: (tasks: Task[]) => void }) {
   const [selected,setSelected] = useState<number | null>(null);
+  const [mine,filter] = useState(false);
   const [receipt,setReceipt] = useState("");
   const task = selected === null ? null : tasks[selected];
-  return <Block title="联合行动" testId="tasks" aside={<span className="text-12 text-muted-foreground">由负责人登记结果</span>}>
+  return <Block title="联合行动" testId="tasks" aside={<button data-testid="my-tasks" aria-pressed={mine} className="wx-toggle" onClick={()=>filter(!mine)}>{mine?"显示全部":"只看我的"} · {tasks.filter(t=>t.owner===role).length}</button>}>
     <div className="divide-y divide-border-subtle border-y border-border-subtle">
-      {tasks.map((t,i) => <Button data-testid={"task-" + i} key={t.name} variant="ghost" onClick={() => {setReceipt("");setSelected(i);}}
+      {mine && !tasks.some(t=>t.owner===role) && <p className="p-4 text-muted-foreground">你没有被指派行动，可查看团队进展。</p>}
+      {tasks.map((t,i) => mine && t.owner!==role ? null : <Button data-testid={"task-" + i} key={t.name} variant="ghost" onClick={() => {setReceipt("");setSelected(i);}}
         className="h-auto w-full justify-start gap-3 whitespace-normal px-1 py-3 text-left text-card-foreground">
         {t.receipt ? <CircleCheck className="size-4 shrink-0 text-success" /> : <CircleDashed className="size-4 shrink-0 text-muted-foreground" />}
-        <span className="min-w-0 flex-1">{t.name}</span><span className="text-12 font-normal text-muted-foreground">{people[t.owner].name}　{t.receipt ? "已完成" : t.date}</span>
+        <span className="min-w-0 flex-1">{t.name}</span><Person who={t.owner}/><span className="text-12 font-normal text-muted-foreground">{people[t.owner].name}　{t.receipt ? "已完成" : t.date}</span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       </Button>)}
     </div>
@@ -84,14 +86,22 @@ export function ValueView() {
         <label className="space-y-2">单件净省分钟<Input type="number" min={0} max={60} value={time} data-testid="value-time" onChange={e => setTime(e.target.value)} /></label>
       </div>
       {!valid ? <p className="text-destructive" role="alert" data-testid="err-form">采用单量应为 0 至 {eligible} 的整数，分钟数应在 0 至 60 之间。</p> :
-        <div className="space-y-2 rounded-card bg-panel p-4">
+        <div className="wx-estimate space-y-2 rounded-card bg-panel p-4">
           <p className="text-13">{changed ? "假设情景" : "运营样例"} · 30 天净价值估算</p>
           <p className="text-30 font-semibold tabular-nums" data-testid="net-value">¥ {net.toLocaleString("zh-CN",{maximumFractionDigits:2})}</p>
           <p className="text-13">采用率 {(Number(count) / eligible * 100).toFixed(1)}%　释放 {Number(hours.toFixed(2))} 小时</p>
+          <div className="wx-meter" data-testid="cost-chart">
+            <label>折算工时价值 · ¥{(hours*rate).toLocaleString("zh-CN",{maximumFractionDigits:2})}
+              <progress aria-label="折算工时价值" max={Math.max(hours*rate,costs)} value={hours*rate}/></label>
+            <label>投入 · ¥{costs.toLocaleString("zh-CN")}
+              <progress aria-label="投入" max={Math.max(hours*rate,costs)} value={costs}/></label>
+          </div>
           <p className="text-12 text-muted-foreground">工时按每小时 {rate} 元折算，扣除 {costs} 元成本。估算不代表已节省现金。</p>
         </div>}
       <p className="text-13 leading-6">模型 {model} 元，运营 {service} 元，实施摊销 {setup} 元。复核时间已计入单件净节省。扩围前还需核实返工率和一线反馈。</p>
-      <Button data-testid="reset-value" variant="outline" onClick={() => {setCount(String(used));setTime(String(minutes));}}>恢复运营样例</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button data-testid="stress-value" variant="outline" onClick={()=>setCount(String(Math.floor(used/2)))}>试算采用量减半</Button>
+        <Button data-testid="reset-value" variant="outline" onClick={() => {setCount(String(used));setTime(String(minutes));}}>恢复运营样例</Button></div>
     </div>
   </Block>;
 }
