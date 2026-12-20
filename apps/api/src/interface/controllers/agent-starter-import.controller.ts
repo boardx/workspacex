@@ -1,7 +1,9 @@
 import { OFFICIAL_ROLE_UPGRADE_REPOSITORY, type OfficialRoleUpgradeRepository } from "../../application/agent-import/upgrade-official-roles";
-import { Body, ConflictException, Controller, ForbiddenException, Get, HttpStatus, Inject, NotFoundException, Post, Res, UnprocessableEntityException } from "@nestjs/common";
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpStatus, Inject, NotFoundException, Optional, Post, Res, UnprocessableEntityException } from "@nestjs/common";
 import type { Response } from "express";
 import { agentRole as R, wave2Runtime as C } from "@repo/contracts";
+import { importSkillStarterPack } from "../../application/skill-import/import-skill-starter-pack";
+import { SKILL_STARTER_IMPORT_REPOSITORY, SKILL_STARTER_PACK_SOURCE, type SkillStarterImportRepository, type SkillStarterPackSource } from "../../application/skill-import/ports";
 import { importAgentStarterPack, AgentStarterImportAdminRequiredError, AgentStarterImportIdempotencyConflictError, AgentStarterPackConflictError, AgentStarterPackInvalidError, AgentStarterPackNotFoundError, AgentStarterSkillVersionMismatchError, AgentStarterSkillVersionMissingError, AgentStarterToolPolicyInvalidError } from "../../application/agent-import/import-agent-starter-pack";
 import { importOfficialAgentRolePack, OfficialAgentRolePackAdminRequiredError, OfficialAgentRolePackConflictError, OfficialAgentRoleWorkflowRefUnresolvedError, OfficialAgentRolePackIdempotencyConflictError, OfficialAgentRolePackInvalidError, OfficialAgentRolePackNotFoundError, OfficialAgentRoleSkillRefUnresolvedError, OfficialAgentRoleToolPolicyInvalidError } from "../../application/agent-import/import-official-agent-role-pack";
 import { AGENT_STARTER_IMPORT_REPOSITORY, AGENT_STARTER_PACK_SOURCE, OFFICIAL_AGENT_ROLE_PACK_IMPORT_REPOSITORY, WORKFLOW_DEFINITION_STORE, type AgentStarterImportRepository, type AgentStarterPackSource, type OfficialAgentRolePackImportRepository, type WorkflowDefinitionStore } from "../../application/agent-import/ports";
@@ -22,13 +24,33 @@ export class AgentStarterImportController {
     @Inject(WORKFLOW_DEFINITION_STORE) private readonly workflows: WorkflowDefinitionStore,
     @Inject(OFFICIAL_AGENT_ROLE_PACK_IMPORT_REPOSITORY) private readonly officialImports: OfficialAgentRolePackImportRepository,
     @Inject(OFFICIAL_ROLE_UPGRADE_REPOSITORY) private readonly upgrades: OfficialRoleUpgradeRepository,
+    @Optional() @Inject(SKILL_STARTER_PACK_SOURCE) private readonly skillPacks?: SkillStarterPackSource,
+    @Optional() @Inject(SKILL_STARTER_IMPORT_REPOSITORY) private readonly skillImports?: SkillStarterImportRepository,
   ) {}
-  /** 官方数字人默认启用策略：当组织管理员读取要约且仍有未启用的官方数字人时，自动幂等启用。 */
+  /** 官方数字人默认启用策略：当组织管理员读取要约且仍有未启用的官方数字人时，先自动导入依赖技能包，再自动幂等启用全部官方数字人。 */
   @Get(R.operations.getOfficialRolePackOffer.path)
   async officialRolePackOffer(@CurrentPrincipal() principal: Principal) {
     assertPrincipal(principal);
     let offer = await getOfficialRolePackOffer({ identities: this.identities, imports: this.officialImports, upgrades: this.upgrades }, { actorId: principal.userId, orgId: principal.orgId });
     if (offer.canEnable && offer.pending.length > 0) {
+      if (this.skillPacks && this.skillImports) {
+        for (const pack of offer.requiredSkillPacks) {
+          try {
+            await importSkillStarterPack(
+              { identities: this.identities, packs: this.skillPacks, imports: this.skillImports },
+              {
+                actorId: principal.userId,
+                orgId: principal.orgId,
+                packId: pack.packId,
+                packVersion: pack.packVersion,
+                idempotencyKey: `auto-enable-skill-${pack.packId}@${pack.packVersion}`,
+              },
+            );
+          } catch {
+            // Skill pack already imported or conflict; continue so official role pack can proceed.
+          }
+        }
+      }
       try {
         await importOfficialAgentRolePack(
           { identities: this.identities, packs: this.packs, workflows: this.workflows, imports: this.officialImports },

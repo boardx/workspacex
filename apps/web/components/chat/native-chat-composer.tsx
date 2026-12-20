@@ -242,6 +242,7 @@ return (<div
                     selectedAgentId={selectedAgentId}
                     onSelect={(agentId) => onSelectAgent(agentId)}
                     onListingsChanged={agentOptions.status === "ready" ? agentOptions.reload : undefined}
+                    autoEnableOfficial
                     disabled={!canWrite || agentOptions.status !== "ready" || archived}
                   />
                 </span>
