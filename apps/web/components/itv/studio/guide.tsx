@@ -46,7 +46,7 @@ type Props = {
   locked: boolean;
   history: Snapshot[];
   answers: Record<string, Entry>;
-  save: (v: Item[]) => void;
+  save: (v: Item[], focus?: number) => void;
   confirm: () => void;
   brief: string;
 };
@@ -134,7 +134,7 @@ function Pop({
 const shortRole = (e: Profile) =>
   pretty((e.role || e.category).replace(/^（[^）]*）\s*核心贡献：\s*/, "").split("\n")[0] ?? "", 21);
 function Edit({ props, initial, close }: { props: Props; initial: Editor; close: () => void }) {
-  const { items, members, expert, profiles, locked, version, select, answers, real } = props;
+  const { items, members, expert, profiles, locked, version, answers, real } = props;
   const noun = person(real);
   const { mode, item } = initial;
   const [label, title] = useState(item.label),
@@ -150,7 +150,9 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
   const duplicate = other.find(
     (q) =>
       normalized(q.text) === normalized(text) &&
-      (owner === null ? q.owner === null || members.includes(q.owner) : q.owner === null || owner === q.owner),
+      (owner === null
+        ? q.owner === null || members.includes(q.owner)
+        : q.owner === null || owner === q.owner),
   );
   const nextItem: Item = {
     ...item,
@@ -168,8 +170,31 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
       existing &&
       (existing.owner === null || existing.owner === e) &&
       readAnswer(answers, e, existing) &&
-      !forMember(next, e).some((q) => q.id === item.id && q.text === nextItem.text && q.text === existing.text),
+      !forMember(next, e).some(
+        (q) => q.id === item.id && q.text === nextItem.text && q.text === existing.text,
+      ),
   );
+  const blocked = unchanged || (!remove && (!normalized(text) || !!duplicate || text.length > 4000));
+  const pieces = text
+    .trim()
+    .split(/(?<=[？?])/u)
+    .map((q) => q.trim())
+    .filter(Boolean);
+  const split = () => {
+    const pair = pieces.map((q, i) => ({
+      ...nextItem,
+      id: i === 0 ? item.id : crypto.randomUUID(),
+      text: q,
+      label: i === 0 && label.trim() ? label.trim() : pretty(q, 12),
+    }));
+    const expanded = [...items, ...pair];
+    if (!validPlan(expanded, members)) {
+      show("拆分后有重复或无效问题，请调整内容。");
+      return;
+    }
+    props.save(expanded, owner ?? undefined);
+    close();
+  };
   const target = owner === null ? "全部 " + members.length + " 位" + noun : profiles[owner]!.name;
   const submit = () => {
     if (!remove && !normalized(text)) {
@@ -184,8 +209,7 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
       );
       return;
     }
-    if (!remove && owner !== null) select(owner);
-    props.save(next);
+    props.save(next, remove ? undefined : (owner ?? undefined));
     close();
   };
   const scope = (personal: boolean) => (
@@ -248,7 +272,7 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
               </label>
             )}
             <label>
-              问题主题 <small>选填</small>
+              问题主题 <small>选填 · {label.length} / 24</small>
               <Input
                 data-testid="edit-label"
                 value={label}
@@ -258,8 +282,21 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
               />
             </label>
             <label>
-              问题内容
+              问题内容 <small>{text.length} / 4000</small>
               <Textarea
+                maxLength={4000}
+                aria-invalid={!!duplicate || text.length > 4000}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    (e.metaKey || e.ctrlKey) &&
+                    !e.nativeEvent.isComposing &&
+                    !blocked
+                  ) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
                 data-testid="edit-q"
                 value={text}
                 onChange={(e) => {
@@ -270,6 +307,20 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
                 aria-label="问题内容"
               />
             </label>
+            {duplicate && (
+              <small role="alert" className="error">
+                与「{duplicate.label}」重复，请修改问题或调整对象。
+              </small>
+            )}
+            {!text.trim() && (
+              <Btn
+                id="counter"
+                c="text"
+                click={() => write("有没有一次结果和预期不同？请讲讲当时发生了什么。")}
+              >
+                询问反例
+              </Btn>
+            )}
             {!text.trim() && (
               <Btn
                 id="prompt-starter"
@@ -279,6 +330,13 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
                 插入经历回顾问法
               </Btn>
             )}
+            {mode === "add" &&
+              pieces.length === 2 &&
+              pieces.every((q) => normalized(q) && /[?？]$/.test(q)) && (
+                <Btn id="split" c="thin" click={split}>
+                  拆分成两题
+                </Btn>
+              )}
             {(text.match(/[?？]/g) || []).length > 1 && <small>包含多次提问，建议拆成单独的问题。</small>}
             {/是不是也|一定会|肯定|难道|你不觉得|显然/.test(text) && (
               <small>问法可能预设了立场，建议请对方描述当时的选择。</small>
@@ -300,7 +358,9 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
                 : "只有 " + profiles[owner]!.name + " 的提纲会包含这道题。"}
             {locked ? "保存后创建 v" + (version + 1) + " 草稿，可在历史版本中查看原提纲。" : ""}
             {impacted.length > 0
-              ? "受影响的 " + impacted.length + " 条回答会保留在历史版本中，新版报告不再引用。其他回答不受影响。"
+              ? "受影响的 " +
+                impacted.length +
+                " 条回答会保留在历史版本中，新版报告不再引用。其他回答不受影响。"
               : remove
                 ? "其他题目和回答不受影响。"
                 : ""}
@@ -311,7 +371,7 @@ function Edit({ props, initial, close }: { props: Props; initial: Editor; close:
         <Btn id="cancel-edit-q" c="thin" click={close}>
           取消
         </Btn>
-        <Btn id="save-question" off={unchanged} c={remove ? "g-remove" : "black"} click={submit}>
+        <Btn id="save-question" off={blocked} c={remove ? "g-remove" : "black"} click={submit}>
           {remove ? "确认删除" : locked ? "保存为新修订" : mode === "edit" ? "保存修改" : "添加问题"}
         </Btn>
       </div>
@@ -322,7 +382,7 @@ function Preview({ props, snapshots, close }: { props: Props; snapshots: boolean
   const records = props.history;
   const [n, setN] = useState(records.length - 1),
     [viewer, choose] = useState(props.expert);
-  const { items, members, answers } = snapshots ? records[n] ?? props : props;
+  const { items, members, answers } = snapshots ? (records[n] ?? props) : props;
   const e = members.includes(viewer) ? viewer : members[0]!;
   const questions = forMember(items, e);
   return (
@@ -368,7 +428,8 @@ function Preview({ props, snapshots, close }: { props: Props; snapshots: boolean
             return (
               <div className="g-preview-q" key={v.id}>
                 <small>
-                  {qid(i)}　{v.owner === null ? "共有问题" : "专属问题"}　·　{v.label}
+                  {qid(i)}　{v.owner === null ? "共有问题" : "专属问题"}　·　
+                  {v.label}
                 </small>
                 <p>{v.text}</p>
                 {snapshots && answer && (
@@ -399,11 +460,22 @@ function Preview({ props, snapshots, close }: { props: Props; snapshots: boolean
               "",
               ...questions.map(
                 (q, i) =>
-                  qid(i) + "  " + (q.owner === null ? "共有" : "专属") + " · " + q.label + "\n" + q.text + "\n",
+                  qid(i) +
+                  "  " +
+                  (q.owner === null ? "共有" : "专属") +
+                  " · " +
+                  q.label +
+                  "\n" +
+                  q.text +
+                  "\n",
               ),
             ];
             const a = document.createElement("a");
-            a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }));
+            a.href = URL.createObjectURL(
+              new Blob([lines.join("\n")], {
+                type: "text/plain;charset=utf-8",
+              }),
+            );
             a.download =
               props.profiles[e]!.name + "-提纲-v" + (snapshots ? records[n]?.ver : props.version) + ".txt";
             a.click();
@@ -447,7 +519,10 @@ export function Guide(props: Props) {
   const targeted = counts.reduce((a, b) => a + b, 0),
     total = members.length * common.length + targeted;
   const add = (owner: number | null) =>
-    setEdit({ mode: "add", item: { id: crypto.randomUUID(), label: "", text: "", owner } });
+    setEdit({
+      mode: "add",
+      item: { id: crypto.randomUUID(), label: "", text: "", owner },
+    });
   const move = (a: Item, b: Item) => {
     props.save(items.map((q) => (q === a ? b : q === b ? a : q)));
     pop("");
@@ -471,11 +546,29 @@ export function Guide(props: Props) {
             <Pencil />
           </Btn>
           <div className="g-more">
-            <Btn id={"more-" + q.id} c="icon" label="更多操作" click={() => pop(menu === q.id ? "" : q.id)}>
+            <Btn
+              id={"more-" + q.id}
+              c="icon"
+              label={qid(i + (shared ? 0 : common.length)) + " 更多操作"}
+              click={() => pop(menu === q.id ? "" : q.id)}
+            >
               <MoreHorizontal />
             </Btn>
             {menu === q.id && (
               <div className="g-menu">
+                <Btn
+                  id="duplicate"
+                  c="plain"
+                  click={() => {
+                    pop("");
+                    setEdit({
+                      mode: "add",
+                      item: { ...q, id: crypto.randomUUID() },
+                    });
+                  }}
+                >
+                  复制为新题
+                </Btn>
                 <Btn
                   id="change-scope"
                   c="plain"
@@ -491,7 +584,12 @@ export function Guide(props: Props) {
                   <ArrowUp />
                   上移
                 </Btn>
-                <Btn id="move-down" off={i === group.length - 1} c="plain" click={() => move(q, group[i + 1]!)}>
+                <Btn
+                  id="move-down"
+                  off={i === group.length - 1}
+                  c="plain"
+                  click={() => move(q, group[i + 1]!)}
+                >
                   <ArrowDown />
                   下移
                 </Btn>
@@ -520,8 +618,8 @@ export function Guide(props: Props) {
           <div>
             <h1>{real ? "真人访谈提纲" : "模拟访谈提纲"}</h1>
             <p>
-              {members.length} 位{real ? "受访者" : "数字专家"}　/　{common.length} 道共有题　/　{targeted}{" "}
-              道专属题
+              {members.length} 位{real ? "受访者" : "数字专家"}　/　
+              {common.length} 道共有题　/　{targeted} 道专属题
             </p>
           </div>
           <Btn id="confirm-guide" off={!complete} c="black" click={props.confirm}>
@@ -612,7 +710,9 @@ export function Guide(props: Props) {
                 id={"summary-" + e}
                 click={() => {
                   select(e);
-                  document.querySelector('[data-testid="expert-switch"]')?.scrollIntoView({ block: "nearest" });
+                  document
+                    .querySelector('[data-testid="expert-switch"]')
+                    ?.scrollIntoView({ block: "nearest" });
                 }}
                 on={expert === e}
                 c="g-count"

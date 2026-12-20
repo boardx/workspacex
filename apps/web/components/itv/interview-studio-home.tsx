@@ -72,6 +72,7 @@ export function InterviewStudioHome({
   const createInterview = () => {setInvited(undefined); setCreateOpen(true)};
   const [studios,setStudios] = React.useState<Map<string,StudioCard>>(new Map());
   const [studioError,setStudioError] = React.useState(false);
+  const [phase, setPhase] = React.useState("");
   const [mode,setMode] = React.useState<""|"sim"|"real">("");
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<HistorySort>("recent");
@@ -164,9 +165,15 @@ export function InterviewStudioHome({
     return Array.from(tags);
   }, [historyItems]);
   const modeOf=(item:DigitalInterviewHistoryRow)=>studios.get(item.interviewId)?.data.mode??"sim";
+  const terms = query.normalize("NFKC").trim().split(/\s+/u);
+  const filtered = Boolean(mode || phase || query.trim() || selectedTags.length);
+  const clearFilters = () => { setMode(""); setPhase(""); setQuery(""); setSelectedTags([]); };
   const visibleHistoryItems = historyItems.filter(item => {
     const data=studios.get(item.interviewId)?.data;
-    return (!mode||modeOf(item)===mode)&&matchesTags(item.tags, selectedTags) && matchesQuery(query, [item.name, item.topic,data?.brief??"",data?.summary.roster??""], item.tags);
+    const ready = data ? data.summary.reportReady === true : item.status === "completed";
+    const fields = [item.name, item.topic, data?.brief, data?.summary.roster, ...item.tags].map(field=>field?.normalize("NFKC"));
+    return (!mode || modeOf(item) === mode) && (!phase || (phase === "report") === ready)
+      && matchesTags(item.tags, selectedTags) && terms.every(term => matchesQuery(term, fields));
   })
     .sort((a, b) => (Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) * (sort === "recent" ? 1 : -1));
   const expertItems = React.useMemo(
@@ -209,15 +216,26 @@ export function InterviewStudioHome({
 
         {tab === "history" ? (
           <TabsContent value="history" aria-label={t("itv.history")} className="pt-4">
-            <div className="itv-studio mb-3">
+            <div className="itv-studio mb-3 flex flex-wrap items-center gap-3">
               <div className="tabs h-mode w-fit" role="group" aria-label="访谈方式">
               {(["","sim","real"] as const).map((v,i)=><button type="button" data-testid={"filter-"+(v||"all")} key={v} className={"btn "+(mode===v?"on":"")} aria-pressed={mode===v} onClick={()=>setMode(v)}>{["全部","模拟访谈","真人访谈"][i]} {historyItems.filter(item=>!v||modeOf(item)===v).length}</button>)}
               </div>
+              <select className="v8select" aria-label="访谈进度" value={phase} onChange={event=>setPhase(event.target.value)}>
+                <option value="">全部进度</option>
+                <option value="open">未生成报告</option>
+                <option value="report">已生成报告</option>
+              </select>
+              {filtered && history.kind === "ready" && <small className="muted" role="status">匹配 {visibleHistoryItems.length} / {historyItems.length} 场</small>}
+              {filtered && visibleHistoryItems.length > 0 && <button type="button" className="btn text" onClick={clearFilters}>{t("itv.clearFilters")}</button>}
             </div>
             {studioError&&<p className="mb-2 text-sm text-muted-foreground" role="status">暂时无法读取访谈进度。<button className="underline" onClick={()=>setRevision(n=>n+1)}>重试</button></p>}
+            <div onKeyDown={event=>{
+              if (event.key==="Escape" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement && query) { event.preventDefault(); setQuery(""); }
+            }}>
             <StudioHistoryFilters business={t("itv.history.business")} prefix="itv-history" tags={availableTags} selectedTags={selectedTags} onTagsChange={setSelectedTags} query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
+            </div>
             {notice && <p role="status" data-testid="itv-history-saved" className="mt-4 text-12 text-success">{t("itv.saved")}</p>}
-            <div className="mt-4"><HistoryContent studios={studios} filter={tag=>setSelectedTags([tag])} projectId={projectId} state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} filtered={Boolean(mode || query.trim() || selectedTags.length > 0)} onClearFilters={() => { setMode("");setQuery(""); setSelectedTags([]); }} onRetry={() => setRevision(value => value + 1)} /></div>
+            <div className="mt-4"><HistoryContent studios={studios} filter={tag=>setSelectedTags([tag])} projectId={projectId} state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} filtered={filtered} onClearFilters={clearFilters} onRetry={() => setRevision(value => value + 1)} /></div>
           </TabsContent>
         ) : (
           <TabsContent value="experts" aria-label={t("itv.experts")} className="pt-4">

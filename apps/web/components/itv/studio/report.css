@@ -199,3 +199,5 @@
  .itv-studio .rp-grid .rp-article.rp-cross .rp-appendix .rp-entry{padding-block:19px 11px}
  @page{@bottom-center{content:counter(page) " / " counter(pages);font-size:10px;color:#6b6762}}
 }
+
+.itv-studio .rp-item:focus{outline:2px solid var(--main);outline-offset:-2px;border-radius:6px;padding-inline:8px}.itv-studio .rp-foot .answer-progress{margin:0 0 6px}.itv-studio .rp-foot .ev-notice{width:100%;color:var(--green)}.itv-studio .rp-item mark{background:var(--mint);color:var(--green)}.itv-studio .rp-side .ev-filter{max-height:34dvh;overflow:auto}

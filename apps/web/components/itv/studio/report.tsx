@@ -17,7 +17,11 @@ import {
 } from "lucide-react";
 import { groupReport, individual, type Clip, type Kind, type ReportData, type Section } from "./research";
 
-const names = { single: "单场访谈报告", sim: "模拟专家报告", group: "综合访谈报告" };
+const names = {
+  single: "单场访谈报告",
+  sim: "模拟专家报告",
+  group: "综合访谈报告",
+};
 const nums = (i: number) => String(i).padStart(2, "0");
 function Btn({
   id,
@@ -49,13 +53,13 @@ function Btn({
     </Button>
   );
 }
-const liveSteps: [string,string][] = [
+const liveSteps: [string, string][] = [
   ["real-people", "受访者名单"],
   ["real-guide", "访谈问题"],
   ["real-run", "录音访谈"],
   ["real-review", "转录与校对"],
 ];
-const steps:Record<Kind,[string,string][]> = {
+const steps: Record<Kind, [string, string][]> = {
   single: [...liveSteps, ["real-report", "生成报告"]],
   group: [...liveSteps, ["real-report", "综合访谈报告"]],
   sim: [
@@ -80,7 +84,11 @@ function Workbench({
   children: ReactNode;
   version?: number;
 }) {
-  const timeline = steps[kind].map(([id, label]) => ({ id, label, detail: label }));
+  const timeline = steps[kind].map(([id, label]) => ({
+    id,
+    label,
+    detail: label,
+  }));
   return (
     <div className="itv-doc" data-testid={"screen-" + view}>
       <InterviewWorkbenchHeader
@@ -106,7 +114,8 @@ function Workbench({
 }
 const who = (clip: Clip) =>
   clip.person.startsWith("S") && clip.expert !== undefined ? clip.actor.split(" · ")[0] : clip.person;
-const scopeName = (clip: Clip) => (clip.scope === "common" ? "共有题" : clip.scope === "personal" ? "专属题" : "");
+const scopeName = (clip: Clip) =>
+  clip.scope === "common" ? "共有题" : clip.scope === "personal" ? "专属题" : "";
 const questionNumber = (c: Clip) => (scopeName(c) ? scopeName(c) + " · " : "") + "Q" + nums(c.num);
 const stamp = (clip: Clip) => who(clip) + " · " + questionNumber(clip) + (clip.time ? " · " + clip.time : "");
 const respondent = (clip: Clip) => [clip.person, clip.actor].filter(Boolean).join(" · ");
@@ -115,7 +124,8 @@ function groupInfo(group: Clip[]) {
   const first = group[0]!;
   const sameText = group.every((c) => c.q === first.q);
   const count = new Set(group.map((c) => c.person)).size;
-  const caption = (scopeName(first) || "单题记录") + (first.scope === "common" ? " · " + count + " 位作答" : "");
+  const caption =
+    (scopeName(first) || "单题记录") + (first.scope === "common" ? " · " + count + " 位作答" : "");
   const title = sameText ? first.q : "同一问题的不同问法";
   return { first, sameText, caption, title };
 }
@@ -134,7 +144,9 @@ function exportText(data: ReportData, meta: string, clips: Clip[], kind: Kind) {
         [
           "| " + headings.join(" | ") + " |",
           "| " + headings.map(() => "---").join(" | ") + " |",
-          ...s.rows.map((r) => "| " + r.cells.map(safe).join(" | ") + (cited ? " | " + ref(r.refs) : "") + " |"),
+          ...s.rows.map(
+            (r) => "| " + r.cells.map(safe).join(" | ") + (cited ? " | " + ref(r.refs) : "") + " |",
+          ),
         ].join("\n"),
       );
     }
@@ -143,7 +155,9 @@ function exportText(data: ReportData, meta: string, clips: Clip[], kind: Kind) {
       const { caption, title, sameText } = groupInfo(group);
       text.push("### " + caption + "　" + title);
       for (const c of group) {
-        text.push("#### " + (kind === "group" ? respondent(c) : c.actor) + " · " + slot(c) + " " + ref([c.key]));
+        text.push(
+          "#### " + (kind === "group" ? respondent(c) : c.actor) + " · " + slot(c) + " " + ref([c.key]),
+        );
         if (!sameText) text.push(c.q);
         text.push("> " + c.txt.replaceAll("\n", "\n> "));
         if (c.follow) text.push("追问　" + (c.probe || "") + "\n\n> " + c.follow.replaceAll("\n", "\n> "));
@@ -155,7 +169,9 @@ function exportText(data: ReportData, meta: string, clips: Clip[], kind: Kind) {
   if (kind === "sim")
     text.push(
       "## 模拟回答索引",
-      clips.map((c, i) => "- [" + (i + 1) + "] " + c.actor + " · " + questionNumber(c) + "　" + c.q).join("\n"),
+      clips
+        .map((c, i) => "- [" + (i + 1) + "] " + c.actor + " · " + questionNumber(c) + "　" + c.q)
+        .join("\n"),
     );
   else if (kind === "group")
     text.push(
@@ -302,6 +318,22 @@ function Table({
     </div>
   );
 }
+function highlightQuote(value: string, words: string[]) {
+  const nodes: ReactNode[] = [];
+  const lower = value.toLowerCase();
+  let start = 0;
+  for (const word of words) {
+    const index = lower.indexOf(word);
+    if (index >= 0 && index >= start) {
+      nodes.push(
+        value.slice(start, index),
+        <mark key={index}>{value.slice(index, index + word.length)}</mark>,
+      );
+      start = index + word.length;
+    }
+  }
+  return [...nodes, value.slice(start)];
+}
 function Evidence({
   clips,
   context,
@@ -333,17 +365,57 @@ function Evidence({
   const [keyword, query] = useState(""),
     [person, who] = useState(""),
     [only, limit] = useState(false);
+  const [scope, setScope] = useState("");
+  const [notice, notify] = useState("");
+  const cursor = useRef("");
+  const words = keyword.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
   const options = Array.from(new Set(clips.map((c) => c.person)));
+  const reset = () => {
+    query("");
+    who("");
+    limit(false);
+    setScope("");
+  };
+  const copyQuote = async (v: Clip) => {
+    try {
+      await navigator.clipboard.writeText(
+        [
+          sim ? "模拟回答 · " + stamp(v) : stamp(v),
+          v.q,
+          "“" + v.txt + "”",
+          v.follow ? "追问　" + v.probe + "\n“" + v.follow + "”" : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+      notify("已复制 " + stamp(v));
+    } catch {
+      notify("复制失败，请选中引文手动复制。");
+    }
+  };
   const results = clips.filter(
     (c) =>
       (!person || c.person === person) &&
       (!only || !reviewed.includes(c.key)) &&
-      [c.person, c.actor, c.q, c.txt, c.note, c.follow]
-        .join(" ")
-        .toLowerCase()
-        .includes(keyword.trim().toLowerCase()),
+      (!scope || scope === c.scope) &&
+      words.every((word) =>
+        [c.person, c.actor, questionNumber(c), c.q, c.txt, c.note, c.follow, c.probe, c.time]
+          .join(" ")
+          .normalize("NFKC")
+          .toLowerCase()
+          .includes(word),
+      ),
   );
   const count = clips.filter((v) => reviewed.includes(v.key)).length;
+  const jumpOpen = () => {
+    const start = results.findIndex((v) => v.key === cursor.current);
+    for (let offset = 1; offset <= results.length; offset++) {
+      const index = (start + offset) % results.length;
+      if (reviewed.includes(results[index]!.key)) continue;
+      modal.current?.querySelectorAll<HTMLElement>(".rp-item")[index]?.focus();
+      break;
+    }
+  };
   return (
     <dialog
       ref={modal}
@@ -388,9 +460,21 @@ function Evidence({
                 <option value="">全部来源</option>
                 {options.map((v) => (
                   <option key={v} value={v}>
-                    {v}
+                    {v} · {clips.filter((c) => c.person === v).length} 条
                   </option>
                 ))}
+              </select>
+            )}
+            {clips.some((c) => c.scope) && (
+              <select
+                className="v8select"
+                value={scope}
+                aria-label="问题范围"
+                onChange={(e) => setScope(e.target.value)}
+              >
+                <option value="">全部问题</option>
+                <option value="common">共有题</option>
+                <option value="personal">专属题</option>
               </select>
             )}
             <label>
@@ -403,21 +487,18 @@ function Evidence({
               仅未核对
             </label>
             <small role="status">{results.length} 条</small>
+            {results.length > 0 && (keyword || only || scope || person) && (
+              <Btn id="clear-filters" c="text" act={reset}>
+                清除条件
+              </Btn>
+            )}
           </div>
         )}
         <div className="rp-scroll">
           {!results.length && (
             <div className="info">
               没有符合条件的材料。
-              <Btn
-                id="ev-reset"
-                c="text"
-                act={() => {
-                  query("");
-                  who("");
-                  limit(false);
-                }}
-              >
+              <Btn id="ev-reset" c="text" act={reset}>
                 清除条件
               </Btn>
             </div>
@@ -425,7 +506,14 @@ function Evidence({
           {results.map((v) => {
             const done = reviewed.includes(v.key);
             return (
-              <div className="rp-item" key={v.key}>
+              <div
+                className="rp-item"
+                key={v.key}
+                tabIndex={-1}
+                onFocus={() => {
+                  cursor.current = v.key;
+                }}
+              >
                 <div className="between">
                   <strong>{sim ? v.actor : v.person + "　" + v.actor}</strong>
                   <small>
@@ -434,7 +522,7 @@ function Evidence({
                   </small>
                 </div>
                 <p className="rp-q">{v.q}</p>
-                <blockquote>{v.txt}</blockquote>
+                <blockquote>{highlightQuote(v.txt, words)}</blockquote>
                 {v.follow && (
                   <>
                     <p className="rp-q">追问　{v.probe}</p>
@@ -442,10 +530,18 @@ function Evidence({
                   </>
                 )}
                 {v.note && <p className="rp-q">研究员笔记　{v.note}</p>}
-                <div className="between">
-                  <Btn id={"review-" + v.key} c={"rp-check " + (done ? "rp-done" : "")} act={() => mark(v.key)}>
+                <div className="between wrap">
+                  <Btn
+                    id={"review-" + v.key}
+                    c={"rp-check " + (done ? "rp-done" : "")}
+                    act={() => mark(v.key)}
+                  >
                     <span>{done && <Check />}</span>
                     {done ? "已核对" : "标为已核对"}
+                  </Btn>
+                  <Btn id={"quote-" + v.key} c="plain" act={() => void copyQuote(v)}>
+                    <Copy />
+                    复制引文
                   </Btn>
                   {original && (
                     <Btn
@@ -465,10 +561,21 @@ function Evidence({
             );
           })}
         </div>
-        <div className="rp-foot between">
+        <div className="rp-foot between wrap">
+          <progress className="answer-progress" aria-label="来源核对进度" max={clips.length} value={count} />
+          {notice && (
+            <small role="status" className="ev-notice">
+              {notice}
+            </small>
+          )}
           <small>
             本组已核对 {count} / {clips.length} 条
           </small>
+          {results.some((v) => !reviewed.includes(v.key)) && (
+            <Btn id="next-unchecked" c="text" act={jumpOpen}>
+              下一条未核对
+            </Btn>
+          )}
           <Btn id="close-proof" c="black" act={close}>
             返回正文
           </Btn>
@@ -496,7 +603,10 @@ export function DocumentView(props: DocProps) {
   const { kind, clips, name, brief, original, startReal, view, goStep } = props;
   const sim = kind === "sim",
     group = kind === "group";
-  const [drawer, setDrawer] = useState<{ clips: Clip[]; context: string } | null>(null),
+  const [drawer, setDrawer] = useState<{
+      clips: Clip[];
+      context: string;
+    } | null>(null),
     [reviewed, mark] = useState<string[]>([]);
   const [toc, showToc] = useState(false),
     [active, select] = useState(0),
@@ -521,7 +631,14 @@ export function DocumentView(props: DocProps) {
           " 位数字专家　·　" +
           clips.length +
           " 条模拟回答　·　无真人样本"
-        : "已校对" + "　·　" + clips[0]?.person + " " + clips[0]?.actor + "　·　" + clips.length + " 条已确认回答") +
+        : "已校对" +
+          "　·　" +
+          clips[0]?.person +
+          " " +
+          clips[0]?.actor +
+          "　·　" +
+          clips.length +
+          " 条已确认回答") +
     "　·　v" +
     props.version +
     ".0";
@@ -532,7 +649,9 @@ export function DocumentView(props: DocProps) {
     showToc(false);
     select(i);
     requestAnimationFrame(() =>
-      document.getElementById(i === nav.length - 1 ? appendixId : "rp-s" + i)?.scrollIntoView({ block: "start" }),
+      document
+        .getElementById(i === nav.length - 1 ? appendixId : "rp-s" + i)
+        ?.scrollIntoView({ block: "start" }),
     );
   };
   useEffect(() => {
@@ -570,7 +689,8 @@ export function DocumentView(props: DocProps) {
       if (!list) return;
       list.style.transform = "";
       const box = list.getBoundingClientRect();
-      const shift = box.left < 10 ? 10 - box.left : box.right > innerWidth - 10 ? innerWidth - box.right - 10 : 0;
+      const shift =
+        box.left < 10 ? 10 - box.left : box.right > innerWidth - 10 ? innerWidth - box.right - 10 : 0;
       list.style.transform = "translateX(" + shift + "px)";
     };
     place();
@@ -590,7 +710,9 @@ export function DocumentView(props: DocProps) {
     pop("");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob([exportText(data, meta, clips, kind)], { type: "text/markdown;charset=utf-8" }),
+      new Blob([exportText(data, meta, clips, kind)], {
+        type: "text/markdown;charset=utf-8",
+      }),
     );
     a.download = name + " · " + names[kind] + ".md";
     a.click();

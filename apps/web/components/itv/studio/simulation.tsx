@@ -247,8 +247,9 @@ function Picker({
         ) : (
           <Section title="预计回答" Icon={ClipboardList}>
             <p>
-              共有题 {owned(items, null).length} 道，另有 {total - selected.length * owned(items, null).length}{" "}
-              道专属题，共 {total} 条回答。可在下一步按专家调整。
+              共有题 {owned(items, null).length} 道，另有{" "}
+              {total - selected.length * owned(items, null).length} 道专属题，共 {total}{" "}
+              条回答。可在下一步按专家调整。
             </p>
           </Section>
         )}
@@ -323,7 +324,11 @@ function Interview({
   const selectExpert = (e: number) => {
     const same = listFor(e).findIndex((q) => q.id === activeItem?.id);
     const firstPersonal = listFor(e).findIndex((q) => q.owner === e);
-    commit({ ...s, expert: e, position: same !== -1 ? same : Math.max(0, firstPersonal) });
+    commit({
+      ...s,
+      expert: e,
+      position: same !== -1 ? same : Math.max(0, firstPersonal),
+    });
   };
   const canRun = validPlan(items, selected);
   const confirmGuide = () => {
@@ -334,8 +339,8 @@ function Interview({
     commit({ ...s, locked: true, position: 0 });
     next("sim-run");
   };
-  const saveItems = (changed: Item[]) => {
-    commit(revise(s, changed));
+  const saveItems = (changed: Item[], focus = s.expert) => {
+    commit({ ...revise(s, changed), expert: focus });
     pop(locked ? "已创建新修订，上一版提纲和回答已保留" : "提纲已更新");
   };
   if (view === "sim-people" || !selected.length)
@@ -463,12 +468,23 @@ function Interview({
         const updated = { ...state.entries };
         const nextDrafts = { ...state.drafts };
         const answers = local
-          ? qs.map((q) => ({ questionId: q.id, answer: guestAnswer(profiles[member]!, q, study, probe) }))
+          ? qs.map((q) => ({
+              questionId: q.id,
+              answer: guestAnswer(profiles[member]!, q, study, probe),
+            }))
           : interview.operations.simulateStudioAnswers.out.parse(
-              await apiRequest("/interviews/digital/" + encodeURIComponent(interviewId) + "/studio/simulate", {
-                method: "POST",
-                body: { member, questionIds: qs.map((q) => q.id), expectedVersion: await flush(), probe },
-              }),
+              await apiRequest(
+                "/interviews/digital/" + encodeURIComponent(interviewId) + "/studio/simulate",
+                {
+                  method: "POST",
+                  body: {
+                    member,
+                    questionIds: qs.map((q) => q.id),
+                    expectedVersion: await flush(),
+                    probe,
+                  },
+                },
+              ),
             ).items;
         if (!mounted.current) return;
         for (const q of qs) {
@@ -486,7 +502,12 @@ function Interview({
             history: [...history, { ver: version, items, members: selected, answers: entries }],
             version: version + 1,
           };
-        state = { ...state, entries: updated, drafts: nextDrafts, generated: false };
+        state = {
+          ...state,
+          entries: updated,
+          drafts: nextDrafts,
+          generated: false,
+        };
         commit(state);
         await flush();
       }
@@ -506,6 +527,10 @@ function Interview({
       }
     }
   };
+  const nextGap = sq
+    .map((_, i) => (i + question + 1) % sq.length)
+    .find((i) => i !== question && !readAnswer(entries, expert, sq[i]!));
+  const sendProbe = () => generate([expert], activeItem, false, ask.trim() || probeText);
   const one = (retry = false) => generate([expert], activeItem, retry);
   const runAll = (only?: number, replace = false) =>
     generate(only === undefined ? selected : [only], undefined, replace);
@@ -549,7 +574,9 @@ function Interview({
           action={
             <B id="all" c="black" act={() => runAll()} off={busy || countS === total}>
               <Sparkles />
-              {countS === total ? "全部回答已生成" : countS ? "生成剩余回答" : "一键生成全部回答"}
+              {countS === total
+                ? "全部回答已生成"
+                : (countS ? "生成剩余回答" : "一键生成全部回答") + " · " + (total - countS) + " 条"}
             </B>
           }
         >
@@ -558,6 +585,7 @@ function Interview({
         {status && <p role="status">{status}</p>}
         {error && <p role="alert">{error}</p>}
         <fieldset disabled={busy} style={{ minWidth: 0, margin: 0, padding: 0, border: "none" }}>
+          <progress className="answer-progress" aria-label="模拟回答进度" max={total} value={countS} />
           {expertButtons}
           <div className="between wrap qbar">
             <div className="row wrap" data-testid="current-scope">
@@ -569,7 +597,12 @@ function Interview({
                 {qid(question)}　{activeItem.label}
               </span>
             </div>
-            <div className="row">
+            <div className="row wrap">
+              {nextGap !== undefined && (
+                <B c="plain" id="next-gap" act={() => Q(nextGap)}>
+                  下一道未答题
+                </B>
+              )}
               <B
                 c="plain"
                 id="sim-prev"
@@ -627,27 +660,38 @@ function Interview({
                 <B
                   c="text"
                   id="prefill"
+                  off={ask.includes(probeText) || ask.trim().length + probeText.length + 1 > 2000}
                   act={() => setAsk(ask.trim() ? ask.trim() + "\n" + probeText : probeText)}
                 >
                   {ask.trim() ? "追加建议追问" : "填入建议追问"}
                 </B>
               </div>
+              <div className="row wrap">
+                <small>{ask.length} / 2000 · Ctrl / ⌘ + Enter 发送</small>
+                {ask && (
+                  <B c="text" id="clear-probe" act={() => setAsk("")}>
+                    清空追问
+                  </B>
+                )}
+              </div>
               <div className="ask">
                 <Textarea
                   data-testid="probe"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void sendProbe();
+                    }
+                  }}
                   aria-label="追问"
                   value={ask}
                   maxLength={2000}
                   onChange={(e) => setAsk(e.target.value)}
                   placeholder={probeText}
                 />
-                <B
-                  id="ask"
-                  c="purple-button"
-                  act={() => generate([expert], activeItem, false, ask.trim() || probeText)}
-                >
+                <B id="ask" c="purple-button" act={sendProbe}>
                   <Send />
-                  模拟追问
+                  {ask.trim() ? "模拟追问" : "发送建议追问"}
                 </B>
               </div>
             </>
@@ -706,6 +750,14 @@ function Interview({
                         key={q.id}
                         c={"run-item " + (i === question ? "active-question" : "")}
                         id={"jump-" + i}
+                        pressed={question === i}
+                        tip={
+                          qid(i) +
+                          " " +
+                          q.label +
+                          " " +
+                          (readAnswer(entries, expert, q) ? "已回答" : "未回答")
+                        }
                         act={() => {
                           Q(i);
                         }}

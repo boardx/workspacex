@@ -26,6 +26,14 @@ export function DigitalInterviewCreateModal({
           data-testid="itv-create-dialog"
           className="fixed inset-0 z-50 overflow-auto bg-card"
           aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            e.preventDefault();
+            const confirmation = document.querySelector<HTMLDialogElement>(
+              '[data-testid="screen-start"] dialog[open]',
+            );
+            if (confirmation) confirmation.close();
+            else document.querySelector<HTMLButtonElement>('[data-testid="cancel-start"]')?.click();
+          }}
           onOpenAutoFocus={(e) => {
             focus.current = document.activeElement as HTMLElement;
             e.preventDefault();
