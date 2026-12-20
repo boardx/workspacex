@@ -25,7 +25,7 @@ export function GuidedResearchSixStepShell({
   onBack,
   onNavigate,
   onHistoryNavigate,
-  hideSteps = false,
+  hideSteps = available.length === 0,
   main: content,
   assistant,
   assistantOpen: controlledAssistantOpen,

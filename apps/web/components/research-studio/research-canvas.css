@@ -22,8 +22,21 @@
  .research-split { display:flex; flex-direction:column; height:calc(100dvh - 88px); gap:6px }
  .research-chat { display:contents }
  .research-split .research-chat { padding:0 }
- .research-split .research-chat > div:first-child > :not(button) { display:none }
+ .research-split .research-context > :not(button,[data-report-plan=active]) { display:none }
  .research-split .research-chat button { padding:12px 18px }
+ /* The open paper already shows the topic. Keep the plan and source count in one row. */
+ .research-split .research-context:has([data-report-plan=active]) {
+   display:flex; align-items:flex-start; justify-content:space-between; gap:6px;
+   max-height:32dvh; padding-block:0;
+ }
+ .research-split .research-context [data-report-plan=active] { margin:0; flex:none }
+ .research-split .research-context [data-report-plan=active][open] { width:100% }
+ .research-split .research-context [data-report-plan=active][open] ~ .research-result { display:none }
+ .research-split .research-context [data-report-plan=active] ~ .research-result {
+   width:auto; min-height:40px; margin:0; padding:5px 12px; align-items:center;
+ }
+ .research-split .research-context [data-report-plan=active] ~ .research-result :is(svg, [title]) { display:none }
+ .research-split .research-context [data-report-plan=active] ~ .research-result .research-caption { margin-top:0; font-size:12px }
  .research-split .research-composer { order:2; max-height:40dvh }
  .research-split .research-composer textarea { min-height:40px; max-height:14dvh }
  .research-paper { border-radius:24px; order:1; flex:1; min-height:200px; container-type:size }
@@ -167,6 +180,7 @@ button.research-start:hover { background:#93cdff }
  .research-paper-tools>button:last-child { grid-area:close }
  .research-paper-tools>.canvas-tools { grid-area:tools }
  .research-paper-tools>.research-paper-more { grid-area:more }
+ .research-paper-tools:not(:has(.canvas-share)) { display:flex }
 }
 @container (max-width: 350px) {
  .canvas-tools>div>button>svg { display:none }
