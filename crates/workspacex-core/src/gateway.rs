@@ -601,10 +601,13 @@ async fn core_models_status(
     let ollama_error_opt = resolved_base.as_ref().err().copied();
     let sd_cli_path = crate::models::find_sdcpp_cli_binary(&state.data_root_dir);
 
+    let ollama_bootstrap = current_ollama_bootstrap_status();
+
     Json(json!({
         "ok": true,
         "isolated_mode": isolated,
         "ollama_running": ollama_running,
+        "ollama_bootstrap": ollama_bootstrap,
         "ollama_url": ollama_url_opt,
         "ollama_error": ollama_error_opt,
         "models": models,
@@ -972,7 +975,7 @@ async fn core_models_delete(
     }
 }
 
-fn ollama_binary_candidates() -> Vec<String> {
+pub fn ollama_binary_candidates() -> Vec<String> {
     let mut candidates: Vec<String> = Vec::new();
     for env_key in ["WORKSPACEX_OLLAMA_BIN", "AIDT_OLLAMA_BIN"] {
         if let Ok(val) = std::env::var(env_key) {
@@ -1036,10 +1039,54 @@ fn ollama_binary_candidates() -> Vec<String> {
     candidates
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct OllamaBootstrapStatus {
+    pub status: String, // "idle" | "downloading" | "extracting" | "starting" | "ready" | "error"
+    pub percent: u8,
+    pub message: String,
+    pub error: Option<String>,
+}
+
+impl Default for OllamaBootstrapStatus {
+    fn default() -> Self {
+        Self {
+            status: "idle".to_string(),
+            percent: 0,
+            message: String::new(),
+            error: None,
+        }
+    }
+}
+
+fn ollama_bootstrap_state() -> &'static std::sync::Mutex<OllamaBootstrapStatus> {
+    static STATE: std::sync::OnceLock<std::sync::Mutex<OllamaBootstrapStatus>> =
+        std::sync::OnceLock::new();
+    STATE.get_or_init(|| std::sync::Mutex::new(OllamaBootstrapStatus::default()))
+}
+
+fn set_ollama_bootstrap_status(status: &str, percent: u8, message: &str, error: Option<String>) {
+    if let Ok(mut g) = ollama_bootstrap_state().lock() {
+        g.status = status.to_string();
+        g.percent = percent;
+        g.message = message.to_string();
+        g.error = error;
+    }
+}
+
+pub fn current_ollama_bootstrap_status() -> OllamaBootstrapStatus {
+    ollama_bootstrap_state()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+pub const OLLAMA_WINDOWS_OSS_URL: &str =
+    "https://files.workspacex.cn/workspacex/runtime/ollama-windows-amd64.zip";
+
 /// Transparently checks whether local Ollama is reachable and, if not, silently launches
 /// `ollama serve` in the background (with `CREATE_NO_WINDOW` on Windows so no CMD window flashes).
 /// Returns `Ok(true)` if Ollama was newly started and became ready, `Ok(false)` if it was already
-/// running, or `Err(reason)` if Ollama is not installed or still warming up.
+/// running, or `Err(reason)` if Ollama is not installed or exited early.
 pub async fn ensure_ollama_running_silent(
     client: &reqwest::Client,
     base_url: &str,
@@ -1054,31 +1101,41 @@ pub async fn ensure_ollama_running_silent(
         .map(|r| r.status().is_success())
         .unwrap_or(false)
     {
+        set_ollama_bootstrap_status("ready", 100, "本地 AI 引擎已就绪", None);
         return Ok(false);
     }
 
-    let mut spawned = false;
+    set_ollama_bootstrap_status("starting", 95, "正在后台启动本地 AI 引擎…", None);
+    let mut spawned_child: Option<std::process::Child> = None;
     for bin in ollama_binary_candidates() {
+        let bin_path = std::path::Path::new(&bin);
+        if (bin.contains('/') || bin.contains('\\')) && !bin_path.is_file() {
+            continue;
+        }
         let mut cmd = std::process::Command::new(&bin);
         cmd.arg("serve")
+            .env("OLLAMA_HOST", "127.0.0.1:11434")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
+        if let Some(parent) = bin_path.parent().filter(|p| p.is_dir()) {
+            cmd.current_dir(parent);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            // CREATE_NO_WINDOW keeps background Ollama completely invisible on Windows.
-            cmd.creation_flags(0x0800_0000);
+            // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP keeps background Ollama invisible & detached.
+            cmd.creation_flags(0x0800_0000 | 0x0000_0200);
         }
-        if cmd.spawn().is_ok() {
-            spawned = true;
+        if let Ok(child) = cmd.spawn() {
+            spawned_child = Some(child);
             break;
         }
     }
 
-    if !spawned {
+    let Some(mut child) = spawned_child else {
         return Err("OLLAMA_NOT_INSTALLED".to_string());
-    }
+    };
 
     for _ in 0..max_wait_polls {
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -1090,11 +1147,28 @@ pub async fn ensure_ollama_running_silent(
             .map(|r| r.status().is_success())
             .unwrap_or(false)
         {
+            set_ollama_bootstrap_status("ready", 100, "本地 AI 引擎已就绪", None);
             return Ok(true);
+        }
+        if let Ok(Some(exit_status)) = child.try_wait() {
+            let reason = format!("OLLAMA_EXITED_EARLY:{}", exit_status.code().unwrap_or(-1));
+            set_ollama_bootstrap_status(
+                "error",
+                0,
+                "本地 AI 引擎启动异常退出，请重试",
+                Some(reason.clone()),
+            );
+            return Err(reason);
         }
     }
 
-    Err("OLLAMA_STARTING".to_string())
+    set_ollama_bootstrap_status(
+        "error",
+        0,
+        "本地 AI 引擎启动超时，请点击刷新重试",
+        Some("OLLAMA_START_TIMEOUT".to_string()),
+    );
+    Err("OLLAMA_START_TIMEOUT".to_string())
 }
 
 #[cfg(target_os = "windows")]
@@ -1107,15 +1181,20 @@ fn managed_windows_ollama_dir() -> Option<std::path::PathBuf> {
 }
 
 /// Ensures local Ollama is installed and running silently with zero user intervention.
-/// On Windows, if `ollama.exe` is not yet installed anywhere on the machine, automatically
-/// downloads and extracts the portable `ollama-windows-amd64.zip` into
-/// `%USERPROFILE%\.workspacex\runtime\ollama` (no UAC prompt, no terminal window) and launches
-/// `ollama.exe serve` silently in the background.
+/// Guarded by a single-flight mutex so startup hook, UI retry, and model pulls never race
+/// on the portable zip file. Downloads from Aliyun OSS (`files.workspacex.cn`) first.
 pub async fn ensure_ollama_installed_and_running_silent(
     client: &reqwest::Client,
     base_url: &str,
     max_wait_polls: usize,
 ) -> Result<bool, String> {
+    static BOOTSTRAP_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
+        std::sync::OnceLock::new();
+    let _guard = BOOTSTRAP_LOCK
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
+
     match ensure_ollama_running_silent(client, base_url, max_wait_polls).await {
         Ok(started) => return Ok(started),
         Err(err) if err != "OLLAMA_NOT_INSTALLED" => return Err(err),
@@ -1139,24 +1218,50 @@ pub async fn ensure_ollama_installed_and_running_silent(
             let zip_part = install_dir.join("ollama-windows-amd64.zip.part");
             let zip_final = install_dir.join("ollama-windows-amd64.zip");
             let download_urls = [
+                OLLAMA_WINDOWS_OSS_URL,
                 "https://gh-proxy.com/https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip",
                 "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip",
             ];
             let dl_client = reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(20))
-                .timeout(Duration::from_secs(600))
+                .connect_timeout(Duration::from_secs(15))
+                .timeout(Duration::from_secs(900))
                 .build()
                 .unwrap_or_else(|_| client.clone());
 
+            set_ollama_bootstrap_status("downloading", 1, "正在从高速 OSS 镜像自动准备本地 AI 引擎…", None);
             let mut downloaded = false;
             for url in download_urls {
-                let Ok(resp) = dl_client.get(url).send().await else {
+                let existing_len = tokio::fs::metadata(&zip_part)
+                    .await
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                let mut req = dl_client.get(url);
+                if existing_len > 0 {
+                    req = req.header("Range", format!("bytes={existing_len}-"));
+                }
+                let Ok(resp) = req.send().await else {
                     continue;
                 };
-                if !resp.status().is_success() {
+                let status = resp.status();
+                if !status.is_success() {
                     continue;
                 }
-                let Ok(mut file) = tokio::fs::File::create(&zip_part).await else {
+                let is_partial = status == reqwest::StatusCode::PARTIAL_CONTENT;
+                let total_bytes = resp
+                    .content_length()
+                    .map(|cl| if is_partial { existing_len + cl } else { cl })
+                    .unwrap_or(0);
+                let mut written: u64 = if is_partial { existing_len } else { 0 };
+                let file_res = if is_partial {
+                    tokio::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&zip_part)
+                        .await
+                } else {
+                    tokio::fs::File::create(&zip_part).await
+                };
+                let Ok(mut file) = file_res else {
                     continue;
                 };
                 let mut stream = resp.bytes_stream();
@@ -1168,6 +1273,16 @@ pub async fn ensure_ollama_installed_and_running_silent(
                                 write_ok = false;
                                 break;
                             }
+                            written += chunk.len() as u64;
+                            if total_bytes > 0 {
+                                let pct = ((written.saturating_mul(90)) / total_bytes).min(90) as u8;
+                                set_ollama_bootstrap_status(
+                                    "downloading",
+                                    pct,
+                                    &format!("正在从 OSS 下载本地 AI 引擎（{pct}%）…"),
+                                    None,
+                                );
+                            }
                         }
                         Err(_) => {
                             write_ok = false;
@@ -1177,17 +1292,23 @@ pub async fn ensure_ollama_installed_and_running_silent(
                 }
                 let _ = file.flush().await;
                 drop(file);
-                if write_ok && tokio::fs::rename(&zip_part, &zip_final).await.is_ok() {
+                if write_ok && written > 10_000_000 && tokio::fs::rename(&zip_part, &zip_final).await.is_ok() {
                     downloaded = true;
                     break;
                 }
-                let _ = tokio::fs::remove_file(&zip_part).await;
             }
 
             if !downloaded {
+                set_ollama_bootstrap_status(
+                    "error",
+                    0,
+                    "本地 AI 引擎下载失败，请检查网络后重试",
+                    Some("OLLAMA_AUTO_DOWNLOAD_FAILED".to_string()),
+                );
                 return Err("OLLAMA_AUTO_DOWNLOAD_FAILED".to_string());
             }
 
+            set_ollama_bootstrap_status("extracting", 92, "正在解压本地 AI 引擎…", None);
             let ps_script = format!(
                 "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
                 zip_final.to_string_lossy().replace('\'', "''"),
@@ -1209,15 +1330,27 @@ pub async fn ensure_ollama_installed_and_running_silent(
             let _ = tokio::fs::remove_file(&zip_final).await;
 
             if !extract_ok || !exe_path.is_file() {
+                set_ollama_bootstrap_status(
+                    "error",
+                    0,
+                    "本地 AI 引擎解压失败，请检查磁盘空间后重试",
+                    Some("OLLAMA_AUTO_EXTRACT_FAILED".to_string()),
+                );
                 return Err("OLLAMA_AUTO_EXTRACT_FAILED".to_string());
             }
         }
 
-        return ensure_ollama_running_silent(client, base_url, max_wait_polls.max(40)).await;
+        return ensure_ollama_running_silent(client, base_url, max_wait_polls.max(60)).await;
     }
 
     #[cfg(not(target_os = "windows"))]
     {
+        set_ollama_bootstrap_status(
+            "error",
+            0,
+            "未检测到本地 AI 引擎",
+            Some("OLLAMA_NOT_INSTALLED".to_string()),
+        );
         Err("OLLAMA_NOT_INSTALLED".to_string())
     }
 }

@@ -956,40 +956,67 @@ rm -f "$0"
     )
 }
 
+fn strip_windows_verbatim_prefix_str(raw: &str) -> String {
+    if let Some(unc_rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{unc_rest}");
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        return rest.to_string();
+    }
+    raw.to_string()
+}
+
 pub fn generate_windows_update_script(installer_path: &str, target_exe: &str) -> String {
+    let clean_installer = strip_windows_verbatim_prefix_str(installer_path);
+    let clean_target = strip_windows_verbatim_prefix_str(target_exe);
     format!(
         "@echo off\r\n\
+chcp 65001 >nul\r\n\
 setlocal\r\n\
 set \"INSTALLER={installer}\"\r\n\
 set \"TARGET_EXE={target_exe}\"\r\n\
 set \"LOG=%TEMP%\\workspacex-auto-update.log\"\r\n\
 echo [%DATE% %TIME%] Start WorkspaceX Windows NSIS self-update >> \"%LOG%\"\r\n\
-timeout /t 2 /nobreak >nul\r\n\
-taskkill /IM workspacex-desktop-tauri.exe /F >nul 2>&1\r\n\
-taskkill /IM WorkspaceX.exe /F >nul 2>&1\r\n\
-taskkill /IM workspacex-core.exe /F >nul 2>&1\r\n\
-timeout /t 1 /nobreak >nul\r\n\
-\"%INSTALLER%\" /S\r\n\
+echo [%DATE% %TIME%] INSTALLER=%INSTALLER% TARGET_EXE=%TARGET_EXE% >> \"%LOG%\"\r\n\
+ping 127.0.0.1 -n 4 >nul\r\n\
+taskkill /T /IM workspacex-desktop-tauri.exe /F >nul 2>&1\r\n\
+taskkill /T /IM WorkspaceX.exe /F >nul 2>&1\r\n\
+taskkill /T /IM workspacex-core.exe /F >nul 2>&1\r\n\
+taskkill /T /IM aidt-engine.exe /F >nul 2>&1\r\n\
+ping 127.0.0.1 -n 3 >nul\r\n\
+start \"\" /wait \"%INSTALLER%\" /S\r\n\
 set \"EXIT_CODE=%ERRORLEVEL%\"\r\n\
-echo [%DATE% %TIME%] Installer exit code: %EXIT_CODE% >> \"%LOG%\"\r\n\
+echo [%DATE% %TIME%] Silent installer exit code: %EXIT_CODE% >> \"%LOG%\"\r\n\
 if not \"%EXIT_CODE%\"==\"0\" (\r\n\
-  echo [%DATE% %TIME%] Installer failed or was cancelled (exit=%EXIT_CODE%); keeping existing installation >> \"%LOG%\"\r\n\
-  if not \"%TARGET_EXE%\"==\"\" if exist \"%TARGET_EXE%\" start \"\" \"%TARGET_EXE%\"\r\n\
+  echo [%DATE% %TIME%] Silent install failed (exit=%EXIT_CODE%); launching interactive installer >> \"%LOG%\"\r\n\
+  if exist \"%INSTALLER%\" (\r\n\
+    start \"\" \"%INSTALLER%\"\r\n\
+  ) else if not \"%TARGET_EXE%\"==\"\" if exist \"%TARGET_EXE%\" (\r\n\
+    start \"\" \"%TARGET_EXE%\"\r\n\
+  )\r\n\
   del /f /q \"%~f0\" >nul 2>&1\r\n\
   exit /b %EXIT_CODE%\r\n\
 )\r\n\
-timeout /t 1 /nobreak >nul\r\n\
+ping 127.0.0.1 -n 3 >nul\r\n\
 if not \"%TARGET_EXE%\"==\"\" if exist \"%TARGET_EXE%\" (\r\n\
   start \"\" \"%TARGET_EXE%\"\r\n\
+) else if exist \"%LOCALAPPDATA%\\WorkspaceX\\workspacex-desktop-tauri.exe\" (\r\n\
+  start \"\" \"%LOCALAPPDATA%\\WorkspaceX\\workspacex-desktop-tauri.exe\"\r\n\
+) else if exist \"%LOCALAPPDATA%\\WorkspaceX\\WorkspaceX.exe\" (\r\n\
+  start \"\" \"%LOCALAPPDATA%\\WorkspaceX\\WorkspaceX.exe\"\r\n\
+) else if exist \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\workspacex-desktop-tauri.exe\" (\r\n\
+  start \"\" \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\workspacex-desktop-tauri.exe\"\r\n\
 ) else if exist \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\WorkspaceX.exe\" (\r\n\
   start \"\" \"%LOCALAPPDATA%\\Programs\\WorkspaceX\\WorkspaceX.exe\"\r\n\
+) else if exist \"%ProgramFiles%\\WorkspaceX\\workspacex-desktop-tauri.exe\" (\r\n\
+  start \"\" \"%ProgramFiles%\\WorkspaceX\\workspacex-desktop-tauri.exe\"\r\n\
 ) else if exist \"%ProgramFiles%\\WorkspaceX\\WorkspaceX.exe\" (\r\n\
   start \"\" \"%ProgramFiles%\\WorkspaceX\\WorkspaceX.exe\"\r\n\
 )\r\n\
 echo [%DATE% %TIME%] Relaunched WorkspaceX >> \"%LOG%\"\r\n\
 del /f /q \"%~f0\" >nul 2>&1\r\n",
-        installer = installer_path,
-        target_exe = target_exe,
+        installer = clean_installer,
+        target_exe = clean_target,
     )
 }
 
@@ -1013,12 +1040,15 @@ fn detect_macos_target_app() -> PathBuf {
 fn detect_windows_target_exe() -> String {
     if let Ok(exe) = std::env::current_exe() {
         for anc in exe.ancestors().take(4) {
-            for name in ["WorkspaceX.exe", "workspacex-desktop-tauri.exe"] {
+            for name in ["workspacex-desktop-tauri.exe", "WorkspaceX.exe"] {
                 let cand = anc.join(name);
                 if cand.is_file() {
-                    return cand.to_string_lossy().to_string();
+                    return strip_windows_verbatim_prefix_str(&cand.to_string_lossy());
                 }
             }
+        }
+        if exe.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("exe")).unwrap_or(false) {
+            return strip_windows_verbatim_prefix_str(&exe.to_string_lossy());
         }
     }
     String::new()
@@ -2035,14 +2065,21 @@ mod tests {
         assert!(mac.contains("rolling back $BACKUP_APP -> $TARGET_APP"));
 
         let win = generate_windows_update_script(
-            "C:\\Users\\test\\Downloads\\WorkspaceX-Setup-0.4.0.exe",
-            "C:\\Program Files\\WorkspaceX\\WorkspaceX.exe",
+            r"\\?\C:\Users\测试\Downloads\WorkspaceX-Setup-0.4.0.exe",
+            r"\\?\C:\Users\测试\AppData\Local\WorkspaceX\workspacex-desktop-tauri.exe",
         );
-        assert!(win.contains("\"%INSTALLER%\" /S"));
+        assert!(win.contains("chcp 65001 >nul"));
+        assert!(!win.contains(r"\\?\"));
+        assert!(win.contains("ping 127.0.0.1 -n 4 >nul"));
+        assert!(!win.contains("timeout /t"));
+        assert!(win.contains("start \"\" /wait \"%INSTALLER%\" /S"));
         assert!(!win.contains("/VERYSILENT"));
         assert!(win.contains("set \"EXIT_CODE=%ERRORLEVEL%\""));
         assert!(win.contains("if not \"%EXIT_CODE%\"==\"0\""));
-        assert!(win.contains("taskkill /IM WorkspaceX.exe /F"));
+        assert!(win.contains("taskkill /T /IM workspacex-desktop-tauri.exe /F"));
+        assert!(win.contains("taskkill /T /IM WorkspaceX.exe /F"));
+        assert!(win.contains("taskkill /T /IM aidt-engine.exe /F"));
+        assert!(win.contains(r"%LOCALAPPDATA%\WorkspaceX\workspacex-desktop-tauri.exe"));
         assert!(win.contains("del /f /q \"%~f0\""));
     }
 

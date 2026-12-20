@@ -227,6 +227,7 @@ fn cancel_update(state: State<'_, AppCoreState>) -> UpdateDownloadState {
 
 #[tauri::command]
 fn install_update(
+    app: tauri::AppHandle,
     state: State<'_, AppCoreState>,
     file_path: Option<String>,
     reveal: Option<bool>,
@@ -237,12 +238,23 @@ fn install_update(
             "isolated-preview: update install is disabled in isolated-preview mode".to_string(),
         );
     }
-    state.updater.install_update(InstallUpdateRequest {
+    let res = state.updater.install_update(InstallUpdateRequest {
         file_path,
         reveal: reveal.unwrap_or(false),
         dry_run: dry_run.unwrap_or(false),
         platform_override: None,
-    })
+    })?;
+    // Gracefully exit the desktop app shortly after returning the IPC response so
+    // `shutdown_core_resources` stops bundled `node.exe` / `aidt-engine.exe` / gateway cleanly
+    // and releases all file locks before the Windows NSIS (or macOS DMG) updater overwrites files.
+    if res.ok && res.auto_install && !res.dry_run {
+        let app_clone = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(450));
+            app_clone.exit(0);
+        });
+    }
+    Ok(res)
 }
 
 /// Strips the Windows verbatim UNC prefix (`\\?\`) returned by `std::fs::canonicalize()`

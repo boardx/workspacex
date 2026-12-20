@@ -44,8 +44,40 @@ use tokio::io::AsyncWriteExt;
 use tokio::task::JoinHandle;
 
 pub const RECOMMENDED_LOCAL_MODEL: &str = "qwen3.5:4b";
+pub const DEFAULT_OSS_MODELS_BASE: &str = "https://files.workspacex.cn/workspacex/models";
+pub const DEFAULT_OSS_RUNTIME_BASE: &str = "https://files.workspacex.cn/workspacex/runtime";
 pub const DEFAULT_HF_MIRROR: &str = "https://hf-mirror.com";
 pub const UPSTREAM_HF_BASE: &str = "https://huggingface.co";
+
+/// Returns the primary Aliyun OSS GGUF URL for Ollama catalog models so China Windows/macOS
+/// users download from high-speed domestic OSS CDN and register locally via `ollama create`
+/// without depending on `registry.ollama.ai`.
+pub fn oss_ollama_gguf_spec(ollama_name: &str) -> Option<(&'static str, &'static str)> {
+    match ollama_name.trim() {
+        "qwen3.5:4b" => Some((
+            "qwen3.5-4b",
+            "https://files.workspacex.cn/workspacex/models/ollama/qwen3.5-4b/model.gguf",
+        )),
+        "qwen3-embedding:0.6b" => Some((
+            "qwen3-embedding-0.6b",
+            "https://files.workspacex.cn/workspacex/models/ollama/qwen3-embedding-0.6b/model.gguf",
+        )),
+        _ => None,
+    }
+}
+
+/// Computes the primary Aliyun OSS mirror URL for any default `hf-mirror.com` file URL.
+/// Returns `None` when a custom `WORKSPACEX_HF_MIRROR` or loopback mock mirror is active.
+pub fn oss_hf_primary_url(url: &str) -> Option<String> {
+    if let Ok(env_m) = std::env::var("WORKSPACEX_HF_MIRROR") {
+        let trimmed = env_m.trim().trim_end_matches('/');
+        if !trimmed.is_empty() && trimmed != DEFAULT_HF_MIRROR {
+            return None;
+        }
+    }
+    url.strip_prefix("https://hf-mirror.com/")
+        .map(|rest| format!("{DEFAULT_OSS_MODELS_BASE}/hf/{rest}"))
+}
 
 #[derive(Clone, Debug)]
 pub struct CatalogItem {
@@ -1445,11 +1477,19 @@ pub fn spawn_model_pull_task(
             }
         }
 
-        // Ollama pull path (streaming `/api/pull`)
+        // Ollama pull path (OSS GGUF primary + local `ollama create`, fallback to `/api/pull`)
         let ollama_name = catalog_opt
             .map(|c| c.ollama_model.to_string())
             .unwrap_or_else(|| model_id.strip_prefix("ollama:").unwrap_or(&model_id).to_string());
-        pull_ollama_streaming(&client, &ollama_base, &model_id, &ollama_name, &pulls_map).await;
+        pull_ollama_streaming(
+            &client,
+            &ollama_base,
+            &models_dir,
+            &model_id,
+            &ollama_name,
+            &pulls_map,
+        )
+        .await;
     })
 }
 
@@ -1508,9 +1548,125 @@ fn update_pull_progress<F>(
     }
 }
 
+async fn try_install_ollama_model_from_oss(
+    client: &Client,
+    ollama_base: &str,
+    models_dir: &Path,
+    model_id: &str,
+    ollama_name: &str,
+    pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
+) -> Result<(), String> {
+    let Some((slug, oss_url)) = oss_ollama_gguf_spec(ollama_name) else {
+        return Err("no_oss_spec".to_string());
+    };
+    let target_dir = models_dir.join("ollama-gguf").join(slug);
+    fs::create_dir_all(&target_dir).map_err(|e| e.to_string())?;
+    let gguf_path = target_dir.join("model.gguf");
+
+    update_pull_progress(pulls_map, model_id, |st| {
+        st.status = "downloading".to_string();
+        st.message = format!("正在从高速 OSS 镜像下载 {ollama_name}…");
+        st.updated_at = now_ms();
+    });
+
+    let opts = DownloadFileOptions {
+        expected_sha256: None,
+        required_bytes: None,
+        expected_size_bytes: None,
+        require_trusted_sha256: false,
+        allowed_root_dir: Some(models_dir.to_path_buf()),
+        verify_existing_only: false,
+    };
+    let verified = download_file_resumable_hardened(
+        client,
+        oss_url,
+        &gguf_path,
+        &format!("{slug}/model.gguf"),
+        model_id,
+        0,
+        0,
+        pulls_map,
+        &opts,
+    )
+    .await
+    .map_err(|e| format!("{}: {}", e.code, e.message))?;
+
+    if verified.bytes_written < 50_000_000 {
+        let _ = fs::remove_file(&gguf_path);
+        return Err("oss_gguf_too_small".to_string());
+    }
+
+    update_pull_progress(pulls_map, model_id, |st| {
+        st.status = "downloading".to_string();
+        st.message = format!("正在导入 {ollama_name} 到本机 AI 引擎…");
+        st.percent = 99;
+        st.speed_bps = 0;
+        st.updated_at = now_ms();
+    });
+
+    let clean_gguf = gguf_path
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_string();
+    let modelfile_path = target_dir.join("Modelfile");
+    fs::write(&modelfile_path, format!("FROM {clean_gguf}\n")).map_err(|e| e.to_string())?;
+
+    let ollama_host = ollama_base
+        .trim_start_matches("http://")
+        .trim_start_matches("https://")
+        .trim_end_matches('/')
+        .to_string();
+    let name_owned = ollama_name.to_string();
+    let mf_owned = modelfile_path
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_string();
+
+    let imported = tokio::task::spawn_blocking(move || {
+        for bin in crate::gateway::ollama_binary_candidates() {
+            let bin_path = std::path::Path::new(&bin);
+            if (bin.contains('/') || bin.contains('\\')) && !bin_path.is_file() {
+                continue;
+            }
+            let mut cmd = std::process::Command::new(&bin);
+            cmd.args(["create", &name_owned, "-f", &mf_owned])
+                .env("OLLAMA_HOST", &ollama_host)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            if let Some(parent) = bin_path.parent().filter(|p| p.is_dir()) {
+                cmd.current_dir(parent);
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            if let Ok(status) = cmd.status() {
+                if status.success() {
+                    return true;
+                }
+            }
+        }
+        false
+    })
+    .await
+    .unwrap_or(false);
+
+    if !imported {
+        return Err("ollama_local_create_failed".to_string());
+    }
+
+    // Remove temporary GGUF copy once Ollama has ingested it into its blob store to save disk space.
+    let _ = fs::remove_file(&gguf_path);
+    let _ = fs::remove_file(&modelfile_path);
+    Ok(())
+}
+
 async fn pull_ollama_streaming(
     client: &Client,
     ollama_base: &str,
+    models_dir: &Path,
     model_id: &str,
     ollama_name: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
@@ -1523,7 +1679,7 @@ async fn pull_ollama_streaming(
         st.updated_at = now_ms();
     });
     if let Err(reason) =
-        crate::gateway::ensure_ollama_installed_and_running_silent(client, ollama_base, 40).await
+        crate::gateway::ensure_ollama_installed_and_running_silent(client, ollama_base, 60).await
     {
         update_pull_progress(pulls_map, model_id, |st| {
             st.status = "error".to_string();
@@ -1532,6 +1688,32 @@ async fn pull_ollama_streaming(
             st.resumable = true;
             st.error = Some(reason);
             st.updated_at = now_ms();
+        });
+        return;
+    }
+
+    // Primary path: download GGUF directly from Aliyun OSS CDN and import locally via `ollama create`.
+    if try_install_ollama_model_from_oss(
+        client,
+        ollama_base,
+        models_dir,
+        model_id,
+        ollama_name,
+        pulls_map,
+    )
+    .await
+    .is_ok()
+    {
+        update_pull_progress(pulls_map, model_id, |st| {
+            if st.status != "cancelled" {
+                st.status = "installed".to_string();
+                st.message = "已从高速 OSS 镜像安装就绪".to_string();
+                st.percent = 100;
+                st.speed_bps = 0;
+                st.resumable = false;
+                st.error = None;
+                st.updated_at = now_ms();
+            }
         });
         return;
     }
@@ -1722,6 +1904,31 @@ async fn download_hardened_with_auto_hf_fallback(
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
     options: &DownloadFileOptions,
 ) -> Result<VerifiedDownloadResult, ModelDownloadError> {
+    // Primary path for production China/Global users: Aliyun OSS CDN (`files.workspacex.cn/workspacex/models/hf/...`).
+    if let Some(oss_url) = oss_hf_primary_url(url) {
+        match download_file_resumable_hardened(
+            client,
+            &oss_url,
+            final_path,
+            display_name,
+            task_id,
+            completed_prefix,
+            total_all,
+            pulls_map,
+            options,
+        )
+        .await
+        {
+            Ok(v) => return Ok(v),
+            Err(oss_err) if is_fatal_local_or_security_error(&oss_err.code) => {
+                return Err(oss_err);
+            }
+            Err(_) => {
+                // Non-fatal OSS miss (e.g. 404 before mirror sync): fall through to hf-mirror / upstream HF.
+            }
+        }
+    }
+
     match download_file_resumable_hardened(
         client,
         url,
@@ -2152,25 +2359,62 @@ pub async fn download_sensevoice_pack_resumable(
             };
 
         let archive_path = target_dir.join(archive_name);
-        let verified_archive = download_file_resumable_hardened(
-            client,
-            &archive_url,
-            &archive_path,
-            archive_name,
-            model_id,
-            completed_prefix,
-            total_all,
-            pulls_map,
-            &DownloadFileOptions {
-                expected_sha256: None,
-                required_bytes: archive_expected_opt,
-                expected_size_bytes: archive_expected_opt,
-                require_trusted_sha256: enforce_trusted,
-                allowed_root_dir: Some(models_dir.to_path_buf()),
-                verify_existing_only: false,
-            },
-        )
-        .await?;
+        let archive_opts = DownloadFileOptions {
+            expected_sha256: None,
+            required_bytes: archive_expected_opt,
+            expected_size_bytes: archive_expected_opt,
+            require_trusted_sha256: enforce_trusted,
+            allowed_root_dir: Some(models_dir.to_path_buf()),
+            verify_existing_only: false,
+        };
+        let verified_archive = if !has_custom_archive_env && !is_custom_mirror(mirror) {
+            let oss_archive_url = format!("{DEFAULT_OSS_RUNTIME_BASE}/sherpa-onnx/{archive_name}");
+            match download_file_resumable_hardened(
+                client,
+                &oss_archive_url,
+                &archive_path,
+                archive_name,
+                model_id,
+                completed_prefix,
+                total_all,
+                pulls_map,
+                &archive_opts,
+            )
+            .await
+            {
+                Ok(v) => v,
+                Err(oss_err) if is_fatal_local_or_security_error(&oss_err.code) => {
+                    return Err(oss_err);
+                }
+                Err(_) => {
+                    download_file_resumable_hardened(
+                        client,
+                        &archive_url,
+                        &archive_path,
+                        archive_name,
+                        model_id,
+                        completed_prefix,
+                        total_all,
+                        pulls_map,
+                        &archive_opts,
+                    )
+                    .await?
+                }
+            }
+        } else {
+            download_file_resumable_hardened(
+                client,
+                &archive_url,
+                &archive_path,
+                archive_name,
+                model_id,
+                completed_prefix,
+                total_all,
+                pulls_map,
+                &archive_opts,
+            )
+            .await?
+        };
         completed_prefix += verified_archive.bytes_written;
 
         // WP2-03: Inspect tar archive listing and validate all entry paths BEFORE extraction.
@@ -2379,25 +2623,62 @@ pub async fn download_qwen3_tts_pack_resumable(
         } else {
             Some(runtime_expected_size)
         };
-        download_file_resumable_hardened(
-            client,
-            &gh_zip_url,
-            &zip_path,
-            runtime_archive,
-            model_id,
-            completed_prefix,
-            total_all,
-            pulls_map,
-            &DownloadFileOptions {
-                expected_sha256: None,
-                required_bytes: runtime_expected_opt,
-                expected_size_bytes: runtime_expected_opt,
-                require_trusted_sha256: enforce_trusted,
-                allowed_root_dir: Some(models_dir.to_path_buf()),
-                verify_existing_only: false,
-            },
-        )
-        .await?;
+        let runtime_opts = DownloadFileOptions {
+            expected_sha256: None,
+            required_bytes: runtime_expected_opt,
+            expected_size_bytes: runtime_expected_opt,
+            require_trusted_sha256: enforce_trusted,
+            allowed_root_dir: Some(models_dir.to_path_buf()),
+            verify_existing_only: false,
+        };
+        if !has_custom_archive_env && !is_custom_mirror(mirror) {
+            let oss_zip_url = format!("{DEFAULT_OSS_RUNTIME_BASE}/speech-cpp/{runtime_archive}");
+            match download_file_resumable_hardened(
+                client,
+                &oss_zip_url,
+                &zip_path,
+                runtime_archive,
+                model_id,
+                completed_prefix,
+                total_all,
+                pulls_map,
+                &runtime_opts,
+            )
+            .await
+            {
+                Ok(_) => {}
+                Err(oss_err) if is_fatal_local_or_security_error(&oss_err.code) => {
+                    return Err(oss_err);
+                }
+                Err(_) => {
+                    download_file_resumable_hardened(
+                        client,
+                        &gh_zip_url,
+                        &zip_path,
+                        runtime_archive,
+                        model_id,
+                        completed_prefix,
+                        total_all,
+                        pulls_map,
+                        &runtime_opts,
+                    )
+                    .await?;
+                }
+            }
+        } else {
+            download_file_resumable_hardened(
+                client,
+                &gh_zip_url,
+                &zip_path,
+                runtime_archive,
+                model_id,
+                completed_prefix,
+                total_all,
+                pulls_map,
+                &runtime_opts,
+            )
+            .await?;
+        }
 
         // WP2-03: Inspect zip Central Directory and validate all entry paths BEFORE extraction.
         if let Err(e) = validate_zip_archive_entries(&zip_path) {

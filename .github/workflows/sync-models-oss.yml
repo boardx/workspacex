@@ -1,0 +1,222 @@
+name: Sync Local AI Models & Runtimes to Aliyun OSS
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force re-upload even if file already exists on OSS"
+        type: boolean
+        required: false
+        default: false
+      include_flux2:
+        description: "Include large FLUX.2 Klein 4B (~5.4 GB) image-gen pack"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-models-oss
+  cancel-in-progress: false
+
+jobs:
+  sync-models-to-oss:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Python oss2 & curl tools
+        run: |
+          python3 -m pip install --upgrade pip oss2
+
+      - name: Install Ollama CLI on runner (for official GGUF blob extraction)
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve >/tmp/ollama-serve.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+              echo "Ollama ready"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Mirror all 8 models & Windows/macOS runtimes to oss://cn-boardx/workspacex/
+        env:
+          OSS_AK: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_ID }}
+          OSS_SK: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_SECRET }}
+          FORCE_UPLOAD: ${{ inputs.force }}
+          INCLUDE_FLUX2: ${{ inputs.include_flux2 }}
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil, subprocess, sys, urllib.request
+          import oss2
+
+          ak = os.environ["OSS_AK"].strip()
+          sk = os.environ["OSS_SK"].strip()
+          force = os.environ.get("FORCE_UPLOAD", "false").lower() == "true"
+          include_flux2 = os.environ.get("INCLUDE_FLUX2", "true").lower() == "true"
+          if not ak or not sk:
+              sys.exit("Missing ALIYUN_OSS_ACCESS_KEY_ID / ALIYUN_OSS_ACCESS_KEY_SECRET")
+
+          auth = oss2.Auth(ak, sk)
+          bucket = oss2.Bucket(
+              auth,
+              "https://oss-accelerate.aliyuncs.com",
+              "cn-boardx",
+              connect_timeout=30,
+          )
+          tmp_root = "/tmp/wsx-oss-sync"
+          os.makedirs(tmp_root, exist_ok=True)
+
+          def oss_has_min_size(key: str, min_bytes: int = 16) -> bool:
+              if force:
+                  return False
+              try:
+                  meta = bucket.head_object(key)
+                  return int(meta.content_length or 0) >= min_bytes
+              except Exception:
+                  return False
+
+          def upload_file(local_path: str, key: str):
+              size_mb = os.path.getsize(local_path) / (1024 * 1024)
+              print(f"Uploading {local_path} ({size_mb:.2f} MB) -> oss://cn-boardx/{key}", flush=True)
+              oss2.resumable_upload(
+                  bucket,
+                  key,
+                  local_path,
+                  multipart_threshold=10 * 1024 * 1024,
+                  part_size=8 * 1024 * 1024,
+                  num_threads=16,
+                  headers={"Cache-Control": "public, max-age=31536000, immutable"},
+              )
+              print(f"OK https://files.workspacex.cn/{key}", flush=True)
+
+          def download_and_upload(src_url: str, oss_key: str, min_bytes: int = 16):
+              if oss_has_min_size(oss_key, min_bytes):
+                  print(f"SKIP (already on OSS): {oss_key}", flush=True)
+                  return
+              local_file = os.path.join(tmp_root, oss_key.replace("/", "__"))
+              print(f"Downloading {src_url} ...", flush=True)
+              subprocess.run(
+                  ["curl", "-fL", "--retry", "4", "--retry-delay", "3", "-o", local_file, src_url],
+                  check=True,
+              )
+              upload_file(local_file, oss_key)
+              os.remove(local_file)
+
+          # 1. Runtimes (Windows portable Ollama + sherpa-onnx + speech.cpp)
+          runtime_files = [
+              (
+                  "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip",
+                  "workspacex/runtime/ollama-windows-amd64.zip",
+                  10_000_000,
+              ),
+              (
+                  "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2",
+                  "workspacex/runtime/sherpa-onnx/sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-no-tts.tar.bz2",
+                  10_000_000,
+              ),
+              (
+                  "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts.tar.bz2",
+                  "workspacex/runtime/sherpa-onnx/sherpa-onnx-v2.0.4-osx-arm64-shared-no-tts.tar.bz2",
+                  10_000_000,
+              ),
+              (
+                  "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-osx-universal2-shared-no-tts.tar.bz2",
+                  "workspacex/runtime/sherpa-onnx/sherpa-onnx-v2.0.4-osx-universal2-shared-no-tts.tar.bz2",
+                  10_000_000,
+              ),
+              (
+                  "https://github.com/nyosegawa/speech.cpp/releases/download/v0.18.0/speech-0.18.0-windows-x64-vulkan.zip",
+                  "workspacex/runtime/speech-cpp/speech-0.18.0-windows-x64-vulkan.zip",
+                  5_000_000,
+              ),
+              (
+                  "https://github.com/nyosegawa/speech.cpp/releases/download/v0.18.0/speech-0.18.0-macos-arm64-metal.zip",
+                  "workspacex/runtime/speech-cpp/speech-0.18.0-macos-arm64-metal.zip",
+                  2_000_000,
+              ),
+          ]
+          for src_url, oss_key, min_b in runtime_files:
+              download_and_upload(src_url, oss_key, min_b)
+
+          # 2. Ollama Models (official blobs via `ollama pull`, uploaded as GGUF for offline `ollama create`)
+          ollama_models = [
+              ("qwen3.5:4b", "qwen3.5", "4b", "workspacex/models/ollama/qwen3.5-4b/model.gguf", 1_000_000_000),
+              ("qwen3-embedding:0.6b", "qwen3-embedding", "0.6b", "workspacex/models/ollama/qwen3-embedding-0.6b/model.gguf", 200_000_000),
+          ]
+          for model_ref, name, tag, oss_key, min_b in ollama_models:
+              if oss_has_min_size(oss_key, min_b):
+                  print(f"SKIP (already on OSS): {oss_key}", flush=True)
+                  continue
+              print(f"Pulling official Ollama model {model_ref} ...", flush=True)
+              subprocess.run(["ollama", "pull", model_ref], check=True)
+              manifest_path = None
+              for root in [
+                  os.path.expanduser("~/.ollama/models"),
+                  "/usr/share/ollama/.ollama/models",
+              ]:
+                  cand = os.path.join(root, "manifests/registry.ollama.ai/library", name, tag)
+                  if os.path.isfile(cand):
+                      manifest_path = cand
+                      blobs_dir = os.path.join(root, "blobs")
+                      break
+              if not manifest_path:
+                  sys.exit(f"Could not locate Ollama manifest for {model_ref}")
+              manifest = json.load(open(manifest_path))
+              model_layer = next(
+                  (l for l in manifest.get("layers", []) if "model" in l.get("mediaType", "")),
+                  None,
+              )
+              if not model_layer:
+                  sys.exit(f"Could not find model layer in manifest for {model_ref}")
+              digest = model_layer["digest"].replace(":", "-")
+              blob_path = os.path.join(blobs_dir, digest)
+              upload_file(blob_path, oss_key)
+              subprocess.run(["ollama", "rm", model_ref], check=False)
+
+          # 3. All HuggingFace-backed catalog model packs
+          hf_files = [
+              # qwen3-asr-0.6b-int8
+              ("csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25", "conv_frontend.onnx"),
+              ("csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25", "encoder.int8.onnx"),
+              ("csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25", "decoder.int8.onnx"),
+              ("csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25", "tokenizer/vocab.json"),
+              ("csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25", "tokenizer/merges.txt"),
+              ("csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25", "tokenizer/tokenizer_config.json"),
+              # pp-ocrv5-mobile
+              ("PaddlePaddle/PP-OCRv5_mobile_det_onnx", "inference.onnx"),
+              ("PaddlePaddle/PP-OCRv5_mobile_det_onnx", "inference.yml"),
+              ("PaddlePaddle/PP-OCRv5_mobile_rec_onnx", "inference.onnx"),
+              ("PaddlePaddle/PP-OCRv5_mobile_rec_onnx", "inference.yml"),
+              ("monkt/paddleocr-onnx", "languages/chinese/dict.txt"),
+              # u2netp
+              ("BritishWerewolf/U-2-Netp", "onnx/model.onnx"),
+              ("BritishWerewolf/U-2-Netp", "config.json"),
+              ("BritishWerewolf/U-2-Netp", "preprocessor_config.json"),
+              # depth-anything-v2-small
+              ("onnx-community/depth-anything-v2-small", "onnx/model.onnx"),
+              ("onnx-community/depth-anything-v2-small", "config.json"),
+              ("onnx-community/depth-anything-v2-small", "preprocessor_config.json"),
+              # qwen3-tts-0.6b-customvoice
+              ("sakasegawa/Qwen3-TTS-12Hz-0.6B-CustomVoice-GGUF", "Qwen3-TTS-12Hz-0.6B-CustomVoice-Q5_K.gguf"),
+          ]
+          if include_flux2:
+              hf_files.extend([
+                  ("unsloth/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_K_M.gguf"),
+                  ("unsloth/Qwen3-4B-Instruct-2507-GGUF", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"),
+                  ("Comfy-Org/flux2-dev", "split_files/vae/flux2-vae.safetensors"),
+              ])
+
+          for repo, remote_path in hf_files:
+              src_url = f"https://huggingface.co/{repo}/resolve/main/{remote_path}"
+              oss_key = f"workspacex/models/hf/{repo}/resolve/main/{remote_path}"
+              download_and_upload(src_url, oss_key, 16)
+
+          print("ALL_MODELS_AND_RUNTIMES_SYNCED_TO_OSS", flush=True)
+          PY
