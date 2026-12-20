@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: sync-models-oss
@@ -45,10 +46,17 @@ jobs:
             sleep 1
           done
 
+      - name: Exchange GitHub OIDC for temporary Alibaba OSS credentials
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        with:
+          role-to-assume: acs:ram::1177216024653153:role/workspacex-desktop-oss-publish
+          oidc-provider-arn: acs:ram::1177216024653153:oidc-provider/WorkspacexGithubActionsOidc
+          audience: sts.aliyuncs.com
+          role-session-name: wsx-models-oss-${{ github.run_id }}
+          role-session-expiration: 3600
+
       - name: Mirror all 8 models & Windows/macOS runtimes to oss://cn-boardx/workspacex/
         env:
-          OSS_AK: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_ID }}
-          OSS_SK: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_SECRET }}
           FORCE_UPLOAD: ${{ inputs.force }}
           INCLUDE_FLUX2: ${{ inputs.include_flux2 }}
         run: |
@@ -56,14 +64,15 @@ jobs:
           import json, os, shutil, subprocess, sys, urllib.request
           import oss2
 
-          ak = os.environ["OSS_AK"].strip()
-          sk = os.environ["OSS_SK"].strip()
+          ak = os.environ["ALIBABA_CLOUD_ACCESS_KEY_ID"].strip()
+          sk = os.environ["ALIBABA_CLOUD_ACCESS_KEY_SECRET"].strip()
+          sts = os.environ.get("ALIBABA_CLOUD_SECURITY_TOKEN", "").strip()
           force = os.environ.get("FORCE_UPLOAD", "false").lower() == "true"
           include_flux2 = os.environ.get("INCLUDE_FLUX2", "true").lower() == "true"
           if not ak or not sk:
-              sys.exit("Missing ALIYUN_OSS_ACCESS_KEY_ID / ALIYUN_OSS_ACCESS_KEY_SECRET")
+              sys.exit("Missing OIDC Alibaba Cloud credentials")
 
-          auth = oss2.Auth(ak, sk)
+          auth = oss2.StsAuth(ak, sk, sts) if sts else oss2.Auth(ak, sk)
           bucket = oss2.Bucket(
               auth,
               "https://oss-accelerate.aliyuncs.com",

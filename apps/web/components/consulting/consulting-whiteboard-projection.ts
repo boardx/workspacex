@@ -18,24 +18,25 @@ import {
 /**
  * Universal fixed 4:3 sticky-note proportion across EVERY consulting lens
  * (Swimlane, 2×2 Impact/Risk Matrix, Evidence/Conflict Graph).
- * Guarantees zero inconsistent card sizes and >= 60px bottom text safety margin.
+ * Sized at 280×210 (4:3) so full multi-line sticky content renders cleanly
+ * without truncating body text or leaving wasted vertical whitespace.
  */
-export const CONSULTING_STICKY_W = 240;
-export const CONSULTING_STICKY_H = 180;
+export const CONSULTING_STICKY_W = 280;
+export const CONSULTING_STICKY_H = 210;
 export const CONSULTING_STICKY_ASPECT_RATIO =
   CONSULTING_STICKY_W / CONSULTING_STICKY_H;
 
 const STICKY_W = CONSULTING_STICKY_W;
 const STICKY_H = CONSULTING_STICKY_H;
 const STICKY_GAP_Y = 24;
-const LANE_W = 296;
+const LANE_W = 336;
 const LANE_GUTTER_W = 88;
 const LANE_START_X = 76;
 const FRAME_TOP_Y = 148;
 const FRAME_HEADER_PAD = 62;
 
-const MATRIX_QUAD_W = 540;
-const MATRIX_QUAD_H = 446;
+const MATRIX_QUAD_W = 620;
+const MATRIX_QUAD_H = 490;
 const MATRIX_GAP = 28;
 const MATRIX_BOUNDS = {
   q1: { x: 48, y: FRAME_TOP_Y, width: MATRIX_QUAD_W, height: MATRIX_QUAD_H },
@@ -197,15 +198,15 @@ export function formatWhiteboardStickyText(params: {
 
   const headerLine = wrapToMaxLines(
     `${badgePrefix}${roleLabel} · ${statusLabel}`,
-    14.5,
+    19,
     1,
   );
   const titleLines = wrapToMaxLines(
     cleanBoilerplateTitle(sticky.title, rookieBlindMode),
-    12.5,
+    17.5,
     2,
   );
-  const bodyLines = wrapToMaxLines(sticky.body, 13.5, 1);
+  const bodyLines = wrapToMaxLines(sticky.body, 18.5, 5);
 
   const footerParts: string[] = [];
   if (sticky.isNonAiBaseline) {
@@ -227,7 +228,7 @@ export function formatWhiteboardStickyText(params: {
   }
   const footerLine =
     footerParts.length > 0
-      ? wrapToMaxLines(footerParts.join(" · "), 14.5, 1)
+      ? wrapToMaxLines(footerParts.join(" · "), 19, 1)
       : "";
 
   return [headerLine, titleLines, bodyLines, footerLine]

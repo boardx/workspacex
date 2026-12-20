@@ -19,7 +19,7 @@ import {
 import { ConsultingIoWorkbench } from "@/components/consulting/consulting-io-workbench";
 
 describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fabric-markdown Templates", () => {
-  it("enforces exact fixed 4:3 sticky dimensions (240x180) and <=5-line non-clipping text across all 3 lenses", () => {
+  it("enforces exact fixed 4:3 sticky dimensions (280x210) and renders complete body text without premature truncation across all 3 lenses", () => {
     const wb = buildInitialDemoWorkbench("demo-hotel-h17");
     const tpl = wb.templates[0]!;
     const stickies = wb.stickies.filter((s) => s.templateId === tpl.templateId);
@@ -50,7 +50,9 @@ describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fab
         expect(obj.geometry.height).toBe(CONSULTING_STICKY_H);
         expect(obj.geometry.width / obj.geometry.height).toBeCloseTo(4 / 3, 4);
         const lines = obj.text.split("\n");
-        expect(lines.length).toBeLessThanOrEqual(5);
+        expect(lines.length).toBeLessThanOrEqual(9);
+        // Real consulting sticky bodies (~40-80 CJK chars) must display completely without "…" ellipsis
+        expect(obj.text).not.toContain("…");
       }
     }
   });
@@ -201,8 +203,8 @@ describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fab
         ? connAfter.connector.route.waypoints
         : [];
     expect(wpAfter).not.toEqual(wpBefore);
-    // Final waypoint y must match the moved sticky's new vertical center (80 + 180/2 = 170)
-    expect(wpAfter[wpAfter.length - 1]!.y).toBe(170);
+    // Final waypoint y must match the moved sticky's new vertical center (80 + CONSULTING_STICKY_H / 2)
+    expect(wpAfter[wpAfter.length - 1]!.y).toBe(80 + CONSULTING_STICKY_H / 2);
 
     // AI-Native Reasoning Engine assertions
     const reasoning = analyzeConsultingBoardReasoning({
