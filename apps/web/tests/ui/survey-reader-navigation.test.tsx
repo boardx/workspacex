@@ -104,3 +104,15 @@ it("resets the search for a different report scope or kind", () => {
   ui.rerender(reader({ ...draft, paper: { ...draft.paper, scope: "v2", kind: "consulting" } }));
   expect(search()).toHaveValue("");
 });
+
+it("allows a keyboard reader to focus a wide evidence table and identify its columns", () => {
+  const draft = report();
+  draft.paper.chapters[0]!.blocks = [{
+    kind: "table", title: "作答覆盖率", headers: ["问题", "人数"], rows: [["满意度", "20"]], widths: [60, 40], source: "有效答卷",
+  }];
+  render(reader(draft));
+  const region = screen.getByRole("region", { name: "作答覆盖率" });
+  expect(region).toHaveAttribute("tabindex", "0");
+  expect(region).toContainElement(screen.getByRole("table", { name: "作答覆盖率" }));
+  expect(screen.getByRole("columnheader", { name: "人数" })).toHaveAttribute("scope", "col");
+});
