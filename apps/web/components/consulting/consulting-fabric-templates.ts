@@ -797,6 +797,222 @@ function appendSectionMap(
   }
 }
 
+function buildConsultingStageSections(params: {
+  readonly templateKey: string;
+  readonly isCurrentStage: boolean;
+  readonly signals: BoardStrategicSignals;
+  readonly inputs: readonly CIB.ConsultingStickyNote[];
+  readonly painInputs: readonly CIB.ConsultingStickyNote[];
+  readonly itOrRisk: readonly CIB.ConsultingStickyNote[];
+  readonly nonAiOrCocreation: readonly CIB.ConsultingStickyNote[];
+  readonly outputs: readonly CIB.ConsultingStickyNote[];
+  readonly stickies: readonly CIB.ConsultingStickyNote[];
+}): Record<string, string[]> {
+  const {
+    templateKey,
+    isCurrentStage,
+    signals: s,
+    inputs,
+    painInputs,
+    itOrRisk,
+    nonAiOrCocreation,
+    outputs,
+    stickies,
+  } = params;
+
+  const conflictStickies = stickies.filter(
+    (item) =>
+      item.kind === "conflict" ||
+      (item.blockingObjection !== null && !item.blockingObjection.resolved),
+  );
+
+  if (templateKey === "consulting-s1-boundary") {
+    return {
+      现场痛点依据:
+        isCurrentStage && (painInputs.length > 0 || inputs.length > 0)
+          ? formatBullets(
+              painInputs.length > 0 ? painInputs : inputs,
+              `一线高频痛点：${s.pain}`,
+            )
+          : [
+              `- 一线高频痛点：${s.pain} #yellow`,
+              `- 场景焦点：围绕「${s.sceneName}」收集带时间/频次样本的真实工单与原话 #yellow`,
+            ],
+      系统边界与风控红线:
+        isCurrentStage && itOrRisk.length > 0
+          ? formatBullets(itOrRisk, `系统与合规红线：${s.redline}`)
+          : [
+              `- 系统只读红线：${s.redline} #blue`,
+              `- 数据合规底线：敏感字段（PII/商业机密）先脱敏再入模，严禁越权写回 #pink`,
+            ],
+      "非 AI 低成本基线与分歧":
+        isCurrentStage && nonAiOrCocreation.length > 0
+          ? formatBullets(nonAiOrCocreation, `非 AI 基线：${s.baseline}`)
+          : [
+              `- 非 AI 对照基线：${s.baseline} #purple`,
+              `- 待解跨岗分歧：${s.conflict} #pink`,
+            ],
+      "本步 4 项立项结论":
+        isCurrentStage && outputs.length > 0
+          ? formatBullets(outputs, `立项北极星目标：${s.target}`)
+          : [
+              `- 成对目标与分母：${s.target}（明确统计全量分母，防止挑样本报喜） #green`,
+              `- 边界与非 AI 约定：先立「${s.baseline}」基线，严守「${s.redline}」 #green`,
+            ],
+    };
+  }
+
+  if (templateKey === "consulting-s2-diagnosis") {
+    return {
+      一线现场原话与样本:
+        isCurrentStage && painInputs.length > 0
+          ? formatBullets(painInputs, `一线现场样本：${s.pain}`)
+          : [
+              `- 真实一线原话：聚焦「${s.pain}」，采集连续 5 个工作日的高频案例样本 #yellow`,
+              `- 现场口径差异：比对不同班次/门店对同一条款的实际执行偏差 #yellow`,
+            ],
+      高频返工与流程断点: [
+        `- 核心返工断点：围绕「${s.sceneName}」，识别跨岗反复确认与人工查档耗时节点 #blue`,
+        `- 信息孤岛根因：规则散落在海报/文档/历史记录中，新人缺少单一事实源 #blue`,
+      ],
+      跨部门冲突与待解顾虑:
+        isCurrentStage && conflictStickies.length > 0
+          ? formatBullets(conflictStickies, `跨部门冲突：${s.conflict}`)
+          : [
+              `- 跨角色张力：${s.conflict} #pink`,
+              `- 风控与效率拉锯：一线求快与「${s.redline}」之间的授权边界待书面澄清 #pink`,
+            ],
+      "症结锁定与 4 项结论":
+        isCurrentStage && outputs.length > 0
+          ? formatBullets(outputs, `核心症结结论：${s.target}`)
+          : [
+              `- 根因排序（80/20）：优先治理由口径冲突与查档等待导致的 Top 2 返工环节 #green`,
+              `- 诊断验收口径：所有症结结论均须绑定真实样本编号与跨部门确认记录 #green`,
+            ],
+    };
+  }
+
+  if (templateKey === "consulting-s3-tradeoff") {
+    const q1 = isCurrentStage
+      ? stickies.filter((item) => item.impactScore >= 3 && item.riskScore <= 2)
+      : [];
+    const q2 = isCurrentStage
+      ? stickies.filter((item) => item.impactScore >= 3 && item.riskScore >= 3)
+      : [];
+    const q3 = isCurrentStage
+      ? stickies.filter((item) => item.impactScore <= 2 && item.riskScore <= 2)
+      : [];
+    const q4 = isCurrentStage
+      ? stickies.filter((item) => item.impactScore <= 2 && item.riskScore >= 3)
+      : [];
+    return {
+      "优先试点（高价值 · 低风险）":
+        q1.length > 0
+          ? formatBullets(q1, "高价值低风险试点场景")
+          : [
+              `- AI 规则速查与草稿副驾：围绕「${s.target}」只读检索并附带条款出处 #green`,
+              `- 冲突预检标红：自动提示异常单据与口径冲突，交由一线 30 秒内确认 #green`,
+            ],
+      "严格设限（高价值 · 高风险）":
+        q2.length > 0
+          ? formatBullets(q2, "高价值高风险严格设限场景")
+          : [
+              `- 例外特批与对外承诺：涉及「${s.conflict}」的场景必须双人复核与留痕 #yellow`,
+              `- 敏感数据关联查询：受「${s.redline}」约束，仅限脱敏摘要与受控内网运行 #yellow`,
+            ],
+      "非 AI SOP 替代（低价值 · 低风险）":
+        q3.length > 0
+          ? formatBullets(q3, "非 AI 标准化 SOP 替代项")
+          : [
+              `- 先用零模型方案：直接落地「${s.baseline}」，立即可消除常规查询等待 #blue`,
+              `- 固定表单与速查卡：高频确定性规则优先固化为纸质/电子速查表 #blue`,
+            ],
+      "明确不做清单（低价值 · 高风险）":
+        q4.length > 0
+          ? formatBullets(q4, "明确不做清单")
+          : [
+              `- 严禁 AI 自动写回核心业务系统（严格遵守「${s.redline}」） #pink`,
+              `- 严禁无人工签核直接向客户/外部承诺资金、赔付或合同变更 #pink`,
+            ],
+    };
+  }
+
+  if (templateKey === "consulting-s4-raci") {
+    return {
+      AI自主处理与建议范围: [
+        `- 证据检索与比对：针对「${s.sceneName}」自动匹配最新规则并标出条款出处 #purple`,
+        `- 候选草稿与风险标红：生成标准答复/核对草稿，低置信度自动标注待人工复核 #purple`,
+      ],
+      "AI 自主处理与建议范围": [
+        `- 证据检索与比对：针对「${s.sceneName}」自动匹配最新规则并标出条款出处 #purple`,
+        `- 候选草稿与风险标红：生成标准答复/核对草稿，低置信度自动标注待人工复核 #purple`,
+      ],
+      人类必审与最终拍板关口: [
+        `- 最终签核责任（A）：所有对外答复、例外放行与争议裁决必须由一线/主管确认 #green`,
+        `- 抽检与纠偏闭环（R）：业务骨干每日抽检 AI 建议准确率并修正过期规则 #green`,
+      ],
+      异常处理与值班升级路径: [
+        `- 5 分钟升级通道：遇到「${s.conflict}」或系统超时，一键转接当班主管/副理裁决 #yellow`,
+        `- 无缝人工兜底：AI 置信度不足或网络中断时，立即切回「${s.baseline}」继续履约 #yellow`,
+      ],
+      零写回与不可触碰红线:
+        itOrRisk.length > 0
+          ? [
+              ...itOrRisk.slice(0, 2).map(cleanBullet),
+              `- 零写回技术铁律：核心业务库仅开放只读视图，AI 无任何写权限与删改接口 #pink`,
+            ]
+          : [
+              `- 绝对业务红线：${s.redline} #pink`,
+              `- 隐私合规铁律：严禁明文 PII 与商业机密外传，全链路保留不可篡改操作日志 #pink`,
+            ],
+    };
+  }
+
+  if (templateKey === "consulting-s5-pilot") {
+    return {
+      试点验收指标与基线对比: [
+        `- 效率与准确率门槛：围绕「${s.target}」，对比「${s.baseline}」实测净提效幅度 #yellow`,
+        `- 全量样本统计：连续 14 天影子运行，统计全部真实工单分母且引用准确率 ≥ 95% #yellow`,
+      ],
+      灰度范围与风控护栏: [
+        `- 受控灰度范围：在「${s.sceneName}」痛点最集中的 1-2 个班组/门店先行试跑 #blue`,
+        `- 运行期风控护栏：严格执行「${s.redline}」，只读隔离并开启异常熔断告警 #blue`,
+      ],
+      "≤300s 人工回滚与断网预案": [
+        `- 300 秒回滚实测：现场演练关闭 AI 入口，5 分钟内无缝切回「${s.baseline}」人工履约 #pink`,
+        `- 断网/宕机兜底：现场常备离线速查卡与值班升级联系人，确保业务零中断 #pink`,
+      ],
+      跨角色试运行签核结论:
+        isCurrentStage && outputs.length > 0
+          ? formatBullets(outputs, "跨角色试运行签核结论")
+          : [
+              `- 三方联合放行：一线骨干 + 业务负责人 + IT 风控共同签认试运行报告 #green`,
+              `- 零红线事故准入：未发生违规写回、PII 泄露或超 SLA 客诉方可进入第 6 步接管 #green`,
+            ],
+    };
+  }
+
+  // consulting-s6-handover
+  return {
+    客户团队自运维清单: [
+      `- 客户内训与接棒：指定客户业务负责人与 2 名骨干接管日常答疑、规则更新与周度复盘 #green`,
+      `- 7 天纯独立运行演练：在无外部顾问介入下完整跑通「${s.sceneName}」日常与异常处理 #green`,
+    ],
+    知识库与模板资产移交: [
+      `- 规则库与样本移交：完整交付脱敏案例库、提示词模板及「${s.baseline}」速查手册 #yellow`,
+      `- 可打印标准件归档：移交 A4 高管简报、A3 现场操作蓝图与 A1 作战室看板源文件 #yellow`,
+    ],
+    顾问账号与权限回收核验: [
+      `- 顾问权限 100% 回收：注销外部顾问临时账号与只读令牌，由 IT 出具回收审计截屏 #pink`,
+      `- 红线审计交接：移交「${s.redline}」持续监控清单，纳入客户常规安全巡检 #pink`,
+    ],
+    "30-60-90 天客户自主迭代计划": [
+      `- 30 天稳态扩点：按「${s.target}」验收口径复制到同类型班组/门店 #blue`,
+      `- 60-90 天自主进化：客户团队按月沉淀误判样本、迭代规则库并拓展相邻高频场景 #blue`,
+    ],
+  };
+}
+
 /**
  * Compiles live consulting board stickies & stage context into a valid
  * ` ```canvas ` Markdown block for `@repo/fabric-markdown`.
@@ -807,10 +1023,17 @@ export function buildConsultingTemplateMarkdown(params: {
   readonly industryLabel: string;
   readonly stageQuestion: string;
   readonly stickies: readonly CIB.ConsultingStickyNote[];
+  readonly currentStageOrder?: number;
 }): string {
   ensureConsultingFabricTemplatesRegistered();
-  const { templateKey, projectTitle, industryLabel, stageQuestion, stickies } =
-    params;
+  const {
+    templateKey,
+    projectTitle,
+    industryLabel,
+    stageQuestion,
+    stickies,
+    currentStageOrder,
+  } = params;
 
   const inputs = stickies.filter((s) => s.ioRole === "input");
   const cocreation = stickies.filter((s) => s.ioRole === "cocreation");
@@ -826,56 +1049,57 @@ export function buildConsultingTemplateMarkdown(params: {
     ...stickies.filter((s) => s.isNonAiBaseline && !cocreation.includes(s)),
   ];
 
+  const signals = extractBoardStrategicSignals({
+    projectTitle,
+    industryLabel,
+    stageQuestion,
+    painInputs,
+    itOrRisk,
+    nonAiOrCocreation,
+    outputs,
+    stickies,
+  });
+
   const lines: string[] = ["```canvas", `template: ${templateKey}`];
 
   if (templateKey.startsWith("consulting-s")) {
     const spec = getTemplate(templateKey);
     const fields = spec?.fields ?? ["项目名称", "行业场景", "本步核心问题"];
+    const tplMeta = CONSULTING_FABRIC_TEMPLATE_CATALOG.find(
+      (item) => item.key === templateKey,
+    );
+    const isCurrentStage =
+      currentStageOrder === undefined ||
+      tplMeta?.stageOrder === undefined ||
+      tplMeta.stageOrder === currentStageOrder;
+    const headerFocus = isCurrentStage
+      ? stageQuestion
+      : (tplMeta?.subtitleZh ?? stageQuestion);
+
     lines.push(`${fields[0] ?? "项目名称"}: ${projectTitle}`);
     lines.push(`${fields[1] ?? "行业场景"}: ${industryLabel}`);
-    lines.push(`${fields[2] ?? "本步核心问题"}: ${stageQuestion}`);
+    lines.push(`${fields[2] ?? "本步核心问题"}: ${headerFocus}`);
     lines.push("");
 
     const sectionNames = spec?.sections.map((s) => s.name) ?? [];
-    if (templateKey === "consulting-s3-tradeoff") {
-      const q1 = stickies.filter((s) => s.impactScore >= 3 && s.riskScore <= 2);
-      const q2 = stickies.filter((s) => s.impactScore >= 3 && s.riskScore >= 3);
-      const q3 = stickies.filter((s) => s.impactScore <= 2 && s.riskScore <= 2);
-      const q4 = stickies.filter((s) => s.impactScore <= 2 && s.riskScore >= 3);
-      const buckets = [q1, q2, q3, q4];
-      sectionNames.forEach((secName, idx) => {
-        lines.push(`## ${secName}`);
-        lines.push(
-          ...formatBullets(buckets[idx] ?? [], "待补充本象限候选项"),
-        );
-        lines.push("");
-      });
-    } else {
-      const buckets = [
-        painInputs.length > 0 ? painInputs : inputs,
-        itOrRisk.length > 0 ? itOrRisk : inputs.slice(1),
+    appendSectionMap(
+      lines,
+      sectionNames,
+      buildConsultingStageSections({
+        templateKey,
+        isCurrentStage,
+        signals,
+        inputs,
+        painInputs,
+        itOrRisk,
         nonAiOrCocreation,
         outputs,
-      ];
-      sectionNames.forEach((secName, idx) => {
-        lines.push(`## ${secName}`);
-        lines.push(...formatBullets(buckets[idx] ?? [], "点击上方或右侧补充内容"));
-        lines.push("");
-      });
-    }
+        stickies,
+      }),
+    );
   } else {
     const spec = getTemplate(templateKey);
     const sectionNames = spec?.sections.map((s) => s.name) ?? [];
-    const signals = extractBoardStrategicSignals({
-      projectTitle,
-      industryLabel,
-      stageQuestion,
-      painInputs,
-      itOrRisk,
-      nonAiOrCocreation,
-      outputs,
-      stickies,
-    });
     lines.push("");
 
     if (templateKey === "pestel") {

@@ -331,15 +331,46 @@ describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fab
       expect(model.nodes.length).toBeGreaterThan(0);
     }
 
-    // Also verify consulting-s1-boundary cleans [AI ...] bracket-only titles without stray colons
-    const s1Md = buildConsultingTemplateMarkdown({
-      templateKey: "consulting-s1-boundary",
-      projectTitle: wb.title,
-      industryLabel: "酒店住宿",
-      stageQuestion: tpl.summary.zh,
-      stickies,
-    });
-    expect(s1Md).not.toMatch(/^- [：:]/m);
-    expect(s1Md).toContain("AI 反例与非 AI 基线质询");
+    // Also verify all 6 consulting stage canvases produce stage-accurate reasoning even when previewed from Stage 1
+    for (const stageKey of [
+      "consulting-s1-boundary",
+      "consulting-s2-diagnosis",
+      "consulting-s3-tradeoff",
+      "consulting-s4-raci",
+      "consulting-s5-pilot",
+      "consulting-s6-handover",
+    ] as const) {
+      const md = buildConsultingTemplateMarkdown({
+        templateKey: stageKey,
+        projectTitle: wb.title,
+        industryLabel: "酒店住宿",
+        stageQuestion: tpl.summary.zh,
+        stickies,
+        currentStageOrder: 1,
+      });
+      expect(md, `${stageKey} must not have stray leading colons`).not.toMatch(
+        /^- [：:]/m,
+      );
+      expect(md, `${stageKey} must not fall back to generic empty hint`).not.toContain(
+        "待结合现场依据补充",
+      );
+      const code = md.replace(/^```canvas\n/, "").replace(/\n```$/, "");
+      const model = templateToModel(code);
+      expect(model.kind).toBe("template");
+      expect(model.nodes.length).toBeGreaterThan(0);
+
+      if (stageKey === "consulting-s1-boundary") {
+        expect(md).toContain("AI 反例与非 AI 基线质询");
+      } else if (stageKey === "consulting-s4-raci") {
+        expect(md).toContain("证据检索与比对");
+        expect(md).toContain("最终签核责任");
+        expect(md).toContain("零写回技术铁律");
+      } else if (stageKey === "consulting-s5-pilot") {
+        expect(md).toContain("300 秒回滚实测");
+      } else if (stageKey === "consulting-s6-handover") {
+        expect(md).toContain("7 天纯独立运行演练");
+        expect(md).toContain("顾问权限 100% 回收");
+      }
+    }
   });
 });
