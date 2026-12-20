@@ -1245,13 +1245,17 @@ pub async fn check_and_apply_web_hotfix(
         };
     }
 
-    let extract_status = tokio::process::Command::new("tar")
+    let mut tar_cmd = tokio::process::Command::new("tar");
+    tar_cmd
         .arg("-xzf")
         .arg(&archive_path)
         .arg("-C")
-        .arg(&staging_dir)
-        .status()
-        .await;
+        .arg(&staging_dir);
+    #[cfg(windows)]
+    {
+        tar_cmd.creation_flags(0x0800_0000);
+    }
+    let extract_status = tar_cmd.status().await;
     let _ = std::fs::remove_file(&archive_path);
 
     if !matches!(extract_status, Ok(s) if s.success()) || !staging_dir.join("index.html").is_file() {

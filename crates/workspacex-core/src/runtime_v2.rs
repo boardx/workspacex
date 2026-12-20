@@ -193,19 +193,28 @@ pub fn detect_hardware_profile() -> HardwareProfile {
 
     #[cfg(target_os = "windows")]
     let (chip, ram_gb, accel) = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        static CACHED_WIN_RAM_BYTES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         let chip_str = std::env::var("PROCESSOR_IDENTIFIER")
             .unwrap_or_else(|_| format!("Windows CPU ({arch})"));
-        let mem_bytes: u64 = std::process::Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
-            ])
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(16 * 1024 * 1024 * 1024);
+        let mem_bytes = *CACHED_WIN_RAM_BYTES.get_or_init(|| {
+            std::process::Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .ok()
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(16 * 1024 * 1024 * 1024)
+        });
         let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
         (chip_str, gb, "directml-or-cuda".to_string())
     };

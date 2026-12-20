@@ -1115,6 +1115,8 @@ pub async fn ensure_ollama_running_silent(
         let mut cmd = std::process::Command::new(&bin);
         cmd.arg("serve")
             .env("OLLAMA_HOST", "127.0.0.1:11434")
+            .env("OLLAMA_NO_CLOUD", "1")
+            .env("OLLAMA_NOPRUNE", "1")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -1316,7 +1318,14 @@ pub async fn ensure_ollama_installed_and_running_silent(
             );
             let extract_ok = tokio::task::spawn_blocking(move || {
                 std::process::Command::new("powershell")
-                    .args(["-NoProfile", "-NonInteractive", "-Command", &ps_script])
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-WindowStyle",
+                        "Hidden",
+                        "-Command",
+                        &ps_script,
+                    ])
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
@@ -2471,8 +2480,8 @@ async fn run_local_flux2_image_generate(
     let prompt_owned = prompt.to_string();
 
     let output = tokio::task::spawn_blocking(move || {
-        std::process::Command::new(&sd_cli)
-            .arg("--diffusion-model")
+        let mut cmd = std::process::Command::new(&sd_cli);
+        cmd.arg("--diffusion-model")
             .arg(&diffusion)
             .arg("--vae")
             .arg(&vae)
@@ -2490,8 +2499,13 @@ async fn run_local_flux2_image_generate(
             .arg("1.0")
             .arg("--diffusion-fa")
             .arg("-o")
-            .arg(&out_owned)
-            .output()
+            .arg(&out_owned);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        cmd.output()
     })
     .await
     .map_err(|e| format!("sd-cli 任务异常: {e}"))?

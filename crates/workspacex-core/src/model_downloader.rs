@@ -468,16 +468,27 @@ pub fn available_disk_bytes(path: &Path) -> Result<u64, ModelDownloadError> {
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let abs = fs::canonicalize(&probe_dir).unwrap_or(probe_dir);
-        let drive = abs
-            .to_string_lossy()
+        let abs_str = abs.to_string_lossy();
+        let clean_str = abs_str.strip_prefix(r"\\?\").unwrap_or(&abs_str);
+        let drive = clean_str
             .chars()
             .next()
             .filter(|c| c.is_ascii_alphabetic())
             .unwrap_or('C');
         let ps = format!("(Get-PSDrive -Name '{drive}').Free");
         let output = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", &ps])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &ps,
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
             .output()
             .map_err(|e| ModelDownloadError::io(format!("failed to query disk space: {e}")))?;
         let stdout = String::from_utf8_lossy(&output.stdout);

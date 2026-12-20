@@ -46,6 +46,8 @@ use tokio::task::JoinHandle;
 pub const RECOMMENDED_LOCAL_MODEL: &str = "qwen3.5:4b";
 pub const DEFAULT_OSS_MODELS_BASE: &str = "https://files.workspacex.cn/workspacex/models";
 pub const DEFAULT_OSS_RUNTIME_BASE: &str = "https://files.workspacex.cn/workspacex/runtime";
+pub const SHARED_OSS_OLLAMA_MANIFEST_URL: &str =
+    "https://files.workspacex.cn/aidt/models/ollama/models-manifest.json";
 pub const DEFAULT_HF_MIRROR: &str = "https://hf-mirror.com";
 pub const UPSTREAM_HF_BASE: &str = "https://huggingface.co";
 
@@ -725,19 +727,28 @@ pub fn detect_hardware_json() -> Value {
 
     #[cfg(target_os = "windows")]
     let (chip, ram_gb) = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        static CACHED_WIN_RAM_BYTES: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         let chip_str = std::env::var("PROCESSOR_IDENTIFIER")
             .unwrap_or_else(|_| format!("Windows CPU ({})", arch));
-        let mem_bytes: u64 = std::process::Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
-            ])
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(16 * 1024 * 1024 * 1024);
+        let mem_bytes = *CACHED_WIN_RAM_BYTES.get_or_init(|| {
+            std::process::Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .ok()
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(16 * 1024 * 1024 * 1024)
+        });
         let gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
         (chip_str, gb)
     };
@@ -1548,6 +1559,152 @@ fn update_pull_progress<F>(
     }
 }
 
+fn resolve_ollama_models_root() -> Option<PathBuf> {
+    if let Ok(custom) = std::env::var("OLLAMA_MODELS") {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())?;
+    Some(PathBuf::from(home).join(".ollama").join("models"))
+}
+
+/// Shared high-speed Aliyun OSS Ollama blob-mirror downloader (reuses the live
+/// `files.workspacex.cn/aidt/models/ollama/models-manifest.json` blob store so
+/// `qwen3.5:4b` downloads at full domestic CDN speed with zero `registry.ollama.ai` traffic).
+async fn try_install_ollama_from_shared_oss_manifest(
+    client: &Client,
+    ollama_name: &str,
+    model_id: &str,
+    pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
+) -> Result<(), String> {
+    let ollama_root = resolve_ollama_models_root().ok_or_else(|| "no_ollama_dir".to_string())?;
+    let resp = client
+        .get(SHARED_OSS_OLLAMA_MANIFEST_URL)
+        .timeout(std::time::Duration::from_secs(12))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("manifest_http_{}", resp.status().as_u16()));
+    }
+    let manifest: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let entry = manifest
+        .get("models")
+        .and_then(|m| m.get(ollama_name))
+        .ok_or_else(|| "model_not_in_shared_manifest".to_string())?;
+    let base_url = manifest
+        .get("baseUrl")
+        .and_then(|v| v.as_str())
+        .unwrap_or("https://files.workspacex.cn/aidt/models/ollama")
+        .trim_end_matches('/');
+    let manifest_rel = entry
+        .get("manifestPath")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let manifest_asset = entry
+        .get("manifestAsset")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let blobs = entry
+        .get("blobs")
+        .and_then(|v| v.as_array())
+        .filter(|a| !a.is_empty())
+        .ok_or_else(|| "manifest_missing_blobs".to_string())?;
+    if manifest_rel.is_empty() || manifest_asset.is_empty() {
+        return Err("manifest_incomplete".to_string());
+    }
+
+    let total_all: u64 = entry
+        .get("totalBytes")
+        .and_then(|v| v.as_u64())
+        .unwrap_or_else(|| {
+            blobs
+                .iter()
+                .filter_map(|b| b.get("size").and_then(|v| v.as_u64()))
+                .sum()
+        });
+    let blobs_dir = ollama_root.join("blobs");
+    let manifest_file = ollama_root.join("manifests").join(manifest_rel);
+    fs::create_dir_all(&blobs_dir).map_err(|e| e.to_string())?;
+    if let Some(parent) = manifest_file.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+
+    let mut completed_prefix: u64 = 0;
+    for blob in blobs {
+        let digest = blob.get("digest").and_then(|v| v.as_str()).unwrap_or("");
+        let expected_size = blob.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+        let first_part = blob
+            .get("parts")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if digest.is_empty() || first_part.is_empty() {
+            return Err("invalid_blob_spec".to_string());
+        }
+        let blob_filename = digest.replace(':', "-");
+        let final_path = blobs_dir.join(&blob_filename);
+        if let Ok(meta) = fs::metadata(&final_path) {
+            if expected_size > 0 && meta.len() == expected_size {
+                completed_prefix = completed_prefix.saturating_add(expected_size);
+                update_pull_progress(pulls_map, model_id, |st| {
+                    st.downloaded_bytes = completed_prefix.min(total_all);
+                    st.total_bytes = total_all;
+                    if total_all > 0 {
+                        st.percent = ((completed_prefix * 100) / total_all).min(99);
+                    }
+                    st.updated_at = now_ms();
+                });
+                continue;
+            }
+        }
+        let blob_url = format!("{base_url}/{}", first_part.trim_start_matches('/'));
+        let opts = DownloadFileOptions {
+            expected_sha256: None,
+            required_bytes: if expected_size > 0 { Some(expected_size) } else { None },
+            expected_size_bytes: if expected_size > 0 { Some(expected_size) } else { None },
+            require_trusted_sha256: false,
+            allowed_root_dir: Some(ollama_root.clone()),
+            verify_existing_only: false,
+        };
+        let verified = download_file_resumable_hardened(
+            client,
+            &blob_url,
+            &final_path,
+            &blob_filename,
+            model_id,
+            completed_prefix,
+            total_all,
+            pulls_map,
+            &opts,
+        )
+        .await
+        .map_err(|e| format!("{}: {}", e.code, e.message))?;
+        completed_prefix = completed_prefix.saturating_add(verified.bytes_written);
+    }
+
+    let manifest_url = format!("{base_url}/{}", manifest_asset.trim_start_matches('/'));
+    let m_resp = client
+        .get(&manifest_url)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !m_resp.status().is_success() {
+        return Err(format!("manifest_asset_http_{}", m_resp.status().as_u16()));
+    }
+    let m_bytes = m_resp.bytes().await.map_err(|e| e.to_string())?;
+    fs::write(&manifest_file, &m_bytes).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 async fn try_install_ollama_model_from_oss(
     client: &Client,
     ollama_base: &str,
@@ -1692,7 +1849,26 @@ async fn pull_ollama_streaming(
         return;
     }
 
-    // Primary path: download GGUF directly from Aliyun OSS CDN and import locally via `ollama create`.
+    // Primary path 1: Shared live Aliyun OSS Ollama blob mirror (zero `ollama create` overhead).
+    if try_install_ollama_from_shared_oss_manifest(client, ollama_name, model_id, pulls_map)
+        .await
+        .is_ok()
+    {
+        update_pull_progress(pulls_map, model_id, |st| {
+            if st.status != "cancelled" {
+                st.status = "installed".to_string();
+                st.message = "已从高速 OSS 镜像安装就绪".to_string();
+                st.percent = 100;
+                st.speed_bps = 0;
+                st.resumable = false;
+                st.error = None;
+                st.updated_at = now_ms();
+            }
+        });
+        return;
+    }
+
+    // Primary path 2: WorkspaceX OSS GGUF + local offline `ollama create`.
     if try_install_ollama_model_from_oss(
         client,
         ollama_base,
