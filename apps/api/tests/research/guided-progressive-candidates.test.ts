@@ -269,3 +269,76 @@ it("makes active reads visible to the normal polling transport before documents 
     expect(f.snapshots.some(snapshot => (snapshot.progress?.sourceCounts?.reading ?? 0) > 0)).toBe(true);
   } finally { release(); await execution; f.budget.dispose(); }
 });
+
+it("reads distinct sites before www aliases and further pages of the same site", async () => {
+  screen.mockImplementation(async (_state, candidates) => candidates);
+  const f = fixture();
+  const urls = ["https://example.org/a", "https://www.example.org/b", "https://example.org/c", "https://city.example/d", "https://data.example/e"];
+  f.search.search.mockResolvedValue(urls.map(url => ({ url, title: "Data", content: "Policy evidence" })));
+  try { await f.run(); } finally { f.budget.dispose(); }
+  expect(f.state.sources.map(source => source.url)).toEqual([urls[0], urls[3], urls[4]]);
+  expect(f.read).toHaveBeenCalledTimes(3);
+});
+
+it("honors priority domains while spreading reads within them", async () => {
+  screen.mockImplementation(async (_state, candidates) => candidates);
+  const f = fixture();
+  f.state.sourcePolicy = { mode: "prioritize", domains: ["public.example"], revision: 1, internalSourceIds: [] };
+  const urls = ["https://public.example/a", "https://public.example/b", "https://press.example/c", "https://data.public.example/d"];
+  f.search.search.mockResolvedValue(urls.map(url => ({ url, title: "Data", content: "Policy evidence" })));
+  try { await f.run(); } finally { f.budget.dispose(); }
+  expect(f.state.sources.map(source => source.url)).toEqual([urls[0], urls[3], urls[1]]);
+});
+
+it.each([4, 6, 8])("uses more independent sources for a deep plan without extra searches when %i results suffice", async count => {
+  screen.mockImplementation(async (_state, candidates) => candidates);
+  const f = fixture();
+  f.state.outline[0]!.subsections = ["Policy", "Prices", "Demand"].map(id => ({ id, title: id, questions: [`What changed in ${id}?`] }));
+  f.search.search.mockResolvedValue(Array.from({ length: count }, (_, i) => ({
+    title: "Publication", url: `https://site${i}.example/data`, content: "Policy evidence",
+  })));
+  try { await f.run(); } finally { f.budget.dispose(); }
+  expect(f.state.sources).toHaveLength(Math.min(count, 6));
+  expect(f.read).toHaveBeenCalledTimes(Math.min(count, 6));
+  expect(f.search.search).toHaveBeenCalledTimes(1);
+});
+
+it("supplements a completed section before an unrelated slow search finishes", async () => {
+  screen.mockImplementation(async (_state, candidates) => candidates);
+  const f = fixture();
+  f.state.outline.push({ ...f.state.outline[0]!, id: "slow", order: 1 });
+  f.state.tasks.push({ ...f.state.tasks[0]!, id: "task-b", sectionId: "slow", query: "slow" });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const hits = (key: string, count: number) => Array.from({ length: count }, (_, index) => ({
+    title: "Publication", url: `https://site${index}.example/${key}`, content: "Policy evidence",
+  }));
+  f.search.search.mockImplementation(async query => {
+    if (query === "slow") { await gate; return hits("slow", 3); }
+    return query === "policy" ? hits("first", 1) : hits("extra", 3);
+  });
+  const execution = f.run();
+  try {
+    await vi.waitFor(() => expect(f.state.sources).toHaveLength(3));
+    expect(f.state.tasks[1]!.status).toBe("running");
+    expect(f.state.sources.map(source => new URL(source.url).hostname)).toEqual(["site0.example", "site1.example", "site2.example"]);
+  } finally { release(); await execution; f.budget.dispose(); }
+  expect(f.state.sources).toHaveLength(6);
+});
+
+it("reserves evidence capacity across large plans before admitting optional extra pages", async () => {
+  screen.mockImplementation(async (_state, candidates) => candidates);
+  const f = fixture();
+  f.state.outline = Array.from({ length: 9 }, (_, index) => ({
+    ...f.state.outline[0]!, id: String(index), order: index,
+    subsections: ["Policy", "Prices", "Demand"].map(id => ({ id, title: id, questions: [`What changed in ${id}?`] })),
+  }));
+  f.state.tasks = f.state.outline.map(({ id }) => ({ ...f.state.tasks[0]!, id, sectionId: id, query: id }));
+  f.search.search.mockImplementation(async query => Array.from({ length: 9 }, (_, i) => ({
+    title: "Publication", url: `https://site${i}.example/${query}`, content: "Policy evidence",
+  })));
+  try { await f.run(); } finally { f.budget.dispose(); }
+  expect(f.search.search).toHaveBeenCalledTimes(9);
+  expect(f.state.sources).toHaveLength(45);
+  for (const task of f.state.tasks) expect(f.state.sources.filter(source => source.taskId === task.id)).toHaveLength(5);
+});

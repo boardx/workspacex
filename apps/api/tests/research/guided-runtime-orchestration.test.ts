@@ -46,7 +46,7 @@ describe("durable research orchestration", () => {
     const search = vi.fn(async () => []);
     const read = vi.fn(async () => ({ text, contentKind: "text" as const, truncated: false }));
     const model = { complete: vi.fn(async ({ user }: { user: string }) => {
-      expect(JSON.parse(user).evidence).toEqual([{ title: "Grid policy", excerpt: text }]);
+      expect(JSON.parse(user).evidence).toEqual([{ title: "Grid policy", site: "example.org", excerpt: text }]);
       return { text: '{"queries":[]}' };
     }) };
     const service = new GuidedRuntimeService(f.store, model, { search, read }, { provider: "test", id: "test" });
@@ -79,7 +79,7 @@ describe("durable research orchestration", () => {
     const service = new GuidedRuntimeService(f.store, model, { search, read }, { provider: "test", id: "test" });
     const result = await service.execute(f.actor, f.session, { sessionId: "session", node: "research", action: "start", requestId: "evidence-decision", expectedVersion: 0 });
     expect(result.errorCode).toBeNull();
-    expect(decisions[0]).toEqual([{ title: "Grid policy", excerpt: original }]);
+    expect(decisions[0]).toEqual([{ title: "Grid policy", site: "example.org", excerpt: original }]);
     expect(decisions).toHaveLength(1 + queries.length);
     if (queries.length) expect(decisions[1]).toHaveLength(2);
     expect(search.mock.calls.map(([query]) => query)).toEqual(["Grid EU policy", ...queries]);
@@ -263,4 +263,19 @@ it.each(['generate_report', 'retry'] as const)('keeps mixed materials coverage e
   expect(result.sources.map(source=>source.id)).toEqual(['internal:artifact-1']);
   expect(search).not.toHaveBeenCalled();expect(read).not.toHaveBeenCalled();
   expect(f.writes.some(state=>state.reportPartial===true&&state.currentNode==='report')).toBe(true);
+});
+
+it.each(["directions", "outline"] as const)("guides broad %s generation without imposing a quota on narrow briefs", async node => {
+  const f = fixture();
+  f.state.currentNode = node;
+  const { guidedResearchReply } = await import("../../scripts/loopback-guided-research");
+  const complete = vi.fn(async ({ system, user }: { system: string; user: string }) => ({ text: guidedResearchReply(system, user)! }));
+  const service = new GuidedRuntimeService(f.store, { complete }, { search: vi.fn() }, { provider: "test", id: "test" });
+  const result = await service.execute(f.actor, f.session, { sessionId: "session", node, action: "generate", requestId: "plan-scope", expectedVersion: 0 });
+  expect(complete).toHaveBeenCalledTimes(1);
+  const prompt = complete.mock.calls[0]![0].system;
+  expect(prompt).toContain("6–8 distinct lines of inquiry");
+  expect(prompt).toContain("Respect explicit counts");
+  expect(prompt).toContain("Keep narrow topics short");
+  expect(result.errorCode).toBeNull();
 });

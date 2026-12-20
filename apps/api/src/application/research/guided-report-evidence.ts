@@ -54,6 +54,16 @@ export function canonicalEvidenceSources(state: ResearchRuntime) {
   return [...unique.values()];
 }
 
+const maxBatchChars = 24_000;
+const maxBatchChunks = 8;
+const maxEvidenceBatches = 128;
+// Reserve full-size documents when planning optional discovery. The real
+// extraction budget below still applies to every byte of every eligible source.
+export const reportDocumentCapacity = Math.floor(
+  maxEvidenceBatches * Math.min(maxBatchChunks, Math.floor(maxBatchChars / GUIDED_EVIDENCE_CHUNK_SIZE))
+  / Math.ceil(C.GuidedResearchDocument.shape.text.maxLength! / GUIDED_EVIDENCE_CHUNK_SIZE),
+);
+
 function reportEvidenceBatches(state: ResearchRuntime, sectionIds?: ReadonlySet<string>, aliases: readonly { alias: string; sourceId: string }[] = []) {
   const taskIds = new Set(state.tasks.filter(task => sectionIds?.has(task.sectionId)).map(task => task.id));
   const priority = (source: ResearchRuntime["sources"][number]) => Number(sourceTaskIds(source).some(id => taskIds.has(id)));
@@ -68,7 +78,7 @@ function reportEvidenceBatches(state: ResearchRuntime, sectionIds?: ReadonlySet<
   });
   const batches: typeof chunks[] = []; let current: typeof chunks = []; let size = 0;
   for (const chunk of chunks) {
-    if (current.length && (current.length === 8 || size + chunk.content.length > 24000)) { batches.push(current); current = []; size = 0; }
+    if (current.length && (current.length === maxBatchChunks || size + chunk.content.length > maxBatchChars)) { batches.push(current); current = []; size = 0; }
     current.push(chunk); size += chunk.content.length;
   }
   if (current.length) batches.push(current);
@@ -83,7 +93,7 @@ export async function extractReportEvidence(state: ResearchRuntime, config: { pr
   const { sources, chunks, batches } = reportEvidenceBatches(state, sectionIds, aliases);
   const validatedCacheRecords = reconcileEvidenceLedger(state).records;
   if (!sources.length) throw new ResearchRuntimeError("RESEARCH_SOURCES_REQUIRED");
-  if (!batches.length || batches.length > 128) throw budget();
+  if (!batches.length || batches.length > maxEvidenceBatches) throw budget();
   const matches = new Map(questions.map((question) => [question.id, [] as VerifiedEvidence[]]));
   let matchCount = 0; let hadInvalidBatch = false;
   type Candidate = EvidenceCandidate & { chunkId: string; chunkStart: number };

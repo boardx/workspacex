@@ -1,9 +1,10 @@
 import * as React from "react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiError } from "@/lib/api-client";
 import { GuidedResearchLive } from "@/components/research-studio/guided-research-live";
 import { executeResearchRuntime, getResearchRuntime, getResearchRuntimeProgress, type GuidedResearchRuntime as Runtime } from "@/lib/guided-research-api";
+import { runtimeFixture } from "../guided-runtime-fixture";
 vi.mock("@/lib/guided-research-api", async (original) => ({ ...await original<typeof import("@/lib/guided-research-api")>(), getResearchRuntime: vi.fn(), getResearchRuntimeProgress: vi.fn(), executeResearchRuntime: vi.fn() }));
 const initial: Runtime = {
   sessionId: "session-stream", version: 7, revision: 1, currentNode: "research", availableNodes: ["brief", "directions", "outline", "research"],
@@ -45,14 +46,50 @@ describe("research report stream UI", () => {
     const previewStatus = await screen.findByText("正在撰写报告…");
     const timeline = screen.getByTestId("research-execution-timeline");
     expect(screen.getByTestId("research-live-notes")).toHaveTextContent("研究问题与来源");
-    expect(timeline).not.toBeVisible();
+    expect(timeline.querySelector("summary")).toBeVisible();
+    expect(screen.getByTestId("execution-documents")).not.toBeVisible();
     expect(previewStatus).toBeVisible();
     fireEvent.click(screen.getByRole("button", {name: "关闭研究面板"}));
     expect(previewStatus).not.toBeVisible();
     fireEvent.click(screen.getByRole("button", {name: /研究动态 ·/}));
     expect(previewStatus).toBeVisible();
-    fireEvent.click(timeline.closest("details")!.querySelector("summary")!);
-    expect(timeline).toBeVisible();
+    fireEvent.click(timeline.querySelector("summary")!);
+    expect(screen.getByTestId("execution-documents")).toBeVisible();
+  });
+
+  it("shows the active report plan, verified task count and current event only once", async () => {
+    const state = runtimeFixture("research");
+    const activity = { id: "a", sequence: 1, stage: "reading" as const, taskId: null, summary: "按来源策略开始检索",
+      status: "started" as const, occurredAt: new Date(Date.now() - 125000).toISOString(), executionVersion: state.version };
+    vi.mocked(getResearchRuntime).mockResolvedValue({
+      ...state, busy: true, executionGoal: "report", leaseUntil: "2099-01-01T00:00:00Z",
+      tasks: [...state.tasks, { ...state.tasks[0]!, id: "active", status: "running" }],
+      sources: [{ ...state.sources[0]!, verifiedExcerpt: "已核验的摘录" }],
+      activity: [{ ...activity, id: "old", executionVersion: state.version - 1, summary: "上一次研究记录" },
+        activity, { ...activity, id: "b", sequence: 2 }],
+    });
+    render(<GuidedResearchLive sessionId={state.sessionId} onBack={vi.fn()} />);
+    const timeline = await screen.findByTestId("research-execution-timeline");
+    expect(screen.getByTestId("research-workspace-header").querySelector(".research-navigation")).toBeNull();
+    const plan = screen.getByText(/研究计划 · 1/);
+    fireEvent.click(plan);
+    expect(screen.getByRole("button", { name: "确认研究内容" })).toHaveAttribute("href", "/research/grs-live/import");
+    expect(screen.getByRole("button", { name: "研究计划" })).toHaveAttribute("href", "/research/grs-live/plan");
+    expect(within(plan.closest("details")!).getByText("政策章节")).toBeVisible();
+    expect(screen.getByTestId("research-execution-elapsed")).toBeVisible();
+    fireEvent.click(timeline.querySelector("summary")!);
+    expect(screen.getByTestId("execution-documents")).toBeVisible();
+    const review = screen.getByTestId("research-evidence-review");
+    expect(review.querySelector("summary")).toHaveTextContent("有核验摘录的任务 1/2");
+    expect(review.querySelector("summary")).toHaveTextContent("正在检索的任务 1");
+    expect(screen.getAllByText(/核验摘录的任务/)).toHaveLength(1);
+    expect(screen.getAllByText(activity.summary)).toHaveLength(1);
+    expect(screen.queryByText("上一次研究记录")).not.toBeInTheDocument();
+    fireEvent.click(timeline.querySelector("summary")!);
+    expect(review.querySelector("summary")).toBeVisible();
+    fireEvent.click(review.querySelector("summary")!);
+    expect(await screen.findByRole("searchbox")).toBeVisible();
+    expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
   it("shows research in one panel while regenerating a previously saved report", async () => {
     vi.mocked(getResearchRuntime).mockResolvedValue({...streaming(), report: {title:"旧报告", summary:"旧版摘要", sections:[]}});

@@ -90,13 +90,14 @@ describe("F180 signed guided-research visual contract", () => {
     expect(screen.getByTestId("rs-nav-list")).toHaveAttribute("data-active", "true");
   });
 
-  it("renders one signed three-step progress strip and desktop flow shell", async () => {
+  it("combines the active report navigation with the existing plan disclosure", async () => {
     api.getResearchRuntime.mockResolvedValue(sessionAt("search"));
     render(<GuidedResearchFlow step="search" sessionId="grs-visual" />);
 
-    const progress = await screen.findByTestId("research-flow-progress");
-    expect(progress).toHaveAttribute("data-reference-variant", "monochrome-stepper");
-    const flow = screen.getByTestId("research-flow-search");
+    const flow = await screen.findByTestId("research-flow-search");
+    const progress = screen.getByTestId("research-flow-progress");
+    expect(progress.closest("details")).toHaveAttribute("data-report-plan", "active");
+    expect(screen.getByTestId("research-workspace-header").querySelector("nav")).toBeNull();
     expect(flow).toHaveAttribute("data-layout", "signed-desktop");
     expect(flow).toHaveClass("max-w-none");
     expect(flow).not.toHaveClass("max-w-6xl");
