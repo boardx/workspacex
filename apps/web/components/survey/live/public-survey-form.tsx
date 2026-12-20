@@ -362,7 +362,7 @@ function SurveySession({ token }: { token: string }) {
                   <span aria-hidden className="hidden h-3 border-l border-border sm:block" />
                   <p className={cn("text-12 text-muted-foreground", invalidQuestions.length > 0 && "text-destructive")}>
                     {missing[0] ? (
-                      <button type="button" className="min-h-6 rounded-control transition-colors hover:text-accent-foreground sm:min-h-8 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      <button type="button" className="min-h-8 rounded-control underline-offset-4 transition-colors hover:text-accent-foreground hover:underline max-sm:underline focus-visible:ring-2 focus-visible:ring-ring"
                         title={locale === "en" ? "Go to the first incomplete required question" : "定位首道未完成的必答题"}
                         disabled={busy || !!pendingMaterialOperations}
                         onClick={() => focusQuestion(missing[0]!, true)}>
@@ -376,6 +376,7 @@ function SurveySession({ token }: { token: string }) {
                     <button type="button" className="inline-flex min-h-10 min-w-9 items-center justify-center gap-1 rounded-control px-1 text-accent-foreground transition-colors hover:bg-muted sm:min-h-8"
                       disabled={busy || !!pendingMaterialOperations} onClick={nextFlag}>
                       <Flag className="size-3.5 fill-current" aria-hidden />
+                      <span aria-hidden className="text-12 tabular-nums sm:hidden">{flagged.length}</span>
                       <span className="max-sm:sr-only">{locale === "en" ? `Next flagged (${flagged.length})` : `下一处标记（${flagged.length}）`}</span>
                     </button>
                   )}
@@ -464,20 +465,23 @@ function SurveySession({ token }: { token: string }) {
                     <div key={question.id} className="relative min-w-0 py-5 sm:py-6"
                       onFocusCapture={() => { if (cleared && cleared.id !== question.id) setCleared(undefined); }}>
                       {number !== undefined && (
-                        <Button type="button" size="icon" variant="ghost" className="absolute right-0 top-4 z-[1] size-9 text-muted-foreground sm:top-5"
+                        <Button type="button" size="icon" variant="ghost" className="absolute right-0 top-3 z-[1] size-10 text-muted-foreground aria-pressed:bg-accent sm:top-4"
                           title={flagLabel}
                           aria-label={flagLabel}
                           aria-pressed={marked.has(question.id)}
-                          onClick={() => setMarked(previous => {
-                            const next = new Set(previous);
-                            if (next.has(question.id)) next.delete(question.id);
-                            else next.add(question.id);
-                            return next;
-                          })}>
+                          onClick={() => {
+                            lastEdited.current = question.id;
+                            setMarked(previous => {
+                              const next = new Set(previous);
+                              if (next.has(question.id)) next.delete(question.id);
+                              else next.add(question.id);
+                              return next;
+                            });
+                          }}>
                           <Flag aria-hidden className={cn("size-4", marked.has(question.id) && "fill-current text-accent-foreground")} />
                         </Button>
                       )}
-                      <div className="min-w-0 [&_legend]:max-w-full max-sm:[&_input]:text-16 max-sm:[&_textarea]:text-16">
+                      <div className="min-w-0 [container-type:inline-size] [&_legend]:max-w-full max-sm:[&_input]:text-16 max-sm:[&_textarea]:text-16">
                         <SurveyQuestionRenderer
                           participant
                           questionNumber={number}

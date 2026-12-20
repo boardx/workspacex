@@ -45,7 +45,7 @@ function AppearancePreview({ title, questions, anonymity, appearance }: PreviewP
             introduction={introduction} done={false} preview />
           <div className="divide-y divide-border px-5">
             {visible.slice(0, 3).map((q, index) => (
-              <div key={q.id} className="min-w-0 py-5">
+              <div key={q.id} className="min-w-0 py-5 [container-type:inline-size]">
                 <SurveyQuestionRenderer participant question={{ ...q, id: `${previewId}-${q.id}` }} questionNumber={index + 1}
                   showDescription={!introduction || index !== 0} value={answers[q.id]}
                   onChange={value => setAnswers(current => ({ ...current, [q.id]: value }))} />

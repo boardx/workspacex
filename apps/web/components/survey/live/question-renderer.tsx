@@ -12,6 +12,7 @@ import {
 } from "@repo/contracts/survey-question-types";
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
 import { cn } from "@/lib/utils";
+import { surveyQuestionTypeLabel } from "@/lib/survey/question-display";
 import { participantFieldIssues, selectionAtLimit } from "@/lib/survey/participant-fields";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,7 +41,7 @@ type Props = {
   completed?: boolean;
 };
 const choiceStateClass = "has-[:enabled]:cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-disabled has-[:disabled]:text-disabled-foreground";
-const choiceRowClass = cn(choiceStateClass, "flex min-h-11 min-w-0 items-center gap-3 rounded-control border border-border px-3 py-3 text-14 has-[:enabled]:hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring");
+const choiceRowClass = cn(choiceStateClass, "flex min-h-11 min-w-0 items-center gap-3 rounded-control border border-border px-3 py-3 text-14 has-[:enabled:not(:checked)]:hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring");
 
 // Size against the question container, including inside the trial device frame.
 function optionLayout(q: SurveyWorkflowQuestion, participant: boolean, pictures: boolean, searchable: boolean) {
@@ -852,25 +853,37 @@ export function SurveyQuestionRenderer({
     >
       <legend id={participant ? `answer-title-${q.id}` : undefined} className={cn(
         !showTitle ? "sr-only" : participant ? "break-words text-16 font-semibold" : "mb-3 break-words text-14 font-medium",
-        questionNumber !== undefined && "w-full pr-10",
+        questionNumber !== undefined && "w-full [@container(min-width:27rem)]:pr-10",
       )}>
-        {questionNumber !== undefined && (
-          <span aria-hidden="true" className={cn(
-            "mr-2.5 inline-flex min-w-6 justify-center rounded-control px-1.5 align-middle text-13 font-semibold leading-6 tabular-nums",
-            errors.length ? "bg-destructive text-destructive-foreground"
-              : completed ? "bg-accent-foreground text-accent" : "bg-accent text-accent-foreground",
-          )}>
-            {String(questionNumber).padStart(2, "0")}
+        {questionNumber === undefined ? <>
+          {label}
+          {q.required && showRequiredMark ? " *" : ""}
+          {participant && (q.type === "single" || q.type === "image_single") && (
+            <span aria-hidden="true" className="ml-2 inline-block text-12 font-normal text-muted-foreground">{en ? "Single choice" : "单选题"}</span>
+          )}
+        </> : (
+          <span className="flex flex-wrap items-center gap-y-1.5 [@container(min-width:27rem)]:inline">
+            <span aria-hidden="true" className={cn(
+              "mr-2 inline-flex min-w-7 justify-center rounded-control px-1.5 align-middle text-13 font-semibold leading-6 tabular-nums",
+              errors.length ? "bg-destructive text-destructive-foreground"
+                : completed ? "bg-accent-foreground text-accent" : "bg-accent text-accent-foreground",
+            )}>
+              {String(questionNumber).padStart(2, "0")}
+            </span>
+            <span className="order-last min-w-0 basis-full leading-snug [overflow-wrap:anywhere]">{label}</span>
+            {q.required && showRequiredMark && <>{" "}<span className="order-2 ml-1 text-destructive">*</span></>}
+            {q.type === "single" || q.type === "image_single" ? (
+              <span aria-hidden="true" className="inline-block text-12 font-normal text-muted-foreground [@container(min-width:27rem)]:ml-2">{en ? "Single choice" : "单选题"}</span>
+            ) : (
+              <span aria-hidden="true" className="text-12 font-normal text-muted-foreground [@container(min-width:27rem)]:hidden">
+                {surveyQuestionTypeLabel(q.config?.preset ?? q.type, t)}
+              </span>
+            )}
           </span>
-        )}
-        {label}
-        {q.required && showRequiredMark ? " *" : ""}
-        {participant && (q.type === "single" || q.type === "image_single") && (
-          <span aria-hidden="true" className="ml-2 inline-block text-12 font-normal text-muted-foreground">{en ? "Single choice" : "单选题"}</span>
         )}
       </legend>
       {showDescription && config.description && (
-        <p id={`description-${q.id}`} className="whitespace-pre-wrap text-13 text-muted-foreground">
+        <p id={`description-${q.id}`} className="whitespace-pre-wrap break-words text-13 leading-relaxed text-muted-foreground">
           {config.description}
         </p>
       )}
