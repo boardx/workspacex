@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { auditWorkbenchPrivacy } from "@/lib/consulting-privacy-guard";
 import {
   HUMAN_STAGE_META,
   STICKY_STATUS_LABELS,
@@ -543,6 +544,35 @@ export function ConsultingPrintStudio(props: ConsultingPrintStudioProps) {
   );
   const inputStickies = tplStickies.filter((s) => s.ioRole === "input");
   const outputStickies = tplStickies.filter((s) => s.ioRole === "output");
+  const privacyAudit = React.useMemo(
+    () =>
+      auditWorkbenchPrivacy(
+        workbench.stickies.flatMap((s) => [s.title, s.body]),
+      ),
+    [workbench.stickies],
+  );
+  const fullStageRows = React.useMemo(
+    () =>
+      workbench.templates.map((tpl, idx) => {
+        const list = workbench.stickies.filter(
+          (s) => s.templateId === tpl.templateId,
+        );
+        const ins = list.filter((s) => s.ioRole === "input");
+        const outs = list.filter((s) => s.ioRole === "output");
+        const signed = outs.filter((s) => s.status === "accepted").length;
+        return {
+          step: idx + 1,
+          templateId: tpl.templateId,
+          title: isZh ? tpl.title.zh : tpl.title.en,
+          keyInput: ins[0]?.title ?? (isZh ? "待补充现场输入" : "Pending input"),
+          keyOutput:
+            outs[0]?.title ?? (isZh ? "待起草核心输出" : "Pending output"),
+          signed,
+          totalOut: outs.length,
+        };
+      }),
+    [workbench.templates, workbench.stickies, isZh],
+  );
 
   const handleNativePrint = () => {
     if (typeof window === "undefined") return;
@@ -1035,6 +1065,71 @@ export function ConsultingPrintStudio(props: ConsultingPrintStudioProps) {
                     </div>
                   </div>
                 ))}
+              </div>
+            </section>
+
+            <section
+              data-testid="print-full-6stage-report"
+              className="flex flex-col gap-2.5 border-t border-border pt-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-13 font-semibold text-card-foreground">
+                  {isZh
+                    ? "全流程 6 步端到端咨询总报告（输入 → 决策输出总览）"
+                    : "End-to-End 6-Stage Consulting Final Report"}
+                </h3>
+                <Badge tone={privacyAudit.clean ? "success" : "attention"}>
+                  {privacyAudit.clean
+                    ? isZh
+                      ? "🛡️ PII 隐私零泄漏核验通过"
+                      : "PII Privacy Clean"
+                    : isZh
+                      ? `⚠ 发现 ${privacyAudit.totalRedacted} 处待脱敏字段`
+                      : `${privacyAudit.totalRedacted} PII item(s)`}
+                </Badge>
+              </div>
+              <div className="overflow-x-auto rounded-card border border-border">
+                <table className="w-full border-collapse text-left text-11">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/60 text-muted-foreground">
+                      <th className="px-2.5 py-1.5 font-semibold">
+                        {isZh ? "阶段" : "Stage"}
+                      </th>
+                      <th className="px-2.5 py-1.5 font-semibold">
+                        {isZh ? "核心现场输入" : "Key Input"}
+                      </th>
+                      <th className="px-2.5 py-1.5 font-semibold">
+                        {isZh ? "核心结构化输出与决策" : "Key Output & Decision"}
+                      </th>
+                      <th className="px-2.5 py-1.5 font-semibold">
+                        {isZh ? "签核进度" : "Sign-Off"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fullStageRows.map((row) => (
+                      <tr
+                        key={row.templateId}
+                        className="border-b border-border last:border-b-0"
+                      >
+                        <td className="whitespace-nowrap px-2.5 py-1.5 font-semibold text-card-foreground">
+                          {isZh ? `第 ${row.step} 步 · ${row.title}` : `Step ${row.step} · ${row.title}`}
+                        </td>
+                        <td className="px-2.5 py-1.5 text-muted-foreground">
+                          {row.keyInput}
+                        </td>
+                        <td className="px-2.5 py-1.5 font-medium text-card-foreground">
+                          {row.keyOutput}
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-1.5">
+                          <Badge tone={row.signed > 0 ? "success" : "neutral"}>
+                            {row.signed}/{Math.max(1, row.totalOut)}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </section>
 

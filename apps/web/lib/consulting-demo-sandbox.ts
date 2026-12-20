@@ -1,10 +1,18 @@
 import * as CIB from "@repo/contracts/consulting-io-board";
 import type { z } from "zod";
 import { ApiError } from "./api-client";
+import {
+  DEMO_DINING_PROJECT_ID,
+  DEMO_TRADE_PROJECT_ID,
+  buildAgileDiningSmeSeed,
+  buildLargeTradeGroupSeed,
+} from "./consulting-big4-sandboxes";
+import { redactConsultingPii } from "./consulting-privacy-guard";
 
 export const DEMO_CONSULTING_PROJECT_ID = "demo-hotel-h17";
 export const DEMO_MFG_PROJECT_ID = "demo-mfg-s03";
 export const DEMO_RETAIL_PROJECT_ID = "demo-retail-s04";
+export { DEMO_TRADE_PROJECT_ID, DEMO_DINING_PROJECT_ID };
 
 export const DEMO_INDUSTRY_PROJECTS = [
   {
@@ -36,6 +44,32 @@ export const DEMO_INDUSTRY_PROJECTS = [
       en: "Starlight Retail · 3-Ledger Store Pickup Verification",
     },
     clientName: "星辰优品全国门店运营中心",
+  },
+  {
+    id: DEMO_TRADE_PROJECT_ID,
+    sectorCode: "S05" as const,
+    name: {
+      zh: "大型国企外贸(4,800人) · 双语装箱单证",
+      en: "Large Trade Group (4,800) · Customs Docs",
+    },
+    title: {
+      zh: "远洋智贸集团（4,800人）· 双语分批装箱单证与合规清关 AI 转型",
+      en: "OceanSmart Trade Group (4,800) · Bilingual Customs Docs AI Transformation",
+    },
+    clientName: "远洋智贸集团 · 国际单证与风控合规部",
+  },
+  {
+    id: DEMO_DINING_PROJECT_ID,
+    sectorCode: "S06" as const,
+    name: {
+      zh: "成长型连锁餐饮(280人) · 午市备餐减损",
+      en: "Chain Dining SME (280) · Lunch Prep Waste",
+    },
+    title: {
+      zh: "鲜禾小馆（280人/22店）· 午市备餐损耗与团餐插单 AI 协同试点",
+      en: "FreshGrain Bistro (280 / 22 Stores) · Lunch Prep & Catering AI Pilot",
+    },
+    clientName: "鲜禾小馆餐饮管理有限公司 · 门店运营部",
   },
 ] as const;
 
@@ -407,6 +441,56 @@ export function buildInitialDemoWorkbench(
     });
   }
 
+  if (projectId === DEMO_TRADE_PROJECT_ID) {
+    const { stickies: tradeStickies, edges: tradeEdges } =
+      buildLargeTradeGroupSeed();
+    return CIB.ConsultingIoBoardReadModel.parse({
+      projectId: DEMO_TRADE_PROJECT_ID,
+      title: "远洋智贸集团（4,800人）· 双语分批装箱单证与合规清关 AI 转型",
+      clientName: "远洋智贸集团 · 国际单证与风控合规部（4,800人）",
+      sectorCode: "S05",
+      scopePreset: "full_transformation",
+      activeBoundary: "joint_project_room",
+      activeTemplateId: "TPL-01",
+      activeLens: "io_swimlane",
+      consultantRevoked: false,
+      linkedWhiteboardId: null,
+      lastSyncedAt: null,
+      templates: [...CIB.STANDARD_IO_TEMPLATES],
+      stickies: tradeStickies,
+      edges: tradeEdges,
+      decisionSummaries: recomputeDemoDecisionSummaries(
+        tradeStickies,
+        tradeEdges,
+      ),
+    });
+  }
+
+  if (projectId === DEMO_DINING_PROJECT_ID) {
+    const { stickies: diningStickies, edges: diningEdges } =
+      buildAgileDiningSmeSeed();
+    return CIB.ConsultingIoBoardReadModel.parse({
+      projectId: DEMO_DINING_PROJECT_ID,
+      title: "鲜禾小馆（280人/22店）· 午市备餐损耗与团餐插单 AI 协同试点",
+      clientName: "鲜禾小馆餐饮管理有限公司 · 门店运营部（280人）",
+      sectorCode: "S06",
+      scopePreset: "full_transformation",
+      activeBoundary: "joint_project_room",
+      activeTemplateId: "TPL-01",
+      activeLens: "io_swimlane",
+      consultantRevoked: false,
+      linkedWhiteboardId: null,
+      lastSyncedAt: null,
+      templates: [...CIB.STANDARD_IO_TEMPLATES],
+      stickies: diningStickies,
+      edges: diningEdges,
+      decisionSummaries: recomputeDemoDecisionSummaries(
+        diningStickies,
+        diningEdges,
+      ),
+    });
+  }
+
   if (projectId === DEMO_RETAIL_PROJECT_ID) {
     const retailStickies: CIB.ConsultingStickyNote[] = [
       {
@@ -695,6 +779,8 @@ export function applyDemoUpsertSticky(
   const actor = PERSONA_ACTORS[persona];
   const newId = input.stickyId ?? `demo-stk-${Date.now()}-${state.stickies.length + 1}`;
 
+  const safeTitle = redactConsultingPii(input.title).sanitized;
+  const safeBody = redactConsultingPii(input.body).sanitized;
   const created: CIB.ConsultingStickyNote = {
     id: newId,
     templateId: input.templateId,
@@ -703,8 +789,8 @@ export function applyDemoUpsertSticky(
     kind: input.kind,
     teamTag: input.teamTag,
     boundary: input.boundary,
-    title: input.title,
-    body: input.body,
+    title: safeTitle,
+    body: safeBody,
     authorId: actor.userId,
     authorName: actor.name,
     impactScore: input.impactScore,

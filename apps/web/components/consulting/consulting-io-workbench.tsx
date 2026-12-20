@@ -61,6 +61,7 @@ import {
   isDemoConsultingProject,
 } from "@/lib/consulting-demo-sandbox";
 import { useI18n } from "@/lib/i18n/provider";
+import { redactConsultingPii } from "@/lib/consulting-privacy-guard";
 import {
   aiCoCreateConsultingStickies,
   decideConsultingHandoff,
@@ -187,6 +188,7 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
   const titleInputRef = React.useRef<HTMLInputElement | null>(null);
   const [aiDrawerOpen, setAiDrawerOpen] = React.useState<boolean>(true);
   const [aiFocusPrompt, setAiFocusPrompt] = React.useState<string>("");
+  const [piiRedactedTotal, setPiiRedactedTotal] = React.useState<number>(0);
 
   const formatApiFailure = React.useCallback(
     (err: unknown, fallbackZh: string, fallbackEn: string) => {
@@ -309,11 +311,17 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         kind: draftKind,
         teamTag: draftTeam,
         boundary: activeBoundary,
-        title: draftTitle.trim(),
-        body: draftBody.trim(),
+        title: redactConsultingPii(draftTitle.trim()).sanitized,
+        body: redactConsultingPii(draftBody.trim()).sanitized,
         isNonAiBaseline: draftNonAiBaseline,
         sourceStickyIds: fallbackOutputSources,
       };
+      const maskedCount =
+        redactConsultingPii(draftTitle.trim()).redactedCount +
+        redactConsultingPii(draftBody.trim()).redactedCount;
+      if (maskedCount > 0) {
+        setPiiRedactedTotal((prev) => prev + maskedCount);
+      }
       const next = isDemoMode
         ? applyDemoUpsertSticky(workbench, demoPersona, payload)
         : await upsertConsultingSticky(projectId, payload);
@@ -656,6 +664,20 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
                     {isZh ? "体验样板" : "Sample"}
                   </Badge>
                 )}
+                <Badge
+                  tone="success"
+                  data-testid="privacy-guard-badge"
+                  className="hidden shrink-0 md:inline-flex"
+                >
+                  <Shield className="mr-1 h-3 w-3" aria-hidden="true" />
+                  {piiRedactedTotal > 0
+                    ? isZh
+                      ? `隐私脱敏已拦截 ${piiRedactedTotal} 处`
+                      : `PII Redacted (${piiRedactedTotal})`
+                    : isZh
+                      ? "PII 隐私脱敏护航"
+                      : "PII Guard Active"}
+                </Badge>
               </div>
               <p className="truncate text-12 text-muted-foreground">
                 {workbench.clientName} ·{" "}
