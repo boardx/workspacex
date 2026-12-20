@@ -73,8 +73,16 @@ export function ConsultingFabricMarkdownStudio({
         industryLabel,
         stageQuestion,
         stickies,
+        currentStageOrder: stageOrder,
       }),
-    [templateKey, projectTitle, industryLabel, stageQuestion, stickies],
+    [
+      templateKey,
+      projectTitle,
+      industryLabel,
+      stageQuestion,
+      stickies,
+      stageOrder,
+    ],
   );
 
   const [markdown, setMarkdown] = React.useState<string>(generatedMarkdown);
