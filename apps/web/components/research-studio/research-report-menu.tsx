@@ -35,13 +35,13 @@ export function ResearchReportPlan({ outline, previous, running, onShowReport }:
       event.currentTarget.open = false;
       event.currentTarget.querySelector("summary")?.focus();
     }}>
-    <summary title={previous && t("research.shell.steps")} className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg font-medium hover:text-foreground">
+    <summary title={previous && t("research.shell.steps")} className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg font-medium transition-colors hover:text-foreground">
       {t("research.stage.plan")} · {sections.length}<ChevronDown aria-hidden className="size-4 motion-safe:transition-transform" />
     </summary>
     {previous && <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress">
       <ol className="flex flex-wrap gap-1">
         {(["import", "plan"] as const).filter(step => previous.available.includes(step)).map(step => <li key={step}>
-          <a role="button" className="inline-flex min-h-10 items-center rounded-full px-3 text-foreground hover:bg-muted"
+          <a role="button" className="inline-flex min-h-10 items-center rounded-full px-3 text-foreground transition-colors hover:bg-muted"
             href={withProjectId(guidedResearchRoute(previous.sessionId, step), projectId)}
             onClick={event => {
               if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
