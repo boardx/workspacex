@@ -110,14 +110,31 @@ function PersonDialog({
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
+    if (mode === "add") d.querySelector<HTMLInputElement>('[data-testid="role"]')?.focus();
     return () => d.close();
-  }, []);
+  }, [mode]);
   const [code, C] = useState(person.code),
     [role, R] = useState(person.role),
     [focus, F] = useState(person.focus);
-  const space = /\s/.test(code.trim());
+  const cleanCode = code.normalize("NFKC").trim();
+  const sameRole = others.some((p) => p.id !== person.id && p.role === role.trim());
+  const contact = /(?:\S+@\S+\.\S+|1[3-9]\d{9})/u.test([cleanCode, role, focus].join(" ").normalize("NFKC"));
+  const space = /\s/.test(cleanCode);
   const remove = mode === "remove",
-    dup = others.some((p) => p.id !== person.id && p.code.toLowerCase() === code.trim().toLowerCase());
+    dup = others.some(
+      (p) => p.id !== person.id && p.code.normalize("NFKC").toLowerCase() === cleanCode.toLowerCase(),
+    );
+  const invalidCode = dup || space || !cleanCode || cleanCode.length > 12;
+  const blocked = !remove && (invalidCode || !role.trim() || contact);
+  const submit = () => {
+    if (!blocked)
+      commit({
+        ...person,
+        code: cleanCode,
+        role: role.trim(),
+        focus: focus.trim(),
+      });
+  };
   return (
     <dialog
       className="g-dialog lv-dialog"
@@ -142,23 +159,35 @@ function PersonDialog({
             受访者代号
             <Input
               data-testid="pid"
-              aria-invalid={dup || space || !code.trim()}
-              aria-describedby={dup || space || !code.trim() ? "code-error" : undefined}
-              autoFocus
+              aria-invalid={invalidCode}
+              aria-describedby={invalidCode ? "code-error" : undefined}
               value={code}
               maxLength={12}
               onChange={(e) => C(e.target.value)}
               placeholder="如 P01，避免填写真实姓名"
             />
           </label>
-          {(dup || space || !code.trim()) && (
+          {invalidCode && (
             <small id="code-error" role="alert">
-              {dup ? "代号已被使用，请换一个代号。" : space ? "代号中间不能含空格。" : "请填写代号。"}
+              {dup
+                ? "代号已被使用，请换一个代号。"
+                : space
+                  ? "代号中间不能含空格。"
+                  : cleanCode.length > 12
+                    ? "代号最多 12 个字符。"
+                    : "请填写代号。"}
             </small>
           )}
           <label>
-            身份或角色
+            身份或角色 <small className="namecount">{role.length} / 24</small>
             <Input
+              aria-describedby={!role.trim() ? "role-help" : undefined}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
               data-testid="role"
               value={role}
               maxLength={24}
@@ -168,10 +197,12 @@ function PersonDialog({
             />
           </label>
           {!role.trim() && (
-            <small data-testid="role-help">请填写身份或角色，用于区分受访者和拟定专属问题。</small>
+            <small id="role-help" data-testid="role-help">
+              请填写身份或角色，用于区分受访者和拟定专属问题。
+            </small>
           )}
           <label>
-            想深入了解的经历
+            想深入了解的经历（选填）
             <small className="namecount" data-testid="focus-count">
               {focus.length} / 86
             </small>
@@ -183,6 +214,12 @@ function PersonDialog({
               placeholder="如上次与外部供应商核对档期的过程"
             />
           </label>
+          {sameRole && !focus.trim() && <small role="status">已有相同角色，建议填入不同的经历来区分。</small>}
+          {contact && (
+            <small role="alert" className="error">
+              请移除联系方式，用代号和经历描述受访者。
+            </small>
+          )}
           <small>
             {mode === "add"
               ? "自动沿用共有题，并按本人的经历拟定两道专属题。"
@@ -194,12 +231,7 @@ function PersonDialog({
         <B id="cancel-person" c="thin" click={close}>
           取消
         </B>
-        <B
-          id="save-person"
-          c="black"
-          off={!remove && (!code.trim() || !role.trim() || dup || space)}
-          click={() => commit({ ...person, code: code.trim(), role: role.trim(), focus: focus.trim() })}
-        >
+        <B id="save-person" c="black" off={blocked} click={submit}>
           {remove ? "确认移除" : mode === "add" ? "添加受访者" : "保存修改"}
         </B>
       </div>
@@ -237,6 +269,9 @@ function LiveWorkspace({
   save,
   initial,
 }: StudioProps & { initial: Study }) {
+  const [column, setColumn] = useState("");
+  const [onlyGaps, setOnlyGaps] = useState(false);
+  const [showText, setShowText] = useState(false);
   const [canStamp, canMark] = useState(false);
   const [needle, query] = useState(""),
     [status, filter] = useState("");
@@ -247,14 +282,24 @@ function LiveWorkspace({
     render(updated);
     save(updated, projectStudy(updated).summary);
   }
-  const [dialog, edit] = useState<{ mode: "add" | "edit" | "remove"; person: Person } | null>(null);
+  const [dialog, edit] = useState<{
+    mode: "add" | "edit" | "remove";
+    person: Person;
+  } | null>(null);
   const { members, items, locked, generated, who, past } = db,
     version = past.length + 1;
   const empty = !members.length;
   const person =
     members.find((x) => x.id === who) ??
     members[0] ??
-    ({ id: 0, code: "P01", role: "", focus: "", rows: {}, consent: false } as Person);
+    ({
+      id: 0,
+      code: "P01",
+      role: "",
+      focus: "",
+      rows: {},
+      consent: false,
+    } as Person);
   const roster = members.map((x) => x.id);
   const group = members.length > 1,
     common = owned(items, null).length;
@@ -280,6 +325,7 @@ function LiveWorkspace({
   const complete = stats.filter((x) => x.complete).length;
   const run = view === "real-run";
   const audio = useRef<HTMLDivElement>(null),
+    ideaInput = useRef<HTMLTextAreaElement>(null),
     seconds = useRef(0),
     seek = useRef<number | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -372,7 +418,10 @@ function LiveWorkspace({
         items.filter((q) => q.owner !== p.id),
         rest,
       );
-      set({ ...nextStudy, who: person.id === p.id ? (rest[0]?.id ?? 0) : person.id });
+      set({
+        ...nextStudy,
+        who: person.id === p.id ? (rest[0]?.id ?? 0) : person.id,
+      });
     } else if (dialog?.mode === "add") {
       const updated = reviseStudy(db, [...items, ...personal(p)], [...members, p]);
       set({ ...updated, who: p.id });
@@ -445,7 +494,11 @@ function LiveWorkspace({
       <div className="lv-progress">
         {stats.map((s) => (
           <span key={s.p.id}>
-            <i style={{ width: (s.total ? (s.confirmed / s.total) * 100 : 0) + "%" }} />
+            <i
+              style={{
+                width: (s.total ? (s.confirmed / s.total) * 100 : 0) + "%",
+              }}
+            />
           </span>
         ))}
       </div>
@@ -504,7 +557,16 @@ function LiveWorkspace({
   const visible = stats.filter(
     ({ p, complete, got }) =>
       [p.code, p.role, p.focus].join(" ").toLowerCase().includes(needle.trim().toLowerCase()) &&
-      (!status || (status === "ready" ? complete : status === "review" ? got && !complete : !complete)),
+      (!status ||
+        (status === "unapproved"
+          ? !p.consent
+          : status === "recorded"
+            ? !!p.file
+            : status === "ready"
+              ? complete
+              : status === "review"
+                ? got && !complete
+                : !complete)),
   );
   const cards = (check = false) => (
     <div className="lv-roster">
@@ -640,7 +702,10 @@ function LiveWorkspace({
       do {
         code = "P" + String(i++).padStart(2, "0");
       } while (members.some((m) => m.code.toLowerCase() === code.toLowerCase()));
-      edit({ mode: "add", person: { id, code, role: "", focus: "", rows: {}, consent: false } });
+      edit({
+        mode: "add",
+        person: { id, code, role: "", focus: "", rows: {}, consent: false },
+      });
     };
     return (
       <>
@@ -694,6 +759,8 @@ function LiveWorkspace({
             >
               <option value="">全部进度</option>
               <option value="todo">未完成</option>
+              <option value="unapproved">待授权</option>
+              <option value="recorded">有录音</option>
               <option value="review">回答待校对</option>
               <option value="ready">已完成</option>
             </select>
@@ -739,8 +806,8 @@ function LiveWorkspace({
           set({ ...db, locked: true });
           next("real-run");
         }}
-        save={(bank) => {
-          set(reviseStudy(db, bank));
+        save={(bank, focus = person.id) => {
+          set({ ...reviseStudy(db, bank), who: focus });
           pop("提纲已更新，未修改的问题保留原回答。");
         }}
         brief={data.brief}
@@ -773,12 +840,20 @@ function LiveWorkspace({
       update(p.id, { question: q.id }, false);
       pick(p, "real-review");
     };
+    const focusPerson = members.find((m) => String(m.id) === column);
+    const columns = focusPerson ? [focusPerson] : members;
+    const firstGap = missing.find(({ p }) => !focusPerson || focusPerson.id === p.id);
+    const counts = shared.map((q) => available.filter(({ p }) => p.rows[q.id]?.confirmed).length);
+    const completeCount = available.length ? counts.filter((n) => n === available.length).length : 0;
+    const shown = shared
+      .map((q, i) => ({ q, i }))
+      .filter(({ q }) => !onlyGaps || columns.some((p) => p.consent && !p.rows[q.id]?.confirmed));
     const matrix = group && (
       <section className="coverage-block">
         <div className="between wrap">
           <h2>回答覆盖</h2>
-          {missing.length > 0 && (
-            <B id="resolve-gap" c="text" click={() => locate(missing[0]!.p, missing[0]!.q)}>
+          {firstGap && (
+            <B id="resolve-gap" c="text" click={() => locate(firstGap.p, firstGap.q)}>
               补齐首个缺口
               <ArrowRight />
             </B>
@@ -788,58 +863,114 @@ function LiveWorkspace({
           <strong data-testid="comparable">
             可对照共有题 {comparable} / {common}
           </strong>
+          {common > 0 && (
+            <>
+              <span>全员已校对 {completeCount} 道</span>
+              <span>暂不可对照 {common - comparable} 道</span>
+            </>
+          )}
           <strong data-testid="individual-num">
             纳入专属题 {selectedPrivate} / {items.length - common}
           </strong>
         </div>
         {shared.length > 0 ? (
-          <div className="coverage-scroll">
-            <table className="coverage-grid">
-              <thead>
-                <tr>
-                  <th>共有问题</th>
-                  {members.map((p) => (
-                    <th key={p.id}>{p.code}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {shared.map((q, i) => (
-                  <tr key={q.id}>
-                    <th title={q.text}>
-                      {qid(i)}　{q.label}
-                    </th>
-                    {members.map((p) => {
-                      const r = p.rows[q.id],
-                        state = !p.consent
-                          ? "未授权"
-                          : r?.confirmed && r.text.trim()
-                            ? "已校对"
-                            : r?.text.trim()
-                              ? "待核对"
-                              : "未答";
-                      return (
-                        <td data-cell="" key={p.id}>
-                          <B
-                            c={state === "已校对" ? "soft" : "plain"}
-                            id={"cov-" + p.id + "-" + i}
-                            label={p.code + " · " + q.text + " · " + state}
-                            click={() => locate(p, q)}
-                          >
-                            {state}
-                          </B>
-                        </td>
-                      );
-                    })}
-                  </tr>
+          <>
+            <div className="row wrap coverage-tools">
+              <select
+                className="v8select"
+                aria-label="查看受访者"
+                value={focusPerson ? column : ""}
+                onChange={(e) => setColumn(e.target.value)}
+              >
+                <option value="">全部受访者</option>
+                {members.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code} · {p.role}
+                  </option>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </select>
+              <B
+                id="gaps-only"
+                c={onlyGaps ? "soft" : "thin"}
+                selected={onlyGaps}
+                click={() => setOnlyGaps(!onlyGaps)}
+              >
+                只看缺口
+              </B>
+              <B id="questions-text" c="text" click={() => setShowText(!showText)}>
+                {showText ? "收起原题" : "展开原题"}
+              </B>
+              <small role="status">
+                显示 {shown.length} / {common} 道
+              </small>
+            </div>
+            <div className="coverage-scroll">
+              <table className="coverage-grid" aria-label="共有问题回答覆盖">
+                <thead>
+                  <tr>
+                    <th scope="col">共有问题</th>
+                    <th scope="col">已校对 / 已授权</th>
+                    {columns.map((p) => (
+                      <th scope="col" key={p.id}>
+                        {p.code}
+                        <small>{p.role}</small>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {!shown.length && (
+                    <tr>
+                      <td colSpan={columns.length + 2}>
+                        {focusPerson && !focusPerson.consent
+                          ? "该受访者尚未授权。"
+                          : "当前范围内没有待补齐的共有题。"}
+                      </td>
+                    </tr>
+                  )}
+                  {shown.map(({ q, i }) => (
+                    <tr key={q.id}>
+                      <th scope="row" title={q.text}>
+                        {qid(i)}　{q.label}
+                        {showText && <small>{q.text}</small>}
+                      </th>
+                      <td>
+                        {counts[i]} / {available.length}
+                      </td>
+                      {columns.map((p) => {
+                        const r = p.rows[q.id],
+                          state = !p.consent
+                            ? "未授权"
+                            : r?.confirmed && r.text.trim()
+                              ? "已校对"
+                              : r?.text.trim()
+                                ? "待核对"
+                                : "未答";
+                        return (
+                          <td data-cell="" key={p.id}>
+                            <B
+                              c={state === "已校对" ? "soft" : "plain"}
+                              id={"cov-" + p.id + "-" + i}
+                              label={p.code + " · " + q.text + " · " + state}
+                              click={() => locate(p, q)}
+                            >
+                              {state}
+                            </B>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : (
           <p>本项目仅有专属题，将按人整理发现。</p>
         )}
-        <p className="fine muted">选中表格中的状态可核对原题。至少两人已校对的共有题可进行对照。</p>
+        <p className="fine muted">
+          点击状态核对原题。全员统计只计已授权者，不随筛选变化。至少两人已校对的共有题可进行对照。
+        </p>
         <div className="row wrap coverage-meta">
           <span data-testid="unlicensed">未授权 {members.length - available.length} 位</span>
           <span data-testid="pending-total">
@@ -920,7 +1051,7 @@ function LiveWorkspace({
   const jump = (j: number) => update(person.id, { question: qs[j]!.id }, false);
   const write = (changes: Partial<Note>) => {
     const r = { ...note, confirmed: false, ...changes };
-    if (changes.text !== undefined) {
+    if (changes.text !== undefined && changes.text.trim() !== note.text.trim()) {
       r.prior = note.idea || note.prior;
       r.idea = "";
       r.changed = note.confirmed || note.changed;
@@ -958,20 +1089,36 @@ function LiveWorkspace({
         })
         .catch(() => pop("无法读取本地录音，请检查浏览器存储设置。"));
   };
+  const repeated = new Map<string, number[]>();
+  qs.forEach((item, index) => {
+    const text = person.rows[item.id]?.text.trim();
+    if (text) repeated.set(text, [...(repeated.get(text) ?? []), index]);
+  });
+  const duplicate = repeated.get(note.text.trim())?.find((index) => index !== i);
+  const needsCheck = qs.findIndex((item) => {
+    const r = person.rows[item.id];
+    return r && !r.confirmed && (repeated.get(r.text.trim())?.length ?? 0) > 1;
+  });
+  const unstarted = stats.find((x) => x.p.id !== person.id && !x.got);
   const all = () => {
     update(person.id, {
       rows: Object.fromEntries(
         Object.entries(person.rows).map(([key, n]) => [
           key,
-          { ...n, changed: false, prior: undefined, confirmed: !!n.text.trim() },
+          {
+            ...n,
+            changed: false,
+            prior: undefined,
+            confirmed: !!n.text.trim(),
+          },
         ]),
       ),
     });
     pop("已校对 " + person.code + " 的 " + s.got + " 条回答。");
   };
-  const skipTo = (empty: boolean) => {
+  const skipTo = (empty: boolean, direction = 1) => {
     for (let step = 1; step <= qs.length; step++) {
-      const index = (i + step) % qs.length,
+      const index = (i + direction * step + qs.length) % qs.length,
         r = person.rows[qs[index]!.id];
       if (empty ? !r?.text.trim() : r?.text.trim() && !r.confirmed) {
         jump(index);
@@ -981,7 +1128,14 @@ function LiveWorkspace({
   };
   const startReplay = () => {
     const [m, t] = (note.time || "00:00").split(":").map(Number);
-    seek.current = 60 * (m ?? 0) + (t ?? 0);
+    const time = 60 * (m ?? 0) + (t ?? 0);
+    const player = audio.current?.querySelector("audio");
+    if (run && player) {
+      player.currentTime = time;
+      void player.play().catch(() => pop("请点击播放器回放本段录音。"));
+      return;
+    }
+    seek.current = time;
     next("real-run");
   };
   const tabs = (
@@ -1140,7 +1294,24 @@ function LiveWorkspace({
     </div>
   );
   const notes = (
-    <div className="lv-notes" key={person.id + "-" + q.id}>
+    <div
+      className="lv-notes"
+      key={person.id + "-" + q.id}
+      onKeyDown={(event) => {
+        if (
+          !run &&
+          person.consent &&
+          note.text.trim() &&
+          !note.confirmed &&
+          !event.nativeEvent.isComposing &&
+          event.key === "Enter" &&
+          (event.ctrlKey || event.metaKey)
+        ) {
+          event.preventDefault();
+          write({ confirmed: true });
+        }
+      }}
+    >
       <div className="between wrap">
         <h3>
           受访者回答
@@ -1152,6 +1323,18 @@ function LiveWorkspace({
           )}
         </h3>
         <small data-testid="chars">{Array.from(note.text.trim()).length} 字</small>
+        {run && note.time && person.consent && (
+          <>
+            {playerUrl && (
+              <B id="mark-play" c="text" click={startReplay}>
+                从标记播放
+              </B>
+            )}
+            <B id="mark-clear" c="text" click={() => write({ time: "" })}>
+              清除标记
+            </B>
+          </>
+        )}
         {run ? (
           <B
             c="text"
@@ -1183,6 +1366,12 @@ function LiveWorkspace({
         placeholder="记录受访者原话，或粘贴对应的转录文字。"
       />
       <div className="row wrap lv-edit-alert">
+        {duplicate !== undefined && <small role="status">与 {qid(duplicate)} 的原话相同，请逐题核实。</small>}
+        {note.text !== note.text.trim() && (
+          <B id="trim-answer" c="text" click={() => write({ text: note.text.trim(), idea: note.idea })}>
+            去除首尾空白
+          </B>
+        )}
         {note.changed && <small role="status">原话已修改，请重新确认。</small>}
         {note.prior && (
           <B id="restore-idea" c="text" click={() => write({ idea: note.prior })}>
@@ -1197,9 +1386,26 @@ function LiveWorkspace({
       </div>
       <div className="between wrap">
         <h3>研究员解读</h3>
-        <small>与原话分开保存</small>
+        <div className="row wrap">
+          {!run && !note.idea.includes("待核实") && (
+            <B
+              c="text"
+              id="mark-check"
+              click={() => {
+                write({
+                  idea: (note.idea ? note.idea + "\n" : "") + "待核实 · ",
+                });
+                ideaInput.current?.focus();
+              }}
+            >
+              标注待核实
+            </B>
+          )}
+          <small>解读 {Array.from(note.idea.trim()).length} 字 · 与原话分开保存</small>
+        </div>
       </div>
       <Textarea
+        ref={ideaInput}
         aria-label="研究员解读"
         data-testid={"idea-" + i}
         value={note.idea}
@@ -1266,7 +1472,12 @@ function LiveWorkspace({
               <Mic />
               {saved ? "返回录音 " + fmt(saved.duration) : "返回本场访谈"}
             </B>
-            <B id="approve-all" c="thin" off={!person.consent || s.confirmed === s.got} click={all}>
+            <B
+              id="approve-all"
+              c="thin"
+              off={!person.consent || s.confirmed === s.got || needsCheck >= 0}
+              click={all}
+            >
               <CheckCheck />
               {s.got === s.confirmed
                 ? s.got
@@ -1277,12 +1488,28 @@ function LiveWorkspace({
           </div>
         )}
         {!run && !person.consent && consent}
+        {!run && s.got > 0 && (
+          <progress
+            className="answer-progress"
+            aria-label="已填回答校对进度"
+            value={s.confirmed}
+            max={s.got}
+          />
+        )}
+        {!run && needsCheck >= 0 && (
+          <B c="text" id="verify-repeat" click={() => jump(needsCheck)}>
+            先核实 {qid(needsCheck)} 的重复原话，再批量确认
+          </B>
+        )}
         {!run && (
           <div className="between wrap lv-pending">
             <small data-testid="pending-stats" role="status">
               待校对 {s.got - s.confirmed}　·　未答 {s.total - s.got}
             </small>
             <div className="row wrap">
+              <B id="pending-prev" c="text" off={s.got === s.confirmed} click={() => skipTo(false, -1)}>
+                上一条待校对
+              </B>
               <B id="pending-next" c="text" off={s.got === s.confirmed} click={() => skipTo(false)}>
                 下一条待校对
               </B>
@@ -1301,15 +1528,20 @@ function LiveWorkspace({
           </B>
           <div className="row wrap">
             {!run && (
-              <B
-                c={note.confirmed ? "thin" : "black"}
-                id="approve-one"
-                off={!person.consent || !note.text.trim()}
-                click={() => write({ confirmed: !note.confirmed })}
-              >
-                <Check />
-                {note.confirmed ? "撤销本题确认" : "确认本题"}
-              </B>
+              <>
+                {!note.confirmed && note.text.trim() && (
+                  <small className="muted">⌘ / Ctrl + Enter 确认</small>
+                )}
+                <B
+                  c={note.confirmed ? "thin" : "black"}
+                  id="approve-one"
+                  off={!person.consent || !note.text.trim()}
+                  click={() => write({ confirmed: !note.confirmed })}
+                >
+                  <Check />
+                  {note.confirmed ? "撤销本题确认" : "确认本题"}
+                </B>
+              </>
             )}
             {i < qs.length - 1 ? (
               <B id="next" c={run ? "black" : "thin"} click={() => jump(i + 1)}>
@@ -1326,7 +1558,11 @@ function LiveWorkspace({
         </div>
         {group && !run && (
           <div className="lv-follow between wrap">
-            <small>校对进度按受访者分别保存</small>
+            <small>
+              {s.got > 0 && s.confirmed === s.got && unstarted
+                ? unstarted.p.code + " 尚未记录回答"
+                : "校对进度按受访者分别保存"}
+            </small>
             <B id="next-person" c="text" click={() => pick(following, "real-run")}>
               继续访谈 {following.code} · {following.role}
               <ArrowRight />

@@ -20,12 +20,17 @@ export function InterviewCard({
 }) {
   const { mode, stage, summary, brief } = card.data;
   const sim = mode === "sim";
-  const report = stage.endsWith("-report") && summary.reportReady === true;
+  const report = summary.reportReady === true;
+  const inReport = report && stage.endsWith("-report");
+  const partial = report && summary.done < summary.total;
+  const updated = new Date(item.updatedAt);
   const review = stage === "real-review";
   const draft = stage.endsWith("-people");
   const guide = stage.endsWith("-guide");
   const status = report
-    ? "已生成报告"
+    ? partial
+      ? "已生成报告 · 部分覆盖"
+      : "已生成报告"
     : stage.endsWith("-report")
       ? "待汇总"
       : review
@@ -40,6 +45,7 @@ export function InterviewCard({
   return (
     <div className="itv-studio flex min-w-0">
       <article
+        aria-label={(sim ? "模拟访谈" : "真人访谈") + " · " + item.name}
         className={"hist-card w-full min-w-0 " + (sim ? "h-sim" : "h-real")}
         data-testid={"itv-history-card-" + item.interviewId}
       >
@@ -50,7 +56,9 @@ export function InterviewCard({
           </span>
           <div className="h-menu">
             <span
-              className={"h-status " + (report ? "done" : review ? "verify" : draft || guide ? "prep" : "run")}
+              className={
+                "h-status " + (report ? "done" : review ? "verify" : draft || guide ? "prep" : "run")
+              }
             >
               {status}
             </span>
@@ -58,7 +66,11 @@ export function InterviewCard({
           </div>
         </div>
         <h2>
-          <Link title={item.name} className="truncate transition-colors hover:text-primary hover:underline" href={href}>
+          <Link
+            title={item.name}
+            className="truncate transition-colors hover:text-primary hover:underline"
+            href={href}
+          >
             {item.name}
           </Link>
         </h2>
@@ -83,7 +95,7 @@ export function InterviewCard({
           </span>
         </div>
         <div
-          className={"h-track " + (report ? "hist-complete" : "")}
+          className={"h-track " + (report && !partial ? "hist-complete" : "")}
           role="progressbar"
           aria-label="回答进度"
           aria-valuenow={pct}
@@ -92,11 +104,38 @@ export function InterviewCard({
         >
           <div style={{ width: pct + "%" }} />
         </div>
+        {summary.roster && (
+          <details className="hist-roster">
+            <summary role="button">查看参与者</summary>
+            <div>{summary.roster}</div>
+          </details>
+        )}
         <div className="between h-foot">
-          <small>更新于 {new Date(item.updatedAt).toLocaleDateString("zh-CN")}</small>
+          <small>
+            <time dateTime={item.updatedAt} title={updated.toLocaleString("zh-CN")}>
+              {updated.toLocaleDateString("zh-CN")}{" "}
+              {updated.toLocaleTimeString("zh-CN", {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              })}
+            </time>
+          </small>
           <Link className="btn hist-action" href={href}>
-            {report && <FileText />}
-            {report ? "查看报告" : review ? "继续校对" : guide ? "编辑提纲" : "继续访谈"}
+            {inReport && <FileText />}
+            {inReport
+              ? "查看报告"
+              : review
+                ? "继续校对"
+                : guide
+                  ? "编辑提纲"
+                  : draft
+                    ? sim
+                      ? "选择专家"
+                      : "登记受访者"
+                    : stage.endsWith("-report")
+                      ? "继续汇总"
+                      : "继续访谈"}
             <ArrowRight />
           </Link>
         </div>

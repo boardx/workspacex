@@ -177,7 +177,10 @@ export function Recorder({
     callbacks.current.onBusy(true);
     update(take);
     try {
-      take.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      take.stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      });
       if (session.current !== take) {
         release(take);
         return;
@@ -257,12 +260,38 @@ export function Recorder({
     onCanStamp(recording || paused);
     return () => onCanStamp(false);
   }, [recording, paused, onCanStamp]);
+  const player = useRef<HTMLAudioElement>(null);
+  const pauseButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!recording && !paused) return;
+    const previous = document.title;
+    const title = (paused ? "录音暂停" : "录音中") + " · " + person + " · " + previous;
+    document.title = title;
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        !event.repeat &&
+        event.altKey &&
+        event.shiftKey &&
+        event.code === "KeyP" &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
+        event.preventDefault();
+        pauseButton.current?.click();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (document.title === title) document.title = previous;
+    };
+  }, [recording, paused, person]);
   const hint = disabled
     ? file
       ? "已撤回授权。回放和下载已停用。"
       : "请先确认 " + person + " 已同意录音。"
     : paused
-      ? "已停止收音和计时，结束后可换人。"
+      ? "已停止收音和计时，请继续录音后再提问。"
       : recording
         ? "正在录制 " + person + "，结束录音后可换人。" + (meterReady ? "" : "电平暂不可用。")
         : status === "requesting"
@@ -275,7 +304,7 @@ export function Recorder({
                 ? url
                   ? "录音仅保存在此浏览器，建议下载备份。"
                   : "录音在当前浏览器不可用，请在录制设备上查看。"
-                : "录音保存在当前浏览器，不上传。";
+                : "每位受访者仅录制一份，录音保存在当前浏览器，不上传。";
   return (
     <section className={"rec-box rec-" + status} data-testid="recorder" aria-label={person + "的访谈录音"}>
       <div className="rec-strip">
@@ -288,7 +317,7 @@ export function Recorder({
               <strong role="status">
                 {person} · {titles[status]}
               </strong>
-              <span className="rec-clock" data-testid="rec-time">
+              <span className="rec-clock" data-testid="rec-time" role="timer">
                 {clock(time)}
               </span>
             </div>
@@ -335,6 +364,10 @@ export function Recorder({
             <>
               <Button
                 type="button"
+                ref={pauseButton}
+                aria-keyshortcuts="Alt+Shift+P"
+                title="Alt + Shift + P"
+                aria-label={(paused ? "继续" : "暂停") + "录音 · " + person}
                 data-testid={paused ? "rec-resume" : "rec-pause"}
                 className="btn thin"
                 onClick={toggle}
@@ -373,13 +406,45 @@ export function Recorder({
         </div>
       </div>
       {file && url && !disabled && (
-        <audio
-          controls
-          preload="metadata"
-          data-testid="rec-player"
-          aria-label={person + " · 试听本地录音"}
-          src={url}
-        />
+        <>
+          <audio
+            ref={player}
+            controls
+            preload="metadata"
+            data-testid="rec-player"
+            aria-label={person + " · 试听本地录音"}
+            src={url}
+          />
+          <div className="row wrap">
+            <Button
+              type="button"
+              className="btn text"
+              onClick={() => {
+                const a = player.current;
+                if (a) a.currentTime = Math.max(0, a.currentTime - 5);
+              }}
+            >
+              回退 5 秒
+            </Button>
+            <label className="fine muted">
+              校听速度{" "}
+              <select
+                aria-label="校听速度"
+                className="v8select"
+                defaultValue="1"
+                onChange={(event) => {
+                  if (player.current) player.current.playbackRate = Number(event.target.value);
+                }}
+              >
+                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate}×
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </>
       )}
       {error && (
         <p role="alert" data-testid="rec-error">

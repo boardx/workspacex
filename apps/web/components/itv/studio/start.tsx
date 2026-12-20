@@ -35,11 +35,23 @@ export type StartProps = {
   onBusy?: (busy: boolean) => void;
 };
 
-export function Start({ projectId = null, knownTags, expertId, back, identity, started, onBusy }: StartProps) {
+export function Start({
+  projectId = null,
+  knownTags,
+  expertId,
+  back,
+  identity,
+  started,
+  onBusy,
+}: StartProps) {
   const { t } = useI18n();
   const router = useRouter();
   const scopeKey = studioScope(useOptionalSession()?.session);
   const [name, setName] = React.useState(identity?.name ?? t("itv.create.untitled"));
+  const original = React.useRef(name),
+    goal = React.useRef<HTMLTextAreaElement>(null),
+    leave = React.useRef<HTMLDialogElement>(null);
+  const [missing, setMissing] = React.useState(false);
   const [tags, setTags] = React.useState<readonly string[]>(identity?.tags ?? []);
   const [brief, setBrief] = React.useState(identity?.topic ?? "");
   const [tagDraft, setTagDraft] = React.useState("");
@@ -49,7 +61,10 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
   const message = failure ? t("itv.create.failure", { detail: t(failure) }) : error;
   const [pendingId, setPendingId] = React.useState(identity?.interviewId);
   const [restore, setRestore] = React.useState<string | null>(null);
-  const attempt = React.useRef<{ fingerprint: string; requestId: string } | null>(null);
+  const attempt = React.useRef<{
+    fingerprint: string;
+    requestId: string;
+  } | null>(null);
   const errorRef = React.useRef<HTMLParagraphElement>(null);
   const nameInput = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {
@@ -59,13 +74,22 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
     if (message) errorRef.current?.focus();
   }, [message]);
   const cancel = () => {
-    if (!busy) back();
+    if (busy) return;
+    if (
+      name !== original.current ||
+      brief !== (identity?.topic ?? "") ||
+      tagDraft ||
+      (!identity && tags.length)
+    )
+      return leave.current?.showModal();
+    back();
   };
   async function launch(mode: StudioData["mode"]) {
     if (busy || !name.trim()) return;
     setFailure(undefined);
     if (!brief.trim()) {
-      setError("请填写研究目标，明确希望通过访谈解决的问题。");
+      setMissing(true);
+      goal.current?.focus();
       return;
     }
     const chosen = identity?.tags ?? commitDraft(tags, tagDraft, limits);
@@ -82,7 +106,10 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
     let id = pendingId;
     try {
       if (!id) {
-        const created = await createDigitalInterviewDraft({ ...payload, requestId: attempt.current.requestId });
+        const created = await createDigitalInterviewDraft({
+          ...payload,
+          requestId: attempt.current.requestId,
+        });
         id = created.interviewId;
         setPendingId(id);
       }
@@ -133,12 +160,38 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
           }
         />
         <div className="newform">
-          <Button variant="ghost" className="btn plain backhome" disabled={busy} onClick={cancel}>
+          <dialog className="exit-check" ref={leave} aria-label="放弃编辑">
+            <h2>放弃尚未保存的内容？</h2>
+            <p>返回后，本次填写的内容将丢失。</p>
+            <div className="row">
+              <button className="btn thin" onClick={() => leave.current?.close()}>
+                继续编辑
+              </button>
+              <button
+                className="btn black"
+                onClick={() => {
+                  leave.current?.close();
+                  back();
+                }}
+              >
+                放弃并返回
+              </button>
+            </div>
+          </dialog>
+          <Button
+            variant="ghost"
+            data-testid="cancel-start"
+            className="btn plain backhome"
+            disabled={busy}
+            onClick={cancel}
+          >
             <ArrowLeft />
             返回{expertId ? "专家列表" : "历史访谈"}
           </Button>
           <div className="between">
-            {identity ? <h1>访谈设计</h1> : (
+            {identity ? (
+              <h1>访谈设计</h1>
+            ) : (
               <DialogTitle asChild>
                 <h1>{t("itv.new")}</h1>
               </DialogTitle>
@@ -148,6 +201,7 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
               className="btn thin"
               disabled={busy}
               onClick={() => {
+                setMissing(false);
                 if (restore !== null) {
                   setBrief(restore);
                   setRestore(null);
@@ -183,6 +237,7 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
                     setError("");
                   }}
                   aria-required
+                  aria-invalid={!name.trim()}
                   aria-describedby={!name.trim() ? "itv-create-name-hint" : undefined}
                   placeholder={t("itv.create.placeholder")}
                 />
@@ -210,18 +265,79 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
                 data-testid="goal"
                 aria-label="研究目标"
                 aria-required
-                aria-describedby="goal-help"
+                ref={goal}
+                aria-invalid={missing}
+                aria-describedby={missing ? "goal-help goal-error" : "goal-help"}
                 maxLength={65536}
                 value={brief}
                 disabled={busy}
                 onChange={(e) => {
+                  setMissing(false);
+                  setRestore(null);
                   setBrief(e.target.value);
                   setError("");
                 }}
                 placeholder="希望通过这次访谈了解什么？"
               />
-              <small id="goal-help">建议写清访谈对象、最近一次任务，以及回答将帮助你做什么决定。</small>
+              {missing && (
+                <small role="alert" id="goal-error" className="error">
+                  请填写研究目标，明确希望通过访谈解决的问题。
+                </small>
+              )}
+              <span className="between wrap">
+                <small id="goal-help">写明对象、场景及要做的决定。请用代号代替姓名。</small>
+                <small>{brief.length} / 65536</small>
+              </span>
             </label>
+          </div>
+          <div className="row wrap goal-actions">
+            <button
+              className="btn thin"
+              disabled={busy}
+              onClick={() => {
+                if (restore === null) setRestore(brief);
+                setMissing(false);
+                setBrief(
+                  "复盘最近一次采购审批，了解哪些材料需要反复补交、谁决定退回，以及如何减少等待时间。",
+                );
+                goal.current?.focus();
+              }}
+            >
+              流程复盘
+            </button>
+            {!pendingId && (
+              <button
+                className="btn text"
+                disabled={busy || !brief.trim()}
+                onClick={() => {
+                  setName(
+                    brief
+                      .trim()
+                      .split(/[。！？\n]/u)[0]
+                      ?.trim()
+                      .slice(0, 60) || brief.trim().slice(0, 60),
+                  );
+                  nameInput.current?.focus();
+                  nameInput.current?.select();
+                }}
+              >
+                用目标命名
+              </button>
+            )}
+            {brief && (
+              <button
+                className="btn text"
+                disabled={busy}
+                onClick={() => {
+                  setRestore(brief);
+                  setBrief("");
+                  goal.current?.focus();
+                }}
+              >
+                清空目标
+              </button>
+            )}
+            {scopeKey === "guest" && <small>访客资料仅保存在此浏览器</small>}
           </div>
           <div className="between wrap modehead">
             <h2>选择访谈方式</h2>
@@ -275,7 +391,9 @@ export function Start({ projectId = null, knownTags, expertId, back, identity, s
               );
             })}
           </div>
-          <p className="newhint">录音仅保存在当前浏览器，请在获得受访者同意后录制。转录文字需手动录入并校对。</p>
+          <p className="newhint">
+            录音仅保存在当前浏览器，请在获得受访者同意后录制。转录文字需手动录入并校对。
+          </p>
           {identity ? (
             <Link
               className="btn plain"

@@ -138,12 +138,29 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
         Number(b.e.custom) - Number(a.e.custom) ||
         (a.e.custom ? b.i - a.i : a.i - b.i),
     );
+  const normalize = (s: string) => s.normalize("NFKC").toLowerCase();
+  const words = normalize(term.trim()).split(/\s+/u).filter(Boolean);
+  const mark = (s: string) => {
+    const needle = words.find((w) => s.toLowerCase().includes(w));
+    if (!needle) return s;
+    const at = s.toLowerCase().indexOf(needle);
+    return (
+      <>
+        {s.slice(0, at)}
+        <mark>{s.slice(at, at + needle.length)}</mark>
+        {s.slice(at + needle.length)}
+      </>
+    );
+  };
+  const prior = useRef({ term: "", domain: "" });
+  const [sort, order] = useState("default"),
+    [size, resize] = useState(6);
   const counts: Record<string, number> = Object.create(null);
   const matching = pool.filter(
     ({ e, i }) =>
       (picker || !custom || e.custom) &&
       (!only || selected.includes(i)) &&
-      [e.name, e.category, e.role, e.bio, e.focus].join(" ").toLowerCase().includes(term.trim().toLowerCase()),
+      words.every((w) => normalize([e.name, e.category, e.role, e.bio, e.focus].join(" ")).includes(w)),
   );
   const currentPool = matching.filter(
     ({ e }) => picker || state === "all" || e.disabled === (state === "disabled"),
@@ -152,8 +169,8 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
   const inDomain = ({ e }: { e: Expert }) => !domain || domains(e).includes(domain);
   const filtered = matching.filter(inDomain);
   const rows = currentPool.filter(inDomain);
-  const size = 6,
-    pages = Math.max(1, Math.ceil(rows.length / size)),
+  if (sort === "name") rows.sort((a, b) => a.e.name.localeCompare(b.e.name, "zh-CN"));
+  const pages = Math.max(1, Math.ceil(rows.length / size)),
     pos = Math.min(page, pages - 1);
   const batch = rows.slice(pos * size, (pos + 1) * size);
   const idx = list.findIndex((x) => x.id === draft.id);
@@ -237,7 +254,8 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
     }
     void persist(next, mode === "add" ? "已添加到专家列表" : "本机资料已更新");
   };
-  const invert = () => void persist({ ...draft, disabled: !draft.disabled }, draft.disabled ? "已启用" : "已停用");
+  const invert = () =>
+    void persist({ ...draft, disabled: !draft.disabled }, draft.disabled ? "已启用" : "已停用");
   const members = (s: Filter) =>
     filtered.filter(({ e }) => s === "all" || e.disabled === (s === "disabled")).length;
   return (
@@ -286,14 +304,19 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
             pressed={only}
             run={() => {
               if (!only) {
+                prior.current = { term, domain };
                 search("");
                 filter("");
+              } else {
+                search(prior.current.term);
+                filter(prior.current.domain);
               }
               setOnly(!only);
               turn(0);
             }}
           >
-            {only ? <SquareCheckBig /> : <Square />}仅看已选<span>{selected.length}</span>
+            {only ? <SquareCheckBig /> : <Square />}仅看已选
+            <span>{selected.length}</span>
           </Btn>
         ) : (
           <div className="dir-status">
@@ -345,9 +368,10 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
             key={k}
             id={"filter-" + (k || "all")}
             style="dir-tag"
+            off={!!k && k !== domain && !counts[k]}
             pressed={domain === k}
             run={() => {
-              filter(k);
+              filter(domain === k ? "" : k);
               turn(0);
             }}
           >
@@ -369,6 +393,45 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
           </Button>
         )}
       </div>
+      <div className="row wrap dir-controls">
+        <small role="status">
+          {rows.length
+            ? pos * size + 1 + "–" + (pos * size + batch.length) + " / " + rows.length + " 位"
+            : "0 位匹配"}
+        </small>
+        {(term || domain || only || state !== "all" || custom) && (
+          <Btn id="reset-all" style="text" run={reset}>
+            重置筛选
+          </Btn>
+        )}
+        <select
+          className="v8select"
+          aria-label="专家排序"
+          value={sort}
+          onChange={(e) => {
+            order(e.target.value);
+            turn(0);
+          }}
+        >
+          <option value="default">默认排序</option>
+          <option value="name">姓名拼音</option>
+        </select>
+        <select
+          className="v8select"
+          aria-label="每页专家数"
+          value={size}
+          onChange={(e) => {
+            resize(Number(e.target.value));
+            turn(0);
+          }}
+        >
+          {[6, 12, 24].map((n) => (
+            <option key={n} value={n}>
+              每页 {n} 位
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="dir-grid">
         {batch.map(({ e, i }) => {
           const chosen = selected.includes(i),
@@ -378,7 +441,9 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
           return (
             <article
               key={e.id}
-              className={"dir-item " + (picker && chosen ? "dir-ticked " : "") + (e.disabled ? "dir-muted" : "")}
+              className={
+                "dir-item " + (picker && chosen ? "dir-ticked " : "") + (e.disabled ? "dir-muted" : "")
+              }
               data-testid={"dir-row-" + i}
             >
               <div className="dir-cardtop">
@@ -390,8 +455,8 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
                 >
                   <Portrait e={e} />
                   <span className="dir-identity">
-                    <strong>{name}</strong>
-                    <span>{clean(e.role) || label}</span>
+                    <strong>{mark(name)}</strong>
+                    <span>{mark(clean(e.role) || label || "未分类")}</span>
                   </span>
                 </Btn>
                 {picker ? (
@@ -562,7 +627,12 @@ export function Directory({ list, save, selected, toggle, chooseForNew, manage, 
                   <Btn id="cancel" style="thin" run={close}>
                     取消
                   </Btn>
-                  <Btn id="confirm" off={saving} style={draft.disabled ? "black" : "dir-destructive"} run={invert}>
+                  <Btn
+                    id="confirm"
+                    off={saving}
+                    style={draft.disabled ? "black" : "dir-destructive"}
+                    run={invert}
+                  >
                     {draft.disabled ? "确认启用" : "确认停用"}
                   </Btn>
                 </div>

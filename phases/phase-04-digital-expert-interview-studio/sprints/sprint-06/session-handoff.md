@@ -28,3 +28,8 @@
 - 交付分支 `codex/itv-v8-8527` 面向 `develop`。正式代码在 `apps/web/components/itv/studio/`，契约在 `packages/contracts/src/interview/digital-studio.ts`。版本冲突需重新加载，服务端拒绝覆盖更新的记录。
 - 联调环境先应用 `20261220010000_digital_interview_studios.sql` 再启动同版本 API 和 Web。使用 `/itv` 创建两种访谈，从历史卡片恢复。旧文档入口和访问范围需一并核对。
 - [验证记录](./evidence/itv-8527.md) 区分组件、HTTP 和未覆盖的部署环节。录音留在原浏览器，转录由访谈者录入并校对。不要把浏览器访客示例视为线上模型结果。
+
+### 2026-12-20 · #8534 · 访谈操作回归
+
+- 分支 `codex/itv-ten-8534` 面向 `develop`。按照[逐轮验证说明](./evidence/itv-8534.md)启动本地 Web 后，在仓库根目录运行 `node apps/web/scripts/verify-interview-journeys.cjs`。指定轮次可单独复现，输出写入临时目录。
+- 复跑使用访客模式、虚构的审批材料和模拟麦克风。真实设备收音、云端账号同步、在线模型表现和部署环境均需单独验收。录音仍按受访者保存在原浏览器，转录由主持人录入并逐题核对。

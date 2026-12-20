@@ -28,3 +28,5 @@
  .itv-studio .lv-main .title{margin-bottom:18px}.itv-studio .rp-options{z-index:15}
  .itv-studio .v2 nav.opened .btn.nav{min-height:44px}.itv-studio .lv-main .btn.agreement{white-space:normal;text-align:left}
 }
+
+.itv-studio .coverage-tools{gap:10px}.itv-studio .coverage-tools select{max-width:100%}.itv-studio .coverage-tools small{margin-left:auto;color:var(--mut)}.itv-studio .coverage-grid th small{display:block;line-height:1.65;margin-top:4px;font-size:13px;font-weight:400;color:var(--mut);white-space:normal;overflow-wrap:anywhere}
