@@ -122,7 +122,7 @@ function proposal(status: z.infer<typeof interview.DigitalInterviewSkillProposal
   } as z.infer<typeof interview.DigitalInterviewSkillProposal>;
 }
 
-function installLiveFetch(initial: LiveInterview = topicPendingInterview, options: { readonly failTopicOnce?: boolean; readonly questionReadiness?: "ready" | "warning" | "blocking" } = {}) {
+function installLiveFetch(initial: LiveInterview = topicPendingInterview, options: { readonly studioHidden?: boolean; readonly failTopicOnce?: boolean; readonly questionReadiness?: "ready" | "warning" | "blocking" } = {}) {
   const calls: FetchCall[] = [];
   let view = initial;
   let failTopicOnce = options.failTopicOnce ?? false;
@@ -131,6 +131,8 @@ function installLiveFetch(initial: LiveInterview = topicPendingInterview, option
     const method = init?.method ?? "GET";
     const body = init?.body === undefined ? undefined : JSON.parse(String(init.body));
     calls.push({ method, path: url.pathname, body });
+    if (method === "GET" && url.pathname.endsWith("/studio")) return options.studioHidden
+      ? json({ reasonCode: "NOT_FOUND" }, 404) : json({version:0,data:null});
     if (method === "GET" && url.pathname.endsWith("/digital/experts")) return json({ items: initial.expertCandidates });
     if (method === "GET" && url.pathname.endsWith("/markdown")) return json({
       interviewId: initial.interviewId, revisionId: "revision-route", version: initial.version,
@@ -618,13 +620,23 @@ describe("F04 正式 setup 的显式确认与双层持久化验收门", () => {
     expect(screen.getByTestId("itv-step-markdown-artifact")).toHaveTextContent("分析建议.md");
   });
 
-  it("opens a newly created setup route on canonical intake instead of the legacy brief", async () => {
+  it("offers the shared document when a collaborator cannot access a private studio", async () => {
+    installLiveFetch(topicPendingInterview, { studioHidden: true });
+    const { interviewId } = topicPendingInterview;
+    render(<DigitalInterviewSetup interviewId={interviewId} canonicalNewInterview />);
+    expect(await screen.findByRole("link", { name: "打开原访谈的需求文档" }))
+      .toHaveAttribute("href", `/itv/${interviewId}/intake`);
+    expect(screen.queryByTestId("screen-start")).toBeNull();
+  });
+
+  it("opens initial /setup on mode selection and preserves access to the original intake", async () => {
     installLiveFetch(topicPendingInterview);
     render(<DigitalInterviewSetup interviewId={topicPendingInterview.interviewId} canonicalNewInterview />);
-
-    expect(await screen.findByTestId("itv-markdown-intake")).toBeVisible();
-    expect(screen.getByTestId("itv-workbench-step-intake")).toHaveAttribute("aria-current", "step");
-    expect(screen.queryByTestId("itv-research-brief")).not.toBeInTheDocument();
+    expect(await screen.findByTestId("itv-create-name")).toHaveValue(topicPendingInterview.name);
+    expect(screen.getByTestId("to-sim-people")).toBeVisible();
+    expect(screen.getByTestId("to-real-people")).toBeVisible();
+    expect(screen.queryByTestId("itv-markdown-intake")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", {name: "打开原访谈的需求文档"})).toHaveAttribute("href",expect.stringContaining("/intake"));
   });
 
   it("keeps full-screen navigation in one header and exposes one Markdown source to preview", async () => {

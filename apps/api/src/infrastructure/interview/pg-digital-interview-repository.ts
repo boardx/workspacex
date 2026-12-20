@@ -228,7 +228,7 @@ export class PgDigitalInterviewRepository implements DigitalInterviewRepository 
       const result = await session.query<DigitalInterviewRow>(
         `SELECT s.id, s.org_id, s.title, s.tags, s.topic, ${DIGITAL_INTERVIEW_READ_STATUS_SQL} AS digital_status,
                 s.source_quick_interview_id, s.selected_expert_ids, s.report_id,
-                s.version, s.created_by, s.updated_at, s.project_id,
+                s.version, s.created_by, GREATEST(s.updated_at, studio.updated_at) AS updated_at, s.project_id,
                 q.interview_id AS quick_interview_id,
                 (SELECT count(*)::int FROM digital_interview_expert_runs er
                    JOIN digital_interview_revisions r ON r.org_id=er.org_id AND r.id=er.revision_id
@@ -238,9 +238,11 @@ export class PgDigitalInterviewRepository implements DigitalInterviewRepository 
                 ${INTERVIEW_VISIBILITY_FACT_COLUMNS}
            FROM interview_sessions s
            LEFT JOIN digital_quick_interviews q ON q.org_id=s.org_id AND q.interview_id=s.id
+           LEFT JOIN digital_interview_studios studio ON studio.org_id=s.org_id
+             AND studio.interview_id=s.id AND studio.actor_id=s.created_by AND studio.actor_id=$2
           WHERE s.org_id = $1 AND s.digital_status IS NOT NULL AND s.archived=false
             AND ${VISIBILITY_PREDICATE}
-          ORDER BY s.updated_at DESC, s.id DESC`,
+          ORDER BY updated_at DESC, s.id DESC`,
         [input.orgId, input.viewerUserId],
       );
       const projected=[];

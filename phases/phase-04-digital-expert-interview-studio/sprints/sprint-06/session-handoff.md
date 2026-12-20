@@ -22,3 +22,9 @@
 - 启动:`pnpm -w run dev`
 - 验证:`pnpm harness verify --sprint 04/06`
 - 调试:`pnpm exec tsx .harness/scripts/with-test-isolation.ts -- pnpm --filter api exec vitest run tests/itv/digital-interview-langgraph-persistence.test.ts -t 'persists streamed report sections' --testTimeout=30000`
+
+### 2026-12-20 · #8527 · V8 访谈
+
+- 交付分支 `codex/itv-v8-8527` 面向 `develop`。正式代码在 `apps/web/components/itv/studio/`，契约在 `packages/contracts/src/interview/digital-studio.ts`。版本冲突需重新加载，服务端拒绝覆盖更新的记录。
+- 联调环境先应用 `20261220010000_digital_interview_studios.sql` 再启动同版本 API 和 Web。使用 `/itv` 创建两种访谈，从历史卡片恢复。旧文档入口和访问范围需一并核对。
+- [验证记录](./evidence/itv-8527.md) 区分组件、HTTP 和未覆盖的部署环节。录音留在原浏览器，转录由访谈者录入并校对。不要把浏览器访客示例视为线上模型结果。

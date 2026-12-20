@@ -1129,14 +1129,18 @@ export async function createCustomInterviewExpert(
     if (!shouldFallbackToGuestInterview(error)) throw error;
     const now = new Date().toISOString();
     const item = InterviewCustomExpert.parse({
-      expertId: makeId("cust-exp"),
+      expertId: "custom-expert-" + requestId,
+      origin: "custom",
       fields,
       createdAt: now,
-      updatedAt: now,
     });
     const current = await loadCustomInterviewExperts();
+    const existing = current.items.find(row => row.expertId === item.expertId);
+    if (existing) return existing;
     const next = [...current.items, item];
-    getStorage()?.setItem(
+    const store = getStorage();
+    if (!store) throw new Error("GUEST_STORAGE_UNAVAILABLE");
+    store.setItem(
       GUEST_ITV_CUSTOM_EXPERTS_STORAGE_KEY,
       JSON.stringify(next),
     );

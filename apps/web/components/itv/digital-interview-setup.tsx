@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api-client";
 import { loadDigitalInterview, type DigitalInterviewWorkflowView } from "@/lib/itv-guest-runtime";
 import type { MockDigitalInterviewDraft } from "@/lib/mock/digital-interview-drafts";
 import { DigitalInterviewWorkflow, PersistentDigitalInterviewWorkflow, type WorkbenchStep } from "./digital-interview-workflow";
+import { InterviewWorkspace } from "./studio/workspace";
 import { InterviewMarkdownWorkbench } from "./interview-markdown-workbench";
 
 export function DigitalInterviewSetup({ interviewId, initialWorkbenchStep, reportPin, canonicalNewInterview = false }: { interviewId: string; initialWorkbenchStep?: WorkbenchStep; reportPin?: { documentId: string; version: number }; canonicalNewInterview?: boolean }) {
@@ -36,7 +37,7 @@ export function DigitalInterviewSetup({ interviewId, initialWorkbenchStep, repor
 
   if (error?.id === interviewId && !currentWorkflow) return <main className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-sm"><p role="alert">{t("itv.setup.failure", { detail: error.detail })}</p><Button variant="outline" onClick={() => { setError(null); setAttempt(value => value + 1); }}>{t("itv.retry")}</Button></main>;
   if (currentWorkflow && initialWorkbenchStep) return <InterviewMarkdownWorkbench identity={currentWorkflow} step={initialWorkbenchStep} reportPin={reportPin} />;
-  if (currentWorkflow && canonicalNewInterview && currentWorkflow.currentStep === "topic") return <InterviewMarkdownWorkbench identity={currentWorkflow} step="intake" />;
+  if (currentWorkflow && canonicalNewInterview && currentWorkflow.currentStep === "topic") return <InterviewWorkspace identity={currentWorkflow} />;
   if (currentWorkflow) return <PersistentDigitalInterviewWorkflow initialView={currentWorkflow} />;
   if (!draft || draft.interviewId !== interviewId) return <State text={t("itv.setup.loading")} />;
   return <DigitalInterviewWorkflow initialDraft={draft} />;

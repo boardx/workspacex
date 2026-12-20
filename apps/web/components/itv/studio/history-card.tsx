@@ -1,0 +1,106 @@
+import Link from "next/link";
+import { ArrowRight, Bot, FileText, Mic, UsersRound } from "lucide-react";
+import type { DigitalInterviewHistoryRow } from "@/lib/interview-api";
+import { withProjectId } from "@/components/project/project-breadcrumb";
+import { InterviewHistoryCardActions } from "../interview-history-card-actions";
+import type { StudioCard } from "./studio-store";
+
+export function InterviewCard({
+  card,
+  item,
+  projectId,
+  onChanged,
+  filter,
+}: {
+  card: StudioCard;
+  item: DigitalInterviewHistoryRow;
+  projectId: string | null;
+  onChanged: () => void;
+  filter: (tag: string) => void;
+}) {
+  const { mode, stage, summary, brief } = card.data;
+  const sim = mode === "sim";
+  const report = stage.endsWith("-report") && summary.reportReady === true;
+  const review = stage === "real-review";
+  const draft = stage.endsWith("-people");
+  const guide = stage.endsWith("-guide");
+  const status = report
+    ? "已生成报告"
+    : stage.endsWith("-report")
+      ? "待汇总"
+      : review
+        ? "校对中"
+        : draft
+          ? "准备中"
+          : guide
+            ? "提纲设计"
+            : "访谈中";
+  const pct = summary.total ? Math.min(100, Math.round((summary.done / summary.total) * 100)) : 0;
+  const href = withProjectId("/itv/" + encodeURIComponent(item.interviewId) + "/setup", projectId);
+  return (
+    <div className="itv-studio flex min-w-0">
+      <article
+        className={"hist-card w-full min-w-0 " + (sim ? "h-sim" : "h-real")}
+        data-testid={"itv-history-card-" + item.interviewId}
+      >
+        <div className="between">
+          <span className="h-type">
+            {sim ? <Bot /> : <Mic />}
+            {sim ? "模拟访谈" : "真人访谈"}
+          </span>
+          <div className="h-menu">
+            <span
+              className={"h-status " + (report ? "done" : review ? "verify" : draft || guide ? "prep" : "run")}
+            >
+              {status}
+            </span>
+            <InterviewHistoryCardActions item={item} onChanged={onChanged} />
+          </div>
+        </div>
+        <h2>
+          <Link title={item.name} className="truncate transition-colors hover:text-primary hover:underline" href={href}>
+            {item.name}
+          </Link>
+        </h2>
+        <p title={brief}>{brief}</p>
+        <div className="h-tags">
+          {item.tags.map((tag) => (
+            <button type="button" key={tag} onClick={() => filter(tag)}>
+              {tag}
+            </button>
+          ))}
+        </div>
+        <div className="between h-participants">
+          <div className="row">
+            <UsersRound />
+            <span className="roster" title={summary.roster}>
+              {summary.people} 位{sim ? "专家" : "受访者"}
+              {summary.recordings > 0 ? " · " + summary.recordings + " 段录音" : ""}
+            </span>
+          </div>
+          <span>
+            {sim ? "已回答" : "已校对"} {summary.done}/{summary.total} 题
+          </span>
+        </div>
+        <div
+          className={"h-track " + (report ? "hist-complete" : "")}
+          role="progressbar"
+          aria-label="回答进度"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div style={{ width: pct + "%" }} />
+        </div>
+        <div className="between h-foot">
+          <small>更新于 {new Date(item.updatedAt).toLocaleDateString("zh-CN")}</small>
+          <Link className="btn hist-action" href={href}>
+            {report && <FileText />}
+            {report ? "查看报告" : review ? "继续校对" : guide ? "编辑提纲" : "继续访谈"}
+            <ArrowRight />
+          </Link>
+        </div>
+      </article>
+    </div>
+  );
+}
