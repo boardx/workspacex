@@ -35,6 +35,35 @@ it("does not reclaim trigger focus after successful creation", async () => {
   expect(onCreate).toHaveBeenCalledTimes(1);
   expect(trigger).not.toHaveFocus();
 });
+
+it("explains a blank title and restores the original default without discarding a tag draft", async () => {
+  const onCreate = vi.fn(async () => undefined);
+  render(<Harness onCreate={onCreate} />);
+  await openDialog();
+  const name = screen.getByLabelText<HTMLInputElement>("转录名称");
+  const initial = name.value;
+  const submit = screen.getByRole("button", { name: "创建并进入" });
+  const tag = screen.getByRole("textbox", { name: "添加标签" });
+  fireEvent.change(tag, { target: { value: "访谈" } });
+  expect(screen.getByText("创建时将一并添加此标签。")).toBeVisible();
+  fireEvent.change(name, { target: { value: "   " } });
+  expect(name).toBeInvalid();
+  expect(name).toHaveAccessibleDescription("转录名称不能为空");
+  expect(submit).toBeDisabled();
+  const restore = screen.getByRole("button", { name: "恢复默认名称" });
+  restore.focus();
+  fireEvent.click(restore);
+  expect(name).toHaveValue(initial);
+  expect(name).toHaveFocus();
+  expect(name).toBeValid();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(tag).toHaveValue("访谈");
+  expect(onCreate).not.toHaveBeenCalled();
+  fireEvent.click(submit);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(onCreate).toHaveBeenCalledWith({ name: initial, tags: ["访谈"] });
+});
+
 it("restores the empty-state pointer opener instead of an unrelated focused control", async () => {
   render(<Harness />);
   screen.getByTestId("create").focus();

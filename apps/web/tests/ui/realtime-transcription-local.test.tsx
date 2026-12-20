@@ -58,8 +58,13 @@ it("guides cloud guests to sign in and keeps local text out of the Brain action"
   const open = await screen.findByTestId(`rec-history-open-${sessionId}`);
   expect(screen.getByTestId("rec-mic-readiness-banner")).toHaveTextContent("登录");
   expect(screen.queryByRole("button", { name: "重新加载" })).toBeNull();
+  expect(screen.getByTestId(`rec-history-card-${sessionId}`)).toHaveTextContent("仅本机");
+  expect(screen.queryByText("可续录")).toBeNull();
   fireEvent.click(open);
   expect(screen.getByTestId("rec-live-reading-hint")).toHaveTextContent("登录");
+  fireEvent.click(screen.getByRole("button", { name: "检查麦克风" }));
+  expect(screen.queryByText(/关闭麦克风检查后即可开始/)).toBeNull();
+  expect(screen.getByTestId("rec-live-toggle")).toHaveAccessibleDescription(/本机/);
   expect(screen.queryByTestId("rec-live-distill-brain")).toBeNull();
   expect(screen.queryByRole("button", { name: "专名纠正" })).toBeNull();
   expect(screen.getByTestId("rec-live-export-txt")).toBeEnabled();

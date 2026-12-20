@@ -54,10 +54,12 @@ it("locks creation before invoking the request and unlocks on rejection", async 
   render(<CreateTranscriptionDialog open onOpenChange={vi.fn()} onCreate={create} />);
   const submit = screen.getByTestId("rec-create-submit");
   fireEvent.click(submit);
-  await screen.findByRole("alert");
+  expect(await screen.findByRole("alert")).toHaveFocus();
   expect(create).toHaveBeenCalledOnce();
+  expect(submit).toBeEnabled();
   fireEvent.click(submit);
   await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("merges rapid search input into one request without displaying the prior filter", async () => {
@@ -67,6 +69,61 @@ it("merges rapid search input into one request without displaying the prior filt
   expect(screen.queryByTestId("rec-history-card-a")).not.toBeInTheDocument();
   await waitFor(() => expect(api.list).toHaveBeenLastCalledWith({ query: "项目周" }, "mine", expect.any(AbortSignal)));
   expect(api.list).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the committed results during IME input and searches only once after composition", async () => {
+  await showHistory();
+  const field = screen.getByRole("textbox", { name: "搜索转录" });
+  expect(field).toHaveAttribute("placeholder", "搜索转录名称或正文");
+  fireEvent.change(field, { target: { value: "正文" } });
+  await screen.findByText("找到 1 条转录");
+  api.list.mockClear();
+  vi.useFakeTimers();
+  try {
+    fireEvent.compositionStart(field);
+    fireEvent.change(field, { target: { value: "正文nei" } });
+    fireEvent.keyDown(field, { key: "Escape", isComposing: true });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(field).toHaveValue("正文nei");
+    expect(screen.getByTestId("rec-history-card-a")).toBeVisible();
+    expect(api.list).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(field, { target: { value: "正文内容" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(api.list).toHaveBeenCalledOnce();
+    expect(api.list).toHaveBeenCalledWith({ query: "正文内容" }, "mine", expect.any(AbortSignal));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["Escape", "清空关键词"])("keeps the tag on %s and lets users reset a matched filter", async action => {
+  await showHistory();
+  const field = screen.getByRole("textbox", { name: "搜索转录" });
+  const tag = screen.getByRole("button", { name: "Beta" });
+  fireEvent.click(tag);
+  await screen.findByText("找到 1 条转录");
+  field.focus();
+  fireEvent.change(field, { target: { value: "正文" } });
+  expect(await screen.findByText("找到 1 条转录")).toBeVisible();
+  expect(api.list).toHaveBeenLastCalledWith({ tag: "Beta", query: "正文" }, "mine", expect.any(AbortSignal));
+  if (action === "Escape") fireEvent.keyDown(field, { key: "Escape" });
+  else {
+    const clear = screen.getByRole("button", { name: action });
+    clear.focus();
+    fireEvent.click(clear);
+  }
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("");
+  expect(tag).toHaveAttribute("aria-pressed", "true");
+  const reset = await screen.findByRole("button", { name: "清除筛选" });
+  expect(api.list).toHaveBeenLastCalledWith({ tag: "Beta" }, "mine", expect.any(AbortSignal));
+  reset.focus();
+  fireEvent.click(reset);
+  expect(field).toHaveFocus();
+  expect(screen.getByRole("button", { name: "全部标签" })).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByTestId("rec-history-card-a")).toBeVisible();
+  expect(api.list).toHaveBeenLastCalledWith({}, "mine", expect.any(AbortSignal));
+  expect(screen.queryByRole("button", { name: "清除筛选" })).not.toBeInTheDocument();
 });
 
 it.each(["create", "link"] as const)("ignores a late %s result after leaving history", async (step) => {
@@ -173,4 +230,15 @@ it("keeps a historical item usable even if its persisted timestamp cannot be for
   await showHistory();
   expect(screen.getByTestId("rec-history-card-a").querySelector("time")).toBeNull();
   expect(screen.getByTestId("rec-history-card-b").querySelector("time")).toHaveAttribute("datetime", other.updatedAt);
+});
+
+it("explains the recording lock and warns that deleting stops recording", async () => {
+  api.list.mockResolvedValue({ items: [{ ...note, status: "recording" }], nextCursor: null });
+  await showHistory();
+  fireEvent.pointerDown(screen.getByTestId("rec-history-more-a"), { button: 0, ctrlKey: false });
+  expect(await screen.findByRole("menuitem", { name: "停止转录后可修改" })).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(screen.getByTestId("rec-history-delete-a"));
+  expect(await screen.findByTestId("rec-delete-dialog")).toHaveTextContent("删除将结束录音");
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(api.remove).not.toHaveBeenCalled();
 });

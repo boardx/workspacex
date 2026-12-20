@@ -188,3 +188,37 @@ describe("proofreading a search result", () => {
     expect(disconnect).toHaveBeenCalled();
   });
 });
+
+describe("undoing a correction", () => {
+  const draft = { ...props, onSaveContent: vi.fn().mockResolvedValue(undefined), onCorrectionChange: vi.fn() };
+  function replace(from: string, to: string) {
+    fireEvent.click(screen.getByRole("button", { name: "专名纠正" }));
+    fireEvent.change(screen.getByLabelText("识别错词"), { target: { value: from } });
+    fireEvent.change(screen.getByLabelText("正确专名"), { target: { value: to } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "全部替换到草稿" }));
+  }
+
+  it("restores both the earlier text and the rule to be enabled after saving", async () => {
+    render(<RealtimeTranscriptionWorkspace {...draft} />);
+    fireEvent.click(screen.getByTestId("rec-live-edit"));
+    replace("第一", "开头");
+    replace("第二", "中间");
+    expect(screen.getByTestId("rec-live-editor")).toHaveValue("开头项。中间项。第三项。");
+    fireEvent.click(screen.getByRole("button", { name: "撤销上次替换" }));
+    expect(screen.getByTestId("rec-live-editor")).toHaveValue("开头项。第二项。第三项。");
+    expect(screen.getByTestId("rec-live-editor")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("rec-live-save"));
+    await screen.findByTestId("rec-live-edit");
+    expect(draft.onCorrectionChange).toHaveBeenCalledWith({ from: "第一", to: "开头" });
+  });
+
+  it("cannot overwrite later typing with a stale undo snapshot", () => {
+    render(<RealtimeTranscriptionWorkspace {...draft} />);
+    fireEvent.click(screen.getByTestId("rec-live-edit"));
+    replace("第一", "开头");
+    expect(screen.getByText("未保存")).toBeVisible();
+    fireEvent.change(screen.getByTestId("rec-live-editor"), { target: { value: "后来输入的内容" } });
+    expect(screen.queryByRole("button", { name: "撤销上次替换" })).toBeNull();
+  });
+});

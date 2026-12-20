@@ -349,6 +349,7 @@ describe("RealtimeTranscriptionWorkspace", () => {
     render(<RealtimeTranscriptionWorkspace session={SESSION} onBack={vi.fn()} streamState="idle"
       errorMessage="转录已停止，已保存文字仍保留；暂时无法刷新最新正文，请稍后重新打开。" onStart={vi.fn()} onStop={vi.fn()} />);
     expect(screen.getByTestId("rec-live-error")).toBeVisible();
+    expect(screen.getByTestId("rec-live-reading-hint")).not.toHaveTextContent("正文已保存");
     expect(screen.queryByTestId("rec-live-reconnect-dialog")).not.toBeInTheDocument();
   });
 

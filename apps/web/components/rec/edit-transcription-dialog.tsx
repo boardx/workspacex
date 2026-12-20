@@ -12,5 +12,7 @@ export function EditTranscriptionDialog(props: {
   onSave: (draft: HistoryMetadata) => void | Promise<void>;
 }) {
   const { t } = useI18n();
-  return <StudioMetadataDialog tagLimits={tagInputLimits(personalRealtimeTranscription.operations.updatePersonalTranscriptionMetadata.in.shape.tags)} {...props} business={t("rec.business")} prefix="rec" />;
+  const { name, tags } = personalRealtimeTranscription.operations.updatePersonalTranscriptionMetadata.in.shape;
+  return <StudioMetadataDialog nameField={name.maxLength ? { limit: name.maxLength, requiredMessage: t("rec.create.emptyName") } : undefined}
+    tagLimits={tagInputLimits(tags)} {...props} business={t("rec.business")} prefix="rec" />;
 }

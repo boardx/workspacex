@@ -3,7 +3,8 @@ import * as React from "react";
 import { startCapture, TARGET_SAMPLE_RATE, type CaptureHandle } from "@/lib/live-recording";
 import { pcm16Level } from "@/lib/pcm-audio-level";
 
-const MAX_SAMPLES = TARGET_SAMPLE_RATE * 8;
+export const CHECK_SECONDS = 8;
+const MAX_SAMPLES = TARGET_SAMPLE_RATE * CHECK_SECONDS;
 type State = "idle" | "requesting" | "recording" | "stopping" | "ready" | "empty" | "error";
 type Attempt = {
   handle?: CaptureHandle;
@@ -37,6 +38,7 @@ export function pcmCheckWav(frames: readonly Int16Array[], samples: number): Blo
 /** No ASR client, network API or persistence: explicit capture → bounded memory → local URL. */
 export function useLocalMicrophoneCheck(deviceId: string | null) {
   const [state, setState] = React.useState<State>("idle");
+  const [seconds, setSeconds] = React.useState(0);
   const [level, setLevel] = React.useState(0);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -53,11 +55,11 @@ export function useLocalMicrophoneCheck(deviceId: string | null) {
     discardUrl();
   }, [discardUrl]);
   React.useEffect(() => {
-    setState("idle"); setLevel(0); setError(null); setPreviewUrl(null);
+    setState("idle"); setSeconds(0); setLevel(0); setError(null); setPreviewUrl(null);
     return dispose;
   }, [deviceId, dispose]);
   const clear = React.useCallback(async () => {
-    dispose(); setState("idle"); setLevel(0); setPreviewUrl(null); setError(null);
+    dispose(); setState("idle"); setSeconds(0); setLevel(0); setPreviewUrl(null); setError(null);
   }, [dispose]);
   const finish = React.useCallback(async () => {
     const attempt = active.current;
@@ -82,7 +84,7 @@ export function useLocalMicrophoneCheck(deviceId: string | null) {
   }, [clear]);
   const start = React.useCallback(async () => {
     if (active.current) return;
-    discardUrl(); setPreviewUrl(null); setError(null); setLevel(0); setState("requesting");
+    discardUrl(); setPreviewUrl(null); setError(null); setSeconds(0); setLevel(0); setState("requesting");
     const attempt: Attempt = { frames: [], samples: 0, ended: false };
     active.current = attempt;
     try {
@@ -94,9 +96,10 @@ export function useLocalMicrophoneCheck(deviceId: string | null) {
         if (active.current !== attempt || attempt.ended) return;
         const kept = frame.slice(0, Math.max(0, MAX_SAMPLES - attempt.samples));
         if (kept.length) { attempt.frames.push(kept); attempt.samples += kept.length; setLevel(pcm16Level(kept)); }
+        setSeconds(Math.floor(attempt.samples / TARGET_SAMPLE_RATE));
         if (attempt.samples >= MAX_SAMPLES) void finish();
       });
-      attempt.timer = setTimeout(() => { void finish(); }, 8000);
+      attempt.timer = setTimeout(() => { void finish(); }, CHECK_SECONDS * 1000);
     } catch (cause) {
       if (active.current !== attempt) return;
       active.current = null;
@@ -105,5 +108,5 @@ export function useLocalMicrophoneCheck(deviceId: string | null) {
       setState("error");
     }
   }, [deviceId, discardUrl, finish]);
-  return { state, level, previewUrl, error, start, finish, clear };
+  return { state, seconds, level, previewUrl, error, start, finish, clear };
 }

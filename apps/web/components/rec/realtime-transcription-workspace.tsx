@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
-import { ArrowDown, ArrowLeft, BrainCircuit, Check, ChevronDown, ChevronUp, Copy, Download, Mic, Pencil, Search, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, BrainCircuit, Check, ChevronDown, ChevronUp, Copy, Download, Mic, Pencil, Search, Square, X } from "lucide-react";
 import { distillModuleInsightsToBrain } from "@/lib/kg-cross-module-distill";
 import { personalRealtimeTranscription as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -35,6 +35,7 @@ export function RealtimeTranscriptionWorkspace(props: React.ComponentProps<typeo
 
 function TranscriptionSession({
   session,
+  sessionToken,
   onBack,
   streamState = "idle",
   interimSegment = "",
@@ -60,6 +61,7 @@ function TranscriptionSession({
   onSelectDevice = () => undefined,
 }: {
   session: PersonalTranscriptionDetail;
+  sessionToken?: string | null;
   onBack: () => void;
   streamState?: RealtimeAsrStreamState;
   interimSegment?: string;
@@ -85,9 +87,30 @@ function TranscriptionSession({
   onSelectDevice?: (deviceId: string | null) => void;
 }) {
   const { t, locale } = useI18n();
-  const isZh = locale === "zh-CN";
   const [distillingBrain, setDistillingBrain] = React.useState(false);
-  const [distilledBrainCount, setDistilledBrainCount] = React.useState<number | null>(null);
+  const [brainResult, setBrainResult] = React.useState<number | "error" | "unavailable" | null>(null);
+  const brainRevision = React.useRef(0);
+  React.useEffect(() => {
+    brainRevision.current++;
+    setBrainResult(null);
+  }, [session.name, session.content, sessionToken]);
+
+  async function saveToBrain() {
+    const revision = brainRevision.current;
+    setDistillingBrain(true);
+    setBrainResult(null);
+    try {
+      const result = await distillModuleInsightsToBrain({
+        sourceKind: "transcript", sourceRef: session.sessionId, sourceTitle: session.name,
+        text: session.content, sessionToken,
+      });
+      if (revision === brainRevision.current) setBrainResult(result.ok ? result.claimsWritten : result.unavailable ? "unavailable" : "error");
+    } catch {
+      if (revision === brainRevision.current) setBrainResult("error");
+    } finally {
+      setDistillingBrain(false);
+    }
+  }
   const recording = reconnecting || streamState === "recording" || streamState === "stopping" || session.status === "recording";
   const busy = streamState === "connecting" || streamState === "stopping";
   const [checkingMic, setCheckingMic] = React.useState(false);
@@ -119,6 +142,7 @@ function TranscriptionSession({
     const button = titleButtonRef.current;
     if (button?.isConnected && !button.disabled) button.focus();
   }, [renaming]);
+  React.useEffect(() => { if (renaming) renameInput.current?.select(); }, [renaming]);
   const beginRename = () => {
     if (!onRename || renamePending.current || recording || busy || editing) return;
     restoreTitleFocus.current = true;
@@ -161,6 +185,7 @@ function TranscriptionSession({
   }, [editing, recording, busy, onSaveContent, session.sessionId]);
   const [draft, setDraft] = React.useState(session.content);
   const [pendingTerm, setPendingTerm] = React.useState<PersonalTermCorrection>();
+  const [beforeCorrection, setBeforeCorrection] = React.useState<{ text: string; rule?: PersonalTermCorrection }>();
   const visibleTerm = editing ? pendingTerm : correction;
   const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
   const editOriginal = React.useRef(session.content);
@@ -333,11 +358,13 @@ function TranscriptionSession({
   const readingHint = localOnly ? t(signInRequired ? "rec.workspace.guestHint" : "rec.workspace.localHint")
     : editing ? t("rec.workspace.editHint")
     : recording || busy ? t("rec.workspace.recordingHint")
+    : errorMessage && visibleContent ? t("rec.workspace.unconfirmed")
     : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint");
 
   const saveBlocked = saving || changedDuringEdit || recording || busy;
   function finishEditing() {
     setPendingTerm(undefined);
+    setBeforeCorrection(undefined);
     setSaveError(null);
     setEditing(false);
   }
@@ -364,68 +391,77 @@ function TranscriptionSession({
       <div className="mx-auto flex min-h-0 w-full max-w-screen-xl flex-1 flex-col gap-2 sm:gap-4">
         <header className="flex shrink-0 flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-center gap-3 md:flex-1">
-            <Button data-testid="rec-live-back" type="button" variant="ghost" size="icon" aria-label={t("rec.workspace.back")} disabled={returnBlocked} aria-describedby={returnBlocked ? "rec-return-hint" : undefined} onClick={onBack}>
+            <Button data-testid="rec-live-back" type="button" variant="ghost" size="icon" title={t("rec.workspace.back")} aria-label={t("rec.workspace.back")} disabled={returnBlocked} aria-describedby={returnBlocked ? "rec-return-hint" : undefined} onClick={onBack}>
               <ArrowLeft aria-hidden className="h-4 w-4" />
             </Button>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                {renaming ? <div className="flex flex-wrap items-center gap-2">
+                {renaming ? <div className="flex w-full min-w-0 flex-wrap items-center gap-1">
                   <Input ref={renameInput} aria-invalid={nameError === "rec.workspace.invalidName" || undefined} aria-describedby={nameError ? renameErrorId : undefined} aria-label={t("rec.workspace.name")} autoFocus maxLength={C.operations.updatePersonalTranscriptionMetadata.in.shape.name.maxLength ?? undefined} readOnly={savingName}
                     value={nameDraft} onChange={(event) => { setNameDraft(event.target.value); setNameError(null); }}
                     onKeyDown={(event) => {
                       if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                       if (event.key === "Enter") { event.preventDefault(); void saveName(); }
                       if (event.key === "Escape" && !savingName) { setRenaming(false); setNameError(null); }
-                    }} className="min-w-0 max-w-full text-20" />
-                  <Button size="icon" variant="ghost" aria-label={t("rec.workspace.saveName")} disabled={savingName} onClick={() => void saveName()}><Check aria-hidden className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="ghost" aria-label={t("rec.workspace.cancelName")} disabled={savingName} onClick={() => { setRenaming(false); setNameError(null); }}><X aria-hidden className="h-4 w-4" /></Button>
-                  {nameError && <p id={renameErrorId} role="alert" className="text-12 text-destructive">{t(nameError)}</p>}
+                    }} className="min-w-0 flex-1 text-16 sm:text-20" />
+                  <Button size="icon" className="size-10 sm:size-8" variant="ghost" aria-label={t("rec.workspace.saveName")} disabled={savingName} onClick={() => void saveName()}><Check aria-hidden className="h-4 w-4" /></Button>
+                  <Button size="icon" className="size-10 sm:size-8" variant="ghost" aria-label={t("rec.workspace.cancelName")} disabled={savingName} onClick={() => { setRenaming(false); setNameError(null); }}><X aria-hidden className="h-4 w-4" /></Button>
+                  {nameError && <p id={renameErrorId} role="alert" className="w-full text-12 text-destructive">{t(nameError)}</p>}
                 </div> : <h1 aria-label={session.name} data-testid="rec-live-title" onDoubleClick={beginRename} className="min-w-0 truncate text-24 font-semibold tracking-tight md:text-30">
                   {onRename ? <button ref={titleButtonRef} type="button" aria-label={t("rec.workspace.rename")} disabled={recording || busy || editing}
-                    title={recording || busy ? t("rec.workspace.stopBeforeRename") : t("rec.workspace.rename")}
-                    className="max-w-full truncate rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={beginRename}>{session.name}</button> : session.name}
+                    title={`${session.name} · ${t(recording || busy ? "rec.workspace.stopBeforeRename" : "rec.workspace.rename")}`}
+                    className="group flex max-w-full items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={beginRename}>
+                    <span className="truncate">{session.name}</span>
+                    {!recording && !busy && !editing && <Pencil aria-hidden className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />}
+                  </button> : session.name}
                 </h1>}
               </div>
             </div>
           </div>
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 md:w-auto md:max-w-[65%] md:justify-end">
+          <div className={`${editing && !canStop && !checkingMic ? "hidden sm:flex" : "flex"} w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 md:w-auto md:max-w-[65%] md:justify-end`}>
             <MicDevicePicker devices={devices} selectedDeviceId={selectedDeviceId}
               disabled={recording || busy} onSelect={onSelectDevice} testIdPrefix="rec" side="down" />
             <Button ref={micCheckOpener} type="button" size="sm" variant="outline" disabled={recording || busy || checkingMic} onClick={() => setCheckingMic(true)}>{t("rec.micCheck.open")}</Button>
-            <div className="flex items-end gap-0.5" role="meter" aria-label={t("rec.workspace.level")}
-              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(inputLevel * 100)}
-              data-testid="rec-live-input-level">
-              {([
-                { threshold: 0.15, height: "h-2" },
-                { threshold: 0.35, height: "h-3" },
-                { threshold: 0.6, height: "h-4" },
-                { threshold: 0.85, height: "h-5" },
-              ] as const).map(({ threshold, height }) => (
-                <span key={threshold} aria-hidden data-level-threshold={threshold}
-                  className={`w-1 rounded-full transition-colors ${height} ${inputLevel >= threshold ? "bg-success" : "bg-muted"}`} />
-              ))}
+            <div className={streamState === "recording" || streamState === "stopping" ? "inline-flex items-center gap-2" : "hidden"}>
+              <div className={streamState === "recording" ? "flex items-end gap-0.5" : "hidden"} role="meter" aria-label={t("rec.workspace.level")}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(inputLevel * 100)}
+                data-testid="rec-live-input-level">
+                {([
+                  { threshold: 0.15, height: "h-2" },
+                  { threshold: 0.35, height: "h-3" },
+                  { threshold: 0.6, height: "h-4" },
+                  { threshold: 0.85, height: "h-5" },
+                ] as const).map(({ threshold, height }) => (
+                  <span key={threshold} aria-hidden data-level-threshold={threshold}
+                    className={`w-1 rounded-full transition-colors ${height} ${inputLevel >= threshold ? "bg-success" : "bg-muted"}`} />
+                ))}
+              </div>
+              {(streamState === "recording" || streamState === "stopping") && (
+                <span
+                  data-testid="rec-live-elapsed"
+                  role="timer" aria-label={`${t("studioSuite.rec.recordingDuration")} ${formatRecordingElapsed(elapsedMs)}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 font-mono text-12 font-medium tabular-nums text-destructive"
+                >
+                  {streamState === "recording" && <span className="size-1.5 rounded-full bg-destructive motion-safe:animate-pulse" aria-hidden />}
+                  {formatRecordingElapsed(elapsedMs)}
+                </span>
+              )}
             </div>
-            {streamState === "recording" && (
-              <span
-                data-testid="rec-live-elapsed"
-                aria-label={t("studioSuite.rec.recordingDuration")}
-                className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 font-mono text-12 font-medium tabular-nums text-destructive"
-              >
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" aria-hidden />
-                {formatRecordingElapsed(elapsedMs)}
-              </span>
-            )}
-            {(reconnecting || streamState === "connecting" || streamState === "stopping" || (recording && flowState === "slow")) && <span role="status" className="text-12 text-muted-foreground">
-              {reconnecting ? t("rec.workspace.reconnecting") : streamState === "connecting" ? t("rec.workspace.connecting") : streamState === "stopping" ? t("rec.workspace.stopping") : t("rec.workspace.slow")}
+            {(reconnecting || streamState === "connecting" || (streamState === "recording" && flowState === "slow")) && <span role="status" className="text-12 text-muted-foreground">
+              {reconnecting ? t("rec.workspace.reconnecting") : streamState === "connecting" ? t("rec.workspace.connecting") : t("rec.workspace.slow")}
             </span>}
             <WorkflowActionButton
               data-testid="rec-live-toggle"
-              className="w-full sm:ml-auto sm:w-auto"
+              icon={streamState === "connecting" ? <X aria-hidden className="size-4" />
+                : canStop ? <Square aria-hidden className="size-3.5 fill-current" />
+                : !localOnly ? <Mic aria-hidden className="size-4" /> : undefined}
+              aria-live="polite"
+              className="h-10 w-full sm:ml-auto sm:h-9 sm:w-auto md:ml-1"
               type="button"
-              variant="primary"
+              variant={recording ? "destructive" : "primary"}
               disabled={streamState === "stopping" || renaming || checkingMic || ((editing || localOnly) && !canStop)}
-              aria-describedby={localOnly && !canStop ? "rec-local-hint" : editing && !canStop ? "rec-edit-capture-hint" : undefined}
+              aria-describedby={checkingMic && !localOnly ? "rec-check-hint" : localOnly && !canStop ? "rec-local-hint" : editing && !canStop ? "rec-edit-capture-hint" : undefined}
               loading={streamState === "stopping"}
               onClick={canStop ? onStop : onStart}
             >
@@ -435,10 +471,13 @@ function TranscriptionSession({
           </div>
         </header>
 
-        {checkingMic && !recording && !busy && <LocalMicrophoneCheck key={session.sessionId} deviceId={selectedDeviceId} onClose={() => { restoreMicFocus.current = true; setCheckingMic(false); }} />}
+        {checkingMic && !recording && !busy && <LocalMicrophoneCheck localOnly={localOnly} key={session.sessionId} deviceId={selectedDeviceId} onClose={() => { restoreMicFocus.current = true; setCheckingMic(false); }} />}
 
-        {editing && !canStop && !localOnly && <p id="rec-edit-capture-hint" className="text-12 text-muted-foreground">{t("rec.workspace.editCaptureHint")}</p>}
-        {returnBlocked && <p id="rec-return-hint" className="text-12 text-muted-foreground">{returnHint}</p>}
+        {editing && !canStop && !localOnly && <p id="rec-edit-capture-hint" className="sr-only">{t("rec.workspace.editCaptureHint")}</p>}
+        {returnBlocked && <p id="rec-return-hint" className={captureReturnBlocked || editing ? "sr-only" : "text-12 text-muted-foreground"}>{returnHint}</p>}
+        {typeof brainResult === "string" && !editing && <p role="alert" className="rounded-md border border-destructive/30 px-3 py-2 text-13 text-destructive">
+          {t(brainResult === "unavailable" ? "rec.workspace.brainUnavailable" : "rec.workspace.brainFailed")}
+        </p>}
         {downloadFailed && <p role="alert" className="text-12 text-destructive">{t("rec.workspace.downloadFailed")}</p>}
         {copyError && <p role="alert" data-testid="rec-live-copy-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(copyError)}</p>}
         {(errorMessage || saveError) && <p role="alert" data-testid="rec-live-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{errorMessage || (saveError ? t(saveError) : null)}</p>}
@@ -451,61 +490,51 @@ function TranscriptionSession({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-16 font-semibold">{t("rec.workspace.transcript")}</h2>
+                  {editing && dirtyDraft && <span className="rounded-full bg-muted px-2 py-0.5 text-12">{t("rec.term.unsaved")}</span>}
                   {transcriptStats.wordCount > 0 && (
-                    <span data-testid="rec-live-stats" className="text-11 text-muted-foreground tabular-nums">
+                    <span data-testid="rec-live-stats" className="text-12 text-muted-foreground tabular-nums">
                       {t("studioSuite.rec.liveStats", {
-                        words: transcriptStats.wordCount.toLocaleString(),
-                        chars: transcriptStats.characterCount.toLocaleString(),
+                        words: transcriptStats.wordCount.toLocaleString(locale),
+                        chars: transcriptStats.characterCount.toLocaleString(locale),
                         minutes: transcriptStats.readingMinutes,
                       })}
                     </span>
                   )}
                 </div>
-                <p data-testid="rec-live-reading-hint" id={localOnly ? "rec-local-hint" : undefined} className="mt-1 text-12 text-muted-foreground">{readingHint}</p>
-                {activeInterim && <p className="text-12 text-muted-foreground">{t("rec.workspace.confirmedOnly")}</p>}
+                <p data-testid="rec-live-reading-hint" id={localOnly ? "rec-local-hint" : undefined} className="mt-1 text-12 text-muted-foreground">{readingHint}{activeInterim && <> {t("rec.workspace.confirmedOnly")}</>}</p>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <WorkflowActionButton data-testid="rec-live-copy" type="button" variant="outline"
+                  icon={copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
                   disabled={!copyText} loading={copying} onClick={() => void copyContent()}>
-                  {copied ? <Check aria-hidden className="h-4 w-4" /> : <Copy aria-hidden className="h-4 w-4" />}
                   {copied ? t("rec.workspace.copied") : t("rec.workspace.copy")}
                 </WorkflowActionButton>
-                {!editing && (
+                {!editing && (copyText || recording || busy) && (
                   <>
-                    <Button data-testid="rec-live-export-md" type="button" size="sm" variant="outline"
+                    <Button data-testid="rec-live-export-md" type="button" size="md" variant="outline"
+                      title={t("rec.workspace.downloadMd")} aria-label={t("rec.workspace.downloadMd")}
                       disabled={!copyText} onClick={() => exportTranscript("md")}>
-                      <Download aria-hidden className="mr-1 h-3.5 w-3.5" />.md
+                      <Download aria-hidden className="size-4" />.md
                     </Button>
-                    <Button data-testid="rec-live-export-txt" type="button" size="sm" variant="outline"
+                    <Button data-testid="rec-live-export-txt" type="button" size="md" variant="outline"
+                      title={t("rec.workspace.downloadTxt")} aria-label={t("rec.workspace.downloadTxt")}
                       disabled={!copyText} onClick={() => exportTranscript("txt")}>
-                      <Download aria-hidden className="mr-1 h-3.5 w-3.5" />.txt
+                      <Download aria-hidden className="size-4" />.txt
                     </Button>
-                    {!localOnly && <Button
+                    {!localOnly && copyText && <Button
                       data-testid="rec-live-distill-brain"
                       type="button"
-                      size="sm"
+                      size="md"
                       variant="outline"
-                      disabled={!copyText || recording || busy || distillingBrain}
-                      onClick={() => {
-                        setDistillingBrain(true);
-                        void distillModuleInsightsToBrain({
-                          sourceKind: "transcript",
-                          sourceRef: session.sessionId,
-                          sourceTitle: session.name,
-                          text: copyText,
-                        })
-                          .then((res) => {
-                            if (res.ok) setDistilledBrainCount(res.claimsWritten);
-                          })
-                          .finally(() => setDistillingBrain(false));
-                      }}
+                      disabled={!copyText.trim() || recording || busy || distillingBrain || brainResult === "unavailable"}
+                      aria-busy={distillingBrain}
+                      aria-live="polite"
+                      onClick={() => void saveToBrain()}
                     >
-                      <BrainCircuit aria-hidden className="mr-1 h-3.5 w-3.5" />
-                      {distillingBrain
-                        ? (isZh ? "沉淀中…" : "Saving…")
-                        : distilledBrainCount !== null
-                          ? (isZh ? `已入脑 (${distilledBrainCount})` : `Saved (${distilledBrainCount})`)
-                          : (isZh ? "沉淀至大脑" : "Save to Brain")}
+                      <BrainCircuit aria-hidden className="size-4" />
+                      {distillingBrain ? t("rec.workspace.brainBusy") : typeof brainResult === "number"
+                        ? t("rec.workspace.brainDone", { count: brainResult })
+                        : t("rec.workspace.brain")}
                     </Button>}
                   </>
                 )}
@@ -513,10 +542,19 @@ function TranscriptionSession({
                   <TermCorrectionDialog draft={editing ? draft : undefined} onApply={(rule, replacement, resume) => {
                     if (replacement === undefined) return onCorrectionChange(rule);
                     setSaveError(null);
+                    setBeforeCorrection({ text: draft, rule: pendingTerm });
                     setDraft(replacement);
                     if (resume) setPendingTerm(rule);
                   }} />
                 )}
+                {editing && beforeCorrection && <Button type="button" variant="outline" disabled={saving || changedDuringEdit}
+                  onClick={() => {
+                    setDraft(beforeCorrection.text);
+                    setPendingTerm(beforeCorrection.rule);
+                    setBeforeCorrection(undefined);
+                    setSaveError(null);
+                    editorRef.current?.focus();
+                  }}>{t("rec.term.undo")}</Button>}
                 {!editing && <WorkflowActionButton ref={editButtonRef} data-testid="rec-live-edit" type="button" variant="outline"
                   disabled={recording || busy || renaming || !onSaveContent} onClick={beginEdit}>
                   <Pencil aria-hidden className="h-4 w-4" />{t("rec.workspace.edit")}
@@ -529,7 +567,10 @@ function TranscriptionSession({
                   {t(editing ? "rec.term.pending" : "rec.term.active")} {visibleTerm.from} → {visibleTerm.to}
                 </span>
                 <Button type="button" size="sm" variant="ghost" disabled={saving}
-                  onClick={() => editing ? setPendingTerm(undefined) : onCorrectionChange(undefined)}>
+                  onClick={() => {
+                    if (editing) { setPendingTerm(undefined); setBeforeCorrection(undefined); }
+                    else onCorrectionChange(undefined);
+                  }}>
                   {t(recording || busy ? "rec.term.removeLater" : "rec.term.remove")}
                 </Button>
               </div>
@@ -556,21 +597,24 @@ function TranscriptionSession({
                     placeholder={t("studioSuite.rec.searchPlaceholder")}
                     aria-label={t("studioSuite.rec.searchAria")}
                     data-testid="rec-live-search"
-                    className="h-8 pl-8 text-12"
+                    className="h-10 pl-8 text-13 sm:h-9"
                   />
                 </div>
                 {searchQuery.trim() && (
                   <div className="flex items-center gap-1">
-                    <span id={searchCountId} role="status" data-testid="rec-live-search-count" className="text-11 text-muted-foreground tabular-nums">
-                      {matches.length > 1
-                        ? t("rec.workspace.matchPosition", { index: activeIndex + 1, total: matches.length })
+                    <span id={searchCountId} role="status" data-testid="rec-live-search-count" className="text-12 text-muted-foreground tabular-nums">
+                      {matches.length === 0 ? t("rec.workspace.noHit") : matches.length > 1
+                        ? <>
+                          <span className="sr-only sm:not-sr-only">{t("rec.workspace.matchPosition", { index: activeIndex + 1, total: matches.length })}</span>
+                          <span aria-hidden className="sm:hidden">{activeIndex + 1}/{matches.length}</span>
+                        </>
                         : t("studioSuite.rec.searchMatches", { count: matches.length })}
                     </span>
                     {matches.length > 1 && <>
-                      <Button type="button" size="icon" variant="ghost" aria-label={t("rec.workspace.previousMatch")} onClick={() => moveMatch(-1)}>
+                      <Button type="button" size="icon" className="size-10 sm:size-8" variant="ghost" aria-label={t("rec.workspace.previousMatch")} title={t("rec.workspace.previousMatch") + " · Shift+Enter"} onClick={() => moveMatch(-1)}>
                         <ChevronUp aria-hidden className="h-4 w-4" />
                       </Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label={t("rec.workspace.nextMatch")} onClick={() => moveMatch(1)}>
+                      <Button type="button" size="icon" className="size-10 sm:size-8" variant="ghost" aria-label={t("rec.workspace.nextMatch")} title={t("rec.workspace.nextMatch") + " · Enter"} onClick={() => moveMatch(1)}>
                         <ChevronDown aria-hidden className="h-4 w-4" />
                       </Button>
                     </>}
@@ -583,7 +627,7 @@ function TranscriptionSession({
           {editing ? (
             <div className="mt-4 flex min-h-0 flex-1 flex-col">
               {changedDuringEdit && <p role="alert" className="text-sm text-destructive">{t("rec.workspace.editConflict")}</p>}
-              <Textarea ref={editorRef} autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setDraft(event.target.value); }}
+              <Textarea ref={editorRef} autoFocus aria-label={t("rec.workspace.content")} data-testid="rec-live-editor" readOnly={saving} value={draft} onChange={(event) => { setSaveError(null); setBeforeCorrection(undefined); setDraft(event.target.value); }}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -594,13 +638,16 @@ function TranscriptionSession({
                     finishEditing();
                   }
                 }}
-                className="min-h-24 flex-1 text-14 leading-8" />
-              <WorkflowActionBar placement="footer">
+                className="min-h-24 flex-1 text-base leading-8" />
+              <WorkflowActionBar placement="footer" className="grid grid-cols-2 sm:flex [&>button]:h-10 sm:[&>button]:h-9">
                 <WorkflowActionButton type="button" variant="outline" disabled={saving} onClick={finishEditing}>
                   <X aria-hidden className="h-4 w-4" />{t("common.cancel")}
                 </WorkflowActionButton>
-                <WorkflowActionButton data-testid="rec-live-save" type="button" variant="primary" disabled={saveBlocked} loading={saving}
-                  onClick={() => void saveContent()}>{saving ? t("rec.workspace.saving") : t("studio.save")}</WorkflowActionButton>
+                <WorkflowActionButton data-testid="rec-live-save" aria-keyshortcuts="Control+s Meta+s" type="button" variant="primary" disabled={saveBlocked} loading={saving}
+                  onClick={() => void saveContent()}>
+                  {saving ? t("rec.workspace.saving") : t("studio.save")}
+                  {!saving && <kbd aria-hidden className="hidden font-sans text-11 opacity-80 sm:inline">Ctrl/⌘ S</kbd>}
+                </WorkflowActionButton>
               </WorkflowActionBar>
             </div>
           ) : visibleContent ? (
@@ -613,7 +660,7 @@ function TranscriptionSession({
                 }} data-testid="rec-live-scroll" role="region"
                 aria-label={t("rec.workspace.transcript")} tabIndex={0}
                 className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-lg bg-card p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-14 leading-8 [overflow-wrap:anywhere]">
+                <p data-testid="rec-live-content" className="w-full whitespace-pre-wrap text-left break-words text-base leading-8 [overflow-wrap:anywhere]">
                   {searchQuery.trim()
                     ? searchResult.parts.map((part, i) =>
                         part.match
@@ -623,7 +670,7 @@ function TranscriptionSession({
                       )
                     : session.content}
                   {session.content && activeInterim ? " " : ""}
-                  {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground">{activeInterim}</span>}
+                  {activeInterim && <span data-testid="rec-live-interim" className="text-muted-foreground underline decoration-dashed underline-offset-4">{activeInterim}</span>}
                 </p>
               </div>
               {followTranscript && (scrolledAway || browsingMatches) && (
@@ -652,7 +699,11 @@ function TranscriptionSession({
                 <Mic aria-hidden className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-14 font-medium">{recording ? t("rec.workspace.waiting") : t("rec.workspace.empty")}</p>
+                <p className="text-14 font-medium">{streamState === "connecting" ? t("rec.workspace.awaitMic")
+                  : streamState === "stopping" ? t("rec.workspace.awaitFinal")
+                  : recording ? t("rec.workspace.waiting") : t("rec.workspace.empty")}</p>
+                {!recording && !busy && !localOnly && !checkingMic && onSaveContent &&
+                  <p className="mt-1.5 max-w-sm text-13 leading-5 text-muted-foreground">{t("rec.workspace.emptyGuide")}</p>}
               </div>
             </div>
           )}

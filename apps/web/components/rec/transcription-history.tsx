@@ -3,8 +3,8 @@ import { useBrowserTitle } from "@/components/system/browser-title";
 import { RESOURCE_GRID_CLASS, RESOURCE_PAGE_CLASS } from "@/components/ui/resource-card";
 
 import * as React from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Clock3, Mic, MoreHorizontal, Pencil, Square, Trash2 } from "lucide-react";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { ArrowRight, CalendarDays, CircleCheck, Clock3, Mic, MoreHorizontal, Pencil, SearchX, Square, Trash2, X } from "lucide-react";
 import { WorkflowActionButton } from "@/components/research-studio/research-workflow-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -136,6 +136,8 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [query, setQuery] = React.useState("");
   const searchQuery = query.trim();
+  const filtered = activeTag !== undefined || !!searchQuery;
+  const clearFilters = () => { setQuery(""); setActiveTag(undefined); focusSearch(); };
   const historyRef = React.useRef<HTMLElement>(null);
   const focusSearch = () => historyRef.current?.querySelector<HTMLInputElement>('[data-testid="rec-history-search"]')?.focus();
   function restoreCardFocus(event: Event, id: string) {
@@ -650,7 +652,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   useBrowserTitle(activeSession?.name || t("navigation.recording"));
 
   if (activeSession) {
-    return <RealtimeTranscriptionWorkspace localOnly={activeSession.localOnly} signInRequired={guestFallback === "signIn"} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
+    return <RealtimeTranscriptionWorkspace sessionToken={sessionToken} localOnly={activeSession.localOnly} signInRequired={guestFallback === "signIn"} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
       interimSegment={interimSegment} flowState={flowState} errorMessage={streamError ? t(streamError) : null} errorIdentity={streamError} reconnectableError={reconnectableError}
       reconnecting={reconnecting} connectionNotice={connectionNotice ? t(connectionNotice) : null}
       inputLevel={inputLevel} devices={micDevices.devices} selectedDeviceId={micDevices.selectedDeviceId}
@@ -691,12 +693,12 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     <section ref={historyRef} data-testid="rec-history-page" className="min-h-full bg-background">
       <div className={`${RESOURCE_PAGE_CLASS} flex flex-col gap-4`}>
         <ProjectBreadcrumb projectId={projectId} sub="transcript" className="" />
-        <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t("rec.history.description")} count={loading || loadError || listWarning ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
+        <StudioHistoryHeader business={t("rec.business")} title={t("navigation.recording")} description={t(guestFallback ? "rec.history.localGuide" : "rec.history.description")} count={loading || loadError || listWarning ? undefined : items.length} countTestId="rec-history-count" createTestId="rec-create-open" onCreate={openCreate} />
         <div
           data-testid="rec-mic-readiness-banner"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-muted/40 px-3 py-2 text-12 text-muted-foreground"
         >
-          <span className="inline-flex items-center gap-2">
+          <span className="inline-flex min-w-0 flex-1 items-center gap-2">
             <Mic aria-hidden className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span>
               {guestFallback === "signIn" ? t("rec.history.guest")
@@ -713,26 +715,40 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
               {t("rec.history.reload")}
             </Button>
           ) : (
-            <Button type="button" size="xs" variant="ghost" onClick={micDevices.refresh} data-testid="rec-mic-refresh">
+            <Button type="button" size="sm" className="h-9 shrink-0 sm:h-7" variant="ghost" onClick={micDevices.refresh} data-testid="rec-mic-refresh">
               {t("studioSuite.rec.checkMic")}
             </Button>
           )}
         </div>
-        <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history" tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
+        <StudioHistoryFilters business={t("rec.businessPlural")} prefix="rec-history"
+          searchOptions={{ placeholder: t("rec.history.searchScope"), clearLabel: t("rec.history.clearSearch") }}
+          tags={tags} selectedTags={activeTag === undefined ? [] : [activeTag]} onTagsChange={(next) => setActiveTag(next[0])} tagMode="single" query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
 
+        {filtered && !loadError && !loading && items.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-12 text-muted-foreground">
+            <span aria-live="polite">{!listWarning && t("rec.history.found", { count: items.length })}</span>
+            <Button variant="ghost" size="sm" onClick={clearFilters}>{t("rec.history.clear")}</Button>
+          </div>
+        )}
         {listWarning && <div role="alert" className="flex items-center gap-3 text-sm">{t(listWarning)}<Button variant="outline" onClick={() => { setListRevision(value => value + 1); focusSearch(); }}>{t("rec.history.reload")}</Button></div>}
-        {notice && <p role="status" data-testid="saved" className="rounded-md bg-success px-3 py-2 text-12 text-success-foreground">{t(notice.key, { name: notice.name })}</p>}
+        {notice && <div className="flex items-center gap-2 rounded-md border border-border-subtle bg-card px-3 py-1 text-13">
+          <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
+          <p role="status" data-testid="saved" className="min-w-0 flex-1 break-words">{t(notice.key, { name: notice.name })}</p>
+          <Button variant="ghost" size="icon" aria-label={t("rec.history.dismiss")} onClick={() => { setNotice(null); focusSearch(); }}>
+            <X className="size-4" aria-hidden />
+          </Button>
+        </div>}
         {tagsFailed && <div role="alert" data-testid="rec-history-tag-error" className="flex flex-wrap items-center gap-3 text-13">
           {t("rec.history.tagsFailed")}
           <Button variant="outline" onClick={() => void refreshTags()}>{t("rec.history.reload")}</Button>
         </div>}
         {operationError && <p role="alert" data-testid="rec-history-api-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(operationError === "PROJECT_LINK_FAILED" ? "rec.history.projectLinkFailed" : "rec.history.operationFailed")}</p>}
-        <HistoryState openingId={openingId} stoppingIds={stoppingIds}
+        <HistoryState localOnly={!!guestFallback} openingId={openingId} stoppingIds={stoppingIds}
           uiState={loadError ? "dep-failed" : loading && uiState === "default" ? "loading" : uiState}
           items={sort === "recent" ? items : [...items].reverse()}
-          filtered={activeTag !== undefined || !!query.trim()}
+          filtered={filtered}
           onRetry={() => { setListRevision((current) => current + 1); if (tagsFailed) void refreshTags(); focusSearch(); }}
-          onClearFilters={() => { setQuery(""); setActiveTag(undefined); focusSearch(); }}
+          onClearFilters={clearFilters}
           onOpen={(item) => void openTranscription(item)}
           onEdit={item => { cancelDetailRead(); setEditItem(item); }}
           onStop={(item) => void stopLegacyTranscription(item)}
@@ -740,14 +756,14 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         />
       </div>
 
-      <CreateTranscriptionDialog openerRef={createOpener} open={createOpen} onOpenChange={(open) => {
+      <CreateTranscriptionDialog localOnly={!!guestFallback} openerRef={createOpener} open={createOpen} onOpenChange={(open) => {
         setCreateOpen(open);
         if (!open && historyRef.current && new URLSearchParams(window.location.search).has("create")) replaceTranscriptionLocation(null);
       }} onCreate={createTranscription} knownTags={knownTags} />
       {editItem && <EditTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, editItem.id)} initialName={editItem.title} initialTags={editItem.tags} knownTags={knownTags}
         onOpenChange={(open) => { if (!open) setEditItem(null); }}
         onSave={(draft) => saveMetadata(editItem, draft)} />}
-      {deleteItem && <DeleteTranscriptionDialog open onCloseAutoFocus={event => restoreCardFocus(event, deleteItem.id)} name={deleteItem.title}
+      {deleteItem && <DeleteTranscriptionDialog recording={deleteItem.status === "recording"} open onCloseAutoFocus={event => restoreCardFocus(event, deleteItem.id)} name={deleteItem.title}
         onOpenChange={(open) => { if (!open) setDeleteItem(null); }}
         onConfirm={() => removeTranscription(deleteItem)} />}
     </section>
@@ -784,8 +800,9 @@ function streamErrorKey(reason: string): MessageKey {
 }
 
 function HistoryState({
-  openingId, stoppingIds, uiState, items, filtered, onRetry, onClearFilters, onOpen, onEdit, onStop, onDelete,
+  localOnly, openingId, stoppingIds, uiState, items, filtered, onRetry, onClearFilters, onOpen, onEdit, onStop, onDelete,
 }: {
+  localOnly: boolean;
   openingId: string | null;
   stoppingIds: ReadonlySet<string>;
   uiState: UiState;
@@ -800,11 +817,11 @@ function HistoryState({
 }) {
   const { t, locale } = useI18n();
   const dateFormat = React.useMemo(() => new Intl.DateTimeFormat(locale, {
-    year: "numeric", month: "2-digit", day: "2-digit",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
   }), [locale]);
   if (uiState === "loading") {
     return (
-      <div data-testid="loading" className={`${RESOURCE_GRID_CLASS} animate-pulse`}>
+      <div data-testid="loading" className={`${RESOURCE_GRID_CLASS} motion-safe:animate-pulse`}>
         {Array.from({ length: 8 }).map((_, index) => <div key={index} className="h-40 rounded-lg bg-muted" />)}
       </div>
     );
@@ -818,26 +835,28 @@ function HistoryState({
   ) : null;
   if (errorState) return errorPanel;
   if (uiState === "empty" || items.length === 0) {
+    const EmptyIcon = filtered ? SearchX : Clock3;
     return (
       <div data-testid="rec-history-empty" className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg bg-card p-4 text-center">
-        <Clock3 aria-hidden className="h-8 w-8 text-muted-foreground" />
-        <div><p className="text-14 font-medium">{filtered ? t("rec.history.noMatch") : t("rec.history.empty")}</p><p className="mt-1 text-12 text-muted-foreground">{filtered ? t("rec.history.adjust") : t("rec.history.begin")}</p></div>
+        <EmptyIcon aria-hidden className="h-8 w-8 text-muted-foreground" />
+        <div><p className="text-14 font-medium">{filtered ? t("rec.history.noMatch") : t("rec.history.empty")}</p><p className="mt-1 text-12 text-muted-foreground">{filtered ? t("rec.history.adjust") : t(localOnly ? "rec.history.localGuide" : "rec.history.begin")}</p></div>
         {filtered ? <WorkflowActionButton variant="outline" onClick={onClearFilters}>{t("rec.history.clear")}</WorkflowActionButton> : null}
       </div>
     );
   }
   return (
     <div data-testid="rec-history-grid" className={RESOURCE_GRID_CLASS}>
-      {items.map((item) => <HistoryCard loading={openingId === item.id} stopping={stoppingIds.has(item.id)}
+      {items.map((item) => <HistoryCard localOnly={localOnly} loading={openingId === item.id} stopping={stoppingIds.has(item.id)}
         dateFormat={dateFormat} key={item.id} item={item} onOpen={onOpen} onEdit={onEdit} onStop={onStop} onDelete={onDelete} />)}
     </div>
   );
 }
 
 function HistoryCard({
-  loading, stopping, dateFormat, item,
+  localOnly, loading, stopping, dateFormat, item,
   onOpen, onEdit, onStop, onDelete,
 }: {
+  localOnly: boolean;
   loading: boolean;
   stopping: boolean;
   dateFormat: Intl.DateTimeFormat;
@@ -849,21 +868,50 @@ function HistoryCard({
 }) {
   const { t } = useI18n();
   const updatedAt = Date.parse(item.updatedAt);
+  const pending = item.durationMs === undefined ? item.duration === "00:00" : item.durationMs === 0;
+  const [tone, label, hint] = localOnly
+    ? ["neutral", t("rec.history.localBadge"), t("rec.history.localGuide")] as const
+    : item.status === "recording"
+      ? ["warning", t("rec.history.recording"), t("rec.history.activeHint")] as const
+      : item.status === "failed"
+        ? ["danger", t("rec.history.failed"), t("rec.history.failedHint")] as const
+        : pending
+          ? ["neutral", t("rec.history.pending"), t("rec.history.startHint")] as const
+          : ["neutral", t("rec.history.resume"), t("rec.history.reviewHint")] as const;
+  const action = t(stopping ? "rec.workspace.stopping" : "rec.history.open");
+  const date = Number.isFinite(updatedAt) ? dateFormat.format(updatedAt) : null;
   return (
     <StudioHistoryCard testId={`rec-history-card-${item.id}`} title={item.title}
-      status={<Badge tone={item.status === "recording" ? "warning" : item.status === "failed" ? "danger" : "neutral"}>{item.status === "recording" ? t("rec.history.recording") : item.status === "failed" ? t("rec.history.failed") : (item.durationMs === undefined ? item.duration === "00:00" : item.durationMs === 0) ? t("rec.history.pending") : t("rec.history.resume")}</Badge>}
-      description={t("rec.history.personal")} tags={item.tags}
-      metadata={<><span>{item.duration}</span>{Number.isFinite(updatedAt) && <time dateTime={item.updatedAt}>{dateFormat.format(updatedAt)}</time>}</>}
-      primaryAction={<WorkflowActionButton loading={loading || stopping} data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`} variant="primary" onClick={() => onOpen(item)}>{t(stopping ? "rec.workspace.stopping" : "rec.history.open")}</WorkflowActionButton>}
+      status={<Badge tone={tone}>{label}</Badge>}
+      description={hint} tags={item.tags}
+      metadata={<>
+        <span className="inline-flex items-center gap-1 tabular-nums" title={t("rec.history.durationLabel", { time: item.duration })}>
+          <Clock3 aria-hidden className="size-3.5" />{item.duration}
+        </span>
+        {date && <time className="inline-flex items-center gap-1 tabular-nums" dateTime={item.updatedAt} title={t("rec.history.updated", { time: date })}>
+          <CalendarDays aria-hidden className="size-3.5" />{date}
+        </time>}
+      </>}
+      primaryAction={<WorkflowActionButton loading={loading || stopping} data-rec-open={item.id} data-testid={`rec-history-open-${item.id}`}
+        variant="outline" aria-label={`${action} · ${item.title}`} onClick={() => onOpen(item)}>
+        {action}{!loading && !stopping && <ArrowRight aria-hidden className="size-4" />}
+      </WorkflowActionButton>}
       management={
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild disabled={stopping}><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenu.Trigger>
-          <DropdownMenu.Portal><DropdownMenu.Content align="end" className="z-50 min-w-32 rounded-md border border-border bg-card p-1 shadow-md">
-            {item.status === "recording" && <DropdownMenu.Item data-testid={`rec-history-stop-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onStop(item)}><Square className="h-4 w-4" aria-hidden />{t("rec.history.stop")}</DropdownMenu.Item>}
-            <DropdownMenu.Item data-testid={`rec-history-edit-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onEdit(item)}><Pencil className="h-4 w-4" aria-hidden />{t("rec.history.edit")}</DropdownMenu.Item>
-            <DropdownMenu.Item data-testid={`rec-history-delete-${item.id}`} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-12 text-destructive transition-colors hover:bg-muted focus:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onSelect={() => onDelete(item)}><Trash2 className="h-4 w-4" aria-hidden />{t("rec.history.delete")}</DropdownMenu.Item>
-          </DropdownMenu.Content></DropdownMenu.Portal>
-        </DropdownMenu.Root>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild disabled={stopping}><Button data-rec-actions={item.id} data-testid={`rec-history-more-${item.id}`} size="icon" variant="ghost" aria-label={t("rec.history.more", { name: item.title })}><MoreHorizontal aria-hidden className="h-4 w-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {item.status === "recording" && <DropdownMenuItem data-testid={`rec-history-stop-${item.id}`} onSelect={() => onStop(item)}>
+              <Square className="size-4" aria-hidden />{t("rec.history.stop")}
+            </DropdownMenuItem>}
+            <DropdownMenuItem data-testid={`rec-history-edit-${item.id}`} disabled={item.status === "recording"} onSelect={() => onEdit(item)}>
+              <Pencil className="size-4" aria-hidden />{t(item.status === "recording" ? "rec.history.stopFirst" : "rec.history.edit")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid={`rec-history-delete-${item.id}`} className="text-destructive data-[highlighted]:text-destructive" onSelect={() => onDelete(item)}>
+              <Trash2 className="size-4" aria-hidden />{t("rec.history.delete")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       }
     />
   );
