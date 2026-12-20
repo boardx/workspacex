@@ -1,8 +1,9 @@
+import { STUDIO_REPORT_GENERATOR, type StudioReportGenerator } from "../../application/interview/generate-studio-report";
 import { STUDIO_SIMULATOR, type StudioSimulator } from "../../application/interview/generate-studio-answer";
 import { reportRejectionReason } from "../../application/interview/workflow/interview-report-rejection";
 import { traceIdOf } from "../middleware/trace";
 import { updateDigitalInterviewMetadata, deleteDigitalInterview } from "../../application/interview/manage-digital-interview";
-import { BadRequestException, Body, ConflictException, Controller, Delete, Patch, Get, Inject, Optional, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Body, ConflictException, Controller, Delete, Patch, Get, Header, Inject, Optional, NotFoundException, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import { INTERVIEW_MARKDOWN_READER, initializeInterviewMarkdown, readInterviewMarkdown, saveInterviewMarkdownDraft, confirmInterviewMarkdownDraft, branchInterviewMarkdownRevision, type InterviewMarkdownReader } from "../../application/interview/read-interview-markdown";
 import { INTERVIEW_MARKDOWN_GENERATOR, type InterviewMarkdownGenerator } from "../../application/interview/generate-interview-markdown";
 import { INTERVIEW_MARKDOWN_EXECUTION, type InterviewMarkdownExecutionRuntime } from "../../application/interview/interview-markdown-execution.port";
@@ -60,6 +61,7 @@ export class DigitalInterviewController {
     @Optional() @Inject(INTERVIEW_MARKDOWN_GENERATOR) private readonly markdownGenerator?: InterviewMarkdownGenerator,
     @Optional() @Inject(INTERVIEW_MARKDOWN_EXECUTION) private readonly markdownExecution?: InterviewMarkdownExecutionRuntime,
     @Optional() @Inject(STUDIO_SIMULATOR) private readonly studioSimulator?: StudioSimulator,
+    @Optional() @Inject(STUDIO_REPORT_GENERATOR) private readonly studioReportGenerator?: StudioReportGenerator,
   ) {}
 
   @Post("/:interviewId/studio/simulate")
@@ -73,6 +75,21 @@ export class DigitalInterviewController {
     if (!this.studioSimulator) throw new ServiceUnavailableException();
     try {
       return await this.studioSimulator.simulate(principal, { ...body, interviewId });
+    } catch (error) { return this.translate(error); }
+  }
+
+  @Post("/:interviewId/studio/report")
+  @Header("Cache-Control", "private, no-store")
+  async generateStudioReport(
+    @CurrentPrincipal() principal: Principal,
+    @Param("interviewId") interviewId: string,
+    @Body(new ZodBodyPipe(C.operations.generateStudioReport.in.omit({ interviewId: true })))
+    body: Omit<z.infer<typeof C.operations.generateStudioReport.in>, "interviewId">,
+  ) {
+    assertPrincipal(principal);
+    if (!this.studioReportGenerator) throw new ServiceUnavailableException();
+    try {
+      return await this.studioReportGenerator.generate(principal, { ...body, interviewId });
     } catch (error) { return this.translate(error); }
   }
 

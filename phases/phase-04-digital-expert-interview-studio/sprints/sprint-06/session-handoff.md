@@ -1,5 +1,10 @@
 # 会话交接 — Sprint 04/06
 
+## 2026-12-20 · 工作台报告交接 [#8540](https://github.com/boardx/workspacex/issues/8540)
+
+- 入口位于 Studio 的模拟报告与真人报告。分析接口为 `POST /interviews/digital/:interviewId/studio/report`，使用工作区已保存的私有材料。真人模型分析要求在报告中主动确认。
+- [复跑步骤与边界](./evidence/itv-8540.md) 记录访客浏览器验证及模型替身覆盖。线上模型质量、部署和合并状态以实际环境和 PR 为准。
+
 ## 当前已验证
 - F06 仍为 `in_progress`，本轮增量已通过报告协议、真实数据库中途恢复、前端流式重连、迁移重放、契约 typecheck 与 lint；尚未经过 PR review/CI/harness passing 门禁。
 

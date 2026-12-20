@@ -1,5 +1,10 @@
 # 进度日志 — Sprint 04/06
 
+## 2026-12-20 · [#8540](https://github.com/boardx/workspacex/issues/8540) 访谈深度报告
+
+- 单专家、专家组和真人报告接入九章阅读器，支持回查、标题编辑、试算和简报导出。分析受材料版本、授权与引文核验约束。
+- [验证记录](./evidence/itv-8540.md) 包含 36 项报告浏览器检查及十轮回归。未调用线上模型，不改变历史 feature 状态。
+
 ## 当前已验证状态(唯一真相)
 - 仓库根目录: `/Users/shenyangjun/boardx/workspacex`
 - 标准启动路径: `pnpm -w run dev`

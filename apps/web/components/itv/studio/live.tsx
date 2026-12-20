@@ -258,6 +258,7 @@ function LoadStudy(props: StudioProps) {
 }
 
 function LiveWorkspace({
+  flush,
   interviewId,
   scopeKey,
   data,
@@ -1027,6 +1028,7 @@ function LiveWorkspace({
     };
     return (
       <DocumentView
+        studio={{ interviewId, data, save, flush, setBusy, pop }}
         kind={group ? "group" : "single"}
         name={data.title}
         brief={data.brief}
