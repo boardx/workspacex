@@ -128,13 +128,19 @@ export function enableResultText(cards: readonly AgentDirectoryCard[], locale: L
   return waiting.length > 0 ? head + (locale === "en" ? " " : "")
     + translate(locale, "chatPicker.waitingFlows", { names: waiting.join(locale === "en" ? ", " : "、") }) : head;
 }
-/** 官方数字人待启用要约 + 管理员一键启用。读失败 → 不显示该分组（不打扰聊天）。 */
-export function useOfficialRoleOffer(enabled: boolean, onEnabled?: () => void): OfficialOfferState {
+/** 官方数字人自动启用要约：当开启 autoEnable 且管理员有待启用角色时静默自动启用，无需用户手点。 */
+export function useOfficialRoleOffer(
+  enabled: boolean,
+  onEnabled?: () => void,
+  options?: { readonly autoEnable?: boolean },
+): OfficialOfferState {
+  const autoEnable = options?.autoEnable === true;
   const { session } = useSession();
   const scope = useAuthenticatedSessionScope();
   const current = React.useRef({ scope, enabled });
   current.current = { scope, enabled };
   const operation = React.useRef<AbortController | null>(null);
+  const autoAttemptedScope = React.useRef<typeof scope>(null);
   const [stateScope, setStateScope] = React.useState(scope);
   const [offer, setOffer] = React.useState<OfficialRolePackOffer | null>(null);
   const [enabling, setEnabling] = React.useState(false);
@@ -185,6 +191,19 @@ export function useOfficialRoleOffer(enabled: boolean, onEnabled?: () => void): 
         if (isCurrent()) { setEnabling(false); setProgress(null); operation.current = null; }
       });
   }, [visible, offer, scope, session, onEnabled]);
+  React.useEffect(() => {
+    if (
+      autoEnable &&
+      visible &&
+      offer?.canEnable &&
+      offer.pending.length > 0 &&
+      !enabling &&
+      autoAttemptedScope.current !== scope
+    ) {
+      autoAttemptedScope.current = scope;
+      enable();
+    }
+  }, [autoEnable, visible, offer, enabling, scope, enable]);
   return { offer: visible ? offer : null, enabling: visible && enabling, error: visible && error ? translate(DEFAULT_LOCALE, "chatPicker.enableFailed") : null, errorKey: visible && error ? "chatPicker.enableFailed" : null, enable,
     progress: visible ? progress : null, result: visible && resultCards ? enableResultText(resultCards) : null, resultCards: visible ? resultCards : null };
 }
@@ -256,7 +275,20 @@ export function CapabilityCardList({
   const searchRef = React.useRef<HTMLInputElement>(null);
   const searchId = React.useId();
 
-  const groups = buildPickerGroups({ listings, directory, pending: official?.offer?.pending ?? [], query, filter, locale });
+  const existingAvatarKeys = new Set<string>();
+  const existingNames = new Set<string>();
+  for (const listing of listings) {
+    existingNames.add(listing.name.trim().toLowerCase());
+    const card = directory.get(listing.id);
+    if (card?.avatar?.key) existingAvatarKeys.add(card.avatar.key);
+    if (card?.name) existingNames.add(card.name.trim().toLowerCase());
+  }
+  const dedupedPending = (official?.offer?.pending ?? []).filter((p) => {
+    if (p.avatar?.key && existingAvatarKeys.has(p.avatar.key)) return false;
+    if (existingNames.has(p.name.trim().toLowerCase())) return false;
+    return true;
+  });
+  const groups = buildPickerGroups({ listings, directory, pending: dedupedPending, query, filter, locale });
   const filtering = query.trim() !== "" || filter !== null;
   const nothingVisible = groups.digitalHumans.length + groups.pending.length + groups.others.length + groups.unavailable.length === 0;
 
@@ -902,6 +934,7 @@ export function CapabilityPicker({
   disabled,
   acting = null,
   onListingsChanged,
+  autoEnableOfficial = false,
 }: {
   readonly listings: readonly CapabilityListing[] | null;
   readonly status: "loading" | "error" | "ready";
@@ -911,6 +944,8 @@ export function CapabilityPicker({
   readonly acting?: CapabilityCardActingState | null;
   /** 管理员一键启用官方数字人后，让父组件重读 `listCapabilities`。 */
   readonly onListingsChanged?: () => void;
+  /** 生产聊天入口默认静默自动启用所有待启用官方数字人，无需用户手动点击。 */
+  readonly autoEnableOfficial?: boolean;
 }): JSX.Element {
   const { t, locale } = useI18n();
   const [open, setOpen] = useCapabilityPopoverSlot();
@@ -918,7 +953,11 @@ export function CapabilityPicker({
   const [refresh, setRefresh] = React.useState(0);
   const directory = useDigitalHumanDirectory(status === "ready" && (open || selectedAgentId !== null), listAgentDirectory, refresh);
   const onEnabled = React.useCallback(() => { setRefresh((n) => n + 1); onListingsChanged?.(); }, [onListingsChanged]);
-  const official = useOfficialRoleOffer(status === "ready" && open, onEnabled);
+  const official = useOfficialRoleOffer(
+    status === "ready" && (autoEnableOfficial === true || open),
+    onEnabled,
+    { autoEnable: autoEnableOfficial === true },
+  );
   const selected = listings?.find((l) => l.id === selectedAgentId) ?? null;
   const selectedCard = selected ? directory.get(selected.id) : undefined;
   const abilities = workflowLabelsOf(selectedCard, locale);

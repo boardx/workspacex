@@ -1828,6 +1828,35 @@ async fn pull_ollama_streaming(
     ollama_name: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
 ) {
+    // Only use OSS direct-download shortcuts when targeting the real local Ollama daemon (:11434),
+    // so integration tests mocking `/api/pull` on ephemeral loopback ports exercise the streaming pull path.
+    let use_oss_shortcut = ollama_base.trim_end_matches('/').ends_with(":11434");
+
+    // Primary path 1: Shared live Aliyun OSS Ollama blob mirror writes directly to `~/.ollama/models/`
+    // so `qwen3.5:4b` downloads immediately at full China OSS speed WITHOUT blocking at 0% on Ollama startup!
+    if use_oss_shortcut
+        && try_install_ollama_from_shared_oss_manifest(client, ollama_name, model_id, pulls_map)
+            .await
+            .is_ok()
+    {
+        // Kick off silent Ollama engine check/start after blobs are already on disk.
+        let _ =
+            crate::gateway::ensure_ollama_installed_and_running_silent(client, ollama_base, 40)
+                .await;
+        update_pull_progress(pulls_map, model_id, |st| {
+            if st.status != "cancelled" {
+                st.status = "installed".to_string();
+                st.message = "已从高速 OSS 镜像安装就绪".to_string();
+                st.percent = 100;
+                st.speed_bps = 0;
+                st.resumable = false;
+                st.error = None;
+                st.updated_at = now_ms();
+            }
+        });
+        return;
+    }
+
     // Transparently ensure local Ollama is installed & running inside the background task
     // so Windows users never hit instant 0% failure on a fresh PC.
     update_pull_progress(pulls_map, model_id, |st| {
@@ -1845,30 +1874,6 @@ async fn pull_ollama_streaming(
             st.resumable = true;
             st.error = Some(reason);
             st.updated_at = now_ms();
-        });
-        return;
-    }
-
-    // Only use OSS direct-download shortcuts when targeting the real local Ollama daemon (:11434),
-    // so integration tests mocking `/api/pull` on ephemeral loopback ports exercise the streaming pull path.
-    let use_oss_shortcut = ollama_base.trim_end_matches('/').ends_with(":11434");
-
-    // Primary path 1: Shared live Aliyun OSS Ollama blob mirror (zero `ollama create` overhead).
-    if use_oss_shortcut
-        && try_install_ollama_from_shared_oss_manifest(client, ollama_name, model_id, pulls_map)
-            .await
-            .is_ok()
-    {
-        update_pull_progress(pulls_map, model_id, |st| {
-            if st.status != "cancelled" {
-                st.status = "installed".to_string();
-                st.message = "已从高速 OSS 镜像安装就绪".to_string();
-                st.percent = 100;
-                st.speed_bps = 0;
-                st.resumable = false;
-                st.error = None;
-                st.updated_at = now_ms();
-            }
         });
         return;
     }

@@ -1,13 +1,13 @@
 "use client";
 import { mergePageErrors, pageForItems, surveyQuestionPages } from "@/lib/survey/question-pages";
 import { useI18n } from "@/lib/i18n/provider";
-import { LanguageSwitcher } from "@/components/shell/language-switcher";
+import { PublicSurveyHeader } from "./public-survey-header";
 import { displaySurveyRuntimeError } from "@/lib/survey/display-runtime-error";
 import { surveyRuntimeMessages } from "@/lib/survey/runtime-error-copy";
 import { displaySurveyMessage, type SurveyDisplayMessage } from "@/lib/survey/display-message";
 import { displaySurveyAnswerMessage } from "@/lib/survey/display-answer-message";
 import * as React from "react";
-import { CalendarClock, CircleCheck, Flag, Shield, UserRound } from "lucide-react";
+import { ChevronDown, CircleCheck, Flag, LayoutList, ListOrdered, PanelTop } from "lucide-react";
 import type { survey } from "@repo/contracts";
 import type { SurveyCollectionSettings } from "@repo/contracts/survey-source";
 import { SurveySubmissionInputSchema } from "@repo/contracts/survey-runtime";
@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { useSurveyUnsavedNavigation } from "@/lib/survey/use-unsaved-navigation";
-import { mayIdentifyParticipant } from "@/lib/survey/identifying-fields";
+import { scenarioIntroduction } from "@/lib/survey/scenario-intro";
 import { participantFieldIssues } from "@/lib/survey/participant-fields";
 import { AnswerReview } from "./answer-review";
 import { SurveyQuestionRenderer } from "./question-renderer";
@@ -316,7 +316,7 @@ function SurveySession({ token }: { token: string }) {
     }
   }
 
-  const deadline = data?.expiresAt ? new Date(data.expiresAt) : null;
+  const introduction = scenarioIntroduction(questions[0]);
   const errorMessage = error instanceof Error
     ? displaySurveyRuntimeError(error, t, locale)
     : error && displaySurveyMessage(error, t, locale);
@@ -327,60 +327,9 @@ function SurveySession({ token }: { token: string }) {
       : t("survey.public.requiredDone");
 
   return (
-    <main className="min-h-screen bg-muted text-card-foreground sm:px-5 sm:py-8">
-      <div className="mx-auto max-w-2xl break-words bg-card max-sm:min-h-screen sm:rounded-container sm:border sm:border-border">
-        <header className="space-y-4 px-5 pb-5 pt-4 sm:px-9 sm:pt-7">
-          <div className="flex items-center justify-between gap-3 text-13 font-medium">
-            {data?.anonymity === "anonymous" && (
-              <span className="inline-flex items-center gap-1.5">
-                <Shield aria-hidden="true" className="size-4" />
-                {t("survey.public.anonymous")}
-              </span>
-            )}
-            {data?.anonymity === "identified" && (
-              <span className="inline-flex items-center gap-1.5">
-                <UserRound aria-hidden="true" className="size-4" />
-                {t("survey.public.identified")}
-              </span>
-            )}
-            <LanguageSwitcher className="ml-auto min-h-9" />
-          </div>
-          <h1 className="text-balance text-24 font-semibold tracking-tight">{data?.title ?? t("survey.public.title")}</h1>
-          {data && !done && (
-            <div className="space-y-2 text-13 text-muted-foreground">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {deadline && Number.isFinite(deadline.getTime()) && (
-                  <span className="inline-flex flex-wrap items-center gap-1.5">
-                    <CalendarClock aria-hidden="true" className="size-4" />
-                    {t("survey.public.closes")}
-                    <time dateTime={data.expiresAt}>
-                      {deadline.toLocaleString(locale, {
-                        year: "numeric", month: "short", day: "numeric",
-                        hour: "2-digit", minute: "2-digit", timeZoneName: "short",
-                      })}
-                    </time>
-                  </span>
-                )}
-                {data.responseLimitScope === "browser" && <span>{t("survey.public.limit")}</span>}
-              </div>
-              <p>{t("survey.public.privacy")}</p>
-              {data.questions.filter(q => !isSurveyPageElement(q)).length > 1 && (
-                <Button type="button" variant="outline" disabled={busy || !!pendingMaterialOperations}
-                  onClick={() => {
-                    const nextPages = surveyQuestionPages(visible, !singleStep);
-                    setSingleStep(!singleStep);
-                    if (stepQuestion) lastEdited.current = stepQuestion.id;
-                    navigatePage(pageForItems(nextPages, pages[currentPage]!, lastEdited.current), stepQuestion ? stepQuestion.id : undefined);
-                  }}>
-                  {t(singleStep ? "survey.public.byPage" : "survey.public.singleStep")}
-                </Button>
-              )}
-              {data.anonymity === "anonymous" && questions.some(mayIdentifyParticipant) && (
-                <p className="text-warning">{t("survey.public.anonymousWarning")}</p>
-              )}
-            </div>
-          )}
-        </header>
+    <main className="min-h-screen bg-muted text-card-foreground sm:px-5 sm:py-6">
+      <div className="mx-auto max-w-3xl break-words bg-card max-sm:min-h-screen sm:rounded-container sm:border sm:border-border sm:shadow-sm">
+        <PublicSurveyHeader data={data} questions={questions} introduction={introduction} done={done} />
         {done ? (
           <section ref={confirmation} tabIndex={-1} role="status" className="min-w-0 space-y-4 px-5 py-12 text-center text-16 sm:px-9">
             <CircleCheck aria-hidden="true" className="mx-auto size-10 text-primary" />
@@ -403,42 +352,63 @@ function SurveySession({ token }: { token: string }) {
             if (event.key === "Enter" && !event.nativeEvent.isComposing && input instanceof HTMLInputElement &&
               ["text", "number", "email", "tel", "url", "search", "date", "time", "datetime-local"].includes(input.type)) event.preventDefault();
           }}>
-            <div className="sticky top-0 z-10 space-y-2 border-y border-border bg-card px-5 py-3 sm:px-9">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-13 tabular-nums">
-                <p className="font-medium">{t("survey.public.completed", { answered: completed.size, total: questions.length })}</p>
-                {!singleStep && pages.length === 1 && questions.length > 1 && (
-                  <select aria-label={directoryTitle} value="" disabled={busy || !!pendingMaterialOperations}
-                    className={cn("h-8 min-w-0 max-w-full cursor-pointer rounded-control border border-input bg-background px-2 text-13",
-                      locale === "en" ? "w-44" : "w-24")}
-                    onChange={event => {
-                      const target = questions.find(q => q.id === event.target.value);
-                      if (target) focusQuestion(target, true);
-                    }}>
-                    <option value="" disabled>{directoryTitle}</option>
-                    {questions.map(q => <option key={q.id} value={q.id}>{directoryEntry(q)}</option>)}
-                  </select>
-                )}
-                {flagged.length > 0 && (
-                  <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-control px-1 text-accent-foreground transition-colors hover:bg-muted"
-                    disabled={busy || !!pendingMaterialOperations} onClick={nextFlag}>
-                    <Flag className="size-3.5 fill-current" aria-hidden />
-                    {locale === "en" ? `Next flagged (${flagged.length})` : `下一处标记（${flagged.length}）`}
-                  </button>
-                )}
-                <p className="text-muted-foreground">
-                  {required.length > 0 && <span aria-hidden="true" className="mr-1">*</span>}
-                  {missing[0] ? (
-                    <button type="button" className="text-accent-foreground underline underline-offset-4"
-                      title={locale === "en" ? "Go to the first incomplete required question" : "定位首道未完成的必答题"}
-                      disabled={busy || !!pendingMaterialOperations}
-                      onClick={() => focusQuestion(missing[0]!, true)}>
-                      {requiredStatus}
+            <div className="sticky top-0 z-10 border-b border-border bg-card">
+              <div className="flex flex-wrap items-center justify-between gap-x-1 px-5 py-1.5 text-13 tabular-nums sm:px-9 sm:py-2">
+                <div className="flex flex-col items-start sm:flex-row sm:items-center sm:gap-x-3">
+                  <p className="font-semibold">{t("survey.public.completed", { answered: completed.size, total: questions.length })}</p>
+                  <span aria-hidden className="hidden h-3 border-l border-border sm:block" />
+                  <p className={cn("text-12 text-muted-foreground", invalidQuestions.length > 0 && "text-destructive")}>
+                    {missing[0] ? (
+                      <button type="button" className="min-h-6 rounded-control transition-colors hover:text-accent-foreground sm:min-h-8 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                        title={locale === "en" ? "Go to the first incomplete required question" : "定位首道未完成的必答题"}
+                        disabled={busy || !!pendingMaterialOperations}
+                        onClick={() => focusQuestion(missing[0]!, true)}>
+                        {requiredStatus}
+                      </button>
+                    ) : requiredStatus}
+                  </p>
+                </div>
+                <div className="flex min-w-0 flex-wrap items-center sm:gap-x-2">
+                  {flagged.length > 0 && (
+                    <button type="button" className="inline-flex min-h-10 min-w-9 items-center justify-center gap-1 rounded-control px-1 text-accent-foreground transition-colors hover:bg-muted sm:min-h-8"
+                      disabled={busy || !!pendingMaterialOperations} onClick={nextFlag}>
+                      <Flag className="size-3.5 fill-current" aria-hidden />
+                      <span className="max-sm:sr-only">{locale === "en" ? `Next flagged (${flagged.length})` : `下一处标记（${flagged.length}）`}</span>
                     </button>
-                  ) : requiredStatus}
-                </p>
+                  )}
+                  {data.questions.filter(q => !isSurveyPageElement(q)).length > 1 && (
+                    <Button type="button" variant="ghost" size="sm" className="h-10 px-1.5 text-13 sm:h-9"
+                      disabled={busy || !!pendingMaterialOperations}
+                      onClick={() => {
+                        const nextPages = surveyQuestionPages(visible, !singleStep);
+                        setSingleStep(!singleStep);
+                        if (stepQuestion) lastEdited.current = stepQuestion.id;
+                        navigatePage(pageForItems(nextPages, pages[currentPage]!, lastEdited.current), stepQuestion ? stepQuestion.id : undefined);
+                      }}>
+                      {singleStep ? <LayoutList aria-hidden className="hidden size-4 sm:block" /> : <PanelTop aria-hidden className="hidden size-4 sm:block" />}
+                      {t(singleStep ? "survey.public.byPage" : "survey.public.singleStep")}
+                    </Button>
+                  )}
+                  {!singleStep && pages.length === 1 && questions.length > 1 && (
+                    <div className="relative inline-flex items-center text-muted-foreground [&_option]:text-card-foreground">
+                      <ListOrdered aria-hidden className="pointer-events-none absolute left-3 size-4 sm:left-1.5" />
+                      <select aria-label={directoryTitle} title={directoryTitle} value="" disabled={busy || !!pendingMaterialOperations}
+                        className={cn("size-10 cursor-pointer appearance-none rounded-control bg-transparent text-13 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:text-transparent sm:h-9 sm:pl-7 sm:pr-5",
+                          locale === "en" ? "sm:w-44" : "sm:w-28")}
+                        onChange={event => {
+                          const target = questions.find(q => q.id === event.target.value);
+                          if (target) focusQuestion(target, true);
+                        }}>
+                        <option value="" disabled>{directoryTitle}</option>
+                        {questions.map(q => <option key={q.id} value={q.id}>{directoryEntry(q)}</option>)}
+                      </select>
+                      <ChevronDown aria-hidden className="pointer-events-none absolute right-1 hidden size-3.5 sm:block" />
+                    </div>
+                  )}
+                </div>
               </div>
               {pages.length > 1 && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 px-5 pb-2 sm:px-9">
                   <select aria-label={singleStep ? directoryTitle : t("survey.public.directory")} value={currentPage}
                     className="h-9 min-w-0 max-w-full rounded-control border border-input bg-background px-2 text-13"
                     disabled={busy || !!pendingMaterialOperations} onChange={e => navigatePage(Number(e.target.value))}>
@@ -466,13 +436,13 @@ function SurveySession({ token }: { token: string }) {
                 </div>
               )}
               {!!pendingMaterialOperations && (
-                <p aria-live="polite" className="text-13 text-muted-foreground">
+                <p aria-live="polite" className="px-5 pb-2 text-13 text-muted-foreground sm:px-9">
                   {locale === "en" ? "Processing uploads. Navigation and submission will resume when ready." : "正在处理附件，完成后可以继续翻页或提交。"}
                 </p>
               )}
-              {offline && <p className="text-13 text-warning" role="alert">{t("survey.public.offline")}</p>}
+              {offline && <p className="px-5 pb-2 text-13 text-warning sm:px-9" role="alert">{t("survey.public.offline")}</p>}
               {questions.length > 0 && (
-                <Progress label={t("survey.public.progress")} value={completed.size} max={questions.length} />
+                <Progress className="h-1 rounded-none [&>div]:bg-accent-foreground" label={t("survey.public.progress")} value={completed.size} max={questions.length} />
               )}
             </div>
             <fieldset ref={pageBody} disabled={busy} className="min-w-0 scroll-mt-36 px-5 sm:px-9">
@@ -486,20 +456,14 @@ function SurveySession({ token }: { token: string }) {
               <div className="divide-y divide-border">
                 {(pages[currentPage] ?? []).map((question) => {
                   const number = numbers.get(question.id);
+                  const flagLabel = number === undefined ? undefined : t(marked.has(question.id) ? "survey.public.unmark" : "survey.public.mark", { number });
                   return (
-                    <div key={question.id} className="flex min-w-0 items-start gap-2 py-6 sm:gap-4"
+                    <div key={question.id} className="relative min-w-0 py-5 sm:py-6"
                       onFocusCapture={() => { if (cleared && cleared.id !== question.id) setCleared(undefined); }}>
                       {number !== undefined && (
-                        <div className="flex shrink-0 flex-col items-center gap-1">
-                        <span aria-hidden="true" className={cn(
-                          "inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-control px-1 text-12 font-semibold tabular-nums",
-                          errors[question.id]?.length ? "bg-destructive text-destructive-foreground"
-                            : completed.has(question.id) ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-                        )}>
-                          {number}
-                        </span>
-                        <Button type="button" size="icon" variant="ghost" className="size-8 text-muted-foreground"
-                          aria-label={t(marked.has(question.id) ? "survey.public.unmark" : "survey.public.mark", { number })}
+                        <Button type="button" size="icon" variant="ghost" className="absolute right-0 top-4 z-[1] size-9 text-muted-foreground sm:top-5"
+                          title={flagLabel}
+                          aria-label={flagLabel}
                           aria-pressed={marked.has(question.id)}
                           onClick={() => setMarked(previous => {
                             const next = new Set(previous);
@@ -507,13 +471,15 @@ function SurveySession({ token }: { token: string }) {
                             else next.add(question.id);
                             return next;
                           })}>
-                          <Flag aria-hidden className={cn("size-4", marked.has(question.id) && "fill-primary text-primary")} />
+                          <Flag aria-hidden className={cn("size-4", marked.has(question.id) && "fill-current text-accent-foreground")} />
                         </Button>
-                        </div>
                       )}
-                      <div className="min-w-0 flex-1 [&_input]:accent-primary [&_legend]:max-w-full max-sm:[&_input]:text-16 max-sm:[&_textarea]:text-16">
+                      <div className="min-w-0 [&_legend]:max-w-full max-sm:[&_input]:text-16 max-sm:[&_textarea]:text-16">
                         <SurveyQuestionRenderer
                           participant
+                          questionNumber={number}
+                          completed={completed.has(question.id)}
+                          showDescription={!introduction || question.id !== questions[0]?.id}
                           question={question}
                           shuffleSeed={submissionId}
                           value={answers[question.id]}
