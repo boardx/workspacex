@@ -92,8 +92,9 @@ function truncateSvg(text: string, max: number): string {
 }
 
 /**
- * Resolution-independent vector SVG Whiteboard diagram so A4, A3, and A1 prints
- * stay razor-sharp at 600 DPI with curved non-overlapping connectors.
+ * Resolution-independent 600 DPI Vector SVG Whiteboard diagram for A4, A3, and A1 prints.
+ * Mirrors the live Fabric.js Whiteboard: fixed-proportion sticky cards, zero-void Lane 2
+ * AI Synthesis Bridge, and orthogonal Top-Corridor bus routing (zero header/label collisions).
  */
 function VectorWhiteboardDiagram(props: {
   readonly isZh: boolean;
@@ -105,32 +106,35 @@ function VectorWhiteboardDiagram(props: {
   const mids = stickies.filter((s) => s.ioRole === "cocreation");
   const outputs = stickies.filter((s) => s.ioRole === "output");
 
-  const maxRows = Math.max(2, inputs.length, mids.length, outputs.length);
-  const cardW = 280;
-  const cardH = 88;
-  const gapY = 14;
-  const laneW = 316;
-  const laneH = Math.max(260, 74 + maxRows * (cardH + gapY));
-  const svgW = 1040;
-  const svgH = laneH + 76;
+  const maxRows = Math.max(2, inputs.length, mids.length || 1, outputs.length);
+  const cardW = 248;
+  const cardH = 128;
+  const gapY = 18;
+  const laneW = 284;
+  const gutterW = 72;
+  const startX = 48;
+  const laneTopY = 118;
+  const laneH = Math.max(320, 66 + maxRows * (cardH + gapY));
+  const svgW = startX * 2 + laneW * 3 + gutterW * 2;
+  const svgH = laneTopY + laneH + 28;
 
   const lanes = [
     {
-      x: 24,
+      x: startX,
       fill: "#F8FAFC",
       stroke: "#CBD5E1",
       title: isZh ? "1. 输入 · 现场事实与边界" : "1. Inputs · Field Evidence",
       items: inputs,
     },
     {
-      x: 362,
+      x: startX + laneW + gutterW,
       fill: "#FAF5FF",
       stroke: "#DDD6FE",
       title: isZh ? "2. 共创 · 冲突与 AI 推演" : "2. Synthesis · AI & Conflicts",
       items: mids,
     },
     {
-      x: 700,
+      x: startX + (laneW + gutterW) * 2,
       fill: "#F0FDF4",
       stroke: "#86EFAC",
       title: isZh ? "3. 输出 · 4 项结构化结论" : "3. Outputs · 4 Conclusions",
@@ -140,17 +144,37 @@ function VectorWhiteboardDiagram(props: {
 
   const posMap = new Map<
     string,
-    { x: number; y: number; laneIdx: number }
+    { x: number; y: number; laneIdx: number; laneX: number }
   >();
   lanes.forEach((lane, laneIdx) => {
     lane.items.forEach((sticky, idx) => {
       posMap.set(sticky.id, {
-        x: lane.x + 18,
-        y: 94 + idx * (cardH + gapY),
+        x: lane.x + Math.round((laneW - cardW) / 2),
+        y: laneTopY + 52 + idx * (cardH + gapY),
         laneIdx,
+        laneX: lane.x,
       });
     });
   });
+
+  // Deduplicate edges by (from, to) pair so printed diagrams never stack redundant lines
+  const dedupedEdges: CIB.ConsultingBoardEdge[] = [];
+  const seenPairs = new Set<string>();
+  for (const edge of edges) {
+    if (!posMap.has(edge.fromStickyId) || !posMap.has(edge.toStickyId)) continue;
+    if (edge.fromStickyId === edge.toStickyId) continue;
+    const key = `${edge.fromStickyId}::${edge.toStickyId}`;
+    if (seenPairs.has(key)) continue;
+    seenPairs.add(key);
+    dedupedEdges.push(edge);
+  }
+
+  let skipTrackIdx = 0;
+  let sameLaneIdx = 0;
+  let adjIdx = 0;
+  const openObjCount = stickies.filter(
+    (s) => s.blockingObjection !== null && !s.blockingObjection.resolved,
+  ).length;
 
   return (
     <svg
@@ -166,7 +190,7 @@ function VectorWhiteboardDiagram(props: {
           height="20"
           patternUnits="userSpaceOnUse"
         >
-          <circle cx="2" cy="2" r="1" fill="#CBD5E1" />
+          <circle cx="2" cy="2" r="0.9" fill="#CBD5E1" />
         </pattern>
         <marker
           id="wsx-arrow-green"
@@ -176,7 +200,7 @@ function VectorWhiteboardDiagram(props: {
           refY="4"
           orient="auto"
         >
-          <path d="M0,0 L8,4 L0,8 Z" fill="#16A34A" />
+          <path d="M0,0 L8,4 L0,8 Z" fill="#15803D" />
         </marker>
         <marker
           id="wsx-arrow-purple"
@@ -206,7 +230,7 @@ function VectorWhiteboardDiagram(props: {
         <g key={lane.title}>
           <rect
             x={lane.x}
-            y={46}
+            y={laneTopY}
             width={laneW}
             height={laneH}
             rx={14}
@@ -217,13 +241,63 @@ function VectorWhiteboardDiagram(props: {
           />
           <text
             x={lane.x + 18}
-            y={74}
-            fontSize={13}
+            y={laneTopY + 30}
+            fontSize={13.5}
             fontWeight={700}
             fill="#0F172A"
           >
             {lane.title}
           </text>
+
+          {laneIdx === 1 && lane.items.length === 0 && (
+            <g>
+              <rect
+                x={lane.x + Math.round((laneW - cardW) / 2)}
+                y={laneTopY + 52}
+                width={cardW}
+                height={cardH}
+                rx={10}
+                fill="#F3E8FF"
+                stroke="#7C3AED"
+                strokeWidth={1.2}
+                strokeDasharray="5 3"
+              />
+              <text
+                x={lane.x + Math.round((laneW - cardW) / 2) + 14}
+                y={laneTopY + 76}
+                fontSize={10.5}
+                fontWeight={700}
+                fill="#6D28D9"
+              >
+                {isZh ? "✦ AI 实时推演桥 · 持续感知" : "✦ AI Live Synthesis Bridge"}
+              </text>
+              <text
+                x={lane.x + Math.round((laneW - cardW) / 2) + 14}
+                y={laneTopY + 100}
+                fontSize={11.5}
+                fontWeight={600}
+                fill="#1E1B4B"
+              >
+                {isZh
+                  ? `已接入 ${inputs.length} 条现场依据 → ${outputs.length}/4 输出`
+                  : `${inputs.length} inputs → ${outputs.length}/4 outputs`}
+              </text>
+              <text
+                x={lane.x + Math.round((laneW - cardW) / 2) + 14}
+                y={laneTopY + 124}
+                fontSize={10.5}
+                fill="#4C1D95"
+              >
+                {openObjCount > 0
+                  ? isZh
+                    ? `⚠ 已定位 ${openObjCount} 项红线顾虑待优先化解`
+                    : `⚠ ${openObjCount} redline concern(s) flagged`
+                  : isZh
+                    ? "✓ 证据链路完备 · 已就绪可签核交付"
+                    : "✓ Evidence grounded & ready for sign-off"}
+              </text>
+            </g>
+          )}
 
           {lane.items.map((sticky, idx) => {
             const pos = posMap.get(sticky.id)!;
@@ -234,6 +308,12 @@ function VectorWhiteboardDiagram(props: {
             const statusLabel = isZh
               ? STICKY_STATUS_LABELS[sticky.status].zh
               : STICKY_STATUS_LABELS[sticky.status].en;
+            const cleanTitle = sticky.title
+              .replace(/^\[AI[^\]]*\]\s*/i, "")
+              .replace(/^输出[①②③④]\s*/, "")
+              .replace(/^输入[①②③④]\s*/, "");
+            const outputNum =
+              laneIdx === 2 ? `输出${["①", "②", "③", "④"][idx] ?? ""} · ` : "";
             return (
               <g key={`${laneIdx}-${sticky.id}-${idx}`}>
                 <rect
@@ -244,33 +324,68 @@ function VectorWhiteboardDiagram(props: {
                   rx={10}
                   fill={fillHex}
                   stroke="#94A3B8"
-                  strokeWidth={0.8}
+                  strokeWidth={0.9}
                 />
                 <text
                   x={pos.x + 12}
-                  y={pos.y + 20}
+                  y={pos.y + 22}
                   fontSize={10}
-                  fontWeight={600}
+                  fontWeight={700}
                   fill="#475569"
                 >
-                  {`${roleLabel} · ${statusLabel}${sticky.isNonAiBaseline ? (isZh ? " · 非AI基线" : " · Non-AI") : ""}`}
+                  {truncateSvg(`${outputNum}${roleLabel} · ${statusLabel}`, 28)}
                 </text>
                 <text
                   x={pos.x + 12}
-                  y={pos.y + 42}
+                  y={pos.y + 46}
                   fontSize={12}
                   fontWeight={700}
                   fill="#0F172A"
                 >
-                  {truncateSvg(sticky.title, 24)}
+                  {truncateSvg(cleanTitle, 20)}
                 </text>
                 <text
                   x={pos.x + 12}
-                  y={pos.y + 64}
+                  y={pos.y + 70}
                   fontSize={10.5}
                   fill="#334155"
                 >
-                  {truncateSvg(sticky.body, 28)}
+                  {truncateSvg(sticky.body, 22)}
+                </text>
+                <text
+                  x={pos.x + 12}
+                  y={pos.y + 92}
+                  fontSize={10.5}
+                  fill="#334155"
+                >
+                  {sticky.body.length > 22
+                    ? truncateSvg(sticky.body.slice(21), 22)
+                    : ""}
+                </text>
+                <text
+                  x={pos.x + 12}
+                  y={pos.y + 114}
+                  fontSize={9.5}
+                  fontWeight={600}
+                  fill="#64748B"
+                >
+                  {[
+                    sticky.isNonAiBaseline
+                      ? isZh
+                        ? "✓ 非AI基线"
+                        : "✓ Non-AI"
+                      : null,
+                    sticky.sourceStickyIds.length > 0
+                      ? isZh
+                        ? `依据×${sticky.sourceStickyIds.length}`
+                        : `Ref×${sticky.sourceStickyIds.length}`
+                      : null,
+                    sticky.voteUserIds.length > 0
+                      ? `👍 ${sticky.voteUserIds.length}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join("  ·  ")}
                 </text>
               </g>
             );
@@ -278,10 +393,9 @@ function VectorWhiteboardDiagram(props: {
         </g>
       ))}
 
-      {edges.map((edge, idx) => {
-        const from = posMap.get(edge.fromStickyId);
-        const to = posMap.get(edge.toStickyId);
-        if (!from || !to) return null;
+      {dedupedEdges.map((edge) => {
+        const from = posMap.get(edge.fromStickyId)!;
+        const to = posMap.get(edge.toStickyId)!;
 
         const isConflict = edge.kind === "conflicts";
         const isDerives = edge.kind === "derives";
@@ -289,7 +403,7 @@ function VectorWhiteboardDiagram(props: {
           ? "#DC2626"
           : isDerives
             ? "#7C3AED"
-            : "#16A34A";
+            : "#15803D";
         const marker = isConflict
           ? "url(#wsx-arrow-red)"
           : isDerives
@@ -297,36 +411,51 @@ function VectorWhiteboardDiagram(props: {
             : "url(#wsx-arrow-green)";
 
         const skipsMid = Math.abs(to.laneIdx - from.laneIdx) >= 2;
+        const sameLane = from.laneIdx === to.laneIdx;
         let pathD: string;
         let labelX: number;
         let labelY: number;
 
         if (skipsMid) {
-          const sx = from.x + cardW / 2;
-          const sy = from.y;
-          const ex = to.x + cardW / 2;
-          const ey = to.y;
-          const archY = 18 + (idx % 3) * 10;
-          pathD = `M ${sx} ${sy} C ${sx} ${archY}, ${ex} ${archY}, ${ex} ${ey}`;
-          labelX = (sx + ex) / 2;
-          labelY = archY + 6;
-        } else if (from.laneIdx === to.laneIdx) {
-          const sx = from.x + cardW / 2;
-          const sy = from.y + cardH;
-          const ex = to.x + cardW / 2;
-          const ey = to.y;
-          pathD = `M ${sx} ${sy} L ${ex} ${ey}`;
-          labelX = sx + 22;
-          labelY = (sy + ey) / 2;
-        } else {
-          const sx = from.x + cardW;
+          const track = skipTrackIdx;
+          skipTrackIdx += 1;
+          const goingRight = to.laneIdx > from.laneIdx;
+          const sy = from.y + cardH / 2 + ((track % 3) - 1) * 18;
+          const ey = to.y + cardH / 2 + ((track % 3) - 1) * 18;
+          const sx = goingRight ? from.x + cardW : from.x;
+          const ex = goingRight ? to.x : to.x + cardW;
+          const exitX = goingRight
+            ? from.laneX + laneW + 16 + (track % 3) * 16
+            : from.laneX - 16 - (track % 3) * 16;
+          const entryX = goingRight
+            ? to.laneX - 16 - (track % 3) * 16
+            : to.laneX + laneW + 16 + (track % 3) * 16;
+          const trackY = Math.max(16, laneTopY - 26 - track * 24);
+          pathD = `M ${sx} ${sy} L ${exitX} ${sy} L ${exitX} ${trackY} L ${entryX} ${trackY} L ${entryX} ${ey} L ${ex} ${ey}`;
+          labelX =
+            Math.round((exitX + entryX) / 2) + ((track % 3) - 1) * 96;
+          labelY = trackY;
+        } else if (sameLane) {
+          const slot = sameLaneIdx;
+          sameLaneIdx += 1;
+          const busX = Math.max(14, from.laneX - 18 - slot * 14);
           const sy = from.y + cardH / 2;
-          const ex = to.x;
           const ey = to.y + cardH / 2;
-          const mx = (sx + ex) / 2;
-          pathD = `M ${sx} ${sy} C ${mx} ${sy}, ${mx} ${ey}, ${ex} ${ey}`;
-          labelX = mx;
-          labelY = (sy + ey) / 2 - 6;
+          pathD = `M ${from.x} ${sy} L ${busX} ${sy} L ${busX} ${ey} L ${to.x} ${ey}`;
+          labelX = busX + 26;
+          labelY = Math.round((sy + ey) / 2);
+        } else {
+          const slot = adjIdx;
+          adjIdx += 1;
+          const goingRight = to.laneIdx > from.laneIdx;
+          const sx = goingRight ? from.x + cardW : from.x;
+          const ex = goingRight ? to.x : to.x + cardW;
+          const sy = from.y + cardH / 2;
+          const ey = to.y + cardH / 2;
+          const midX = Math.round((sx + ex) / 2) + ((slot % 3) - 1) * 12;
+          pathD = `M ${sx} ${sy} L ${midX} ${sy} L ${midX} ${ey} L ${ex} ${ey}`;
+          labelX = midX;
+          labelY = Math.round((sy + ey) / 2) - 8;
         }
 
         const edgeLabel = isConflict
@@ -338,7 +467,7 @@ function VectorWhiteboardDiagram(props: {
               ? "AI 推演"
               : "AI Draft"
             : isZh
-              ? "支撑"
+              ? "依据支撑"
               : "Supports";
 
         return (
@@ -347,26 +476,26 @@ function VectorWhiteboardDiagram(props: {
               d={pathD}
               fill="none"
               stroke={stroke}
-              strokeWidth={isConflict ? 2.2 : 1.8}
+              strokeWidth={isConflict ? 2.2 : 1.9}
               strokeDasharray={isConflict ? "6 4" : undefined}
               markerEnd={marker}
             />
             <rect
-              x={labelX - 24}
-              y={labelY - 10}
-              width={48}
-              height={16}
-              rx={8}
+              x={labelX - 28}
+              y={labelY - 9}
+              width={56}
+              height={18}
+              rx={9}
               fill="#FFFFFF"
               stroke={stroke}
-              strokeWidth={0.8}
+              strokeWidth={0.9}
             />
             <text
               x={labelX}
-              y={labelY + 1}
+              y={labelY + 3}
               textAnchor="middle"
               fontSize={9.5}
-              fontWeight={600}
+              fontWeight={700}
               fill={stroke}
             >
               {edgeLabel}

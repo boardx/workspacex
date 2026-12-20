@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import type * as CIB from "@repo/contracts/consulting-io-board";
-import { STICKY_COLOR_PRESETS } from "@repo/whiteboard-core";
 import {
   AlertOctagon,
   ArrowRightLeft,
@@ -45,6 +44,7 @@ import {
 import {
   buildConsultingWhiteboardScene,
   deriveImpactRiskFromMatrixPoint,
+  type WhiteboardEdgeFilter,
 } from "./consulting-whiteboard-projection";
 import { ConsultingFabricMarkdownStudio } from "./consulting-fabric-markdown-studio";
 
@@ -164,6 +164,8 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
   const [canvasMode, setCanvasMode] = React.useState<
     "whiteboard" | "fabric_markdown"
   >("whiteboard");
+  const [edgeFilter, setEdgeFilter] =
+    React.useState<WhiteboardEdgeFilter>("all");
   const [canvasExpanded, setCanvasExpanded] = React.useState<boolean>(false);
 
   React.useEffect(() => {
@@ -290,6 +292,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         rookieBlindMode,
         selectedStickyId,
         customPositions: dragPositions,
+        edgeFilter,
       }),
     [
       isZh,
@@ -301,6 +304,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
       rookieBlindMode,
       selectedStickyId,
       dragPositions,
+      edgeFilter,
     ],
   );
 
@@ -1259,44 +1263,31 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
             </button>
           </div>
 
-          <div className="pointer-events-auto hidden items-center gap-2 rounded-pill border border-border bg-card px-3 py-1 text-11 text-muted-foreground shadow-sm sm:inline-flex">
-            <span className="inline-flex items-center gap-1">
-              <span
-                className="h-2.5 w-2.5 rounded-full border border-border"
-                style={{ backgroundColor: STICKY_COLOR_PRESETS.yellow }}
-              />
-              {isZh ? "一线事实" : "Frontline"}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span
-                className="h-2.5 w-2.5 rounded-full border border-border"
-                style={{ backgroundColor: STICKY_COLOR_PRESETS.blue }}
-              />
-              {isZh ? "技术系统" : "IT & Data"}
-            </span>
-            {!rookieBlindMode && (
-              <span className="inline-flex items-center gap-1">
-                <span
-                  className="h-2.5 w-2.5 rounded-full border border-border"
-                  style={{ backgroundColor: STICKY_COLOR_PRESETS.purple }}
-                />
-                {isZh ? "AI 草稿" : "AI Draft"}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1">
-              <span
-                className="h-2.5 w-2.5 rounded-full border border-border"
-                style={{ backgroundColor: STICKY_COLOR_PRESETS.green }}
-              />
-              {isZh ? "已确认结论" : "Confirmed"}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span
-                className="h-2.5 w-2.5 rounded-full border border-border"
-                style={{ backgroundColor: STICKY_COLOR_PRESETS.pink }}
-              />
-              {isZh ? "待解顾虑" : "Concern"}
-            </span>
+          <div className="pointer-events-auto hidden items-center gap-1.5 rounded-pill border border-border bg-card px-2.5 py-1 text-11 text-muted-foreground shadow-sm xl:inline-flex">
+            {(
+              [
+                { id: "all", zh: "全部连线", en: "All Links" },
+                { id: "supports", zh: "依据支撑", en: "Evidence" },
+                { id: "conflicts", zh: "冲突顾虑", en: "Conflicts" },
+                { id: "derives", zh: "AI 推演", en: "AI Draft" },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`edge-filter-${item.id}`}
+                aria-pressed={edgeFilter === item.id}
+                onClick={() => setEdgeFilter(item.id)}
+                className={cn(
+                  "rounded-pill px-2 py-0.5 text-11 font-medium transition-colors",
+                  edgeFilter === item.id
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-card-foreground",
+                )}
+              >
+                {isZh ? item.zh : item.en}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -1509,6 +1500,96 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         )}
       </section>
       )}
+
+      {/* Above-the-fold Executive Output Delivery Ribbon: makes the 4 stage outputs crystal-clear without scrolling */}
+      <div
+        data-testid="executive-output-ribbon"
+        className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        {template.outputSlots.map((slot, idx) => {
+          const matched = templateStickies.find(
+            (s) => s.ioRole === "output" && s.slotKey === slot.slotKey,
+          );
+          const cleanSlotTitle = (isZh ? slot.label.zh : slot.label.en).replace(
+            /^输出[①②③④]\s*/,
+            "",
+          );
+          const isAccepted = matched?.status === "accepted";
+          const isSelected = matched && selectedStickyId === matched.id;
+          return (
+            <button
+              key={slot.slotKey}
+              type="button"
+              data-testid={`output-ribbon-slot-${idx + 1}`}
+              onClick={() => {
+                if (matched) {
+                  setSelectedStickyId(matched.id);
+                  props.onSelectStickyOnBoard?.(matched.id);
+                } else {
+                  props.onQuickFillSlot({
+                    ioRole: "output",
+                    slotKey: slot.slotKey,
+                    kind: "decision",
+                    teamTag: slot.ownerTeam,
+                    label: cleanSlotTitle,
+                    hintText: isZh
+                      ? slot.acceptanceRule.zh
+                      : slot.acceptanceRule.en,
+                    autoNonAiBaseline:
+                      slot.slotKey.includes("non_ai") ||
+                      slot.slotKey.includes("three_way"),
+                  });
+                }
+              }}
+              className={cn(
+                "flex flex-col gap-1 rounded-card border p-2.5 text-left transition-colors",
+                isSelected
+                  ? "border-primary bg-primary/5 shadow-sm"
+                  : isAccepted
+                    ? "border-border bg-card hover:bg-muted/50"
+                    : "border-dashed border-border bg-muted/20 hover:bg-muted/50",
+              )}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1 text-11 font-semibold text-card-foreground">
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary text-10 text-primary-foreground">
+                    {idx + 1}
+                  </span>
+                  <span className="truncate">{cleanSlotTitle}</span>
+                </span>
+                <Badge
+                  tone={
+                    isAccepted
+                      ? "success"
+                      : matched
+                        ? "attention"
+                        : "neutral"
+                  }
+                >
+                  {isAccepted
+                    ? isZh
+                      ? "已签核"
+                      : "Signed"
+                    : matched
+                      ? isZh
+                        ? "待确认"
+                        : "Draft"
+                      : isZh
+                        ? "+ 起草"
+                        : "+ Draft"}
+                </Badge>
+              </div>
+              <p className="line-clamp-2 text-11 leading-snug text-muted-foreground">
+                {matched
+                  ? matched.title.replace(/^输出[①②③④]\s*/, "")
+                  : isZh
+                    ? slot.acceptanceRule.zh
+                    : slot.acceptanceRule.en}
+              </p>
+            </button>
+          );
+        })}
+      </div>
 
       {hasActiveFilter && visibleStickies.length === 0 && (
         <div
