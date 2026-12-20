@@ -52,6 +52,8 @@ function AppearancePreview({ title, questions, anonymity, appearance }: PreviewP
               </div>
             ))}
             <p className="py-4 text-center text-12 text-muted-foreground">
+              {Object.keys(answers).length > 0 && <Button type="button" size="sm" variant="outline" className="mx-auto mb-2 flex"
+                onClick={() => setAnswers({})}>{t("survey.appearance.clearPreview")}</Button>}
               {t(!visible.length ? "survey.appearance.empty" : visible.length > 3 ? "survey.appearance.previewHint" : "survey.appearance.previewOnly")}
             </p>
           </div>
@@ -71,15 +73,15 @@ function ThemeGallery({ title, appearance, onPick }: Pick<PreviewProps, "title" 
       {(Object.keys(surveyThemes) as Array<SurveyAppearance["theme"]>).map(theme => {
         const colors = surveyThemes[theme];
         return (
-          <button key={theme} type="button" aria-pressed={theme === appearance.theme && !appearance.plain}
+          <button key={theme} type="button" aria-pressed={theme === appearance.theme}
             className="flex min-w-0 flex-col overflow-hidden rounded-container border border-border bg-card text-left transition-colors motion-reduce:transition-none hover:border-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-accent-foreground"
-            onClick={() => onPick({ ...appearance, theme, plain: false })}>
-            <div className="flex min-h-24 w-full flex-1 flex-col justify-end overflow-hidden px-4 pt-2" style={{ backgroundColor: colors.soft }}>
+            onClick={() => onPick({ ...appearance, theme })}>
+            <div className="flex min-h-24 w-full flex-1 flex-col justify-end overflow-hidden px-4 pt-2" style={appearance.plain ? { borderTop: `4px solid ${colors.ink}` } : { backgroundColor: colors.soft }}>
               {logo && <SurveyLogo logo={{ ...logo, height: Math.round(logo.height * 0.42) }} />}
               <div className="flex min-h-14 items-center gap-2">
                 <div className="line-clamp-2 min-w-0 flex-1 break-words text-16 font-semibold">{title}</div>
-                <Image unoptimized aria-hidden alt="" src={colors.art} width={360} height={210}
-                  className="-mr-4 h-auto w-1/3 max-w-28 shrink-0 self-end" />
+                {!appearance.plain && <Image unoptimized aria-hidden alt="" src={colors.art} width={360} height={210}
+                  className="-mr-4 h-auto w-1/3 max-w-28 shrink-0 self-end" />}
               </div>
             </div>
             <div className="flex items-center gap-2 px-4 py-2.5 text-13 font-medium">
@@ -114,6 +116,12 @@ export function AppearanceDialog({ appearance, onApply, disabled, ...surveyProps
   const [busy, setBusy] = React.useState(false);
   const [preview, setPreview] = React.useState(false);
   const [gallery, setGallery] = React.useState(false);
+  const galleryButton = React.useRef<HTMLButtonElement>(null);
+  const original = openedWith ?? initialAppearance(surveyProps.title);
+  function leaveGallery() {
+    setGallery(false);
+    galleryButton.current?.focus();
+  }
   return (
     <Dialog open={!!pending} onOpenChange={open => {
       setBusy(false);
@@ -128,11 +136,16 @@ export function AppearanceDialog({ appearance, onApply, disabled, ...surveyProps
           <Palette aria-hidden className="size-4" /><span className="hidden sm:inline">{t("survey.appearance.open")}</span>
         </Button>
       </DialogTrigger>
-      {pending && <DialogContent className="h-[92dvh] max-h-[92dvh] w-[96vw] max-w-7xl gap-0 overflow-hidden p-0 transition-opacity">
+      {pending && <DialogContent onEscapeKeyDown={event => {
+        if (gallery) {
+          event.preventDefault();
+          leaveGallery();
+        }
+      }} className="h-[92dvh] max-h-[92dvh] w-[96vw] max-w-7xl gap-0 overflow-hidden p-0 transition-opacity">
         <div className="flex shrink-0 items-center justify-between border-b border-border py-3 pl-4 pr-14 sm:pl-6">
           <DialogTitle className="mr-auto text-14 sm:text-16">{t("survey.appearance.title")}</DialogTitle>
           <DialogDescription className="sr-only">{t("survey.appearance.help")}</DialogDescription>
-          <Button type="button" variant="ghost" size="sm" className="px-2" aria-pressed={gallery}
+          <Button type="button" variant="ghost" size="sm" ref={galleryButton} className="px-2" aria-pressed={gallery}
             onClick={() => setGallery(!gallery)}>
             <LayoutGrid aria-hidden className="hidden size-4 sm:block" />
             {t(gallery ? "survey.appearance.back" : "survey.appearance.gallery")}
@@ -143,7 +156,7 @@ export function AppearanceDialog({ appearance, onApply, disabled, ...surveyProps
         </div>
         {gallery && <ThemeGallery title={surveyProps.title} appearance={pending} onPick={next => {
           setPending(next);
-          setGallery(false);
+          leaveGallery();
           setPreview(true);
         }} />}
         <div className={cn("flex min-h-0 flex-1", gallery && "hidden")}>
@@ -157,7 +170,9 @@ export function AppearanceDialog({ appearance, onApply, disabled, ...surveyProps
         {stale && <p role="alert" className="shrink-0 border-t border-border px-4 py-2 text-13 text-destructive">
           {t("survey.appearance.updated")}
         </p>}
-        <div className="flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border px-3 py-3">
+          {!stale && !sameAppearance(original, pending) && <Button type="button" variant="ghost" className="mr-auto px-1 text-12" disabled={busy}
+            onClick={() => setPending(original)}>{t("survey.appearance.revert")}</Button>}
           <Button type="button" variant="outline" onClick={() => setPending(undefined)}>{t("survey.workspace.cancel")}</Button>
           <Button type="button" variant="primary" disabled={busy || disabled || stale}
             onClick={() => { onApply(pending); setPending(undefined); }}>{t("survey.appearance.apply")}</Button>

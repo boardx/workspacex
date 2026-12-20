@@ -79,7 +79,8 @@ describe("survey brand images", () => {
     expect(busy).toHaveBeenCalledWith(true);
     fireEvent.click(themes.getByRole("button", { name: "消费调研" }));
     await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
-    expect(screen.getByRole("checkbox", { name: "纯色背景" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "纯色背景" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "纯色背景" }));
     expect(themes.getByRole("button", { name: "消费调研" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "居右" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "添加白色衬底" }));

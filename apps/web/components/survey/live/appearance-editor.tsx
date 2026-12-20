@@ -106,7 +106,7 @@ export function AppearanceEditor({ value, onChange, onBusyChange }: EditorProps)
               <Button variant="outline" type="button" aria-describedby={hintId} onClick={() => input.current?.click()}>
                 {t("survey.appearance.logoReplace")}
               </Button>
-              <Button type="button" variant="ghost" className="px-2" onClick={remove}>
+              <Button type="button" variant="ghost" className="px-2 hover:bg-destructive/10 hover:text-destructive" onClick={remove}>
                 {t("survey.appearance.logoRemove")}
               </Button>
             </div>
@@ -127,7 +127,7 @@ export function AppearanceEditor({ value, onChange, onBusyChange }: EditorProps)
               <label htmlFor={heightId}>{t("survey.appearance.logoHeight")}</label>
               <input type="range" id={heightId} min={SURVEY_LOGO_MIN_HEIGHT} max={SURVEY_LOGO_MAX_HEIGHT}
                 value={logo.height} aria-valuetext={`${logo.height} px`}
-                className="h-6 min-w-0 flex-1 cursor-pointer accent-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-9 min-w-0 flex-1 cursor-pointer accent-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 onChange={event => onChange({ ...value, logo: { ...logo, height: event.currentTarget.valueAsNumber } })} />
               <output htmlFor={heightId} className="text-12 tabular-nums text-muted-foreground">{logo.height} px</output>
             </div>
@@ -152,16 +152,26 @@ export function AppearanceEditor({ value, onChange, onBusyChange }: EditorProps)
           <Checkbox label={t("survey.appearance.plain")} checked={value.plain}
             onChange={event => onChange({ ...value, plain: event.currentTarget.checked })} />
         </div>
-        <div role="group" aria-label={t("survey.appearance.themeTitle")} className="grid grid-cols-3 gap-x-2.5 gap-y-3">
+        <div role="group" aria-label={t("survey.appearance.themeTitle")} className="grid grid-cols-3 gap-x-2.5 gap-y-3"
+          onKeyDown={event => {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            const tiles = Array.from(event.currentTarget.querySelectorAll("button"));
+            const i = tiles.indexOf(event.target as HTMLButtonElement);
+            const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: 3, ArrowUp: -3 }[event.key];
+            if (offset && i >= 0 && tiles[i + offset]) {
+              event.preventDefault();
+              tiles[i + offset]?.focus();
+            }
+          }}>
           {(Object.keys(surveyThemes) as Array<SurveyAppearance["theme"]>).map(theme => {
             const { art, ink, soft, name } = surveyThemes[theme];
             const selected = theme === value.theme;
             return (
               <button key={theme} type="button" aria-pressed={selected}
                 className="group flex min-w-0 flex-col items-center gap-1.5 rounded-control text-12 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-pressed:font-semibold aria-pressed:text-foreground"
-                onClick={() => onChange({ ...value, theme, plain: false })}>
+                onClick={() => onChange({ ...value, theme })}>
                 <span aria-hidden className="relative h-14 w-full rounded-card border border-border bg-contain bg-bottom bg-no-repeat transition-colors motion-reduce:transition-none group-hover:border-foreground"
-                  style={{ backgroundColor: soft, backgroundImage: `url("${art}")`, boxShadow: selected ? `0 0 0 2px ${ink}` : undefined }}>
+                  style={{ backgroundColor: value.plain ? undefined : soft, backgroundImage: value.plain ? undefined : `url("${art}")`, borderTop: value.plain ? `4px solid ${ink}` : undefined, boxShadow: selected ? `0 0 0 2px ${ink}` : undefined }}>
                   {selected && <span className="absolute right-1 top-1 rounded-full p-0.5 text-white" style={{ backgroundColor: ink }}>
                     <Check className="size-3" strokeWidth={3} />
                   </span>}
