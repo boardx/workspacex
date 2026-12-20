@@ -47,10 +47,10 @@ export function CreationMethods({
         {methods.map(([value, label, zh, en, color, backgroundColor]) => (
           <label
             key={value}
-            className={`relative flex min-w-0 cursor-pointer items-center overflow-hidden rounded-container border bg-card transition-colors focus-within:ring-2 focus-within:ring-ring sm:flex-col sm:items-stretch ${mode === value ? "border-primary" : "border-border hover:border-primary"}`}
+            className={`relative flex min-w-0 cursor-pointer items-center overflow-hidden rounded-container border bg-card transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 sm:flex-col sm:items-stretch ${mode === value ? "border-accent-foreground bg-accent/50" : "border-border hover:border-accent-foreground"}`}
           >
             <span
-              className="w-20 shrink-0 self-stretch sm:h-28 sm:w-full"
+              className="w-20 shrink-0 self-stretch sm:h-20 lg:h-24 sm:w-full"
               style={{ color, backgroundColor }}
             >
               <Art way={value} />
@@ -74,7 +74,7 @@ export function CreationMethods({
               type="radio"
               name="survey-create-mode"
               value={value}
-              className="absolute right-3 top-3 size-4 accent-primary"
+              className="absolute right-3 top-1/2 size-4 -translate-y-1/2 cursor-pointer accent-accent-foreground sm:top-3 sm:translate-y-0"
               checked={mode === value}
               onChange={() => onSelect(value)}
             />
