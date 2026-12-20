@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DocumentView } from "@/components/itv/studio/report";
 import { localAnalysis } from "@/components/itv/studio/deep-local";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@/components/itv/studio/deep-model";
 import { markdown, decisionText } from "@/components/itv/studio/deep-export";
 import type { StudioData } from "@/components/itv/studio/studio-types";
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<typeof import("@/lib/api-client")>()),
@@ -119,6 +119,67 @@ it("authorizes live analysis explicitly, saves it with the right version and reo
   mount("itv-1", next);
   await waitFor(() => expect(screen.getByTestId("generated")).toHaveTextContent(result.title));
   expect(call).toHaveBeenCalledTimes(1);
+});
+it("keeps saved analysis and the report title when only the interview label changes", async () => {
+  const key = await fingerprint(mat);
+  const record = { fingerprint: key, title: "项目复盘", analysis: result };
+  const renamed = await fingerprint({ ...mat, name: "审批体验访谈 A" });
+  expect(readReport(record, renamed, mat.clips)).toMatchObject(record);
+  expect(await fingerprint({ ...mat, brief: "补交了什么材料？" })).not.toBe(key);
+});
+it("only offers cancellation before the write starts", async () => {
+  call.mockResolvedValueOnce(result);
+  const { flush } = mount();
+  let finish!: (version: number) => void;
+  flush.mockResolvedValueOnce(43).mockImplementationOnce(
+    () =>
+      new Promise<number>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await waitFor(() => expect(screen.getByTestId("deep-analysis")).toBeEnabled());
+  click("deep-analysis");
+  click("confirm-analysis");
+  await screen.findByText(/正在保存报告/);
+  expect(screen.queryByTestId("cancel-analysis")).toBeNull();
+  expect(screen.getByTestId("deep-analysis")).toBeDisabled();
+  finish(44);
+  await waitFor(() => expect(screen.getByTestId("deep-analysis")).toBeEnabled());
+});
+it("ignores a late response after cancellation even when another analysis has started", async () => {
+  let finish!: (output: unknown) => void;
+  call
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ ...result, title: "重试报告" });
+  const { save } = mount();
+  await waitFor(() => expect(screen.getByTestId("deep-analysis")).toBeEnabled());
+  click("deep-analysis");
+  click("confirm-analysis");
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+  click("cancel-analysis");
+  click("deep-analysis");
+  click("confirm-analysis");
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  await act(async () => {
+    finish(result);
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId("generated")).toHaveTextContent("重试报告");
+});
+it("explains the material limit without losing the readable report", async () => {
+  call.mockRejectedValueOnce(new ApiError(400, "DIGITAL_INTERVIEW_REPORT_TOO_LARGE", {}));
+  const { save } = mount();
+  await waitFor(() => expect(screen.getByTestId("deep-analysis")).toBeEnabled());
+  click("deep-analysis");
+  click("confirm-analysis");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/超过.*字符.*拆分访谈/);
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getByTestId("export-report")).toBeEnabled();
 });
 it("generates only once after the explicit simulation action and keeps the previous edition recoverable", async () => {
   call.mockResolvedValueOnce(result).mockResolvedValueOnce({ ...result, title: "第二次分析" });

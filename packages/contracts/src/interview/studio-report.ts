@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+// Inclusive limits for eligible answers and the complete JSON prompt sent to the model.
+// Character count is JS String.length after serialization, including escaping and field names.
+export const STUDIO_REPORT_MAX_INPUT_CHARS = 60_000;
+export const STUDIO_REPORT_MAX_CLIPS = 300;
+
 const title = z.string().trim().min(1).max(256);
 const text = z.string().trim().min(1).max(1200);
 const ordinal = z.number().int().positive();
@@ -55,5 +60,5 @@ export const generateStudioReport = {
   }).strict(),
   out: StudioReport,
   err: ["NO_INTERVIEW_ACCESS", "CONCURRENT_MODIFICATION", "DIGITAL_INTERVIEW_INPUT_INVALID",
-    "AI_GENERATION_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE"] as const,
+    "DIGITAL_INTERVIEW_REPORT_TOO_LARGE", "AI_GENERATION_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE"] as const,
 } as const;

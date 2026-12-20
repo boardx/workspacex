@@ -35,6 +35,7 @@ export class DigitalInterviewWorkflowError extends Error {
     readonly code:
       | "NO_INTERVIEW_ACCESS"
       | "DIGITAL_INTERVIEW_INPUT_INVALID"
+      | "DIGITAL_INTERVIEW_REPORT_TOO_LARGE"
       | "DIGITAL_INTERVIEW_STEP_INVALID"
       | "CONCURRENT_MODIFICATION"
       | "IDEMPOTENCY_KEY_REUSED"

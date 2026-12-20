@@ -6,7 +6,7 @@ import type { ModelCallPort } from "../agent-run/ports";
 import type { DecisionIdFactory } from "../identity/ports";
 import { discloseStudio, type DigitalInterviewStudioStore } from "./digital-interview-studio";
 import { DigitalInterviewConcurrentModificationError } from "./errors";
-import { REPORT_INPUT_LIMIT, studioReportSources } from "./studio-report-sources";
+import { studioReportSources } from "./studio-report-sources";
 import { DigitalInterviewWorkflowError } from "./workflow/digital-interview-runtime.port";
 
 export const STUDIO_REPORT_GENERATOR = Symbol("StudioReportGenerator");
@@ -62,7 +62,8 @@ export class StudioReportGenerator {
       const clips = studioReportSources(data);
       const user = JSON.stringify({ mode: data.mode, brief: data.brief, clips });
       // Do not truncate the corpus: clipping would bias the comparison and break the citation index.
-      if (user.length > REPORT_INPUT_LIMIT) throw new DigitalInterviewWorkflowError("DIGITAL_INTERVIEW_INPUT_INVALID");
+      if (user.length > interview.STUDIO_REPORT_MAX_INPUT_CHARS)
+        throw new DigitalInterviewWorkflowError("DIGITAL_INTERVIEW_REPORT_TOO_LARGE");
       pending = this.complete(user, clips).finally(() => this.running.delete(key));
       this.running.set(key, pending);
     }

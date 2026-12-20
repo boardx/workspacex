@@ -346,7 +346,7 @@ function Reader(props: ReportProps) {
                   onClick={() => setModal("analysis")}
                 >
                   <Sparkles />
-                  {working ? "分析中" : report.ai ? "重新分析" : "AI 深度分析"}
+                  {report.saving ? "保存中" : working ? "分析中" : report.ai ? "重新分析" : "AI 深度分析"}
                 </Btn>
               )}
               <Btn
@@ -387,10 +387,16 @@ function Reader(props: ReportProps) {
           <div className="article" role="article" aria-label="深度访谈报告">
             {working && (
               <div className="report-status" role="status">
-                正在分析 {clips.length} 条回答并核对引文，当前内容可继续阅读。
-                <Btn id="cancel-analysis" onClick={report.cancel}>
-                  停止等待
-                </Btn>
+                {report.saving ? (
+                  "引文已核对，正在保存报告…"
+                ) : (
+                  <>
+                    正在分析 {clips.length} 条回答并核对引文，当前内容可继续阅读。
+                    <Btn id="cancel-analysis" onClick={report.cancel}>
+                      停止等待
+                    </Btn>
+                  </>
+                )}
               </div>
             )}
             {!working && (report.message || report.stale) && (

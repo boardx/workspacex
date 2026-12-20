@@ -1,3 +1,4 @@
+import type { ArgumentsHost } from "@nestjs/common";
 import { interview } from "@repo/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type { ModelCallInput } from "../../src/application/agent-run/ports";
@@ -5,6 +6,8 @@ import type { OwnedStudio, StudioView } from "../../src/application/interview/di
 import { StudioReportGenerator } from "../../src/application/interview/generate-studio-report";
 import { guard } from "../../src/application/security/permission-filter";
 import { toOrgId } from "../../src/domain/org-id";
+import { DigitalInterviewController } from "../../src/interface/controllers/digital-interview.controller";
+import { AllExceptionsFilter } from "../../src/interface/filters/all-exceptions.filter";
 
 const actor = { userId: "creator", orgId: toOrgId("org-test-report") };
 const request = { interviewId: "itv-1", expectedVersion: 2, consent: true } as const;
@@ -146,7 +149,7 @@ describe("source-grounded studio report", () => {
     });
     expect(complete).not.toHaveBeenCalled();
   });
-  it("rejects unlocked, ambiguous, empty and over-budget material instead of truncating the corpus", async () => {
+  it("retains the original input error for unlocked, ambiguous or empty material", async () => {
     for (const payload of [
       { ...real(), locked: false }, { ...real(), items: [...items, items[0]] },
       { ...real(), members: [real().members[1]] },
@@ -156,9 +159,65 @@ describe("source-grounded studio report", () => {
       await expect(generate()).rejects.toMatchObject({ code: "DIGITAL_INTERVIEW_INPUT_INVALID" });
       expect(complete).not.toHaveBeenCalled();
     }
+  });
+  it("counts JSON metadata and escaping, allowing the exact character limit but never a partial report", async () => {
     const { generate, complete, data } = fixture();
-    data.brief = "大".repeat(60_000);
-    await expect(generate()).rejects.toMatchObject({ code: "DIGITAL_INTERVIEW_INPUT_INVALID" });
+    data.brief = "核对\n主题";
+    await generate();
+    const budget = interview.STUDIO_REPORT_MAX_INPUT_CHARS;
+    data.brief += "字".repeat(budget - complete.mock.calls[0]![0].user.length);
+    await generate();
+    expect(complete.mock.calls[1]![0].user).toHaveLength(budget);
+    data.brief += "字";
+    await expect(generate()).rejects.toMatchObject({ code: "DIGITAL_INTERVIEW_REPORT_TOO_LARGE" });
+    expect(complete).toHaveBeenCalledTimes(2);
+  });
+  it("rejects overlong common questions expanded across consenting participants", async () => {
+    const study = real();
+    study.items = items.map(q => q.id === "shared"
+      ? { ...q, text: "问".repeat(interview.STUDIO_REPORT_MAX_INPUT_CHARS / 2 + 1) } : q);
+    const { generate, complete } = fixture("real", study);
+    await expect(generate()).rejects.toMatchObject({ code: "DIGITAL_INTERVIEW_REPORT_TOO_LARGE" });
+    expect(complete).not.toHaveBeenCalled();
+  });
+  it("counts only eligible answers, accepting the exact clip limit and rejecting the next answer", async () => {
+    const questions = Array.from({ length: interview.STUDIO_REPORT_MAX_CLIPS + 1 },
+      (_, i) => ({ id: String(i), owner: null, text: "问题" + i }));
+    const entries = Object.fromEntries(questions.slice(0, -1).map((q, i) => [
+      "0|" + q.id, { question: q.text, a: i === 0 ? "采购先筛选" : "财务批准" },
+    ]));
+    const { generate, complete } = fixture("sim", {
+      locked: true, selected: [0], profiles: [{ role: "采购员" }], items: questions, entries,
+    });
+    await generate();
+    expect(JSON.parse(complete.mock.calls[0]![0].user).clips).toHaveLength(interview.STUDIO_REPORT_MAX_CLIPS);
+    const last = questions.at(-1)!;
+    entries["0|" + last.id] = { question: last.text, a: "额外回答" };
+    await expect(generate()).rejects.toMatchObject({ code: "DIGITAL_INTERVIEW_REPORT_TOO_LARGE" });
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+  it("returns the contracted 400 reason through the controller and exception filter without source text", async () => {
+    const { service, complete, data } = fixture();
+    data.brief = "秘密材料" + "字".repeat(interview.STUDIO_REPORT_MAX_INPUT_CHARS);
+    const args = Array(13).fill(undefined);
+    args.push(service);
+    const controller = new DigitalInterviewController(...args as ConstructorParameters<typeof DigitalInterviewController>);
+    const error = await controller.generateStudioReport(actor, request.interviewId, {
+      consent: true, expectedVersion: request.expectedVersion,
+    }).catch(reason => reason);
+    const response = { status: vi.fn().mockReturnThis(), json: vi.fn(), headersSent: false };
+    const host = { switchToHttp: () => ({
+      getRequest: () => ({ traceId: "test-report" }), getResponse: () => response,
+    }) } as unknown as ArgumentsHost;
+    const filter = new AllExceptionsFilter({ info: vi.fn(), error: vi.fn() }, {
+      record: vi.fn(), list: vi.fn(), getLifecycle: vi.fn(), updateLifecycle: vi.fn(),
+    });
+    filter.catch(error, host);
+    expect(response.status).toHaveBeenCalledWith(400);
+    const body = response.json.mock.calls[0]![0];
+    expect(body.reasonCode).toBe("DIGITAL_INTERVIEW_REPORT_TOO_LARGE");
+    expect(interview.operations.generateStudioReport.err).toContain(body.reasonCode);
+    expect(JSON.stringify(body)).not.toContain("秘密");
     expect(complete).not.toHaveBeenCalled();
   });
   it("deduplicates concurrent requests and checks version and authorization again after inference", async () => {

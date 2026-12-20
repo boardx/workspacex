@@ -553,7 +553,8 @@ export class DigitalInterviewController {
     if(error instanceof DigitalInterviewWorkflowError) {
       if(error.code === "NO_INTERVIEW_ACCESS") throw new NotFoundException();
       if(error.code === "DEPENDENCY_UNAVAILABLE" || error.code === "AI_GENERATION_UNAVAILABLE") throw new ServiceUnavailableException({reasonCode:reportRejectionReason(error) ?? error.code});
-      if(error.code === "DIGITAL_INTERVIEW_INPUT_INVALID") throw new BadRequestException({reasonCode:error.code});
+      if(error.code === "DIGITAL_INTERVIEW_INPUT_INVALID" || error.code === "DIGITAL_INTERVIEW_REPORT_TOO_LARGE")
+        throw new BadRequestException({reasonCode:error.code});
       throw new ConflictException({reasonCode:error.code});
     }
     if(error instanceof NoInterviewAccessError) throw new NotFoundException();

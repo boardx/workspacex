@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { interview } from "@repo/contracts";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { isLocalOrGuestInterviewId } from "@/lib/itv-guest-runtime";
 import { localAnalysis } from "./deep-local";
@@ -25,7 +26,7 @@ export function useDeepReport(props: ReportProps) {
   const { interviewId, data, save, flush, setBusy, pop } = studio;
   const guest = isLocalOrGuestInterviewId(interviewId);
   const [message, notify] = useState("");
-  const [working, workingOn] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "analyzing" | "saving">("idle");
   const [key, setKey] = useState("");
   const active = useRef<AbortController>();
   // The material is read-only while the reader is mounted. Returning to an
@@ -67,7 +68,7 @@ export function useDeepReport(props: ReportProps) {
     const request = new AbortController();
     active.current = request;
     setBusy(true);
-    workingOn(true);
+    setPhase("analyzing");
     notify("");
     try {
       const expectedVersion = await flush();
@@ -86,10 +87,19 @@ export function useDeepReport(props: ReportProps) {
         notify("分析结果未通过原文校验。当前报告已保留，请重试。");
         return;
       }
+      setPhase("saving");
       await persist({ fingerprint: key, title: saved?.title, analysis: result, previous: saved?.analysis });
       pop("深度报告已保存，可点击编号核对原文。");
     } catch (cause) {
       if (request.signal.aborted) return;
+      if (cause instanceof ApiError && cause.reasonCode === "DIGITAL_INTERVIEW_REPORT_TOO_LARGE") {
+        const limit =
+          clips.length > interview.STUDIO_REPORT_MAX_CLIPS
+            ? `共有 ${clips.length} 条回答，单次最多分析 ${interview.STUDIO_REPORT_MAX_CLIPS} 条。`
+            : `访谈方向、问答及其格式信息合计超过 ${interview.STUDIO_REPORT_MAX_INPUT_CHARS} 个字符。`;
+        notify(limit + "请精简访谈方向，或按主题拆分访谈后再分析。当前报告仍可阅读和导出。");
+        return;
+      }
       const status = cause instanceof ApiError ? cause.status : 0;
       const messages: Record<number, string> = {
         400: "当前材料无法分析，请检查提纲、回答范围和材料长度。当前报告已保留。",
@@ -99,10 +109,10 @@ export function useDeepReport(props: ReportProps) {
       };
       notify(messages[status] ?? "AI 分析或保存未完成。请检查网络和保存状态后重试。");
     } finally {
-      active.current = undefined;
+      if (active.current === request) active.current = undefined;
       if (!request.signal.aborted) {
         setBusy(false);
-        workingOn(false);
+        setPhase("idle");
       }
     }
   }
@@ -122,7 +132,8 @@ export function useDeepReport(props: ReportProps) {
   return {
     s,
     guest,
-    working,
+    working: phase !== "idle",
+    saving: phase === "saving",
     generate,
     message,
     ready: !!key,
@@ -134,9 +145,11 @@ export function useDeepReport(props: ReportProps) {
       !!key &&
       (!saved || ((data.payload.deepReport as SavedReport).analysis != null && !saved.analysis)),
     cancel: () => {
+      if (phase !== "analyzing") return;
       active.current?.abort();
+      active.current = undefined;
       setBusy(false);
-      workingOn(false);
+      setPhase("idle");
       notify("已停止等待，本次分析不会覆盖当前报告。");
     },
     rename: (value: string) =>

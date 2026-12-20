@@ -107,11 +107,10 @@ export function studyFor(material: Material, analysis: Deep, ai: boolean, title?
 
 // The studio revision also changes on navigation and title edits. Bind a result
 // to the eligible material instead, including its order (citations are 1-based).
-export async function fingerprint({ kind, clips, name, brief, version }: Material) {
+export async function fingerprint({ kind, clips, brief, version }: Material) {
   const bytes = new TextEncoder().encode(
     JSON.stringify([
       kind,
-      name,
       brief,
       version,
       clips.map((c) => [

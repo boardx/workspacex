@@ -1,4 +1,4 @@
-import type { interview } from "@repo/contracts";
+import { interview } from "@repo/contracts";
 import { z } from "zod";
 import { DigitalInterviewWorkflowError } from "./workflow/digital-interview-runtime.port";
 
@@ -27,7 +27,6 @@ const study = outline.extend({
   })).min(1),
 });
 type Question = z.infer<typeof question>;
-export const REPORT_INPUT_LIMIT = 60_000;
 type Source = {
   n: number;
   person: number;
@@ -74,7 +73,9 @@ function project(
       const content = read(member, q);
       if (!content) continue;
       questionChars += q.text.length;
-      if (!content.txt.trim() || clips.length >= 300 || questionChars > REPORT_INPUT_LIMIT) return invalid();
+      if (!content.txt.trim()) return invalid();
+      if (clips.length >= interview.STUDIO_REPORT_MAX_CLIPS || questionChars > interview.STUDIO_REPORT_MAX_INPUT_CHARS)
+        throw new DigitalInterviewWorkflowError("DIGITAL_INTERVIEW_REPORT_TOO_LARGE");
       clips.push({
         n: clips.length + 1, person: index + 1, scope: q.owner === null ? "common" : "personal",
         q: q.text, ...content,
