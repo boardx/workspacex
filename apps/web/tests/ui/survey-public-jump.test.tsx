@@ -56,6 +56,21 @@ it("cycles through visible flags only and excludes skipped follow-ups from the d
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+it("starts single-question mode at the newly flagged question without losing earlier answers", async () => {
+  await show();
+  fireEvent.click(screen.getByRole("radio", { name: "线上" }));
+  click("标记第 4 题");
+  click("逐题填写");
+  expect(screen.getByLabelText("建议")).toBeVisible();
+  expect(screen.getByRole("button", { name: "取消标记第 4 题" })).toHaveAttribute("aria-pressed", "true");
+  click("取消标记第 4 题");
+  expect(screen.queryByRole("button", { name: /下一处标记/ })).toBeNull();
+  click("整页填写");
+  expect(screen.getByRole("radio", { name: "线上" })).toBeChecked();
+  expect(directory()).not.toHaveTextContent("已标记");
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 it("keeps flag and validation state in both directories, dropping only the resolved warning", async () => {
   await show();
   click("标记第 1 题");

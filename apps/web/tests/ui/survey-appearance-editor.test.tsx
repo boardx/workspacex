@@ -2,6 +2,8 @@ import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SURVEY_LOGO_MAX_LENGTH, SurveyAppearanceSchema, type SurveyAppearance } from "@repo/contracts/survey-runtime";
+import { createSurveyQuestion } from "@repo/contracts/survey-question-types";
+import { AppearanceDialog } from "@/components/survey/live/appearance-dialog";
 import { AppearanceEditor } from "@/components/survey/live/appearance-editor";
 import { readSurveyLogo } from "@/components/survey/live/survey-logo";
 
@@ -39,6 +41,33 @@ afterEach(() => {
 });
 
 describe("survey brand images", () => {
+  it("reverts theme, plain mode and logo independently from clearing preview answers", () => {
+    const apply = vi.fn();
+    const question = { ...createSurveyQuestion("short", "q1", 1), title: "部门" };
+    render(<AppearanceDialog title="满意度" appearance={existing} questions={[question]} disabled={false} onApply={apply} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("问卷外观");
+    const preview = within(screen.getByRole("region", { name: "填写效果预览" }));
+    fireEvent.change(preview.getByLabelText("部门"), { target: { value: "研发" } });
+    click("移除");
+    const plain = screen.getByRole("checkbox", { name: "纯色背景" });
+    fireEvent.click(plain);
+    click("主题库");
+    fireEvent.click(screen.getByRole("button", { name: /满意度.*消费调研/ }));
+    expect(plain).toBeChecked();
+    expect(preview.queryByRole("img", { name: "企业 Logo" })).toBeNull();
+    click("恢复原样");
+    expect(plain).not.toBeChecked();
+    expect(preview.getByRole("img", { name: "企业 Logo" })).toHaveAttribute("src", png);
+    expect(preview.getByLabelText("部门")).toHaveValue("研发");
+    expect(screen.queryByRole("button", { name: "恢复原样" })).toBeNull();
+    click("清空预览答案");
+    expect(preview.getByLabelText("部门")).toHaveValue("");
+    expect(apply).not.toHaveBeenCalled();
+    click("应用外观");
+    expect(apply).toHaveBeenCalledWith(existing);
+  });
+
   it("rasterizes SVG within the contract size limit and releases the local URL", async () => {
     const { encode, drawImage, release } = decoder();
     encode.mockReturnValueOnce("data:image/png;base64," + "A".repeat(SURVEY_LOGO_MAX_LENGTH));
