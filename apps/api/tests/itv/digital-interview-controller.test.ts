@@ -11,7 +11,7 @@ import { UuidDecisionIdFactory } from "../../src/infrastructure/identity/in-memo
 import { generateInterviewMarkdown, generateValidOutline, normalizeGeneratedOutline } from "../../src/application/interview/generate-interview-markdown";
 import { appConfig } from "../../src/infrastructure/db/pg-config";
 import { toOrgId } from "../../src/domain/org-id";
-import { addOrgMember, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
+import { addOrgMember, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg } from "../support/db";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
 process.env.KERNEL_QUIET = "1";
@@ -300,27 +300,38 @@ beforeEach(async () => {
     },
   );
 
-  await db.withTenant(toOrgId(ORG), async (session) => {
+  // Published platform definitions are immutable. Only the legacy audience and
+  // listing belong to this test tenant and are removed by resetOrgs.
+  await asOwner(async (session) => {
     await session.query(
       `INSERT INTO agents
         (id,org_id,stable_name,name,status,creator_id,created_at,updated_at,published_version_id,
          initials,role,visibility,source,publish_state,model_id,concurrency_limit,degrade_policy)
-       VALUES ('agent-f02-de',$1,'de-procurement','德国采购总监','enabled',$2,now(),now(),NULL,
-               'DE','负责德国制造业能源采购与供应商谈判','全组织可用','self','运行中','model-f02',2,'跟随组织级')`,
-      [ORG, USER],
+       VALUES ('agent-f02-de',NULL,'de-procurement','德国采购总监','enabled',$1,now(),now(),NULL,
+               'DE','负责德国制造业能源采购与供应商谈判','全组织可用','self','运行中','model-f02',2,'跟随组织级')
+       ON CONFLICT (id) DO NOTHING`,
+      [USER],
     );
     await session.query(
       `INSERT INTO agent_versions
         (id,org_id,agent_id,semantic_label,instruction_digest,instructions,skill_version_ids,
          model_provider,model_id,tool_policy,creator_id,created_at,published_at)
-       VALUES ($1,$2,'agent-f02-de','v1',$3,'instructions',ARRAY[]::text[],
-               'deep-agent','model-f02','[]'::jsonb,$4,now(),now())`,
-      [EXPERT_VERSION, ORG, "a".repeat(64), USER],
+       VALUES ($1,NULL,'agent-f02-de','v1',$2,'instructions',ARRAY[]::text[],
+               'deep-agent','model-f02','[]'::jsonb,$3,now(),now())
+       ON CONFLICT (id) DO NOTHING`,
+      [EXPERT_VERSION, "a".repeat(64), USER],
     );
     await session.query(
-      "UPDATE agents SET published_version_id=$2 WHERE org_id=$1 AND id='agent-f02-de'",
+      "UPDATE agents SET published_version_id=$1 WHERE org_id IS NULL AND id='agent-f02-de' AND published_version_id IS NULL",
+      [EXPERT_VERSION],
+    );
+    await session.query(
+      `INSERT INTO ai_catalog_legacy_access(org_id,kind,entity_id,version_id)
+       VALUES ($1,'agent','agent-f02-de',NULL),($1,'agent','agent-f02-de',$2)`,
       [ORG, EXPERT_VERSION],
     );
+  });
+  await db.withTenant(toOrgId(ORG), async (session) => {
     await session.query(
       `INSERT INTO capability_listings
         (id,org_id,kind,name,scope,owner_team_id,enabled,endpoint,abbr,duty,role_label)
