@@ -99,9 +99,18 @@ type Props = Omit<PreviewProps, "appearance"> & {
   disabled: boolean;
 };
 
+function sameAppearance(a?: SurveyAppearance, b?: SurveyAppearance) {
+  return a === b || (a?.theme === b?.theme && a?.plain === b?.plain &&
+    a?.logo?.src === b?.logo?.src && a?.logo?.height === b?.logo?.height &&
+    a?.logo?.position === b?.logo?.position && a?.logo?.backing === b?.logo?.backing);
+}
+
 export function AppearanceDialog({ appearance, onApply, disabled, ...surveyProps }: Props) {
   const { t } = useI18n();
   const [pending, setPending] = React.useState<SurveyAppearance>();
+  // A focus refresh can advance the draft version while this dialog has uncommitted changes.
+  const [openedWith, setOpenedWith] = React.useState<SurveyAppearance>();
+  const stale = !!pending && !sameAppearance(openedWith, appearance);
   const [busy, setBusy] = React.useState(false);
   const [preview, setPreview] = React.useState(false);
   const [gallery, setGallery] = React.useState(false);
@@ -110,6 +119,7 @@ export function AppearanceDialog({ appearance, onApply, disabled, ...surveyProps
       setBusy(false);
       setPreview(false);
       setGallery(false);
+      setOpenedWith(open ? appearance : undefined);
       setPending(open ? appearance ?? initialAppearance(surveyProps.title) : undefined);
     }}>
       <DialogTrigger asChild>
@@ -144,9 +154,12 @@ export function AppearanceDialog({ appearance, onApply, disabled, ...surveyProps
             <AppearanceEditor value={pending} onChange={setPending} onBusyChange={setBusy} />
           </div>
         </div>
+        {stale && <p role="alert" className="shrink-0 border-t border-border px-4 py-2 text-13 text-destructive">
+          {t("survey.appearance.updated")}
+        </p>}
         <div className="flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3">
           <Button type="button" variant="outline" onClick={() => setPending(undefined)}>{t("survey.workspace.cancel")}</Button>
-          <Button type="button" variant="primary" disabled={busy || disabled}
+          <Button type="button" variant="primary" disabled={busy || disabled || stale}
             onClick={() => { onApply(pending); setPending(undefined); }}>{t("survey.appearance.apply")}</Button>
         </div>
       </DialogContent>}

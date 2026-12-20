@@ -16,6 +16,30 @@ const openOptionalReport=()=>{
  return report;
 };
 describe('live survey workspace persistence',()=>{
+ it('prevents an open appearance editor from overwriting an external logo after a focus refresh',async()=>{
+  const appearance = {theme:'team',plain:false} as const;
+  const next = {...appearance, logo: {src:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==',height:36,position:'left',backing:false}} as const;
+  request.mockResolvedValueOnce(runtime({appearance}))
+   .mockResolvedValueOnce(runtime({appearance:{...appearance},version:5}))
+   .mockResolvedValueOnce(runtime({appearance:next,version:6}));
+  render(<LiveSurveyWorkspace surveyId="saved-survey"/>);
+  const open = await screen.findByRole('button',{name:'问卷外观'});
+  fireEvent.click(open);
+  const panel = within(screen.getByRole('dialog'));
+  fireEvent.click(panel.getByRole('button',{name:'消费调研'}));
+  await act(async()=>{fireEvent.focus(window);});
+  expect(panel.getByRole('button',{name:'应用外观'})).toBeEnabled();
+  await act(async()=>{fireEvent.focus(window);});
+  expect(panel.getByRole('button',{name:'应用外观'})).toBeDisabled();
+  expect(panel.getByRole('alert')).toHaveTextContent('外观已更新');
+  fireEvent.click(panel.getByRole('button',{name:'取消'}));
+  fireEvent.click(open);
+  const reopened = within(screen.getByRole('dialog'));
+  expect(reopened.getByRole('button',{name:'应用外观'})).toBeEnabled();
+  expect(reopened.getByRole('button',{name:'团队与成长'})).toHaveAttribute('aria-pressed','true');
+  expect(reopened.getByRole('region',{name:'填写效果预览'}).querySelector('header img')).toHaveAttribute('src',next.logo.src);
+  expect(request).toHaveBeenCalledTimes(3);
+ });
  it('previews all themes without committing on cancel and autosaves appearance without changing Markdown',async()=>{
   const appearance = {theme:'team',plain:false} as const;
   request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce(runtime({appearance,version:5}));
