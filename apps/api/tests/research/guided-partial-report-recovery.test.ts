@@ -18,7 +18,7 @@ function fixture() {
       document: { text, contentHash: createHash("sha256").update(text).digest("hex"), contentKind: "text", truncated: false, url: "https://example.org/policy", retrievedAt: "2026-01-01" } }],
     report: null, completed: false, busy: true, leaseUntil: null, errorCode: null, generatedNodes: ["brief", "directions", "outline"], messages: [], proposal: null, modelCalls: [] } as ResearchRuntime;
   const failure = new ResearchRuntimeError("RESEARCH_SEARCH_PARTIAL_FAILURE");
-  const steps: CompositeSteps = { save: vi.fn(), search: vi.fn(async () => { throw failure; }), generate: vi.fn(async () => { state.reportDraft = { title: "Draft" } as ResearchRuntime["reportDraft"]; }), completeReport: vi.fn(), validateOutline: vi.fn(), activity: vi.fn() };
+  const steps: CompositeSteps = { save: vi.fn(), generatePlan: vi.fn(), search: vi.fn(async () => { throw failure; }), generate: vi.fn(async () => { state.reportDraft = { title: "Draft" } as ResearchRuntime["reportDraft"]; }), completeReport: vi.fn(), validateOutline: vi.fn(), activity: vi.fn() };
   const persist = Object.assign(vi.fn(async () => {}), { observe: vi.fn(), requestId: "r" }) as RuntimePersistence;
   const run = () => executeComposite(state, { sessionId: "partial", requestId: "r", expectedVersion: 2, node: "outline", action: "generate_report" }, persist, steps);
   return { state, steps, run, failure };

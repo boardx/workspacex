@@ -32,14 +32,22 @@ test("research persists the confirmed-question pipeline through the real UI, API
   });
   await page.getByTestId("research-confirm-brief").click();
   try {
-    await expect(page.getByRole("button", { name: /研究计划$/ })).toHaveAttribute("aria-busy", "true");
-    await expect(page.getByRole("button", { name: /研究计划$/ })).toHaveAttribute("aria-current", "step");
-    await expect(page.getByTestId("research-step-report")).toHaveAttribute("aria-disabled", "true");
+    await expect(page).toHaveURL(/\/research\/[^/]+\/plan$/);
+    await expect(page.getByTestId("guided-research-six-step-main")).toHaveAttribute("aria-busy", "true");
+    const loading = page.getByTestId("research-step-loading");
+    await expect(loading).toHaveAttribute("aria-busy", "true");
+    await expect(loading).toContainText("正在生成研究计划");
+    await expect(loading).not.toContainText("研究内容已确认");
+    await expect(page.getByRole("button", { name: /查看研究内容/ })).toBeEnabled();
+    await expect(page.getByTestId("research-flow-progress")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /返回报告|生成报告/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("research-next-step-loading.png"), fullPage: true });
   } finally { releaseGeneration(); }
   await expect(page.getByRole("heading", { name: researchName, exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/research\/[^/]+\/plan$/);
   await expect(page.getByTestId("guided-research-plan-panel")).toHaveAttribute("data-reference-layout", "plan-workspace");
+  await expect(page.getByTestId("research-flow-progress")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "上一步", exact: true })).toBeEnabled();
   expect(submittedCommands.filter(command => command.action === "prepare_plan")).toHaveLength(1);
   // The assistant still persists a proposal/application through the real API.
   await page.getByRole("button", { name: "AI 助手", exact: true }).click();

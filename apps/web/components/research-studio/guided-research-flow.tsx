@@ -264,7 +264,7 @@ export function GuidedResearchFlow({
     </div>
     </div>
   );
-  return restoredStep === "home" ? content : <GuidedResearchSixStepShell researchName={sessionSnapshot?.title ?? sessionSnapshot?.brief.topic} current={entryPending ? "topic" : "import"} available={["import"]} onBack={() => navigate("home")} onNavigate={() => undefined} main={content} />;
+  return restoredStep === "home" ? content : <GuidedResearchSixStepShell researchName={sessionSnapshot?.title ?? sessionSnapshot?.brief.topic} current={entryPending ? "plan" : "import"} available={["import"]} onBack={() => navigate("home")} onNavigate={() => undefined} main={content} />;
 }
 
 function FlowProgress({ step, maxStep, onBack, onNavigate }: {

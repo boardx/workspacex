@@ -6,6 +6,7 @@ import type { MessageKey } from "@/lib/i18n/messages";
 import { ArrowLeft, Check, Loader2 } from "lucide-react";
 import type { research } from "@repo/contracts";
 import type { z } from "zod";
+import { ResearchPlanLoading } from "./guided-research-plan-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,7 @@ const loadingCopy: Record<ResearchNode, { title: MessageKey; description: Messag
 
 export function ResearchLoading({ node }: { node: ResearchNode }) {
   const { t } = useI18n();
+  if (node === "outline") return <ResearchPlanLoading />;
   const copy = loadingCopy[node];
   return (
     <section data-testid="research-step-loading" aria-busy="true" className="mx-auto w-full max-w-3xl px-3 pt-12">

@@ -1,5 +1,6 @@
 // Preview fixtures and transitions. These are not production permissions or API DTOs.
 export const people = {
+  fde: { name: "沈知远", title: "FDE", duty: "驻场跟岗、结对构建、交客户复验" },
   advisor: { name: "周岑", title: "项目顾问", duty: "组织试验、发起评审" },
   business: { name: "林夏", title: "客户业务", duty: "范围、业务签认与验收" },
   it: { name: "陈越", title: "客户 IT", duty: "技术签认、灰度与回退" },
@@ -8,7 +9,7 @@ export const people = {
 export type Role = keyof typeof people;
 export const roles = Object.keys(people) as Role[];
 export function roleFor(input?: string): Role {
-  return roles.find(r => r === input) ?? "advisor";
+  return roles.find(r => r === input) ?? "fde";
 }
 const states = ["default", "loading", "empty", "invalid", "unavailable", "forbidden", "success"] as const;
 export type PreviewState = typeof states[number];

@@ -1,5 +1,5 @@
 "use client";
-import { LayoutGrid } from "lucide-react";
+import { ChevronDown, LayoutGrid } from "lucide-react";
 import { extractHostname } from "@/lib/research-source-insights";
 import { useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n/provider";
@@ -50,6 +50,8 @@ export function ResearchReview({ state }: {state: GuidedResearchRuntime}) {
     field.current?.focus();
   }
   const covered = rows.filter(row => row.records.length).length;
+  const running = state.busy && !state.errorCode && state.controlStatus !== "paused" && Date.parse(state.leaseUntil ?? "") > Date.now()
+    ? rows.filter(row => row.task.status === "running").length : 0;
   const visible = open ? rows.filter(({task, records}) => {
     if (missing && records.length) return false;
     if (!terms.length) return true;
@@ -58,9 +60,18 @@ export function ResearchReview({ state }: {state: GuidedResearchRuntime}) {
       .join(" ").normalize("NFKC").toLowerCase();
     return terms.every(word => text.includes(word));
   }) : [];
-  return <details className="break-words rounded-xl border border-border bg-card p-4 text-sm" data-testid="research-evidence-review"
+  return <details className="group/review break-words border-b border-border text-sm open:pb-4" data-testid="research-evidence-review"
     onToggle={event => toggle(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-semibold">{t("research.review.audit")} · {t("research.review.count")} {covered}/{rows.length}</summary>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 font-medium">
+      <span className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {t("research.review.audit")}
+        <span className="flex flex-wrap gap-x-3 font-normal tabular-nums text-muted-foreground">
+          <span>{t("research.review.count")} {covered}/{rows.length}</span>
+          {running > 0 && <span>{t("research.notes.runningCount")} {running}</span>}
+        </span>
+      </span>
+      <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open/review:rotate-180" />
+    </summary>
     {open && <><progress className="mt-3 h-1 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary" max={rows.length} value={covered} aria-label={t("research.review.count")} />
       <p className="my-2 text-muted-foreground">{t("research.review.partial")}</p>
       <div className="flex flex-wrap items-center gap-3"><input ref={field} type="search" onKeyDown={event => {

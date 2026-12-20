@@ -1,9 +1,10 @@
 import { rethrowCreditConsumption } from "../billing/credit-consumption";
 import { scopedSupplementQueries } from "./guided-supplement-task-scope";
+import { diversifyResearchHits, researchSite } from "./guided-source-discovery";
 import { fairTaskWork } from "./guided-task-work";
 import { createHash, randomUUID } from "node:crypto";
 import { research as C } from "@repo/contracts";
-import { reportQuestions } from "./guided-report-evidence";
+import { reportDocumentCapacity, reportQuestions } from "./guided-report-evidence";
 import { collectSourceDocuments } from "./guided-source-documents";
 import { screenResearchSources, sourceRelevanceBasis, sourceTaskIds } from "./guided-source-relevance";
 import { NegativeSourceScreenCache } from "./guided-negative-screen-cache";
@@ -23,12 +24,21 @@ const TASK_WORKERS = 3;
 const MODEL_WORKERS = 2;
 const READ_WORKERS = 3;
 const MIN_SOURCE_TARGET = 3;
-/** Broader confirmed plans need a broader evidence pool. This is a discovery
- * target, never proof that each question has support; extraction and review
- * remain authoritative. Keep the legacy three-source floor and bounded reads. */
-function chapterSourceTarget(state: ResearchRuntime, sectionId: string): number {
-  const section = state.outline.find(item => item.id === sectionId && item.enabled);
-  return section ? Math.max(MIN_SOURCE_TARGET, Math.min(9, reportQuestions([section]).length)) : MIN_SOURCE_TARGET;
+/** Reserve every chapter's existing search target first. Extra perspectives
+ * come only from the initial result set and within the report's capacity. */
+function chapterTargets(state: ResearchRuntime) {
+  const targets = new Map<string, { minimum: number; discovery: number }>();
+  let available = reportDocumentCapacity - state.sources.filter(source => source.decision !== "excluded").length;
+  for (const section of state.outline.filter(item => item.enabled)) {
+    const questions = reportQuestions([section]);
+    const minimum = Math.min(9, Math.max(MIN_SOURCE_TARGET, questions.length));
+    const subtopics = new Set(questions.flatMap(question => question.subsectionId ? [question.subsectionId] : []));
+    targets.set(section.id, { minimum, discovery: Math.min(9, Math.max(minimum, subtopics.size * 2)) });
+    available -= minimum;
+  }
+  const extra = Math.max(0, Math.floor(available / Math.max(1, targets.size)));
+  for (const target of targets.values()) target.discovery = Math.min(target.discovery, target.minimum + extra);
+  return (sectionId: string) => targets.get(sectionId) ?? { minimum: MIN_SOURCE_TARGET, discovery: MIN_SOURCE_TARGET };
 }
 
 export function normalizedResearchUrl(value: string): string {
@@ -227,8 +237,9 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
       && sourceTaskIds(source).some(id => scope.has(id))).map(source => normalizedResearchUrl(source.url)));
   };
   const chapterUrls = (sectionId: string) => readableUrls(state.tasks.filter(task => task.sectionId === sectionId).map(task => task.id));
+  const targetFor = chapterTargets(state);
   const supplementAllowance = (task: Task) => Math.max(0, Math.min(
-    chapterSourceTarget(state, task.sectionId) - chapterUrls(task.sectionId).size,
+    targetFor(task.sectionId).minimum - chapterUrls(task.sectionId).size,
     task.questionId ? MIN_SOURCE_TARGET - readableUrls([task.id]).size : Infinity,
   ));
   const compute = async (task: Task, query: string, primary: boolean): Promise<{ sources: Source[]; errorCode: string | null }> => {
@@ -237,17 +248,27 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
     if (!hits.length) return { sources: [], errorCode: "RESEARCH_SEARCH_EMPTY" };
     // Reserve only the next admitted window. Unread discovery tails must not
     // hold unrelated chapters behind a URL they will never actually consume.
-    const uniqueHits = [...new Map(hits.map(hit => [normalizedResearchUrl(hit.url), hit])).values()];
+    const distinct = new Map(hits.map(hit => [normalizedResearchUrl(hit.url), hit]));
+    const covered = chapterUrls(task.sectionId);
+    // A supplement cannot fill a gap with an already linked, readable URL.
+    // Keep cross-task associations eligible for independent validation.
+    if (!primary) for (const url of readableUrls([task.id])) distinct.delete(url);
+    const uniqueHits = diversifyResearchHits([...distinct.values()], covered, state.sourcePolicy);
     await commit(async () => { for (const hit of uniqueHits) discovered.add(normalizedResearchUrl(hit.url)); await publishProgress(); });
     const sources: Source[] = [];
-    const target = task.questionId ? MIN_SOURCE_TARGET : chapterSourceTarget(state, task.sectionId);
+    const target = task.questionId ? MIN_SOURCE_TARGET : targetFor(task.sectionId).discovery;
     for (let offset = 0; offset < uniqueHits.length;) {
       check();
       const approved = new Set(sources.filter(source => source.decision === "accepted" && source.document
         && sourceTaskIds(source).includes(task.id)).map(source => normalizedResearchUrl(source.url))).size;
       const remaining = !primary && search.read ? supplementAllowance(task) : target - approved;
       if (search.read && remaining <= 0) break;
-      const windowSize = search.read ? Math.min(READ_WORKERS, remaining) : uniqueHits.length;
+      // Publish the first section's first wave promptly. Group subsequent
+      // read waves into one relevance request where the remaining quota allows.
+      // Network reads retain the global permit cap, and the evidence batcher
+      // still splits large documents at the model's character/chunk limits.
+      const firstWindow = firstSourceMs === null && task === ordered[0] && offset === 0;
+      const windowSize = search.read ? Math.min(firstWindow ? READ_WORKERS : READ_WORKERS * 2, remaining) : uniqueHits.length;
       const batchHits = uniqueHits.slice(offset, offset + windowSize); offset += batchHits.length;
       const release = await lockUrls(batchHits.map(hit => hit.url));
       try {
@@ -295,7 +316,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
   const evidenceFor = (task: Task) => state.sources
     .filter(source => source.decision === "accepted" && source.document && sourceTaskIds(source).includes(task.id))
     .slice(0, 9)
-    .flatMap(source => source.document ? [{ title: source.title, excerpt: source.document.text.slice(0, 1800) }] : []);
+    .flatMap(source => source.document ? [{ title: source.title, site: researchSite(source.url), excerpt: source.document.text.slice(0, 1800) }] : []);
   const decideSearch = async (task: Task, evidence: ReturnType<typeof evidenceFor>) => {
     try { return await recoveryQueries(state, task, model(false), evidence); }
     catch (error) { check(); rethrowCreditConsumption(error); return undefined; }
@@ -306,7 +327,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
   const notifyReadySection = (sectionId: string) => {
     const index = earlySections.findIndex(section => section.id === sectionId);
     if (!sectionReady || earlySections.length < 2 || index < 0 || earlyWork.has(sectionId)) return;
-    if (chapterUrls(sectionId).size < chapterSourceTarget(state, sectionId)
+    if (chapterUrls(sectionId).size < targetFor(sectionId).minimum
       || ordered.some(task => task.sectionId === sectionId && task.status !== "succeeded")) return;
     if (index === 0) {
       if (!ordered.some(task => task.sectionId !== sectionId && (task.status === "pending" || task.status === "running"
@@ -383,11 +404,7 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
       });
     };
     await reviewPersisted(pendingSources);
-    await fairTaskWork(ordered, TASK_WORKERS, work, recover, check, stop);
-    // Supplements for independent sections may overlap, but each section fills
-    // its own remaining quota sequentially against already committed sources.
-    await workers([...state.outline].filter(section => section.enabled).sort((a, b) => a.order - b.order), async section => {
-      if (!search.read) return;
+    const supplement = async (section: ResearchRuntime["outline"][number]) => {
       const decided = new Set<string>();
       const fallback = new Set<string>();
       for (const { task, query } of scopedSupplementQueries(state, section, ordered)) {
@@ -418,6 +435,16 @@ export async function executeTaskPipeline(state: ResearchRuntime, persist: Runti
         await attempt(task, query, false);
       }
       notifyReadySection(section.id);
+    };
+    // Settle by section, not by the slowest search in the entire plan.
+    const pending = new Map<string, number>();
+    for (const task of ordered) pending.set(task.sectionId, (pending.get(task.sectionId) ?? 0) + 1);
+    await fairTaskWork(ordered, TASK_WORKERS, work, recover, check, stop, task => {
+      const remaining = pending.get(task.sectionId)! - 1;
+      pending.set(task.sectionId, remaining);
+      if (remaining || !search.read) return;
+      const section = state.outline.find(item => item.id === task.sectionId && item.enabled);
+      if (section) return () => supplement(section);
     });
     await waitForEarlyWork();
     await writes; check();

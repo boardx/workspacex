@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, Users, X } from "lucide-react";
 import type {
   AidtCloudAuthorizationBinding,
   AidtCloudVisibilityBadge,
@@ -43,6 +43,10 @@ import {
   syncLocalAidtWorkshopsToCloud,
 } from "@/features/aidt/lib/aidt-studio-cloud-sync";
 import { AidtCloudSyncReconciler } from "@/features/aidt/lib/aidt-sync-conflict-resolver";
+import {
+  AidtTeamCollabDrawer,
+  type AidtCollabActor,
+} from "@/features/aidt/components/aidt-team-collab-drawer";
 
 const STUDIO_VIEWS = [
   { id: "workshop", labelZh: "工作坊", labelEn: "Workshop" },
@@ -230,9 +234,36 @@ export function AidtStudioFrame({
 
   const searchParams = useSearchParams();
   const routeView = searchParams?.get("view") ?? initialView ?? null;
+  const routeInviteToken = searchParams?.get("invite") ?? null;
+  const routeShareCode = searchParams?.get("share") ?? null;
   const [selectedView, setSelectedView] = React.useState<string | null>(routeView);
+  const [collabOpen, setCollabOpen] = React.useState<boolean>(
+    Boolean(routeInviteToken || routeShareCode),
+  );
+  const [collabSummary, setCollabSummary] = React.useState<{
+    memberCount: number;
+    pendingInviteCount: number;
+  }>({ memberCount: 1, pendingInviteCount: 0 });
 
   const sessionCtx = useOptionalSession();
+  const collabActor = React.useMemo<AidtCollabActor>(() => {
+    const s = sessionCtx?.status === "authenticated" ? sessionCtx.session : null;
+    if (s) {
+      const extra = s as unknown as { displayName?: string; email?: string; name?: string };
+      const email = extra.email?.trim() || `${s.userId}@workspacex.local`;
+      const name =
+        extra.displayName?.trim() ||
+        extra.name?.trim() ||
+        (extra.email ? extra.email.split("@")[0] : "") ||
+        (isEn ? "Team Member" : "小组成员");
+      return { userId: s.userId, name, email };
+    }
+    return {
+      userId: "aidt-host-owner",
+      name: isEn ? "Group Admin" : "小组管理员",
+      email: "owner@workspacex.local",
+    };
+  }, [sessionCtx, isEn]);
   const isAuthStatus = sessionCtx?.status === "authenticated";
   const rawSessionToken = isAuthStatus ? sessionCtx.session?.sessionToken?.trim() || null : null;
   const isGuestSession = rawSessionToken === "guest-local-offline";
@@ -809,6 +840,29 @@ export function AidtStudioFrame({
 
           <button
             type="button"
+            aria-expanded={collabOpen}
+            data-testid="aidt-studio-team-collab-toggle"
+            onClick={() => setCollabOpen(true)}
+            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Users aria-hidden className="h-3 w-3 text-primary" />
+            <span>
+              {isEn
+                ? `Team & Share (${collabSummary.memberCount})`
+                : `小组与分享 (${collabSummary.memberCount})`}
+            </span>
+            {collabSummary.pendingInviteCount > 0 ? (
+              <span
+                data-testid="aidt-pending-invite-badge"
+                className="ml-0.5 rounded-full bg-primary px-1.5 text-10 font-semibold text-primary-foreground"
+              >
+                {collabSummary.pendingInviteCount}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
             aria-expanded={modelPanelOpen}
             data-testid="aidt-studio-model-policy-toggle"
             data-model-visibility={activeCloudConfirmation?.decision.visibilityBadge ?? "local-default"}
@@ -982,6 +1036,25 @@ export function AidtStudioFrame({
           </div>
         </div>
       ) : null}
+      <AidtTeamCollabDrawer
+        open={collabOpen}
+        onClose={() => setCollabOpen(false)}
+        actor={collabActor}
+        isEn={isEn}
+        initialInviteToken={routeInviteToken}
+        initialShareCode={routeShareCode}
+        onSummaryUpdate={setCollabSummary}
+        onWorkshopDataChanged={() => {
+          const frame = iframeRef.current;
+          if (frame) {
+            try {
+              frame.contentWindow?.location.reload();
+            } catch {
+              // Cross-origin fallback ignored
+            }
+          }
+        }}
+      />
     </section>
   );
 }

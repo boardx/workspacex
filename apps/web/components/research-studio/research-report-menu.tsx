@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
-import { Ellipsis, Eye, FileText, ListOrdered, MessageSquare, RotateCw } from "lucide-react";
+import { ChevronDown, Ellipsis, Eye, FileText, ListOrdered, MessageSquare, RotateCw } from "lucide-react";
+import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
 import { useSearchParams } from "next/navigation";
 import { withProjectId } from "@/components/project/project-links";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -15,6 +16,58 @@ type PreviousSteps = {
   available: readonly GuidedResearchVisualStage[];
   navigate: (stage: GuidedResearchVisualStage) => void;
 };
+
+// The plan disclosure owns navigation during execution. After publication the
+// report's More menu provides those same destinations.
+export function ResearchReportPlan({ outline, previous, running, onShowReport }: {
+  outline: GuidedResearchRuntime["outline"];
+  previous?: PreviousSteps;
+  running: boolean;
+  onShowReport: () => void;
+}) {
+  const { t } = useI18n();
+  const projectId = useSearchParams()?.get("projectId");
+  const requestLeave = React.useContext(ResearchLeaveGuard);
+  const sections = outline.filter(item => item.enabled).sort((a, b) => a.order - b.order);
+  return <details data-report-plan={previous ? "active" : "final"} className="text-sm text-muted-foreground"
+    onKeyDown={event => {
+      if (event.key !== "Escape" || !event.currentTarget.open) return;
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector("summary")?.focus();
+    }}>
+    <summary title={previous && t("research.shell.steps")} className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg font-medium transition-colors hover:text-foreground">
+      {t("research.stage.plan")} · {sections.length}<ChevronDown aria-hidden className="size-4 motion-safe:transition-transform" />
+    </summary>
+    {previous && <nav aria-label={t("research.shell.steps")} data-testid="research-flow-progress">
+      <ol className="flex flex-wrap gap-1">
+        {(["import", "plan"] as const).filter(step => previous.available.includes(step)).map(step => <li key={step}>
+          <a role="button" className="inline-flex min-h-10 items-center rounded-full px-3 text-foreground transition-colors hover:bg-muted"
+            href={withProjectId(guidedResearchRoute(previous.sessionId, step), projectId)}
+            onClick={event => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              requestLeave(() => previous.navigate(step));
+            }}
+            onKeyDown={event => {
+              if (event.key !== " ") return;
+              event.preventDefault();
+              if (!event.repeat) event.currentTarget.click();
+            }}>
+            {t(step === "import" ? "research.stage.brief" : "research.stage.plan")}
+          </a>
+        </li>)}
+        <li><button type="button" className="min-h-10 rounded-full bg-muted px-3 font-medium text-foreground"
+          aria-controls="research-activity" aria-current="step" aria-busy={running || undefined} onClick={onShowReport}>
+          <span className="sr-only">{t("research.stage.report")} · </span>{t("research.notes.activity")}
+        </button></li>
+      </ol>
+    </nav>}
+    <ol className="mt-4 list-decimal space-y-3 break-words border-l pl-6 leading-6">{sections.map(item =>
+      <li key={item.id}><span className="font-medium text-foreground">{item.title}</span>
+        {item.questions.map((question, index) => <p key={index}>{question}</p>)}
+      </li>)}</ol>
+  </details>;
+}
 
 export function ResearchReportMenu({ compact, dirty, disabled, onRegenerate, previous, assistant, children }: React.PropsWithChildren<{
   previous?: PreviousSteps;

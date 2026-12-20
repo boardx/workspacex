@@ -5,7 +5,27 @@ import {
   CLOUD_ACADEMY_TEXTBOOKS,
   getCloudAidtStore,
 } from "@/lib/aidt/cloud-aidt-store";
+import {
+  AidtCollabError,
+  getAidtCloudCollab,
+  resolveAidtActorFromHeaders,
+  type AidtMemberRole,
+  type AidtShareMode,
+} from "@/lib/aidt/aidt-cloud-collab";
 import { WORKSPACEX_CURRENT_VERSION } from "@/lib/desktop-update";
+
+function handleCollabError(error: unknown): NextResponse {
+  if (error instanceof AidtCollabError) {
+    return NextResponse.json(
+      { ok: false, code: error.code, error: error.message },
+      { status: error.status },
+    );
+  }
+  return NextResponse.json(
+    { ok: false, code: "COLLAB_INTERNAL_ERROR", error: "协作操作失败，请稍后重试。" },
+    { status: 500 },
+  );
+}
 
 export const dynamic = "force-dynamic";
 
@@ -185,6 +205,32 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     });
   }
 
+  if (segments[0] === "invitations" && segments[1] === "mine") {
+    const actor = resolveAidtActorFromHeaders(request.headers);
+    const collab = getAidtCloudCollab();
+    return NextResponse.json({
+      ok: true,
+      invitations: collab.listMyInvitations(actor),
+    });
+  }
+
+  if (segments[0] === "share" && segments[1]) {
+    try {
+      const actor = resolveAidtActorFromHeaders(request.headers);
+      const collab = getAidtCloudCollab();
+      const autoJoin = request.nextUrl.searchParams.get("join") === "1";
+      const result = collab.accessByShareCode(
+        segments[1],
+        actor,
+        (id) => store.get(id),
+        autoJoin,
+      );
+      return NextResponse.json({ ok: true, ...result });
+    } catch (error) {
+      return handleCollabError(error);
+    }
+  }
+
   if (segments[0] === "workshops") {
     if (segments.length === 1) {
       return NextResponse.json(store.list());
@@ -194,6 +240,15 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     if (!ws) {
       const fallback = store.list();
       return NextResponse.json({ workshop: fallback.active, workshops: fallback.workshops });
+    }
+    if (segments[2] === "collab") {
+      const actor = resolveAidtActorFromHeaders(request.headers);
+      const collab = getAidtCloudCollab();
+      return NextResponse.json({
+        ok: true,
+        collab: collab.getSnapshot(ws, actor),
+        workshop: ws,
+      });
     }
     if (segments.length === 2) {
       return NextResponse.json({ workshop: ws });
@@ -230,8 +285,32 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
   const body = await readJsonBody(request);
   const store = getCloudAidtStore();
 
+  if (segments[0] === "invitations" && segments[1]) {
+    const tokenOrCode = segments[1];
+    const action = segments[2] ?? "";
+    const actor = resolveAidtActorFromHeaders(request.headers, {
+      userId: typeof body.userId === "string" ? body.userId : undefined,
+      name: typeof body.name === "string" ? body.name : undefined,
+      email: typeof body.email === "string" ? body.email : undefined,
+    });
+    const collab = getAidtCloudCollab();
+    try {
+      if (action === "accept") {
+        const result = collab.acceptInvitation(tokenOrCode, actor, (id) => store.get(id));
+        return NextResponse.json({ ok: true, ...result });
+      }
+      if (action === "decline") {
+        const invitation = collab.declineInvitation(tokenOrCode, actor);
+        return NextResponse.json({ ok: true, invitation });
+      }
+    } catch (error) {
+      return handleCollabError(error);
+    }
+  }
+
   if (segments[0] === "workshops") {
     if (segments.length === 1) {
+      const actor = resolveAidtActorFromHeaders(request.headers);
       const created = store.create({
         title: typeof body.title === "string" ? body.title : undefined,
         teamName: typeof body.teamName === "string" ? body.teamName : undefined,
@@ -239,13 +318,39 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
         tags: Array.isArray(body.tags) ? (body.tags as string[]) : undefined,
         lang: typeof body.lang === "string" ? body.lang : undefined,
       });
-      return NextResponse.json(created, { status: 201 });
+      const collabSnapshot = getAidtCloudCollab().getSnapshot(created.workshop, actor);
+      return NextResponse.json({ ...created, collab: collabSnapshot }, { status: 201 });
     }
 
     const workshopId = segments[1]!;
+    if (segments[2] === "invitations") {
+      const ws = store.get(workshopId);
+      if (!ws) {
+        return NextResponse.json(
+          { ok: false, code: "WORKSHOP_NOT_FOUND", error: "工作坊不存在。" },
+          { status: 404 },
+        );
+      }
+      try {
+        const actor = resolveAidtActorFromHeaders(request.headers);
+        const result = getAidtCloudCollab().sendInvitation(ws, actor, {
+          email: typeof body.email === "string" ? body.email : "",
+          name: typeof body.name === "string" ? body.name : undefined,
+          role:
+            body.role === "admin" || body.role === "member" || body.role === "viewer"
+              ? (body.role as AidtMemberRole)
+              : "member",
+        });
+        return NextResponse.json({ ok: true, ...result }, { status: 201 });
+      } catch (error) {
+        return handleCollabError(error);
+      }
+    }
+
     if (segments[2] === "steps" && segments[3]) {
       const stepIndex = Number.parseInt(segments[3], 10);
       const subAction = segments[4] ?? "";
+      const actor = resolveAidtActorFromHeaders(request.headers);
       if (subAction === "enter") {
         const ws = store.enterStep(workshopId, Number.isNaN(stepIndex) ? 0 : stepIndex) ?? store.list().active;
         return NextResponse.json({ workshop: ws });
@@ -265,6 +370,11 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
           lang,
         );
         if (result) {
+          getAidtCloudCollab().recordDataUpdate(
+            result.workshop,
+            actor,
+            `在第 ${stepIndex + 1} 步添加了协同笔记`,
+          );
           return NextResponse.json({ ok: true, ...result });
         }
         const fallback = store.list().active;
@@ -279,6 +389,11 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
         const ws =
           store.applyStepAction(workshopId, Number.isNaN(stepIndex) ? 0 : stepIndex, body) ??
           store.list().active;
+        getAidtCloudCollab().recordDataUpdate(
+          ws,
+          actor,
+          `更新了第 ${stepIndex + 1} 步工作坊数据`,
+        );
         return NextResponse.json({ ok: true, workshop: ws });
       }
       const ws = store.get(workshopId) ?? store.list().active;
@@ -396,6 +511,50 @@ export async function PATCH(request: NextRequest, context: RouteContext): Promis
   const store = getCloudAidtStore();
 
   if (segments[0] === "workshops" && segments[1]) {
+    const workshopId = segments[1];
+    if (segments[2] === "members" && segments[3]) {
+      const ws = store.get(workshopId);
+      if (!ws) {
+        return NextResponse.json(
+          { ok: false, code: "WORKSHOP_NOT_FOUND", error: "工作坊不存在。" },
+          { status: 404 },
+        );
+      }
+      try {
+        const actor = resolveAidtActorFromHeaders(request.headers);
+        const collab = getAidtCloudCollab().updateMember(ws, actor, segments[3], {
+          name: typeof body.name === "string" ? body.name : undefined,
+          role:
+            body.role === "admin" || body.role === "member" || body.role === "viewer"
+              ? (body.role as AidtMemberRole)
+              : undefined,
+        });
+        return NextResponse.json({ ok: true, collab, workshop: ws });
+      } catch (error) {
+        return handleCollabError(error);
+      }
+    }
+    if (segments[2] === "share") {
+      const ws = store.get(workshopId);
+      if (!ws) {
+        return NextResponse.json(
+          { ok: false, code: "WORKSHOP_NOT_FOUND", error: "工作坊不存在。" },
+          { status: 404 },
+        );
+      }
+      try {
+        const actor = resolveAidtActorFromHeaders(request.headers);
+        const mode: AidtShareMode =
+          body.mode === "link_read" || body.mode === "link_edit" ? body.mode : "team";
+        const collab = getAidtCloudCollab().updateSharePolicy(ws, actor, {
+          mode,
+          rotateCode: body.rotateCode === true,
+        });
+        return NextResponse.json({ ok: true, collab, workshop: ws });
+      } catch (error) {
+        return handleCollabError(error);
+      }
+    }
     const updated = store.patch(segments[1], {
       title: typeof body.title === "string" ? body.title : undefined,
       teamName: typeof body.teamName === "string" ? body.teamName : undefined,
@@ -449,11 +608,44 @@ export async function PUT(request: NextRequest, context: RouteContext): Promise<
   return NextResponse.json({ ok: true, mode: "cloud-web", path: `/${segments.join("/")}` });
 }
 
-export async function DELETE(_request: NextRequest, context: RouteContext): Promise<NextResponse> {
+export async function DELETE(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const segments = await resolveSegments(context);
   const store = getCloudAidtStore();
 
   if (segments[0] === "workshops" && segments[1]) {
+    const workshopId = segments[1];
+    if (segments[2] === "members" && segments[3]) {
+      const ws = store.get(workshopId);
+      if (!ws) {
+        return NextResponse.json(
+          { ok: false, code: "WORKSHOP_NOT_FOUND", error: "工作坊不存在。" },
+          { status: 404 },
+        );
+      }
+      try {
+        const actor = resolveAidtActorFromHeaders(request.headers);
+        const collab = getAidtCloudCollab().removeMember(ws, actor, segments[3]);
+        return NextResponse.json({ ok: true, collab, workshop: ws });
+      } catch (error) {
+        return handleCollabError(error);
+      }
+    }
+    if (segments[2] === "invitations" && segments[3]) {
+      const ws = store.get(workshopId);
+      if (!ws) {
+        return NextResponse.json(
+          { ok: false, code: "WORKSHOP_NOT_FOUND", error: "工作坊不存在。" },
+          { status: 404 },
+        );
+      }
+      try {
+        const actor = resolveAidtActorFromHeaders(request.headers);
+        const collab = getAidtCloudCollab().revokeInvitation(ws, actor, segments[3]);
+        return NextResponse.json({ ok: true, collab, workshop: ws });
+      } catch (error) {
+        return handleCollabError(error);
+      }
+    }
     return NextResponse.json(store.delete(segments[1]));
   }
 

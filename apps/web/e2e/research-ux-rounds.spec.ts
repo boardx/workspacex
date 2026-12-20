@@ -238,6 +238,8 @@ test("R4 saved long research content and file controls remain readable and keybo
     await page.getByRole("button", { name: "更多操作", exact: true }).press("Enter");
     await page.getByRole("menuitem", { name: "研究计划", exact: true }).press("Enter");
     await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.getByTestId("research-flow-progress")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "返回报告", exact: true })).toBeVisible();
     const planMetric = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, rows: [...document.querySelectorAll('button[aria-label^="编辑计划"]')].map(node => ({ width: node.clientWidth, scroll: node.scrollWidth })) }));
     metrics.push({ state: "plan", ...planMetric });
     await writeFile(resolve(output, "r4-metrics.json"), JSON.stringify(metrics, null, 2));
@@ -250,8 +252,7 @@ test("R4 saved long research content and file controls remain readable and keybo
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "保存计划", exact: true })).toHaveCount(0);
   }
-  await page.getByTitle("研究步骤", { exact: true }).press("Enter");
-  await page.getByRole("navigation", { name: "研究步骤" }).getByRole("button", { name: /生成报告$/ }).press("Enter");
+  await page.getByRole("button", { name: "返回报告", exact: true }).press("Enter");
   await expect(page).toHaveURL(/\/report$/);
   await page.reload();
   await expect(page.getByTestId("research-report")).toContainText("R4-END-2");

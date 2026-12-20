@@ -3,7 +3,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { withProjectId } from "@/components/project/project-links";
 import { useI18n } from "@/lib/i18n/provider";
-import { ArrowLeft, ListChecks } from "lucide-react";
+import { ArrowLeft, ArrowRight, ListChecks } from "lucide-react";
 import { researchWorkspaceStyle as workspace, ResearchWorkspaceStepIndicator } from "./research-workspace-style";
 import { ResearchFloatingAssistant } from "./research-floating-assistant";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ export function GuidedResearchSixStepShell({
   onBack,
   onNavigate,
   onHistoryNavigate,
-  hideSteps = false,
+  hideSteps = available.length === 0,
   main: content,
   assistant,
   assistantOpen: controlledAssistantOpen,
@@ -70,7 +70,8 @@ export function GuidedResearchSixStepShell({
     else action();
   }, [hasUnsavedChanges]);
   const replayKey = React.useRef<string>();
-  React.useEffect(() => {
+  const restoreRef = React.useRef<() => void>();
+  React.useLayoutEffect(() => {
     if (!sessionId || !onHistoryNavigate) return;
     const navigation = (window as Window & { navigation?: {
       currentEntry?: { key: string };
@@ -111,9 +112,16 @@ export function GuidedResearchSixStepShell({
       } else if (replay) onNavigate(stage, "existing");
       else onHistoryNavigate(stage);
     };
-    window.addEventListener("popstate", restoreRoute);
-    return () => window.removeEventListener("popstate", restoreRoute);
+    restoreRef.current = restoreRoute;
+    return () => { restoreRef.current = undefined; };
   }, [availableScreens, currentScreen, current, projectId, hasUnsavedChanges, onBack, onHistoryNavigate, onNavigate, requestLeave, sessionId]);
+  React.useEffect(() => {
+    // The router may rerender the shell during popstate. Replacing the listener
+    // during dispatch would skip this traversal and leave the old node selected.
+    const restore = () => restoreRef.current?.();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   React.useEffect(() => {
     if (!hasUnsavedChanges) return;
     const preventUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -136,11 +144,16 @@ export function GuidedResearchSixStepShell({
   const main = <ResearchLeaveGuard.Provider value={requestLeave}>{content}</ResearchLeaveGuard.Provider>;
   return (
     <div data-canvas="true" className="min-h-dvh min-w-0" data-testid="guided-research-six-step-shell" data-layout="deep-research-desktop" data-reference-layout="prototype-desktop">
-      <header ref={headerRef} data-testid="research-workspace-header">
+      <header ref={headerRef} data-testid="research-workspace-header" data-stage={currentScreen}>
         <div className="flex items-center gap-3">
           {onBack && <WorkflowActionButton variant="outline" className="shrink-0" data-testid="research-flow-back" title={t("research.shell.back")} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => requestLeave(onBack)}>{t("research.shell.back")}</WorkflowActionButton>}
           <h1 className="sr-only">{researchName?.trim() || t("research.home.create")}</h1>
-          {!hideSteps && <details className="research-navigation ml-auto"
+          {currentScreen === "plan" && availableScreens.includes("report") &&
+            <Button className="ml-auto rounded-full" variant="ghost" aria-busy={runningScreen === "report" || undefined}
+              onClick={() => requestLeave(() => onNavigate("report"))}>
+              {t("research.plan.returnReport")}<ArrowRight aria-hidden className="size-4" />
+            </Button>}
+          {!hideSteps && currentScreen !== "plan" && <details className="research-navigation ml-auto"
             onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
             onKeyDown={event => {
               const menu = event.currentTarget;
@@ -205,7 +218,9 @@ export function GuidedResearchSixStepShell({
           </nav></details>}
         </div>
       </header>
-      <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main">{main}</main>
+      <main className={cn(workspace.main, assistant ? "pb-24 md:pb-8" : "pb-8")} data-reference-region="work-canvas" data-testid="guided-research-six-step-main"
+        data-brief-confirmed={completedScreens?.includes("import")}
+        aria-busy={currentScreen === "plan" && runningScreen === "plan" || undefined}>{main}</main>
       <Dialog open={Boolean(leaveAction)} onOpenChange={(open) => { if (!open) setLeaveAction(null); }}><DialogContent onCloseAutoFocus={(event) => {
         if (leaveTrigger.current?.isConnected) {
           event.preventDefault();

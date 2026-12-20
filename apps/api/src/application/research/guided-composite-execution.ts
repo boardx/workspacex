@@ -10,6 +10,7 @@ type Activity = NonNullable<ResearchRuntime["activity"]>[number];
 export type CompositeSteps = {
   save: (draft: RuntimeDraft) => Promise<void>;
   generate: (node: Node, resume: boolean) => Promise<void>;
+  generatePlan: () => Promise<void>;
   search: (resume: boolean) => Promise<void>;
   completeReport: () => Promise<void>;
   validateOutline: () => void;
@@ -26,7 +27,12 @@ export async function executeComposite(state: ResearchRuntime, command: RuntimeC
   if (!retry && !state.availableNodes.includes(command.node)) throw new ResearchRuntimeError("RESEARCH_NODE_MISMATCH");
   if (command.draft) {
     await steps.save(command.draft);
-    if (goal === "plan") state.generatedNodes = state.generatedNodes.filter(node => node !== command.draft!.node);
+    // A changed brief needs a fresh plan. A validated direction draft is
+    // already the user's selected scope and must not be generated over.
+    if (goal === "plan" && command.draft.node === "brief") state.generatedNodes = state.generatedNodes.filter(node => node !== "brief");
+    if (goal === "plan" && command.draft.node === "directions" && state.generatedNodes.includes("brief") && !state.generatedNodes.includes("directions")) {
+      state.generatedNodes.push("directions");
+    }
   }
   state.executionGoal = goal;
   if (!retry && goal === "report") {
@@ -42,22 +48,28 @@ export async function executeComposite(state: ResearchRuntime, command: RuntimeC
     state.availableNodes = C.ResearchNode.options.slice(0, C.ResearchNode.options.indexOf(node) + 1);
     await publish();
   };
-  await publish(); check();
   if (goal === "plan") {
     if (state.generatedNodes.includes("outline")) { await enter("outline"); return; }
     steps.activity("planning", "正在分析研究内容并准备研究计划", "started");
-    state.progress = { executionVersion: state.version, stage: "planning", completed: 0, total: 3 }; await publish();
+    const progress = (completed: number) => {
+      state.progress = { executionVersion: state.version, stage: "planning", completed, total: 3 };
+    };
     try {
-      for (const node of ["brief", "directions", "outline"] as const) {
-        if (!state.generatedNodes.includes(node)) { await enter(node); await steps.generate(node, retry); }
-        check();
-        state.progress = { executionVersion: state.version, stage: "planning", completed: ["brief", "directions", "outline"].indexOf(node) + 1, total: 3 };
-        await publish();
+      // enter() saves the previous step and the next intent in one checkpoint.
+      if (!state.generatedNodes.includes("brief")) {
+        progress(0); await enter("brief"); await steps.generate("brief", retry);
       }
+      if (state.generatedNodes.includes("directions")) {
+        progress(2); await enter("outline"); await steps.generate("outline", retry);
+      } else {
+        progress(1); await enter("directions"); await steps.generatePlan();
+      }
+      check(); progress(3);
       steps.activity("planning", "研究计划已生成，等待确认", "succeeded"); await publish();
     } catch (error) { steps.activity("planning", "研究计划未完成", "failed"); throw error; }
     return;
   }
+  await publish(); check();
   if (retry && state.completed && !state.reportPartial && state.report && state.generatedNodes.includes("report") && !state.reportQualityWarnings?.length && state.tasks.length && state.tasks.every(task => task.status === "succeeded")) {
     await steps.completeReport(); return;
   }

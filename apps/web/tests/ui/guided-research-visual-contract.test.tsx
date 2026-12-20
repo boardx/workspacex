@@ -90,13 +90,14 @@ describe("F180 signed guided-research visual contract", () => {
     expect(screen.getByTestId("rs-nav-list")).toHaveAttribute("data-active", "true");
   });
 
-  it("renders one signed three-step progress strip and desktop flow shell", async () => {
+  it("combines the active report navigation with the existing plan disclosure", async () => {
     api.getResearchRuntime.mockResolvedValue(sessionAt("search"));
     render(<GuidedResearchFlow step="search" sessionId="grs-visual" />);
 
-    const progress = await screen.findByTestId("research-flow-progress");
-    expect(progress).toHaveAttribute("data-reference-variant", "monochrome-stepper");
-    const flow = screen.getByTestId("research-flow-search");
+    const flow = await screen.findByTestId("research-flow-search");
+    const progress = screen.getByTestId("research-flow-progress");
+    expect(progress.closest("details")).toHaveAttribute("data-report-plan", "active");
+    expect(screen.getByTestId("research-workspace-header").querySelector("nav")).toBeNull();
     expect(flow).toHaveAttribute("data-layout", "signed-desktop");
     expect(flow).toHaveClass("max-w-none");
     expect(flow).not.toHaveClass("max-w-6xl");
@@ -145,13 +146,13 @@ describe("F180 signed guided-research visual contract", () => {
     expect(screen.getByTestId("research-report")).toBeInTheDocument();
   });
 
-  it("keeps future checkpoints disabled and renders only persisted evidence", async () => {
+  it("keeps the report unavailable until the plan is ready and renders only persisted evidence", async () => {
     api.getResearchRuntime.mockResolvedValueOnce(sessionAt("directions"));
     const directions = render(<GuidedResearchFlow step="directions" sessionId="grs-visual" />);
     await screen.findByTestId("research-flow-directions");
-    for (const futureStep of ["生成报告"]) {
-      expect(within(screen.getByRole("navigation", { name: "研究步骤" })).getByText(futureStep, { exact: true }).closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
-    }
+    expect(screen.queryByTestId("research-flow-progress")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "生成研究计划" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /生成报告|返回报告/ })).not.toBeInTheDocument();
     directions.unmount();
 
     api.getResearchRuntime.mockResolvedValueOnce(sessionAt("search"));
