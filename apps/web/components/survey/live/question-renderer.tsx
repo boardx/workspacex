@@ -36,9 +36,29 @@ type Props = {
   showTitle?: boolean;
   showRequiredMark?: boolean;
   participant?: boolean;
+  questionNumber?: number;
+  completed?: boolean;
 };
 const choiceStateClass = "has-[:enabled]:cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-disabled has-[:disabled]:text-disabled-foreground";
 const choiceRowClass = cn(choiceStateClass, "flex min-h-11 min-w-0 items-center gap-3 rounded-control border border-border px-3 py-3 text-14 has-[:enabled]:hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring");
+
+// Size against the question container, including inside the trial device frame.
+function optionLayout(q: SurveyWorkflowQuestion, participant: boolean, pictures: boolean, searchable: boolean) {
+  const { config, options, type } = q;
+  const single = { grid: "", numberScale: false };
+  if ((config?.optionColumns ?? (pictures ? 2 : 1)) === 2) return { ...single, grid: "grid-cols-2" };
+  if (!participant || pictures || config?.optionColumns || config?.other || searchable ||
+      options.length < 2 || Object.values(config?.images ?? {}).some(image => image?.url.trim())) return single;
+  if (type === "scale" && options.length <= 5 && options.every(label => /^\d{1,2}$/.test(label))) {
+    return { grid: "grid-cols-none grid-flow-col auto-cols-fr", numberScale: true };
+  }
+  if (type !== "single" && type !== "multi") return single;
+  const longest = Math.max(...options.map(label => label.length));
+  if (options.length === 4 && longest <= 7) return { ...single, grid: "[@container(min-width:20rem)]:grid-cols-2" };
+  if ((options.length === 3 || options.length === 6) && longest <= 10) return { ...single, grid: "[@container(min-width:32rem)]:grid-cols-3" };
+  if (options.length % 2 === 0 && longest <= 16) return { ...single, grid: "[@container(min-width:27rem)]:grid-cols-2" };
+  return single;
+}
 
 function StarChoice({ label, filled }: { label: string; filled: boolean }) {
   return (
@@ -64,6 +84,8 @@ export function SurveyQuestionRenderer({
   showTitle = true,
   showRequiredMark = true,
   participant = false,
+  questionNumber,
+  completed,
 }: Props) {
   const { t, locale } = useI18n();
   const config = q.config ?? {};
@@ -224,18 +246,17 @@ export function SurveyQuestionRenderer({
   ) {
     const multi = q.type === "multi" || q.type === "image_multi";
     const pictures = q.type === "image_single" || q.type === "image_multi";
-    const columns = config.optionColumns ?? (pictures ? 2 : 1);
+    const { grid, numberScale } = optionLayout(q, participant, pictures, searchable);
     control = (
-      <div className="space-y-2">
-        {participant && (q.type === "single" || q.type === "image_single") && (
-          <p className="text-13 text-muted-foreground">{en ? "Single choice" : "单选题"}</p>
-        )}
+      <div className="space-y-2 [container-type:inline-size]">
         {multi && choiceStatus(selected)}
-        <div className={columns === 2 ? "grid grid-cols-2 gap-2" : "space-y-2"}>
+        <div className={cn("grid grid-cols-1 gap-2", grid)}>
           {visibleChoices.map((choice) => (
             <label
               key={choice.id}
-              className={cn(choiceRowClass, pictures && "flex-wrap content-start gap-2 p-2")}
+              className={cn(choiceRowClass, pictures && "flex-wrap content-start gap-2 p-2",
+                participant && "py-2 transition-colors",
+                numberScale && "relative px-0 text-center tabular-nums has-[:checked]:bg-accent-foreground has-[:checked]:text-accent")}
             >
               {config.images?.[choice.id]?.url.trim() && (
                 <Image
@@ -248,7 +269,9 @@ export function SurveyQuestionRenderer({
                 />
               )}
               <input
-                className="size-4 shrink-0 accent-accent-foreground"
+                className={numberScale
+                  ? "absolute inset-0 size-full cursor-pointer appearance-none rounded-control forced-colors:checked:outline"
+                  : "size-4 shrink-0 accent-accent-foreground"}
                 type={multi ? "checkbox" : "radio"}
                 name={q.id}
                 value={choice.id}
@@ -825,11 +848,26 @@ export function SurveyQuestionRenderer({
       tabIndex={-1}
       aria-invalid={errors.length ? true : undefined}
       aria-describedby={messages.length ? `error-${q.id}` : undefined}
-      className="min-w-0 space-y-3"
+      className={cn("min-w-0 space-y-3", participant && "scroll-mt-36")}
     >
-      <legend id={participant ? `answer-title-${q.id}` : undefined} className={showTitle ? "mb-3 break-words text-14 font-medium" : "sr-only"}>
+      <legend id={participant ? `answer-title-${q.id}` : undefined} className={cn(
+        !showTitle ? "sr-only" : participant ? "break-words text-16 font-semibold" : "mb-3 break-words text-14 font-medium",
+        questionNumber !== undefined && "w-full pr-10",
+      )}>
+        {questionNumber !== undefined && (
+          <span aria-hidden="true" className={cn(
+            "mr-2.5 inline-flex min-w-6 justify-center rounded-control px-1.5 align-middle text-13 font-semibold leading-6 tabular-nums",
+            errors.length ? "bg-destructive text-destructive-foreground"
+              : completed ? "bg-accent-foreground text-accent" : "bg-accent text-accent-foreground",
+          )}>
+            {String(questionNumber).padStart(2, "0")}
+          </span>
+        )}
         {label}
         {q.required && showRequiredMark ? " *" : ""}
+        {participant && (q.type === "single" || q.type === "image_single") && (
+          <span aria-hidden="true" className="ml-2 inline-block text-12 font-normal text-muted-foreground">{en ? "Single choice" : "单选题"}</span>
+        )}
       </legend>
       {showDescription && config.description && (
         <p id={`description-${q.id}`} className="whitespace-pre-wrap text-13 text-muted-foreground">
