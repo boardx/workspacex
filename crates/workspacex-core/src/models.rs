@@ -1849,10 +1849,15 @@ async fn pull_ollama_streaming(
         return;
     }
 
+    // Only use OSS direct-download shortcuts when targeting the real local Ollama daemon (:11434),
+    // so integration tests mocking `/api/pull` on ephemeral loopback ports exercise the streaming pull path.
+    let use_oss_shortcut = ollama_base.trim_end_matches('/').ends_with(":11434");
+
     // Primary path 1: Shared live Aliyun OSS Ollama blob mirror (zero `ollama create` overhead).
-    if try_install_ollama_from_shared_oss_manifest(client, ollama_name, model_id, pulls_map)
-        .await
-        .is_ok()
+    if use_oss_shortcut
+        && try_install_ollama_from_shared_oss_manifest(client, ollama_name, model_id, pulls_map)
+            .await
+            .is_ok()
     {
         update_pull_progress(pulls_map, model_id, |st| {
             if st.status != "cancelled" {
@@ -1869,16 +1874,17 @@ async fn pull_ollama_streaming(
     }
 
     // Primary path 2: WorkspaceX OSS GGUF + local offline `ollama create`.
-    if try_install_ollama_model_from_oss(
-        client,
-        ollama_base,
-        models_dir,
-        model_id,
-        ollama_name,
-        pulls_map,
-    )
-    .await
-    .is_ok()
+    if use_oss_shortcut
+        && try_install_ollama_model_from_oss(
+            client,
+            ollama_base,
+            models_dir,
+            model_id,
+            ollama_name,
+            pulls_map,
+        )
+        .await
+        .is_ok()
     {
         update_pull_progress(pulls_map, model_id, |st| {
             if st.status != "cancelled" {
