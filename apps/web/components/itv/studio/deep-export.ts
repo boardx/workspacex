@@ -1,4 +1,4 @@
-import { impact, metrics, toc } from "./deep-book";
+import { impact, metrics, sampleValues, toc } from "./deep-book";
 import type { Study } from "./deep-model";
 
 const tags = (numbers: number[]) => numbers.map((n) => "[" + n + "]").join(" ");
@@ -64,6 +64,7 @@ export function markdown(s: Study, values: string[]) {
     "# " + plain(s.title),
     metadata(s),
     s.premise,
+    s.direction && row("访谈方向", s.direction),
     h(0),
     "### " + plain(a.headline),
     plain(a.verdict) + " " + tags(s.decision.refs),
@@ -110,7 +111,8 @@ export function markdown(s: Study, values: string[]) {
     ]),
     plain(a.invariant),
     h(5),
-    "试算基于假设，未计入研究结论。四格按同一任务两次判定计算。",
+    (sampleValues.every((v, i) => values[i] === v) ? "示例数据 · " : "") +
+      "试算基于假设，未计入研究结论。四格按同一任务两次判定计算。",
     trial,
     h(6),
     "### " + plain(a.protocol),

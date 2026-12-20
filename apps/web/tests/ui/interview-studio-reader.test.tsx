@@ -46,6 +46,7 @@ const mat: Material = {
     key: "p" + i,
     person: "P0" + (i + 1),
     actor: "经办人",
+    note: "私有核对记录",
     q: "上次发生了什么？",
     time: "00:13",
     txt,
@@ -242,4 +243,35 @@ it("exports numbered evidence and paired assumptions without converting intervie
   expect(md).not.toContain("<iframe>");
   expect(decisionText(s)).toContain("[1]");
   expect(markdown(s, ["", "", "", ""])).toContain("未试算");
+});
+it("does not carry opt-in notes into a later export or native browser print", async () => {
+  const { view } = mount();
+  click("export-report");
+  expect(screen.getByTestId("include-notes")).not.toBeChecked();
+  click("include-notes");
+  expect(screen.getByTestId("include-notes")).toBeChecked();
+  click("close");
+  expect(view.container.querySelector(".paper")).not.toHaveTextContent("私有核对记录");
+  click("export-report");
+  expect(screen.getByTestId("include-notes")).not.toBeChecked();
+});
+it("keeps evidence numbers, simulation label and follow-up but omits notes from copies", async () => {
+  const { sourceText } = await import("@/components/itv/studio/evidence");
+  const value = sourceText({ ...mat.clips[0]!, probe: "后来呢？", follow: "后来已补齐。" }, 1, true);
+  expect(value).toContain("[1] 模拟回答");
+  expect(value).toContain("00:13");
+  expect(value).toContain("上次发生了什么？");
+  expect(value).toContain("后来已补齐。");
+  expect(value).not.toContain("私有核对记录");
+});
+it("separates personal responses and compares only the same common question", async () => {
+  const { view } = mount();
+  expect(view.container.querySelectorAll(".compare-answers .person-answer")).toHaveLength(2);
+  expect(screen.getByTestId("compare-0")).toHaveAttribute("aria-pressed", "true");
+  const mismatched = studyFor(
+    { ...mat, clips: [mat.clips[0]!, { ...mat.clips[1]!, questionId: "c2" }] },
+    result,
+    false,
+  );
+  expect(mismatched.sources[0]?.sharedKey).not.toBe(mismatched.sources[1]?.sharedKey);
 });

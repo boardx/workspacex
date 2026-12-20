@@ -20,11 +20,11 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { Book, defaults, toc } from "./deep-book";
+import { Book, defaults, toc, metrics, sampleValues } from "./deep-book";
 import { decisionText, download, markdown } from "./deep-export";
 import { useDeepReport, type ReportProps } from "./use-deep-report";
 import { StudioHeader } from "./studio-header";
-import { Evidence } from "./evidence";
+import { Evidence, sourceText } from "./evidence";
 
 function Btn({
   id,
@@ -94,6 +94,11 @@ function Reader(props: ReportProps) {
   const [chosen, choose] = useState<{ n: number; from: string }>();
   const [brief, setBrief] = useState(false);
   const [manual, setManual] = useState("");
+  const [includeNotes, setNotes] = useState(false);
+  const noteCount = s.sources.filter((x) => x.note?.trim()).length;
+  const [printNotes, setPrintNotes] = useState(false);
+  const withoutNotes = { ...s, sources: s.sources.map((x) => ({ ...x, note: undefined })) };
+  const exportStudy = includeNotes ? s : withoutNotes;
   const [drawer, showDrawer] = useState(false);
   const [reviewed, mark] = useState<string[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -110,34 +115,44 @@ function Reader(props: ReportProps) {
     if (modal) {
       if (!d.open) d.showModal();
       d.scrollTop = 0;
-      d.querySelector<HTMLElement>("[data-focus]")?.focus();
+      d.querySelector<HTMLElement>(modal === "toc" ? ".chapters .active" : "[data-focus]")?.focus();
     } else if (d.open) d.close();
   }, [modal]);
   useEffect(() => {
-    const shell = host.current?.closest("main");
+    const head = host.current?.querySelector(".screen>header");
     const scroll = () => {
-      const edge = (shell?.getBoundingClientRect().top ?? 0) + 150;
+      const edge = (head?.getBoundingClientRect().bottom ?? 62) + 80;
       const sections = host.current?.querySelectorAll(".article .part");
       if (sections?.length)
         setSection(
           Math.max(0, Array.from(sections).filter((el) => el.getBoundingClientRect().top <= edge).length - 1),
         );
     };
-    const reset = () => setBrief(false);
+    const reset = () => {
+      setBrief(false);
+      setPrintNotes(false);
+    };
+    scroll();
+    window.addEventListener("resize", scroll);
     document.addEventListener("scroll", scroll, true);
     window.addEventListener("afterprint", reset);
     return () => {
+      window.removeEventListener("resize", scroll);
       document.removeEventListener("scroll", scroll, true);
       window.removeEventListener("afterprint", reset);
     };
   }, []);
-  const close = () => setModal(null);
+  const close = () => {
+    setNotes(false);
+    setModal(null);
+  };
   function jump(id: string) {
     close();
     requestAnimationFrame(() => {
       const el = document.getElementById(id);
       el?.focus({ preventScroll: true });
-      el?.scrollIntoView({ block: id.startsWith("chapter") ? "start" : "center" });
+      const tall = el && el.getBoundingClientRect().height > window.innerHeight - 230;
+      el?.scrollIntoView({ block: id.startsWith("chapter") || tall ? "start" : "center" });
     });
   }
   function cite(n: number, from: string) {
@@ -159,6 +174,7 @@ function Reader(props: ReportProps) {
               data-testid={"cite-" + n}
               key={n}
               aria-pressed={selected}
+              title={source.who + " · " + source.scope + "　" + source.a.slice(0, 55)}
               className={selected ? "chosen" : ""}
               onClick={() => cite(n, item.title)}
             >
@@ -174,6 +190,7 @@ function Reader(props: ReportProps) {
     showDrawer(true);
   }
   function print(one: boolean) {
+    setPrintNotes(!one && includeNotes);
     setBrief(one);
     close();
     requestAnimationFrame(() => window.print());
@@ -190,24 +207,51 @@ function Reader(props: ReportProps) {
   }
   const nav = (
     <>
-      <div role="navigation" aria-label="报告章节" className="chapters">
+      <div className="read-progress">
+        <span>当前章节</span>{" "}
+        <strong>
+          {section + 1} / {chapters.length}
+        </strong>
+        <progress aria-label="章节进度" max={chapters.length} value={section + 1} />
+      </div>
+      <div
+        role="navigation"
+        aria-label="报告章节"
+        className="chapters"
+        onKeyDown={(e) => {
+          if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return;
+          const list = Array.from(e.currentTarget.querySelectorAll("button"));
+          const i = list.indexOf(e.target as HTMLButtonElement);
+          const next = (
+            { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: list.length - 1 } as Record<string, number>
+          )[e.key];
+          if (i < 0 || next === undefined) return;
+          e.preventDefault();
+          list[Math.max(0, Math.min(next, list.length - 1))]?.focus();
+        }}
+      >
         {chapters.map((name, i) => (
           <Btn
             id={"chapter-nav-" + i}
             key={name}
+            aria-controls={"chapter" + i}
             cls={section === i ? "active" : ""}
             aria-current={section === i ? "location" : undefined}
             onClick={() => jump("chapter" + i)}
           >
-            <span>{String(i + 1).padStart(2, "0")}</span>
+            <span aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
             {name}
           </Btn>
         ))}
       </div>
-      <div className="extra">
+      <div className="extra" role="group" aria-label="报告工具">
+        <Btn id="tablet-cite" cls="tablet-cite" onClick={() => setModal("evidence")}>
+          <Quote />
+          引用原文 [{token}]
+        </Btn>
         <Btn id="all-sources" onClick={openIndex}>
           <MessageSquareQuote />
-          回答原文<small>{s.sources.length}</small>
+          原文索引<small>{s.sources.length} 条</small>
         </Btn>
         <Btn id="copy-summary" onClick={() => copy(decisionText(s))}>
           <Clipboard />
@@ -220,6 +264,16 @@ function Reader(props: ReportProps) {
       </div>
     </>
   );
+  const current = clips[token - 1]!;
+  const peers =
+    current.scope === "common" && current.questionId
+      ? clips.flatMap((c, i) =>
+          c.scope === "common" && c.questionId === current.questionId && c.q === current.q ? [i + 1] : [],
+        )
+      : [];
+  const checked = reviewed.includes(current.key);
+  const toggleReviewed = (key: string) =>
+    mark((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]));
   const inspector = (
     <>
       <div className="switch">
@@ -246,7 +300,9 @@ function Reader(props: ReportProps) {
       </div>
       <div className="original" aria-live="polite" aria-atomic="true">
         <div className="speaker">
-          <span className="avatar">{human ? x.who : x.who.slice(0, 1)}</span>
+          <span aria-hidden="true" className="avatar">
+            {human ? x.who.replace(/^P0?/, "") : x.who.slice(0, 1)}
+          </span>
           <div>
             <b>{x.who}</b>
             <small>
@@ -257,9 +313,21 @@ function Reader(props: ReportProps) {
           <span className="label">[{token}]</span>
         </div>
         <div className="question">
-          <small>{x.scope}</small>
+          <small>
+            {x.scope} · {human ? "已校对" : "模拟回答"}
+          </small>
           <strong>{x.q}</strong>
         </div>
+        {peers.length > 1 && (
+          <div className="peer-list" role="group" aria-label="同题切换">
+            同题
+            {peers.map((n) => (
+              <Btn id={"peer-" + n} key={n} aria-pressed={token === n} onClick={() => cite(n, "同题对照")}>
+                {s.sources[n - 1]?.who}
+              </Btn>
+            ))}
+          </div>
+        )}
         <p className="quote">
           {quoteIndex < 0 ? (
             x.a
@@ -278,6 +346,17 @@ function Reader(props: ReportProps) {
           </>
         )}
       </div>
+      <div className="quote-tools">
+        <Btn id="mark-source" aria-pressed={checked} onClick={() => toggleReviewed(current.key)}>
+          {checked ? "已核对" : "标为已核对"}
+        </Btn>
+        <Btn id="copy-source" onClick={() => copy(sourceText(current, token, !human))}>
+          复制原话
+        </Btn>
+      </div>
+      <small className="check-count" role="status">
+        本次阅读已核对 {reviewed.length} / {clips.length} 条
+      </small>
       {original && (
         <Btn
           id="source-origin"
@@ -295,9 +374,9 @@ function Reader(props: ReportProps) {
         <ArrowUpRight />
       </Btn>
       <div className="ref-back">
-        <small>原文与相关分析</small>
+        <small>此段关联的分析</small>
         <Btn id="back-source" onClick={() => jump("source-" + token)}>
-          定位第 {token} 条回答
+          在附录中定位 [{token}]
           <ArrowUpRight />
         </Btn>
         {s.decision.refs.includes(token) && (
@@ -353,7 +432,10 @@ function Reader(props: ReportProps) {
                 id="export-report"
                 cls="black"
                 disabled={report.pending}
-                onClick={() => setModal("export")}
+                onClick={() => {
+                  setNotes(false);
+                  setModal("export");
+                }}
               >
                 <Download />
                 导出<span className="desktop">报告</span>
@@ -362,14 +444,27 @@ function Reader(props: ReportProps) {
           }
         />
         <div className="mobilebar">
-          <Btn id="chapter-menu" onClick={() => setModal("toc")}>
+          <Btn
+            id="chapter-menu"
+            aria-haspopup="dialog"
+            aria-expanded={modal === "toc"}
+            onClick={() => setModal("toc")}
+          >
             <List />
+            <span className="mob-num">
+              {section + 1}/{chapters.length}
+            </span>{" "}
             {chapters[section]}
             <ChevronDown />
           </Btn>
-          <Btn id="show-cite" onClick={() => setModal("evidence")}>
+          <Btn
+            id="show-cite"
+            aria-haspopup="dialog"
+            aria-expanded={modal === "evidence"}
+            onClick={() => setModal("evidence")}
+          >
             <PanelRightOpen />
-            引用原文
+            引用原文 [{token}]
           </Btn>
         </div>
         <div className="layout">
@@ -513,6 +608,34 @@ function Reader(props: ReportProps) {
                 )}
                 {modal === "export" && (
                   <>
+                    <div className="export-meta">
+                      <b>{s.title}</b>
+                      <small>
+                        {s.people} · {s.sources.length} 段回答 · {s.premise.split(" · ")[0]}
+                      </small>
+                      <small>
+                        效果试算　
+                        {sampleValues.every((v, i) => v === values[i])
+                          ? "示例数据"
+                          : metrics(values)
+                            ? "自填假设"
+                            : values.some(Boolean)
+                              ? "输入不完整，无法计算"
+                              : "未填写"}
+                      </small>
+                      {noteCount > 0 && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            data-testid="include-notes"
+                            checked={includeNotes}
+                            onChange={(e) => setNotes(e.target.checked)}
+                          />
+                          完整导出包含 {noteCount} 条研究员备注
+                        </label>
+                      )}
+                    </div>
+                    <h3>决策沟通</h3>
                     <Btn id="brief" cls="option" onClick={() => print(true)}>
                       <FileText />
                       <span>
@@ -521,11 +644,16 @@ function Reader(props: ReportProps) {
                       </span>
                       <ChevronRight />
                     </Btn>
+                    <Btn id="copy-brief" cls="option" onClick={() => copy(decisionText(s))}>
+                      <Clipboard />
+                      复制决策摘要
+                    </Btn>
+                    <h3>完整资料</h3>
                     <Btn id="full" cls="option" onClick={() => print(false)}>
                       <BookOpen />
                       <span>
                         <b>完整报告</b>
-                        <small>九章正文、当前试算、全部回答和备注，可另存为 PDF</small>
+                        <small>九章正文、当前试算和全部回答，可另存为 PDF</small>
                       </span>
                       <ChevronRight />
                     </Btn>
@@ -533,7 +661,8 @@ function Reader(props: ReportProps) {
                       id="md"
                       cls="option"
                       onClick={() => {
-                        download(s, values);
+                        download(exportStudy, values);
+                        studio.pop("已请求下载 Markdown 文件。");
                         close();
                       }}
                     >
@@ -544,7 +673,7 @@ function Reader(props: ReportProps) {
                       </span>
                       <Download />
                     </Btn>
-                    <Btn id="copy-document" cls="option" onClick={() => copy(markdown(s, values))}>
+                    <Btn id="copy-document" cls="option" onClick={() => copy(markdown(exportStudy, values))}>
                       <Clipboard />
                       复制完整报告
                     </Btn>
@@ -558,7 +687,7 @@ function Reader(props: ReportProps) {
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (edit.trim()) {
+                      if (edit.trim() && edit.trim() !== s.title) {
                         report.rename(edit.trim());
                         close();
                       }
@@ -568,18 +697,39 @@ function Reader(props: ReportProps) {
                       报告标题
                       <input
                         data-testid="edit-title"
+                        aria-describedby="edit-help"
+                        aria-invalid={!edit.trim()}
+                        onFocus={(e) => e.target.select()}
                         data-focus
                         value={edit}
                         maxLength={256}
                         onChange={(e) => setEdit(e.target.value)}
                       />
                     </label>
-                    <small>应用到报告和导出文件，访谈列表中的名称保持不变。</small>
+                    <div id="edit-help">
+                      <small>
+                        {edit.trim()
+                          ? "仅更改报告及导出文件的标题，访谈名称保持不变。"
+                          : "标题不能为空，请输入标题或恢复拟题。"}
+                      </small>
+                      <small>{edit.length} / 256</small>
+                    </div>
                     <div className="end">
-                      <Btn id="reset" onClick={() => setEdit(s.analysis.title)}>
+                      <Btn
+                        id="reset"
+                        onClick={() => {
+                          setEdit(s.analysis.title);
+                          dialog.current?.querySelector("input")?.focus();
+                        }}
+                      >
                         恢复拟题
                       </Btn>
-                      <Btn id="save" type="submit" cls="black" disabled={!edit.trim()}>
+                      <Btn
+                        id="save"
+                        type="submit"
+                        cls="black"
+                        disabled={!edit.trim() || edit.trim() === s.title}
+                      >
                         保存标题
                       </Btn>
                     </div>
@@ -607,16 +757,14 @@ function Reader(props: ReportProps) {
             close={() => showDrawer(false)}
             sim={!human}
             reviewed={reviewed}
-            mark={(key) =>
-              mark((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]))
-            }
+            mark={toggleReviewed}
             original={working ? undefined : original}
           />
         )}
       </div>
       {!report.pending && (
         <div className="paper">
-          <Book print brief={brief} s={s} values={values} />
+          <Book print brief={brief} s={printNotes ? s : withoutNotes} values={values} />
         </div>
       )}
     </div>

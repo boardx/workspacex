@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Run against a local WorkspaceX Web server. Each journey gets a fresh guest session.
-// Usage: node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports]
+// Usage: node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux]
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -433,19 +433,7 @@ const reports = ["live", "single", "panel"].map((kind, index) => ({
   role: "复核证据与导出的决策人",
   expected: 12,
   run: async ({ p, click, fill, id, review, see, create, check, shot, out }) => {
-    if (kind === "live") {
-      await review();
-      await click("compile");
-    } else {
-      await create("sim");
-      await click("dir-pick-0");
-      if (kind === "panel") await click("dir-pick-1");
-      await click("gen-sim");
-      await click("confirm-guide");
-      await click("all");
-      await click("make-sim-report");
-    }
-    await see("all-sources");
+    await prepareReport(kind, { review, click, create, see });
     const report = p.locator(".v13 .screen");
     await p.locator(".itv-studio .toast").waitFor({ state: "hidden" });
     await shot();
@@ -500,6 +488,22 @@ const reports = ["live", "single", "panel"].map((kind, index) => ({
   },
 }));
 
+async function prepareReport(kind, { review, click, create, see }) {
+  if (kind === "live") {
+    await review();
+    await click("compile");
+  } else {
+    await create("sim");
+    await click("dir-pick-0");
+    if (kind === "panel") await click("dir-pick-1");
+    await click("gen-sim");
+    await click("confirm-guide");
+    await click("all");
+    await click("make-sim-report");
+  }
+  await see("all-sources");
+}
+
 async function verify(journey, out) {
   const idx = String(journey.round).padStart(2, "0");
   const screenshot = idx + "-current.png";
@@ -518,7 +522,7 @@ async function verify(journey, out) {
       reducedMotion: "reduce",
     });
     p.on("pageerror", (e) => errors.push(e.message));
-    p.setDefaultTimeout(reports.includes(journey) ? 60000 : 18000);
+    p.setDefaultTimeout(reports.includes(journey) || journey.kind ? 60000 : 18000);
     const id = (k) => p.getByTestId(k),
       click = (k) => id(k).click(),
       fill = (k, s) => id(k).fill(s),
@@ -539,10 +543,10 @@ async function verify(journey, out) {
         if (typeof b !== "boolean") throw Error(label);
         items.push({ label, ok: b });
       };
-    const shot = async () => {
+    const shot = async (suffix = "") => {
       await p.mouse.move(0, 0);
       await p.evaluate(() => document.fonts.ready);
-      await p.screenshot({ path: path.join(out, screenshot), animations: "disabled" });
+      await p.screenshot({ path: path.join(out, idx + "-current" + suffix + ".png"), animations: "disabled" });
       taken = true;
     };
     const enter = async () => {
@@ -597,6 +601,26 @@ async function verify(journey, out) {
       await click("approve-all");
       await click("make-real-report");
     };
+
+    if (journey.kind) {
+      if (journey.kind === "create") {
+        await p.setViewportSize(journey.viewport);
+        await enter();
+        await see("goal");
+      } else {
+        await prepareReport(journey.kind, { review, click, create, see });
+        // Reader hides the save indicator. Wait for the guest write before testing a reload.
+        await p.waitForFunction(() =>
+          Object.keys(localStorage).some(
+            (key) => key.startsWith("wsx.interview.studio.v1:guest:") &&
+              JSON.parse(localStorage.getItem(key))?.data?.payload?.generated === true,
+          ),
+        );
+        await p.setViewportSize(journey.viewport);
+        await p.reload({ waitUntil: "domcontentloaded", timeout: 90000 });
+        await see("generated");
+      }
+    }
 
     await journey.run({
       p,
@@ -668,10 +692,13 @@ async function verify(journey, out) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length === 1 && !/^(?:0?[1-9]|10|reports)$/.test(args[0]))) {
-    throw Error("用法  node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports]");
+  if (args.length > 1 || (args.length === 1 && !/^(?:0?[1-9]|10|reports|ux)$/.test(args[0]))) {
+    throw Error("用法  node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux]");
   }
-  const selected = args[0] === "reports" ? reports : args.length ? journeys.filter((j) => j.round === Number(args[0])) : journeys;
+  const selected =
+    args[0] === "ux" ? require("./verify-interview-ux.cjs") :
+    args[0] === "reports" ? reports :
+    args.length ? journeys.filter((j) => j.round === Number(args[0])) : journeys;
   if (!selected.length) throw Error("未找到该轮检查");
   const out = process.env.ITV_RESULTS
     ? path.resolve(process.env.ITV_RESULTS)

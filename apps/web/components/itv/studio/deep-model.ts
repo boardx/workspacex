@@ -3,6 +3,9 @@ import type { Clip, Kind } from "./research";
 
 export type Deep = interview.StudioReport;
 export type Source = {
+  sharedKey?: string;
+  personId?: string;
+  personal?: boolean;
   who: string;
   role: string;
   scope: string;
@@ -21,6 +24,7 @@ export type Study = {
   people: string;
   title: string;
   scope: string;
+  direction?: string;
   premise: string;
   decision: { title: string; body: string; refs: number[] };
   diagram: string;
@@ -71,6 +75,7 @@ export function studyFor(material: Material, analysis: Deep, ai: boolean, title?
     type: sim ? "模拟专家报告" : kind === "group" ? "综合访谈报告" : "单场访谈报告",
     people: count + " 位" + noun,
     scope,
+    direction: material.brief.trim(),
     premise:
       (ai ? "AI 分析" : "本地初稿") +
       " · " +
@@ -89,6 +94,12 @@ export function studyFor(material: Material, analysis: Deep, ai: boolean, title?
     sources: clips.map((c, i) => {
       const [person, ...role] = c.actor.split(" · ");
       return {
+        personId: c.person,
+        sharedKey:
+          c.scope === "common" && c.questionId?.trim() && c.q.trim()
+            ? JSON.stringify([c.questionId, c.q.trim()])
+            : undefined,
+        personal: c.scope === "personal",
         who: sim ? person || c.person : c.person,
         role: sim ? role.join(" · ") : c.actor,
         scope: questionNumber(c),

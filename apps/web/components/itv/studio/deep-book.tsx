@@ -106,8 +106,92 @@ function pair(label: string, txt: string) {
   );
 }
 
+function Comparison({ s, refs }: Pick<Props, "s" | "refs">) {
+  const [selected, select] = useState(0);
+  const groups = new Map<string, number[]>();
+  let personal = 0,
+    follow = 0;
+  s.sources.forEach((x, i) => {
+    if (x.personal) personal++;
+    if (x.follow?.trim()) follow++;
+    if (!x.sharedKey) return;
+    const row = groups.get(x.sharedKey) ?? [];
+    row.push(i);
+    groups.set(x.sharedKey, row);
+  });
+  const comparable = Array.from(groups.values()).filter(
+    (list) => new Set(list.map((i) => s.sources[i]!.personId)).size > 1,
+  );
+  const index = comparable[selected] ? selected : 0;
+  const positions = comparable[index];
+  const question = positions && s.sources[positions[0]!]!;
+  return (
+    <div className="comparison">
+      <div className="coverage" aria-label="材料构成" role="group">
+        <span>
+          可对照共有题 <b>{comparable.length} 道</b>
+        </span>
+        <span>
+          专属题回答 <b>{personal} 条</b>
+        </span>
+        <span>
+          追问回答 <b>{follow} 条</b>
+        </span>
+      </div>
+      {question && positions && (
+        <>
+          <div className="choices" role="group" aria-label="同题对照">
+            <strong>同题对照</strong>
+            {comparable.map((items, i) => {
+              const q = s.sources[items[0]!]!;
+              return (
+                <Button
+                  type="button"
+                  key={q.sharedKey}
+                  title={q.q}
+                  data-testid={"compare-" + i}
+                  aria-pressed={i === index}
+                  variant="ghost"
+                  onClick={() => select(i)}
+                >
+                  {q.scope.split(" · ").pop()}
+                </Button>
+              );
+            })}
+          </div>
+          <div className="compare-answers" aria-live="polite">
+            <h3>{question.q}</h3>
+            <div className="people-grid">
+              {positions.map((i) => {
+                const x = s.sources[i]!;
+                return (
+                  <div key={i} className="person-answer">
+                    <div className="witness">
+                      <b>{x.who}</b>
+                      {refs?.({ title: question.q, refs: [i + 1] })}
+                    </div>
+                    {x.role && x.role !== x.who && <small>{x.role}</small>}
+                    <p>{excerpt(x.a, 130)}</p>
+                    {x.a.length > 130 && (
+                      <details>
+                        <summary>查看完整回答</summary>
+                        <p>{x.a}</p>
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Scenario({ s, print }: Pick<Props, "s" | "print">) {
   const a = s.analysis;
+  const zone = useId();
   const [selection, setScene] = useState(0);
   const scene = selection < a.scenes.length ? selection : 0;
   return (
@@ -118,11 +202,26 @@ function Scenario({ s, print }: Pick<Props, "s" | "print">) {
       </div>
       <p className="opener">{a.setup}</p>
       {!print && (
-        <div className="choices" role="group" aria-label="切换情境">
+        <div
+          className="choices"
+          role="group"
+          aria-label="切换情境"
+          onKeyDown={(e) => {
+            if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return;
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            const buttons = Array.from(e.currentTarget.querySelectorAll("button"));
+            const i = buttons.indexOf(e.target as HTMLButtonElement);
+            const target = buttons[(i + (e.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length];
+            target?.focus();
+            target?.click();
+          }}
+        >
           {a.scenes.map((v, i) => (
             <Button
               key={i}
               variant="ghost"
+              aria-controls={zone}
               data-testid={"scenario-" + i}
               type="button"
               aria-pressed={scene === i}
@@ -134,15 +233,24 @@ function Scenario({ s, print }: Pick<Props, "s" | "print">) {
           <Button
             variant="ghost"
             type="button"
+            aria-controls={zone}
             data-testid="scenario-all"
             aria-pressed={scene === -1}
             onClick={() => setScene(-1)}
           >
-            全部对照
+            全部对照（{a.scenes.length}）
           </Button>
         </div>
       )}
-      <div className="scenes" aria-live="polite">
+      <div id={zone} className="scenes" aria-live="polite">
+        {!print && scene === -1 && (
+          <div className="compare-head">
+            <span>假设情境</span>
+            <span>观察信号</span>
+            <span>建议行动</span>
+            <span>判断理由</span>
+          </div>
+        )}
         {a.scenes.map((v, i) =>
           !print && scene !== -1 && scene !== i ? null : (
             <div className="scene" key={i}>
@@ -161,7 +269,10 @@ function Scenario({ s, print }: Pick<Props, "s" | "print">) {
                   <strong>{v.decision}</strong>
                 </div>
               </div>
-              <p>{v.because}</p>
+              <p>
+                <b className="why-label">判断理由　</b>
+                {v.because}
+              </p>
             </div>
           ),
         )}
@@ -173,6 +284,13 @@ function Scenario({ s, print }: Pick<Props, "s" | "print">) {
 
 function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" | "onValues">) {
   const hintId = useId();
+  const [previous, remember] = useState<string[]>();
+  const apply = (next: string[]) => {
+    remember(values.some(Boolean) ? values : undefined);
+    onValues?.([...next]);
+  };
+  const bad = values.findIndex((v) => v && !validCount(v));
+  const missing = values.findIndex((v) => !v);
   const m = metrics(values);
   const empty = values.every((v) => !v);
   const invalid = values.some((v) => v && !validCount(v)) || (!m && values.every(validCount));
@@ -181,7 +299,7 @@ function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" 
     <>
       <div className="hypo">
         <FlaskConical />
-        独立试算　·　{example ? "示例数据" : "假设输入"}，未计入研究结论
+        独立试算　·　{example ? "示例数据" : empty ? "待输入" : "假设输入"}，未计入研究结论
       </div>
       <p className="opener">
         如果方案有明确的通过标准，可用同一批任务分别测试原方案和新方案。按两次结果配对，每个任务只计一次。访谈人数或回答条数不能代替任务数。
@@ -190,11 +308,25 @@ function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" 
         <h3>配对任务结果</h3>
         {!print && (
           <div className="simtools">
+            {previous && (
+              <Button
+                type="button"
+                variant="ghost"
+                data-testid="undo-matrix"
+                onClick={() => {
+                  onValues?.(previous);
+                  remember(undefined);
+                }}
+              >
+                恢复输入
+              </Button>
+            )}
             <Button
               type="button"
               variant="ghost"
               data-testid="reset-matrix"
-              onClick={() => onValues?.([...sampleValues])}
+              disabled={example}
+              onClick={() => apply(sampleValues)}
             >
               填入示例
             </Button>
@@ -203,7 +335,7 @@ function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" 
               variant="ghost"
               data-testid="clear-matrix"
               disabled={empty}
-              onClick={() => onValues?.([...defaults])}
+              onClick={() => apply(defaults)}
             >
               <RotateCcw />
               清空
@@ -211,6 +343,12 @@ function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" 
           </div>
         )}
       </div>
+      {!print && (
+        <div className="entry-help">
+          <span>每项填整数，无对应任务填 0。刷新后清空。</span>
+          <span>{values.filter(validCount).length} / 4 已填</span>
+        </div>
+      )}
       <div className="numbers">
         {cells.map((label, i) => {
           const value = values[i] ?? "";
@@ -224,13 +362,24 @@ function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" 
                   type="text"
                   data-testid={"num-" + i}
                   inputMode="numeric"
+                  placeholder="待填"
+                  autoComplete="off"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      e.currentTarget.closest(".numbers")?.querySelectorAll("input")[i + 1]?.focus();
+                    }
+                  }}
                   aria-describedby={hintId}
                   aria-invalid={!!value && !validCount(value)}
                   value={value}
                   onFocus={(e) => e.currentTarget.select()}
                   onChange={(e) => {
                     const v = [...values];
-                    v[i] = e.currentTarget.value;
+                    remember(undefined);
+                    v[i] = e.currentTarget.value
+                      .trim()
+                      .replace(/[０-９]/gu, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0));
                     onValues?.(v);
                   }}
                 />
@@ -243,6 +392,7 @@ function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" 
         {m ? (
           <>
             <div className="rates">
+              {!print && <strong>通过率对比 · 共 {m.n} 对任务</strong>}
               {[m.before, m.after].map((rate, i) => (
                 <div className="rate" key={i}>
                   <span>{i === 0 ? "原方案" : "新方案"}</span>
@@ -284,8 +434,12 @@ function Calculator({ print, values, onValues }: Pick<Props, "print" | "values" 
             {print
               ? "未提供完整有效的配对数据，本次不作效果推算。"
               : invalid
-                ? "四项均需填写 0 至 999999 的整数，且合计至少一对任务。"
-                : "填写四项任务数后可查看通过率变化。没有发生的情况请填 0。"}
+                ? bad >= 0
+                  ? "「" + cells[bad] + "」请填 0 至 999999 的整数。"
+                  : "四项合计为 0，请至少录入一对任务。"
+                : !empty && missing >= 0
+                  ? "下一项请填写「" + cells[missing] + "」。"
+                  : "填写四项任务数后可查看通过率变化。没有发生的情况请填 0。"}
           </div>
         )}
       </div>
@@ -311,6 +465,7 @@ function excerpt(text: string, size: number) {
 
 export function Book({ s, print = false, brief = false, refs, values, onValues, edit }: Props) {
   const a = s.analysis;
+  const [angle, setAngle] = useState("all");
   const names = toc(s);
   const Icon = s.id === "live" ? Mic : Sparkles;
   const compact = print && brief;
@@ -328,6 +483,7 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
     <section
       key={n}
       id={print ? undefined : "chapter" + n}
+      aria-label={print ? undefined : names[n]}
       tabIndex={print ? undefined : -1}
       className={(print ? "sheet" : "part") + " pg" + n + (compact ? " brief-sheet" : "")}
     >
@@ -367,23 +523,38 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
         </span>
         <span>{s.people}</span>
         <i />
-        {s.sources.length} 段回答
+        <span>{s.sources.length} 段回答</span>
+        {!print && <span className="version">{s.scope.split(" · ")[0]}</span>}
       </div>
       <div className="title">
         <h1>{compact ? excerpt(s.title, 60) : s.title}</h1>
         {!print && edit}
       </div>
-      {!print && <div className="premise">{s.premise}</div>}
+      {!print && (
+        <>
+          {s.direction && s.direction !== s.title && (
+            <div className="direction">
+              <strong>访谈方向</strong>
+              <span>{s.direction}</span>
+            </div>
+          )}
+          <div className="premise">
+            <b>{s.premise.split(" · ")[0]}</b> {s.premise.split(" · ").slice(1).join(" · ")}
+          </div>
+        </>
+      )}
       <div className="lead">
-        <div className="kicker">决策摘要</div>
+        <div className="kicker">
+          决策摘要{!print && <span>{s.id === "live" ? "访谈发现" : "待验证假设"}</span>}
+        </div>
         <h2>{compact ? excerpt(a.headline, 46) : a.headline}</h2>
         <p>
           {compact ? excerpt(a.verdict, 135) : a.verdict}
-          {cite(s.decision)}
+          {print ? cite(s.decision) : <span className="lead-refs">核对依据 {cite(s.decision)}</span>}
         </p>
       </div>
       <div className="trade">
-        {pair("关键依据", compact ? excerpt(a.tension, 82) : a.tension)}
+        {pair("证据边界", compact ? excerpt(a.tension, 82) : a.tension)}
         {pair("主要代价", compact ? excerpt(a.cost, 74) : a.cost)}
         {pair("改判条件", compact ? excerpt(a.overturn, 74) : a.overturn)}
       </div>
@@ -393,7 +564,7 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
         <div className="mapping">
           <div className="maphead">
             <h3>{s.diagram}</h3>
-            <span>分析建议</span>
+            <span>条件与行动</span>
           </div>
           <div className="tree">
             <div className="root">
@@ -442,6 +613,8 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
         s.id === "panel" ? "不同判断基于哪些证据？" : "回答能支持哪些判断？",
         <>
           <p className="opener">{a.auditLead}</p>
+          {!print && <Comparison s={s} refs={refs} />}
+          <h3 className="subhead">逐条解读</h3>
           <div className="audit">
             {a.audit.map((d) => {
               const x = s.sources[d.n - 1];
@@ -450,7 +623,8 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
                 <article id={print ? undefined : "a" + d.n} tabIndex={print ? undefined : -1} key={d.n}>
                   <div className="witness">
                     <span>
-                      {x.who}　
+                      {x.who}
+                      {x.role && x.role !== x.who ? " · " + x.role : ""}　
                       <small>
                         {x.scope}
                         {x.at ? "　" + x.at : ""}
@@ -458,14 +632,20 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
                     </span>
                     {cite({ title: "原句" + d.n, refs: [d.n] })}
                   </div>
+                  {!print && (
+                    <details className="source-question">
+                      <summary>查看提问</summary>
+                      <p>{x.q}</p>
+                    </details>
+                  )}
                   <blockquote>“{d.quote}”</blockquote>
                   <div className="versus">
                     <div>
-                      <small>能支持的判断</small>
+                      <small>{s.id === "live" ? "原话解读" : "待验证的解释"}</small>
                       {d.reading}
                     </div>
                     <div>
-                      <small>仍缺的证据</small>
+                      <small>局限与反证</small>
                       {d.limit}
                     </div>
                   </div>
@@ -516,7 +696,25 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
         "各方案的收益、代价与适用条件",
         <>
           <p className="opener">{a.choiceLead}</p>
-          <div className="options">
+          {!print && (
+            <div className="choices" role="group" aria-label="按维度对照方案">
+              {Object.entries({ all: "全部维度", win: "预期收益", loss: "代价与风险", gate: "适用条件" }).map(
+                ([key, label]) => (
+                  <Button
+                    key={key}
+                    variant="ghost"
+                    data-testid={"angle-" + key}
+                    type="button"
+                    aria-pressed={angle === key}
+                    onClick={() => setAngle(key)}
+                  >
+                    {label}
+                  </Button>
+                ),
+              )}
+            </div>
+          )}
+          <div className="options" aria-live={print ? undefined : "polite"}>
             {a.options.map((o, i) => (
               <div key={i} className={o.today ? "opt pick" : "opt"}>
                 <div className="rang">
@@ -524,9 +722,9 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
                   <h3>{o.name}</h3>
                   {o.today && <strong>优先验证</strong>}
                 </div>
-                {pair("能解决什么", o.win)}
-                {pair("代价与风险", o.loss)}
-                {pair("适用条件", o.gate)}
+                {(print || angle === "all" || angle === "win") && pair("能解决什么", o.win)}
+                {(print || angle === "all" || angle === "loss") && pair("代价与风险", o.loss)}
+                {(print || angle === "all" || angle === "gate") && pair("适用条件", o.gate)}
               </div>
             ))}
           </div>

@@ -33,22 +33,51 @@ function Btn({
     </Button>
   );
 }
-const who = (clip: Clip) =>
+const whoName = (clip: Clip) =>
   clip.person.startsWith("S") && clip.expert !== undefined ? clip.actor.split(" · ")[0] : clip.person;
-const stamp = (clip: Clip) => who(clip) + " · " + questionNumber(clip) + (clip.time ? " · " + clip.time : "");
+const stamp = (clip: Clip) =>
+  whoName(clip) + " · " + questionNumber(clip) + (clip.time ? " · " + clip.time : "");
+export function sourceText(v: Clip, n: number, sim: boolean) {
+  return [
+    "[" + n + "] " + (sim ? "模拟回答 · " + stamp(v) : stamp(v)),
+    v.q,
+    "“" + v.txt + "”",
+    v.follow ? "追问　" + (v.probe ?? "") + "\n“" + v.follow + "”" : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 function highlightQuote(value: string, words: string[]) {
-  const nodes: ReactNode[] = [];
-  const lower = value.toLowerCase();
-  let start = 0;
-  for (const word of words) {
-    const index = lower.indexOf(word);
-    if (index >= 0 && index >= start) {
-      nodes.push(
-        value.slice(start, index),
-        <mark key={index}>{value.slice(index, index + word.length)}</mark>,
-      );
-      start = index + word.length;
+  if (!words.length) return value;
+  // Keep the original answer intact even when a compatibility character
+  // expands to more than one code unit during matching.
+  const lower = value.normalize("NFKC").toLowerCase();
+  const offsets: number[] = [];
+  if (lower.length !== value.length) {
+    let cursor = 0;
+    for (const char of value) {
+      const units = char.normalize("NFKC").toLowerCase().length;
+      for (let i = 0; i < units; i++) offsets.push(cursor);
+      cursor += char.length;
     }
+    offsets.push(value.length);
+  }
+  const ranges: [number, number][] = [];
+  for (const word of words) {
+    let i = lower.indexOf(word);
+    while (i >= 0) {
+      let end = i + word.length;
+      if (offsets.length) while (end < offsets.length && offsets[end] === offsets[end - 1]) end++;
+      ranges.push([offsets[i] ?? i, offsets[end] ?? end]);
+      i = lower.indexOf(word, i + word.length);
+    }
+  }
+  const nodes: ReactNode[] = [];
+  let start = 0;
+  for (const [i, end] of ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+    if (i < start) continue;
+    nodes.push(value.slice(start, i), <mark key={i}>{value.slice(i, end)}</mark>);
+    start = end;
   }
   return [...nodes, value.slice(start)];
 }
@@ -73,6 +102,8 @@ export function Evidence({
   useEffect(() => {
     const el = modal.current!;
     el.showModal();
+    if (window.matchMedia?.("(pointer:fine)").matches)
+      el.querySelector<HTMLInputElement>("input[type=search]")?.focus({ preventScroll: true });
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -86,9 +117,16 @@ export function Evidence({
   const [scope, setScope] = useState("");
   const [notice, notify] = useState("");
   const cursor = useRef("");
-  const words = keyword.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const words = Array.from(
+    new Set(keyword.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean)),
+  );
   const options = Array.from(new Set(clips.map((c) => c.person)));
+  useEffect(() => {
+    modal.current?.querySelector(".rp-scroll")?.scrollTo?.(0, 0);
+    notify("");
+  }, [keyword, only, person, scope]);
   const reset = () => {
+    modal.current?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
     query("");
     who("");
     limit(false);
@@ -96,16 +134,7 @@ export function Evidence({
   };
   const copyQuote = async (v: Clip) => {
     try {
-      await navigator.clipboard.writeText(
-        [
-          sim ? "模拟回答 · " + stamp(v) : stamp(v),
-          v.q,
-          "“" + v.txt + "”",
-          v.follow ? "追问　" + v.probe + "\n“" + v.follow + "”" : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      );
+      await navigator.clipboard.writeText(sourceText(v, clips.indexOf(v) + 1, sim));
       notify("已复制 " + stamp(v));
     } catch {
       notify("复制失败，请选中引文手动复制。");
@@ -117,7 +146,18 @@ export function Evidence({
       (!only || !reviewed.includes(c.key)) &&
       (!scope || scope === c.scope) &&
       words.every((word) =>
-        [c.person, c.actor, questionNumber(c), c.q, c.txt, c.note, c.follow, c.probe, c.time]
+        [
+          "[" + (clips.indexOf(c) + 1) + "]",
+          c.person,
+          c.actor,
+          questionNumber(c),
+          c.q,
+          c.txt,
+          c.note,
+          c.follow,
+          c.probe,
+          c.time,
+        ]
           .join(" ")
           .normalize("NFKC")
           .toLowerCase()
@@ -161,10 +201,11 @@ export function Evidence({
           <div className="ev-filter row wrap">
             <input
               type="search"
+              maxLength={160}
               data-testid="ev-search"
               aria-label="检索原话或问题"
               value={keyword}
-              placeholder="搜索题目、原话或笔记"
+              placeholder="搜索原话、问题、笔记或引用编号 [1]"
               onChange={(e) => query(e.target.value)}
             />
             {options.length > 1 && (
@@ -178,7 +219,8 @@ export function Evidence({
                 <option value="">全部来源</option>
                 {options.map((v) => (
                   <option key={v} value={v}>
-                    {v} · {clips.filter((c) => c.person === v).length} 条
+                    {sim ? whoName(clips.find((c) => c.person === v)!) : v} ·{" "}
+                    {clips.filter((c) => c.person === v).length} 条
                   </option>
                 ))}
               </select>
@@ -204,7 +246,9 @@ export function Evidence({
               />
               仅未核对
             </label>
-            <small role="status">{results.length} 条</small>
+            <small role="status">
+              匹配 {results.length} / {clips.length} 条
+            </small>
             {results.length > 0 && (keyword || only || scope || person) && (
               <Btn id="clear-filters" c="text" act={reset}>
                 清除条件
@@ -215,7 +259,7 @@ export function Evidence({
         <div className="rp-scroll">
           {!results.length && (
             <div className="info">
-              没有符合条件的材料。
+              {only && count === clips.length ? "已核对全部原文。" : "未找到原文，请减少关键词或放宽筛选。"}
               <Btn id="ev-reset" c="text" act={reset}>
                 清除条件
               </Btn>
@@ -233,21 +277,24 @@ export function Evidence({
                 }}
               >
                 <div className="between">
-                  <strong>{sim ? v.actor : v.person + "　" + v.actor}</strong>
+                  <strong>
+                    <span className="source-id">[{clips.indexOf(v) + 1}]</span>{" "}
+                    {sim ? v.actor : v.person + "　" + v.actor}
+                  </strong>
                   <small>
                     {questionNumber(v)}
                     {v.time ? "　" + v.time : ""}
                   </small>
                 </div>
-                <p className="rp-q">{v.q}</p>
+                <p className="rp-q">{highlightQuote(v.q, words)}</p>
                 <blockquote>{highlightQuote(v.txt, words)}</blockquote>
                 {v.follow && (
                   <>
-                    <p className="rp-q">追问　{v.probe}</p>
-                    <blockquote>{v.follow}</blockquote>
+                    <p className="rp-q">追问　{highlightQuote(v.probe ?? "", words)}</p>
+                    <blockquote>{highlightQuote(v.follow, words)}</blockquote>
                   </>
                 )}
-                {v.note && <p className="rp-q">研究员笔记　{v.note}</p>}
+                {v.note && <p className="rp-q">研究员笔记　{highlightQuote(v.note, words)}</p>}
                 <div className="between wrap">
                   <Btn
                     id={"review-" + v.key}
@@ -287,7 +334,7 @@ export function Evidence({
             </small>
           )}
           <small>
-            本组已核对 {count} / {clips.length} 条
+            本次阅读已核对 {count} / {clips.length} 条
           </small>
           {results.some((v) => !reviewed.includes(v.key)) && (
             <Btn id="next-unchecked" c="text" act={jumpOpen}>

@@ -23,3 +23,11 @@
 .itv-studio .rp-check.rp-done>span{color:var(--white);background:var(--ink);border-color:var(--ink)}
 .itv-studio .itv-doc .btn.rp-check svg{width:13px;height:13px}
 .itv-studio .rp-item:focus{outline:2px solid var(--main);outline-offset:-2px;border-radius:6px;padding-inline:8px}.itv-studio .rp-foot .answer-progress{margin:0 0 6px}.itv-studio .rp-foot .ev-notice{width:100%;color:var(--green)}.itv-studio .rp-item mark{background:var(--mint);color:var(--green)}.itv-studio .rp-side .ev-filter{max-height:34dvh;overflow:auto}
+.itv-studio .rp-side .source-id{color:var(--accent);font-variant-numeric:tabular-nums;margin-right:5px}
+.itv-studio .rp-side .rp-item mark{color:var(--accent);background:var(--tint);font-weight:600}
+.itv-studio .rp-side .ev-filter input[type=search]{flex:1 0 100%;min-height:38px}
+.itv-studio .rp-side .ev-filter .v8select{max-width:48%}
+.itv-studio .rp-side .ev-filter [role=status]{font-size:12px;color:var(--mut);margin-left:auto}
+.itv-studio .rp-side .ev-filter{background:var(--paper);gap:8px 12px;padding:14px 22px}
+.itv-studio .rp-side .rp-check.rp-done>span{background:var(--accent);border-color:var(--accent)}
+.itv-studio .rp-side .rp-item:focus{outline-color:var(--accent)}

@@ -1,5 +1,9 @@
 # 会话交接 — Sprint 04/06
 
+## 2026-12-21 · [#8540 访谈报告十轮体验复核](./evidence/itv-8540-ux.md)
+
+用 `node apps/web/scripts/verify-interview-journeys.cjs ux` 重跑十轮检查。完整导出每次单独选择备注。访客样本与模型替身的验证范围见记录。
+
 ## 2026-12-20 · 工作台报告交接 [#8540](https://github.com/boardx/workspacex/issues/8540)
 
 - 入口位于 Studio 的模拟报告与真人报告。分析接口为 `POST /interviews/digital/:interviewId/studio/report`，使用工作区已保存的私有材料。真人模型分析要求在报告中主动确认。

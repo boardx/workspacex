@@ -118,10 +118,12 @@ const excerpt = (value: string, max: number) => {
   return chars.length <= max ? chars.join("") : chars.slice(0, max - 1).join("") + "…";
 };
 
-function extract(c: Clip, n: number) {
+function extract(c: Clip, n: number, simulation: boolean) {
   // Never normalize or add ellipses inside a quotation. n stays tied to the
   // original source index even if ranking/filtering changes the display order.
-  const text = c.txt.trim();
+  const raw = c.txt.trim();
+  // Omit the repeated guest simulation prompt before detecting sentence boundaries.
+  const text = simulation && raw.replace(/^以[^，]{1,60}的视角，我会先复盘「[^」]+」中的/u, "") || raw;
   const lens = lenses.find((l) => l.cue.test(text));
   const at = lens ? text.search(lens.cue) : 0;
   const start = text.slice(0, at).split(/[。！？\n]/u).pop() ?? "";
@@ -134,7 +136,8 @@ function extract(c: Clip, n: number) {
   const candidate = Array.from(window).slice(0, 72).join("");
   const boundary = Math.max(candidate.lastIndexOf("，"), candidate.lastIndexOf("；"));
   const quote = (candidate.length < window.length && boundary > before.length ? candidate.slice(0, boundary) : candidate).trim();
-  return { c, n, quote, lens: lens ?? general };
+  const clean = quote.replace(/^[」”』，、。；]+/u, "").trim();
+  return { c, n, quote: clean || quote, lens: lens ?? general };
 }
 type Source = ReturnType<typeof extract>;
 
@@ -161,7 +164,7 @@ function comparison(sources: Source[]) {
 }
 
 function identify(c: Clip, sim: boolean) {
-  return sim ? excerpt(c.actor.trim() || c.person.trim() || "数字专家", 22) : excerpt(c.person.trim() || "受访者", 16);
+  return sim ? excerpt(c.actor.split(" · ")[0]?.trim() || c.person.trim() || "数字专家", 22) : excerpt(c.person.trim() || "受访者", 16);
 }
 
 function topicFor(name: string, brief: string, first: Clip) {
@@ -174,7 +177,7 @@ function topicFor(name: string, brief: string, first: Clip) {
 // Caller supplies only the matching, permitted answers of a frozen guide.
 // This is a local reading aid, not a replacement for a successful model result.
 export function localAnalysis(kind: Kind, clips: Clip[], name: string, brief: string): Deep {
-  const sources = clips.flatMap((c, i) => c.txt.trim() ? [extract(c, i + 1)] : []);
+  const sources = clips.flatMap((c, i) => c.txt.trim() ? [extract(c, i + 1, kind === "sim")] : []);
   if (!sources.length) throw new RangeError("没有可供分析的回答");
   const sim = kind === "sim";
   const people = new Set(sources.map((s) => s.c.person.trim())).size;
@@ -204,7 +207,7 @@ export function localAnalysis(kind: Kind, clips: Clip[], name: string, brief: st
   const contrast = peer
     ? same
       ? "同题回答用词一致，仍需分别核对理由及成立条件。"
-      : "两份同题材料的表述不同。" + (peer.lens !== lens
+      : "两份同题回答的完整表述有差别。" + (peer.lens !== lens
         ? "复核 " + who + " 的回答时关注" + lens.focus + "，复核 " + identify(peer.c, sim) + " 的回答时关注" + peer.lens.focus + "。"
         : "先核实各自面对的约束，再判断建议是否冲突。")
     : people > 1
@@ -214,8 +217,9 @@ export function localAnalysis(kind: Kind, clips: Clip[], name: string, brief: st
   const second = alternate?.lens ?? (lens !== general ? general : cues.reason);
   const focusLabel = excerpt(question, 28);
   const phrase = (src: Source) => {
-    const body = src.quote.replace(/^以[^，]{1,28}的视角，/u, "").replace(/[。！？]$/u, "") || src.quote;
-    return "“" + body + "”";
+    const body = (sim ? src.quote.replace(/^以[^，]{1,28}的视角，/u, "") : src.quote).replace(/[。！？]$/u, "") || src.quote;
+    const short = sim && body.split(/，再核对「/u)[0] || body;
+    return "“" + short + "”";
   };
   const anchor = phrase(lead);
   const sparse = !concrete.length;
@@ -243,7 +247,7 @@ export function localAnalysis(kind: Kind, clips: Clip[], name: string, brief: st
       count + " 道共有题可跨人核对。选取 " + selected.size + " 段原文，按关键词提出核对方向。未作答的题目不参与判断。",
     audit: Array.from(selected, ({ c, n, quote, lens: line }) => ({
       n, quote,
-      reading: "从「" + excerpt(c.q || topic, 26) + "」追查" + line.focus + "。" + line.test,
+      reading: "核实" + line.focus + "。" + line.test,
       limit: c.scope === "personal"
         ? "专属题只向 " + identify(c, sim) + " 提问，不能据此推断其他人的选择。"
         : c.follow?.trim()

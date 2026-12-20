@@ -152,3 +152,12 @@ describe("访谈报告的本地初稿", () => {
     expect(() => localAnalysis("single", [clip("P01", "  ")], "主题", "")).toThrow(RangeError);
   });
 });
+
+it("keeps real qualifications and does not mistake a question mark inside a simulated topic for a sentence break", () => {
+  const real = "先确定采购，再核对「发票」是否完整。";
+  expect(draft("group", [clip("P01", real)]).verdict).toContain("再核对「发票」是否完整");
+  const txt = "以行业顾问的视角，我会先复盘「谁来决定？」中的第一次关键选择，区分谁做决定、谁承担结果。";
+  const sim = draft("sim", [clip("S01", txt)]);
+  expect(sim.verdict).not.toContain("“」");
+  expect(txt).toContain(sim.audit[0]?.quote);
+});
