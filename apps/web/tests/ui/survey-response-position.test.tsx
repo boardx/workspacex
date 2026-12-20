@@ -86,3 +86,14 @@ it("leaves text editing, shortcuts, composition and unsaved reasons untouched", 
   expect(details()).toHaveTextContent("row-1 ·");
   expect(screen.getByLabelText("排除分析原因")).toHaveValue("需复核");
 });
+
+it("recovers from an empty review queue and restores the complete export scope", () => {
+  show(1);
+  fireEvent.click(button("待复核 0"));
+  expect(screen.getByText("没有符合条件的答卷。")).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
+  fireEvent.click(button("清除全部条件"));
+  expect(screen.getByLabelText("搜索答卷")).toHaveFocus();
+  expect(screen.getByLabelText("选择答卷 row-1")).toBeVisible();
+  expect(button("导出 CSV")).toBeEnabled();
+});

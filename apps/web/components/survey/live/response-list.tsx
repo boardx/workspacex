@@ -159,6 +159,7 @@ export function LiveResponseList({
   }
   function clearSearch() {
     setQuery("");
+    setSelectedIds([]);
     setPage(0);
     searchInput.current?.focus();
   }
@@ -171,12 +172,18 @@ export function LiveResponseList({
     const order = filter.order;
     return <th scope="col" className={css}
       aria-sort={order === asc ? "ascending" : order === desc ? "descending" : undefined}>
-      <button type="button" className="inline-flex min-h-9 items-center gap-1"
+      <button type="button" className={`inline-flex min-h-9 items-center gap-1 rounded-control focus-visible:ring-2 focus-visible:ring-ring ${order === asc || order === desc ? "font-semibold text-accent-foreground" : ""}`}
         onClick={() => changeFilter({ ...filter, order: order === desc ? asc : desc })}>
         {title}<span aria-hidden>{order === asc ? "↑" : order === desc ? "↓" : "↕"}</span>
       </button>
     </th>;
   };
+  const hasCriteria = Boolean(filterActive || query || quality !== "all");
+  const emptyResults = !filtered.length && hasCriteria && !checked.size && !filterIssue;
+  const resetFilters = <Button size="sm" variant={emptyResults ? "outline" : "ghost"}
+    onClick={() => { clearSearch(); setQuality("all"); setFilter(emptyResponseFilter); }}>
+    {en ? "Clear all filters" : "清除全部条件"}
+  </Button>;
   const exportDisabled = busy || exporting || !exportRows.length;
   return (
     <section aria-label={summary ? undefined : t("survey.results.responseList")} data-testid="survey-response-review-layout" className="grid grid-cols-1 items-start gap-4 p-3 sm:p-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -198,7 +205,8 @@ export function LiveResponseList({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div role="group" aria-label={t("survey.results.responseGroups")} className="flex flex-wrap gap-2">
                 {([['all', t("survey.results.allCount", { count: responses.length })], ['normal', t("survey.results.validCount", { count: normal })], ['review', t("survey.results.reviewCount", { count: review })], ['excluded', t("survey.results.excludedCount", { count: excluded })]] as const).map(([value, label]) =>
-                  <Button key={value} size="sm" variant={quality === value ? 'primary' : 'outline'} aria-pressed={quality === value}
+                  <Button key={value} size="sm" variant="outline"
+                    className="tabular-nums aria-pressed:border-accent-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground" aria-pressed={quality === value}
                     onClick={() => {
                       if (quality !== value) setSelectedIds([]);
                       setQuality(value);
@@ -207,7 +215,7 @@ export function LiveResponseList({
                 )}
               </div>
               <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:max-w-lg">
-                <div className="relative min-w-0 flex-1">
+                <div className="relative min-w-0 flex-[1_1_11rem]">
                   <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15} />
                   <Input
                     ref={searchInput}
@@ -240,18 +248,22 @@ export function LiveResponseList({
             </div>
             {panel === "filters" && <ResponseFilters questions={questions} value={filter} onChange={changeFilter}
               latest={responses.reduce((time,r) => Math.max(time, Date.parse(r.submittedAt)), -Infinity)} />}
-            {(filterActive || query || quality !== "all" || checked.size > 0) && <div className="flex flex-wrap items-center gap-2">
+            {(filterActive || (hasCriteria && !emptyResults) || checked.size > 0) && <div className="flex flex-wrap items-center gap-2">
               {checked.size > 0 && <Button variant={narrowed ? "secondary" : "outline"} size="sm" aria-pressed={narrowed}
                 onClick={() => { setOnlyChecked(!narrowed); setPage(0); }}>
                 {en ? "Selected only" : "只看勾选"}
               </Button>}
               {filterActive && <FilterTags value={filter} questions={questions} onChange={changeFilter} />}
-              {(filterActive || query || quality !== "all") && <Button size="sm" variant="ghost"
-                onClick={() => { clearSearch(); setSelectedIds([]); setQuality("all"); setFilter(emptyResponseFilter); }}>
-                {en ? "Clear all filters" : "清除全部条件"}
-              </Button>}
+              {hasCriteria && !emptyResults && resetFilters}
             </div>}
             {filterIssue && <p role="alert" className="text-12 text-destructive">{t(filterIssue)}</p>}
+            {emptyResults && (
+              <div className="flex flex-col items-center gap-3 rounded-card bg-muted px-4 py-8">
+                <p role="status" className="text-14 font-medium">{t("survey.results.noMatches")}</p>
+                {resetFilters}
+              </div>
+            )}
+            <div hidden={emptyResults} className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-12 text-muted-foreground">
                 {filterActive && <span>{t("survey.results.filterActive")} · </span>}
@@ -288,11 +300,11 @@ export function LiveResponseList({
               <table className="w-full text-left text-12 tabular-nums">
                 <thead>
                   <tr className="border-b border-border bg-muted text-muted-foreground">
-                    <th className="w-12 px-1 text-center"><input type="checkbox" aria-label={t("survey.results.selectPage")} disabled={!visibleRows.length} checked={visibleRows.length > 0 && selectedOnPage === visibleRows.length}
+                    <th className="w-12 px-1 text-center"><label className="inline-flex size-10 cursor-pointer items-center justify-center"><input className="size-4 accent-accent-foreground" type="checkbox" aria-label={t("survey.results.selectPage")} disabled={!visibleRows.length} checked={visibleRows.length > 0 && selectedOnPage === visibleRows.length}
                       ref={node => { if (node) node.indeterminate = selectedOnPage > 0 && selectedOnPage < visibleRows.length; }}
                       onChange={(event) => setSelectedIds((current) => event.target.checked
                         ? [...new Set([...current, ...visibleRows.map((response) => response.id)])]
-                        : current.filter((id) => !visibleRows.some((response) => response.id === id)))} /></th>
+                        : current.filter((id) => !visibleRows.some((response) => response.id === id)))} /></label></th>
                     <th className="hidden p-3 sm:table-cell">{t("survey.results.id")}</th>
                     {sortHeader(t("survey.results.submittedAt"), "oldest", "newest")}
                     {sortHeader(t("survey.results.duration"), "shortest", "longest", "hidden sm:table-cell")}
@@ -308,8 +320,8 @@ export function LiveResponseList({
                     const number = offset < 0 ? r.id.slice(0, 12) :
                       <span className="break-all">{r.id.slice(0, offset)}<mark>{r.id.slice(offset, offset+searchTerm.length)}</mark>{r.id.slice(offset+searchTerm.length)}</span>;
                     return <React.Fragment key={r.id}>
-                      <tr className={`border-b border-border last:border-0 transition-colors hover:bg-muted motion-reduce:transition-none ${checked.has(r.id) ? 'bg-accent' : selected === r.id ? 'bg-muted' : ''}`}>
-                        <td className="p-1 text-center"><label className="inline-flex size-10 cursor-pointer items-center justify-center"><input type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={checked.has(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></label></td>
+                      <tr className={`border-b border-border last:border-0 transition-colors motion-reduce:transition-none ${checked.has(r.id) ? 'bg-accent' : selected === r.id ? 'bg-muted' : 'hover:bg-muted focus-within:bg-muted'}`}>
+                        <td className="p-1 text-center"><label className="inline-flex size-10 cursor-pointer items-center justify-center"><input className="size-4 accent-accent-foreground" type="checkbox" aria-label={t("survey.results.selectResponse", { id: r.id })} checked={checked.has(r.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, r.id])] : current.filter((id) => id !== r.id))} /></label></td>
                         <td className="hidden p-3 font-mono sm:table-cell">{number}</td>
                         <td className="pr-2">
                           <span className="block break-all font-mono sm:hidden">{number}</span>
@@ -319,7 +331,13 @@ export function LiveResponseList({
                           </span>
                         </td>
                         <td className="hidden sm:table-cell">{t("survey.results.seconds", { count: r.durationSeconds })}</td>
-                        <td className="pr-2">{r.analysis === "excluded" ? t("survey.results.excluded") : r.quality === "normal" ? t("survey.results.valid") : t("survey.results.review")}</td>
+                        <td className="pr-2">
+                          <span className={`inline-flex items-center gap-1.5 font-medium before:size-1.5 before:shrink-0 before:rounded-full ${
+                            r.analysis === "excluded" ? "before:bg-muted-foreground" : r.quality === "normal" ? "before:bg-success" : "before:bg-warning"
+                          }`}>
+                            {r.analysis === "excluded" ? t("survey.results.excluded") : r.quality === "normal" ? t("survey.results.valid") : t("survey.results.review")}
+                          </span>
+                        </td>
                         <td className="pr-2 text-right">
                           <Button
                             size="xs"
@@ -350,7 +368,7 @@ export function LiveResponseList({
                 </tbody>
               </table>
             </div>
-            {filtered.length === 0 && (
+            {!emptyResults && filtered.length === 0 && (
               <p className="py-12 text-center text-muted-foreground">{t("survey.results.noMatches")}</p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -372,6 +390,7 @@ export function LiveResponseList({
                   setPageSize(size);
                 }} />
             </div>
+            </div>
           </div>
           {item && (
             <section
@@ -391,7 +410,7 @@ export function LiveResponseList({
                 e.stopPropagation();
                 selectResponse(adjacent.id);
               }}
-              className="min-w-0 break-words rounded-lg border border-border bg-card p-5"
+              className="min-w-0 rounded-card border border-border bg-card p-3 [overflow-wrap:anywhere] sm:p-5"
             >
               <div className="flex flex-wrap justify-between gap-2">
                 <h2 ref={detailsTitle} tabIndex={-1} className="text-16 font-semibold">{t("survey.results.responseDetails")}</h2>
@@ -405,6 +424,9 @@ export function LiveResponseList({
                     disabled={selectedIndex < 0 || selectedIndex >= filtered.length - 1} onClick={() => selectResponse(filtered[selectedIndex + 1]!.id)}>{t("survey.results.next")}</Button>
                 </div>
               </div>
+              <p className="mt-1 hidden text-12 text-muted-foreground sm:block">
+                {en ? "← → Switch responses · Esc Close details" : "← → 切换答卷 · Esc 收起详情"}
+              </p>
               <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <div className="flex min-w-0 flex-wrap gap-2">
                   {!readOnly && previousReview && <Button variant="outline" disabled={busy} onClick={() => selectResponse(previousReview.id)}>
