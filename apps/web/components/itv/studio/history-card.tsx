@@ -19,6 +19,7 @@ export function InterviewCard({
   filter: (tag: string) => void;
 }) {
   const { mode, stage, summary, brief } = card.data;
+  const topic = brief.trim() || item.topic || "";
   const sim = mode === "sim";
   const report = summary.reportReady === true;
   const inReport = report && stage.endsWith("-report");
@@ -68,13 +69,13 @@ export function InterviewCard({
         <h2>
           <Link
             title={item.name}
-            className="truncate transition-colors hover:text-primary hover:underline"
+            className="line-clamp-2 break-words transition-colors hover:text-primary hover:underline"
             href={href}
           >
             {item.name}
           </Link>
         </h2>
-        <p title={brief}>{brief}</p>
+        <p className="break-words" title={topic}>{topic}</p>
         <div className="h-tags">
           {item.tags.map((tag) => (
             <button type="button" key={tag} onClick={() => filter(tag)}>

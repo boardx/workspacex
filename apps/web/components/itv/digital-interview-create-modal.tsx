@@ -8,11 +8,12 @@ export function DigitalInterviewCreateModal({
   open,
   onOpenChange,
   ...props
-}: Omit<StartProps, "identity" | "started" | "back" | "onBusy"> & {
+}: Omit<StartProps, "identity" | "started" | "back" | "onBusy" | "escapeRef"> & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const [busy, setBusy] = React.useState(false);
+  const escape = React.useRef<() => void>(null);
   const focus = React.useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root
@@ -28,18 +29,13 @@ export function DigitalInterviewCreateModal({
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
-            const confirmation = document.querySelector<HTMLDialogElement>(
-              '[data-testid="screen-start"] dialog[open]',
-            );
-            if (confirmation) confirmation.close();
-            else document.querySelector<HTMLButtonElement>('[data-testid="cancel-start"]')?.click();
+            if (e.isComposing) return;
+            escape.current?.();
           }}
           onOpenAutoFocus={(e) => {
             focus.current = document.activeElement as HTMLElement;
             e.preventDefault();
-            const input = document.getElementById("itv-create-name") as HTMLInputElement | null;
-            input?.focus();
-            input?.select();
+            document.getElementById("itv-topic")?.focus();
           }}
           onCloseAutoFocus={(e) => {
             if (focus.current?.isConnected) {
@@ -48,7 +44,7 @@ export function DigitalInterviewCreateModal({
             }
           }}
         >
-          <Start {...props} back={() => onOpenChange(false)} onBusy={setBusy} />
+          <Start {...props} escapeRef={escape} back={() => onOpenChange(false)} onBusy={setBusy} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Locale } from "../locale";
 
 // Private working copies can contain several participants' transcripts.
 // Audio bytes are not part of the studio protocol.
@@ -50,6 +51,24 @@ export const SaveDigitalInterviewStudio = z.object({
 
 const readErrors = ["NO_INTERVIEW_ACCESS", "DEPENDENCY_UNAVAILABLE"] as const;
 export const digitalStudioOperations = {
+  /** Stateless suggestions before creating a draft. The display name is never the interview topic. */
+  suggestInterviewNames: {
+    method: "POST", path: "/interviews/digital/name-suggestions",
+    in: z.object({
+      // Keep the naming request small even for a pasted brief. This projection never edits the saved topic.
+      topic: card.shape.brief.trim().min(1).refine(value => validDocument(value))
+        .transform(value => value.slice(0, 8_000).replace(/[\uD800-\uDBFF]$/, "")),
+      projectId: z.string().trim().min(1).max(256).nullable(),
+      locale: Locale,
+    }).strict(),
+    out: z.object({
+      names: z.array(z.string().trim().min(1).max(60)
+        .refine(value => validDocument(value) && !/[\r\n\u2028\u2029]/.test(value)))
+        .length(3)
+        .refine(names => new Set(names.map(name => name.normalize("NFKC").replace(/\s+/g, "").toLowerCase())).size === names.length),
+    }).strict(),
+    err: [...readErrors, "DIGITAL_INTERVIEW_INPUT_INVALID", "AI_GENERATION_UNAVAILABLE"],
+  },
   listDigitalInterviewStudios: {
     method: "GET", path: "/interviews/digital-studios",
     in: z.object({}).strict(),

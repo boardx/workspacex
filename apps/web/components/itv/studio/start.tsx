@@ -1,15 +1,29 @@
 "use client";
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Title as DialogTitle } from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Bot, ChevronRight, Mic, BookOpen } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  ChevronRight,
+  Mic,
+  BookOpen,
+  Folder,
+  ChevronDown,
+  Undo2,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { tagInputLimits, interview } from "@repo/contracts";
-import { TagField, commitDraft } from "@/components/ui/tag-input";
+import { TagInput, commitDraft } from "@/components/ui/tag-input";
 import { withProjectId } from "@/components/project/project-breadcrumb";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { useI18n } from "@/lib/i18n/provider";
@@ -19,14 +33,18 @@ import {
   type DigitalInterviewWorkflowView,
   type InterviewScope,
 } from "@/lib/itv-guest-runtime";
-import { StudioHeader } from "./studio-header";
+import { NameSuggestions, moveChoice } from "./start-suggestions";
 import { studioScope, putStudio, type StudioRecord } from "./studio-store";
 import type { StudioData } from "./studio-types";
 import "./studio.css";
+import "./start.css";
 
-const limits = tagInputLimits(interview.DigitalInterviewDraftInput.shape.tags);
+const emptyTags = new Map<string, number>();
+const limits = tagInputLimits(interview.DigitalInterviewStudioCard.shape.data.shape.tags);
 export type StartProps = {
   projectId?: string | null;
+  escapeRef?: React.Ref<() => void>;
+  knownNames?: readonly string[];
   knownTags?: ReadonlyMap<string, number>;
   expertId?: string;
   back: () => void;
@@ -37,28 +55,63 @@ export type StartProps = {
 
 export function Start({
   projectId = null,
-  knownTags,
+  knownTags = emptyTags,
+  knownNames = [],
+  escapeRef,
   expertId,
   back,
   identity,
   started,
   onBusy,
 }: StartProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const examples = [
+    { title: t("itv.start.inviteTitle"), topic: t("itv.start.invite") },
+    { title: t("itv.start.purchaseTitle"), topic: t("itv.start.purchase") },
+    { title: t("itv.start.renewalTitle"), topic: t("itv.start.renewal") },
+  ];
   const router = useRouter();
   const scopeKey = studioScope(useOptionalSession()?.session);
-  const [name, setName] = React.useState(identity?.name ?? t("itv.create.untitled"));
-  const original = React.useRef(name),
-    goal = React.useRef<HTMLTextAreaElement>(null),
-    leave = React.useRef<HTMLDialogElement>(null);
+  const [manualName, setManualName] = React.useState<string | null>(identity?.name ?? null);
+  const [prior, setPrior] = React.useState<string | null>();
+  const goal = React.useRef<HTMLTextAreaElement>(null);
+  const leave = React.useRef<HTMLDialogElement>(null);
+  const replace = React.useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = React.useState("");
+  const [popup, setPopup] = React.useState<"examples" | "names" | "tags" | null>(null);
+  const nameContext = JSON.stringify([projectId, scopeKey, locale]);
+  const [requestedContext, setRequestedContext] = React.useState<string>();
+  const namesOpen = popup === "names" && requestedContext === nameContext;
+  React.useEffect(() => {
+    if (popup === "names" && !namesOpen) setPopup(null);
+  }, [namesOpen, popup]);
+  const root = React.useRef<HTMLDivElement>(null);
   const [missing, setMissing] = React.useState(false);
   const [tags, setTags] = React.useState<readonly string[]>(identity?.tags ?? []);
   const [brief, setBrief] = React.useState(identity?.topic ?? "");
   const [tagDraft, setTagDraft] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
+  const [saving, setSaving] = React.useState<StudioData["mode"]>();
+  const busy = !!saving;
+  const savingNow = React.useRef(false);
+  // Keep the fallback derived until the user edits the title or accepts a suggestion.
+  const topic = brief.trim();
+  const defaultName =
+    examples.find((e) => e.topic === topic)?.title ??
+    (
+      topic
+        .split(/[。！？!?\n]/u)
+        .find((s) => s.trim())
+        ?.trim() || topic
+    )
+      .slice(0, 60)
+      .replace(/[\uD800-\uDBFF]$/u, "");
+  const name = manualName ?? defaultName;
+  const invalidName = manualName !== null && !name.trim();
+  const duplicate =
+    !!name.trim() && knownNames.some((n) => n.trim().toLowerCase() === name.trim().toLowerCase());
+  const [error, setError] = React.useState<"itv.start.conflict" | "itv.start.saveFailed">();
   const [failure, setFailure] = React.useState<import("@/lib/i18n/messages").MessageKey>();
-  const message = failure ? t("itv.create.failure", { detail: t(failure) }) : error;
+  const message = failure ? t("itv.create.failure", { detail: t(failure) }) : error ? t(error) : "";
   const [pendingId, setPendingId] = React.useState(identity?.interviewId);
   const [restore, setRestore] = React.useState<string | null>(null);
   const attempt = React.useRef<{
@@ -67,16 +120,50 @@ export function Start({
   } | null>(null);
   const errorRef = React.useRef<HTMLParagraphElement>(null);
   const nameInput = React.useRef<HTMLInputElement>(null);
+  const locked = busy || !!pendingId;
+  const clearFailure = () => {
+    setError(undefined);
+    setFailure(undefined);
+  };
+  const updateTopic = (value: string, allowUndo = false) => {
+    if (popup === "names") setPopup(null);
+    setRestore(allowUndo ? brief : null);
+    setBrief(value);
+    setMissing(false);
+    clearFailure();
+  };
+  const applyExample = (value: string) => {
+    setPopup(null);
+    updateTopic(value, true);
+    goal.current?.focus();
+  };
+  const closePanel = (escape = false) => {
+    if (popup === "tags") {
+      if (!escape) setTags(commitDraft(tags, tagDraft, limits));
+      setTagDraft("");
+    }
+    if (escape)
+      root.current
+        ?.querySelector<HTMLButtonElement>('[data-panel="' + popup + '"][aria-expanded=true]')
+        ?.focus();
+    setPopup(null);
+  };
+  const closeOutside = (event: React.SyntheticEvent) => {
+    if (popup && event.target instanceof Element && !event.target.closest('[data-panel="' + popup + '"]'))
+      closePanel();
+  };
   React.useEffect(() => {
-    if (identity) nameInput.current?.blur();
-  }, [identity]);
+    if (popup === "examples") root.current?.querySelector<HTMLButtonElement>(".samples button")?.focus();
+    if (popup === "tags")
+      root.current?.querySelector<HTMLInputElement>(".label-popup input:not(:disabled)")?.focus();
+  }, [popup]);
   React.useEffect(() => {
     if (message) errorRef.current?.focus();
   }, [message]);
   const cancel = () => {
     if (busy) return;
     if (
-      name !== original.current ||
+      name !== (identity?.name ?? "") ||
       brief !== (identity?.topic ?? "") ||
       tagDraft ||
       (!identity && tags.length)
@@ -84,14 +171,22 @@ export function Start({
       return leave.current?.showModal();
     back();
   };
+  const escape = () => {
+    if (leave.current?.open) leave.current.close();
+    else if (replace.current?.open) replace.current.close();
+    else if (popup) closePanel(true);
+    else cancel();
+  };
+  React.useImperativeHandle(escapeRef, () => escape);
+  const validateTopic = () => {
+    if (topic) return true;
+    setMissing(true);
+    goal.current?.focus();
+    return false;
+  };
   async function launch(mode: StudioData["mode"]) {
-    if (busy || !name.trim()) return;
-    setFailure(undefined);
-    if (!brief.trim()) {
-      setMissing(true);
-      goal.current?.focus();
-      return;
-    }
+    if (savingNow.current || !validateTopic() || invalidName) return;
+    setPopup(null);
     const chosen = identity?.tags ?? commitDraft(tags, tagDraft, limits);
     const scope: InterviewScope = projectId
       ? { kind: "project", projectId, researchProjectId: null }
@@ -100,9 +195,10 @@ export function Start({
     const fingerprint = JSON.stringify(payload);
     if (attempt.current?.fingerprint !== fingerprint)
       attempt.current = { fingerprint, requestId: crypto.randomUUID() };
-    setBusy(true);
+    savingNow.current = true;
+    setSaving(mode);
     onBusy?.(true);
-    setError("");
+    clearFailure();
     let id = pendingId;
     try {
       if (!id) {
@@ -111,6 +207,10 @@ export function Start({
           requestId: attempt.current.requestId,
         });
         id = created.interviewId;
+        // A retry may change the topic, but the draft metadata has already been persisted.
+        setManualName(payload.name);
+        setTags(payload.tags);
+        setTagDraft("");
         setPendingId(id);
       }
       const data: StudioData = {
@@ -126,14 +226,15 @@ export function Start({
       if (started) started(record);
       else router.push(withProjectId("/itv/" + encodeURIComponent(id) + "/setup", projectId));
     } catch (cause) {
-      setBusy(false);
+      savingNow.current = false;
+      setSaving(undefined);
       onBusy?.(false);
       if (cause instanceof ApiError && cause.status === 409) {
-        setError("此访谈已有保存的内容，请从历史访谈重新打开。");
+        setError("itv.start.conflict");
         return;
       }
       if (id) {
-        setError("访谈已创建，工作区保存失败。请重试，或从历史访谈继续设置。");
+        setError("itv.start.saveFailed");
         return;
       }
       const detail =
@@ -149,264 +250,434 @@ export function Start({
   }
   return (
     <div className="itv-studio">
-      <div className="v2 hub start" data-testid="screen-start">
-        <StudioHeader
-          title={identity?.name ?? t("itv.new")}
-          back={cancel}
-          status={
-            <small data-testid="itv-create-scope">
-              {projectId ? t("itv.create.project") : t("itv.create.independent")}
-            </small>
+      <div
+        className="v2 hub composer"
+        ref={root}
+        data-testid="screen-start"
+        onPointerDownCapture={closeOutside}
+        onFocusCapture={closeOutside}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+          if (event.key === "Escape" && !escapeRef && !leave.current?.open && !replace.current?.open) {
+            event.preventDefault();
+            escape();
           }
-        />
-        <div className="newform">
-          <dialog className="exit-check" ref={leave} aria-label="放弃编辑">
-            <h2>放弃尚未保存的内容？</h2>
-            <p>返回后，本次填写的内容将丢失。</p>
-            <div className="row">
-              <button className="btn thin" onClick={() => leave.current?.close()}>
-                继续编辑
-              </button>
-              <button
-                className="btn black"
-                onClick={() => {
-                  leave.current?.close();
-                  back();
-                }}
-              >
-                放弃并返回
-              </button>
-            </div>
-          </dialog>
+          if (
+            event.key === "Enter" &&
+            (event.metaKey || event.ctrlKey) &&
+            !popup &&
+            !leave.current?.open &&
+            !replace.current?.open
+          ) {
+            event.preventDefault();
+            root.current?.querySelector<HTMLButtonElement>(".routes button")?.focus();
+          }
+        }}
+      >
+        <header>
+          <div className="brand">
+            <Image src="/favicon-32x32.png" alt="" width={27} height={27} />
+            WorkspaceX
+          </div>
+          <span className="head-divider" />
           <Button
             variant="ghost"
+            className="backlink"
             data-testid="cancel-start"
-            className="btn plain backhome"
             disabled={busy}
             onClick={cancel}
           >
             <ArrowLeft />
-            返回{expertId ? "专家列表" : "历史访谈"}
+            {expertId ? t("itv.experts.back") : t("itv.back")}
           </Button>
-          <div className="between">
-            {identity ? (
-              <h1>访谈设计</h1>
-            ) : (
-              <DialogTitle asChild>
-                <h1>{t("itv.new")}</h1>
-              </DialogTitle>
-            )}
-            <Button
-              variant="ghost"
-              className="btn thin"
-              disabled={busy}
-              onClick={() => {
-                setMissing(false);
-                if (restore !== null) {
-                  setBrief(restore);
-                  setRestore(null);
-                } else {
-                  setRestore(brief);
-                  setBrief(
-                    "回顾新团队第一次邀请成员的经历，找出用户在哪一步停下、担心什么，以及怎样判断改进是否有效。",
-                  );
-                }
-                setError("");
-              }}
-            >
-              <BookOpen />
-              {restore !== null ? "恢复原文" : "填入目标示例"}
-            </Button>
+          <div className="where" data-testid="itv-create-scope">
+            <Folder />
+            <span>{projectId ? t("itv.create.project") : t("itv.create.independent")}</span>
           </div>
-          <div className="setup">
-            <div className="twofields">
-              <div>
-                <div className="label-line">
-                  <Label htmlFor="itv-create-name">{t("itv.create.name")}</Label>
-                  <small>{pendingId ? "" : name.length + " / 60"}</small>
+        </header>
+        <main>
+          {identity ? (
+            <h1>{t("itv.start.design")}</h1>
+          ) : (
+            <DialogTitle asChild>
+              <h1>{t("itv.new")}</h1>
+            </DialogTitle>
+          )}
+          <div className="field-line">
+            <Label htmlFor="itv-topic">{t("itv.brief.topic")}</Label>
+            <div className="pop-base">
+              <Button
+                variant="ghost"
+                className="tool"
+                disabled={busy}
+                data-testid="use-example"
+                data-panel="examples"
+                aria-expanded={popup === "examples"}
+                aria-controls={popup === "examples" ? "samples" : undefined}
+                onClick={() => setPopup(popup === "examples" ? null : "examples")}
+              >
+                <BookOpen />
+                {t("itv.start.examples")}
+                <ChevronDown />
+              </Button>
+              {popup === "examples" && (
+                <div
+                  className="popup samples"
+                  data-panel="examples"
+                  id="samples"
+                  role="group"
+                  aria-label={t("itv.start.examples")}
+                  onKeyDown={moveChoice}
+                >
+                  {examples.map(({ title, topic: value }, index) => (
+                    <Button
+                      key={title}
+                      variant="ghost"
+                      data-testid={"sample-" + index}
+                      onClick={() => {
+                        setPopup(null);
+                        if (topic && brief !== value) {
+                          setSelected(value);
+                          replace.current?.showModal();
+                        } else applyExample(value);
+                      }}
+                    >
+                      <strong>{title}</strong>
+                      <span>{value}</span>
+                    </Button>
+                  ))}
                 </div>
+              )}
+            </div>
+          </div>
+          <div className={"writing" + (missing ? " invalid" : "")}>
+            <Textarea
+              id="itv-topic"
+              data-testid="goal"
+              ref={goal}
+              required
+              aria-required
+              aria-invalid={missing}
+              aria-describedby={missing ? "goal-error" : "goal-help"}
+              maxLength={65536}
+              value={brief}
+              disabled={busy}
+              onChange={(e) => updateTopic(e.target.value)}
+              placeholder={t("itv.start.hint")}
+            />
+            <div className="editbar">
+              {restore !== null && (
+                <Button
+                  variant="ghost"
+                  className="tool"
+                  data-testid="undo"
+                  disabled={busy}
+                  onClick={() => {
+                    updateTopic(restore);
+                    goal.current?.focus();
+                  }}
+                >
+                  <Undo2 />
+                  {restore ? t("itv.start.restore") : t("itv.start.undo")}
+                </Button>
+              )}
+              {brief.length >= 64000 && <small>{brief.length} / 65536</small>}
+              {brief && (
+                <Button
+                  variant="ghost"
+                  className="tool"
+                  data-testid="clear"
+                  disabled={busy}
+                  onClick={() => applyExample("")}
+                >
+                  {t("itv.start.clear")}
+                </Button>
+              )}
+            </div>
+          </div>
+          {missing ? (
+            <div className="err" role="alert" id="goal-error">
+              {t("itv.start.missing")}
+            </div>
+          ) : (
+            <div className="privacy" id="goal-help">
+              <ShieldCheck />
+              {t("itv.start.privacy")}
+            </div>
+          )}
+          <div className="meta-row">
+            <div className="name-field">
+              <div className="field-line">
+                <Label htmlFor="itv-create-name">{t("itv.create.name")}</Label>
+                {!pendingId && (
+                  <div className="name-tools">
+                    <Button
+                      variant="ghost"
+                      className="tool propose"
+                      disabled={busy}
+                      data-panel="names"
+                      data-testid="ai-name"
+                      aria-expanded={namesOpen}
+                      aria-controls={namesOpen ? "name-options" : undefined}
+                      onClick={() => {
+                        if (!validateTopic()) return;
+                        setRequestedContext(nameContext);
+                        setPopup(namesOpen ? null : "names");
+                      }}
+                    >
+                      <Sparkles />
+                      {t("itv.start.ai")}
+                    </Button>
+                    {prior !== undefined && (
+                      <Button
+                        variant="ghost"
+                        className="tool"
+                        disabled={busy}
+                        data-testid="undo-name"
+                        onClick={() => {
+                          setManualName(prior);
+                          setPrior(undefined);
+                          nameInput.current?.focus();
+                        }}
+                      >
+                        <Undo2 />
+                        {t("itv.start.undo")}
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className={"namebox" + (invalidName ? " invalid" : "")}>
                 <Input
-                  id="itv-create-name"
-                  disabled={busy || !!pendingId}
                   ref={nameInput}
+                  id="itv-create-name"
                   data-testid="itv-create-name"
+                  required
+                  aria-required
+                  disabled={locked}
                   maxLength={60}
                   value={name}
                   onChange={(e) => {
-                    setName(e.target.value);
-                    setError("");
+                    setManualName(e.target.value);
+                    setPrior(undefined);
+                    clearFailure();
+                    setPopup(null);
                   }}
-                  aria-required
-                  aria-invalid={!name.trim()}
-                  aria-describedby={!name.trim() ? "itv-create-name-hint" : undefined}
-                  placeholder={t("itv.create.placeholder")}
+                  aria-invalid={invalidName}
+                  aria-describedby="itv-create-name-hint"
+                  placeholder={t("itv.start.placeholder")}
                 />
-                {!name.trim() && (
-                  <small className="error" id="itv-create-name-hint">
-                    {t("itv.create.nameRequired")}
-                  </small>
-                )}
+                {name.length >= 45 && <small>{name.length} / 60</small>}
               </div>
-              <TagField
-                disabled={busy || !!pendingId}
-                value={tags}
-                onChange={setTags}
-                draft={tagDraft}
-                onDraftChange={setTagDraft}
-                knownTags={knownTags}
-                label={t("itv.create.tags")}
-                {...limits}
-                testIdPrefix="itv-create-tag"
-              />
-            </div>
-            <label>
-              研究目标 <small>必填</small>
-              <Textarea
-                data-testid="goal"
-                aria-label="研究目标"
-                aria-required
-                ref={goal}
-                aria-invalid={missing}
-                aria-describedby={missing ? "goal-help goal-error" : "goal-help"}
-                maxLength={65536}
-                value={brief}
-                disabled={busy}
-                onChange={(e) => {
-                  setMissing(false);
-                  setRestore(null);
-                  setBrief(e.target.value);
-                  setError("");
-                }}
-                placeholder="希望通过这次访谈了解什么？"
-              />
-              {missing && (
-                <small role="alert" id="goal-error" className="error">
-                  请填写研究目标，明确希望通过访谈解决的问题。
-                </small>
-              )}
-              <span className="between wrap">
-                <small id="goal-help">写明对象、场景及要做的决定。请用代号代替姓名。</small>
-                <small>{brief.length} / 65536</small>
-              </span>
-            </label>
-          </div>
-          <div className="row wrap goal-actions">
-            <button
-              className="btn thin"
-              disabled={busy}
-              onClick={() => {
-                if (restore === null) setRestore(brief);
-                setMissing(false);
-                setBrief(
-                  "复盘最近一次采购审批，了解哪些材料需要反复补交、谁决定退回，以及如何减少等待时间。",
-                );
-                goal.current?.focus();
-              }}
-            >
-              流程复盘
-            </button>
-            {!pendingId && (
-              <button
-                className="btn text"
-                disabled={busy || !brief.trim()}
-                onClick={() => {
-                  setName(
-                    brief
-                      .trim()
-                      .split(/[。！？\n]/u)[0]
-                      ?.trim()
-                      .slice(0, 60) || brief.trim().slice(0, 60),
-                  );
-                  nameInput.current?.focus();
-                  nameInput.current?.select();
-                }}
-              >
-                用目标命名
-              </button>
-            )}
-            {brief && (
-              <button
-                className="btn text"
-                disabled={busy}
-                onClick={() => {
-                  setRestore(brief);
-                  setBrief("");
-                  goal.current?.focus();
-                }}
-              >
-                清空目标
-              </button>
-            )}
-            {scopeKey === "guest" && <small>访客资料仅保存在此浏览器</small>}
-          </div>
-          <div className="between wrap modehead">
-            <h2>选择访谈方式</h2>
-            {message && (
-              <p className="error" role="alert" tabIndex={-1} ref={errorRef}>
-                {message}
-              </p>
-            )}
-          </div>
-          <div className="routes">
-            {(["sim", "real"] as const).map((mode) => {
-              const sim = mode === "sim";
-              return (
-                <div key={mode} className={sim ? "path ai-path" : "path human-path"}>
-                  <div className="between">
-                    <span className="routeicon">{sim ? <Bot /> : <Mic />}</span>
-                    <span className={"badge " + (sim ? "violet" : "yes")}>
-                      {sim ? "数字专家模拟回答" : "受访者本人回答"}
-                    </span>
-                  </div>
-                  <h2>{sim ? "模拟访谈" : "真人访谈"}</h2>
-                  <p>
-                    {sim
-                      ? "选择一位或多位数字专家，逐题模拟回答和追问。报告对照不同观点，列出待验证的假设。"
-                      : "添加多位受访者，设计共有题和个人专属题。逐人录音、校对，生成一份可回看原话的综合报告。"}
-                  </p>
-                  {sim && expertId && <div className="invited">将带入刚才选中的专家</div>}
-                  <div className="steps">
-                    {(sim
-                      ? ["选数字专家", "生成问题", "模拟问答", "报告"]
-                      : ["受访者名单", "设计提纲", "逐人录音", "综合报告"]
-                    ).map((label, i) => (
-                      <React.Fragment key={label}>
-                        {i > 0 && <ChevronRight />}
-                        {label}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="btn wide black"
-                    onClick={() => void launch(mode)}
-                    disabled={busy || !name.trim()}
-                    data-testid={"to-" + mode + "-people"}
-                  >
-                    {busy ? "正在保存…" : sim ? "创建模拟访谈" : "创建真人访谈"}
-                    <ArrowRight />
-                  </Button>
+              {namesOpen && !locked && (
+                <div data-panel="names">
+                  <NameSuggestions
+                    topic={topic}
+                    projectId={projectId}
+                    guest={scopeKey === "guest"}
+                    choose={(option) => {
+                      setPrior(manualName);
+                      setManualName(option);
+                      setPopup(null);
+                      clearFailure();
+                      nameInput.current?.focus();
+                    }}
+                  />
                 </div>
-              );
-            })}
+              )}
+              <div
+                id="itv-create-name-hint"
+                className={invalidName ? "err" : "name-hint" + (duplicate ? " duplicate" : "")}
+              >
+                {invalidName
+                  ? t("itv.create.nameRequired")
+                  : duplicate && !pendingId
+                    ? t("itv.start.duplicate")
+                    : t("itv.start.nameHint")}
+              </div>
+            </div>
+            <div className="tags-zone">
+              <div className="field-line">
+                <Label htmlFor="itv-tags">
+                  {t("itv.start.tags")} <span>{t("itv.start.optional")}</span>
+                </Label>
+              </div>
+              <Button
+                variant="ghost"
+                className="tag-launch"
+                disabled={locked}
+                data-panel="tags"
+                data-testid="open-tags"
+                id="itv-tags"
+                aria-expanded={popup === "tags"}
+                aria-controls={popup === "tags" ? "itv-tags-menu" : undefined}
+                onClick={() => (popup === "tags" ? closePanel() : setPopup("tags"))}
+              >
+                <Tag />
+                {tags.length ? (
+                  <>
+                    <span className="tag-brief">{tags[0]}</span>
+                    {tags.length > 1 && <small>+{tags.length - 1}</small>}
+                  </>
+                ) : (
+                  <span>{t("itv.start.addTags")}</span>
+                )}
+                <ChevronDown />
+              </Button>
+              {popup === "tags" && (
+                <div
+                  className="popup label-popup"
+                  data-panel="tags"
+                  id="itv-tags-menu"
+                  role="group"
+                  aria-label={t("itv.start.tags")}
+                >
+                  <div className="pop-title">
+                    <strong>{t("itv.start.tags")}</strong>
+                    <Button
+                      variant="ghost"
+                      className="tool"
+                      data-testid="done-tags"
+                      onClick={() => {
+                        closePanel();
+                        root.current?.querySelector<HTMLButtonElement>("#itv-tags")?.focus();
+                      }}
+                    >
+                      {t("itv.start.done")}
+                    </Button>
+                  </div>
+                  <TagInput
+                    disabled={locked}
+                    value={tags}
+                    onChange={setTags}
+                    draft={tagDraft}
+                    onDraftChange={setTagDraft}
+                    knownTags={knownTags}
+                    noteFor={(count) => t("itv.start.count", { count })}
+                    {...limits}
+                    testIdPrefix="itv-create-tag"
+                  />
+                </div>
+              )}
+            </div>
           </div>
-          <p className="newhint">
-            录音仅保存在当前浏览器，请在获得受访者同意后录制。转录文字需手动录入并校对。
-          </p>
-          {identity ? (
+          {scopeKey === "guest" && <div className="carry">{t("itv.start.guest")}</div>}
+          {message && (
+            <p className="err" role="alert" tabIndex={-1} ref={errorRef}>
+              {message}
+            </p>
+          )}
+          <section className="decide" aria-labelledby="choose-path">
+            <h2 id="choose-path">{t("itv.start.mode")}</h2>
+            <div className="routes">
+              {(["sim", "real"] as const).map((mode) => {
+                const sim = mode === "sim";
+                const steps = sim
+                  ? [
+                      t("itv.start.experts"),
+                      t("itv.start.questions"),
+                      t("itv.start.answers"),
+                      t("itv.start.report"),
+                    ]
+                  : [
+                      t("itv.start.people"),
+                      t("itv.start.guide"),
+                      t("itv.start.record"),
+                      t("itv.start.summary"),
+                    ];
+                return (
+                  <article
+                    key={mode}
+                    data-testid={"mode-" + mode}
+                    className={sim ? "path ai-path" : "path human-path"}
+                  >
+                    <div className="between">
+                      <span className="routeicon">{sim ? <Bot /> : <Mic />}</span>
+                      <span className={"badge " + (sim ? "violet" : "yes")}>
+                        {sim ? t("itv.start.simSource") : t("itv.start.realSource")}
+                      </span>
+                    </div>
+                    <h3>{sim ? t("itv.start.sim") : t("itv.start.real")}</h3>
+                    <p>{sim ? t("itv.start.simInfo") : t("itv.start.realInfo")}</p>
+                    {sim && expertId && <div className="carry">{t("itv.start.expert")}</div>}
+                    <div className="steps">
+                      {steps.map((step, index) => (
+                        <React.Fragment key={step}>
+                          {index > 0 && <ChevronRight />}
+                          <span>{step}</span>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                    <Button
+                      type="button"
+                      className="btn black wide"
+                      variant="ghost"
+                      onClick={() => void launch(mode)}
+                      data-testid={"to-" + mode + "-people"}
+                      aria-busy={saving === mode}
+                      disabled={busy || invalidName}
+                    >
+                      {saving === mode
+                        ? t("itv.create.pending")
+                        : sim
+                          ? t("itv.start.createSim")
+                          : t("itv.start.createReal")}
+                      <ArrowRight />
+                    </Button>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+          <p className="recording-note">{t("itv.start.recording")}</p>
+          {identity && (
             <Link
               className="btn plain"
               href={withProjectId("/itv/" + encodeURIComponent(identity.interviewId) + "/intake", projectId)}
             >
-              打开原访谈的需求文档
+              {t("itv.start.legacy")}
             </Link>
-          ) : (
-            <Button variant="ghost" className="btn plain" disabled={busy} onClick={cancel}>
-              {t("itv.cancel")}
-            </Button>
           )}
-        </div>
+        </main>
+        <dialog ref={leave} aria-labelledby="exit-title">
+          <h2 id="exit-title">{t("itv.start.exit")}</h2>
+          <p>{t("itv.start.exitHint")}</p>
+          <div>
+            <Button variant="ghost" className="thin" onClick={() => leave.current?.close()}>
+              {t("itv.start.stay")}
+            </Button>
+            <Button
+              variant="ghost"
+              className="go"
+              onClick={() => {
+                leave.current?.close();
+                back();
+              }}
+            >
+              {t("itv.start.leave")}
+            </Button>
+          </div>
+        </dialog>
+        <dialog ref={replace} aria-labelledby="replace-title">
+          <h2 id="replace-title">{t("itv.start.replaceTitle")}</h2>
+          <p>{t("itv.start.replaceHint")}</p>
+          <div>
+            <Button variant="ghost" className="thin" onClick={() => replace.current?.close()}>
+              {t("itv.start.keep")}
+            </Button>
+            <Button
+              variant="ghost"
+              className="go"
+              data-testid="replace"
+              onClick={() => {
+                replace.current?.close();
+                applyExample(selected);
+              }}
+            >
+              {t("itv.start.replace")}
+            </Button>
+          </div>
+        </dialog>
       </div>
     </div>
   );

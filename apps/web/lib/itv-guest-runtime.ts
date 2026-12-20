@@ -23,6 +23,7 @@ import type {
 } from "./interview-markdown-api";
 import {
   GUEST_INTERVIEWS_STORAGE_KEY,
+  GUEST_LOCAL_OFFLINE_TOKEN,
   isGuestFallbackError,
   isGuestWorkspaceSession,
 } from "./guest-workspace-store";
@@ -788,6 +789,9 @@ function normalizeQuickInterviewPayload(
 export async function createDigitalInterviewDraft(
   input: CreateDigitalInterviewDraftInput,
 ): Promise<DigitalInterviewWorkflowView> {
+  // The shell marks /itv as guest-capable even with a signed-in identity.
+  // Never copy a failed signed-in request into shared guest storage.
+  const token = getStoredSessionToken();
   try {
     const created = await liveItvApi.createDigitalInterviewDraft(input);
     // Mirror locally when Desktop SQLite (`ditv-*`) creates the interview so Markdown steps work seamlessly.
@@ -801,7 +805,8 @@ export async function createDigitalInterviewDraft(
     }
     return created;
   } catch (error) {
-    if (!shouldFallbackToGuestInterview(error)) throw error;
+    if (token && token !== GUEST_LOCAL_OFFLINE_TOKEN) throw error;
+    if (token !== getStoredSessionToken() || !shouldFallbackToGuestInterview(error)) throw error;
     const interviewId = makeId("guest-itv");
     const now = new Date().toISOString();
     const workflow = buildWorkflowView({

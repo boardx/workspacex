@@ -688,7 +688,7 @@ export function Guide(props: Props) {
         <div className="g-target">
           <h3>
             <ClipboardList />
-            研究目标
+            访谈主题
           </h3>
           <p>{brief}</p>
         </div>
