@@ -106,7 +106,7 @@ export function AppearanceEditor({ value, onChange, onBusyChange }: EditorProps)
               <Button variant="outline" type="button" aria-describedby={hintId} onClick={() => input.current?.click()}>
                 {t("survey.appearance.logoReplace")}
               </Button>
-              <Button type="button" variant="ghost" className="px-2 hover:bg-destructive/10 hover:text-destructive" onClick={remove}>
+              <Button type="button" variant="ghost" className="px-2 transition-colors hover:bg-destructive/10 hover:text-destructive" onClick={remove}>
                 {t("survey.appearance.logoRemove")}
               </Button>
             </div>

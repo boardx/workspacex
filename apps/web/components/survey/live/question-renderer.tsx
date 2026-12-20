@@ -41,7 +41,7 @@ type Props = {
   completed?: boolean;
 };
 const choiceStateClass = "has-[:enabled]:cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-disabled has-[:disabled]:text-disabled-foreground";
-const choiceRowClass = cn(choiceStateClass, "flex min-h-11 min-w-0 items-center gap-3 rounded-control border border-border px-3 py-3 text-14 has-[:enabled:not(:checked)]:hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring");
+const choiceRowClass = cn(choiceStateClass, "flex min-h-11 min-w-0 items-center gap-3 rounded-control border border-border px-3 py-3 text-14 transition-colors has-[:enabled:not(:checked)]:hover:bg-muted has-[:checked]:border-accent-foreground has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring");
 
 // Size against the question container, including inside the trial device frame.
 function optionLayout(q: SurveyWorkflowQuestion, participant: boolean, pictures: boolean, searchable: boolean) {

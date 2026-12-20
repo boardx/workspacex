@@ -219,7 +219,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
             className={cn("flex items-center gap-1 rounded-control pr-1 text-13",
               active && "bg-accent font-medium text-accent-foreground ring-1 ring-inset ring-accent-foreground")}>
             <button type="button" disabled={!shown} aria-label={jump} title={shown ? jump : undefined}
-              className="min-h-10 min-w-0 flex-1 break-words rounded-control px-2 py-2 text-left hover:enabled:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:text-muted-foreground"
+              className="min-h-10 min-w-0 flex-1 break-words rounded-control px-2 py-2 text-left transition-colors hover:enabled:text-accent-foreground hover:enabled:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:text-muted-foreground"
               onClick={() => visit(q)}>
               {index + 1}. {name}
               {q.required && <span className="ml-1 text-accent-foreground" aria-label={t("survey.design.required")}>*</span>}
@@ -232,7 +232,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
               <CircleAlert aria-label={locale === "en" ? "Check answer" : "需检查"} className="size-4 shrink-0 text-destructive" />
             ) : null}
             <button type="button" aria-label={edit} title={edit} onClick={() => onExit(q.id)}
-              className="grid size-9 shrink-0 place-items-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              className="grid size-9 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
               <Pencil aria-hidden className="size-3.5" />
             </button>
           </li>
@@ -330,7 +330,7 @@ export function SurveyTrial({ device, onDevice, questions, surveyTitle, appearan
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-12 tabular-nums text-muted-foreground">
                       <span>{t("survey.public.completed", { answered: answered.length, total: eligible.length })}</span>
-                      {remaining[0] && <button type="button" className="min-h-7 text-accent-foreground underline-offset-4 hover:underline"
+                      {remaining[0] && <button type="button" className="min-h-7 text-accent-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
                         onClick={() => visit(remaining[0]!)}>
                         {t("survey.public.remaining", { count: remaining.length })}
                       </button>}

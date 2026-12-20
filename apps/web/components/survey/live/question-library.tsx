@@ -246,7 +246,7 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
                         </span>
                         <span className="mt-1 block text-12 leading-snug text-muted-foreground">{surveyQuestionTypeDescription(type, t)}</span>
                       </span>
-                      <Plus aria-hidden className="size-3.5 shrink-0 text-accent-foreground [@media(hover:hover)]:invisible group-hover:visible group-focus-visible:visible" />
+                      <Plus aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-colors [@media(hover:hover)]:invisible group-hover:visible group-hover:text-accent-foreground group-focus-visible:visible group-focus-visible:text-accent-foreground" />
                     </button>
                   );
                 })}
