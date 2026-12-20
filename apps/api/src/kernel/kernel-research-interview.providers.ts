@@ -64,6 +64,9 @@ import { DIGITAL_EXPERT_CONTEXT_API, DIGITAL_INTERVIEW_REPOSITORY } from "../app
 import { DIGITAL_INTERVIEW_EFFECTS, type DigitalInterviewEffects } from "../application/interview/workflow/digital-interview-effects.port";
 import { DIGITAL_INTERVIEW_RUNTIME } from "../application/interview/workflow/digital-interview-runtime.port";
 import { PgDigitalInterviewRepository } from "../infrastructure/interview/pg-digital-interview-repository";
+import { STUDIO_SIMULATOR, StudioSimulator } from "../application/interview/generate-studio-answer";
+import { DIGITAL_INTERVIEW_STUDIO } from "../application/interview/digital-interview-studio";
+import { PgDigitalInterviewStudio } from "../infrastructure/interview/pg-digital-interview-studio";
 import { PgInterviewMarkdownReader } from "../infrastructure/interview/pg-interview-markdown-reader";
 import { INTERVIEW_MARKDOWN_READER } from "../application/interview/read-interview-markdown";
 import { generateProfessionalInterviewReport } from "../application/interview/generate-professional-interview-report";
@@ -171,6 +174,11 @@ export const kernelResearchInterviewProviders: Provider[] = [
       inject: [DATABASE_PORT],
     },
   {
+      provide: DIGITAL_INTERVIEW_STUDIO,
+      useFactory: (db: DatabasePort) => new PgDigitalInterviewStudio(db),
+      inject: [DATABASE_PORT],
+    },
+  {
       provide: DIGITAL_INTERVIEW_REPOSITORY,
       useFactory: (db: DatabasePort) => new PgDigitalInterviewRepository(db),
       inject: [DATABASE_PORT],
@@ -188,6 +196,15 @@ export const kernelResearchInterviewProviders: Provider[] = [
         return {generate:(input:Parameters<typeof generateSurveyMarkdownProposal>[1])=>generateSurveyMarkdownProposal({model,provider,modelId},input)};
       },
       inject:[MODEL_CALL_PORT],
+    },
+  {
+      provide: STUDIO_SIMULATOR,
+      useFactory: (
+        store: import("../application/interview/digital-interview-studio").DigitalInterviewStudioStore,
+        decisions: import("../application/identity/ports").DecisionIdFactory,
+        model: ModelCallPort,
+      ) => new StudioSimulator(store, decisions, model, readDigitalInterviewModelConfig()),
+      inject: [DIGITAL_INTERVIEW_STUDIO, DECISION_ID_FACTORY, MODEL_CALL_PORT],
     },
   {
       provide: INTERVIEW_MARKDOWN_GENERATOR,

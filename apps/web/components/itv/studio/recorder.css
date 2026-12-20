@@ -1,0 +1,32 @@
+.itv-studio .rec-box{border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:17px 19px;container-type:inline-size}
+.itv-studio .rec-strip,.itv-studio .rec-info,.itv-studio .rec-title,.itv-studio .rec-actions{display:flex;align-items:center;gap:12px}
+.itv-studio .rec-strip{justify-content:space-between;gap:24px}
+.itv-studio .rec-info{flex-shrink:0}
+.itv-studio .rec-mic{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--mint);color:var(--green);flex-shrink:0}
+.itv-studio .rec-mic svg.lucide{width:20px;height:20px}
+.itv-studio .rec-recording .rec-mic{color:var(--red);background:color-mix(in srgb,var(--red) 9%,var(--white))}
+.itv-studio .rec-paused .rec-mic{background:var(--sand);color:var(--rust)}
+.itv-studio .rec-title{font-size:15px;gap:10px;flex-wrap:wrap}
+.itv-studio .rec-clock{font-variant-numeric:tabular-nums;letter-spacing:.2px;font-weight:530}
+.itv-studio .rec-box small{display:block;margin-top:3px;font-size:12px}
+.itv-studio .rec-meter{background:var(--line);height:18px;flex:1;max-width:280px;mask-image:repeating-linear-gradient(90deg,black 0 4px,transparent 4px 8px)}
+.itv-studio .rec-meter>div{background:var(--green);width:0;height:100%;transition:width 80ms linear}
+.itv-studio .rec-actions{gap:8px}
+.itv-studio .rec-actions:empty{display:none}
+.itv-studio .rec-actions .btn{white-space:nowrap}
+.itv-studio .rec-box .rec-download{text-decoration:none;color:var(--text)}
+.itv-studio .rec-box audio{display:block;width:100%;height:42px;margin-top:14px}
+.itv-studio .rec-box [role="alert"]{font-size:13px;color:var(--rust);margin-top:12px;line-height:1.65}
+@container (max-width:540px){
+  .itv-studio .rec-strip{flex-wrap:wrap;gap:12px}
+  .itv-studio .rec-info{flex-shrink:1;min-width:0}
+  .itv-studio .rec-actions{flex-basis:100%}
+  .itv-studio .rec-actions .btn{flex:1;padding-inline:10px}
+  .itv-studio .rec-meter{min-width:32px;max-width:130px}
+}
+@container (max-width:300px){
+  .itv-studio .rec-meter{min-width:100%;height:8px}
+  .itv-studio .rec-title{font-size:14px;gap:4px 9px}
+  .itv-studio .rec-info{gap:8px}
+}
+@media (prefers-reduced-motion:reduce){.itv-studio .rec-meter>div{transition:none}}

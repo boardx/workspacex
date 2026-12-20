@@ -1,0 +1,36 @@
+@import "./interface.css";
+@import "./v2.css";
+@import "./recorder.css";
+@import "./directory.css";
+@import "./v3.css";
+@import "./report.css";
+@import "./guide.css";
+@import "./live.css";
+@import "./rounds.css";
+
+.itv-studio .btn {height:auto;white-space:normal}
+.itv-studio .btn svg {pointer-events:none}
+.itv-studio .save-error {position:fixed;bottom:1rem;right:1rem;z-index:42;max-width:min(28rem,90vw);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 32px #18140f21;padding:16px;background:var(--white)}
+.itv-studio .save-error p{color:var(--red);margin-bottom:8px}
+.itv-studio .newform [data-testid="itv-create-tag-input"] {margin:0;border:0;box-shadow:none;padding:0;height:30px;min-width:80px;background:transparent}
+.itv-studio .newform [data-testid="itv-create-tag-box"] {background:var(--white);margin-top:4px}
+.itv-studio .newform .twofields{align-items:start}
+.itv-studio .newform .twofields input{min-width:0}
+.itv-studio .newform .setup .twofields label{display:block}
+.itv-studio .newform .twofields .label-line{display:flex;align-items:center;justify-content:space-between}
+.itv-studio .newform .setup input:disabled{opacity:.75}
+.itv-studio .right small{white-space:nowrap}
+.itv-studio .workspace .project small{overflow-wrap:anywhere}
+.itv-studio .workspace .btn.nav{justify-content:flex-start}
+.itv-studio .navbottom {margin-top:auto}
+.itv-studio .workspace .btn.nav[aria-current=step]{color:var(--main)}
+.itv-studio .rp-reading .itv-doc > header button{height:auto}
+.itv-studio .hub.inset-hub {min-height:0}
+.itv-studio .h-participants > .row {min-width:0}
+.itv-studio .h-participants .roster{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.itv-studio .h-participants > span {white-space:nowrap}
+.itv-studio .hist-card .hist-action{display:inline-flex;align-items:center;gap:6px}
+.itv-studio .hist-card .h-menu button[aria-haspopup]{display:inline-flex;align-items:center;justify-content:center}
+@media print {
+  body:has(.itv-doc) :is([data-testid=shell-main], div:has([data-testid=shell-main])){display:block!important;overflow:visible!important;height:auto!important;max-height:none!important}
+}

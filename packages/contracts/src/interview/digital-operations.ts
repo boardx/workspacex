@@ -23,6 +23,25 @@ import {
 export const digitalOperations = {
   /* ── Phase 04 · 数字专家访谈基础 ─────────────────────────────── */
 
+  /** 只读取私有工作区里已确认的提纲，返回模拟提案，写回仍走工作区版本校验。 */
+  simulateStudioAnswers: {
+    method: "POST", path: "/interviews/digital/:interviewId/studio/simulate",
+    in: z.object({
+      interviewId: z.string().min(1),
+      expectedVersion: z.number().int().positive(),
+      member: z.number().int().nonnegative(),
+      questionIds: z.array(z.string().min(1).max(128)).min(1).max(6),
+      probe: z.string().trim().min(1).max(2000).optional(),
+    }).strict(),
+    out: z.object({
+      items: z.array(z.object({
+        questionId: z.string().min(1).max(128),
+        answer: z.string().trim().min(1).max(6000),
+      }).strict()).min(1).max(6),
+    }).strict(),
+    err: ["NO_INTERVIEW_ACCESS", "CONCURRENT_MODIFICATION", "DIGITAL_INTERVIEW_INPUT_INVALID", "AI_GENERATION_UNAVAILABLE"] as const,
+  },
+
   /** 保存草稿不触发专家生成；后续步骤必须由显式确认操作推进。 */
   createDigitalInterviewDraft: {
     method: "POST", path: "/interviews/digital",

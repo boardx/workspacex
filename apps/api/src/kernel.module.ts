@@ -141,6 +141,7 @@ import { WorkspaceSpatial3dController } from "./interface/controllers/workspace-
 import { NotificationPreferencesController } from "./interface/controllers/notification-preferences.controller";
 import { InterviewScopeController } from "./interface/controllers/interview-scope.controller";
 import { DigitalInterviewController } from "./interface/controllers/digital-interview.controller";
+import { DigitalInterviewStudioController } from "./interface/controllers/digital-interview-studio.controller";
 import { ExpertAvatarPreferenceController } from "./interface/controllers/expert-avatar-preference.controller";
 import { InterviewMarkdownReportReviewController } from "./interface/controllers/interview-markdown-report-review.controller";
 import { InterviewMarkdownAttachmentController } from "./interface/controllers/interview-markdown-attachment.controller";
@@ -322,6 +323,7 @@ import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./applica
     NotificationPreferencesController,
     InterviewMarkdownAttachmentController,
     InterviewExpertLibraryController,
+    DigitalInterviewStudioController,
     DigitalInterviewController,
     ExpertAvatarPreferenceController,
     InterviewMarkdownReportReviewController,

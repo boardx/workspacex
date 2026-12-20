@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { DigitalInterviewCreateModal } from "@/components/itv/digital-interview-create-modal";
 const api = vi.hoisted(() => ({ create: vi.fn(), push: vi.fn() }));
+vi.mock("@/components/itv/studio/studio-store",()=>({studioScope:()=>"test",putStudio:async()=>({version:1})}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: api.push }) }));
 vi.mock("@/lib/interview-api", async original => ({ ...await original<typeof import("@/lib/interview-api")>(), createDigitalInterviewDraft: api.create }));
 function Language() { const { setLocale } = useI18n(); return <><button onClick={() => setLocale("en")}>EN test</button><button onClick={() => setLocale("zh-CN")}>ZH test</button></>; }
@@ -16,12 +17,12 @@ it("keeps the exact pending create request and edited name/tag across locale cha
  expect(screen.getByRole("heading", { name: "New interview" })).toBeVisible();
  fireEvent.change(screen.getByRole("textbox", { name: "Interview name" }), { target: { value: "用户原名 {count}" } });
  fireEvent.change(screen.getByTestId("itv-create-tag-input"), { target: { value: "未提交原标签" } });
- fireEvent.click(screen.getByRole("button", { name: "Start interview" }));
+ fireEvent.change(screen.getByTestId("goal"),{target:{value:"访谈目标"}}); fireEvent.click(screen.getByTestId("to-sim-people"));
  await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1)); const payload = api.create.mock.calls[0]![0];
  expect(payload).toMatchObject({ name: "用户原名 {count}", tags: ["未提交原标签"], scope: { kind: "project", projectId: "project-raw" } });
  swap("zh-CN"); swap("en"); expect(api.create.mock.calls[0]![0]).toBe(payload); expect(api.create).toHaveBeenCalledTimes(1);
  expect(screen.getByRole("textbox", { name: "Interview name" })).toHaveValue("用户原名 {count}");
- await act(async () => finish({ interviewId: "created-raw" })); expect(api.push).toHaveBeenCalledWith("/itv/created-raw/intake?projectId=project-raw");
+ await act(async () => finish({ interviewId: "created-raw" })); expect(api.push).toHaveBeenCalledWith("/itv/created-raw/setup?projectId=project-raw");
 });
 it("localizes the new editable default only at creation and preserves it after language changes", () => {
  show(); const input=screen.getByRole("textbox", { name: "Interview name" }); expect(input).toHaveValue("Untitled interview");
@@ -30,7 +31,7 @@ it("localizes the new editable default only at creation and preserves it after l
 it("retranslates the failed create notice and retains input for an explicit retry", async () => {
  api.create.mockRejectedValueOnce(Error("private provider detail")); show();
  fireEvent.change(screen.getByRole("textbox", { name: "Interview name" }),{target:{value:"保留原稿"}});
- fireEvent.click(screen.getByRole("button",{name:"Start interview"}));
+ fireEvent.change(screen.getByTestId("goal"),{target:{value:"访谈目标"}}); fireEvent.click(screen.getByTestId("to-sim-people"));
  expect(await screen.findByRole("alert")).toHaveTextContent("Your input is preserved"); swap("zh-CN"); expect(screen.getByRole("alert")).toHaveTextContent("当前输入已保留"); swap("en");
  expect(screen.getByRole("alert")).toHaveTextContent("Your input is preserved"); expect(api.create).toHaveBeenCalledTimes(1); expect(screen.getByRole("textbox", { name: "Interview name" })).toHaveValue("保留原稿");
 });

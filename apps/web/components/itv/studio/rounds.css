@@ -1,0 +1,30 @@
+
+.itv-studio .hub .toolbar{margin-bottom:12px}.itv-studio .browse{margin-bottom:18px}.itv-studio .browse small{margin-left:auto}.itv-studio .browse select,.itv-studio .v8select{font:inherit;font-size:13px;border:1px solid var(--line);color:var(--text);background:var(--white);padding:7px 11px;border-radius:7px;min-height:34px}.itv-studio .browse .btn{min-height:34px}.itv-studio .browse .btn.soft{white-space:normal;overflow-wrap:anywhere}
+
+.itv-studio .namecount{float:right}.itv-studio .newform .tag-preview{margin-block:10px}.itv-studio .tag-preview .btn.soft{white-space:normal;overflow-wrap:anywhere;min-height:30px}.itv-studio .newform [aria-invalid=true]{border-color:var(--rust)}.itv-studio .newform #goal-help{display:block;margin:8px 0;line-height:1.55;font-weight:400}
+
+.itv-studio .member-filter{margin:0 0 16px}.itv-studio .member-filter input{width:min(275px,100%);height:36px}.itv-studio .lv-foot .row:last-child{flex-wrap:wrap}.itv-studio .lv-card .btn.plain{height:32px;min-height:32px}.itv-studio .lv-dialog .namecount{font-weight:450}
+
+.itv-studio .g-budget{color:var(--mut);font-size:13px;margin-top:16px}.itv-studio .g-budget label{margin-bottom:9px;color:var(--text)}.itv-studio .g-focus{font-size:13px;color:var(--mut);margin:-3px 0 10px}.itv-studio .g-dfoot{flex-wrap:wrap}.itv-studio .g-fields>.btn.text{align-self:flex-start}
+
+.itv-studio .rec-info .device{max-width:215px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.itv-studio .lv-rec .rec-info{min-width:0;flex-shrink:1}.itv-studio .lv-rec .rec-info>div{min-width:0}.itv-studio .rec-info .device{max-width:min(220px,100%)}
+
+.itv-studio .lv-pending{margin-top:12px;padding:7px 14px;border-radius:8px;background:var(--paper)}.itv-studio .lv-pending .btn:disabled{background:none;color:var(--mut)}.itv-studio .lv-pending small{font-size:13px}.itv-studio .lv-edit-alert:not(:empty){margin:-6px 0 13px}.itv-studio .lv-edit-alert small[role=status]{color:var(--rust)}.itv-studio .lv-notes [data-testid=chars]{margin-right:auto}
+
+.itv-studio .coverage-block{margin:24px 0}.itv-studio .coverage-scroll{overflow:auto;margin:14px 0 6px;border-radius:10px;border:1px solid var(--line)}.itv-studio .coverage-grid{border-collapse:collapse;width:100%;font-size:13px}.itv-studio .coverage-grid th,.itv-studio .coverage-grid td{text-align:center;padding:6px 12px;min-width:90px}.itv-studio .coverage-grid thead th{background:var(--paper);padding-block:10px}.itv-studio .coverage-grid th:first-child{min-width:160px;text-align:left;padding-left:17px}.itv-studio .coverage-grid tbody tr{border-top:1px solid var(--hair)}.itv-studio .coverage-grid .btn{min-height:30px;width:74px}.itv-studio .coverage-meta{margin:12px 0;color:var(--mut);font-size:13px;column-gap:22px}.itv-studio .coverage-meta strong{color:var(--green)}
+
+.itv-studio .rp-drawer .rp-side:has(.ev-filter){display:flex;flex-direction:column}.itv-studio .rp-side .ev-filter{flex-shrink:0;padding:10px 20px;border-bottom:1px solid var(--line);font-size:13px}.itv-studio .ev-filter input[type=search]{padding:6px 10px;flex:1 1 175px}.itv-studio .ev-filter label{display:flex;align-items:center;gap:5px}.itv-studio .ev-filter input[type=checkbox]{width:15px;height:15px;accent-color:var(--green)}.itv-studio .rp-side .ev-filter+.rp-scroll{flex:1;min-height:0}.itv-studio .rp-cohort .rp-section:first-of-type>p:not(:first-of-type){color:var(--mut);font-size:14px;margin-top:6px}
+
+.itv-studio .dir-tools{flex-wrap:wrap}.itv-studio .dir-pages .v8select{min-height:32px;padding:4px 6px;font-size:12px}.itv-studio .dir-pages{flex-wrap:wrap;gap:8px}
+
+.itv-studio .lv-mobile{display:none}
+@media(max-width:800px){
+ .itv-studio .lv-main .lv-tabs,.itv-studio .lv-main .lv-prompt-label{display:none}
+ .itv-studio .lv-mobile{display:flex;align-items:center;gap:12px;margin:0 0 12px;color:var(--mut);font-size:13px}
+ .itv-studio .lv-mobile .v8select{flex:1;min-width:0;height:44px;font-size:14px}
+ .itv-studio .lv-mobile.lv-project{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;margin:0 0 5px}
+ .itv-studio .lv-notes .btn.text,.itv-studio .lv-pending .btn.text,.itv-studio .lv-review-bar .btn.text,.itv-studio .rp-options .btn.plain,.itv-studio .guide-main .g-more .btn.icon,.itv-studio .v2 header .btn.menu-mobile{min-height:44px;min-width:44px}
+ .itv-studio .lv-pending .row{gap:6px}.itv-studio .lv-pending{padding:4px 10px}
+ .itv-studio .lv-main .title{margin-bottom:18px}.itv-studio .rp-options{z-index:15}
+ .itv-studio .v2 nav.opened .btn.nav{min-height:44px}.itv-studio .lv-main .btn.agreement{white-space:normal;text-align:left}
+}

@@ -1,3 +1,4 @@
+import { STUDIO_SIMULATOR, type StudioSimulator } from "../../application/interview/generate-studio-answer";
 import { reportRejectionReason } from "../../application/interview/workflow/interview-report-rejection";
 import { traceIdOf } from "../middleware/trace";
 import { updateDigitalInterviewMetadata, deleteDigitalInterview } from "../../application/interview/manage-digital-interview";
@@ -58,7 +59,22 @@ export class DigitalInterviewController {
     @Optional() @Inject(INTERVIEW_MARKDOWN_READER) private readonly markdownReader?: InterviewMarkdownReader,
     @Optional() @Inject(INTERVIEW_MARKDOWN_GENERATOR) private readonly markdownGenerator?: InterviewMarkdownGenerator,
     @Optional() @Inject(INTERVIEW_MARKDOWN_EXECUTION) private readonly markdownExecution?: InterviewMarkdownExecutionRuntime,
+    @Optional() @Inject(STUDIO_SIMULATOR) private readonly studioSimulator?: StudioSimulator,
   ) {}
+
+  @Post("/:interviewId/studio/simulate")
+  async simulateStudioAnswers(
+    @CurrentPrincipal() principal: Principal,
+    @Param("interviewId") interviewId: string,
+    @Body(new ZodBodyPipe(C.operations.simulateStudioAnswers.in.omit({ interviewId: true })))
+    body: Omit<z.infer<typeof C.operations.simulateStudioAnswers.in>, "interviewId">,
+  ) {
+    assertPrincipal(principal);
+    if (!this.studioSimulator) throw new ServiceUnavailableException();
+    try {
+      return await this.studioSimulator.simulate(principal, { ...body, interviewId });
+    } catch (error) { return this.translate(error); }
+  }
 
   private deps() { return { repo:this.repo, ids:this.ids, agents:this.agents, runs:this.runs, model:this.model, scope:this.scope, decisions:this.decisions, context:this.context }; }
 

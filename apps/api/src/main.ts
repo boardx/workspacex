@@ -18,6 +18,7 @@ import { PgWhiteboardPresenceIdentity } from './infrastructure/whiteboard/pg-whi
 import "reflect-metadata";
 import { json, raw, type Request, type Response, type NextFunction } from "express";
 import { PayloadTooLargeException } from "@nestjs/common";
+import { interview } from "@repo/contracts";
 import { operations as skillFileEdit, SKILL_FILE_EDIT_BODY_MAX_BYTES } from "@repo/contracts/skill-file-edit";
 import { WHITEBOARD_IMPORT_LIMITS } from "@repo/contracts/whiteboard-import";
 import { workflowRuntime as workflowRuntimeOps } from "@repo/contracts/workflow-runtime";
@@ -130,6 +131,15 @@ export async function createApp(): Promise<NestExpressApplication> {
   registerGuidedResearchBodyParsers(app.getHttpAdapter().getInstance());
   registerAiCatalogBodyParsers(app.getHttpAdapter().getInstance());
   registerAidtStageBodyParser(app.getHttpAdapter().getInstance());
+  // Only the private multi-participant working copy needs a larger JSON envelope.
+  const studioParser = json({ limit: interview.DIGITAL_INTERVIEW_STUDIO_MAX_BYTES });
+  app.getHttpAdapter().getInstance().put(interview.operations.saveDigitalInterviewStudio.path,
+    (req: Request, res: Response, next: NextFunction) => studioParser(req, res, (error?: unknown) => {
+      if (typeof error === "object" && error !== null && "type" in error && error.type === "entity.too.large") {
+        next(new PayloadTooLargeException()); return;
+      }
+      next(error);
+    }));
   // #3249: one bounded multi-file endpoint needs more than Express's default 100 KiB.
   // Register before Nest installs its default parser; other routes retain their limit.
   const skillFileParser = json({ limit: SKILL_FILE_EDIT_BODY_MAX_BYTES });

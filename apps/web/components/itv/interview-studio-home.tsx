@@ -6,11 +6,14 @@ import { interviewStatusLabel } from "@/lib/interview-status-copy";
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Plus, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Plus, Users } from "lucide-react";
 import { WorkflowActionButton as ActionButton } from "@/components/research-studio/research-workflow-actions";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { INTERVIEW_PERSONA_CATEGORIES } from "@/lib/interview-personas/persona-library";
-import { InterviewExpertLibrary } from "./interview-expert-library";
+
+import {ExpertLibrary} from "./studio/simulation";
+import {InterviewCard} from "./studio/history-card";
+import {listStudios,studioScope,type StudioCard} from "./studio/studio-store";
+import "./studio/studio.css";
 import { ExpertAvatarEditor } from "./expert-avatar";
 import { ResourceCard } from "@/components/ui/resource-card";
 import { StudioHistoryFilters, StudioHistoryCard, type HistorySort } from "@/components/studio/studio-history";
@@ -48,11 +51,13 @@ function reasonOf(error: unknown): string {
 }
 
 export function InterviewStudioHome({
+  fromInterview,
   initialTab = "history",
   initialCreateOpen = false,
   includeMockPreviews = false,
   projectId = null,
 }: {
+  fromInterview?:string;
   initialTab?: Tab;
   initialCreateOpen?: boolean;
   includeMockPreviews?: boolean;
@@ -62,13 +67,17 @@ export function InterviewStudioHome({
   const { t, locale } = useI18n();
   const sessionContext = useOptionalSession();
   const isGuest = isGuestWorkspaceSession(sessionContext?.session?.sessionToken);
-  const createInterview = () => setCreateOpen(true);
+  const scopeKey = studioScope(sessionContext?.session);
+  const [invited,setInvited] = React.useState<string>();
+  const createInterview = () => {setInvited(undefined); setCreateOpen(true)};
+  const [studios,setStudios] = React.useState<Map<string,StudioCard>>(new Map());
+  const [studioError,setStudioError] = React.useState(false);
+  const [mode,setMode] = React.useState<""|"sim"|"real">("");
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<HistorySort>("recent");
   const [notice, setNotice] = React.useState(false);
   const [revision, setRevision] = React.useState(0);
-  const [libraryDomains, setLibraryDomains] = React.useState<string[]>([]);
-  const [libraryCount,setLibraryCount] = React.useState(0);
+
   const [expertRevision, setExpertRevision] = React.useState(0);
   const [tab, setTab] = React.useState<Tab>(initialTab);
   function changeTab(value: string) {
@@ -105,7 +114,7 @@ export function InterviewStudioHome({
       },
     );
     return () => { active = false; };
-  }, [includeMockPreviews, isGuest, revision]);
+  }, [includeMockPreviews, isGuest, revision, scopeKey]);
 
   React.useEffect(() => {
     if (tab !== "experts") return;
@@ -128,7 +137,7 @@ export function InterviewStudioHome({
       },
     );
     return () => { active = false; };
-  }, [includeMockPreviews, isGuest, tab, expertRevision]);
+  }, [includeMockPreviews, isGuest, tab, expertRevision, scopeKey]);
 
   const refreshHistory = React.useCallback(() => { setNotice(true); setRevision(value => value + 1); }, []);
 
@@ -136,6 +145,14 @@ export function InterviewStudioHome({
     () => history.kind === "ready" ? history.items : [],
     [history],
   );
+  React.useEffect(()=>{
+    let active=true;
+    setStudioError(false);
+    setStudios(new Map());
+    const ids=historyItems.filter(i=>i.kind==="batch").map(i=>i.interviewId);
+    if(ids.length)void listStudios(scopeKey,ids).then(cards=>{if(active)setStudios(cards)},()=>{if(active)setStudioError(true)});
+    return ()=>{active=false};
+  },[historyItems,scopeKey]);
   const availableTags = React.useMemo(() => {
     const tags = new Set<string>();
     for (const item of historyItems) {
@@ -146,15 +163,19 @@ export function InterviewStudioHome({
     }
     return Array.from(tags);
   }, [historyItems]);
-  const visibleHistoryItems = historyItems.filter(item => matchesTags(item.tags, selectedTags) && matchesQuery(query, [item.name, item.topic], item.tags))
+  const modeOf=(item:DigitalInterviewHistoryRow)=>studios.get(item.interviewId)?.data.mode??"sim";
+  const visibleHistoryItems = historyItems.filter(item => {
+    const data=studios.get(item.interviewId)?.data;
+    return (!mode||modeOf(item)===mode)&&matchesTags(item.tags, selectedTags) && matchesQuery(query, [item.name, item.topic,data?.brief??"",data?.summary.roster??""], item.tags);
+  })
     .sort((a, b) => (Date.parse(b.updatedAt) - Date.parse(a.updatedAt)) * (sort === "recent" ? 1 : -1));
   const expertItems = React.useMemo(
     () => experts.kind === "ready" ? experts.items : [],
     [experts],
   );
   const expertDomains = React.useMemo(
-    () => Array.from(new Set([...INTERVIEW_PERSONA_CATEGORIES, ...libraryDomains, ...expertItems.flatMap((expert) => expert.domains)])),
-    [expertItems, libraryDomains],
+    () => Array.from(new Set([...expertItems.flatMap((expert) => expert.domains)])),
+    [expertItems],
   );
   const visibleExperts = domain === undefined
     ? expertItems
@@ -188,12 +209,21 @@ export function InterviewStudioHome({
 
         {tab === "history" ? (
           <TabsContent value="history" aria-label={t("itv.history")} className="pt-4">
+            <div className="itv-studio mb-3">
+              <div className="tabs h-mode w-fit" role="group" aria-label="访谈方式">
+              {(["","sim","real"] as const).map((v,i)=><button type="button" data-testid={"filter-"+(v||"all")} key={v} className={"btn "+(mode===v?"on":"")} aria-pressed={mode===v} onClick={()=>setMode(v)}>{["全部","模拟访谈","真人访谈"][i]} {historyItems.filter(item=>!v||modeOf(item)===v).length}</button>)}
+              </div>
+            </div>
+            {studioError&&<p className="mb-2 text-sm text-muted-foreground" role="status">暂时无法读取访谈进度。<button className="underline" onClick={()=>setRevision(n=>n+1)}>重试</button></p>}
             <StudioHistoryFilters business={t("itv.history.business")} prefix="itv-history" tags={availableTags} selectedTags={selectedTags} onTagsChange={setSelectedTags} query={query} onQueryChange={setQuery} sort={sort} onSortChange={setSort} />
             {notice && <p role="status" data-testid="itv-history-saved" className="mt-4 text-12 text-success">{t("itv.saved")}</p>}
-            <div className="mt-4"><HistoryContent projectId={projectId} state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} onCreate={createInterview} filtered={Boolean(query.trim() || selectedTags.length > 0)} onClearFilters={() => { setQuery(""); setSelectedTags([]); }} onRetry={() => setRevision(value => value + 1)} /></div>
+            <div className="mt-4"><HistoryContent studios={studios} filter={tag=>setSelectedTags([tag])} projectId={projectId} state={history.kind === "ready" ? { kind: "ready", items: visibleHistoryItems } : history} onChanged={refreshHistory} filtered={Boolean(mode || query.trim() || selectedTags.length > 0)} onClearFilters={() => { setMode("");setQuery(""); setSelectedTags([]); }} onRetry={() => setRevision(value => value + 1)} /></div>
           </TabsContent>
         ) : (
           <TabsContent value="experts" aria-label={t("itv.experts")} className="pt-4">
+            {fromInterview && historyItems.some(i=>i.interviewId===fromInterview) && <Link className="mb-4 inline-flex items-center gap-2 text-sm font-medium" data-testid="back-picker" href={withProjectId("/itv/"+encodeURIComponent(fromInterview)+"/setup",projectId)}><ArrowLeft className="size-4"/>返回本次访谈</Link>}
+            {!includeMockPreviews&&<div className="itv-studio mb-6"><div className="v2 hub inset-hub experts"><ExpertLibrary scopeKey={scopeKey} start={id=>{setInvited(id);setCreateOpen(true)}}/></div></div>}
+            <h2 className="mb-3 mt-6 text-base font-semibold">快捷访谈</h2>
             <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
               <FilterBar>
                 {[undefined, ...expertDomains].map((value) => (
@@ -203,10 +233,10 @@ export function InterviewStudioHome({
                 ))}
               </FilterBar>
               <p data-testid="itv-expert-count" className="py-2 text-xs text-muted-foreground">
-                {t("itv.experts.count", { count: visibleExperts.length + (includeMockPreviews ? 0 : libraryCount) })}
+                {t("itv.experts.count", { count: visibleExperts.length })}
               </p>
             </div>
-            {!includeMockPreviews && <div className="mb-4"><InterviewExpertLibrary domain={domain} onCount={setLibraryCount} onDomains={setLibraryDomains}/></div>}
+
             <ExpertContent projectId={projectId}
               state={experts.kind === "ready" ? { kind: "ready", items: visibleExperts } : experts}
               preview={includeMockPreviews}
@@ -218,7 +248,7 @@ export function InterviewStudioHome({
         )}
         </Tabs>
       </div>
-      <DigitalInterviewCreateModal open={createOpen} onOpenChange={open => {
+      <DigitalInterviewCreateModal expertId={invited} open={createOpen} onOpenChange={open => {
         setCreateOpen(open);
         const url = new URL(window.location.href);
         if (!open && url.searchParams.has("create")) {
@@ -281,26 +311,22 @@ function FilterButton({ active, onClick, children }: {
   );
 }
 
-function HistoryContent({ state, onChanged, onCreate, filtered, onClearFilters, onRetry, projectId }: { projectId: string | null; state: LoadState<DigitalInterviewHistoryRow>; onChanged: () => void; onCreate: () => void; filtered: boolean; onClearFilters: () => void; onRetry: () => void }) {
+function HistoryContent({ studios,filter,state, onChanged, filtered, onClearFilters, onRetry, projectId }: { studios:Map<string,StudioCard>;filter:(tag:string)=>void;projectId: string | null; state: LoadState<DigitalInterviewHistoryRow>; onChanged: () => void; filtered: boolean; onClearFilters: () => void; onRetry: () => void }) {
   const { t } = useI18n();
   if (state.kind === "loading") return <StatePanel>{t("itv.history.loading")}</StatePanel>;
   if (state.kind === "error") return <StatePanel testId="itv-history-error"><p>{t("itv.history.error")}</p><ActionButton variant="outline" className="mt-4" onClick={onRetry}>{t("itv.history.retry")}</ActionButton></StatePanel>;
   if (state.items.length === 0) return (
     <StatePanel testId="itv-history-empty">
       <p>{filtered ? t("itv.history.filterEmpty") : t("itv.history.empty")}</p>
-      {filtered ? (
-        <ActionButton variant="outline" className="mt-4" onClick={onClearFilters}>{t("itv.clearFilters")}</ActionButton>
-      ) : (
-        <ActionButton type="button" variant="primary" className="mt-4" onClick={onCreate}>
-          <Plus className="size-4" aria-hidden />
-          {t("itv.new")}
-        </ActionButton>
-      )}
+      {filtered && <ActionButton variant="outline" className="mt-4" onClick={onClearFilters}>{t("itv.clearFilters")}</ActionButton>}
     </StatePanel>
   );
   return (
     <div className={RESOURCE_GRID_CLASS}>
-      {state.items.map((item) => <HistoryCard projectId={projectId} key={item.interviewId} item={item} onChanged={onChanged} />)}
+      {state.items.map(item=>{
+        const card=studios.get(item.interviewId);
+        return card?<InterviewCard key={item.interviewId} filter={filter} card={card} item={item} onChanged={onChanged} projectId={projectId}/>:<HistoryCard projectId={projectId} key={item.interviewId} item={item} onChanged={onChanged} />;
+      })}
     </div>
   );
 }
@@ -325,7 +351,14 @@ function HistoryCard({ item, onChanged, projectId }: { projectId: string | null;
 
 function historyPrimaryAction(item: DigitalInterviewHistoryRow, t: ReturnType<typeof useI18n>["t"]): { readonly label: string; readonly href: string } {
   if (item.kind === "quick") return { label: t("itv.continueChat"), href: `/itv/quick/${item.interviewId}` };
-  if (item.sourceStep) return { label: item.sourceStep === "report" ? t("itv.viewReport") : t("itv.continue"), href: `/itv/${encodeURIComponent(item.interviewId)}/${item.sourceStep}` };
+  // Only the owner can initialize a private studio. Collaborators keep the shared document path.
+  const sharedDraft = item.canManage === false && item.status === "draft";
+  const step = item.sourceStep ?? (sharedDraft ? "intake" : undefined);
+  const blankDraft = step === "intake" && item.status === "draft" && !item.topic;
+  if (step && (!blankDraft || sharedDraft)) return {
+    label: step === "report" ? t("itv.viewReport") : t("itv.continue"),
+    href: `/itv/${encodeURIComponent(item.interviewId)}/${step}`,
+  };
   const detail = `/itv/${item.interviewId}/setup`;
   return {
     confirm_topic: { label: t("itv.confirmTopic"), href: detail },

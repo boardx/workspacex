@@ -186,6 +186,21 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
+  it("keeps collaborators on shared drafts while the owner starts in setup", async () => {
+    const draft = { kind: "batch", name: "原访谈", tags: [], topic: null, status: "draft", expertCount: 0,
+      completedExpertCount: 0, primaryAction: "confirm_topic", updatedAt: "2026-09-28T01:00:00.000Z" };
+    vi.mocked(fetch).mockResolvedValueOnce(json({ items: [
+      { ...draft, interviewId: "shared", canManage: false, sourceStep: "intake" },
+      { ...draft, interviewId: "legacy", canManage: false },
+      { ...draft, interviewId: "owner", canManage: true, sourceStep: "intake" },
+    ] }));
+    render(<InterviewStudioHome initialTab="history" />);
+    for (const id of ["shared", "legacy", "owner"]) {
+      const card = await screen.findByTestId("itv-history-card-" + id);
+      expect(within(card).getByRole("link")).toHaveAttribute("href", `/itv/${id}/${id === "owner" ? "setup" : "intake"}`);
+    }
+  });
+
   it("history resumes the saved canonical source step rather than inferring it from legacy status", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(json({ items: [{ interviewId: "itv-source-outline", kind: "batch", name: "已保存提纲", tags: [], topic: null,
       status: "topic_pending", expertCount: 0, completedExpertCount: 0, primaryAction: "confirm_topic", sourceStep: "outline", updatedAt: "2026-09-28T01:00:00.000Z" }] }));
@@ -217,7 +232,8 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "全部标签" }));
     expect(screen.getByTestId("itv-history-card-itv-1")).toBeInTheDocument();
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    const requests = vi.mocked(fetch).mock.calls.map(([url])=>new URL(String(url)).pathname);
+    expect(requests).toEqual(["/interviews/digital","/interviews/digital-studios"]);
   });
 
   it("忽略空 Tag 并按首次出现顺序显示去重后的 Tag", async () => {
@@ -238,7 +254,7 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     render(<InterviewStudioHome initialTab="history" />);
 
     const history = await screen.findByRole("tabpanel", { name: "历史访谈" });
-    expect(within(history).getAllByRole("button").filter((button) => button.hasAttribute("aria-pressed")).map((button) => button.textContent)).toEqual(["全部标签", "采购", "德国"]);
+    expect(within(history).getAllByRole("button").filter((button) => button.hasAttribute("aria-pressed") && !button.closest('[aria-label="访谈方式"]')).map((button) => button.textContent)).toEqual(["全部标签", "采购", "德国"]);
   });
 
   it("搜索和标签组合过滤，排序按更新时间切换", async () => {
@@ -323,13 +339,18 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
       const method = init?.method ?? "GET";
       if (method === "GET" && url.pathname === "/interviews/digital") return json({ items: [] });
       if (method === "POST" && url.pathname === "/interviews/digital") return json(created, 201);
+      if (method === "PUT" && url.pathname === "/interviews/digital/itv-server-created/studio") {
+        const body=JSON.parse(String(init?.body));
+        expect(body).toMatchObject({expectedVersion:0,data:{mode:"sim",stage:"sim-people",brief:"比较采购决策链"}});
+        return json({version:1,data:body.data});
+      }
       if (method === "GET" && url.pathname === `/interviews/digital/${created.interviewId}`) return json(created);
       throw new Error(`unexpected fetch ${method} ${url.pathname}`);
     });
     const home = render(<InterviewStudioHome initialTab="history" initialCreateOpen />);
     const dialog = screen.getByTestId("itv-create-dialog");
     expect(dialog).toBeInTheDocument();
-    expect(within(dialog).getByTestId("itv-create-submit")).not.toBeDisabled();
+    expect(within(dialog).getByTestId("to-sim-people")).not.toBeDisabled();
 
     fireEvent.change(within(dialog).getByTestId("itv-create-name"), {
       target: { value: "德国采购决策链" },
@@ -345,9 +366,11 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
 
     fireEvent.click(within(dialog).getByLabelText("移除标签 B2B"));
     expect(tagInput).toBeEnabled();
-    fireEvent.click(within(dialog).getByTestId("itv-create-submit"));
+    expect(within(dialog).getByTestId("to-real-people")).toBeEnabled();
+    fireEvent.change(within(dialog).getByTestId("goal"),{target:{value:"比较采购决策链"}});
+    fireEvent.click(within(dialog).getByTestId("to-sim-people"));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith(`/itv/${created.interviewId}/intake`));
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/itv/${created.interviewId}/setup`));
     const createRequest = vi.mocked(fetch).mock.calls.find(([input, init]) => {
       const url = new URL(typeof input === "string" ? input : input.toString());
       return (init?.method ?? "GET") === "POST" && url.pathname === "/interviews/digital";
@@ -383,11 +406,11 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     fireEvent.change(screen.getByTestId("itv-create-tag-input"), { target: { value: "采购" } });
     fireEvent.keyDown(screen.getByTestId("itv-create-tag-input"), { key: "Enter" });
 
-    fireEvent.click(screen.getByTestId("itv-create-submit"));
+    fireEvent.change(screen.getByTestId("goal"),{target:{value:"比较采购决策链"}}); fireEvent.click(screen.getByTestId("to-sim-people"));
     expect(await screen.findByRole("alert")).toHaveTextContent("服务暂时不可用");
     expect(screen.getByRole("alert")).not.toHaveTextContent("DEPENDENCY_UNAVAILABLE");
     expect(screen.getByTestId("itv-create-name")).toHaveValue("保留的创建输入");
-    fireEvent.click(screen.getByTestId("itv-create-submit"));
+    fireEvent.change(screen.getByTestId("goal"),{target:{value:"比较采购决策链"}}); fireEvent.click(screen.getByTestId("to-sim-people"));
     await waitFor(() => {
       const writes = vi.mocked(fetch).mock.calls.filter(([input, init]) => {
         const url = new URL(typeof input === "string" ? input : input.toString());
@@ -525,7 +548,8 @@ describe("F02 第 3 组 UI：访谈 Studio 首屏", () => {
     expect(within(card).getByText(catalogExpert.displayName)).toBeInTheDocument();
     expect(within(card).getByText(catalogExpert.role)).toBeInTheDocument();
     expect(within(card).queryByText(/Mock/)).not.toBeInTheDocument();
-    expect(screen.getByTestId("itv-expert-count")).toHaveTextContent("98 位专家");
+    expect(screen.getByTestId("dir-manager")).toHaveTextContent("共 97 位专家");
+    expect(screen.getByTestId("itv-expert-count")).toHaveTextContent("1 位专家");
     expect(screen.getByRole("button", { name: "采购" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "全部专家" }))
       .toHaveClass("bg-primary", "text-primary-foreground");
