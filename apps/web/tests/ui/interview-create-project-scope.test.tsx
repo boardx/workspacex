@@ -7,6 +7,8 @@
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setGuestModeActive } from "@/lib/onboarding/user-journey";
+import { createGuestInterview, listGuestInterviews } from "@/lib/guest-workspace-store";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 
 const push = vi.fn();
@@ -70,6 +72,7 @@ describe("B2-S2 访谈 Studio 带 ?projectId= 新建 ⇒ 访谈归到项目", ()
   });
 
   it("shows readable failure, preserves inputs and retries the same idempotent request", async () => {
+    setGuestModeActive(true);
     const original = vi.mocked(fetch).getMockImplementation()!;
     let unavailable = true;
     vi.mocked(fetch).mockImplementation(async (input, init) => init?.method === "POST" && unavailable
@@ -79,6 +82,7 @@ describe("B2-S2 访谈 Studio 带 ?projectId= 新建 ⇒ 访谈归到项目", ()
     fireEvent.change(screen.getByTestId("goal"),{target:{value:"比较采购决策链"}}); fireEvent.click(screen.getByTestId("to-sim-people"));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("服务暂时不可用");
+    expect(listGuestInterviews()).toHaveLength(0);
     expect(alert).not.toHaveTextContent("DEPENDENCY_UNAVAILABLE");
     expect(screen.getByTestId("itv-create-name")).toHaveValue("恢复测试");
     expect(screen.getByTestId("to-sim-people")).toBeEnabled();
@@ -86,6 +90,29 @@ describe("B2-S2 访谈 Studio 带 ?projectId= 新建 ⇒ 访谈归到项目", ()
     await waitFor(()=>expect(push).toHaveBeenCalledWith("/itv/itv-new/setup"));
     const posts = vi.mocked(fetch).mock.calls.filter(([,init])=>init?.method === "POST").map(([,init])=>JSON.parse(String(init!.body)));
     expect(posts).toHaveLength(2); expect(posts[0].requestId).toBe(posts[1].requestId);
+  });
+
+  it("keeps a signed-in topic out of guest storage after a project access denial", async () => {
+    setGuestModeActive(true);
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      init?.method === "POST" ? json({ reasonCode: "NO_INTERVIEW_ACCESS" }, 403) : original(input, init));
+    render(<InterviewStudioHome initialCreateOpen projectId="p1" />);
+    fireEvent.change(screen.getByTestId("goal"), { target: { value: "采购方案。项目讨论" } });
+    fireEvent.click(screen.getByTestId("to-real-people"));
+    await screen.findByRole("alert");
+    expect(listGuestInterviews()).toHaveLength(0);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByTestId("itv-create-name")).toHaveValue("采购方案");
+  });
+
+  it("does not substitute guest history when signed-in history fails on a guest-capable route", async () => {
+    setGuestModeActive(true);
+    createGuestInterview({ name: "本机访客访谈" });
+    vi.mocked(fetch).mockResolvedValueOnce(json({ reasonCode: "DEPENDENCY_UNAVAILABLE" }, 503));
+    render(<InterviewStudioHome />);
+    expect(await screen.findByTestId("itv-history-error")).toBeVisible();
+    expect(screen.queryByText("本机访客访谈")).toBeNull();
   });
 
   it("没有 projectId ⇒ 仍是独立访谈，没有面包屑", async () => {

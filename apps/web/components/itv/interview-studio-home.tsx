@@ -66,8 +66,8 @@ export function InterviewStudioHome({
 }) {
   const { t, locale } = useI18n();
   const sessionContext = useOptionalSession();
-  const isGuest = isGuestWorkspaceSession(sessionContext?.session?.sessionToken);
   const scopeKey = studioScope(sessionContext?.session);
+  const isGuest = scopeKey === "guest" && isGuestWorkspaceSession(sessionContext?.session?.sessionToken);
   const [invited,setInvited] = React.useState<string>();
   const createInterview = () => {setInvited(undefined); setCreateOpen(true)};
   const [studios,setStudios] = React.useState<Map<string,StudioCard>>(new Map());

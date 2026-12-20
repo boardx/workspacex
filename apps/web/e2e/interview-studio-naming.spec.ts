@@ -37,7 +37,11 @@ test("editable interview names and the topic stay separate across suggestions an
       },
     }),
   );
-  await page.route("**/interviews/digital", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/interviews/digital", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 503, json: { reasonCode: "DEPENDENCY_UNAVAILABLE" } })
+      : route.fulfill({ json: { items: [] } }),
+  );
   await page.route("**/interviews/digital/name-suggestions", (route) => {
     requests.push(route.request().postDataJSON());
     return route.fulfill({ json: { names } });
@@ -88,6 +92,11 @@ test("editable interview names and the topic stay separate across suggestions an
     await expect(by("ai-name")).toBeFocused();
     await expect(by("itv-create-name")).toHaveValue(original);
   }
+  await by("to-real-people").click();
+  await expect(dialog.getByRole("alert")).toContainText("服务暂时不可用");
+  await expect(by("itv-create-name")).toHaveValue(original);
+  await expect(by("to-real-people")).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem("wsx.guestWorkspace.interviews.v1"))).toBeNull();
 });
 
 test("a guest can name an interview locally without disclosing the topic to the model", async ({ page }) => {
