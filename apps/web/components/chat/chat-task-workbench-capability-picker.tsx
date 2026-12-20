@@ -140,7 +140,7 @@ export function useOfficialRoleOffer(
   const current = React.useRef({ scope, enabled });
   current.current = { scope, enabled };
   const operation = React.useRef<AbortController | null>(null);
-  const autoAttemptedScope = React.useRef<string | null>(null);
+  const autoAttemptedScope = React.useRef<typeof scope>(null);
   const [stateScope, setStateScope] = React.useState(scope);
   const [offer, setOffer] = React.useState<OfficialRolePackOffer | null>(null);
   const [enabling, setEnabling] = React.useState(false);
