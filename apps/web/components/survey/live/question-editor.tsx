@@ -535,7 +535,7 @@ export function SurveyQuestionEditor({
   const outlineTrigger = (
     <Dialog open={outlineOpen} onOpenChange={setOutlineOpen}>
       <DialogTrigger asChild>
-        <button type="button" disabled={disabled} aria-expanded={outlineOpen} aria-label={t("survey.design.outline")}
+        <button type="button" disabled={disabled} aria-expanded={outlineOpen} title={t("survey.design.searchQuestions")} aria-label={t("survey.design.outline")}
           className="flex h-full min-h-10 w-full min-w-0 shrink-0 items-center justify-center gap-2 rounded-control border border-border px-2 text-13 font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:h-16 lg:justify-start lg:rounded-none lg:border-0 lg:px-5 lg:text-16 lg:font-semibold">
           {t("survey.design.outline")}
           <span className="rounded-control bg-muted px-1.5 py-0.5 text-11 font-normal tabular-nums text-muted-foreground">{questions.length}</span>

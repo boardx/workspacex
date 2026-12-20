@@ -52,28 +52,44 @@ export function DesignerSidebar({ questions, selected, locked, disabled, full, o
     <aside className="min-h-0 min-w-0 bg-card lg:flex lg:h-full lg:flex-col lg:border-r lg:border-border" aria-label={t("survey.design.outline")}>
       {outlineTrigger}
       <div data-testid="survey-designer-toolbox" className="hidden min-h-0 flex-1 flex-col lg:flex lg:h-full">
-        <nav ref={list} aria-label={t("survey.design.allQuestions")}
+        <nav ref={list}
+          onKeyDown={event => {
+            if (!(event.target instanceof HTMLButtonElement) || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+            const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("details[open] button:enabled"));
+            const index = buttons.indexOf(event.target);
+            if (index < 0) return;
+            const next = event.key === "ArrowDown" ? buttons[index + 1] :
+              event.key === "ArrowUp" ? buttons[index - 1] :
+              event.key === "Home" ? buttons[0] : event.key === "End" ? buttons.at(-1) : undefined;
+            if (next) {
+              event.preventDefault();
+              next.focus();
+            }
+          }} aria-label={t("survey.design.allQuestions")}
           className="survey-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3">
           {!chapters.length && <p className="px-2 py-6 text-13 text-muted-foreground">{t("survey.design.emptyDesign")}</p>}
           {chapters.map(({ name, items }) => (
             <details open key={items[0]!.id} className="group/chapter">
               <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-control px-2 text-12 text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                 <ChevronDown aria-hidden className="size-3.5 shrink-0 -rotate-90 group-open/chapter:rotate-0" />
-                <span className="truncate font-medium">{!name || name === "general" ? t("survey.design.ungrouped") : name}</span>
-                <span className="ml-auto text-11 tabular-nums">{items.length}</span>
+                <span title={name && name !== "general" ? name : t("survey.design.ungrouped")} className={items.some(q => q.id === selected) ? "truncate font-semibold text-accent-foreground" : "truncate font-medium"}>{!name || name === "general" ? t("survey.design.ungrouped") : name}</span>
+                <span className="ml-auto min-w-5 rounded-control bg-muted px-1 text-center text-11 tabular-nums">{items.length}</span>
               </summary>
               {items.map(item => {
                 const Icon = questionTypeIcons[item.config?.preset ?? item.type];
+                const kind = surveyQuestionTypeLabel(item.config?.preset ?? item.type, t);
+                const logic = !!(item.config?.jumpTo?.length || item.config?.visibleWhen?.length);
+                const description = [kind, item.required && t("survey.design.required"), logic && t("survey.design.filterLogic")].filter(Boolean).join(" · ");
                 const title = item.title || t("survey.design.untitledQuestion");
                 return (
                   <button key={item.id} type="button" disabled={disabled} onClick={() => onSelect(item)}
-                    title={title} aria-label={t("survey.design.selectQuestion", { index: item.order, title })}
+                    title={`${title} · ${description}`} aria-description={description} aria-label={t("survey.design.selectQuestion", { index: item.order, title })}
                     aria-current={item.id === selected ? "true" : undefined}
-                    className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 text-left text-13 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-accent-foreground">
-                    <span className="text-12 tabular-nums">{String(item.order).padStart(2, "0")}</span>
-                    <Icon aria-hidden className="size-3.5 shrink-0" />
-                    <span className="flex-1 truncate">{title}</span>
-                    {!!(item.config?.jumpTo?.length || item.config?.visibleWhen?.length) &&
+                    className="group/row flex min-h-10 w-full min-w-0 items-center gap-2 rounded-control px-2.5 py-1.5 text-left text-13 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent aria-[current=true]:font-medium aria-[current=true]:text-accent-foreground">
+                    <span className="text-12 tabular-nums text-muted-foreground group-aria-[current=true]/row:text-accent-foreground">{String(item.order).padStart(2, "0")}</span>
+                    <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground group-aria-[current=true]/row:text-accent-foreground" />
+                    <span className={item.id === selected ? "line-clamp-2 min-w-0 flex-1 break-words" : "flex-1 truncate"}>{title}</span>
+                    {logic &&
                       <GitBranch aria-label={t("survey.design.filterLogic")} className="size-3.5 shrink-0" />}
                     {item.required && <span className="text-12 text-accent-foreground" aria-label={t("survey.design.required")}>*</span>}
                   </button>
