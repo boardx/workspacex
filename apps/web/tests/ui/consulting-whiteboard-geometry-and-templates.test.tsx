@@ -229,4 +229,30 @@ describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fab
     expect(turn.proposal?.isNonAiBaseline).toBe(true);
     expect(turn.reasoningTrace?.length).toBeGreaterThanOrEqual(3);
   });
+
+  it("redacts Chinese mobile, ID card, bank account, and email PII and seeds all 6 stages for both Big-Four companies", async () => {
+    const { redactConsultingPii, auditWorkbenchPrivacy } = await import(
+      "@/lib/consulting-privacy-guard"
+    );
+    const masked = redactConsultingPii(
+      "联系人 13912345678 身份证 310101199001011234 银行卡 6222021001123456789 邮箱 cfo@oceansmart.cn",
+    );
+    expect(masked.redactedCount).toBe(4);
+    expect(masked.sanitized).not.toContain("13912345678");
+    expect(masked.sanitized).not.toContain("310101199001011234");
+    expect(masked.sanitized).not.toContain("6222021001123456789");
+    expect(masked.sanitized).toContain("139****5678");
+    expect(masked.sanitized).toContain("c***@oceansmart.cn");
+
+    const trade = buildInitialDemoWorkbench("demo-trade-s05");
+    const dining = buildInitialDemoWorkbench("demo-dining-s06");
+    for (const wb of [trade, dining]) {
+      const stagesWithData = new Set(wb.stickies.map((s) => s.templateId));
+      expect(stagesWithData.size).toBe(6);
+      const audit = auditWorkbenchPrivacy(
+        wb.stickies.flatMap((s) => [s.title, s.body]),
+      );
+      expect(audit.clean).toBe(true);
+    }
+  });
 });
