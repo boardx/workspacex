@@ -14,6 +14,7 @@ export const surveyRuntimeErrorCatalogue = {
   rateLimit: ["提交过于频繁，请稍后重试。", "Too many submissions. Wait a moment and try again."],
   invalidRequest: ["请检查题目、模板配置和有效答卷后重试。", "Check the questions, template configuration, and valid responses, then try again."],
   network: ["请求未完成，请检查网络后重试。", "The request did not finish. Check your connection and try again."],
+  localStorage: ["无法保存到本机，请检查浏览器存储权限和剩余空间。", "Could not save on this device. Check browser storage permissions and available space."],
   operation: ["操作失败，请重试", "The operation failed. Try again."],
   notLoaded: ["尚未加载问卷", "The survey has not loaded yet."],
   applyMarkdown: ["请先校对并应用 Markdown，再保存或发布。", "Review and apply the Markdown before saving or publishing."],

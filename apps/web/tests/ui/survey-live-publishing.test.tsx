@@ -29,6 +29,7 @@ vi.mock("@/lib/survey/runtime-client", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
+const tomorrow = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 const runtime = (patch: Partial<SurveyRuntime> = {}): SurveyRuntime => ({
   id: "survey-1",
   title: "客户体验问卷",
@@ -142,7 +143,7 @@ describe("live survey trusted publishing", () => {
   });
 
   it("publishes a saved valid draft directly without a separate prepare action", async () => {
-    client.request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce(runtime({ status: "collecting", version: 5, publication: { token: "new-token", status: "collecting", version: 4, expiresAt: "2026-12-20T10:00:00.000Z", questions: runtime().questions } }));
+    client.request.mockResolvedValueOnce(runtime()).mockResolvedValueOnce(runtime({ status: "collecting", version: 5, publication: { token: "new-token", status: "collecting", version: 4, expiresAt: tomorrow(), questions: runtime().questions } }));
     render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="publish" />);
     const start = await screen.findByRole("button", { name: "开始回收" });
     expect(screen.queryByRole("button", { name: "检查发布条件" })).not.toBeInTheDocument();
@@ -151,7 +152,7 @@ describe("live survey trusted publishing", () => {
   });
 
   it("starts a clean ready survey using the server ready status", async () => {
-    client.request.mockResolvedValueOnce(runtime({ status: "ready" })).mockResolvedValueOnce(runtime({ status: "collecting", version: 5, publication: { token: "ready-token", status: "collecting", version: 4, expiresAt: "2026-12-20T10:00:00.000Z", questions: runtime().questions } }));
+    client.request.mockResolvedValueOnce(runtime({ status: "ready" })).mockResolvedValueOnce(runtime({ status: "collecting", version: 5, publication: { token: "ready-token", status: "collecting", version: 4, expiresAt: tomorrow(), questions: runtime().questions } }));
     render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="publish" />);
     fireEvent.click(await screen.findByRole("button", { name: "开始回收" }));
     await waitFor(() => expect(client.request).toHaveBeenLastCalledWith("/surveys/survey-1/start-collection", { method: "POST", body: { expectedVersion: 4 } }, expect.anything()));
@@ -161,7 +162,7 @@ describe("live survey trusted publishing", () => {
     const edited = runtime().questions[0]!;
     client.request.mockResolvedValueOnce(runtime({ status: "ready" }))
       .mockResolvedValueOnce(runtime({ status: "draft", version: 5, questions: [edited], template: { ...runtime().template, title: "修改后的报告标题" } }))
-      .mockResolvedValueOnce(runtime({ status: "collecting", version: 6, questions: [edited], publication: { token: "edited-token", status: "collecting", version: 5, expiresAt: "2026-12-20T10:00:00.000Z", questions: [edited] } }));
+      .mockResolvedValueOnce(runtime({ status: "collecting", version: 6, questions: [edited], publication: { token: "edited-token", status: "collecting", version: 5, expiresAt: tomorrow(), questions: [edited] } }));
     render(<LiveSurveyWorkspace surveyId="survey-1" initialStep="template" />);
     fireEvent.change(await screen.findByRole("textbox", { name: "报告标题" }), { target: { value: "修改后的报告标题" } });
     fireEvent.click(screen.getByRole("button", { name: /2\. 发布回收/ }));
@@ -193,7 +194,7 @@ describe("live survey trusted publishing", () => {
   });
 
   it("republishes a closed active batch with the current version", async () => {
-    const republishedExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const republishedExpiresAt = tomorrow();
     const closed = runtime({
       status: "closed",
       publication: { token: "closed-token", status: "closed", version: 4, expiresAt: "2026-10-20T10:00:00.000Z", questions: runtime().questions },
@@ -254,7 +255,7 @@ describe("live survey trusted publishing", () => {
   it("shows real valid-response counts and recent activity in the right column", async () => {
     // This case tests active collection metrics, not expiration. Keep its
     // publication valid relative to the test clock instead of a calendar date.
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const expiresAt = tomorrow();
     const published = runtime({ status: "collecting", publication: { token: "token", status: "collecting", version: 4, expiresAt, questions: runtime().questions } });
     const response = { id: "answer-1", submittedAt: "2026-09-28T08:00:00.000Z", durationSeconds: 45, answers: [], quality: "review" as const, analysis: "included" as const };
     client.request.mockResolvedValueOnce({ ...published, responses: [response, { ...response, id: "answer-2", quality: "normal" }] });
@@ -393,7 +394,7 @@ describe("live survey trusted publishing", () => {
     fireEvent.click(await screen.findByRole("button", { name: "开始回收" }));
     expect(screen.queryByText("问卷正在回收中")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "停止回收" })).not.toBeInTheDocument();
-    resolve(runtime({ status: "collecting", version: 5, publication: { token: "server-token", status: "collecting", version: 4, expiresAt: "2026-12-20T10:00:00.000Z", questions: runtime().questions } }));
+    resolve(runtime({ status: "collecting", version: 5, publication: { token: "server-token", status: "collecting", version: 4, expiresAt: tomorrow(), questions: runtime().questions } }));
     expect(await screen.findByText("问卷正在回收中")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "停止回收" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "开始回收" })).not.toBeInTheDocument();

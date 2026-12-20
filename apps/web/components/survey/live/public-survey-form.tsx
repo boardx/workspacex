@@ -10,7 +10,8 @@ import * as React from "react";
 import { ChevronDown, CircleCheck, Flag, LayoutList, ListOrdered, PanelTop } from "lucide-react";
 import type { survey } from "@repo/contracts";
 import type { SurveyCollectionSettings } from "@repo/contracts/survey-source";
-import { SurveySubmissionInputSchema } from "@repo/contracts/survey-runtime";
+import { appearanceStyle } from "./survey-appearance";
+import { SurveyAppearanceSchema, type SurveyAppearance, SurveySubmissionInputSchema } from "@repo/contracts/survey-runtime";
 import {
   isSurveyAnswerEmpty,
   isSurveyPageElement,
@@ -36,6 +37,7 @@ type Published = Partial<SurveyCollectionSettings> & {
   questions: survey.SurveyWorkflowQuestion[];
   version: number;
   expiresAt: string;
+  appearance?: SurveyAppearance;
   alreadySubmitted?: boolean;
   anonymity?: survey.SurveyAnonymity;
 };
@@ -100,7 +102,7 @@ function SurveySession({ token }: { token: string }) {
       .then((value) => {
         if (active) {
           started.current = performance.now();
-          setData(value);
+          setData({ ...value, appearance: SurveyAppearanceSchema.safeParse(value.appearance).data });
         }
       })
       .catch((e) => {
@@ -327,7 +329,8 @@ function SurveySession({ token }: { token: string }) {
       : t("survey.public.requiredDone");
 
   return (
-    <main className="min-h-screen bg-muted text-card-foreground sm:px-5 sm:py-6">
+    <main style={appearanceStyle(data?.appearance)} data-survey-theme={data?.appearance?.theme}
+      className={cn("min-h-screen bg-muted text-card-foreground sm:px-5 sm:py-6", data?.appearance && "wx-light")}>
       <div className="mx-auto max-w-3xl break-words bg-card max-sm:min-h-screen sm:rounded-container sm:border sm:border-border sm:shadow-sm">
         <PublicSurveyHeader data={data} questions={questions} introduction={introduction} done={done} />
         {done ? (
@@ -390,10 +393,10 @@ function SurveySession({ token }: { token: string }) {
                     </Button>
                   )}
                   {!singleStep && pages.length === 1 && questions.length > 1 && (
-                    <div className="relative inline-flex items-center text-muted-foreground [&_option]:text-card-foreground">
+                    <div className="relative inline-flex items-center rounded-control text-muted-foreground max-sm:focus-within:ring-2 max-sm:focus-within:ring-ring [&_option]:text-card-foreground">
                       <ListOrdered aria-hidden className="pointer-events-none absolute left-3 size-4 sm:left-1.5" />
                       <select aria-label={directoryTitle} title={directoryTitle} value="" disabled={busy || !!pendingMaterialOperations}
-                        className={cn("size-10 cursor-pointer appearance-none rounded-control bg-transparent text-13 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:text-transparent sm:h-9 sm:pl-7 sm:pr-5",
+                        className={cn("size-10 cursor-pointer appearance-none rounded-control bg-transparent text-13 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:opacity-0 sm:h-9 sm:pl-7 sm:pr-5",
                           locale === "en" ? "sm:w-44" : "sm:w-28")}
                         onChange={event => {
                           const target = questions.find(q => q.id === event.target.value);

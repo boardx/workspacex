@@ -7,6 +7,7 @@ import {
   activeSurveyBatchId,
   archiveSurveyBatchReport,
   surveyBatchResponses,
+  SurveyAppearanceSchema,
   SurveyDraftInputSchema,
   SurveyPublishInputSchema,
   SurveyResponseReviewInputSchema,
@@ -69,11 +70,13 @@ function readGuestSurveys(): SurveyRuntime[] {
 
 function writeGuestSurveys(items: readonly SurveyRuntime[]): void {
   const store = getStorage();
-  if (!store) return;
+  if (!store) throw new SurveySystemError(surveyRuntimeMessages.localStorage);
   try {
     store.setItem(GUEST_SURVEYS_STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    // Ignore storage quota errors.
+  } catch (cause) {
+    // A logo can push the stored draft and its publication snapshots over quota.
+    // Never acknowledge an updated version that cannot be reloaded.
+    throw new SurveySystemError(surveyRuntimeMessages.localStorage, { cause });
   }
 }
 
@@ -254,6 +257,7 @@ function handleLocalSurveyRequest(
     const created: SurveyRuntime = {
       id,
       title: parsedDraft.data.title,
+      appearance: parsedDraft.data.appearance,
       ...(parsedDraft.data.tags ? { tags: parsedDraft.data.tags } : {}),
       questions: parsedDraft.data.questions,
       template: parsedDraft.data.template,
@@ -314,6 +318,7 @@ function handleLocalSurveyRequest(
         id: target.id,
         title: target.title,
         anonymity: target.anonymity,
+        appearance: publication.appearance,
         questions: publication.questions,
         version: publication.version,
         expiresAt: publication.expiresAt,
@@ -395,12 +400,20 @@ function handleLocalSurveyRequest(
           : {
               title: body.title ?? current.title,
               tags: body.tags ?? current.tags,
+              appearance: body.appearance,
               questions: body.questions ?? current.questions,
               template: body.template ?? current.template,
             };
       const parsedDraft = SurveyDraftInputSchema.safeParse(draftCandidate);
       if (!parsedDraft.success) {
         throw new SurveySystemError(surveyRuntimeMessages.invalidRequest);
+      }
+      const appearance = parsedDraft.data.appearance ?? current.appearance;
+      // Normalize locally stored key order before checking the publication lock.
+      const appearanceChanged = parsedDraft.data.appearance !== undefined &&
+        JSON.stringify(appearance) !== JSON.stringify(SurveyAppearanceSchema.safeParse(current.appearance).data);
+      if (current.publication && appearanceChanged) {
+        throw new SurveySystemError(surveyRuntimeMessages.closed);
       }
       if (
         current.publication &&
@@ -420,6 +433,8 @@ function handleLocalSurveyRequest(
         ...current,
         title: current.publication ? current.title : parsedDraft.data.title,
         tags: parsedDraft.data.tags,
+        appearance,
+        status: current.status === "ready" && appearanceChanged ? "draft" : current.status,
         questions: current.publication
           ? current.questions
           : parsedDraft.data.questions,
@@ -451,6 +466,7 @@ function handleLocalSurveyRequest(
           throw new SurveySystemError(surveyRuntimeMessages.invalidRequest);
         }
         assertExpectedVersion(parsedCmd.data.expectedVersion);
+        if (current.publication) throw new SurveySystemError(surveyRuntimeMessages.closed);
         const designParsed = parseSurveyDesignMarkdown(
           parsedCmd.data.documents.design,
         );
@@ -468,6 +484,8 @@ function handleLocalSurveyRequest(
           ...current,
           title: designParsed.draft.title,
           tags: designParsed.draft.tags,
+          appearance: parsedCmd.data.appearance ?? current.appearance,
+          status: current.status === "ready" ? "draft" : current.status,
           questions: designParsed.draft.questions,
           template: tplParsed.template,
           version: nextVer,
@@ -546,6 +564,7 @@ function handleLocalSurveyRequest(
           token,
           status: "collecting" as const,
           questions: current.questions,
+          appearance: current.appearance,
           version: nextVer,
           ...(sched.data.startsAt ? { startsAt: sched.data.startsAt } : {}),
           expiresAt,

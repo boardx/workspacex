@@ -11,7 +11,11 @@ import { createDisplaySurveyQuestion, surveyQuestionTypeLabel, surveyQuestionTyp
 import { ArrowDown, ArrowUp, Eye, Search, Copy, Columns2, CornerDownRight, GitBranch, Plus, Redo2, Square, Trash2, Undo2 } from "lucide-react";
 import { libraryTypes, matchesQuestionType, questionTypeIcons, QuestionLibrary } from "./question-library";
 import { DesignerSidebar } from "./question-sidebar";
-import { hasCitrusCover, SurveyCitrus } from "./survey-citrus";
+import type { SurveyAppearance } from "@repo/contracts/survey-runtime";
+import type { survey } from "@repo/contracts";
+import { AppearanceDialog } from "./appearance-dialog";
+import { CoverBody, SurveyLogo, appearanceStyle, initialAppearance, coverBackground } from "./survey-appearance";
+import { cn } from "@/lib/utils";
 import {
   SURVEY_QUESTION_TYPES,
   SURVEY_QUESTION_PRESETS,
@@ -49,7 +53,7 @@ export function SurveyQuestionEditor({
   selectedQuestionId,
   studioLayout = false,
   disabled = false,
-  surveyTitle,
+  surveyTitle, appearance, onAppearanceChange, anonymity,
   singleStepTrial = false,
   onTitleChange,
 }: {
@@ -61,10 +65,14 @@ export function SurveyQuestionEditor({
   studioLayout?: boolean;
   disabled?: boolean;
   surveyTitle?: string;
+  appearance?: SurveyAppearance;
+  anonymity?: survey.SurveyAnonymity;
+  onAppearanceChange?: (value: SurveyAppearance) => void;
   singleStepTrial?: boolean;
   onTitleChange?: (title: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const cover = appearance ?? initialAppearance(surveyTitle);
   const createQuestion = (type: DisplayType, id: string, order: number) => createDisplaySurveyQuestion(type, id, order, locale, t);
   const typeLabel = (type: DisplayType) => surveyQuestionTypeLabel(type, t);
   const typeDescription = (type: DisplayType) => surveyQuestionTypeDescription(type, t);
@@ -395,7 +403,7 @@ export function SurveyQuestionEditor({
     ...validateSurveyQuestionLogic(question, index, questions),
   ] : [];
   if (studioLayout && trialMode) {
-    return <SurveyTrial key={questionsSignature} questions={questions} surveyTitle={surveyTitle} singleStep={singleStepTrial}
+    return <SurveyTrial appearance={appearance} key={questionsSignature} questions={questions} surveyTitle={surveyTitle} singleStep={singleStepTrial}
       device={previewDevice} onDevice={setPreviewDevice} onExit={target => {
         restoreTrialFocus.current = !target;
         selectAndReveal(target ?? question?.id);
@@ -563,6 +571,10 @@ export function SurveyQuestionEditor({
       </span>
       {capacity}
       <div className="ml-auto">{devicePicker}</div>
+      {!locked && onAppearanceChange && (
+        <AppearanceDialog appearance={appearance} disabled={disabled} onApply={onAppearanceChange}
+          questions={questions} title={surveyTitle || t("survey.design.untitledSurvey")} anonymity={anonymity} />
+      )}
       <Button ref={trialTrigger} type="button" variant="outline" size="sm" className="h-8" aria-label={t("survey.design.trySurvey")}
           disabled={disabled} onClick={() => setTrialMode(true)}>
         <Eye aria-hidden className="size-4" />{locale === "en" ? "Trial" : "试填"}
@@ -930,7 +942,9 @@ export function SurveyQuestionEditor({
         </section>
         </ResponsiveDesignerPanel>
         {preview && !overviewFirst && (
-          <div className={studioLayout ? "relative col-span-full flex min-h-0 min-w-0 flex-col lg:order-2 lg:col-span-1 lg:h-full lg:px-4 xl:px-7" : "min-w-0"}>
+          <div style={studioLayout ? appearanceStyle(appearance) : undefined} data-survey-theme={studioLayout ? cover.theme : undefined}
+            className={studioLayout ? cn("relative col-span-full flex min-h-0 min-w-0 flex-col lg:order-2 lg:col-span-1 lg:h-full lg:px-4 xl:px-7",
+              appearance && "wx-light text-card-foreground") : "min-w-0"}>
           {toolbar}
           <aside ref={canvasRef} onScroll={studioLayout ? followCanvas : undefined} data-testid={studioLayout ? "survey-designer-canvas-scroll" : undefined}
             aria-label={t("survey.design.livePreview")} className={studioLayout
@@ -961,17 +975,17 @@ export function SurveyQuestionEditor({
               className={`mx-auto min-h-80 pb-5 ${studioLayout ? "space-y-4" : "space-y-2 rounded-lg border border-border bg-card shadow-sm"} ${draggingType ? "ring-2 ring-ring" : ""} ${previewDevice === "mobile" ? "max-w-sm" : previewDevice === "tablet" ? "max-w-2xl" : "w-full max-w-4xl"}`}
             >
               {studioLayout && <section aria-label={t("survey.design.cover")}
-                className={hasCitrusCover(surveyTitle)
-                  ? "relative flex min-h-32 items-center overflow-hidden rounded-xl border border-warning-tint bg-gradient-to-r from-card to-warning-tint px-4 py-5 sm:px-6"
-                  : "relative flex min-h-28 items-center overflow-hidden rounded-xl border border-border border-t-4 border-t-accent-foreground bg-card px-4 py-5 sm:px-6"}>
-                <h2 className="w-full min-w-0 break-words text-20 font-semibold tracking-tight sm:text-24">
-                  {onTitleChange && !locked ? <InlineEditContext.Provider value={null}>
-                    <InlineQuestionText value={surveyTitle ?? ""} onChange={onTitleChange}
-                      label={locale === "en" ? "Survey cover title" : "问卷封面标题"} placeholder={t("survey.design.untitledSurvey")}
-                      className="text-20 font-semibold sm:text-24" disabled={disabled} />
-                  </InlineEditContext.Provider> : surveyTitle || t("survey.design.untitledSurvey")}
-                </h2>
-                {hasCitrusCover(surveyTitle) && <SurveyCitrus className="-my-5 w-1/3 max-w-56 shrink-0" />}
+                className={cn("relative overflow-hidden rounded-xl border border-border px-5 py-5 sm:px-9 sm:py-6", coverBackground(cover))}>
+                <SurveyLogo logo={cover.logo} />
+                <CoverBody appearance={cover}>
+                  <h2 className="w-full min-w-0 break-words text-20 font-semibold tracking-tight sm:text-24">
+                    {onTitleChange && !locked ? <InlineEditContext.Provider value={null}>
+                      <InlineQuestionText value={surveyTitle ?? ""} onChange={onTitleChange}
+                        label={locale === "en" ? "Survey cover title" : "问卷封面标题"} placeholder={t("survey.design.untitledSurvey")}
+                        className="text-20 font-semibold sm:text-24" disabled={disabled} />
+                    </InlineEditContext.Provider> : surveyTitle || t("survey.design.untitledSurvey")}
+                  </h2>
+                </CoverBody>
               </section>}
               {studioLayout && !locked && questions.length === 0 && (
                 <div className="rounded-xl border border-border bg-card px-4 py-9 text-center">

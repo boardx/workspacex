@@ -179,6 +179,7 @@ export function LiveSurveyWorkspace({
     setDraft({
       title: value.title,
       tags: value.tags,
+      appearance: value.appearance,
       questions: value.questions,
       template: value.template,
     });
@@ -217,6 +218,7 @@ export function LiveSurveyWorkspace({
         JSON.stringify({
           title: runtime.title,
           tags: runtime.tags,
+          appearance: runtime.appearance,
           questions: runtime.questions,
           template: runtime.template,
         }));
@@ -297,13 +299,15 @@ export function LiveSurveyWorkspace({
       submittedMarkdown: string;
       submittedPubMarkdown: string;
       submittedTemplateJson: string;
+      submittedAppearance?: SurveyDraftInput["appearance"];
     },
   ) => {
     const persistedText = persisted.source?.documents.design.markdown ?? serializeSurveyDesignMarkdown(persisted);
     const persistedPubText = persisted.publication?.sourceSnapshot?.documents.publication.markdown ?? persisted.source?.documents.publication.markdown ?? '# 发布与回收\n';
     const hasNewerLocalEdit =
       snapshot.background &&
-      (latestMarkdownRef.current !== snapshot.submittedMarkdown ||
+      (latestDraftRef.current?.appearance !== snapshot.submittedAppearance ||
+        latestMarkdownRef.current !== snapshot.submittedMarkdown ||
         latestPubMarkdownRef.current !== snapshot.submittedPubMarkdown ||
         JSON.stringify(latestDraftRef.current?.template ?? null) !== snapshot.submittedTemplateJson ||
         isComposingRef.current);
@@ -322,11 +326,13 @@ export function LiveSurveyWorkspace({
       JSON.stringify({
         title: persisted.title,
         tags: persisted.tags,
+        appearance: persisted.appearance,
         questions: persisted.questions,
         template: persisted.template,
       }) === JSON.stringify({
         title: latestDraftRef.current.title,
         tags: latestDraftRef.current.tags,
+        appearance: latestDraftRef.current.appearance,
         questions: latestDraftRef.current.questions,
         template: latestDraftRef.current.template,
       })
@@ -367,15 +373,16 @@ export function LiveSurveyWorkspace({
     }
     if (next.publication) {
       const persisted = await surveyRequest(`/surveys/${next.id}`, { method: "PUT", body: { ...parsed.data, expectedVersion: next.version } }, SurveyRuntimeSchema);
-      applyPersistedSave(persisted, { background: Boolean(options.background), submittedMarkdown, submittedPubMarkdown, submittedTemplateJson });
+      applyPersistedSave(persisted, { background: Boolean(options.background), submittedMarkdown, submittedPubMarkdown, submittedTemplateJson, submittedAppearance: draft.appearance });
       setNotice("survey.workspace.templateSaved");
       return persisted;
     }
     const persisted = await surveyRequest(`/surveys/${next.id}/source`, { method: "PUT", body: {
       expectedVersion: next.version,
+      appearance: parsed.data.appearance,
       documents: { design: submittedMarkdown, publication: submittedPubMarkdown, reportTemplate: serializeSurveyReportTemplateMarkdown(parsed.data.template) },
     } }, SurveyRuntimeSchema);
-    applyPersistedSave(persisted, { background: Boolean(options.background), submittedMarkdown, submittedPubMarkdown, submittedTemplateJson });
+    applyPersistedSave(persisted, { background: Boolean(options.background), submittedMarkdown, submittedPubMarkdown, submittedTemplateJson, submittedAppearance: draft.appearance });
     setNotice("survey.workspace.saved");
     if (surveyId === "new") {
       if (projectId) {
@@ -501,7 +508,7 @@ export function LiveSurveyWorkspace({
   const projectedInSync = !!draft && !markdownNeedsApply;
   const autosaveEligible = !!draft && ((!runtime?.publication && step === "design") || (step === "template" && templateAutosaveDraft === JSON.stringify(draft))) && dirty &&
     !busy && !error && !conflicted && projectedInSync && parseSurveyDesignMarkdown(markdown).ok;
-  useSurveyAutosave(autosaveEligible ? JSON.stringify([runtime?.version, markdown, draft?.template]) : null,
+  useSurveyAutosave(autosaveEligible ? JSON.stringify([runtime?.version, markdown, draft?.template, draft?.appearance]) : null,
     () => execute(async () => { await save({ background: true }); }, "saving", { background: true }));
   const openPublish = () => {
     if (conflicted || busy) return;
@@ -691,6 +698,9 @@ export function LiveSurveyWorkspace({
               studioLayout
               singleStepTrial
               surveyTitle={draft.title}
+              appearance={runtime?.publication ? runtime.publication.appearance : draft.appearance}
+              anonymity={runtime?.anonymity ?? "anonymous"}
+              onAppearanceChange={appearance => setDraft({ ...draft, appearance })}
               disabled={blockingBusy || !projectedInSync}
               questions={draft.questions}
               locked={!!runtime?.publication}

@@ -7,7 +7,7 @@ import { SurveyCreateCommandSchema, SurveyRuntimeSchema, type SurveyRuntime } fr
 import { linkProjectResource } from "@/lib/live-project-resources";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { surveyRequest } from "@/lib/survey/runtime-client";
+import { guestAwareSurveyRequest as surveyRequest } from "@/lib/survey-guest-runtime";
 export function SurveyDraftCopy({ runtime, onCreated, disabled, projectId }: { projectId?: string | null; runtime: SurveyRuntime; onCreated: (id: string) => void; disabled?: boolean }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = React.useState(false);
@@ -24,6 +24,7 @@ export function SurveyDraftCopy({ runtime, onCreated, disabled, projectId }: { p
       const prefixLength = locale === "zh-CN" ? 194 : Math.max(0, titleLimit - suffix.length);
       const command = SurveyCreateCommandSchema.parse({ anonymity: runtime.anonymity, draft: {
         title: `${runtime.title.slice(0, prefixLength)}${suffix}`, tags: runtime.tags,
+        appearance: runtime.publication ? runtime.publication.appearance : runtime.appearance,
         questions: structuredClone(runtime.publication?.questions ?? runtime.questions),
         template: structuredClone(runtime.template),
       } });

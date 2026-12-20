@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SurveyAppearanceSchema } from "./survey-appearance";
 import { isSurveyCollectionWindowValid } from "./survey-collection-window";
 import {
   SurveyAnonymitySchema,
@@ -14,6 +15,7 @@ import {
   CompiledSurveyReportSchema,
 } from "./survey-report";
 import { SurveyCompiledDraftSchema, SurveySourceDocumentSchema, SurveyTagsSchema } from "./survey-source";
+export * from "./survey-appearance";
 
 export const SurveySourceStateSchema = z.object({
   documents: z.object({
@@ -32,11 +34,13 @@ export const SurveySourceDocumentsInputSchema = z.object({
 export const SurveySourceSaveCommandSchema = z.object({
   expectedVersion: z.number().int().positive(),
   documents: SurveySourceDocumentsInputSchema,
+  appearance: SurveyAppearanceSchema.optional(),
 }).strict();
 
 export const SurveyDraftInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   tags: SurveyTagsSchema.optional(),
+  appearance: SurveyAppearanceSchema.optional(),
   questions: z
     .array(
       SurveyWorkflowQuestionSchema.extend({
@@ -120,6 +124,7 @@ export const SurveySubmissionInputSchema = z.object({
 export const SurveyPublicationSchema = z.object({
   token: z.string(),
   status: z.enum(["collecting", "closed"]),
+  appearance: SurveyAppearanceSchema.optional(),
   questions: z.array(SurveyWorkflowQuestionSchema),
   version: z.number().int().positive(),
   startsAt: z.string().datetime().optional(),
