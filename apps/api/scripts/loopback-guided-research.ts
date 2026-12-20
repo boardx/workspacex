@@ -27,6 +27,12 @@ export function guidedResearchReply(system: string, user: string): string | null
   if (node === "outline") value = (value as Array<Record<string, unknown>>).map((item) => ({ ...item,
     objective: "明确政策约束对进入决策的影响", analysisApproach: "比较适用范围并区分已证实要求与缺口", expectedOutput: "带证据局限的实施建议",
     subsections: ["Evidence", "Analysis", "Recommendations"].map((title, index) => ({ id: `${item.id}-${index}`, title, questions: [["政策证据说明什么？"], ["对项目有什么影响？"], ["下一步需要验证什么？"]][index] })) }));
+  if (node === "outline" && system.includes("Design the research directions and chapters together")) {
+    value = (value as Array<Record<string, unknown>>).map(({ id, title, questions, objective, analysisApproach, expectedOutput, subsections }) => ({
+      id, title, questions, objective, analysisApproach, expectedOutput, subsections,
+      hypotheses: ["待验证：并网要求可能影响项目实施时间"], comparisonDimensions: ["适用范围、接入条件与实施时间"], evidenceNeeds: ["现行政策原文及适用范围"],
+    }));
+  }
   if (node === "research") value = { overview: "核对并网政策与执行差异", optimizedQuestion: "哪些并网政策证据支持进入决策？", tasks: context.outline.map((section: { id: string }) => ({ sectionId: section.id, title: "核对政策证据", objective: "比较官方并网政策与实际执行", deliverables: ["政策依据和执行限制"], query: "grid storage policy evidence" })) };
   // This is an analysis plan, not a claim that material exists or has been verified.
   // The real materials runtime still enforces authorized sources and missing-evidence gates.

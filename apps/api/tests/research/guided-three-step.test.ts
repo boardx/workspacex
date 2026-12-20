@@ -36,14 +36,25 @@ function fixture() {
 }
 
 describe("three visible stages with durable composite execution", () => {
-  it("uses only two dependent model calls for a named brief and retains every user scope field", async () => {
+  it("prepares a named brief in one model call with only the original scope and source policy", async () => {
     const f = fixture(), brief = structuredClone(f.latest().brief);
+    const sourcePolicy = C.GuidedResearchSourcePolicy.parse({ mode: "restrict", domains: ["example.org"], internalSourceIds: [], revision: 1 });
+    f.set({ ...f.latest(), sourcePolicy });
     const result = await f.run("prepare_plan");
     expect(result.errorCode).toBeNull();
     expect(result.brief).toEqual(brief);
     expect(result.generatedNodes).toEqual(["brief", "directions", "outline"]);
-    expect(f.model.complete).toHaveBeenCalledTimes(2);
-    expect(result.modelCalls.map(call => call.node)).toEqual(["directions", "outline"]);
+    expect(f.model.complete).toHaveBeenCalledTimes(1);
+    const input = f.model.complete.mock.calls[0]![0];
+    expect(input.system).toContain("Design the research directions and chapters together");
+    expect(JSON.parse(input.user)).toEqual({ brief, sourcePolicy });
+    expect(result.modelCalls).toMatchObject([{ node: "outline", status: "succeeded" }]);
+    expect(result.outline.length).toBeGreaterThan(0);
+    expect(result.directions).toHaveLength(result.outline.length);
+    for (const [order, chapter] of result.outline.entries()) {
+      expect(chapter).toMatchObject({ enabled: true, order });
+      expect(result.directions[order]).toMatchObject({ enabled: true, order, title: chapter.title, description: chapter.objective, decisionQuestions: chapter.questions });
+    }
     expect(f.search).not.toHaveBeenCalled();
   });
   it("accepts topic-only brief generation while retaining the complete original research scope", async () => {
@@ -59,7 +70,9 @@ describe("three visible stages with durable composite execution", () => {
     const input = f.model.complete.mock.calls[0]![0];
     expect(input.system).toContain('Output exactly {"topic":string}');
     expect(JSON.parse(input.user)).toEqual({ brief, sourcePolicy: null });
-    expect(f.model.complete).toHaveBeenCalledTimes(3);
+    expect(f.model.complete).toHaveBeenCalledTimes(2);
+    expect(f.writes.length).toBeLessThanOrEqual(6);
+    expect(JSON.parse(f.model.complete.mock.calls[1]![0].user)).toEqual({ brief: result.brief, sourcePolicy: null });
   });
   it("keeps previous report, source and message bodies out of direction generation", async () => {
     const f = fixture();
@@ -102,7 +115,7 @@ describe("three visible stages with durable composite execution", () => {
     expect(result.errorCode).toBeNull(); expect(result.currentNode).toBe("outline"); expect(result.executionGoal).toBe("plan");
     expect(result.generatedNodes).toEqual(["brief", "directions", "outline"]);
     expect(result.outline.length).toBeGreaterThan(0); expect(result.completed).toBe(false); expect(f.claim).toHaveBeenCalledTimes(1);
-    expect(f.search).not.toHaveBeenCalled(); expect(f.model.complete).toHaveBeenCalledTimes(2);
+    expect(f.search).not.toHaveBeenCalled(); expect(f.model.complete).toHaveBeenCalledTimes(1);
     expect(f.writes[0]?.executionGoal).toBe("plan");
     const calls = f.model.complete.mock.calls.length;
     await f.run("prepare_plan", "brief", { expectedVersion: 0 }, "same-plan"); await f.service.get(f.actor, f.session); await f.run("retry", "outline");
@@ -121,16 +134,16 @@ describe("three visible stages with durable composite execution", () => {
   });
   it("recovers outline trailing commas without another model call or changing values", async () => {
     const f = fixture(); const complete = f.model.complete.getMockImplementation()!;
-    let expected: unknown;
+    const expected = await fixture().run("prepare_plan");
     f.model.complete.mockImplementation(async input => {
       const value = await complete(input);
-      if (!input.system.includes("Generate the outline step")) return value;
-      expected = JSON.parse(value.text);
       return { text: value.text.slice(0, -1) + ',]' };
     });
     const result = await f.run("prepare_plan");
-    expect(result.errorCode).toBeNull(); expect(result.outline).toEqual(expected);
-    expect(f.model.complete).toHaveBeenCalledTimes(2);
+    expect(result.errorCode).toBeNull();
+    expect(result.outline).toEqual(expected.outline);
+    expect(result.directions).toEqual(expected.directions);
+    expect(f.model.complete).toHaveBeenCalledTimes(1);
   });
   it("rejects unparseable outline content without asking a model to invent missing fields", async () => {
     const f = fixture(); const complete = f.model.complete.getMockImplementation()!;
@@ -138,8 +151,8 @@ describe("three visible stages with durable composite execution", () => {
       ? { text: '[{"id":"chapter", broken JSON]' } : complete(input));
     const result = await f.run("prepare_plan");
     expect(result.errorCode).not.toBeNull(); expect(result.outline).toEqual([]);
-    expect(f.model.complete).toHaveBeenCalledTimes(2);
-    expect(result.modelCalls.map(call => [call.node, call.status])).toEqual([["directions", "succeeded"], ["outline", "failed"]]);
+    expect(f.model.complete).toHaveBeenCalledTimes(1);
+    expect(result.modelCalls).toMatchObject([{ node: "outline", status: "failed" }]);
   });
   it("rejects a truncated outline without a provider flag and keeps successful nodes", async () => {
     vi.useFakeTimers();
@@ -153,8 +166,9 @@ describe("three visible stages with durable composite execution", () => {
       await vi.advanceTimersByTimeAsync(30000);
       finish({ text: '[{"id":"chapter","title":"incomplete' }); await pending;
       expect(result?.errorCode).not.toBeNull(); expect(result?.outline).toEqual([]);
-      expect(f.model.complete).toHaveBeenCalledTimes(2);
-      expect(result?.generatedNodes).toEqual(["brief", "directions"]);
+      expect(f.model.complete).toHaveBeenCalledTimes(1);
+      expect(result?.generatedNodes).toEqual(["brief"]);
+      expect(result?.directions).toEqual([]);
     } finally { vi.useRealTimers(); }
   });
   it("does not repair truncated or semantically invalid outline responses", async () => {
@@ -181,14 +195,60 @@ describe("three visible stages with durable composite execution", () => {
       expect(calls).toBe(1); expect(result.busy).toBe(false);
     }
   });
-  it("does not generate an outline after a direction failure and retries only the unfinished plan", async () => {
-    const f = fixture(); const complete = f.model.complete.getMockImplementation()!; let fail = true;
-    f.model.complete.mockImplementation(async input => { if (fail && input.system.includes("Generate the directions step")) throw new Error("controlled failure"); return complete(input); });
+  it.each(["hypotheses", "comparisonDimensions", "evidenceNeeds", "subsections"])("rejects the entire plan if the final chapter omits %s", async field => {
+    const f = fixture(), brief = structuredClone(f.latest().brief);
+    const complete = f.model.complete.getMockImplementation()!;
+    f.model.complete.mockImplementationOnce(async input => {
+      const chapters = JSON.parse((await complete(input)).text);
+      delete chapters.at(-1)[field];
+      return { text: JSON.stringify(chapters) };
+    });
+    const failed = await f.run("prepare_plan");
+    expect(failed).toMatchObject({ brief, busy: false, currentNode: "directions", generatedNodes: ["brief"], errorCode: "RESEARCH_NODE_STATE_INVALID" });
+    expect(failed.modelCalls).toMatchObject([{ node: "outline", status: "failed" }]);
+    expect(f.writes.every(snapshot => !snapshot.directions.length && !snapshot.outline.length)).toBe(true);
+    expect(f.model.complete).toHaveBeenCalledTimes(1);
+    expect(f.search).not.toHaveBeenCalled();
+  });
+  it("keeps the validated brief after plan generation fails and retries only the combined plan", async () => {
+    const f = fixture();
+    f.model.complete.mockRejectedValueOnce(new Error("controlled failure"));
     const failed = await f.run("prepare_plan");
     expect(failed.executionGoal).toBe("plan"); expect(failed.currentNode).toBe("directions"); expect(failed.errorCode).not.toBeNull();
-    expect(failed.outline).toEqual([]); expect(f.search).not.toHaveBeenCalled();
-    fail = false; const result = await f.run("retry", "directions"); expect(result.currentNode).toBe("outline"); expect(result.errorCode).toBeNull();
-    expect(f.model.complete.mock.calls.filter(([input]) => input.system.includes("Generate the brief step"))).toHaveLength(0);
+    expect(failed.generatedNodes).toEqual(["brief"]); expect(failed.directions).toEqual([]); expect(failed.outline).toEqual([]);
+    const result = await f.run("retry", "directions");
+    expect(result.currentNode).toBe("outline"); expect(result.errorCode).toBeNull();
+    expect(result.generatedNodes).toEqual(["brief", "directions", "outline"]);
+    expect(result.modelCalls).toMatchObject([{ node: "outline", status: "failed" }, { node: "outline", status: "succeeded" }]);
+    expect(f.model.complete).toHaveBeenCalledTimes(2); expect(f.search).not.toHaveBeenCalled();
+  });
+  it("keeps a reviewed direction draft and generates only the missing outline", async () => {
+    const f = fixture();
+    f.set({ ...f.latest(), currentNode: "directions", availableNodes: ["brief", "directions"], generatedNodes: ["brief"] });
+    const selected = { id: "user", title: "用户明确选择的方向", description: "分析中小企业的权限隔离需求", enabled: true, order: 0 };
+    const value = [selected, { ...selected, id: "excluded", enabled: false, order: 1 }];
+    const result = await f.run("prepare_plan", "directions", { draft: { node: "directions", value } });
+    expect(result.errorCode).toBeNull();
+    expect(result.directions).toEqual(value);
+    expect(f.model.complete).toHaveBeenCalledOnce();
+    expect(JSON.parse(f.model.complete.mock.calls[0]![0].user).directions).toEqual([selected]);
+  });
+  it("resumes a legacy checkpoint by generating only the outline from enabled saved directions", async () => {
+    const f = fixture();
+    const saved = { id: "legacy", title: "Legacy scope", description: "Use the reviewed scope", enabled: true, order: 0 };
+    const directions = [saved, { ...saved, id: "disabled", enabled: false, order: 1 }];
+    f.set({ ...f.latest(), executionGoal: "plan", currentNode: "outline", availableNodes: ["brief", "directions", "outline"],
+      generatedNodes: ["brief", "directions"], directions, errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE" });
+    const result = await f.run("retry", "outline");
+    expect(result.errorCode).toBeNull();
+    expect(result.generatedNodes).toEqual(["brief", "directions", "outline"]);
+    expect(result.directions).toEqual(directions);
+    expect(result.outline.length).toBeGreaterThan(0);
+    expect(f.model.complete).toHaveBeenCalledTimes(1);
+    const input = f.model.complete.mock.calls[0]![0];
+    expect(input.system).not.toContain("Design the research directions and chapters together");
+    expect(JSON.parse(input.user)).toEqual({ brief: result.brief, sourcePolicy: null, directions: [saved] });
+    expect(f.search).not.toHaveBeenCalled();
   });
   it("runs confirmed plan through source preparation and existing report completion with one claim", async () => {
     const f = fixture(); await f.run("prepare_plan"); f.claim.mockClear();
@@ -359,6 +419,11 @@ describe("three visible stages with durable composite execution", () => {
     expect(new Set(events.map(event => event.version))).toEqual(new Set([result.version]));
     for (const event of events.filter(event => event.busy)) expect(f.writes.some(write => write.version === event.version && write.revision === event.revision && write.currentNode === event.currentNode && write.executionGoal === event.executionGoal)).toBe(true);
     expect(events.some(event => event.currentNode === "directions" && !event.generatedNodes.includes("directions"))).toBe(true);
+    expect(events.filter(event => event.progress?.stage === "planning").map(event => event.progress?.completed)).toEqual([0, 1, 3]);
+    // Three milestones, provider registration and final commit. The old path wrote 12 times.
+    expect(f.writes.length).toBeLessThanOrEqual(5);
+    expect(f.writes.some(write => write.busy && write.modelCalls[0]?.status === "failed" && !write.directions.length)).toBe(true);
+    expect(f.writes.every(write => Boolean(write.directions.length) === Boolean(write.outline.length))).toBe(true);
     expect(events.at(-1)?.busy).toBe(false); expect(events.at(-1)?.currentNode).toBe("outline");
     expect(result.activity?.some(event => event.stage === "planning" && event.status === "succeeded")).toBe(true);
   });
@@ -473,7 +538,7 @@ describe("generated brief subject authority", () => {
     expect(recovered.brief.topic).toBe("中小企业知识库"); expect(f.session.title).toBe("Research");
     const tasks = tasksFromConfirmedQuestions(f.latest());
     expect(tasks.length).toBeGreaterThan(0); expect(tasks.every(task => task.query.includes("中小企业知识库") && !task.query.includes(C.DEFAULT_RESEARCH_NAME))).toBe(true);
-    expect(f.model.complete).toHaveBeenCalledTimes(4); expect(f.search).not.toHaveBeenCalled(); expect(f.claim).toHaveBeenCalledTimes(2);
+    expect(f.model.complete).toHaveBeenCalledTimes(3); expect(f.search).not.toHaveBeenCalled(); expect(f.claim).toHaveBeenCalledTimes(2);
   });
   it.each([C.DEFAULT_RESEARCH_NAME, "原始企业知识库"])("uses a valid generated subject from %s without changing the display name or long original requirements", async inputTopic => {
     const f = fixture(); const complete = f.model.complete.getMockImplementation()!;
@@ -489,7 +554,7 @@ describe("generated brief subject authority", () => {
     const tasks = tasksFromConfirmedQuestions(f.latest());
     expect(tasks.length).toBeGreaterThan(0); expect(tasks.every(task => task.query.includes(result.brief.topic))).toBe(true);
     expect(tasks.some(task => task.query.includes(C.DEFAULT_RESEARCH_NAME))).toBe(false);
-    expect(f.model.complete).toHaveBeenCalledTimes(inputTopic === C.DEFAULT_RESEARCH_NAME ? 3 : 2); expect(f.search).not.toHaveBeenCalled();
+    expect(f.model.complete).toHaveBeenCalledTimes(inputTopic === C.DEFAULT_RESEARCH_NAME ? 2 : 1); expect(f.search).not.toHaveBeenCalled();
   });
 });
 

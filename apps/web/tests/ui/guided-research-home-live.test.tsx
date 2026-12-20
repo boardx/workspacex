@@ -338,9 +338,8 @@ describe("F168 guided research home live data", () => {
     render(<GuidedResearchFlow step="brief" />);
     fireEvent.change(screen.getByTestId("research-brief-goal"), { target: { value: "核对具体政策" } });
     fireEvent.click(screen.getByTestId("research-confirm-brief"));
-    expect(screen.getByText("正在分析研究需求…")).toBeInTheDocument();
-    expect(screen.getByTestId("research-step-plan")).toHaveAttribute("aria-current", "step");
-    expect(screen.getByTestId("research-step-plan")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("research-step-loading")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByTestId("research-flow-progress")).not.toBeInTheDocument();
     await waitFor(() => expect(executeResearchRuntime).toHaveBeenCalledTimes(2));
     expect(executeResearchRuntime.mock.calls[0]![0]).toMatchObject({
       sessionId: "grs-entry", node: "brief", action: "refine_source_policy", expectedVersion: 0,
@@ -351,8 +350,14 @@ describe("F168 guided research home live data", () => {
       draft: { node: "brief", value: expect.objectContaining({ goal: "核对具体政策" }) },
     });
     expect(window.location.pathname).toBe("/research/grs-entry/plan");
+    expect(screen.getByTestId("research-step-loading")).toHaveTextContent("正在生成研究计划");
+    expect(screen.queryByTestId("research-flow-progress")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("guided-research-plan-panel")).not.toBeInTheDocument();
     resolve({ ...runtimeFixture("outline", "grs-entry"), sourcePolicy: persisted.sourcePolicy });
     await screen.findByTestId("guided-research-plan-panel");
+    expect(screen.getByRole("button", { name: "上一步" })).toBeEnabled();
+    expect(screen.queryByTestId("research-step-loading")).not.toBeInTheDocument();
+    expect(executeResearchRuntime).toHaveBeenCalledTimes(2);
   });
 
   it("opens the progressed session from an idempotent create replay without another confirmation", async () => {

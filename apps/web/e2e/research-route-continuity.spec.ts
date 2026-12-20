@@ -25,10 +25,14 @@ test("real research routes retain data and edits while revalidating read-only ba
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto("/research/route-continuity/import");
+  const navigateStep = async (name: RegExp) => {
+    await page.getByTitle("研究步骤", { exact: true }).click();
+    await page.getByRole("navigation", { name: "研究步骤" }).getByRole("button", { name }).click();
+  };
   const goal = page.getByRole("textbox", { name: "研究需求" });
   await expect(goal).toHaveValue(state.brief.goal, { timeout: 30000 });
   gate = new Promise<void>(resolve => { release = resolve; });
-  await page.getByRole("button", { name: /研究计划$/ }).click();
+  await navigateStep(/研究计划$/);
   await expect(page.getByTestId("guided-research-plan-panel")).toBeVisible();
   await expect(page).toHaveURL(/\/plan$/);
   await expect.poll(() => reads).toBeGreaterThan(0);
@@ -36,11 +40,12 @@ test("real research routes retain data and edits while revalidating read-only ba
   await page.screenshot({ path: info.outputPath("plan-during-delayed-validation.png"), fullPage: true });
   state = { ...state, version: state.version + 1, revision: state.revision + 1, report: { ...state.report!, summary: "后端更新后的报告摘要" } };
   release?.(); gate = undefined;
-  await page.getByRole("navigation", { name: "研究步骤" }).getByRole("button", { name: /生成报告$/ }).click();
+  await expect(page.getByTestId("research-flow-progress")).toHaveCount(0);
+  await page.getByRole("button", { name: "返回报告", exact: true }).click();
   await expect(page.getByTestId("research-report")).toContainText("后端更新后的报告摘要");
-  await page.getByRole("button", { name: /确认研究内容$/ }).click();
+  await navigateStep(/确认研究内容$/);
   await goal.fill("浏览器保留的未提交需求");
-  await page.getByRole("button", { name: /研究计划$/ }).click();
+  await navigateStep(/研究计划$/);
   await page.getByRole("button", { name: "继续编辑" }).click();
   await expect(goal).toHaveValue("浏览器保留的未提交需求");
   await page.screenshot({ path: info.outputPath("retained-draft.png"), fullPage: true });

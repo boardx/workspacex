@@ -23,13 +23,70 @@ it('persists online search before opening the plan', async () => {
  expect(m.execute.mock.invocationCallOrder[0]!).toBeLessThan(next.mock.invocationCallOrder[0]!);
 });
 
-function begin() {
+function begin(onCreated?: (sessionId: string) => Promise<void>) {
  const next = vi.fn();
- const view = render(<ResearchIntake session={null} workflow={null} onPending={vi.fn()} onSession={vi.fn()} onWorkflow={vi.fn()} onNavigate={next} />);
+ const view = render(<ResearchIntake session={null} workflow={null} onCreated={onCreated} onPending={vi.fn()} onSession={vi.fn()} onWorkflow={vi.fn()} onNavigate={next} />);
  fireEvent.change(screen.getByTestId('research-brief-goal'), { target: { value: '只使用获准的测试材料' } });
  fireEvent.click(screen.getByTestId('research-confirm-brief'));
  return { ...view, next };
 }
+it('reads runtime while linking the project but waits for the link before writing or navigating', async () => {
+ const runtime = { sessionId: 'grs-mode', version: 0, currentNode: 'brief' };
+ let finishLink!: () => void;
+ const link = vi.fn(() => new Promise<void>(resolve => { finishLink = resolve; }));
+ m.create.mockResolvedValue(runtime);
+ m.get.mockResolvedValue(runtime);
+ m.execute.mockResolvedValue({ ...runtime, version: 1, sourcePolicy: { mode: 'open' } });
+ const view = begin(link);
+ await waitFor(() => expect(link).toHaveBeenCalledWith(runtime.sessionId));
+ expect(m.get).toHaveBeenCalledOnce();
+ expect(m.get.mock.calls[0]![0]).toBe(runtime.sessionId);
+ expect(m.execute).not.toHaveBeenCalled();
+ expect(view.next).not.toHaveBeenCalled();
+ await act(async () => { finishLink(); });
+ expect(m.execute).toHaveBeenCalledOnce();
+ expect(view.next).toHaveBeenCalledWith('outline', runtime.sessionId);
+});
+it('stops on link failure and reuses the creation key when the user retries', async () => {
+ const link = vi.fn().mockRejectedValueOnce(new Error('link failed')).mockResolvedValue(undefined);
+ m.create.mockResolvedValue({ sessionId: 'grs-mode' });
+ m.get.mockResolvedValueOnce({ sessionId: 'grs-mode', version: 0, currentNode: 'brief' })
+   .mockResolvedValue({ sessionId: 'grs-mode', version: 1, currentNode: 'brief', sourcePolicy: { mode: 'open' } });
+ const view = begin(link);
+ await screen.findByTestId('err-research-create');
+ expect(m.execute).not.toHaveBeenCalled();
+ expect(view.next).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByTestId('research-confirm-brief'));
+ await waitFor(() => expect(view.next).toHaveBeenCalledOnce());
+ expect(m.create.mock.calls[0]![0].idempotencyKey).toBeTruthy();
+ expect(m.create.mock.calls[1]![0].idempotencyKey).toBe(m.create.mock.calls[0]![0].idempotencyKey);
+ expect(m.get).toHaveBeenCalledTimes(2);
+ expect(m.execute).not.toHaveBeenCalled();
+});
+it('retries only the read once when the runtime stays unavailable', async () => {
+ const link = vi.fn().mockResolvedValue(undefined);
+ m.create.mockResolvedValue({ sessionId: 'grs-mode' });
+ m.get.mockRejectedValue(new Error('read failed'));
+ const view = begin(link);
+ await screen.findByTestId('err-research-create');
+ expect(m.create).toHaveBeenCalledOnce();
+ expect(link).toHaveBeenCalledOnce();
+ expect(m.get).toHaveBeenCalledTimes(2);
+ expect(m.execute).not.toHaveBeenCalled();
+ expect(view.next).not.toHaveBeenCalled();
+});
+it('does not retry a failed read after leaving while the project link is pending', async () => {
+ let finishLink!: () => void;
+ m.create.mockResolvedValue({ sessionId: 'grs-mode' });
+ m.get.mockRejectedValue(new Error('read failed'));
+ const view = begin(() => new Promise<void>(resolve => { finishLink = resolve; }));
+ await waitFor(() => expect(m.get).toHaveBeenCalledOnce());
+ view.unmount();
+ await act(async () => { finishLink(); });
+ expect(m.get).toHaveBeenCalledOnce();
+ expect(m.execute).not.toHaveBeenCalled();
+ expect(view.next).not.toHaveBeenCalled();
+});
 it('does not navigate after leaving while the source policy write is pending', async () => {
  const runtime = { sessionId: 'grs-mode', version: 0, currentNode: 'brief', planRevision: 0, errorCode: null };
  let finish!: (value: unknown) => void;

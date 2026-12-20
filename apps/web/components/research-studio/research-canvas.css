@@ -54,13 +54,13 @@ button.research-start:hover { background:#93cdff }
 .research-plan-assistant > div { position:relative; inset:auto; width:fit-content }
 .research-plan-assistant > div > button { background:#eee !important; color:#202124 !important; box-shadow:none }
 [data-canvas=true] .research-plan-card { background:#f1f0ef; border-radius:28px }
-.research-plan-card ol { margin-left:10px; border-left:1px solid #c8c8c8; padding-left:12px }
 .research-plan-card ol li > button:first-of-type { background:transparent; border:0; padding:6px; box-shadow:none }
 .research-plan-card ol li > button:first-of-type:hover { background:white }
 [data-canvas=true] button.research-start:not(:disabled) { background:#a8d7ff !important; color:#152536 !important }
 .research-paper [data-testid=research-live-notes] { padding:1.25rem 3% }
 @media(min-width:851px){
  [data-canvas=true] > header { position:absolute; top:12px; left:0; width:35%; z-index:25 }
+ [data-canvas=true] > header[data-stage=plan] { width:100% }
  [data-canvas=true] > main { padding-top:24px }
  .research-split .research-chat { padding-top:64px }
  .research-chat, .research-paper { height:calc(100dvh - 48px) }

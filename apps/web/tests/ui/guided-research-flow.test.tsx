@@ -22,6 +22,10 @@ describe("guided research session routing and lifecycle", () => {
     expect(screen.getByRole("button", { name: "生成报告" })).toBeEnabled();
     expect(screen.getByRole("list", { name: "研究计划" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "编辑成功标准" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("research-flow-progress")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
+    expect(await screen.findByRole("textbox", { name: "研究需求" })).toBeVisible();
+    expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
   it("preserves an unsent assistant message when leaving is cancelled", async () => {
     vi.mocked(getResearchRuntime).mockResolvedValue(runtimeFixture("report"));
@@ -55,6 +59,10 @@ describe("guided research session routing and lifecycle", () => {
     fireEvent.click(screen.getByRole("button", { name: "放弃修改并离开" }));
     await screen.findByTestId("guided-research-plan-panel");
     expect(window.location.pathname).toBe("/research/grs-live/plan");
+    fireEvent.click(screen.getByRole("button", { name: "返回报告" }));
+    await screen.findByTestId("guided-research-report-workspace");
+    expect(window.location.pathname).toBe("/research/grs-live/report");
+    expect(executeResearchRuntime).not.toHaveBeenCalled();
   });
   it("discards the previous draft when replaying a native history entry", async () => {
     const route = (key: string) => window.history.replaceState({ key }, "", "/research/grs-live/" + key);
@@ -114,7 +122,9 @@ describe("guided research session routing and lifecycle", () => {
     resolve(runtimeFixture("directions"));
     expect(await screen.findByTestId("research-plan-recovery")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("政策方向")).not.toBeInTheDocument();
-    expect(screen.getByTestId("research-step-report")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "生成研究计划" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "返回报告" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("research-report")).not.toBeInTheDocument();
   });
   it("hides a previous session immediately when the replacement is loading or unavailable", async () => {
     vi.mocked(getResearchRuntime).mockResolvedValueOnce(runtimeFixture("brief"));
