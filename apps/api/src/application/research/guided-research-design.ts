@@ -2,6 +2,35 @@ import type { ResearchRuntime } from "./guided-runtime-ports";
 import { ResearchRuntimeError } from "./guided-runtime-ports";
 import { research as C } from "@repo/contracts";
 
+// A fresh plan has one editable chapter per direction. Ask for their shared
+// title, objective and decision questions once, then validate BOTH projections
+// before publishing either. Existing direction checkpoints use the legacy path.
+export const planInstruction = `Generate the outline step. Design the research directions and chapters together, one chapter per distinct decision. Output exactly
+[{"id":string,"title":string,"objective":string,"questions":string[],"hypotheses":string[],"comparisonDimensions":string[],"evidenceNeeds":string[],"analysisApproach":string,"expectedOutput":string,"subsections":[{"id":string,"title":string,"questions":string[]}]}].
+Cover the brief's objectives, geography and time horizon within the source policy. Prefer 4–6 chapters when justified, fewer for narrow topics. Use short unique IDs, specific titles in the brief's language, one short sentence per field and one concise item per list. Never repeat the brief. Each objective explains relevance to the decision. State hypotheses as unverified, comparable criteria with units where applicable, evidence type and scope, how to test it and the intended deliverable, never findings. Give each chapter one decision question and 3 distinct subsections with specific questions that operationalize it.`;
+
+const planChapters = C.GuidedResearchOutlineSection.omit({ enabled: true, order: true })
+  .extend(C.GuidedResearchDirection.pick({ hypotheses: true, comparisonDimensions: true, evidenceNeeds: true }).shape)
+  .array().min(1).max(20);
+
+export function parseGeneratedPlan(value: unknown) {
+  const chapters = planChapters.safeParse(value);
+  if (!chapters.success) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
+  const directions = chapters.data.map((chapter, order) => ({
+    id: `direction-${chapter.id}`, title: chapter.title, description: chapter.objective, decisionQuestions: chapter.questions,
+    hypotheses: chapter.hypotheses, comparisonDimensions: chapter.comparisonDimensions, evidenceNeeds: chapter.evidenceNeeds,
+    enabled: true, order,
+  }));
+  const outline = chapters.data.map(({ id, title, questions, objective, analysisApproach, expectedOutput, subsections }, order) =>
+    ({ id, title, questions, objective, analysisApproach, expectedOutput, subsections, enabled: true, order }));
+  return [{ node: "directions", value: directions }, { node: "outline", value: outline }].map(candidate => {
+    const draft = C.GuidedResearchRuntimeDraft.safeParse(candidate);
+    if (!draft.success) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
+    validateGeneratedResearchDesign(draft.data.node, draft.data.value);
+    return draft.data;
+  });
+}
+
 export const researchDesignShapes = {
   directions: '[{"id":string,"title":string,"description":string,"decisionQuestions":string[],"hypotheses":string[],"comparisonDimensions":string[],"evidenceNeeds":string[],"enabled":boolean,"order":integer}]',
   outline: '[{"id":string,"title":string,"questions":string[],"objective":string,"analysisApproach":string,"expectedOutput":string,"subsections":[{"id":string,"title":string,"questions":string[]}],"enabled":boolean,"order":integer}]',

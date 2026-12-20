@@ -18,7 +18,7 @@ describe("three-step Deep Research shell", () => {
     const onNavigate = vi.fn();
     render(
       <GuidedResearchSixStepShell
-        current="plan"
+        current="import"
         available={["import", "plan"]}
         onNavigate={onNavigate}
         main={<div>主工作区</div>}
@@ -30,8 +30,10 @@ describe("three-step Deep Research shell", () => {
     expect(screen.queryByRole("button", { name: /^研究列表$/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("research-step-report")).toBeInTheDocument();
     expect(screen.getByTestId("research-step-report")).toHaveAttribute("aria-disabled", "true");
-    screen.getByRole("button", { name: /确认研究内容/ }).click();
-    expect(onNavigate).toHaveBeenCalledWith("import");
+    screen.getByTestId("research-step-report").click();
+    expect(onNavigate).not.toHaveBeenCalled();
+    screen.getByRole("button", { name: /研究计划/ }).click();
+    expect(onNavigate).toHaveBeenCalledWith("plan");
   });
 
   it("does not reserve an assistant column when no assistant is supplied", () => {

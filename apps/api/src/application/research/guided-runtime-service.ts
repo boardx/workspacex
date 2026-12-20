@@ -18,7 +18,7 @@ import { generateResearchPlan } from "./guided-research-plan";
 import { collectSourceDocuments } from "./guided-source-documents";
 import { updateReportTimeline, failActiveReportTimeline } from "./guided-report-timeline";
 import { preservePreviousReport } from "./guided-report-history";
-import { researchDesignShapes, researchDesignInstruction, validateGeneratedResearchDesign, preserveResearchDesign } from "./guided-research-design";
+import { parseGeneratedPlan, planInstruction, researchDesignShapes, researchDesignInstruction, validateGeneratedResearchDesign, preserveResearchDesign } from "./guided-research-design";
 import { generateReportChapters, inlineReportSources } from "./guided-report-chapters";
 import { type RuntimePersistence } from "./guided-report-stream";
 import type { RuntimeObserver } from "./guided-runtime-ports";
@@ -349,6 +349,17 @@ export class GuidedRuntimeService {
       reportPartial: state.reportPartial ?? false,
       messages: C.groupReportFollowUps(state.messages.slice(-20)).map(group => group.at(-1)!) };
   }
+  private async generatePlan(state: ResearchRuntime, persist: RuntimePersistence) {
+    let drafts: RuntimeDraft[] | undefined;
+    await this.completeJson(state, "outline", planInstruction, { brief: state.brief, sourcePolicy: state.sourcePolicy ?? null },
+      persist, value => { drafts = parseGeneratedPlan(value); }, parseGeneratedOutlineJson);
+    if (!drafts) throw new ResearchRuntimeError("RESEARCH_NODE_STATE_INVALID");
+    if (state.controlStatus === "paused") throw new ResearchRuntimeError("RESEARCH_WORKFLOW_PAUSED");
+    for (const draft of drafts) {
+      applyDraft(state, draft);
+      state.generatedNodes.push(draft.node);
+    }
+  }
   private async generate(state: ResearchRuntime, node: Node, persist: RuntimePersistence, instruction?: string, resume = false, earlyChapter?: EarlyReportChapter) {
     // For a named brief the generated topic would be discarded below, and all
     // other fields are already retained verbatim. Validate/commit that same
@@ -622,6 +633,7 @@ export class GuidedRuntimeService {
       await executeComposite(state, command, persist, {
         save: draft => this.perform(state, { ...command, node: draft.node, action: "save", draft }, persist, internalSources),
         generate: (target, resume) => this.generate(state, target, persist, undefined, resume, preparation),
+        generatePlan: () => this.generatePlan(state, persist),
         search: resume => this.perform(state, { ...command, node: "research", action: resume ? "retry" : "start", draft: undefined }, persist, internalSources, { compositeContinuation: true, earlyChapter: preparation }),
         completeReport: () => this.perform(state, { ...command, node: "report", action: "complete", draft: undefined }, persist, internalSources),
         validateOutline: () => validateRuntimeDraft(state, { node: "outline", value: state.outline }),

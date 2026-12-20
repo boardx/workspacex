@@ -146,13 +146,13 @@ describe("F180 signed guided-research visual contract", () => {
     expect(screen.getByTestId("research-report")).toBeInTheDocument();
   });
 
-  it("keeps future checkpoints disabled and renders only persisted evidence", async () => {
+  it("keeps the report unavailable until the plan is ready and renders only persisted evidence", async () => {
     api.getResearchRuntime.mockResolvedValueOnce(sessionAt("directions"));
     const directions = render(<GuidedResearchFlow step="directions" sessionId="grs-visual" />);
     await screen.findByTestId("research-flow-directions");
-    for (const futureStep of ["生成报告"]) {
-      expect(within(screen.getByRole("navigation", { name: "研究步骤" })).getByText(futureStep, { exact: true }).closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
-    }
+    expect(screen.queryByTestId("research-flow-progress")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "生成研究计划" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /生成报告|返回报告/ })).not.toBeInTheDocument();
     directions.unmount();
 
     api.getResearchRuntime.mockResolvedValueOnce(sessionAt("search"));

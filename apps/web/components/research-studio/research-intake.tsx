@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 import { WorkflowActionButton, WorkflowActionBar } from "./research-workflow-actions";
-import { ResearchLoading } from "./guided-research-presentation";
+import { ResearchPlanLoading } from "./guided-research-plan-panel";
 import { GuidedResearchStepLayout } from "./guided-research-step-layout";
 import type { GuidedResearchCreateDraft } from "./create-guided-research-dialog";
 import { createGuidedResearchSession, getResearchRuntime, executeResearchRuntime, confirmResearchBrief, executeGuidedResearchNodeCommand, getGuidedResearchSession, type GuidedResearchSession, type GuidedResearchWorkflowProjection } from "@/lib/research-guest-runtime";
@@ -218,20 +218,14 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
       const pending = pendingIntent.current;
       const createdSession = await createGuidedResearchSession({ ...createDraft, title: createDraft.title || DEFAULT_RESEARCH_NAME, tags: [...createDraft.tags], idempotencyKey: pending.key, collaboratorUserIds: [], brief: confirmedBrief });
       if (!active.current) return;
-      if (onCreated) {
-        await onCreated(createdSession.sessionId);
-        if (!active.current) return;
-      }
-      // Once creation has returned an id, recovery belongs to that session. Never
-      // create or replay a model command merely because its response was lost.
-      let runtime;
-      try {
-        runtime = await getResearchRuntime(createdSession.sessionId);
-        if (!active.current) return;
-      } catch {
-        if (!active.current) return;
-        try { runtime = await getResearchRuntime(createdSession.sessionId); } catch { /* Live offers read-only recovery. */ }
-      }
+      // The creator can read the session immediately. Wait for project linking
+      // before writing policy or navigating, and retry only the read on failure.
+      const [initialRuntime] = await Promise.all([
+        getResearchRuntime(createdSession.sessionId).catch(() => undefined),
+        onCreated?.(createdSession.sessionId),
+      ]);
+      if (!active.current) return;
+      let runtime = initialRuntime ?? await getResearchRuntime(createdSession.sessionId);
       if (!active.current) return;
       if (!runtime) throw new Error("RESEARCH_WORKFLOW_UNAVAILABLE");
       const matchesSelection = (ids?: readonly string[]) => !selected ||
@@ -263,7 +257,7 @@ export function ResearchIntake({ projectId, sessionId, session, workflow, onSess
   };
   return (
     <GuidedResearchStepLayout>
-      {submitting ? <ResearchLoading node="outline" /> : <div className="research-intake mx-auto w-full max-w-3xl space-y-5" data-density="compact-step">
+      {submitting ? <ResearchPlanLoading topic={brief.topic} goal={brief.goal} /> : <div className="research-intake mx-auto w-full max-w-3xl space-y-5" data-density="compact-step">
       {sessionId && <p className="rounded-md border border-warning/30 bg-warning/5 p-3 text-12 text-warning-foreground">{t("research.intake.regenerate")}</p>}
         <h2 className="text-center text-2xl font-medium tracking-tight sm:text-3xl">{t("research.canvas.prompt")}</h2>
         <div className="research-prompt space-y-3 rounded-3xl bg-card p-4 sm:p-6">

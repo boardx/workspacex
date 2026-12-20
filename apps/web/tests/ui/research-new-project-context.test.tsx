@@ -4,7 +4,10 @@ import { ResearchNewRoute } from '@/components/research-studio/research-new-rout
 const mocks = vi.hoisted(() => ({ push: vi.fn(), link: vi.fn().mockResolvedValue({}) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), useSearchParams: () => new URLSearchParams('projectId=prj-a') }));
 vi.mock('@/lib/live-project-resources', () => ({ linkProjectResource: mocks.link }));
-vi.mock('@/components/research-studio/guided-research-six-step-shell', () => ({ GuidedResearchSixStepShell: (p: any) => <div><button onClick={p.onBack}>back</button>{p.main}</div> }));
+vi.mock('@/components/research-studio/guided-research-six-step-shell', async original => ({
+  ...await original<typeof import('@/components/research-studio/guided-research-six-step-shell')>(),
+  GuidedResearchSixStepShell: (p: any) => <div><button onClick={p.onBack}>back</button>{p.main}</div>,
+}));
 vi.mock('@/components/research-studio/research-intake', () => ({ ResearchIntake: (p: any) => <button onClick={async () => { await p.onCreated?.('grs-a'); p.onNavigate('directions', 'grs-a'); }}>create</button> }));
 describe('project research creation', () => {
  it('links created session before navigating and preserves project context', async () => {

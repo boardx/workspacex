@@ -10,7 +10,10 @@ vi.mock('next/navigation',()=>({useRouter:()=>({push:m.push}),useSearchParams:()
 vi.mock('@/lib/live-project-resources',()=>({linkProjectResource:m.link}));
 vi.mock('@/lib/guided-research-api',async original=>({...await original<typeof import('@/lib/guided-research-api')>(),listGuidedResearchSessions:m.list,getGuidedResearchSession:vi.fn(async()=>({title:'Saved research'}))}));
 vi.mock('@/components/research-studio/research-intake',()=>({CREATE_DRAFT_KEY:'test-research-draft',ResearchIntake:(p:any)=><button onClick={async()=>{await p.onCreated?.('grs-new');p.onNavigate('outline','grs-new');}}>create-study</button>}));
-vi.mock('@/components/research-studio/guided-research-six-step-shell',()=>({GuidedResearchSixStepShell:(p:any)=><div><button onClick={p.onBack}>back-list</button>{p.main}</div>}));
+vi.mock('@/components/research-studio/guided-research-six-step-shell', async original => ({
+  ...await original<typeof import('@/components/research-studio/guided-research-six-step-shell')>(),
+  GuidedResearchSixStepShell:(p:any)=><div><button onClick={p.onBack}>back-list</button>{p.main}</div>,
+}));
 vi.mock('@/components/research-studio/guided-research-live',()=>({GuidedResearchLive:(p:any)=><button onClick={p.onBack}>study-back</button>}));
 beforeEach(()=>{vi.clearAllMocks();localStorage.clear();sessionStorage.clear();window.history.replaceState({},'','/research?flow=home&projectId=project-entry');});
 afterEach(()=>window.history.replaceState({},'','/'));

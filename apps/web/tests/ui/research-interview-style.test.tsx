@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 it("shares running highlights while research uses a static step and interview retains its spinner", () => {
   render(<>
-    <GuidedResearchSixStepShell current="topic" running="report" available={["import", "topic", "plan", "research", "chapters", "report"]} onNavigate={vi.fn()} main={null} />
+    <GuidedResearchSixStepShell current="import" running="report" available={["import", "plan", "report"]} onNavigate={vi.fn()} main={null} />
     <InterviewWorkbenchHeader name="访谈" tags={[]} steps={INTERVIEW_WORKBENCH_STEPS} activeStep="analysis" runningStep="report" completedSteps={["intake"]} status="draft" version={1} topic={null} onStepChange={vi.fn()} onReturnToList={vi.fn()} />
   </>);
   const research = screen.getByRole("navigation", { name: "研究步骤" }).querySelector('[aria-busy="true"]')!;

@@ -21,6 +21,61 @@ it("hydrates a fresh page from one complete snapshot", async () => {
   expect(getResearchRuntime).toHaveBeenCalledTimes(1);
   expect(getResearchRuntimeProgress).not.toHaveBeenCalled();
 });
+it.each(["brief", "directions"] as const)("opens the completed plan when a cached busy %s finishes on the first read", async node => {
+  const cached: ReturnType<typeof runtimeFixture> = { ...runtimeFixture(node), executionGoal: "plan", busy: true,
+    generatedNodes: node === "brief" ? [] : ["brief"], directions: [], outline: [], tasks: [], sources: [], leaseUntil: "2099-01-01T00:00:00Z" };
+  writeResearchMemory(cached.sessionId, { runtime: cached }, "account");
+  const { availableNodes, generatedNodes, directions, outline } = runtimeFixture("outline");
+  vi.mocked(getResearchRuntimeProgress).mockResolvedValue({ type: "patch", sessionId: cached.sessionId, version: cached.version,
+    revision: cached.revision + 2, changes: { currentNode: "outline", availableNodes, generatedNodes, directions, outline, busy: false, leaseUntil: null }, removed: [] });
+  render(<GuidedResearchLive sessionId={cached.sessionId} initialNode="outline" visualStage="plan" onBack={vi.fn()} />);
+  expect(screen.getByTestId("research-step-loading")).toBeVisible();
+  expect(await screen.findByTestId("guided-research-plan-panel")).toBeVisible();
+  expect(screen.queryByTestId("research-plan-recovery")).toBeNull();
+  expect(executeResearchRuntime).not.toHaveBeenCalled();
+});
+
+it.each(["directions", "outline"] as const)("offers one retry after %s fails and clears the old failure while retrying", async node => {
+  const completed = runtimeFixture(node === "directions" ? "brief" : "directions");
+  const state = { ...runtimeFixture(node), executionGoal: "plan" as const,
+    generatedNodes: completed.generatedNodes, directions: completed.directions, outline: [], errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE" };
+  vi.mocked(getResearchRuntime).mockResolvedValue(state);
+  let finish!: (value: ReturnType<typeof runtimeFixture>) => void;
+  vi.mocked(executeResearchRuntime).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  render(<GuidedResearchLive sessionId={state.sessionId} initialNode="outline" visualStage="plan" onBack={vi.fn()} />);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "生成研究计划" })).toBeNull();
+  expect(screen.getByRole("button", { name: "上一步" })).toBeEnabled();
+  expect(executeResearchRuntime).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "继续重试" }));
+  expect(await screen.findByTestId("research-step-loading")).toHaveTextContent("正在生成研究计划");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(executeResearchRuntime).toHaveBeenCalledOnce();
+  expect(vi.mocked(executeResearchRuntime).mock.calls[0]![0]).toMatchObject({ node, action: "retry" });
+  await act(async () => finish({ ...runtimeFixture("outline"), version: state.version + 1 }));
+  expect(screen.getByTestId("guided-research-plan-panel")).toBeVisible();
+  expect(screen.queryByTestId("research-step-loading")).toBeNull();
+});
+it("follows the first terminal poll when the retry stream has not emitted a busy snapshot", async () => {
+  const state = { ...runtimeFixture("directions"), executionGoal: "plan" as const, generatedNodes: runtimeFixture("brief").generatedNodes,
+    directions: [], outline: [], errorCode: "RESEARCH_WORKFLOW_UNAVAILABLE" };
+  vi.mocked(getResearchRuntime).mockResolvedValue(state);
+  vi.mocked(executeResearchRuntime).mockImplementation(() => new Promise(() => {}));
+  const { availableNodes, generatedNodes, directions, outline } = runtimeFixture("outline");
+  vi.mocked(getResearchRuntimeProgress).mockResolvedValue({ type: "patch", sessionId: state.sessionId, version: state.version + 1,
+    revision: state.revision + 2, changes: { currentNode: "outline", availableNodes, generatedNodes, directions, outline, busy: false, leaseUntil: null, errorCode: null }, removed: [] });
+  render(<GuidedResearchLive sessionId={state.sessionId} initialNode="outline" visualStage="plan" onBack={vi.fn()} />);
+  await screen.findByRole("alert");
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "继续重试" }));
+    expect(screen.getByTestId("research-step-loading")).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByTestId("guided-research-plan-panel")).toBeVisible();
+    expect(executeResearchRuntime).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
+});
+
 it("uses cached step data plus changed fields when returning to another step", async () => {
   const state = runtimeFixture("outline");
   writeResearchMemory(state.sessionId, { runtime: state }, "account");

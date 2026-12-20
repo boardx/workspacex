@@ -36,7 +36,7 @@ test("research locale preserves the real intake, plan, saved report and history 
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.evaluate(() => window.scrollTo(0, 0));
       const progress = page.getByTestId("research-flow-progress");
-      if (new URL(page.url()).pathname === "/research") {
+      if (["/research", "/research/new"].includes(new URL(page.url()).pathname) || name === "plan-confirm-en") {
         await expect(progress).toHaveCount(0);
       } else if (name === "report-en" || name === "report-history-en") {
         await expect(progress).toHaveCount(0);
@@ -91,6 +91,7 @@ test("research locale preserves the real intake, plan, saved report and history 
   await language("zh-CN");
   await expect(page.getByRole("textbox", { name: "研究需求", exact: true })).toHaveValue(rawGoal);
   await language("en");
+  await page.getByTitle("Research steps", { exact: true }).click();
   await page.getByTestId("research-flow-progress").getByRole("button", { name: /Research plan$/ }).click();
   await expect(page).toHaveURL(/\/research\/[^/]+\/plan$/);
   expect(commands).toBe(beforeImportSwitch);

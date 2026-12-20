@@ -126,7 +126,7 @@ describe("guided research reference layout", () => {
     expect(footer).toHaveAttribute("data-workflow-action-bar", "footer");
     expect(footer.lastElementChild).toBe(screen.getByRole("button", { name: "生成报告" }));
   });
-  it("uses the reference-style six-step canvas instead of a generic document shell", () => {
+  it("keeps the topic canvas and assistant accessible without the plan step menu", () => {
     render(<GuidedResearchSixStepShell
       current="topic"
       researchName="欧洲储能市场进入策略"
@@ -140,7 +140,8 @@ describe("guided research reference layout", () => {
     expect(screen.getByTestId("guided-research-six-step-shell")).toHaveAttribute("data-reference-layout", "prototype-desktop");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("欧洲储能市场进入策略");
     expect(screen.queryByText(/完善你的研究主题与相关信息/)).not.toBeInTheDocument();
-    expect(screen.getByTestId("research-flow-progress")).toHaveAttribute("data-reference-variant", "monochrome-stepper");
+    expect(screen.queryByTestId("research-flow-progress")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "返回研究列表" })).toBeEnabled();
     expect(screen.getByTestId("guided-research-six-step-main")).toHaveAttribute("data-reference-region", "work-canvas");
     expect(screen.getByTestId("guided-research-six-step-main")).toHaveClass("pb-24");
     fireEvent.click(screen.getByRole("button", { name: /AI 助手/ }));
@@ -208,8 +209,10 @@ describe("guided research reference layout", () => {
 
   it("uses plan language while the plan is being generated", () => {
     render(<ResearchLoading node="outline" />);
+    expect(screen.getByTestId("research-step-loading")).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("status")).toHaveTextContent("正在生成研究计划");
-    expect(screen.queryByText(/报告大纲|研究方向/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("research-step-loading")).toHaveTextContent("调整研究方向和具体问题");
+    expect(screen.queryByRole("heading", { name: /报告大纲|研究方向/ })).not.toBeInTheDocument();
   });
 
   it("shows next-step chapters and only relevant search URLs without a middle activity column", () => {
