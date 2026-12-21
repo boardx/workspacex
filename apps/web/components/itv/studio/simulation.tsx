@@ -291,6 +291,14 @@ function Interview({
   flush,
 }: StudioProps & { initial: SimState }) {
   const [s, update] = useState(initial);
+  const requestReport = useRef(false);
+  const makeReport = () => {
+    if (!s.generated) {
+      requestReport.current = !isLocalOrGuestInterviewId(interviewId);
+      commit({ ...s, generated: true });
+    }
+    if (view !== "sim-report") next("sim-report");
+  };
   const running = useRef(false);
   const mounted = useRef(true);
   const [status, setStatus] = useState("");
@@ -394,6 +402,8 @@ function Interview({
     };
     return (
       <DocumentView
+        studio={{ interviewId, data, save, flush, setBusy, pop }}
+        requestReport={requestReport}
         name={study}
         view={view}
         brief={brief}
@@ -424,7 +434,7 @@ function Interview({
             <ArrowRight />
           </B>
           {countS > 0 && (
-            <B id="make-sim-report" c="black" act={() => commit({ ...s, generated: true })}>
+            <B id="make-sim-report" c="black" act={makeReport}>
               <FileText />
               用已有回答生成报告
             </B>
@@ -713,17 +723,13 @@ function Interview({
               <RefreshCw />
               仅重试这位专家
             </B>
-            <B
-              c="black"
-              id="make-sim-report"
-              off={!countS}
-              act={() => {
-                commit({ ...s, generated: true });
-                next("sim-report");
-              }}
-            >
+            <B c="black" id="make-sim-report" off={!countS} act={makeReport}>
               <FileText />
-              {countS === total ? "生成模拟访谈报告" : "用已有回答生成报告"}
+              {s.generated
+                ? "查看模拟访谈报告"
+                : countS === total
+                  ? "生成模拟访谈报告"
+                  : "用已有回答生成报告"}
               <ArrowRight />
             </B>
           </div>

@@ -34,7 +34,9 @@ import { InterviewError, SessionRole } from "./interview/schemas";
 export * from "./interview/schemas";
 export * from "./interview/digital-schemas";
 export * from "./interview/digital-studio";
+export * from "./interview/studio-report";
 
+import { generateStudioReport } from "./interview/studio-report";
 import { digitalOperations } from "./interview/digital-operations";
 import { digitalStudioOperations } from "./interview/digital-studio";
 import { sessionOperations } from "./interview/session-operations";
@@ -46,6 +48,7 @@ import { analysisSubjectOperations } from "./interview/analysis-subject-operatio
 export const operations = {
   ...digitalOperations,
   ...digitalStudioOperations,
+  generateStudioReport,
   ...sessionOperations,
   ...analysisSubjectOperations,
 } as const;

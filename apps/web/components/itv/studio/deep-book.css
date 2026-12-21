@@ -1,0 +1,221 @@
+/* Reader and print edition share content. Keep all typographic rules within the book. */
+.itv-studio .v13 :is(.part,.sheet) {min-width:0;overflow-wrap:anywhere;color:var(--ink);font-size:14px;line-height:1.7}
+.itv-studio .v13 .part {container:book / inline-size;scroll-margin-top:calc(var(--top,64px) + 24px)}
+.itv-studio .v13 .part + .part {border-top:1px solid var(--line);padding-top:32px;margin-top:42px}
+.itv-studio .v13 :is(.part,.sheet) :is(.audit article,.rival,.response) {scroll-margin-top:calc(var(--top,64px) + 24px)}
+.itv-studio .v13 :is(.part,.sheet) :is(.audit article,.rival,.response):focus {background:var(--wash);outline:2px solid var(--edge);outline-offset:4px}
+.itv-studio .v13 :is(.part,.sheet) :is(h2,h3) {display:block;line-height:1.5}
+.itv-studio .v13 :is(.part,.sheet) h1 {font-size:28px;line-height:1.4}
+.itv-studio .v13 :is(.part,.sheet) h2 {font-size:23px}
+.itv-studio .v13 :is(.part,.sheet) h3 {font-size:16px}
+.itv-studio .v13 :is(.part,.sheet) p {font-size:15px;line-height:1.85;color:var(--text);margin-top:10px;text-wrap:pretty}
+.itv-studio .v13 :is(.part,.sheet) .chapter {margin-bottom:16px}
+.itv-studio .v13 :is(.part,.sheet) :is(.chapter>span,.kicker) {color:var(--accent);letter-spacing:.035em;font-weight:600;font-size:13px;display:block;margin-bottom:6px}
+.itv-studio .v13 :is(.part,.sheet) .opener {margin:0 0 20px}
+.itv-studio .v13 :is(.part,.sheet) :is(.meta,.title,.maphead,.witness,.rang,.gate,.simhead,.rate,.hypo,.simtools,.choices,.ph,.pf) {display:flex;align-items:center;gap:10px}
+.itv-studio .v13 :is(.part,.sheet) :is(.meta,.rang,.simhead,.choices,.maphead) {flex-wrap:wrap}
+.itv-studio .v13 :is(.part,.sheet) :is(.witness,.simhead,.ph,.pf) {justify-content:space-between}
+.itv-studio .v13 :is(.part,.sheet) .meta {gap:12px;color:var(--mut);font-size:13px;margin:0}
+.itv-studio .v13 :is(.part,.sheet) .meta i {display:block;width:3px;height:3px;background:var(--fade);border-radius:50%}
+.itv-studio .v13 :is(.part,.sheet) .badge {gap:6px;padding:2px 9px;color:var(--accent);background:var(--tint);font-size:12px;font-weight:600}
+.itv-studio .v13 :is(.part,.sheet) .title {margin:14px 0 7px;gap:8px;justify-content:flex-start;flex-wrap:nowrap}
+.itv-studio .v13 :is(.part,.sheet) .premise {color:var(--mut)}
+.itv-studio .v13 :is(.part,.sheet) :is(.lead,.insight) {border-left:3px solid var(--accent);background:var(--wash);padding:18px 22px;border-radius:0 8px 8px 0;margin:24px 0 20px}
+.itv-studio .v13 :is(.part,.sheet) .lead h2 {font-size:21px}
+.itv-studio .v13 :is(.part,.sheet) .lead p {line-height:1.8;margin-top:7px}
+.itv-studio .v13 :is(.part,.sheet) .trade {margin-bottom:26px}
+.itv-studio .v13 :is(.part,.sheet) .duo {display:grid;grid-template-columns:102px minmax(0,1fr);gap:12px;line-height:1.8;padding:7px 0;color:var(--text)}
+.itv-studio .v13 :is(.part,.sheet) .trade .duo {padding:12px 0;border-bottom:1px solid var(--hair)}
+.itv-studio .v13 :is(.part,.sheet) .duo strong {font-weight:540;color:var(--mut)}
+.itv-studio .v13 :is(.part,.sheet) :is(.trade .duo:last-child strong,.witness small,.versus small,.route small) {color:var(--accent)}
+.itv-studio .v13 :is(.part,.sheet) .maphead {gap:12px;margin-bottom:18px}
+.itv-studio .v13 :is(.part,.sheet) .maphead span {color:var(--mut);font-size:12px;border-left:1px solid var(--line);padding-left:12px;line-height:1.2}
+.itv-studio .v13 :is(.part,.sheet) .tree {display:flex;align-items:center;--join:30px;--leaf-gap:9px}
+.itv-studio .v13 :is(.part,.sheet) .root {display:flex;align-items:center;color:var(--accent);font-weight:600;background:var(--tint);padding:12px;border-radius:8px;gap:7px;position:relative;max-width:26%}
+.itv-studio .v13 :is(.part,.sheet) .root::after, .itv-studio .v13 :is(.part,.sheet) .leaf::before {content:"";position:absolute;height:1px;background:var(--edge);width:calc(var(--join) / 2 + 1px);top:50%}
+.itv-studio .v13 :is(.part,.sheet) .root::after {left:100%}
+.itv-studio .v13 :is(.part,.sheet) .leaves {flex:1;min-width:0;display:grid;gap:var(--leaf-gap);margin-left:var(--join)}
+.itv-studio .v13 :is(.part,.sheet) .leaf {display:grid;position:relative;align-items:center;grid-template-columns:1fr 22px 1fr 84px;gap:7px;border:1px solid var(--hair);background:var(--white);border-radius:7px;padding:12px;min-height:51px}
+.itv-studio .v13 :is(.part,.sheet) .leaf::before {right:100%}
+.itv-studio .v13 :is(.part,.sheet) .leaf::after {position:absolute;content:"";left:calc(-1 * var(--join) / 2 - 1px);border-left:1px solid var(--edge);top:calc(-1 * var(--leaf-gap) - 2px);bottom:-1px}
+.itv-studio .v13 :is(.part,.sheet) .leaf:first-child::after {top:50%}
+.itv-studio .v13 :is(.part,.sheet) .leaf:last-child::after {bottom:50%}
+.itv-studio .v13 :is(.part,.sheet) .leaf>span:first-child {color:var(--text)}
+.itv-studio .v13 :is(.part,.sheet) .leaf svg {color:var(--mut);width:16px}
+.itv-studio .v13 :is(.part,.sheet) .leaf .citations {justify-self:end;flex-wrap:wrap;max-width:100%;margin-left:0}
+.itv-studio .v13 :is(.part,.sheet) .leaf b {font-weight:590}
+.itv-studio .v13 :is(.part,.sheet) .caveat {font-size:13px;margin-top:22px;color:var(--mut)}
+.itv-studio .v13 :is(.part,.sheet) .caveat b {margin-right:10px;color:var(--ink)}
+.itv-studio .v13 :is(.part,.sheet) :is(.versus,.route) {display:grid;grid-template-columns:1fr 1fr;line-height:1.8;gap:24px;color:var(--text)}
+.itv-studio .v13 :is(.part,.sheet) .versus>div+div {border-left:1px solid var(--line);padding-left:22px}
+.itv-studio .v13 :is(.part,.sheet) :is(.versus,.route,.measure) small {display:block;font-size:12px;font-weight:600;margin-bottom:5px}
+.itv-studio .v13 :is(.part,.sheet) .versus>div+div small {color:var(--mut)}
+.itv-studio .v13 :is(.part,.sheet) blockquote {margin:10px 0 14px;font-size:16px;font-weight:580;line-height:1.72;white-space:pre-wrap}
+.itv-studio .v13 :is(.part,.sheet) :is(.audit article,.rival,.probe,.scene,.opt,.response) {display:block;border-top:1px solid var(--line);margin:0;padding:22px 0}
+.itv-studio .v13 :is(.part,.sheet) .witness {font-weight:590;font-size:13px}
+.itv-studio .v13 :is(.part,.sheet) .witness small {font-weight:500}
+.itv-studio .v13 :is(.part,.sheet) .insight {margin:8px 0 0;padding:17px 20px}
+.itv-studio .v13 :is(.part,.sheet) .insight strong {font-size:13px;color:var(--accent)}
+.itv-studio .v13 :is(.part,.sheet) .insight p {font-size:14px;line-height:1.8;margin-top:4px}
+.itv-studio .v13 :is(.part,.sheet) .rang>span {color:var(--accent);font-size:15px;font-weight:650}
+.itv-studio .v13 :is(.part,.sheet) .rang>strong {font-size:12px;color:var(--accent);background:var(--tint);padding:3px 8px;border-radius:5px}
+.itv-studio .v13 :is(.part,.sheet) .rival p {margin:7px 0 12px;font-size:14px}
+.itv-studio .v13 :is(.part,.sheet) .opt .rang {margin-bottom:8px}
+.itv-studio .v13 :is(.part,.sheet) .opt.pick {background:var(--wash);border-top-color:var(--edge)}
+.itv-studio .v13 :is(.part,.sheet) .opt {padding:19px 18px}
+.itv-studio .v13 :is(.part,.sheet) .hypo {font-weight:530;gap:8px;color:var(--accent);font-size:13px;margin:12px 0}
+.itv-studio .v13 :is(.part,.sheet) .choices {gap:8px;margin:18px 0}
+.itv-studio .v13 :is(.part,.sheet) :is(.choices,.simhead) button {height:auto;border:1px solid var(--line);padding:8px 12px;border-radius:7px;font-size:13px;white-space:normal}
+.itv-studio .v13 :is(.part,.sheet) :is(.choices,.simhead) button:enabled:hover {background:var(--shade)}
+.itv-studio .v13 :is(.part,.sheet) .choices button[aria-pressed=true] {background:var(--tint);color:var(--accent);border-color:var(--edge);font-weight:600}
+.itv-studio .v13 :is(.part,.sheet) .simhead button:disabled {color:var(--mut);background:var(--shade)}
+.itv-studio .v13 :is(.part,.sheet) .route {grid-template-columns:1fr 24px 1fr;align-items:center;gap:20px;margin:14px 0}
+.itv-studio .v13 :is(.part,.sheet) .route svg {color:var(--accent);width:22px;height:22px}
+.itv-studio .v13 :is(.part,.sheet) .route>div {align-self:start}
+.itv-studio .v13 :is(.part,.sheet) .route>div:last-child {color:var(--ink)}
+.itv-studio .v13 :is(.part,.sheet) .scene p {font-size:14px;margin:10px 0 0;line-height:1.7;color:var(--mut)}
+.itv-studio .v13 :is(.part,.sheet) .simhead {margin:22px 0 12px}
+.itv-studio .v13 :is(.part,.sheet) .simhead button svg {width:14px}
+.itv-studio .v13 :is(.part,.sheet) .numbers {display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:9px}
+.itv-studio .v13 :is(.part,.sheet) .numbers label {display:grid;padding:14px;gap:8px;font-size:13px;color:var(--mut);min-width:0}
+.itv-studio .v13 :is(.part,.sheet) .numbers label+label {border-left:1px solid var(--line)}
+.itv-studio .v13 :is(.part,.sheet) .numbers input {font-size:18px;line-height:1.5;width:100%;min-width:0;padding:6px 8px;border-radius:5px;background:var(--paper);border:1px solid var(--line);color:var(--ink)}
+.itv-studio .v13 :is(.part,.sheet) .numbers input:focus {background:var(--white)}
+.itv-studio .v13 :is(.part,.sheet) .numbers label:nth-child(2) input {color:var(--accent)}
+.itv-studio .v13 :is(.part,.sheet) .numbers input[aria-invalid=true] {border-color:var(--red);color:var(--red)}
+.itv-studio .v13 :is(.part,.sheet) .rates {display:grid;gap:12px;margin:24px 0;padding:10px 0}
+.itv-studio .v13 :is(.part,.sheet) .rate i {display:block;flex:1;background:var(--shade);height:14px;border-radius:3px;overflow:hidden;margin:0 10px}
+.itv-studio .v13 :is(.part,.sheet) .rate u {display:block;background:var(--fade);height:100%;border-radius:3px}
+.itv-studio .v13 :is(.part,.sheet) .rate:last-child u {background:var(--accent)}
+.itv-studio .v13 :is(.part,.sheet) .rate:last-child strong {color:var(--accent)}
+.itv-studio .v13 :is(.part,.sheet) .rate strong {text-align:right;min-width:62px}
+.itv-studio .v13 :is(.part,.sheet) .calc {padding:16px 0 22px}
+.itv-studio .v13 :is(.part,.sheet) .calc:has(h3) {border-top:1px solid var(--line)}
+.itv-studio .v13 :is(.part,.sheet) .calc[role=alert] {color:var(--red)}
+.itv-studio .v13 :is(.part,.sheet) .footnote {font-size:13px;color:var(--mut);margin-top:19px;line-height:1.8}
+.itv-studio .v13 :is(.part,.sheet) .subhead {margin:26px 0 15px}
+.itv-studio .v13 :is(.part,.sheet) .measure {display:grid;grid-template-columns:19% 40% 41%;padding:16px 0;border-bottom:1px solid var(--line);line-height:1.8;color:var(--text)}
+.itv-studio .v13 :is(.part,.sheet) .measure strong {color:var(--ink)}
+.itv-studio .v13 :is(.part,.sheet) .measure>*:not(:last-child) {padding-right:16px}
+.itv-studio .v13 :is(.part,.sheet) .measure.colh {font-size:12px;background:var(--paper);padding:9px 0}
+.itv-studio .v13 :is(.part,.sheet) .measure small {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.itv-studio .v13 :is(.part,.sheet) .colh b {font-weight:550;color:var(--mut)}
+.itv-studio .v13 :is(.part,.sheet) .gate {align-items:start;line-height:1.8;padding:10px 0}
+.itv-studio .v13 :is(.part,.sheet) .gate span {display:flex;align-items:center;min-width:78px;font-weight:580;color:var(--accent)}
+.itv-studio .v13 :is(.part,.sheet) .gate svg {margin-right:8px}
+.itv-studio .v13 :is(.part,.sheet) .transcripts {margin-top:22px}
+.itv-studio .v13 :is(.part,.sheet) .response h3 {font-size:16px;margin:9px 0}
+.itv-studio .v13 :is(.part,.sheet) .response :is(h3,p) {white-space:pre-wrap}
+.itv-studio .v13 :is(.part,.sheet) .response .insight {margin-top:14px}
+.itv-studio .v13 :is(.part,.sheet) .nums {margin-left:6px;font-size:12px;color:var(--accent)}
+
+/* The proof panel changes the line length independently of the viewport. */
+@container book (max-width:680px) {
+  .itv-studio .v13 :is(.part,.sheet) :is(.title h1,.chapter h2) {font-size:20px}
+  .itv-studio .v13 :is(.part,.sheet) :is(.lead,.insight) {padding:15px 16px}
+  .itv-studio .v13 :is(.part,.sheet) .lead h2 {font-size:18px}
+  .itv-studio .v13 :is(.part,.sheet) .lead {margin:18px 0 12px}
+  .itv-studio .v13 :is(.part,.sheet) .tree {display:block}
+  .itv-studio .v13 :is(.part,.sheet) .root {width:fit-content;max-width:none}
+  .itv-studio .v13 :is(.part,.sheet) .root::after {display:none}
+  .itv-studio .v13 :is(.part,.sheet) .leaves {margin-top:10px}
+  .itv-studio .v13 :is(.part,.sheet) .leaf {grid-template-columns:1fr 16px 1fr;gap:4px 8px;font-size:13px}
+  .itv-studio .v13 :is(.part,.sheet) .leaf .citations {grid-column:3;justify-self:start;margin-left:0;max-width:100%}
+  .itv-studio .v13 :is(.part,.sheet) .leaf:first-child::after {top:-12px}
+  .itv-studio .v13 :is(.part,.sheet) .numbers {grid-template-columns:1fr 1fr}
+  .itv-studio .v13 :is(.part,.sheet) .numbers label {padding:12px}
+  .itv-studio .v13 :is(.part,.sheet) .numbers label:nth-child(3) {border-left:0}
+  .itv-studio .v13 :is(.part,.sheet) .numbers label:nth-child(n+3) {border-top:1px solid var(--line)}
+  .itv-studio .v13 :is(.part,.sheet) .duo {grid-template-columns:78px minmax(0,1fr);gap:8px;font-size:13px}
+  .itv-studio .v13 :is(.part,.sheet) .opener {font-size:14px;margin-bottom:14px}
+  .itv-studio .v13 :is(.part,.sheet) .trade .duo {padding:10px 0}
+  .itv-studio .v13 :is(.part,.sheet) .trade {margin-bottom:20px}
+  .itv-studio .v13 :is(.part,.sheet) :is(.audit article,.rival,.probe,.scene,.opt) {padding:17px 0}
+  .itv-studio .v13 :is(.part,.sheet) .opt.pick {padding:14px}
+  .itv-studio .v13 :is(.part,.sheet) blockquote {font-size:15px}
+  .itv-studio .v13 :is(.part,.sheet) :is(.versus,.route,.measure) {grid-template-columns:1fr;gap:9px;font-size:13px}
+  .itv-studio .v13 :is(.part,.sheet) .versus>div+div {border:none;padding:0}
+  .itv-studio .v13 :is(.part,.sheet) .route svg {transform:rotate(90deg);width:17px;height:17px}
+  .itv-studio .v13 :is(.part,.sheet) :is(.versus,.route,.measure) small {margin-bottom:2px}
+  .itv-studio .v13 :is(.part,.sheet) :is(.choices,.simhead) button {font-size:13px;padding:8px}
+  .itv-studio .v13 :is(.part,.sheet) .measure.colh {display:none}
+  .itv-studio .v13 :is(.part,.sheet) .measure {border-top:1px solid var(--hair);border-bottom:0}
+  .itv-studio .v13 :is(.part,.sheet) .measure small {position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+  .itv-studio .v13 :is(.part,.sheet) .measure strong {font-size:15px}
+  .itv-studio .v13 :is(.part,.sheet) .gate span {min-width:60px}
+}
+@container book (max-width:420px) {
+  .itv-studio .v13 :is(.part,.sheet) .leaf {grid-template-columns:1fr}
+  .itv-studio .v13 :is(.part,.sheet) .leaf svg {transform:rotate(90deg)}
+  .itv-studio .v13 :is(.part,.sheet) .leaf .citations {grid-column:1}
+  .itv-studio .v13 :is(.part,.sheet) .meta {gap:8px}
+  .itv-studio .v13 :is(.part,.sheet) .numbers label {padding:8px;font-size:12px}
+  .itv-studio .v13 :is(.part,.sheet) .numbers input {font-size:16px}
+}
+
+/* Keep long transcripts breakable. Chapter numbers never claim to be page numbers. */
+@media print {
+  .itv-studio .v13 .sheet {color:var(--ink);font-size:13px;line-height:1.65;orphans:2;widows:2}
+  .itv-studio .v13 .sheet + .sheet {break-before:page}
+  .itv-studio .v13 .sheet :is(.ph,.pf) {font-size:12px;line-height:1.5;color:var(--mut)}
+  .itv-studio .v13 .sheet .ph {border-bottom:1px solid var(--line);padding-bottom:9px;margin-bottom:18px;break-after:avoid}
+  .itv-studio .v13 .sheet .ph strong {font-size:16px;color:var(--ink)}
+  .itv-studio .v13 .sheet .pf {border-top:1px solid var(--line);padding-top:9px;margin-top:16px;break-before:avoid}
+  .itv-studio .v13 .sheet :is(.chapter,.witness,h1,h2,h3,.rang,.hypo,.opener,.measure.colh) {break-after:avoid}
+  .itv-studio .v13 .sheet :is(.audit article,.rival,.opt,.probe,.scene,.leaf,.measure,.gate,.duo,.insight,.footnote) {break-inside:avoid}
+  .itv-studio .v13 .sheet :is(.audit article,.rival,.probe,.scene,.response) {padding:14px 0}
+  .itv-studio .v13 .sheet .opt {padding:14px}
+  .itv-studio .v13 .sheet :is(.title,.lead,.trade,.chapter) {margin:12px 0}
+  .itv-studio .v13 .sheet .duo {padding:6px 0}
+  .itv-studio .v13 .sheet :is(.lead,.insight) {padding:12px 16px}
+  .itv-studio .v13 .sheet :is(blockquote,h3) {font-size:15px}
+  .itv-studio .v13 .sheet p {font-size:14px;line-height:1.72}
+  .itv-studio .v13 .sheet :is(.footnote,.caveat) {font-size:12px;margin-top:12px}
+  .itv-studio .v13 .sheet .numbers b {font-size:18px;color:var(--ink)}
+  .itv-studio .v13 .sheet .leaf>.nums {max-width:72px}
+  .itv-studio .v13 .brief-sheet h1 {font-size:22px}
+  .itv-studio .v13 .brief-sheet .lead h2 {font-size:17px}
+  .itv-studio .v13 .brief-sheet :is(.duo,p) {font-size:13px;line-height:1.6}
+}
+.itv-studio .v13 .part .direction{display:flex;gap:12px;align-items:baseline;font-size:14px;color:var(--text);margin:8px 0}
+.itv-studio .v13 .direction strong{flex:none;font-size:13px;color:var(--mut)}
+.itv-studio .v13 .direction span{white-space:pre-line;max-height:7em;overflow:auto;min-width:0}
+.itv-studio .v13 .part .premise{font-size:13px;line-height:1.7}
+.itv-studio .v13 .premise b{padding-right:6px;color:var(--ink)}
+.itv-studio .v13 .meta .version{margin-left:auto;font-variant-numeric:tabular-nums}
+.itv-studio .v13 .part .lead .kicker{display:flex;align-items:center;justify-content:space-between}
+.itv-studio .v13 .kicker span{font-weight:500;font-size:12px}
+.itv-studio .v13 .lead-refs{display:flex;align-items:center;margin-top:12px;font-size:13px;color:var(--mut)}
+.itv-studio .v13 .part .lead{padding:20px 24px;border-radius:0 10px 10px 0;margin-top:20px}
+.itv-studio .v13 .part .title h1{text-wrap:balance}
+.itv-studio .v13 .part .title button{min-width:34px;min-height:34px;border-radius:7px;background:var(--paper)}
+
+.itv-studio .v13 .scenes .compare-head{display:none}
+.itv-studio .v13 .part .choices button{min-height:40px;white-space:normal;text-align:left}
+.itv-studio .v13 .part .choices button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.itv-studio .v13 .why-label{font-size:12px;color:var(--mut)}
+@container book (min-width:650px){
+.itv-studio .v13 .part .scenes:has(.compare-head) :is(.compare-head,.scene){display:grid;grid-template-columns:1fr 1.55fr 1.25fr 1.5fr;gap:16px;align-items:start;padding:15px 12px;font-size:14px}
+.itv-studio .v13 .part .scenes .compare-head:first-child{background:var(--paper);color:var(--mut);font-size:13px;font-weight:600;padding-block:10px}
+.itv-studio .v13 .part .scenes:has(.compare-head) .route{display:contents}
+.itv-studio .v13 .part .scenes:has(.compare-head) :is(.route svg,.route small,.why-label){display:none}
+.itv-studio .v13 .part .scenes:has(.compare-head) :is(.scene p,.rang,.rang h3){font-size:14px;margin:0;line-height:1.75}
+.itv-studio .v13 .part .scenes:has(.compare-head) .scene:hover{background:var(--wash)}
+}
+.itv-studio .v13 .part .entry-help{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-block:6px 14px}
+.itv-studio .v13 .part .simtools{flex-wrap:wrap}
+.itv-studio .v13 .part .numbers input{font-variant-numeric:tabular-nums}
+.itv-studio .v13 .part .numbers input::placeholder{font-size:14px}
+.itv-studio .v13 .part .numbers input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.itv-studio .v13 .part .calc[role=alert]{padding:10px;border-left:3px solid currentColor;margin-top:8px}
+.itv-studio .v13 .part .rates{font-variant-numeric:tabular-nums;gap:8px;margin:14px 0}
+.itv-studio .v13 .coverage{display:flex;gap:10px 24px;flex-wrap:wrap;padding:12px 0;border-block:1px solid var(--line);color:var(--mut);font-size:13px}
+.itv-studio .v13 .coverage b{margin-left:4px;color:var(--ink);font-variant-numeric:tabular-nums}
+.itv-studio .v13 .comparison .choices{margin:16px 0;gap:8px}
+.itv-studio .v13 .compare-answers{padding:16px 18px;background:var(--paper);border-radius:8px}
+.itv-studio .v13 .people-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px 24px;margin-top:12px}
+.itv-studio .v13 .person-answer{border-top:1px solid var(--line);padding-top:12px;min-width:0}
+.itv-studio .v13 .person-answer small{font-size:13px;color:var(--mut)}
+.itv-studio .v13 .part .person-answer p{font-size:14px;line-height:1.8}
+.itv-studio .v13 .part :is(.person-answer,.audit) summary{font-size:13px;color:var(--accent);cursor:pointer;margin:8px 0}
+.itv-studio .v13 .source-question p{font-size:14px;color:var(--mut)}

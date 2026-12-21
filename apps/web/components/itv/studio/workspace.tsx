@@ -189,8 +189,16 @@ function Workspace({
     [writer, flush, status],
   );
   const save = React.useCallback<StudioProps["save"]>(
-    (payload, summary) => update({ payload, summary: { ...summary, reportReady: payload.generated === true } }),
-    [update],
+    (payload, summary) => {
+      // Navigation changes the focused question but does not invalidate the report.
+      // A revision, edit or withdrawal resets generated and drops both editions.
+      const { deepReport } = writer.data.payload;
+      const reportReady = payload.generated === true;
+      const nextPayload =
+        reportReady && deepReport && !("deepReport" in payload) ? { ...payload, deepReport } : payload;
+      update({ payload: nextPayload, summary: { ...summary, reportReady } });
+    },
+    [update, writer],
   );
   const next = React.useCallback(
     (step: string) => {
@@ -274,7 +282,13 @@ function Workspace({
             menu={() => show(true)}
             status={
               <small role="status">
-                {status === "saving" ? "保存中…" : failure ? "尚未保存" : local ? "已保存在此浏览器" : "已保存"}
+                {status === "saving"
+                  ? "保存中…"
+                  : failure
+                    ? "尚未保存"
+                    : local
+                      ? "已保存在此浏览器"
+                      : "已保存"}
               </small>
             }
           />

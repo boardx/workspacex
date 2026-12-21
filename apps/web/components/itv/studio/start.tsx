@@ -185,7 +185,8 @@ export function Start({
     return false;
   };
   async function launch(mode: StudioData["mode"]) {
-    if (savingNow.current || !validateTopic() || invalidName) return;
+    if (savingNow.current || !validateTopic()) return;
+    if (invalidName) return nameInput.current?.focus();
     setPopup(null);
     const chosen = identity?.tags ?? commitDraft(tags, tagDraft, limits);
     const scope: InterviewScope = projectId
@@ -270,7 +271,9 @@ export function Start({
             !replace.current?.open
           ) {
             event.preventDefault();
-            root.current?.querySelector<HTMLButtonElement>(".routes button")?.focus();
+            if (invalidName) nameInput.current?.focus();
+            else if (validateTopic())
+              root.current?.querySelector<HTMLButtonElement>(".routes button")?.focus();
           }
         }}
       >
@@ -296,13 +299,16 @@ export function Start({
           </div>
         </header>
         <main>
-          {identity ? (
-            <h1>{t("itv.start.design")}</h1>
-          ) : (
-            <DialogTitle asChild>
-              <h1>{t("itv.new")}</h1>
-            </DialogTitle>
-          )}
+          <div className="composer-title">
+            {identity ? (
+              <h1>{t("itv.start.design")}</h1>
+            ) : (
+              <DialogTitle asChild>
+                <h1>{t("itv.new")}</h1>
+              </DialogTitle>
+            )}
+            {scopeKey === "guest" && <small className="carry">{t("itv.start.guest")}</small>}
+          </div>
           <div className="field-line">
             <Label htmlFor="itv-topic">{t("itv.brief.topic")}</Label>
             <div className="pop-base">
@@ -354,6 +360,7 @@ export function Start({
             <Textarea
               id="itv-topic"
               data-testid="goal"
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               ref={goal}
               required
               aria-required
@@ -381,7 +388,7 @@ export function Start({
                   {restore ? t("itv.start.restore") : t("itv.start.undo")}
                 </Button>
               )}
-              {brief.length >= 64000 && <small>{brief.length} / 65536</small>}
+              {brief.length > 0 && <small>{brief.length} / 65536</small>}
               {brief && (
                 <Button
                   variant="ghost"
@@ -467,7 +474,7 @@ export function Start({
                   aria-describedby="itv-create-name-hint"
                   placeholder={t("itv.start.placeholder")}
                 />
-                {name.length >= 45 && <small>{name.length} / 60</small>}
+                {name.length > 0 && <small>{name.length} / 60</small>}
               </div>
               {namesOpen && !locked && (
                 <div data-panel="names">
@@ -487,8 +494,22 @@ export function Start({
               )}
               <div
                 id="itv-create-name-hint"
+                aria-live="polite"
                 className={invalidName ? "err" : "name-hint" + (duplicate ? " duplicate" : "")}
               >
+                {invalidName && topic && !locked && (
+                  <button
+                    type="button"
+                    data-testid="sync-name"
+                    onClick={() => {
+                      setManualName(null);
+                      setPrior(undefined);
+                      nameInput.current?.focus();
+                    }}
+                  >
+                    {t("itv.start.useTopic")}
+                  </button>
+                )}
                 {invalidName
                   ? t("itv.create.nameRequired")
                   : duplicate && !pendingId
@@ -561,14 +582,16 @@ export function Start({
               )}
             </div>
           </div>
-          {scopeKey === "guest" && <div className="carry">{t("itv.start.guest")}</div>}
+
           {message && (
             <p className="err" role="alert" tabIndex={-1} ref={errorRef}>
               {message}
             </p>
           )}
           <section className="decide" aria-labelledby="choose-path">
-            <h2 id="choose-path">{t("itv.start.mode")}</h2>
+            <h2 id="choose-path">
+              {t("itv.start.mode")} <kbd>Ctrl / ⌘ + Enter</kbd>
+            </h2>
             <div className="routes">
               {(["sim", "real"] as const).map((mode) => {
                 const sim = mode === "sim";
@@ -593,14 +616,14 @@ export function Start({
                   >
                     <div className="between">
                       <span className="routeicon">{sim ? <Bot /> : <Mic />}</span>
+                      <h3>{sim ? t("itv.start.sim") : t("itv.start.real")}</h3>
                       <span className={"badge " + (sim ? "violet" : "yes")}>
                         {sim ? t("itv.start.simSource") : t("itv.start.realSource")}
                       </span>
                     </div>
-                    <h3>{sim ? t("itv.start.sim") : t("itv.start.real")}</h3>
                     <p>{sim ? t("itv.start.simInfo") : t("itv.start.realInfo")}</p>
                     {sim && expertId && <div className="carry">{t("itv.start.expert")}</div>}
-                    <div className="steps">
+                    <div className="steps" aria-hidden="true">
                       {steps.map((step, index) => (
                         <React.Fragment key={step}>
                           {index > 0 && <ChevronRight />}
@@ -616,6 +639,7 @@ export function Start({
                       data-testid={"to-" + mode + "-people"}
                       aria-busy={saving === mode}
                       disabled={busy || invalidName}
+                      aria-describedby={invalidName ? "itv-create-name-hint" : undefined}
                     >
                       {saving === mode
                         ? t("itv.create.pending")

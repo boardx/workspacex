@@ -185,3 +185,18 @@
 .itv-studio .composer .label-popup [data-testid=itv-create-tag-box] button{min-height:24px}
 .itv-studio .composer .label-popup [data-testid=itv-create-tag-box] input{min-width:80px}
 .itv-studio .composer :is(.label-popup,.samples,.name-options) button{scroll-margin:4px}
+.itv-studio .composer .composer-title{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-bottom:16px}
+.itv-studio .composer .composer-title :is(h1,.carry){margin:0}
+.itv-studio .composer .path .between{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap}
+.itv-studio .composer .between .badge{margin-left:auto}
+.itv-studio .composer .editbar:empty{display:none}
+.itv-studio .composer .writing textarea{resize:vertical;min-height:62px;max-height:40vh;padding-bottom:6px}
+.itv-studio .composer #choose-path kbd{font-family:inherit;font-size:12px;font-weight:500;margin-left:8px;color:var(--mut);letter-spacing:0}
+.itv-studio .composer #itv-create-name-hint button{color:var(--green);text-decoration:underline;order:2}
+@media(max-width:700px){
+.itv-studio .composer .path{padding:14px 16px;gap:9px}
+.itv-studio .composer .path :is(.steps),.itv-studio .composer #choose-path kbd{display:none}
+.itv-studio .composer .composer-title{margin-bottom:10px}
+.itv-studio .composer .path .between{gap:7px}
+.itv-studio .composer .path .btn.black{min-height:44px}
+}

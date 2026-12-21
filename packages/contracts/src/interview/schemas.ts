@@ -200,6 +200,8 @@ export const InterviewError = z.enum([
   "DEPENDENCY_UNAVAILABLE",
   /** 数字专家访谈草稿缺名称或标签。主题只能由确认步骤写入。 */
   "DIGITAL_INTERVIEW_INPUT_INVALID",
+  /** 深度报告的有效回答数或序列化材料长度超限，未截断，也未调用模型。 */
+  "DIGITAL_INTERVIEW_REPORT_TOO_LARGE",
   /** 数字专家访谈试图跳过确认步骤。 */
   "DIGITAL_INTERVIEW_STEP_INVALID",
   /** 同一幂等请求键携带了不同的规范化 payload。 */

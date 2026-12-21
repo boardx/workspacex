@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Run against a local WorkspaceX Web server. Each journey gets a fresh guest session.
-// Usage: node apps/web/scripts/verify-interview-journeys.cjs [1..10]
+// Usage: node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux]
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -425,6 +425,85 @@ const journeys = [
   },
 ];
 
+// A separate acceptance suite for report editions. The original ten journeys
+// keep their numbering, output names and independent pass criteria.
+const reports = ["live", "single", "panel"].map((kind, index) => ({
+  round: 11 + index,
+  title: ["真人综合报告", "单专家报告", "多专家报告"][index],
+  role: "复核证据与导出的决策人",
+  expected: 12,
+  run: async ({ p, click, fill, id, review, see, create, check, shot, out }) => {
+    await prepareReport(kind, { review, click, create, see });
+    const report = p.locator(".v13 .screen");
+    await p.locator(".itv-studio .toast").waitFor({ state: "hidden" });
+    await shot();
+    check("九章正文", (await report.locator(".part").count()) === 9);
+    check("明确标注草稿来源", (await report.locator(".premise").innerText()).includes("本地初稿"));
+    await report.locator(".part .citations button").first().click();
+    check("侧栏可见原文引句", await p.locator(".proof .quote mark").first().isVisible());
+    await click("chapter-nav-5");
+    await click("reset-matrix");
+    check("配对试算", (await id("num-1").inputValue()) === "8");
+    await click("top");
+    await click("rename");
+    const title = "采购审批中的退回与复核";
+    await fill("edit-title", title);
+    await click("save");
+    check("编辑报告标题", (await report.locator("h1").innerText()) === title);
+    await click("export-report");
+    const download = p.waitForEvent("download");
+    await click("md");
+    const file = path.join(out, kind + ".md");
+    await (await download).saveAs(file);
+    const md = fs.readFileSync(file, "utf8");
+    check("Markdown 保留标题和原文", md.includes(title) && md.includes("### [1]"));
+    // Replace only the native print picker. Chromium prints the rendered page.
+    await p.evaluate(() => { window.print = () => {}; });
+    for (const key of ["brief", "full"]) {
+      await click("export-report");
+      await click(key);
+      const count = key === "brief" ? 1 : 9;
+      await p.waitForFunction(n => document.querySelectorAll(".paper .sheet").length === n, count);
+      const pdf = await p.pdf({
+        path: path.join(out, kind + "-" + key + ".pdf"),
+        format: "A4",
+        printBackground: true,
+        margin: { top: "14mm", bottom: "14mm", left: "13mm", right: "13mm" },
+      });
+      // Count actual Chromium PDF page objects, excluding the /Pages tree.
+      const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page\b/g) ?? []).length;
+      if (key === "brief") check("决策简报一页", pages === 1);
+      else check("完整 PDF 含九章", pages >= 9);
+    }
+    await p.reload({ waitUntil: "domcontentloaded", timeout: 90000 });
+    await see("rename");
+    check("重载后保留标题", (await report.locator("h1").innerText()) === title);
+    await p.setViewportSize({ width: 390, height: 844 });
+    await see("chapter-menu");
+    check("窄屏无横向溢出", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    check("窄屏可见返回图标", await id("itv-return-history").locator("svg").isVisible());
+    await p.screenshot({ path: path.join(out, kind + "-mobile.png") });
+    await report.locator(".part .citations button").first().click();
+    check("移动端引文弹窗", await p.locator("dialog .original").isVisible());
+  },
+}));
+
+async function prepareReport(kind, { review, click, create, see }) {
+  if (kind === "live") {
+    await review();
+    await click("compile");
+  } else {
+    await create("sim");
+    await click("dir-pick-0");
+    if (kind === "panel") await click("dir-pick-1");
+    await click("gen-sim");
+    await click("confirm-guide");
+    await click("all");
+    await click("make-sim-report");
+  }
+  await see("all-sources");
+}
+
 async function verify(journey, out) {
   const idx = String(journey.round).padStart(2, "0");
   const screenshot = idx + "-current.png";
@@ -443,7 +522,7 @@ async function verify(journey, out) {
       reducedMotion: "reduce",
     });
     p.on("pageerror", (e) => errors.push(e.message));
-    p.setDefaultTimeout(18000);
+    p.setDefaultTimeout(reports.includes(journey) || journey.kind ? 60000 : 18000);
     const id = (k) => p.getByTestId(k),
       click = (k) => id(k).click(),
       fill = (k, s) => id(k).fill(s),
@@ -464,10 +543,10 @@ async function verify(journey, out) {
         if (typeof b !== "boolean") throw Error(label);
         items.push({ label, ok: b });
       };
-    const shot = async () => {
+    const shot = async (suffix = "") => {
       await p.mouse.move(0, 0);
       await p.evaluate(() => document.fonts.ready);
-      await p.screenshot({ path: path.join(out, screenshot), animations: "disabled" });
+      await p.screenshot({ path: path.join(out, idx + "-current" + suffix + ".png"), animations: "disabled" });
       taken = true;
     };
     const enter = async () => {
@@ -523,6 +602,26 @@ async function verify(journey, out) {
       await click("make-real-report");
     };
 
+    if (journey.kind) {
+      if (journey.kind === "create") {
+        await p.setViewportSize(journey.viewport);
+        await enter();
+        await see("goal");
+      } else {
+        await prepareReport(journey.kind, { review, click, create, see });
+        // Reader hides the save indicator. Wait for the guest write before testing a reload.
+        await p.waitForFunction(() =>
+          Object.keys(localStorage).some(
+            (key) => key.startsWith("wsx.interview.studio.v1:guest:") &&
+              JSON.parse(localStorage.getItem(key))?.data?.payload?.generated === true,
+          ),
+        );
+        await p.setViewportSize(journey.viewport);
+        await p.reload({ waitUntil: "domcontentloaded", timeout: 90000 });
+        await see("generated");
+      }
+    }
+
     await journey.run({
       p,
       id,
@@ -549,6 +648,7 @@ async function verify(journey, out) {
       participants,
       byText,
       answered,
+      out,
     });
     if (!taken) await shot();
   } catch (error) {
@@ -592,10 +692,13 @@ async function verify(journey, out) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length === 1 && !/^(?:0?[1-9]|10)$/.test(args[0]))) {
-    throw Error("用法  node apps/web/scripts/verify-interview-journeys.cjs [1..10]");
+  if (args.length > 1 || (args.length === 1 && !/^(?:0?[1-9]|10|reports|ux)$/.test(args[0]))) {
+    throw Error("用法  node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux]");
   }
-  const selected = args.length ? journeys.filter((j) => j.round === Number(args[0])) : journeys;
+  const selected =
+    args[0] === "ux" ? require("./verify-interview-ux.cjs") :
+    args[0] === "reports" ? reports :
+    args.length ? journeys.filter((j) => j.round === Number(args[0])) : journeys;
   if (!selected.length) throw Error("未找到该轮检查");
   const out = process.env.ITV_RESULTS
     ? path.resolve(process.env.ITV_RESULTS)

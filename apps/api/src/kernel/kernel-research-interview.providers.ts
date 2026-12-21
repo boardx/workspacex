@@ -64,6 +64,7 @@ import { DIGITAL_EXPERT_CONTEXT_API, DIGITAL_INTERVIEW_REPOSITORY } from "../app
 import { DIGITAL_INTERVIEW_EFFECTS, type DigitalInterviewEffects } from "../application/interview/workflow/digital-interview-effects.port";
 import { DIGITAL_INTERVIEW_RUNTIME } from "../application/interview/workflow/digital-interview-runtime.port";
 import { PgDigitalInterviewRepository } from "../infrastructure/interview/pg-digital-interview-repository";
+import { STUDIO_REPORT_GENERATOR, StudioReportGenerator } from "../application/interview/generate-studio-report";
 import { STUDIO_SIMULATOR, StudioSimulator } from "../application/interview/generate-studio-answer";
 import { INTERVIEW_NAME_SUGGESTER, InterviewNameSuggester } from "../application/interview/suggest-interview-names";
 import { DIGITAL_INTERVIEW_STUDIO } from "../application/interview/digital-interview-studio";
@@ -197,6 +198,15 @@ export const kernelResearchInterviewProviders: Provider[] = [
         return {generate:(input:Parameters<typeof generateSurveyMarkdownProposal>[1])=>generateSurveyMarkdownProposal({model,provider,modelId},input)};
       },
       inject:[MODEL_CALL_PORT],
+    },
+  {
+      provide: STUDIO_REPORT_GENERATOR,
+      useFactory: (
+        store: import("../application/interview/digital-interview-studio").DigitalInterviewStudioStore,
+        decisions: import("../application/identity/ports").DecisionIdFactory,
+        model: ModelCallPort,
+      ) => new StudioReportGenerator(store, decisions, model, readDigitalInterviewModelConfig()),
+      inject: [DIGITAL_INTERVIEW_STUDIO, DECISION_ID_FACTORY, MODEL_CALL_PORT],
     },
   {
       provide: INTERVIEW_NAME_SUGGESTER,

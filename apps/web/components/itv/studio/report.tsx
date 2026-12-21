@@ -1,991 +1,772 @@
-import React, { useState, useRef, useEffect, type ReactNode } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { InterviewWorkbenchHeader } from "@/components/itv/interview-workbench-header";
 import {
+  ArrowLeft,
   ArrowUpRight,
-  Check,
+  BookOpen,
   ChevronDown,
-  ClipboardCheck,
-  Copy,
+  ChevronLeft,
+  ChevronRight,
+  Clipboard,
   Download,
+  FileDown,
   FileText,
-  Library,
-  Mic,
-  Printer,
+  LibraryBig,
+  List,
+  MessageSquareQuote,
+  PanelRightOpen,
+  Pencil,
   Quote,
+  Sparkles,
   X,
 } from "lucide-react";
-import { groupReport, individual, type Clip, type Kind, type ReportData, type Section } from "./research";
+import { Book, defaults, toc, metrics, sampleValues } from "./deep-book";
+import { decisionText, download, markdown } from "./deep-export";
+import { useDeepReport, type ReportProps } from "./use-deep-report";
+import { StudioHeader } from "./studio-header";
+import { Evidence, sourceText } from "./evidence";
 
-const names = {
-  single: "单场访谈报告",
-  sim: "模拟专家报告",
-  group: "综合访谈报告",
-};
-const nums = (i: number) => String(i).padStart(2, "0");
 function Btn({
   id,
-  children,
-  act,
-  c = "thin",
-  off = false,
   label,
-}: {
-  id: string;
-  children: ReactNode;
-  act: () => void;
-  c?: string;
-  off?: boolean;
-  label?: string;
-}) {
+  cls = "",
+  children,
+  ...props
+}: React.ComponentProps<typeof Button> & { id: string; label?: string; cls?: string }) {
   return (
     <Button
       type="button"
       data-testid={id}
-      onClick={act}
+      variant="ghost"
+      className={"btn " + cls}
       aria-label={label}
       title={label}
-      disabled={off}
-      variant="ghost"
-      className={"btn " + c}
+      {...props}
     >
       {children}
     </Button>
   );
 }
-const liveSteps: [string, string][] = [
-  ["real-people", "受访者名单"],
-  ["real-guide", "访谈问题"],
-  ["real-run", "录音访谈"],
-  ["real-review", "转录与校对"],
-];
-const steps: Record<Kind, [string, string][]> = {
-  single: [...liveSteps, ["real-report", "生成报告"]],
-  group: [...liveSteps, ["real-report", "综合访谈报告"]],
+const dialogs = {
+  evidence: "核对引用",
+  export: "导出报告",
+  edit: "修改报告标题",
+  toc: "报告目录",
+  copy: "复制文本",
+  analysis: "AI 深度分析",
+  flow: "返回访谈工作台",
+};
+const steps = {
   sim: [
     ["sim-people", "选择数字专家"],
     ["sim-guide", "访谈问题"],
     ["sim-run", "模拟问答"],
-    ["sim-report", "生成报告"],
   ],
-};
-function Workbench({
-  view,
-  kind,
-  name,
-  goStep,
-  children,
-  version = 1,
-}: {
-  view: string;
-  kind: Kind;
-  name: string;
-  goStep: (step: string) => void;
-  children: ReactNode;
-  version?: number;
-}) {
-  const timeline = steps[kind].map(([id, label]) => ({
-    id,
-    label,
-    detail: label,
-  }));
-  return (
-    <div className="itv-doc" data-testid={"screen-" + view}>
-      <InterviewWorkbenchHeader
-        name={name}
-        tags={[names[kind], kind === "sim" ? "模拟材料" : "已确认回答"]}
-        steps={timeline}
-        activeStep={view}
-        completedSteps={timeline
-          .slice(
-            0,
-            timeline.findIndex((t) => t.id === view),
-          )
-          .map((v) => v.id)}
-        onStepChange={goStep}
-        onReturnToList={() => goStep("history")}
-        version={version}
-        status={kind === "sim" ? "模拟访谈" : "已校对"}
-        topic={null}
-      />
-      {children}
-    </div>
-  );
-}
-const who = (clip: Clip) =>
-  clip.person.startsWith("S") && clip.expert !== undefined ? clip.actor.split(" · ")[0] : clip.person;
-const scopeName = (clip: Clip) =>
-  clip.scope === "common" ? "共有题" : clip.scope === "personal" ? "专属题" : "";
-const questionNumber = (c: Clip) => (scopeName(c) ? scopeName(c) + " · " : "") + "Q" + nums(c.num);
-const stamp = (clip: Clip) => who(clip) + " · " + questionNumber(clip) + (clip.time ? " · " + clip.time : "");
-const respondent = (clip: Clip) => [clip.person, clip.actor].filter(Boolean).join(" · ");
-const slot = (clip: Clip) => "Q" + nums(clip.num) + (clip.time ? " · " + clip.time : "");
-function groupInfo(group: Clip[]) {
-  const first = group[0]!;
-  const sameText = group.every((c) => c.q === first.q);
-  const count = new Set(group.map((c) => c.person)).size;
-  const caption =
-    (scopeName(first) || "单题记录") + (first.scope === "common" ? " · " + count + " 位作答" : "");
-  const title = sameText ? first.q : "同一问题的不同问法";
-  return { first, sameText, caption, title };
-}
-function exportText(data: ReportData, meta: string, clips: Clip[], kind: Kind) {
-  const ref = (refs?: string[]) =>
-    refs?.map((v) => "[" + (clips.findIndex((c) => c.key === v) + 1) + "]").join("") || "";
-  const safe = (s: string) => s.replaceAll("|", "\\|").replaceAll("\n", " ");
-  const text = ["# " + data.title, meta, data.lead];
-  data.sections.forEach((s) => {
-    text.push("## " + s.title, ...(s.lines || []));
-    if (s.refs?.length) text.push("出处 " + ref(s.refs));
-    if (s.rows && s.head) {
-      const cited = s.rows.some((r) => r.refs?.length);
-      const headings = cited ? [...s.head, "出处"] : s.head;
-      text.push(
-        [
-          "| " + headings.join(" | ") + " |",
-          "| " + headings.map(() => "---").join(" | ") + " |",
-          ...s.rows.map(
-            (r) => "| " + r.cells.map(safe).join(" | ") + (cited ? " | " + ref(r.refs) : "") + " |",
-          ),
-        ].join("\n"),
-      );
-    }
-    if (s.quote) text.push("> " + clips.find((c) => c.key === s.quote)?.txt + " " + ref([s.quote]));
-    for (const group of s.groups ?? []) {
-      const { caption, title, sameText } = groupInfo(group);
-      text.push("### " + caption + "　" + title);
-      for (const c of group) {
-        text.push(
-          "#### " + (kind === "group" ? respondent(c) : c.actor) + " · " + slot(c) + " " + ref([c.key]),
-        );
-        if (!sameText) text.push(c.q);
-        text.push("> " + c.txt.replaceAll("\n", "\n> "));
-        if (c.follow) text.push("追问　" + (c.probe || "") + "\n\n> " + c.follow.replaceAll("\n", "\n> "));
-        if (kind === "group" && c.note?.trim()) text.push("研究员笔记　" + c.note.replaceAll("\n", " "));
-      }
-    }
-    if (s.closing) text.push(s.closing);
-  });
-  if (kind === "sim")
-    text.push(
-      "## 模拟回答索引",
-      clips
-        .map((c, i) => "- [" + (i + 1) + "] " + c.actor + " · " + questionNumber(c) + "　" + c.q)
-        .join("\n"),
-    );
-  else if (kind === "group")
-    text.push(
-      "## 原话来源",
-      clips.map((c, i) => "- [" + (i + 1) + "] " + stamp(c) + " · " + c.actor + "　" + c.q).join("\n"),
-    );
-  else
-    text.push(
-      "## 原话来源",
-      ...clips.map(
-        (c, i) =>
-          "### [" +
-          (i + 1) +
-          "] " +
-          stamp(c) +
-          "　" +
-          c.actor +
-          "\n\n" +
-          c.q +
-          "\n\n> " +
-          c.txt +
-          (c.follow ? "\n\n追问　" + c.probe + "\n\n> " + c.follow : ""),
-      ),
-    );
-  return text.join("\n\n");
-}
-function QuestionGroup({
-  group,
-  clips,
-  open,
-  human = false,
-}: {
-  group: Clip[];
-  clips: Clip[];
-  open: (keys: string[], context: string) => void;
-  human?: boolean;
-}) {
-  const { first, sameText, caption, title } = groupInfo(group);
-  return (
-    <div className="rp-group" data-scope={first.scope} data-testid={"rp-group-" + first.key}>
-      <div className="rp-group-head">
-        <div className="between">
-          <span>{caption}</span>
-          <Btn
-            id={"rp-check-" + first.key}
-            c="rp-link"
-            act={() =>
-              open(
-                group.map((c) => c.key),
-                title,
-              )
-            }
-          >
-            <Quote />
-            核对回答
-          </Btn>
-        </div>
-        <h3>{title}</h3>
+  real: [
+    ["real-people", "受访者名单"],
+    ["real-guide", "访谈问题"],
+    ["real-run", "录音访谈"],
+    ["real-review", "转录与校对"],
+  ],
+} as const;
+
+export function DocumentView(props: ReportProps) {
+  if (!props.clips.some((clip) => clip.txt.trim()))
+    return (
+      <div role="status">
+        暂无可用回答。
+        <Btn id="itv-return-history" onClick={() => props.goStep("history")}>
+          返回访谈列表
+        </Btn>
       </div>
-      {group.map((c) => (
-        <div className="rp-answer-line" key={c.key}>
-          <div className="rp-by">
-            <strong>{human ? respondent(c) : c.actor}</strong>
-            <small>
-              {slot(c)}　[{clips.findIndex((v) => v.key === c.key) + 1}]
-            </small>
-          </div>
-          <div>
-            {!sameText && <p className="rp-q">{c.q}</p>}
-            <p>{c.txt}</p>
-            {c.follow && (
-              <div className="rp-probe">
-                <p className="rp-q">追问　{c.probe}</p>
-                <p>{c.follow}</p>
-              </div>
-            )}
-            {human && c.note?.trim() && (
-              <p className="rp-note">
-                <strong>研究员笔记</strong>
-                {c.note}
-              </p>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+    );
+  return <Reader {...props} />;
 }
-function Table({
-  s,
-  open,
-  index,
-  clips,
-}: {
-  s: Section;
-  open: (keys: string[], context: string) => void;
-  index?: number;
-  clips?: Clip[];
-}) {
-  return (
-    <div className="rp-table">
-      <table>
-        <thead>
-          <tr>
-            {s.head?.map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-            {s.rows?.some((r) => r.refs?.length) && <th>出处</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {s.rows?.map((r, i) => (
-            <tr key={i}>
-              {r.cells.map((v, j) => (
-                <td key={j} data-title={s.head?.[j]}>
-                  {v
-                    .split("\n")
-                    .map((t, k) =>
-                      k === 0 ? <React.Fragment key={k}>{t}</React.Fragment> : <small key={k}>{t}</small>,
-                    )}
-                </td>
-              ))}
-              {r.refs?.length ? (
-                <td data-title="出处">
-                  <Btn
-                    id={"cite-" + (index === undefined ? "" : "group-" + index + "-") + r.refs[0] + "-" + i}
-                    c="rp-link"
-                    act={() => open(r.refs!, r.cells[0]?.split("\n")[0] ?? s.title)}
-                  >
-                    <Quote />
-                    {r.refs.length} 条
-                  </Btn>
-                  <span className="rp-printonly">
-                    {clips
-                      ? r.refs.map((key) => "[" + (clips.findIndex((c) => c.key === key) + 1) + "]").join(" ")
-                      : r.refs.join("、")}
-                  </span>
-                </td>
-              ) : null}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-function highlightQuote(value: string, words: string[]) {
-  const nodes: ReactNode[] = [];
-  const lower = value.toLowerCase();
-  let start = 0;
-  for (const word of words) {
-    const index = lower.indexOf(word);
-    if (index >= 0 && index >= start) {
-      nodes.push(
-        value.slice(start, index),
-        <mark key={index}>{value.slice(index, index + word.length)}</mark>,
-      );
-      start = index + word.length;
+function Reader(props: ReportProps) {
+  const { clips, goStep, original, view, studio } = props;
+  const report = useDeepReport(props);
+  const { s, working, guest } = report,
+    human = s.id === "live";
+  const [values, setValues] = useState(defaults);
+  const [modal, setModal] = useState<keyof typeof dialogs | null>(null);
+  const [edit, setEdit] = useState("");
+  const [section, setSection] = useState(0);
+  const [chosen, choose] = useState<{ n: number; from: string }>();
+  const [brief, setBrief] = useState(false);
+  const [manual, setManual] = useState("");
+  const [includeNotes, setNotes] = useState(false);
+  const noteCount = s.sources.filter((x) => x.note?.trim()).length;
+  const [printNotes, setPrintNotes] = useState(false);
+  const withoutNotes = { ...s, sources: s.sources.map((x) => ({ ...x, note: undefined })) };
+  const exportStudy = includeNotes ? s : withoutNotes;
+  const [drawer, showDrawer] = useState(false);
+  const [reviewed, mark] = useState<string[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const proof = useRef<HTMLDivElement>(null);
+  const token = chosen?.n ?? s.decision.refs[0] ?? 1;
+  const x = s.sources[token - 1]!;
+  const quoteIndex = x.mark ? x.a.indexOf(x.mark) : -1;
+  const chapters = toc(s);
+
+  useLayoutEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (modal) {
+      if (!d.open) d.showModal();
+      d.scrollTop = 0;
+      d.querySelector<HTMLElement>(modal === "toc" ? ".chapters .active" : "[data-focus]")?.focus();
+    } else if (d.open) d.close();
+  }, [modal]);
+  useEffect(() => {
+    const head = host.current?.querySelector(".screen>header");
+    const scroll = () => {
+      const edge = (head?.getBoundingClientRect().bottom ?? 62) + 80;
+      const sections = host.current?.querySelectorAll(".article .part");
+      if (sections?.length)
+        setSection(
+          Math.max(0, Array.from(sections).filter((el) => el.getBoundingClientRect().top <= edge).length - 1),
+        );
+    };
+    const reset = () => {
+      setBrief(false);
+      setPrintNotes(false);
+    };
+    scroll();
+    window.addEventListener("resize", scroll);
+    document.addEventListener("scroll", scroll, true);
+    window.addEventListener("afterprint", reset);
+    return () => {
+      window.removeEventListener("resize", scroll);
+      document.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("afterprint", reset);
+    };
+  }, []);
+  const close = () => {
+    setNotes(false);
+    setModal(null);
+  };
+  function jump(id: string) {
+    close();
+    requestAnimationFrame(() => {
+      const el = document.getElementById(id);
+      el?.focus({ preventScroll: true });
+      const tall = el && el.getBoundingClientRect().height > window.innerHeight - 230;
+      el?.scrollIntoView({ block: id.startsWith("chapter") || tall ? "start" : "center" });
+    });
+  }
+  function cite(n: number, from: string) {
+    choose({ n, from });
+    if (window.matchMedia("(max-width:1099px)").matches) setModal("evidence");
+    if (proof.current) proof.current.scrollTop = 0;
+    if (dialog.current) dialog.current.scrollTop = 0;
+  }
+  function refs(item: { refs: number[]; title: string }) {
+    return (
+      <span className="citations">
+        {item.refs.map((n) => {
+          const source = s.sources[n - 1]!;
+          const selected = n === token && (chosen?.from ?? s.decision.title) === item.title;
+          return (
+            <button
+              type="button"
+              aria-label={"核对引用 " + n + "，" + source.who + " " + source.scope}
+              data-testid={"cite-" + n}
+              key={n}
+              aria-pressed={selected}
+              title={source.who + " · " + source.scope + "　" + source.a.slice(0, 55)}
+              className={selected ? "chosen" : ""}
+              onClick={() => cite(n, item.title)}
+            >
+              {n}
+            </button>
+          );
+        })}
+      </span>
+    );
+  }
+  function openIndex() {
+    close();
+    showDrawer(true);
+  }
+  function print(one: boolean) {
+    setPrintNotes(!one && includeNotes);
+    setBrief(one);
+    close();
+    requestAnimationFrame(() => window.print());
+  }
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      close();
+      studio.pop("已复制，包含引用编号。");
+    } catch {
+      setManual(value);
+      setModal("copy");
     }
   }
-  return [...nodes, value.slice(start)];
-}
-function Evidence({
-  clips,
-  context,
-  close,
-  sim,
-  reviewed,
-  mark,
-  original,
-}: {
-  clips: Clip[];
-  context: string;
-  close: () => void;
-  sim: boolean;
-  reviewed: string[];
-  mark: (k: string) => void;
-  original?: (c: Clip) => void;
-}) {
-  const modal = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = modal.current!;
-    el.showModal();
-    const old = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      el.close();
-      document.body.style.overflow = old;
-    };
-  }, []);
-  const [keyword, query] = useState(""),
-    [person, who] = useState(""),
-    [only, limit] = useState(false);
-  const [scope, setScope] = useState("");
-  const [notice, notify] = useState("");
-  const cursor = useRef("");
-  const words = keyword.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const options = Array.from(new Set(clips.map((c) => c.person)));
-  const reset = () => {
-    query("");
-    who("");
-    limit(false);
-    setScope("");
-  };
-  const copyQuote = async (v: Clip) => {
-    try {
-      await navigator.clipboard.writeText(
-        [
-          sim ? "模拟回答 · " + stamp(v) : stamp(v),
-          v.q,
-          "“" + v.txt + "”",
-          v.follow ? "追问　" + v.probe + "\n“" + v.follow + "”" : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      );
-      notify("已复制 " + stamp(v));
-    } catch {
-      notify("复制失败，请选中引文手动复制。");
-    }
-  };
-  const results = clips.filter(
-    (c) =>
-      (!person || c.person === person) &&
-      (!only || !reviewed.includes(c.key)) &&
-      (!scope || scope === c.scope) &&
-      words.every((word) =>
-        [c.person, c.actor, questionNumber(c), c.q, c.txt, c.note, c.follow, c.probe, c.time]
-          .join(" ")
-          .normalize("NFKC")
-          .toLowerCase()
-          .includes(word),
-      ),
+  const nav = (
+    <>
+      <div className="read-progress">
+        <span>当前章节</span>{" "}
+        <strong>
+          {section + 1} / {chapters.length}
+        </strong>
+        <progress aria-label="章节进度" max={chapters.length} value={section + 1} />
+      </div>
+      <div
+        role="navigation"
+        aria-label="报告章节"
+        className="chapters"
+        onKeyDown={(e) => {
+          if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return;
+          const list = Array.from(e.currentTarget.querySelectorAll("button"));
+          const i = list.indexOf(e.target as HTMLButtonElement);
+          const next = (
+            { ArrowUp: i - 1, ArrowDown: i + 1, Home: 0, End: list.length - 1 } as Record<string, number>
+          )[e.key];
+          if (i < 0 || next === undefined) return;
+          e.preventDefault();
+          list[Math.max(0, Math.min(next, list.length - 1))]?.focus();
+        }}
+      >
+        {chapters.map((name, i) => (
+          <Btn
+            id={"chapter-nav-" + i}
+            key={name}
+            aria-controls={"chapter" + i}
+            cls={section === i ? "active" : ""}
+            aria-current={section === i ? "location" : undefined}
+            onClick={() => jump("chapter" + i)}
+          >
+            <span aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+            {name}
+          </Btn>
+        ))}
+      </div>
+      <div className="extra" role="group" aria-label="报告工具">
+        <Btn id="tablet-cite" cls="tablet-cite" onClick={() => setModal("evidence")}>
+          <Quote />
+          引用原文 [{token}]
+        </Btn>
+        <Btn id="all-sources" onClick={openIndex}>
+          <MessageSquareQuote />
+          原文索引<small>{s.sources.length} 条</small>
+        </Btn>
+        <Btn id="copy-summary" onClick={() => copy(decisionText(s))}>
+          <Clipboard />
+          复制摘要
+        </Btn>
+        <Btn id="report-flow" onClick={() => setModal("flow")}>
+          <ArrowLeft />
+          返回访谈步骤
+        </Btn>
+      </div>
+    </>
   );
-  const count = clips.filter((v) => reviewed.includes(v.key)).length;
-  const jumpOpen = () => {
-    const start = results.findIndex((v) => v.key === cursor.current);
-    for (let offset = 1; offset <= results.length; offset++) {
-      const index = (start + offset) % results.length;
-      if (reviewed.includes(results[index]!.key)) continue;
-      modal.current?.querySelectorAll<HTMLElement>(".rp-item")[index]?.focus();
-      break;
-    }
-  };
-  return (
-    <dialog
-      ref={modal}
-      onCancel={close}
-      aria-labelledby="ev-title"
-      className="rp-drawer"
-      data-testid="drawer"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-    >
-      <div className="rp-side">
-        <div className="rp-cap">
-          <div className="between">
-            <h2 id="ev-title">{sim ? "核对模拟回答" : "核对原话"}</h2>
-            <Btn id="close-drawer" c="icon" label="关闭" act={close}>
-              <X />
-            </Btn>
-          </div>
-          <div className="rp-sub">
-            {context}　·　{clips.length} 条{sim ? "模拟回答" : "已确认回答"}
-          </div>
-        </div>
-        {clips.length > 1 && (
-          <div className="ev-filter row wrap">
-            <input
-              type="search"
-              data-testid="ev-search"
-              aria-label="检索原话或问题"
-              value={keyword}
-              placeholder="搜索题目、原话或笔记"
-              onChange={(e) => query(e.target.value)}
-            />
-            {options.length > 1 && (
-              <select
-                className="v8select"
-                data-testid="ev-person"
-                aria-label="筛选来源"
-                value={person}
-                onChange={(e) => who(e.target.value)}
-              >
-                <option value="">全部来源</option>
-                {options.map((v) => (
-                  <option key={v} value={v}>
-                    {v} · {clips.filter((c) => c.person === v).length} 条
-                  </option>
-                ))}
-              </select>
-            )}
-            {clips.some((c) => c.scope) && (
-              <select
-                className="v8select"
-                value={scope}
-                aria-label="问题范围"
-                onChange={(e) => setScope(e.target.value)}
-              >
-                <option value="">全部问题</option>
-                <option value="common">共有题</option>
-                <option value="personal">专属题</option>
-              </select>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                data-testid="only-open"
-                checked={only}
-                onChange={(e) => limit(e.target.checked)}
-              />
-              仅未核对
-            </label>
-            <small role="status">{results.length} 条</small>
-            {results.length > 0 && (keyword || only || scope || person) && (
-              <Btn id="clear-filters" c="text" act={reset}>
-                清除条件
-              </Btn>
-            )}
-          </div>
-        )}
-        <div className="rp-scroll">
-          {!results.length && (
-            <div className="info">
-              没有符合条件的材料。
-              <Btn id="ev-reset" c="text" act={reset}>
-                清除条件
-              </Btn>
-            </div>
-          )}
-          {results.map((v) => {
-            const done = reviewed.includes(v.key);
-            return (
-              <div
-                className="rp-item"
-                key={v.key}
-                tabIndex={-1}
-                onFocus={() => {
-                  cursor.current = v.key;
-                }}
-              >
-                <div className="between">
-                  <strong>{sim ? v.actor : v.person + "　" + v.actor}</strong>
-                  <small>
-                    {questionNumber(v)}
-                    {v.time ? "　" + v.time : ""}
-                  </small>
-                </div>
-                <p className="rp-q">{v.q}</p>
-                <blockquote>{highlightQuote(v.txt, words)}</blockquote>
-                {v.follow && (
-                  <>
-                    <p className="rp-q">追问　{v.probe}</p>
-                    <blockquote>{v.follow}</blockquote>
-                  </>
-                )}
-                {v.note && <p className="rp-q">研究员笔记　{v.note}</p>}
-                <div className="between wrap">
-                  <Btn
-                    id={"review-" + v.key}
-                    c={"rp-check " + (done ? "rp-done" : "")}
-                    act={() => mark(v.key)}
-                  >
-                    <span>{done && <Check />}</span>
-                    {done ? "已核对" : "标为已核对"}
-                  </Btn>
-                  <Btn id={"quote-" + v.key} c="plain" act={() => void copyQuote(v)}>
-                    <Copy />
-                    复制引文
-                  </Btn>
-                  {original && (
-                    <Btn
-                      id={"origin-" + v.key}
-                      c="plain"
-                      act={() => {
-                        close();
-                        original(v);
-                      }}
-                    >
-                      回看{sim ? "问答" : "转录"}
-                      <ArrowUpRight />
-                    </Btn>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="rp-foot between wrap">
-          <progress className="answer-progress" aria-label="来源核对进度" max={clips.length} value={count} />
-          {notice && (
-            <small role="status" className="ev-notice">
-              {notice}
-            </small>
-          )}
+  const current = clips[token - 1]!;
+  const peers =
+    current.scope === "common" && current.questionId
+      ? clips.flatMap((c, i) =>
+          c.scope === "common" && c.questionId === current.questionId && c.q === current.q ? [i + 1] : [],
+        )
+      : [];
+  const checked = reviewed.includes(current.key);
+  const toggleReviewed = (key: string) =>
+    mark((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]));
+  const inspector = (
+    <>
+      <div className="switch">
+        <span className="eyebrow">
+          <Quote />
+          引用原文
+        </span>
+        <div>
+          <Btn id="prev" label="上一段" disabled={token === 1} onClick={() => cite(token - 1, "浏览")}>
+            <ChevronLeft />
+          </Btn>
           <small>
-            本组已核对 {count} / {clips.length} 条
+            {token} / {s.sources.length}
           </small>
-          {results.some((v) => !reviewed.includes(v.key)) && (
-            <Btn id="next-unchecked" c="text" act={jumpOpen}>
-              下一条未核对
-            </Btn>
-          )}
-          <Btn id="close-proof" c="black" act={close}>
-            返回正文
+          <Btn
+            id="next"
+            label="下一段"
+            disabled={token === s.sources.length}
+            onClick={() => cite(token + 1, "浏览")}
+          >
+            <ChevronRight />
           </Btn>
         </div>
       </div>
-    </dialog>
-  );
-}
-type DocProps = {
-  kind: Kind;
-  clips: Clip[];
-  name: string;
-  brief: string;
-  version: number;
-  original?: (clip: Clip) => void;
-  startReal?: () => void;
-  view: string;
-  goStep: (step: string) => void;
-  copyPlan?: () => void;
-  plannedPeople?: number;
-  plannedAnswers?: number;
-};
-const appendixId = "rp-appendix";
-export function DocumentView(props: DocProps) {
-  const { kind, clips, name, brief, original, startReal, view, goStep } = props;
-  const sim = kind === "sim",
-    group = kind === "group";
-  const [drawer, setDrawer] = useState<{
-      clips: Clip[];
-      context: string;
-    } | null>(null),
-    [reviewed, mark] = useState<string[]>([]);
-  const [toc, showToc] = useState(false),
-    [active, select] = useState(0),
-    [menu, pop] = useState(""),
-    [status, setStatus] = useState("");
-  const data = group ? groupReport(props) : individual(kind, clips, brief);
-  const nav = [...data.sections.map((s) => s.title), sim ? "模拟回答索引" : "原话来源"];
-  const groupMeta =
-    "真人访谈" +
-    "　·　" +
-    new Set(clips.map((c) => c.person)).size +
-    " 位受访者　·　" +
-    clips.length +
-    " 条已确认回答";
-  const meta =
-    names[kind] +
-    "　·　" +
-    (group
-      ? groupMeta
-      : sim
-        ? new Set(clips.map((c) => c.person)).size +
-          " 位数字专家　·　" +
-          clips.length +
-          " 条模拟回答　·　无真人样本"
-        : "已校对" +
-          "　·　" +
-          clips[0]?.person +
-          " " +
-          clips[0]?.actor +
-          "　·　" +
-          clips.length +
-          " 条已确认回答") +
-    "　·　v" +
-    props.version +
-    ".0";
-  const get = (key: string) => clips.find((v) => v.key === key)!;
-  const open = (keys: string[], context: string) => setDrawer({ clips: keys.map(get), context });
-  const toggle = (k: string) => mark((cur) => (cur.includes(k) ? cur.filter((v) => v !== k) : [...cur, k]));
-  const scroll = (i: number) => {
-    showToc(false);
-    select(i);
-    requestAnimationFrame(() =>
-      document
-        .getElementById(i === nav.length - 1 ? appendixId : "rp-s" + i)
-        ?.scrollIntoView({ block: "start" }),
-    );
-  };
-  useEffect(() => {
-    const close = (e: Event) => {
-      if (!(e.target as HTMLElement)?.closest?.(".rp-pop")) pop("");
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") pop("");
-    };
-    const spy = () => {
-      let index = 0;
-      document.querySelectorAll(".rp-section").forEach((n, i) => {
-        if (n.getBoundingClientRect().top <= 172) index = i;
-      });
-      select(index);
-    };
-    document.addEventListener("scroll", spy, true);
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("scroll", spy, true);
-      window.removeEventListener("pointerdown", close);
-      window.removeEventListener("keydown", key);
-    };
-  }, []);
-  useEffect(() => {
-    if (!status) return;
-    const t = setTimeout(() => setStatus(""), 2600);
-    return () => clearTimeout(t);
-  }, [status]);
-  React.useLayoutEffect(() => {
-    if (!menu) return;
-    const place = () => {
-      const list = document.querySelector<HTMLElement>(".rp-options");
-      if (!list) return;
-      list.style.transform = "";
-      const box = list.getBoundingClientRect();
-      const shift =
-        box.left < 10 ? 10 - box.left : box.right > innerWidth - 10 ? innerWidth - box.right - 10 : 0;
-      list.style.transform = "translateX(" + shift + "px)";
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [menu]);
-  const copy = async () => {
-    pop("");
-    try {
-      await navigator.clipboard.writeText(exportText(data, meta, clips, kind));
-      setStatus("已复制报告与来源");
-    } catch {
-      setStatus("浏览器未允许复制，请使用导出 Markdown");
-    }
-  };
-  const download = () => {
-    pop("");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([exportText(data, meta, clips, kind)], {
-        type: "text/markdown;charset=utf-8",
-      }),
-    );
-    a.download = name + " · " + names[kind] + ".md";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  };
-  const print = () => {
-    pop("");
-    setTimeout(() => window.print(), 50);
-  };
-  const menuBtn = (key: string, label: ReactNode, children: ReactNode) => (
-    <div className="rp-pop">
-      <Button
-        data-testid={"toggle-" + key}
-        variant="ghost"
-        aria-expanded={menu === key}
-        className={"btn " + (key === "file" ? "black" : "thin")}
-        onClick={() => pop(menu === key ? "" : key)}
-      >
-        {label}
-        <ChevronDown />
-      </Button>
-      {menu === key && <div className="rp-options">{children}</div>}
-    </div>
-  );
-  const proof = (
-    <Btn
-      id="all-sources"
-      c="thin"
-      act={() =>
-        open(
-          clips.map((v) => v.key),
-          sim ? "全部观点" : "全部来源",
-        )
-      }
-    >
-      <ClipboardCheck />
-      {sim ? "核对回答" : "核对原话"}{" "}
-      <span>
-        {reviewed.length}/{clips.length}
-      </span>
-    </Btn>
-  );
-  const side = drawer && (
-    <Evidence
-      {...drawer}
-      close={() => setDrawer(null)}
-      sim={sim}
-      reviewed={reviewed}
-      mark={toggle}
-      original={original}
-    />
-  );
-  return (
-    <Workbench {...{ view, kind, name, goStep }} version={props.version}>
-      <div className="rp-frame" data-testid="generated">
-        <div className="rp-tools">
-          <h2>{group ? "综合访谈报告" : "研究报告"}</h2>
+      <div className="original" aria-live="polite" aria-atomic="true">
+        <div className="speaker">
+          <span aria-hidden="true" className="avatar">
+            {human ? x.who.replace(/^P0?/, "") : x.who.slice(0, 1)}
+          </span>
           <div>
-            {props.copyPlan && (
-              <Btn id="report-copy-guide" c="thin" act={props.copyPlan}>
-                <Copy />
-                复制提纲，新建访谈
+            <b>{x.who}</b>
+            <small>
+              {x.role}
+              {x.at ? " · " + x.at : ""}
+            </small>
+          </div>
+          <span className="label">[{token}]</span>
+        </div>
+        <div className="question">
+          <small>
+            {x.scope} · {human ? "已校对" : "模拟回答"}
+          </small>
+          <strong>{x.q}</strong>
+        </div>
+        {peers.length > 1 && (
+          <div className="peer-list" role="group" aria-label="同题切换">
+            同题
+            {peers.map((n) => (
+              <Btn id={"peer-" + n} key={n} aria-pressed={token === n} onClick={() => cite(n, "同题对照")}>
+                {s.sources[n - 1]?.who}
               </Btn>
-            )}
-            {proof}
-            {menuBtn(
-              "file",
-              <>
+            ))}
+          </div>
+        )}
+        <p className="quote">
+          {quoteIndex < 0 ? (
+            x.a
+          ) : (
+            <>
+              {x.a.slice(0, quoteIndex)}
+              <mark>{x.mark}</mark>
+              {x.a.slice(quoteIndex + x.mark.length)}
+            </>
+          )}
+        </p>
+        {x.follow && (
+          <>
+            <strong>追问　{x.probe}</strong>
+            <p className="quote">{x.follow}</p>
+          </>
+        )}
+      </div>
+      <div className="quote-tools">
+        <Btn id="mark-source" aria-pressed={checked} onClick={() => toggleReviewed(current.key)}>
+          {checked ? "已核对" : "标为已核对"}
+        </Btn>
+        <Btn id="copy-source" onClick={() => copy(sourceText(current, token, !human))}>
+          复制原话
+        </Btn>
+      </div>
+      <small className="check-count" role="status">
+        本次阅读已核对 {reviewed.length} / {clips.length} 条
+      </small>
+      {original && (
+        <Btn
+          id="source-origin"
+          cls="subtle wide"
+          disabled={working}
+          onClick={() => original(clips[token - 1]!)}
+        >
+          {human ? "回看转录" : "回看模拟问答"}
+          <ArrowUpRight />
+        </Btn>
+      )}
+      <Btn id="open-all" cls="wide" onClick={openIndex}>
+        <LibraryBig />
+        查看全部原文
+        <ArrowUpRight />
+      </Btn>
+      <div className="ref-back">
+        <small>此段关联的分析</small>
+        <Btn id="back-source" onClick={() => jump("source-" + token)}>
+          在附录中定位 [{token}]
+          <ArrowUpRight />
+        </Btn>
+        {s.decision.refs.includes(token) && (
+          <Btn id="back-summary" onClick={() => jump("chapter0")}>
+            决策摘要
+            <ArrowUpRight />
+          </Btn>
+        )}
+        {s.analysis.rivals.map(
+          (p, i) =>
+            p.refs.includes(token) && (
+              <Btn id={"back-cause-" + i} key={i} onClick={() => jump("rival-" + i)}>
+                {p.cause}
+                <ArrowUpRight />
+              </Btn>
+            ),
+        )}
+        {x.mark && (
+          <Btn id="back-reading" onClick={() => jump("a" + token)}>
+            查看引文解读
+            <ArrowUpRight />
+          </Btn>
+        )}
+      </div>
+    </>
+  );
+
+  const back = () => goStep("history");
+  return (
+    <div ref={host} className={"itv-doc v13" + (human ? " human" : "")} data-testid={"screen-" + view}>
+      <div className="screen" data-testid="generated">
+        <StudioHeader
+          title={s.name}
+          back={back}
+          status={
+            <>
+              <Btn id="itv-return-history" cls="back" label="返回访谈列表" onClick={back}>
+                <ArrowLeft />
+                <span>历史访谈</span>
+              </Btn>
+              {!guest && (
+                <Btn
+                  id="deep-analysis"
+                  cls="subtle"
+                  disabled={working || !report.ready}
+                  onClick={() => setModal("analysis")}
+                >
+                  <Sparkles />
+                  {report.saving ? "保存中" : working ? "分析中" : report.ai ? "重新分析" : "AI 深度分析"}
+                </Btn>
+              )}
+              <Btn
+                id="export-report"
+                cls="black"
+                disabled={report.pending}
+                onClick={() => {
+                  setNotes(false);
+                  setModal("export");
+                }}
+              >
                 <Download />
-                导出报告
-              </>,
+                导出<span className="desktop">报告</span>
+              </Btn>
+            </>
+          }
+        />
+        <div className="mobilebar">
+          <Btn
+            id="chapter-menu"
+            aria-haspopup="dialog"
+            aria-expanded={modal === "toc"}
+            onClick={() => setModal("toc")}
+          >
+            <List />
+            <span className="mob-num">
+              {section + 1}/{chapters.length}
+            </span>{" "}
+            {chapters[section]}
+            <ChevronDown />
+          </Btn>
+          <Btn
+            id="show-cite"
+            aria-haspopup="dialog"
+            aria-expanded={modal === "evidence"}
+            onClick={() => setModal("evidence")}
+          >
+            <PanelRightOpen />
+            引用原文 [{token}]
+          </Btn>
+        </div>
+        <div className="layout">
+          <div className="toc">
+            {modal !== "toc" && (
               <>
-                <Btn id="print" c="plain" act={print}>
-                  <Printer />
-                  打印或保存 PDF
-                </Btn>
-                <Btn id="download" c="plain" act={download}>
-                  <FileText />
-                  导出 Markdown
-                </Btn>
-                <Btn id="copy" c="plain" act={copy}>
-                  <Copy />
-                  复制 Markdown
-                </Btn>
-              </>,
+                <div className="toc-title">
+                  <BookOpen />
+                  报告目录
+                </div>
+                {nav}
+              </>
             )}
           </div>
-        </div>
-        <div className="rp-grid">
-          <div role="navigation" aria-label="报告目录" className={"rp-toc " + (toc ? "rp-expanded" : "")}>
-            <div className="between">
-              <strong>报告目录</strong>
-              <Btn id="toc-toggle" c="plain" act={() => showToc(!toc)}>
-                {toc ? "收起" : "展开"}
-                <ChevronDown />
+          <div className="article" role="article" aria-label="深度访谈报告">
+            {working && (
+              <div className="report-status" role="status">
+                {report.saving ? (
+                  "引文已核对，正在保存报告…"
+                ) : (
+                  <>
+                    正在分析 {clips.length} 条回答并核对引文，当前内容可继续阅读。
+                    <Btn id="cancel-analysis" onClick={report.cancel}>
+                      停止等待
+                    </Btn>
+                  </>
+                )}
+              </div>
+            )}
+            {!working && (report.message || report.stale) && (
+              <div className="report-status" role="alert">
+                {report.message || "材料或引用已变化，已改用当前回答生成的本地初稿。"}
+              </div>
+            )}
+            {report.pending ? (
+              <p role="status">正在核对报告与回答版本…</p>
+            ) : (
+              <Book
+                s={s}
+                values={values}
+                onValues={setValues}
+                refs={refs}
+                edit={
+                  <Btn
+                    id="rename"
+                    disabled={!report.ready || working}
+                    label="修改报告标题"
+                    onClick={() => {
+                      setEdit(s.title);
+                      setModal("edit");
+                    }}
+                  >
+                    <Pencil />
+                  </Btn>
+                }
+              />
+            )}
+            <div className="end">
+              <Btn id="view-all" cls="subtle" onClick={openIndex}>
+                <MessageSquareQuote />
+                核对全部原文
+              </Btn>
+              <Btn id="top" onClick={() => jump("chapter0")}>
+                返回摘要 ↑
               </Btn>
             </div>
-            <div className="rp-items">
-              {nav.map((t, i) => (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  key={t}
-                  data-testid={i === nav.length - 1 ? "report-tab-1" : "toc-" + i}
-                  aria-current={active === i ? "location" : undefined}
-                  onClick={() => scroll(i)}
-                >
-                  <span>{nums(i + 1)}</span>
-                  {t}
-                </Button>
-              ))}
-              <div className="rp-tools-end">
-                {group ? (
-                  <Btn id="rp-review-group" c="plain" act={() => goStep("real-review")}>
-                    <ClipboardCheck />
-                    返回转录与校对
-                  </Btn>
-                ) : sim && startReal ? (
-                  <Btn id="to-real-people" c="plain" act={startReal}>
-                    <Mic />
-                    新建真人访谈
-                  </Btn>
-                ) : (
-                  <Btn id="to-collection" c="plain" act={() => goStep("history")}>
-                    <Library />
-                    历史访谈
-                  </Btn>
+          </div>
+          <div className="proof" ref={proof} role="complementary" aria-label="引用原文">
+            {modal !== "evidence" && inspector}
+          </div>
+        </div>
+        <dialog
+          ref={dialog}
+          aria-labelledby="dialog-heading"
+          className={"reader-dialog mode-" + modal}
+          onCancel={close}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) close();
+          }}
+        >
+          {modal && (
+            <div>
+              <div className="dialog-head">
+                <h2 id="dialog-heading">{dialogs[modal]}</h2>
+                <Btn id="close" label="关闭" onClick={close}>
+                  <X />
+                </Btn>
+              </div>
+              <div className="inside">
+                {modal === "toc" && nav}
+                {modal === "evidence" && inspector}
+                {modal === "flow" &&
+                  steps[human ? "real" : "sim"].map(([id, label]) => (
+                    <Btn key={id} id={"nav-" + id} cls="option" disabled={working} onClick={() => goStep(id)}>
+                      {label}
+                      <ChevronRight />
+                    </Btn>
+                  ))}
+                {modal === "analysis" && (
+                  <>
+                    <p>
+                      {human
+                        ? "将使用访谈主题、代号、角色及 " +
+                          clips.length +
+                          " 条已授权且已校对的问答进行模型分析。请确认授权范围包含此用途。录音、笔记与未确认回答不会发送。"
+                        : "将使用本次访谈主题、数字专家角色、模拟问答和追问生成报告。模拟结论仍需真人验证。"}
+                    </p>
+                    <p className="note">
+                      {report.ai
+                        ? "新报告通过引文校验后将替换当前内容，可恢复上一版。"
+                        : "分析完成前可继续查看本地初稿。"}
+                    </p>
+                    <div className="end">
+                      {report.previous ? (
+                        <Btn
+                          id="restore-analysis"
+                          onClick={() => {
+                            close();
+                            report.restore();
+                          }}
+                        >
+                          恢复上一版
+                        </Btn>
+                      ) : (
+                        <Btn id="dismiss-analysis" onClick={close}>
+                          取消
+                        </Btn>
+                      )}
+                      <Btn
+                        id="confirm-analysis"
+                        cls="black"
+                        onClick={() => {
+                          close();
+                          void report.generate();
+                        }}
+                      >
+                        确认并分析
+                      </Btn>
+                    </div>
+                  </>
+                )}
+                {modal === "export" && (
+                  <>
+                    <div className="export-meta">
+                      <b>{s.title}</b>
+                      <small>
+                        {s.people} · {s.sources.length} 段回答 · {s.premise.split(" · ")[0]}
+                      </small>
+                      <small>
+                        效果试算　
+                        {sampleValues.every((v, i) => v === values[i])
+                          ? "示例数据"
+                          : metrics(values)
+                            ? "自填假设"
+                            : values.some(Boolean)
+                              ? "输入不完整，无法计算"
+                              : "未填写"}
+                      </small>
+                      {noteCount > 0 && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            data-testid="include-notes"
+                            checked={includeNotes}
+                            onChange={(e) => setNotes(e.target.checked)}
+                          />
+                          完整导出包含 {noteCount} 条研究员备注
+                        </label>
+                      )}
+                    </div>
+                    <h3>决策沟通</h3>
+                    <Btn id="brief" cls="option" onClick={() => print(true)}>
+                      <FileText />
+                      <span>
+                        <b>决策简报</b>
+                        <small>打印或另存为 PDF，含优先建议、改判条件和引文</small>
+                      </span>
+                      <ChevronRight />
+                    </Btn>
+                    <Btn id="copy-brief" cls="option" onClick={() => copy(decisionText(s))}>
+                      <Clipboard />
+                      复制决策摘要
+                    </Btn>
+                    <h3>完整资料</h3>
+                    <Btn id="full" cls="option" onClick={() => print(false)}>
+                      <BookOpen />
+                      <span>
+                        <b>完整报告</b>
+                        <small>九章正文、当前试算和全部回答，可另存为 PDF</small>
+                      </span>
+                      <ChevronRight />
+                    </Btn>
+                    <Btn
+                      id="md"
+                      cls="option"
+                      onClick={() => {
+                        download(exportStudy, values);
+                        studio.pop("已请求下载 Markdown 文件。");
+                        close();
+                      }}
+                    >
+                      <FileDown />
+                      <span>
+                        <b>Markdown 文档</b>
+                        <small>下载带编号引用和原文的可编辑文本</small>
+                      </span>
+                      <Download />
+                    </Btn>
+                    <Btn id="copy-document" cls="option" onClick={() => copy(markdown(exportStudy, values))}>
+                      <Clipboard />
+                      复制完整报告
+                    </Btn>
+                    <p className="note">
+                      {s.premise}
+                      {human ? " 导出前请核对资料的分享范围。" : ""}
+                    </p>
+                  </>
+                )}
+                {modal === "edit" && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (edit.trim() && edit.trim() !== s.title) {
+                        report.rename(edit.trim());
+                        close();
+                      }
+                    }}
+                  >
+                    <label>
+                      报告标题
+                      <input
+                        data-testid="edit-title"
+                        aria-describedby="edit-help"
+                        aria-invalid={!edit.trim()}
+                        onFocus={(e) => e.target.select()}
+                        data-focus
+                        value={edit}
+                        maxLength={256}
+                        onChange={(e) => setEdit(e.target.value)}
+                      />
+                    </label>
+                    <div id="edit-help">
+                      <small>
+                        {edit.trim()
+                          ? "仅更改报告及导出文件的标题，访谈名称保持不变。"
+                          : "标题不能为空，请输入标题或恢复拟题。"}
+                      </small>
+                      <small>{edit.length} / 256</small>
+                    </div>
+                    <div className="end">
+                      <Btn
+                        id="reset"
+                        onClick={() => {
+                          setEdit(s.analysis.title);
+                          dialog.current?.querySelector("input")?.focus();
+                        }}
+                      >
+                        恢复拟题
+                      </Btn>
+                      <Btn
+                        id="save"
+                        type="submit"
+                        cls="black"
+                        disabled={!edit.trim() || edit.trim() === s.title}
+                      >
+                        保存标题
+                      </Btn>
+                    </div>
+                  </form>
+                )}
+                {modal === "copy" && (
+                  <textarea
+                    data-testid="copy-text"
+                    data-focus
+                    aria-label="复制文本"
+                    readOnly
+                    rows={9}
+                    onFocus={(e) => e.target.select()}
+                    value={manual}
+                  />
                 )}
               </div>
             </div>
-          </div>
-          <article className={"rp-article rp-" + (group ? "cohort" : kind)}>
-            <h1>{data.title}</h1>
-            <div className="rp-meta">{meta}</div>
-            <p className="rp-summary">{data.lead}</p>
-            {data.sections.map((s, i) => (
-              <section
-                className="rp-section"
-                data-break={
-                  (group &&
-                    (s.title === "行动安排与验证" ||
-                      s.groups?.[0]?.[0]?.scope === "personal" ||
-                      s.groups?.[0]?.[0]?.scope === "common")) ||
-                  undefined
-                }
-                id={"rp-s" + i}
-                key={s.title}
-              >
-                <h2>{s.title}</h2>
-                {s.lines?.map((t) => (
-                  <p key={t}>{t}</p>
-                ))}
-                {!!s.refs?.length && (
-                  <div className="rp-cites">
-                    {s.refs.map((v) => (
-                      <Btn id={"source-" + v + "-" + i} key={v} c="rp-ref" act={() => open([v], s.title)}>
-                        <Quote />
-                        {sim || group
-                          ? stamp(get(v))
-                          : who(get(v)) + " · " + (get(v).time || "Q" + nums(get(v).num))}
-                      </Btn>
-                    ))}
-                    <span className="rp-printonly">
-                      出处　
-                      {group
-                        ? s.refs.map((v) => "[" + (clips.indexOf(get(v)) + 1) + "]").join(" ")
-                        : s.refs.join("、")}
-                    </span>
-                  </div>
-                )}
-                {s.rows && (
-                  <Table s={s} open={open} index={group ? i : undefined} clips={group ? clips : undefined} />
-                )}
-                {s.groups?.map((items) => (
-                  <QuestionGroup key={items[0]?.key} group={items} clips={clips} open={open} human={group} />
-                ))}
-                {s.quote && (
-                  <div className="rp-quote">
-                    <blockquote>“{get(s.quote).txt}”</blockquote>
-                    <Btn id={"quote-" + s.quote} c="plain" act={() => open([s.quote!], s.title)}>
-                      {get(s.quote).actor}　{stamp(get(s.quote))}
-                      <ArrowUpRight />
-                    </Btn>
-                    <small className="rp-printonly">{stamp(get(s.quote))}</small>
-                  </div>
-                )}
-                {s.closing && <p>{s.closing}</p>}
-              </section>
-            ))}
-            <section className="rp-section rp-appendix" id={appendixId}>
-              <h2>{nav.at(-1)}</h2>
-              <p className="rp-sub">
-                {group
-                  ? "按受访者和提纲题号定位已确认回答，方括号中的序号对应正文出处。"
-                  : sim
-                    ? "方括号中的序号对应正文出处。题号沿用各位专家的提纲，点击「回看问答」可继续追问。"
-                    : "仅收录已确认回答，可返回校对。音频保留在录制设备上。"}
-              </p>
-              {clips.map((c, i) => (
-                <div className="rp-entry" key={c.key}>
-                  <div className="between">
-                    <strong>
-                      <small>{sim || group ? "[" + (i + 1) + "]" : nums(i + 1)}</small>
-                      {stamp(c)} {group ? " · " + c.actor : <span className="rp-printonly">　{c.key}</span>}
-                    </strong>
-                    <div className="row">
-                      {reviewed.includes(c.key) && (
-                        <small>
-                          <Check /> 已核对
-                        </small>
-                      )}
-                      {(sim || group) && original && (
-                        <Btn id={"rp-verify-" + c.key} c="plain" act={() => open([c.key], c.actor)}>
-                          核对回答
-                        </Btn>
-                      )}
-                      {original ? (
-                        <Btn
-                          id={
-                            group
-                              ? "ref-" + c.key
-                              : sim
-                                ? "evidence-" + (c.num - 1) + "-" + c.expert
-                                : "ref-" + (c.num - 1) + "--1"
-                          }
-                          c="plain"
-                          act={() => original(c)}
-                        >
-                          {sim ? "回看问答" : "回看转录"}
-                          <ArrowUpRight />
-                        </Btn>
-                      ) : (
-                        <Btn id={"inspect-" + c.key} c="plain" act={() => open([c.key], c.actor)}>
-                          核对原话
-                          <ArrowUpRight />
-                        </Btn>
-                      )}
-                    </div>
-                  </div>
-                  <p className="rp-q">{c.q}</p>
-                  {!sim && !group && <p>{c.txt}</p>}
-                  {!sim && !group && c.follow && (
-                    <>
-                      <p className="rp-q">追问　{c.probe}</p>
-                      <p>{c.follow}</p>
-                    </>
-                  )}
-                </div>
-              ))}
-            </section>
-            <div className="rp-below">
-              <Btn id="bottom-copy" act={copy}>
-                <Copy />
-                复制 Markdown
-              </Btn>
-              <Btn id="bottom-md" act={download}>
-                <Download />
-                导出 Markdown
-              </Btn>
-              <Btn id="bottom-print" act={print}>
-                <Printer />
-                打印或保存 PDF
-              </Btn>
-            </div>
-          </article>
-        </div>
-        {side}
-        {status && (
-          <div className="toast" role="status">
-            {status}
-          </div>
+          )}
+        </dialog>
+        {drawer && (
+          <Evidence
+            clips={clips}
+            context={s.type}
+            close={() => showDrawer(false)}
+            sim={!human}
+            reviewed={reviewed}
+            mark={toggleReviewed}
+            original={working ? undefined : original}
+          />
         )}
       </div>
-    </Workbench>
+      {!report.pending && (
+        <div className="paper">
+          <Book print brief={brief} s={printNotes ? s : withoutNotes} values={values} />
+        </div>
+      )}
+    </div>
   );
 }
