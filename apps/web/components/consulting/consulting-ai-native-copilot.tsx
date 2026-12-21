@@ -71,7 +71,7 @@ export function ConsultingAiNativeCopilot({
   const [activeTab, setActiveTab] = React.useState<"guide" | "council" | "chat">(
     "guide",
   );
-  const [showTrace, setShowTrace] = React.useState(true);
+  const [showTrace, setShowTrace] = React.useState(false);
   const [chatInput, setChatInput] = React.useState("");
   const [messages, setMessages] = React.useState<AiCoDesignMessage[]>([]);
 
@@ -251,17 +251,21 @@ export function ConsultingAiNativeCopilot({
 
         {activeTab === "guide" && (
           <>
-            {/* Proactive Next Best Action */}
+            {/* Proactive Next Best Action (1 Clear Apple Primary Action) */}
             <div
               data-testid="ai-guided-next-action"
-              className="rounded-card border border-border bg-muted/50 p-3"
+              className="rounded-card border border-border bg-muted/50 p-3 transition-all duration-base"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-11 font-semibold text-primary">
-                  {isZh ? "✨ AI 主动引导 · 下一步最高杠杆动作" : "Next Best Action"}
+                <span className="inline-flex items-center gap-1.5 text-11 font-semibold text-primary">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-1.5 w-1.5 animate-pulse rounded-pill bg-primary"
+                  />
+                  {isZh ? "AI 主动引导 · 推荐动作" : "Recommended Next Action"}
                 </span>
               </div>
-              <p className="mt-1 text-13 font-semibold text-card-foreground">
+              <p className="mt-1.5 text-13 font-semibold text-card-foreground">
                 {reasoning.nextAction.headline}
               </p>
               <p className="mt-1 text-12 leading-relaxed text-muted-foreground">
@@ -274,30 +278,30 @@ export function ConsultingAiNativeCopilot({
                 disabled={busy || !aiPermitted}
                 data-testid="ai-guided-next-cta"
                 onClick={handleGuidedNextAction}
-                className="mt-2.5 w-full gap-1.5 text-12"
+                className="mt-2.5 w-full gap-1.5 text-12 transition-transform duration-base hover:-translate-y-0.5"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{reasoning.nextAction.ctaLabel}</span>
               </Button>
             </div>
 
-            {/* Direct Quick Actions (preserves E2E testids) */}
-            <div className="space-y-1.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busy || !aiPermitted}
-                data-testid="btn-ai-draft-board"
-                onClick={() => onRunAiAction("draft_from_board")}
-                className="w-full justify-start gap-1.5 text-12"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                <span>
-                  {isZh ? "AI 一键起草本步结论草稿" : "AI Draft Stage Outputs"}
-                </span>
-              </Button>
-              <div className="grid grid-cols-2 gap-1.5">
+            {/* Compact Secondary Tools (zero redundant full-width CTA) */}
+            <div className="space-y-2 rounded-card border border-border bg-card p-2.5">
+              <span className="block text-11 font-medium text-muted-foreground">
+                {isZh ? "快捷推演工具" : "Quick Tools"}
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || !aiPermitted}
+                  data-testid="btn-ai-draft-board"
+                  onClick={() => onRunAiAction("draft_from_board")}
+                  className="h-7 px-2 text-11"
+                >
+                  {isZh ? "起草草稿" : "Draft"}
+                </Button>
                 <Button
                   type="button"
                   size="sm"
@@ -305,9 +309,9 @@ export function ConsultingAiNativeCopilot({
                   disabled={busy || !aiPermitted}
                   data-testid="btn-ai-challenge-conflict"
                   onClick={() => onRunAiAction("challenge_conflict")}
-                  className="text-11"
+                  className="h-7 px-2 text-11"
                 >
-                  {isZh ? "排查冲突盲区" : "Find Conflicts"}
+                  {isZh ? "查冲突" : "Conflicts"}
                 </Button>
                 <Button
                   type="button"
@@ -316,9 +320,9 @@ export function ConsultingAiNativeCopilot({
                   disabled={busy || !aiPermitted}
                   data-testid="btn-ai-counterexample"
                   onClick={() => onRunAiAction("counterexample_non_ai")}
-                  className="text-11"
+                  className="h-7 px-2 text-11"
                 >
-                  {isZh ? "提反例与非 AI" : "Non-AI Counter"}
+                  {isZh ? "非 AI 反例" : "Non-AI"}
                 </Button>
               </div>
               <Input
@@ -327,8 +331,8 @@ export function ConsultingAiNativeCopilot({
                 disabled={busy || !aiPermitted}
                 placeholder={
                   isZh
-                    ? "指定 AI 推理关注方向（可选）..."
-                    : "Optional AI focus direction..."
+                    ? "补充 AI 关注方向（可选）..."
+                    : "Optional focus direction..."
                 }
                 className="h-8 text-12"
               />

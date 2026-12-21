@@ -373,4 +373,36 @@ describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fab
       }
     }
   });
+
+  it("renders Gemini-generated Apple HIG visual illustrations and animated 3-step micro-flow across all 6 consulting stages", () => {
+    render(<ConsultingIoWorkbench projectId="demo-hotel-h17" />);
+
+    const stageIds = [
+      ["TPL-01", "/images/consulting/stage-1-charter.jpg"],
+      ["TPL-02", "/images/consulting/stage-2-diagnosis.jpg"],
+      ["TPL-03", "/images/consulting/stage-3-tradeoff.jpg"],
+      ["TPL-04", "/images/consulting/stage-4-raci.jpg"],
+      ["TPL-05", "/images/consulting/stage-5-pilot.jpg"],
+      ["TPL-06", "/images/consulting/stage-6-handover.jpg"],
+    ] as const;
+
+    for (const [stageId, expectedSrc] of stageIds) {
+      fireEvent.click(screen.getByTestId(`template-tab-${stageId}`));
+      const img = screen.getByTestId(
+        `stage-illustration-${stageId}`,
+      ) as HTMLImageElement;
+      expect(img).toBeInTheDocument();
+      expect(img.getAttribute("src")).toBe(expectedSrc);
+      expect(screen.getByTestId("stage-animated-microflow")).toBeInTheDocument();
+      expect(screen.getByTestId("stage-microstep-1")).toBeInTheDocument();
+      expect(screen.getByTestId("stage-microstep-2")).toBeInTheDocument();
+      expect(screen.getByTestId("stage-microstep-3")).toBeInTheDocument();
+    }
+
+    // Verify compact mode toggle collapses & re-expands the visual hero card cleanly
+    fireEvent.click(screen.getByTestId("toggle-stage-visual-hero-btn"));
+    expect(screen.queryByTestId("stage-visual-hero-card")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("toggle-stage-visual-hero-btn"));
+    expect(screen.getByTestId("stage-visual-hero-card")).toBeInTheDocument();
+  });
 });
