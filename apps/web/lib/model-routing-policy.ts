@@ -947,7 +947,7 @@ export async function loadModelRoutingPolicy(
 
 export async function saveModelRoutingPolicy(
   update: ModelRoutingPolicyUpdate,
-  options: PolicyTransportOptions = {},
+  options: PolicyTransportOptions & { readonly requirePersistence?: boolean } = {},
 ): Promise<{
   readonly ok: boolean;
   readonly policy: ModelRoutingPolicy;
@@ -955,13 +955,19 @@ export async function saveModelRoutingPolicy(
   readonly error?: string;
 }> {
   const current = readCachedModelRoutingPolicy(options.storage);
-  const optimistic = applyPolicyUpdateLocally(current, update);
-  writeCachedModelRoutingPolicy(optimistic, options.storage);
+  // Desktop subscribers route requests immediately on a cache update. Only
+  // environments without a required core may publish an unconfirmed policy.
+  const fallback = options.requirePersistence ? current : applyPolicyUpdateLocally(current, update);
+  if (!options.requirePersistence) writeCachedModelRoutingPolicy(fallback, options.storage);
+  const unconfirmed = (error = options.requirePersistence ? "POLICY_SAVE_FAILED" : undefined) => ({
+    ok: !options.requirePersistence,
+    policy: fallback,
+    persistedRemotely: false,
+    ...(error ? { error } : {}),
+  });
 
   const fetchFn = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetchFn !== "function") {
-    return { ok: true, policy: optimistic, persistedRemotely: false };
-  }
+  if (typeof fetchFn !== "function") return unconfirmed();
 
   const base = resolveBaseUrl(options.baseUrl);
   try {
@@ -970,23 +976,22 @@ export async function saveModelRoutingPolicy(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(update),
     });
-    if (!resp.ok) {
-      return {
-        ok: true,
-        policy: optimistic,
-        persistedRemotely: false,
-        error: `HTTP_${resp.status}`,
-      };
-    }
+    if (!resp.ok) return unconfirmed(`HTTP_${resp.status}`);
     const json = (await resp.json()) as { ok?: boolean; policy?: unknown };
     const parsed = ModelRoutingPolicySchema.safeParse(json?.policy);
+    if (options.requirePersistence && (
+      json?.ok !== true || !parsed.success ||
+      (update.preset !== undefined && parsed.data.preset !== update.preset)
+    )) {
+      return unconfirmed("POLICY_NOT_CONFIRMED");
+    }
     if (parsed.success) {
       writeCachedModelRoutingPolicy(parsed.data, options.storage);
       return { ok: true, policy: parsed.data, persistedRemotely: true };
     }
-    return { ok: true, policy: optimistic, persistedRemotely: true };
+    return { ok: true, policy: fallback, persistedRemotely: true };
   } catch {
-    return { ok: true, policy: optimistic, persistedRemotely: false };
+    return unconfirmed();
   }
 }
 

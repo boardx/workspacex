@@ -1,0 +1,340 @@
+//! The login service, wallet and authenticated AI calls share a single gateway origin.
+use super::{is_hop_by_hop, GatewayState, RuntimeModeState, UpdateModeRequest};
+use crate::policy::{PolicyError, PolicyUpdateRequest, RoutingPolicy};
+use axum::{
+    body::Body,
+    extract::Request,
+    http::{HeaderMap, HeaderName, HeaderValue},
+    response::Response,
+};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
+use http_body_util::BodyExt;
+use serde_json::json;
+use serde_json::Value;
+use std::{collections::BTreeMap, io, path::Path, sync::Arc};
+
+pub(super) const DEFAULT_ORIGIN: &str = "https://app.workspacex.cn";
+
+fn regions() -> BTreeMap<&'static str, &'static str> {
+    BTreeMap::from([
+        ("cn", DEFAULT_ORIGIN),
+        ("us", "https://app.workspacex.us"),
+        ("devapp", "https://devapp.boardx.us"),
+    ])
+}
+
+pub(super) fn initial_mode(isolated: bool, persisted: Option<&Path>) -> RuntimeModeState {
+    let mut current = RuntimeModeState {
+        mode: if isolated {
+            "local-only"
+        } else {
+            "cloud-online"
+        }
+        .into(),
+        cloud_region: "cn".into(),
+        cloud_origin: DEFAULT_ORIGIN.into(),
+        session_digests: None,
+    };
+    if isolated {
+        return current;
+    }
+    if let Some(saved) = persisted
+        .and_then(|dir| std::fs::read(dir.join("runtime-mode.json")).ok())
+        .and_then(|raw| serde_json::from_slice::<RuntimeModeState>(&raw).ok())
+        .filter(|saved| !saved.mode.trim().is_empty() && !saved.cloud_origin.trim().is_empty())
+    {
+        current = saved;
+    } else if let Ok(origin) = std::env::var("WORKSPACEX_CLOUD_URL") {
+        let origin = origin.trim().trim_end_matches('/');
+        if origin.starts_with("http://") || origin.starts_with("https://") {
+            current.cloud_origin = origin.into();
+        }
+    }
+    // Older saved configurations and explicit deployment URLs can have a stale region label.
+    if let Some((region, _)) = regions()
+        .into_iter()
+        .find(|(_, url)| *url == current.cloud_origin)
+    {
+        current.cloud_region = region.into();
+    }
+    current
+}
+
+pub(super) async fn update_policy(
+    state: &GatewayState,
+    req: PolicyUpdateRequest,
+) -> Result<RoutingPolicy, PolicyError> {
+    // Serialize policy and account switches so a slow save cannot restore another service.
+    let mut guard = state.runtime_mode.write().await;
+    state
+        .policy
+        .update_policy_with(req, |updated| {
+            if !state.is_isolated() {
+                let mut next = guard.clone();
+                next.mode = if updated.preset == "local-only" {
+                    "local-only"
+                } else {
+                    "cloud-online"
+                }
+                .into();
+                persist(state, &next)?;
+                *guard = next;
+            }
+            Ok(())
+        })
+        .await
+}
+
+fn persist(state: &GatewayState, next: &RuntimeModeState) -> io::Result<()> {
+    if !state.is_isolated() && state.persist_runtime_mode {
+        crate::policy::write_json_atomic(&state.data_root_dir.join("runtime-mode.json"), next)?;
+    }
+    Ok(())
+}
+
+pub(super) async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
+    let current = state.runtime_mode.read().await;
+    let available = regions();
+    let selectable = !state.is_isolated()
+        && state.config.api_upstream.trim().is_empty()
+        && available.get(current.cloud_region.as_str()).copied()
+            == Some(current.cloud_origin.as_str());
+    Json(json!({
+        "ok": true,
+        "mode": current.mode,
+        "cloud_region": current.cloud_region,
+        "cloud_origin": current.cloud_origin,
+        "regions": available,
+        "cloud_region_selectable": selectable,
+    }))
+}
+
+pub(super) async fn core_set_mode(
+    State(state): State<Arc<GatewayState>>,
+    Json(body): Json<UpdateModeRequest>,
+) -> impl IntoResponse {
+    let mut guard = state.runtime_mode.write().await;
+    let mut next = guard.clone();
+    if let Some(mode) = body.mode {
+        if matches!(
+            mode.as_str(),
+            "local-only" | "guest-offline" | "cloud-offline" | "cloud-online"
+        ) {
+            next.mode = mode;
+        }
+    }
+    if let Some(region) = body.cloud_region {
+        let Some(&origin) = regions().get(region.as_str()) else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"ok": false, "error": "INVALID_CLOUD_REGION"})),
+            )
+                .into_response();
+        };
+        next.cloud_region = region;
+        next.cloud_origin = origin.into();
+    }
+    if let Some(origin) = body.cloud_origin {
+        let trimmed = origin.trim().trim_end_matches('/');
+        // Public service changes only take a region. Retain the explicit loopback
+        // test server and deployment-configured origin, never a form-supplied remote host.
+        let local = reqwest::Url::parse(trimmed).is_ok_and(|url| {
+            matches!(url.scheme(), "http" | "https")
+                && matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost"))
+                && url.origin().ascii_serialization() == trimmed
+        });
+        if !local && trimmed != next.cloud_origin {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"ok": false, "error": "INVALID_CLOUD_ORIGIN"})),
+            )
+                .into_response();
+        }
+        next.cloud_origin = trimmed.into();
+    }
+    if next.cloud_origin != guard.cloud_origin {
+        next.session_digests = Some(Vec::new());
+    }
+    if persist(&state, &next).is_err() {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"ok": false, "error": "MODE_PERSIST_FAILED"})),
+        )
+            .into_response();
+    }
+    *guard = next;
+    Json(json!({
+        "ok": true,
+        "mode": guard.mode,
+        "cloud_region": guard.cloud_region,
+        "cloud_origin": guard.cloud_origin,
+    }))
+    .into_response()
+}
+
+// A switch affects every window using the gateway. After it, only accept sessions
+// actually issued by the new service, even for clients with separate localStorage.
+// Existing installs keep their signed-in session until the first service change.
+impl RuntimeModeState {
+    pub(crate) fn permits_session(&self, headers: &HeaderMap) -> bool {
+        let Some(known) = &self.session_digests else {
+            return true;
+        };
+        let Some(auth) = headers.get(axum::http::header::AUTHORIZATION) else {
+            return true;
+        };
+        let Some((kind, token)) = auth.to_str().ok().and_then(|s| s.trim().split_once(' ')) else {
+            return false;
+        };
+        kind.eq_ignore_ascii_case("bearer")
+            && known.contains(&crate::updater::sha256_hex(token.trim().as_bytes()))
+    }
+}
+
+pub(super) fn sign_in_required() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        Json(json!({"error": "SIGN_IN_REQUIRED", "reasonCode": "SESSION_EXPIRED"})),
+    )
+        .into_response()
+}
+
+async fn remember_session(state: &GatewayState, origin: &str, bytes: &[u8]) -> bool {
+    let Ok(body) = serde_json::from_slice::<Value>(bytes) else {
+        return false;
+    };
+    let Some(token) = body
+        .get("sessionToken")
+        .or_else(|| body.pointer("/session/sessionToken"))
+        .and_then(Value::as_str)
+        .filter(|token| !token.is_empty())
+    else {
+        return true; // successful verification without automatic sign-in
+    };
+    let mut guard = state.runtime_mode.write().await;
+    if guard.cloud_origin != origin {
+        return false;
+    }
+    let mut next = guard.clone();
+    let sessions = next.session_digests.get_or_insert_with(Vec::new);
+    let digest = crate::updater::sha256_hex(token.as_bytes());
+    sessions.retain(|hash| hash != &digest);
+    sessions.insert(0, digest);
+    sessions.truncate(16);
+    if persist(state, &next).is_err() {
+        return false;
+    }
+    *guard = next;
+    true
+}
+
+pub(super) async fn proxy_cloud_api_request(
+    state: &GatewayState,
+    mode: &RuntimeModeState,
+    req: Request,
+    api_subpath: &str,
+    api_subpath_with_query: &str,
+) -> Response {
+    let cloud_origin = &mode.cloud_origin;
+    let method = req.method().clone();
+    let bind_session = mode.session_digests.is_some()
+        && method == axum::http::Method::POST
+        && matches!(
+            api_subpath,
+            "/auth/login"
+                | "/auth/wechat/login"
+                | "/auth/email-verifications/confirm"
+                | "/project-invitations/activate"
+        );
+    let target_url = format!(
+        "{}/api{}",
+        cloud_origin.trim_end_matches('/'),
+        api_subpath_with_query
+    );
+
+    let mut builder = state.updater_client.request(
+        reqwest::Method::from_bytes(method.as_str().as_bytes()).unwrap_or(reqwest::Method::GET),
+        &target_url,
+    );
+    for (name, value) in req.headers() {
+        if !is_hop_by_hop(name.as_str())
+            && !(bind_session && name == axum::http::header::ACCEPT_ENCODING)
+        {
+            builder = builder.header(name.as_str(), value.as_bytes());
+        }
+    }
+
+    if bind_session {
+        builder = builder.header(axum::http::header::ACCEPT_ENCODING, "identity");
+    }
+    let body_bytes = match req.into_body().collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(_) => {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "error": "REQUEST_BODY_UNREADABLE", "traceId": "local-core" })),
+            )
+                .into_response();
+        }
+    };
+    if !body_bytes.is_empty() {
+        builder = builder.body(body_bytes);
+    }
+
+    let upstream_resp = match builder.send().await {
+        Ok(resp) => resp,
+        Err(_) => {
+            if method == axum::http::Method::GET && api_subpath.starts_with("/sync/") {
+                return Json(json!({
+                    "ok": true,
+                    "orgId": "guest-local-org",
+                    "storageAuthority": "offline-recovery-staging",
+                    "workshops": [],
+                    "claimedCount": 0,
+                    "deviceCount": 0,
+                    "syncedAt": null,
+                    "lastSyncedAt": null
+                }))
+                .into_response();
+            }
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({
+                    "error": "CLOUD_UPSTREAM_UNAVAILABLE",
+                    "reasonCode": "DEPENDENCY_UNAVAILABLE",
+                    "traceId": "local-core"
+                })),
+            )
+                .into_response();
+        }
+    };
+
+    let status =
+        StatusCode::from_u16(upstream_resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let headers = upstream_resp.headers().clone();
+    let mut out = Response::builder().status(status);
+    for (name, value) in headers.iter() {
+        if !is_hop_by_hop(name.as_str()) {
+            if let (Ok(hn), Ok(hv)) = (
+                HeaderName::from_bytes(name.as_str().as_bytes()),
+                HeaderValue::from_bytes(value.as_bytes()),
+            ) {
+                out = out.header(hn, hv);
+            }
+        }
+    }
+    if bind_session && status.is_success() {
+        let Ok(bytes) = upstream_resp.bytes().await else {
+            return StatusCode::BAD_GATEWAY.into_response();
+        };
+        if !remember_session(state, cloud_origin, &bytes).await {
+            return sign_in_required();
+        }
+        return out
+            .body(Body::from(bytes))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    }
+    let stream = upstream_resp.bytes_stream();
+    out.body(Body::from_stream(stream))
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}

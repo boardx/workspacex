@@ -336,12 +336,28 @@ pub struct RoutingPolicy {
 pub struct RoutingPolicyView {
     pub version: u32,
     pub preset: String,
+    #[serde(serialize_with = "serialize_public_slots")]
     pub slots: BTreeMap<String, SlotConfig>,
     pub byok: ByokPublicView,
     pub budget: MonthlyTokenBudget,
     pub privacy_lock: PrivacyLockConfig,
     pub fallback_rules: FallbackRulesConfig,
     pub updated_at: String,
+}
+
+// The web contract includes slotId in each public slot. Keep the map key authoritative on disk.
+fn serialize_public_slots<S: serde::Serializer>(
+    slots: &BTreeMap<String, SlotConfig>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PublicSlot<'a> {
+        slot_id: &'a str,
+        #[serde(flatten)]
+        slot: &'a SlotConfig,
+    }
+    serializer.collect_map(slots.iter().map(|(id, slot)| (id, PublicSlot { slot_id: id, slot })))
 }
 
 impl RoutingPolicy {
@@ -798,6 +814,14 @@ impl PolicyStore {
     }
 
     pub async fn update_policy(&self, req: PolicyUpdateRequest) -> Result<RoutingPolicy, PolicyError> {
+        self.update_policy_with(req, |_| Ok(())).await
+    }
+
+    pub(crate) async fn update_policy_with(
+        &self,
+        req: PolicyUpdateRequest,
+        persist_mode: impl FnOnce(&RoutingPolicy) -> io::Result<()>,
+    ) -> Result<RoutingPolicy, PolicyError> {
         let mut guard = self.inner.lock().await;
         let month = current_yyyy_mm();
         guard.apply_monthly_rollover(&month);
@@ -1035,8 +1059,19 @@ impl PolicyStore {
         next.apply_monthly_rollover(&month);
         next.updated_at = current_iso8601_utc();
 
+        let existed = self.path.is_file();
         write_policy_atomic(&self.path, &next)
             .map_err(|e| PolicyError::Io(format!("failed to persist policy: {e}")))?;
+        // Keep the old route active if the gateway cannot commit its companion mode.
+        if let Err(err) = persist_mode(&next) {
+            let rollback = if existed {
+                write_policy_atomic(&self.path, &guard)
+            } else {
+                fs::remove_file(&self.path)
+            };
+            rollback.map_err(|e| PolicyError::Io(format!("failed to restore policy: {e}")))?;
+            return Err(PolicyError::Io(format!("failed to persist runtime mode: {err}")));
+        }
         *guard = next.clone();
         Ok(next)
     }
@@ -1053,13 +1088,16 @@ impl PolicyStore {
 }
 
 fn write_policy_atomic(path: &Path, policy: &RoutingPolicy) -> io::Result<()> {
+    write_json_atomic(path, policy)
+}
+
+pub(crate) fn write_json_atomic(path: &Path, value: &impl Serialize) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
         }
     }
-    let json = serde_json::to_string_pretty(policy)
-        .map_err(|e| io::Error::other(format!("serialize policy failed: {e}")))?;
+    let json = serde_json::to_string_pretty(value).map_err(io::Error::other)?;
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -1071,7 +1109,10 @@ fn write_policy_atomic(path: &Path, policy: &RoutingPolicy) -> io::Result<()> {
         .unwrap_or_else(|| PathBuf::from(&tmp_name));
 
     fs::write(&tmp_path, json.as_bytes())?;
-    fs::rename(&tmp_path, path)?;
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(tmp_path);
+        return Err(err);
+    }
     Ok(())
 }
 
@@ -1085,7 +1126,9 @@ mod tests {
             let p = RoutingPolicy::default_for_preset(preset);
             assert_eq!(p.preset, *preset);
             assert_eq!(p.slots.len(), 6);
+            let public = serde_json::to_value(p.to_public_view()).unwrap();
             for slot in CAPABILITY_SLOTS {
+                assert_eq!(public["slots"][*slot]["slotId"], *slot);
                 let s = p.slots.get(*slot).expect("slot must exist");
                 assert!(is_valid_cost_tier(&s.cost_tier));
                 assert_eq!(s.cost_badge, cost_badge_for_tier(&s.cost_tier));
