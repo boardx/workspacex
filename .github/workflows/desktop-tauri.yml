@@ -43,6 +43,8 @@ permissions:
   id-token: write
 
 env:
+  # Pin both sides of the split build to the CLI used for the 0.3.42 release.
+  TAURI_CLI_VERSION: "2.13.1"
   # Tests use the embedded catalog, shell fixtures and unstaged AIDT public assets.
   CHECK_PATHS: |
     apps/desktop-tauri
@@ -89,12 +91,13 @@ jobs:
     runs-on: macos-latest
     needs: thin-client-gate
     if: needs.thin-client-gate.outputs.native != 'false'
-    timeout-minutes: ${{ inputs.build_bundles && 45 || 25 }}
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.native.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with: &native-checkout
-          # Only packaging needs the full web/pnpm workspace.
-          sparse-checkout: ${{ !inputs.build_bundles && env.CHECK_PATHS || '' }}
+          sparse-checkout: ${{ env.CHECK_PATHS }}
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: &native-cache
@@ -124,111 +127,52 @@ jobs:
           node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
           node apps/desktop-tauri/scripts/shell-ui-identity-failclosed.test.mjs
           node apps/desktop-tauri/scripts/shell-ui-bilingual.test.mjs
-      - name: Setup Node.js & pnpm for web standalone bundle (macOS)
+      - &bundle-node
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
-        uses: pnpm/action-setup@v4
-      - if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: actions/setup-node@v4
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-      - name: Restore Turbo and Next.js build cache (macOS)
+          node-version-file: .nvmrc
+      - &tauri-cli
+        name: Install pinned Tauri CLI
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
-        uses: actions/cache@v4
-        with:
-          path: |
-            .turbo
-            apps/web/.next/cache
-          key: nextjs-desktop-macos-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**') }}
-          restore-keys: |
-            nextjs-desktop-macos-${{ hashFiles('pnpm-lock.yaml') }}-
-            nextjs-desktop-macos-
-      - &prepare-native
-        name: Install Tauri CLI and prepare AIDT engine alongside JS dependencies
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
-        timeout-minutes: 12
         shell: bash
-        # rust-cache hashes CARGO_* variables. Keep download settings local to this step.
-        env:
-          CARGO_NET_RETRY: "2"
         run: |
-          set -euo pipefail
-          cargo build --release --manifest-path crates/aidt-engine/Cargo.toml &
-          engine_pid=$!
-          trap 'kill "$engine_pid" 2>/dev/null || true' EXIT
-          npm install -g @tauri-apps/cli@^2 --fetch-retries=2 --fetch-retry-maxtimeout=10000
+          npm install -g "@tauri-apps/cli@$TAURI_CLI_VERSION" --fetch-retries=2 --fetch-retry-maxtimeout=10000
           tauri --version
-          pnpm install --frozen-lockfile --fetch-retries=2 --fetch-retry-maxtimeout=10000
-          # Let Next.js use the runner's memory without competing with release LTO.
-          wait "$engine_pid"
-          trap - EXIT
-      - &stage-native
-        name: Stage Web standalone and AIDT Studio with the compiled engine
+      - &compile-native
+        name: Build native executables without bundling
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         timeout-minutes: 20
         shell: bash
         env:
-          NODE_OPTIONS: "--max-old-space-size=6144"
-          WORKSPACEX_DESKTOP_SKIP_TYPECHECK: "1"
-        run: |
-          node apps/desktop-tauri/scripts/stage-web-standalone.mjs
-          pnpm --filter @workspacex/aidt-studio run build:embedded
-          node apps/desktop-tauri/scripts/stage-aidt-bundle.mjs --skip-web-build --skip-cargo-build
-      - name: Verify post-stage thin-client bundle gate before tauri build (macOS)
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
-        run: node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
-      - name: Build & ad-hoc sign Tauri 2 macOS .dmg installer (on release dispatch/tag)
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
-        timeout-minutes: 15
+          CARGO_NET_RETRY: "2"
         run: |
           set -euo pipefail
-          cd apps/desktop-tauri
-          tauri build --bundles app
-          APP_PATH="src-tauri/target/release/bundle/macos/WorkspaceX.app"
-          [ -d "$APP_PATH" ] || { echo "WorkspaceX.app not found"; exit 1; }
-          # Apple Silicon requires a valid ad-hoc signature AFTER .app resources/Info.plist are assembled;
-          # otherwise macOS reports "WorkspaceX is damaged and can't be opened" (code has no resources).
-          xattr -cr "$APP_PATH" || true
-          # codesign --deep does NOT sign helper executables or .node/.dylib addons inside Contents/Resources/.
-          # Explicitly ad-hoc sign all native addons, bundled node (with Apple Silicon V8 JIT entitlements),
-          # aidt-engine, and aidt-pdf BEFORE signing the outer .app bundle.
-          find "$APP_PATH/Contents/Resources" -type f \( -name "*.node" -o -name "*.dylib" \) -exec codesign --force --sign - {} \;
-          if [ -f "$APP_PATH/Contents/Resources/web-standalone/node" ]; then
-            codesign --force --sign - --entitlements src-tauri/entitlements.node.plist "$APP_PATH/Contents/Resources/web-standalone/node"
-          fi
-          if [ -f "$APP_PATH/Contents/Resources/aidt-engine/aidt-engine" ]; then
-            codesign --force --sign - "$APP_PATH/Contents/Resources/aidt-engine/aidt-engine"
-          fi
-          if [ -f "$APP_PATH/Contents/Resources/aidt-engine/runtime/aidt-pdf" ]; then
-            codesign --force --sign - "$APP_PATH/Contents/Resources/aidt-engine/runtime/aidt-pdf"
-          fi
-          codesign --force --deep --sign - "$APP_PATH"
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          "$APP_PATH/Contents/Resources/web-standalone/node" -e "require('$PWD/$APP_PATH/Contents/Resources/web-standalone/apps/web/node_modules/next'); console.log('post-codesign bundled web-standalone next require OK')"
-          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          DMG_DIR="src-tauri/target/release/bundle/dmg"
-          STAGE_DIR="$RUNNER_TEMP/dmg-stage"
-          rm -rf "$DMG_DIR" "$STAGE_DIR"
-          mkdir -p "$DMG_DIR" "$STAGE_DIR"
-          ditto "$APP_PATH" "$STAGE_DIR/WorkspaceX.app"
-          ln -s /Applications "$STAGE_DIR/Applications"
-          DMG_FILE="$DMG_DIR/WorkspaceX_${VERSION}_aarch64.dmg"
-          hdiutil create -volname "WorkspaceX ${VERSION}" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_FILE"
-          node scripts/check-thin-client-bundle.mjs --artifact "$DMG_FILE"
-          ls -lh "$DMG_DIR"/*.dmg
-      - name: Upload macOS Tauri .dmg artifact
+          (cd apps/desktop-tauri && tauri build --no-bundle)
+          cargo build --release --manifest-path crates/aidt-engine/Cargo.toml
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          tar -cf native.tar \
+            "apps/desktop-tauri/src-tauri/target/release/workspacex-desktop-tauri$ext" \
+            "crates/aidt-engine/target/release/aidt-engine$ext"
+      - &upload-native
+        id: native
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: actions/upload-artifact@v4
         with:
-          name: WorkspaceX-Tauri-macOS-dmg
-          path: apps/desktop-tauri/src-tauri/target/release/bundle/dmg/*.dmg
-          compression-level: 0
+          name: desktop-native-${{ runner.os }}-${{ github.run_attempt }}
+          path: native.tar
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 1
 
   windows-rust-tauri:
     runs-on: windows-latest
     needs: thin-client-gate
     if: needs.thin-client-gate.outputs.native != 'false'
-    timeout-minutes: ${{ inputs.build_bundles && 45 || 25 }}
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.native.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with: *native-checkout
@@ -267,55 +211,190 @@ jobs:
           node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
           node apps/desktop-tauri/scripts/shell-ui-identity-failclosed.test.mjs
           node apps/desktop-tauri/scripts/shell-ui-bilingual.test.mjs
-      - name: Setup Node.js & pnpm for web standalone bundle (Windows)
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
-        uses: pnpm/action-setup@v4
-      - if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
-        uses: actions/setup-node@v4
+      - *bundle-node
+      - *tauri-cli
+      - *compile-native
+      - *upload-native
+
+  # Next.js packages the native Node runtime and addons. Build once per OS,
+  # in parallel with the corresponding Rust job, without sharing binaries across OSes.
+  macos-web:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+    needs: thin-client-gate
+    runs-on: macos-latest
+    timeout-minutes: 25
+    outputs: &web-outputs
+      artifact: ${{ steps.web.outputs.artifact-id }}
+    steps: &web-steps
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version-file: ".nvmrc"
-          cache: "pnpm"
-      - name: Restore Turbo and Next.js build cache (Windows)
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Restore Web build cache
         uses: actions/cache@v4
         with:
           path: |
             .turbo
             apps/web/.next/cache
-          key: nextjs-desktop-windows-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**') }}
+          key: nextjs-desktop-${{ runner.os == 'macOS' && 'macos' || 'windows' }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**') }}
           restore-keys: |
-            nextjs-desktop-windows-${{ hashFiles('pnpm-lock.yaml') }}-
-            nextjs-desktop-windows-
-      - *prepare-native
-      - *stage-native
-      - name: Verify post-stage thin-client bundle gate before tauri build (Windows)
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+            nextjs-desktop-${{ runner.os == 'macOS' && 'macos' || 'windows' }}-${{ hashFiles('pnpm-lock.yaml') }}-
+            nextjs-desktop-${{ runner.os == 'macOS' && 'macos' || 'windows' }}-
+      - name: Build and smoke-test standalone Web and embedded Studio
+        timeout-minutes: 20
         shell: bash
-        run: node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
-      - name: Build Tauri 2 Windows NSIS .exe installer (on release dispatch/tag)
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+        env:
+          NODE_OPTIONS: "--max-old-space-size=6144"
+          WORKSPACEX_DESKTOP_SKIP_TYPECHECK: "1"
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --fetch-retries=2 --fetch-retry-maxtimeout=10000
+          node apps/desktop-tauri/scripts/stage-web-standalone.mjs
+          pnpm --filter @workspacex/aidt-studio run build:embedded
+          # Keep .next and executable permissions intact across runners.
+          tar -cf web.tar apps/desktop-tauri/src-tauri/resources/web-standalone apps/aidt-studio/dist
+      - id: web
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-web-${{ runner.os }}-${{ github.run_attempt }}
+          path: web.tar
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 1
+
+  windows-web:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+    needs: thin-client-gate
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs: *web-outputs
+    steps: *web-steps
+
+  macos-bundle:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+    needs: [macos-rust-tauri, macos-web]
+    env:
+      BUNDLE_INPUTS: ${{ needs.macos-rust-tauri.outputs.artifact }},${{ needs.macos-web.outputs.artifact }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - &checkout-bundle
+        uses: actions/checkout@v4
+        with: *native-checkout
+      - *bundle-node
+      - *tauri-cli
+      - &download-inputs
+        name: Download the two verified inputs for this OS and run
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ env.BUNDLE_INPUTS }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: inputs
+      - &assemble
+        name: Restore native and Web outputs and check the complete resource tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -xf inputs/native.tar
+          tar -xf inputs/web.tar
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          test -s "apps/desktop-tauri/src-tauri/target/release/workspacex-desktop-tauri$ext"
+          test -s apps/desktop-tauri/src-tauri/resources/web-standalone/apps/web/.next/BUILD_ID
+          node apps/desktop-tauri/scripts/stage-aidt-bundle.mjs --skip-web-build --skip-cargo-build
+          node apps/desktop-tauri/scripts/check-thin-client-bundle.mjs
+      - name: Bundle, sign and verify macOS DMG
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          cd apps/desktop-tauri
+          tauri bundle --bundles app
+          APP_PATH="src-tauri/target/release/bundle/macos/WorkspaceX.app"
+          [ -d "$APP_PATH" ] || { echo "WorkspaceX.app not found"; exit 1; }
+          # Apple Silicon requires a valid ad-hoc signature AFTER .app resources/Info.plist are assembled;
+          # otherwise macOS reports "WorkspaceX is damaged and can't be opened" (code has no resources).
+          test -s "$APP_PATH/Contents/Resources/web-standalone/apps/web/.next/BUILD_ID"
+          test -x "$APP_PATH/Contents/Resources/aidt-engine/aidt-engine"
+          test -s "$APP_PATH/Contents/Resources/aidt-studio/index.html"
+          xattr -cr "$APP_PATH" || true
+          # codesign --deep does NOT sign helper executables or .node/.dylib addons inside Contents/Resources/.
+          # Explicitly ad-hoc sign all native addons, bundled node (with Apple Silicon V8 JIT entitlements),
+          # aidt-engine, and aidt-pdf BEFORE signing the outer .app bundle.
+          find "$APP_PATH/Contents/Resources" -type f \( -name "*.node" -o -name "*.dylib" \) -exec codesign --force --sign - {} \;
+          if [ -f "$APP_PATH/Contents/Resources/web-standalone/node" ]; then
+            codesign --force --sign - --entitlements src-tauri/entitlements.node.plist "$APP_PATH/Contents/Resources/web-standalone/node"
+          fi
+          if [ -f "$APP_PATH/Contents/Resources/aidt-engine/aidt-engine" ]; then
+            codesign --force --sign - "$APP_PATH/Contents/Resources/aidt-engine/aidt-engine"
+          fi
+          if [ -f "$APP_PATH/Contents/Resources/aidt-engine/runtime/aidt-pdf" ]; then
+            codesign --force --sign - "$APP_PATH/Contents/Resources/aidt-engine/runtime/aidt-pdf"
+          fi
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          "$APP_PATH/Contents/Resources/web-standalone/node" -e "require('$PWD/$APP_PATH/Contents/Resources/web-standalone/apps/web/node_modules/next'); console.log('post-codesign bundled web-standalone next require OK')"
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          DMG_DIR="src-tauri/target/release/bundle/dmg"
+          STAGE_DIR="$RUNNER_TEMP/dmg-stage"
+          rm -rf "$DMG_DIR" "$STAGE_DIR"
+          mkdir -p "$DMG_DIR" "$STAGE_DIR"
+          ditto "$APP_PATH" "$STAGE_DIR/WorkspaceX.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+          DMG_FILE="$DMG_DIR/WorkspaceX_${VERSION}_aarch64.dmg"
+          hdiutil create -volname "WorkspaceX ${VERSION}" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_FILE"
+          node scripts/check-thin-client-bundle.mjs --artifact "$DMG_FILE"
+          ls -lh "$DMG_DIR"/*.dmg
+      - name: Upload macOS Tauri .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkspaceX-Tauri-macOS-dmg
+          path: apps/desktop-tauri/src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  windows-bundle:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
+    needs: [windows-rust-tauri, windows-web]
+    env:
+      BUNDLE_INPUTS: ${{ needs.windows-rust-tauri.outputs.artifact }},${{ needs.windows-web.outputs.artifact }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout-bundle
+      - *bundle-node
+      - *tauri-cli
+      - *download-inputs
+      - *assemble
+      - name: Bundle and verify Windows NSIS installer
         shell: bash
         timeout-minutes: 15
         run: |
           set -euo pipefail
           cd apps/desktop-tauri
-          tauri build --bundles nsis
+          tauri bundle --bundles nsis --config '{"bundle":{"windows":{"nsis":{"compression":"zlib"}}}}'
           for exe in src-tauri/target/release/bundle/nsis/*.exe; do
             [ -f "$exe" ] || { echo "NSIS installer .exe not found"; exit 1; }
             node scripts/check-thin-client-bundle.mjs --artifact "$exe"
+            7z l -slt "$exe" | tr '\\' '/' > installer-files.txt
+            for entry in web-standalone/apps/web/.next/BUILD_ID web-standalone/node.exe aidt-studio/index.html aidt-engine/aidt-engine.exe; do
+              grep -Fq "$entry" installer-files.txt || { echo "Missing NSIS resource: $entry"; exit 1; }
+            done
           done
           ls -lh src-tauri/target/release/bundle/nsis/*.exe
       - name: Upload Windows Tauri .exe artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         uses: actions/upload-artifact@v4
         with:
           name: WorkspaceX-Tauri-Windows-exe
           path: apps/desktop-tauri/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
           compression-level: 0
 
   publish-oss:
     if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true && inputs.auto_publish_oss == true
-    needs: [thin-client-gate, macos-rust-tauri, windows-rust-tauri]
+    needs: [thin-client-gate, macos-bundle, windows-bundle]
     uses: ./.github/workflows/publish-desktop-oss.yml
     permissions:
       contents: read
