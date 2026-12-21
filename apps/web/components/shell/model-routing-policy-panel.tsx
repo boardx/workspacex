@@ -275,12 +275,18 @@ export function ModelRoutingPolicyPanel({
   );
   React.useEffect(() => {
     if (!hasActiveDownload) return;
+    let active = true;
     const timer = window.setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      void fetchCorePullStatus({ baseUrl }).then((map) => setPullProgress(map));
+      void fetchCorePullStatus({ baseUrl }).then((map) => {
+        if (!active) return;
+        setPullProgress(map);
+        // A model pull can also install and start Ollama on desktop.
+        if (!Object.values(map).some((p) => p.status === "downloading")) void refreshModels();
+      });
     }, 1500);
-    return () => window.clearInterval(timer);
-  }, [baseUrl, hasActiveDownload]);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [baseUrl, hasActiveDownload, refreshModels]);
 
   const handleSelectPreset = (preset: ModelPolicyPreset) => {
     if (isCloudWeb && preset === "local-only") return;
@@ -525,34 +531,35 @@ export function ModelRoutingPolicyPanel({
   };
 
   const autoOllamaAttemptedRef = React.useRef(false);
-  const [autoOllamaFailed, setAutoOllamaFailed] = React.useState(false);
+  const [ollamaFailure, setOllamaFailure] = React.useState<"missing" | "failed" | null>(null);
 
   const handleStartOllama = React.useCallback(async (silent = false) => {
     setStartingOllama(true);
-    setAutoOllamaFailed(false);
-    if (!silent) {
-      setModelNotice({ key: "shell.modelPolicy.modelNotice.ollamaStarting" });
-    }
+    setOllamaFailure(null);
     const base = baseUrl ? baseUrl.replace(/\/+$/, "") : "";
     try {
       const resp = await fetch(`${base}/_core/models/start-ollama`, {
         method: "POST",
       });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ollama_running?: boolean;
+        errorCode?: string;
+        error?: string;
+      };
+      if (data.errorCode === "OLLAMA_NOT_INSTALLED") {
+        setOllamaFailure("missing");
+        return;
+      }
       if (!resp.ok) {
-        setAutoOllamaFailed(true);
+        setOllamaFailure("failed");
         setModelNotice({
           key: "shell.modelPolicy.modelNotice.ollamaFailedHttp",
           params: { status: resp.status },
         });
         return;
       }
-      const data = (await resp.json().catch(() => ({}))) as {
-        ok?: boolean;
-        ollama_running?: boolean;
-        error?: string;
-      };
       if (!data.ollama_running && data.error) {
-        setAutoOllamaFailed(true);
+        setOllamaFailure("failed");
         setModelNotice({
           key: "shell.modelPolicy.modelNotice.ollamaFailedDetail",
           params: { error: data.error },
@@ -562,7 +569,7 @@ export function ModelRoutingPolicyPanel({
       }
       await refreshModels();
     } catch (err) {
-      setAutoOllamaFailed(true);
+      setOllamaFailure("failed");
       if (err instanceof Error && err.message) {
         setModelNotice({
           key: "shell.modelPolicy.modelNotice.ollamaUnreachable",
@@ -1339,7 +1346,7 @@ export function ModelRoutingPolicyPanel({
                   {t("shell.modelPolicy.ollama.starting")}
                 </span>
               )}
-              {!ollamaRunning && !startingOllama && autoOllamaFailed && (
+              {!ollamaRunning && !startingOllama && ollamaFailure && (
                 <Button
                   type="button"
                   size="xs"
@@ -1362,6 +1369,12 @@ export function ModelRoutingPolicyPanel({
               </Button>
             </div>
           </div>
+
+          {!ollamaRunning && ollamaFailure === "missing" && (
+            <p role="alert" className="rounded-card border border-border bg-muted px-3 py-2 text-12 text-foreground">
+              {t("shell.modelPolicy.ollama.install")}
+            </p>
+          )}
 
           {activeDiskWarning && (
             <div

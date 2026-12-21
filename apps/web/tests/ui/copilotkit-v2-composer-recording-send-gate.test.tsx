@@ -11,26 +11,29 @@
  * 与 `copilotkit-v2-composer-recording-scroll.test.tsx` 同一套做法。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 
 const copilotkitV2CssPath = vi.hoisted(() => require.resolve("@copilotkit/react-core/v2/styles.css"));
 vi.mock(copilotkitV2CssPath, () => ({}));
 
 type SpeechSnapshot = {
-  status: "idle" | "connecting" | "listening" | "stopping";
+  status: "idle" | "connecting" | "listening" | "stopping" | "error";
+  error?: string | null;
   baseText: string;
   committedText: string;
   partialText: string;
 };
 
-const { listMessages, speechStore } = vi.hoisted(() => {
+const { listMessages, speechStore, startCapture } = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   let snapshot: SpeechSnapshot = { status: "idle", baseText: "", committedText: "", partialText: "" };
   return {
+    startCapture: vi.fn(),
     listMessages: vi.fn(
       async (): Promise<import("@/lib/live-chat").ListMessagesOut> => ({ messages: [], nextCursor: null }),
     ),
     speechStore: {
+      onTranscript: (_text: string) => {},
       subscribe(fn: () => void) { listeners.add(fn); return () => listeners.delete(fn); },
       get() { return snapshot; },
       set(next: Partial<SpeechSnapshot>) {
@@ -54,20 +57,26 @@ vi.mock("@/components/session/session-provider", async (importOriginal) => ({
     session: { sessionToken: "b", userId: "u", orgIds: ["org-1"], currentOrgId: "org-1", expiresAt: "2099-01-01T00:00:00.000Z" },
   }),
 }));
-vi.mock("@/lib/use-asr-draft", async () => {
+vi.mock("@/lib/use-asr-draft", async (importOriginal) => {
   const React = await import("react");
+  const { appendTranscript } = await importOriginal<typeof import("@/lib/use-asr-draft")>();
   return {
-    appendTranscript: (base: string, addition: string) => (addition === "" ? base : base === "" ? addition : `${base} ${addition}`),
-    useAsrDraft: () => {
+    appendTranscript,
+    useAsrDraft: ({ deviceId, onTranscript }: import("@/lib/use-asr-draft").UseAsrDraftOptions) => {
+      speechStore.onTranscript = onTranscript;
       const snapshot = React.useSyncExternalStore(speechStore.subscribe, speechStore.get, speechStore.get);
       return {
         status: snapshot.status,
         listening: snapshot.status === "listening",
         connecting: snapshot.status === "connecting",
         stopping: snapshot.status === "stopping",
-        error: null,
-        start: () => speechStore.set({ status: "listening" }),
-        stop: () => speechStore.set({ status: "idle" }),
+        error: snapshot.error ?? null,
+        errorReason: null,
+        start: () => {
+          startCapture(deviceId);
+          speechStore.set({ status: "listening", error: null });
+        },
+        stop: () => speechStore.set({ status: snapshot.partialText ? "stopping" : snapshot.error ? "error" : "idle" }),
         cancel: () => speechStore.set({ status: "idle", committedText: "", partialText: "" }),
         elapsedSeconds: 5,
         level: 0.4,
@@ -78,24 +87,26 @@ vi.mock("@/lib/use-asr-draft", async () => {
     },
   };
 });
-vi.mock("@/lib/use-audio-input-devices", () => ({
-  useAudioInputDevices: () => ({ devices: [], selectedDeviceId: null, select: vi.fn() }),
-}));
 vi.mock("@/components/chat/chat-skill-mount-panel", () => ({ ChatSkillMountPanel: () => null }));
 vi.mock("@/components/chat/chat-diagram-fabric", () => ({ ChatDiagramFabric: () => null }));
 
 import { CopilotKit } from "@copilotkit/react-core/v2";
+import { EditionProvider } from "@/lib/edition";
+import * as liveRecording from "@/lib/live-recording";
+import { MIC_DEVICE_STORAGE_KEY } from "@/lib/use-audio-input-devices";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
 import { CopilotKitV2AgentSelectionProvider } from "@/lib/copilotkit-v2-agent-selection";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 
-function mount() {
+function mount(edition: "local" | "cloud" = "cloud") {
   return render(
-    <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
-      <CopilotKitV2AgentSelectionProvider>
-        <CopilotKitV2Panel chatThreadId="thr-rec-send-gate" archived={false} canGeneratePersona={false} />
-      </CopilotKitV2AgentSelectionProvider>
-    </CopilotKit>,
+    <EditionProvider edition={edition}>
+      <CopilotKit runtimeUrl="/api/copilotkit" useSingleEndpoint={false}>
+        <CopilotKitV2AgentSelectionProvider>
+          <CopilotKitV2Panel chatThreadId="thr-rec-send-gate" archived={false} canGeneratePersona={false} />
+        </CopilotKitV2AgentSelectionProvider>
+      </CopilotKit>
+    </EditionProvider>,
   );
 }
 
@@ -116,7 +127,100 @@ beforeEach(() => {
   speechStore.reset();
   window.localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, "b");
 });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  window.localStorage.removeItem(MIC_DEVICE_STORAGE_KEY);
+});
+
+describe("Chat 录音输入设备", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  });
+
+  it("本地录音时临时文字实时替换，等待停止时保留，最终文字覆盖临时结果", async () => {
+    mount("local");
+    const input = await screen.findByTestId("copilotkit-v2-input");
+    fireEvent.change(input, { target: { value: "提醒我" } });
+    act(() => speechStore.set({ status: "connecting", baseText: "提醒我" }));
+    expect(input).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByTestId("chat-task-workbench-composer-recording-cancel"));
+    expect(input).not.toHaveAttribute("readonly");
+    expect(input).toHaveValue("提醒我");
+    fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic"));
+    expect(input).toHaveAttribute("readonly");
+    const mirror = screen.getByTestId("chat-task-workbench-composer-live-transcript");
+    for (const partialText of ["明天八点", "明天八点到公司"]) {
+      act(() => {
+        speechStore.set({ baseText: "提醒我", partialText });
+        speechStore.onTranscript(`提醒我 ${partialText}`);
+      });
+      expect(mirror).toBeVisible();
+      expect(mirror.textContent).toBe(`提醒我 ${partialText}`);
+      expect(within(mirror).getByText(partialText)).toHaveClass("text-muted-foreground");
+      expect(input).toHaveValue(`提醒我 ${partialText}`);
+      expect(screen.getByTestId("copilotkit-v2-send")).toBeDisabled();
+    }
+    fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic"));
+    expect(speechStore.get().status).toBe("stopping");
+    expect(input).toHaveAttribute("readonly");
+    expect(input).toHaveValue("提醒我 明天八点到公司");
+    expect(input).not.toHaveClass("text-transparent");
+    expect(screen.getByTestId("copilotkit-v2-send")).toBeDisabled();
+    act(() => {
+      speechStore.set({ status: "idle", committedText: "明天八点半到公司", partialText: "" });
+      speechStore.onTranscript("提醒我 明天八点半到公司");
+    });
+    expect(input).toHaveValue("提醒我 明天八点半到公司");
+    expect(input).not.toHaveAttribute("readonly");
+    expect(screen.queryByTestId("chat-task-workbench-composer-live-transcript")).toBeNull();
+    expect(screen.getByTestId("copilotkit-v2-send")).toBeEnabled();
+  });
+
+  it("本地静音时可停止并选麦克风，下一次开始录音应用选择", async () => {
+    vi.spyOn(liveRecording, "enumerateInputDevices")
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ deviceId: "usb", label: "USB Mic" }]);
+    mount("local");
+    const mic = await screen.findByTestId("chat-task-workbench-composer-mic");
+    fireEvent.click(mic);
+    expect(startCapture).toHaveBeenCalledWith(undefined);
+    const hint = "未检测到声音，请选择麦克风。";
+    act(() => speechStore.set({ error: hint }));
+    const warning = screen.getByTestId("chat-mic-error");
+    expect(warning).toBeVisible();
+    expect(warning).toHaveTextContent(hint);
+    expect(screen.getByTestId("chat-mic-listening")).toBeVisible();
+    fireEvent.click(within(warning).getByRole("button", { name: "停止并选择麦克风" }));
+    expect(speechStore.get().status).toBe("error");
+    expect(screen.queryByRole("menuitemcheckbox")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "USB Mic" }));
+    expect(window.localStorage.getItem(MIC_DEVICE_STORAGE_KEY)).toBe("usb");
+    expect(startCapture).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("chat-mic-error")).toHaveTextContent(hint);
+    expect(screen.getByRole("button", { name: "换麦克风" })).toBeEnabled();
+    fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic-retry"));
+    expect(startCapture).toHaveBeenLastCalledWith("usb");
+    expect(screen.queryByTestId("chat-mic-error")).not.toBeInTheDocument();
+  });
+
+  it("云端沿用默认设备，忽略记住的本地设备且不枚举", async () => {
+    window.localStorage.setItem(MIC_DEVICE_STORAGE_KEY, "usb");
+    const enumerate = vi.spyOn(liveRecording, "enumerateInputDevices").mockResolvedValue([]);
+    mount();
+    fireEvent.click(await screen.findByTestId("chat-task-workbench-composer-mic"));
+    expect(startCapture).toHaveBeenCalledWith(undefined);
+    expect(enumerate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("chat-task-workbench-composer-mic-devices")).not.toBeInTheDocument();
+    const input = screen.getByTestId("copilotkit-v2-input");
+    expect(input).not.toHaveAttribute("readonly");
+    for (const status of ["stopping", "idle", "connecting"] as const) {
+      act(() => speechStore.set({ status }));
+      expect(input).not.toHaveAttribute("readonly");
+    }
+  });
+});
 
 describe("composer 录音期的发送闸门（2026-09-10 人类实测）", () => {
   it("① 正在录音（有正文）⇒ 发送按钮禁用，提示先点「停止」", async () => {
@@ -146,7 +250,7 @@ describe("composer 录音期的发送闸门（2026-09-10 人类实测）", () =>
   it("② 「已转录」绿色状态栏 5 秒后自动消失，输入框内容不受影响", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { textarea } = await mountWithDraftRecording();
-    act(() => speechStore.set({ status: "idle" }));
+    fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic"));
     await waitFor(() => expect(screen.getByTestId("chat-task-workbench-composer-transcribed")).toBeTruthy());
 
     act(() => { vi.advanceTimersByTime(5_000); });

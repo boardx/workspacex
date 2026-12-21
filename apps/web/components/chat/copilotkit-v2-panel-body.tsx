@@ -66,8 +66,8 @@ import { useAguiFileEvents } from "@/lib/agui-file-events";
 import { useAguiPlanTodos } from "@/lib/agui-plan-todos";
 import type { PlanTodo } from "@/components/chat/agent-plan-panel";
 import { useAsrDraft } from "@/lib/use-asr-draft";
-
-
+import { useAudioInputDevices } from "@/lib/use-audio-input-devices";
+import { useEdition } from "@/lib/edition";
 
 import { useComposerVoiceSession } from "@/lib/use-composer-voice-session";
 
@@ -1043,13 +1043,21 @@ function useCopilotKitV2PanelController({
       submit: (message) => void landing.submit(message),
     };
   }, [resolvedChatThreadId, sessionToken, landing]);
+  const localVoice = useEdition() === "local";
+  const micDevices = useAudioInputDevices({ enabled: localVoice });
   const speech = useAsrDraft({
     getBaseText: () => inputDraftRef.current,
     onTranscript: (fullText) => setInputDraft(fullText),
     sessionToken: sessionToken ?? "",
     locale: displayLocale,
     autoReconnect: true,
+    deviceId: localVoice ? micDevices.selectedDeviceId ?? undefined : undefined,
   });
+  // 首次授权后重新读取设备名称，兼容未派发 devicechange 的 WebView。
+  const refreshDevices = micDevices.refresh;
+  React.useEffect(() => {
+    if (localVoice && speech.listening) refreshDevices();
+  }, [localVoice, speech.listening, refreshDevices]);
   /*
     2026-09-02 composer 重设计——语音的 composer 级会话（暂停/继续/完成/丢弃/撤销 +
     静音提示 + 自动暂停），见 `lib/use-composer-voice-session.ts` 头注。
@@ -1895,6 +1903,7 @@ function useCopilotKitV2PanelController({
     skillMention,
     skillOpenRequest,
     skillTrigger,
+    ...(localVoice ? { micDevices } : {}),
     speech,
     streamSlots,
     followUpSuggestions: attachmentPrompt ? { ...followUpSuggestions, texts: [] } : followUpSuggestions,

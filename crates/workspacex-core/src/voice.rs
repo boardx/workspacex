@@ -191,15 +191,23 @@ pub fn sherpa_binary_name() -> &'static str {
     }
 }
 
+// Unpacking must find the archive entry before it has Unix execute bits.
+pub(crate) fn sherpa_binary_files(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    let name = sherpa_binary_name();
+    [dir.join(name), dir.join("bin").join(name)]
+        .into_iter()
+        .filter(|path| path.is_file())
+}
+
 pub fn find_sensevoice_binary_in_dir(dir: &Path) -> Option<PathBuf> {
-    let bin_name = sherpa_binary_name();
-    if dir.join(bin_name).is_file() {
-        Some(dir.join(bin_name))
-    } else if dir.join("bin").join(bin_name).is_file() {
-        Some(dir.join("bin").join(bin_name))
-    } else {
-        None
+    let mut files = sherpa_binary_files(dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        files.find(|path| path.metadata().is_ok_and(|m| m.permissions().mode() & 0o111 != 0))
     }
+    #[cfg(not(unix))]
+    files.next()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,8 +305,10 @@ pub(crate) fn find_stt_runtime_with_legacy_dirs(
     legacy_dirs: &[PathBuf],
 ) -> Option<SttRuntime> {
     let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(env_dir) = non_empty_env_path("WORKSPACEX_STT_RUNTIME") {
-        dirs.push(env_dir);
+    if !isolated {
+        if let Some(env_dir) = non_empty_env_path("WORKSPACEX_STT_RUNTIME") {
+            dirs.push(env_dir);
+        }
     }
     for id in STT_CANDIDATE_IDS {
         dirs.push(models_dir.join(id));
@@ -364,6 +374,11 @@ pub(crate) fn find_stt_runtime_with_legacy_dirs(
     for d in &dirs {
         let bin_opt = find_sensevoice_binary_in_dir(d);
         let layout_opt = detect_stt_layout_in_dir(d);
+        // A broken pack must not lend its weights to a later, working legacy CLI.
+        // A weights-only directory can still pair with a separately bundled CLI.
+        if layout_opt.is_some() && bin_opt.is_none() && sherpa_binary_files(d).next().is_some() {
+            continue;
+        }
 
         // Prefer a self-contained directory's own binary when no higher-priority layout is waiting.
         if first_layout.is_none() {
@@ -397,7 +412,7 @@ pub(crate) fn find_stt_runtime_with_legacy_dirs(
     None
 }
 
-fn find_stt_runtime_inner(
+pub(crate) fn find_stt_runtime_inner(
     root_dir: &Path,
     models_dir: &Path,
     isolated: bool,
@@ -600,21 +615,28 @@ pub async fn transcribe_local_audio_with_lang(
     audio_b64: &str,
     lang: &str,
 ) -> Result<String, VoiceError> {
+    transcribe_local_audio_for_mode(root_dir, models_dir, audio_b64, lang, is_isolated_mode()).await
+}
+
+pub(crate) async fn transcribe_local_audio_for_mode(
+    root_dir: &Path,
+    models_dir: &Path,
+    audio_b64: &str,
+    lang: &str,
+    isolated: bool,
+) -> Result<String, VoiceError> {
     if audio_b64.len() > 64 * 1024 * 1024 {
         return Err(VoiceError::bad_input(
             "AUDIO_TOO_LARGE",
             "音频体积过大（上限 45 MB），请分段上传。",
         ));
     }
-    let stt_rt = find_stt_runtime(root_dir, models_dir).ok_or_else(|| {
+    let stt_rt = find_stt_runtime_inner(root_dir, models_dir, isolated).ok_or_else(|| {
         VoiceError::unavailable(
             "SENSEVOICE_NOT_INSTALLED",
             "未检测到离线语音识别运行时（Qwen3-ASR 0.6B INT8 / SenseVoice），请在「模型管理」下载 qwen3-asr-0.6b-int8 或配置 WORKSPACEX_STT_RUNTIME。",
         )
     })?;
-    let bin_path = stt_rt.bin_path;
-    let stt_layout = stt_rt.layout;
-
     let payload = audio_b64
         .trim()
         .split_once(";base64,")
@@ -717,11 +739,77 @@ pub async fn transcribe_local_audio_with_lang(
         }
     };
 
+    transcribe_local_pcm(stt_rt, &pcm_all, lang).await
+}
+
+pub(crate) fn sherpa_command(
+    bin_path: &Path,
+    layout: &SttModelLayout,
+    lang: &str,
+    wav_path: &Path,
+) -> Command {
+    let bin_dir = bin_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let cli_args = build_sherpa_stt_args(layout, lang, wav_path);
+    let mut cmd = Command::new(bin_path);
+    cmd.args(&cli_args)
+        .current_dir(&bin_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = vec![bin_dir.display().to_string()];
+        if bin_dir.join("lib").is_dir() {
+            paths.push(bin_dir.join("lib").display().to_string());
+        }
+        if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
+            if parent_lib.is_dir() {
+                paths.push(parent_lib.display().to_string());
+            }
+        }
+        cmd.env("DYLD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut paths = vec![bin_dir.display().to_string()];
+        if bin_dir.join("lib").is_dir() {
+            paths.push(bin_dir.join("lib").display().to_string());
+        }
+        if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
+            if parent_lib.is_dir() {
+                paths.push(parent_lib.display().to_string());
+            }
+        }
+        cmd.env("LD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+pub(crate) async fn transcribe_local_pcm(
+    stt_rt: SttRuntime,
+    pcm_all: &[u8],
+    lang: &str,
+) -> Result<String, VoiceError> {
+    let bin_path = stt_rt.bin_path;
+    let stt_layout = stt_rt.layout;
     if pcm_all.len() < 3200 {
         return Ok(String::new());
     }
 
-    let wav_chunks = split_pcm16_into_wav_chunks(&pcm_all, CHUNK_PCM16_16K_BYTES);
+    let tmp_id = Uuid::new_v4().simple();
+    let wav_chunks = split_pcm16_into_wav_chunks(pcm_all, CHUNK_PCM16_16K_BYTES);
     let mut chunk_files: Vec<PathBuf> = Vec::with_capacity(wav_chunks.len());
     for (part_idx, chunk_bytes) in wav_chunks.into_iter().enumerate() {
         let p = std::env::temp_dir().join(format!("wsx-stt-{tmp_id}-p{part_idx}.wav"));
@@ -735,56 +823,9 @@ pub async fn transcribe_local_audio_with_lang(
     let sv_lang = normalize_stt_lang(lang).to_string();
 
     let res = tokio::task::spawn_blocking(move || {
-        let bin_dir = bin_path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
-
         let mut parts_text: Vec<String> = Vec::new();
         for wav_for_task in &chunks_for_task {
-            let cli_args = build_sherpa_stt_args(&stt_layout, &sv_lang, wav_for_task);
-            let mut cmd = Command::new(&bin_path);
-            cmd.args(&cli_args)
-                .current_dir(&bin_dir)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-
-            #[cfg(target_os = "macos")]
-            {
-                let mut paths = vec![bin_dir.display().to_string()];
-                if bin_dir.join("lib").is_dir() {
-                    paths.push(bin_dir.join("lib").display().to_string());
-                }
-                if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
-                    if parent_lib.is_dir() {
-                        paths.push(parent_lib.display().to_string());
-                    }
-                }
-                cmd.env("DYLD_LIBRARY_PATH", paths.join(":"));
-            }
-
-            #[cfg(target_os = "linux")]
-            {
-                let mut paths = vec![bin_dir.display().to_string()];
-                if bin_dir.join("lib").is_dir() {
-                    paths.push(bin_dir.join("lib").display().to_string());
-                }
-                if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
-                    if parent_lib.is_dir() {
-                        paths.push(parent_lib.display().to_string());
-                    }
-                }
-                cmd.env("LD_LIBRARY_PATH", paths.join(":"));
-            }
-
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                const CREATE_NO_WINDOW: u32 = 0x08000000;
-                cmd.creation_flags(CREATE_NO_WINDOW);
-            }
-
+            let mut cmd = sherpa_command(&bin_path, &stt_layout, &sv_lang, wav_for_task);
             let output = cmd.output().map_err(|e| {
                 VoiceError::execution(
                     "SENSEVOICE_EXEC_FAILED",
@@ -1283,6 +1324,15 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
     }
 
+    fn mock_sherpa(path: PathBuf) {
+        fs::write(&path, b"mock-sherpa").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
     #[test]
     fn stt_discovery_and_cli_flags_support_qwen3_asr_and_legacy_sensevoice() {
         let base = std::env::temp_dir().join(format!("wsx-stt-unit-{}", Uuid::new_v4().simple()));
@@ -1299,7 +1349,7 @@ mod tests {
         // 1. Legacy SenseVoice layout (in sensevoice/ subdir)
         let sv_dir = models_dir.join("sensevoice-small-int8");
         fs::create_dir_all(sv_dir.join("sensevoice")).unwrap();
-        fs::write(sv_dir.join(bin_name), b"mock-sherpa").unwrap();
+        mock_sherpa(sv_dir.join(bin_name));
         fs::write(sv_dir.join("sensevoice").join("model.int8.onnx"), b"onnx").unwrap();
         fs::write(sv_dir.join("sensevoice").join("tokens.txt"), b"tok 0\n").unwrap();
 
@@ -1318,12 +1368,22 @@ mod tests {
         let qwen_dir = models_dir.join("qwen3-asr-0.6b-int8");
         fs::create_dir_all(qwen_dir.join("bin")).unwrap();
         fs::create_dir_all(qwen_dir.join("tokenizer")).unwrap();
-        fs::write(qwen_dir.join("bin").join(bin_name), b"mock-sherpa").unwrap();
+        mock_sherpa(qwen_dir.join("bin").join(bin_name));
         fs::write(qwen_dir.join("conv_frontend.onnx"), b"conv").unwrap();
         fs::write(qwen_dir.join("encoder.int8.onnx"), b"enc").unwrap();
         fs::write(qwen_dir.join("decoder.int8.onnx"), b"dec").unwrap();
         fs::write(qwen_dir.join("tokenizer").join("vocab.json"), b"{}").unwrap();
 
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let bin = qwen_dir.join("bin").join(bin_name);
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o644)).unwrap();
+            assert_eq!(find_stt_runtime_inner(&root_dir, &models_dir, true), Some(sv_rt));
+            fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+            // A non-executable file at the root cannot mask the executable under bin/.
+            fs::write(qwen_dir.join(bin_name), b"unusable").unwrap();
+        }
         let qwen_rt =
             find_stt_runtime_inner(&root_dir, &models_dir, true).expect("discover qwen3-asr");
         assert_eq!(qwen_rt.engine_id, "qwen3-asr-0.6b-int8");
@@ -1555,7 +1615,7 @@ mod tests {
 
             let asr_dir = target_models.join("qwen3-asr-0.6b-int8");
             fs::create_dir_all(asr_dir.join("tokenizer")).unwrap();
-            fs::write(asr_dir.join(sherpa_bin_name), b"mock-sherpa").unwrap();
+            mock_sherpa(asr_dir.join(sherpa_bin_name));
             fs::write(asr_dir.join("conv_frontend.onnx"), b"conv").unwrap();
             fs::write(asr_dir.join("encoder.int8.onnx"), b"enc").unwrap();
             fs::write(asr_dir.join("decoder.int8.onnx"), b"dec").unwrap();

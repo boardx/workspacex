@@ -667,6 +667,20 @@ async fn dual_upstream_routes_api_and_web_paths_and_handles_realtime_asr_locally
         let _ = axum::serve(web_listener, web_router).await;
     });
 
+    // This only checks the start handshake. Use a self-contained runtime layout
+    // instead of relying on the developer's installed models.
+    let root = std::env::temp_dir().join(format!("wsx-dual-ws-{}", Uuid::new_v4().simple()));
+    let pack = root.join("models/sensevoice-small-int8");
+    fs::create_dir_all(&pack).unwrap();
+    let binary = pack.join(workspacex_core::voice::sherpa_binary_name());
+    fs::write(&binary, "fixture").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    fs::write(pack.join("model.int8.onnx"), "fixture").unwrap();
+    fs::write(pack.join("tokens.txt"), "fixture").unwrap();
     let cfg = CoreConfig {
         bind_host: "127.0.0.1".to_string(),
         bind_port: 0,
@@ -674,7 +688,8 @@ async fn dual_upstream_routes_api_and_web_paths_and_handles_realtime_asr_locally
         web_upstream: Some(format!("http://127.0.0.1:{}", web_addr.port())),
         static_web_dir: None,
         knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
-        policy_path: Some(isolated_test_policy_path("dual-ws")),
+        policy_path: Some(root.join("policy.json")),
+        models_dir: Some(root.join("models")),
         ..CoreConfig::default()
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
@@ -746,6 +761,7 @@ async fn dual_upstream_routes_api_and_web_paths_and_handles_realtime_asr_locally
     gw.shutdown().await;
     api_task.abort();
     web_task.abort();
+    let _ = fs::remove_dir_all(root);
 }
 
 #[tokio::test]

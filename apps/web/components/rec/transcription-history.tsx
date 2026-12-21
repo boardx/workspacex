@@ -39,6 +39,7 @@ import { ProjectBreadcrumb } from "@/components/project/project-breadcrumb";
 import { linkProjectResource } from "@/lib/live-project-resources";
 
 import { useI18n } from "@/lib/i18n/provider";
+import { useEdition } from "@/lib/edition";
 import { ApiError } from "@/lib/api-client";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
@@ -87,6 +88,7 @@ export function TranscriptionHistory(props: HistoryProps) {
 function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false, initialSessionId = null, sessionToken }:
   HistoryProps & { sessionToken: string | null }) {
   const { t, locale } = useI18n();
+  const edition = useEdition();
   const localeRef = React.useRef(locale);
   localeRef.current = locale;
   const [micPermission, setMicPermission] = React.useState<"granted" | "denied" | "prompt" | "unknown">("unknown");
@@ -401,6 +403,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     }
   }
 
+  function isLocalAsrFailure(reason: string) {
+    return edition === "local" && (reason === "ASR_PROVIDER_UNAVAILABLE" || reason === "ASR_NOT_CONFIGURED");
+  }
+
   async function startRealtimeTranscription(automatic = false) {
     if (!activeSession || activeSession.localOnly || streamRef.current || stoppingRef.current || openingRef.current) return;
     const recovering = automatic || reconnectableError || needsReadback.current;
@@ -420,10 +426,11 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       setInterimSegment("");
       setStreamState("error");
       streamRef.current = null;
-      const retryable = isRetryableTranscriptionError(reason);
+      const localAsrFailure = isLocalAsrFailure(reason);
+      const retryable = !localAsrFailure && isRetryableTranscriptionError(reason);
       retryableFailure = retryable;
       needsReadback.current = true;
-      setStreamError(message);
+      setStreamError(localAsrFailure ? "rec.error.localAsrUnavailable" : message);
       setReconnecting(retryable);
       if (retryable && captureStarted) setConnectionNotice("rec.error.interrupted");
       if (!retryable) retryRef.current!.cancel();
@@ -576,7 +583,9 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         needsReadback.current = true;
         setActiveSession(current => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
       }
-      setStreamError(!handle ? "rec.error.legacyStop" : error instanceof Error && error.message === "FINISH_TIMEOUT"
+      setStreamError(!handle ? "rec.error.legacyStop"
+        : isLocalAsrFailure(transcriptionFailureReason(error)) ? "rec.error.localAsrUnavailable"
+        : error instanceof Error && error.message === "FINISH_TIMEOUT"
         ? "rec.error.finishTimeout"
         : "rec.error.stopInterrupted");
       streamRef.current = null;

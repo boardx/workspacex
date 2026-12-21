@@ -661,30 +661,38 @@ export async function transcribeLocalAudioWav(
   options?: {
     readonly baseUrl?: string;
     readonly fetchImpl?: typeof fetch;
+    readonly dictationLanguage?: "zh" | "en" | "auto";
+    readonly signal?: AbortSignal;
   },
-): Promise<{ readonly ok: boolean; readonly text: string; readonly engine?: string; readonly error?: string }> {
+): Promise<{ readonly ok: boolean; readonly text: string; readonly engine?: string; readonly code?: string; readonly error?: string }> {
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
   if (typeof fetchFn !== "function") {
     return { ok: false, text: "", error: "FETCH_UNAVAILABLE" };
   }
   const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
   const form = new FormData();
+  if (options?.dictationLanguage) {
+    form.append("local_dictation", "1");
+    form.append("language", options.dictationLanguage);
+  }
   form.append("file", wavBlob, "recording.wav");
   try {
     const resp = await fetchFn(`${base}/_core/audio/transcribe`, {
       method: "POST",
       body: form,
+      signal: options?.signal,
     });
     const data = (await resp.json()) as {
       ok?: boolean;
       text?: string;
       transcript?: string;
       engine?: string;
+      code?: string;
       error?: string;
     };
     const text = (data.text ?? data.transcript ?? "").trim();
     if (!resp.ok || data.ok === false) {
-      return { ok: false, text, engine: data.engine, error: data.error ?? `HTTP_${resp.status}` };
+      return { ok: false, text, engine: data.engine, code: data.code, error: data.error ?? `HTTP_${resp.status}` };
     }
     return { ok: true, text, engine: data.engine ?? "sensevoice-small-int8" };
   } catch (err) {

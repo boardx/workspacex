@@ -1559,7 +1559,7 @@ fn update_pull_progress<F>(
     }
 }
 
-fn resolve_ollama_models_root() -> Option<PathBuf> {
+pub(crate) fn resolve_ollama_models_root() -> Option<PathBuf> {
     if let Ok(custom) = std::env::var("OLLAMA_MODELS") {
         let trimmed = custom.trim();
         if !trimmed.is_empty() {
@@ -1828,21 +1828,42 @@ async fn pull_ollama_streaming(
     ollama_name: &str,
     pulls_map: &Arc<StdMutex<HashMap<String, ModelPullProgress>>>,
 ) {
-    // Only use OSS direct-download shortcuts when targeting the real local Ollama daemon (:11434),
-    // so integration tests mocking `/api/pull` on ephemeral loopback ports exercise the streaming pull path.
-    let use_oss_shortcut = ollama_base.trim_end_matches('/').ends_with(":11434");
+    // A copied manifest alone cannot answer chat requests. Finish engine setup
+    // before either model installation path can report success.
+    let use_oss_shortcut = crate::gateway::ollama_chat::is_default_daemon(ollama_base);
+    update_pull_progress(pulls_map, model_id, |st| {
+        st.status = "downloading".to_string();
+        st.message = "正在准备本地 AI 引擎…".to_string();
+        st.updated_at = now_ms();
+    });
+    #[cfg(target_os = "macos")]
+    let ready = crate::gateway::macos_ollama::prepare_for_pull(
+        client, ollama_base, model_id, pulls_map,
+    ).await;
+    #[cfg(not(target_os = "macos"))]
+    let ready = crate::gateway::ensure_ollama_installed_and_running_silent(
+        client, ollama_base, 60,
+    ).await;
+    if let Err(reason) = ready {
+        update_pull_progress(pulls_map, model_id, |st| {
+            if st.status != "cancelled" {
+                st.status = "error".to_string();
+                st.message = format!("本地 AI 引擎准备失败（{reason}），请检查 Ollama 后重试");
+                st.speed_bps = 0;
+                st.resumable = true;
+                st.error = Some(reason);
+                st.updated_at = now_ms();
+            }
+        });
+        return;
+    }
 
-    // Primary path 1: Shared live Aliyun OSS Ollama blob mirror writes directly to `~/.ollama/models/`
-    // so `qwen3.5:4b` downloads immediately at full China OSS speed WITHOUT blocking at 0% on Ollama startup!
+    // Prefer the shared model mirror for the default daemon only.
     if use_oss_shortcut
         && try_install_ollama_from_shared_oss_manifest(client, ollama_name, model_id, pulls_map)
             .await
             .is_ok()
     {
-        // Kick off silent Ollama engine check/start after blobs are already on disk.
-        let _ =
-            crate::gateway::ensure_ollama_installed_and_running_silent(client, ollama_base, 40)
-                .await;
         update_pull_progress(pulls_map, model_id, |st| {
             if st.status != "cancelled" {
                 st.status = "installed".to_string();
@@ -1853,27 +1874,6 @@ async fn pull_ollama_streaming(
                 st.error = None;
                 st.updated_at = now_ms();
             }
-        });
-        return;
-    }
-
-    // Transparently ensure local Ollama is installed & running inside the background task
-    // so Windows users never hit instant 0% failure on a fresh PC.
-    update_pull_progress(pulls_map, model_id, |st| {
-        st.status = "downloading".to_string();
-        st.message = "正在自动准备本地 AI 引擎（无需手动启动）…".to_string();
-        st.updated_at = now_ms();
-    });
-    if let Err(reason) =
-        crate::gateway::ensure_ollama_installed_and_running_silent(client, ollama_base, 60).await
-    {
-        update_pull_progress(pulls_map, model_id, |st| {
-            st.status = "error".to_string();
-            st.message = format!("本地 AI 引擎准备失败（{reason}），请检查网络后重试");
-            st.speed_bps = 0;
-            st.resumable = true;
-            st.error = Some(reason);
-            st.updated_at = now_ms();
         });
         return;
     }
@@ -2632,7 +2632,7 @@ pub async fn download_sensevoice_pack_resumable(
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
         let strip_ok = cmd.status().map(|s| s.success()).unwrap_or(false);
-        if !strip_ok || voice::find_sensevoice_binary_in_dir(&target_dir).is_none() {
+        if !strip_ok || voice::sherpa_binary_files(&target_dir).next().is_none() {
             let mut cmd_flat = std::process::Command::new(tar_cmd);
             cmd_flat
                 .args(["-xf"])
@@ -2655,17 +2655,14 @@ pub async fn download_sensevoice_pack_resumable(
         }
         let _ = fs::remove_file(&archive_path);
 
-        let bin_path = voice::find_sensevoice_binary_in_dir(&target_dir).ok_or_else(|| {
+        let bin_path = voice::sherpa_binary_files(&target_dir).next().ok_or_else(|| {
             ModelDownloadError::io("解压完成但未找到 sherpa-onnx-offline 可执行文件")
         })?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if let Ok(meta) = fs::metadata(&bin_path) {
-                let mut perms = meta.permissions();
-                perms.set_mode(0o755);
-                let _ = fs::set_permissions(&bin_path, perms);
-            }
+            fs::set_permissions(&bin_path, fs::Permissions::from_mode(0o755))
+                .map_err(|e| ModelDownloadError::io(format!("无法设置语音识别程序的执行权限: {e}")))?;
         }
         #[cfg(not(unix))]
         let _ = bin_path;
@@ -3679,7 +3676,16 @@ mod tests {
         // Once sherpa-onnx-offline is present, Qwen3-ASR layout is recognized as installed
         let bin_dir = sv_dir.join("bin");
         fs::create_dir_all(&bin_dir).unwrap();
-        fs::write(bin_dir.join(voice::sherpa_binary_name()), b"bin").unwrap();
+        let bin = bin_dir.join(voice::sherpa_binary_name());
+        fs::write(&bin, b"bin").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let item = find_catalog_item("qwen3-asr-0.6b-int8").unwrap();
+            assert!(!is_model_dir_ready(item, &sv_dir));
+            assert_eq!(voice::voice_status(&dir, &dir)["sttReady"], false);
+            fs::set_permissions(bin, fs::Permissions::from_mode(0o755)).unwrap();
+        }
 
         let mut pulls2 = HashMap::new();
         merge_disk_resumable_pulls(&mut pulls2, &dir);
@@ -3695,7 +3701,13 @@ mod tests {
         ));
         let legacy_sv = legacy_dir.join("qwen3-asr-0.6b-int8");
         fs::create_dir_all(legacy_sv.join("bin")).unwrap();
-        fs::write(legacy_sv.join("bin").join(voice::sherpa_binary_name()), b"bin").unwrap();
+        let legacy_bin = legacy_sv.join("bin").join(voice::sherpa_binary_name());
+        fs::write(&legacy_bin, b"bin").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(legacy_bin, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         fs::write(legacy_sv.join("model.int8.onnx"), b"onnx").unwrap();
         fs::write(legacy_sv.join("tokens.txt"), b"tok 0\n").unwrap();
 

@@ -86,6 +86,24 @@ describe("ComposerVoiceControl", () => {
     expect(listening ? handlers.onStop : handlers.onStart).toHaveBeenCalledOnce();
   });
 
+  it("静音时优先显示具体设备提示，收到声音后收起，转写服务异常不建议更换设备", () => {
+    const props = {
+      ...base, status: "listening" as const, phase: "listening" as const,
+      onStart: vi.fn(), onStop: vi.fn(), onResume: vi.fn(),
+    };
+    const warning = { ...inlineDictation, silenceHint: true, error: "请选择麦克风" };
+    const { rerender } = render(<ComposerVoiceControl {...props} inline={warning} />);
+    expect(screen.getByTestId("chat-mic-error")).toHaveTextContent(warning.error);
+    expect(screen.queryByText(/未听到声音，请靠近麦克风/)).toBeNull();
+    rerender(<ComposerVoiceControl {...props} inline={inlineDictation} />);
+    expect(screen.queryByTestId("chat-mic-error")).toBeNull();
+    rerender(<ComposerVoiceControl {...props} inline={{ ...inlineDictation, error: "转写超时", errorReason: "ASR_PROVIDER_UNAVAILABLE" }} />);
+    expect(screen.getByTestId("chat-mic-error")).toHaveTextContent("转写超时");
+    expect(screen.queryByTestId("chat-task-workbench-composer-mic-change")).toBeNull();
+    expect(props.onStop).not.toHaveBeenCalled();
+    expect(props.onStart).not.toHaveBeenCalled();
+  });
+
   it("paused：「继续 mm:ss」，点击 → onResume；connecting / stopping 禁用并旋转", () => {
     const h = renderCtl({ status: "idle", phase: "paused", elapsedSeconds: 7 });
     const mic = screen.getByTestId("chat-task-workbench-composer-mic");

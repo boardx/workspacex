@@ -101,6 +101,31 @@ describe("ModelRoutingPolicyPanel desktop-web parity", () => {
     });
   });
 
+  it("offers a model download with missing Ollama and clears the prompt once the pull starts the engine", async () => {
+    let running = false;
+    let downloading = false;
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url) => {
+      if (String(url).endsWith("/_core/models/status")) return jsonResponse({ ok: true, ollama_running: running });
+      if (String(url).endsWith("/_core/models/start-ollama")) {
+        return jsonResponse({ ok: false, ollama_running: false, errorCode: "OLLAMA_NOT_INSTALLED", error: "请检查网络连接后重试" });
+      }
+      if (String(url).endsWith("/_core/models/pull")) downloading = true;
+      if (downloading && String(url).endsWith("/_core/models/pull/status")) {
+        return jsonResponse({ pulls: { "qwen3.5:4b": { status: running ? "installed" : "downloading" } } });
+      }
+      return jsonResponse({ ok: true, pulls: {} });
+    }));
+    render(<ModelRoutingPolicyPanel initialTab="models" />);
+    expect(await screen.findByText(/ollama\.com\/download/)).toBeVisible();
+    expect(screen.queryByText(/请检查网络连接后重试/)).toBeNull();
+    expect(downloading).toBe(false);
+    fireEvent.click(screen.getByTestId("catalog-pull-qwen3-5-4b"));
+    await screen.findByTestId("catalog-pause-qwen3-5-4b");
+    expect(downloading).toBe(true);
+    running = true;
+    await waitFor(() => expect(screen.queryByText(/ollama\.com\/download/)).toBeNull(), { timeout: 3500 });
+  });
+
   it("displays an error notice when POST /_core/models/start-ollama is unreachable", async () => {
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
       const urlStr = String(url);
