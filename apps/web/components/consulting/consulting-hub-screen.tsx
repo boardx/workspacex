@@ -39,6 +39,8 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import {
   DEMO_CONSULTING_PROJECT_ID,
   DEMO_INDUSTRY_PROJECTS,
+  createLocalCustomConsultingProject,
+  listLocalCustomConsultingProjects,
 } from "@/lib/consulting-demo-sandbox";
 import { useI18n } from "@/lib/i18n/provider";
 import { bootstrapConsultingWorkbench } from "@/lib/live-consulting-io-board";
@@ -163,10 +165,18 @@ export function ConsultingHubScreen() {
     CONSULTING_SECTOR_CATALOG[0]!;
 
   const filteredProjects = React.useMemo(() => {
-    if (!projects) return [];
+    const localItems = listLocalCustomConsultingProjects().map((item) => ({
+      id: item.id,
+      name: item.title,
+      status: "active" as const,
+      kind: "general" as const,
+      createdAt: item.createdAt,
+      updatedAt: item.createdAt,
+    }));
+    const merged = [...localItems, ...(projects ?? [])];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter((item) => item.name.toLowerCase().includes(q));
+    if (!q) return merged;
+    return merged.filter((item) => item.name.toLowerCase().includes(q));
   }, [projects, searchQuery]);
 
   const handleCreateEngagement = async (event: React.FormEvent) => {
@@ -198,11 +208,15 @@ export function ConsultingHubScreen() {
       setCreateOpen(false);
       router.push(`/consulting/${encodeURIComponent(created.id)}`);
     } catch {
-      setCreateError(
-        isZh
-          ? "未能创建项目，请检查当前组织权限后重试。"
-          : "Could not create project. Please check workspace permissions and retry.",
-      );
+      // Seamless local-first fallback when offline, in desktop local mode, or cloud API rejects
+      const localCreated = createLocalCustomConsultingProject({
+        title: trimmedTitle,
+        clientName: clientName.trim() || "Enterprise Client",
+        sectorCode,
+        scopePreset,
+      });
+      setCreateOpen(false);
+      router.push(`/consulting/${encodeURIComponent(localCreated.id)}`);
     } finally {
       setCreating(false);
     }

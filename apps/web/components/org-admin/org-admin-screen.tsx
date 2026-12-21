@@ -36,6 +36,7 @@ import { auth as authContract, orgAdmin } from "@repo/contracts";
 import { SharedInviteLinksSection, type SharedLinkReveal } from "@/components/org-admin/shared-invite-links";
 import { StandingToolGrantsSection } from "@/components/org-admin/standing-tool-grants";
 import { KnowledgeExtractionToggleSection } from "@/components/org-admin/knowledge-extraction-toggle";
+import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
 import { OrganizationContent, OrganizationPageHeader, OrganizationCount } from "./organization-content";
 import { cn } from "@/lib/utils";
 import {
@@ -207,7 +208,8 @@ export function OrgInvitesScreen() {
 
 /** `/org-admin/profile` —— 组织资料，与 `/admin`（总览）平级；仅组织 admin 能读到内容。 */
 export function OrgProfileScreen() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === "zh-CN";
   const { session, identity } = useSession();
   const orgId = session?.currentOrgId ?? null;
   const isAdmin = identity?.orgRole === "admin";
@@ -221,6 +223,27 @@ export function OrgProfileScreen() {
       {/* issue #4178 —— 记忆抽取从部署启动参数改成组织落库、admin 可来回切换；
           同样挂在组织资料屏（见该组件头注）。 */}
       <KnowledgeExtractionToggleSection isAdmin={isAdmin} />
+      {/* v0.3.42 —— A/B/C/D 模型路由策略统一收口到组织后台配置 */}
+      {isAdmin ? (
+        <section
+          data-testid="org-admin-model-routing-policy"
+          className="mt-6 rounded-xl border border-border bg-card p-5 shadow-sm"
+        >
+          <div className="mb-4">
+            <h2 className="text-16 font-semibold text-card-foreground">
+              {isZh
+                ? "AI 模型路由策略（A / B / C / D 方案）"
+                : "AI Model Routing Policy (Plans A / B / C / D)"}
+            </h2>
+            <p className="mt-1 text-12 text-muted-foreground">
+              {isZh
+                ? "由组织管理员统一配置本地与云端模型路由方案，普通成员无需在对话页手动切换。"
+                : "Configured centrally by organization admins for local and cloud model routing."}
+            </p>
+          </div>
+          <ModelRoutingPolicyPanel />
+        </section>
+      ) : null}
     </OrgAdminShell>
   );
 }

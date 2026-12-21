@@ -73,8 +73,62 @@ export const DEMO_INDUSTRY_PROJECTS = [
   },
 ] as const;
 
+const LOCAL_CUSTOM_PROJECTS_KEY = "wsx.consulting.customProjects.v1";
+
+export interface LocalCustomConsultingProjectMeta {
+  readonly id: string;
+  readonly title: string;
+  readonly clientName: string;
+  readonly sectorCode: CIB.ConsultingSectorCode;
+  readonly scopePreset: CIB.ConsultingScopePreset;
+  readonly createdAt: string;
+}
+
+export function listLocalCustomConsultingProjects(): LocalCustomConsultingProjectMeta[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_CUSTOM_PROJECTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LocalCustomConsultingProjectMeta[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function createLocalCustomConsultingProject(input: {
+  readonly title: string;
+  readonly clientName: string;
+  readonly sectorCode: CIB.ConsultingSectorCode;
+  readonly scopePreset: CIB.ConsultingScopePreset;
+}): LocalCustomConsultingProjectMeta {
+  const created: LocalCustomConsultingProjectMeta = {
+    id: `local-cons-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    title: input.title.trim(),
+    clientName: input.clientName.trim() || "Enterprise Client",
+    sectorCode: input.sectorCode,
+    scopePreset: input.scopePreset,
+    createdAt: new Date().toISOString(),
+  };
+  if (typeof window !== "undefined") {
+    try {
+      const existing = listLocalCustomConsultingProjects();
+      window.localStorage.setItem(
+        LOCAL_CUSTOM_PROJECTS_KEY,
+        JSON.stringify([created, ...existing]),
+      );
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }
+  return created;
+}
+
 export function isDemoConsultingProject(projectId: string): boolean {
-  return DEMO_INDUSTRY_PROJECTS.some((item) => item.id === projectId);
+  return (
+    projectId.startsWith("local-cons-") ||
+    DEMO_INDUSTRY_PROJECTS.some((item) => item.id === projectId)
+  );
 }
 
 const PERSONA_ACTORS: Record<
@@ -289,6 +343,24 @@ export function recomputeDemoDecisionSummaries(
 export function buildInitialDemoWorkbench(
   projectId: string = DEMO_CONSULTING_PROJECT_ID,
 ): CIB.ConsultingIoBoardReadModel {
+  if (projectId.startsWith("local-cons-")) {
+    const custom = listLocalCustomConsultingProjects().find(
+      (item) => item.id === projectId,
+    );
+    const base = buildInitialDemoWorkbench(DEMO_CONSULTING_PROJECT_ID);
+    const sector =
+      CIB.CONSULTING_SECTOR_CATALOG.find(
+        (s) => s.code === (custom?.sectorCode ?? "S00"),
+      ) ?? CIB.CONSULTING_SECTOR_CATALOG[0]!;
+    return {
+      ...base,
+      projectId,
+      title: custom?.title ?? "AI 转型咨询项目",
+      clientName: custom?.clientName ?? "Enterprise Client",
+      sectorCode: sector.code,
+      scopePreset: custom?.scopePreset ?? "full_transformation",
+    };
+  }
   if (projectId === DEMO_MFG_PROJECT_ID) {
     const mfgStickies: CIB.ConsultingStickyNote[] = [
       {

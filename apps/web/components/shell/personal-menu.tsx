@@ -3,7 +3,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { isLocale } from "@/lib/i18n/locale";
 import * as React from "react";
 import Link from "next/link";
-import { BarChart3, BrainCircuit, LogOut, User } from "lucide-react";
+import { BarChart3, BrainCircuit, FlaskConical, FolderKanban, LogOut, MessageSquare, User } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
@@ -71,6 +71,24 @@ export function PersonalMenu({
             {t("ui.creditsAndSubscription")}
           </Link>
         </MenuItem>
+        <MenuSeparator />
+        <MenuLabel className="inline-flex items-center gap-1.5" data-testid="personal-menu-beta-label">
+          <FlaskConical aria-hidden className="h-3 w-3" />
+          {locale === "zh-CN" ? "测试功能" : "Beta Features"}
+        </MenuLabel>
+        <MenuItem asChild data-testid="personal-menu-beta-messages-item">
+          <Link href="/messages" data-testid="personal-menu-beta-messages" className="gap-2">
+            <MessageSquare aria-hidden className="h-3.5 w-3.5" />
+            {locale === "zh-CN" ? "消息" : "Messages"}
+          </Link>
+        </MenuItem>
+        <MenuItem asChild data-testid="personal-menu-beta-projects-item">
+          <Link href="/projects" data-testid="personal-menu-beta-projects" className="gap-2">
+            <FolderKanban aria-hidden className="h-3.5 w-3.5" />
+            {locale === "zh-CN" ? "项目" : "Projects"}
+          </Link>
+        </MenuItem>
+        <MenuSeparator />
         <MenuLabel>{t("common.language")}</MenuLabel>
         <MenuRadioGroup value={locale} onValueChange={(next) => { if (isLocale(next)) setLocale(next); }}>
           <MenuRadioItem value="zh-CN" lang="zh-CN">简体中文</MenuRadioItem>

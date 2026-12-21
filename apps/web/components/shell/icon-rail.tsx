@@ -66,12 +66,20 @@ export function IconRail({
   // Use the same access decision as the module menu. A second request could resolve differently.
   const access = usePlatformAccess(management ? null : session?.session?.userId ?? null, session?.session?.sessionToken);
   const platformOperator = management?.platformOperator ?? access?.platformOperator;
+  // Immature beta modules (`messages`, `projects`) are tucked into the Profile menu's
+  // "测试功能 / Beta Features" section rather than cluttering the primary left rail.
+  const BETA_RAIL_HIDDEN_KEYS = new Set(["messages", "projects"]);
   const segments = localizeNavigation(navSegmentsForViewer({
     orgName: identity.org.name,
     orgRole: identity.orgRole,
     platformOperator,
     workspaceMessaging,
-  }), t);
+  }), t)
+    .map((segment) => ({
+      ...segment,
+      items: segment.items.filter((item) => !BETA_RAIL_HIDDEN_KEYS.has(item.key)),
+    }))
+    .filter((segment) => segment.items.length > 0);
   const activeKey = management?.activeKey;
   useEffect(() => {
     const viewport = scrollArea.current;
