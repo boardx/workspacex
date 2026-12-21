@@ -226,4 +226,25 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
       expect(screen.getByTestId("catalog-model-qwen3-tts-0-6b-customvoice").textContent).toContain("50%");
     });
   });
+
+  it("hides Strategy A (local-only) in browser cloud runtime because offline local models are unavailable", async () => {
+    document.documentElement.dataset.edition = "cloud";
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => jsonResponse(createDefaultPolicyForPreset("local-only"))),
+      );
+      render(<ModelRoutingPolicyPanel initialTab="policy" />);
+
+      await waitFor(() => {
+        expect(screen.queryByTestId("policy-preset-local-only")).toBeNull();
+        expect(screen.getByTestId("policy-preset-hybrid-cn")).toBeTruthy();
+        expect(screen.getByTestId("policy-preset-hybrid-flagship")).toBeTruthy();
+        expect(screen.getByTestId("policy-preset-custom")).toBeTruthy();
+        expect(screen.getByTestId("policy-preset-hybrid-cn").getAttribute("aria-pressed")).toBe("true");
+      });
+    } finally {
+      delete document.documentElement.dataset.edition;
+    }
+  });
 });

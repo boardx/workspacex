@@ -37,6 +37,7 @@ import { SharedInviteLinksSection, type SharedLinkReveal } from "@/components/or
 import { StandingToolGrantsSection } from "@/components/org-admin/standing-tool-grants";
 import { KnowledgeExtractionToggleSection } from "@/components/org-admin/knowledge-extraction-toggle";
 import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
+import { isCloudWebRuntime } from "@/lib/model-routing-policy";
 import { OrganizationContent, OrganizationPageHeader, OrganizationCount } from "./organization-content";
 import { cn } from "@/lib/utils";
 import {
@@ -223,7 +224,7 @@ export function OrgProfileScreen() {
       {/* issue #4178 —— 记忆抽取从部署启动参数改成组织落库、admin 可来回切换；
           同样挂在组织资料屏（见该组件头注）。 */}
       <KnowledgeExtractionToggleSection isAdmin={isAdmin} />
-      {/* v0.3.42 —— A/B/C/D 模型路由策略统一收口到组织后台配置 */}
+      {/* v0.3.42 —— 模型路由策略统一收口到组织后台配置（浏览端隐藏策略 A） */}
       {isAdmin ? (
         <section
           data-testid="org-admin-model-routing-policy"
@@ -231,14 +232,22 @@ export function OrgProfileScreen() {
         >
           <div className="mb-4">
             <h2 className="text-16 font-semibold text-card-foreground">
-              {isZh
-                ? "AI 模型路由策略（A / B / C / D 方案）"
-                : "AI Model Routing Policy (Plans A / B / C / D)"}
+              {isCloudWebRuntime()
+                ? isZh
+                  ? "AI 模型路由策略（B / C / D 云端方案）"
+                  : "AI Model Routing Policy (Cloud Plans B / C / D)"
+                : isZh
+                  ? "AI 模型路由策略（A / B / C / D 方案）"
+                  : "AI Model Routing Policy (Plans A / B / C / D)"}
             </h2>
             <p className="mt-1 text-12 text-muted-foreground">
-              {isZh
-                ? "由组织管理员统一配置本地与云端模型路由方案，普通成员无需在对话页手动切换。"
-                : "Configured centrally by organization admins for local and cloud model routing."}
+              {isCloudWebRuntime()
+                ? isZh
+                  ? "浏览端仅支持云端与私有网关模型路由（离线本地策略 A 仅桌面客户端可用），由组织管理员统一配置。"
+                  : "Browser mode supports cloud and BYOK routing only (offline Plan A is Desktop-only)."
+                : isZh
+                  ? "由组织管理员统一配置本地与云端模型路由方案，普通成员无需在对话页手动切换。"
+                  : "Configured centrally by organization admins for local and cloud model routing."}
             </p>
           </div>
           <ModelRoutingPolicyPanel />

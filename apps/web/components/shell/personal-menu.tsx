@@ -77,7 +77,7 @@ export function PersonalMenu({
           {locale === "zh-CN" ? "测试功能" : "Beta Features"}
         </MenuLabel>
         <MenuItem asChild data-testid="personal-menu-beta-messages-item">
-          <Link href="/messages" data-testid="personal-menu-beta-messages" className="gap-2">
+          <Link href="/workspace/messages" data-testid="personal-menu-beta-messages" className="gap-2">
             <MessageSquare aria-hidden className="h-3.5 w-3.5" />
             {locale === "zh-CN" ? "消息" : "Messages"}
           </Link>
