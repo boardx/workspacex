@@ -718,6 +718,7 @@ export function ModelRoutingPolicyPanel({
             type="button"
             size="xs"
             variant="ghost"
+            disabled={loadingPolicy || saving}
             onClick={() => {
               void refreshPolicy();
               if (!isCloudWeb) {
@@ -734,7 +735,7 @@ export function ModelRoutingPolicyPanel({
               size="xs"
               variant="primary"
               data-testid="policy-save-btn-top"
-              disabled={saving}
+              disabled={loadingPolicy || saving}
               onClick={() => void handleSavePolicy()}
             >
               {saving ? t("shell.modelPolicy.saving") : t("shell.modelPolicy.save")}
@@ -744,7 +745,7 @@ export function ModelRoutingPolicyPanel({
       </div>
 
       {activeTab === "policy" ? (
-        <div className="space-y-5">
+        <fieldset disabled={loadingPolicy || saving} className="min-w-0 space-y-5">
           {/* Local-first capability summary (desktop client only) */}
           {!isCloudWeb && (
           <div
@@ -1333,7 +1334,7 @@ export function ModelRoutingPolicyPanel({
               </Button>
             </div>
           </div>
-        </div>
+        </fieldset>
       ) : (
         <div className="space-y-3" data-testid="multimodal-catalog-section">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-muted/40 px-3 py-2 text-12">

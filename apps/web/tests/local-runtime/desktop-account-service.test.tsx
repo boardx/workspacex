@@ -101,6 +101,8 @@ it("shows the real account service for B and does not activate an unconfirmed po
   current = "devapp";
   const onPolicySaved = vi.fn();
   renderLocal(<ModelRoutingPolicyPanel onPolicySaved={onPolicySaved} />);
+  expect(screen.getByTestId("policy-save-btn-top")).toBeDisabled();
+  expect(screen.getByTestId("policy-preset-hybrid-cn")).toBeDisabled();
   await waitFor(() => expect(screen.getByTestId("policy-save-btn")).toBeEnabled());
   fireEvent.click(screen.getByTestId("policy-preset-hybrid-cn"));
   expect(screen.getByText(/尚未保存 · B/)).toBeVisible();

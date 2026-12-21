@@ -180,6 +180,7 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
     expect(screen.getByTestId("policy-slot-image-generate")).toBeTruthy();
 
     // Switch to hybrid-cn preset & verify standard billing badge
+    await waitFor(() => expect(screen.getByTestId("policy-preset-hybrid-cn")).toBeEnabled());
     fireEvent.click(screen.getByTestId("policy-preset-hybrid-cn"));
     expect(screen.getByTestId("policy-slot-badge-chat-reasoning").textContent).toBe("标准计费 1x-2x");
 

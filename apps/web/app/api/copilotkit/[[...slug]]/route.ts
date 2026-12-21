@@ -1612,10 +1612,10 @@ function createAuthenticatedAguiFetch(
       if (selectedAgentId) {
         headers.set(COPILOTKIT_V2_SELECTED_AGENT_HEADER, selectedAgentId);
       }
+      // A cached preset stays in forwardedProps as a fallback. Only an explicit
+      // request header can override the desktop gateway's persisted selection.
       if (policyHeader) {
         headers.set("x-workspacex-model-policy", policyHeader);
-      } else if (forwardedPreset) {
-        headers.set("x-workspacex-model-policy", forwardedPreset);
       }
       if (selectedModel) headers.set("x-workspacex-selected-model", selectedModel);
 

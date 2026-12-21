@@ -8,8 +8,6 @@ import { useI18n } from "@/lib/i18n/provider";
 import { ModelRoutingPolicyPanel } from "./model-routing-policy-panel";
 import {
   MODEL_POLICY_PRESETS,
-  loadModelRoutingPolicy,
-  isCloudWebRuntime,
   readCachedModelRoutingPolicy,
   subscribeModelPolicyChange,
   type ModelRoutingPolicy,
@@ -32,9 +30,7 @@ export function LocalModelManagerButton({
 
   React.useEffect(() => {
     setPolicy(readCachedModelRoutingPolicy());
-    const unsubscribe = subscribeModelPolicyChange(setPolicy);
-    if (!isCloudWebRuntime()) void loadModelRoutingPolicy();
-    return unsubscribe;
+    return subscribeModelPolicyChange(setPolicy);
   }, []);
 
   const activePresetMeta = MODEL_POLICY_PRESETS.find((p) => p.id === policy.preset);
