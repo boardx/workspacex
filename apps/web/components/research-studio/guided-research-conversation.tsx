@@ -2,7 +2,11 @@
 import { useI18n } from "@/lib/i18n/provider";
 import * as React from "react";
 import { research as C } from "@repo/contracts";
-import { ChevronDown, Loader2, Send } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeSanitize from "rehype-sanitize";
+import { researchReferenceUrl } from "@/lib/research-report-document";
+import { Check, ChevronDown, Copy, Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { GuidedResearchRuntime as Runtime } from "@/lib/guided-research-api";
@@ -31,11 +35,48 @@ const actions: Record<string, MessageKey> = {
   complete: "research.conversation.action.complete",
 };
 
+const ResearchReply = React.memo(function ResearchReply({ text }: { text: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = React.useState<"copied" | "failed" | null>(null);
+  React.useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), 3000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied("copied");
+    } catch { setCopied("failed"); }
+  }
+  const label = t("research.conversation.copyReply");
+  return <div className="min-w-0 break-words px-2 leading-7 [overflow-wrap:anywhere]" aria-label={t("research.assistant.name")}>
+    <div className="research-reply">
+      <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} components={{
+        img: ({ alt }) => <span>{alt}</span>,
+        a: ({ href, children }) => href && researchReferenceUrl(href)
+          ? <a href={href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{children}</a>
+          : <span>{children}</span>,
+        table: ({ children }) => <div className="overflow-x-auto rounded-xl border" tabIndex={0}>
+          <table className="w-full text-left text-sm leading-6">{children}</table>
+        </div>,
+        pre: ({ children }) => <pre tabIndex={0} className="overflow-x-auto rounded-xl bg-muted p-3 text-sm">{children}</pre>,
+      }}>{text}</ReactMarkdown>
+    </div>
+    <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+      <button type="button" title={label} aria-label={label} onClick={copy}
+        className="grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted focus-visible:outline-ring">
+        {copied === "copied" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+      </button>
+      {copied && <span role="status">{t(copied === "copied" ? "research.history.copied" : "research.history.failed")}</span>}
+    </div>
+  </div>;
+});
+
 function CompactMessage({ item }: { item: Runtime["messages"][number] }) {
   const { t } = useI18n();
-  return <p aria-label={t(item.role === "user" ? "research.conversation.you" : "research.assistant.name")} className={item.role === "user"
-    ? "ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6"
-    : "whitespace-pre-wrap px-2 text-sm leading-6"}>{item.text}</p>;
+  if (item.role !== "user") return <ResearchReply text={item.text} />;
+  return <p aria-label={t("research.conversation.you")} className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-3xl bg-muted px-5 py-3 text-sm leading-6 [overflow-wrap:anywhere]">{item.text}</p>;
 }
 
 function EarlierQuestions({ items }: { items: Runtime["messages"] }) {
@@ -66,11 +107,12 @@ export function GuidedResearchConversation({ node, messages, message, onMessageC
   const { t } = useI18n();
   const messagesArea = React.useRef<HTMLDivElement>(null);
   const followLatest = React.useRef(true);
+  const latestText = messages.at(-1)?.text;
   const composing = React.useRef(false);
   React.useLayoutEffect(() => {
     const area = messagesArea.current;
     if (area && followLatest.current) area.scrollTop = area.scrollHeight;
-  }, [messages.length, proposal?.id, processing]);
+  }, [messages.length, latestText, proposal?.id, processing]);
   const composer = React.useRef<HTMLTextAreaElement>(null);
   React.useLayoutEffect(() => {
     const field = composer.current;

@@ -76,7 +76,7 @@ describe("research report stream UI", () => {
     expect(screen.getByRole("button", { name: "确认研究内容" })).toHaveAttribute("href", "/research/grs-live/import");
     expect(screen.getByRole("button", { name: "研究计划" })).toHaveAttribute("href", "/research/grs-live/plan");
     expect(within(plan.closest("details")!).getByText("政策章节")).toBeVisible();
-    expect(screen.getByTestId("research-execution-elapsed")).toBeVisible();
+    expect(await screen.findByTestId("research-execution-elapsed")).toBeVisible();
     fireEvent.click(timeline.querySelector("summary")!);
     expect(screen.getByTestId("execution-documents")).toBeVisible();
     const review = screen.getByTestId("research-evidence-review");

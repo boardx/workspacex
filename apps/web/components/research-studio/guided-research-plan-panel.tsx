@@ -22,7 +22,7 @@ function PlanSurface({ topic, goal, confirmed, onViewBrief, children }: PlanCont
   const subject = topic?.trim() && topic.trim() !== DEFAULT_RESEARCH_NAME ? topic : goal?.trim();
   const summary = subject && <span className={pending ? "line-clamp-2 min-w-0 break-words" : "min-w-0 break-words"}>{subject}</span>;
   const bubble = "ml-auto flex w-fit max-w-full items-center gap-2 rounded-3xl bg-muted px-5 py-3 text-left";
-  return <section className="mx-auto w-full max-w-3xl space-y-6 px-3"
+  return <section className="mx-auto w-full max-w-3xl space-y-4 px-3"
     data-testid={pending ? "research-step-loading" : "guided-research-plan-panel"}
     data-reference-layout="plan-workspace" aria-busy={pending || undefined}>
     {pending && onViewBrief ? <button type="button" onClick={() => requestLeave(onViewBrief)}
@@ -33,7 +33,7 @@ function PlanSurface({ topic, goal, confirmed, onViewBrief, children }: PlanCont
       <div aria-hidden className="ml-auto h-12 w-2/5 rounded-3xl bg-muted" />}
     <p className="text-base leading-7">{pending ? t("research.loading.outline.description") : t("research.plan.reviewHint")}</p>
     <Card className="research-plan-card rounded-3xl border-0 bg-muted shadow-none">
-      <CardContent className="space-y-5 p-5 text-sm leading-relaxed sm:p-7">
+      <CardContent className="space-y-2 p-4 text-sm leading-relaxed sm:p-6">
         <div role={pending ? "status" : undefined} aria-atomic={pending || undefined} className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-3 text-lg font-medium">
             {pending ? <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden /> : <ListChecks className="size-5" aria-hidden />}
@@ -74,7 +74,7 @@ export function ResearchPlanRecovery({ topic, goal, onViewBrief, disabled, retry
         <p className="break-words font-medium">{topic}</p>
         <p className="line-clamp-3 break-words text-sm leading-relaxed text-muted-foreground">{goal}</p>
         <WorkflowActionBar placement="footer">
-          <WorkflowActionButton className="w-full md:w-auto" variant="outline" onClick={() => requestLeave(onViewBrief)}>{t("research.previous")}</WorkflowActionButton>
+          <WorkflowActionButton className="min-h-11 w-full rounded-full sm:w-auto" variant="outline" onClick={() => requestLeave(onViewBrief)}>{t("research.previous")}</WorkflowActionButton>
           <WorkflowActionButton variant="primary" disabled={disabled} onClick={onSubmit}>
             {t(retry ? "research.live.retry" : "research.live.generatePlan")}
           </WorkflowActionButton>
@@ -103,8 +103,8 @@ export function GuidedResearchPlanPanel({ topic, plan, onConfirm, disabled, onBa
   return <PlanSurface topic={topic}>
     {plan}
     <WorkflowActionBar placement="footer" data-testid="research-plan-actions">
-      {onBack && <WorkflowActionButton className="w-full md:w-auto" variant="outline" onClick={() => requestLeave(onBack)}>{t("research.previous")}</WorkflowActionButton>}
-      <WorkflowActionButton variant="primary" className="rounded-full research-start transition-colors"
+      {onBack && <WorkflowActionButton className="min-h-11 w-full rounded-full sm:w-auto" variant="outline" onClick={() => requestLeave(onBack)}>{t("research.previous")}</WorkflowActionButton>}
+      <WorkflowActionButton variant="primary" className="min-h-11 w-full rounded-full research-start transition-colors sm:w-auto"
         aria-description={t("research.plan.start")} aria-label={t("research.live.generate")} loading={loading} disabled={disabled}
         icon={<ArrowRight className="size-4" aria-hidden />} onClick={onConfirm}>{t("research.plan.start")}</WorkflowActionButton>
     </WorkflowActionBar>

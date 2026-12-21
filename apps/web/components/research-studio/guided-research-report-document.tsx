@@ -36,14 +36,14 @@ export function ResearchReportMarkdown({ text, references, headingPrefix, anchor
             aria-label={label} aria-describedby={id ? scopedFootnote("footnote-label") : undefined} className="text-primary underline">{children}</a>;
         }
         const citation = references.find((item) => citationHref(item.number) === href);
-        if (citation) {
+        if (citation && researchReferenceUrl(citation.url)) {
           const domain = extractHostname(citation.url);
           const tooltip = domain ? `${citation.title} (${domain})` : citation.title;
-          return <sup className="ml-0.5 align-super text-11 leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={tooltip} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} data-citation-domain={domain} className="inline-flex items-center rounded bg-primary/10 px-1 py-0.5 font-medium text-primary no-underline transition-colors hover:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" data-testid="research-inline-citation">{citation.number}</a></sup>;
+          return <sup className="mx-0.5 align-super text-xs leading-none"><a href={citation.url} target="_blank" rel="noopener noreferrer" title={tooltip} aria-label={t("research.report.citation", { number: citation.number, title: citation.title })} data-citation-domain={domain} className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-md bg-primary/10 px-1 py-0.5 tabular-nums font-medium text-primary no-underline transition-colors hover:bg-primary/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" data-testid="research-inline-citation">{citation.number}</a></sup>;
         }
         if (href && /^#research-report-[a-z0-9-]+$/.test(href)) return <a href={`#${anchorPrefix}${href.slice(1)}`} className="text-primary underline">{children}</a>;
         const url = href && researchReferenceUrl(href) ? href : null;
-        return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-primary underline transition-colors hover:decoration-primary">{children}</a> : <span>{children}</span>;
+        return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="break-words text-primary underline underline-offset-4 transition-colors hover:decoration-primary focus-visible:outline-ring">{children}</a> : <span>{children}</span>;
       },
       img: ({ alt }) => <span>{alt}</span>,
       table: ResearchComparison,

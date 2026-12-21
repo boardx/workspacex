@@ -12,7 +12,7 @@ const report = {
     { sectionId: "second", title: "乙", body: "**后文**补充" },
   ],
 };
-function click(name: string) {
+function click(name: string | RegExp) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
@@ -24,9 +24,9 @@ it("counts visible text and sorts without changing the report", () => {
 });
 it("retains answers across questions and clears them on restart", () => {
   render(<Material report={report} format="quiz" />);
-  click("2. 乙");
+  click(/^[A-Z]\. 乙$/);
   expect(screen.getByText(/请再试一次/)).toBeVisible();
-  click("1. 甲");
+  click(/^[A-Z]\. 甲$/);
   click("下一页");
   click("上一页");
   expect(screen.getByText(/回答正确/)).toBeVisible();

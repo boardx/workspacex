@@ -115,7 +115,8 @@ it("matches full-width terms across task, retry, source domain, display title an
   fireEvent.change(search, { target: { value: terms } });
   expect(screen.getByRole("status")).toHaveTextContent("匹配结果 1 / 2");
   expect(screen.queryByText(/电价/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByText("并网条件 · 1 条摘录"));
+  expect(screen.getByText("并网条件").closest("summary")).toHaveTextContent("1 条摘录");
+  fireEvent.click(screen.getByText("并网条件"));
   expect(screen.getByText("检索完成 · Updated EU rules")).toBeVisible();
   expect(screen.getByRole("link", { name: /官方规范 · example\.org/ })).toHaveAttribute("href", state.sources[0]!.url);
   expect(screen.queryByText("未记录检索详情。")).not.toBeInTheDocument();
@@ -131,8 +132,10 @@ it("distinguishes failed searches from evidence gaps and shows the original quer
     status: "failed", errorCode: "RESEARCH_SEARCH_FAILED", searchAttempts: [],
   });
   await openReview(state);
-  fireEvent.click(screen.getByText("储能政策 · 暂无已采纳的核验摘录"));
-  fireEvent.click(screen.getByText("电价趋势 · 检索未成功"));
+  expect(screen.getByText("储能政策").closest("summary")).toHaveTextContent("暂无已采纳的核验摘录");
+  fireEvent.click(screen.getByText("储能政策"));
+  expect(screen.getByText("电价趋势").closest("summary")).toHaveTextContent("检索未成功");
+  fireEvent.click(screen.getByText("电价趋势"));
   expect(screen.getByText("原始检索词 · storage grid policy")).toBeVisible();
   expect(screen.getByText("原始检索词 · historical tariff")).toBeVisible();
   const notices = screen.getAllByText("未记录检索详情。");
@@ -167,5 +170,68 @@ it("resets both review filters and restores focus on click or Escape outside IME
     expect(reset).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByText(/1 条摘录/)).toBeVisible();
+  }
+});
+
+it("matches a source URL path alongside task terms without changing the coverage totals", async () => {
+  const state = runtimeFixture("research");
+  state.tasks[0]!.title = "政策记录";
+  state.tasks.push({ ...state.tasks[0]!, id: "other", title: "市场记录" });
+  const source = state.sources[0]!;
+  state.sources = [
+    { ...source, verifiedExcerpt: "政策摘录", url: "https://example.org/archive/GD-509" },
+    { ...source, id: "other-source", taskId: "other", verifiedExcerpt: "市场摘录", url: "https://example.org/archive/GD-510" },
+  ];
+  const search = await openReview(state);
+  fireEvent.change(search, { target: { value: "记录   ＡＲＣＨＩＶＥ／ＧＤ-５０９" } });
+  expect(screen.getByRole("status")).toHaveTextContent("匹配结果 1 / 2");
+  expect(screen.getByText("政策记录")).toBeVisible();
+  expect(screen.queryByText("市场记录")).not.toBeInTheDocument();
+  expect(screen.getByRole("progressbar")).toHaveAttribute("value", "2");
+});
+
+it("closes a task on Escape without losing its filter, then clears the filter before exiting the review", async () => {
+  const state = runtimeFixture("research");
+  state.sources[0]!.verifiedExcerpt = "政策摘录";
+  const search = await openReview(state);
+  const review = screen.getByText(/检索记录与证据/).closest("summary")!;
+  fireEvent.change(search, { target: { value: "policy" } });
+  const task = screen.getByText("storage grid policy").closest("summary")!;
+  fireEvent.click(task);
+  const link = screen.getByRole("link");
+  link.focus();
+  fireEvent.keyDown(link, { key: "Escape" });
+  expect(task).toHaveFocus();
+  expect(link).not.toBeVisible();
+  expect(search).toHaveValue("policy");
+  search.focus();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(search).toHaveValue("");
+  expect(search).toHaveFocus();
+  fireEvent.keyDown(search, { key: "Escape", repeat: true });
+  expect(search).toBeVisible();
+  fireEvent.keyDown(search, { key: "Escape" });
+  expect(review).toHaveFocus();
+  expect(review.closest("details")).not.toHaveAttribute("open");
+});
+
+it("retains verified records from internal, manual or unavailable sources as text only", async () => {
+  const state = runtimeFixture("research");
+  const source = state.sources[0]!;
+  state.sources = [
+    { ...source, title: "内部文档", url: "http://INTERNAL.workspacex.local./1", verifiedExcerpt: "内部摘录" },
+    { ...source, id: "manual", title: "上传文件", addedByUser: true, verifiedExcerpt: "手动摘录" },
+    { ...source, id: "legacy", title: "历史资料", url: "unavailable", verifiedExcerpt: "历史摘录" },
+    { ...source, id: "file", title: "归档附件", url: "ftp://archive.example.org/file", verifiedExcerpt: "附件摘录" },
+    { ...source, id: "legacy-user", title: "带用户名的来源", url: "https://guest@example.org/doc", verifiedExcerpt: "旧版摘录" },
+  ];
+  await openReview(state);
+  fireEvent.click(screen.getByText("storage grid policy"));
+  expect(screen.getByText("5 条摘录")).toBeVisible();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  for (const record of state.sources) {
+    const quote = screen.getByText(record.title).closest("blockquote");
+    expect(quote).toBeVisible();
+    expect(quote).toHaveTextContent(record.verifiedExcerpt!);
   }
 });

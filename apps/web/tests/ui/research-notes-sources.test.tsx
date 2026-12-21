@@ -78,3 +78,64 @@ it("counts only browsable domains, retaining approved internal and manual eviden
   expect(screen.getByText("Manual evidence")).toBeVisible();
   expect(screen.queryByText("internal.workspacex.local")).not.toBeInTheDocument();
 });
+
+it("orders sections by their plan positions and matches each card number with its verified excerpt", () => {
+  const state = notesFixture();
+  state.outline.reverse();
+  render(<ResearchLiveNotes state={state} />);
+  expect(screen.getAllByRole("heading", { level: 3 }).map(heading => heading.textContent))
+    .toEqual(["政策章节", "市场章节"]);
+  const first = within(screen.getByText("政策章节").closest("section")!);
+  const cards = within(first.getByRole("list")).getAllByRole("link");
+  expect(cards[1]).toHaveAttribute("title", "在新标签页打开《需求预测》");
+  fireEvent.click(first.getByText("查看摘录"));
+  const region = first.getByRole("region", { name: "政策章节的核验摘录" });
+  const figures = within(region).getAllByRole("figure");
+  expect(figures).toHaveLength(cards.length);
+  cards.forEach((card, index) => {
+    const figure = within(figures[index]!);
+    expect(within(card).getByText(String(index + 1))).toBeInTheDocument();
+    expect(figure.getByText(`${index + 1}.`)).toBeVisible();
+    expect(figure.getByRole("link")).toHaveAttribute("href", card.getAttribute("href"));
+  });
+  expect(figures[1]).toHaveTextContent("预测原文。");
+});
+
+it("closes the queries before the excerpts and returns keyboard focus to the correct disclosure", () => {
+  render(<ResearchLiveNotes state={notesFixture()} />);
+  const second = within(screen.getByText("市场章节").closest("section")!);
+  const toggle = second.getByText("查看摘录").closest("summary")!;
+  fireEvent.click(toggle);
+  const region = second.getByRole("region", { name: "市场章节的核验摘录" });
+  region.focus();
+  expect(region).toHaveFocus();
+  const queries = second.getByText(/实际检索词/);
+  fireEvent.click(queries);
+  expect(second.getByText("grid demand")).toBeVisible();
+  queries.focus();
+  fireEvent.keyDown(queries, { key: "Escape" });
+  expect(queries).toHaveFocus();
+  expect(second.getByText("grid demand")).not.toBeVisible();
+  expect(region).toBeVisible();
+  fireEvent.keyDown(queries, { key: "Escape", repeat: true });
+  expect(region).toBeVisible();
+  fireEvent.keyDown(queries, { key: "Escape" });
+  expect(region).not.toBeVisible();
+  expect(toggle).toHaveFocus();
+});
+
+it("keeps verified text from broken or non-web source URLs without offering a web link", () => {
+  const state = runtimeFixture("research");
+  const source = state.sources[0]!;
+  state.sources = [
+    { ...source, title: "旧档案", url: "no longer available", verifiedExcerpt: "存档摘录" },
+    { ...source, id: "file", title: "资料库", url: "ftp://archive.example.net/file", verifiedExcerpt: "附件摘录" },
+  ];
+  render(<ResearchLiveNotes state={state} />);
+  expect(screen.getByText("2 个来源")).toBeVisible();
+  expect(screen.queryByText(/个域名/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("查看摘录"));
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.getByText("存档摘录")).toBeVisible();
+  expect(screen.getByText("附件摘录")).toBeVisible();
+});
