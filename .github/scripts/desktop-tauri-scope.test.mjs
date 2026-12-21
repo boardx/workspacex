@@ -39,8 +39,10 @@ test("manual releases join parallel native and Web builds per OS before publishi
   const commands = (job) => job.steps.map((step) => step.run).join("\n");
   const needs = (job, ...ids) => assert.deepEqual([job.needs].flat().sort(), ids.sort());
   const manual = (job, ...flags) => {
-    const terms = job.if.split(/\s*&&\s*/).map((term) => term.replace(/\s*==\s*true$/, ""));
-    assert.deepEqual(terms.sort(), ["github.event_name == 'workflow_dispatch'", "inputs.build_bundles", ...flags].sort());
+    assert.ok(job?.if, "Expected a manual-only job or build step");
+    const terms = job.if.replaceAll(/\s/g, "").split("&&").map((term) => term.replace(/==true$/, ""));
+    const required = ["github.event_name=='workflow_dispatch'", "inputs.build_bundles", ...flags];
+    assert.deepEqual(terms.sort(), required.sort());
   };
 
   for (const [os, format, input, artifact] of [
@@ -54,6 +56,12 @@ test("manual releases join parallel native and Web builds per OS before publishi
     needs(web, gate);
     needs(bundle, `${os}-rust-tauri`, `${os}-web`);
     for (const job of [native, web, bundle]) assert.ok(job["runs-on"].startsWith(`${os}-`));
+    for (const source of bundle.needs) {
+      assert.ok(bundle.env.BUNDLE_INPUTS.includes(`needs.${source}.outputs.artifact`));
+    }
+    const download = bundle.steps.find((step) => step.uses?.startsWith("actions/download-artifact@"));
+    assert.equal(download.with["artifact-ids"], "${{ env.BUNDLE_INPUTS }}");
+    assert.equal(download.with["digest-mismatch"], "error");
     manual(native.steps.find((step) => /tauri build --no-bundle/.test(step.run)));
     manual(web);
     manual(bundle);
@@ -63,7 +71,7 @@ test("manual releases join parallel native and Web builds per OS before publishi
     assert.match(commands(bundle), /check-thin-client-bundle\.mjs --artifact/);
     if (os === "macos") assert.match(commands(bundle), /codesign --verify/);
     const upload = bundle.steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
-    assert.equal(upload.with.name, artifact);
+    assert.equal(upload?.with.name, artifact);
     assert.equal(publish.with[input], artifact);
   }
   needs(publish, gate, "macos-bundle", "windows-bundle");
