@@ -53,12 +53,12 @@ const keywords: Partial<Record<DisplayType, string>> = {
   cascade: "多级联动 省市区 行政区划 地区", address: "详细地址 收件人 快递 邮寄",
   datetime: "预约 报名", multiple_text: "多个空 多项填空",
   single: "单选题", multi: "多选题", short: "填空 简答", open: "问答 留言 反馈",
-  scale: "态度 同意度 李克特 likert", nps: "净推荐值 净推荐分 推荐度",
+  scale: "态度 同意度 李克特 likert", nps: "净推荐值 净推荐分 推荐度 net promoter score",
   image_single: "图文 方案", image_multi: "图文 方案", matrix_scale: "矩阵评分",
-  amount: "货币 支付 价格 交易 花费 人民币 元 消费 预算 currency price budget",
-  payment: "交易 微信 支付宝 现金 银行卡 wechat alipay cash card",
+  amount: "货币 支付 价格 交易 花费 人民币 元 消费 预算 currency price budget cost spend fee",
+  payment: "交易 微信 支付宝 现金 银行卡 wechat alipay cash card payment method checkout",
   url: "网站 网址 url link", ranking: "排名 先后 次序", phone: "联系方式 电话 手机号",
-  email: "电子信箱", number: "订单 数量", slider: "滑杆 评分 滑条", rating: "打分 满意度 星级",
+  email: "电子信箱", number: "订单 数量", slider: "滑杆 评分 滑条", rating: "打分 满意度 星级 csat satisfaction",
 };
 const searchIndex = new Map(libraryTypes.map(type => [type, canonical([
   type, keywords[type], ...categories.filter(group => group.types.includes(type)).flatMap(group => [group.zh, group.en]), ...(["zh-CN", "en"] as const).flatMap(locale => [
@@ -177,13 +177,14 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
               <span aria-live="polite" className="rounded-control bg-muted px-2 py-1 text-11 text-muted-foreground">
                 {visible.length === libraryTypes.length ? visible.length : `${visible.length} / ${libraryTypes.length}`}{en ? " types" : " 种题型"}
               </span>
-              {showHelp && <span id={helpId} className="text-11 text-muted-foreground">
+              {showHelp && <span id={helpId} className="text-12 text-muted-foreground">
                 {t(visible.length === 1 ? "survey.design.typeInsertHint" : "survey.design.typeNavigateHint")}
               </span>}
+              {showHelp && visible.length > 1 && <span className="hidden text-12 text-muted-foreground lg:inline">{en ? "/ Search" : "/ 搜索"}</span>}
             </div>
             <DialogDescription className="mt-1 flex items-center gap-1 text-12">
               <ArrowDownToLine aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">{after
+              <span title={after ? chapter : undefined} className="truncate">{after
                 ? (en ? `Insert after ${ordinal} in “${chapter}”` : `插入到 ${ordinal} 之后，沿用「${chapter}」章节`)
                 : (en ? "Add the first question" : "添加第一道题目")}</span>
             </DialogDescription>
@@ -208,19 +209,28 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
             </div>
             <select value={category} onChange={event => setCategory(event.target.value)}
               aria-label={en ? "Question category" : "题型分类"} data-testid="kind-filter"
-              className="h-9 max-w-[42%] rounded-control border border-border bg-card px-2 text-13">
+              className={`h-9 max-w-[42%] rounded-control border px-2 text-13 focus-visible:ring-2 focus-visible:ring-ring ${category ? "border-accent-foreground bg-accent text-accent-foreground" : "border-border bg-card"}`}>
               <option value="">{en ? "All types" : "全部分类"}</option>
               {!!used?.size && <option value="used">{en ? "Used here" : "本卷已用"}</option>}
               {categories.map(group => <option key={group.en} value={group.en}>{en ? group.en : group.zh}</option>)}
             </select>
           </div>
         </div>
-        <div ref={grid} tabIndex={-1} onKeyDown={event => navigateTypes(event, grid.current)} className="survey-scrollbar min-h-0 divide-y divide-border overflow-y-auto overscroll-contain px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5">
+        <div ref={grid} aria-keyshortcuts="/" tabIndex={-1} onKeyDown={event => {
+          if (event.key === "/" && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            input.current?.focus();
+            input.current?.select();
+          } else navigateTypes(event, grid.current);
+        }} className="survey-scrollbar min-h-0 divide-y divide-border overflow-y-auto overscroll-contain px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5">
           {results.map(group => (
             <section key={group.en} aria-label={en ? group.en : group.zh}
               className="grid min-w-0 items-center gap-1 py-2 lg:grid-cols-[5rem_minmax(0,1fr)]">
-              <h3 className="px-2 py-1 text-12 font-medium text-muted-foreground">{en ? group.en : group.zh}</h3>
-              <div className="grid min-w-0 gap-1 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="flex items-center gap-1.5 px-2 py-1 lg:flex-wrap">
+                <h3 className="text-13 font-semibold">{en ? group.en : group.zh}</h3>
+                <span className="rounded-control bg-muted px-1.5 text-11 tabular-nums text-muted-foreground">{group.types.length}</span>
+              </div>
+              <div className={`grid min-w-0 gap-1 ${visible.length > 1 ? "sm:grid-cols-2 lg:grid-cols-4" : "rounded-control bg-accent"}`}>
                 {group.types.map(type => {
                   const Icon = questionTypeIcons[type];
                   return (
@@ -231,19 +241,19 @@ export function QuestionLibrary({ open, onOpenChange, after, disabled, onInsert,
                       <span className="min-w-0 flex-1 break-words">
                         <span className="block text-13 font-semibold">{surveyQuestionTypeLabel(type, t)}
                           {category !== "used" && used?.has(type) && (
-                            <span className="ml-1.5 whitespace-nowrap text-11 font-medium text-success">{t("survey.design.typeUsed")}</span>
+                            <span className="ml-1.5 whitespace-nowrap rounded-control bg-accent px-1.5 py-0.5 text-11 font-medium text-accent-foreground">{t("survey.design.typeUsed")}</span>
                           )}
                         </span>
-                        <span className="mt-0.5 block text-11 text-muted-foreground">{surveyQuestionTypeDescription(type, t)}</span>
+                        <span className="mt-1 block text-12 leading-snug text-muted-foreground">{surveyQuestionTypeDescription(type, t)}</span>
                       </span>
-                      <Plus aria-hidden className="invisible size-3.5 shrink-0 text-accent-foreground transition-colors group-hover:visible group-focus-visible:visible" />
+                      <Plus aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-colors [@media(hover:hover)]:invisible group-hover:visible group-hover:text-accent-foreground group-focus-visible:visible group-focus-visible:text-accent-foreground" />
                     </button>
                   );
                 })}
               </div>
             </section>
           ))}
-          {!visible.length && <div className="flex flex-col items-center gap-4 py-12 text-muted-foreground">
+          {!visible.length && <div className="flex flex-col items-center gap-4 px-4 py-12 text-center text-muted-foreground">
             <SearchX aria-hidden className="size-7" />
             <p role="status" className="text-14">{t("survey.design.noMatchingTypes")}</p>
             <div className="flex flex-wrap justify-center gap-2">

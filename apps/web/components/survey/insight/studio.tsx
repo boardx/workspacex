@@ -2,7 +2,7 @@
 
 import { recentRange } from "@/lib/survey/local-range";
 import { useEffect, useId, useRef, useMemo, useState, type ReactNode } from "react";
-import { BriefcaseBusiness, CalendarDays, ChartColumn, FileChartColumn, RefreshCw } from "lucide-react";
+import { BriefcaseBusiness, CalendarDays, ChartColumn, Check, FileChartColumn, RefreshCw } from "lucide-react";
 import { SURVEY_REPORT_SHARE_MIN_SAMPLE as minimum } from "@repo/contracts/survey-report";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -241,10 +241,9 @@ export function InsightStudio({
           </div>
         ) : (
           <span className="text-12 text-muted-foreground">
-            {say(
-              "报告仅保留在当前页面，离开或切换范围前请导出。",
-              "Export before leaving this page or changing the scope.",
-            )}
+            {draft?.exportable && draft.basis === basis
+              ? say("报告仅保留在当前页面，离开或切换范围前请导出。", "Export before leaving this page or changing the scope.")
+              : say("报告草稿仅保留在当前页面。", "This draft is only available on this page.")}
           </span>
         )}
       </div>
@@ -525,13 +524,14 @@ function ReportDialog({
                 key={id}
                 aria-pressed={id === kind}
                 onClick={() => setKind(id)}
-                className={
-                  id === kind
-                    ? "rounded-xl border border-accent-foreground bg-accent p-4 text-left text-accent-foreground"
-                    : "rounded-xl border border-border p-4 text-left"
-                }
+                className={`rounded-card border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:p-4 ${
+                  id === kind ? "border-accent-foreground bg-accent text-accent-foreground" : "border-border hover:bg-muted"
+                }`}
               >
-                <Icon aria-hidden className="mb-2 size-5" />
+                <span className="mb-2 flex items-center justify-between">
+                  <Icon aria-hidden className="size-5" />
+                  {id === kind && <Check aria-hidden className="size-4" />}
+                </span>
                 <strong className="text-14">{names[id]}</strong>
               </button>
             );
@@ -561,7 +561,11 @@ function ReportDialog({
                   {say("还可输入 " + left + " 字", left === 1 ? "1 character left" : left + " characters left")}
                 </span>}
               </div>
-              <Input id={id} value={value} maxLength={limit} aria-required={!!missing || undefined}
+              <Input id={id} value={value} maxLength={limit}
+                placeholder={field !== "objective" ? undefined : kind === "survey"
+                  ? say("例如，比较不同群体的使用体验", "Compare experiences across groups")
+                  : say("例如，确定下季度优先改进项", "Prioritize improvements for next quarter")}
+                aria-required={!!missing || undefined}
                 aria-invalid={!!error || undefined} aria-describedby={error || nearLimit ? id + "-hint" : undefined}
                 onChange={(e) => update(field, e.target.value)} />
               {error && <p id={id + "-hint"} role="alert" className="text-12 text-destructive">{error}</p>}

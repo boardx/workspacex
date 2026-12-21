@@ -85,11 +85,11 @@ function SurveyRow({
     <ResourceCard
       layout="list"
       density="compact"
-      className="h-auto rounded-none border-0 shadow-none transition-colors hover:bg-muted/30"
+      className="h-auto rounded-none border-0 shadow-none transition-colors hover:bg-muted/30 focus-within:bg-muted/30"
       headingLevel={2}
       testId={`survey-card-${item.id}`}
       title={
-        <Link className="block break-words text-14 underline-offset-4 transition-colors hover:underline focus-visible:underline" href={href}>
+        <Link className="block [overflow-wrap:anywhere] text-16 underline-offset-4 transition-colors hover:underline focus-visible:underline" href={href}>
           {item.title}
         </Link>
       }
@@ -118,14 +118,14 @@ function SurveyRow({
           <p className="sr-only">
             {hasHistory && t("survey.library.currentBatch")} {t("survey.library.summary", { questions: titles.length, responses: responseCount, included })}
           </p>
-          <div aria-hidden className="grid grid-cols-3 gap-1 text-center tabular-nums xl:w-64">
+          <div aria-hidden className="grid grid-cols-3 divide-x divide-border text-center tabular-nums xl:w-64">
             {([
               ["survey.library.questions", titles.length],
               [hasHistory ? "survey.library.currentBatch" : "survey.library.responseCount", responseCount],
               ["survey.library.included", included],
             ] as const).map(([key, value]) => (
               <div key={key}>
-                <div className="text-16 font-semibold">{value}</div>
+                <div className={value ? "text-16 font-semibold" : "text-16 text-muted-foreground"}>{value}</div>
                 <div className="text-11 text-muted-foreground">{t(key)}</div>
               </div>
             ))}
@@ -369,7 +369,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
         )}
 
         <section className="min-w-0 space-y-4" aria-label={t("survey.library.myList")} aria-busy={busy || refreshing}>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 lg:gap-3">
             <div className="flex w-full sm:min-w-72 sm:max-w-md sm:flex-1">
               <select aria-label={t("survey.library.scope")} value={scope}
                 onChange={event => setScope(event.target.value as LibrarySearchScope)}
@@ -379,7 +379,7 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
               </select>
               <div className="relative min-w-0 flex-1">
                 <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input ref={searchControl} className="w-full rounded-l-none border-l-0 pl-9 pr-8" aria-label={t("survey.library.search")}
+                <Input ref={searchControl} title={t("survey.library.searchHelp")} className="w-full rounded-l-none border-l-0 pl-9 pr-8" aria-label={t("survey.library.search")}
                   placeholder={t(scope === "all" ? "survey.library.searchHint" : scope === "id" ? "survey.library.idHint" : `survey.library.scope.${scope}`)}
                   aria-describedby={searchHint}
                   onKeyDown={event => {
@@ -439,11 +439,11 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                 <option value="with">{t("survey.library.withResponses")}</option>
                 <option value="none">{t("survey.library.noResponses")}</option>
               </select>
-              <label className="inline-flex min-h-8 items-center gap-2 text-13">
-                <input type="checkbox" checked={reviewOnly} onChange={event => setReviewOnly(event.target.checked)} />
+              <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 px-1 text-13">
+                <input type="checkbox" className="size-4 accent-primary" checked={reviewOnly} onChange={event => setReviewOnly(event.target.checked)} />
                 {t("survey.library.needsReview")}
               </label>
-              {(filtering || scope !== "all") && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("survey.library.clearFilters")}</Button>}
+              {(filtering || scope !== "all") && visibleItems.length > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}>{t("survey.library.clearFilters")}</Button>}
             </>}
           </div>
           {!busy && !error && items.length > 0 && (
@@ -456,9 +456,9 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
                     if (status && !count && !selected) return null;
                     return (
                       <Button key={status ?? "all"} size="sm" variant={selected ? "secondary" : "ghost"}
-                        className={selected ? "bg-muted font-semibold" : undefined} aria-pressed={selected} onClick={() => setStatusFilter(status)}>
+                        className={selected ? "bg-accent font-semibold text-accent-foreground" : undefined} aria-pressed={selected} onClick={() => setStatusFilter(status)}>
                         {t(status ?? "survey.library.all")}
-                        <span className="text-11 tabular-nums text-muted-foreground">{count}</span>
+                        <span className="min-w-5 rounded-full bg-card px-1 text-11 tabular-nums text-muted-foreground">{count}</span>
                       </Button>
                     );
                   })}
@@ -540,7 +540,12 @@ export function LiveSurveyLibrary({ projectId = null, initialCreateOpen = false 
           )}
 
           {!busy && !error && items.length > 0 && visibleItems.length === 0 && (
-            <p role="status" className="rounded-card border border-dashed border-border px-4 py-12 text-center text-muted-foreground">{t("survey.library.noMatches")}</p>
+            <div className="space-y-3 rounded-card border border-dashed border-border bg-card px-4 py-12 text-center">
+              <Search aria-hidden className="mx-auto size-6 text-muted-foreground" />
+              <p role="status" className="text-14 font-medium">{t("survey.library.noMatches")}</p>
+              <p className="mx-auto max-w-md text-12 text-muted-foreground">{t("survey.library.searchHelp")}</p>
+              <Button variant="outline" size="sm" onClick={clearFilters}>{t("survey.library.clearFilters")}</Button>
+            </div>
           )}
           {!busy && !error && items.length === 0 && (
             <div data-testid="empty" className="space-y-3 rounded-card border border-dashed border-border px-5 py-12 text-center">

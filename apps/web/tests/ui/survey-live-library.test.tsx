@@ -40,14 +40,34 @@ describe("LiveSurveyLibrary", () => {
     await waitFor(()=>expect(push).toHaveBeenCalledWith('/studio/survey/created/design'));
     expect(request).toHaveBeenLastCalledWith('/surveys',expect.objectContaining({method:'POST',body:expect.objectContaining({title:'产品调研',tags:['产品'],questions:[]})}),expect.anything());
   });
+  it("keeps an implicit blank submit in the dialog without sending a request or replacing the name hint", () => {
+    const onCreated = vi.fn();
+    const onOpenChange = vi.fn();
+    render(<CreateSurveyDialog open onOpenChange={onOpenChange} onCreated={onCreated} />);
+    const name = screen.getByRole("textbox", { name: "问卷名称" });
+    fireEvent.change(name, { target: { value: "   " } });
+    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+    // jsdom does not dispatch the implicit submit for Enter.
+    fireEvent.keyDown(name, { key: "Enter" });
+    fireEvent.submit(name.closest("form")!);
+    expect(name).toHaveAccessibleDescription("名称不能只含空格");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
   it("sends a non-anonymous draft only when deliberately selected", async () => {
     request.mockResolvedValueOnce([]).mockResolvedValueOnce(survey({ id: "identified", publication: null }));
     render(<LiveSurveyLibrary initialCreateOpen />);
     await screen.findByRole("dialog", { name: "新建问卷" });
     const privacy = screen.getByRole("checkbox", { name: "匿名填写" });
     expect(privacy).toBeChecked();
+    expect(privacy).toHaveAccessibleDescription(/避免询问姓名/);
     fireEvent.click(privacy);
     expect(privacy).not.toBeChecked();
+    expect(privacy).toHaveAccessibleDescription(/创建后无法更改.*单独询问联系方式/);
+    expect(screen.getByText(/单独询问联系方式/)).toHaveAttribute("aria-live", "polite");
     fireEvent.change(screen.getByLabelText("问卷名称"), { target: { value: "报名" } });
     fireEvent.click(screen.getByRole("button", { name: "下一步" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/studio/survey/identified/design"));
@@ -234,11 +254,22 @@ describe("LiveSurveyLibrary", () => {
     request.mockResolvedValueOnce([survey(), survey({ id: "survey-2", title: "员工体验" })]);
     render(<LiveSurveyLibrary />);
     await screen.findByTestId("survey-card-survey-1");
-    fireEvent.change(screen.getByLabelText("搜索问卷"), { target: { value: "不存在的问卷" } });
+    const search = screen.getByLabelText("搜索问卷");
+    const scope = screen.getByRole("combobox", { name: "搜索范围" });
+    const sorting = screen.getByRole("combobox", { name: "问卷排序" });
+    fireEvent.change(sorting, { target: { value: "name" } });
+    fireEvent.change(scope, { target: { value: "title" } });
+    fireEvent.change(search, { target: { value: "不存在的问卷" } });
     expect(screen.getByRole("status", { name: "问卷数量" })).toHaveTextContent("匹配 0 / 共 2 个问卷");
     expect(screen.queryByRole("heading", { name: "为该问卷设计报告模板" })).not.toBeInTheDocument();
-    expect(screen.getByText("没有符合筛选条件的问卷")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+    const empty = within(screen.getByText("没有符合筛选条件的问卷").parentElement!);
+    expect(empty.getByText(/Esc 清除搜索/)).toBeVisible();
+    fireEvent.click(empty.getByRole("button", { name: "清除筛选" }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(scope).toHaveValue("all");
+    expect(sorting).toHaveValue("name");
+    expect(request).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status", { name: "问卷数量" })).toHaveTextContent("共 2 个问卷");
     expect(screen.getByTestId("survey-card-survey-1")).toBeVisible();
   });

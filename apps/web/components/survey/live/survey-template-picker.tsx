@@ -56,14 +56,14 @@ function TemplatePreview({ source, adoptName }: { source: Template; adoptName?: 
   const logic = questions.filter(hasLogic).length;
   const report = source.template;
   return <section aria-label={t("survey.create.templatePreview")} className="flex min-w-0 flex-col rounded-container border border-border text-12">
-    <header className="space-y-1.5 border-b border-border p-3">
+    <header className="space-y-1.5 rounded-t-container border-b border-border bg-muted/30 p-3">
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <span className="font-medium text-primary">{t("survey.create.templatePreview")}</span>
-        <span className="text-muted-foreground">{t("survey.create.templateSize", {
+        <span className="font-medium tabular-nums text-accent-foreground">{t("survey.create.templateSize", {
           count: questions.length, required: questions.filter(q => q.required).length,
         })}</span>
       </div>
-      <h3 className="break-words text-14 font-semibold">{source.title}</h3>
+      <h3 className="break-words text-16 font-semibold">{source.title}</h3>
       {source.description && <p className="break-words text-muted-foreground">{source.description}</p>}
       {(pages > 1 || logic > 0) && <p className="text-muted-foreground">{locale === "en"
         ? `${pages} page(s) · ${logic} question(s) with logic`
@@ -78,10 +78,10 @@ function TemplatePreview({ source, adoptName }: { source: Template; adoptName?: 
     </header>
     <ol key={source.id} tabIndex={0} className="survey-scrollbar max-h-60 flex-1 divide-y divide-border overflow-y-auto break-words px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
       {questions.map((q, index) => <li key={q.id} className="space-y-1.5 py-3">
-        {q.chapterId && q.chapterId !== questions[index-1]?.chapterId && <p className="font-semibold text-primary">{q.chapterId}</p>}
+        {q.chapterId && q.chapterId !== questions[index-1]?.chapterId && <p className="rounded-control bg-muted px-2 py-1 font-semibold text-foreground">{q.chapterId}</p>}
         <div className="flex items-start justify-between gap-2">
-          <strong className="min-w-0 text-13 font-medium">Q{index+1}　{q.title}{q.required && <span className="ml-1 text-destructive">*</span>}</strong>
-          <span className="shrink-0 text-muted-foreground">{surveyQuestionTypeLabel(q.config?.preset ?? q.type, t)}</span>
+          <strong className="min-w-0 text-13 font-medium">Q{index+1}　{q.title}{q.required && <span className="ml-1 text-destructive"><span aria-hidden>*</span><span className="sr-only">{locale === "en" ? "Required" : "必答"}</span></span>}</strong>
+          <span className="shrink-0 rounded-control bg-muted px-1.5 py-0.5 text-11 text-muted-foreground">{surveyQuestionTypeLabel(q.config?.preset ?? q.type, t)}</span>
         </div>
         <ul className="grid gap-1 text-muted-foreground sm:grid-cols-2">
           {surveyChoices(q).map(({ id, label }) => {
@@ -184,8 +184,8 @@ export function SurveyTemplatePicker({
                 setGroupFilter(group);
                 if (source && !entries.includes(source)) onSelect("");
               }}>{t(group)} · {entries.length}</Button>)}
-            <label className="flex cursor-pointer items-center gap-1.5 px-2 text-12">
-              <input type="checkbox" className="accent-primary" checked={logicOnly} onChange={event => {
+            <label className="flex min-h-8 cursor-pointer items-center gap-1.5 px-2 text-13">
+              <input type="checkbox" className="size-4 cursor-pointer accent-primary" checked={logicOnly} onChange={event => {
                 setLogicOnly(event.target.checked);
                 if (event.target.checked && source && !details(source).some(hasLogic)) onSelect("");
               }}/>
@@ -201,26 +201,39 @@ export function SurveyTemplatePicker({
               : "↓ 浏览 · 单个结果按回车选择 · Esc 清空搜索"}</span>
           </div>
           {!loading && !results.length && (
-            <div role="status" className="flex flex-wrap items-center gap-2 text-13">
+            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed p-4 text-13">
               {t("survey.create.noTemplates")}
               <Button size="sm" type="button" variant="outline" onClick={() => { setQuery(""); setGroupFilter(""); setLogicOnly(false); search.current?.focus(); }}>
                 {t("survey.create.resetQuery")}
               </Button>
             </div>
           )}
-          <div ref={resultsList} className="survey-scrollbar grid max-h-44 min-w-0 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2 md:max-h-80">
+          <div ref={resultsList} className="survey-scrollbar grid max-h-44 min-w-0 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2 md:max-h-80"
+            onKeyDown={event => {
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              const entries = Array.from(event.currentTarget.querySelectorAll("button"));
+              const index = entries.indexOf(event.target as HTMLButtonElement);
+              if (index < 0) return;
+              const target = event.key === "Home" ? entries[0] : event.key === "End" ? entries.at(-1) :
+                event.key === "ArrowDown" ? entries[index + 1] :
+                event.key === "ArrowUp" ? entries[index - 1] ?? search.current : null;
+              if (target) {
+                event.preventDefault();
+                target.focus();
+              }
+            }}>
             {filtered.map(([group, entries]) => entries.map(entry => {
               const selected = entry.id === source?.id;
               const Icon = group === "survey.create.builtinGroup" ? LayoutTemplate : FileText;
               return <button key={entry.id} type="button" aria-pressed={selected} onClick={() => onSelect(entry.id)}
-                className={`space-y-1.5 rounded-container border p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? "border-primary bg-accent" : "border-border hover:border-primary"}`}>
-                <span className="flex items-center gap-2 text-12 text-muted-foreground">
+                className={`flex min-w-0 flex-col gap-1.5 rounded-container border p-3 transition-colors only:col-span-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? "border-accent-foreground bg-accent" : "border-border hover:border-primary"}`}>
+                <span className="flex w-full items-center gap-2 text-12 text-muted-foreground">
                   <Icon className="size-4 text-primary" aria-hidden/>
                   {t("survey.workspace.questionCount", { count: details(entry).length })}
                   {selected && <CheckCircle2 className="ml-auto size-4 text-primary" aria-hidden/>}
                 </span>
-                <strong className="block break-words text-14 font-semibold">{entry.title}</strong>
-                <span className="line-clamp-2 break-words text-12 text-muted-foreground">{entry.description}</span>
+                <strong className="block max-w-full break-words text-14 font-semibold">{entry.title}</strong>
+                <span className={`max-w-full break-words text-12 leading-relaxed text-muted-foreground ${results.length > 1 ? "line-clamp-2" : ""}`}>{entry.description}</span>
               </button>;
             }))}
           </div>

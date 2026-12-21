@@ -31,6 +31,7 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
   const followTemplateName = React.useRef(false);
   const focusAdoptedName = React.useRef(false);
   const nameHint = React.useId();
+  const privacyHint = React.useId();
   const blankName = !!name && !name.trim();
   React.useLayoutEffect(() => {
     if (focusAdoptedName.current) {
@@ -61,7 +62,7 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
   const waitingForSelection = mode === "template" && picker.loading && !source;
   function allTags(){return [...commitDraft(tags,pendingTag,TAG_LIMITS)];}
   async function create(event:React.FormEvent){
-    event.preventDefault();if(lock.current||waitingForSelection)return;setError(null);
+    event.preventDefault();if(lock.current||waitingForSelection||!name.trim())return;setError(null);
     if(mode==="template" && (!source || !source.questions.length)){setError({key:"survey.create.templateRequired"});templateSelect.current?.focus();return;}
     const parsed=SurveyDraftInputSchema.safeParse({title:name,tags:allTags(),
       ...(mode==="template" && source ? copySurveyTemplate(source) : {
@@ -104,12 +105,12 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
       <label className="block min-w-0 space-y-2 text-13 font-medium">
         <span className="flex flex-wrap justify-between gap-1">
           <span>{t("survey.create.name")} <span aria-hidden="true" className="text-destructive">*</span></span>
-          <span id={nameHint} className={blankName || name.length === NAME_LIMIT ? "text-12 text-warning" : "text-12 tabular-nums text-muted-foreground"}>
+          <span id={nameHint} aria-live="polite" className={blankName || name.length === NAME_LIMIT ? "text-12 text-warning" : "text-12 tabular-nums text-muted-foreground"}>
             {blankName ? (locale === "en" ? "Enter a name, not just spaces." : "名称不能只含空格") :
               NAME_LIMIT && <>{name.length === NAME_LIMIT && (locale === "en" ? "Limit reached · " : "已达上限 · ")}{name.length}/{NAME_LIMIT}</>}
           </span>
         </span>
-        <Input ref={nameField} aria-label={t("survey.create.name")} disabled={busy}
+        <Input ref={nameField} placeholder={locale === "en" ? "e.g. Quarterly team survey" : "例如，季度团队体验调研"} aria-label={t("survey.create.name")} disabled={busy}
           aria-required="true" aria-invalid={blankName || undefined} aria-describedby={nameHint}
           maxLength={NAME_LIMIT ?? undefined} value={name}
           onChange={event => { followTemplateName.current = false; setName(event.target.value); }} />
@@ -135,19 +136,19 @@ export function CreateSurveyDialog({open,onOpenChange,onCreated,knownTags,onRetu
           }}
         />
       )}
-      <div className="rounded-lg border border-border bg-muted/30 p-4">
-        <label className="flex cursor-pointer items-center gap-2 text-13 font-medium">
-          <input type="checkbox" className="accent-primary" aria-describedby="survey-privacy-hint" disabled={busy} checked={anonymous} onChange={event => setAnonymous(event.target.checked)} />
+      <div className={`rounded-card border px-4 pb-3 pt-1 ${anonymous ? "border-border bg-muted/30" : "border-warning/40 bg-warning-tint text-warning-tint-foreground"}`}>
+        <label className="flex min-h-10 cursor-pointer items-center gap-2 text-13 font-medium">
+          <input type="checkbox" className="size-4 cursor-pointer accent-primary" aria-describedby={privacyHint} disabled={busy} checked={anonymous} onChange={event => setAnonymous(event.target.checked)} />
           {t("survey.workspace.anonymous")}
         </label>
-        <p id="survey-privacy-hint" className="mt-1.5 text-12 leading-relaxed text-muted-foreground">
+        <p id={privacyHint} aria-live="polite" className={`pl-6 text-12 leading-relaxed ${anonymous ? "text-muted-foreground" : ""}`}>
           {t(anonymous ? "survey.workspace.anonymousHint" : "survey.workspace.collectPrivacy")}
         </p>
       </div>
-      {error&&<p id={templateErrorId} role="alert" className="text-13 text-destructive">{displaySurveyMessage(error,t,locale)}</p>}
       </div>
+      {error && <p id={templateErrorId} role="alert" className="max-h-24 shrink-0 overflow-y-auto break-words px-4 py-2 text-13 text-destructive sm:px-6">{displaySurveyMessage(error,t,locale)}</p>}
       <WorkflowActionBar className="shrink-0 border-t border-border px-4 py-3 sm:px-6">
-        <span aria-live="polite" className="mr-auto min-w-0 flex-1 text-12 text-muted-foreground">
+        <span aria-live="polite" className="mr-auto min-w-0 basis-full text-12 sm:flex-1 text-muted-foreground">
           {mode === "ai" ? (locale === "en" ? "Review the AI proposal before creating a draft." : "先与 AI 迭代，采用后创建草稿") :
             mode === "template" ? (locale === "en" ? "Next creates an editable copy." : "下一步将复制模板为草稿") :
               (locale === "en" ? "Next creates a blank draft." : "下一步将创建空白草稿")}

@@ -65,6 +65,29 @@ it("finds an attached report and section across fields, resets scroll and opens 
   expect(within(preview).getByText("支付方式")).toBeVisible();
 });
 
+it("navigates the filtered template cards and returns to search without changing the selection", async () => {
+  render(<SurveyTemplateDialog open onApply={vi.fn()} onOpenChange={vi.fn()}/>);
+  await screen.findByRole("option", { name: sample.title });
+  type("区结账体验");
+  const first = button(/北区结账体验/);
+  const last = button(/南区结账体验/);
+  search().focus();
+  fireEvent.keyDown(search(), { key: "ArrowDown" });
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: "End" });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: "Home" });
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: "ArrowDown" });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: "ArrowUp" });
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: "ArrowUp" });
+  expect(search()).toHaveFocus();
+  expect(search()).toHaveValue("区结账体验");
+  expect(screen.getByRole("combobox")).toHaveValue("");
+});
+
 it("filters conditional templates, drops hidden selections, and clears the logic filter via empty results", async () => {
   render(<I18nProvider initialLocale="en"><SurveyTemplateDialog open onApply={vi.fn()} onOpenChange={vi.fn()}/></I18nProvider>);
   await screen.findByRole("option", { name: sample.title });

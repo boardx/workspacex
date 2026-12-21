@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { matchesChapter, manuscript } from "./manuscript";
-import { Undo2, Redo2, ChevronLeft, Download, FilePenLine, Printer } from "lucide-react";
+import { Undo2, Redo2, ChevronLeft, Download, FilePenLine, Printer, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -19,12 +19,13 @@ function Content({ block, en, canShare }: { block: Block; en: boolean; canShare:
     return (
       <figure className="space-y-2">
         <h3 className="text-14 font-semibold">{block.title}</h3>
-        <div className="overflow-auto">
-          <table className="w-full min-w-[450px] table-fixed border-collapse text-left text-13">
+        <div tabIndex={0} role="region" aria-label={block.title}
+          className="overflow-auto rounded-control border border-border focus-visible:ring-2 focus-visible:ring-ring">
+          <table aria-label={block.title} className="w-full min-w-[450px] table-fixed border-collapse text-left text-13">
             <thead>
               <tr>
                 {block.headers.map((h, i) => (
-                  <th
+                  <th scope="col"
                     className="bg-muted p-2 font-semibold"
                     style={{ width: block.widths[i] ? block.widths[i] + "%" : undefined }}
                     key={i}
@@ -517,14 +518,16 @@ export function Reader({
         </div>
       </div>
       {stale && (
-        <p role="status" className="text-13 text-warning">
+        <p role="status" className="flex items-start gap-2 rounded-control bg-warning-tint px-3 py-2 text-13 leading-5 text-warning-tint-foreground">
+          <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           {en
             ? "Results changed. Your edits are still here. Copy your notes, then create a new report to export current results."
             : "统计结果已更新，当前编辑内容已保留。请先复制需要保留的文字，再点「新建报告」重新生成后导出。"}
         </p>
       )}
       {!stale && !exportable && (
-        <p role="status" className="text-13 text-warning">
+        <p role="status" className="flex items-start gap-2 rounded-control bg-warning-tint px-3 py-2 text-13 leading-5 text-warning-tint-foreground">
+          <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
           {en
             ? "Small results in this report prevent exporting. Internal review only."
             : "报告中含有低于披露门槛的分组、选项或日期，仅供内部查看，已停用导出。"}
@@ -544,8 +547,13 @@ export function Reader({
         ? `Preparing ${formatNames[preparing]}… Keep this page open.`
         : `正在准备 ${formatNames[preparing]}，请保持当前页面打开。`}</p>}
       <div className="mx-auto grid max-w-6xl items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
-        <nav aria-label={toc} className="sticky top-0 z-10 min-w-0 bg-background py-2 lg:top-4">
-          <h2 className="mb-3 hidden px-3 text-16 font-semibold lg:block">{toc}</h2>
+        <nav aria-label={toc} className="top-0 z-10 min-w-0 bg-background py-2 lg:top-4 [@media(min-height:36rem)]:sticky">
+          <div className="mb-3 hidden items-center justify-between px-2 lg:flex">
+            <h2 className="text-16 font-semibold">{toc}</h2>
+            <span className="text-12 tabular-nums text-muted-foreground">
+              {number(selected)} / {paper.chapters.length}
+            </span>
+          </div>
           <Input
             ref={chapterSearch}
             type="search"
@@ -557,6 +565,11 @@ export function Reader({
             onBlur={() => setCursor(undefined)}
             onKeyDown={e => chapterKey(e)}
           />
+          {!query.trim() && candidate === undefined && (
+            <p className="mb-2 hidden px-2 text-12 text-muted-foreground lg:block">
+              {en ? "↑ ↓ Select · Enter to jump" : "↑ ↓ 选择章节 · 回车跳转"}
+            </p>
+          )}
           {query.trim() && !matches.length ? (
             <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
               <p role="status" className="text-12 text-muted-foreground">{en ? "No matching chapters" : "没有匹配的章节"}</p>
@@ -572,7 +585,7 @@ export function Reader({
             </p>
           )}
           <select
-            className="h-10 w-full rounded-lg border border-border bg-card px-2 text-14 lg:hidden"
+            className="h-11 w-full rounded-control border border-border bg-card px-2 text-14 disabled:hidden lg:hidden"
             aria-label={toc}
             disabled={!matches.length}
             value={candidate ?? (matches.includes(selected) ? selected : "")}
@@ -592,10 +605,11 @@ export function Reader({
                 ),
             )}
           </select>
-          <div className="mt-2 flex items-center justify-between gap-1">
+          <div className="mt-2 flex items-center justify-between gap-1 max-lg:[&>button]:min-h-10 max-lg:[&>button]:min-w-10">
             <Button
               size="sm"
               variant="ghost"
+              className={!matches.length ? "hidden" : undefined}
               aria-label={en ? "Previous chapter" : "上一章"}
               disabled={!matches.some((i) => i < selected)}
               onClick={() => navigate(matches.filter((i) => i < selected).at(-1)!)}
@@ -616,6 +630,7 @@ export function Reader({
             <Button
               size="sm"
               variant="ghost"
+              className={!matches.length ? "hidden" : undefined}
               aria-label={en ? "Next chapter" : "下一章"}
               disabled={!matches.some((i) => i > selected)}
               onClick={() => navigate(matches.find((i) => i > selected)!)}
@@ -623,7 +638,7 @@ export function Reader({
               →
             </Button>
           </div>
-          <div ref={chapterList} className="hidden max-h-[60vh] space-y-1 overflow-y-auto lg:block">
+          <div ref={chapterList} className="hidden max-h-[60vh] space-y-1 overflow-y-auto [overflow-wrap:anywhere] lg:block">
             {paper.chapters.map(
               (c, i) =>
                 matches.includes(i) && (
@@ -661,7 +676,7 @@ export function Reader({
             <span> {paper.subtitle} </span>
             <span className="ml-auto"> {paper.date}</span>
           </div>
-          <h1 className="mb-2 mt-5 text-24 font-semibold leading-snug sm:text-30">{paper.title}</h1>
+          <h1 className="mb-2 mt-5 text-balance text-24 font-semibold leading-snug sm:text-30">{paper.title}</h1>
           <p className="mb-4 text-13 text-muted-foreground">{paper.audience + "　 /　 " + paper.scope}</p>
           <GraphicView graphic={paper.cover} en={en} />
           <p className="mt-5 whitespace-pre-line border-l-4 border-accent-foreground pl-4 font-medium">
@@ -672,13 +687,13 @@ export function Reader({
               key={i}
               data-index={i}
               tabIndex={-1}
-              className="scroll-mt-48 lg:scroll-mt-16 space-y-4 pt-8 focus-visible:ring-2 focus-visible:ring-ring"
+              className="mt-8 scroll-mt-56 space-y-4 border-t border-border pt-6 focus-visible:ring-2 focus-visible:ring-ring lg:scroll-mt-16"
             >
               <div style={{ breakInside: "avoid", breakAfter: "avoid" }}>
                 <p className="text-13 font-semibold text-accent-foreground">
                   {number(i) + "　/　" + chapter.label}
                 </p>
-                <h2 className="mt-1 text-20 font-semibold">{chapter.title}</h2>
+                <h2 className="mt-1 text-balance text-20 font-semibold leading-snug">{chapter.title}</h2>
               </div>
               {chapter.blocks.map((block, j) => (
                 <Content key={j} block={block} en={en} canShare={exportable && !stale && !busy} />

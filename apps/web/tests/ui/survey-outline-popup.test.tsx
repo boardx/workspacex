@@ -19,6 +19,30 @@ it('keeps toolbox separate and opens a searchable outline from toolbar, selectin
  await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
  await waitFor(()=>expect(document.activeElement).toHaveAttribute('data-survey-question-id','q2'));
 });
+it('skips collapsed chapters during keyboard navigation and restores their rows on expansion', () => {
+  const changed = vi.fn();
+  const questions = ['姓名', '城市', '建议'].map((title, i) => ({
+    ...createSurveyQuestion('short', 'q' + (i + 1), i + 1), title, chapterId: '章节' + (i + 1),
+  }));
+  render(<SurveyQuestionEditor studioLayout questions={questions} onChange={changed} />);
+  const sidebar = within(screen.getByTestId('survey-designer-toolbox'));
+  const first = sidebar.getByRole('button', { name: '选择题目 1：姓名' });
+  const middle = sidebar.getByRole('button', { name: '选择题目 2：城市' });
+  const last = sidebar.getByRole('button', { name: '选择题目 3：建议' });
+  const summary = sidebar.getByText('章节2');
+  fireEvent.click(summary);
+  expect(middle).not.toBeVisible();
+  first.focus();
+  fireEvent.keyDown(first, { key: 'ArrowDown' });
+  expect(last).toHaveFocus();
+  fireEvent.keyDown(last, { key: 'ArrowUp' });
+  expect(first).toHaveFocus();
+  fireEvent.click(summary);
+  expect(middle).toBeVisible();
+  fireEvent.keyDown(first, { key: 'ArrowDown' });
+  expect(middle).toHaveFocus();
+  expect(changed).not.toHaveBeenCalled();
+});
 it('keeps reordering inside the popup',()=>{
  const changed=vi.fn();function Editor(){const [q,setQ]=React.useState(initial);return <SurveyQuestionEditor studioLayout questions={q} onChange={next=>{changed(next);setQ(next)}}/>;}render(<Editor/>);
  fireEvent.click(screen.getByRole('button',{name:'题目大纲'}));

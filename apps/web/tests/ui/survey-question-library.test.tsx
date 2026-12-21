@@ -96,6 +96,24 @@ it("enables keyboard insertion only for a unique completed, non-IME query on a n
   expect(within(screen.getByRole("dialog")).getByLabelText("题型")).toHaveValue("amount");
 });
 
+it("finds rating by CSAT and selects the query on slash from a result without inserting it", () => {
+  const { onChange } = editor();
+  click("选择题型");
+  const input = screen.getByTestId("kind-search") as HTMLInputElement;
+  searchTypes("CSAT");
+  const rating = screen.getByTestId("add-kind-rating");
+  expect(screen.getAllByTestId(/^add-kind-/)).toEqual([rating]);
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  expect(rating).toHaveFocus();
+  fireEvent.keyDown(rating, { key: "/", ctrlKey: true });
+  expect(rating).toHaveFocus();
+  fireEvent.keyDown(rating, { key: "/" });
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("CSAT");
+  expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4]);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
 it("stores column layout and provides a dedicated logic panel for the selected question", () => {
   const { latest } = editor([source(), end()]);
   click("双列");

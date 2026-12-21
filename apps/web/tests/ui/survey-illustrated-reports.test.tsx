@@ -166,6 +166,8 @@ it("preserves in-progress edits on refresh and blocks stale exports until regene
   expect(screen.getByLabelText("执行摘要")).toHaveValue("保留这段解读");
   fireEvent.click(button("保存修改"));
   expect(screen.getByText(/统计结果已更新/)).toBeVisible();
+  expect(screen.getByText("报告草稿仅保留在当前页面。")).toBeVisible();
+  expect(screen.queryByText(/切换范围前请导出/)).toBeNull();
   expect(screen.getByTestId("survey-insight-paper")).toHaveTextContent("保留这段解读");
   expect(button("导出 Word")).toBeDisabled();
   expect(button(/打印/)).toBeDisabled();
