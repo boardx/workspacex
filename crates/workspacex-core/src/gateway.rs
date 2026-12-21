@@ -52,6 +52,7 @@ use crate::updater::{
 use crate::voice;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
+mod chat_dictation;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_ollama;
 pub(crate) mod ollama_chat;
@@ -114,6 +115,7 @@ pub(crate) struct GatewayState {
     pub(crate) policy: Arc<PolicyStore>,
     pub(crate) local_workspace: Arc<crate::local_api::LocalWorkspaceStore>,
     active_recordings: StdMutex<HashMap<String, realtime_asr::ActiveRecording>>,
+    chat_dictation: chat_dictation::Dictation,
     models_dir: PathBuf,
     pub(crate) data_root_dir: PathBuf,
     persist_runtime_mode: bool,
@@ -2112,20 +2114,35 @@ async fn core_audio_transcribe(
                     .into_response();
             }
         };
-        let mut audio_b64 = String::new();
+        let mut audio = None;
+        let mut local_dictation = None;
         let mut mime_type: Option<String> = None;
         let mut language: Option<String> = None;
-        while let Ok(Some(field)) = multipart.next_field().await {
+        loop {
+            // Never route a partially parsed local-only request to an upstream.
+            let field = match multipart.next_field().await {
+                Ok(Some(field)) => field,
+                Ok(None) => break,
+                Err(_) => return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": "Invalid audio form" })),
+                ).into_response(),
+            };
             let name = field.name().unwrap_or("").to_string();
-            if name == "file" || name == "audio" {
+            if name == "local_dictation" {
+                if local_dictation.is_some() {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "ok": false, "error": "Duplicate local_dictation flag" })),
+                    ).into_response();
+                }
+                local_dictation = Some(field.text().await.unwrap_or_default());
+            } else if name == "file" || name == "audio" {
                 if mime_type.is_none() {
                     mime_type = field.content_type().map(|s| s.to_string());
                 }
                 match field.bytes().await {
-                    Ok(bytes) => {
-                        use base64::Engine;
-                        audio_b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
-                    }
+                    Ok(bytes) => audio = Some(bytes),
                     Err(e) => {
                         return (
                             StatusCode::BAD_REQUEST,
@@ -2150,8 +2167,22 @@ async fn core_audio_transcribe(
                 }
             }
         }
+        if let Some(mode) = local_dictation {
+            let wav = match (mode.as_str(), audio) {
+                ("prepare", None) => None,
+                ("1", Some(bytes)) => Some(bytes),
+                _ => return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({ "ok": false, "error": "Invalid local dictation request" })),
+                ).into_response(),
+            };
+            return transcription_response(
+                state.chat_dictation.submit(&state, wav, language.as_deref().unwrap_or("auto")).await,
+            );
+        }
+        use base64::Engine;
         LocalTranscribeRequest {
-            audio_base64: audio_b64,
+            audio_base64: base64::engine::general_purpose::STANDARD.encode(audio.unwrap_or_default()),
             mime_type,
             language,
         }
@@ -2277,7 +2308,11 @@ async fn core_audio_transcribe(
     }
 
     let lang = body.language.as_deref().unwrap_or("auto");
-    match transcribe_audio_local_first_with_aliyun_fallback(&state, raw_b64, lang).await {
+    transcription_response(transcribe_audio_local_first_with_aliyun_fallback(&state, raw_b64, lang).await)
+}
+
+fn transcription_response(result: Result<(&'static str, String), voice::VoiceError>) -> Response {
+    match result {
         Ok((engine, text)) => Json(json!({
             "ok": true,
             "engine": engine,
@@ -4062,6 +4097,7 @@ pub async fn start_gateway_with_template_store(
         policy,
         local_workspace,
         active_recordings: StdMutex::default(),
+        chat_dictation: chat_dictation::Dictation::new(),
         models_dir,
         data_root_dir,
         persist_runtime_mode: !use_in_memory_workspace,

@@ -42,11 +42,14 @@ function readRemembered(): string | null {
 }
 
 export interface UseAudioInputDevicesDeps {
+  /** 只有提供输入设备选择的界面才枚举和监听设备。 */
+  readonly enabled?: boolean;
   /** 测试注入口：替换真实的设备枚举。 */
   readonly enumerate?: () => Promise<AudioInputDevice[]>;
 }
 
 export function useAudioInputDevices(deps: UseAudioInputDevicesDeps = {}): UseAudioInputDevicesResult {
+  const enabled = deps.enabled ?? true;
   const [devices, setDevices] = React.useState<readonly AudioInputDevice[]>([]);
   const [remembered, setRemembered] = React.useState<string | null>(() => readRemembered());
   const enumerateRef = React.useRef(deps.enumerate);
@@ -61,6 +64,7 @@ export function useAudioInputDevices(deps: UseAudioInputDevicesDeps = {}): UseAu
   }, []);
 
   React.useEffect(() => {
+    if (!enabled) return;
     refresh();
     const media = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
     if (!media?.addEventListener) return;
@@ -68,7 +72,7 @@ export function useAudioInputDevices(deps: UseAudioInputDevicesDeps = {}): UseAu
     const onChange = () => refresh();
     media.addEventListener("devicechange", onChange);
     return () => media.removeEventListener("devicechange", onChange);
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   const select = React.useCallback((deviceId: string | null) => {
     setRemembered(deviceId);

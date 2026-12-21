@@ -5,9 +5,8 @@
  * 能实时把语音转成文字填进输入框，转录过程中用户能看到实时文字更新（不是录完一段才整体填入），
  * 且转录结果可编辑后再发送"。
  *
- * 底层是服务端代理的 `WS /chat/asr-draft`（`live-asr-draft.ts` → 阿里云百炼实时 ASR，
- * key 只在服务端）——不是浏览器直连、也不是浏览器原生 `SpeechRecognition`。这份文件只是
- * 把"采音开始/结束/转录进来"这几件事包成一个状态机，方便渲染层订阅，不直接碰 DOM。
+ * 本地版通过桌面网关做增量识别，云端会话可走 WS /chat/asr-draft。
+ * 采音状态与临时、确认文本由同一会话维护。
  */
 "use client";
 import * as React from "react";
@@ -15,9 +14,10 @@ import { ASR_DRAFT_ERROR_TEXT as ERROR_TEXT } from "./asr-draft-error-text";
 import { openAsrDraftStream, type AsrDraftErrorReason } from "./live-asr-draft";
 import { LiveRecordingError } from "./live-recording";
 import { RealtimeReconnect } from "./realtime-reconnect";
-import { encodePcm16Wav16k, transcribeLocalAudioWav } from "./guest-chat-store";
 import { isCloudWebRuntime } from "./model-routing-policy";
 import { translate } from "./i18n/messages";
+import { localDictation, prepareLocalDictation } from "./local-dictation";
+import { SILENCE_LEVEL_THRESHOLD } from "./use-composer-voice-session";
 
 interface BrowserSpeechRecognitionResultItem {
   readonly transcript?: string;
@@ -303,15 +303,19 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
   const start = React.useCallback(() => {
     if (handleRef.current !== null || startingRef.current || stoppingRef.current) return;
 
-    const SpeechRecognitionCtor = getBrowserSpeechRecognitionCtor();
+    const localOnly = process.env.NEXT_PUBLIC_EDITION === "local" ||
+      sessionToken === "guest-local-offline" ||
+      (typeof document !== "undefined" && document.documentElement.dataset.edition === "local");
+    // Browser speech recognition can send audio to an external provider.
+    const SpeechRecognitionCtor = localOnly ? null : getBrowserSpeechRecognitionCtor();
     const isGuestOrNoSession = !sessionToken || sessionToken === "guest-local-offline";
 
-    if (!SpeechRecognitionCtor && isGuestOrNoSession && !isLocalMicCaptureSupported()) {
+    if (!SpeechRecognitionCtor && (localOnly || isGuestOrNoSession) && !isLocalMicCaptureSupported()) {
       setStatus("unsupported");
       setError("当前浏览器不支持语音输入（缺少麦克风采音能力），请手动输入或改用 Chrome / Safari。");
       return;
     }
-    if (!SpeechRecognitionCtor && !isGuestOrNoSession && !isCaptureSupported()) {
+    if (!SpeechRecognitionCtor && !localOnly && !isGuestOrNoSession && !isCaptureSupported()) {
       setStatus("unsupported");
       setError("你的浏览器不支持语音输入（缺少麦克风采音或 WebSocket 能力），请手动输入或改用 Chrome 等支持的浏览器。");
       return;
@@ -341,255 +345,182 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
     startingRef.current = true;
     setStatus("connecting");
 
-    // Local-first path 1 (AIDT Voice Algorithm Parity — UB-18):
-    // On Desktop / Local Edition, prefer local Qwen3-ASR 0.6B INT8 (`/_core/audio/transcribe` with Aliyun fallback)
-    // using AIDT's exact audio pipeline: echoCancellation/noiseSuppression/autoGainControl, native AudioContext,
-    // zero-gain mute sink, RMS VAD (> 0.016), ~170ms pre-roll (2 frames), and 1.0s silence turn segmentation.
+    // Desktop dictation produces replaceable previews and only commits a phrase
+    // once, after a pause or explicit stop. No browser/cloud speech fallback.
     const preferLocalCoreAsr =
       typeof navigator !== "undefined" &&
       Boolean(navigator.mediaDevices?.getUserMedia) &&
-      (process.env.NEXT_PUBLIC_EDITION === "local" || isGuestOrNoSession);
+      (localOnly || isGuestOrNoSession);
 
     if (preferLocalCoreAsr) {
+      const lang = locale === "en" ? "en" : "zh-CN";
+      const language = lang === "en" ? "en" : "zh";
+      const emptyInput = translate(lang, "rec.micCheck.empty");
+      const noWords = translate(lang, "rec.error.noSpeech");
+      const captureError = translate(lang, "rec.error.capture-failed");
       void (async () => {
+        let stream: MediaStream | undefined;
+        let ctx: AudioContext | undefined;
+        let processor: ScriptProcessorNode | undefined;
+        let timer: number | undefined;
+        const release = () => {
+          window.clearTimeout(timer);
+          if (processor) {
+            processor.onaudioprocess = null;
+            processor.disconnect();
+          }
+          stream?.getTracks().forEach((track) => track.stop());
+          void ctx?.close().catch(() => undefined);
+        };
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({
+          timer = window.setTimeout(() => startupAbort.abort(), 30_000);
+          const ready = await prepareLocalDictation(language, startupAbort.signal);
+          window.clearTimeout(timer);
+          if (!current()) return;
+          if (ready !== "ready") {
+            startingRef.current = false;
+            const missing = ready === "missing";
+            setError(translate(lang, missing ? "rec.error.localAsrUnavailable" : "rec.error.localDictationFailed"));
+            setErrorReason(missing ? "ASR_NOT_CONFIGURED" : "ASR_PROVIDER_UNAVAILABLE");
+            setStatus("error");
+            return;
+          }
+          stream = await navigator.mediaDevices.getUserMedia({
             audio: {
               ...(deviceIdRef.current ? { deviceId: { exact: deviceIdRef.current } } : {}),
+              channelCount: 1,
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: true,
             },
             video: false,
           });
-          if (!current()) {
-            stream.getTracks().forEach((track) => track.stop());
-            return;
-          }
-          const AudioCtx =
-            window.AudioContext ||
+          if (!current()) return release();
+          const AudioCtx = window.AudioContext ||
             (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-          const ctx = new AudioCtx();
-          if (ctx.state === "suspended") {
+          ctx = new AudioCtx();
+          if (ctx.state !== "running") {
             await Promise.race([
-              ctx.resume().catch(() => undefined),
-              new Promise<void>((resolve) => window.setTimeout(resolve, 250)),
+              ctx.resume(),
+              new Promise<void>((resolve) => { timer = window.setTimeout(resolve, 2_000); }),
             ]);
+            window.clearTimeout(timer);
+            if (!current()) return release();
+            if ((ctx.state as AudioContextState) !== "running") throw new Error("audio-context-not-running");
           }
           const source = ctx.createMediaStreamSource(stream);
-          const frameSize = 2048;
-          const processor = ctx.createScriptProcessor(frameSize, 1, 1);
+          const node = ctx.createScriptProcessor(2048, 1, 1);
+          processor = node;
           const mute = ctx.createGain();
           mute.gain.value = 0;
 
-          const sampleRate = ctx.sampleRate;
-          let preRoll: Float32Array[] = [];
-          let chunks: Float32Array[] = [];
-          let heardSpeech = false;
-          let silenceFrames = 0;
-          let speechFrames = 0;
-          let maxRmsSeen = 0;
-          let consecutiveFailures = 0;
-          let captureFailed = false;
-          let inFlightCount = 0;
-          let transcribeChain: Promise<void> = Promise.resolve();
-          // Low-latency streaming VAD (UB-24): flush every ~3.0s during continuous speech or ~450ms breath pause.
-          const maxContinuousFrames = Math.ceil((3.0 * sampleRate) / frameSize);
-          const silenceEndFrames = Math.ceil((0.45 * sampleRate) / frameSize);
-          const preRollMaxFrames = Math.max(2, Math.round((0.17 * sampleRate) / frameSize));
-          const silenceWarnTimer = window.setTimeout(() => {
-            if (!current() || discardRef.current) return;
-            if (maxRmsSeen < 0.002 && committedRef.current === "") {
-              setError("未检测到麦克风声音，请检查系统麦克风权限、输入设备或是否静音。");
-            }
-          }, 5000);
-
-          const callTranscribeWithTimeout = async (
-            wav: Blob,
-          ): ReturnType<typeof transcribeLocalAudioWav> => {
-            const timeoutPromise = new Promise<{ ok: false; text: string; error: string }>(
-              (resolve) =>
-                window.setTimeout(
-                  () => resolve({ ok: false, text: "", error: "TRANSCRIBE_TIMEOUT" }),
-                  15_000,
-                ),
-            );
-            return Promise.race([transcribeLocalAudioWav(wav), timeoutPromise]);
+          let receivedFrames = false;
+          let audible = false;
+          let failed = false;
+          let hint = false;
+          const valid = () => current() && !discardRef.current && !failed;
+          const fail = (message: string, reason: AsrDraftErrorReason | null = null) => {
+            if (!valid()) return;
+            failed = true;
+            endSession(false);
+            setError(message);
+            setErrorReason(reason);
+            setStatus("error");
           };
-
-          const enqueueTranscribe = (merged: Float32Array): Promise<void> => {
-            if (merged.length < sampleRate * 0.25) return transcribeChain;
-            const wav = encodePcm16Wav16k(merged, sampleRate);
-            inFlightCount += 1;
-            if (current() && !discardRef.current && partialRef.current === "") {
-              partialRef.current = "…";
+          const unavailable = (missing: boolean) => fail(
+            translate(lang, missing ? "rec.error.localAsrUnavailable" : "rec.error.localDictationFailed"),
+            missing ? "ASR_NOT_CONFIGURED" : "ASR_PROVIDER_UNAVAILABLE",
+          );
+          const dictation = localDictation(ctx.sampleRate, language, {
+            failure: unavailable,
+            level: (value) => {
+              setLevel(value);
+              if (value > SILENCE_LEVEL_THRESHOLD) {
+                audible = true;
+                if (hint) {
+                  setError(null);
+                  hint = false;
+                }
+              }
+            },
+            transcript: (text, final) => {
+              if (!valid()) return;
+              const segment = sanitizeAsrSegment(text);
+              if (final) {
+                // A trailing pause can produce a punctuation-only final. Keep
+                // the last words shown for this phrase in that case.
+                const words = segment || partialRef.current;
+                if (!words) return;
+                committedRef.current = appendTranscript(committedRef.current, words);
+                partialRef.current = "";
+              } else {
+                partialRef.current = segment;
+              }
+              setError(null);
               setSegments({
                 baseText: baseTextRef.current,
                 committedText: committedRef.current,
-                partialText: "…",
+                partialText: partialRef.current,
               });
-            }
-            transcribeChain = transcribeChain.then(async () => {
-              try {
-                if (!current() || discardRef.current || captureFailed) return;
-                let res = await callTranscribeWithTimeout(wav);
-                // One automatic retry on transient local ASR failure/timeout
-                if (!res.ok && res.code !== "SENSEVOICE_NOT_INSTALLED" && current() && !discardRef.current) {
-                  res = await callTranscribeWithTimeout(wav);
-                }
-                if (!current() || discardRef.current) return;
-                if (res.ok) {
-                  consecutiveFailures = 0;
-                  const seg = sanitizeAsrSegment(res.text);
-                  if (seg) {
-                    setError(null);
-                    committedRef.current = appendTranscript(committedRef.current, seg);
-                    partialRef.current = inFlightCount > 1 ? "…" : "";
-                    setSegments({
-                      baseText: baseTextRef.current,
-                      committedText: committedRef.current,
-                      partialText: partialRef.current,
-                    });
-                    onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
-                  }
-                } else {
-                  consecutiveFailures += 1;
-                  const missingModel = res.code === "SENSEVOICE_NOT_INSTALLED";
-                  setError(missingModel
-                    ? translate(locale === "en" ? "en" : "zh-CN", "rec.error.localAsrUnavailable")
-                    : res.error === "TRANSCRIBE_TIMEOUT"
-                      ? "本地语音转写超时，请缩短单句时长或检查模型状态。"
-                      : `语音转写失败（${res.error ?? "服务暂不可用"}），请检查「模型管理」中的语音模型或重试。`,
-                  );
-                  if (missingModel || consecutiveFailures >= 3) {
-                    captureFailed = true;
-                    // Release the microphone without flushing into this failing queue.
-                    endSession(false);
-                    setErrorReason(missingModel ? "ASR_NOT_CONFIGURED" : "ASR_PROVIDER_UNAVAILABLE");
-                    setStatus("error");
-                  }
-                }
-              } finally {
-                inFlightCount = Math.max(0, inFlightCount - 1);
-                if (inFlightCount === 0 && current() && !discardRef.current && partialRef.current === "…") {
-                  partialRef.current = "";
-                  setSegments({
-                    baseText: baseTextRef.current,
-                    committedText: committedRef.current,
-                    partialText: "",
-                  });
-                }
-              }
-            });
-            return transcribeChain;
+              const draft = appendTranscript(baseTextRef.current, committedRef.current);
+              onTranscriptRef.current(appendTranscript(draft, partialRef.current));
+            },
+          });
+          node.onaudioprocess = (event) => {
+            if (!valid()) return;
+            receivedFrames = true;
+            dictation.push(event.inputBuffer.getChannelData(0));
           };
-
-          const flushCurrentSpeech = (): Promise<void> => {
-            if (chunks.length === 0) return transcribeChain;
-            const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
-            const merged = new Float32Array(totalLen);
-            let offset = 0;
-            for (const c of chunks) {
-              merged.set(c, offset);
-              offset += c.length;
-            }
-            chunks = [];
-            preRoll = [];
-            heardSpeech = false;
-            silenceFrames = 0;
-            speechFrames = 0;
-            if (totalLen > sampleRate * 0.25) {
-              return enqueueTranscribe(merged);
-            }
-            return transcribeChain;
-          };
-
-          processor.onaudioprocess = (event) => {
-            if (!current() || discardRef.current) return;
-            const block = event.inputBuffer.getChannelData(0);
-            let sum = 0;
-            for (let i = 0; i < block.length; i++) {
-              const v = block[i] ?? 0;
-              sum += v * v;
-            }
-            const rms = Math.sqrt(sum / Math.max(1, block.length));
-            if (rms > maxRmsSeen) maxRmsSeen = rms;
-            setLevel(Math.min(1, rms * 8));
-
-            if (rms > 0.016) {
-              if (!heardSpeech && preRoll.length > 0) {
-                chunks.push(...preRoll);
-                preRoll = [];
-              }
-              heardSpeech = true;
-              silenceFrames = 0;
-              speechFrames += 1;
-              chunks.push(new Float32Array(block));
-              // Auto-flush every ~3.0s during continuous speech for low-latency progressive text.
-              if (speechFrames >= maxContinuousFrames) {
-                void flushCurrentSpeech();
-              }
-            } else if (heardSpeech) {
-              chunks.push(new Float32Array(block));
-              silenceFrames += 1;
-              // ~450ms natural breath pause flushes the phrase immediately.
-              if (silenceFrames >= silenceEndFrames) {
-                void flushCurrentSpeech();
-              }
-            } else {
-              // Keep ~170ms pre-roll buffer so initial consonant is never clipped
-              preRoll.push(new Float32Array(block));
-              if (preRoll.length > preRollMaxFrames) preRoll.shift();
-            }
-          };
-
-          source.connect(processor);
-          processor.connect(mute);
+          source.connect(node);
+          node.connect(mute);
           mute.connect(ctx.destination);
-
+          timer = window.setTimeout(() => {
+            if (!valid()) return;
+            if (!receivedFrames) fail(captureError);
+            else if (!audible) {
+              hint = true;
+              setError(emptyInput);
+            }
+          }, 5000);
           startingRef.current = false;
           handleRef.current = {
             stop: async () => {
-              window.clearTimeout(silenceWarnTimer);
+              release();
               try {
-                processor.onaudioprocess = null;
-                processor.disconnect();
-                mute.disconnect();
-                stream.getTracks().forEach((track) => track.stop());
-                void ctx.close().catch(() => undefined);
-                if (!discardRef.current && !captureFailed) {
+                if (valid()) {
                   await Promise.race([
-                    flushCurrentSpeech(),
-                    new Promise<void>((resolve) => window.setTimeout(resolve, 12_000)),
+                    dictation.finish(),
+                    new Promise<void>((resolve) => {
+                      timer = window.setTimeout(() => { unavailable(false); resolve(); }, 42_000);
+                    }),
                   ]);
-                  if (current() && consecutiveFailures > 0) setStatus("error");
+                  if (valid() && !committedRef.current) fail(audible ? noWords : emptyInput);
                 }
               } finally {
+                window.clearTimeout(timer);
+                dictation.cancel();
                 if (current()) {
                   handleRef.current = null;
                   stoppingRef.current = false;
-                  if (discardRef.current) onTranscriptRef.current(baseTextRef.current);
+                  partialRef.current = "";
                   setSegments((s) => ({ ...s, partialText: "" }));
                   setLevel(0);
-                  setStatus((cur) => (cur === "error" || cur === "denied" ? cur : "idle"));
+                  if (!failed) setStatus("idle");
                 }
               }
             },
           };
           setStatus("listening");
         } catch (err) {
+          release();
           if (!current()) return;
           startingRef.current = false;
           handleRef.current = null;
           setLevel(0);
-          const errName = (err as { name?: string })?.name ?? "";
-          if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
-            setStatus("denied");
-            setError("未获得麦克风权限，请在浏览器或系统设置中允许访问麦克风。");
-          } else {
-            setStatus("error");
-            setError("无法启动本地麦克风录音，请检查麦克风权限或手动输入。");
-          }
+          const errName = (err as { name?: string })?.name;
+          const denied = errName === "NotAllowedError" || errName === "PermissionDeniedError";
+          setStatus(denied ? "denied" : "error");
+          setError(denied ? translate(lang, "rec.error.permission-denied") : captureError);
         }
       })();
       return;
@@ -692,101 +623,6 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
         setError("无法启动本地语音识别，请检查麦克风权限或手动输入。");
         return;
       }
-    }
-
-    // Local-first path 2: Guest / unauthenticated fallback via local microphone + /_core/audio/transcribe.
-    if (isGuestOrNoSession) {
-      void (async () => {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (!current()) {
-            stream.getTracks().forEach((track) => track.stop());
-            return;
-          }
-          const AudioCtx =
-            window.AudioContext ||
-            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-          const ctx = new AudioCtx({ sampleRate: 16_000 });
-          const source = ctx.createMediaStreamSource(stream);
-          const processor = ctx.createScriptProcessor(4096, 1, 1);
-          const samples: Float32Array[] = [];
-          processor.onaudioprocess = (event) => {
-            const data = event.inputBuffer.getChannelData(0);
-            samples.push(new Float32Array(data));
-            let sum = 0;
-            for (let i = 0; i < data.length; i++) sum += (data[i] ?? 0) * (data[i] ?? 0);
-            const rms = Math.sqrt(sum / Math.max(1, data.length));
-            if (current()) setLevel(Math.min(1, rms * 4));
-          };
-          source.connect(processor);
-          processor.connect(ctx.destination);
-
-          const flushLocalAudio = async (): Promise<void> => {
-            if (!current() || discardRef.current || samples.length === 0) return;
-            const totalLen = samples.reduce((acc, s) => acc + s.length, 0);
-            if (totalLen === 0) return;
-            const merged = new Float32Array(totalLen);
-            let offset = 0;
-            for (const chunk of samples) {
-              merged.set(chunk, offset);
-              offset += chunk.length;
-            }
-            const wav = encodePcm16Wav16k(merged, ctx.sampleRate);
-            const res = await transcribeLocalAudioWav(wav);
-            if (!current() || discardRef.current) return;
-            if (res.ok && res.text) {
-              committedRef.current = sanitizeAsrSegment(res.text);
-              partialRef.current = "";
-              setSegments({
-                baseText: baseTextRef.current,
-                committedText: committedRef.current,
-                partialText: "",
-              });
-              onTranscriptRef.current(appendTranscript(baseTextRef.current, committedRef.current));
-            }
-          };
-
-          const intervalId = window.setInterval(() => {
-            void flushLocalAudio();
-          }, 3500);
-
-          startingRef.current = false;
-          handleRef.current = {
-            stop: async () => {
-              window.clearInterval(intervalId);
-              if (!discardRef.current) {
-                await flushLocalAudio();
-              }
-              processor.disconnect();
-              stream.getTracks().forEach((track) => track.stop());
-              void ctx.close().catch(() => undefined);
-              if (!current()) return;
-              handleRef.current = null;
-              stoppingRef.current = false;
-              if (discardRef.current) onTranscriptRef.current(baseTextRef.current);
-              setSegments((s) => ({ ...s, partialText: "" }));
-              setLevel(0);
-              setStatus("idle");
-            },
-          };
-          setStatus("listening");
-        } catch (err) {
-          if (!current()) return;
-          startingRef.current = false;
-          handleRef.current = null;
-          setLevel(0);
-          const isDenied =
-            err instanceof DOMException &&
-            (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
-          setStatus(isDenied ? "denied" : "error");
-          setError(
-            isDenied
-              ? "未获得麦克风权限，请在浏览器或系统设置中允许访问麦克风。"
-              : "本地语音转写暂不可用，请重试或手动输入。",
-          );
-        }
-      })();
-      return;
     }
 
     const tryBrowserCloudSpeechFallback = (): boolean => {

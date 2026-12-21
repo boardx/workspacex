@@ -742,6 +742,61 @@ pub(crate) async fn transcribe_local_audio_for_mode(
     transcribe_local_pcm(stt_rt, &pcm_all, lang).await
 }
 
+pub(crate) fn sherpa_command(
+    bin_path: &Path,
+    layout: &SttModelLayout,
+    lang: &str,
+    wav_path: &Path,
+) -> Command {
+    let bin_dir = bin_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let cli_args = build_sherpa_stt_args(layout, lang, wav_path);
+    let mut cmd = Command::new(bin_path);
+    cmd.args(&cli_args)
+        .current_dir(&bin_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut paths = vec![bin_dir.display().to_string()];
+        if bin_dir.join("lib").is_dir() {
+            paths.push(bin_dir.join("lib").display().to_string());
+        }
+        if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
+            if parent_lib.is_dir() {
+                paths.push(parent_lib.display().to_string());
+            }
+        }
+        cmd.env("DYLD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut paths = vec![bin_dir.display().to_string()];
+        if bin_dir.join("lib").is_dir() {
+            paths.push(bin_dir.join("lib").display().to_string());
+        }
+        if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
+            if parent_lib.is_dir() {
+                paths.push(parent_lib.display().to_string());
+            }
+        }
+        cmd.env("LD_LIBRARY_PATH", paths.join(":"));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 pub(crate) async fn transcribe_local_pcm(
     stt_rt: SttRuntime,
     pcm_all: &[u8],
@@ -768,56 +823,9 @@ pub(crate) async fn transcribe_local_pcm(
     let sv_lang = normalize_stt_lang(lang).to_string();
 
     let res = tokio::task::spawn_blocking(move || {
-        let bin_dir = bin_path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
-
         let mut parts_text: Vec<String> = Vec::new();
         for wav_for_task in &chunks_for_task {
-            let cli_args = build_sherpa_stt_args(&stt_layout, &sv_lang, wav_for_task);
-            let mut cmd = Command::new(&bin_path);
-            cmd.args(&cli_args)
-                .current_dir(&bin_dir)
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-
-            #[cfg(target_os = "macos")]
-            {
-                let mut paths = vec![bin_dir.display().to_string()];
-                if bin_dir.join("lib").is_dir() {
-                    paths.push(bin_dir.join("lib").display().to_string());
-                }
-                if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
-                    if parent_lib.is_dir() {
-                        paths.push(parent_lib.display().to_string());
-                    }
-                }
-                cmd.env("DYLD_LIBRARY_PATH", paths.join(":"));
-            }
-
-            #[cfg(target_os = "linux")]
-            {
-                let mut paths = vec![bin_dir.display().to_string()];
-                if bin_dir.join("lib").is_dir() {
-                    paths.push(bin_dir.join("lib").display().to_string());
-                }
-                if let Some(parent_lib) = bin_dir.parent().map(|p| p.join("lib")) {
-                    if parent_lib.is_dir() {
-                        paths.push(parent_lib.display().to_string());
-                    }
-                }
-                cmd.env("LD_LIBRARY_PATH", paths.join(":"));
-            }
-
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                const CREATE_NO_WINDOW: u32 = 0x08000000;
-                cmd.creation_flags(CREATE_NO_WINDOW);
-            }
-
+            let mut cmd = sherpa_command(&bin_path, &stt_layout, &sv_lang, wav_for_task);
             let output = cmd.output().map_err(|e| {
                 VoiceError::execution(
                     "SENSEVOICE_EXEC_FAILED",

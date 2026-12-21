@@ -219,6 +219,28 @@ export function hoistPnpmVirtualStore(standaloneDir, destDir) {
   return { hoistedCount, nestedOverrideCount };
 }
 
+// The desktop build runs natively on each target OS. The sherpa wrapper
+// expects its platform-specific addon in a sibling package, even under pnpm.
+export function stageChatDictation(destDir) {
+  const script = join(ROOT, "apps", "local-asr-gateway", "chat-dictation.cjs");
+  const wrapper = createRequire(script).resolve("sherpa-onnx-node");
+  const platform = process.platform === "win32" ? "win" : process.platform;
+  const nativeName = `sherpa-onnx-${platform}-${process.arch}`;
+  const native = createRequire(wrapper).resolve(nativeName);
+  for (const [name, entry] of [["sherpa-onnx-node", wrapper], [nativeName, native]]) {
+    const target = join(destDir, "node_modules", name);
+    mkdirSync(target, { recursive: true });
+    const source = dirname(entry);
+    // Only copy the runtime, never model data or nested node_modules.
+    for (const file of readdirSync(source)) {
+      if (/^(package\.json|licen[cs]e(\..*)?)$|\.(js|node|dylib|dll|so(\.\d+)*)$/i.test(file)) {
+        copyFileSync(join(source, file), join(target, file));
+      }
+    }
+  }
+  copyFileSync(script, join(destDir, "chat-dictation.cjs"));
+}
+
 function getFreePort() {
   return new Promise((resolvePort, reject) => {
     const srv = net.createServer();
@@ -356,6 +378,7 @@ async function main() {
     });
   }
 
+  stageChatDictation(DEST_DIR);
   const nodeRuntime = realpathSync(process.execPath);
   const nodeBinName = process.platform === "win32" ? "node.exe" : "node";
   const nodeDest = join(DEST_DIR, nodeBinName);
@@ -377,6 +400,10 @@ async function main() {
   }
 
   if (!skipSmoke) {
+    const probe = spawnSync(nodeDest, [
+      "-e", "if (typeof require('sherpa-onnx-node').OfflineRecognizer !== 'function') process.exit(1)",
+    ], { cwd: DEST_DIR, stdio: "inherit", timeout: 30_000 });
+    if (probe.status !== 0) throw new Error("Bundled chat dictation addon did not load");
     await verifyStagedServerBoot(nodeDest, stagedServerJs);
   }
 
