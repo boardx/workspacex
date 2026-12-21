@@ -283,12 +283,15 @@ export const ACADEMY_CSS = `
 @media (prefers-reduced-motion:reduce){
   .acx-page *,.acx-backdrop *{animation:none !important;transition:none !important}
 }
-/* Fullscreen cinema mode for Learning Center short videos */
-.acx-player.is-fullscreen {
+/* Fullscreen cinema mode for Learning Center short videos (true 100% viewport + native Fullscreen API) */
+.acx-player.is-fullscreen,
+.acx-player:fullscreen,
+.acx-player:-webkit-full-screen {
   position: fixed !important;
   inset: 0 !important;
   width: 100vw !important;
   height: 100vh !important;
+  height: 100dvh !important;
   max-width: none !important;
   max-height: none !important;
   margin: 0 !important;
@@ -298,28 +301,52 @@ export const ACADEMY_CSS = `
   flex-direction: column !important;
   background: #0b1020 !important;
 }
-.acx-player.is-fullscreen .acx-stage {
+.acx-player.is-fullscreen .acx-stage,
+.acx-player.is-compact.is-fullscreen .acx-stage,
+.acx-player:fullscreen .acx-stage,
+.acx-player:-webkit-full-screen .acx-stage {
   flex: 1 1 auto !important;
   aspect-ratio: auto !important;
   min-height: 0 !important;
+  max-height: none !important;
+  height: 100% !important;
   width: 100% !important;
+  padding: 24px 40px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
-.acx-player.is-fullscreen .acx-stage svg {
+.acx-player.is-fullscreen .acx-stage-inner,
+.acx-player:fullscreen .acx-stage-inner,
+.acx-player:-webkit-full-screen .acx-stage-inner {
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.acx-player.is-fullscreen .acx-stage svg,
+.acx-player:fullscreen .acx-stage svg,
+.acx-player:-webkit-full-screen .acx-stage svg {
+  width: 100% !important;
+  height: 100% !important;
   max-height: 100% !important;
   max-width: 100% !important;
 }
-.acx-player.is-fullscreen .acx-cap {
-  padding: 14px 28px 10px !important;
+.acx-player.is-fullscreen .acx-cap,
+.acx-player:fullscreen .acx-cap {
+  flex: 0 0 auto !important;
+  padding: 14px 32px 10px !important;
 }
-.acx-player.is-fullscreen .acx-sub p {
+.acx-player.is-fullscreen .acx-sub p,
+.acx-player:fullscreen .acx-sub p {
   font-size: 16px !important;
   line-height: 1.6 !important;
 }
-.acx-player.is-fullscreen .acx-ctrl {
-  padding: 12px 28px 18px !important;
+.acx-player.is-fullscreen .acx-ctrl,
+.acx-player:fullscreen .acx-ctrl {
+  flex: 0 0 auto !important;
+  padding: 12px 32px 18px !important;
 }
 
 /* +N concept chips dropdown menu */

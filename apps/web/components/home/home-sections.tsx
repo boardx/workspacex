@@ -53,7 +53,7 @@ export function QuickActionsGrid({ actions }: { actions: HomeConfig["quickAction
   );
 }
 
-/** Direct core workflow shortcuts for Project Brain, AIDT 7-Step Studio, and Whiteboard — illustrated showcase cards. */
+/** Direct core workflow shortcuts for Project Brain, AIDT 7-Step Studio, and Whiteboard — Apple HIG light gallery cards. */
 export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["quickActions"] }) {
   const { locale } = useI18n();
   const hasBoard = actions.some((a) => a.enabled && a.key === "board");
@@ -63,9 +63,9 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
       key: "project-brain",
       href: "/project/new?mode=consulting",
       testId: "home-quick-entry-project-brain",
-      image: "/images/home/home-card-project-brain.jpg",
+      image: "/images/home/home-card-consulting-light.jpg",
       badge: isZh ? "知识图谱 × 咨询项目" : "Knowledge Graph × Consulting",
-      icon: <Brain aria-hidden className="h-4 w-4 text-primary" />,
+      icon: <Brain aria-hidden className="h-3.5 w-3.5 text-primary" />,
       label: isZh ? "AI 转型项目大脑" : "AI Transformation Project Brain",
       description: isZh
         ? "汇聚行业方法包、项目证据材料与 A1 画布，驱动全周期 AI 问答与交付编排"
@@ -76,9 +76,9 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
       key: "aidt-studio",
       href: "/aidt/studio",
       testId: "home-quick-entry-aidt-studio",
-      image: "/images/home/home-card-aidt-studio.jpg",
+      image: "/images/home/home-card-aidt-light.jpg",
       badge: isZh ? "7 步共创 × 41 节学院课程" : "7-Step Studio × 41 Academy Lessons",
-      icon: <Compass aria-hidden className="h-4 w-4 text-primary" />,
+      icon: <Compass aria-hidden className="h-3.5 w-3.5 text-primary" />,
       label: isZh ? "AIDT 设计思维七步工作坊" : "AIDT 7-Step Innovation Studio",
       description: isZh
         ? "从共情访谈、A1 画像、Crazy 8s 创意发散到 FLUX 原型与六章报告的一站式创新引擎"
@@ -90,9 +90,9 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
           key: "canvas",
           href: "/studio/board",
           testId: "home-quick-entry-canvas",
-          image: "/images/home/home-hero-ai-matrix.jpg",
+          image: "/images/home/home-card-whiteboard-light.jpg",
           badge: isZh ? "无限画布 × Mermaid" : "Infinite Canvas × Mermaid",
-          icon: <Presentation aria-hidden className="h-4 w-4 text-primary" />,
+          icon: <Presentation aria-hidden className="h-3.5 w-3.5 text-primary" />,
           label: isZh ? "智能协作白板" : "AI Whiteboard",
           description: isZh ? "自由画布、推演白板与 Mermaid 双向流程图协作" : "Visual whiteboard & bidirectional Mermaid diagram canvas",
           cta: isZh ? "打开白板" : "Open Whiteboard",
@@ -103,36 +103,38 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
     <section
       aria-label={isZh ? "核心工作流直达" : "Core Workflow Shortcuts"}
       data-testid="home-collab-quick-entries"
-      className="grid gap-4 md:grid-cols-2"
+      className={cn(
+        "grid gap-4",
+        entries.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2",
+      )}
     >
       {entries.map((entry, idx) => (
         <Link
           key={entry.key}
           href={entry.href}
           data-testid={entry.testId}
-          style={{ animationDelay: `${String(idx * 90)}ms` }}
-          className="wx-home-fade-up group relative flex min-w-0 flex-col overflow-hidden rounded-container border border-border bg-card text-card-foreground shadow-sm transition-all duration-base hover:-translate-y-1 hover:border-primary/60 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ animationDelay: `${String(idx * 80)}ms` }}
+          className="wx-home-fade-up group relative flex min-w-0 flex-col overflow-hidden rounded-container border border-border/80 bg-card text-card-foreground shadow-sm transition-all duration-base hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="relative h-40 w-full overflow-hidden bg-inverse sm:h-44">
-            {/* eslint-disable-next-line @next/next/no-img-element -- bespoke AI workflow artwork */}
+          <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-border/60 bg-muted/40">
+            {/* eslint-disable-next-line @next/next/no-img-element -- bespoke Apple Keynote light-mode workflow artwork */}
             <img
               src={entry.image}
               alt=""
-              className="h-full w-full object-cover transition-transform duration-base motion-safe:group-hover:scale-105"
+              className="h-full w-full object-cover transition-transform duration-slow motion-safe:group-hover:scale-105"
             />
-            <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-inverse/85 via-inverse/25 to-transparent" />
-            <span className="absolute left-3.5 top-3.5 inline-flex items-center gap-1.5 rounded-full border border-inverse-foreground/20 bg-inverse/65 px-2.5 py-1 text-11 font-medium text-inverse-foreground backdrop-blur-md">
+            <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/90 px-2.5 py-1 text-11 font-medium text-card-foreground shadow-sm backdrop-blur-md">
               {entry.icon}
               <span>{entry.badge}</span>
             </span>
           </div>
-          <div className="flex flex-1 flex-col gap-2 p-5">
+          <div className="flex flex-1 flex-col gap-1.5 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-16 font-semibold tracking-tight text-card-foreground">{entry.label}</h3>
               <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-fast motion-safe:group-hover:translate-x-1 group-hover:text-primary" />
             </div>
-            <p className="text-13 leading-relaxed text-muted-foreground">{entry.description}</p>
-            <span className="mt-auto pt-2 text-12 font-medium text-primary">{entry.cta}</span>
+            <p className="text-12 leading-relaxed text-muted-foreground">{entry.description}</p>
+            <span className="mt-auto pt-2.5 text-12 font-medium text-primary">{entry.cta}</span>
           </div>
         </Link>
       ))}

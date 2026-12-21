@@ -68,4 +68,22 @@ describe("home banner localization", () => {
     expect(screen.getByText(config.bannerHeadline)).toBeTruthy();
     expect(screen.getByText(config.bannerTagline)).toBeTruthy();
   });
+
+  it("adapts HomeBanner surface cleanly to admin presets/custom colors and renders balanced 3-up workflow cards", () => {
+    const { rerender } = render(
+      <HomeView config={{ ...orgHomeFixture, bannerPreset: "ocean", bannerColor: null, bannerImageUrl: null }} orgId={null} displayName={null} />,
+    );
+    expect(screen.getByTestId("home-banner").getAttribute("data-banner-surface")).toBe("light");
+    expect(screen.getByTestId("home-collab-quick-entries").className).toContain("md:grid-cols-3");
+
+    rerender(
+      <HomeView config={{ ...orgHomeFixture, bannerPreset: "midnight", bannerColor: null, bannerImageUrl: null }} orgId={null} displayName={null} />,
+    );
+    expect(screen.getByTestId("home-banner").getAttribute("data-banner-surface")).toBe("dark");
+
+    rerender(
+      <HomeView config={{ ...orgHomeFixture, bannerPreset: "custom", bannerColor: "#F4F6FA", bannerImageUrl: null }} orgId={null} displayName={null} />,
+    );
+    expect(screen.getByTestId("home-banner").getAttribute("data-banner-surface")).toBe("light");
+  });
 });

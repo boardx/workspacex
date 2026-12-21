@@ -978,6 +978,7 @@ let interviewBaseTranscript = '';
 let interviewTranscriptDraft: string | null = null;
 let step2LiveRecorder: LiveRecorderHandle | null = null;
 const step2QuoteHintById = new Map<string, { quote: string; reason: string; aiPowered: boolean }>();
+const step2DiscoveryUnlockedIds = new Set<string>();
 let step2MagicBusy = false;
 let step2AudioUploadBusy = false;
 let step2DocUploadBusy = false;
@@ -1273,6 +1274,10 @@ function isUnlocked(n: number): boolean {
 
 function stageCanConfirm(idx: number, st: StepState): boolean {
   if (st.confirmed) return true;
+  if (idx === 0) {
+    // Step 01: Must have actively selected a proposition before "Confirm Step Output" appears.
+    return Boolean(st.chosen?.trim() && st.ready);
+  }
   if (idx === 1) {
     const anyDone = Boolean(
       st.interviews?.some((r) => Boolean(r.selectedQuote?.trim() && (r.behavior?.trim() || r.context?.trim())))
@@ -1281,6 +1286,10 @@ function stageCanConfirm(idx: number, st: StepState): boolean {
   }
   if (idx === 2) {
     return Boolean(st.personaChosen && st.hmwChoice && STEP_META[2].required.every((k) => st.fields[k]));
+  }
+  if (idx === 3) {
+    // Step 04: Must have selected a Top Idea before confirming Ideate.
+    return Boolean(st.selectedTop3Id?.trim());
   }
   if (idx === 4) {
     const hasFields = Boolean(st.fields['原型用途'] && st.fields['展示图说明']);
@@ -1296,8 +1305,14 @@ function stageCanConfirm(idx: number, st: StepState): boolean {
     );
     return Boolean((st.canConfirm || hasFields) && hasVisual);
   }
-  if (idx === 5) return Boolean(st.ready && st.canConfirm);
-  return Boolean(st.ready || st.canConfirm);
+  if (idx === 5) {
+    const hasGoal = Boolean(st.fields['测试目标']?.trim());
+    const hasFeedback = Boolean(
+      st.feedbackGrid || st.fields['测试发现']?.trim() || st.fields['现场反馈']?.trim()
+    );
+    return Boolean(st.ready && hasGoal && hasFeedback);
+  }
+  return false;
 }
 
 // --- Engine Controls ---
@@ -6378,7 +6393,34 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       container.append(dataBox);
 
-      // 3) Step B for Active Participant: 1 Discovery Card (Quote + 🪄 Magic Wand Hint, Student Observation, Photo)
+      // 3) Step B for Active Participant: Progressive disclosure — ONLY show Discovery Card inputs
+      // after interview notes have been captured (or user explicitly clicks to fill from offline notes).
+      const hasInterviewCapture = Boolean(
+        (fieldDrafts[tKey] ?? activeRec.transcript ?? '').trim() ||
+          (fieldDrafts[`s2-quote-${activeId}`] ?? activeRec.selectedQuote ?? '').trim() ||
+          (fieldDrafts[`s2-obs-${activeId}`] ?? activeRec.behavior ?? activeRec.context ?? '').trim() ||
+          activeRec.photoDataUrl ||
+          step2DiscoveryUnlockedIds.has(activeId)
+      );
+
+      if (!hasInterviewCapture) {
+        const nextGateBox = document.createElement('div');
+        nextGateBox.className = 'card-box';
+        nextGateBox.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#faf8f4;border-style:dashed';
+        nextGateBox.innerHTML = `<span style="font-size:12.5px;color:var(--muted)">${t('完成上方录音或访谈记录后，将自动展开「② 制作用户发现卡」。', 'Once you record or paste interview notes above, "② Build Discovery Card" will appear automatically.')}</span>`;
+        const unlockBtn = document.createElement('button');
+        unlockBtn.id = 'btn-s2-unlock-discovery';
+        unlockBtn.type = 'button';
+        unlockBtn.className = 'ghost';
+        unlockBtn.style.cssText = 'font-size:12px;padding:5px 10px';
+        unlockBtn.textContent = t('已有线下笔记，直接制作发现卡 →', 'Have offline notes? Open Discovery Card →');
+        unlockBtn.onclick = () => {
+          step2DiscoveryUnlockedIds.add(activeId);
+          render();
+        };
+        nextGateBox.append(unlockBtn);
+        container.append(nextGateBox);
+      } else {
       const cardBox = document.createElement('div');
       cardBox.className = 'card-box';
       cardBox.innerHTML = `
@@ -6656,6 +6698,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       }
       cardBox.append(saveRow);
       container.append(cardBox);
+      }
     }
   }
 

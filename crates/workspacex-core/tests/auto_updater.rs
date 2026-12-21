@@ -267,11 +267,11 @@ async fn full_check_download_status_and_dry_run_install_flow() {
     assert_eq!(win_install["dry_run"], true);
     assert_eq!(win_install["platform"], "windows");
     let win_script = win_install["script_content"].as_str().unwrap();
-    assert!(win_script.contains("chcp 65001 >nul"));
-    assert!(win_script.contains("start \"\" /wait \"%INSTALLER%\" /S"));
+    assert!(win_script.starts_with('\u{FEFF}'));
+    assert!(win_script.contains("Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru -WindowStyle Hidden"));
     assert!(!win_script.contains("/VERYSILENT"));
-    assert!(win_script.contains("set \"EXIT_CODE=%ERRORLEVEL%\""));
-    assert!(win_script.contains("taskkill /T /IM WorkspaceX.exe /F"));
+    assert!(win_script.contains("if ($exitCode -ne 0)"));
+    assert!(win_script.contains("Start-Process -FilePath $launchExe -WorkingDirectory"));
 
     gw.shutdown().await;
     server_task.abort();

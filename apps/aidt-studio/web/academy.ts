@@ -308,7 +308,7 @@ function mountVideoPlayer(host: HTMLElement, video: MicroVideoItem, opts: Player
   const playerRoot = host.querySelector('.acx-player') as HTMLElement;
   let isPlayerFs = false;
   let fsPlaceholder: Comment | null = null;
-  const setPlayerFullscreen = (nextFs: boolean) => {
+  const applyPlayerFsState = (nextFs: boolean, syncNative: boolean) => {
     if (nextFs === isPlayerFs) return;
     isPlayerFs = nextFs;
     if (isPlayerFs) {
@@ -324,7 +324,31 @@ function mountVideoPlayer(host: HTMLElement, video: MicroVideoItem, opts: Player
     fsBtn.textContent = isPlayerFs ? '⤢' : '⛶';
     fsBtn.title = isPlayerFs ? t('退出全屏 (Esc / F)', 'Exit Fullscreen (Esc / F)') : t('全屏播放 (F)', 'Fullscreen (F)');
     fsBtn.classList.toggle('is-on', isPlayerFs);
+    if (syncNative) {
+      if (isPlayerFs) {
+        const req =
+          playerRoot.requestFullscreen?.bind(playerRoot) ||
+          (playerRoot as unknown as { webkitRequestFullscreen?: () => Promise<void> }).webkitRequestFullscreen?.bind(playerRoot);
+        if (req) {
+          Promise.resolve(req()).catch(() => {});
+        }
+      } else if (document.fullscreenElement === playerRoot) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
   };
+  const setPlayerFullscreen = (nextFs: boolean) => applyPlayerFsState(nextFs, true);
+  const onNativeFsChange = () => {
+    const activeEl =
+      document.fullscreenElement ||
+      (document as unknown as { webkitFullscreenElement?: Element | null }).webkitFullscreenElement ||
+      null;
+    if (!activeEl && isPlayerFs) {
+      applyPlayerFsState(false, false);
+    }
+  };
+  document.addEventListener('fullscreenchange', onNativeFsChange);
+  document.addEventListener('webkitfullscreenchange', onNativeFsChange);
   const toggleFullscreen = () => setPlayerFullscreen(!isPlayerFs);
 
   const speed = () => PLAYBACK_SPEEDS[speedIdx].rate;
@@ -592,6 +616,8 @@ function mountVideoPlayer(host: HTMLElement, video: MicroVideoItem, opts: Player
   return {
     destroy: () => {
       cancelled = true;
+      document.removeEventListener('fullscreenchange', onNativeFsChange);
+      document.removeEventListener('webkitfullscreenchange', onNativeFsChange);
       setPlayerFullscreen(false);
       stopVideoNarration();
       host.innerHTML = '';

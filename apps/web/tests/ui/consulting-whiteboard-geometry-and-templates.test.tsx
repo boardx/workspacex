@@ -257,4 +257,152 @@ describe("B11-B13 Consulting Whiteboard Fixed 4:3 Stickies, Bus Connectors & fab
       expect(audit.clean).toBe(true);
     }
   });
+
+  it("synthesizes domain-accurate, non-duplicated strategic reasoning for PESTEL, SWOT, AI Strategy, BMC, and MVP canvases with zero stray colons", () => {
+    const wb = buildInitialDemoWorkbench("demo-hotel-h17");
+    const tpl = wb.templates[0]!;
+    const baseStickies = wb.stickies.filter(
+      (s) => s.templateId === tpl.templateId,
+    );
+    // Reproduce the exact [AI ...] bracket-only title that previously rendered "- ：针对..."
+    const stickies = [
+      ...baseStickies,
+      {
+        ...baseStickies[0]!,
+        id: "ai-challenge-bracket-only",
+        title: "[AI 反例与非 AI 基线质询]",
+        body: "针对渠道条款与延退边界，请先验证非 AI 速查卡是否已能覆盖 80% 场景。",
+        teamTag: "ai_candidate" as const,
+        ioRole: "cocreation" as const,
+      },
+    ];
+
+    const pestelMd = buildConsultingTemplateMarkdown({
+      templateKey: "pestel",
+      projectTitle: wb.title,
+      industryLabel: "酒店住宿",
+      stageQuestion: tpl.summary.zh,
+      stickies,
+    });
+
+    expect(pestelMd).not.toMatch(/^- [：:]/m);
+    const pestelBullets = pestelMd
+      .split("\n")
+      .filter((line) => line.startsWith("- "));
+    expect(pestelBullets.length).toBe(12);
+    expect(new Set(pestelBullets).size).toBe(pestelBullets.length);
+
+    // Verify each PESTEL section carries genuine macro-environment concepts
+    const sectionBlocks = new Map<string, string>();
+    let currentSection = "";
+    for (const line of pestelMd.split("\n")) {
+      if (line.startsWith("## ")) {
+        currentSection = line.slice(3).trim();
+        sectionBlocks.set(currentSection, "");
+      } else if (currentSection) {
+        sectionBlocks.set(
+          currentSection,
+          `${sectionBlocks.get(currentSection) ?? ""}\n${line}`,
+        );
+      }
+    }
+    expect(sectionBlocks.get("政治因素")).toMatch(/监管|合规|治理/);
+    expect(sectionBlocks.get("经济因素")).toMatch(/成本|ROI|投入产出/);
+    expect(sectionBlocks.get("社会因素")).toMatch(/预期|信任|采纳/);
+    expect(sectionBlocks.get("技术因素")).toMatch(/系统|只读|回退/);
+    expect(sectionBlocks.get("环境因素")).toMatch(/耗材|能耗|绿色/);
+    expect(sectionBlocks.get("法律因素")).toMatch(/PII|隐私|签核|追责/);
+
+    // Verify all 5 strategic canvases compile cleanly with zero stray colons and zero bracket-only blank titles
+    for (const key of ["pestel", "swot", "ai-strategy", "bmc", "mvp"] as const) {
+      const md = buildConsultingTemplateMarkdown({
+        templateKey: key,
+        projectTitle: wb.title,
+        industryLabel: "酒店住宿",
+        stageQuestion: tpl.summary.zh,
+        stickies,
+      });
+      expect(md, `${key} must not have stray leading colons`).not.toMatch(
+        /^- [：:]/m,
+      );
+      const code = md.replace(/^```canvas\n/, "").replace(/\n```$/, "");
+      const model = templateToModel(code);
+      expect(model.kind).toBe("template");
+      expect(model.nodes.length).toBeGreaterThan(0);
+    }
+
+    // Also verify all 6 consulting stage canvases produce stage-accurate reasoning even when previewed from Stage 1
+    for (const stageKey of [
+      "consulting-s1-boundary",
+      "consulting-s2-diagnosis",
+      "consulting-s3-tradeoff",
+      "consulting-s4-raci",
+      "consulting-s5-pilot",
+      "consulting-s6-handover",
+    ] as const) {
+      const md = buildConsultingTemplateMarkdown({
+        templateKey: stageKey,
+        projectTitle: wb.title,
+        industryLabel: "酒店住宿",
+        stageQuestion: tpl.summary.zh,
+        stickies,
+        currentStageOrder: 1,
+      });
+      expect(md, `${stageKey} must not have stray leading colons`).not.toMatch(
+        /^- [：:]/m,
+      );
+      expect(md, `${stageKey} must not fall back to generic empty hint`).not.toContain(
+        "待结合现场依据补充",
+      );
+      const code = md.replace(/^```canvas\n/, "").replace(/\n```$/, "");
+      const model = templateToModel(code);
+      expect(model.kind).toBe("template");
+      expect(model.nodes.length).toBeGreaterThan(0);
+
+      if (stageKey === "consulting-s1-boundary") {
+        expect(md).toContain("AI 反例与非 AI 基线质询");
+      } else if (stageKey === "consulting-s4-raci") {
+        expect(md).toContain("证据检索与比对");
+        expect(md).toContain("最终签核责任");
+        expect(md).toContain("零写回技术铁律");
+      } else if (stageKey === "consulting-s5-pilot") {
+        expect(md).toContain("300 秒回滚实测");
+      } else if (stageKey === "consulting-s6-handover") {
+        expect(md).toContain("7 天纯独立运行演练");
+        expect(md).toContain("顾问权限 100% 回收");
+      }
+    }
+  });
+
+  it("renders Gemini-generated Apple HIG visual illustrations and animated 3-step micro-flow across all 6 consulting stages", () => {
+    render(<ConsultingIoWorkbench projectId="demo-hotel-h17" />);
+
+    const stageIds = [
+      ["TPL-01", "/images/consulting/stage-1-charter.jpg"],
+      ["TPL-02", "/images/consulting/stage-2-diagnosis.jpg"],
+      ["TPL-03", "/images/consulting/stage-3-tradeoff.jpg"],
+      ["TPL-04", "/images/consulting/stage-4-raci.jpg"],
+      ["TPL-05", "/images/consulting/stage-5-pilot.jpg"],
+      ["TPL-06", "/images/consulting/stage-6-handover.jpg"],
+    ] as const;
+
+    for (const [stageId, expectedSrc] of stageIds) {
+      fireEvent.click(screen.getByTestId(`template-tab-${stageId}`));
+      const img = screen.getByTestId(
+        `stage-illustration-${stageId}`,
+      ) as HTMLImageElement;
+      expect(img).toBeInTheDocument();
+      expect(img.getAttribute("src")).toBe(expectedSrc);
+      expect(screen.getByTestId("stage-animated-microflow")).toBeInTheDocument();
+      expect(screen.getByTestId("stage-microstep-1")).toBeInTheDocument();
+      expect(screen.getByTestId("stage-microstep-2")).toBeInTheDocument();
+      expect(screen.getByTestId("stage-microstep-3")).toBeInTheDocument();
+    }
+
+    // Verify compact mode toggle collapses & re-expands the visual hero card cleanly
+    fireEvent.click(screen.getByTestId("toggle-stage-visual-hero-btn"));
+    expect(screen.queryByTestId("stage-visual-hero-card")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("toggle-stage-visual-hero-btn"));
+    expect(screen.getByTestId("stage-visual-hero-card")).toBeInTheDocument();
+  });
 });

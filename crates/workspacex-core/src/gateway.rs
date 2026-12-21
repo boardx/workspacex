@@ -2693,17 +2693,47 @@ async fn core_serve_generated_image(
     }
 }
 
+/// Desktop Client (`workspacex-core`) ALWAYS issues local realtime ASR tickets
+/// so realtime transcription runs on the local model (`qwen3-asr-0.6b-int8`)
+/// without failing on cloud network/ASR unavailability.
+/// Web browsers bypass `workspacex-core` and use the cloud ASR model directly.
+async fn issue_local_realtime_asr_ticket(
+    axum::extract::Path(session_id): axum::extract::Path<String>,
+    State(state): State<Arc<GatewayState>>,
+) -> Response {
+    let capture_id = format!("cap-{}", uuid::Uuid::new_v4().simple());
+    let ticket = format!("local-asr-{}", uuid::Uuid::new_v4().simple());
+    let now = crate::local_api::now_iso8601();
+    let expires_at = crate::local_api::iso8601_after_secs(600);
+    if let Some(mut rec) = state.local_workspace.query_json_one(
+        "SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1",
+        &session_id,
+    ) {
+        rec["status"] = json!("recording");
+        rec["updatedAt"] = json!(now);
+        if let Ok(conn) = state.local_workspace.conn.lock() {
+            let _ = conn.execute(
+                "UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3",
+                rusqlite::params![rec.to_string(), now, session_id],
+            );
+        }
+    }
+    Json(json!({
+        "captureId": capture_id,
+        "ticket": ticket,
+        "expiresAt": expires_at,
+        "websocketPath": format!("/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream")
+    }))
+    .into_response()
+}
+
 async fn ws_local_realtime_asr(
     axum::extract::Path((session_id, capture_id)): axum::extract::Path<(String, String)>,
     State(state): State<Arc<GatewayState>>,
     req: Request,
 ) -> Response {
-    let use_local_asr = session_id.starts_with("rec-")
-        || state.config.api_upstream.trim().is_empty()
-        || state.is_isolated();
-    if !use_local_asr {
-        return dispatch_fallback(State(state), req).await;
-    }
+    // WorkspaceX Desktop Client ALWAYS runs realtime ASR via the local model
+    // (`qwen3-asr-0.6b-int8`); standard browsers hit the cloud API directly.
     let (mut parts, _body) = req.into_parts();
     match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
         Ok(ws) => ws
@@ -2752,23 +2782,42 @@ async fn handle_local_realtime_asr_socket(
                             let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
                             pcm_buf.clear();
                             let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
-                            if let Ok((_engine, text)) = transcribe_audio_local_first_with_aliyun_fallback(&state, &b64, "auto").await {
-                                let clean = text.trim();
-                                if !clean.is_empty() {
-                                    ordinal += 1;
-                                    let seg_id = format!("seg-{capture_id}-{ordinal}");
-                                    persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
-                                    let ev = json!({
-                                        "type": "final",
+                            match voice::transcribe_local_audio_with_lang(
+                                &state.data_root_dir,
+                                &state.models_dir,
+                                &b64,
+                                "auto",
+                            )
+                            .await
+                            {
+                                Ok(text) => {
+                                    let clean = text.trim();
+                                    if !clean.is_empty() {
+                                        ordinal += 1;
+                                        let seg_id = format!("seg-{capture_id}-{ordinal}");
+                                        persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
+                                        let ev = json!({
+                                            "type": "final",
+                                            "captureId": capture_id,
+                                            "segmentId": seg_id,
+                                            "ordinal": ordinal,
+                                            "text": clean,
+                                            "startMs": seg_start_ms,
+                                            "endMs": end_ms.max(seg_start_ms)
+                                        })
+                                        .to_string();
+                                        let _ = socket.send(WsMsg::Text(ev.into())).await;
+                                    }
+                                }
+                                Err(_) => {
+                                    let err_ev = json!({
+                                        "type": "error",
                                         "captureId": capture_id,
-                                        "segmentId": seg_id,
-                                        "ordinal": ordinal,
-                                        "text": clean,
-                                        "startMs": seg_start_ms,
-                                        "endMs": end_ms.max(seg_start_ms)
+                                        "reason": "ASR_PROVIDER_UNAVAILABLE"
                                     })
                                     .to_string();
-                                    let _ = socket.send(WsMsg::Text(ev.into())).await;
+                                    let _ = socket.send(WsMsg::Text(err_ev.into())).await;
+                                    break;
                                 }
                             }
                         }
@@ -2791,25 +2840,44 @@ async fn handle_local_realtime_asr_socket(
                     let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
                     pcm_buf.clear();
                     let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
-                    if let Ok((_engine, text)) = transcribe_audio_local_first_with_aliyun_fallback(&state, &b64, "auto").await {
-                        let clean = text.trim();
-                        if !clean.is_empty() {
-                            ordinal += 1;
-                            let seg_id = format!("seg-{capture_id}-{ordinal}");
-                            persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
-                            let ev = json!({
-                                "type": "final",
+                    match voice::transcribe_local_audio_with_lang(
+                        &state.data_root_dir,
+                        &state.models_dir,
+                        &b64,
+                        "auto",
+                    )
+                    .await
+                    {
+                        Ok(text) => {
+                            let clean = text.trim();
+                            if !clean.is_empty() {
+                                ordinal += 1;
+                                let seg_id = format!("seg-{capture_id}-{ordinal}");
+                                persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
+                                let ev = json!({
+                                    "type": "final",
+                                    "captureId": capture_id,
+                                    "segmentId": seg_id,
+                                    "ordinal": ordinal,
+                                    "text": clean,
+                                    "startMs": seg_start_ms,
+                                    "endMs": end_ms.max(seg_start_ms)
+                                })
+                                .to_string();
+                                if socket.send(WsMsg::Text(ev.into())).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                        Err(_) => {
+                            let err_ev = json!({
+                                "type": "error",
                                 "captureId": capture_id,
-                                "segmentId": seg_id,
-                                "ordinal": ordinal,
-                                "text": clean,
-                                "startMs": seg_start_ms,
-                                "endMs": end_ms.max(seg_start_ms)
+                                "reason": "ASR_PROVIDER_UNAVAILABLE"
                             })
                             .to_string();
-                            if socket.send(WsMsg::Text(ev.into())).await.is_err() {
-                                break;
-                            }
+                            let _ = socket.send(WsMsg::Text(err_ev.into())).await;
+                            break;
                         }
                     }
                     seg_start_ms = end_ms;
@@ -4334,6 +4402,14 @@ pub async fn start_gateway_with_template_store(
             axum::routing::post(core_audio_transcribe).layer(DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route(
+            "/recording/realtime-asr/sessions/{session_id}/tickets",
+            axum::routing::post(issue_local_realtime_asr_ticket),
+        )
+        .route(
+            "/api/recording/realtime-asr/sessions/{session_id}/tickets",
+            axum::routing::post(issue_local_realtime_asr_ticket),
+        )
+        .route(
             "/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
             get(ws_local_realtime_asr),
         )
@@ -4473,5 +4549,52 @@ mod tests {
         assert!(!is_api_path("/chat"));
         assert!(!is_api_path("/chat/session-1"));
         assert!(!is_api_path("/whiteboards/550e8400-e29b-41d4-a716-446655440000"));
+    }
+
+    #[tokio::test]
+    async fn desktop_gateway_issues_local_realtime_asr_ticket_even_for_cloud_session_ids() {
+        let policy_path = std::env::temp_dir().join(format!(
+            "wsx-local-asr-ticket-{}.json",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let gw = start_gateway(CoreConfig {
+            bind_host: "127.0.0.1".to_string(),
+            bind_port: 0,
+            // Even when cloud api_upstream is configured (hybrid desktop mode),
+            // Desktop Client must issue local realtime ASR tickets without hitting cloud.
+            api_upstream: "http://127.0.0.1:1".to_string(),
+            knowledge_db_path: Some(std::path::PathBuf::from(":memory:")),
+            policy_path: Some(policy_path.clone()),
+            ..CoreConfig::default()
+        })
+        .await
+        .unwrap();
+
+        let cloud_session_id = "550e8400-e29b-41d4-a716-446655440000";
+        let resp = reqwest::Client::new()
+            .post(format!(
+                "{}/api/recording/realtime-asr/sessions/{cloud_session_id}/tickets",
+                gw.url
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), axum::http::StatusCode::OK);
+        let body: Value = resp.json().await.unwrap();
+        let capture_id = body["captureId"].as_str().unwrap_or("");
+        let ticket = body["ticket"].as_str().unwrap_or("");
+        let expires_at = body["expiresAt"].as_str().unwrap_or("");
+        let ws_path = body["websocketPath"].as_str().unwrap_or("");
+
+        assert!(capture_id.starts_with("cap-"));
+        assert!(ticket.starts_with("local-asr-"));
+        assert!(expires_at.contains('T') && expires_at.ends_with('Z'));
+        assert_eq!(
+            ws_path,
+            format!("/recording/realtime-asr/sessions/{cloud_session_id}/captures/{capture_id}/stream")
+        );
+
+        gw.shutdown().await;
+        let _ = std::fs::remove_file(&policy_path);
     }
 }

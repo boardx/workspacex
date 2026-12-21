@@ -17,18 +17,15 @@ import {
 import {
   AlertOctagon,
   ArrowLeft,
-  ArrowRight,
   BrainCircuit,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Columns3,
-  Crosshair,
   EyeOff,
   GitBranch,
   Grid2x2,
-  Lock,
   Plus,
   Printer,
   RotateCcw,
@@ -49,7 +46,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -75,6 +71,7 @@ import { cn } from "@/lib/utils";
 import { ConsultingDecisionCopilot } from "./consulting-decision-copilot";
 import { ConsultingAiNativeCopilot } from "./consulting-ai-native-copilot";
 import { ConsultingPrintStudio } from "./consulting-print-studio";
+import { ConsultingStageVisualHero } from "./consulting-stage-visual-hero";
 import {
   HUMAN_STAGE_META,
   STICKY_KIND_LABELS,
@@ -941,174 +938,40 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         )}
       </header>
 
-      <section
-        data-testid="executive-answer-first-bar"
-        aria-label={isZh ? "6 步推进导航与当前核心问题" : "6-Step Journey & Guiding Question"}
-        className="flex flex-col gap-3.5 rounded-container border border-border bg-card p-4 shadow-sm"
-      >
-        <nav
-          aria-label={isZh ? "6 步咨询推进路径" : "6 Consulting Steps"}
-          className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6"
-        >
-          {workbench.templates.map((tpl) => {
-            const summary = workbench.decisionSummaries.find(
-              (d) => d.templateId === tpl.templateId,
-            );
-            const meta = HUMAN_STAGE_META[tpl.templateId];
-            const active = tpl.templateId === activeTemplate.templateId;
-            const isStepComplete =
-              summary !== undefined &&
-              summary.completedOutputSlots === summary.totalOutputSlots &&
-              summary.readinessVerdict === "go";
-
-            return (
-              <button
-                key={tpl.templateId}
-                type="button"
-                aria-pressed={active}
-                data-testid={`template-tab-${tpl.templateId}`}
-                onClick={() => selectTemplate(tpl.templateId)}
-                className={cn(
-                  "flex flex-col gap-1 rounded-card border px-3 py-2 text-left transition-all duration-base",
-                  active
-                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                    : "border-border bg-background text-card-foreground hover:bg-muted",
-                )}
-              >
-                <div className="flex w-full items-center justify-between gap-1">
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 text-11 font-medium",
-                      active
-                        ? "text-primary-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    <span>
-                      {isZh ? `第 ${meta.stepNumber} 步` : `Step ${meta.stepNumber}`}
-                    </span>
-                    {!tpl.aiPermitted && (
-                      <Lock className="h-3 w-3" aria-hidden="true" />
-                    )}
-                  </span>
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-0.5 text-11 font-semibold",
-                      active
-                        ? "text-primary-foreground"
-                        : isStepComplete
-                          ? "text-primary"
-                          : "text-muted-foreground",
-                    )}
-                  >
-                    {isStepComplete && (
-                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    {summary
-                      ? `${summary.completedOutputSlots}/${summary.totalOutputSlots}`
-                      : "0/4"}
-                  </span>
-                </div>
-                <span className="truncate text-13 font-semibold">
-                  {isZh
-                    ? meta.shortName.zh
-                    : meta.shortName.en.replace(/^\d+\.\s*/, "")}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex flex-col justify-between gap-3 border-t border-border pt-3 lg:flex-row lg:items-center">
-          <div className="flex flex-col gap-1">
-            <p className="text-16 font-semibold text-card-foreground">
-              {isZh
-                ? activeStageMeta.guidingQuestion.zh
-                : activeStageMeta.guidingQuestion.en}
-            </p>
-            <p className="text-12 text-muted-foreground">
-              {isZh
-                ? activeStageMeta.actionHint.zh
-                : activeStageMeta.actionHint.en}
-            </p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2">
-              <Progress
-                value={stepProgressPct}
-                aria-label={isZh ? "本步结论完成度" : "Step progress"}
-                className="h-1.5 w-20"
-              />
-              <span className="text-12 font-medium text-muted-foreground">
-                {activeDecisionSummary.completedOutputSlots}/
-                {activeDecisionSummary.totalOutputSlots}
-              </span>
-            </div>
-
-            <Badge
-              data-testid="executive-non-ai-baseline-pill"
-              tone={
-                !activeTemplate.aiPermitted
-                  ? "neutral"
-                  : activeDecisionSummary.hasNonAiBaseline
-                    ? "success"
-                    : "attention"
-              }
-            >
-              {!activeTemplate.aiPermitted
-                ? isZh
-                  ? "独立接管（无 AI）"
-                  : "Solo Takeover (No AI)"
-                : activeDecisionSummary.hasNonAiBaseline
-                  ? isZh
-                    ? "非 AI 基线已备"
-                    : "Non-AI Baseline Ready"
-                  : isZh
-                    ? "待补非 AI 基线"
-                    : "Needs Non-AI Baseline"}
-            </Badge>
-
-            {blockerStickyIds.length > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                data-testid="executive-locate-blockers-btn"
-                onClick={() => setHighlightedStickyIds(blockerStickyIds)}
-                className="h-7 gap-1 border-destructive text-12 text-destructive transition-colors hover:bg-muted"
-              >
-                <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-                {isZh
-                  ? `定位 ${blockerStickyIds.length} 项待解顾虑`
-                  : `Locate ${blockerStickyIds.length} Concerns`}
-              </Button>
-            )}
-
-            {nextTemplate && nextStageMeta && (
-              <Button
-                type="button"
-                size="sm"
-                variant={
-                  activeDecisionSummary.readinessVerdict === "go"
-                    ? "primary"
-                    : "outline"
-                }
-                data-testid="advance-next-stage-btn"
-                onClick={() => selectTemplate(nextTemplate.templateId)}
-                className="h-7 gap-1 text-12"
-              >
-                <span>
-                  {isZh
-                    ? `下一步：${nextStageMeta.shortName.zh}`
-                    : `Next: ${nextStageMeta.shortName.en.replace(/^\d+\.\s*/, "")}`}
-                </span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-        </div>
-      </section>
+      <ConsultingStageVisualHero
+        isZh={isZh}
+        templates={workbench.templates}
+        decisionSummaries={workbench.decisionSummaries}
+        activeTemplate={activeTemplate}
+        activeStageMeta={activeStageMeta}
+        activeDecisionSummary={activeDecisionSummary}
+        stageInputCount={
+          workbench.stickies.filter(
+            (s) =>
+              s.templateId === activeTemplate.templateId && s.ioRole === "input",
+          ).length
+        }
+        stageCocreationCount={
+          workbench.stickies.filter(
+            (s) =>
+              s.templateId === activeTemplate.templateId &&
+              s.ioRole === "cocreation",
+          ).length
+        }
+        stepProgressPct={stepProgressPct}
+        blockerStickyIds={blockerStickyIds}
+        nextTemplate={nextTemplate}
+        nextStageMeta={nextStageMeta}
+        onSelectTemplate={selectTemplate}
+        onLocateBlockers={() => setHighlightedStickyIds(blockerStickyIds)}
+        onOpenComposer={openDefaultComposer}
+        onTriggerAiDraft={() =>
+          void handleRunAiCoCreate(
+            "draft_standardized_outputs",
+            aiFocusPrompt || undefined,
+          )
+        }
+      />
 
       {rookieBlindMode && (
         <div
