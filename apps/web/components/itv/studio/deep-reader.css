@@ -10,7 +10,7 @@
 .itv-studio .v13 .screen>header :is(.btn,.brand,.right){flex-shrink:0}
 .itv-studio .v13 .screen>header .btn.black{gap:0}
 .itv-studio .v13 .screen>header .btn.black svg{margin-right:6px}
-.itv-studio .v13 :is(.toc-title,.speaker,.switch,.switch>div,.eyebrow,.dialog-head,.end){display:flex;align-items:center}
+.itv-studio .v13 :is(.speaker,.switch,.switch>div,.eyebrow,.dialog-head,.end){display:flex;align-items:center}
 .itv-studio .v13 :is(.proof,.extra,.reader-dialog) small{display:block;color:var(--mut);font-size:13px;line-height:1.7}
 .itv-studio .v13 .btn.subtle{border:1px solid var(--line);background:var(--white);box-shadow:var(--shadow-sm)}
 .itv-studio .v13 .btn.subtle:hover{background:var(--shade)}
@@ -18,8 +18,11 @@
 .itv-studio .v13 .layout{display:grid;grid-template-columns:var(--left) minmax(0,1fr) var(--right);max-width:1900px;margin:auto}
 .itv-studio .v13 :is(.toc,.proof){position:sticky;top:var(--top);height:calc(100dvh - var(--top));overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .itv-studio .v13 .toc{background:var(--shade);border-right:1px solid var(--hair);padding:40px 15px}
-.itv-studio .v13 .toc-title{gap:10px;padding-left:13px;margin:0 0 22px;font-weight:640;font-size:16px}
-.itv-studio .v13 :is(.toc-title,.eyebrow) svg{width:18px;height:18px}
+.itv-studio .v13 .toc-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--paper);margin:0 3px 12px}
+.itv-studio .v13 .toc-mode .btn{font-size:13px;padding:6px 2px;min-height:30px;line-height:1.4;color:var(--mut);border-radius:6px}
+.itv-studio .v13 .toc-mode .btn[aria-pressed=true]{color:var(--accent);background:var(--white);font-weight:620;box-shadow:var(--shadow-sm)}
+.itv-studio .v13 .mode-toc .toc-mode .btn{min-height:42px}
+.itv-studio .v13 .eyebrow svg{width:18px;height:18px}
 .itv-studio .v13 :is(.chapters,.extra) .btn{width:100%;justify-content:flex-start;gap:12px;font-size:14px;color:var(--text);padding:11px 13px;margin:4px 0;line-height:1.5}
 .itv-studio .v13 .chapters .btn span{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums;min-width:17px}
 .itv-studio .v13 .chapters .btn.active{font-weight:630;color:var(--accent);background:var(--white);box-shadow:0 1px 5px hsl(var(--primary)/.08)}
@@ -113,7 +116,6 @@
 .itv-studio .v13 .read-progress progress{height:4px;width:100%;grid-column:1/-1;accent-color:var(--accent);border:none}
 .itv-studio .v13 progress::-webkit-progress-bar{background:var(--line);border-radius:4px}
 .itv-studio .v13 progress::-webkit-progress-value{background:var(--accent);border-radius:4px}
-.itv-studio .v13 .toc-title{margin-bottom:14px}
 .itv-studio .v13 .chapters .btn{font-weight:480}
 .itv-studio .v13 .chapters .btn.active{box-shadow:inset 3px 0 var(--accent),0 1px 4px #0000000d}
 .itv-studio .v13 .chapters .btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

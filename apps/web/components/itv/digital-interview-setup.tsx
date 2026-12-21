@@ -11,7 +11,7 @@ import { DigitalInterviewWorkflow, PersistentDigitalInterviewWorkflow, type Work
 import { InterviewWorkspace } from "./studio/workspace";
 import { InterviewMarkdownWorkbench } from "./interview-markdown-workbench";
 
-export function DigitalInterviewSetup({ interviewId, initialWorkbenchStep, reportPin, canonicalNewInterview = false }: { interviewId: string; initialWorkbenchStep?: WorkbenchStep; reportPin?: { documentId: string; version: number }; canonicalNewInterview?: boolean }) {
+export function DigitalInterviewSetup({ interviewId, initialWorkbenchStep, reportPin, canonicalNewInterview = false, requestedStep }: { interviewId: string; requestedStep?: string; initialWorkbenchStep?: WorkbenchStep; reportPin?: { documentId: string; version: number }; canonicalNewInterview?: boolean }) {
  const { t } = useI18n();
   const { cache, value: cachedIdentity } = useInterviewSessionValue<DigitalInterviewWorkflowView | MockDigitalInterviewDraft>(`identity/${interviewId}`);
   const [draft, setDraft] = React.useState<MockDigitalInterviewDraft | null>(null);
@@ -37,7 +37,7 @@ export function DigitalInterviewSetup({ interviewId, initialWorkbenchStep, repor
 
   if (error?.id === interviewId && !currentWorkflow) return <main className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-sm"><p role="alert">{t("itv.setup.failure", { detail: error.detail })}</p><Button variant="outline" onClick={() => { setError(null); setAttempt(value => value + 1); }}>{t("itv.retry")}</Button></main>;
   if (currentWorkflow && initialWorkbenchStep) return <InterviewMarkdownWorkbench identity={currentWorkflow} step={initialWorkbenchStep} reportPin={reportPin} />;
-  if (currentWorkflow && canonicalNewInterview && currentWorkflow.currentStep === "topic") return <InterviewWorkspace identity={currentWorkflow} />;
+  if (currentWorkflow && canonicalNewInterview && currentWorkflow.currentStep === "topic") return <InterviewWorkspace identity={currentWorkflow} requestedStep={requestedStep} />;
   if (currentWorkflow) return <PersistentDigitalInterviewWorkflow initialView={currentWorkflow} />;
   if (!draft || draft.interviewId !== interviewId) return <State text={t("itv.setup.loading")} />;
   return <DigitalInterviewWorkflow initialDraft={draft} />;

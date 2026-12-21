@@ -42,7 +42,8 @@ export function InterviewCard({
             ? "提纲设计"
             : "访谈中";
   const pct = summary.total ? Math.min(100, Math.round((summary.done / summary.total) * 100)) : 0;
-  const href = withProjectId("/itv/" + encodeURIComponent(item.interviewId) + "/setup", projectId);
+  const setup = "/itv/" + encodeURIComponent(item.interviewId) + "/setup";
+  const href = withProjectId(setup, projectId);
   return (
     <div className="itv-studio flex min-w-0">
       <article
@@ -75,7 +76,9 @@ export function InterviewCard({
             {item.name}
           </Link>
         </h2>
-        <p className="break-words" title={topic}>{topic}</p>
+        <p className="break-words" title={topic}>
+          {topic}
+        </p>
         <div className="h-tags">
           {item.tags.map((tag) => (
             <button type="button" key={tag} onClick={() => filter(tag)}>
@@ -122,21 +125,34 @@ export function InterviewCard({
               })}
             </time>
           </small>
+          {report && !inReport && (
+            <Link
+              className="btn hist-action"
+              href={withProjectId(setup + "?step=" + mode + "-report", projectId)}
+            >
+              <FileText />
+              查看报告
+            </Link>
+          )}
           <Link className="btn hist-action" href={href}>
             {inReport && <FileText />}
             {inReport
               ? "查看报告"
-              : review
-                ? "继续校对"
-                : guide
-                  ? "编辑提纲"
-                  : draft
-                    ? sim
-                      ? "选择专家"
-                      : "登记受访者"
-                    : stage.endsWith("-report")
-                      ? "继续汇总"
-                      : "继续访谈"}
+              : stage === "sim-review"
+                ? "追问与核对"
+                : stage === "real-matrix"
+                  ? "查看证据矩阵"
+                  : review
+                    ? "继续校对"
+                    : guide
+                      ? "编辑提纲"
+                      : draft
+                        ? sim
+                          ? "选择专家"
+                          : "登记受访者"
+                        : stage.endsWith("-report")
+                          ? "继续汇总"
+                          : "继续访谈"}
             <ArrowRight />
           </Link>
         </div>

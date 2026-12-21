@@ -6,10 +6,11 @@ import { interviewStatusLabel } from "@/lib/interview-status-copy";
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CalendarDays, Plus, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Plus, Users, Workflow, Grid2x2Check } from "lucide-react";
 import { WorkflowActionButton as ActionButton } from "@/components/research-studio/research-workflow-actions";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
+import { JourneyTools, type Destination } from "./studio/journey-map";
 import {ExpertLibrary} from "./studio/simulation";
 import {InterviewCard} from "./studio/history-card";
 import {listStudios,studioScope,type StudioCard} from "./studio/studio-store";
@@ -50,7 +51,12 @@ function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : "DEPENDENCY_UNAVAILABLE";
 }
 
-export function InterviewStudioHome({
+export function InterviewStudioHome(props: React.ComponentProps<typeof Home>) {
+  const scope = studioScope(useOptionalSession()?.session);
+  return <Home key={JSON.stringify([scope, props.projectId])} {...props} />;
+}
+
+function Home({
   fromInterview,
   initialTab = "history",
   initialCreateOpen = false,
@@ -69,7 +75,29 @@ export function InterviewStudioHome({
   const scopeKey = studioScope(sessionContext?.session);
   const isGuest = scopeKey === "guest" && isGuestWorkspaceSession(sessionContext?.session?.sessionToken);
   const [invited,setInvited] = React.useState<string>();
-  const createInterview = () => {setInvited(undefined); setCreateOpen(true)};
+  const [preferredMode, prefer] = React.useState<"real" | "sim">();
+  const createInterview = (mode?: "real" | "sim") => {
+    setInvited(undefined);
+    prefer(mode);
+    setCreateOpen(true);
+  };
+  const [tools, setTools] = React.useState<"map" | "cross">();
+  const [loadedFor, setLoadedFor] = React.useState<readonly DigitalInterviewHistoryRow[]>();
+  React.useEffect(() => {
+    const read = () => {
+      const { hash } = window.location;
+      setTools(hash === "#map" ? "map" : hash === "#cross" ? "cross" : undefined);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    window.addEventListener("popstate", read);
+    return () => {
+      window.removeEventListener("hashchange", read);
+      window.removeEventListener("popstate", read);
+    };
+  }, []);
+  const host = React.useRef<HTMLElement>(null);
+  React.useEffect(() => { host.current?.scrollTo?.(0, 0); }, [tools]);
   const [studios,setStudios] = React.useState<Map<string,StudioCard>>(new Map());
   const [studioError,setStudioError] = React.useState(false);
   const [phase, setPhase] = React.useState("");
@@ -85,8 +113,17 @@ export function InterviewStudioHome({
     if (value !== "history" && value !== "experts") return;
     const url = new URL(window.location.href);
     url.searchParams.set("tab", value);
+    url.hash = "";
+    setTools(undefined);
     window.history.replaceState(window.history.state, "", url);
     setTab(value);
+  }
+  function navigate(to: Destination) {
+    if (to === "history" || to === "experts") return changeTab(to);
+    const url = new URL(window.location.href);
+    url.hash = to;
+    window.history.pushState(null, "", url);
+    setTools(to);
   }
   const [selectedTags, setSelectedTags] = React.useState<readonly string[]>([]);
   const [domain, setDomain] = React.useState<string | undefined>();
@@ -146,14 +183,27 @@ export function InterviewStudioHome({
     () => history.kind === "ready" ? history.items : [],
     [history],
   );
-  React.useEffect(()=>{
-    let active=true;
+  React.useEffect(() => {
+    let active = true;
     setStudioError(false);
     setStudios(new Map());
-    const ids=historyItems.filter(i=>i.kind==="batch").map(i=>i.interviewId);
-    if(ids.length)void listStudios(scopeKey,ids).then(cards=>{if(active)setStudios(cards)},()=>{if(active)setStudioError(true)});
-    return ()=>{active=false};
-  },[historyItems,scopeKey]);
+    const ids = historyItems.filter(i => i.kind === "batch").map(i => i.interviewId);
+    if (!ids.length) {
+      setLoadedFor(historyItems);
+      return;
+    }
+    void listStudios(scopeKey, ids).then(
+      cards => { if (active) setStudios(cards); },
+      () => { if (active) setStudioError(true); },
+    ).finally(() => { if (active) setLoadedFor(historyItems); });
+    return () => { active = false; };
+  }, [historyItems, scopeKey]);
+  const sessions = React.useMemo(() => historyItems.flatMap(item => {
+    const card = studios.get(item.interviewId);
+    return card && item.kind === "batch" && !item.interviewId.startsWith("mock-batch-")
+      ? [{ id: item.interviewId, name: item.name, version: card.version, data: { ...card.data, tags: [...item.tags] } }]
+      : [];
+  }), [studios, historyItems]);
   // Metadata edits change the history name without rewriting saved studio snapshots.
   const knownNames = React.useMemo(() => historyItems.map(item => item.name), [historyItems]);
   const knownTags = React.useMemo(() => aggregateTags(historyItems), [historyItems]);
@@ -187,15 +237,28 @@ export function InterviewStudioHome({
   }, [availableTags, history.kind, selectedTags]);
 
   return (
-    <main className="min-w-0 flex-1 overflow-y-auto bg-background">
+    <main ref={host} className="min-w-0 flex-1 overflow-y-auto bg-background">
       <div data-testid="itv-home-page" className={RESOURCE_PAGE_CLASS}>
         <ProjectBreadcrumb projectId={projectId} sub="itv" className="mb-3" />
+        {tools ? (
+          <JourneyTools key={tools} scopeKey={scopeKey} projectId={projectId} sessions={sessions}
+            cross={tools === "cross"} pending={history.kind === "loading" || loadedFor !== historyItems}
+            error={history.kind === "error" || studioError} retry={() => setRevision(n => n + 1)}
+            navigate={navigate} create={createInterview} />
+        ) : <>
         <ResourcePageHeader
           title={t("itv.title")}
           meta={history.kind === "ready" ? t("itv.history.count", { count: history.items.length }) : undefined}
-          action={<ActionButton type="button" variant="primary" data-testid="itv-create" onClick={createInterview}>
+          action={<div className="flex flex-wrap items-center gap-2">
+            <ActionButton type="button" data-testid="itv-open-map" onClick={()=>navigate("map")} aria-label="访谈流程总览">
+              <Workflow aria-hidden className="size-4"/><span className="hidden sm:inline">流程总览</span>
+            </ActionButton>
+            <ActionButton type="button" data-testid="itv-open-cross" onClick={()=>navigate("cross")}>
+              <Grid2x2Check aria-hidden className="size-4"/>跨场分析
+            </ActionButton>
+            <ActionButton type="button" variant="primary" data-testid="itv-create" onClick={()=>createInterview()}>
             <Plus className="size-4" aria-hidden />{t("itv.new")}
-          </ActionButton>}
+          </ActionButton></div>}
         />
 
         <Tabs value={tab} onValueChange={changeTab}>
@@ -234,7 +297,7 @@ export function InterviewStudioHome({
         ) : (
           <TabsContent value="experts" aria-label={t("itv.experts")} className="pt-4">
             {fromInterview && historyItems.some(i=>i.interviewId===fromInterview) && <Link className="mb-4 inline-flex items-center gap-2 text-sm font-medium" data-testid="back-picker" href={withProjectId("/itv/"+encodeURIComponent(fromInterview)+"/setup",projectId)}><ArrowLeft className="size-4"/>返回本次访谈</Link>}
-            {!includeMockPreviews&&<div className="itv-studio mb-6"><div className="v2 hub inset-hub experts"><ExpertLibrary scopeKey={scopeKey} start={id=>{setInvited(id);setCreateOpen(true)}}/></div></div>}
+            {!includeMockPreviews&&<div className="itv-studio mb-6"><div className="v2 hub inset-hub experts"><ExpertLibrary scopeKey={scopeKey} start={id=>{setInvited(id);prefer("sim");setCreateOpen(true)}}/></div></div>}
             <h2 className="mb-3 mt-6 text-base font-semibold">快捷访谈</h2>
             <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
               <FilterBar>
@@ -259,8 +322,9 @@ export function InterviewStudioHome({
           </TabsContent>
         )}
         </Tabs>
+        </>}
       </div>
-      <DigitalInterviewCreateModal expertId={invited} open={createOpen} onOpenChange={open => {
+      <DigitalInterviewCreateModal preferredMode={preferredMode} expertId={invited} open={createOpen} onOpenChange={open => {
         setCreateOpen(open);
         const url = new URL(window.location.href);
         if (!open && url.searchParams.has("create")) {

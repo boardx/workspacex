@@ -829,13 +829,27 @@ function LiveWorkspace({
         {summary}
       </>
     );
-  if (view === "real-report") {
+  if (view === "real-report" || view === "real-matrix") {
+    const evidenceView = view === "real-matrix";
+    const byAnswer = new Map(clips.map((c) => [JSON.stringify([c.person, c.questionId]), c]));
+    const verified = (p: Person, q: Item) => byAnswer.has(JSON.stringify([p.code, q.id]));
+    const citation = (p: Person, q: Item) => {
+      const clip = byAnswer.get(JSON.stringify([p.code, q.id]));
+      return (
+        clip && (
+          <blockquote className="matrix-quote">
+            {clip.txt}
+            {clip.time && <small>{clip.time}</small>}
+          </blockquote>
+        )
+      );
+    };
     const shared = owned(items, null),
       selectedPrivate = clips.filter((x) => x.scope === "personal").length;
     const comparable = shared.filter((q) => clips.filter((c) => c.questionId === q.id).length >= 2).length;
     const available = stats.filter((s) => s.p.consent);
     const missing = available.flatMap((s) =>
-      s.qs.filter((q) => !s.p.rows[q.id]?.confirmed).map((q) => ({ p: s.p, q })),
+      s.qs.filter((q) => !verified(s.p, q)).map((q) => ({ p: s.p, q })),
     );
     const locate = (p: Person, q: Item) => {
       update(p.id, { question: q.id }, false);
@@ -844,15 +858,15 @@ function LiveWorkspace({
     const focusPerson = members.find((m) => String(m.id) === column);
     const columns = focusPerson ? [focusPerson] : members;
     const firstGap = missing.find(({ p }) => !focusPerson || focusPerson.id === p.id);
-    const counts = shared.map((q) => available.filter(({ p }) => p.rows[q.id]?.confirmed).length);
+    const counts = shared.map((q) => available.filter(({ p }) => verified(p, q)).length);
     const completeCount = available.length ? counts.filter((n) => n === available.length).length : 0;
     const shown = shared
       .map((q, i) => ({ q, i }))
-      .filter(({ q }) => !onlyGaps || columns.some((p) => p.consent && !p.rows[q.id]?.confirmed));
-    const matrix = group && (
+      .filter(({ q }) => !onlyGaps || columns.some((p) => p.consent && !verified(p, q)));
+    const matrix = (group || evidenceView) && (
       <section className="coverage-block">
         <div className="between wrap">
-          <h2>回答覆盖</h2>
+          <h2>{evidenceView ? "共有题对照" : "回答覆盖"}</h2>
           {firstGap && (
             <B id="resolve-gap" c="text" click={() => locate(firstGap.p, firstGap.q)}>
               补齐首个缺口
@@ -874,98 +888,104 @@ function LiveWorkspace({
             纳入专属题 {selectedPrivate} / {items.length - common}
           </strong>
         </div>
-        {shared.length > 0 ? (
-          <>
-            <div className="row wrap coverage-tools">
-              <select
-                className="v8select"
-                aria-label="查看受访者"
-                value={focusPerson ? column : ""}
-                onChange={(e) => setColumn(e.target.value)}
-              >
-                <option value="">全部受访者</option>
-                {members.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} · {p.role}
-                  </option>
-                ))}
-              </select>
-              <B
-                id="gaps-only"
-                c={onlyGaps ? "soft" : "thin"}
-                selected={onlyGaps}
-                click={() => setOnlyGaps(!onlyGaps)}
-              >
-                只看缺口
-              </B>
+        {(shared.length > 0 || evidenceView) && (
+          <div className="row wrap coverage-tools">
+            <select
+              className="v8select"
+              aria-label="查看受访者"
+              value={focusPerson ? column : ""}
+              onChange={(e) => setColumn(e.target.value)}
+            >
+              <option value="">全部受访者</option>
+              {members.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} · {p.role}
+                </option>
+              ))}
+            </select>
+            <B
+              id="gaps-only"
+              c={onlyGaps ? "soft" : "thin"}
+              selected={onlyGaps}
+              click={() => setOnlyGaps(!onlyGaps)}
+            >
+              只看缺口
+            </B>
+            {!evidenceView && (
               <B id="questions-text" c="text" click={() => setShowText(!showText)}>
                 {showText ? "收起原题" : "展开原题"}
               </B>
+            )}
+            {common > 0 && (
               <small role="status">
                 显示 {shown.length} / {common} 道
               </small>
-            </div>
-            <div className="coverage-scroll">
-              <table className="coverage-grid" aria-label="共有问题回答覆盖">
-                <thead>
-                  <tr>
-                    <th scope="col">共有问题</th>
-                    <th scope="col">已校对 / 已授权</th>
-                    {columns.map((p) => (
-                      <th scope="col" key={p.id}>
-                        {p.code}
-                        <small>{p.role}</small>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {!shown.length && (
-                    <tr>
-                      <td colSpan={columns.length + 2}>
-                        {focusPerson && !focusPerson.consent
-                          ? "该受访者尚未授权。"
-                          : "当前范围内没有待补齐的共有题。"}
-                      </td>
-                    </tr>
-                  )}
-                  {shown.map(({ q, i }) => (
-                    <tr key={q.id}>
-                      <th scope="row" title={q.text}>
-                        {qid(i)}　{q.label}
-                        {showText && <small>{q.text}</small>}
-                      </th>
-                      <td>
-                        {counts[i]} / {available.length}
-                      </td>
-                      {columns.map((p) => {
-                        const r = p.rows[q.id],
-                          state = !p.consent
-                            ? "未授权"
-                            : r?.confirmed && r.text.trim()
-                              ? "已校对"
-                              : r?.text.trim()
-                                ? "待核对"
-                                : "未答";
-                        return (
-                          <td data-cell="" key={p.id}>
-                            <B
-                              c={state === "已校对" ? "soft" : "plain"}
-                              id={"cov-" + p.id + "-" + i}
-                              label={p.code + " · " + q.text + " · " + state}
-                              click={() => locate(p, q)}
-                            >
-                              {state}
-                            </B>
-                          </td>
-                        );
-                      })}
-                    </tr>
+            )}
+          </div>
+        )}
+        {shared.length > 0 ? (
+          <div className="coverage-scroll">
+            <table className="coverage-grid" aria-label="共有问题回答覆盖">
+              <thead>
+                <tr>
+                  <th scope="col">共有问题</th>
+                  <th scope="col">已校对 / 已授权</th>
+                  {columns.map((p) => (
+                    <th scope="col" key={p.id}>
+                      {p.code}
+                      <small>{p.role}</small>
+                    </th>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+                </tr>
+              </thead>
+              <tbody>
+                {!shown.length && (
+                  <tr>
+                    <td colSpan={columns.length + 2}>
+                      {focusPerson && !focusPerson.consent
+                        ? "该受访者尚未授权。"
+                        : "当前范围内没有待补齐的共有题。"}
+                    </td>
+                  </tr>
+                )}
+                {shown.map(({ q, i }) => (
+                  <tr key={q.id}>
+                    <th scope="row" title={q.text}>
+                      {qid(i)}　{q.label}
+                      {(evidenceView || showText) && <small>{q.text}</small>}
+                    </th>
+                    <td>
+                      {counts[i]} / {available.length}
+                    </td>
+                    {columns.map((p) => {
+                      const r = p.rows[q.id],
+                        state = !p.consent
+                          ? "未授权"
+                          : verified(p, q)
+                            ? "已校对"
+                            : r?.text.trim()
+                              ? "待核对"
+                              : "未答";
+                      return (
+                        <td data-cell="" key={p.id}>
+                          {evidenceView && citation(p, q)}
+                          <B
+                            c={state === "已校对" ? "soft" : "plain"}
+                            off={!p.consent}
+                            id={"cov-" + p.id + "-" + i}
+                            label={p.code + " · " + q.text + " · " + state}
+                            click={() => locate(p, q)}
+                          >
+                            {state}
+                          </B>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p>本项目仅有专属题，将按人整理发现。</p>
         )}
@@ -983,6 +1003,61 @@ function LiveWorkspace({
         </div>
       </section>
     );
+    if (evidenceView)
+      return (
+        <>
+          <main className="lv-main lv-matrix" data-testid="project-matrix">
+            <Title
+              text="项目证据矩阵"
+              note={covered + " 位受访者 · " + clips.length + " 条已授权且已校对的回答"}
+            >
+              <B id="matrix-report" c="black" click={() => next("real-report")}>
+                <FileText />
+                {generated ? "查看项目综合报告" : "查看报告范围"}
+              </B>
+            </Title>
+            {matrix}
+            <h2>个人专属题</h2>
+            <p className="fine muted">按受访者分别查看。专属题不参与同题对照。</p>
+            {items.length === common && <p>本次提纲没有个人专属题。</p>}
+            {columns.map((p) => {
+              const questions = owned(items, p.id).filter((q) => !onlyGaps || (p.consent && !verified(p, q)));
+              if (!questions.length) return null;
+              return (
+                <section className="matrix-person" key={p.id}>
+                  <h3>
+                    {p.code} · {p.role}
+                  </h3>
+                  {questions.map((q) => (
+                    <div key={q.id}>
+                      <div className="between wrap">
+                        <strong>{q.text}</strong>
+                        <B
+                          id={"matrix-person-" + p.id + "-" + q.id}
+                          off={!p.consent}
+                          c="text"
+                          click={() => locate(p, q)}
+                        >
+                          {!p.consent
+                            ? "未授权"
+                            : verified(p, q)
+                              ? "回看原话"
+                              : p.rows[q.id]?.text.trim()
+                                ? "待校对"
+                                : "未答"}
+                          <ChevronRight />
+                        </B>
+                      </div>
+                      {citation(p, q)}
+                    </div>
+                  ))}
+                </section>
+              );
+            })}
+          </main>
+          {summary}
+        </>
+      );
     if (!generated || !canGenerate)
       return (
         <>

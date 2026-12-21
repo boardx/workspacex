@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Directory } from "./directory";
 import { Portrait, useDirectory, type Expert } from "./catalog";
 import { Guide } from "./guide";
+import { SimReview } from "./sim-review";
 import { DocumentView } from "./report";
 import type { Clip } from "./research";
 import { pretty, qid } from "./material";
@@ -196,7 +197,7 @@ function Picker({
           action={
             <B id="gen-sim" c="black" off={!selected.length} act={startGuide}>
               <Sparkles />
-              {s.planned ? "查看访谈问题" : "生成访谈问题"}
+              {s.planned ? "查看访谈提纲" : "生成访谈提纲"}
             </B>
           }
         >
@@ -543,6 +544,84 @@ function Interview({
     generate(only === undefined ? selected : [only], undefined, replace);
   const retryExpert = () => runAll(expert, true);
   const sameQ = () => generate(missing, activeItem);
+  const progressNote =
+    `${items.length} 道问题　·　${countS} / ${total} 条回答　·　${followCount} 条追问　·　` +
+    (local ? "访客规则模拟" : "AI 模拟");
+  const reportAction = (
+    <B c="black" id="make-sim-report" off={busy || !countS} act={makeReport}>
+      <FileText />
+      {s.generated ? "查看模拟访谈报告" : countS === total ? "生成模拟访谈报告" : "用已有回答生成报告"}
+      <ArrowRight />
+    </B>
+  );
+  const probeEditor = (
+    <>
+      <div className="between wrap subheading">
+        <h3>
+          <MessageSquareText />
+          继续追问
+        </h3>
+        <B
+          c="text"
+          id="prefill"
+          off={ask.includes(probeText) || ask.trim().length + probeText.length + 1 > 2000}
+          act={() => setAsk(ask.trim() ? ask.trim() + "\n" + probeText : probeText)}
+        >
+          {ask.trim() ? "追加建议追问" : "填入建议追问"}
+        </B>
+      </div>
+      <div className="row wrap">
+        <small>{ask.length} / 2000 · Ctrl / ⌘ + Enter 发送</small>
+        {ask && (
+          <B c="text" id="clear-probe" act={() => setAsk("")}>
+            清空追问
+          </B>
+        )}
+      </div>
+      <div className="ask">
+        <Textarea
+          data-testid="probe"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void sendProbe();
+            }
+          }}
+          aria-label="追问"
+          value={ask}
+          maxLength={2000}
+          onChange={(e) => setAsk(e.target.value)}
+          placeholder={probeText}
+        />
+        <B id="ask" c="purple-button" act={sendProbe}>
+          <Send />
+          {ask.trim() ? "模拟追问" : "发送建议追问"}
+        </B>
+      </div>
+    </>
+  );
+  if (view === "sim-review" && countS) {
+    return (
+      <SimReview
+        state={s}
+        rows={present}
+        active={activeItem}
+        busy={busy}
+        pick={(expert, position) => commit({ ...s, expert, position })}
+        back={() => next("sim-run")}
+        editor={probeEditor}
+        heading={
+          <>
+            <Title note={progressNote} action={reportAction}>
+              追问与核对
+            </Title>
+            {status && <p role="status">{status}</p>}
+            {error && <p role="alert">{error}</p>}
+          </>
+        }
+      />
+    );
+  }
   const expertButtons = (
     <div className="speakers">
       {selected.map((e) => (
@@ -568,26 +647,25 @@ function Interview({
     <>
       <main>
         <Title
-          note={
-            "已回答 " +
-            countS +
-            " / " +
-            total +
-            " 题　·　" +
-            followCount +
-            " 条追问　·　" +
-            (local ? "访客规则模拟" : "AI 模拟")
-          }
+          note={progressNote}
           action={
-            <B id="all" c="black" act={() => runAll()} off={busy || countS === total}>
-              <Sparkles />
-              {countS === total
-                ? "全部回答已生成"
-                : (countS ? "生成剩余回答" : "一键生成全部回答") + " · " + (total - countS) + " 条"}
-            </B>
+            <div className="row wrap">
+              <B id="all" c="black" act={() => runAll()} off={busy || countS === total}>
+                <Sparkles />
+                {countS === total
+                  ? "全部回答已生成"
+                  : (countS ? "生成剩余回答" : "一键生成全部回答") + " · " + (total - countS) + " 条"}
+              </B>
+              {countS > 0 && (
+                <B id="to-sim-review" c="purple-button" off={busy} act={() => next("sim-review")}>
+                  <MessageSquareText /> 追问与核对
+                  <ArrowRight />
+                </B>
+              )}
+            </div>
           }
         >
-          模拟问答
+          生成模拟回答
         </Title>
         {status && <p role="status">{status}</p>}
         {error && <p role="alert">{error}</p>}
@@ -659,48 +737,7 @@ function Interview({
                   <p data-testid="probe-answer">{answer.follow}</p>
                 </div>
               )}
-              <div className="between wrap subheading">
-                <h3>
-                  <MessageSquareText />
-                  继续追问
-                </h3>
-                <B
-                  c="text"
-                  id="prefill"
-                  off={ask.includes(probeText) || ask.trim().length + probeText.length + 1 > 2000}
-                  act={() => setAsk(ask.trim() ? ask.trim() + "\n" + probeText : probeText)}
-                >
-                  {ask.trim() ? "追加建议追问" : "填入建议追问"}
-                </B>
-              </div>
-              <div className="row wrap">
-                <small>{ask.length} / 2000 · Ctrl / ⌘ + Enter 发送</small>
-                {ask && (
-                  <B c="text" id="clear-probe" act={() => setAsk("")}>
-                    清空追问
-                  </B>
-                )}
-              </div>
-              <div className="ask">
-                <Textarea
-                  data-testid="probe"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      void sendProbe();
-                    }
-                  }}
-                  aria-label="追问"
-                  value={ask}
-                  maxLength={2000}
-                  onChange={(e) => setAsk(e.target.value)}
-                  placeholder={probeText}
-                />
-                <B id="ask" c="purple-button" act={sendProbe}>
-                  <Send />
-                  {ask.trim() ? "模拟追问" : "发送建议追问"}
-                </B>
-              </div>
+              {probeEditor}
             </>
           ) : (
             <div className="await">
@@ -723,15 +760,7 @@ function Interview({
               <RefreshCw />
               仅重试这位专家
             </B>
-            <B c="black" id="make-sim-report" off={!countS} act={makeReport}>
-              <FileText />
-              {s.generated
-                ? "查看模拟访谈报告"
-                : countS === total
-                  ? "生成模拟访谈报告"
-                  : "用已有回答生成报告"}
-              <ArrowRight />
-            </B>
+            {reportAction}
           </div>
         </fieldset>
       </main>

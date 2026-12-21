@@ -1,5 +1,9 @@
 # 会话交接 — Sprint 04/06
 
+## 2026-12-21 · [#8555 访谈流程与跨场分析](./evidence/itv-8555.md)
+
+从 `/itv#map` 选择场次，或在 `/itv#cross` 对照至少两场真人访谈。复跑 `node apps/web/scripts/verify-interview-journeys.cjs map`。跨场标记仅在当前页面保留，用户可导出综合报告。
+
 ## 2026-12-21 · [#8540 访谈报告十轮体验复核](./evidence/itv-8540-ux.md)
 
 用 `node apps/web/scripts/verify-interview-journeys.cjs ux` 重跑十轮检查。完整导出每次单独选择备注。访客样本与模型替身的验证范围见记录。

@@ -1,0 +1,26 @@
+.itv-studio .sim-review fieldset { min-width: 0; padding: 0; margin: 0; border: none; }
+.itv-studio .review-pager { justify-content: space-between; }
+.itv-studio .review-pager .v8select { flex: 1 1 220px; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.itv-studio .review-pager .row { margin-inline-start: auto; }
+.itv-studio .sim-review .questiontitle { display: block; margin-bottom: 10px; overflow-wrap: anywhere; }
+.itv-studio .review-response { border-bottom: 1px solid var(--line); padding: 18px 0; margin-bottom: 10px; overflow-wrap: anywhere; }
+.itv-studio .review-response .row { min-width: 0; }
+.itv-studio .review-response:focus-visible { outline: 2px solid var(--violet); outline-offset: 4px; }
+.itv-studio .review-response > .btn.text:hover { background: var(--lav); }
+.itv-studio .review-response small { display: block; }
+.itv-studio .review-response > p { font-size: 15px; line-height: 1.85; margin-top: 12px; }
+.itv-studio .review-response p, .itv-studio .review-response .follow strong { white-space: pre-wrap; }
+.itv-studio .review-response .follow { margin-block: 14px 6px; }
+.itv-studio .review-response > .btn { margin-top: 8px; }
+.itv-studio .review-editor { margin-top: 10px; padding: 15px; border-radius: 10px; background: color-mix(in srgb, var(--lav) 50%, var(--white)); }
+.itv-studio .review-editor .subheading { margin-top: 0; }
+.itv-studio .review-editor .ask { margin-top: 8px; }
+.itv-studio .sim-review-log > p, .itv-studio .sim-review-log > .info { margin-top: 18px; }
+.itv-studio .sim-review-log .btn.opinion { padding-block: 16px; border-bottom: 1px solid var(--hair); border-radius: 0; }
+.itv-studio .sim-review-log .opinion span { min-width: 0; overflow-wrap: anywhere; }
+.itv-studio .sim-review-log .opinion span span { display: block; color: var(--mut); margin-top: 6px; }
+@media(max-width:650px) {
+  .itv-studio .sim-review :is(.btn.text,.btn.plain,.v8select,.btn.icon) { min-height: 44px; min-width: 44px; }
+  .itv-studio .sim-review .review-editor .ask textarea { padding-right: 12px; }
+  .itv-studio .sim-review .review-editor .ask .btn { margin-top: 8px; position: static; width: 100%; }
+}

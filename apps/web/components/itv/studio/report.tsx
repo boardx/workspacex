@@ -25,6 +25,8 @@ import { decisionText, download, markdown } from "./deep-export";
 import { useDeepReport, type ReportProps } from "./use-deep-report";
 import { StudioHeader } from "./studio-header";
 import { Evidence, sourceText } from "./evidence";
+import { journeySteps, matrixStep } from "./journey-steps";
+import { reportFramework } from "./report-framework";
 
 function Btn({
   id,
@@ -57,18 +59,16 @@ const dialogs = {
   flow: "返回访谈工作台",
 };
 const steps = {
-  sim: [
-    ["sim-people", "选择数字专家"],
-    ["sim-guide", "访谈问题"],
-    ["sim-run", "模拟问答"],
-  ],
-  real: [
-    ["real-people", "受访者名单"],
-    ["real-guide", "访谈问题"],
-    ["real-run", "录音访谈"],
-    ["real-review", "转录与校对"],
-  ],
-} as const;
+  sim: journeySteps.sim.slice(0, -1),
+  real: [...journeySteps.real.slice(0, -1), matrixStep],
+};
+
+function focusTarget(id: string) {
+  const el = document.getElementById(id);
+  el?.focus({ preventScroll: true });
+  const tall = el && el.getBoundingClientRect().height > window.innerHeight - 230;
+  el?.scrollIntoView({ block: /^(chapter|report-)/.test(id) || tall ? "start" : "center" });
+}
 
 export function DocumentView(props: ReportProps) {
   if (!props.clips.some((clip) => clip.txt.trim()))
@@ -91,6 +91,8 @@ function Reader(props: ReportProps) {
   const [modal, setModal] = useState<keyof typeof dialogs | null>(null);
   const [edit, setEdit] = useState("");
   const [section, setSection] = useState(0);
+  const [framework, setFramework] = useState(false);
+  const [dimension, setDimension] = useState<string>("summary");
   const [chosen, choose] = useState<{ n: number; from: string }>();
   const [brief, setBrief] = useState(false);
   const [manual, setManual] = useState("");
@@ -108,6 +110,41 @@ function Reader(props: ReportProps) {
   const x = s.sources[token - 1]!;
   const quoteIndex = x.mark ? x.a.indexOf(x.mark) : -1;
   const chapters = toc(s);
+  const links = framework
+    ? reportFramework.map(({ id, label, target, detail }) => ({
+        test: "framework-" + id,
+        label,
+        target,
+        detail,
+        active: dimension === id,
+      }))
+    : chapters.map((label, i) => ({
+        test: "chapter-nav-" + i,
+        label,
+        target: "chapter" + i,
+        detail: undefined,
+        active: section === i,
+      }));
+
+  const position = Math.max(
+    0,
+    links.findIndex((link) => link.active),
+  );
+
+  // Wait for persisted analysis and its source check before following a map link.
+  useEffect(() => {
+    if (report.pending) return;
+    const requested = new URLSearchParams(window.location.search).get("dimension");
+    const entry = reportFramework.find((item) => item.id === requested);
+    if (!entry) return;
+    const frame = requestAnimationFrame(() => {
+      setFramework(true);
+      setDimension(entry.id);
+      setSection(entry.chapter);
+      focusTarget(entry.target);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [report.pending]);
 
   useLayoutEffect(() => {
     const d = dialog.current;
@@ -123,10 +160,22 @@ function Reader(props: ReportProps) {
     const scroll = () => {
       const edge = (head?.getBoundingClientRect().bottom ?? 62) + 80;
       const sections = host.current?.querySelectorAll(".article .part");
-      if (sections?.length)
-        setSection(
-          Math.max(0, Array.from(sections).filter((el) => el.getBoundingClientRect().top <= edge).length - 1),
-        );
+      if (!sections?.length) return;
+      const current = Math.max(
+        0,
+        Array.from(sections).filter((el) => el.getBoundingClientRect().top <= edge).length - 1,
+      );
+      setSection(current);
+      // Several dimensions live in the appendix. Follow the nearest visible heading.
+      const active = reportFramework.reduce(
+        (nearest, item) => {
+          if (item.chapter > current) return nearest;
+          const top = document.getElementById(item.target)?.getBoundingClientRect().top;
+          return top !== undefined && top <= edge && top >= nearest.top ? { top, id: item.id } : nearest;
+        },
+        { top: -Infinity, id: "summary" },
+      );
+      setDimension(active.id);
     };
     const reset = () => {
       setBrief(false);
@@ -148,12 +197,7 @@ function Reader(props: ReportProps) {
   };
   function jump(id: string) {
     close();
-    requestAnimationFrame(() => {
-      const el = document.getElementById(id);
-      el?.focus({ preventScroll: true });
-      const tall = el && el.getBoundingClientRect().height > window.innerHeight - 230;
-      el?.scrollIntoView({ block: id.startsWith("chapter") || tall ? "start" : "center" });
-    });
+    requestAnimationFrame(() => focusTarget(id));
   }
   function cite(n: number, from: string) {
     choose({ n, from });
@@ -207,16 +251,24 @@ function Reader(props: ReportProps) {
   }
   const nav = (
     <>
+      <div className="toc-mode" role="group" aria-label="目录视图">
+        <Btn id="toc-chapters" aria-pressed={!framework} onClick={() => setFramework(false)}>
+          章节目录
+        </Btn>
+        <Btn id="toc-framework" aria-pressed={framework} onClick={() => setFramework(true)}>
+          分析框架
+        </Btn>
+      </div>
       <div className="read-progress">
-        <span>当前章节</span>{" "}
+        <span>{framework ? "当前维度" : "当前章节"}</span>{" "}
         <strong>
-          {section + 1} / {chapters.length}
+          {position + 1} / {links.length}
         </strong>
-        <progress aria-label="章节进度" max={chapters.length} value={section + 1} />
+        <progress aria-label={framework ? "维度位置" : "章节进度"} max={links.length} value={position + 1} />
       </div>
       <div
         role="navigation"
-        aria-label="报告章节"
+        aria-label={framework ? "报告分析框架" : "报告章节"}
         className="chapters"
         onKeyDown={(e) => {
           if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -230,17 +282,18 @@ function Reader(props: ReportProps) {
           list[Math.max(0, Math.min(next, list.length - 1))]?.focus();
         }}
       >
-        {chapters.map((name, i) => (
+        {links.map(({ test, label, detail, target, active }, i) => (
           <Btn
-            id={"chapter-nav-" + i}
-            key={name}
-            aria-controls={"chapter" + i}
-            cls={section === i ? "active" : ""}
-            aria-current={section === i ? "location" : undefined}
-            onClick={() => jump("chapter" + i)}
+            id={test}
+            key={test}
+            aria-controls={target}
+            cls={active ? "active" : ""}
+            aria-current={active ? "location" : undefined}
+            title={detail}
+            onClick={() => jump(target)}
           >
             <span aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-            {name}
+            {label}
           </Btn>
         ))}
       </div>
@@ -452,9 +505,9 @@ function Reader(props: ReportProps) {
           >
             <List />
             <span className="mob-num">
-              {section + 1}/{chapters.length}
+              {position + 1}/{links.length}
             </span>{" "}
-            {chapters[section]}
+            {links[position]?.label}
             <ChevronDown />
           </Btn>
           <Btn
@@ -468,17 +521,7 @@ function Reader(props: ReportProps) {
           </Btn>
         </div>
         <div className="layout">
-          <div className="toc">
-            {modal !== "toc" && (
-              <>
-                <div className="toc-title">
-                  <BookOpen />
-                  报告目录
-                </div>
-                {nav}
-              </>
-            )}
-          </div>
+          <div className="toc">{modal !== "toc" && nav}</div>
           <div className="article" role="article" aria-label="深度访谈报告">
             {working && (
               <div className="report-status" role="status">
