@@ -605,8 +605,33 @@ async fn unified_execution_router_enforces_local_only_hybrid_and_private_policie
 }
 
 #[tokio::test]
-async fn dual_upstream_routes_all_seven_api_ws_paths_to_api_and_keeps_web_routes_on_web() {
+async fn dual_upstream_routes_api_and_web_paths_and_handles_realtime_asr_locally() {
     use axum::extract::Request;
+
+    async fn first_ws_frame(
+        addr: std::net::SocketAddr,
+        path: &str,
+        request: Option<TungMsg>,
+    ) -> TungMsg {
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let (mut stream, _) = tokio_tungstenite::connect_async(format!("ws://{addr}{path}"))
+                .await
+                .unwrap_or_else(|e| panic!("WS connect failed for {path}: {e}"));
+            if let Some(msg) = request {
+                stream
+                    .send(msg)
+                    .await
+                    .unwrap_or_else(|e| panic!("WS send failed for {path}: {e}"));
+            }
+            stream
+                .next()
+                .await
+                .unwrap_or_else(|| panic!("WS closed before first frame for {path}"))
+                .unwrap_or_else(|e| panic!("WS receive failed for {path}: {e}"))
+        })
+        .await
+        .unwrap_or_else(|_| panic!("WS timed out waiting for first frame for {path}"))
+    }
 
     async fn echo_ws_with_tag(tag: &'static str, req: Request) -> axum::response::Response {
         use axum::extract::FromRequestParts;
@@ -654,41 +679,38 @@ async fn dual_upstream_routes_all_seven_api_ws_paths_to_api_and_keeps_web_routes
     };
     let gw = start_gateway(cfg).await.expect("gateway should start");
 
-    let all_seven_api_ws_paths = [
+    let proxied_api_ws_paths = [
         "/messaging/yjs",
         "/recording/sessions/sess-1/asr-stream",
-        "/recording/realtime-asr/sessions/sess-1/captures/cap-1/stream",
         "/agent-runs/run-1/events",
         "/chat/asr-draft",
         "/chat/realtime-digital-human",
         "/whiteboards/550e8400-e29b-41d4-a716-446655440000/sync",
     ];
 
-    for path in all_seven_api_ws_paths {
-        let ws_url = format!("ws://127.0.0.1:{}{}", gw.addr.port(), path);
-        let (mut ws_stream, _) = tokio_tungstenite::connect_async(&ws_url)
-            .await
-            .unwrap_or_else(|e| panic!("WS connect failed for {path}: {e}"));
-        let msg = ws_stream
-            .next()
-            .await
-            .expect("expected banner frame")
-            .expect("valid ws frame");
+    for path in proxied_api_ws_paths {
         assert_eq!(
-            msg,
+            first_ws_frame(gw.addr, path, None).await,
             TungMsg::Text(format!("api:{path}").into()),
             "WS path {path} must route to API upstream, not Web upstream"
         );
     }
 
+    // Local ASR waits for the client to start even when a cloud upstream is configured.
+    let asr_path = "/recording/realtime-asr/sessions/sess-1/captures/cap-1/stream";
+    let start = TungMsg::Text(json!({ "type": "start" }).to_string().into());
+    let frame = first_ws_frame(gw.addr, asr_path, Some(start)).await;
+    let TungMsg::Text(text) = frame else {
+        panic!("Expected ASR ready text frame for {asr_path}, got {frame:?}");
+    };
+    let ready: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("Invalid ASR response for {asr_path}: {text:?} ({e})"));
+    assert_eq!(ready["type"], "ready");
+    assert_eq!(ready["captureId"], "cap-1");
+
     // Next.js HMR WebSocket still routes to Web upstream.
-    let hmr_url = format!("ws://127.0.0.1:{}/_next/webpack-hmr", gw.addr.port());
-    let (mut hmr_stream, _) = tokio_tungstenite::connect_async(&hmr_url)
-        .await
-        .expect("HMR WS should connect to web upstream");
-    let hmr_msg = hmr_stream.next().await.unwrap().unwrap();
     assert_eq!(
-        hmr_msg,
+        first_ws_frame(gw.addr, "/_next/webpack-hmr", None).await,
         TungMsg::Text("web:/_next/webpack-hmr".into()),
         "Next.js HMR WS must stay on Web upstream"
     );
