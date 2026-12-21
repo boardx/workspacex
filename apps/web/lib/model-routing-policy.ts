@@ -700,6 +700,16 @@ export function isCloudWebRuntime(): boolean {
     if (edition === "cloud") return true;
     if (edition === "local") return false;
   }
+  if (typeof window !== "undefined") {
+    const w = window as unknown as { __TAURI__?: unknown; workspaceXDesktop?: unknown };
+    if (Boolean(w.__TAURI__) || Boolean(w.workspaceXDesktop)) {
+      return false;
+    }
+    const host = window.location?.hostname ?? "";
+    if (host && host !== "localhost" && host !== "127.0.0.1" && host !== "::1") {
+      return true;
+    }
+  }
   return false;
 }
 

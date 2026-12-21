@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/components/session/session-provider";
 import { apiRequest } from "@/lib/api-client";
 import type { LoginOut } from "@/lib/auth";
+import { recordLoginAccountHint } from "@/lib/login-identity-hint";
 import { sanitizeReturnTo } from "@/lib/return-to";
 
 const storageKey = "workspacex.wechat.login";
@@ -27,6 +28,7 @@ export function WechatLogin({ appId, next }: { appId: string; next?: string }) {
       const result = await apiRequest<LoginOut>("/auth/wechat/login", {
         method: "POST", body: { code: params.get("code") }, sessionToken: null,
       });
+      recordLoginAccountHint({ userId: result.userId, method: "wechat", email: null });
       await session.startSession(result);
       location.assign(sanitizeReturnTo(saved.next));
     })().catch(() => setError(true));

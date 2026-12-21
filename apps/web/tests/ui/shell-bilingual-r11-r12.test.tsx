@@ -207,7 +207,9 @@ describe("R11 & R12 Bilingual Spine and 100% Bilingual AppShell Verification", (
     // 1-click switch to English directly from IconRail
     fireEvent.click(railToggle);
     expect(screen.getByTestId("rail-chat")).toHaveTextContent("Chats");
-    expect(screen.getByTestId("rail-projects")).toHaveTextContent("Projects");
+    expect(screen.getByTestId("rail-home")).toHaveTextContent("Home");
+    expect(screen.queryByTestId("rail-projects")).toBeNull();
+    expect(screen.queryByTestId("rail-workspace-messaging")).toBeNull();
     expect(railToggle).toHaveTextContent("中文");
     assertZeroEnglishCjkLeak(view.container);
   });

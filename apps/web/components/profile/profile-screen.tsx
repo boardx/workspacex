@@ -3,8 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  AlertTriangle, BrainCircuit, CheckCircle2, ChevronRight, Clock, ImagePlus, KeyRound, LogOut, User,
+  AlertTriangle, BrainCircuit, CheckCircle2, ChevronRight, Clock, ImagePlus, KeyRound, LogOut, Mail, MessageCircle, User,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { isGuestLocalSession } from "@/lib/guest-chat-store";
+import { listOrgMembers } from "@/lib/live-org-admin";
+import {
+  isWechatSyntheticEmail,
+  readLoginAccountHint,
+  type LoginAccountMethod,
+} from "@/lib/login-identity-hint";
 import { AppShell } from "@/components/shell/app-shell";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { useSession } from "@/components/session/session-provider";
@@ -108,6 +116,11 @@ export function ProfileScreen() {
 
         {identity && session ? (
           <>
+            <LoginAccountCard
+              userId={session.userId}
+              orgId={session.currentOrgId}
+              isGuestLocal={isGuestLocalSession(session.sessionToken)}
+            />
             <ProfileForm
               initialDisplayName={identity.displayName}
               avatarUrl={identity.avatarUrl}
@@ -132,6 +145,125 @@ export function ProfileScreen() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+/* ═══════════════════════════ 登录账号（邮箱 / 微信） ═══════════════════════════ */
+
+function LoginAccountCard({
+  userId,
+  orgId,
+  isGuestLocal,
+}: {
+  userId: string;
+  orgId: string;
+  isGuestLocal: boolean;
+}) {
+  const { locale } = useI18n();
+  const isZh = locale === "zh-CN";
+  const [resolvedEmail, setResolvedEmail] = React.useState<string | null>(null);
+  const [method, setMethod] = React.useState<LoginAccountMethod>(() => {
+    if (isGuestLocal) return "local";
+    return readLoginAccountHint(userId)?.method ?? "email";
+  });
+
+  React.useEffect(() => {
+    if (isGuestLocal) {
+      setMethod("local");
+      setResolvedEmail(null);
+      return;
+    }
+    const hint = readLoginAccountHint(userId);
+    if (hint) {
+      setMethod(hint.method);
+      if (hint.email && !isWechatSyntheticEmail(hint.email)) {
+        setResolvedEmail(hint.email);
+      }
+    }
+    let cancelled = false;
+    // Also fetch canonical email from org member list when available (handles sessions logged in before hint existed)
+    if (orgId) {
+      void listOrgMembers(orgId)
+        .then((res) => {
+          if (cancelled) return;
+          const me = res.members.find((m) => m.userId === userId);
+          if (!me?.email) return;
+          if (isWechatSyntheticEmail(me.email)) {
+            setMethod("wechat");
+          } else {
+            setResolvedEmail(me.email);
+            if (!hint) setMethod("email");
+          }
+        })
+        .catch(() => {
+          // Silently keep cached hint when offline or non-member.
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, orgId, isGuestLocal]);
+
+  const isWechat = method === "wechat";
+  const isLocal = method === "local";
+
+  return (
+    <section
+      data-testid="profile-login-account-card"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-panel p-4"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+          aria-hidden
+        >
+          {isWechat ? (
+            <MessageCircle className="h-4 w-4 text-success" />
+          ) : (
+            <Mail className="h-4 w-4 text-primary" />
+          )}
+        </span>
+        <div className="min-w-0">
+          <p className="text-11 font-medium text-muted-foreground">
+            {isZh ? "登录账号" : "Login Account"}
+          </p>
+          <p
+            data-testid="profile-login-account-value"
+            className="truncate text-13 font-semibold text-card-foreground"
+          >
+            {isLocal
+              ? isZh
+                ? "本机访客体验账号"
+                : "Local Guest Account"
+              : isWechat
+                ? resolvedEmail
+                  ? `${isZh ? "微信登录" : "WeChat"} · ${resolvedEmail}`
+                  : isZh
+                    ? "已通过微信扫码登录"
+                    : "Signed in with WeChat"
+                : resolvedEmail ??
+                  (isZh ? "已登录邮箱账号" : "Signed-in Email Account")}
+          </p>
+        </div>
+      </div>
+
+      <Badge
+        data-testid="profile-login-method-badge"
+        tone={isWechat ? "success" : isLocal ? "neutral" : "ai"}
+      >
+        {isLocal
+          ? isZh
+            ? "本机模式"
+            : "Local"
+          : isWechat
+            ? isZh
+              ? "微信登录"
+              : "WeChat Login"
+            : isZh
+              ? "邮箱登录"
+              : "Email Login"}
+      </Badge>
+    </section>
   );
 }
 

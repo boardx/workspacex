@@ -17,6 +17,7 @@ import {
   login,
   requestPasswordReset,
 } from "@/lib/auth";
+import { recordLoginAccountHint } from "@/lib/login-identity-hint";
 import { apiRequest } from "@/lib/api-client";
 import { auth as AuthContract } from "@repo/contracts";
 import { useSession } from "@/components/session/session-provider";
@@ -182,6 +183,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
     setResendStatus(null);
     try {
       const out = await login(email, password);
+      recordLoginAccountHint({ userId: out.userId, method: "email", email: email.trim() });
       await session.startSession(out);
       // Redirect to sanitized `?next=` deep link or default landing route after login.
       // Use a document navigation after the session's atomic localStorage commit.

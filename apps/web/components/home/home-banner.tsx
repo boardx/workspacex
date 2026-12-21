@@ -131,21 +131,40 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
         className,
       )}
     >
-      {/* Subtle Apple studio ambient glow (adapts gracefully to light vs colored surfaces) */}
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute -left-24 -top-28 h-72 w-72 rounded-full blur-3xl",
-          isLightSurface ? "bg-primary/10" : "bg-primary/25",
-        )}
-      />
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute -bottom-28 right-8 h-72 w-72 rounded-full blur-3xl",
-          isLightSurface ? "bg-info/10" : "bg-info/20",
-        )}
-      />
+      {/* Full-bleed custom org background image with Apple frosted light readability scrim */}
+      {hasImage ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- 组织后台上传的自定义首页背景图，铺满整个横幅并配浅色磨砂可读遮罩 */}
+          <img
+            src={src}
+            alt=""
+            data-testid="home-banner-image"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-background/95 via-background/80 to-background/30 backdrop-blur-[1px]"
+          />
+        </>
+      ) : (
+        <>
+          {/* Subtle Apple studio ambient glow (adapts gracefully to light vs colored surfaces) */}
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute -left-24 -top-28 h-72 w-72 rounded-full blur-3xl",
+              isLightSurface ? "bg-primary/10" : "bg-primary/25",
+            )}
+          />
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute -bottom-28 right-8 h-72 w-72 rounded-full blur-3xl",
+              isLightSurface ? "bg-info/10" : "bg-info/20",
+            )}
+          />
+        </>
+      )}
 
       <div className="relative z-10 grid items-center gap-7 lg:grid-cols-12">
         {/* Left: Refined org identity + Spotlight AI command dock */}
@@ -256,19 +275,9 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
           </div>
         </div>
 
-        {/* Right: Seamless org custom banner gallery frame OR serene default visual */}
-        <div className={cn("hidden lg:flex lg:items-center lg:justify-end", hasImage ? "lg:col-span-5" : "lg:col-span-4")}>
-          {hasImage ? (
-            <div className="relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-border/70 bg-card p-3 shadow-sm transition-transform duration-base hover:-translate-y-0.5">
-              {/* eslint-disable-next-line @next/next/no-img-element -- 组织后台上传的专属横幅，在通透浅色画廊框中无遮挡完整呈现 */}
-              <img
-                src={src}
-                alt=""
-                className="max-h-48 w-full rounded-xl object-contain"
-                data-testid="home-banner-image"
-              />
-            </div>
-          ) : (
+        {/* Right: Serene default visual when no custom background image is uploaded */}
+        {!hasImage ? (
+          <div className="hidden lg:col-span-4 lg:flex lg:items-center lg:justify-end">
             <div className="relative flex h-48 w-48 items-center justify-center" aria-hidden>
               <div
                 className={cn(
@@ -298,8 +307,8 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
                 <span className="mt-1 text-10 font-semibold tracking-wider opacity-80">AI STUDIO</span>
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        ) : null}
       </div>
     </section>
   );

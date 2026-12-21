@@ -122,7 +122,9 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
     props.onOpenModelManager?.();
   };
 
-  const preset = plan.policyPreset ?? effectivePolicy?.preset ?? "local-only";
+  const isCloudWeb = isCloudWebRuntime();
+  const rawPreset = plan.policyPreset ?? effectivePolicy?.preset ?? (isCloudWeb ? "hybrid-cn" : "local-only");
+  const preset = isCloudWeb && rawPreset === "local-only" ? "hybrid-cn" : rawPreset;
   const pillLabel = React.useMemo(() => {
     const model = plan.modelId ?? "qwen3.5:4b";
     if (preset === "local-only") {
@@ -208,7 +210,10 @@ export function ChatRuntimeRouteBadge(props: ChatRuntimeRouteBadgeProps): React.
 
       {props.onSecurityModeChange ? (
         <div className="inline-flex items-center rounded-full border border-border bg-background p-0.5">
-          {(["local-only", "hybrid-ai", "private-ai"] as const).map((mode) => {
+          {(isCloudWeb
+            ? (["hybrid-ai", "private-ai"] as const)
+            : (["local-only", "hybrid-ai", "private-ai"] as const)
+          ).map((mode) => {
             const active = props.securityMode === mode;
             const modeText =
               labelLocale === "en"

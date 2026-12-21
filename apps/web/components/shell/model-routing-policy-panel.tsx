@@ -42,6 +42,7 @@ import {
   formatCatalogModelTierLabel,
   loadModelRoutingPolicy,
   normalizeCorePullProgress,
+  normalizePolicyForEdition,
   parseDiskSpaceWarning,
   pauseCoreModelPull,
   pullCoreModel,
@@ -189,7 +190,15 @@ export function ModelRoutingPolicyPanel({
   onPolicySaved,
 }: ModelRoutingPolicyPanelProps): React.ReactElement {
   const { t, locale } = useI18n();
-  const isCloudWeb = isCloudWebRuntime();
+  const [isCloudWeb, setIsCloudWeb] = React.useState<boolean>(() => isCloudWebRuntime());
+  React.useEffect(() => {
+    const cloud = isCloudWebRuntime();
+    setIsCloudWeb(cloud);
+    if (cloud) {
+      setActiveTab("policy");
+      setPolicy((prev) => normalizePolicyForEdition(prev, true));
+    }
+  }, []);
   const [activeTab, setActiveTab] = React.useState<"policy" | "models">(
     isCloudWeb ? "policy" : initialTab,
   );
@@ -224,7 +233,7 @@ export function ModelRoutingPolicyPanel({
     setLoadingPolicy(true);
     try {
       const loaded = await loadModelRoutingPolicy({ baseUrl });
-      setPolicy(loaded);
+      setPolicy(normalizePolicyForEdition(loaded, isCloudWebRuntime()));
     } finally {
       setLoadingPolicy(false);
     }
@@ -274,6 +283,7 @@ export function ModelRoutingPolicyPanel({
   }, [baseUrl, hasActiveDownload]);
 
   const handleSelectPreset = (preset: ModelPolicyPreset) => {
+    if (isCloudWeb && preset === "local-only") return;
     setSaveNotice(null);
     setPolicy((prev) => applyPolicyUpdateLocally(prev, { preset }));
   };
@@ -754,14 +764,22 @@ export function ModelRoutingPolicyPanel({
           </div>
           )}
 
-          {/* 1. 4 Strategy Presets */}
+          {/* 1. Strategy Presets (B/C/D on Browser, A/B/C/D on Desktop) */}
           <section aria-label={t("shell.modelPolicy.presetsAria")} className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <h3 className="text-13 font-semibold text-foreground">
-                {t("shell.modelPolicy.presetsHeading")}
+                {isCloudWeb
+                  ? locale === "en"
+                    ? "Cloud Strategy Presets (B / C / D)"
+                    : "云端策略预设（B / C / D）"
+                  : t("shell.modelPolicy.presetsHeading")}
               </h3>
               <span className="text-11 text-muted-foreground">
-                {t("shell.modelPolicy.presetsDefaultHint")}
+                {isCloudWeb
+                  ? locale === "en"
+                    ? "Browser mode uses cloud/BYOK routing only (offline Strategy A requires Desktop)"
+                    : "浏览端不支持离线本地模型，已隐藏策略 A · 默认 B · 云端均衡"
+                  : t("shell.modelPolicy.presetsDefaultHint")}
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">

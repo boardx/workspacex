@@ -55,7 +55,6 @@ import {
   renameGuestThread,
   setGuestThreadPinned,
 } from "@/lib/guest-chat-store";
-import { ChatRuntimeRouteBadge } from "@/components/chat/chat-runtime-route-badge";
 import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
 import {
   createDefaultPolicyForPreset,
@@ -1596,13 +1595,6 @@ export function CopilotKitV2Shell({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-          <ChatRuntimeRouteBadge
-            securityMode={isGuestLocal ? "local-only" : "hybrid-ai"}
-            hasAuthenticatedSession={!isGuestLocal && Boolean(bearer)}
-            cloudAuthorized={!isGuestLocal}
-            onOpenModelManager={() => setModelManagerOpen(true)}
-            onSignIn={() => router.push("/login?next=/chat")}
-          />
           <span
             className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
             data-testid="copilotkit-v2-thread-topbar-visibility"

@@ -60,6 +60,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { redactConsultingPii } from "@/lib/consulting-privacy-guard";
 import {
   aiCoCreateConsultingStickies,
+  bootstrapConsultingWorkbench,
   decideConsultingHandoff,
   getConsultingWorkbench,
   interactConsultingSticky,
@@ -139,7 +140,8 @@ export interface ConsultingIoWorkbenchProps {
 export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps) {
   const { locale } = useI18n();
   const isZh = locale !== "en";
-  const isDemoMode = isDemoConsultingProject(projectId);
+  const [localFallbackActive, setLocalFallbackActive] = React.useState(false);
+  const isDemoMode = isDemoConsultingProject(projectId) || localFallbackActive;
 
   const [workbench, setWorkbench] =
     React.useState<ConsultingIoBoardReadModel | null>(null);
@@ -246,6 +248,33 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         });
         setWorkbench(data);
       } catch (err) {
+        const isNotFoundOrLocalMissing =
+          err instanceof ApiError &&
+          (err.status === 404 ||
+            err.reasonCode === "LOCAL_API_ROUTE_NOT_FOUND");
+        if (isNotFoundOrLocalMissing) {
+          try {
+            const bootstrapped = await bootstrapConsultingWorkbench(projectId, {
+              title: isZh ? "AI 转型咨询工作台" : "AI Transformation Workbench",
+              clientName: isZh ? "企业项目团队" : "Project Team",
+              sectorCode: "S00",
+              scopePreset: "full_transformation",
+              seedStarterStickies: true,
+            });
+            setWorkbench(bootstrapped);
+            return;
+          } catch {
+            // Desktop local mode or un-bootstrapped project fallback: open real local-persisted 6-step board
+            const seeded = buildInitialDemoWorkbench(projectId);
+            setLocalFallbackActive(true);
+            setWorkbench({
+              ...seeded,
+              projectId,
+              activeBoundary: boundaryOverride ?? seeded.activeBoundary,
+            });
+            return;
+          }
+        }
         setErrorMsg(
           formatApiFailure(
             err,
@@ -257,7 +286,7 @@ export function ConsultingIoWorkbench({ projectId }: ConsultingIoWorkbenchProps)
         setLoading(false);
       }
     },
-    [projectId, formatApiFailure, isDemoMode],
+    [projectId, formatApiFailure, isDemoMode, isZh],
   );
 
   React.useEffect(() => {
