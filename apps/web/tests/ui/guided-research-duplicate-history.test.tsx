@@ -40,7 +40,8 @@ it("keeps separate turns across nodes, answers and edits", () => {
   ];
   render(conversation(messages));
   const log = screen.getByRole("log");
-  expect(within(log).queryByRole("button")).toBeNull();
+  expect(within(log).queryByRole("button", { name: /查看之前|收起之前/ })).toBeNull();
+  expect(within(log).getByRole("button", { name: "复制回复" })).toBeVisible();
   expect(Array.from(log.querySelectorAll("p"), item => item.textContent)).toEqual(messages.map(item => item.text));
 });
 

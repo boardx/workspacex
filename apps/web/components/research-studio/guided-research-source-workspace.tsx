@@ -5,11 +5,17 @@ import * as React from "react";
 import type { GuidedResearchRuntime } from "@/lib/guided-research-api";
 import { computeSourceInsights, extractHostname } from "@/lib/research-source-insights";
 
+import { researchReferenceUrl } from "@/lib/research-report-document";
 import { ExternalLink } from "lucide-react";
 
+// Older records may have usable extracts even when the address is malformed.
+function sourceRecords(sources: GuidedResearchRuntime["sources"]) {
+  return sources.filter(source => source.decision !== "excluded" && !source.addedByUser
+    && extractHostname(source.url).replace(/\.$/, "") !== "internal.workspacex.local");
+}
+
 export function browsableSources(sources: GuidedResearchRuntime["sources"]) {
-  return sources.filter(source => source.decision !== "excluded"
-    && !source.addedByUser && !source.url.startsWith("https://internal.workspacex.local/"));
+  return sourceRecords(sources).filter(source => !!researchReferenceUrl(source.url));
 }
 
 export function GuidedResearchSourceWorkspace({ state, actions }: {
@@ -36,7 +42,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
     search.current?.focus();
   };
   const descriptionId = React.useId();
-  const urls = React.useMemo(() => browsableSources(state.sources), [state.sources]);
+  const urls = React.useMemo(() => sourceRecords(state.sources), [state.sources]);
   const domains = [...new Set(urls.map(source => extractHostname(source.url)).filter(Boolean))].sort();
 
   const insights = React.useMemo(() => computeSourceInsights(urls), [urls]);
@@ -116,7 +122,8 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
           {filteredUrls.map((source) => {
             const title = source.presentation?.title ?? source.title;
             const duplicate = (titleCounts.get(title) ?? 0) > 1;
-            const host = extractHostname(source.url);
+            const linkable = !!researchReferenceUrl(source.url);
+            const host = linkable && extractHostname(source.url);
             const detailId = descriptionId + "-" + encodeURIComponent(source.id);
             const open = expanded.has(source.id);
             const summary = source.document?.summary ?? source.presentation?.summary ?? source.content;
@@ -126,7 +133,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
             <span className="shrink-0 text-muted-foreground">{positions.get(source.id)}.</span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <a href={source.url} title={source.document?.summary ?? source.presentation?.summary ?? source.content} target="_blank" rel="noopener noreferrer"
+                {linkable ? <a href={source.url} title={source.document?.summary ?? source.presentation?.summary ?? source.content} target="_blank" rel="noopener noreferrer"
                   data-testid={`research-source-description-${source.id}`}
                   onClick={(event) => { if (event.detail > 0 && !("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "touch") && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); setFocused(source.id); } }}
                   onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setFocused(source.id); }} onBlur={() => setFocused(null)}
@@ -135,7 +142,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                   onDoubleClick={event => { if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) window.open(source.url, "_blank", "noopener,noreferrer"); }}
                   className="min-w-0 [overflow-wrap:anywhere] rounded-sm font-medium leading-relaxed underline-offset-4 transition-colors hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
                   {title}{duplicate && <span className="sr-only"> ({host || positions.get(source.id)})</span>}
-                </a>
+                </a> : <span className="font-medium [overflow-wrap:anywhere]">{title}</span>}
                 {host && (
                   <span className="rounded bg-muted px-1.5 py-0.5 text-11 text-muted-foreground">
                     {host}
@@ -147,7 +154,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                 >
                   {hasFullText ? t("studioSuite.research.sourceWorkspace.verifiedBadge") : t("studioSuite.research.sourceWorkspace.snippetBadge")}
                 </span>
-                <a
+                {linkable && <a
                   href={source.url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -157,7 +164,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                   className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-primary transition-colors hover:bg-muted focus-visible:outline-ring"
                 >
                   <ExternalLink className="size-4" aria-hidden />
-                </a>
+                </a>}
               </div>
               <button type="button" className="inline-flex min-h-9 items-center text-xs text-primary underline" aria-expanded={open} aria-controls={open ? detailId : undefined}
               onKeyDown={e => { if (e.key === "Escape" && open) toggle(source.id, false); }}
@@ -168,7 +175,7 @@ export function GuidedResearchSourceWorkspace({ state, actions }: {
                 {summary}
                 {excerpt && excerpt !== summary && <span className="mt-2 block border-l-2 border-border pl-3">{excerpt}</span>}
                 {source.documentError && !source.document && <span className="mt-1 block">{t("research.sources.fullTextUnavailable")}</span>}
-                <span className="mt-1 hidden [@media(pointer:fine)]:block">{t("research.sources.doubleClick")}</span>
+                {linkable && <span className="mt-1 hidden [@media(pointer:fine)]:block">{t("research.sources.doubleClick")}</span>}
               </p>}</div>
           </li>; })}
         </ol>

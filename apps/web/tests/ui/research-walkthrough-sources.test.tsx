@@ -96,7 +96,11 @@ it("disambiguates identical titles even when a legacy source has a malformed URL
   state.sources.push({ ...state.sources[0]!, id: "legacy", url: "invalid address" });
   render(<GuidedResearchSourceWorkspace state={state} actions={null} />);
   expect(screen.getByRole("link", { name: /^Official policy\s*\(example\.org\)$/ })).toBeVisible();
-  expect(screen.getByRole("link", { name: /^Official policy\s*\(2\)$/ })).toBeVisible();
+  const legacy = screen.getAllByRole("listitem")[1]!;
+  expect(within(legacy).getByText("Official policy")).toBeVisible();
+  expect(within(legacy).queryByRole("link")).toBeNull();
+  fireEvent.click(within(legacy).getByRole("button"));
+  expect(within(legacy).getByText(state.sources[1]!.content)).toBeVisible();
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
 });
 

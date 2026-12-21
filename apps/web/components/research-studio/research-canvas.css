@@ -11,7 +11,9 @@
 .research-chat { display:flex; flex-direction:column; justify-content:space-between; min-width:0; padding:1rem 0 }
 .research-chat, .research-paper { height:calc(100dvh - 100px) }
 .research-paper { container-type:inline-size; background:white; border:1px solid #e5e5e5; border-radius:38px; overflow:auto; min-width:0; scroll-padding-top:80px }
-.research-paper article a[target=_blank] { text-decoration:none }
+.research-paper .chat-markdown a[target=_blank]:not([data-citation-domain]) { text-decoration:underline; overflow-wrap:anywhere }
+.research-paper .chat-markdown [id*="fn"] { scroll-margin-top:24px }
+.research-paper .chat-markdown :target { background:hsl(var(--muted)); border-radius:6px }
 .research-composer { padding:10px; max-height:45%; overflow:auto; flex-shrink:0 }
 .research-composer [data-expanded=false] section > p:not([role]), .research-composer [data-expanded=false] section > div:has(button):not(:has(textarea)):not([data-testid]), .research-composer [data-testid=research-skill-messages]:empty { display:none }
 .research-composer [data-testid=research-skill-messages] { min-height:0; max-height:22vh; flex:auto }
@@ -52,6 +54,18 @@
 .research-composer section > div:has(textarea):focus-within { outline:2px solid #7195bd; outline-offset:1px }
 .research-composer section > div:has(textarea) button { min-height:44px; min-width:44px }
 .research-composer [role=log] { overscroll-behavior:contain }
+.research-reply > * + * { margin-top:.75rem }
+.research-reply :is(h1,h2,h3,h4,h5,h6) { font-size:1em; font-weight:600; margin-block:.875rem .375rem }
+.research-reply :is(ul,ol) { padding-inline-start:1.5em }
+.research-reply ul { list-style:disc }
+.research-reply ol { list-style:decimal }
+.research-reply li + li { margin-top:.375rem }
+.research-reply blockquote { border-left:2px solid hsl(var(--border)); padding-left:.875rem; color:hsl(var(--muted-foreground)) }
+.research-reply th { background:hsl(var(--muted)); font-weight:500 }
+.research-reply :is(th,td) { min-width:6rem; padding:7px 12px; vertical-align:top }
+.research-reply td { border-top:1px solid hsl(var(--border)) }
+.research-reply :not(pre) > code { font-size:.9em; background:hsl(var(--muted)); border-radius:4px; padding:2px 4px }
+.research-reply p { white-space:pre-line }
 @media(max-width:850px){
 
  .research-split .research-composer:has([data-expanded=true]) { background:white; border-radius:24px 24px 0 0; box-shadow:0 -3px 20px #0001 }
@@ -67,8 +81,16 @@ button.research-start:hover { background:#93cdff }
 .research-plan-assistant > div { position:relative; inset:auto; width:fit-content }
 .research-plan-assistant > div > button { background:#eee !important; color:#202124 !important; box-shadow:none }
 [data-canvas=true] .research-plan-card { background:#f1f0ef; border-radius:28px }
-.research-plan-card ol li > button:first-of-type { background:transparent; border:0; padding:6px; box-shadow:none }
-.research-plan-card ol li > button:first-of-type:hover { background:white }
+.research-plan-card [data-plan-topic]:is(:hover,:focus-visible) { background:hsl(var(--card)) }
+.research-plan-controls button:disabled { opacity:.32 }
+@media (hover:hover) and (pointer:fine) {
+ .research-plan-card li:not(:hover,:focus-within) .research-plan-controls { color:hsl(var(--muted-foreground)) }
+}
+@media(max-width:639px) {
+ .research-plan-card ol > li { display:grid; grid-template-columns:auto minmax(0,1fr) }
+ .research-plan-controls { grid-column:2; flex-direction:row; justify-self:end }
+ .research-plan-controls button { width:44px; height:40px }
+}
 [data-canvas=true] button.research-start:not(:disabled) { background:#a8d7ff !important; color:#152536 !important }
 .research-paper [data-testid=research-live-notes] { padding:1.25rem 3% }
 @media(min-width:851px){
@@ -93,7 +115,7 @@ button.research-start:hover { background:#93cdff }
 .research-options { margin-inline:12px }
 .research-options > details { padding-block:14px }
 .research-options > details > summary { display:flex; align-items:center; gap:10px; list-style:none }
-.research-options > details > summary::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin-left:auto; margin-right:6px }
+.research-options > details:not(.research-method) > summary::after { content:""; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin-left:auto; margin-right:6px }
 .research-options > details[open] > summary::after { transform:rotate(225deg) }
 .research-method-choice[aria-pressed=true] { background:#dcecff; color:#123b70; border-color:transparent }
 @media(max-width:640px) {
@@ -126,7 +148,11 @@ button.research-start:hover { background:#93cdff }
 .canvas-contents .canvas-pop { width:min(400px,33vw) }
 .canvas-pop button { width:100%;justify-content:flex-start;min-height:40px;border-radius:0;overflow-wrap:anywhere }
 .canvas-contents .canvas-pop button { min-height:48px }
-.canvas-contents .canvas-chapter { padding-left:32px }
+.canvas-contents .canvas-chapter { padding-left:32px; flex-direction:column; align-items:flex-start; justify-content:center; gap:3px; scroll-margin-top:56px }
+.canvas-contents .canvas-pop > [role=group] { display:flex; flex-wrap:wrap; gap:4px; padding:2px 10px 8px }
+.canvas-contents .canvas-pop > [role=group] button { flex:1 1 auto; justify-content:center; width:auto; min-height:40px; border-radius:20px; padding:0 10px }
+.canvas-contents .canvas-chapter[aria-current=location] { box-shadow:inset 3px 0 #185abc }
+.canvas-contents .canvas-pop input[type=search]::-webkit-search-cancel-button { display:none }
 .canvas-pop fieldset { margin:4px 16px 12px;border:1px solid #70757a;border-radius:8px;padding:0 10px 6px }
 .canvas-pop fieldset:focus-within { outline:2px solid #0b57d0 }
 .canvas-pop legend { color:#0b57d0;font-size:12px;padding:0 4px }
@@ -221,7 +247,16 @@ button.research-start:hover { background:#93cdff }
 .canvas-material select {min-height:44px;border:1px solid #a8b2c0;border-radius:12px;padding:4px 10px;background:transparent}
 .canvas-study {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .canvas-study button {min-height:44px;overflow-wrap:anywhere}
-.canvas-study progress,.canvas-material meter {accent-color:#185abc}
+.canvas-material meter {accent-color:#185abc}
+.canvas-study progress {appearance:none;display:block;height:5px;overflow:hidden;border:0;border-radius:99px;background:#e9eef6}
+.canvas-study progress::-webkit-progress-bar {background:transparent}
+.canvas-study progress::-webkit-progress-value {background:#185abc;border-radius:99px}
+.canvas-study progress::-moz-progress-bar {background:#185abc;border-radius:99px}
+.canvas-study .canvas-options {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.canvas-study .canvas-options button {justify-content:space-between;border-radius:14px}
+.canvas-study .canvas-options button:hover {background:#dae5ef}
+.canvas-study .canvas-options [data-result=right] {background:#c2e7ff;color:#004a77}
+.canvas-study .canvas-options [data-result=wrong] {background:hsl(var(--destructive) / .09);color:hsl(var(--destructive))}
 .canvas-material button:disabled {cursor:not-allowed}
 .canvas-tools output {max-width:90vw;pointer-events:none}
 @media(max-width:480px){

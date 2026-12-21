@@ -3,11 +3,12 @@ import { useI18n } from "@/lib/i18n/provider";
 
 import * as React from "react";
 
-import { Download, ChevronDown, X } from "lucide-react";
+import { extractHostname } from "@/lib/research-source-insights";
+import { ArrowUpRight, Download, ChevronDown, X } from "lucide-react";
 import { WorkflowActionBar } from "./research-workflow-actions";
 import { ResearchReportMenu } from "./research-report-menu";
 import { research as C } from "@repo/contracts";
-import { researchReportCharacterCount, type ReportDocument } from "@/lib/research-report-document";
+import { researchReferenceUrl, researchReportCharacterCount, type ReportDocument } from "@/lib/research-report-document";
 import { chapterBody, ResearchReportMarkdown } from "./guided-research-report-document";
 
 export function ResearchPrototypeReport({ document, limitations, actions, fileActions, moreActions, onRegenerate, disabled }: { document: ReportDocument; sources: number; limitations?: string; actions?: React.ReactNode; fileActions?: React.ReactNode; moreActions?: React.ReactNode; onRegenerate: () => void; disabled: boolean }) {
@@ -79,6 +80,7 @@ export function ResearchPrototypeReport({ document, limitations, actions, fileAc
 }
 
 export function ResearchReportArticle({ document, limitations }: { document: ReportDocument; limitations?: string }) {
+  const domainId = React.useId();
   const { t, locale } = useI18n();
   const headings = document.headings ?? C.guidedResearchReportFraming({ topic: document.title, goal: document.summary, focus: document.introduction ?? "" }).headings;
   const words = React.useMemo(() => [
@@ -97,7 +99,27 @@ export function ResearchReportArticle({ document, limitations }: { document: Rep
       {document.introduction && <section id="research-report-introduction" className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-introduction"><h3 className="text-xl font-semibold">{headings.introduction}</h3><ResearchReportMarkdown text={document.introduction} references={document.references} /></section>}
       {document.sections.map((section, index) => <section key={section.sectionId} id={`research-report-section-${index}`} className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-chapter"><h3 className="text-xl font-semibold">{index + 1}. {section.title}</h3><ResearchReportMarkdown text={chapterBody(section.body, section.title)} references={document.references} headingPrefix={`research-report-section-${index}`} /></section>)}
       {document.conclusion && <section id="research-report-conclusion" className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-conclusion"><h3 className="text-xl font-semibold">{headings.conclusion}</h3><ResearchReportMarkdown text={document.conclusion} references={document.references} /></section>}
-      {!!document.references.length && <section id="research-report-references" className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-references"><h3 className="text-xl font-semibold">{headings.references}</h3><ol className="list-decimal space-y-2 pl-6 text-sm leading-6 marker:text-muted-foreground">{document.references.map((reference) => <li key={reference.number}><a className="text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline" href={reference.url} target="_blank" rel="noopener noreferrer">{reference.title}</a></li>)}</ol></section>}
+      {!!document.references.length && <section id="research-report-references" className="scroll-mt-24 space-y-4 border-t pt-7" data-testid="research-report-references">
+        <h3 className="text-xl font-semibold">{headings.references}</h3>
+        <ol className="list-decimal space-y-1 pl-6 text-sm leading-6 marker:text-muted-foreground">
+          {document.references.map(reference => {
+            const domain = extractHostname(reference.url);
+            return <li key={reference.number} value={reference.number} className="break-words tabular-nums">
+              {researchReferenceUrl(reference.url) ?
+                <a className="group/reference flex min-h-11 items-center justify-between gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  href={reference.url} target="_blank" rel="noopener noreferrer" aria-label={reference.title}
+                  title={t("research.sources.newTab", { title: reference.title })}
+                  aria-describedby={domain && reference.title !== reference.url ? domainId + reference.number : undefined}>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="group-hover/reference:underline group-focus-visible/reference:underline">{reference.title}</span>
+                    {domain && reference.title !== reference.url && <span id={domainId + reference.number} className="block text-xs text-muted-foreground">{domain}</span>}
+                  </span>
+                  <ArrowUpRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                </a> : reference.title}
+            </li>;
+          })}
+        </ol>
+      </section>}
       {limitations && <p className="rounded-lg border border-destructive/40 p-4 text-base" data-testid="research-report-limitations">{limitations}</p>}
     </article>;
 }

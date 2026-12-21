@@ -1,10 +1,11 @@
 import * as React from "react";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { reportSectionHeadings, researchReportCharacterCount, researchReportDocument, researchReportMarkdown } from "@/lib/research-report-document";
+import { citationHref, reportSectionHeadings, researchReportCharacterCount, researchReportDocument, researchReportMarkdown } from "@/lib/research-report-document";
 import { research as C } from "@repo/contracts";
 import { GuidedResearchReportDocument } from "@/components/research-studio/guided-research-report-document";
 import { GuidedResearchReportPreview } from "@/components/research-studio/guided-research-report-preview";
+import { ResearchReportArticle } from "@/components/research-studio/research-prototype-report";
 import { runtimeFixture } from "../guided-runtime-fixture";
 const runtime = runtimeFixture("report");
 const source = runtime.sources[0]!;
@@ -16,6 +17,46 @@ const sources = [source,
   { ...source, id: "unsafe", url: "javascript:alert(1)" },
 ];
 describe("research chapter document", () => {
+  it("keeps sparse reference numbers, original links and matching domains in the reader", () => {
+    const references = [
+      { number: 3, title: "政策公报", url: "https://www.example.org/policy#fees" },
+      { number: 7, title: "地区统计", url: "https://data.example.org/annual" },
+    ];
+    const summary = references.map(({ number }) => `[${number}](${citationHref(number)})`).join(" ");
+    render(<ResearchReportArticle document={{ title: "研究报告", summary, sections: [], references }} />);
+    const entries = within(screen.getByTestId("research-report-references")).getAllByRole("listitem");
+    const citations = screen.getAllByTestId("research-inline-citation");
+    expect(entries).toHaveLength(2);
+    expect(citations).toHaveLength(2);
+    references.forEach(({ number, title, url }, index) => {
+      const domain = index === 0 ? "example.org" : "data.example.org";
+      const entry = entries[index]!;
+      const link = within(entry).getByRole("link", { name: title });
+      expect(entry).toHaveAttribute("value", String(number));
+      expect(within(link).getByText(domain)).toBeVisible();
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(link).toHaveAttribute("title", "在新标签页打开《" + title + "》");
+      expect(link).toHaveAttribute("href", url);
+      expect(citations[index]).toHaveTextContent(String(number));
+      expect(citations[index]).toHaveAttribute("href", url);
+      expect(citations[index]).toHaveAttribute("title", title + " (" + domain + ")");
+    });
+  });
+
+  it("keeps invalid references readable without linking them or repeating a URL-only title", () => {
+    const url = "https://data.example.org/table";
+    const references = [
+      { number: 1, title: "已失效的来源", url: "invalid" },
+      { number: 2, title: url, url },
+    ];
+    render(<ResearchReportArticle document={{ title: "研究报告", summary: "", sections: [], references }} />);
+    const list = within(screen.getByTestId("research-report-references"));
+    expect(list.getByText("已失效的来源")).toBeVisible();
+    expect(list.getAllByRole("link")).toHaveLength(1);
+    expect(list.getByRole("link", { name: url })).toHaveTextContent(/^https:\/\/data\.example\.org\/table$/);
+  });
+
   it.each(["Node.js 运行时", "Node.js runtime"])("names and localizes saved legacy draft framing (%s)", (topic) => {
     const brief = { ...runtime.brief, topic, goal: "", focus: "" };
     const zh = C.guidedResearchReportFraming({ topic: "主题", goal: "", focus: "" });

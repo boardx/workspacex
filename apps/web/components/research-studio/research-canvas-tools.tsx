@@ -11,7 +11,7 @@ import {
   FileQuestion,
   Presentation,
 } from "lucide-react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n/provider";
 import type { ReportDocument } from "@/lib/research-report-document";
 import type { PaperView } from "./research-paper";
@@ -38,7 +38,7 @@ type Props = {
   prompt: (value: string) => void;
 };
 
-function outline(report: ReportDocument, labels: Record<string, string>) {
+function outline(report: ReportDocument, labels: Record<string, string>): { id: string; title: string; parent?: string }[] {
   const h = report.headings ?? labels;
   return [
     ...(report.summary ? [{ id: "summary", title: h.summary }] : []),
@@ -48,6 +48,7 @@ function outline(report: ReportDocument, labels: Record<string, string>) {
       ...reportSectionHeadings(chapterBody(section.body, section.title)).map(heading => ({
         id: `section-${i}-subsection-${heading.index}`,
         title: heading.title,
+        parent: `${i + 1}. ${section.title}`,
       })),
     ]),
     ...(report.conclusion ? [{ id: "conclusion", title: h.conclusion }] : []),
@@ -74,8 +75,14 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
     () => browsing && report ? outline(report, labels) : [],
     [browsing, report, labels],
   );
-  const terms = query.normalize("NFKC").trim().toLowerCase().split(/\s+/);
-  const matches = entries.filter(({ title }) => terms.every(term => title.normalize("NFKC").toLowerCase().includes(term)));
+  const terms = query.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = entries.filter(({ title, parent }) => {
+    const text = title.normalize("NFKC").toLowerCase();
+    if (terms.every(term => text.includes(term))) return true;
+    if (!parent || !terms.some(term => text.includes(term))) return false;
+    const context = parent.normalize("NFKC").toLowerCase();
+    return terms.every(term => text.includes(term) || context.includes(term));
+  });
   const search = React.useRef<HTMLInputElement>(null);
   const [current, setCurrent] = React.useState("");
   function clearSearch() {
@@ -114,24 +121,42 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
   const root = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!menu) return;
-    if (menu === "contents") {
-      const paper = root.current?.closest(".research-paper");
-      const top = root.current?.getBoundingClientRect().bottom ?? 0;
-      const headings = Array.from(paper?.querySelectorAll<HTMLElement>('[id^="research-report-"]') ?? [])
-        .filter(el => el.getClientRects().length && entries.some(item => el.id === "research-report-" + item.id));
-      const visible = headings.filter(el => el.getBoundingClientRect().top <= top + 148);
-      setCurrent(visible.at(-1)?.id.slice("research-report-".length) ?? "");
+    const paper = root.current?.closest<HTMLElement>(".research-paper");
+    const popup = root.current?.querySelector<HTMLElement>(".canvas-pop:not([hidden])");
+    if (popup) popup.scrollTop = 0;
+    const track = menu === "contents" && paper && view === "output";
+    const headings = track ? Array.from(paper.querySelectorAll<HTMLElement>('[id^="research-report-"]'))
+      .filter(el => el.getClientRects().length && entries.some(item => el.id === "research-report-" + item.id)) : [];
+    function updateChapter() {
+      if (!paper) return;
+      const top = paper.querySelector("header")?.getBoundingClientRect().bottom ?? paper.getBoundingClientRect().top;
+      const atEnd = paper.scrollTop > 0 && paper.scrollTop + paper.clientHeight >= paper.scrollHeight - 2;
+      const active = atEnd ? headings.at(-1) : headings.filter(el => el.getBoundingClientRect().top <= top + 32).at(-1);
+      setCurrent(active?.id.slice("research-report-".length) ?? "");
     }
+    if (track) {
+      updateChapter();
+      paper.addEventListener("scroll", updateChapter, { passive: true });
+    } else setCurrent("");
     function close(e: Event) {
       if (!root.current?.contains(e.target as Node)) setMenu("");
     }
     document.addEventListener("pointerdown", close);
     document.addEventListener("focusin", close);
     return () => {
+      paper?.removeEventListener("scroll", updateChapter);
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("focusin", close);
     };
-  }, [menu, entries]);
+  }, [menu, entries, view]);
+  React.useEffect(() => {
+    if (!browsing || query.trim() || !current) return;
+    const active = root.current?.querySelector<HTMLElement>('.canvas-chapter[aria-current="location"]');
+    const popup = active?.closest<HTMLElement>(".canvas-pop");
+    if (active && popup && !popup.contains(document.activeElement)) {
+      popup.scrollTop = Math.max(0, active.offsetTop - popup.clientHeight / 2);
+    }
+  }, [current, browsing, query]);
   React.useEffect(() => {
     if (!notice) return;
     const id = window.setTimeout(() => setNotice(""), 2500);
@@ -154,7 +179,8 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
             event.key === "Home" ||
             event.key === "End"
           ) {
-            if (event.target instanceof HTMLInputElement && event.key !== "ArrowDown") return;
+            if (event.target instanceof HTMLInputElement && event.key !== "ArrowDown"
+              && !(event.target === search.current && event.key === "ArrowUp")) return;
             event.preventDefault();
             const parent = event.currentTarget;
             setMenu(key);
@@ -167,8 +193,8 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
                 ),
               ).filter((el) => el.getClientRects().length && !el.closest('[aria-disabled="true"],:disabled,[inert]'));
               if (fromSearch) {
-                const firstMatch = options.find(el => el.classList.contains("canvas-chapter"));
-                if (firstMatch) return firstMatch.focus();
+                const chapters = options.filter(el => el.classList.contains("canvas-chapter"));
+                return chapters.at(direction === "ArrowUp" ? -1 : 0)?.focus();
               }
               const i = options.indexOf(document.activeElement as HTMLElement);
               const n = options.length;
@@ -275,14 +301,15 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
                     jump("output", matches[0].id);
                 }}
               />
-              {query && <div className="flex items-center justify-between pl-4 text-12">
+              {terms.length > 0 && <div className="flex items-center justify-between pl-4 text-12">
                 {matches.length > 0 && <span role="status">{matches.length} / {entries.length}</span>}
                 <button type="button" className="canvas-reset" onClick={clearSearch}>{t("research.canvas.clear")}</button>
               </div>}
               {!matches.length && <p role="status">{t("research.canvas.none")}</p>}
               {matches.map((entry) => (
-                <button className="canvas-chapter" aria-current={current === entry.id ? "location" : undefined} data-subsection={entry.id.includes("-subsection-")} key={entry.id} onClick={() => jump("output", entry.id)}>
-                  {entry.title}
+                <button className="canvas-chapter" aria-label={entry.title} aria-describedby={entry.parent ? idPrefix + entry.id : undefined} aria-current={current === entry.id ? "location" : undefined} data-subsection={entry.id.includes("-subsection-")} key={entry.id} onClick={() => jump("output", entry.id)}>
+                  {entry.parent && <span id={idPrefix + entry.id} className={terms.length ? "block text-xs font-normal text-muted-foreground" : "sr-only"}>{entry.parent}</span>}
+                  <span>{entry.title}</span>
                 </button>
               ))}
             </>
@@ -361,15 +388,17 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
                 <legend>{t("research.canvas.custom")}</legend>
                 <input
                   name="request"
+                  aria-describedby={idPrefix + "-insert-hint"}
                   value={request}
                   placeholder={t("research.canvas.example")}
                   aria-label={t("research.canvas.custom")}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault();
+                    if (e.key === "Enter" && (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 || e.repeat)) e.preventDefault();
                   }}
                   onChange={(e) => setRequest(e.target.value)}
                 />
               </fieldset>
+              <p id={idPrefix + "-insert-hint"}>{t("research.canvas.insertHint")}</p>
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -400,6 +429,7 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
         >
           <DialogContent>
             <DialogTitle>{t("research.canvas.failed")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("research.canvas.copy")}</DialogDescription>
             <textarea
               className="h-48 w-full"
               readOnly
@@ -423,6 +453,7 @@ export function ResearchCanvasTools({ report, files, view, views, select, prompt
         >
           <DialogContent className="canvas-material max-h-[80dvh] overflow-auto break-words">
             <DialogTitle>{t(`research.canvas.${format}`)}</DialogTitle>
+            <DialogDescription className="sr-only">{report.title}</DialogDescription>
             <Material report={report} format={format} />
           </DialogContent>
         </Dialog>

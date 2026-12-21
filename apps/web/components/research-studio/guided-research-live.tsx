@@ -36,7 +36,7 @@ import { GuidedResearchMarkdownWorkspace } from "./guided-research-markdown-work
 import { GuidedResearchSixStepShell } from "./guided-research-six-step-shell";
 import { withProjectId } from "@/components/project/project-links";
 import { guidedResearchRoute } from "@/lib/guided-research-routes";
-import { GuidedResearchEntryPanel } from "./guided-research-entry-panel";
+import { GuidedResearchEntryPanel, ResearchBriefField } from "./guided-research-entry-panel";
 import { ResearchChaptersWorkspace } from "./research-chapters-workspace";
 import { GuidedResearchPlanPanel, ResearchPlanLoading, ResearchPlanRecovery } from "./guided-research-plan-panel";
 import { browsableSources, GuidedResearchSourceWorkspace } from "./guided-research-source-workspace";
@@ -708,7 +708,11 @@ function GuidedResearchLiveSession({ sessionId, researchName, onBack, onLoadRetr
   const reportActions = <WorkflowActionBar placement="footer" data-testid="research-current-step-actions">{showReportRecoveryActions && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" aria-label={t("research.report.more")}>{t("research.report.more")}</Button></DropdownMenuTrigger><DropdownMenuContent align="end">{reportAssistantMenuAction}<DropdownMenuSeparator /><DropdownMenuItem disabled={busy} onSelect={() => void run("generate_report", { node: "report" })}>{t("research.report.regenerate")}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}{reportCommandActions}</WorkflowActionBar>;
   const reportDocument = displayReport ? researchReportDocument(displayReport, state.sources, state.outline) : null;
   const reportHeadings = reportDocument?.headings ?? C.guidedResearchReportFraming(state.brief).headings;
-  const briefDocument = draft?.node === "brief" ? serializeGuidedResearchMarkdown({ node: "brief", brief: draft.value }) : null;
+  const briefLimit = C.GuidedResearchBrief.shape.goal.maxLength!;
+  const continueToPlan = () => void run("prepare_plan", { ...(draft ? { draft } : {}) });
+  function changeGoal(goal: string) {
+    if (draft?.node === "brief") setDraft({ ...draft, value: { ...draft.value, goal } });
+  }
   const reportMarkdownDocument = displayReport && (reportEditor === "markdown" || markdownDirty) ? serializeGuidedResearchMarkdown({ node: "report", report: displayReport }) : null;
   const visualStage = toGuidedResearchVisualStage({ currentNode: viewedNode, availableNodes: state.availableNodes });
   if (processing) {
@@ -909,7 +913,18 @@ return <GuidedResearchSixStepShell hideSteps={hideSteps} researchName={guidedRes
           onViewBrief={state.availableNodes.includes("brief") ? () => navigateVisual("import") : undefined} />
           : waiting && !reportVisible ? <ResearchLoading node={viewedNode} /> : <>
         {pending && chaptersOpen && <p role="status">{t("research.live.preparingChapters")}</p>}
-        {viewedNode === "brief" && briefDocument && <GuidedResearchEntryPanel loading={busy} disabled={busy || Boolean(proposal) || !validDraft} onContinue={() => void run("prepare_plan", { ...(draft ? { draft } : {}) })} brief={<><ResearchMethod goal={draft?.node === "brief" ? draft.value.goal : ""} limit={C.GuidedResearchBrief.shape.goal.maxLength!} disabled={busy || Boolean(proposal)} change={goal => { if (draft?.node === "brief") setDraft({ ...draft, value: { ...draft.value, goal } }); }} /><Textarea aria-label={t("research.live.requirements")} placeholder={t("research.live.requirementsPlaceholder")} className="min-h-48 resize-y p-3 text-sm leading-relaxed" maxLength={C.GuidedResearchBrief.shape.goal.maxLength!} disabled={busy} value={draft?.node === "brief" ? draft.value.goal : ""} onChange={(event) => { if (draft?.node === "brief") setDraft({ ...draft, value: { ...draft.value, goal: event.target.value } }); }} /><p className="text-right text-xs text-muted-foreground">{draft?.node === "brief" ? draft.value.goal.length : 0} / {C.GuidedResearchBrief.shape.goal.maxLength!}</p></>} />}
+        {viewedNode === "brief" && draft?.node === "brief" && (
+          <GuidedResearchEntryPanel
+            loading={busy}
+            disabled={busy || Boolean(proposal) || !validDraft}
+            onContinue={continueToPlan}
+            brief={<>
+              <ResearchMethod goal={draft.value.goal} limit={briefLimit} disabled={busy || Boolean(proposal)} change={changeGoal} />
+              <ResearchBriefField value={draft.value.goal} limit={briefLimit} busy={busy}
+                disabled={Boolean(proposal) || !validDraft} submit={continueToPlan} change={changeGoal} />
+            </>}
+          />
+        )}
         {viewedNode === "brief" && draft?.node === "brief" && <Card className="sr-only" aria-hidden="true"><CardContent>{(["topic", "goal", "timeRange", "region", "focus"] as const).map((field) => <label key={field}>{field}<Textarea disabled tabIndex={-1} value={draft.value[field]} onChange={(event) => setDraft({ ...draft, value: { ...draft.value, [field]: event.target.value } })} /></label>)}</CardContent></Card>}
         {showPlanRecovery && <ResearchPlanRecovery topic={state.brief.topic} goal={state.brief.goal}
           onViewBrief={() => navigateVisual("import")} disabled={busy || Boolean(proposal) || Boolean(recovery)}

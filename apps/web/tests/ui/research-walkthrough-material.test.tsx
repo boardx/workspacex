@@ -14,7 +14,7 @@ const report: ReportDocument = {
   references: [],
 };
 
-function button(name: string) {
+function button(name: string | RegExp) {
   return screen.getByRole("button", { name });
 }
 
@@ -53,7 +53,7 @@ it("counts distinct answered questions independently of score, skipped pages and
   fireEvent.click(button("下一页"));
   expect(progress).toHaveAttribute("value", "0");
   expect(screen.queryByRole("button", { name: "查看答案" })).not.toBeInTheDocument();
-  fireEvent.click(button("1. 产地"));
+  fireEvent.click(button(/^[A-Z]\. 产地$/));
   expect(screen.getByText(/已答 1 \/ 2 · 答对 0 \/ 2/)).toBeVisible();
   expect(progress).toHaveAttribute("value", "1");
   fireEvent.click(button("查看答案"));
@@ -61,12 +61,12 @@ it("counts distinct answered questions independently of score, skipped pages and
   expect(screen.getByText("供应链")).toBeVisible();
   fireEvent.click(button("收起答案"));
   expect(screen.queryByText("供应链")).not.toBeInTheDocument();
-  fireEvent.click(button("2. 供应链"));
-  expect(button("1. 产地")).toHaveAttribute("aria-pressed", "false");
-  expect(button("2. 供应链")).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(button(/^[A-Z]\. 供应链$/));
+  expect(button(/^[A-Z]\. 产地$/)).toHaveAttribute("aria-pressed", "false");
+  expect(button(/^[A-Z]\. 供应链$/)).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByText(/已答 1 \/ 2 · 答对 1 \/ 2/)).toBeVisible();
   fireEvent.click(button("上一页"));
-  fireEvent.click(button("1. 产地"));
+  fireEvent.click(button(/^[A-Z]\. 产地$/));
   expect(progress).toHaveAttribute("value", "2");
   expect(screen.getByText(/已答 2 \/ 2 · 答对 2 \/ 2/)).toBeVisible();
   fireEvent.click(button("下一页"));
@@ -122,4 +122,45 @@ it.each(["cards", "slides"] as const)("preserves native select keys and page sho
   restart.focus();
   fireEvent.keyDown(restart, { key: "ArrowLeft" });
   expect(progress).toHaveAttribute("value", "1");
+});
+
+it("keeps a single readable quiz passage without leaking the chapter number or source markup", () => {
+  const body = "## 产地\n\n**果园**位于赣南[1](#research-reference-1)。\n\n## 小节\n\n果园位于赣南。";
+  const sections = [{ ...report.sections[0]!, body }, report.sections[1]!];
+  const { container } = render(<Material report={{ ...report, sections }} format="quiz" />);
+  expect(container.querySelector("blockquote")?.textContent).toBe("果园位于赣南。");
+  expect(container.querySelector("strong")).toHaveTextContent("果园");
+  expect(button(/^[A-Z]\. 产地$/)).toBeVisible();
+  expect(sections[0]!.body).toBe(body);
+});
+
+it("returns to skipped questions, clears a revealed answer after a correction and respects navigation keys", () => {
+  render(<Material report={report} format="quiz" />);
+  const restart = button("重新开始");
+  fireEvent.keyDown(restart, { key: "End", isComposing: true });
+  expect(button("上一页")).toBeDisabled();
+  fireEvent.keyDown(restart, { key: "End" });
+  const first = button(/^[A-Z]\. 产地$/);
+  fireEvent.click(first);
+  expect(first).toHaveAttribute("data-result", "wrong");
+  fireEvent.click(button("查看答案"));
+  fireEvent.click(button(/^[A-Z]\. 供应链$/));
+  expect(button("查看答案")).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(button("下一道未答题"));
+  expect(button("上一页")).toBeDisabled();
+  fireEvent.click(first);
+  expect(first).toHaveAttribute("data-result", "right");
+  expect(screen.queryByRole("button", { name: "下一道未答题" })).toBeNull();
+  fireEvent.keyDown(restart, { key: "End" });
+  fireEvent.keyDown(restart, { key: "Home" });
+  expect(button("上一页")).toBeDisabled();
+});
+
+it("continues lettering after Z for long plans", () => {
+  const sections = Array.from({ length: 30 }, (_, index) => ({
+    sectionId: String(index), title: "Topic " + index, body: "Question " + index,
+  }));
+  render(<Material report={{ ...report, sections }} format="quiz" />);
+  expect(button(/^AA\. Topic/)).toBeVisible();
+  expect(button(/^AD\. Topic/)).toBeVisible();
 });
