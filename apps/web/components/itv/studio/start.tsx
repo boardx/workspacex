@@ -42,6 +42,7 @@ import "./start.css";
 const emptyTags = new Map<string, number>();
 const limits = tagInputLimits(interview.DigitalInterviewStudioCard.shape.data.shape.tags);
 export type StartProps = {
+  preferredMode?: StudioData["mode"];
   projectId?: string | null;
   escapeRef?: React.Ref<() => void>;
   knownNames?: readonly string[];
@@ -55,6 +56,7 @@ export type StartProps = {
 
 export function Start({
   projectId = null,
+  preferredMode,
   knownTags = emptyTags,
   knownNames = [],
   escapeRef,
@@ -273,7 +275,11 @@ export function Start({
             event.preventDefault();
             if (invalidName) nameInput.current?.focus();
             else if (validateTopic())
-              root.current?.querySelector<HTMLButtonElement>(".routes button")?.focus();
+              root.current
+                ?.querySelector<HTMLButtonElement>(
+                  preferredMode ? ".routes .preferred button" : ".routes button",
+                )
+                ?.focus();
           }
         }}
       >
@@ -600,19 +606,24 @@ export function Start({
                       t("itv.start.experts"),
                       t("itv.start.questions"),
                       t("itv.start.answers"),
+                      t("itv.start.reviewSim"),
                       t("itv.start.report"),
                     ]
                   : [
                       t("itv.start.people"),
                       t("itv.start.guide"),
                       t("itv.start.record"),
+                      t("itv.start.reviewReal"),
                       t("itv.start.summary"),
                     ];
                 return (
                   <article
                     key={mode}
                     data-testid={"mode-" + mode}
-                    className={sim ? "path ai-path" : "path human-path"}
+                    className={
+                      (sim ? "path ai-path" : "path human-path") +
+                      (preferredMode === mode ? " preferred" : "")
+                    }
                   >
                     <div className="between">
                       <span className="routeicon">{sim ? <Bot /> : <Mic />}</span>

@@ -200,3 +200,6 @@
 .itv-studio .composer .path .between{gap:7px}
 .itv-studio .composer .path .btn.black{min-height:44px}
 }
+
+.itv-studio .composer .path.preferred{box-shadow:0 0 0 2px var(--main)}
+.itv-studio .composer .path .steps{flex-wrap:wrap;row-gap:2px}

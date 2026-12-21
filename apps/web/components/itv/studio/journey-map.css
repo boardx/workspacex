@@ -1,0 +1,100 @@
+.itv-studio.jm-root { container: journey / inline-size; background:transparent; --jm-pad:clamp(10px,1.3vw,18px);--jm-gap:26px;--jm-left:16% }
+.jm-root .jm-heading,.jm-root .jm-head,.jm-root strong,.jm-root .jm-head h2,.jm-root .jm-matrix {display:flex;align-items:center;gap:8px}
+.jm-root .jm-heading {justify-content:space-between;flex-wrap:wrap;margin:6px 0 26px;gap:14px}
+.jm-root .jm-heading h1 {font-size:clamp(24px,2.45cqi,34px);margin-bottom:7px}
+.jm-root .jm-heading p,.jm-root .jm-head p {color:var(--mut)}
+.jm-root .jm-heading p {font-size:clamp(13px,1.25cqi,16px)}
+.jm-root .jm-grid,.jm-root .jm-combine {display:grid;grid-template-columns:var(--jm-left) minmax(0,1fr);gap:14px 3.4%}
+.jm-root .jm-links {grid-row:span 2;display:grid;grid-template-rows:repeat(3,1fr);gap:12px}
+.jm-root .jm-links button,.jm-root .jm-sequence button,.jm-root .jm-enter {border-radius:10px;padding:12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;text-align:left;position:relative;background:var(--white);min-width:0}
+.jm-root .jm-links button {border:1px solid var(--line);padding:var(--jm-pad)}
+.jm-root .jm-links button:last-child {background:var(--lav);color:var(--violet);border-color:transparent}
+.jm-root strong {font-size:clamp(13px,1.3cqi,17px);gap:5px;line-height:1.42}
+.jm-root .jm-links strong {width:100%;font-size:clamp(15px,1.4cqi,18px)}
+.jm-root .jm-links strong svg:last-child {margin-left:auto}
+.jm-root button>span {display:block;font-size:clamp(12px,1.03cqi,14px);line-height:1.75;color:var(--text)}
+.jm-root .jm-lane {--jm-tone:var(--violet);border-radius:14px;background:var(--lav);padding:var(--jm-pad);display:flex;flex-direction:column;position:relative;gap:12px}
+.jm-root .jm-real {--jm-tone:var(--green);background:var(--mint)}
+.jm-root .jm-lane:before {content:"";position:absolute;right:calc(100% + 4px);top:50%;height:calc(50% + 8px);width:1.8cqi;border:2px solid var(--jm-tone);border-right:0;border-bottom:0;border-top-left-radius:10px}
+.jm-root .jm-real:before {transform:scaleY(-1);top:-8px}
+.jm-root .jm-lane:after {content:"";position:absolute;right:calc(100% + 4px);top:calc(50% - 4px);width:10px;height:10px;transform:rotate(45deg);border-top:2px solid var(--jm-tone);border-right:2px solid var(--jm-tone)}
+.jm-root .jm-head {gap:14px;min-height:31px}
+.jm-root .jm-head h2 {font-size:clamp(16px,1.56cqi,20px);color:var(--jm-tone);flex:none}
+.jm-root .jm-head h2 b {display:grid;place-content:center;border-radius:6px;width:25px;height:25px;background:var(--jm-tone);color:var(--white);font-size:15px}
+.jm-root .jm-head p {font-size:clamp(12px,1.075cqi,14px);line-height:1.55;color:var(--text)}
+.jm-root .jm-head .jm-matrix {color:var(--green);font-size:13px;white-space:nowrap;background:var(--white);border-radius:6px;padding:6px 9px;margin-left:auto;font-weight:600}
+.jm-root .jm-sequence {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--jm-gap);flex:1}
+.jm-root .jm-sequence button {min-height:105px}
+.jm-root .jm-sequence button>span>span {display:block}
+.jm-root .jm-sequence strong svg,.jm-root svg.jm-arrow {color:var(--jm-tone)}
+.jm-root svg.jm-arrow {position:absolute;top:50%;left:calc(100% + var(--jm-gap)/2);transform:translate(-50%,-50%);height:21px;width:21px;pointer-events:none}
+.jm-root .jm-sequence button:last-child {background:var(--jm-tone)}
+.jm-root .jm-sequence button:last-child :is(strong,span,svg){color:var(--white)}
+.jm-root .jm-combine {--jm-tone:var(--ink);background:var(--shade);border:1px solid var(--line);border-radius:14px;padding:14px 0;margin:18px 0 28px}
+.jm-root .jm-combine .jm-sequence {grid-template-columns:repeat(3,minmax(0,1fr));padding-inline:var(--jm-pad)}
+.jm-root .jm-combine .jm-enter {background:transparent;padding:var(--jm-pad)}
+.jm-root .jm-enter .jm-arrow {left:calc(100% + 2.2cqi);width:30px}
+.jm-root .jm-framework-head {margin-bottom:12px;justify-content:space-between}
+.jm-root .jm-framework {display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--white)}
+.jm-root .jm-framework button {padding:14px 4px}
+.jm-root .jm-framework button+button {border-left:1px solid var(--hair)}
+.jm-root .jm-framework strong {justify-content:center;margin-bottom:4px}
+.jm-root .jm-framework span {color:var(--mut)}
+.jm-root :is(.jm-links,.jm-sequence,.jm-framework) button:hover,.jm-root :is(.jm-matrix,.jm-enter):hover {box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--jm-tone,var(--green)) 55%,var(--line))}
+.jm-root .jm-framework button:focus-visible {outline-offset:-3px}
+.jm-overlay {position:fixed;inset:0;z-index:48;background:hsl(var(--foreground) / .25)}
+.itv-studio.jm-picker {position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:49;display:flex;flex-direction:column;gap:12px;width:min(490px,94vw);max-height:86dvh;overflow:auto;padding:24px;background:var(--white);border-radius:14px;box-shadow:0 14px 65px hsl(var(--foreground) / .15)}
+.jm-picker>.icon {position:absolute;top:12px;right:12px}
+.jm-picker .jm-choices {overflow:auto;min-height:58px}
+.jm-picker .jm-choices p {padding:14px;background:var(--shade);border-radius:8px}
+.jm-picker .jm-choices a {display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere;padding:12px;border-bottom:1px solid var(--line)}
+.jm-picker .jm-choices a:hover {background:var(--shade)}
+.jm-picker .jm-choices a span {display:block;font-size:13px;color:var(--mut)}
+.jm-picker .jm-actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+@container journey (width > 985px) {
+ .jm-root .jm-grid {position:relative}
+ .jm-root .jm-grid::before,.jm-root .jm-grid::after,.jm-root .jm-links button:nth-child(2)::before,.jm-root .jm-links button:nth-child(2)::after {content:"";position:absolute;pointer-events:none}
+ .jm-root .jm-grid::before {top:15%;bottom:-86px;left:-18px;width:18px;border:2px solid var(--ink);border-right:0;border-radius:12px 0 0 12px}
+ .jm-root .jm-grid::after {top:calc(100% + 80px);left:-11px;width:10px;height:10px;transform:rotate(45deg);border-top:2px solid var(--ink);border-right:2px solid var(--ink)}
+ .jm-root .jm-links button:nth-child(2)::before {left:100%;top:calc(50% - 1px);width:calc(1.6cqi - 1px);height:2px;background:var(--ink)}
+ .jm-root .jm-links button:nth-child(2)::after {left:calc(100% + 1.6cqi - 6px);top:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:var(--ink);z-index:1}
+}
+@container journey (max-width:1130px){
+ .jm-root .jm-grid,.jm-root .jm-combine{--jm-left:16.5%;--jm-gap:18px}
+ .jm-root .jm-grid .jm-sequence button{padding:9px;gap:8px}
+ .jm-root svg.jm-arrow{width:17px}
+ .jm-root .jm-lane{padding:12px}
+ .jm-root .jm-links button{padding:10px}
+ .jm-root .jm-head{gap:8px}
+ .jm-root .jm-framework button{padding:12px 8px}
+}
+@container journey (max-width:985px) {
+ .jm-root .jm-grid{grid-template-columns:1fr}
+ .jm-root .jm-links{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto}
+ .jm-root .jm-links button{gap:5px}
+ .jm-root .jm-lane:before,.jm-root .jm-lane:after {display:none}
+ .jm-root .jm-combine{--jm-left:20%;gap:4px}
+ .jm-root .jm-enter .jm-arrow {display:none}
+ .jm-root .jm-framework {grid-template-columns:repeat(4,1fr)}
+ .jm-root .jm-framework button:nth-child(n+5){border-top:1px solid var(--hair)}
+ .jm-root .jm-framework button:nth-child(5){border-left:0}
+}
+@container journey (max-width:720px) {
+ .jm-root .jm-heading{margin:0 0 14px}
+ .jm-root .jm-links{gap:6px}
+ .jm-root .jm-links button{padding:12px 3px;align-items:center;text-align:center}
+ .jm-root .jm-links strong{flex-direction:column;font-size:13px;gap:6px}
+ .jm-root .jm-links button>span,.jm-root .jm-links strong svg:last-child{display:none}
+ .jm-root .jm-head{flex-wrap:wrap}
+ .jm-root .jm-head p{order:3}
+ .jm-root .jm-grid,.jm-root .jm-combine{--jm-gap:6px}
+ .jm-root .jm-sequence,.jm-root .jm-combine,.jm-root .jm-combine .jm-sequence{grid-template-columns:1fr}
+ .jm-root .jm-combine{padding:0 0 12px;margin:14px 0}
+ .jm-root .jm-sequence button,.jm-root .jm-grid .jm-sequence button{min-height:0;padding:10px 12px;flex-direction:row;gap:12px;justify-content:flex-start;align-items:center}
+ .jm-root .jm-sequence button strong{min-width:108px}
+ .jm-root .jm-sequence button>span{line-height:1.5}
+ .jm-root .jm-sequence svg.jm-arrow{display:none}
+ .jm-root .jm-framework{grid-template-columns:repeat(2,1fr)}
+ .jm-root .jm-framework button:nth-child(n+3){border-top:1px solid var(--hair)}
+ .jm-root .jm-framework button:nth-child(odd){border-left:0}
+}

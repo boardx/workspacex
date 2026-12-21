@@ -6,18 +6,13 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   AudioLines,
-  Captions,
+  Workflow,
+  Grid2x2Check,
   ChevronRight,
-  ClipboardList,
-  FileText,
-  ListChecks,
   LockKeyhole,
-  MessagesSquare,
   Mic,
   Sparkles,
-  UserRound,
   UsersRound,
-  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { withProjectId } from "@/components/project/project-breadcrumb";
@@ -32,38 +27,22 @@ import { LiveStudio } from "./live";
 import { Simulation } from "./simulation";
 import "./studio.css";
 
-type Step = readonly [id: string, label: string, icon: LucideIcon];
-const steps: Record<StudioData["mode"], Step[]> = {
-  sim: [
-    ["sim-people", "选择数字专家", UsersRound],
-    ["sim-guide", "生成访谈问题", ListChecks],
-    ["sim-run", "模拟问答", MessagesSquare],
-    ["sim-report", "模拟访谈报告", FileText],
-  ],
-  real: [
-    ["real-people", "受访者名单", UserRound],
-    ["real-guide", "生成访谈问题", ClipboardList],
-    ["real-run", "录音访谈", Mic],
-    ["real-review", "转录与校对", Captions],
-    ["real-report", "综合访谈报告", FileText],
-  ],
-};
+import { canVisit, journeySteps as steps, matrixStep, type JourneyStep as Step } from "./journey-steps";
 
-function canVisit(id: string, { mode, payload }: StudioData) {
-  if (id === mode + "-people") return true;
-  if (id === mode + "-guide")
-    return mode === "sim"
-      ? payload.planned === true
-      : Array.isArray(payload.members) && payload.members.length > 0;
-  return steps[mode].some(([step]) => step === id) && payload.locked === true;
-}
-
-export function InterviewWorkspace({ identity }: { identity: DigitalInterviewWorkflowView }) {
+type Entry = { identity: DigitalInterviewWorkflowView; requestedStep?: string };
+export function InterviewWorkspace({ identity, requestedStep }: Entry) {
   const session = useOptionalSession()?.session;
   const scopeKey = studioScope(session);
-  return <LoadWorkspace key={scopeKey + identity.interviewId} scopeKey={scopeKey} identity={identity} />;
+  return (
+    <LoadWorkspace
+      key={scopeKey + identity.interviewId}
+      scopeKey={scopeKey}
+      identity={identity}
+      requestedStep={requestedStep}
+    />
+  );
 }
-function LoadWorkspace({ scopeKey, identity }: { scopeKey: string; identity: DigitalInterviewWorkflowView }) {
+function LoadWorkspace({ scopeKey, identity, requestedStep }: Entry & { scopeKey: string }) {
   const router = useRouter();
   const { interviewId, scope } = identity;
   const projectId = scope.projectId;
@@ -90,7 +69,7 @@ function LoadWorkspace({ scopeKey, identity }: { scopeKey: string; identity: Dig
         withProjectId(
           tab === "experts" ? "/itv?tab=experts&fromInterview=" + encodeURIComponent(interviewId) : "/itv",
           projectId,
-        ),
+        ) + (tab === "map" || tab === "cross" ? "#" + tab : ""),
       ),
     [router, projectId, interviewId],
   );
@@ -135,8 +114,9 @@ function LoadWorkspace({ scopeKey, identity }: { scopeKey: string; identity: Dig
         ...result.data,
         title: identity.name,
         tags: identity.tags,
-        brief: result.data.brief.trim() ? result.data.brief : identity.topic ?? "",
+        brief: result.data.brief.trim() ? result.data.brief : (identity.topic ?? ""),
       }}
+      requestedStep={requestedStep}
       version={result.version}
     />
   );
@@ -146,12 +126,14 @@ function Workspace({
   scopeKey,
   interviewId,
   initial,
+  requestedStep,
   version,
   back,
 }: {
   scopeKey: string;
   interviewId: string;
   initial: StudioData;
+  requestedStep?: string;
   version: number;
   back: (tab: string) => void;
 }) {
@@ -159,9 +141,17 @@ function Workspace({
     () => new StudioWriter(version, initial, (v, data) => putStudio(scopeKey, interviewId, v, data)),
   );
   const [data, setData] = React.useState(initial);
+  // A link from the overview is a reading position, not an edit to the saved workflow.
+  // Reject an invalid destination once. Adding the first participant later
+  // must not unexpectedly navigate away from the roster.
+  const [entry, setEntry] = React.useState(() =>
+    requestedStep && canVisit(requestedStep, initial) ? requestedStep : undefined,
+  );
   const [mobile, show] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [msg, pop] = React.useState("");
+  const [msg, pop] = React.useState(() =>
+    requestedStep && !entry ? "请先完成前置步骤，已返回可继续的位置。" : "",
+  );
   const [status, setStatus] = React.useState<"saving" | "saved" | "conflict" | "failed">("saved");
   const timer = React.useRef<ReturnType<typeof setTimeout>>();
   const container = React.useRef<HTMLDivElement>(null);
@@ -196,9 +186,11 @@ function Workspace({
       const reportReady = payload.generated === true;
       const nextPayload =
         reportReady && deepReport && !("deepReport" in payload) ? { ...payload, deepReport } : payload;
-      update({ payload: nextPayload, summary: { ...summary, reportReady } });
+      const patch = { payload: nextPayload, summary: { ...summary, reportReady } };
+      // Save the linked step as the resume location only after a real edit.
+      update(entry && canVisit(entry, { ...writer.data, ...patch }) ? { ...patch, stage: entry } : patch);
     },
-    [update, writer],
+    [entry, update, writer],
   );
   const next = React.useCallback(
     (step: string) => {
@@ -207,14 +199,21 @@ function Workspace({
         return;
       }
       show(false);
-      if (step === "history" || step === "experts") {
+      if (["history", "experts", "map", "cross"].includes(step)) {
         void flush().then(
           () => back(step),
           () => {},
         );
         return;
       }
-      if (!steps[writer.data.mode].some(([id]) => id === step)) return;
+      if (!canVisit(step, writer.data)) return;
+      setEntry(undefined);
+      const location = new URL(window.location.href);
+      if (location.searchParams.has("step")) {
+        location.searchParams.delete("step");
+        location.searchParams.delete("dimension");
+        window.history.replaceState(window.history.state, "", location);
+      }
       update({ stage: step });
       container.current?.closest("main")?.scrollTo?.(0, 0);
     },
@@ -251,14 +250,15 @@ function Workspace({
   );
   const { mode } = data;
   const sim = mode === "sim";
-  const view = steps[mode].some(([id]) => id === data.stage) ? data.stage : mode + "-people";
+  const view =
+    entry && canVisit(entry, data) ? entry : canVisit(data.stage, data) ? data.stage : mode + "-people";
   const reading = view === mode + "-report" && data.payload.generated === true;
   const Flow = sim ? Simulation : LiveStudio;
   const nav = ([id, label, Icon]: Step) => (
     <Button
       key={id}
       data-testid={"nav-" + id}
-      disabled={busy || !(id === "history" || id === "experts" || canVisit(id, data))}
+      disabled={busy || !(["history", "experts", "map", "cross"].includes(id) || canVisit(id, data))}
       variant="ghost"
       className={"btn nav " + (id === view ? "active" : "")}
       aria-current={view === id ? "step" : undefined}
@@ -322,6 +322,10 @@ function Workspace({
                 {sim ? "模拟访谈" : "真人访谈"}
               </div>
               {steps[mode].map(nav)}
+              <div className="navlabel">分析与导航</div>
+              {!sim && nav(matrixStep)}
+              {!sim && nav(["cross", "跨场分析", Grid2x2Check])}
+              {nav(["map", "访谈流程总览", Workflow])}
               <div className="navbottom">
                 <div className="sandbox">
                   <LockKeyhole />

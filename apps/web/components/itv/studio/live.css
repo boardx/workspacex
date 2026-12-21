@@ -68,3 +68,12 @@
 .itv-studio .lv-first{display:flex;align-items:center;flex-direction:column;text-align:center;border:1px dashed var(--line);border-radius:12px;gap:10px;margin-top:28px;padding:64px 18px}
 .itv-studio .lv-first .lv-avatar{width:50px;height:50px;margin-bottom:8px}.itv-studio .lv-first p{color:var(--mut)}.itv-studio .lv-first .btn{margin-top:13px}
 @media print{.itv-studio .rp-cohort .rp-section[data-break]{break-before:page}}
+
+.itv-studio .lv-matrix .coverage-grid td[data-cell]{vertical-align:top;min-width:180px;max-width:360px;padding:12px}
+.itv-studio .lv-matrix .coverage-grid th:first-child{width:185px;overflow-wrap:anywhere}
+.itv-studio .lv-matrix .coverage-grid th small{margin-top:4px;display:block;font-size:13px;font-weight:400;color:var(--mut)}
+.itv-studio .lv-matrix .matrix-quote{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;max-height:12em;overflow:auto;font-size:14px;line-height:1.75;margin-bottom:8px}
+.itv-studio .lv-matrix .matrix-quote small{display:block;font-size:12px;color:var(--mut)}
+.itv-studio .lv-matrix .matrix-person{margin:16px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.itv-studio .lv-matrix .matrix-person h3{padding:12px 16px;background:var(--mint);color:var(--green);overflow-wrap:anywhere}
+.itv-studio .lv-matrix .matrix-person>div{padding:10px 16px;border-top:1px solid var(--hair);overflow-wrap:anywhere}

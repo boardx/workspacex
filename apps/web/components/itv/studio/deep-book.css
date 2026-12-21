@@ -219,3 +219,12 @@
 .itv-studio .v13 .part .person-answer p{font-size:14px;line-height:1.8}
 .itv-studio .v13 .part :is(.person-answer,.audit) summary{font-size:13px;color:var(--accent);cursor:pointer;margin:8px 0}
 .itv-studio .v13 .source-question p{font-size:14px;color:var(--mut)}
+
+.itv-studio .v13 :is(.part,.sheet) .study-method{margin:20px 0}
+.itv-studio .v13 :is(.part,.sheet) .study-method h3{margin-bottom:7px;color:var(--accent);width:fit-content;scroll-margin-top:calc(var(--top,62px) + 24px)}
+.itv-studio .v13 :is(.part,.sheet) .study-method .duo{border-bottom:1px solid var(--hair)}
+.itv-studio .v13 :is(.part,.sheet) .study-method small{display:block;color:var(--mut);margin-top:4px;line-height:1.65;font-size:13px}
+.itv-studio .v13 .study-method h3:focus-visible{outline:2px solid var(--accent);outline-offset:3px;box-shadow:none;border-radius:2px}
+@media screen and (max-width:799px) {
+  .itv-studio .v13 .article .part .study-method h3{scroll-margin-top:114px}
+}

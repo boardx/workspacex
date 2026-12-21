@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Run against a local WorkspaceX Web server. Each journey gets a fresh guest session.
-// Usage: node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux]
+// Usage: node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux|map]
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -522,7 +522,7 @@ async function verify(journey, out) {
       reducedMotion: "reduce",
     });
     p.on("pageerror", (e) => errors.push(e.message));
-    p.setDefaultTimeout(reports.includes(journey) || journey.kind ? 60000 : 18000);
+    p.setDefaultTimeout(reports.includes(journey) || journey.kind || journey.round >= 30 ? 60000 : 18000);
     const id = (k) => p.getByTestId(k),
       click = (k) => id(k).click(),
       fill = (k, s) => id(k).fill(s),
@@ -553,9 +553,9 @@ async function verify(journey, out) {
       await p.goto(base + "/itv?guest=1", { waitUntil: "domcontentloaded", timeout: 90000 });
       await click("itv-create");
     };
-    const create = async (type) => {
+    const create = async (type, name = "采购审批流程复盘") => {
       await enter();
-      await fill("itv-create-name", "采购审批流程复盘");
+      await fill("itv-create-name", name);
       await fill("goal", "从采购申请到财务审批，哪些材料需要反复核对？");
       await click("to-" + type + "-people");
       await id("screen-" + type + "-people").waitFor({ timeout: 60000 });
@@ -573,28 +573,28 @@ async function verify(journey, out) {
       await click("gen-sim");
       await see("common-list");
     };
-    const participants = async () => {
-      await create("real");
+    const participants = async (name) => {
+      await create("real", name);
       await add("采购经理");
       await add("财务负责人");
     };
-    const real = async () => {
-      await participants();
+    const real = async (name) => {
+      await participants(name);
       await click("gen-real");
       await click("confirm-guide");
       await see("consent");
     };
-    const answered = async (i) => {
+    const answered = async (i, answer) => {
       await click("switch-" + i);
       await click("consent");
-      await fill("answer-0", i ? "税额没有单列，申请单需要退回。" : "缺少有效期，报价需要重新确认。");
+      await fill("answer-0", answer ?? (i ? "税额没有单列，申请单需要退回。" : "缺少有效期，报价需要重新确认。"));
       await click("jump-4");
       await fill("answer-4", i ? "对账时再核对税额。" : "附上比价表后就通过了。");
       await click("finish-record");
     };
-    const review = async () => {
-      await real();
-      await answered(0);
+    const review = async (name, firstAnswer) => {
+      await real(name);
+      await answered(0, firstAnswer);
       await click("approve-all");
       await click("back-rec");
       await answered(1);
@@ -692,10 +692,11 @@ async function verify(journey, out) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length === 1 && !/^(?:0?[1-9]|10|reports|ux)$/.test(args[0]))) {
-    throw Error("用法  node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux]");
+  if (args.length > 1 || (args.length === 1 && !/^(?:0?[1-9]|10|reports|ux|map)$/.test(args[0]))) {
+    throw Error("用法  node apps/web/scripts/verify-interview-journeys.cjs [1..10|reports|ux|map]");
   }
   const selected =
+    args[0] === "map" ? require("./verify-interview-map.cjs") :
     args[0] === "ux" ? require("./verify-interview-ux.cjs") :
     args[0] === "reports" ? reports :
     args.length ? journeys.filter((j) => j.round === Number(args[0])) : journeys;

@@ -1,5 +1,6 @@
 import { impact, metrics, sampleValues, toc } from "./deep-book";
 import type { Study } from "./deep-model";
+import { researchContext } from "./report-framework";
 
 const tags = (numbers: number[]) => numbers.map((n) => "[" + n + "]").join(" ");
 const metadata = (s: Study) => s.type + " · " + s.people + " · " + s.sources.length + " 段回答";
@@ -34,6 +35,7 @@ function plain(value: string) {
 const quote = (value: string) => "> " + plain(value).replace(/\n/g, "\n> ");
 export function markdown(s: Study, values: string[]) {
   const a = s.analysis,
+    context = researchContext(s),
     names = toc(s),
     h = (i: number) => "## " + (i + 1) + "　" + names[i],
     m = metrics(values);
@@ -131,8 +133,19 @@ export function markdown(s: Study, values: string[]) {
     ]),
     plain(a.minutes),
     h(8),
-    s.scope,
-    s.limit,
+    "### 研究方法",
+    row("纳入范围", s.scope),
+    row("整理方式", context.method),
+    row("问题覆盖", context.coverage),
+    "### 研究局限",
+    row("适用范围", context.limits),
+    row("仍需核实", a.wait),
+    "### 证据索引",
+    "摘要依据 " + tags(s.decision.refs),
+    ...a.rivals.flatMap((r, i) => [
+      row("解释 " + String.fromCharCode(65 + i), r.cause) + " " + tags(r.refs),
+      row("反证条件", r.against),
+    ]),
     "### 回答原文",
     ...s.sources.flatMap((x, i) => [
       "### " + tags([i + 1]) + " " + plain([x.who, x.role, x.scope, x.at].filter(Boolean).join(" · ")),

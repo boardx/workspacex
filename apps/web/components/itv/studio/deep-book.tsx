@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Study } from "./deep-model";
+import { answerCoverage, researchContext } from "./report-framework";
 
 export function toc(s: Study) {
   const evidence =
@@ -108,20 +109,7 @@ function pair(label: string, txt: string) {
 
 function Comparison({ s, refs }: Pick<Props, "s" | "refs">) {
   const [selected, select] = useState(0);
-  const groups = new Map<string, number[]>();
-  let personal = 0,
-    follow = 0;
-  s.sources.forEach((x, i) => {
-    if (x.personal) personal++;
-    if (x.follow?.trim()) follow++;
-    if (!x.sharedKey) return;
-    const row = groups.get(x.sharedKey) ?? [];
-    row.push(i);
-    groups.set(x.sharedKey, row);
-  });
-  const comparable = Array.from(groups.values()).filter(
-    (list) => new Set(list.map((i) => s.sources[i]!.personId)).size > 1,
-  );
+  const { comparable, personal, follow } = answerCoverage(s);
   const index = comparable[selected] ? selected : 0;
   const positions = comparable[index];
   const question = positions && s.sources[positions[0]!]!;
@@ -605,6 +593,7 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
     </>,
   );
   if (compact) return summary;
+  const context = researchContext(s);
   return (
     <>
       {summary}
@@ -806,8 +795,35 @@ export function Book({ s, print = false, brief = false, refs, values, onValues, 
         8,
         "研究范围与回答原文",
         <>
-          <p className="opener">{s.scope}</p>
-          <p>{s.limit}</p>
+          <div className="study-method">
+            <h3>研究方法</h3>
+            {pair("纳入范围", s.scope)}
+            {pair("整理方式", context.method)}
+            {pair("问题覆盖", context.coverage)}
+          </div>
+          <div className="study-method">
+            <h3 id={print ? undefined : "report-limits"} tabIndex={print ? undefined : -1}>
+              研究局限
+            </h3>
+            {pair("适用范围", context.limits)}
+            {pair("仍需核实", a.wait)}
+          </div>
+          <div className="study-method">
+            <h3 id={print ? undefined : "report-evidence"} tabIndex={print ? undefined : -1}>
+              证据索引
+            </h3>
+            <p>摘要依据 {cite(s.decision)}</p>
+            {a.rivals.map((r, i) => (
+              <div className="duo" key={i}>
+                <strong>解释 {String.fromCharCode(65 + i)}</strong>
+                <span>
+                  {r.cause} {cite({ title: "解释 " + (i + 1), refs: r.refs })}
+                  <small>反证条件　{r.against}</small>
+                </span>
+              </div>
+            ))}
+          </div>
+          <h3 className="subhead">回答原文</h3>
           <div className="transcripts">
             {s.sources.map((x, i) => (
               <div
