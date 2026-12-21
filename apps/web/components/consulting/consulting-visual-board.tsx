@@ -1107,7 +1107,7 @@ export function ConsultingVisualBoard(props: ConsultingVisualBoardProps) {
         <span className="text-11 text-muted-foreground">
           {canvasMode === "whiteboard"
             ? isZh
-              ? "正交总线防遮挡路由 · 点击便利贴高亮上下游因果"
+              ? "点击便利贴高亮上下游因果"
               : "Orthogonal bus routing · Click any sticky to trace edges"
             : isZh
               ? "基于 @repo/fabric-markdown · 支持文本与画布双向迭代"
