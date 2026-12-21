@@ -53,9 +53,6 @@ env:
     .github/workflows
     .github/scripts
     .harness/scripts/vendor/yaml-2.9.0
-  CARGO_NET_RETRY: "2"
-  # Reduce link time and disk usage while retaining debug assertions.
-  CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
   thin-client-gate:
@@ -151,6 +148,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_bundles == true
         timeout-minutes: 12
         shell: bash
+        # rust-cache hashes CARGO_* variables. Keep download settings local to this step.
+        env:
+          CARGO_NET_RETRY: "2"
         run: |
           set -euo pipefail
           cargo build --release --manifest-path crates/aidt-engine/Cargo.toml &
