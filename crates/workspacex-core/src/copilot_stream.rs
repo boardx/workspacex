@@ -621,6 +621,21 @@ fn persist_assistant_reply_sqlite(
     }
 }
 
+// Once the HTTP headers have been sent, Ollama reports generation failures
+// in the NDJSON stream. An error after the first tokens still fails the run.
+fn ollama_delta(line: &str) -> Result<Option<String>, &'static str> {
+    if line.is_empty() {
+        return Ok(None);
+    }
+    let event: Value = serde_json::from_str(line).map_err(|_| "本地模型响应格式无效。")?;
+    if !event["error"].is_null() {
+        return Err("本地模型响应中断，请检查模型状态后重试。");
+    }
+    Ok(event["message"]["content"].as_str()
+        .or_else(|| event["response"].as_str())
+        .map(str::to_owned))
+}
+
 async fn stream_from_ollama(
     state: &GatewayState,
     model: &str,
@@ -631,24 +646,22 @@ async fn stream_from_ollama(
     let ollama_base = state
         .resolve_ollama_base_url()
         .map_err(|reason| format!("Ollama endpoint unavailable: {reason}"))?;
-    let url = format!("{ollama_base}/api/chat");
-    let resp = state
-        .client
-        .post(&url)
-        .timeout(Duration::from_secs(180))
-        .json(&json!({
-            "model": model,
-            "messages": messages,
-            "stream": true,
-            "think": false,
-            "options": { "num_predict": 1024 }
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Failed to reach local Ollama: {e}"))?;
+    let payload = json!({
+        "model": model,
+        "messages": messages,
+        "stream": true,
+        "think": false,
+        "options": { "num_predict": 1024 }
+    });
+    let resp = crate::gateway::ollama_chat::post(
+        state, &ollama_base, &payload, Duration::from_secs(180),
+    ).await?;
 
+    if resp.status() == StatusCode::NOT_FOUND {
+        return Err(format!("请在模型管理中下载本地模型 {model} 后重试。"));
+    }
     if !resp.status().is_success() {
-        return Err(format!("Local Ollama returned HTTP {}", resp.status().as_u16()));
+        return Err(format!("本地模型返回 HTTP {}", resp.status().as_u16()));
     }
 
     let mut accumulated = String::new();
@@ -669,7 +682,7 @@ async fn stream_from_ollama(
                 }
             }
         };
-        let chunk = chunk_res.map_err(|e| format!("Ollama stream read error: {e}"))?;
+        let chunk = chunk_res.map_err(|_| "本地模型响应中断，请重试。")?;
         buf.extend_from_slice(&chunk);
         while let Some(nl_pos) = buf.iter().position(|&b| b == b'\n') {
             let line_bytes: Vec<u8> = buf.drain(..=nl_pos).collect();
@@ -678,28 +691,16 @@ async fn stream_from_ollama(
             if trimmed.is_empty() {
                 continue;
             }
-            if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
-                if let Some(content) = parsed
-                    .get("message")
-                    .and_then(|m| m.get("content"))
-                    .and_then(|c| c.as_str())
-                    .or_else(|| parsed.get("response").and_then(|r| r.as_str()))
-                {
-                    let clean = filter.push(content);
-                    if !clean.is_empty() {
-                        accumulated.push_str(&clean);
-                        if !send_sse(
-                            tx,
-                            &json!({
-                                "type": "TEXT_MESSAGE_CONTENT",
-                                "messageId": message_id,
-                                "delta": clean,
-                            }),
-                        )
-                        .await
-                        {
-                            return Ok(accumulated);
-                        }
+            if let Some(content) = ollama_delta(trimmed)? {
+                let clean = filter.push(&content);
+                if !clean.is_empty() {
+                    accumulated.push_str(&clean);
+                    if !send_sse(tx, &json!({
+                        "type": "TEXT_MESSAGE_CONTENT",
+                        "messageId": message_id,
+                        "delta": clean,
+                    })).await {
+                        return Ok(accumulated);
                     }
                 }
             }
@@ -708,29 +709,15 @@ async fn stream_from_ollama(
 
     if !buf.is_empty() {
         let tail = String::from_utf8_lossy(&buf);
-        let trimmed = tail.trim();
-        if !trimmed.is_empty() {
-            if let Ok(parsed) = serde_json::from_str::<Value>(trimmed) {
-                if let Some(content) = parsed
-                    .get("message")
-                    .and_then(|m| m.get("content"))
-                    .and_then(|c| c.as_str())
-                    .or_else(|| parsed.get("response").and_then(|r| r.as_str()))
-                {
-                    let clean = filter.push(content);
-                    if !clean.is_empty() {
-                        accumulated.push_str(&clean);
-                        let _ = send_sse(
-                            tx,
-                            &json!({
-                                "type": "TEXT_MESSAGE_CONTENT",
-                                "messageId": message_id,
-                                "delta": clean,
-                            }),
-                        )
-                        .await;
-                    }
-                }
+        if let Some(content) = ollama_delta(tail.trim())? {
+            let clean = filter.push(&content);
+            if !clean.is_empty() {
+                accumulated.push_str(&clean);
+                let _ = send_sse(tx, &json!({
+                    "type": "TEXT_MESSAGE_CONTENT",
+                    "messageId": message_id,
+                    "delta": clean,
+                })).await;
             }
         }
     }
@@ -749,6 +736,9 @@ async fn stream_from_ollama(
         .await;
     }
 
+    if accumulated.trim().is_empty() {
+        return Err("本地模型未返回内容，请检查模型状态。".to_string());
+    }
     Ok(accumulated)
 }
 
@@ -1324,17 +1314,16 @@ pub(crate) async fn core_copilotkit_stream(
                 match stream_from_ollama(&state_clone, &model, &llm_messages, &message_id, &tx).await {
                     Ok(text) => text,
                     Err(err) => {
-                        let fallback_msg = format!("本地模型暂不可用：{err}");
-                        let _ = send_sse(
-                            &tx,
-                            &json!({
-                                "type": "TEXT_MESSAGE_CONTENT",
-                                "messageId": message_id,
-                                "delta": fallback_msg,
-                            }),
-                        )
-                        .await;
-                        fallback_msg
+                        let _ = send_sse(&tx, &json!({
+                            "type": "TEXT_MESSAGE_END",
+                            "messageId": message_id,
+                        })).await;
+                        let _ = send_sse(&tx, &json!({
+                            "type": "RUN_ERROR",
+                            "code": "LOCAL_RUNTIME_UNAVAILABLE",
+                            "message": err,
+                        })).await;
+                        return;
                     }
                 }
             }

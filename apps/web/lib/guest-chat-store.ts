@@ -662,7 +662,7 @@ export async function transcribeLocalAudioWav(
     readonly baseUrl?: string;
     readonly fetchImpl?: typeof fetch;
   },
-): Promise<{ readonly ok: boolean; readonly text: string; readonly engine?: string; readonly error?: string }> {
+): Promise<{ readonly ok: boolean; readonly text: string; readonly engine?: string; readonly code?: string; readonly error?: string }> {
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
   if (typeof fetchFn !== "function") {
     return { ok: false, text: "", error: "FETCH_UNAVAILABLE" };
@@ -680,11 +680,12 @@ export async function transcribeLocalAudioWav(
       text?: string;
       transcript?: string;
       engine?: string;
+      code?: string;
       error?: string;
     };
     const text = (data.text ?? data.transcript ?? "").trim();
     if (!resp.ok || data.ok === false) {
-      return { ok: false, text, engine: data.engine, error: data.error ?? `HTTP_${resp.status}` };
+      return { ok: false, text, engine: data.engine, code: data.code, error: data.error ?? `HTTP_${resp.status}` };
     }
     return { ok: true, text, engine: data.engine ?? "sensevoice-small-int8" };
   } catch (err) {

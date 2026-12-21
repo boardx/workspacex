@@ -72,6 +72,16 @@ fn reinstall_reuses_models_in_primary_persistent_dir_without_redownload() {
     let _ = fs::remove_dir_all(&root);
 }
 
+fn write_sherpa_fixture(dir: &std::path::Path) {
+    let binary = dir.join(workspacex_core::voice::sherpa_binary_name());
+    fs::write(&binary, b"synthetic-bin").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(binary, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
 #[test]
 fn reinstall_adopts_legacy_subdir_and_legacy_persistent_root() {
     let root = make_temp_dir("legacy");
@@ -82,12 +92,7 @@ fn reinstall_adopts_legacy_subdir_and_legacy_persistent_root() {
     // 1. Old version stored ASR under legacy subdir `sensevoice-small-int8` in legacy root.
     let legacy_asr = legacy_models_dir.join("sensevoice-small-int8");
     fs::create_dir_all(&legacy_asr).unwrap();
-    let bin_name = if cfg!(windows) {
-        "sherpa-onnx-offline.exe"
-    } else {
-        "sherpa-onnx-offline"
-    };
-    fs::write(legacy_asr.join(bin_name), b"synthetic-bin").unwrap();
+    write_sherpa_fixture(&legacy_asr);
     fs::write(legacy_asr.join("model.int8.onnx"), b"synthetic-model").unwrap();
     fs::write(legacy_asr.join("tokens.txt"), b"a 0\n").unwrap();
 
@@ -150,15 +155,10 @@ fn qwen3_asr_new_six_file_layout_and_legacy_sensevoice_layout_both_recognized() 
     fs::create_dir_all(asr_dir.join("bin")).unwrap();
     fs::create_dir_all(asr_dir.join("tokenizer")).unwrap();
 
-    let bin_name = if cfg!(windows) {
-        "sherpa-onnx-offline.exe"
-    } else {
-        "sherpa-onnx-offline"
-    };
     let asr_item = find_catalog_item("qwen3-asr-0.6b-int8").expect("asr catalog item");
 
     // Populate runtime binary + partial Qwen3-ASR files (missing tokenizer/vocab.json) -> NOT ready
-    fs::write(asr_dir.join("bin").join(bin_name), b"synthetic-bin").unwrap();
+    write_sherpa_fixture(&asr_dir.join("bin"));
     fs::write(asr_dir.join("conv_frontend.onnx"), b"conv").unwrap();
     fs::write(asr_dir.join("encoder.int8.onnx"), b"enc").unwrap();
     fs::write(asr_dir.join("decoder.int8.onnx"), b"dec").unwrap();
@@ -190,7 +190,7 @@ fn qwen3_asr_new_six_file_layout_and_legacy_sensevoice_layout_both_recognized() 
     // Also verify nested legacy SenseVoice layout (`sensevoice/model.int8.onnx` + `sensevoice/tokens.txt`)
     let nested_sv_dir = root.join("nested-sv");
     fs::create_dir_all(nested_sv_dir.join("sensevoice")).unwrap();
-    fs::write(nested_sv_dir.join(bin_name), b"synthetic-bin").unwrap();
+    write_sherpa_fixture(&nested_sv_dir);
     fs::write(
         nested_sv_dir.join("sensevoice").join("model.int8.onnx"),
         b"sv-onnx",

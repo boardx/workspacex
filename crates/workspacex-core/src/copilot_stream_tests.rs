@@ -465,3 +465,60 @@ async fn thread_title_generation_stays_local_first_even_under_plan_b() {
     ollama_task.abort();
     let _ = std::fs::remove_file(&policy_path);
 }
+
+#[tokio::test]
+async fn local_chat_failure_ends_the_run_without_saving_a_fake_reply() {
+    let app = Router::new()
+        .route("/api/tags", axum::routing::get(|| async {
+            axum::Json(json!({"models":[{"name":"qwen3-embedding:0.6b"},{"name":"qwen2.5:1.5b"}]}))
+        }))
+        .route("/api/chat", post(|axum::Json(body): axum::Json<Value>| async move {
+            match body["messages"][0]["content"].as_str() {
+                Some("interrupted") => (StatusCode::OK, "{\"message\":{\"content\":\"partial\"}}\n{\"error\":\"failed\"}"),
+                _ => (StatusCode::NOT_FOUND, ""),
+            }
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let dir = std::env::temp_dir().join(format!("wsx-offline-chat-{}", Uuid::new_v4()));
+    let gw = start_gateway(CoreConfig {
+        api_upstream: String::new(),
+        ollama_base_url: Some(base),
+        knowledge_db_path: Some(":memory:".into()),
+        policy_path: Some(dir.join("policy.json")),
+        models_dir: Some(dir.join("models")),
+        ..CoreConfig::default()
+    }).await.unwrap();
+    let client = reqwest::Client::new();
+    let status: Value = client.get(format!("{}/_core/models/status", gw.url))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(status["has_recommended"], false);
+
+    for id in ["missing-model", "interrupted", "unreachable"] {
+        if id == "unreachable" {
+            server.abort();
+            tokio::task::yield_now().await;
+        }
+        let raw = client.post(format!("{}/api/copilotkit", gw.url))
+            .header("x-workspacex-model-policy", "local-only")
+            .json(&json!({
+                "threadId": id, "runId": id,
+                "messages": [{"role":"user", "content":id}],
+                "forwardedProps":{"chatThreadId":id}
+            }))
+            .send().await.unwrap().text().await.unwrap();
+        let events = parse_sse_events(&raw);
+        let last = events.last().unwrap();
+        assert_eq!(last["type"], "RUN_ERROR", "{raw}");
+        assert_eq!(last["code"], "LOCAL_RUNTIME_UNAVAILABLE");
+        assert!(!raw.contains("127.0.0.1") && !raw.contains("RUN_FINISHED"));
+        assert_eq!(raw.contains("TEXT_MESSAGE_CONTENT"), id == "interrupted", "{raw}");
+        let history: Value = client.get(format!("{}/api/chat/threads/{id}/messages", gw.url))
+            .send().await.unwrap().json().await.unwrap();
+        assert!(!history["messages"].as_array().is_some_and(|items|
+            items.iter().any(|m| m["authorKind"] == "agent")));
+    }
+    gw.shutdown().await;
+    let _ = std::fs::remove_dir_all(dir);
+}

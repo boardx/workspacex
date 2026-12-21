@@ -52,6 +52,12 @@ use crate::updater::{
 use crate::voice;
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 
+#[cfg(target_os = "macos")]
+pub(crate) mod macos_ollama;
+pub(crate) mod ollama_chat;
+pub(crate) mod realtime_asr;
+use realtime_asr::{issue_local_realtime_asr_ticket, ws_local_realtime_asr};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct RuntimeModeState {
     pub(crate) mode: String,
@@ -107,6 +113,7 @@ pub(crate) struct GatewayState {
     pub(crate) memory: Arc<MemoryManager>,
     pub(crate) policy: Arc<PolicyStore>,
     pub(crate) local_workspace: Arc<crate::local_api::LocalWorkspaceStore>,
+    active_recordings: StdMutex<HashMap<String, realtime_asr::ActiveRecording>>,
     models_dir: PathBuf,
     pub(crate) data_root_dir: PathBuf,
     persist_runtime_mode: bool,
@@ -577,9 +584,8 @@ async fn core_models_status(
         Err(_) => (false, Vec::new()),
     };
 
-    let has_recommended = models
-        .iter()
-        .any(|m| m == RECOMMENDED_LOCAL_MODEL || m.starts_with("qwen"));
+    let has_recommended = find_catalog_item(RECOMMENDED_LOCAL_MODEL)
+        .is_some_and(|item| models.iter().any(|name| crate::models::ollama_model_matches(name, item)));
     let mut catalog = build_catalog_status(
         &models,
         &pulls,
@@ -991,6 +997,7 @@ pub fn ollama_binary_candidates() -> Vec<String> {
         candidates.push("/usr/local/bin/ollama".to_string());
         candidates.push("/opt/homebrew/bin/ollama".to_string());
         candidates.push("/Applications/Ollama.app/Contents/Resources/ollama".to_string());
+        candidates.extend(macos_ollama::candidates());
     }
     #[cfg(target_os = "windows")]
     {
@@ -1105,6 +1112,9 @@ pub async fn ensure_ollama_running_silent(
         return Ok(false);
     }
 
+    if !ollama_chat::is_default_daemon(base_url) {
+        return Err("OLLAMA_ENDPOINT_UNREACHABLE".to_string());
+    }
     set_ollama_bootstrap_status("starting", 95, "正在后台启动本地 AI 引擎…", None);
     let mut spawned_child: Option<std::process::Child> = None;
     for bin in ollama_binary_candidates() {
@@ -1136,6 +1146,7 @@ pub async fn ensure_ollama_running_silent(
     }
 
     let Some(mut child) = spawned_child else {
+        set_ollama_bootstrap_status("error", 0, "未检测到本地 AI 引擎", Some("OLLAMA_NOT_INSTALLED".to_string()));
         return Err("OLLAMA_NOT_INSTALLED".to_string());
     };
 
@@ -1182,6 +1193,8 @@ fn managed_windows_ollama_dir() -> Option<std::path::PathBuf> {
         .map(|p| std::path::PathBuf::from(p).join(".workspacex").join("runtime").join("ollama"))
 }
 
+static OLLAMA_BOOTSTRAP_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Ensures local Ollama is installed and running silently with zero user intervention.
 /// Guarded by a single-flight mutex so startup hook, UI retry, and model pulls never race
 /// on the portable zip file. Downloads from Aliyun OSS (`files.workspacex.cn`) first.
@@ -1190,12 +1203,7 @@ pub async fn ensure_ollama_installed_and_running_silent(
     base_url: &str,
     max_wait_polls: usize,
 ) -> Result<bool, String> {
-    static BOOTSTRAP_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
-        std::sync::OnceLock::new();
-    let _guard = BOOTSTRAP_LOCK
-        .get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await;
+    let _guard = OLLAMA_BOOTSTRAP_LOCK.lock().await;
 
     match ensure_ollama_running_silent(client, base_url, max_wait_polls).await {
         Ok(started) => return Ok(started),
@@ -1430,7 +1438,9 @@ async fn core_models_start_ollama(State(state): State<Arc<GatewayState>>) -> imp
             "ollama_installed": false,
             "started": false,
             "errorCode": code,
-            "error": "本地 AI 引擎自动准备未完成，请检查网络连接后重试"
+            "error": if code == "OLLAMA_NOT_INSTALLED" {
+                "未检测到 Ollama，请在模型管理中安装本地引擎。"
+            } else { "本地 AI 引擎自动准备未完成，请检查网络连接后重试" }
         }))
         .into_response(),
         Err(_) => Json(json!({
@@ -1602,12 +1612,6 @@ async fn core_models_pull(
                 }
             }
         }
-    }
-
-    // Transparently ensure local Ollama is installed & running before pulling an Ollama model
-    // so Windows/macOS users never have to manually install or launch Ollama first.
-    if !is_non_ollama && !state.is_isolated() {
-        let _ = ensure_ollama_running_silent(&state.client, &ollama_base, 8).await;
     }
 
     let is_resuming = previous.as_ref().map(|p| p.resumable).unwrap_or(false) || prev_dl > 0;
@@ -2037,20 +2041,13 @@ async fn core_models_chat(
                 .into_response();
         }
     };
-    let url = format!("{ollama_base}/api/chat");
-    match state
-        .client
-        .post(&url)
-        .timeout(Duration::from_secs(120))
-        .json(&json!({
-            "model": local_model,
-            "messages": messages,
-            "stream": false,
-            "think": false
-        }))
-        .send()
-        .await
-    {
+    let payload = json!({
+        "model": local_model,
+        "messages": messages,
+        "stream": false,
+        "think": false
+    });
+    match ollama_chat::post(&state, &ollama_base, &payload, Duration::from_secs(120)).await {
         Ok(resp) if resp.status().is_success() => {
             let parsed = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
             let raw_reply = parsed
@@ -2320,11 +2317,12 @@ async fn transcribe_audio_local_first_with_aliyun_fallback(
     raw_b64: &str,
     lang: &str,
 ) -> Result<(&'static str, String), voice::VoiceError> {
-    match voice::transcribe_local_audio_with_lang(
+    match voice::transcribe_local_audio_for_mode(
         &state.data_root_dir,
         &state.models_dir,
         raw_b64,
         lang,
+        state.is_isolated(),
     )
     .await
     {
@@ -2374,60 +2372,6 @@ async fn transcribe_audio_local_first_with_aliyun_fallback(
                 _ => Err(local_err),
             }
         }
-    }
-}
-
-fn pcm16le_to_wav(pcm: &[u8], sample_rate: u32, channels: u16) -> Vec<u8> {
-    let data_len = pcm.len() as u32;
-    let byte_rate = sample_rate * (channels as u32) * 2;
-    let block_align = channels * 2;
-    let mut wav = Vec::with_capacity(44 + pcm.len());
-    wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36u32.saturating_add(data_len)).to_le_bytes());
-    wav.extend_from_slice(b"WAVE");
-    wav.extend_from_slice(b"fmt ");
-    wav.extend_from_slice(&16u32.to_le_bytes());
-    wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&channels.to_le_bytes());
-    wav.extend_from_slice(&sample_rate.to_le_bytes());
-    wav.extend_from_slice(&byte_rate.to_le_bytes());
-    wav.extend_from_slice(&block_align.to_le_bytes());
-    wav.extend_from_slice(&16u16.to_le_bytes());
-    wav.extend_from_slice(b"data");
-    wav.extend_from_slice(&data_len.to_le_bytes());
-    wav.extend_from_slice(pcm);
-    wav
-}
-
-fn persist_local_realtime_segment(state: &Arc<GatewayState>, session_id: &str, segment_text: &str, duration_ms: u64, mark_idle: bool) {
-    let Some(mut rec) = state.local_workspace.query_json_one(
-        "SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1",
-        session_id,
-    ) else {
-        return;
-    };
-    let trimmed = segment_text.trim();
-    if !trimmed.is_empty() {
-        let existing = rec.get("content").and_then(|v| v.as_str()).unwrap_or("");
-        let next_content = if existing.trim().is_empty() {
-            trimmed.to_string()
-        } else {
-            format!("{existing}\n{trimmed}")
-        };
-        rec["content"] = json!(next_content);
-    }
-    let prev_dur = rec.get("durationMs").and_then(|v| v.as_u64()).unwrap_or(0);
-    rec["durationMs"] = json!(prev_dur.max(duration_ms));
-    if mark_idle {
-        rec["status"] = json!("idle");
-    }
-    let now = crate::local_api::now_iso8601();
-    rec["updatedAt"] = json!(now);
-    if let Ok(conn) = state.local_workspace.conn.lock() {
-        let _ = conn.execute(
-            "UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3",
-            rusqlite::params![rec.to_string(), now, session_id],
-        );
     }
 }
 
@@ -2690,206 +2634,6 @@ async fn core_serve_generated_image(
             .body(Body::from(bytes))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-/// Desktop Client (`workspacex-core`) ALWAYS issues local realtime ASR tickets
-/// so realtime transcription runs on the local model (`qwen3-asr-0.6b-int8`)
-/// without failing on cloud network/ASR unavailability.
-/// Web browsers bypass `workspacex-core` and use the cloud ASR model directly.
-async fn issue_local_realtime_asr_ticket(
-    axum::extract::Path(session_id): axum::extract::Path<String>,
-    State(state): State<Arc<GatewayState>>,
-) -> Response {
-    let capture_id = format!("cap-{}", uuid::Uuid::new_v4().simple());
-    let ticket = format!("local-asr-{}", uuid::Uuid::new_v4().simple());
-    let now = crate::local_api::now_iso8601();
-    let expires_at = crate::local_api::iso8601_after_secs(600);
-    if let Some(mut rec) = state.local_workspace.query_json_one(
-        "SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1",
-        &session_id,
-    ) {
-        rec["status"] = json!("recording");
-        rec["updatedAt"] = json!(now);
-        if let Ok(conn) = state.local_workspace.conn.lock() {
-            let _ = conn.execute(
-                "UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3",
-                rusqlite::params![rec.to_string(), now, session_id],
-            );
-        }
-    }
-    Json(json!({
-        "captureId": capture_id,
-        "ticket": ticket,
-        "expiresAt": expires_at,
-        "websocketPath": format!("/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream")
-    }))
-    .into_response()
-}
-
-async fn ws_local_realtime_asr(
-    axum::extract::Path((session_id, capture_id)): axum::extract::Path<(String, String)>,
-    State(state): State<Arc<GatewayState>>,
-    req: Request,
-) -> Response {
-    // WorkspaceX Desktop Client ALWAYS runs realtime ASR via the local model
-    // (`qwen3-asr-0.6b-int8`); standard browsers hit the cloud API directly.
-    let (mut parts, _body) = req.into_parts();
-    match WebSocketUpgrade::from_request_parts(&mut parts, &state).await {
-        Ok(ws) => ws
-            .on_upgrade(move |socket| {
-                handle_local_realtime_asr_socket(socket, state, session_id, capture_id)
-            })
-            .into_response(),
-        Err(rej) => rej.into_response(),
-    }
-}
-
-async fn handle_local_realtime_asr_socket(
-    mut socket: axum::extract::ws::WebSocket,
-    state: Arc<GatewayState>,
-    session_id: String,
-    capture_id: String,
-) {
-    use axum::extract::ws::Message as WsMsg;
-    use base64::Engine;
-
-    const CHUNK_BYTES_3S: usize = 96_000; // 16kHz * 2 bytes * 3s
-    const MIN_FLUSH_BYTES: usize = 3_200; // 100ms minimum audio
-    let mut pcm_buf: Vec<u8> = Vec::with_capacity(CHUNK_BYTES_3S + 8192);
-    let mut total_pcm_bytes: u64 = 0;
-    let mut seg_start_ms: u64 = 0;
-    let mut ordinal: u64 = 0;
-    let mut started = false;
-
-    while let Some(Ok(msg)) = socket.recv().await {
-        match msg {
-            WsMsg::Text(txt) => {
-                let parsed: Value = serde_json::from_str(&txt).unwrap_or_else(|_| json!({}));
-                match parsed.get("type").and_then(|v| v.as_str()) {
-                    Some("start") => {
-                        started = true;
-                        let ready = json!({ "type": "ready", "captureId": capture_id }).to_string();
-                        if socket.send(WsMsg::Text(ready.into())).await.is_err() {
-                            break;
-                        }
-                    }
-                    Some("stop") => {
-                        let stopping = json!({ "type": "stopping", "captureId": capture_id }).to_string();
-                        let _ = socket.send(WsMsg::Text(stopping.into())).await;
-                        let end_ms = (total_pcm_bytes * 1000) / 32_000;
-                        if pcm_buf.len() >= MIN_FLUSH_BYTES {
-                            let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
-                            pcm_buf.clear();
-                            let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
-                            match voice::transcribe_local_audio_with_lang(
-                                &state.data_root_dir,
-                                &state.models_dir,
-                                &b64,
-                                "auto",
-                            )
-                            .await
-                            {
-                                Ok(text) => {
-                                    let clean = text.trim();
-                                    if !clean.is_empty() {
-                                        ordinal += 1;
-                                        let seg_id = format!("seg-{capture_id}-{ordinal}");
-                                        persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
-                                        let ev = json!({
-                                            "type": "final",
-                                            "captureId": capture_id,
-                                            "segmentId": seg_id,
-                                            "ordinal": ordinal,
-                                            "text": clean,
-                                            "startMs": seg_start_ms,
-                                            "endMs": end_ms.max(seg_start_ms)
-                                        })
-                                        .to_string();
-                                        let _ = socket.send(WsMsg::Text(ev.into())).await;
-                                    }
-                                }
-                                Err(_) => {
-                                    let err_ev = json!({
-                                        "type": "error",
-                                        "captureId": capture_id,
-                                        "reason": "ASR_PROVIDER_UNAVAILABLE"
-                                    })
-                                    .to_string();
-                                    let _ = socket.send(WsMsg::Text(err_ev.into())).await;
-                                    break;
-                                }
-                            }
-                        }
-                        persist_local_realtime_segment(&state, &session_id, "", end_ms, true);
-                        let done = json!({ "type": "completed", "captureId": capture_id }).to_string();
-                        let _ = socket.send(WsMsg::Text(done.into())).await;
-                        break;
-                    }
-                    _ => {}
-                }
-            }
-            WsMsg::Binary(bytes) => {
-                if !started {
-                    continue;
-                }
-                pcm_buf.extend_from_slice(&bytes);
-                total_pcm_bytes = total_pcm_bytes.saturating_add(bytes.len() as u64);
-                if pcm_buf.len() >= CHUNK_BYTES_3S {
-                    let end_ms = (total_pcm_bytes * 1000) / 32_000;
-                    let wav = pcm16le_to_wav(&pcm_buf, 16_000, 1);
-                    pcm_buf.clear();
-                    let b64 = base64::engine::general_purpose::STANDARD.encode(&wav);
-                    match voice::transcribe_local_audio_with_lang(
-                        &state.data_root_dir,
-                        &state.models_dir,
-                        &b64,
-                        "auto",
-                    )
-                    .await
-                    {
-                        Ok(text) => {
-                            let clean = text.trim();
-                            if !clean.is_empty() {
-                                ordinal += 1;
-                                let seg_id = format!("seg-{capture_id}-{ordinal}");
-                                persist_local_realtime_segment(&state, &session_id, clean, end_ms, false);
-                                let ev = json!({
-                                    "type": "final",
-                                    "captureId": capture_id,
-                                    "segmentId": seg_id,
-                                    "ordinal": ordinal,
-                                    "text": clean,
-                                    "startMs": seg_start_ms,
-                                    "endMs": end_ms.max(seg_start_ms)
-                                })
-                                .to_string();
-                                if socket.send(WsMsg::Text(ev.into())).await.is_err() {
-                                    break;
-                                }
-                            }
-                        }
-                        Err(_) => {
-                            let err_ev = json!({
-                                "type": "error",
-                                "captureId": capture_id,
-                                "reason": "ASR_PROVIDER_UNAVAILABLE"
-                            })
-                            .to_string();
-                            let _ = socket.send(WsMsg::Text(err_ev.into())).await;
-                            break;
-                        }
-                    }
-                    seg_start_ms = end_ms;
-                }
-            }
-            WsMsg::Close(_) => {
-                let end_ms = (total_pcm_bytes * 1000) / 32_000;
-                persist_local_realtime_segment(&state, &session_id, "", end_ms, true);
-                break;
-            }
-            _ => {}
-        }
     }
 }
 
@@ -4317,6 +4061,7 @@ pub async fn start_gateway_with_template_store(
         memory,
         policy,
         local_workspace,
+        active_recordings: StdMutex::default(),
         models_dir,
         data_root_dir,
         persist_runtime_mode: !use_in_memory_workspace,

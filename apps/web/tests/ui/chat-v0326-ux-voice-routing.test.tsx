@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { runtimeExecution } from "@repo/contracts";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { buildChatRoutePlan } from "@/lib/chat-capability-router";
@@ -360,7 +360,8 @@ describe("v0.3.26 Chat Apple UX, Local-First Voice & Plan B/C/D Routing", () => 
     expect(screen.queryByTestId("guest-voice-mic-btn")).toBeNull();
   });
 
-  it("(c) renders assistant-read-aloud-btn on AI messages and toggles speechSynthesis cleanly", () => {
+  it("(c) falls back to speechSynthesis after local read-aloud fails and stops on a second click", async () => {
+    const localTts = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(null, { status: 503 }));
     const speak = vi.fn();
     const cancel = vi.fn();
     Object.defineProperty(window, "speechSynthesis", {
@@ -402,11 +403,13 @@ describe("v0.3.26 Chat Apple UX, Local-First Voice & Plan B/C/D Routing", () => 
 
     fireEvent.click(buttons[0]!);
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledTimes(1);
+    expect(localTts).toHaveBeenCalledWith("/_core/audio/tts", expect.objectContaining({ method: "POST" }));
+    await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
     expect(buttons[0]!.getAttribute("data-speaking")).toBe("true");
 
+    cancel.mockClear();
     fireEvent.click(buttons[0]!);
-    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenCalledTimes(1);
     expect(buttons[0]!.getAttribute("data-speaking")).toBe("false");
   });
 

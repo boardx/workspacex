@@ -863,49 +863,19 @@ async fn handle_realtime_recording_routes(
         return Some(Json(rec).into_response());
     }
 
-    // POST /recording/realtime-asr/sessions/:id/tickets — issue local-first realtime ASR stream ticket
-    if *method == Method::POST && segs.len() == 5 && segs[4] == "tickets" {
-        let capture_id = format!("cap-{}", Uuid::new_v4().simple());
-        let ticket = format!("local-asr-{}", Uuid::new_v4().simple());
-        let now = now_iso8601();
-        let expires_at = crate::local_api::iso8601_after_secs(600);
-        if let Some(mut rec) = state.local_workspace.query_json_one(
-            "SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1",
-            session_id,
-        ) {
-            rec["status"] = json!("recording");
-            rec["updatedAt"] = json!(now);
-            if let Ok(conn) = state.local_workspace.conn.lock() {
-                let _ = conn.execute(
-                    "UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3",
-                    params![rec.to_string(), now, session_id],
-                );
-            }
-        }
-        return Some(
-            Json(json!({
-                "captureId": capture_id,
-                "ticket": ticket,
-                "expiresAt": expires_at,
-                "websocketPath": format!("/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream")
-            }))
-            .into_response(),
-        );
-    }
-
-    // POST /recording/realtime-asr/sessions/:id/stop
+    // Tickets are served by the dedicated desktop route for both local and cloud IDs.
     if *method == Method::POST && segs.len() == 5 && segs[4] == "stop" {
-        let _ = read_json_body(req).await;
-        let Some(mut rec) = state.local_workspace.query_json_one("SELECT record_json FROM local_realtime_transcriptions WHERE session_id = ?1", session_id) else {
-            return Some(json_err(StatusCode::NOT_FOUND, "TRANSCRIPTION_NOT_FOUND", "session not found"));
+        let body = match read_json_body(req).await { Ok(b) => b, Err(r) => return Some(r) };
+        let capture_id = match body.get("captureId") {
+            None => None,
+            Some(Value::String(id)) if !id.is_empty() => Some(id.as_str()),
+            _ => return Some(json_err(StatusCode::BAD_REQUEST, "VALIDATION_FAILED", "invalid captureId")),
         };
-        let now = now_iso8601();
-        rec["status"] = json!("idle");
-        rec["updatedAt"] = json!(now);
-        if let Ok(conn) = state.local_workspace.conn.lock() {
-            let _ = conn.execute("UPDATE local_realtime_transcriptions SET record_json = ?1, updated_at = ?2 WHERE session_id = ?3", params![rec.to_string(), now, session_id]);
-        }
-        return Some(Json(transcription_summary(&rec)).into_response());
+        return Some(match crate::gateway::realtime_asr::stop_local_recording(state, session_id, capture_id) {
+            Ok(Some(rec)) => Json(transcription_summary(&rec)).into_response(),
+            Ok(None) => json_err(StatusCode::NOT_FOUND, "TRANSCRIPTION_NOT_FOUND", "session not found"),
+            Err(_) => json_err(StatusCode::INTERNAL_SERVER_ERROR, "TRANSCRIPTION_STOP_FAILED", "local recording stop failed"),
+        });
     }
 
     None

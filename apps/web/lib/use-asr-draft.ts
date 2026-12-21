@@ -17,6 +17,7 @@ import { LiveRecordingError } from "./live-recording";
 import { RealtimeReconnect } from "./realtime-reconnect";
 import { encodePcm16Wav16k, transcribeLocalAudioWav } from "./guest-chat-store";
 import { isCloudWebRuntime } from "./model-routing-policy";
+import { translate } from "./i18n/messages";
 
 interface BrowserSpeechRecognitionResultItem {
   readonly transcript?: string;
@@ -354,6 +355,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
         try {
           const stream = await navigator.mediaDevices.getUserMedia({
             audio: {
+              ...(deviceIdRef.current ? { deviceId: { exact: deviceIdRef.current } } : {}),
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: true,
@@ -388,6 +390,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           let speechFrames = 0;
           let maxRmsSeen = 0;
           let consecutiveFailures = 0;
+          let captureFailed = false;
           let inFlightCount = 0;
           let transcribeChain: Promise<void> = Promise.resolve();
           // Low-latency streaming VAD (UB-24): flush every ~3.0s during continuous speech or ~450ms breath pause.
@@ -403,7 +406,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
 
           const callTranscribeWithTimeout = async (
             wav: Blob,
-          ): Promise<{ readonly ok: boolean; readonly text: string; readonly error?: string }> => {
+          ): ReturnType<typeof transcribeLocalAudioWav> => {
             const timeoutPromise = new Promise<{ ok: false; text: string; error: string }>(
               (resolve) =>
                 window.setTimeout(
@@ -428,10 +431,10 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             }
             transcribeChain = transcribeChain.then(async () => {
               try {
-                if (!current() || discardRef.current) return;
+                if (!current() || discardRef.current || captureFailed) return;
                 let res = await callTranscribeWithTimeout(wav);
                 // One automatic retry on transient local ASR failure/timeout
-                if (!res.ok && current() && !discardRef.current) {
+                if (!res.ok && res.code !== "SENSEVOICE_NOT_INSTALLED" && current() && !discardRef.current) {
                   res = await callTranscribeWithTimeout(wav);
                 }
                 if (!current() || discardRef.current) return;
@@ -451,12 +454,18 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
                   }
                 } else {
                   consecutiveFailures += 1;
-                  setError(
-                    res.error === "TRANSCRIBE_TIMEOUT"
+                  const missingModel = res.code === "SENSEVOICE_NOT_INSTALLED";
+                  setError(missingModel
+                    ? translate(locale === "en" ? "en" : "zh-CN", "rec.error.localAsrUnavailable")
+                    : res.error === "TRANSCRIBE_TIMEOUT"
                       ? "本地语音转写超时，请缩短单句时长或检查模型状态。"
                       : `语音转写失败（${res.error ?? "服务暂不可用"}），请检查「模型管理」中的语音模型或重试。`,
                   );
-                  if (consecutiveFailures >= 3) {
+                  if (missingModel || consecutiveFailures >= 3) {
+                    captureFailed = true;
+                    // Release the microphone without flushing into this failing queue.
+                    endSession(false);
+                    setErrorReason(missingModel ? "ASR_NOT_CONFIGURED" : "ASR_PROVIDER_UNAVAILABLE");
                     setStatus("error");
                   }
                 }
@@ -543,15 +552,17 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             stop: async () => {
               window.clearTimeout(silenceWarnTimer);
               try {
+                processor.onaudioprocess = null;
                 processor.disconnect();
                 mute.disconnect();
                 stream.getTracks().forEach((track) => track.stop());
                 void ctx.close().catch(() => undefined);
-                if (!discardRef.current) {
+                if (!discardRef.current && !captureFailed) {
                   await Promise.race([
                     flushCurrentSpeech(),
                     new Promise<void>((resolve) => window.setTimeout(resolve, 12_000)),
                   ]);
+                  if (current() && consecutiveFailures > 0) setStatus("error");
                 }
               } finally {
                 if (current()) {
@@ -988,7 +999,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       setStatus("error");
       setError("无法启动语音识别，请重试。");
     });
-  }, [getBaseText, sessionToken, locale, autoReconnect]);
+  }, [getBaseText, sessionToken, locale, autoReconnect, endSession]);
   attemptRef.current = start;
   const retry = React.useCallback(() => {
     if (handleRef.current || startingRef.current || stoppingRef.current) return;

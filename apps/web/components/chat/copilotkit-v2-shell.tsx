@@ -13,7 +13,7 @@ import { useOptionalCopilotKitV2AgentSelection } from "@/lib/copilotkit-v2-agent
 import { ThreadCitationsProvider } from "@/components/chat/message-citations";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ExternalLink, Lock, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { AlertTriangle, Lock, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { CopilotKitV2Panel } from "@/components/chat/copilotkit-v2-panel";
 import type { ChatMaterialsUploadPort } from "@/components/chat/chat-composer-attachments";
 import {
@@ -55,7 +55,8 @@ import {
   renameGuestThread,
   setGuestThreadPinned,
 } from "@/lib/guest-chat-store";
-import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
+import { LocalModelManagerButton } from "@/components/shell/local-model-manager-button";
+import { useEdition } from "@/lib/edition";
 import {
   createDefaultPolicyForPreset,
   readCachedModelRoutingPolicy,
@@ -273,6 +274,7 @@ export function CopilotKitV2Shell({
   const { session } = useSession();
   const bearer = session?.sessionToken ?? null;
   const isGuestLocal = isGuestLocalSession(bearer);
+  const edition = useEdition();
   const threadHref = React.useCallback(
     (id: string | null) => {
       const base = threadPath ? threadPath(id) : workbenchThreadPath(id, projectId);
@@ -363,7 +365,6 @@ export function CopilotKitV2Shell({
    */
   const [selectedThreadId, setSelectedThreadId] = React.useState<string | null>(initialThreadId);
   const [panelMountKey, setPanelMountKey] = React.useState<string>(initialThreadId ?? "new");
-  const [modelManagerOpen, setModelManagerOpen] = React.useState(false);
 
   /**
    * 唯一允许同时改变"高亮哪一条"和"面板要不要重新开始"的地方——真正的线程切换
@@ -1595,6 +1596,7 @@ export function CopilotKitV2Shell({
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+          {edition === "local" && <LocalModelManagerButton />}
           <span
             className="flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-10 text-muted-foreground"
             data-testid="copilotkit-v2-thread-topbar-visibility"
@@ -1803,46 +1805,6 @@ export function CopilotKitV2Shell({
           bearer={bearer ?? undefined}
           onClose={() => setOpenArtifact(null)}
         />
-      ) : null}
-      {modelManagerOpen ? (
-        <div
-          role="dialog"
-          aria-label={t("shell.modelManager.dialogAria")}
-          data-testid="local-model-manager-dialog"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm"
-        >
-          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-container border border-border bg-card p-5 text-foreground shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
-              <div>
-                <h2 className="text-16 font-semibold text-foreground">
-                  {t("shell.modelManager.heading")}
-                </h2>
-                <p className="mt-0.5 text-12 text-muted-foreground">
-                  {t("shell.modelManager.subtitle")}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button asChild size="xs" variant="outline">
-                  <Link href="/settings/models" onClick={() => setModelManagerOpen(false)}>
-                    {t("shell.modelManager.fullPageLink")}
-                    <ExternalLink aria-hidden className="ml-1 h-3 w-3" />
-                  </Link>
-                </Button>
-                <button
-                  type="button"
-                  aria-label={t("shell.modelManager.closeAria")}
-                  onClick={() => setModelManagerOpen(false)}
-                  className="rounded-control p-1 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-            <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
-              <ModelRoutingPolicyPanel initialTab="policy" />
-            </div>
-          </div>
-        </div>
       ) : null}
     </div>
   );

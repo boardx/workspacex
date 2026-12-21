@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LocalMicrophoneCheck } from "./local-microphone-check";
+import { LocalModelManagerButton } from "@/components/shell/local-model-manager-button";
 import { TermCorrectionDialog } from "./term-correction-dialog";
 import { MicDevicePicker } from "@/components/chat/chat-composer-pickers";
 import type { AudioInputDevice } from "@/lib/live-recording";
@@ -480,7 +481,12 @@ function TranscriptionSession({
         </p>}
         {downloadFailed && <p role="alert" className="text-12 text-destructive">{t("rec.workspace.downloadFailed")}</p>}
         {copyError && <p role="alert" data-testid="rec-live-copy-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{t(copyError)}</p>}
-        {(errorMessage || saveError) && <p role="alert" data-testid="rec-live-error" className="rounded-md border border-destructive px-3 py-2 text-12 text-destructive">{errorMessage || (saveError ? t(saveError) : null)}</p>}
+        {(errorMessage || saveError) && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-destructive px-3 py-2 text-12 text-destructive">
+            <p role="alert" data-testid="rec-live-error">{errorMessage || (saveError ? t(saveError) : null)}</p>
+            {errorIdentity === "rec.error.localAsrUnavailable" && <LocalModelManagerButton />}
+          </div>
+        )}
         {projectLinkFailed && <p role="alert" data-testid="rec-project-link-error" className="text-12 text-destructive">{t("rec.history.projectLinkFailed")}</p>}
         {connectionNotice && <p role="status" className="text-12 text-muted-foreground">{connectionNotice}</p>}
 

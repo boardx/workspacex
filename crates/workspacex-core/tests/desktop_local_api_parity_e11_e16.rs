@@ -422,3 +422,167 @@ async fn d06_d07_d08_d09_d10_local_modules_sqlite_crud_parity() {
 
     gw.shutdown().await;
 }
+
+async fn create_local_asr(
+    workspace: &TempWorkspace,
+) -> (workspacex_core::GatewayHandle, reqwest::Client, String) {
+    let mut cfg = workspace.base_config(None);
+    cfg.isolated_mode = true;
+    cfg.web_upstream = Some("http://127.0.0.1:49876".to_string());
+    cfg.isolated_allowed_upstreams = vec![cfg.web_upstream.clone().unwrap()];
+    let gw = start_gateway(cfg).await.unwrap();
+    let client = reqwest::Client::new();
+    let url = format!("{}/api/recording/realtime-asr/sessions", gw.url);
+    let summary: Value = client
+        .post(&url)
+        .json(&json!({"name":"本地录音","tags":[]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_exact_keys(
+        &summary,
+        &["sessionId", "name", "tags", "status", "durationMs", "createdAt", "updatedAt"],
+        "local ASR summary",
+    );
+    let session = format!("{url}/{}", summary["sessionId"].as_str().unwrap());
+    (gw, client, session)
+}
+
+type AsrSocket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn asr_event(ws: &mut AsrSocket) -> Value {
+    use futures_util::StreamExt;
+    let frame =
+        tokio::time::timeout(std::time::Duration::from_secs(5), ws.next()).await.unwrap().unwrap().unwrap();
+    serde_json::from_str(frame.to_text().unwrap()).unwrap()
+}
+
+async fn start_local_asr(client: &reqwest::Client, session: &str) -> (AsrSocket, String) {
+    use futures_util::SinkExt;
+    let ticket: Value = client.post(format!("{session}/tickets")).send().await.unwrap().json().await.unwrap();
+    assert_exact_keys(&ticket, &["captureId", "ticket", "websocketPath", "expiresAt"], "local ASR ticket");
+    let base = session.split_once("/api/").unwrap().0.replace("http:", "ws:");
+    let url = format!(
+        "{base}{}?ticket={}",
+        ticket["websocketPath"].as_str().unwrap(),
+        ticket["ticket"].as_str().unwrap()
+    );
+    let (mut socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+    socket.send(r#"{"type":"start"}"#.into()).await.unwrap();
+    (socket, ticket["captureId"].as_str().unwrap().to_string())
+}
+
+async fn read_local_asr(client: &reqwest::Client, session: &str) -> Value {
+    let detail: Value = client.get(session).send().await.unwrap().json().await.unwrap();
+    assert_exact_keys(
+        &detail,
+        &["sessionId", "name", "tags", "status", "durationMs", "content", "createdAt", "updatedAt"],
+        "local ASR detail",
+    );
+    detail
+}
+
+#[tokio::test]
+async fn local_asr_missing_engine_does_not_open_mic_or_leave_recording_active() {
+    let workspace = TempWorkspace::new("asr-missing");
+    let (gw, client, session) = create_local_asr(&workspace).await;
+    client.post(format!("{session}/tickets")).send().await.unwrap().error_for_status().unwrap();
+    assert_eq!(
+        read_local_asr(&client, &session).await["status"],
+        "idle",
+        "unused ticket must not activate a recording"
+    );
+    let (mut socket, id) = start_local_asr(&client, &session).await;
+    assert_eq!(
+        asr_event(&mut socket).await,
+        json!({"type":"error","captureId":id,"reason":"ASR_PROVIDER_UNAVAILABLE"})
+    );
+    assert_ne!(read_local_asr(&client, &session).await["status"], "recording");
+
+    // Chat voice input must use this same isolated lookup. A runtime inherited
+    // from the host via WORKSPACEX_STT_RUNTIME cannot serve this request.
+    let response = client
+        .post(format!("{}/_core/audio/transcribe", gw.url))
+        .json(&json!({"audio_base64":"AA==","language":"zh"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(response.json::<Value>().await.unwrap()["code"], "SENSEVOICE_NOT_INSTALLED");
+    gw.shutdown().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_asr_saves_tail_and_continues_after_failure_without_stale_cleanup() {
+    use futures_util::SinkExt;
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = TempWorkspace::new("asr-record");
+    let dir = workspace.root.join("models/qwen3-asr-0.6b-int8");
+    fs::create_dir_all(dir.join("tokenizer")).unwrap();
+    for name in ["conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx", "tokenizer/vocab.json"] {
+        fs::write(dir.join(name), "fixture").unwrap();
+    }
+    let binary = dir.join("sherpa-onnx-offline");
+    fs::write(&binary, "#!/bin/sh\n[ ! -e fail ] || exit 1\necho '{\"text\":\"尾句\"}'\n").unwrap();
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o644)).unwrap();
+    let (gw, client, session) = create_local_asr(&workspace).await;
+    let (mut blocked, _) = start_local_asr(&client, &session).await;
+    assert_eq!(asr_event(&mut blocked).await["reason"], "ASR_PROVIDER_UNAVAILABLE");
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    let (mut socket, old_id) = start_local_asr(&client, &session).await;
+    assert_eq!(asr_event(&mut socket).await, json!({"type":"ready","captureId":old_id}));
+    socket.send(vec![0u8; 96000].into()).await.unwrap();
+    let first = asr_event(&mut socket).await;
+    assert_eq!(first["type"], "final");
+    assert_eq!(first["endMs"], 3000);
+    fs::write(dir.join("fail"), "").unwrap();
+    socket.send(vec![0u8; 16000].into()).await.unwrap();
+    socket.send(r#"{"type":"stop"}"#.into()).await.unwrap();
+    assert_eq!(asr_event(&mut socket).await["type"], "stopping");
+    assert_eq!(asr_event(&mut socket).await["reason"], "ASR_PROVIDER_UNAVAILABLE");
+    let failed = read_local_asr(&client, &session).await;
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(failed["content"], "尾句");
+    assert_eq!(failed["durationMs"], 3500);
+    fs::remove_file(dir.join("fail")).unwrap();
+
+    let (mut socket, id) = start_local_asr(&client, &session).await;
+    assert_eq!(asr_event(&mut socket).await, json!({"type":"ready","captureId":id}));
+    client
+        .post(format!("{session}/stop"))
+        .json(&json!({"captureId":old_id}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    assert_eq!(read_local_asr(&client, &session).await["status"], "recording");
+    socket.send(vec![0u8; 16000].into()).await.unwrap();
+    socket.send(r#"{"type":"stop"}"#.into()).await.unwrap();
+    assert_eq!(asr_event(&mut socket).await["type"], "stopping");
+    let tail = asr_event(&mut socket).await;
+    assert_eq!(tail["type"], "final");
+    assert_eq!(tail["text"], "尾句");
+    assert_eq!(tail["endMs"], 500);
+    assert_eq!(asr_event(&mut socket).await, json!({"type":"completed","captureId":id}));
+    let saved = read_local_asr(&client, &session).await;
+    assert_eq!(saved["status"], "idle");
+    assert_eq!(saved["durationMs"], 4000);
+    assert_eq!(saved["content"], "尾句\n尾句");
+
+    let (mut socket, _) = start_local_asr(&client, &session).await;
+    assert_eq!(asr_event(&mut socket).await["type"], "ready");
+    drop(socket);
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        while read_local_asr(&client, &session).await["status"] == "recording" {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("lost socket must release the capture");
+    gw.shutdown().await;
+}

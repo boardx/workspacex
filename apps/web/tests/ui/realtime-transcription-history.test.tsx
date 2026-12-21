@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RecApp } from "@/components/rec/rec-app";
 import { ApiError } from "@/lib/api-client";
+import { EditionProvider } from "@/lib/edition";
 import { mockIdentity } from "@/lib/identity";
 
 // These regressions exercise recording behavior; authentication belongs to shell tests.
@@ -123,16 +124,18 @@ beforeEach(() => {
   }));
 });
 
-function renderHistory() {
+function renderHistory(edition: "cloud" | "local" = "cloud") {
   return render(
-    <RecApp
-      identity={mockIdentity("org-yuanyang", null)}
-      uiState="default"
-      screen="live"
-      carrier="interview"
-      view="facilitator"
-      qs={{}}
-    />,
+    <EditionProvider edition={edition}>
+      <RecApp
+        identity={mockIdentity("org-yuanyang", null)}
+        uiState="default"
+        screen="live"
+        carrier="interview"
+        view="facilitator"
+        qs={{}}
+      />
+    </EditionProvider>,
   );
 }
 
@@ -415,6 +418,46 @@ describe("实时转录历史工作台", () => {
     act(() => api.handlers!.onError("QUOTA_EXCEEDED"));
     expect(screen.getByTestId("rec-live-error")).toHaveTextContent("额度不足");
     expect(screen.queryByText("正在重连")).not.toBeInTheDocument();
+  });
+
+  it("offers model management without reconnecting when desktop ASR cannot start", async () => {
+    renderHistory("local");
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
+    expect(screen.getByTestId("rec-live-error")).toHaveTextContent("本地语音");
+    expect(screen.queryByText("正在重连")).toBeNull();
+    fireEvent.click(screen.getByTestId("local-model-manager-btn"));
+    expect(screen.getByTestId("multimodal-catalog-section")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "关闭模型管理" }));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.openAsr).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId("rec-live-error")).toBeNull();
+  });
+
+  it("keeps the saved transcript and points to the local model if ASR fails on the last frame", async () => {
+    api.stopAsr.mockRejectedValueOnce(new Error("ASR_PROVIDER_UNAVAILABLE"));
+    renderHistory("local");
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onState("recording"));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    expect(await screen.findByTestId("rec-live-error")).toHaveTextContent("本地语音");
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("这是数据库中保存的真实逐字稿。");
+    expect(screen.getByTestId("local-model-manager-btn")).toBeVisible();
+  });
+
+  it("keeps cloud provider failures retryable without offering a desktop installation", async () => {
+    renderHistory();
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
+    expect(screen.getByTestId("rec-live-error")).toHaveTextContent("阿里云");
+    expect(screen.getByText("正在重连")).toBeVisible();
+    expect(screen.queryByTestId("local-model-manager-btn")).toBeNull();
   });
   it("历史卡片来自真实 API，并能打开包含名称与标签的创建弹窗", async () => {
     renderHistory();

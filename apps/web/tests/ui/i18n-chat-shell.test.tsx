@@ -39,6 +39,7 @@ vi.mock("@/components/chat/chat-task-inspector", () => ({ ChatTaskInspector: () 
 vi.mock("@/components/chat/chat-artifact-preview-dialog", () => ({ ChatArtifactPreviewDialog: () => null }));
 
 import { CopilotKitV2Shell } from "@/components/chat/copilotkit-v2-shell";
+import { EditionProvider } from "@/lib/edition";
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { THREAD_PAGE_SIZE } from "@/lib/chat-workbench/thread-pages";
 
@@ -86,17 +87,26 @@ function SwitchLanguage() {
 }
 it("shows canonical English shell chrome and retains search value/node without refetching on locale change", async () => {
   render(<I18nProvider initialLocale="en"><SwitchLanguage /><CopilotKitV2Shell initialThreadId={null} /></I18nProvider>);
-  const search = await screen.findByRole("searchbox", { name: "Search conversations" });
+  const search = await screen.findByRole("searchbox", { name: "Search conversation titles" });
   expect(screen.getByTestId("copilotkit-v2-thread-topbar-title").textContent).toBe("Personal conversation");
   expect(screen.getByTestId("copilotkit-v2-thread-topbar-visibility").textContent).toBe("Visible only to you");
+  expect(screen.queryByTestId("local-model-manager-btn")).toBeNull();
   expect(screen.getByRole("button", { name: "New conversation" })).toBeTruthy();
   fireEvent.change(search, { target: { value: "原文 search 🌍" } });
   await waitFor(() => expect(listPersonalThreads.mock.lastCall?.[0].q).toBe("原文 search 🌍"));
   const calls = listPersonalThreads.mock.calls.length;
   fireEvent.click(screen.getByRole("button", { name: "switch language" }));
-  expect(screen.getByRole("searchbox", { name: "搜索对话" })).toBe(search);
+  expect(screen.getByRole("searchbox", { name: "搜索对话标题" })).toBe(search);
   expect((search as HTMLInputElement).value).toBe("原文 search 🌍");
   expect(listPersonalThreads).toHaveBeenCalledTimes(calls);
+});
+
+it("opens the local catalog directly from the desktop chat header", async () => {
+  render(<EditionProvider edition="local"><CopilotKitV2Shell initialThreadId={null} /></EditionProvider>);
+  fireEvent.click(await screen.findByTestId("local-model-manager-btn"));
+  expect(screen.getByTestId("multimodal-catalog-section")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "关闭模型管理" }));
+  expect(screen.queryByTestId("local-model-manager-dialog")).toBeNull();
 });
 
 it("re-renders an existing owned load error in the new language without retrying its request", async () => {
