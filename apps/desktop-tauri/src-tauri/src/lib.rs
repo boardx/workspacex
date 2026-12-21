@@ -226,8 +226,8 @@ fn cancel_update(state: State<'_, AppCoreState>) -> UpdateDownloadState {
 }
 
 #[tauri::command]
-fn install_update(
-    app: tauri::AppHandle,
+fn install_update<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppCoreState>,
     file_path: Option<String>,
     reveal: Option<bool>,
