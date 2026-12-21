@@ -41,21 +41,31 @@ function TermFields({ draft, onApply }: Props) {
     return { rule, preview };
   }, [draft, from, to]);
   const count = preview?.count ?? 0;
-  const invalid = Boolean(from.trim() && to.trim() && !rule.success);
+  const hintId = React.useId();
+  const same = !!from.trim() && from.trim() === to.trim();
+  const invalidField = (key: "from" | "to", value: string) => !!value && !rule.success &&
+    rule.error.issues.some(issue => issue.path[0] === key);
+  const invalidFrom = invalidField("from", from);
+  const invalidTo = same || invalidField("to", to);
+  const invalid = invalidFrom || invalidTo;
   return (
     <>
       <DialogDescription>{t(editing ? "rec.term.edit" : "rec.term.capture")} {t("rec.term.scope")}</DialogDescription>
       <label className="space-y-1 text-13">{t("rec.term.from")}
-        <Input autoComplete="off" spellCheck={false} value={from} onChange={event => setFrom(event.target.value)} />
+        <Input aria-describedby={hintId} aria-invalid={invalidFrom || undefined} autoComplete="off" spellCheck={false} value={from} onChange={event => setFrom(event.target.value)} />
       </label>
       <label className="space-y-1 text-13">{t("rec.term.to")}
-        <Input autoComplete="off" spellCheck={false} value={to} onChange={event => setTo(event.target.value)} />
+        <Input aria-describedby={hintId} aria-invalid={invalidTo || undefined} autoComplete="off" spellCheck={false} value={to} onChange={event => setTo(event.target.value)} />
       </label>
-      <p className={invalid ? "text-12 text-destructive" : "text-12 text-muted-foreground"} role={invalid ? "alert" : undefined}>
-        {t("rec.term.format")}
+      <p id={hintId} className={invalid ? "text-12 text-destructive" : "text-12 text-muted-foreground"} role={invalid ? "alert" : undefined}>
+        {t(same ? "rec.term.same" : "rec.term.format")}
       </p>
+      {rule.success && <div className="space-y-1 rounded-md bg-muted/50 px-3 py-2 text-13">
+        {(!editing || count > 0) && <p className="break-words font-medium">{rule.data.from} → {rule.data.to}</p>}
+        {editing && <p role="status">{t("rec.term.matches", { count })}</p>}
+        {editing && !count && <p className="text-12 text-muted-foreground">{t("rec.term.noHit")}</p>}
+      </div>}
       {editing && <>
-        <p role="status" className="text-13">{t("rec.term.matches", { count })}</p>
         <Checkbox label={t("rec.term.resume")} checked={resume} onChange={event => setResume(event.target.checked)} />
       </>}
       <WorkflowActionBar placement="footer">

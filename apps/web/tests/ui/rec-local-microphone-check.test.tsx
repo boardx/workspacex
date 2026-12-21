@@ -108,3 +108,34 @@ it("does not invent the system default device identity", () => {
   render(<RealtimeTranscriptionWorkspace session={{sessionId: "local", name: "检查", tags: [], status: "idle", durationMs: 0, createdAt: "2026-11-07T00:00:00Z", updatedAt: "2026-11-07T00:00:00Z", content: ""}} onBack={vi.fn()} onStart={vi.fn()} onStop={vi.fn()} />);
   expect(screen.getByTestId("rec-input-device-name")).toHaveTextContent("实际设备名称尚未确认");
 });
+
+it("warns on a frameless check, counts samples on retry and returns focus on Escape", async () => {
+  vi.useFakeTimers();
+  const onStart = vi.fn();
+  render(<RealtimeTranscriptionWorkspace session={{
+    sessionId: "local", name: "试音", tags: [], status: "idle", durationMs: 0, content: "",
+    createdAt: "2026-11-07T00:00:00Z", updatedAt: "2026-11-07T00:00:00Z",
+  }} onBack={vi.fn()} onStart={onStart} onStop={vi.fn()} />);
+  const opener = screen.getByRole("button", { name: "检查麦克风" });
+  fireEvent.click(opener);
+  const start = async () => {
+    const button = screen.getByRole("button", { name: "开始本地检查" });
+    button.focus();
+    await act(async () => { fireEvent.click(button); });
+  };
+  await start();
+  await act(async () => { await vi.advanceTimersByTimeAsync(8000); });
+  expect(screen.getByRole("alert")).toHaveTextContent("未收到声音");
+  expect(screen.queryByRole("meter", { name: "本地试音输入电平" })).toBeNull();
+  await start();
+  expect(screen.queryByRole("alert")).toBeNull();
+  act(() => { frame(new Int16Array(TARGET_SAMPLE_RATE).fill(5000)); });
+  expect(screen.getByText("1 / 8 秒")).toBeVisible();
+  const finish = screen.getByRole("button", { name: "结束并试听" });
+  expect(finish).toHaveFocus();
+  fireEvent.keyDown(finish, { key: "Escape" });
+  expect(screen.queryByTestId("rec-local-check")).toBeNull();
+  expect(opener).toHaveFocus();
+  expect(handle.stop).toHaveBeenCalledTimes(2);
+  expect(onStart).not.toHaveBeenCalled();
+});

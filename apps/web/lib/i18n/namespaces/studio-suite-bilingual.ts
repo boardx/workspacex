@@ -245,8 +245,8 @@ export const studioSuiteBilingualZhCN = {
 
   // Realtime Recording - History, Workspace & Transcript
   "studioSuite.rec.micBlocked": "麦克风权限已被拒绝，请在浏览器地址栏或系统设置中开启麦克风权限后再开始实时转写。",
-  "studioSuite.rec.micReadyCount": "本地/实时转写已就绪 · 已检测到 {count} 个可用麦克风输入设备",
-  "studioSuite.rec.micReadyConnect": "本地/实时语音转写已就绪 · 开始录音前请确认已连接麦克风并允许浏览器访问权限",
+  "studioSuite.rec.micReadyCount": "已检测到 {count} 个麦克风",
+  "studioSuite.rec.micReadyConnect": "录音前请连接麦克风并允许访问。",
   "studioSuite.rec.checkMic": "检测麦克风",
   "studioSuite.rec.personalProject": "个人转录",
   "studioSuite.rec.ownerMe": "我",
@@ -512,8 +512,8 @@ export const studioSuiteBilingualEn = {
 
   // Realtime Recording - History, Workspace & Transcript
   "studioSuite.rec.micBlocked": "Microphone permission is blocked. Allow microphone access in browser or system settings to start realtime transcription.",
-  "studioSuite.rec.micReadyCount": "Realtime transcription ready · {count} microphone input device(s) detected",
-  "studioSuite.rec.micReadyConnect": "Realtime transcription ready · Connect a microphone and allow browser access before recording",
+  "studioSuite.rec.micReadyCount": "Microphones detected: {count}",
+  "studioSuite.rec.micReadyConnect": "Connect a microphone and allow access before recording.",
   "studioSuite.rec.checkMic": "Check mic",
   "studioSuite.rec.personalProject": "Personal transcription",
   "studioSuite.rec.ownerMe": "Me",

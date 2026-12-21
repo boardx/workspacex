@@ -20,6 +20,7 @@ export interface DistillModuleInput {
 
 export interface DistillModuleOutcome {
   readonly ok: boolean;
+  readonly unavailable?: boolean;
   readonly claimsWritten: number;
   readonly mode: "local-edge" | "cloud-personal";
 }
@@ -123,6 +124,11 @@ export async function distillModuleInsightsToBrain(
           },
         }),
       });
+      // An unsupported write endpoint cannot accept the next statement either.
+      if ([404, 405, 501].includes(resp.status)) {
+        if (saved) break;
+        return { ok: false, unavailable: true, claimsWritten: 0, mode: "cloud-personal" };
+      }
       if (resp.ok) saved += 1;
     } catch {
       /* ignore individual network failure */

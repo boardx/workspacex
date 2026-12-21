@@ -14,6 +14,7 @@ const NAME_TIMESTAMP = new Intl.DateTimeFormat("sv-SE", {
   year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
+const NAME_LIMIT = personalRealtimeTranscription.operations.createPersonalTranscription.in.shape.name.maxLength;
 const TAG_LIMITS = tagInputLimits(personalRealtimeTranscription.operations.createPersonalTranscription.in.shape.tags);
 
 
@@ -23,9 +24,10 @@ export interface NewTranscriptionDraft {
 }
 
 export function CreateTranscriptionDialog({
-  open, onOpenChange, onCreate, knownTags, openerRef,
+  open, onOpenChange, onCreate, knownTags, openerRef, localOnly,
 }: {
   open: boolean;
+  localOnly?: boolean;
   openerRef?: React.RefObject<HTMLElement>;
   onOpenChange: (open: boolean) => void;
   onCreate: (draft: NewTranscriptionDraft) => void | Promise<void>;
@@ -59,6 +61,9 @@ export function CreateTranscriptionDialog({
     if (open && !nameTouched.current && nameInput.current === document.activeElement) nameInput.current?.select();
   }, [open, name]);
 
+  const invalid = nameTouched.current && !name.trim();
+  const submittedTags = commitDraft(tags, tagDraft, TAG_LIMITS);
+
   function reset() {
     nameTouched.current = false;
     openedAt.current = null;
@@ -79,7 +84,6 @@ export function CreateTranscriptionDialog({
     if (!nextName || pending.current) return;
     pending.current = true;
     nameTouched.current = true;
-    const submittedTags = commitDraft(tags, tagDraft, TAG_LIMITS);
     setSubmitting(true);
     setSubmitError(false);
     try {
@@ -120,7 +124,7 @@ export function CreateTranscriptionDialog({
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col gap-1">
               <Dialog.Title className="text-20 font-semibold tracking-tight">{t("rec.create.title")}</Dialog.Title>
-              <Dialog.Description className="sr-only">{t("rec.create.description")}</Dialog.Description>
+              <Dialog.Description className="text-13 leading-5 text-muted-foreground">{t(localOnly ? "rec.history.localGuide" : "rec.create.description")}</Dialog.Description>
             </div>
             <Dialog.Close asChild>
               <Button type="button" size="icon" variant="ghost" disabled={submitting} aria-label={t("rec.create.close")}>
@@ -129,23 +133,37 @@ export function CreateTranscriptionDialog({
             </Dialog.Close>
           </div>
 
-          <form className="mt-4 flex flex-col gap-4" onSubmit={submit}>
+          <form className="mt-4 flex flex-col gap-4" aria-busy={submitting} onSubmit={submit}
+            onKeyDown={event => {
+              if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault();
+            }}>
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="rec-create-name" className="text-13 text-card-foreground">{t("rec.create.name")}</Label>
-                <span data-testid="rec-create-name-count" className="text-11 text-muted-foreground">{name.length}/100</span>
+                <span data-testid="rec-create-name-count" className="text-12 tabular-nums text-muted-foreground">{name.length}/{NAME_LIMIT}</span>
               </div>
               <Input
                 id="rec-create-name"
                 data-testid="rec-create-name"
                 value={name}
                 disabled={submitting}
-                maxLength={100}
+                required
+                aria-invalid={invalid || undefined}
+                aria-describedby={invalid ? "rec-create-empty-name" : undefined}
+                maxLength={NAME_LIMIT ?? undefined}
                 placeholder={t("rec.create.placeholder")}
                 ref={nameInput}
                 onChange={(event) => { setSubmitError(false); nameTouched.current = true; setName(event.target.value); }}
-                className="h-10"
+                className="h-10 aria-invalid:border-destructive"
               />
+              {invalid && <div className="flex flex-wrap items-center justify-between gap-1 text-12">
+                <span id="rec-create-empty-name" role="alert" className="text-destructive">{t("rec.create.emptyName")}</span>
+                <Button variant="ghost" size="xs" type="button" onClick={() => {
+                  nameTouched.current = false;
+                  setName(t("rec.create.default", { timestamp: NAME_TIMESTAMP.format(openedAt.current ?? new Date()) }));
+                  nameInput.current?.focus();
+                }}>{t("rec.create.restore")}</Button>
+              </div>}
             </div>
 
             <div className="flex flex-col gap-2">
@@ -159,10 +177,10 @@ export function CreateTranscriptionDialog({
                 {...TAG_LIMITS}
                 testIdPrefix="rec-create-tag"
               />
-              {submitError && <p role="alert" tabIndex={-1} ref={errorRef} className="text-11 text-destructive">{t("rec.create.failed")}</p>}
+              {submittedTags.length > tags.length && <p className="text-12 text-muted-foreground">{t("rec.create.draft")}</p>}
             </div>
-
-            <WorkflowActionBar placement="footer">
+            {submitError && <p role="alert" tabIndex={-1} ref={errorRef} className="rounded-md border border-destructive/30 p-3 text-13 text-destructive">{t("rec.create.failed")}</p>}
+            <WorkflowActionBar placement="footer" className="mt-0 border-t border-border-subtle pt-4">
               <WorkflowActionButton data-testid="rec-create-cancel" disabled={submitting} type="button" variant="outline" onClick={() => changeOpen(false)}>
                 {t("common.cancel")}
               </WorkflowActionButton>

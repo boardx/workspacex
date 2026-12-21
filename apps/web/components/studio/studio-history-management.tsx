@@ -13,7 +13,8 @@ import type { TagInputLimits } from "@repo/contracts";
 
 export type HistoryMetadata = { name: string; tags: readonly string[] };
 
-export function StudioMetadataDialog({ business, prefix, open, initialName, initialTags, knownTags, tagLimits, onOpenChange, onSave, onCloseAutoFocus }: {
+export function StudioMetadataDialog({ nameField, business, prefix, open, initialName, initialTags, knownTags, tagLimits, onOpenChange, onSave, onCloseAutoFocus }: {
+  nameField?: { limit: number; requiredMessage: string };
   business: string; prefix: string; open: boolean; initialName: string; initialTags: readonly string[]; knownTags?: ReadonlyMap<string, number>; tagLimits: TagInputLimits;
   onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void; onSave: (draft: HistoryMetadata) => void | Promise<void>;
@@ -25,6 +26,9 @@ export function StudioMetadataDialog({ business, prefix, open, initialName, init
   const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const busy = React.useRef(false);
+  const failureRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => { if (failed) failureRef.current?.focus(); }, [failed]);
+  const invalid = Boolean(nameField && !name.trim());
   const initialTagsKey = JSON.stringify(initialTags);
   React.useEffect(() => {
     if (open) { setName(initialName); setTags(JSON.parse(initialTagsKey) as string[]); setDraft(""); setFailed(false); }
@@ -40,9 +44,18 @@ export function StudioMetadataDialog({ business, prefix, open, initialName, init
   return <Dialog open={open} onOpenChange={value => { if (!busy.current) onOpenChange(value); }}><DialogContent hideClose={saving} onCloseAutoFocus={onCloseAutoFocus} data-testid={`${prefix}-edit-dialog`} className="w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
     <DialogTitle>{t("studio.editTitle", { business })}</DialogTitle><DialogDescription>{t("studio.editDescription")}</DialogDescription>
     <form onSubmit={save} className="mt-4 space-y-5">
-      <div className="space-y-2"><Label htmlFor={`${prefix}-edit-name`}>{t("studio.name", { business })}</Label><Input autoFocus id={`${prefix}-edit-name`} data-testid={`${prefix}-edit-name`} maxLength={100} disabled={saving} value={name} onChange={event => { setFailed(false); setName(event.target.value); }} /></div>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={`${prefix}-edit-name`}>{t("studio.name", { business })}</Label>
+          {nameField && <span className="text-12 tabular-nums text-muted-foreground">{name.length}/{nameField.limit}</span>}
+        </div>
+        <Input autoFocus id={`${prefix}-edit-name`} data-testid={`${prefix}-edit-name`} maxLength={nameField?.limit ?? 100}
+          aria-invalid={invalid || undefined} aria-describedby={invalid ? `${prefix}-invalid-name` : undefined}
+          disabled={saving} value={name} onChange={event => { setFailed(false); setName(event.target.value); }} />
+        {invalid && <p id={`${prefix}-invalid-name`} role="alert" className="text-12 text-destructive">{nameField?.requiredMessage}</p>}
+      </div>
       <TagField value={tags} onChange={value => { setFailed(false); setTags(value); }} draft={draft} onDraftChange={value => { setFailed(false); setDraft(value); }} knownTags={knownTags} disabled={saving} {...tagLimits} testIdPrefix={`${prefix}-edit-tag`} />
-      {failed && <p role="alert" data-testid={`${prefix}-edit-error`} className="text-12 text-destructive">{t("studio.saveFailed")}</p>}
+      {failed && <p role="alert" tabIndex={-1} ref={failureRef} data-testid={`${prefix}-edit-error`} className="text-12 text-destructive">{t("studio.saveFailed")}</p>}
       <div className="flex justify-end gap-3"><Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button><Button type="submit" variant="primary" data-testid={`${prefix}-edit-submit`} disabled={saving || !name.trim()}>{t(saving ? "studio.saving" : "studio.save")}</Button></div>
     </form>
   </DialogContent></Dialog>;

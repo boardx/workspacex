@@ -253,6 +253,25 @@ describe("实时转录历史工作台", () => {
     expect(await screen.findByTestId("rec-create-dialog")).toBeVisible();
   });
 
+  it("区分同日转录的更新时间、状态指引和打开按钮", async () => {
+    const first = { ...EUROPE, updatedAt: new Date(2026, 7, 11, 15, 28).toISOString() };
+    const earlier = { ...EUROPE, sessionId: "morning", name: "晨会", durationMs: 0,
+      updatedAt: new Date(2026, 7, 11, 9, 14).toISOString() };
+    api.list.mockResolvedValue({ items: [first, earlier], nextCursor: null });
+    renderHistory();
+    const saved = await screen.findByTestId("rec-history-card-europe-entry");
+    const pending = screen.getByTestId("rec-history-card-morning");
+    expect(within(saved).getByRole("button", { name: "进入转录 · 欧洲市场进入讨论" })).toBeEnabled();
+    expect(within(pending).getByRole("button", { name: "进入转录 · 晨会" })).toBeEnabled();
+    expect(saved).toHaveTextContent("校对正文");
+    expect(pending).toHaveTextContent("选择麦克风");
+    expect(saved.querySelector("time")).toHaveTextContent("15:28");
+    expect(pending.querySelector("time")).toHaveTextContent("09:14");
+    fireEvent.click(screen.getByTestId("rec-history-sort"));
+    expect(screen.getAllByRole("article")).toEqual([pending, saved]);
+    expect(api.list).toHaveBeenCalledOnce();
+  });
+
   it("does not move focus when an in-flight history request finishes", async () => {
     let finishList: (result: { items: readonly typeof EUROPE[]; nextCursor: null }) => void = () => undefined;
     api.list.mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }));
