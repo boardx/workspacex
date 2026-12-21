@@ -98,7 +98,7 @@ describe("ChatRuntimeRouteBadge & CopilotKitV2Providers repairs (M5)", () => {
       expect(badge.getAttribute("data-policy-preset")).toBe("hybrid-flagship");
       expect(badge.getAttribute("data-target")).toBe("local-runtime");
       expect(badge.textContent).toContain("qwen3.5:9b");
-      expect(screen.getByTestId("chat-runtime-policy-pill").textContent).toContain("C·全球旗舰");
+      expect(screen.getByTestId("chat-runtime-policy-pill").textContent).toBe("C · 本地 qwen3.5:9b");
     });
 
     // Now update policy via saveModelRoutingPolicy -> badge should react via MODEL_POLICY_CHANGED_EVENT
@@ -112,7 +112,7 @@ describe("ChatRuntimeRouteBadge & CopilotKitV2Providers repairs (M5)", () => {
     await waitFor(() => {
       const badge = screen.getByTestId("chat-runtime-route-badge");
       expect(badge.getAttribute("data-policy-preset")).toBe("local-only");
-      expect(screen.getByTestId("chat-runtime-policy-pill").textContent).toContain("A·纯本地");
+      expect(screen.getByTestId("chat-runtime-policy-pill").textContent).toContain("A · 本地");
     });
   });
 

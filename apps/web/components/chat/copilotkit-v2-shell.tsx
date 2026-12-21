@@ -60,6 +60,8 @@ import { useEdition } from "@/lib/edition";
 import {
   createDefaultPolicyForPreset,
   readCachedModelRoutingPolicy,
+  isCloudWebRuntime,
+  loadModelRoutingPolicy,
   saveModelRoutingPolicy,
   subscribeModelPolicyChange,
   type ModelRoutingPolicy,
@@ -320,7 +322,9 @@ export function CopilotKitV2Shell({
   );
   React.useEffect(() => {
     setActiveModelPolicy(readCachedModelRoutingPolicy());
-    return subscribeModelPolicyChange(setActiveModelPolicy);
+    const unsubscribe = subscribeModelPolicyChange(setActiveModelPolicy);
+    if (!isCloudWebRuntime()) void loadModelRoutingPolicy();
+    return unsubscribe;
   }, []);
   const cloudPresetNeedsSignIn =
     isGuestLocal &&

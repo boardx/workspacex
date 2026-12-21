@@ -6,6 +6,7 @@
 import * as React from "react";
 import { ArrowRightLeft, ArrowUpRight, ExternalLink } from "lucide-react";
 import { CLOUD_SWITCH_NOTES } from "@repo/contracts/deployment";
+import { useDesktopAccountService } from "@/lib/desktop-account-service";
 import { useCloudUrl } from "@/lib/edition";
 import { useI18n } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -42,7 +43,9 @@ function getDesktopWorkspaceBridge(): DesktopWorkspaceBridge | null {
 }
 
 export function EditionSwitch({ compact = false }: { compact?: boolean } = {}): React.ReactElement {
-  const cloudUrl = useCloudUrl();
+  const configuredUrl = useCloudUrl();
+  const { service } = useDesktopAccountService();
+  const cloudUrl = service?.origin ?? configuredUrl;
   const { t, locale } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [hasDesktopSwitch, setHasDesktopSwitch] = React.useState(false);

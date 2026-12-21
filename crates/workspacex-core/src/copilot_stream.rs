@@ -378,8 +378,16 @@ async fn resolve_route_target(
             // Public cloud ingress routes `/api/copilotkit/*` to the CopilotRuntime handler
             // (`/api/copilotkit/agent/default/run`), which bridges internally to `/copilotkit/agui`.
             if has_real_session {
-                let cloud_origin = state.runtime_mode.read().await.cloud_origin.clone();
-                let origin = cloud_origin.trim().trim_end_matches('/');
+                let account = state.runtime_mode.read().await;
+                if !account.permits_session(headers) {
+                    return StreamRouteTarget::CloudUnavailableNotice {
+                        message: PLAN_BC_CLOUD_NOTICE.to_string(),
+                        provider: "workspacex-cloud".to_string(),
+                        model: active_preset.default_cloud_model().to_string(),
+                        preset: active_preset,
+                    };
+                }
+                let origin = account.cloud_origin.trim().trim_end_matches('/');
                 if !origin.is_empty() {
                     let model = non_empty_trimmed(requested_model)
                         .unwrap_or_else(|| active_preset.default_cloud_model().to_string());
@@ -1145,7 +1153,10 @@ pub(crate) async fn core_copilotkit_stream(
         .and_then(|v| v.get("preset").and_then(|p| p.as_str()))
         .and_then(PlanPreset::parse);
 
+    // A forwarded UI snapshot may be empty or stale after a port change or restart.
+    let saved_preset = state.policy.path().is_file().then(|| PlanPreset::parse(&policy.preset)).flatten();
     let active_preset = header_preset
+        .or(saved_preset)
         .or(forwarded_preset)
         .or_else(|| PlanPreset::parse(&policy.preset))
         .or(alt_file_preset)

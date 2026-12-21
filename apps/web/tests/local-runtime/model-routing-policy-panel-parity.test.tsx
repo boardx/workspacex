@@ -35,6 +35,7 @@ describe("ModelRoutingPolicyPanel desktop-web parity", () => {
     render(<ModelRoutingPolicyPanel initialTab="policy" />);
 
     await waitFor(() => {
+      expect(screen.getByTestId("policy-preset-local-only")).toBeEnabled();
       expect(screen.getByTestId("policy-preset-local-only").getAttribute("aria-pressed")).toBe("true");
     });
 

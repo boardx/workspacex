@@ -867,6 +867,175 @@ async fn cloud_proxy_routing_and_runtime_mode_persistence_work_and_respect_local
 }
 
 #[tokio::test]
+async fn desktop_login_service_selection_persists_and_rejects_unknown_regions() {
+    let ws = TempWorkspace::new("login-service");
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let gw = start_gateway(ws.base_config(None)).await.unwrap();
+    let mode_url = format!("{}/_core/mode", gw.url);
+    let selected: Value = client.post(&mode_url)
+        .json(&json!({ "cloud_region": "devapp" }))
+        .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+    assert_eq!(selected["cloud_region"], "devapp");
+    assert_eq!(selected["cloud_origin"], "https://devapp.boardx.us");
+    let rejected = client.post(&mode_url)
+        .json(&json!({ "cloud_region": "unsupported", "mode": "local-only" }))
+        .send().await.unwrap();
+    assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+    let override_attempt = client.post(&mode_url)
+        .json(&json!({"cloud_region": "devapp", "cloud_origin": "https://invalid.example"}))
+        .send().await.unwrap();
+    assert_eq!(override_attempt.status(), StatusCode::BAD_REQUEST);
+    let current: Value = client.get(&mode_url).send().await.unwrap().json().await.unwrap();
+    assert_eq!(current["cloud_region_selectable"], true);
+    assert_eq!(current["cloud_origin"], selected["cloud_origin"]);
+    assert_eq!(current["mode"], selected["mode"], "invalid selection must be atomic");
+    gw.shutdown().await;
+
+    let gw = start_gateway(ws.base_config(None)).await.unwrap();
+    let restored: Value = client.get(format!("{}/_core/mode", gw.url))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(restored["cloud_region"], "devapp");
+    assert_eq!(restored["cloud_origin"], selected["cloud_origin"]);
+    assert_eq!(restored["cloud_region_selectable"], true);
+    gw.shutdown().await;
+}
+
+#[tokio::test]
+async fn failed_mode_save_does_not_activate_or_persist_plan_b() {
+    let ws = TempWorkspace::new("mode-failure");
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let gw = start_gateway(ws.base_config(None)).await.unwrap();
+    let policy = format!("{}/v1/runtime/policy", gw.url);
+    client.post(&policy).json(&json!({"preset":"local-only"}))
+        .send().await.unwrap().error_for_status().unwrap();
+    let file = ws.root.join("runtime-mode.json");
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    let response = client.post(&policy).json(&json!({"preset":"hybrid-cn"})).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let current: Value = client.get(&policy).send().await.unwrap().json().await.unwrap();
+    let mode: Value = client.get(format!("{}/_core/mode", gw.url)).send().await.unwrap().json().await.unwrap();
+    assert_eq!(current["policy"]["preset"], "local-only");
+    assert_eq!(mode["mode"], "local-only");
+    let saved: Value = serde_json::from_slice(&fs::read(ws.root.join("model-routing.json")).unwrap()).unwrap();
+    assert_eq!(saved["preset"], "local-only");
+    gw.shutdown().await;
+}
+
+#[tokio::test]
+async fn plan_b_reuses_the_signed_in_cloud_wallet_after_restart() {
+    use axum::extract::{Query, State};
+    use std::collections::HashMap;
+
+    const TOKEN: &str = "test-cloud-session";
+    const RESEARCH: &str = "/api/research/guided-sessions/rs1/runtime/commands/stream";
+    const WALLET: &str = "/api/billing/wallet?ownerType=user";
+    const COMPLETED: &str = "{\"type\":\"completed\",\"source\":{\"sessionId\":\"rs1\",\"requestId\":\"plan\",\"version\":1,\"revision\":1}}\n";
+    const FAILED: &str = "{\"type\":\"failed\",\"reasonCode\":\"CREDIT_REQUIRED\"}\n";
+
+    // One simulated cloud account. Only two units are available, one per AI request.
+    // The simulated website reads it directly; the desktop goes through the real gateway.
+    type Calls = Arc<Mutex<Vec<&'static str>>>;
+    let calls = Calls::default();
+    let cloud = Router::new()
+        .route("/api/auth/login", post(|| async {
+            Json(json!({ "sessionToken": TOKEN, "userId": "alice" }))
+        }))
+        .route("/api/billing/wallet", get(|State(calls): State<Calls>, headers: HeaderMap,
+            Query(query): Query<HashMap<String, String>>| async move {
+            assert_eq!(headers["authorization"], format!("Bearer {TOKEN}"));
+            assert_eq!(query["ownerType"], "user");
+            let balance = 2usize.saturating_sub(calls.lock().unwrap().len());
+            Json(json!({ "wallet": { "ownerType": "user", "ownerId": "alice", "balance": balance } }))
+        }))
+        .route(RESEARCH, post(|State(calls): State<Calls>, headers: HeaderMap, Json(body): Json<Value>| async move {
+            let mut calls = calls.lock().unwrap();
+            calls.push("research");
+            assert_eq!(headers["authorization"], format!("Bearer {TOKEN}"));
+            assert_eq!(body["action"], "prepare_plan");
+            let frame = if calls.len() <= 2 { COMPLETED } else { FAILED };
+            ([("content-type", "application/x-ndjson")], frame)
+        }))
+        .route("/api/copilotkit/agent/default/run", post(|State(calls): State<Calls>, headers: HeaderMap| async move {
+            calls.lock().unwrap().push("chat");
+            assert_eq!(headers["authorization"], format!("Bearer {TOKEN}"));
+            ([("content-type", "text/event-stream")],
+                "data: {\"type\":\"TEXT_MESSAGE_CONTENT\",\"delta\":\"cloud-reply\"}\n\n")
+        }))
+        .with_state(calls.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let cloud_task = tokio::spawn(async move { axum::serve(listener, cloud).await.unwrap() });
+    let ws = TempWorkspace::new("shared-wallet");
+    let gw = start_gateway(ws.base_config(None)).await.unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // Choosing a service on the login page can happen while the user is still in plan A.
+    let selected: Value = client.post(format!("{}/_core/mode", gw.url))
+        .json(&json!({ "mode": "local-only", "cloud_origin": origin }))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(selected["cloud_origin"], origin);
+    let login: Value = client.post(format!("{}/api/auth/login", gw.url))
+        .json(&json!({ "email": "alice@example.test", "password": "fixture" }))
+        .send().await.unwrap().json().await.unwrap();
+    let token = login["sessionToken"].as_str().unwrap();
+    let research = |url: &str, bearer: &str, request_id: &str| {
+        client.post(format!("{url}{RESEARCH}"))
+            .bearer_auth(bearer).header("accept", "application/x-ndjson")
+            .json(&json!({
+                "sessionId": "rs1", "requestId": request_id, "node": "brief",
+                "action": "prepare_plan", "expectedVersion": 0
+            }))
+    };
+    research(&gw.url, token, "local").send().await.unwrap();
+    assert!(calls.lock().unwrap().is_empty(), "A must keep research local");
+
+    client.post(format!("{}/v1/runtime/policy", gw.url)).json(&json!({ "preset": "hybrid-cn" }))
+        .send().await.unwrap().error_for_status().unwrap();
+    gw.shutdown().await;
+    let gw = start_gateway(ws.base_config(None)).await.unwrap();
+    let restored: Value = client.get(format!("{}/_core/mode", gw.url))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(restored["cloud_origin"], origin);
+    assert_eq!(restored["mode"], "cloud-online", "B must survive a restart after A");
+    assert_eq!(restored["cloud_region_selectable"], false, "preserve custom servers");
+    research(&gw.url, "guest-local-offline", "guest").send().await.unwrap();
+    assert!(calls.lock().unwrap().is_empty(), "guest research must stay local");
+
+    let wallet = |url: &str| client.get(format!("{url}{WALLET}")).bearer_auth(token);
+    let stale = research(&gw.url, "stale-other-service", "old").send().await.unwrap();
+    assert_eq!(stale.status(), StatusCode::UNAUTHORIZED);
+    assert!(calls.lock().unwrap().is_empty());
+    let initial: Value = wallet(&gw.url).send().await.unwrap().json().await.unwrap();
+    assert_eq!(initial["wallet"]["ownerId"], login["userId"]);
+    assert_eq!(initial["wallet"]["balance"], 2);
+    let stream = research(&gw.url, token, "plan").send().await.unwrap();
+    assert_eq!(stream.status(), StatusCode::OK);
+    assert_eq!(stream.headers()["content-type"], "application/x-ndjson");
+    assert_eq!(stream.text().await.unwrap(), COMPLETED);
+    let web: Value = wallet(&origin).send().await.unwrap().json().await.unwrap();
+    assert_eq!(web["wallet"]["balance"], 1);
+
+    let chat = client.post(format!("{}/api/copilotkit", gw.url))
+        .bearer_auth(token).json(&json!({
+            "threadId": "shared", "runId": "chat",
+            "forwardedProps": { "modelRoutingPolicy": { "preset": "local-only" } },
+            "messages": [{ "role": "user", "content": "hello" }]
+        }))
+        .send().await.unwrap().text().await.unwrap();
+    assert!(chat.contains("cloud-reply"), "{chat}");
+    for url in [&origin, &gw.url] {
+        let empty: Value = wallet(url).send().await.unwrap().json().await.unwrap();
+        assert_eq!(empty["wallet"]["balance"], 0);
+    }
+    let denied = research(&gw.url, token, "exhausted").send().await.unwrap().text().await.unwrap();
+    assert_eq!(denied, FAILED, "real quota failures must survive the proxy");
+    assert_eq!(*calls.lock().unwrap(), ["research", "chat", "research"]);
+    gw.shutdown().await;
+    cloud_task.abort();
+}
+
+#[tokio::test]
 async fn isolated_mode_still_fails_closed_503_without_hitting_local_api_or_cloud() {
     let ws = TempWorkspace::new("isolated-failclosed");
     let mut cfg = ws.base_config(None);

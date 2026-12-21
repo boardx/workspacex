@@ -64,6 +64,8 @@ pub(crate) struct RuntimeModeState {
     pub(crate) mode: String,
     pub(crate) cloud_region: String,
     pub(crate) cloud_origin: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session_digests: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,25 +77,8 @@ struct UpdateModeRequest {
     cloud_origin: Option<String>,
 }
 
-fn load_persisted_runtime_mode(data_root_dir: &std::path::Path) -> Option<RuntimeModeState> {
-    let path = data_root_dir.join("runtime-mode.json");
-    let raw = std::fs::read_to_string(path).ok()?;
-    let parsed: RuntimeModeState = serde_json::from_str(&raw).ok()?;
-    if parsed.mode.trim().is_empty() || parsed.cloud_origin.trim().is_empty() {
-        return None;
-    }
-    Some(parsed)
-}
-
-fn save_persisted_runtime_mode(data_root_dir: &std::path::Path, state: &RuntimeModeState) {
-    if let Err(e) = std::fs::create_dir_all(data_root_dir) {
-        let _ = e;
-        return;
-    }
-    if let Ok(serialized) = serde_json::to_string_pretty(state) {
-        let _ = std::fs::write(data_root_dir.join("runtime-mode.json"), serialized);
-    }
-}
+mod cloud_account;
+use cloud_account::{core_get_mode, core_set_mode};
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -2893,18 +2878,8 @@ async fn v1_runtime_policy_post(
                 .into_response();
         }
     };
-    match state.policy.update_policy(req).await {
-        Ok(updated) => {
-            {
-                let mut mode_guard = state.runtime_mode.write().await;
-                mode_guard.mode = if updated.preset == "local-only" {
-                    "local-only".to_string()
-                } else {
-                    "cloud-online".to_string()
-                };
-            }
-            Json(build_policy_response(&state, &updated)).into_response()
-        }
+    match cloud_account::update_policy(&state, req).await {
+        Ok(updated) => Json(build_policy_response(&state, &updated)).into_response(),
         Err(PolicyError::Validation(msg)) => (
             StatusCode::BAD_REQUEST,
             Json(json!({
@@ -3137,65 +3112,6 @@ async fn core_web_hotfix_apply(State(state): State<Arc<GatewayState>>) -> impl I
     Json(res).into_response()
 }
 
-async fn core_get_mode(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
-    let current = state.runtime_mode.read().await.clone();
-    Json(json!({
-        "ok": true,
-        "mode": current.mode,
-        "cloud_region": current.cloud_region,
-        "cloud_origin": current.cloud_origin,
-        "regions": {
-            "cn": "https://app.workspacex.cn",
-            "us": "https://app.workspacex.us",
-            "devapp": "https://devapp.boardx.us"
-        }
-    }))
-}
-
-async fn core_set_mode(
-    State(state): State<Arc<GatewayState>>,
-    Json(body): Json<UpdateModeRequest>,
-) -> impl IntoResponse {
-    let mut guard = state.runtime_mode.write().await;
-    if let Some(m) = body.mode {
-        if matches!(
-            m.as_str(),
-            "local-only" | "guest-offline" | "cloud-offline" | "cloud-online"
-        ) {
-            guard.mode = m;
-        }
-    }
-    if let Some(r) = body.cloud_region {
-        if r == "us" {
-            guard.cloud_region = "us".to_string();
-            guard.cloud_origin = "https://app.workspacex.us".to_string();
-        } else if r == "devapp" {
-            guard.cloud_region = "devapp".to_string();
-            guard.cloud_origin = "https://devapp.boardx.us".to_string();
-        } else if r == "cn" {
-            guard.cloud_region = "cn".to_string();
-            guard.cloud_origin = "https://app.workspacex.cn".to_string();
-        }
-    }
-    if let Some(origin) = body.cloud_origin {
-        let trimmed = origin.trim().trim_end_matches('/');
-        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-            guard.cloud_origin = trimmed.to_string();
-        }
-    }
-    let snapshot = guard.clone();
-    drop(guard);
-    if !state.is_isolated() && state.persist_runtime_mode {
-        save_persisted_runtime_mode(&state.data_root_dir, &snapshot);
-    }
-    Json(json!({
-        "ok": true,
-        "mode": snapshot.mode,
-        "cloud_region": snapshot.cloud_region,
-        "cloud_origin": snapshot.cloud_origin,
-    }))
-}
-
 async fn core_status(State(state): State<Arc<GatewayState>>) -> impl IntoResponse {
     let isolated = state.is_isolated();
     let api_upstream = state.config.api_upstream.trim();
@@ -3377,86 +3293,6 @@ fn is_cloud_auth_or_sync_subpath(api_subpath: &str) -> bool {
         || api_subpath.starts_with("/project-invitations")
 }
 
-async fn proxy_cloud_api_request(
-    client: &reqwest::Client,
-    cloud_origin: &str,
-    req: Request,
-    api_subpath: &str,
-    api_subpath_with_query: &str,
-) -> Response {
-    let method = req.method().clone();
-    let target_url = format!("{}/api{}", cloud_origin.trim_end_matches('/'), api_subpath_with_query);
-
-    let mut builder = client.request(
-        reqwest::Method::from_bytes(method.as_str().as_bytes()).unwrap_or(reqwest::Method::GET),
-        &target_url,
-    );
-    for (name, value) in req.headers() {
-        if !is_hop_by_hop(name.as_str()) {
-            builder = builder.header(name.as_str(), value.as_bytes());
-        }
-    }
-
-    let body_bytes = match req.into_body().collect().await {
-        Ok(collected) => collected.to_bytes(),
-        Err(_) => {
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": "REQUEST_BODY_UNREADABLE", "traceId": "local-core" })),
-            )
-                .into_response();
-        }
-    };
-    if !body_bytes.is_empty() {
-        builder = builder.body(body_bytes);
-    }
-
-    let upstream_resp = match builder.send().await {
-        Ok(resp) => resp,
-        Err(_) => {
-            if method == axum::http::Method::GET && api_subpath.starts_with("/sync/") {
-                return Json(json!({
-                    "ok": true,
-                    "orgId": "guest-local-org",
-                    "storageAuthority": "offline-recovery-staging",
-                    "workshops": [],
-                    "claimedCount": 0,
-                    "deviceCount": 0,
-                    "syncedAt": null,
-                    "lastSyncedAt": null
-                }))
-                .into_response();
-            }
-            return (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({
-                    "error": "CLOUD_UPSTREAM_UNAVAILABLE",
-                    "reasonCode": "DEPENDENCY_UNAVAILABLE",
-                    "traceId": "local-core"
-                })),
-            )
-                .into_response();
-        }
-    };
-
-    let status =
-        StatusCode::from_u16(upstream_resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
-    let headers = upstream_resp.headers().clone();
-    let mut out = Response::builder().status(status);
-    for (name, value) in headers.iter() {
-        if !is_hop_by_hop(name.as_str()) {
-            if let (Ok(hn), Ok(hv)) = (
-                HeaderName::from_bytes(name.as_str().as_bytes()),
-                HeaderValue::from_bytes(value.as_bytes()),
-            ) {
-                out = out.header(hn, hv);
-            }
-        }
-    }
-    let stream = upstream_resp.bytes_stream();
-    out.body(Body::from_stream(stream))
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
-}
 fn strip_api_prefix_pq(path_and_query: &str) -> String {
     if path_and_query == "/api" {
         return "/".to_string();
@@ -3903,9 +3739,12 @@ async fn dispatch_fallback(
             is_cloud_route || has_real_cloud_token
         };
         if has_cloud_origin && allow_cloud_proxy {
-            return proxy_cloud_api_request(
-                &state.updater_client,
-                &mode_snapshot.cloud_origin,
+            if !mode_snapshot.permits_session(req.headers()) {
+                return cloud_account::sign_in_required();
+            }
+            return cloud_account::proxy_cloud_api_request(
+                &state,
+                &mode_snapshot,
                 req,
                 &api_subpath,
                 &api_subpath_with_query,
@@ -4059,30 +3898,9 @@ pub async fn start_gateway_with_template_store(
         )?,
     );
 
-    let default_cloud_origin = std::env::var("WORKSPACEX_CLOUD_URL")
-        .ok()
-        .map(|s| s.trim().trim_end_matches('/').to_string())
-        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
-        .unwrap_or_else(|| "https://app.workspacex.cn".to_string());
-
-    let initial_mode_state = if is_isolated_boot {
-        RuntimeModeState {
-            mode: "local-only".to_string(),
-            cloud_region: "cn".to_string(),
-            cloud_origin: "https://app.workspacex.cn".to_string(),
-        }
-    } else if let Some(persisted) = (!use_in_memory_workspace)
-        .then(|| load_persisted_runtime_mode(&data_root_dir))
-        .flatten()
-    {
-        persisted
-    } else {
-        RuntimeModeState {
-            mode: "cloud-online".to_string(),
-            cloud_region: "cn".to_string(),
-            cloud_origin: default_cloud_origin,
-        }
-    };
+    let initial_mode_state = cloud_account::initial_mode(
+        is_isolated_boot, (!use_in_memory_workspace).then_some(data_root_dir.as_path()),
+    );
 
     let state = Arc::new(GatewayState {
         config,

@@ -392,9 +392,12 @@ describe("v0.3.28 P1: PDF & Structured Document Extraction + Guest/Cloud End-to-
       expect(guestResp.status).toBe(200);
       const guestSse = await readSseBody(guestResp);
       expect(guestSse).toContain("本地分析结论：Q4 营收增长 42%");
-      expect(coreRequests).toHaveLength(1);
-      expect(coreRequests[0]!.url).toBe("http://127.0.0.1:17420/v1/runtime/execute");
-      const inputObj = coreRequests[0]!.body.input as { prompt: string; messages: Array<{ content: string }> };
+      // The fixture returns JSON, so the local streaming probe falls back to execute.
+      expect(coreRequests.map(({ url }) => url)).toEqual([
+        "http://127.0.0.1:17420/_core/models/chat/stream",
+        "http://127.0.0.1:17420/v1/runtime/execute",
+      ]);
+      const inputObj = coreRequests[1]!.body.input as { prompt: string; messages: Array<{ content: string }> };
       expect(inputObj.prompt).toContain("【附件内容：文字文稿1.pdf");
       expect(inputObj.prompt).toContain("营收增长 42%");
 
@@ -404,12 +407,13 @@ describe("v0.3.28 P1: PDF & Structured Document Extraction + Guest/Cloud End-to-
       process.env.WORKSPACEX_CORE_URL = "http://127.0.0.1:17420";
       process.env.API_INTERNAL_URL = "http://127.0.0.1:17420/api";
 
-      const desktopCalls: Array<{ url: string; policy: string | null; auth: string | null }> = [];
+      const desktopCalls: Array<{ url: string; policy: string | null; body?: BodyInit | null; auth: string | null }> = [];
       vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
         const hdrs = new Headers(init?.headers);
         desktopCalls.push({
           url: String(url),
           policy: hdrs.get("x-workspacex-model-policy"),
+          body: init?.body,
           auth: hdrs.get("authorization"),
         });
         return new Response(
@@ -467,7 +471,8 @@ describe("v0.3.28 P1: PDF & Structured Document Extraction + Guest/Cloud End-to-
       expect(desktopSse).toContain("Plan B 云端分析完成：营收增长 42%");
       const routedCoreCalls = desktopCalls.filter((c) => c.url === "http://127.0.0.1:17420/api/copilotkit");
       expect(routedCoreCalls).toHaveLength(1);
-      expect(routedCoreCalls[0]!.policy).toBe("hybrid-cn");
+      expect(routedCoreCalls[0]!.policy).toBeNull();
+      expect(JSON.parse(String(routedCoreCalls[0]!.body)).forwardedProps.modelRoutingPolicy.preset).toBe("hybrid-cn");
       expect(routedCoreCalls[0]!.auth).toBe("Bearer cloud-jwt-plan-b");
       expect(desktopCalls.some((c) => c.url.includes("/api/copilotkit/agui"))).toBe(false);
     } finally {

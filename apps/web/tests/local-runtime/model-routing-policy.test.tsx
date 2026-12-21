@@ -6,6 +6,7 @@ import {
   fetchCorePullStatus,
   loadModelRoutingPolicy,
   saveModelRoutingPolicy,
+  subscribeModelPolicyChange,
 } from "../../lib/model-routing-policy";
 import { ModelRoutingPolicyPanel } from "../../components/shell/model-routing-policy-panel";
 import { LocalModelManagerButton } from "../../components/shell/local-model-manager-button";
@@ -21,6 +22,54 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["network failure", async () => { throw new Error("unreachable"); }],
+    ["HTTP failure", async () => jsonResponse({ ok: false }, 503)],
+    ["rejected save", async () => jsonResponse({ ok: false, policy: createDefaultPolicyForPreset("hybrid-cn") })],
+    ["incomplete response", async () => jsonResponse({ ok: true, policy: { preset: "hybrid-cn" } })],
+    ["different preset", async () => jsonResponse({ ok: true, policy: createDefaultPolicyForPreset("local-only") })],
+  ] as const)("keeps the last confirmed desktop policy after a %s", async (_, fetchImpl) => {
+    const previous = createDefaultPolicyForPreset("local-only");
+    window.localStorage.setItem(MODEL_POLICY_STORAGE_KEY, JSON.stringify(previous));
+    const changed = vi.fn();
+    const unsubscribe = subscribeModelPolicyChange(changed);
+    try {
+      const saved = await saveModelRoutingPolicy({ preset: "hybrid-cn" }, { fetchImpl, requirePersistence: true });
+      expect(saved).toMatchObject({ ok: false, persistedRemotely: false, policy: previous });
+      expect(window.localStorage.getItem(MODEL_POLICY_STORAGE_KEY)).toBe(JSON.stringify(previous));
+      expect(changed).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("publishes the confirmed desktop B policy exactly once, after the gateway accepts it", async () => {
+    const confirmed = createDefaultPolicyForPreset("hybrid-cn");
+    const changed = vi.fn();
+    const unsubscribe = subscribeModelPolicyChange(changed);
+    try {
+      const saving = saveModelRoutingPolicy({ preset: "hybrid-cn" }, {
+        requirePersistence: true,
+        fetchImpl: async () => jsonResponse({ ok: true, policy: confirmed }),
+      });
+      expect(window.localStorage.getItem(MODEL_POLICY_STORAGE_KEY)).toBeNull();
+      expect(changed).not.toHaveBeenCalled();
+      expect(await saving).toMatchObject({ ok: true, persistedRemotely: true, policy: confirmed });
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(changed).toHaveBeenCalledWith(confirmed);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("retains offline caching where the runtime does not require a core", async () => {
+    const saved = await saveModelRoutingPolicy({ preset: "hybrid-cn" }, {
+      fetchImpl: async () => { throw new Error("offline"); },
+    });
+    expect(saved).toMatchObject({ ok: true, persistedRemotely: false, policy: { preset: "hybrid-cn" } });
+    expect(window.localStorage.getItem(MODEL_POLICY_STORAGE_KEY)).toBe(JSON.stringify(saved.policy));
   });
 
   it("defaults to local-only when unauthenticated/offline and never stores plaintext BYOK key", async () => {
@@ -131,6 +180,7 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
     expect(screen.getByTestId("policy-slot-image-generate")).toBeTruthy();
 
     // Switch to hybrid-cn preset & verify standard billing badge
+    await waitFor(() => expect(screen.getByTestId("policy-preset-hybrid-cn")).toBeEnabled());
     fireEvent.click(screen.getByTestId("policy-preset-hybrid-cn"));
     expect(screen.getByTestId("policy-slot-badge-chat-reasoning").textContent).toBe("标准计费 1x-2x");
 

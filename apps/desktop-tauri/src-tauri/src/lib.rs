@@ -226,8 +226,8 @@ fn cancel_update(state: State<'_, AppCoreState>) -> UpdateDownloadState {
 }
 
 #[tauri::command]
-fn install_update(
-    app: tauri::AppHandle,
+fn install_update<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: State<'_, AppCoreState>,
     file_path: Option<String>,
     reveal: Option<bool>,
@@ -1289,6 +1289,14 @@ fn build_tauri_context() -> tauri::Context {
     }
 }
 
+// The bundled web app has its own account-service selector. A developer server
+// happening to listen on 3200 must never receive its credentials or AI requests.
+fn configure_bundled_api(config: &mut CoreConfig, api_override: Option<&str>) {
+    if api_override.is_none_or(|s| s.trim().is_empty()) {
+        config.api_upstream.clear();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let is_preview_build = cfg!(feature = "isolated-preview");
@@ -1478,6 +1486,7 @@ pub fn run() {
     };
 
     if let Some((_, _, _, web_port)) = &bundled_web {
+        configure_bundled_api(&mut config, std::env::var("WORKSPACEX_API_UPSTREAM").ok().as_deref());
         let web_url = format!("http://127.0.0.1:{web_port}");
         if is_isolated_mode && !config.isolated_allowed_upstreams.contains(&web_url) {
             config.isolated_allowed_upstreams.push(web_url.clone());

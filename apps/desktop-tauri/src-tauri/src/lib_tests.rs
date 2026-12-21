@@ -1008,3 +1008,17 @@ fn strip_windows_verbatim_prefix_normalizes_win32_and_unc_paths() {
         PathBuf::from("/Applications/WorkspaceX.app/Contents/Resources/web-standalone")
     );
 }
+
+#[test]
+fn bundled_api_does_not_discover_a_developer_wallet_on_port_3200() {
+    for unset in [None, Some("  ")] {
+        let mut cfg = CoreConfig::default();
+        configure_bundled_api(&mut cfg, unset);
+        assert!(cfg.api_upstream.is_empty());
+    }
+    let mut cfg = CoreConfig::default();
+    let explicit = "http://127.0.0.1:3211";
+    cfg.api_upstream = explicit.into();
+    configure_bundled_api(&mut cfg, Some(explicit));
+    assert_eq!(cfg.api_upstream, explicit);
+}

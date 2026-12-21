@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { DesktopCreditSource } from "@/components/billing/desktop-credit-source";
 import { getStoredSessionToken } from "@/lib/api-client";
 import { isGuestLocalSession } from "@/lib/guest-chat-store";
 import {
@@ -205,6 +206,7 @@ export function ModelRoutingPolicyPanel({
   const [policy, setPolicy] = React.useState<ModelRoutingPolicy>(() =>
     readCachedModelRoutingPolicy(),
   );
+  const [savedPreset, setSavedPreset] = React.useState(policy.preset);
   const [loadingPolicy, setLoadingPolicy] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [saveNotice, setSaveNotice] = React.useState<LocalizedNotice | null>(null);
@@ -233,7 +235,10 @@ export function ModelRoutingPolicyPanel({
     setLoadingPolicy(true);
     try {
       const loaded = await loadModelRoutingPolicy({ baseUrl });
-      setPolicy(normalizePolicyForEdition(loaded, isCloudWebRuntime()));
+      const current = normalizePolicyForEdition(loaded, isCloudWebRuntime());
+      setPolicy(current);
+      setSavedPreset(current.preset);
+      setSaveNotice(null);
     } finally {
       setLoadingPolicy(false);
     }
@@ -354,9 +359,14 @@ export function ModelRoutingPolicyPanel({
           privacyLock: policy.privacyLock,
           fallbackRules: policy.fallbackRules,
         },
-        { baseUrl },
+        { baseUrl, requirePersistence: !isCloudWeb },
       );
+      if (!res.ok) {
+        setSaveNotice({ key: "shell.modelPolicy.notice.saveFailed" });
+        return;
+      }
       setPolicy(res.policy);
+      setSavedPreset(res.policy.preset);
       setByokApiKeyInput("");
       setClearByokKey(false);
       onPolicySaved?.(res.policy);
@@ -389,9 +399,14 @@ export function ModelRoutingPolicyPanel({
           requireCloudAuthorization: true,
         },
       },
-      { baseUrl },
+      { baseUrl, requirePersistence: !isCloudWeb },
     );
+    if (!res.ok) {
+      setSaveNotice({ key: "shell.modelPolicy.notice.saveFailed" });
+      return;
+    }
     setPolicy(res.policy);
+    setSavedPreset(res.policy.preset);
     setClearByokKey(false);
     onPolicySaved?.(res.policy);
     setSaveNotice({
@@ -659,6 +674,7 @@ export function ModelRoutingPolicyPanel({
       : 0;
   const budgetExceeded = budgetLimit !== null && budgetUsed >= budgetLimit;
 
+  const saveFailed = saveNotice?.key === "shell.modelPolicy.notice.saveFailed";
   const renderedSaveNotice = renderLocalizedNotice(saveNotice, t);
   const renderedModelNotice = renderLocalizedNotice(modelNotice, t);
 
@@ -694,13 +710,13 @@ export function ModelRoutingPolicyPanel({
           {loadingPolicy ? (
             <span>{t("shell.modelPolicy.syncing")}</span>
           ) : (
-            <span>{t("shell.modelPolicy.currentPreset", { preset: t(PRESET_TITLE_KEYS[policy.preset]) })}</span>
+            <span>{t(savedPreset === policy.preset ? "shell.modelPolicy.currentPreset" : "shell.modelPolicy.pendingPreset", { preset: t(PRESET_TITLE_KEYS[policy.preset]) })}</span>
           )}
           {renderedSaveNotice && (
             <span
               data-testid="policy-save-status-top"
-              role="status"
-              className="rounded-full border border-success-tint-foreground/20 bg-success-tint px-2 py-0.5 text-10 font-medium text-success-tint-foreground"
+              role={saveFailed ? "alert" : "status"}
+              className={saveFailed ? "text-11 text-destructive" : "rounded-full border border-success-tint-foreground/20 bg-success-tint px-2 py-0.5 text-10 font-medium text-success-tint-foreground"}
             >
               {renderedSaveNotice}
             </span>
@@ -709,6 +725,7 @@ export function ModelRoutingPolicyPanel({
             type="button"
             size="xs"
             variant="ghost"
+            disabled={loadingPolicy || saving}
             onClick={() => {
               void refreshPolicy();
               if (!isCloudWeb) {
@@ -725,7 +742,7 @@ export function ModelRoutingPolicyPanel({
               size="xs"
               variant="primary"
               data-testid="policy-save-btn-top"
-              disabled={saving}
+              disabled={loadingPolicy || saving}
               onClick={() => void handleSavePolicy()}
             >
               {saving ? t("shell.modelPolicy.saving") : t("shell.modelPolicy.save")}
@@ -735,7 +752,7 @@ export function ModelRoutingPolicyPanel({
       </div>
 
       {activeTab === "policy" ? (
-        <div className="space-y-5">
+        <fieldset disabled={loadingPolicy || saving} className="min-w-0 space-y-5">
           {/* Local-first capability summary (desktop client only) */}
           {!isCloudWeb && (
           <div
@@ -822,6 +839,7 @@ export function ModelRoutingPolicyPanel({
                 );
               })}
             </div>
+            {!isCloudWeb && <DesktopCreditSource />}
             {!isSignedIn && (policy.preset === "hybrid-cn" || policy.preset === "hybrid-flagship") ? (
               <div
                 data-testid="policy-cloud-auth-reminder"
@@ -1323,7 +1341,7 @@ export function ModelRoutingPolicyPanel({
               </Button>
             </div>
           </div>
-        </div>
+        </fieldset>
       ) : (
         <div className="space-y-3" data-testid="multimodal-catalog-section">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-muted/40 px-3 py-2 text-12">

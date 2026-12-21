@@ -22,6 +22,7 @@ import { apiRequest } from "@/lib/api-client";
 import { auth as AuthContract } from "@repo/contracts";
 import { useSession } from "@/components/session/session-provider";
 import { sanitizeReturnTo } from "@/lib/return-to";
+import { useDesktopAccountService } from "@/lib/desktop-account-service";
 import { useEdition } from "@/lib/edition";
 import { WORKSPACEX_UPDATE_MANIFEST_URL } from "@/lib/desktop-update";
 
@@ -46,6 +47,8 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
   const { t, locale } = useI18n();
   const edition = useEdition();
   const session = useSession();
+  const account = useDesktopAccountService();
+  const loginBlocked = account.pending || account.failed || Boolean(account.service && session.status !== "anonymous");
   // SSR controls must not accept edits before React can preserve their values.
   const [hydrated, setHydrated] = React.useState(false);
   const [desktopDownloadUrl, setDesktopDownloadUrl] = React.useState<string>(FALLBACK_MACOS_DOWNLOAD_URL);
@@ -176,19 +179,21 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
   }
 
   const handleLoginSubmit = async () => {
-    if (!hydrated || submitting) return;
+    if (!hydrated || submitting || loginBlocked) return;
     setSubmitting(true);
     setLoginError(null);
     setVerificationNeeded(false);
     setResendStatus(null);
     try {
-      const out = await login(email, password);
-      recordLoginAccountHint({ userId: out.userId, method: "email", email: email.trim() });
-      await session.startSession(out);
-      // Redirect to sanitized `?next=` deep link or default landing route after login.
-      // Use a document navigation after the session's atomic localStorage commit.
-      // It prevents a stale RSC prefetch from racing the new bearer/current-org pair.
-      window.location.assign(sanitizeReturnTo(next));
+      await account.signIn(async () => {
+        const out = await login(email, password);
+        recordLoginAccountHint({ userId: out.userId, method: "email", email: email.trim() });
+        await session.startSession(out);
+        // Redirect to sanitized `?next=` deep link or default landing route after login.
+        // Use a document navigation after the session's atomic localStorage commit.
+        // It prevents a stale RSC prefetch from racing the new bearer/current-org pair.
+        window.location.assign(sanitizeReturnTo(next));
+      });
     } catch (e) {
       // Expand safe reasonCodes (unverified / locked); keep credential mismatch generic
       // and fall back to unavailable for transport or dependency failures.
@@ -216,6 +221,44 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         void handleLoginSubmit();
       }}
     >
+      {account.service && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="login-cloud-service">{t("shell.cloudAccount.label")}</Label>
+          <select
+            id="login-cloud-service"
+            data-testid="login-cloud-service"
+            className="h-9 w-full rounded-control border border-border bg-background px-3 text-13"
+            disabled={submitting || resending || account.pending || session.status !== "anonymous"}
+            value={account.service.region}
+            onChange={event => {
+              setPassword("");
+              setLoginError(null);
+              setVerificationNeeded(false);
+              setResendStatus(null);
+              void account.select(event.currentTarget.value);
+            }}
+          >
+            {account.choices.map(key => (
+              <option key={key} value={key}>
+                {t(`shell.cloudAccount.${key}`)} · {new URL(account.service!.regions[key]).host}
+              </option>
+            ))}
+          </select>
+          <p className="text-11 text-muted-foreground">{t("shell.cloudAccount.hint")}</p>
+        </div>
+      )}
+      {account.failed && (
+        <div role="alert" className="text-12 text-destructive">
+          {t("shell.cloudAccount.failed")}{" "}
+          <button type="button" className="underline" onClick={() => window.location.reload()}>{t("common.refresh")}</button>
+        </div>
+      )}
+      {edition === "local" && session.status === "dependency-failed" && (
+        <div role="alert" className="flex items-center gap-3 text-12">
+          <button type="button" className="underline" onClick={() => void session.retry()}>{t("ui.retry")}</button>
+          <button type="button" className="underline" onClick={() => void session.logout()}>{t("shell.cloudAccount.signOut")}</button>
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="login-email">{t("ui.accountEmail")}</Label>
         <Input
@@ -225,7 +268,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
           placeholder={LOGIN_BRAND.sampleEmail}
           value={email}
           onChange={(e) => setEmail(e.currentTarget.value)}
-          disabled={!hydrated || submitting}
+          disabled={!hydrated || submitting || loginBlocked}
           data-testid="login-email"
         />
       </div>
@@ -236,6 +279,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             type="button"
             onClick={() => setForgot(true)}
             data-testid="login-forgot-link"
+            disabled={loginBlocked}
             className="text-12 text-brand-ink underline-offset-4 transition-colors duration-base hover:underline"
           >
             {t("ui.forgotPassword")}</button>
@@ -255,7 +299,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
               }
             }}
             className="pr-10"
-            disabled={!hydrated || submitting}
+            disabled={!hydrated || submitting || loginBlocked}
             data-testid="login-password"
           />
           <button
@@ -276,7 +320,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         variant="primary"
         size="lg"
         data-testid="login-submit"
-        disabled={!hydrated || submitting}
+        disabled={!hydrated || submitting || loginBlocked}
       >
         {submitting ? t("ui.signingIn") : t("ui.signIn")}
       </Button>
@@ -310,7 +354,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       )}
 
       {/* Third-party providers (D-02: visual placeholder, disabled in phase 1). */}
-      {children}
+      {!loginBlocked && children}
       <div className="flex items-center gap-3 py-1">
         <Separator className="flex-1" />
         <span className="text-11 text-muted-foreground">{t("ui.otherSignInOptionsComingSoon")}</span>
@@ -348,6 +392,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             type="button"
             onClick={() => window.location.assign("/auth/register")}
             data-testid="login-create-org"
+            disabled={loginBlocked}
             className="font-medium text-brand-ink underline-offset-4 transition-colors duration-base motion-reduce:transition-none hover:underline"
           >
             {t("ui.createOrganization")}</button>
@@ -370,7 +415,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-11 text-muted-foreground"
         data-testid="login-region-desktop-footer"
       >
-        <span className="inline-flex items-center gap-1" data-testid="login-region-indicator">
+        {!account.service && <span className="inline-flex items-center gap-1" data-testid="login-region-indicator">
           <Globe aria-hidden className="h-3.5 w-3.5" />
           {(() => {
             const host = hydrated && typeof window !== "undefined" ? window.location.hostname : "";
@@ -381,7 +426,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
             }
             return `Region: ${isLocal ? "Local" : isCn ? "China" : "Global"}`;
           })()}
-        </span>
+        </span>}
         {edition !== "local" && (
           <a
             href={desktopDownloadUrl}
