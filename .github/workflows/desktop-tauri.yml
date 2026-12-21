@@ -235,13 +235,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: *native-cache
-      - name: Run workspacex-core Rust unit & integration tests (Windows)
+      - name: Compile workspacex-core Rust tests (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         timeout-minutes: 10
-        run: cargo test --manifest-path crates/workspacex-core/Cargo.toml -- --nocapture
-      - name: Build workspacex-core release binary (Windows)
+        run: cargo test --manifest-path crates/workspacex-core/Cargo.toml --no-run
+      - name: Run workspacex-core tests alongside the release build (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
-        run: cargo build --release --manifest-path crates/workspacex-core/Cargo.toml
+        timeout-minutes: 10
+        shell: bash
+        working-directory: crates/workspacex-core
+        run: |
+          set -euo pipefail
+          # The test binaries are already linked. Run them while Cargo builds target/release.
+          cargo build --release &
+          build_pid=$!
+          trap 'kill "$build_pid" 2>/dev/null || true' EXIT
+          cargo test -- --nocapture
+          wait "$build_pid"
+          trap - EXIT
       - name: Verify crates/aidt-engine compiles (Windows)
         if: "!(github.event_name == 'workflow_dispatch' && inputs.build_bundles == true)"
         run: cargo check --manifest-path crates/aidt-engine/Cargo.toml
