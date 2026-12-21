@@ -28,9 +28,9 @@ pub(crate) const DEFAULT_LOCAL_ORG_ID: &str = "guest-local-org";
 pub(crate) const DEFAULT_LOCAL_MODEL: &str = "qwen3.5:4b";
 const DEFAULT_COMMIT_SHA40: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-pub fn now_iso8601() -> String {
+pub fn iso8601_after_secs(offset_secs: u64) -> String {
     let dur = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let total_secs = dur.as_secs() as i64;
+    let total_secs = (dur.as_secs().saturating_add(offset_secs)) as i64;
     let millis = dur.subsec_millis();
     let (days, rem) = (total_secs.div_euclid(86_400), total_secs.rem_euclid(86_400));
     let (hour, min, sec) = (rem / 3600, (rem % 3600) / 60, rem % 60);
@@ -45,6 +45,10 @@ pub fn now_iso8601() -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if m <= 2 { y + 1 } else { y };
     format!("{year:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}.{millis:03}Z")
+}
+
+pub fn now_iso8601() -> String {
+    iso8601_after_secs(0)
 }
 
 pub(crate) fn sha256_hex(input: &str) -> String {
