@@ -80,6 +80,7 @@ import type { AgentRunContextSnapshotPort, ContextLayerStatus } from "./context-
 import {
   buildToolTraceMessage, TOOL_TRACE_RUN_LIMIT, type ToolTraceContextPort,
 } from "./tool-trace-context";
+import { completeMaauWorkflow, requestsMaauCanvas } from "../../domain/canvas/maau-reply";
 import { requestsPersonaCanvas, recoverPersonaCanvases } from "../../domain/canvas/persona-reply";
 import type { PersonaTemplateFields } from "../../domain/canvas/persona-summary";
 import { normalizeCanvasFenceSections, normalizeCanvasFenceTemplateKeys, type CanvasTemplateShape } from "../../domain/canvas/normalize-fence-template-key";
@@ -503,6 +504,7 @@ async function executeClaimed(
   // 模型仍是钉住的那个。普通 run 原样（同一对象）。见 capability-runtime-routing.ts。
   const run = await routeCapabilityRun(deps, orgId, claimedRun);
   let requestedPersona: PersonaTemplateFields | undefined;
+  let requestedMaau = false;
   let publishedCanvasTemplates: readonly CanvasTemplateShape[] | null = null;
   // #3749 R2：本轮不给模型看见的工具（画布请求排除 skill 工具，见下方赋值处的头注）。
   let excludedTools: readonly string[] | undefined;
@@ -584,14 +586,17 @@ async function executeClaimed(
         const templates = await deps.canvasTemplates.listPublished(orgId, run.requesterUserId);
         // the correction table always sees the whole library; only the PROMPT is narrowed
         publishedCanvasTemplates = templates.map((t) => ({ key: t.key, displayName: t.displayName, ...templateSectionNames(t) }));
-        // Only narrow the format for a direct persona request. Keep cloud tools
+        // Only narrow the format for a direct template request. Keep cloud tools
         // and the caller's normal skill/permission checks available for research.
-        const persona = !isAidtTurn && requestsPersonaCanvas(run.inputText, templates)
-          ? templates.find(t => t.key === "persona") : undefined;
-        requestedPersona = persona && templateSectionNames(persona);
+        const requested = isAidtTurn ? undefined
+          : requestsPersonaCanvas(run.inputText, templates) ? "persona"
+          : requestsMaauCanvas(run.inputText, templates) ? "maau" : undefined;
+        const target = requested && templates.find(t => t.key === requested);
+        requestedPersona = target?.key === "persona" ? templateSectionNames(target) : undefined;
+        requestedMaau = target?.key === "maau";
         canvasGuidance = buildCanvasTemplateGuidance(
-          persona ? [persona] : selectGuidanceTemplates(templates, { mode: deps.canvasTemplates.mode ?? "all", text: run.inputText }),
-          { personaRequested: !!persona },
+          target ? [target] : selectGuidanceTemplates(templates, { mode: deps.canvasTemplates.mode ?? "all", text: run.inputText }),
+          requested,
         );
       } catch (e) {
         deps.log("agent run canvas template guidance read failed, continuing without it", {
@@ -615,9 +620,8 @@ async function executeClaimed(
     excludedTools = instructionContext.excludedTools;
     nativeGuideStepInfo = instructionContext.nativeGuideStepInfo;
     system = buildSystemPrompt(instructions, catalogSkills, canvasGuidance, systemPromptMode, {
-      // same switch as the canvas dictionary: in `matched` mode the mermaid rules ride along
-      // only when the message asks for a diagram (#3749 B1.2)
-      visualization: !requestedPersona && ((deps.canvasTemplates?.mode ?? "all") === "all" || mentionsDiagramIntent(run.inputText)),
+      // Dedicated template instructions take precedence over the generic “default to no diagram”.
+      visualization: !requestedPersona && !requestedMaau && ((deps.canvasTemplates?.mode ?? "all") === "all" || mentionsDiagramIntent(run.inputText)),
       remember: !durableMemoryDisabled && !canvasRequested && !readOnlyIntroduction,
     });
     system = `${isAidtTurn ? system : await appendRoleCapabilityContext(system, deps, orgId, run)}\n\n${professionalOutputGuidance(contextStartedAt)}`;
@@ -1345,6 +1349,11 @@ async function executeClaimed(
       deps.log("canvas fence section names corrected before write-back", { runId: run.runId, corrections: sections.corrections });
       text = sections.text;
     }
+  }
+  if (requestedMaau) {
+    const paired = completeMaauWorkflow(text);
+    if (paired !== text) deps.log("MAAU workflow derived from canvas before write-back", { runId: run.runId });
+    text = paired;
   }
   await deps.runs.storeOutputAwaitingWriteback(
     orgId, run.runId,
