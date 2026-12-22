@@ -2,7 +2,7 @@ import { I18nText } from "@/lib/i18n/text";
 import { StatePreviewSwitcher } from "@/components/state/state-shell";
 import { resolvePreviewState, UI_STATE_LABEL } from "@/lib/ui-state";
 import { AuthShell } from "@/components/entry/auth-shell";
-import { WechatLogin } from "@/components/entry/wechat-login";
+import { WechatCallback, WechatLogin } from "@/components/entry/wechat-login";
 import { LoginForm } from "@/components/entry/login-form";
 import { LoginSessionGate } from "@/components/entry/login-session-gate";
 import { LocalSessionHandoff } from "@/components/entry/local-session-handoff";
@@ -14,8 +14,14 @@ import { LocalSessionHandoff } from "@/components/entry/local-session-handoff";
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams: { state?: string; next?: string };
+  searchParams: { state?: string; next?: string; code?: string };
 }) {
+  const wechatAppId = process.env.WECHAT_APP_ID;
+  const { state: nonce, code } = searchParams;
+  // A cancelled scan may return the UUID alone. Preserve the named UI preview states.
+  if (wechatAppId && typeof nonce === "string" && (code !== undefined || /^[a-f0-9-]{36}$/i.test(nonce))) {
+    return <WechatCallback state={nonce} code={typeof code === "string" ? code : undefined} />;
+  }
   const state = resolvePreviewState(searchParams.state);
 
   return (
@@ -38,7 +44,7 @@ export default function LoginPage({
         }
       >
         <LoginForm state={state} next={searchParams.next}>
-          {process.env.WECHAT_APP_ID && <WechatLogin appId={process.env.WECHAT_APP_ID} next={searchParams.next} />}
+          {wechatAppId && <WechatLogin appId={wechatAppId} next={searchParams.next} />}
         </LoginForm>
       </AuthShell>
     </LoginSessionGate>

@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthShell } from "@/components/entry/auth-shell";
+import { WechatLogin } from "@/components/entry/wechat-login";
+import { useSession } from "@/components/session/session-provider";
+import { buildSharedInviteLink } from "@/lib/activation-link";
 import { useInvitationSession, INVITATION_COMPLETION_KEYS, type InvitationCompletion } from "./use-invitation-session";
 
 type ActivateOut = typeof orgAdmin.operations.activateViaOrgInviteLink.out._output;
@@ -18,8 +21,8 @@ type ActivateOut = typeof orgAdmin.operations.activateViaOrgInviteLink.out._outp
 /**
  * 组织共享邀请链接的加入页（shared-invite-links delta，`?lt=` 模式）。
  *
- * 与 `invite-activation.tsx`（单人 `?t=`）的差异：邮箱**自填**（共享链接不指向任何
- * 邮箱），只有建新号一条分支（OA12②：已有账号的人该去登录）。
+ * 共享邀请不绑定邮箱，可用邮箱注册，或登录后确认加入。微信首次与再次登录
+ * 都获得标准会话，确认时只提交邀请令牌。
  *
  * 安全形状：
  * · 失效各因（不存在/过期/已作废/待复核/已用满）服务端统一 `INVITE_NOT_FOUND`——
@@ -28,9 +31,12 @@ type ActivateOut = typeof orgAdmin.operations.activateViaOrgInviteLink.out._outp
  *   调配额，而不是误以为链接坏了。
  * · 已有账号 → 明确拒绝并指向登录（拍板①查重，不重复建号）。
  */
-export function LinkActivation({ token }: { token: string }) {
+export function LinkActivation({ token, wechatAppId }: { token: string; wechatAppId?: string }) {
   const { t } = useI18n();
-  const [mode, setMode] = React.useState<"new" | "existing">(() => getStoredSessionToken() ? "existing" : "new");
+  const { status, session, identity, retry } = useSession();
+  const [selection, setMode] = React.useState<"new" | "existing" | null>(null);
+  const hasSession = session !== null;
+  const mode = selection ?? (hasSession ? "existing" : "new");
   const [email, setEmail] = React.useState("");
   const [name, setName] = React.useState("");
   const [pwd, setPwd] = React.useState("");
@@ -38,8 +44,8 @@ export function LinkActivation({ token }: { token: string }) {
   const [error, setError] = React.useState<JoinFailure | null>(null);
   const [done, setDone] = React.useState<InvitationCompletion | null>(null);
   const completeSession = useInvitationSession();
-  const hasSession = getStoredSessionToken() !== null;
-  const loginUrl = `/login?next=${encodeURIComponent(`/auth/activate?lt=${encodeURIComponent(token)}`)}`;
+  const next = buildSharedInviteLink(token, "");
+  const loginUrl = `/login?next=${encodeURIComponent(next)}`;
 
   if (done) {
     return (
@@ -62,15 +68,31 @@ export function LinkActivation({ token }: { token: string }) {
     );
   }
 
+  if (status === "loading") {
+    return <Card><p role="status" className="text-13 text-muted-foreground">
+      {t(submitting ? "invitation.joining" : "ui.checkingYourSession")}
+    </p></Card>;
+  }
+  if (status === "dependency-failed" && !submitting) {
+    return <Card>
+      <p role="alert" className="text-13 text-destructive">{t("invitation.sessionUnavailable")}</p>
+      <Button variant="outline" onClick={() => void retry().catch(() => undefined)}>{t("state.retry")}</Button>
+    </Card>;
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     await doSubmit();
   }
 
   async function doSubmit() {
+    const initialToken = getStoredSessionToken();
+    if (mode === "existing" && (!initialToken || initialToken !== session?.sessionToken)) {
+      setError({ kind: "terminal", field: null, message: "invitation.sessionExpired" });
+      return;
+    }
     setError(null);
     setSubmitting(true);
-    const initialToken = getStoredSessionToken();
     try {
       const result = await apiRequest<ActivateOut>((mode === "existing" ? orgAdmin.operations.acceptOrgInviteLink.path : orgAdmin.operations.activateViaOrgInviteLink.path), {
         method: "POST",
@@ -157,7 +179,10 @@ export function LinkActivation({ token }: { token: string }) {
           )}
         </div>
 
-        </> : hasSession ? <p className="text-12 text-muted-foreground">{t("invitation.existingHint")}</p> :
+        </> : hasSession ? <div className="flex flex-col gap-1.5">
+          {identity?.displayName && <p className="text-13 font-medium">{t("invitation.currentAccount", { name: identity.displayName })}</p>}
+          <p className="text-12 text-muted-foreground">{t("invitation.existingHint")}</p>
+        </div> :
           <p className="text-12 text-muted-foreground" data-testid="link-activate-existing-need-login">
             {t("invitation.needLogin").split("{login}").map((part, index) => <React.Fragment key={index}>{index > 0 ? <a className="text-primary underline" href={loginUrl}>{t("invitation.loginPage")}</a> : null}{part}</React.Fragment>)}
           </p>}
@@ -209,6 +234,12 @@ export function LinkActivation({ token }: { token: string }) {
             t(mode === "existing" ? "invitation.confirmJoin" : "invitation.createAndJoin")
           )}
         </Button>
+        {wechatAppId && !hasSession && (
+          <div className="flex flex-col gap-2">
+            <WechatLogin appId={wechatAppId} next={next} invitation disabled={submitting} />
+            <p className="text-12 text-muted-foreground">{t("invitation.wechatHint")}</p>
+          </div>
+        )}
       </form>
     </Card>
   );
