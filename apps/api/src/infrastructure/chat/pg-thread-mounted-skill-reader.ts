@@ -44,6 +44,7 @@
  * ⚠ 顺序 `mounted_at, mount_id` 升序（先挂的在前）：`skillVersionIds` 的顺序是语义
  *   属性（`execute-run.ts` 的 `buildSystemPrompt` 头注），所以它必须是确定的。
  */
+import { CHAT_SKILL_RELEASE } from "../skill/chat-skill-release";
 import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, visibleSkillVersionIds, type SkillListingVisibility } from "../skill/wave2-skill-visibility";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
@@ -70,10 +71,7 @@ export class PgThreadMountedSkillReader implements ThreadMountedSkillReader {
            JOIN skills sk ON sk.id = v.skill_id AND sk.id = m.skill_id
            ${SKILL_LISTING_JOIN}
           WHERE m.org_id = $1 AND m.thread_id = $2 AND m.removed_at IS NULL AND v.published AND sk.status='enabled'
-            AND (ai_catalog_legacy_version_runnable('skill',sk.id,v.id) OR EXISTS (
-              SELECT 1 FROM ai_catalog_publications pub
-              WHERE pub.kind='skill' AND pub.entity_id=sk.id AND pub.version_id=v.id
-            ))
+            AND ${CHAT_SKILL_RELEASE}
           ORDER BY m.mounted_at ASC, m.mount_id ASC`,
         [orgId, input.threadId],
       );

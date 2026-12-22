@@ -2,12 +2,8 @@
  * #2514 —— `EnabledSkillVersionReader` 的 PostgreSQL 适配器：run 创建时读「这个组织
  * 此刻已启用、且运行时读得到的」全部 skill 各自当前生效的版本 id。
  *
- * ## 与 `listAll()` 同一条判据
- *
- * `pg-skill-contract-repository.ts` `listAll()` 的 wave2 分支决定了目录里「已启用」
- * 一行长什么样：`skills.status = 'enabled'`、`org_id` 是自己或平台组织、当前版本 =
- * 最新一条 `published` 的 `skill_versions`。这里逐字复用那三个条件——目录里看得到、
- * 标着已启用、有生效版本的，就是 agent 默认加载的那些；一个不多一个不少。
+ * 对每个已启用的 Skill 选取最新可执行的已发布版本。默认加载、线程挂载和执行时
+ * 读取正文共用 CHAT_SKILL_RELEASE，避免将执行时不可读的版本写入快照。
  *
  * ## 为什么排除没有已发布版本的 skill
  *
@@ -24,6 +20,7 @@
  *   结构，理由逐字同 `pg-thread-mounted-skill-reader.ts`）。
  * ⚠ `withTenant` 恰好一次，WHERE 仍显式带 `org_id`——第二道防线。
  */
+import { CHAT_SKILL_RELEASE } from "./chat-skill-release";
 import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, visibleSkillVersionIds, type SkillListingVisibility } from "./wave2-skill-visibility";
 import type { DatabasePort } from "../../application/ports/database.port";
 import type { OrgId } from "../../domain/org-id";
@@ -43,14 +40,11 @@ export class PgEnabledSkillVersionReader implements EnabledSkillVersionReader {
            FROM skills sk
            ${SKILL_LISTING_JOIN}
            CROSS JOIN LATERAL (
-             SELECT sv.id AS version_id
-               FROM skill_versions sv
-              WHERE sv.skill_id = sk.id AND sv.published
-            AND (ai_catalog_legacy_version_runnable('skill',sk.id,sv.id) OR EXISTS (
-              SELECT 1 FROM ai_catalog_publications pub
-              WHERE pub.kind='skill' AND pub.entity_id=sk.id AND pub.version_id=sv.id
-            ))
-              ORDER BY sv.created_at DESC LIMIT 1
+             SELECT v.id AS version_id
+               FROM skill_versions v
+              WHERE v.skill_id = sk.id AND v.published
+                AND ${CHAT_SKILL_RELEASE}
+              ORDER BY v.created_at DESC LIMIT 1
            ) AS current
           WHERE sk.status = 'enabled'
           ORDER BY sk.created_at ASC, sk.id ASC`,

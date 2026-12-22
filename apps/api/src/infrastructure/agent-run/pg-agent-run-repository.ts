@@ -1,4 +1,5 @@
 import type { SkillExecutionViewer } from "../../application/agent-run/ports";
+import { CHAT_SKILL_RELEASE } from "../skill/chat-skill-release";
 import { SKILL_LISTING_JOIN, SKILL_VISIBILITY_COLUMNS, skillRequesterTeam, visibleSkillVersionIds, type SkillListingVisibility } from "../skill/wave2-skill-visibility";
 import { chatPrivacyVisible, runPrivacyVisible } from "../chat/aidt-chat-privacy";
 import {CreditRequiredBody} from "@repo/contracts/billing-consumption";
@@ -335,10 +336,7 @@ export class PgAgentRunRepository implements AgentRunStore {
            ${SKILL_LISTING_JOIN}
           WHERE f.version_id = ANY($1::text[])
             AND v.published AND sk.status = 'enabled'
-            AND (ai_catalog_legacy_version_runnable('skill',sk.id,v.id) OR EXISTS (
-              SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id
-                AND ((v.manifest->'work') IS NULL OR ai_catalog_work_skill_is_verified(sk.id,v.id,v.content_digest))
-            ))
+            AND ${CHAT_SKILL_RELEASE}
           ORDER BY f.version_id, f.path`,
         [versionIds],
       );
