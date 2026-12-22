@@ -4,6 +4,15 @@ const term={purchaseAnchor:"2026-11-01T10:00:00Z",paidPeriodStart:"2026-11-01T10
 const grant={status:"granted",grant:{credits:100000,remainingCredits:64000,periodStart:"2026-11-01T10:00:00Z",periodEnd:"2026-12-01T10:00:00Z"}};
 const wallet={ownerType:"team",ownerId:"org-a",balance:72600,permanentBalance:8600,subscriptionCredits:64000,subscriptionExpiresAt:"2026-12-01T10:00:00Z",totalPurchased:8600,totalGranted:100000,updatedAt:"2026-11-16T10:00:00Z"};
 const active={orgId:"org-a",generation:"pricing-v1",planVersion:1,asOf:"2026-11-16T10:00:00Z",licenseStatus:"active",memberCount:4,teamPayment:{term,provider:"wechat",renewalMode:"manual",cancelAtPeriodEnd:false,subscriptionStatus:null},creditGrant:grant,wallet,checkoutPending:false,paymentReviewRequired:false};
+it("counts welcome credits exactly once, separately from permanent and monthly credits",()=>{
+ const welcomeCreditGrant={status:"granted",grant:{credits:1000,remainingCredits:12.34,grantedAt:term.paidPeriodStart,expiresAt:"2026-12-01T10:00:00Z"}};
+ const snapshot={...active,welcomeCreditGrant,wallet:{...wallet,balance:72612.34}};
+ expect(TeamEntitlement.parse(snapshot)).toEqual(snapshot);
+ expect(TeamEntitlement.safeParse({...snapshot,wallet}).success).toBe(false);
+ for(const expiresAt of [active.asOf,"2026-11-13T10:00:00Z"]){
+  expect(TeamEntitlement.safeParse({...snapshot,welcomeCreditGrant:{...welcomeCreditGrant,grant:{...welcomeCreditGrant.grant,expiresAt}}}).success).toBe(false);
+ }
+});
 it("keeps actual members, purchased capacity, paid year and current monthly grant separate",()=>{
  expect(TeamEntitlement.parse(active)).toEqual(active);
  expect(TeamEntitlement.safeParse({...active,memberCount:7}).success).toBe(true); // Existing over-capacity members are not deleted.

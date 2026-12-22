@@ -7,7 +7,7 @@
  */
 import {z} from "zod";
 import {BillingProvider,BillingOrderStatus,BillingErrorCode,CreditBalance,CreditLedgerAmount,CreditWallet} from "./billing-credits";
-import {BillingCycle,PricingCurrency,PricingProduct,PricingCatalogBase,validatePricingCatalog,RenewalMode,operations as PersonalPricingOperations} from "./billing-pricing";
+import {BillingCycle,PricingCurrency,PricingProduct,PricingCatalogBase,validatePricingCatalog,RenewalMode,WelcomeCreditGrant,operations as PersonalPricingOperations} from "./billing-pricing";
 import {SubscriptionStatus} from "./billing-subscription";
 import {creditMonthBoundary,creditMonthWindowAt,paidCreditMonthCount} from "./billing-credit-calendar";
 import {PlanState,PlanWrite,OrganizationPlanErrorCode} from "./organization-plan";
@@ -158,6 +158,7 @@ export const TeamEntitlement=z.object({
  orgId:Identifier,generation:Identifier,planVersion:PlanState.shape.version,asOf:Timestamp,
  licenseStatus:z.enum(["none","active","expired","enterprise"]),memberCount:Count,
  teamPayment:TeamPayment.nullable(),creditGrant:TeamMonthlyCreditGrant,
+ welcomeCreditGrant:WelcomeCreditGrant.optional(),
  wallet:CreditWallet.required({permanentBalance:true,subscriptionCredits:true,subscriptionExpiresAt:true}),
  checkoutPending:z.boolean(),paymentReviewRequired:z.boolean(),
 }).strict().superRefine((value,ctx)=>{
@@ -178,7 +179,13 @@ export const TeamEntitlement=z.object({
   if(payment&&!anchoredWindowMatches(payment.term.purchaseAnchor,start,grant.periodStart,grant.periodEnd))ctx.addIssue({code:"custom",path:["creditGrant"],message:"monthly grant must preserve the original purchase anchor"});
   if(creditGrant.status==="granted"&&(now<start||now>=end)||creditGrant.status==="expired"&&now<end)ctx.addIssue({code:"custom",path:["creditGrant"],message:"grant status must agree with the read time"});
  }
- if(Math.round(wallet.balance*100)!==Math.round((wallet.permanentBalance+wallet.subscriptionCredits)*100))ctx.addIssue({code:"custom",path:["wallet","balance"],message:"wallet components must preserve the signed total"});
+ const welcome=value.welcomeCreditGrant;
+ if(welcome?.grant && (Date.parse(welcome.grant.grantedAt)>now ||
+    (welcome.status==="granted")!==(now<Date.parse(welcome.grant.expiresAt)))){
+  ctx.addIssue({code:"custom",path:["welcomeCreditGrant"],message:"welcome credits must agree with the read time"});
+ }
+ const welcomeCredits=welcome?.grant?.remainingCredits??0;
+ if(Math.round(wallet.balance*100)!==Math.round(wallet.permanentBalance*100)+Math.round(wallet.subscriptionCredits*100)+Math.round(welcomeCredits*100))ctx.addIssue({code:"custom",path:["wallet","balance"],message:"wallet components must preserve the signed total"});
  const remaining=creditGrant.status==="granted"&&grant?grant.remainingCredits:0;
  if(wallet.subscriptionCredits!==remaining)ctx.addIssue({code:"custom",path:["wallet","subscriptionCredits"],message:"wallet and current monthly remaining credits must agree"});
  const walletExpiry=wallet.subscriptionExpiresAt===null?null:Date.parse(wallet.subscriptionExpiresAt),grantExpiry=grant?Date.parse(grant.periodEnd):null;
