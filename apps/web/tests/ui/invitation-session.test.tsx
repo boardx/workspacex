@@ -13,7 +13,10 @@ vi.mock("@/lib/api-client", async (original) => ({
   apiRequest: state.apiRequest, getStoredSessionToken: () => state.token,
 }));
 vi.mock("@/components/session/session-provider", () => ({
-  useSession: () => ({ session: state.session, startSession: state.startSession }),
+  useSession: () => ({
+    session: state.session && { ...state.session, sessionToken: state.token },
+    startSession: state.startSession,
+  }),
 }));
 import { InviteActivation } from "@/components/entry/invite-activation";
 import { LinkActivation } from "@/components/entry/link-activation";

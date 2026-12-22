@@ -24,7 +24,9 @@ export default function ActivatePage({
   const token = typeof raw === "string" && raw.length > 0 ? raw : null;
   const rawLink = searchParams[SHARED_LINK_TOKEN_PARAM];
   const linkToken = typeof rawLink === "string" && rawLink.length > 0 ? rawLink : null;
-  if (token === null && linkToken !== null) return <LinkActivation token={linkToken} />;
+  if (token === null && linkToken !== null) {
+    return <LinkActivation token={linkToken} wechatAppId={process.env.WECHAT_APP_ID} />;
+  }
   const inbox = orgAdmin.OrgInboxInviteId.safeParse(searchParams[orgAdmin.INBOX_INVITE_PARAM]);
   return <InviteActivation token={token} inboxInviteId={token === null && inbox.success ? inbox.data : undefined} claims={readActivationClaims(searchParams)} />;
 }
