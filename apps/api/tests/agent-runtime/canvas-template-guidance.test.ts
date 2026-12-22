@@ -5,6 +5,7 @@
  * `tests/agent-runtime/canvas-template-guidance-real-db.test.ts` 覆盖。
  */
 import { describe, expect, it } from "vitest";
+import { requestsPersonaCanvas } from "../../src/domain/canvas/persona-reply";
 import {
   buildCanvasTemplateGuidance,
   CANVAS_INFERRED_MARKER,
@@ -340,4 +341,43 @@ it("canvas introduction delegates visualization decisions and only distinguishes
   expect(introduction).toContain("只规定格式");
   expect(introduction).toContain("可视化规则统一判定");
   expect(introduction).not.toMatch(/优先用 mermaid|flowchart|时序图|思维导图/);
+});
+
+describe("#8594 persona canvas delivery", () => {
+  const persona = { key: "persona", displayName: "用户画像", sections: [{ name: "需求" }] };
+  const published = [persona, { key: "swot", displayName: "SWOT 分析" }];
+
+  it("separates questions in source material from an explicit final persona request", () => {
+    const notes = "使用者为什么中断练习？访谈中发现了哪些问题？\\\n".repeat(80);
+    const input = notes + "\\----------------\\\n基于以上的讨论生成用户画像";
+    expect(requestsPersonaCanvas(input, published)).toBe(true);
+    expect(requestsPersonaCanvas(input, published.slice(1))).toBe(false);
+    expect(requestsPersonaCanvas(notes + "---\r\n请根据上述材料生成 2 个用户画像", published)).toBe(true);
+    expect(requestsPersonaCanvas(notes + "\n结合上面的内容，生成三份用户画像。", published)).toBe(true);
+    expect(requestsPersonaCanvas(notes + "基于以上讨论生成用户画像", published)).toBe(true);
+    expect(requestsPersonaCanvas("请只输出文字。\n" + input, published)).toBe(false);
+    for (const task of [
+      "基于以上的讨论如何生成用户画像？", "基于以上的讨论请不要生成用户画像",
+      "根据上述材料生成用户画像，只输出文本", "基于以上内容生成用户画像有意义吗？",
+      "访谈提到基于以上材料生成用户画像", "基于以上材料帮我评价用户画像",
+      "基于以上的讨论生成用户画像\n只输出 JSON", "根据上述材料生成用户画像和 SWOT",
+      "根据上述材料及用户画像生成问卷", "根据上述材料生成用户画像访谈问题",
+    ]) expect(requestsPersonaCanvas(notes + "---\n" + task, published), task).toBe(false);
+  });
+
+  it("distinguishes 分别画 from 别画 even without a question in the source", () => {
+    expect(requestsPersonaCanvas("分别画 2 个用户画像", published)).toBe(true);
+    expect(requestsPersonaCanvas("别画用户画像", published)).toBe(false);
+    expect(requestsPersonaCanvas("请勿生成用户画像", published)).toBe(false);
+  });
+
+  it("plans all requested personas before emitting each complete canvas once", () => {
+    const templates = [persona];
+    const guidance = buildCanvasTemplateGuidance(templates, "persona")!;
+    expect(guidance).toContain("按用户指定数量");
+    expect(guidance).toMatch(/先在内部梳理全部画像.*每人一个独立.*闭合围栏.*下一张/);
+    expect(guidance).toContain("每张只输出一次");
+    expect(guidance).toContain("不要把多人合并，也不要只回答文字列表");
+    expect(buildCanvasTemplateGuidance(templates)).not.toContain("先在内部梳理全部画像");
+  });
 });

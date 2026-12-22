@@ -16,6 +16,7 @@ import {
   CopilotChatAssistantMessage,
   CopilotChatToolCallsView,
 } from "@copilotkit/react-core/v2";
+import { hasCompletedCanvas } from "@/lib/chat-workbench/streamed-canvas";
 import { MarkdownMessage } from "@/components/chat/markdown-message";
 import {
   CopilotKitV2CopyButton,
@@ -476,7 +477,7 @@ export function isProcessNarration(
   const calls = message.toolCalls ?? [];
   if (!traceCovered || text.trim() === "") return false;
   if (calls.some((call) => isDecisionTool(call.function.name))) return false;
-  return calls.some((call) => call.function.name !== "write_todos");
+  return calls.some((call) => call.function.name !== "write_todos") && !hasCompletedCanvas(text);
 }
 
 /**

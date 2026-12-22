@@ -3,14 +3,22 @@ import type { PersonaTemplateFields } from "./persona-summary";
 
 /** A persona must be the deliverable, not just the material for a different task. */
 export function requestsPersonaCanvas(input: string, published: readonly CanvasTemplateRef[]): boolean {
-  const topic = /用户画像|\b(?:user\s+)?personas?\b/i.exec(input);
+  // A pasted discussion may contain questions. Scope intent to its last line only
+  // for an explicit generation request referring back to the material above.
+  // Format restrictions, negations and competing templates still apply to the full turn.
+  const trimmed = input.trimEnd();
+  const lastLine = trimmed.slice(trimmed.lastIndexOf("\n") + 1).trimStart();
+  const task = /^请?(?:基于|根据|结合)(?:以上|上述|上面)的?(?:讨论|内容|材料|资料|访谈)?[，, \t]*(?:请|帮我)?(?:分别)?生成[^?？]*$/.test(lastLine)
+    ? lastLine : input;
+  const topic = /用户画像|\b(?:user\s+)?personas?\b/i.exec(task);
   if (!topic) return false;
-  const prefix = input.slice(0, topic.index);
+  const prefix = task.slice(0, topic.index);
   // "画" within "画像" would itself satisfy the shared production verb check.
   if (!asksToProduce(prefix) || /(?:根据|参考|基于|结合|利用|用)\s*(?:已有的?|这些|这份)?$/.test(prefix)) return false;
   const request = input.replace(/(?:不要|不用|无需|不需要)(?:只)?(?:用|输出|生成)?(?:纯)?(?:文字|文本|列表|表格)(?:列表)?/g, "");
-  if (/如何|怎么|能否|有哪些|解释|含义|定义|是什么|区别|为什么/.test(request)) return false;
-  if (/不要|不用|无需|不需要|别生成|纯文本|文字|列表|表格|问卷|报告|文档|大纲|提示词|问题|流程图|脑图|导图|\b(?:markdown|json|pptx?|pdf|docx?|xlsx?|csv|mermaid)\b/i.test(request)) return false;
+  if (/如何|怎么|能否|有哪些|解释|含义|定义|是什么|区别|为什么|问题/.test(task)) return false;
+  if (/不要|不用|无需|不需要|(?:(?<!分)别|勿|禁止|不)(?:生成|画)|[只仅](?:输出|返回|要|用|需)?文本/.test(request)) return false;
+  if (/纯文本|文字|列表|表格|问卷|报告|文档|大纲|提示词|流程图|脑图|导图|\b(?:markdown|json|pptx?|pdf|docx?|xlsx?|csv|mermaid)\b/i.test(request)) return false;
   if (/\b(?:text|prose|lists?|tables?|tabular|bullets?|paragraphs?|documents?|reports?|slides?|questions?|diagrams?|no|not|never|without|don['’]t|avoid|instead of|rather than)\b/i.test(request)) return false;
   const named = matchCanvasTemplatesInText(input, published);
   return named.length === 1 && named[0] === "persona";

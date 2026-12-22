@@ -1,7 +1,8 @@
 "use client";
 import * as React from "react";
 import { failureTraceKey, isSettledFailureTrace } from "@/lib/chat-workbench/failure-trace-visibility";
-import { LiveMessagesContext } from "@/lib/chat-workbench/tool-preamble";
+import { awaitingCanvasAnswer, hasCompletedCanvas } from "@/lib/chat-workbench/streamed-canvas";
+import { LiveMessagesContext, useLiveMessages } from "@/lib/chat-workbench/tool-preamble";
 import { MessageRunContext } from "@/lib/chat-workbench/trace-context";
 import { CopilotChatMessageView, CopilotChatAssistantMessage, useRenderToolCall } from "@copilotkit/react-core/v2";
 import { progressMessageIds, type TraceStore, type TraceEntry } from "@/lib/chat-workbench/run-trace";
@@ -101,12 +102,17 @@ function TraceAssistant(props: React.ComponentProps<typeof CopilotChatAssistantM
   const wasPainted = paintedBodiesRef?.current.has(bodyKey) || localPaintedBody.current === bodyKey;
   const hasFinalMessage = Boolean(trace?.some((event) => event.kind === "final_message"));
   const awaitingFinalIdentity = props.isRunning && !hasFinalMessage;
-  const preserveLiveStreamedBody = Boolean(
-    props.isRunning && wasPainted && (awaitingFinalIdentity || isSubstantiveStreamedContent(props.message.content)),
-  );
-  const hideProgress = Boolean(trace && progressMessageIds(trace, resolvePersistedMessageId).has(props.message.id)
-    && !isSettledMessageId?.(props.message.id)
-    && !preserveLiveStreamedBody);
+  const liveMessages = useLiveMessages(props.messages);
+  const progress = trace && progressMessageIds(trace, resolvePersistedMessageId).has(props.message.id);
+  const canvas = React.useMemo(() => progress && hasCompletedCanvas(props.message.content),
+    [progress, props.message.content]);
+  // TEXT_MESSAGE_END settles a segment even when the run later resumes via REST.
+  // Only the assembled answer retires those canvas segments, including settled ones.
+  const preserveLiveStreamedBody = canvas && trace
+    ? awaitingCanvasAnswer(trace, liveMessages, messageRuns, resolvePersistedMessageId)
+    : isSettledMessageId?.(props.message.id) || (props.isRunning && wasPainted
+      && (awaitingFinalIdentity || isSubstantiveStreamedContent(props.message.content)));
+  const hideProgress = progress && !preserveLiveStreamedBody;
   React.useLayoutEffect(() => {
     if (!hideProgress && typeof props.message.content === "string" && props.message.content.length > 0) {
       localPaintedBody.current = bodyKey;
