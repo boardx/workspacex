@@ -16,6 +16,7 @@ vi.mock("@/lib/api-client", async (orig) => ({
 
 import { AppShell } from "@/components/shell/app-shell";
 import { MOCK_ORGS, type Identity } from "@/lib/identity";
+import { GUEST_LOCAL_IDENTITY } from "@/lib/onboarding/user-journey";
 import { requestShellRightPanelToggle } from "@/lib/shell-panel-events";
 
 const identity: Identity = {
@@ -28,15 +29,32 @@ const identity: Identity = {
   groupName: null,
 };
 
-function shell() {
+function shell(currentIdentity = identity) {
   return render(
-    <AppShell identity={identity} previewRole={null} left={<div>左内容</div>} right={<div>右内容</div>}>
+    <AppShell identity={currentIdentity} previewRole={null} left={<div>左内容</div>} right={<div>右内容</div>}>
       <div>主内容</div>
     </AppShell>,
   );
 }
 
 beforeEach(() => window.localStorage.clear());
+
+it.each([
+  ["registered", identity],
+  ["guest", GUEST_LOCAL_IDENTITY],
+] as const)("工作区顶栏（%s）保留身份和关闭按钮，隐藏升级与上手清单", (stage, currentIdentity) => {
+  shell(currentIdentity);
+  expect(screen.getByTestId("onboarding-journey-guide")).toHaveAttribute("data-stage", stage);
+  expect(screen.getByTestId("onboarding-stage-label")).toBeVisible();
+  if (stage === "guest") expect(screen.getByTestId("guest-register-claim-cta")).toBeVisible();
+  expect(screen.queryByTestId("upgrade-pro-cta")).toBeNull();
+  expect(screen.queryByTestId("onboarding-checklist-toggle")).toBeNull();
+  expect(screen.queryByTestId("onboarding-checklist-drawer")).toBeNull();
+
+  fireEvent.click(screen.getByTestId("onboarding-dismiss-btn"));
+  expect(screen.queryByTestId("onboarding-journey-guide")).toBeNull();
+  expect(screen.getByText("主内容")).toBeVisible();
+});
 
 describe("CK-1 面板收起", () => {
   it("默认两栏展开，收起钮在场", () => {
