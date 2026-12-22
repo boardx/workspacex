@@ -37,8 +37,6 @@ export interface RetryPlanStepDeps extends PlanEditDeps {
 }
 
 const RETRY_MESSAGE_TEXT = "（用户已请求重试失败步骤，请从计划中标记为待办的步骤继续执行。）";
-/** issue #3132 —— 整轮重试（无 planStepId）：没有"某一步"可指，如实说重来一次。 */
-const RETRY_RUN_MESSAGE_TEXT = "（用户已请求重试这次失败的任务，请重新执行。）";
 
 export async function retryPlanStep(
   deps: RetryPlanStepDeps, provenance: ProvenanceWriter, input: RetryPlanStepInput,
@@ -48,6 +46,12 @@ export async function retryPlanStep(
   // （`PlanStepStatus` 只有 pending/in_progress/completed 三值，domain.md 一·2 明确
   // 不许新造第四个值），失败语义只能读「这条线程最近一次 run 的状态」。
   if (run === null || run.status !== "failed") throw new PlanEditError("NO_ACTIVE_RUN");
+  const messageText = input.planStepId !== null ? RETRY_MESSAGE_TEXT :
+    await deps.runCreator.readTaskRetryText?.(deps.db, {
+      orgId: input.orgId, threadId: input.threadId, actorId: input.actorId,
+      runId: run.runId, agentId: run.agentId,
+    });
+  if (!messageText?.trim()) throw new PlanEditError("NO_ACTIVE_RUN");
 
   const revision = await withPlanEditTransaction(
     deps.db, input.orgId, input.threadId,
@@ -82,10 +86,11 @@ export async function retryPlanStep(
   try {
     const created = await deps.runCreator.createConfirmedRun({
       orgId: input.orgId, threadId: input.threadId, actorId: input.actorId,
-      messageText: input.planStepId === null ? RETRY_RUN_MESSAGE_TEXT : RETRY_MESSAGE_TEXT,
+      messageText, retryOfRunId: run.runId,
     });
     runId = created.runId;
-  } catch {
+  } catch (e) {
+    if (e instanceof PlanEditError) throw e;
     throw new Error("retryPlanStep: failed to create the retry run");
   }
 

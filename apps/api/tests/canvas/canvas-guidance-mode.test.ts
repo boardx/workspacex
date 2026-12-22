@@ -1,3 +1,5 @@
+import { parseTemplateText } from "@repo/fabric-markdown/templates";
+import { recoverPersonaCanvases, requestsPersonaCanvas } from "../../src/domain/canvas/persona-reply";
 /** #3749 B1.2: in `matched` mode only the templates the message names ride in the prompt. */
 import { describe, expect, it } from "vitest";
 import { canvasGuidanceModeFromEnv, selectGuidanceTemplates } from "../../src/application/agent-run/canvas-template-guidance";
@@ -59,5 +61,49 @@ describe("buildSystemPrompt visualization option", () => {
   });
   it("visualization:false drops it", () => {
     expect(buildSystemPrompt("x", [], null, "full", { visualization: false })).not.toContain("mermaid");
+  });
+});
+
+describe("#8573 persona canvas delivery", () => {
+  const fields = ["角色", "所在区域"];
+  const sections = ["用户描述", "需求"];
+  const template = { fields, sections };
+  const row = (name: string) => [
+    "### " + name, "- **角色**：" + name, "- **所在区域：**杭州",
+    "- 用户描述：通勤：" + name, "- 需求：缩短通勤时间（推理）",
+  ].join("\n");
+
+  it("requires a visible persona and a request for that deliverable", () => {
+    expect(requestsPersonaCanvas("生成3个杭州用户画像", T)).toBe(true);
+    expect(requestsPersonaCanvas("生成3个杭州用户画像", T.slice(1))).toBe(false);
+    for (const input of ["什么是用户画像", "如何生成用户画像", "给我解释一下用户画像", "只用文字生成用户画像", "不要生成用户画像", "用户画像", "根据用户画像生成问卷", "生成用户画像和 SWOT", "生成用户画像分析报告"]) {
+      expect(requestsPersonaCanvas(input, T), input).toBe(false);
+    }
+  });
+
+  it("recovers three independent labeled lists with their headings and qualifiers, exactly once", () => {
+    const text = ["以下是三个示例", row("甲"), row("乙"), row("丙"), "以上有待验证"].join("\n\n");
+    const fixed = recoverPersonaCanvases(text, template);
+    const parts = [...fixed.matchAll(/```canvas\n([\s\S]*?)\n```/g)];
+    expect(parts).toHaveLength(3);
+    for (const [i, name] of ["甲", "乙", "丙"].entries()) {
+      const parsed = parseTemplateText(parts[i]![1]!);
+      expect(parsed.templateKey).toBe("persona");
+      expect(parsed.fields.get("角色")).toBe(name);
+      expect(parsed.fields.get("所在区域")).toBe("杭州");
+      expect(parsed.sections.get("用户描述")).toEqual(["通勤：" + name]);
+      expect(parsed.sections.get("需求")).toEqual(["缩短通勤时间（推理）"]);
+      expect(fixed).toContain("### " + name);
+    }
+    expect(fixed.startsWith("以下是三个示例")).toBe(true);
+    expect(fixed.endsWith("以上有待验证")).toBe(true);
+    expect(recoverPersonaCanvases(fixed, template)).toBe(fixed);
+  });
+
+  it("does not invent fields, swallow other prose, or transform code samples", () => {
+    const differentPeople = "- 用户描述：甲\n- 需求：甲\n\n- 角色：乙\n- 所在区域：杭州";
+    for (const text of [differentPeople, "信息不足", row("甲").split("\n").slice(0, -1).join("\n"), "```md\n" + row("甲") + "\n```", row("甲").replace("所在区域", "未发布字段")]) {
+      expect(recoverPersonaCanvases(text, template)).toBe(text);
+    }
   });
 });

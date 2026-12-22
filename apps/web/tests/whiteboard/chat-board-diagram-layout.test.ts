@@ -7,8 +7,9 @@ import { renderedDiagramLayout, diagramModelFromBoardObjects } from '../../lib/c
 import { renderedLayoutToCommands } from '../../../../packages/whiteboard-core/src/artifact-handoff';
 import { createWhiteboardDocument, executeCommands, readObjects } from '../../../../packages/whiteboard-core/src/document';
 import { modelToMermaid } from '@repo/fabric-markdown/mermaid-serializer';
+import { extractMermaidBlocks, wrapAsMermaidBlock } from '@repo/fabric-markdown/markdown';
 import { templateToModel, listTemplates } from '@repo/fabric-markdown/templates';
-import { personaToModel } from '@repo/fabric-markdown/diagrams/persona';
+import { personaToModel, PERSONA_FIELDS, PERSONA_SECTIONS } from '@repo/fabric-markdown/diagrams/persona';
 import type { DiagramModel } from '@repo/fabric-markdown/model';
 import type { WhiteboardOperationActor } from '@repo/contracts/whiteboard-operation';
 const actor: WhiteboardOperationActor = {kind:'human',actorId:'user',orgId:'org',role:'owner',scopes:['artifact:read','board:write'],delegatedBy:null};
@@ -25,6 +26,43 @@ function transport(model: DiagramModel) {
   return {layout,objects};
 }
 describe('Chat rendered model to canonical objects and editable source',()=>{
+  it('#8573 keeps three distinct personas from one reply editable on the same Board', () => {
+    const profiles = [
+      ['通勤租客', '靠近单位', '实测通勤', '换乘时间长', '节约时间', '公交线路'],
+      ['首套购房者', '控制月供', '比较贷款', '预算不确定', '稳定居住', '利率变化'],
+      ['改善型家庭', '增加居住空间', '周末看房', '置换周期长', '照顾家人', '无障碍设施'],
+    ];
+    const reply = profiles.map(notes => wrapAsMermaidBlock([
+      '模板: persona',
+      ...PERSONA_FIELDS.map(field => `${field}: ${field === '姓名' ? notes[0] : field === '区域' ? '杭州' : '未知'}`),
+      ...PERSONA_SECTIONS.map((section, i) => `## ${section}\n- ${notes[i]}（待验证）`),
+    ].join('\n'), 'canvas')).join('\n\n');
+    const blocks = extractMermaidBlocks(reply);
+    expect(blocks).toHaveLength(3);
+    const doc = createWhiteboardDocument();
+    try {
+      const layouts = blocks.map(({ code, closed }, i) => {
+        expect(closed).toBe(true);
+        const model = templateToModel(code);
+        const layout = renderedDiagramLayout(model, `persona-${i}`, 'org', 'artifact-v1:1');
+        expect(layout.diagramKind).toBe('persona');
+        executeCommands(doc, renderedLayoutToCommands(layout, actor, 'org', { x: 2000 * i, y: 0 }), 'chat-personas');
+        return layout;
+      });
+      const objects = readObjects(doc);
+      layouts.forEach(({ artifactId }, i) => {
+        const restored = diagramModelFromBoardObjects(objects, artifactId);
+        const markdown = modelToMermaid(restored);
+        expect(markdown).toContain('区域: 杭州');
+        const source = new TextEncoder().encode(wrapAsMermaidBlock(markdown, 'persona'));
+        expect(layouts.filter(layout => artifactSourceMatchesLayout(source, layout))).toEqual([layouts[i]]);
+        expect(restored.nodes.filter(node => node.shape === 'sticky').map(node => node.label))
+          .toEqual(profiles[i]!.map(note => `${note}（待验证）`));
+      });
+    } finally {
+      doc.destroy();
+    }
+  });
   it.each([['flowchart',flow],['sequence',sequence],['persona',persona]] as const)('roundtrips %s through a real Y.Doc preserving all text, source identities, layout and relationships',(_family,model)=>{
     const {layout,objects}=transport(model);
     expect(artifactSourceMatchesLayout(new TextEncoder().encode(`\`\`\`${model.kind==='template'?'persona':'mermaid'}\n${modelToMermaid(model)}\n\`\`\``),layout)).toBe(true);

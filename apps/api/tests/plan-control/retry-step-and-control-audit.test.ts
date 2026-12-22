@@ -17,6 +17,7 @@ import { resumePlanRun } from "../../src/application/plan-control/resume-plan-ru
 import { ingestEnginePlanSnapshot } from "../../src/application/plan-control/ingest-engine-plan-snapshot";
 import { DeepAgentEngineRunController } from "../../src/infrastructure/plan-control/deep-agent-engine-run-controller";
 import { AcceptMessagePlanRunCreator } from "../../src/infrastructure/plan-control/accept-message-plan-run-creator";
+import { catalogMarkPublished } from "../../src/infrastructure/ai-catalog/catalog-publication-ledger";
 import { PLAN_LEDGER_REPOSITORY, type PlanLedgerRepository, type PlanRunStatusReader } from "../../src/application/plan-control/ports";
 import { PROVENANCE_WRITER, type ProvenanceWriter } from "../../src/application/provenance/ports";
 import { DATABASE_PORT } from "../../src/application/ports/database.port";
@@ -108,9 +109,10 @@ async function startDeepAgentFake(): Promise<{ port: number; runBodies: unknown[
 
 async function addPublishedAgentVersion(): Promise<void> {
   await asApp(ORG, async (c) => {
+    await c.query("SELECT set_config('app.current_user_id',$1,true)", [ACTOR]);
     await c.query(
-      `INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at)
-       VALUES ($1,$2,$3,$4,'enabled',$5,now(),now()) ON CONFLICT DO NOTHING`,
+      `INSERT INTO agents (id,org_id,stable_name,name,status,creator_id,created_at,updated_at,publish_state,visibility)
+       VALUES ($1,$2,$3,$4,'enabled',$5,now(),now(),'运行中','全组织可用') ON CONFLICT DO NOTHING`,
       [AGENT, ORG, AGENT, AGENT, ACTOR],
     );
     await c.query(
@@ -122,6 +124,7 @@ async function addPublishedAgentVersion(): Promise<void> {
         "You are the F976 retry/audit test agent.", DEEP_AGENT_PROVIDER_NAME, "deep-agent", ACTOR],
     );
     await c.query("UPDATE agents SET published_version_id=$1 WHERE id=$2 AND org_id=$3", [AGENT_VERSION, AGENT, ORG]);
+    await catalogMarkPublished(c, "agent", AGENT, AGENT_VERSION, ACTOR, ORG, "internal");
   });
 }
 
@@ -197,10 +200,10 @@ beforeEach(async () => {
   await addPublishedAgentVersion();
 });
 
-async function seedRun(status: string): Promise<string> {
+async function seedRun(status: string, body = "帮我做一件事", authorId = ACTOR): Promise<string> {
   const runId = `run-${randomUUID()}`;
   const messageId = `msg-${randomUUID()}`;
-  await addChatMessage({ orgId: ORG, id: messageId, threadId: THREAD, body: "帮我做一件事", authorId: ACTOR });
+  await addChatMessage({ orgId: ORG, id: messageId, threadId: THREAD, body, authorId });
   await asApp(ORG, (c) =>
     c.query(
       `INSERT INTO agent_runs
@@ -214,6 +217,14 @@ async function seedRun(status: string): Promise<string> {
     ),
   );
   return runId;
+}
+
+async function inputForRun(runId: string) {
+  const result = await asApp(ORG, c => c.query<{ body: string }>(
+    `SELECT m.body FROM agent_runs r JOIN chat_messages m ON m.org_id=r.org_id AND m.id=r.input_message_id
+      WHERE r.id=$1 AND m.thread_id=$2 AND m.author_id=$3`, [runId, THREAD, ACTOR],
+  ));
+  return result.rows[0]?.body;
 }
 
 async function auditRow(id: string): Promise<{ actor_id: string; detail: Record<string, unknown> } | undefined> {
@@ -247,6 +258,7 @@ describe("UC-10 retryPlanStep：该 step 及其后续置回 pending，起新一�
     );
     expect(out.runId).toBeTruthy();
     expect(out.auditEventId).toBeTruthy();
+    expect(await inputForRun(out.runId)).toContain("请从计划中标记为待办的步骤继续执行");
 
     const after = await planLedger.getLatest(toOrgId(ORG), THREAD);
     expect(after!.revision).toBe(ingested.revision + 1);
@@ -273,7 +285,8 @@ describe("UC-10 retryPlanStep：该 step 及其后续置回 pending，起新一�
   // `getLatestWithin === null` 一律抛 PLAN_STEP_NOT_FOUND，于是这种失败在
   // 契约层面就没有任何恢复动作可调用——用户遇到失败没有入口。
   it("失败的 run + 账本为空 + planStepId=null：不抛错，直接起一轮新 run（整轮重试）", async () => {
-    await seedRun("failed");
+    const original = "生成3个本地用户画像\n保留原始假设";
+    await seedRun("failed", original);
     expect(await planLedger.getLatest(toOrgId(ORG), THREAD)).toBeNull();
 
     const beforeCount = deepAgent.runBodies.length;
@@ -283,8 +296,34 @@ describe("UC-10 retryPlanStep：该 step 及其后续置回 pending，起新一�
     );
     expect(out.runId).toBeTruthy();
     expect(out.auditEventId).toBeTruthy();
+    expect(await inputForRun(out.runId)).toBe(original);
     await waitForNewRunBody(beforeCount);
   }, 30_000);
+
+  it("旧版连续整轮重试有对应审计时，还原失败输入而非合成提示", async () => {
+    const original = "生成3个本地用户画像";
+    await seedRun("failed", original);
+    for (let i = 0; i < 2; i++) {
+      const runId = await seedRun("failed", "（用户已请求重试这次失败的任务，请重新执行。）");
+      await provenance.append({
+        orgId: toOrgId(ORG), actorId: ACTOR, type: "human-edited", target: { kind: "thread", id: THREAD },
+        detail: { action: "retryPlanStep", planStepId: null, revision: 0, runId },
+      });
+    }
+    const before = deepAgent.runBodies.length;
+    const out = await retryPlanStep({ db, repo: planLedger, runs: planLedger, runCreator }, provenance,
+      { orgId: toOrgId(ORG), threadId: THREAD, actorId: ACTOR, planStepId: null });
+    expect(await inputForRun(out.runId)).toBe(original);
+    await waitForNewRunBody(before);
+  }, 30_000);
+
+  it("不跳过其他成员的失败任务去重发自己的旧消息", async () => {
+    await seedRun("failed", "自己的旧请求");
+    await seedRun("failed", "其他成员的请求", "another-user");
+    await expect(retryPlanStep({ db, repo: planLedger, runs: planLedger, runCreator }, provenance,
+      { orgId: toOrgId(ORG), threadId: THREAD, actorId: ACTOR, planStepId: null },
+    )).rejects.toMatchObject({ code: "NO_ACTIVE_RUN" });
+  });
 
   it("失败的 run + 有计划 + planStepId=null：全部步骤回 pending（从头重试整轮）", async () => {
     const ingested = await ingestEnginePlanSnapshot(planLedger, {

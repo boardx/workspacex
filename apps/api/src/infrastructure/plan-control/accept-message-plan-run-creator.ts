@@ -15,6 +15,8 @@
 import { PlanEditError } from "../../application/plan-control/plan-edit-errors";
 import { randomUUID } from "node:crypto";
 import { acceptHumanMessage } from "../../application/chat/message-roundtrip";
+import { resolveVisibility } from "../../application/chat/resolve-visibility";
+import { discloseDecided, guard, isDisclosed } from "../../application/security/permission-filter";
 import type {
   ChatMessageCommandRepository, EnabledSkillVersionReader, PublishedAgentReader, ThreadMountedSkillReader,
 } from "../../application/chat/message-command-ports";
@@ -68,9 +70,48 @@ export interface AcceptMessagePlanRunCreatorDeps extends GenerateThreadTitleDeps
  * derived from `(threadId, basedOnRevision)`, left as a follow-up rather than claimed.
  */
 export const PLAN_CONFIRMATION_MESSAGE_TEXT = "（用户已确认当前计划，请按计划执行。）";
+const LEGACY_TASK_RETRY = "（用户已请求重试这次失败的任务，请重新执行。）";
 
 export class AcceptMessagePlanRunCreator implements PlanRunCreator {
   constructor(private readonly deps: AcceptMessagePlanRunCreatorDeps) {}
+
+  readonly readTaskRetryText: NonNullable<PlanRunCreator["readTaskRetryText"]> = async (db, input) => {
+    const { orgId, threadId, actorId, agentId, runId } = input;
+    const thread = await this.deps.chat.findThreadFacts(orgId, threadId);
+    if (!thread) return null;
+    const access = await resolveVisibility(this.deps, { orgId, threadId, userId: actorId, projectId: thread.projectId });
+    if (access.kind !== "allow" || access.actor.projectRole === "observer" || access.thread.archived) return null;
+
+    // A failed run can itself be a legacy retry. Keep every intervening run as a
+    // boundary, including a different author's turn. Only an audited retry may
+    // advance to its immediate predecessor. Never take the last non-empty text.
+    const guarded = await db.withTenant(orgId, async s => {
+      const { rows } = await s.query<{ id: string; body: string | null; legacy_retry: boolean }>(
+        `SELECT r.id, m.body,
+                CASE WHEN m.body=$5 THEN EXISTS (
+                  SELECT 1 FROM provenance_events e
+                   WHERE e.org_id=$1 AND e.target_kind='thread' AND e.target_id=$2 AND e.actor_id=$3
+                     AND e.type='human-edited' AND e.detail->>'runId'=r.id
+                     AND e.detail @> '{"action":"retryPlanStep","planStepId":null}'::jsonb
+                ) ELSE false END AS legacy_retry
+           FROM agent_runs r
+           LEFT JOIN chat_messages m ON m.org_id=r.org_id AND m.thread_id=r.thread_id AND m.id=r.input_message_id
+             AND m.author_kind='human' AND m.author_id=$3 AND NOT m.raw_transcript AND NOT m.review_pending
+             AND m.visibility_scope IS NULL AND r.status='failed' AND r.agent_id=$4
+          WHERE r.org_id=$1 AND r.thread_id=$2
+          ORDER BY r.created_at DESC, r.id DESC LIMIT 16`,
+        [orgId, threadId, actorId, agentId, LEGACY_TASK_RETRY],
+      );
+      return guard({ kind: "project", id: thread.projectId ?? `personal:${threadId}` }, rows);
+    });
+    const result = discloseDecided(guarded, access.base);
+    if (!isDisclosed(result) || result.payload[0]?.id !== runId) return null;
+    const source = result.payload.find(row => !row.legacy_retry);
+    if (source?.body == null) return null;
+    // Preserve the existing continuation for attachment-only turns. Their
+    // consumed upload IDs remain bound to the original message.
+    return source.body.trim() ? source.body : LEGACY_TASK_RETRY;
+  };
 
   async resumeCheckpoint(input: { readonly orgId: OrgId; readonly threadId: string;
     readonly actorId: string; readonly runId: string }): Promise<PlanRunCreatorOutput> {
@@ -88,6 +129,9 @@ export class AcceptMessagePlanRunCreator implements PlanRunCreator {
 
   async createConfirmedRun(input: PlanRunCreatorInput): Promise<PlanRunCreatorOutput> {
     const latestRun = await this.deps.runs.getLatestRun(input.orgId, input.threadId);
+    if (input.retryOfRunId && (latestRun?.runId !== input.retryOfRunId || latestRun.status !== "failed")) {
+      throw new PlanEditError("NO_ACTIVE_RUN");
+    }
     if (latestRun === null) {
       // No prior run on this thread means no agent ever produced a plan here -- confirming
       // a plan on a thread nothing has ever run on is not a state UC-7's precondition

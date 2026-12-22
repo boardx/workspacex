@@ -80,6 +80,8 @@ import type { AgentRunContextSnapshotPort, ContextLayerStatus } from "./context-
 import {
   buildToolTraceMessage, TOOL_TRACE_RUN_LIMIT, type ToolTraceContextPort,
 } from "./tool-trace-context";
+import { requestsPersonaCanvas, recoverPersonaCanvases } from "../../domain/canvas/persona-reply";
+import type { PersonaTemplateFields } from "../../domain/canvas/persona-summary";
 import { normalizeCanvasFenceSections, normalizeCanvasFenceTemplateKeys, type CanvasTemplateShape } from "../../domain/canvas/normalize-fence-template-key";
 import { buildCanvasTemplateGuidance, selectGuidanceTemplates, templateSectionNames, type CanvasTemplateGuidancePort } from "./canvas-template-guidance";
 import type { SkillSandboxPort } from "../skill/skill-sandbox-port";
@@ -500,6 +502,7 @@ async function executeClaimed(
   // 数字人能力（决策 B）：带工具型能力（Workflow 白名单 / 挂载 Skill）的 run 改走 deep-agent 运行时，
   // 模型仍是钉住的那个。普通 run 原样（同一对象）。见 capability-runtime-routing.ts。
   const run = await routeCapabilityRun(deps, orgId, claimedRun);
+  let requestedPersona: PersonaTemplateFields | undefined;
   let publishedCanvasTemplates: readonly CanvasTemplateShape[] | null = null;
   // #3749 R2：本轮不给模型看见的工具（画布请求排除 skill 工具，见下方赋值处的头注）。
   let excludedTools: readonly string[] | undefined;
@@ -581,8 +584,14 @@ async function executeClaimed(
         const templates = await deps.canvasTemplates.listPublished(orgId, run.requesterUserId);
         // the correction table always sees the whole library; only the PROMPT is narrowed
         publishedCanvasTemplates = templates.map((t) => ({ key: t.key, displayName: t.displayName, ...templateSectionNames(t) }));
+        // Only narrow the format for a direct persona request. Keep cloud tools
+        // and the caller's normal skill/permission checks available for research.
+        const persona = !isAidtTurn && requestsPersonaCanvas(run.inputText, templates)
+          ? templates.find(t => t.key === "persona") : undefined;
+        requestedPersona = persona && templateSectionNames(persona);
         canvasGuidance = buildCanvasTemplateGuidance(
-          selectGuidanceTemplates(templates, { mode: deps.canvasTemplates.mode ?? "all", text: run.inputText }),
+          persona ? [persona] : selectGuidanceTemplates(templates, { mode: deps.canvasTemplates.mode ?? "all", text: run.inputText }),
+          { personaRequested: !!persona },
         );
       } catch (e) {
         deps.log("agent run canvas template guidance read failed, continuing without it", {
@@ -608,7 +617,7 @@ async function executeClaimed(
     system = buildSystemPrompt(instructions, catalogSkills, canvasGuidance, systemPromptMode, {
       // same switch as the canvas dictionary: in `matched` mode the mermaid rules ride along
       // only when the message asks for a diagram (#3749 B1.2)
-      visualization: (deps.canvasTemplates?.mode ?? "all") === "all" || mentionsDiagramIntent(run.inputText),
+      visualization: !requestedPersona && ((deps.canvasTemplates?.mode ?? "all") === "all" || mentionsDiagramIntent(run.inputText)),
       remember: !durableMemoryDisabled && !canvasRequested && !readOnlyIntroduction,
     });
     system = `${isAidtTurn ? system : await appendRoleCapabilityContext(system, deps, orgId, run)}\n\n${professionalOutputGuidance(contextStartedAt)}`;
@@ -1318,6 +1327,11 @@ async function executeClaimed(
   // 人类决策 B（2026-09-17）：小模型会把 ```canvas 的『模板: <key>』自造成 user-portrait 之类，
   // 网页端「不猜」未知 key 就不渲染。写回前用本次 run 读到的已发布模板做一次**确定性**校正
   // （精确名 / 显示名 / 归一化 / 单义别名），命中才改、改了就记日志；校不出的原样留给网页端如实报错。
+  if (requestedPersona) {
+    const recovered = recoverPersonaCanvases(text, requestedPersona);
+    if (recovered !== text) deps.log("persona lists converted to canvases before write-back", { runId: run.runId });
+    text = recovered;
+  }
   if (publishedCanvasTemplates && publishedCanvasTemplates.length > 0) {
     const normalized = normalizeCanvasFenceTemplateKeys(text, publishedCanvasTemplates);
     if (normalized.corrections.length > 0) {
