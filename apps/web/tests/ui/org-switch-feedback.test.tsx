@@ -344,6 +344,7 @@ describe("所有模块共用无横向顶栏的壳层", () => {
     fireEvent.keyDown(screen.getByTestId("org-menu-mobile"), { key: "Escape" });
     fireEvent.pointerDown(screen.getByTestId("rail-profile-menu-mobile"), { button: 0 });
     expect(screen.getByTestId("rail-personal-menu-mobile")).toBeTruthy();
-    expect(screen.getByRole("menuitemradio", { name: "English" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "反馈草稿" })).toHaveAttribute("href", "/studio/feedback-drafts");
+    expect(screen.queryByRole("menuitemradio")).toBeNull();
   });
 });

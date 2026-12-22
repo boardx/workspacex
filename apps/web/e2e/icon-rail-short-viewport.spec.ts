@@ -62,8 +62,10 @@ test.describe("IconRail 短视口三段布局", () => {
       const scroll = page.getByTestId("rail-scroll");
       const links = page.locator('[data-testid="rail-scroll"] a[data-testid^="rail-"]');
       const count = await links.count();
-      // 所有有权一级入口直接出现在栏内，包括原收纳入口。
-      expect(count).toBeGreaterThanOrEqual(14);
+      // 校验固定入口，AIDT 和后台入口随环境及权限变化。
+      const expected = ["home", "chat", "consulting", "whiteboard", "research", "interview", "recording", "survey", "design-workbench", "brain"];
+      const ids = await links.evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+      expect(ids).toEqual(expect.arrayContaining(expected.map((key) => `rail-${key}`)));
       for (let i = 0; i < count; i++) {
         await links.nth(i).scrollIntoViewIfNeeded();
         await expect(links.nth(i)).toBeInViewport();
@@ -114,9 +116,9 @@ test.describe("IconRail 短视口三段布局", () => {
       await page.evaluate(() => document.documentElement.classList.remove("dark"));
 
       // Enter 真的导航
-      const target = page.getByTestId("rail-projects");
+      const target = page.getByTestId("rail-home");
       const href = await target.getAttribute("href");
-      if (!href) throw new Error("rail-projects 没有 href");
+      if (!href) throw new Error("rail-home 没有 href");
       await target.focus();
       await page.keyboard.press("Enter");
       await page.waitForURL((u) => u.pathname === href, { timeout: 30_000 });
@@ -137,7 +139,8 @@ test.describe("IconRail 短视口三段布局", () => {
       await expect(page.getByTestId("rail-agent-directory")).toHaveCount(0);
       await expect(page.getByTestId("rail-work-skill-catalog")).toHaveCount(0);
       if (height === 900) await page.screenshot({ path: testInfo.outputPath("labeled-navigation.png") });
-      for (const key of ["whiteboard", "recording", "survey", "design-workbench", "feedback-drafts"]) {
+      await expect(page.getByTestId("rail-feedback-drafts")).toHaveCount(0);
+      for (const key of ["whiteboard", "recording", "survey", "design-workbench"]) {
         const link = page.getByTestId(`rail-${key}`);
         await link.scrollIntoViewIfNeeded();
         await expect(link).toBeInViewport();
@@ -153,6 +156,7 @@ test.describe("IconRail 短视口三段布局", () => {
     await expect(menu).toBeVisible();
     inViewport(await menu.boundingBox(), 380);
     await expect(page.getByTestId("personal-menu-profile")).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "反馈草稿" })).toHaveAttribute("href", "/studio/feedback-drafts");
   });
 
   test("反证：还原修复前布局（中段不滚动）后头像掉出 380px 视口——断言不是空转", async ({ page }) => {

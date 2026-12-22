@@ -83,6 +83,23 @@ it("uses the same recording name in the app directory and browser title", () => 
   expect(document.title).toBe("录音转写");
 });
 
+it("keeps the drafts title and mobile language switch outside the personal menu", () => {
+  route.pathname = "/studio/feedback-drafts";
+  render(
+    <I18nProvider initialLocale="zh-CN">
+      <BrowserTitleProvider><MobileTabs viewer={{ orgName: "远洋", orgRole: "member" }} /></BrowserTitleProvider>
+    </I18nProvider>,
+  );
+  expect(document.title).toBe("反馈草稿");
+  expect(screen.getByTestId("mobile-tab-me")).toHaveAttribute("aria-current", "page");
+  fireEvent.click(screen.getByTestId("mobile-apps"));
+  const directory = within(screen.getByTestId("mobile-app-directory"));
+  expect(directory.queryByRole("link", { name: "反馈草稿" })).toBeNull();
+  fireEvent.click(directory.getByTestId("mobile-language-toggle"));
+  expect(document.title).toBe("Feedback drafts");
+  expect(directory.getByTestId("mobile-language-toggle")).toHaveTextContent("中文");
+});
+
 it("keeps organization settings within the administration destination for administrators", () => {
   route.pathname = "/org-admin/profile";
   render(<I18nProvider initialLocale="zh-CN"><MobileTabs viewer={{ orgName: "测试组织", orgRole: "admin" }} /></I18nProvider>);

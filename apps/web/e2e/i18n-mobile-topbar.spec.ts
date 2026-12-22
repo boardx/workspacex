@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { SELF_SERVICE_PROFILE_E2E } from "./self-service-profile-fixture";
+import { setShellLocale } from "./shell-locale";
 
-test("Account language controls remain operable without a shared header without losing an unsaved profile draft", async ({ page }, testInfo) => {
+test("Switching language outside the account menu preserves an unsaved profile draft", async ({ page }, testInfo) => {
   await page.goto("/login");
   await page.getByTestId("login-email").fill(SELF_SERVICE_PROFILE_E2E.topbarEmail);
   await page.getByTestId("login-password").fill(SELF_SERVICE_PROFILE_E2E.topbarPassword);
@@ -15,13 +16,15 @@ test("Account language controls remain operable without a shared header without 
   await expect(page.getByTestId("shell-topbar")).toHaveCount(0);
   for (const width of [320, 375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const locale of ["zh-CN", "en"]) {
+    for (const locale of ["zh-CN", "en"] as const) {
+      await setShellLocale(page, locale);
       const account = page.getByTestId(width < 768 ? "rail-profile-menu-mobile" : "rail-profile-menu");
       await expect(account).toBeInViewport({ ratio: 1 });
       await account.click();
       const menu = page.getByTestId(width < 768 ? "rail-personal-menu-mobile" : "rail-personal-menu");
-      await menu.getByRole("menuitemradio", { name: locale === "en" ? "English" : "简体中文", exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect(menu.getByRole("menuitem", { name: locale === "en" ? "Feedback drafts" : "反馈草稿" }))
+        .toHaveAttribute("href", "/studio/feedback-drafts");
+      await expect(menu.getByRole("menuitemradio")).toHaveCount(0);
       await expect(input).toHaveValue(draft);
       await page.keyboard.press("Escape");
       if (width < 768) {

@@ -14,7 +14,7 @@ import { navSegmentsForViewer } from "@/lib/navigation";
 
 const IDENTITY = { ...mockIdentity("org-yuanyang", null), orgRole: "admin" as const };
 const ORGS = MOCK_ORGS.map((o) => ({ id: o.id, label: o.name }));
-const OVERFLOW_KEYS = ["whiteboard", "recording", "survey", "design-workbench", "feedback-drafts"];
+const OVERFLOW_KEYS = ["whiteboard", "recording", "survey", "design-workbench"];
 
 function renderRail() {
   return render(
@@ -29,6 +29,11 @@ describe("IconRail 带名称的应用导航", () => {
     const rail = screen.getByTestId("rail-scroll");
     const items = navSegmentsForViewer({ orgName: "x", orgRole: "admin", platformOperator: false }).flatMap(s => s.items);
     for (const item of items) {
+      // 项目已归入个人菜单的测试功能。
+      if (item.key === "projects") {
+        expect(screen.queryByTestId("rail-projects")).toBeNull();
+        continue;
+      }
       const link = within(rail).getByTestId(`rail-${item.key}`);
       expect(screen.getAllByTestId(`rail-${item.key}`)).toHaveLength(1);
       expect(link.getAttribute("aria-label")).toBeTruthy();
@@ -36,6 +41,7 @@ describe("IconRail 带名称的应用导航", () => {
       expect(link.querySelector("svg")).not.toBeNull();
     }
     for (const key of OVERFLOW_KEYS) expect(within(rail).getByTestId(`rail-${key}`)).toBeTruthy();
+    expect(screen.queryByTestId("rail-feedback-drafts")).toBeNull();
     expect(screen.queryByTestId("rail-agent-directory")).toBeNull();
     expect(screen.queryByTestId("rail-work-skill-catalog")).toBeNull();
     expect(screen.queryByTestId("rail-more")).toBeNull();

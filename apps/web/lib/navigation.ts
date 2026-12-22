@@ -49,6 +49,11 @@ import {
 /** Personal account navigation; rendered once in PersonalMenu, independent of channel configuration. */
 export const PERSONAL_BILLING_ENTRY = { href: "/billing", label: "额度与订阅", icon: CreditCard };
 
+/** 所有用户从个人菜单访问自己的草稿，平台后台另有独立入口。 */
+export const PERSONAL_FEEDBACK_DRAFTS_ENTRY: NavItem = {
+  key: "feedback-drafts", label: "反馈草稿", href: "/studio/feedback-drafts", icon: FilePenLine, ucRefs: ["17-gov/uc-17-8"],
+};
+
 export function isNavDestination(pathname: string, href: string): boolean {
   const path = href.split("?", 1)[0];
   // The organization directory and its existing overview/quota routes share one rail entry.
@@ -208,15 +213,6 @@ export const NAV_SEGMENTS: NavSegment[] = [
       //   本身不下线，平台运维仍从后台管理它——STUDIO 这条是新增的独立入口，不是去重场景，
       //   因此不适用本文件其余条目「同一事实只留一个入口」的先例。
       { key: "design-workbench", label: "设计", href: "/studio/design-workbench", icon: PenTool, ucRefs: ["17-gov/uc-17-8"] },
-      // 束: feedback-drafts —— issue #3339 人类反馈：反馈草稿此前只挂在「平台后台」
-      //   （`/platform-admin/feedback-drafts`），但草稿的 API/契约本就是「owner 私有」
-      //   （`packages/contracts/src/feedback-loop.ts` 头注），后端从未有 admin-only
-      //   门控。这里照搬「设计」条目上面的同一先例（2026-09-04/05 人类裁决）：加一条
-      //   独立顶层入口 `/studio/feedback-drafts`（`app/studio/feedback-drafts/page.tsx`，
-      //   不套 `AdminNav`，复用同一个真栈组件 `DesignLoopDraftsScreen`），让全体终端用户
-      //   都能新建/保存/修改自己的草稿。`AdminNav` 里 `/platform-admin/feedback-drafts`
-      //   本身不下线，平台运维仍从后台看全部草稿——这条是新增的独立入口，不是去重场景。
-      { key: "feedback-drafts", label: "反馈草稿", href: "/studio/feedback-drafts", icon: FilePenLine, ucRefs: ["17-gov/uc-17-8"] },
     ],
   },
   {
@@ -452,10 +448,11 @@ export const FILES_NAV: NavItem = {
   ucRefs: ["22-files/uc-22-1", "22-files/uc-22-2", "22-files/uc-22-3", "22-files/uc-22-4"],
 };
 
-/** 一级 + 二级 + 文件入口的**扁平**清单（含 children，别再手抄第二份）。 */
+/** 供浏览器标题等使用的扁平清单，包含移出一级导航的个人草稿入口。 */
 export const ALL_NAV_ITEMS: NavItem[] = [
   ...NAV_SEGMENTS.flatMap((s) => s.items).flatMap((i) => [i, ...(i.children ?? [])]),
   FILES_NAV,
+  PERSONAL_FEEDBACK_DRAFTS_ENTRY,
 ];
 
 /** 一级导航项（`IconRail` 画的就是它）—— 断言「某项不在一级」时用它，别用字符串搜页面。 */
