@@ -1,26 +1,27 @@
 /**
- * issue #3339（2026-09-10 人类反馈）：反馈草稿从「后台专属」改为全体终端用户可用的
- * 顶层功能。断的是这次改动的用户可见部分：
- *   ① 顶层导航 STUDIO 段有「反馈草稿」一级入口，指向独立路由 /studio/feedback-drafts
- *      （不是只能从 /platform-admin 敲 URL 进）。
+ * 反馈草稿对所有用户开放（#3339），入口移到个人菜单（#8592）。
+ *   ① 个人菜单指向独立路由 /studio/feedback-drafts，创作工具不再重复展示。
  *   ② 该路由的页面组件（`StudioFeedbackDraftsScreen`）渲染的是与平台后台完全同一个
  *      真栈组件 `DesignLoopDraftsScreen`——草稿数据/交互不是另起一份影子实现。
  *   ③ `/platform-admin/feedback-drafts` 原入口不下线（平台运维仍可从后台查看）。
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { NAV_SEGMENTS } from "@/lib/navigation";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { TOP_LEVEL_NAV_ITEMS } from "@/lib/navigation";
+import { PersonalMenu } from "@/components/shell/personal-menu";
+import { I18nProvider } from "@/lib/i18n/provider";
 
 afterEach(() => cleanup());
 
-describe("issue #3339：反馈草稿顶层入口", () => {
-  it("① STUDIO 段声明「反馈草稿」一级导航项，指向独立路由", () => {
-    const studio = NAV_SEGMENTS.find((s) => s.key === "studio");
-    expect(studio).toBeTruthy();
-    const item = studio!.items.find((i) => i.key === "feedback-drafts");
-    expect(item).toBeTruthy();
-    expect(item!.href).toBe("/studio/feedback-drafts");
-    expect(item!.label).toBe("反馈草稿");
+describe("反馈草稿个人入口", () => {
+  it.each([["zh-CN", "反馈草稿"], ["en", "Feedback drafts"]] as const)("① %s 个人菜单中有唯一入口，一级导航不重复", (locale, name) => {
+    expect(TOP_LEVEL_NAV_ITEMS.some((item) => item.href === "/studio/feedback-drafts")).toBe(false);
+    render(<I18nProvider initialLocale={locale}><PersonalMenu avatarInitial="A" /></I18nProvider>);
+    fireEvent.pointerDown(screen.getByTestId("rail-profile-menu"), { button: 0 });
+    const menu = within(screen.getByTestId("rail-personal-menu"));
+    expect(menu.getByRole("menuitem", { name })).toHaveAttribute("href", "/studio/feedback-drafts");
+    expect(menu.queryByRole("menuitemradio")).toBeNull();
+    expect(menu.queryByText(/^(语言|Language|简体中文|English)$/)).toBeNull();
   });
 
   it("② StudioFeedbackDraftsScreen 复用平台后台同一个真栈屏组件（不是另起影子实现）", async () => {

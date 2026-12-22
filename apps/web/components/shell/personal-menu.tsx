@@ -1,13 +1,14 @@
 "use client";
 import { useI18n } from "@/lib/i18n/provider";
-import { isLocale } from "@/lib/i18n/locale";
+import { navigationLabel } from "@/lib/i18n/navigation";
 import * as React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { BarChart3, BrainCircuit, FlaskConical, FolderKanban, LogOut, MessageSquare, User } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
-import { PERSONAL_BILLING_ENTRY } from "@/lib/navigation";
+import { PERSONAL_BILLING_ENTRY, PERSONAL_FEEDBACK_DRAFTS_ENTRY } from "@/lib/navigation";
 
 /**
  * 左下角头像 → 个人菜单（下拉，2026-08-09 信息架构调整）。
@@ -30,7 +31,9 @@ import { PERSONAL_BILLING_ENTRY } from "@/lib/navigation";
 export function PersonalMenu({
   avatarInitial, onLogout, testIdSuffix = "",
 }: { avatarInitial: string; onLogout?: () => void; testIdSuffix?: string }) {
-  const { t, locale, setLocale } = useI18n();
+  const { t, locale } = useI18n();
+  const drafts = PERSONAL_FEEDBACK_DRAFTS_ENTRY;
+  const draftsActive = usePathname() === drafts.href;
   const [open, setOpen] = React.useState(false);
   return (
     <Menu open={open} onOpenChange={setOpen}>
@@ -50,7 +53,7 @@ export function PersonalMenu({
         sideOffset={8}
         aria-label={t("ui.accountMenu")}
         data-testid={`rail-personal-menu${testIdSuffix}`}
-        className="w-48"
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-48 overflow-y-auto"
       >
         <MenuItem asChild data-testid="personal-menu-profile-item">
           <Link href="/profile" data-testid="personal-menu-profile" className="gap-2">
@@ -71,6 +74,17 @@ export function PersonalMenu({
             {t("ui.creditsAndSubscription")}
           </Link>
         </MenuItem>
+        <MenuItem asChild>
+          <Link
+            href={drafts.href}
+            data-testid="personal-menu-feedback-drafts"
+            aria-current={draftsActive ? "page" : undefined}
+            className="gap-2 aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+          >
+            <drafts.icon aria-hidden className="h-3.5 w-3.5" />
+            {navigationLabel(drafts.key, drafts.label, t)}
+          </Link>
+        </MenuItem>
         <MenuSeparator />
         <MenuLabel className="inline-flex items-center gap-1.5" data-testid="personal-menu-beta-label">
           <FlaskConical aria-hidden className="h-3 w-3" />
@@ -88,12 +102,6 @@ export function PersonalMenu({
             {locale === "zh-CN" ? "项目" : "Projects"}
           </Link>
         </MenuItem>
-        <MenuSeparator />
-        <MenuLabel>{t("common.language")}</MenuLabel>
-        <MenuRadioGroup value={locale} onValueChange={(next) => { if (isLocale(next)) setLocale(next); }}>
-          <MenuRadioItem value="zh-CN" lang="zh-CN">简体中文</MenuRadioItem>
-          <MenuRadioItem value="en" lang="en">English</MenuRadioItem>
-        </MenuRadioGroup>
         <MenuSeparator />
         <MenuItem asChild onSelect={(e) => e.preventDefault()}>
           <ThemeToggle testId="personal-menu-theme" className="rounded-md" />

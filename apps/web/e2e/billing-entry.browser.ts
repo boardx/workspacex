@@ -64,12 +64,21 @@ test("个人入口键盘可达，账户服务未开放时真实提示，三档�
   await expect(page.getByTestId("personal-menu-usage-item")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByTestId("personal-menu-billing")).toBeFocused();
+  const intermediateItems = ["personal-menu-feedback-drafts", "personal-menu-beta-messages", "personal-menu-beta-projects"];
+  for (const id of intermediateItems) {
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
   await page.keyboard.press("ArrowDown");
   await expect(page.getByTestId("personal-menu-theme")).toBeFocused();
   const theme = await page.getByTestId("personal-menu-theme").getAttribute("aria-pressed");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("rail-personal-menu")).toBeVisible();
   await expect(page.getByTestId("personal-menu-theme")).not.toHaveAttribute("aria-pressed", theme!);
+  for (const id of intermediateItems.reverse()) {
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
   await page.keyboard.press("ArrowUp");
   await expect(page.getByTestId("personal-menu-billing")).toBeFocused();
   await page.keyboard.press("Enter");

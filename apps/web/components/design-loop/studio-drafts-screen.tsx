@@ -5,7 +5,7 @@ import { useFeedback } from "@/components/feedback/feedback-provider";
 import { DesignLoopDraftsScreen } from "./drafts-screen";
 
 /**
- * 反馈草稿——面向全体终端用户的顶层入口（issue #3339）。
+ * 反馈草稿——面向全体终端用户的个人菜单入口。
  *
  * 背景：草稿的 API/契约本就是「owner 私有」（`packages/contracts/src/feedback-loop.ts`
  * 头注「反馈草稿（提交人私有）」），后端从未有 admin-only 门控——`ownerId` 恒取

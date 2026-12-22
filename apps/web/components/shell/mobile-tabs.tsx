@@ -4,13 +4,14 @@ import { localizeNavigation, navigationLabel } from "@/lib/i18n/navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutGrid, ListTodo, User } from "lucide-react";
-import { isNavDestination, navSegmentsForViewer, PERSONAL_BILLING_ENTRY, TOP_LEVEL_NAV_ITEMS, type NavViewer } from "@/lib/navigation";
+import { isNavDestination, navSegmentsForViewer, PERSONAL_BILLING_ENTRY, PERSONAL_FEEDBACK_DRAFTS_ENTRY, TOP_LEVEL_NAV_ITEMS, type NavViewer } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { usePlatformAccess } from "@/lib/live-platform-access";
 import { useEdition } from "@/lib/edition";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { NavigationUnreadBadge, usePreviewNavigation } from "./preview-navigation";
+import { QuickLanguageToggle } from "./language-switcher";
 
 const TABS = [
   ...TOP_LEVEL_NAV_ITEMS.filter((item) => ["chat", "aidt", "projects"].includes(item.key)),
@@ -74,7 +75,8 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
   const visibleTabs = tabs.filter((tab) => !previewNavigation?.visibleKeys || previewNavigation.visibleKeys.includes(tab.key));
   const activeTab = visibleTabs.find((tab) =>
     previewNavigation?.destinations?.[tab.key]?.active ?? (isNavDestination(pathname, tab.href)
-      || (tab.key === "me" && isNavDestination(pathname, PERSONAL_BILLING_ENTRY.href))));
+      || (tab.key === "me" && [PERSONAL_BILLING_ENTRY, PERSONAL_FEEDBACK_DRAFTS_ENTRY]
+        .some((entry) => isNavDestination(pathname, entry.href)))));
   const directoryViewer = previewNavigation?.visibleKeys || !viewer ? undefined : { ...viewer, workspaceMessaging };
   const directoryActive = directoryViewer && !activeTab && navSegmentsForViewer(directoryViewer)
     .some((group) => group.items.some((item) => isNavDestination(pathname, item.href)));
@@ -127,7 +129,10 @@ export function MobileTabs({ organization, account, feedback, viewer }: {
             </button>
           </DialogTrigger>
           <DialogContent data-testid="mobile-app-directory" aria-describedby={undefined}>
-            <DialogTitle>{translate("ui.workspaceApps")}</DialogTitle>
+            <div className="flex items-center justify-between gap-2 pr-8">
+              <DialogTitle>{translate("ui.workspaceApps")}</DialogTitle>
+              <QuickLanguageToggle testId="mobile-language-toggle" className="min-h-9 px-3" />
+            </div>
             <MobileAppDirectory viewer={directoryViewer} pathname={pathname} />
           </DialogContent>
         </Dialog>
