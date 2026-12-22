@@ -215,15 +215,15 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
     });
   });
 
-  it("CollaborationQuickEntries renders Project Brain & AIDT Studio cards instead of Messages & 3D Space", () => {
+  it("CollaborationQuickEntries opens the consulting hub from Project Brain in both languages", () => {
     const zhView = render(
       <I18nProvider initialLocale="zh-CN">
         <CollaborationQuickEntries actions={[]} />
       </I18nProvider>,
     );
-    expect(screen.getByTestId("home-quick-entry-project-brain").getAttribute("href")).toBe(
-      "/project/new?mode=consulting",
-    );
+    const zhCard = screen.getByRole("link", { name: /AI 转型项目大脑/ });
+    expect(zhCard).toHaveAttribute("href", "/consulting");
+    expect(zhCard).toHaveTextContent("进入咨询");
     expect(screen.getByTestId("home-quick-entry-aidt-studio").getAttribute("href")).toBe(
       "/aidt/studio",
     );
@@ -236,11 +236,11 @@ describe("E01-E02 Entry Shell & Guest Core Capabilities", () => {
         <CollaborationQuickEntries actions={[]} />
       </I18nProvider>,
     );
-    expect(screen.getByTestId("home-quick-entry-project-brain")).toHaveTextContent(
-      "AI Transformation Project Brain",
-    );
+    const enCard = screen.getByRole("link", { name: /AI Transformation Project Brain/ });
+    expect(enCard).toHaveAttribute("href", "/consulting");
+    expect(enCard).toHaveTextContent("Open Consulting");
     expect(screen.getByTestId("home-quick-entry-aidt-studio")).toHaveTextContent(
-      "AIDT 7-Step Studio",
+      "AIDT 7-Step Innovation Studio",
     );
     assertZeroEnglishCjkLeak(enView.container);
   });

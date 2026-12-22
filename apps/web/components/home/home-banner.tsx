@@ -9,6 +9,7 @@ import { apiUrl } from "@/lib/api-client";
 import { useAuthedImageSrc } from "@/lib/use-authed-image-src";
 import { BANNER_PRESET_CATALOG, isValidBannerColor, readableTextOn } from "@/lib/home-config-catalog";
 import type { BannerPreset } from "@/lib/live-home-config";
+import { CONSULTING_ENTRY } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 /**
@@ -106,14 +107,14 @@ export function HomeBanner({ orgId, title, greeting, headline, tagline, preset, 
     ? [
         { label: "深度调研行业趋势", href: "/research/new", icon: FileSearch },
         { label: "启动 AIDT 工作坊", href: "/aidt/studio", icon: Compass },
-        { label: "AI 转型咨询工作台", href: "/consulting", icon: Layers },
+        { label: "AI 转型咨询工作台", href: CONSULTING_ENTRY.href, icon: Layers },
         { label: "知识图谱与组织大脑", href: "/brain", icon: Brain },
         { label: "自由 AI 对话", href: "/chat", icon: Wand2 },
       ]
     : [
         { label: "Deep Research", href: "/research/new", icon: FileSearch },
         { label: "AIDT 7-Step Studio", href: "/aidt/studio", icon: Compass },
-        { label: "AI Consulting Board", href: "/consulting", icon: Layers },
+        { label: "AI Consulting Board", href: CONSULTING_ENTRY.href, icon: Layers },
         { label: "Knowledge & Brain", href: "/brain", icon: Brain },
         { label: "Start AI Chat", href: "/chat", icon: Wand2 },
       ];
