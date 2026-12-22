@@ -9,18 +9,15 @@
  * this port's real implementation wraps rather than re-deriving).
  */
 import type { OrgId } from "../../domain/org-id";
+import type { DatabasePort } from "../ports/database.port";
 
 export interface PlanRunCreatorInput {
   readonly orgId: OrgId;
   readonly threadId: string;
   readonly actorId: string;
-  /**
-   * F976 —— UC-13 `resumePlanRun` / UC-10 `retryPlanStep` reuse this SAME "start the next
-   * turn" mechanism with different synthetic wording (not a free-text field a user typed --
-   * neither UC's `in` shape has one). Omitted ⇒ the confirm-plan wording (F975's original,
-   * unchanged default).
-   */
+  /** A server-resolved retry input. Omitted for the fixed plan confirmation. */
   readonly messageText?: string;
+  readonly retryOfRunId?: string;
 }
 
 export interface PlanRunCreatorOutput {
@@ -28,6 +25,11 @@ export interface PlanRunCreatorOutput {
 }
 
 export interface PlanRunCreator {
+  /** Resolve only the caller's own failed turn before resetting any plan steps. */
+  readTaskRetryText?(db: DatabasePort, input: {
+    orgId: OrgId; threadId: string; actorId: string; runId: string; agentId: string;
+  }): Promise<string | null>;
+
   /** Resume the paused logical run from its checkpoint, without adding a human message. */
   resumeCheckpoint?(input: { readonly orgId: OrgId; readonly threadId: string;
     readonly actorId: string; readonly runId: string }): Promise<PlanRunCreatorOutput>;

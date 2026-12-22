@@ -100,13 +100,13 @@ async function enqueueRun(threadId: string, inputMessageId: string, runId: strin
 }
 
 let clock = 0;
-function deps(calls: ModelCallInput[], withCanvas = true): ExecuteAgentRunDeps {
+function deps(calls: ModelCallInput[], withCanvas = true, reply = "好的，收到。"): ExecuteAgentRunDeps {
   return {
     runs: repo,
     model: {
       async complete(input: ModelCallInput) {
         calls.push(input);
-        return { text: "好的，收到。" };
+        return { text: reply };
       },
     },
     canvasTemplates: withCanvas
@@ -122,13 +122,13 @@ function deps(calls: ModelCallInput[], withCanvas = true): ExecuteAgentRunDeps {
 }
 
 async function askAndRun(
-  threadId: string, question: string, runId: string, withCanvas = true,
+  threadId: string, question: string, runId: string, withCanvas = true, reply?: string,
 ): Promise<{ system: string }> {
   const qid = `f1493-q-${runId}`;
   await addChatMessage({ orgId: ORG, id: qid, threadId, body: question, authorId: ACTOR });
   await enqueueRun(threadId, qid, runId);
   const calls: ModelCallInput[] = [];
-  const runtimeDeps = deps(calls, withCanvas);
+  const runtimeDeps = deps(calls, withCanvas, reply);
   await executeQueuedRuns(runtimeDeps, { orgId: toOrgId(ORG) });
   // Finish writeback so the next run on this thread can be claimed.
   expect(await writeBackPendingRuns(runtimeDeps, { orgId: toOrgId(ORG) })).toBe(1);
@@ -177,7 +177,7 @@ describe("issue #1493 canvas 模板指引真栈进 system prompt", () => {
       ],
     });
 
-    const { system } = await askAndRun(THREAD_PROJECT, "帮我画一个用户画像", "f1493-run-1");
+    const { system } = await askAndRun(THREAD_PROJECT, "帮我画一张画布", "f1493-run-1");
 
     expect(system).toContain("persona");
     expect(system).toContain("用户描述");
@@ -190,6 +190,32 @@ describe("issue #1493 canvas 模板指引真栈进 system prompt", () => {
     expect(system).toContain("不是另一种画图方式，也不是普通图表");
     expect(system).toContain("## 可视化（mermaid 图）");
     expect(system.indexOf("## 可视化（mermaid 图）")).toBeLessThan(system.indexOf("## 工作坊协作画布"));
+  });
+
+  it("#8573 只返回画像列表时，按已发布的自定义字段写回三个独立画布", async () => {
+    const sections = [
+      { sectionId: "who", name: "角色", type: "短文本", order: 0, required: true, capacity: null },
+      { sectionId: "where", name: "地区", type: "短文本", order: 1, required: true, capacity: null },
+      { sectionId: "need", name: "诉求", order: 2, required: true, capacity: null },
+    ];
+    await seedTemplate({ key: "persona", version: 1, status: "published", displayName: "用户画像", sections });
+    const names = ["通勤者", "创业者", "游客"];
+    const reply = names.map(n => `### ${n}\n- **角色**：${n}\n- 地区：杭州\n- 诉求：${n}的诉求`).join("\n\n");
+    const runId = "f8573-personas";
+    const { system } = await askAndRun(THREAD_PERSONAL, "生成3个杭州用户画像", runId, true, reply);
+    expect(system).toContain("每人一个独立");
+    expect(system).not.toContain("## 可视化（mermaid 图）");
+    expect(system).toContain("模板: persona");
+    const body = await asApp(ORG, async c => {
+      await c.query("SELECT set_config('app.current_user_id', $1, true)", [ACTOR]);
+      return (await c.query<{ body: string }>(
+        "SELECT body FROM chat_messages WHERE org_id=$1 AND agent_run_id=$2 AND author_kind='agent'", [ORG, runId],
+      )).rows[0]?.body;
+    });
+    expect(body?.match(/```canvas/g)).toHaveLength(3);
+    for (const name of names) {
+      expect(body).toContain("```canvas\n模板: persona\n角色: " + name + "\n地区: 杭州\n## 诉求\n- " + name + "的诉求\n```");
+    }
   });
 
   it("平台新发布一个模板 → 下一次 run 的 prompt 立刻反映，证明不是缓存的（每次 run 现查）", async () => {
