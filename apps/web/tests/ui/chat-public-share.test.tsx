@@ -93,3 +93,37 @@ it.each(['before replacement', 'after replacement'])('does not apply late clipbo
   expect(screen.getByTestId('chat-share-copy')).toHaveTextContent('复制链接');
   expect(screen.queryByText('已复制')).not.toBeInTheDocument();
 });
+
+const workshop = [
+  '开头说明',
+  '```canvas', '模板: jtbd', '## 核心任务', '- 读懂反馈', '```',
+  '两张图之间',
+  '```persona', '姓名: 测试', '## 用户描述', '- 分享者', '```',
+  '结尾说明',
+].join('\n');
+const sharedMessage = { ...snapshot.messages[0]!, authorKind: 'agent' as const, text: workshop };
+
+it('previews each workshop canvas in place without reading organization or thread data', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  api.previewChatShare.mockResolvedValue({ ...preview, snapshot: { ...snapshot, messages: [sharedMessage] } });
+  render(<ChatShareButton threadId="one" bearer="account-one" />);
+  await open();
+  expect(screen.getAllByTestId('shared-chat-canvas').map(el => el.dataset.templateKey)).toEqual(['jtbd', 'persona']);
+  expect(screen.getByTestId('shared-chat-messages').textContent).toMatch(/开头说明.*两张图之间.*结尾说明/s);
+  expect(screen.queryByTestId('chat-canvas-maximize')).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('keeps unsupported, malformed and literal fences readable as ordinary code', () => {
+  const messages = [
+    '```canvas\n模板: org-only\n## 草图\n- 未知\n```',
+    '```canvas\n缺少模板\n```',
+    '````text\n' + workshop + '\n````',
+    '```canvas\n模板: maau\n## 用户 User\n- 尚未闭合',
+  ].map(text => ({ ...sharedMessage, text }));
+  render(<SharedChatMessages snapshot={{ ...snapshot, messages }} />);
+  expect(screen.queryByTestId('shared-chat-canvas')).toBeNull();
+  expect(screen.getAllByTestId('chat-code-fence')).toHaveLength(4);
+  expect(screen.getByText(/模板: org-only/)).toBeVisible();
+});

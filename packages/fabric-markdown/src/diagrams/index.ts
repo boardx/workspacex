@@ -11,11 +11,7 @@ import './timeline';
 import './pie';
 import './quadrant';
 import './xychart';
-import './persona';
+import '../templates-entry';
 import './usecase';
-import './templates-strategy';
-import './templates-user';
-import './templates-story';
-import './templates-maau';
 
 export * from './registry';

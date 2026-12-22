@@ -239,7 +239,7 @@ export interface ParsedTemplateText {
   sections: Map<string, string[]>;
 }
 
-export function parseTemplateText(code: string, impliedKey?: string): ParsedTemplateText {
+export function parseTemplateText(code: string, impliedKey?: string, resolveTemplate = getTemplate): ParsedTemplateText {
   const fields = new Map<string, string>();
   const sections = new Map<string, string[]>();
   let templateKey: string | undefined;
@@ -264,14 +264,18 @@ export function parseTemplateText(code: string, impliedKey?: string): ParsedTemp
 
   const lines = code.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const spec = templates.get(templateKey ?? impliedKey ?? '');
-    if (spec) {
+    const spec = resolveTemplate(templateKey ?? impliedKey ?? '');
+    if (spec && lines[i]!.trim()) {
       const resolve = (name: string, names: string[]): string | null => {
         const matches = names.filter(candidate => normalizeSectionKey(candidate) === normalizeSectionKey(name));
         return matches.length === 1 ? matches[0]! : null;
       };
+      // A public snapshot can contain long fences. Avoid copying the remaining
+      // document for each line when looking ahead to the next bullet.
+      let next = i + 1;
+      while (next < lines.length && !lines[next]!.trim()) next++;
       const normalized = normalizeTemplateSectionHeading(
-        lines[i]!, lines.slice(i + 1).find(line => line.trim() !== ''),
+        lines[i]!, lines[next],
         name => resolve(name, spec.sections.map(section => section.name)),
         name => resolve(name, spec.fields ?? []) !== null,
       );
@@ -499,7 +503,8 @@ export function missingTemplateFields(code: string, impliedKey?: string): string
  * the ```persona alias); otherwise the text's template key line decides.
  */
 export function templateToModel(code: string, fenceKey?: string, explicitSpec?: TemplateSpec): DiagramModel {
-  const parsed = parseTemplateText(code, fenceKey);
+  // An explicit layout must also govern heading normalization during parsing.
+  const parsed = parseTemplateText(code, fenceKey, explicitSpec ? () => explicitSpec : getTemplate);
   const key = fenceKey ?? parsed.templateKey ?? '';
   const spec = explicitSpec?.key === key ? explicitSpec : templates.get(key);
   if (!spec) {

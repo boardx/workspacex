@@ -48,7 +48,12 @@ const MarkerLink: NonNullable<React.ComponentProps<typeof ReactMarkdown>["compon
   return <a href={href} {...rest}>{children}</a>;
 };
 
-export function MarkdownProse({ text }: { text: string }): React.ReactElement {
+type ProseProps = {
+  text: string;
+  renderFence?: (source: string) => React.ReactElement | null;
+};
+
+export function MarkdownProse({ text, renderFence }: ProseProps): React.ReactElement {
   const scope = useCitationScope();
   const indexes = scope?.indexes ?? null;
   const extracted = React.useMemo(() => extractMathExpressions(text), [text]);
@@ -67,6 +72,17 @@ export function MarkdownProse({ text }: { text: string }): React.ReactElement {
     const base: NonNullable<React.ComponentProps<typeof ReactMarkdown>["components"]> = indexes
       ? { ...MARKDOWN_COMPONENTS, a: MarkerLink }
       : { ...MARKDOWN_COMPONENTS };
+    // Let Markdown determine the block boundaries. A fence quoted inside a code
+    // example must stay literal, and surrounding lists and prose stay intact.
+    if (renderFence) {
+      base.pre = function ProseFence({ node, children }) {
+        const start = node?.position?.start.offset;
+        const end = node?.position?.end.offset;
+        const rendered = start !== undefined && end !== undefined
+          ? renderFence(extracted.text.slice(start, end)) : null;
+        return rendered ?? <ChatCodeFence>{children}</ChatCodeFence>;
+      };
+    }
     if (extracted.entries.length === 0) return base;
     const entries = extracted.entries;
     const MathSpan: NonNullable<React.ComponentProps<typeof ReactMarkdown>["components"]>["span"] = ({
@@ -97,7 +113,7 @@ export function MarkdownProse({ text }: { text: string }): React.ReactElement {
       return <div {...rest}>{children}</div>;
     };
     return { ...base, span: MathSpan, div: MathDiv };
-  }, [indexes, extracted.entries]);
+  }, [indexes, extracted.entries, extracted.text, renderFence]);
   return (
     <ReactMarkdown
       remarkPlugins={remarkPlugins}
@@ -112,11 +128,11 @@ export function MarkdownProse({ text }: { text: string }): React.ReactElement {
 
 /** `MarkdownProse` + assistant 正文同款的排版容器。`testId` 由调用方给。 */
 export function MarkdownProseBlock(
-  { text, testId }: { text: string; testId: string },
+  { testId, ...prose }: ProseProps & { testId: string },
 ): React.ReactElement {
   return (
     <div data-testid={testId} className="chat-markdown text-13 text-card-foreground">
-      <MarkdownProse text={text} />
+      <MarkdownProse {...prose} />
     </div>
   );
 }
