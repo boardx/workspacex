@@ -41,8 +41,10 @@ export async function catalogMarkPublished(
       throw new Error("CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION");
   }
   const publisherOrg = org ?? "org-platform";
+  // A single recovery transaction can publish the old and current versions.
+  // now() would tie both releases and leave org offers sorted by random UUID.
   await s.query(
-    `INSERT INTO ai_catalog_publications(org_id,kind,entity_id,version_id,published_by,publisher_org_id,audience,target_org_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(kind,entity_id,version_id,publisher_org_id) ${org ? "DO UPDATE SET audience=EXCLUDED.audience,target_org_ids=EXCLUDED.target_org_ids" : "DO NOTHING"}`,
+    `INSERT INTO ai_catalog_publications(org_id,kind,entity_id,version_id,published_by,publisher_org_id,audience,target_org_ids,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,statement_timestamp()) ON CONFLICT(kind,entity_id,version_id,publisher_org_id) ${org ? "DO UPDATE SET audience=EXCLUDED.audience,target_org_ids=EXCLUDED.target_org_ids" : "DO NOTHING"}`,
     [publisherOrg, kind, id, version, actor, publisherOrg, audience, targets],
   );
 }

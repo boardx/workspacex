@@ -1,7 +1,7 @@
 import { AIDT_OPT_IN_SKILL_PACKS, isAidtModuleEnabled } from '../aidt/aidt-module';
 import { catalogMarkManaged, catalogMarkPublished } from '../ai-catalog/catalog-publication-ledger';
 import type { DatabasePort } from '../../application/ports/database.port';
-import { importSkillStarterPack } from '../../application/skill-import/import-skill-starter-pack';
+import { importSkillStarterPack, SkillStarterPackConflictError } from '../../application/skill-import/import-skill-starter-pack';
 import { PLATFORM_ORG_ID, toOrgId } from '../../domain/org-id';
 import { PgIdentityRepository } from '../identity/pg-identity-repository';
 import { FileSkillStarterPackSource, REPO_SKILL_STARTER_PACK_ROOT, resolveSkillStarterPackRoot } from './file-skill-starter-pack-source';
@@ -63,9 +63,13 @@ export interface StandardPackSeedOutcome {
  *   布局，而不取决于这里写了什么。部署显式配置过的那一份是更可信的那一份，优先用它；
  *   没配时才退回相对路径，既有部署逐字不变。
  */
-function standardPackRoot(): string {
+export function standardPackRoot(): string {
   // 标准包自愈 seed 一直带仓库相对路径兜底（生产亦然），保持不变；配置解析走同一个入口。
   return resolveSkillStarterPackRoot() ?? REPO_SKILL_STARTER_PACK_ROOT;
+}
+
+export function standardPackKey(pack: { packId: string; packVersion: string }): string {
+  return `platform-builtin:${pack.packId}:${pack.packVersion}`;
 }
 
 export async function ensureStandardSkillPacksSeeded(
@@ -79,22 +83,53 @@ export async function ensureStandardSkillPacksSeeded(
   const source = new FileSkillStarterPackSource(standardPackRoot());
   const deps = { identities: new PgIdentityRepository(db), packs: source, imports: new PgSkillStarterImportRepository(db) };
   const reports: StandardPackSeedOutcome[] = [];
+  const orgId = toOrgId(PLATFORM_ORG_ID);
+  const importAndPublish = async (pack: { packId: string; packVersion: string }) => {
+    const outcome = await importSkillStarterPack(deps, {
+      actorId, orgId, packId: pack.packId, packVersion: pack.packVersion,
+      idempotencyKey: standardPackKey(pack),
+    });
+    await db.withTenant(orgId, async session => {
+      for (const [index, skillId] of outcome.result.skillIds.entries()) {
+        const versionId = outcome.result.versionIds[index];
+        if (!versionId) throw new Error("platform_pack_version_missing");
+        await catalogMarkManaged(session, "skill", skillId);
+        await catalogMarkPublished(session, "skill", skillId, versionId, actorId);
+      }
+    });
+    return outcome;
+  };
+
+  // A pre-ledger installation may have the complete shipped release but no
+  // successful receipt. Only the platform seeder can re-establish its lineage.
+  // Keep the ordinary importer (including its tenant conflict checks) unchanged.
+  const recover = async (pack: typeof selected[number], conflict: unknown) => {
+    if (!(conflict instanceof SkillStarterPackConflictError)) throw conflict;
+    const { SERVICE_ACTOR_ID } = await import("./ensure-platform-skill-catalog");
+    if (actorId !== SERVICE_ACTOR_ID) throw conflict;
+    const { matchingLegacyPack, checkStandardSkillPack } = await import("./standard-skill-pack-health");
+    return db.withTenant(orgId, async session => {
+      await session.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [orgId]);
+      const prior = await matchingLegacyPack(db, pack);
+      if (!prior) throw conflict;
+      for (const entry of prior.entries) {
+        await catalogMarkManaged(session, "skill", entry.skillId);
+        await catalogMarkPublished(session, "skill", entry.skillId, entry.versionId, actorId);
+      }
+      // Register the exact historical release first. The usual upgrade path now
+      // owns the old IDs and appends only versions whose content has changed.
+      const restored = await importAndPublish(prior);
+      if (restored.retiredSkillIds.length || prior.entries.some(({ skillId, versionId }, i) =>
+          restored.result.skillIds[i] !== skillId || restored.result.versionIds[i] !== versionId)) throw conflict;
+      const outcome = prior.packVersion === pack.packVersion ? restored : await importAndPublish(pack);
+      if (outcome.retiredSkillIds.length || prior.entries.some(e => !outcome.result.skillIds.includes(e.skillId)) ||
+          !(await checkStandardSkillPack(db, pack)).ok) throw conflict;
+      return outcome;
+    });
+  };
   for (const pack of selected) {
     try {
-      const outcome = await importSkillStarterPack(deps, {
-        actorId,
-        orgId: toOrgId(PLATFORM_ORG_ID),
-        ...pack,
-        idempotencyKey: `platform-builtin:${pack.packId}:${pack.packVersion}`,
-      });
-      await db.withTenant(toOrgId(PLATFORM_ORG_ID), async (session) => {
-        for (const [index, skillId] of outcome.result.skillIds.entries()) {
-          const versionId = outcome.result.versionIds[index];
-          if (!versionId) throw new Error("platform_pack_version_missing");
-          await catalogMarkManaged(session, "skill", skillId);
-          await catalogMarkPublished(session, "skill", skillId, versionId, actorId);
-        }
-      });
+      const outcome = await importAndPublish(pack).catch((error: unknown) => recover(pack, error));
       reports.push({ ...pack, ok: true, ...outcome });
     } catch (error) {
       reports.push({ ...pack, ok: false, error });
