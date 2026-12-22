@@ -121,6 +121,6 @@ test('R5 PDFExporter.swift static invariants & WSX embedded boot guard in crates
   assert.match(swiftPdf, /getBoundingClientRect\(\)\.height > 1/, 'PDFExporter must filter visible articles consistently');
 
   const rustMain = readEngineText('src/main.rs');
-  assert.match(rustMain, /if\s+!is_embedded_mode\(\)\s*\{/, 'crates/aidt-engine/src/main.rs must keep !is_embedded_mode() boot guard');
+  assert.match(rustMain, /if\s+!is_embedded_mode\(\)\s*&&\s*!isolation_guard::is_isolated_mode\(\)\s*\{/, 'crates/aidt-engine/src/main.rs must keep embedded and isolated mode boot guards');
   assert.ok(!rustMain.includes('bootstrap_image_engine_background'), 'deprecated SD 1.5 Python bootstrap_image_engine_background boot call must remain removed');
 });

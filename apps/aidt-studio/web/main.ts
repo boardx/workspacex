@@ -54,6 +54,7 @@ import {
   numberQuestions,
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
+import { createPersonaGeneration } from './personaGeneration';
 import {
   getActiveAidtCloudPayload,
   injectCloudPolicyIntoSerializedBody,
@@ -985,6 +986,20 @@ let step2DocUploadBusy = false;
 let step3PortraitBusy = false;
 let step3PortraitBusyId: string | null = null;
 let step3IteratingPersonaId: string | null = null;
+const personaGeneration = createPersonaGeneration({
+  current: () => workshop,
+  disabled: () => busy || step3PortraitBusy,
+  setBusy: (value) => { busy = value; render(); },
+  replace: (next) => { workshop = next; },
+  generate: async (id, count, append) => {
+    const res = await api<{ workshop: Workshop }>(`/api/workshops/${id}/steps/2/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'synthesize_personas', count, append, engine: currentEnginePayload() }),
+    });
+    return res.workshop;
+  },
+  sync: (source) => postMaterializedArtifacts(source, 2, [3]),
+});
 let shouldScrollConvToBottom = false;
 let step2TranscriptSaveTimer: number | null = null;
 const autoPersonaPhotoAttempted = new Set<string>();
@@ -2709,17 +2724,23 @@ function renderDrawer() {
 // --- Artifact Card Preview / Edit / Export ---
 async function syncMaterializedArtifacts(stepIndex: number, cardIndexes: number[]) {
   if (!workshop) return;
+  const source = workshop;
+  const synced = await postMaterializedArtifacts(source, stepIndex, cardIndexes);
+  if (workshop === source) workshop = synced;
+}
+
+async function postMaterializedArtifacts(source: Workshop, stepIndex: number, cardIndexes: number[]) {
   const payload = cardIndexes.map((cardIndex) => {
-    const html = materializeCard(workshop!, stepIndex, cardIndex);
-    workshop!.artifacts.drafts[cardIndex] = html;
-    workshop!.artifacts.saved[cardIndex] = html;
+    const html = materializeCard(source, stepIndex, cardIndex);
+    source.artifacts.drafts[cardIndex] = html;
+    source.artifacts.saved[cardIndex] = html;
     return { index: cardIndex, html };
   });
-  const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/${stepIndex}/action`, {
+  const res = await api<{ workshop: Workshop }>(`/api/workshops/${source.id}/steps/${stepIndex}/action`, {
     method: 'POST',
     body: JSON.stringify({ action: 'sync_artifacts', artifacts: payload }),
   });
-  workshop = res.workshop;
+  return res.workshop;
 }
 
 function formatStructuredReportHtml(raw: string): string {
@@ -6725,20 +6746,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const genRow = document.createElement('div');
       genRow.className = 'actions';
       genRow.style.margin = '0 0 12px';
-      if (candidates.length === 0) {
-        for (const cnt of [3, 4, 5]) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = cnt === 3 ? 'primary' : 'ghost';
-          if (cnt !== 3) {
-            b.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
-          }
-          b.disabled = busy;
-          b.textContent = cnt === 3 ? t('✨ 综合生成 3 个用户画像', '✨ Generate 3 Personas') : t(`生成 ${cnt} 个画像`, `Generate ${cnt}`);
-          b.onclick = () => void runStepAction(2, { action: 'synthesize_personas', count: cnt, append: false }, [3]);
-          genRow.append(b);
-        }
-      } else {
+      if (candidates.length > 0) {
         const missingPhotos = candidates.filter((p) => !(p.photoDataUrl || (p.id === st.activePersonaId ? st.personaPhoto || '' : '')));
         if (missingPhotos.length > 0) {
           const batchPhotoBtn = document.createElement('button');
@@ -6783,26 +6791,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           };
           genRow.append(batchPhotoBtn);
         }
-
-        const addOneBtn = document.createElement('button');
-        addOneBtn.type = 'button';
-        addOneBtn.className = 'ghost';
-        addOneBtn.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
-        addOneBtn.disabled = busy;
-        addOneBtn.textContent = t('+ 追加 1 个用户画像', '+ Add 1 Persona');
-        addOneBtn.onclick = () => void runStepAction(2, { action: 'synthesize_personas', count: 1, append: true }, [3]);
-
-        const regenBtn = document.createElement('button');
-        regenBtn.type = 'button';
-        regenBtn.className = 'ghost';
-        regenBtn.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
-        regenBtn.disabled = busy;
-        regenBtn.textContent = t('🔄 重新综合 3 个画像', '🔄 Regenerate 3 Personas');
-        regenBtn.onclick = () => void runStepAction(2, { action: 'synthesize_personas', count: 3, append: false }, [3]);
-
-        genRow.append(addOneBtn, regenBtn);
       }
-      multiBox.append(genRow);
+      personaGeneration.render(multiBox, genRow);
 
       if (candidates.length > 0) {
         const grid = document.createElement('div');
