@@ -404,7 +404,7 @@ function stickyHeightOverride(cellH: number, rowsWanted: number): { h?: number }
  *   窄格子塞不下的地步，这是编辑器右栏「显示方式」本该提示的配置问题（`checkTemplateHealth`
  *   的既有职责），不是这个几何换算函数该做价值判断的地方。
  */
-function stickyWidthOverride(cellW: number, cols: number): { w?: number } {
+export function stickyWidthOverride(cellW: number, cols: number): { w?: number } {
   if (cols <= 1) return {};
   const available = Math.floor((cellW - 2 * ENGINE_STICKY_INSET) / cols - ENGINE_STICKY_GAP.x);
   if (available <= 0 || available >= ENGINE_STICKY.w) return {};

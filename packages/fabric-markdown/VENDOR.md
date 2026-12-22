@@ -36,7 +36,8 @@ find src tests -type f | sort | xargs shasum -a 256 | shasum -a 256
 | `vitest.config.ts` | 新增 | 从上游 `vite.config.ts` 里只取 `test` 段（jsdom + `tests/**`），不带 lib 打包配置 |
 | `src/templates-entry.ts` | 新增 | **纯 Node 入口**：只激活 19 个 A0 模板 + 本仓新增的 `maau`，不触碰 `fabric` / `mermaid`（ADR-100 决策三） |
 | `src/diagrams/templates-maau.ts` | 新增 | 本仓自有的第 20 个内置模板「MAAU 画布」（2026-09-10 人类指令）。**上游没有这个文件**——刻意单开一个文件而不是往 `templates-*.ts` 里加，是为了让下一次回流时本仓改动与上游内容不搅在一起 |
-| `src/diagrams/index.ts` | 改 1 行 | 追加 `import './templates-maau';`。这是新增模板在 vendor 侧的**全部**改动面——模板数据本身在上一行那个新文件里 |
+| `src/diagrams/index.ts` | 复用模板入口 | #8590 通过 `templates-entry.ts` 注册内置模板，保留组织覆盖前的内置布局供只读分享。 |
+| `src/diagrams/template-engine.ts` | 模板隔离 | #8590 解析标题可指定模板来源，传入显式布局时按同一布局解析标题。 |
 | `UPSTREAM-README.md` | 新增（重命名） | 上游 `README.md` 原文，改名以免与本仓文档混淆 |
 | `VISUAL-SPEC.md` | 原样 | 上游同名文件 |
 | `src/**`（除 `templates-entry.ts`）、`tests/**` | 2026-08-21～08-22 起有两处真实改动 | 见下方「上游回流记录」；222 个单测一个未改（改动不影响既有测试覆盖，新增覆盖在 `apps/web` 那一侧） |

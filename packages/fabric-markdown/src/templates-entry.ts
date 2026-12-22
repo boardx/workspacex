@@ -18,6 +18,13 @@ import './diagrams/templates-strategy';
 import './diagrams/templates-user';
 import './diagrams/templates-story';
 import './diagrams/templates-maau';
+import { listTemplates, type TemplateSpec } from './diagrams/template-engine';
+
+// Capture the bundled layouts before any editor registers organization overrides.
+const builtins = new Map(listTemplates().map(spec => [spec.key, spec]));
+export function getBuiltinTemplate(key: string): TemplateSpec | undefined {
+  return builtins.get(key);
+}
 
 export {
   getTemplate,

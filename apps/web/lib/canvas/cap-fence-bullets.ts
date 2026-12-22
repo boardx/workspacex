@@ -28,7 +28,7 @@
  * 保留前 `capacity` 条、按原有顺序，只丢弃超出的部分——不重排、不截断单条文字
  * （那是 `noteFontSizePx`/`template-canvas-grid.tsx` 管的另一层，见其文档）。
  */
-import { lookupSectionItems, type TemplateSpec } from "@repo/fabric-markdown";
+import { lookupSectionItems, type TemplateSpec } from "@repo/fabric-markdown/templates";
 import { ENGINE_STICKY, renderStickyCapacity } from "./auto-template-layout";
 
 /**

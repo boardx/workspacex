@@ -18,7 +18,7 @@
  * 模板 key 能不能解析到 spec 是**第二道闸**，在 `fence-template-resolver.ts` 里，
  * 因为它要发网络请求，而这一道是纯函数。
  */
-import { getTemplate, parseTemplateText } from "@repo/fabric-markdown";
+import { getTemplate, parseTemplateText } from "@repo/fabric-markdown/templates";
 
 /** `extractMermaidBlocks` 会吐出的、由本条渲染路径接管的围栏语言。 */
 export const CANVAS_FENCE_LANGS = ["canvas", "persona"] as const;
@@ -32,8 +32,8 @@ export type CanvasFenceCheck =
   | { readonly ok: true; readonly key: string; readonly sectionCount: number }
   | { readonly ok: false; readonly detail: string };
 
-export function checkCanvasFence(code: string, lang: CanvasFenceLang): CanvasFenceCheck {
-  const parsed = parseTemplateText(code, lang === "persona" ? "persona" : undefined);
+export function checkCanvasFence(code: string, lang: CanvasFenceLang, resolveTemplate = getTemplate): CanvasFenceCheck {
+  const parsed = parseTemplateText(code, lang === "persona" ? "persona" : undefined, resolveTemplate);
   // ```persona 是 `模板: persona` 的别名（见 template-engine 文件头），围栏语言即 key。
   const key = lang === "persona" ? "persona" : (parsed.templateKey ?? "").trim();
   if (!key) {
@@ -42,7 +42,7 @@ export function checkCanvasFence(code: string, lang: CanvasFenceLang): CanvasFen
   // HMW 陈述先于想法生成，三个问题字段本身就是可渲染内容（#3533）。
   // 字段名来自模板定义；未知字段、空字段仍不能伪装成有效画布。
   const hasHmwStatement = key === "hmw" &&
-    getTemplate("hmw")?.fields?.some((field) => Boolean(parsed.fields.get(field)?.trim()));
+    resolveTemplate("hmw")?.fields?.some((field) => Boolean(parsed.fields.get(field)?.trim()));
   if (parsed.sections.size === 0 && !hasHmwStatement) {
     return { ok: false, detail: `模板「${key}」的围栏里没有任何「## 分区」标题，画布无处可放便签。` };
   }
