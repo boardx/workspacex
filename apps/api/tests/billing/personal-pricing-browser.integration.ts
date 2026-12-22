@@ -54,6 +54,30 @@ it("shows the actual 30-day welcome grant and buys permanent credits through rea
  expect(facts).toEqual({receipts:1,wallet:{balance:"11000.00",total_purchased:10000}});
  await page.screenshot({path:resolve(evidence,"credits-confirmed.png"),fullPage:true});await page.getByTestId("pricing-payment-done").click();await page.getByTestId("pricing-wallet-balance").waitFor();await page.screenshot({path:resolve(evidence,"credits-account.png"),fullPage:true});writeFileSync(resolve(evidence,"credits-receipt.json"),JSON.stringify({billingHttpIntercepted:false,identity:"HTTP principal and identity chrome fixtures",paymentProvider:"independent RSA loopback",productionMerchantAccepted:false,...facts},null,2));
 },120000);
+it("checks out the extra ¥20 CN pack and credits 1,500 once for two signed notifications", async () => {
+ const page = await owned!.browser.newPage({viewport:{width:1280,height:800}});
+ await openPersonalPricingPage(page, owned!.origin);
+ await page.getByTestId("pricing-buy-credits").click();
+ expect(await page.getByTestId("pricing-total").textContent()).toContain("¥129.00");
+ const pack = page.getByTestId("pricing-pack-1500");
+ expect(await pack.textContent()).toContain("1,500 credit");
+ await pack.click();
+ expect(await pack.getAttribute("aria-pressed")).toBe("true");
+ expect(await page.getByTestId("pricing-total").textContent()).toContain("¥20.00");
+ await page.screenshot({path:resolve(evidence,"cn-1500-selected.png")});
+
+ const {purchaseRef} = await create(page);
+ const order = fixture!.state.requests.find(r => r.out_trade_no === purchaseRef);
+ expect(order?.amount).toMatchObject({total:2000,currency:"CNY"});
+ await pay(purchaseRef, 2000);
+ await page.getByTestId("pricing-refresh-payment").click();
+ await page.getByTestId("pricing-checkout-success").waitFor();
+ await expect.poll(() => page.getByTestId("pricing-wallet-balance").textContent()).toContain("1,500");
+ const wallet = await asOwner(c => c.query(
+  "SELECT total_purchased FROM credit_wallets WHERE owner_type='user' AND owner_id=$1", [user],
+ ));
+ expect(wallet.rows).toEqual([{total_purchased:1500}]);
+},120000);
 it("buys annual Wechat Pro once and renders yearly payment expiry separately from the first monthly quota",async()=>{
  const page=await owned!.browser.newPage({viewport:{width:1280,height:1000}});await openPersonalPricingPage(page,owned!.origin);await page.getByTestId("pricing-open-plans").click();await page.getByTestId("pricing-cycle-year").click();
  expect(await page.getByTestId("pricing-total").textContent()).toContain("1,990.00");expect(await page.getByTestId("pricing-renewal-note").textContent()).toContain("手动续费");
