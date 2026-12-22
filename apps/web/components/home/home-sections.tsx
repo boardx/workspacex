@@ -9,6 +9,7 @@ import { ArrowRight, Bot, Brain, Compass, MessageSquarePlus, Presentation, Spark
 import { DigitalHumanPortrait } from "./digital-human-portrait";
 import { useOptionalFeedback } from "@/components/feedback/feedback-provider";
 import { QUICK_ACTION_CATALOG } from "@/lib/home-config-catalog";
+import { CONSULTING_ENTRY } from "@/lib/navigation";
 import { initialsOf } from "@/lib/home-format";
 import type { HomeConfig } from "@/lib/live-home-config";
 import { startChatWithSkill } from "@/lib/start-chat-with-skill";
@@ -61,7 +62,7 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
   const entries = [
     {
       key: "project-brain",
-      href: "/project/new?mode=consulting",
+      href: CONSULTING_ENTRY.href,
       testId: "home-quick-entry-project-brain",
       image: "/images/home/home-card-consulting-light.jpg",
       badge: isZh ? "知识图谱 × 咨询项目" : "Knowledge Graph × Consulting",
@@ -70,7 +71,7 @@ export function CollaborationQuickEntries({ actions }: { actions: HomeConfig["qu
       description: isZh
         ? "汇聚行业方法包、项目证据材料与 A1 画布，驱动全周期 AI 问答与交付编排"
         : "Unify industry packs, evidence files, and A1 canvas for full-lifecycle AI delivery",
-      cta: isZh ? "进入项目大脑" : "Open Project Brain",
+      cta: isZh ? "进入咨询" : "Open Consulting",
     },
     {
       key: "aidt-studio",
