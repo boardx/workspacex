@@ -75,7 +75,8 @@ beforeEach(() => {
 describe("`模板:` 认显示名（内置 + 组织自建）", () => {
   it("内置模板写显示名 `用户旅程图` → 照样渲染，来源仍是内置原生几何", async () => {
     render(<MarkdownMessage text={fence("用户旅程图")} />);
-    const el = await screen.findByTestId("chat-canvas-fabric");
+    await screen.findByTestId("chat-canvas-fabric-surface");
+    const el = screen.getByTestId("chat-canvas-fabric");
     expect(el.getAttribute("data-template-source")).toBe("builtin");
   });
 
@@ -88,7 +89,8 @@ describe("`模板:` 认显示名（内置 + 组织自建）", () => {
   it("组织自建模板写显示名 → 走组织几何（key 是 `tpl-<随机6位>`，人根本看不到它）", async () => {
     listCanvasTemplates.mockResolvedValue({ templates: [orgRow()] });
     render(<MarkdownMessage text={fence("门店服务蓝图")} />);
-    const el = await screen.findByTestId("chat-canvas-fabric");
+    await screen.findByTestId("chat-canvas-fabric-surface");
+    const el = screen.getByTestId("chat-canvas-fabric");
     expect(el.getAttribute("data-template-source")).toBe("org-generated");
   });
 

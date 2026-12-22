@@ -15,6 +15,7 @@ import { CanvasFieldCompleteness } from "./canvas-field-completeness";
 import { ChatCanvasModal } from "./chat-canvas-modal";
 import { fetchLatestSavedDiagramSource } from "@/lib/chat/diagram-readback";
 import { useBoardHandoffSource } from "@/lib/chat/board-handoff-source";
+import { MessageRunContext } from "@/lib/chat-workbench/trace-context";
 import { useSampledFenceCode } from "@/lib/canvas/streaming-fence-sample";
 
 /**
@@ -99,6 +100,11 @@ type Status =
   | { phase: "validating" }
   | { phase: "valid"; source: CanvasFenceTemplateSource }
   | { phase: "error"; reason: "syntax" | "template" | "org" | "fetch"; detail: string };
+
+// One React commit can move completed previews from several stream bubbles into
+// one saved answer. Only carry the validation result across that commit, never
+// the Fabric instance, saved source, permissions or Board/message identity.
+const movingPreviews = new Map<string, CanvasFenceTemplateSource>();
 
 const ERROR_TITLE: Record<Extract<Status, { phase: "error" }>["reason"], string> = {
   syntax: "围栏格式有误",
@@ -340,6 +346,26 @@ function CanvasFabricBody({
    */
   const renderCode = useSampledFenceCode(previewCode, closed);
 
+  // Layout cleanups run before new layout effects. A matching, already-painted
+  // fence can draw immediately instead of waiting another IntersectionObserver frame.
+  const runId = React.useContext(MessageRunContext);
+  const source = status.phase === "valid" ? status.source : null;
+  React.useLayoutEffect(() => {
+    if (!runId || !closed) return;
+    const key = JSON.stringify([orgId, runId, lang, renderCode]);
+    if (ready && source) {
+      return () => {
+        movingPreviews.set(key, source);
+        queueMicrotask(() => movingPreviews.delete(key));
+      };
+    }
+    const previous = movingPreviews.get(key);
+    if (previous && status.phase === "validating") {
+      everReadyRef.current = true;
+      setStatus({ phase: "valid", source: previous });
+    }
+  }, [closed, orgId, runId, lang, renderCode, ready, source, status.phase]);
+
   // 阶段一：校验（**不挂 canvas**）。纯函数闸门 → 模板解析闸门（可能发一次 GET）。
   // 原始消息流式期间 `previewCode` 会变化，但 `closed=false` 会在下面提前返回，fabric
   // 也尚未挂载；围栏闭合后 code 即稳定。保存版替换仍由外层 key 触发安全重挂。
@@ -381,7 +407,7 @@ function CanvasFabricBody({
   }, [renderCode, lang, orgId, inView, closed]);
 
   // 阶段二：仅当 valid（<canvas> 已挂）时建 FabricCanvas 并渲染（只读）。
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (status.phase !== "valid") return;
     const el = canvasElRef.current;
     const container = containerRef.current;
@@ -412,7 +438,8 @@ function CanvasFabricBody({
         });
         fitToContent(canvas, { padding: 24 });
         onRenderedModel(extractModel(canvas));
-        canvas.requestRenderAll();
+        // Paint this sample before announcing readiness, including the closing fence.
+        canvas.renderAll();
         everReadyRef.current = true;
         setReady(true);
       })
