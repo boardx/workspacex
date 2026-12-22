@@ -16,7 +16,7 @@ import { LiveRecordingError } from "./live-recording";
 import { RealtimeReconnect } from "./realtime-reconnect";
 import { isCloudWebRuntime } from "./model-routing-policy";
 import { translate } from "./i18n/messages";
-import { localDictation, prepareLocalDictation } from "./local-dictation";
+import { localDictation, prepareLocalDictation, requiresLocalDictation } from "./local-dictation";
 import { SILENCE_LEVEL_THRESHOLD } from "./use-composer-voice-session";
 
 interface BrowserSpeechRecognitionResultItem {
@@ -97,6 +97,8 @@ export interface UseAsrDraftOptions {
    * 传给采音层——所以空闲时换设备，下次点开始即生效。空/未传 = 系统默认设备。
    */
   readonly deviceId?: string;
+  /** Chat pins the recognizer. Browser SpeechRecognition cannot honor a selected input. */
+  readonly transport?: "local" | "realtime";
   /** Resume live dictation after transient failures, retaining confirmed text. */
   readonly autoReconnect?: boolean;
 }
@@ -224,7 +226,7 @@ function stripTrailingTurnBoundaryPunctuation(text: string): string {
   return text.replace(/[、。，,.]+$/, "");
 }
 
-export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, deviceId, autoReconnect = false }: UseAsrDraftOptions): UseAsrDraftResult {
+export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, deviceId, transport, autoReconnect = false }: UseAsrDraftOptions): UseAsrDraftResult {
   const [status, setStatus] = React.useState<AsrDraftStatus>("idle");
   const [error, setError] = React.useState<string | null>(null);
   const [errorReason, setErrorReason] = React.useState<AsrDraftErrorReason | null>(null);
@@ -247,6 +249,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
   // 设备，而不是闭包捕获的旧值——否则空闲时换设备不会生效。
   const deviceIdRef = React.useRef(deviceId);
   deviceIdRef.current = deviceId;
+  const activeDeviceRef = React.useRef<string>();
   /**
    * TW-P0-5⑥ —— `cancel()` 与 `stop()` 共用同一条底层收尾路径，唯一区别是这个标记：
    * 置位后 `onPartial`/`onFinal` 到达时不再写回输入框，`onFinished` 把输入框强制
@@ -303,19 +306,25 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
   const start = React.useCallback(() => {
     if (handleRef.current !== null || startingRef.current || stoppingRef.current) return;
 
-    const localOnly = process.env.NEXT_PUBLIC_EDITION === "local" ||
-      sessionToken === "guest-local-offline" ||
-      (typeof document !== "undefined" && document.documentElement.dataset.edition === "local");
-    // Browser speech recognition can send audio to an external provider.
-    const SpeechRecognitionCtor = localOnly ? null : getBrowserSpeechRecognitionCtor();
-    const isGuestOrNoSession = !sessionToken || sessionToken === "guest-local-offline";
+    const localOnly = transport === "local" || requiresLocalDictation(sessionToken);
+    if (!localOnly && transport === "realtime" && !sessionToken) {
+      setStatus("error");
+      setErrorReason(null);
+      setError(translate(locale === "en" ? "en" : "zh-CN", "chatComposer.loginRequired"));
+      return;
+    }
+    // Chat never silently changes the microphone or the service receiving audio.
+    // Keep browser recognition available for existing non-Chat callers.
+    const allowBrowserSpeech = !localOnly && !transport;
+    const SpeechRecognitionCtor = allowBrowserSpeech ? getBrowserSpeechRecognitionCtor() : null;
+    const useLocalCapture = localOnly || !sessionToken;
 
-    if (!SpeechRecognitionCtor && (localOnly || isGuestOrNoSession) && !isLocalMicCaptureSupported()) {
+    if (!SpeechRecognitionCtor && useLocalCapture && !isLocalMicCaptureSupported()) {
       setStatus("unsupported");
       setError("当前浏览器不支持语音输入（缺少麦克风采音能力），请手动输入或改用 Chrome / Safari。");
       return;
     }
-    if (!SpeechRecognitionCtor && !localOnly && !isGuestOrNoSession && !isCaptureSupported()) {
+    if (!SpeechRecognitionCtor && !useLocalCapture && !isCaptureSupported()) {
       setStatus("unsupported");
       setError("你的浏览器不支持语音输入（缺少麦克风采音或 WebSocket 能力），请手动输入或改用 Chrome 等支持的浏览器。");
       return;
@@ -332,10 +341,13 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       recoveryRef.current = false;
       setReconnecting(false);
       setConnectionInterrupted(false);
+      // A reconnect belongs to the same recording, even if devices changed meanwhile.
+      activeDeviceRef.current = deviceIdRef.current;
       baseTextRef.current = getBaseText();
       committedRef.current = "";
       setElapsedSeconds(0);
     }
+    const captureDeviceId = activeDeviceRef.current;
     discardRef.current = false;
     partialRef.current = "";
     setSegments({ baseText: baseTextRef.current, committedText: committedRef.current, partialText: "" });
@@ -345,12 +357,30 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
     startingRef.current = true;
     setStatus("connecting");
 
+    // Flush the last words on a lost track. Never reconnect a missing microphone
+    // as if this were a transient WebSocket failure.
+    let inputEnded = false;
+    const onInputEnded = () => {
+      if (!current() || stoppingRef.current || !handleRef.current) return;
+      inputEnded = true;
+      endSession(false);
+    };
+    const settleInput = () => {
+      if (inputEnded) {
+        setError(translate(locale === "en" ? "en" : "zh-CN", "chatComposer.micDisconnected"));
+        setErrorReason(null);
+        setStatus("error");
+      } else {
+        setStatus((previous) => (previous === "error" || previous === "denied" ? previous : "idle"));
+      }
+    };
+
     // Desktop dictation produces replaceable previews and only commits a phrase
     // once, after a pause or explicit stop. No browser/cloud speech fallback.
     const preferLocalCoreAsr =
       typeof navigator !== "undefined" &&
       Boolean(navigator.mediaDevices?.getUserMedia) &&
-      (localOnly || isGuestOrNoSession);
+      useLocalCapture;
 
     if (preferLocalCoreAsr) {
       const lang = locale === "en" ? "en" : "zh-CN";
@@ -369,7 +399,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             processor.onaudioprocess = null;
             processor.disconnect();
           }
-          stream?.getTracks().forEach((track) => track.stop());
+          stream?.getTracks().forEach((track) => { track.onended = null; track.stop(); });
           void ctx?.close().catch(() => undefined);
         };
         try {
@@ -387,7 +417,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           }
           stream = await navigator.mediaDevices.getUserMedia({
             audio: {
-              ...(deviceIdRef.current ? { deviceId: { exact: deviceIdRef.current } } : {}),
+              ...(captureDeviceId ? { deviceId: { exact: captureDeviceId } } : {}),
               channelCount: 1,
               echoCancellation: true,
               noiseSuppression: true,
@@ -408,6 +438,9 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             if (!current()) return release();
             if ((ctx.state as AudioContextState) !== "running") throw new Error("audio-context-not-running");
           }
+          const input = stream.getTracks()[0];
+          if (!input || input.readyState === "ended") throw new Error("no-live-input");
+          input.onended = onInputEnded;
           const source = ctx.createMediaStreamSource(stream);
           const node = ctx.createScriptProcessor(2048, 1, 1);
           processor = node;
@@ -494,7 +527,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
                       timer = window.setTimeout(() => { unavailable(false); resolve(); }, 42_000);
                     }),
                   ]);
-                  if (valid() && !committedRef.current) fail(audible ? noWords : emptyInput);
+                  if (valid() && !committedRef.current && !inputEnded) fail(audible ? noWords : emptyInput);
                 }
               } finally {
                 window.clearTimeout(timer);
@@ -505,7 +538,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
                   partialRef.current = "";
                   setSegments((s) => ({ ...s, partialText: "" }));
                   setLevel(0);
-                  if (!failed) setStatus("idle");
+                  if (!failed) settleInput();
                 }
               }
             },
@@ -626,7 +659,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
     }
 
     const tryBrowserCloudSpeechFallback = (): boolean => {
-      if (!isCloudWebRuntime() || stoppingRef.current || discardRef.current) return false;
+      if (!allowBrowserSpeech || !isCloudWebRuntime() || stoppingRef.current || discardRef.current) return false;
       const BrowserSpeechCtor = getBrowserSpeechRecognitionCtor();
       if (!BrowserSpeechCtor) return false;
       try {
@@ -740,6 +773,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
     let hasFinalInConnection = false;
     void openAsrDraftStream(
       {
+        onInputEnded: transport ? onInputEnded : undefined,
         onPartial: (rawText) => {
           if (!current() || discardRef.current) return;
           const text = sanitizeAsrSegment(rawText);
@@ -793,13 +827,13 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           if (discardRef.current) onTranscriptRef.current(baseTextRef.current);
           setSegments((s) => ({ ...s, partialText: "" }));
           setLevel(0);
-          setStatus((current) => (current === "error" || current === "denied" ? current : "idle"));
+          settleInput();
         },
         // TW-P0-5⑥ —— 真实音量指示：每一帧真实采到的 PCM16 求一次 RMS，
         // 不是渲染层自己画的假动画（见 `pcm16Level()` 头注）。
         onLevel: (value) => { if (current()) setLevel(value); },
       },
-      { sessionToken, deviceId: deviceIdRef.current, signal: startupAbort.signal },
+      { sessionToken, deviceId: captureDeviceId, signal: startupAbort.signal },
     ).then((handle) => {
       if (!current()) { void handle.stop().catch(() => undefined); return; }
       startingRef.current = false;
@@ -835,7 +869,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       setStatus("error");
       setError("无法启动语音识别，请重试。");
     });
-  }, [getBaseText, sessionToken, locale, autoReconnect, endSession]);
+  }, [getBaseText, sessionToken, locale, transport, autoReconnect, endSession]);
   attemptRef.current = start;
   const retry = React.useCallback(() => {
     if (handleRef.current || startingRef.current || stoppingRef.current) return;

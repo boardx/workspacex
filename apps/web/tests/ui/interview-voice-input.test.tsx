@@ -58,7 +58,7 @@ it("intake prevents confirmation during capture and appends into its existing Ma
   fireEvent.click(screen.getByRole("button", { name: "语音输入" }));
   await screen.findByRole("button", { name: "停止并追加文字" });
   expect(screen.queryByRole("button", { name: "保存草稿" })).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "正在处理…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "下一步：确认分析" })).toBeDisabled();
   act(() => { handlers.onFinal("真实语音补充。"); });
   expect(screen.getByRole("textbox", { name: "研究需求 Markdown" })).toHaveValue("# 已有研究需求\n\n真实语音补充。");
   expect(screen.queryByLabelText("语音转录预览")).not.toBeInTheDocument();
@@ -108,7 +108,7 @@ it("shows recoverable confirmed speech in the editor without persisting interim 
   const input = screen.getByRole("textbox", { name: "研究需求 Markdown" });
   expect(input).toHaveValue("已有需求\n\n已确认文字。");
   expect(change).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "正在处理…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "下一步：确认分析" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "保留已确认转录" }));
   await waitFor(() => expect(input).toHaveValue("已有需求\n\n已确认文字。"));
   expect(change).toHaveBeenCalledTimes(1);

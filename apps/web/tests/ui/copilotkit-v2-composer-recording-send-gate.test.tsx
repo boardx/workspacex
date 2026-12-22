@@ -205,14 +205,27 @@ describe("Chat 录音输入设备", () => {
     expect(screen.queryByTestId("chat-mic-error")).not.toBeInTheDocument();
   });
 
-  it("云端沿用默认设备，忽略记住的本地设备且不枚举", async () => {
+  it("网页复用录音转写页的选择，支持切换设备，录音中锁定", async () => {
     window.localStorage.setItem(MIC_DEVICE_STORAGE_KEY, "usb");
-    const enumerate = vi.spyOn(liveRecording, "enumerateInputDevices").mockResolvedValue([]);
+    vi.spyOn(liveRecording, "enumerateInputDevices").mockResolvedValue([
+      { deviceId: "default", label: "Default - Built-in" },
+      { deviceId: "usb", label: "USB Mic" },
+      { deviceId: "built-in", label: "Built-in Mic" },
+    ]);
     mount();
-    fireEvent.click(await screen.findByTestId("chat-task-workbench-composer-mic"));
-    expect(startCapture).toHaveBeenCalledWith(undefined);
-    expect(enumerate).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("chat-task-workbench-composer-mic-devices")).not.toBeInTheDocument();
+    const menu = await screen.findByTestId("chat-task-workbench-composer-mic-devices");
+    fireEvent.click(menu);
+    expect(await screen.findByRole("menuitemradio", { name: "USB Mic" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByRole("menuitemradio")).toHaveLength(3);
+    expect(screen.getByText(/云端实时转录/)).toBeVisible();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Built-in Mic" }));
+    expect(menu).toHaveAttribute("title", "输入设备：Built-in Mic");
+    expect(window.localStorage.getItem(MIC_DEVICE_STORAGE_KEY)).toBe("built-in");
+    expect(startCapture).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic"));
+    expect(startCapture).toHaveBeenCalledWith("built-in");
+    fireEvent.click(menu);
+    expect(screen.getByRole("menuitemradio", { name: "USB Mic" })).toBeDisabled();
     const input = screen.getByTestId("copilotkit-v2-input");
     expect(input).not.toHaveAttribute("readonly");
     for (const status of ["stopping", "idle", "connecting"] as const) {

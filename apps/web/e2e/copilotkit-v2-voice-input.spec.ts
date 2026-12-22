@@ -51,7 +51,16 @@ test("DA-19g 真实实测：copilotkit-v2 面板麦克风实时转录进输入�
   await expect(page.getByTestId("chat-mic-listening")).toHaveCount(0);
 
   // ── ① 点击麦克风 → "正在听……" 可见（真实 getUserMedia + WS 握手，非 0 秒）──
+  const draftSocket = page.waitForEvent("websocket", {
+    predicate: (ws) => new URL(ws.url()).pathname.endsWith("/chat/asr-draft"),
+    timeout: 15_000,
+  });
   await micButton.click();
+  const socket = await draftSocket;
+  let pcmBytes = 0;
+  socket.on("framesent", ({ payload }) => {
+    if (Buffer.isBuffer(payload)) pcmBytes += payload.length;
+  });
   await expect(page.getByTestId("chat-mic-listening")).toBeVisible({ timeout: 15_000 });
   await expect(micButton).toHaveAttribute("data-mic-status", "listening");
 
@@ -60,6 +69,7 @@ test("DA-19g 真实实测：copilotkit-v2 面板麦克风实时转录进输入�
   await expect
     .poll(async () => input.inputValue(), { timeout: 20_000 })
     .toContain(CHAT_READ_E2E.asrTranscriptPrefix);
+  await expect.poll(() => pcmBytes).toBeGreaterThan(0);
   const midRecordingValue = await input.inputValue();
 
   /*

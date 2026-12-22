@@ -96,19 +96,30 @@ function serve(ws: WebSocket, deps: AsrDraftGatewayDeps,principal:{userId:string
   };
 
   let upstream: AsrSession | null = null;
+  let opening: Promise<void> | undefined;
+  let finishing = false;
+  const startup = new AbortController();
   /** 与姊妹面相同的道理：`asr.start` 已收到，上游握手还没完成时到达的音频帧要缓存，不能丢、不能报错。 */
   let pendingAudio: Uint8Array[] | null = null;
   let pendingBytes = 0;
 
-  const fail = (reason: AsrDraftErrorReason, detail: string, credit?: typeof CreditRequiredBody._type): void => {
-    process.stderr.write(`[asr-draft] ${reason}: ${detail}\n`);
-    send({ type: "asr.error", reason, ...(credit?{credit}:{}) });
+  const release = () => {
+    if (pendingAudio !== null) startup.abort();
+    pendingAudio = null;
     upstream?.abort();
     upstream = null;
+  };
+
+  const fail = (reason: AsrDraftErrorReason, detail: string, credit?: typeof CreditRequiredBody._type): void => {
+    if (ws.readyState !== ws.OPEN) return;
+    process.stderr.write(`[asr-draft] ${reason}: ${detail}\n`);
+    send({ type: "asr.error", reason, ...(credit?{credit}:{}) });
     ws.close();
+    release();
   };
 
   ws.on("message", (raw: Buffer, isBinary: boolean) => {
+    if (finishing || ws.readyState !== ws.OPEN) return;
     if (isBinary) {
       if (upstream !== null) return upstream.pushAudio(raw);
       if (pendingAudio === null) return fail("AUDIO_FORMAT_REJECTED", "audio before asr.start");
@@ -124,20 +135,27 @@ function serve(ws: WebSocket, deps: AsrDraftGatewayDeps,principal:{userId:string
     const frame = parsed.data;
 
     if (frame.type === "asr.start") {
-      if (upstream !== null) return fail("ASR_PROVIDER_UNAVAILABLE", "asr.start sent twice");
+      if (opening) return fail("ASR_PROVIDER_UNAVAILABLE", "asr.start sent twice");
       pendingAudio = [];
-      void deps.asr.open({
+      opening = deps.asr.open({
         onPartial: (t) => send({ type: "asr.partial", text: t.text }),
         // 与姊妹面唯一的实质区别：final 不落库，直接转发。没有 segmentId 可给——
         // 这段文本从未成为数据库里的一行。
         onFinal: (t) => { if (t.text.trim() !== "") send({ type: "asr.final", text: t.text }); },
         onError: (reason, detail) => fail(asErrorReason(reason), detail),
         onClosed: () => { /* 收尾由 asr.finish 驱动 */ },
-      }, C.streamOperations.streamAsrDraft.audio,{accountingContext:{kind:'draft',...principal}}).then((session) => {
-        for (const buffered of pendingAudio ?? []) session.pushAudio(buffered);
+      }, C.streamOperations.streamAsrDraft.audio, {
+        signal: startup.signal, accountingContext: { kind: "draft", ...principal },
+      }).then((session) => {
+        if (ws.readyState !== ws.OPEN) return session.abort();
+        upstream = session;
+        const frames = pendingAudio ?? [];
         pendingAudio = null;
         pendingBytes = 0;
-        upstream = session;
+        for (const buffered of frames) {
+          if (!upstream) break; // pushAudio may synchronously report an upstream error.
+          session.pushAudio(buffered);
+        }
       }).catch((e: unknown) => {
         const billing=creditErrorGuidance(e);
         if(billing)return fail(billing.reason,"credit admission refused", "credit" in billing?billing.credit:undefined);
@@ -147,11 +165,15 @@ function serve(ws: WebSocket, deps: AsrDraftGatewayDeps,principal:{userId:string
       return;
     }
 
-    // asr.finish：冲上游，收到上游收尾后发 asr.finished，再关闭连接。没有落库队列要等——
-    // 这正是这条面比姊妹面简单的地方。
+    // A short utterance can end before admission completes. Wait for all queued
+    // PCM and preserve a delayed credit/provider error instead of reporting success.
+    finishing = true;
     void (async () => {
       try {
+        await opening;
+        if (ws.readyState !== ws.OPEN) return;
         await upstream?.finish();
+        upstream = null;
         send({ type: "asr.finished" });
       } catch (e) {
         fail("ASR_PROVIDER_UNAVAILABLE", (e as Error).message);
@@ -161,7 +183,7 @@ function serve(ws: WebSocket, deps: AsrDraftGatewayDeps,principal:{userId:string
     })();
   });
 
-  ws.on("close", () => { upstream?.abort(); upstream = null; });
+  ws.on("close", release);
 }
 
 /** 握手期音频缓存上限——与姊妹面相同的常数与理由（约 30 秒的 16kHz PCM16）。 */

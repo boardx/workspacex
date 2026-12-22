@@ -154,6 +154,37 @@ describe("ComposerVoiceControl", () => {
     expect(screen.queryByTestId("chat-task-workbench-composer-mic-devices-listbox")).not.toBeInTheDocument();
   });
 
+  it("requests microphone access only on demand and releases the probe without transcribing", async () => {
+    const refreshDevices = vi.fn();
+    const stop = vi.fn();
+    const getUserMedia = vi.fn()
+      .mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"))
+      .mockResolvedValueOnce({ getTracks: () => [{ stop }] });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    try {
+      const { onStart } = renderCtl({ devices: [], refreshDevices, transport: "realtime" });
+      fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic-devices"));
+      const allow = screen.getByRole("menuitem", { name: "授权并显示麦克风列表" });
+      expect(getUserMedia).not.toHaveBeenCalled();
+      fireEvent.click(allow);
+      expect(await screen.findByRole("alert")).toHaveTextContent("无法访问麦克风");
+      expect(refreshDevices).not.toHaveBeenCalled();
+      fireEvent.click(allow);
+      await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+      expect(refreshDevices).toHaveBeenCalledOnce();
+      expect(onStart).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([["local", "准备本地听写中"], ["realtime", "连接中"]] as const)("labels the %s connection independently of the menu", (transport, label) => {
+    renderCtl({ status: "connecting", phase: "connecting", transport, inline: inlineDictation });
+    expect(screen.getByTestId("chat-task-workbench-composer-mic")).toHaveTextContent(label);
+    fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic-devices"));
+    expect(screen.getByRole("menuitemradio", { name: "USB 麦克风" })).toBeDisabled();
+  });
+
   it("录音中设备项禁用（录音那一刻已读取设备），开关仍可用", () => {
     renderCtl({ status: "listening", phase: "listening" });
     fireEvent.click(screen.getByTestId("chat-task-workbench-composer-mic-devices"));

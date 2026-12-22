@@ -1,7 +1,13 @@
-import { encodePcm16Wav16k, transcribeLocalAudioWav } from "./guest-chat-store";
+import { encodePcm16Wav16k, isGuestLocalSession, transcribeLocalAudioWav } from "./guest-chat-store";
 import { SILENCE_LEVEL_THRESHOLD } from "./use-composer-voice-session";
 
 type Language = "zh" | "en" | "auto";
+
+/** Apply the same local-only guard to the device menu and to capture startup. */
+export function requiresLocalDictation(sessionToken: string): boolean {
+  return isGuestLocalSession(sessionToken) || process.env.NEXT_PUBLIC_EDITION === "local" ||
+    (typeof document !== "undefined" && document.documentElement.dataset.edition === "local");
+}
 
 // Cold model loading can take longer than the user's entire first sentence.
 // Prepare only after the user requests dictation and before opening the mic.
