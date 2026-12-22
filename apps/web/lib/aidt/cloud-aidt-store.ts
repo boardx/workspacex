@@ -7,6 +7,8 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
+import { PersonaActionError, synthesizePersonas } from "./cloud-personas";
+
 export interface CloudStepNote {
   value: string;
   reply: string;
@@ -52,11 +54,17 @@ export interface CloudStepState {
   discoveryPhoto: string | null;
   activeInterviewId?: string | null;
   interviews: CloudInterviewRecord[];
+  activePersonaId?: string;
   personaCandidates?: Array<{
     id: string;
     name: string;
     role: string;
     summary: string;
+    coreNeed: string;
+    scene: string;
+    barrier: string;
+    outcome: string;
+    details: Record<string, string | string[]>;
   }>;
   personaConfirmed?: boolean;
   personaChosen: string | null;
@@ -912,36 +920,25 @@ class CloudAidtWorkshopStore {
       step.discoveryPhoto = null;
       const rec = step.interviews.find((r) => r.id === step.activeInterviewId) || step.interviews[0];
       if (rec) rec.photoDataUrl = null;
-    } else if (action === "generate_personas") {
-      const userLabel = ws.steps[0]?.fields["目标用户"] || "核心用户";
-      step.personaCandidates = [
-        {
-          id: "persona-1",
-          name: `典型用户 A（${userLabel}）`,
-          role: userLabel,
-          summary: `在「${ws.title}」中高频遇到流程卡点，渴望清晰直观的引导。`,
-        },
-      ];
-      step.personaChosen = step.personaCandidates[0]!.name;
-      step.fields["典型用户"] = step.personaChosen;
-      step.fields["核心痛点"] =
-        ws.steps[1]?.fields["观察到的行为"] ||
-        ws.steps[0]?.fields["遇到的问题"] ||
-        "信息过载与步骤不清晰";
-    } else if (action === "confirm_personas") {
-      step.personaConfirmed = true;
-      if (!step.personaChosen) {
-        step.personaChosen = step.personaCandidates?.[0]?.name || "典型用户 A";
+    } else if (action === "generate_personas" || action === "synthesize_personas") {
+      if (step.confirmed) throw new PersonaActionError(409, "STEP_CONFIRMED", "本步成果已确认，请先返回修改。");
+      if (stepIndex !== 2) throw new PersonaActionError(400, "INVALID_PERSONA_STEP", "请在第 03 步生成画像。");
+      synthesizePersonas(ws, payload);
+    } else if (action === "confirm_personas" || action === "confirm_personas_stage") {
+      if (!step.personaCandidates?.length) {
+        throw new PersonaActionError(422, "PERSONAS_REQUIRED", "请先生成用户画像，再确认。");
       }
-      step.fields["典型用户"] = step.fields["典型用户"] || step.personaChosen;
-      step.fields["核心痛点"] =
-        step.fields["核心痛点"] ||
-        ws.steps[1]?.fields["观察到的行为"] ||
-        ws.steps[0]?.fields["遇到的问题"] ||
-        "流程断点";
+      step.personaConfirmed = true;
+    } else if (action === "reopen_personas_stage") {
+      step.confirmed = false;
+      step.personaConfirmed = false;
+      step.hmwChoice = null;
+    } else if (action.includes("persona")) {
+      throw new PersonaActionError(422, "UNSUPPORTED_PERSONA_ACTION", "网页版暂不支持此画像操作，已有画像未改变。");
     } else if (action === "choose_hmw") {
       const idx = Number(payload.index ?? 0);
-      const custom = typeof payload.hmw === "string" ? payload.hmw.trim() : "";
+      const input = payload.text ?? payload.hmw;
+      const custom = typeof input === "string" ? input.trim() : "";
       step.hmwChoice = custom || step.hmwRewrites[idx] || step.hmwOriginal || null;
       if (step.hmwChoice) {
         step.fields["HMW问题"] = step.hmwChoice;
@@ -985,6 +982,8 @@ class CloudAidtWorkshopStore {
           const html = String((item as { html: unknown }).html ?? "");
           if (Number.isInteger(idx) && idx >= 0 && idx < ws.artifacts.drafts.length) {
             ws.artifacts.drafts[idx] = html;
+            // The persona preview and export both prefer the saved 3-1 card.
+            if (stepIndex === 2 && idx === 3) ws.artifacts.saved[idx] = html;
           }
         }
       }

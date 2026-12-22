@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { PersonaActionError } from "@/lib/aidt/cloud-personas";
 import {
   buildStepGuidanceReply,
   buildWorkshopReportMarkdown,
@@ -386,9 +387,22 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
         });
       }
       if (subAction === "action") {
-        const ws =
-          store.applyStepAction(workshopId, Number.isNaN(stepIndex) ? 0 : stepIndex, body) ??
-          store.list().active;
+        if (String(stepIndex) !== segments[3] || stepIndex < 0) {
+          return NextResponse.json({ ok: false, error: "工作坊步骤无效。" }, { status: 400 });
+        }
+        let ws;
+        try {
+          ws = store.applyStepAction(workshopId, stepIndex, body);
+        } catch (error) {
+          if (!(error instanceof PersonaActionError)) throw error;
+          return NextResponse.json({ ok: false, code: error.code, error: error.message }, { status: error.status });
+        }
+        if (!ws) {
+          return NextResponse.json(
+            { ok: false, code: "WORKSHOP_STEP_NOT_FOUND", error: "未找到原工作坊或步骤，请检查同步状态后重试。" },
+            { status: 404 },
+          );
+        }
         getAidtCloudCollab().recordDataUpdate(
           ws,
           actor,

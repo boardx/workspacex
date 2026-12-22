@@ -88,6 +88,16 @@ describe("Cloud Web /_aidt/api/[[...path]] route handler", () => {
     expect(msgJson.ok).toBe(true);
     expect(msgJson.reply).toContain("Campus dining queue optimization");
 
+    // The workshop must select a topic before it can confirm and proceed to interviews.
+    const choice = await POST(
+      makeReq(`https://devapp.boardx.us/_aidt/api/workshops/${wsId}/steps/0/action`, {
+        method: "POST",
+        body: JSON.stringify({ action: "choose_topic", index: 0 }),
+      }),
+      { params: { path: ["workshops", wsId, "steps", "0", "action"] } },
+    );
+    expect((await choice.json()).workshop.steps[0].canConfirm).toBe(true);
+
     const confirmRes = await POST(
       makeReq(`https://devapp.boardx.us/_aidt/api/workshops/${wsId}/steps/0/action`, {
         method: "POST",
