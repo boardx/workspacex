@@ -63,7 +63,7 @@ function SharedCanvas({ code, spec, lang }: { code: string; spec: TemplateSpec; 
       <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3 py-2 text-12">
         <span className="font-medium">{spec.title}</span>
         <button type="button" data-testid="shared-canvas-zoom" aria-pressed={zoomed}
-          className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           onClick={() => setZoomed(value => !value)}>
           <ZoomIcon className="h-4 w-4" aria-hidden />
           {t(zoomed ? "chatShare.fitCanvas" : "chatShare.zoomCanvas")}
