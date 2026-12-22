@@ -8,6 +8,10 @@ DO $$ BEGIN
  END IF;
 END $$;
 GRANT USAGE ON SCHEMA public TO app_platform_org_catalog_ro;
+-- organizations_owner evaluates this invoker-rights predicate for every SELECT.
+-- The metadata role is not an owner. It must be able to evaluate the predicate
+-- (false) before the existing metadata policy can return organization names.
+GRANT EXECUTE ON FUNCTION kernel_is_table_owner_of(regclass) TO app_platform_org_catalog_ro;
 GRANT SELECT(id,name,kind) ON organizations TO app_platform_org_catalog_ro;
 DROP POLICY IF EXISTS platform_org_catalog_metadata ON organizations;
 CREATE POLICY platform_org_catalog_metadata ON organizations TO app_platform_org_catalog_ro
