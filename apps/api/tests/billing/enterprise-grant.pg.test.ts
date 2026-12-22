@@ -3,7 +3,7 @@ import type {DatabasePort,TenantSession} from "../../src/application/ports/datab
 // Epoch fixture ownership: isolated disposable PG only; proves active-epoch gating, never a production activation.
 // @global-scope-fixture table:credit_wallets: isolated per-test random team owner; asserts actual rollback and exact grant totals.
 import {randomUUID} from "node:crypto";
-import {afterAll,beforeAll,beforeEach,expect,it} from "vitest";
+import {afterAll,afterEach,beforeAll,beforeEach,expect,it} from "vitest";
 import {asApp,asOwner,ensureDatabase,migrateOnce,resetOrgs,seedOrg} from "../support/db";
 import {PgDatabase} from "../../src/infrastructure/db/pg-database";
 import {appConfig} from "../../src/infrastructure/db/pg-config";
@@ -18,7 +18,13 @@ beforeEach(async()=>{
  await resetOrgs(org);await seedOrg({orgId:org,projectId:`${org}-project`});ownedIds.push(org);
  await asOwner(async c=>{await c.query("UPDATE billing_pricing_epoch SET generation=$1,activated_at=now() WHERE singleton=true",[generation]);await c.query("INSERT INTO organization_plans(org_id,plan,version,updated_by,billing_generation) VALUES($1,'enterprise',1,'operator',$2)",[org,generation]);});
 });
-afterAll(async()=>{await db?.close();if(originalEpoch)await asOwner(c=>c.query("UPDATE billing_pricing_epoch SET generation=$1,activated_at=$2 WHERE singleton=true",[originalEpoch!.generation,originalEpoch!.activated_at]));console.info("[enterprise-fixture-retention] immutable financial rows retained only for these owned IDs until isolated DB destruction",JSON.stringify(ownedIds));});
+// Each base fixture predates activation. Do not let the prior case's active epoch
+// issue an automatic welcome grant to the next case's pre-existing organization.
+afterEach(async()=>{
+ const epoch=originalEpoch;
+ if(epoch)await asOwner(c=>c.query("UPDATE billing_pricing_epoch SET generation=$1,activated_at=$2 WHERE singleton=true",[epoch.generation,epoch.activated_at]));
+});
+afterAll(async()=>{await db?.close();console.info("[enterprise-fixture-retention] immutable financial rows retained only for these owned IDs until isolated DB destruction",JSON.stringify(ownedIds));});
 it("actual wallet, ledger and immutable grant audit commit once",async()=>{
  await asOwner(c=>c.query("INSERT INTO credit_wallets(owner_type,owner_id,balance,total_granted) VALUES('team',$1,0.09,0.09)",[org]));
  const input={credits:23,reason:"approved allowance",idempotencyKey:"pg-attempt-00000001"};const first=await grants.grant(org,"operator",input);expect(await grants.grant(org,"operator",input)).toEqual(first);
@@ -103,6 +109,34 @@ it("current ordinary no-license catalog reads preserve actual wallet and strict 
  expect(detail.organization.plan).toMatchObject({plan:"ordinary",enforcement:"active",billingGeneration:generation});
  expect(detail.organization.billingSummary).toMatchObject({orgId:org,generation,planVersion:1,memberCount:detail.organization.memberCount,licenseStatus:"none",teamPayment:null,creditGrant:{status:"none",grant:null},wallet:{balance:12.34,permanentBalance:12.34,totalPurchased:8,totalGranted:4.34}});
  const page=C.operations.listOrganizations.out.parse(await repo.list({search:String(org),limit:25},"operator"));expect(page.organizations[0]).toMatchObject({orgId:org,memberCount:detail.organization.memberCount,plan:detail.organization.plan,billingSummary:{licenseStatus:"none",wallet:detail.organization.billingSummary!.wallet}});
+});
+it("keeps newly upgraded organizations with a live welcome grant in the same catalog page",async()=>{
+ const {PgEnterpriseUpgradeStore}=await import("../../src/infrastructure/billing/enterprise-upgrade-store");
+ const {EnterpriseUpgrade}=await import("../../src/application/billing/enterprise-upgrade");
+ const {EnterpriseNoPaidTeamAdapter}=await import("../../src/infrastructure/billing/enterprise-no-paid-team");
+ // The active epoch triggers the real welcome grant when this organization is created.
+ const fresh=toOrgId(`${org}-welcome`);
+ await seedOrg({orgId:fresh,projectId:`${fresh}-project`});
+ ownedIds.push(fresh);
+ const service=new EnterpriseUpgrade(new PgEnterpriseUpgradeStore(db),new EnterpriseNoPaidTeamAdapter(db));
+ const upgrade=await service.upgrade(fresh,"operator",{expectedPlanVersion:0,idempotencyKey:"welcome-upgrade-0001"});
+ expect(upgrade.status).toBe("succeeded");
+ const snapshot=()=>asOwner(async c=>(await c.query(`SELECT w.balance::text, p.remaining_hundredths::text, p.period_end,
+   (SELECT count(*) FROM credit_transactions WHERE wallet_id=w.wallet_id) AS entries
+   FROM credit_wallets w JOIN credit_subscription_periods p USING(wallet_id)
+   WHERE w.owner_type='team' AND w.owner_id=$1 AND p.source_kind='welcome'`,[fresh])).rows[0]);
+ const before=await snapshot();
+ expect(Number(before.balance)).toBeGreaterThan(0);
+ const repo=await platformSummaryRepository();
+ const page=await repo.list({search:String(org),limit:25},"operator");
+ expect(page.organizations.map(row=>row.orgId).sort()).toEqual([org,fresh].sort());
+ const detail=await repo.detail(fresh,"operator");
+ const expected={licenseStatus:"enterprise",teamPayment:null,creditGrant:{status:"none",grant:null},
+   welcomeCreditGrant:{status:"granted",grant:{remainingCredits:Number(before.remaining_hundredths)/100,expiresAt:before.period_end.toISOString()}},
+   wallet:{balance:Number(before.balance),permanentBalance:0,subscriptionCredits:0}};
+ expect(page.organizations.find(row=>row.orgId===fresh)?.billingSummary).toMatchObject(expected);
+ expect(detail.organization.billingSummary).toMatchObject(expected);
+ expect(await snapshot()).toEqual(before);
 });
 it("current ordinary paid-license catalog reads fail typed until the paid adapter exists",async()=>{
  await asOwner(async c=>{await c.query("UPDATE organization_plans SET plan='ordinary' WHERE org_id=$1",[org]);await c.query("INSERT INTO org_commercial_licenses(org_id,generation,purchased_seats) VALUES($1,$2,7)",[org,generation]);});

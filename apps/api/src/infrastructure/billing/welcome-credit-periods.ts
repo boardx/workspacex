@@ -4,7 +4,7 @@ import { BILLING_ACCOUNTING_GENERATION } from "../../domain/billing/billing-gene
 import { creditDecimal } from "../../application/billing/credit-consumption";
 import { CREDIT_PERIOD_GRANT_SQL as SQL } from "./credit-period-sql";
 import { normalizeCreditPeriods } from "./pg-credit-periods";
-type WelcomeRow={granted_hundredths:string;remaining_hundredths:string;plan_ref:string;period_start:Date;period_end:Date;expired_at:Date|null};
+export type WelcomeRow={granted_hundredths:string;remaining_hundredths:string;plan_ref:string;period_start:Date;period_end:Date;expired_at:Date|null};
 /** Trusted caller supplies the authenticated user; reads never create or repair a grant. */
 export async function readWelcomeCreditGrant(s:TenantSession,userId:string,at:Date=new Date()) {
   if(!userId||!Number.isFinite(at.getTime()))throw Error("welcome_credit_clock_invalid");
@@ -21,6 +21,10 @@ export async function readWelcomeCreditGrant(s:TenantSession,userId:string,at:Da
     if(epoch.eligible)throw Error("welcome_grant_missing");
     return WelcomeCreditGrant.parse({status:"none",grant:null});
   }
+  return welcomeGrantSnapshot(row,at);
+}
+
+export function welcomeGrantSnapshot(row:WelcomeRow,at:Date) {
   const granted = BigInt(row.granted_hundredths);
   if(row.plan_ref!==WELCOME_CREDIT_PROGRAM || granted % 100n !== 0n)throw Error("welcome_grant_snapshot_mismatch");
   const expired=row.expired_at!==null||row.period_end<=at;
