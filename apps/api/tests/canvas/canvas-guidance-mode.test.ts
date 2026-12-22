@@ -82,6 +82,16 @@ describe("#8573 persona canvas delivery", () => {
     }
   });
 
+  it("respects explicit English format and negation", () => {
+    expect(requestsPersonaCanvas("Create three personas", T)).toBe(true);
+    for (const input of [
+      "Generate three personas as a plain text list, not a canvas",
+      "Create three personas in a table",
+      "Create one user persona without a canvas",
+      "Don't generate personas",
+    ]) expect(requestsPersonaCanvas(input, T), input).toBe(false);
+  });
+
   it("recovers three independent labeled lists with their headings and qualifiers, exactly once", () => {
     const text = ["以下是三个示例", row("甲"), row("乙"), row("丙"), "以上有待验证"].join("\n\n");
     const fixed = recoverPersonaCanvases(text, template);

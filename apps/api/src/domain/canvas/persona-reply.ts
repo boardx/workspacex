@@ -11,6 +11,7 @@ export function requestsPersonaCanvas(input: string, published: readonly CanvasT
   const request = input.replace(/(?:不要|不用|无需|不需要)(?:只)?(?:用|输出|生成)?(?:纯)?(?:文字|文本|列表|表格)(?:列表)?/g, "");
   if (/如何|怎么|能否|有哪些|解释|含义|定义|是什么|区别|为什么/.test(request)) return false;
   if (/不要|不用|无需|不需要|别生成|纯文本|文字|列表|表格|问卷|报告|文档|大纲|提示词|问题|流程图|脑图|导图|\b(?:markdown|json|pptx?|pdf|docx?|xlsx?|csv|mermaid)\b/i.test(request)) return false;
+  if (/\b(?:text|prose|lists?|tables?|tabular|bullets?|paragraphs?|documents?|reports?|slides?|questions?|diagrams?|no|not|never|without|don['’]t|avoid|instead of|rather than)\b/i.test(request)) return false;
   const named = matchCanvasTemplatesInText(input, published);
   return named.length === 1 && named[0] === "persona";
 }
