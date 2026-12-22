@@ -28,6 +28,7 @@ const STREAM = chat.streamOperations.streamAsrDraft;
 export const ASR_DRAFT_STOP_TIMEOUT_MS = 20_000;
 
 export interface AsrDraftStreamHandlers {
+  readonly onInputEnded?: () => void;
   readonly onPartial: (text: string) => void;
   /** 与 `live-asr.ts` 的 `onFinal` 不同：这里没有 `segmentId`——这段文本从未落库。 */
   readonly onFinal: (text: string) => void;
@@ -97,7 +98,7 @@ export async function openAsrDraftStream(
 
   // A terminal server event owns cleanup even if the UI has already discarded its handle.
   const capturePromise = Promise.resolve().then(() =>
-    (deps.capture ?? (() => startCapture({ deviceId: deps.deviceId })))());
+    (deps.capture ?? (() => startCapture({ deviceId: deps.deviceId, onInputEnded: handlers.onInputEnded })))());
   let captureStopped: Promise<void> | null = null;
   const stopCapture = () => captureStopped ??= capturePromise.then((capture) => capture.stop());
   let terminal = false;

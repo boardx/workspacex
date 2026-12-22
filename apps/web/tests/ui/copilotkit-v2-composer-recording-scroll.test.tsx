@@ -80,7 +80,7 @@ vi.mock("@/lib/use-asr-draft", async () => {
   };
 });
 vi.mock("@/lib/use-audio-input-devices", () => ({
-  useAudioInputDevices: () => ({ devices: [], selectedDeviceId: null, select: vi.fn() }),
+  useAudioInputDevices: () => ({ devices: [], selectedDeviceId: null, select: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("@/components/chat/chat-skill-mount-panel", () => ({
   ChatSkillMountPanel: () => null,

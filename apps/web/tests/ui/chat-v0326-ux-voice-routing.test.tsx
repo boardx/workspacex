@@ -200,7 +200,9 @@ function createMinimalComposerProps(
     skillMention: null,
     skillOpenRequest: 0,
     skillTrigger: { canOpen: false, mountedCount: 0, loading: false },
+    micDevices: { devices: [], selectedDeviceId: null, select: noop, refresh: noop },
     speech: {
+      transport: "local",
       status: "idle",
       listening: false,
       connecting: false,

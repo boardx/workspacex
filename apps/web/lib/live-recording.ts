@@ -126,6 +126,8 @@ export interface CaptureHandle {
 }
 
 interface CaptureDeps {
+  /** Unexpected loss of the input track, e.g. unplugging the selected microphone. */
+  onInputEnded?: () => void;
   /** Smaller frames for interactive voice; recording keeps its existing default. */
   frameSize?: 1024 | 2048 | 4096;
   getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
@@ -239,6 +241,9 @@ export async function startCapture(deps: CaptureDeps = {}): Promise<CaptureHandl
     // Socket/permission awaits can outlive the click's user activation.
     // A suspended context never produces PCM despite a healthy voice session.
     if (context.state !== "running") await context.resume();
+    if (deps.onInputEnded && stream.getAudioTracks()[0]?.readyState === "ended") {
+      throw new LiveRecordingError(classifyMediaError({ name: "NotFoundError" }));
+    }
     if (context.state !== "running") throw new LiveRecordingError({
       kind: "capture-failed",
       message: "麦克风已授权，但音频采集仍未启动，请重试。",
@@ -260,11 +265,14 @@ export async function startCapture(deps: CaptureDeps = {}): Promise<CaptureHandl
   };
   source.connect(processor);
   processor.connect(context.destination);
+  const input = stream.getAudioTracks()[0];
+  if (input && deps.onInputEnded) input.onended = deps.onInputEnded;
 
   return {
     sourceSampleRate: context.sampleRate,
     onFrame: (listener) => { listeners.push(listener); },
     stop: async () => {
+      if (input && deps.onInputEnded) input.onended = null;
       processor.disconnect();
       source.disconnect();
       stream.getTracks().forEach((t) => t.stop());

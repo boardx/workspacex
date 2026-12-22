@@ -48,9 +48,8 @@ import { chat as ChatContract } from "@repo/contracts";
 import { AgentPlanPanel } from "@/components/chat/agent-plan-panel";
 import { AgentApprovalPanel } from "@/components/chat/agent-approval-panel";
 import { ApiError } from "@/lib/api-client";
-import { useAsrDraft } from "@/lib/use-asr-draft";
+import { useChatDictation } from "@/lib/use-chat-dictation";
 import { useAgentDirectoryMap } from "@/lib/use-agent-directory-map";
-import { useAudioInputDevices } from "@/lib/use-audio-input-devices";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -485,15 +484,10 @@ function LiveMessagePanel({
    */
   const textRef = React.useRef(text);
   textRef.current = text;
-  // realtime-asr 增补 A（contract.md §7）：输入设备（麦克风）选择。选中的 deviceId
-  // 交给 useAsrDraft，由采音层在开始录音那一刻使用；空闲换设备下次点开始即生效。
-  const micDevices = useAudioInputDevices();
-  const speech = useAsrDraft({
+  const { speech, micDevices } = useChatDictation({
     getBaseText: () => textRef.current,
     onTranscript: (fullText) => updateDraft({ text: fullText }),
     sessionToken: bearer,
-    autoReconnect: true,
-    deviceId: micDevices.selectedDeviceId ?? undefined,
   });
   const canStopSpeech = speech.listening || speech.reconnecting;
   const speechBusy = (speech.connecting && !speech.reconnecting) || speech.stopping;

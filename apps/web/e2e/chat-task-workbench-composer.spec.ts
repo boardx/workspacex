@@ -155,7 +155,13 @@ test("TW-P0-5⑥：直接用默认设备录音，录音时显示计时/音量/�
     30_000,
   );
 
-  await expect(page.getByTestId("chat-task-workbench-composer-mic-devices")).toHaveCount(0);
+  const devices = page.getByTestId("chat-task-workbench-composer-mic-devices");
+  await devices.click();
+  const menu = page.getByTestId("chat-task-workbench-composer-mic-devices-listbox");
+  await expect(menu.getByRole("menuitemradio", { name: /系统默认麦克风/ })).toBeChecked();
+  await expect(menu.getByText(/云端实时转录/)).toBeVisible();
+  await devices.click();
+  await expect(menu).toBeHidden();
   const composer = page.getByTestId("chat-task-workbench-composer");
   const composerChromeHeight = () => composer.evaluate((card) => {
     const draft = card.querySelector("textarea")!;

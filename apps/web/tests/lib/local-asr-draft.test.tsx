@@ -10,7 +10,8 @@ afterEach(() => {
 
 function setupLocalDraft(rate = 16_000, suspended = false) {
   const stopTrack = vi.fn();
-  const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] }));
+  const track = { stop: stopTrack, onended: null as (() => void) | null };
+  const getUserMedia = vi.fn(async () => ({ getTracks: () => [track] }));
   const close = vi.fn(async () => undefined);
   const processor = {
     connect: vi.fn(), disconnect: vi.fn(),
@@ -42,8 +43,19 @@ function setupLocalDraft(rate = 16_000, suspended = false) {
       processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => new Float32Array(2048).fill(rms) } });
     }
   }
-  return { result, stopTrack, getUserMedia, close, prepare, fetchMock, onTranscript, speak };
+  return { result, track, stopTrack, getUserMedia, close, prepare, fetchMock, onTranscript, speak };
 }
+
+it("finalizes local speech and reports a disconnected microphone", async () => {
+  const { result, track, speak, fetchMock, onTranscript, close } = setupLocalDraft();
+  fetchMock.mockImplementation(async () => Response.json({ ok: true, text: "测试尾句" }));
+  await act(async () => result.current.start());
+  await act(async () => { speak(3); track.onended?.(); });
+  expect(result.current.status).toBe("error");
+  expect(result.current.error).toContain("麦克风已断开");
+  expect(onTranscript).toHaveBeenLastCalledWith("已有草稿 测试尾句");
+  expect(close).toHaveBeenCalledOnce();
+});
 
 it("never switches a local session to browser speech when capture is unavailable", async () => {
   const { result, prepare } = setupLocalDraft();

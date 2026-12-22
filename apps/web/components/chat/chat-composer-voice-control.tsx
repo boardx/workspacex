@@ -9,12 +9,13 @@ import { AlertTriangle, Check, ChevronDown, Loader2, Mic, Pause, Play, Square, U
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useChatPopoverSlot } from "@/components/chat/chat-popover-coordinator";
 import { voiceErrorStatus } from "@/components/chat/chat-composer-status-bar";
-import type { AsrDraftStatus } from "@/lib/use-asr-draft";
+import { classifyMediaError } from "@/lib/live-recording";
+import type { AsrDraftStatus, UseAsrDraftOptions } from "@/lib/use-asr-draft";
 
 /**
  * 2026-09-02 composer 重设计——**一个按钮承载全部语音状态**的分段胶囊：
  *   语音（描边）→ 连接中（旋转）→ 停止（赭红实底：■ + 音量条 + 计时）→ 继续（赭红描边）
- *   → 出错时「重试」。主按钮直接开始采音，本地版和反馈入口可用右侧箭头选择设备。
+ *   → 出错时「重试」。主按钮直接开始采音，右侧箭头选择设备。
  *
  * 唯一麦克风入口（TW-P0-5⑤）仍是 `chat-task-workbench-composer-mic`；
  * `data-mic-status` 透传采音 hook 的真实状态，`aria-label` 与状态一一对应（TW-A11Y-6）。
@@ -95,6 +96,8 @@ export function ComposerVoiceControl({
   onResume,
   onRequireSession,
   devices = [],
+  transport,
+  refreshDevices,
   selectedDeviceId = null,
   onSelectDevice,
   autoPause,
@@ -114,6 +117,8 @@ export function ComposerVoiceControl({
   readonly onResume: () => void;
   readonly onRequireSession: () => boolean;
   readonly devices?: readonly ComposerVoiceDevice[];
+  readonly transport?: UseAsrDraftOptions["transport"];
+  readonly refreshDevices?: () => void;
   readonly selectedDeviceId?: string | null;
   readonly onSelectDevice?: (deviceId: string | null) => void;
   readonly autoPause: boolean;
@@ -157,7 +162,11 @@ export function ComposerVoiceControl({
   const paused = phase === "paused";
   const canStop = listening || reconnecting;
   const busy = (phase === "connecting" && !reconnecting) || phase === "stopping";
-  const deviceText = describeVoiceDevice(devices, selectedDeviceId, locale);
+  const inputs = devices.filter((device) => device.deviceId !== "default" && device.deviceId !== "");
+  const deviceText = describeVoiceDevice(inputs, selectedDeviceId, locale);
+  const defaultLabel = devices.find((device) => device.deviceId === "default")?.label;
+  const routeHint = transport && t(transport === "local" ? "chatComposer.transcribeLocal" : "chatComposer.transcribeCloud");
+  const deviceLocked = disabled || canStop || busy;
   const ariaLabel = canStop ? t("chatComposer.voiceStop") : paused ? t("chatComposer.voiceResume") : t(LABEL_BY_STATUS[status]);
   const elapsed = formatElapsed(elapsedSeconds);
   const micWarning = !hideDeviceMenu && listening ? inline?.error : null;
@@ -179,6 +188,7 @@ export function ComposerVoiceControl({
   );
   const openRecording = () => {
     if (!onRequireSession()) return;
+    setMenuOpen(false);
     onStart();
   };
   let error: ReturnType<typeof voiceErrorStatus> | null = null;
@@ -214,7 +224,7 @@ export function ComposerVoiceControl({
   const hover = listening ? "hover:bg-destructive/90" : "hover:bg-muted";
   const connecting = phase === "connecting";
   const mainText = canStop ? t("chatComposer.stop")
-    : connecting ? t(inline && !hideDeviceMenu ? "chatComposer.prepareDictation" : "chatComposer.voiceConnectingShort")
+    : connecting ? t(transport === "local" ? "chatComposer.prepareDictation" : "chatComposer.voiceConnectingShort")
     : phase === "stopping" ? t("chatComposer.stopping")
     : paused ? t("chatComposer.continue")
     : t("chatComposer.voiceInput");
@@ -332,7 +342,7 @@ export function ComposerVoiceControl({
           </button>
           </TooltipTrigger>
           <TooltipContent data-testid="chat-task-workbench-composer-mic-tooltip">
-            {phase === "idle" ? t("chatComposer.voiceTooltip", { device: deviceText })
+            {phase === "idle" ? [t("chatComposer.voiceTooltip", { device: deviceText }), routeHint].filter(Boolean).join(" · ")
               : inline && canStop ? `${ariaLabel} · ${t("chatComposer.escapeRecording")}`
               : done ? t("chatComposer.speakAgain")
               : ariaLabel}
@@ -423,33 +433,40 @@ export function ComposerVoiceControl({
           role="menu"
           aria-label={t("chatComposer.deviceMenu")}
           data-testid="chat-task-workbench-composer-mic-devices-listbox"
-          className="absolute bottom-full right-0 z-20 mb-1.5 w-64 rounded-lg border border-border bg-popover p-1 text-card-foreground shadow-md"
+          className="absolute bottom-full right-0 z-20 mb-1.5 max-h-64 w-64 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-lg border border-border bg-popover p-1 text-card-foreground shadow-md"
         >
+          {routeHint && <p className="border-b border-border-subtle px-2 py-1.5 text-12 text-muted-foreground">{routeHint}</p>}
           {silenceHint ? <p className="px-2 py-1.5 text-12 text-muted-foreground">{silenceHint}</p> : null}
           <p className="px-2 pb-1 pt-1.5 text-10 text-muted-foreground">{t("chatComposer.inputDevice")}{listening ? t("chatComposer.cannotSwitchRecording") : ""}</p>
           <button
             type="button"
             role="menuitemradio"
             aria-checked={selectedDeviceId === null}
-            disabled={canStop || busy}
+            disabled={deviceLocked}
             onClick={() => { onSelectDevice?.(null); setMenuOpen(false); }}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
           >
             <Check aria-hidden className={`h-3 w-3 shrink-0 ${selectedDeviceId === null ? "" : "invisible"}`} />
-            <span className="truncate">{t("chatComposer.deviceDefault")}</span>
+            <span className="min-w-0 truncate" title={defaultLabel}>{t("chatComposer.deviceDefault")}
+              {defaultLabel && <span className="block truncate text-11 text-muted-foreground">{defaultLabel}</span>}
+            </span>
           </button>
-          {devices.map((device, index) => (
+          {inputs.length === 0 && <p className="px-2 py-1.5 text-12 text-muted-foreground">{t("audioInput.empty")}</p>}
+          {refreshDevices && !deviceLocked && inputs.every((device) => !device.label) && (
+            <MicrophoneAccess refresh={refreshDevices} />
+          )}
+          {inputs.map((device, index) => (
             <button
               key={device.deviceId}
               type="button"
               role="menuitemradio"
               aria-checked={device.deviceId === selectedDeviceId}
-              disabled={canStop || busy}
+              disabled={deviceLocked}
               onClick={() => { onSelectDevice?.(device.deviceId); setMenuOpen(false); }}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-12 transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
             >
               <Check aria-hidden className={`h-3 w-3 shrink-0 ${device.deviceId === selectedDeviceId ? "" : "invisible"}`} />
-              <span className="truncate">{device.label !== "" ? device.label : t("chatComposer.deviceAnonymous", { index: index + 1 })}</span>
+              <span className="truncate" title={device.label || undefined}>{device.label !== "" ? device.label : t("chatComposer.deviceAnonymous", { index: index + 1 })}</span>
             </button>
           ))}
           {onAutoPauseChange && <>
@@ -471,4 +488,38 @@ export function ComposerVoiceControl({
       ) : null}
     </div>
   );
+}
+
+/** Request permission only on explicit action. Never pass the probe stream to ASR. */
+function MicrophoneAccess({ refresh }: { refresh: () => void }) {
+  const { t } = useI18n();
+  const [pending, setPending] = React.useState(false);
+  const [failure, setFailure] = React.useState<MessageKey | null>(null);
+  const request = async () => {
+    setPending(true);
+    setFailure(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      try { refresh(); }
+      finally { stream.getTracks().forEach((track) => track.stop()); }
+    } catch (error) {
+      const { kind } = classifyMediaError(error);
+      setFailure(kind === "permission-denied" ? "rec.error.permission-denied"
+        : kind === "no-microphone" ? "rec.error.no-microphone" : "rec.error.capture-failed");
+    } finally {
+      setPending(false);
+    }
+  };
+  return <>
+    <button
+      type="button"
+      role="menuitem"
+      disabled={pending}
+      onClick={() => void request()}
+      className="w-full rounded-md px-2 py-1.5 text-left text-12 text-primary transition-colors duration-fast hover:bg-muted disabled:text-disabled-foreground"
+    >
+      {t(pending ? "chatComposer.allowDevicesPending" : "chatComposer.allowDevices")}
+    </button>
+    {failure && <p role="alert" className="px-2 py-1.5 text-12 text-destructive">{t(failure)}</p>}
+  </>;
 }

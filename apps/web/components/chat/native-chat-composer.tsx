@@ -286,10 +286,11 @@ return (<div
                 />
                 */}
                 <ComposerVoiceControl
-                  hideDeviceMenu={!micDevices}
-                  devices={micDevices?.devices}
-                  selectedDeviceId={micDevices?.selectedDeviceId}
-                  onSelectDevice={micDevices?.select}
+                  transport={speech.transport}
+                  devices={micDevices.devices}
+                  selectedDeviceId={micDevices.selectedDeviceId}
+                  onSelectDevice={micDevices.select}
+                  refreshDevices={micDevices.refresh}
                   status={speech.status}
                   phase={voice.phase}
                   reconnecting={speech.reconnecting}
