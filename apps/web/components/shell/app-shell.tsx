@@ -498,6 +498,7 @@ export function ShellChrome({
           <OnboardingJourneyGuide
             isGuest={isGuestSession || identity.org.id === GUEST_LOCAL_IDENTITY.org.id}
             orgId={identity.org.id}
+            showJourneyActions={false}
           />
         )}
         <div className="flex min-h-0 flex-1">

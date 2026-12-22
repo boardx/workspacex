@@ -32,6 +32,8 @@ export interface OnboardingJourneyGuideProps {
   readonly isGuest: boolean;
   readonly orgId: string;
   readonly isProPlan?: boolean;
+  /** Controls the upgrade link and checklist independently of account and sync actions. */
+  readonly showJourneyActions?: boolean;
 }
 
 const STAGE_TITLE_KEYS: Record<UserLifecycleStage, MessageKey> = {
@@ -117,6 +119,7 @@ export function OnboardingJourneyGuide({
   isGuest,
   orgId,
   isProPlan = false,
+  showJourneyActions = true,
 }: OnboardingJourneyGuideProps): React.ReactElement | null {
   const { t, locale } = useI18n();
   const stage: UserLifecycleStage = isGuest ? "guest" : isProPlan ? "pro" : "registered";
@@ -238,7 +241,7 @@ export function OnboardingJourneyGuide({
         )}
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {!isGuest && !isProPlan && (
+          {showJourneyActions && !isGuest && !isProPlan && (
             <Link
               href="/billing"
               data-testid="upgrade-pro-cta"
@@ -248,19 +251,21 @@ export function OnboardingJourneyGuide({
               {t("shell.onboarding.upgradePro")}
             </Link>
           )}
-          <button
-            type="button"
-            data-testid="onboarding-checklist-toggle"
-            aria-expanded={drawerOpen}
-            onClick={() => setDrawerOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
-          >
-            {t("shell.onboarding.checklistCompact", {
-              completed: summary.completedCount,
-              total: summary.totalCount,
-            })}
-            {drawerOpen ? <ChevronUp aria-hidden className="h-3 w-3" /> : <ChevronDown aria-hidden className="h-3 w-3" />}
-          </button>
+          {showJourneyActions && (
+            <button
+              type="button"
+              data-testid="onboarding-checklist-toggle"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              {t("shell.onboarding.checklistCompact", {
+                completed: summary.completedCount,
+                total: summary.totalCount,
+              })}
+              {drawerOpen ? <ChevronUp aria-hidden className="h-3 w-3" /> : <ChevronDown aria-hidden className="h-3 w-3" />}
+            </button>
+          )}
           <button
             type="button"
             data-testid="onboarding-dismiss-btn"
@@ -277,7 +282,7 @@ export function OnboardingJourneyGuide({
         </div>
       </div>
 
-      {drawerOpen && (
+      {showJourneyActions && drawerOpen && (
         <div
           data-testid="onboarding-checklist-drawer"
           className="border-t border-border bg-card px-3 py-2.5"
