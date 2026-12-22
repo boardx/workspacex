@@ -5,7 +5,24 @@ import {asOwner,asApp,ensureDatabase,migrateOnce} from "../support/db";
 beforeAll(async()=>{ensureDatabase();await migrateOnce();});
 it("serves the confirmed CN credit packages with exact server prices",async()=>{
  const rows=await asApp(null,async c=>(await c.query("SELECT amount_fen,base_credits,bonus_credits,total_credits,owner_type FROM credit_packages WHERE enabled AND product_kind='credit_topup' AND region='cn' ORDER BY sort_order")).rows);
- expect(rows).toEqual([[12900,10000,"both"],[59900,50000,"both"],[219900,200000,"both"]].map(([amount,credits,owner])=>({amount_fen:amount,base_credits:credits,bonus_credits:0,total_credits:credits,owner_type:owner})));
+ expect(rows).toEqual([[12900,10000,"both"],[59900,50000,"both"],[219900,200000,"both"],[2000,1500,"user"]].map(([amount,credits,owner])=>({amount_fen:amount,base_credits:credits,bonus_credits:0,total_credits:credits,owner_type:owner})));
+});
+
+it("keeps the ¥20 personal top-up exclusive to CN and preserves admin edits on replay", async () => {
+ const sql = readFileSync(new URL("../../migrations/20261222010000_cn_personal_1500_credit_topup.sql", import.meta.url), "utf8");
+ await asOwner(async c => {
+  await c.query("BEGIN");
+  try {
+   const read = async () => (await c.query(
+    "SELECT region,currency,owner_type,amount_fen,enabled FROM credit_packages WHERE package_id='credit-cn-1500-v1'",
+   )).rows;
+   const expected = {region:"cn",currency:"CNY",owner_type:"user",amount_fen:2000,enabled:true};
+   expect(await read()).toEqual([expected]);
+   await c.query("UPDATE credit_packages SET enabled=false,amount_fen=2100 WHERE package_id='credit-cn-1500-v1'");
+   await c.query(sql);
+   expect(await read()).toEqual([{...expected,amount_fen:2100,enabled:false}]);
+  } finally { await c.query("ROLLBACK"); }
+ });
 });
 
 it("replays the generated new catalog without changing a new order snapshot",async()=>{
