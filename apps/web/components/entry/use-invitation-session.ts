@@ -9,6 +9,13 @@ import type { auth } from "@repo/contracts";
 export type InvitationCompletion = "ready" | "session-preserved" | "session-failed";
 type AuthenticatedSession = typeof auth.AuthenticatedSession._output;
 
+export const INVITATION_WORKSPACE = "/projects";
+
+/** Keep the server-issued active organization first, including for a just-scanned account. */
+export function withPreviousOrganizations(next: AuthenticatedSession, previous: readonly string[]) {
+  return { ...next, orgs: [...new Set([...next.orgs, ...previous])] };
+}
+
 /** A late activation response must not replace an existing or newly changed account. */
 export function useInvitationSession() {
   const current = useSession();
@@ -24,14 +31,12 @@ export function useInvitationSession() {
       return "session-preserved";
     }
     try {
-      await current.startSession({
-        ...next,
-        // Enter the invited organization while retaining the already authenticated account's
-        // other organizations. All actual access still goes through identity authorization.
-        orgs: [...new Set([...next.orgs, ...(existingAccount ? current.session?.orgIds ?? [] : [])])],
-      }, { expectedToken: initialToken });
+      await current.startSession(
+        withPreviousOrganizations(next, existingAccount ? current.session?.orgIds ?? [] : []),
+        { expectedToken: initialToken },
+      );
       if (getStoredSessionToken() !== next.sessionToken) return "session-preserved";
-      window.location.assign("/projects");
+      window.location.assign(INVITATION_WORKSPACE);
       return "ready";
     } catch (error) {
       return error instanceof SessionReplacementSupersededError ? "session-preserved" : "session-failed";

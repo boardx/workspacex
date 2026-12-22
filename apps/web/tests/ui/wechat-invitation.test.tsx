@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ActivatePage from "@/app/(entry)/auth/activate/page";
 import LoginPage from "@/app/(entry)/login/page";
 import { WechatLogin } from "@/components/entry/wechat-login";
+import { ApiError } from "@/lib/api-client";
 import { I18nProvider } from "@/lib/i18n/provider";
 
 const auth = vi.hoisted(() => ({
@@ -30,13 +31,18 @@ const lt = "invite & token";
 const next = "/auth/activate?lt=invite%20%26%20token";
 const login = { sessionToken: "wechat-session", userId: "user", orgs: ["personal"], expiresAt: "2099-01-01T00:00:00Z" };
 
+const joined = {
+  userId: login.userId, orgId: "invited", orgRole: "consultant", teamId: "", sessionId: "new-id",
+  session: { ...login, sessionToken: "invited-session", orgs: ["invited"] },
+};
+
 beforeEach(() => {
   vi.stubEnv("WECHAT_APP_ID", "wx-test");
   vi.stubGlobal("location", { ...window.location, origin: window.location.origin, assign: auth.navigate });
   auth.token = null;
   auth.navigate.mockReset();
   auth.request.mockReset().mockResolvedValue(login);
-  auth.startSession.mockReset().mockImplementation(async () => { auth.token = login.sessionToken; });
+  auth.startSession.mockReset().mockImplementation(async (session: typeof login) => { auth.token = session.sessionToken; });
 });
 
 afterEach(() => {
@@ -86,18 +92,74 @@ it("offers WeChat in both anonymous modes, localizes it, and respects single-inv
   expect(screen.queryByTestId("link-activate-wechat")).toBeNull();
 });
 
-it("exchanges only the code once, returns for confirmation and rejects replay", async () => {
+it("accepts once with the scanned identity, starts only the invited session and rejects replay", async () => {
   const state = scan();
+  auth.request.mockResolvedValueOnce(login).mockResolvedValueOnce(joined);
   const view = callback(state, "authorized");
-  await waitFor(() => expect(auth.navigate).toHaveBeenCalledWith(next));
-  expect(auth.request).toHaveBeenCalledTimes(1);
-  expect(auth.request).toHaveBeenCalledWith("/auth/wechat/login", { method: "POST", body: { code: "authorized" }, sessionToken: null });
-  expect(auth.startSession).toHaveBeenCalledWith(login, { expectedToken: null });
+  await waitFor(() => expect(auth.navigate).toHaveBeenCalledWith("/projects"));
+  expect(auth.navigate).toHaveBeenCalledTimes(1);
+  expect(auth.request.mock.calls).toEqual([
+    ["/auth/wechat/login", { method: "POST", body: { code: "authorized" }, sessionToken: null }],
+    ["/org-invites/accept-via-link", { method: "POST", body: { token: lt }, sessionToken: login.sessionToken }],
+  ]);
+  expect(auth.startSession).toHaveBeenCalledTimes(1);
+  expect(auth.startSession).toHaveBeenCalledWith({ ...joined.session, orgs: ["invited", "personal"] }, { expectedToken: null });
   view.unmount();
   auth.token = null;
   callback(state, "replay");
   await screen.findByRole("alert");
+  expect(auth.request).toHaveBeenCalledTimes(2);
+});
+
+it("does not accept when another window signs in during WeChat authorization", async () => {
+  const state = scan();
+  auth.request.mockImplementationOnce(async () => { auth.token = "other-account"; return login; });
+  callback(state, "authorized");
+  expect(await screen.findByRole("alert")).toHaveTextContent("当前登录账号已变化");
   expect(auth.request).toHaveBeenCalledTimes(1);
+  expect(auth.startSession).not.toHaveBeenCalled();
+  expect(auth.navigate).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["INVITE_NOT_FOUND", "链接无效或已失效"],
+  ["QUOTA_EXHAUSTED", "组织成员配额已满"],
+  ["AUTH_SERVICE_UNAVAILABLE", "自动登录未完成"],
+])("explains %s without entering another organization or repeating acceptance", async (reason, message) => {
+  const state = scan();
+  auth.request.mockResolvedValueOnce(login).mockRejectedValueOnce(new ApiError(400, reason, {}));
+  callback(state, "authorized");
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(auth.request).toHaveBeenCalledTimes(2);
+  expect(auth.startSession).not.toHaveBeenCalled();
+  expect(auth.navigate).not.toHaveBeenCalled();
+  if (reason === "AUTH_SERVICE_UNAVAILABLE") expect(screen.getByRole("link")).toHaveAttribute("href", "/login");
+});
+
+it.each(["user", "organization", "concurrent"])("rejects a %s mismatch on invitation acceptance", async (kind) => {
+  const state = scan();
+  auth.request.mockResolvedValueOnce(login).mockImplementationOnce(async () => {
+    if (kind === "concurrent") auth.token = "another-account";
+    if (kind === "user") return { ...joined, session: { ...joined.session, userId: "other" } };
+    if (kind === "organization") return { ...joined, orgId: "different" };
+    return joined;
+  });
+  callback(state, "authorized");
+  await screen.findByRole("alert");
+  expect(auth.request).toHaveBeenCalledTimes(2);
+  expect(auth.startSession).not.toHaveBeenCalled();
+  expect(auth.navigate).not.toHaveBeenCalled();
+});
+
+it("offers login recovery without repeating a completed join if session startup fails", async () => {
+  const state = scan();
+  auth.request.mockResolvedValueOnce(login).mockResolvedValueOnce(joined);
+  auth.startSession.mockRejectedValueOnce(new Error("identity unavailable"));
+  callback(state, "authorized");
+  expect(await screen.findByRole("alert")).toHaveTextContent("自动登录未完成");
+  expect(screen.getByRole("link")).toHaveAttribute("href", "/login");
+  expect(auth.request).toHaveBeenCalledTimes(2);
+  expect(auth.navigate).not.toHaveBeenCalled();
 });
 
 it("does not confirm with another tab's token before the session provider catches up", () => {
@@ -109,7 +171,7 @@ it("does not confirm with another tab's token before the session provider catche
   expect(auth.request).not.toHaveBeenCalled();
 });
 
-it.each([["/projects", "/projects"], ["//outside.example", "/home"]])(
+it.each([[next, next], ["/projects", "/projects"], ["//outside.example", "/home"]])(
   "keeps normal WeChat login redirects local for %s", async (requested, expected) => {
     const view = render(<WechatLogin appId="wx-test" next={requested} />);
     fireEvent.click(screen.getByRole("button", { name: "微信扫码登录" }));

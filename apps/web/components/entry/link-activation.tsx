@@ -14,15 +14,15 @@ import { AuthShell } from "@/components/entry/auth-shell";
 import { WechatLogin } from "@/components/entry/wechat-login";
 import { useSession } from "@/components/session/session-provider";
 import { buildSharedInviteLink } from "@/lib/activation-link";
-import { useInvitationSession, INVITATION_COMPLETION_KEYS, type InvitationCompletion } from "./use-invitation-session";
+import { acceptSharedInvitation, sharedInvitationRejection } from "@/lib/shared-invitation";
+import { useInvitationSession, INVITATION_WORKSPACE, INVITATION_COMPLETION_KEYS, type InvitationCompletion } from "./use-invitation-session";
 
 type ActivateOut = typeof orgAdmin.operations.activateViaOrgInviteLink.out._output;
 
 /**
  * 组织共享邀请链接的加入页（shared-invite-links delta，`?lt=` 模式）。
  *
- * 共享邀请不绑定邮箱，可用邮箱注册，或登录后确认加入。微信首次与再次登录
- * 都获得标准会话，确认时只提交邀请令牌。
+ * 共享邀请不绑定邮箱。邮箱注册和已有账号确认在此页完成，微信扫码加入由授权回调完成。
  *
  * 安全形状：
  * · 失效各因（不存在/过期/已作废/待复核/已用满）服务端统一 `INVITE_NOT_FOUND`——
@@ -58,7 +58,7 @@ export function LinkActivation({ token, wechatAppId }: { token: string; wechatAp
           <Button
             size="sm"
             variant="primary"
-            onClick={() => window.location.assign(done === "session-failed" ? "/login" : "/projects")}
+            onClick={() => window.location.assign(done === "session-failed" ? "/login" : INVITATION_WORKSPACE)}
             data-testid="link-activate-success-continue"
           >
             {done === "session-failed" ? t("account.goToLogin") : t("invitation.workspace")}
@@ -87,18 +87,22 @@ export function LinkActivation({ token, wechatAppId }: { token: string; wechatAp
 
   async function doSubmit() {
     const initialToken = getStoredSessionToken();
-    if (mode === "existing" && (!initialToken || initialToken !== session?.sessionToken)) {
-      setError({ kind: "terminal", field: null, message: "invitation.sessionExpired" });
-      return;
-    }
     setError(null);
     setSubmitting(true);
     try {
-      const result = await apiRequest<ActivateOut>((mode === "existing" ? orgAdmin.operations.acceptOrgInviteLink.path : orgAdmin.operations.activateViaOrgInviteLink.path), {
-        method: "POST",
-        sessionToken: mode === "existing" ? initialToken : null,
-        body: mode === "existing" ? { token } : { token, email: email.trim(), profile: { name: name.trim(), password: pwd } },
-      });
+      let result: ActivateOut;
+      if (mode === "existing") {
+        if (!initialToken || initialToken !== session?.sessionToken) {
+          setError({ kind: "terminal", field: null, message: "invitation.sessionExpired" });
+          return;
+        }
+        result = await acceptSharedInvitation(token, initialToken);
+      } else {
+        result = await apiRequest<ActivateOut>(orgAdmin.operations.activateViaOrgInviteLink.path, {
+          method: "POST", sessionToken: null,
+          body: { token, email: email.trim(), profile: { name: name.trim(), password: pwd } },
+        });
+      }
       setDone(await completeSession(result.session, initialToken, mode === "existing"));
     } catch (err) {
       if (err instanceof ApiError && err.reasonCode === "AUTH_SERVICE_UNAVAILABLE") {
@@ -236,7 +240,7 @@ export function LinkActivation({ token, wechatAppId }: { token: string; wechatAp
         </Button>
         {wechatAppId && !hasSession && (
           <div className="flex flex-col gap-2">
-            <WechatLogin appId={wechatAppId} next={next} invitation disabled={submitting} />
+            <WechatLogin appId={wechatAppId} inviteToken={token} disabled={submitting} />
             <p className="text-12 text-muted-foreground">{t("invitation.wechatHint")}</p>
           </div>
         )}
@@ -291,21 +295,8 @@ function describeJoinFailure(err: unknown): JoinFailure {
         message: "invitation.sharedExisting",
       };
     }
-    if (err.reasonCode === "QUOTA_EXHAUSTED") {
-      return {
-        kind: "terminal",
-        field: null,
-        message: "invitation.quotaFull",
-      };
-    }
-    if (err.reasonCode === "INVITE_NOT_FOUND") {
-      // 防枚举：不存在/过期/已作废/待复核/已用满，服务端刻意不可分辨，这里也只说同一句。
-      return {
-        kind: "terminal",
-        field: null,
-        message: "invitation.sharedInvalid",
-      };
-    }
+    const rejection = sharedInvitationRejection(err);
+    if (rejection) return { kind: "terminal", field: null, message: rejection };
     if (err.status >= 500) return { kind: "unavailable", field: null, message: UNAVAILABLE_MESSAGE };
     return {
       kind: "terminal",

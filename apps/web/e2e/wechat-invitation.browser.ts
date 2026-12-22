@@ -8,7 +8,7 @@ for (const account of [
   { kind: "first-time", orgs: ["personal"], screen: "desktop", width: 1440, height: 900 },
   { kind: "returning", orgs: ["old-team", "personal"], screen: "mobile", width: 390, height: 844 },
 ]) {
-  test(`shared invite with a ${account.kind} WeChat account`, async ({ page, baseURL }, testInfo) => {
+  test(`WeChat approval joins the invited organization directly for a ${account.kind} account`, async ({ page, baseURL }, testInfo) => {
     const app = new URL(baseURL!);
     expect(["localhost", "127.0.0.1"]).toContain(app.hostname);
     const token = "fixture-invitation-" + account.kind;
@@ -80,17 +80,23 @@ for (const account of [
     await page.screenshot({ path: testInfo.outputPath(account.screen + ".png"), fullPage: true });
     if (account.kind === "returning") await page.getByTestId("link-activate-mode-existing").click();
     await scan.click();
-    await page.getByRole("link", { name: "Approve" }).click();
-    await page.waitForURL(activation, { timeout: 60_000 });
-    await expect(submit).toHaveText("确认加入组织");
-    await expect(submit).toBeEnabled();
-    await expect(scan).toHaveCount(0);
-    expect(calls).toEqual(["scan", "login"]);
-    await submit.click();
+    const approve = page.getByRole("link", { name: "Approve" });
+    await expect(approve).toBeVisible();
+    expect(calls).toEqual(["scan"]);
+    page.on("framenavigated", frame => {
+      if (frame === page.mainFrame() && new URL(frame.url()).pathname === "/auth/activate") {
+        calls.push("returned-to-activation");
+      }
+    });
+    await approve.click();
     await page.waitForURL("/projects", { timeout: 60_000 });
-    await expect(page.getByTestId("projects-list-empty")).toBeVisible();
-    expect(calls).toEqual(["scan", "login", "accept"]);
-    const session = await page.evaluate(() => JSON.parse(localStorage.getItem("wsx.session")!));
-    expect(session).toMatchObject({ userId: login.userId, currentOrgId: "invited", orgs: ["invited", ...account.orgs] });
+    for (const refresh of [false, true]) {
+      if (refresh) await page.reload();
+      await expect(page.getByTestId("projects-list-empty")).toBeVisible();
+      await expect(page).toHaveURL("/projects");
+      expect(calls).toEqual(["scan", "login", "accept"]);
+      const session = await page.evaluate(() => JSON.parse(localStorage.getItem("wsx.session")!));
+      expect(session).toMatchObject({ userId: login.userId, currentOrgId: "invited", orgs: ["invited", ...account.orgs] });
+    }
   });
 }
