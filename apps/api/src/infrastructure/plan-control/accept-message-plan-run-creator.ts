@@ -15,6 +15,7 @@
 import { PlanEditError } from "../../application/plan-control/plan-edit-errors";
 import { randomUUID } from "node:crypto";
 import { acceptHumanMessage } from "../../application/chat/message-roundtrip";
+import { chatPrivacyVisible } from "../chat/aidt-chat-privacy";
 import { resolveVisibility } from "../../application/chat/resolve-visibility";
 import { discloseDecided, guard, isDisclosed } from "../../application/security/permission-filter";
 import type {
@@ -98,6 +99,7 @@ export class AcceptMessagePlanRunCreator implements PlanRunCreator {
            LEFT JOIN chat_messages m ON m.org_id=r.org_id AND m.thread_id=r.thread_id AND m.id=r.input_message_id
              AND m.author_kind='human' AND m.author_id=$3 AND NOT m.raw_transcript AND NOT m.review_pending
              AND m.visibility_scope IS NULL AND r.status='failed' AND r.agent_id=$4
+             AND r.aidt_selector_hash IS NULL AND ${chatPrivacyVisible("m")}
           WHERE r.org_id=$1 AND r.thread_id=$2
           ORDER BY r.created_at DESC, r.id DESC LIMIT 16`,
         [orgId, threadId, actorId, agentId, LEGACY_TASK_RETRY],

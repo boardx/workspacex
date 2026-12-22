@@ -75,8 +75,9 @@ describe("#8573 persona canvas delivery", () => {
 
   it("requires a visible persona and a request for that deliverable", () => {
     expect(requestsPersonaCanvas("生成3个杭州用户画像", T)).toBe(true);
+    expect(requestsPersonaCanvas("生成用户画像画布，不要文字列表", T)).toBe(true);
     expect(requestsPersonaCanvas("生成3个杭州用户画像", T.slice(1))).toBe(false);
-    for (const input of ["什么是用户画像", "如何生成用户画像", "给我解释一下用户画像", "只用文字生成用户画像", "不要生成用户画像", "用户画像", "根据用户画像生成问卷", "生成用户画像和 SWOT", "生成用户画像分析报告"]) {
+    for (const input of ["请帮我根据用户画像提炼访谈问题", "生成用户画像和流程图", "什么是用户画像", "如何生成用户画像", "给我解释一下用户画像", "只用文字生成用户画像", "不要生成用户画像", "用户画像", "根据用户画像生成问卷", "生成用户画像和 SWOT", "生成用户画像分析报告"]) {
       expect(requestsPersonaCanvas(input, T), input).toBe(false);
     }
   });
@@ -100,9 +101,15 @@ describe("#8573 persona canvas delivery", () => {
     expect(recoverPersonaCanvases(fixed, template)).toBe(fixed);
   });
 
+  it("does not leave bold markup dangling when the value is emphasized", () => {
+    expect(recoverPersonaCanvases(row("甲").replace("**角色**：甲", "角色：**甲**"), template))
+      .toContain("角色: 甲\n");
+  });
+
   it("does not invent fields, swallow other prose, or transform code samples", () => {
     const differentPeople = "- 用户描述：甲\n- 需求：甲\n\n- 角色：乙\n- 所在区域：杭州";
-    for (const text of [differentPeople, "信息不足", row("甲").split("\n").slice(0, -1).join("\n"), "```md\n" + row("甲") + "\n```", row("甲").replace("所在区域", "未发布字段")]) {
+    const separated = row("甲").replace("- 用户描述", "\n- 用户描述");
+    for (const text of [separated, row("甲") + "\n  续行", differentPeople, "信息不足", row("甲").split("\n").slice(0, -1).join("\n"), "```md\n" + row("甲") + "\n```", row("甲").replace("所在区域", "未发布字段")]) {
       expect(recoverPersonaCanvases(text, template)).toBe(text);
     }
   });

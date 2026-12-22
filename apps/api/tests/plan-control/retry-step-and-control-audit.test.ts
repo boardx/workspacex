@@ -317,6 +317,18 @@ describe("UC-10 retryPlanStep：该 step 及其后续置回 pending，起新一�
     await waitForNewRunBody(before);
   }, 30_000);
 
+  it("撤回后的失败输入不会作为新消息再次发送", async () => {
+    const runId = await seedRun("failed", "已撤回的访谈");
+    await asApp(ORG, c => c.query(
+      `INSERT INTO aidt_chat_privacy (org_id, project_id, thread_id, entity_id, revoked_before)
+        VALUES ($1,$2,$3,$4,now())`, [ORG, PROJECT, THREAD, "revoked-interview"],
+    ));
+    await expect(retryPlanStep({ db, repo: planLedger, runs: planLedger, runCreator }, provenance,
+      { orgId: toOrgId(ORG), threadId: THREAD, actorId: ACTOR, planStepId: null },
+    )).rejects.toMatchObject({ code: "NO_ACTIVE_RUN" });
+    expect((await planLedger.getLatestRun(toOrgId(ORG), THREAD))?.runId).toBe(runId);
+  });
+
   it("不跳过其他成员的失败任务去重发自己的旧消息", async () => {
     await seedRun("failed", "自己的旧请求");
     await seedRun("failed", "其他成员的请求", "another-user");
