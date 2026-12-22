@@ -241,18 +241,24 @@ export function formatExample(templates: readonly CanvasTemplateGuidanceInfo[]):
 
 export function buildCanvasTemplateGuidance(
   templates: readonly CanvasTemplateGuidanceInfo[],
-  { personaRequested = false }: { readonly personaRequested?: boolean } = {},
+  requested?: "maau" | "persona",
 ): string | null {
   if (templates.length === 0) return null;
+  const personaRequested = requested === "persona";
   const lines = [
     CANVAS_GUIDANCE_HEADER,
-    personaRequested
-      ? "本轮交付用户画像画布。按用户指定数量，每人一个独立的 ```canvas 围栏，首行写「模板: persona」。"
-        + "每张使用不同角色，保留用户给出的地域和场景。不要把多人合并，也不要只回答文字列表。输出前检查画布数量与请求一致。"
-      : "```canvas 围栏表示工作坊协作模板：内容按模板的固定分区组织，前端渲染为团队可编辑的便签画布，"
-      + "不是另一种画图方式，也不是普通图表；"
-      + "mermaid 围栏表示标准图表。是否需要生成可视化由系统的可视化规则统一判定，"
-      + "本段只规定格式，不提供额外的出图触发条件。使用 canvas 格式时，按下面的模板分区填写要点。",
+    requested === "maau"
+      ? "本轮按顺序交付两张独立画布。先写 ```canvas，首行「模板: maau」，再紧跟一个独立的 ```mermaid 围栏，首行 sequenceDiagram，再写 autonumber。"
+        + "人与 Agent 分工按「角色名：职责」写，Agent 用 #blue，人用 #pink。工作流每步明确执行角色和交接对象。"
+        + "顺序图 participant 用简短英文 ID，as 后的角色名与分工逐字一致。按工作流逐条画消息，人工确认用 Note over 标注。"
+        + "提交前检查两段围栏均已闭合，工作流步骤与顺序图一一对应。"
+      : personaRequested
+        ? "本轮交付用户画像画布。按用户指定数量，每人一个独立的 ```canvas 围栏，首行写「模板: persona」。"
+          + "每张使用不同角色，保留用户给出的地域和场景。不要把多人合并，也不要只回答文字列表。输出前检查画布数量与请求一致。"
+        : "```canvas 围栏表示工作坊协作模板：内容按模板的固定分区组织，前端渲染为团队可编辑的便签画布，"
+          + "不是另一种画图方式，也不是普通图表；"
+          + "mermaid 围栏表示标准图表。是否需要生成可视化由系统的可视化规则统一判定，"
+          + "本段只规定格式，不提供额外的出图触发条件。使用 canvas 格式时，按下面的模板分区填写要点。",
     "本组织已配置（已发布）的协作模板：",
     ...templates.map((t) => {
       // issue #3333：指引里列出的分区必须与渲染时**实际会画出来**的分区一致，否则

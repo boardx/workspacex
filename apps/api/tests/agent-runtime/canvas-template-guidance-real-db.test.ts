@@ -11,6 +11,8 @@
  * 断言。
  */
 import { createHash } from "node:crypto";
+import { extractMermaidBlocks } from "@repo/fabric-markdown/markdown";
+import { getTemplate } from "@repo/fabric-markdown/templates";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   addOrgMember, asApp, asOwner, ensureDatabase, migrateOnce, resetOrgs, seedOrg,
@@ -27,6 +29,7 @@ import { writeBackPendingRuns } from "../../src/application/agent-run/writeback"
 import { executeQueuedRuns, type ExecuteAgentRunDeps } from "../../src/application/agent-run/execute-run";
 import type { ModelCallInput } from "../../src/application/agent-run/ports";
 import { backfillPlatformOrg } from "../../scripts/backfill-platform-org";
+import { buildBuiltinSections } from "../../src/domain/canvas/builtin-template-config";
 import { PLATFORM_ORG_ID, toOrgId } from "../../src/domain/org-id";
 
 process.env.KERNEL_ALLOW_TEST_PRINCIPAL = "1";
@@ -137,6 +140,17 @@ async function askAndRun(
   return { system: call!.system };
 }
 
+async function savedReply(runId: string): Promise<string> {
+  return asApp(ORG, async c => {
+    await c.query("SELECT set_config('app.current_user_id', $1, true)", [ACTOR]);
+    const { rows } = await c.query<{ body: string }>(
+      "SELECT body FROM chat_messages WHERE org_id=$1 AND agent_run_id=$2 AND author_kind='agent'", [ORG, runId],
+    );
+    expect(rows).toHaveLength(1);
+    return rows[0]!.body;
+  });
+}
+
 beforeAll(async () => {
   ensureDatabase();
   await migrateOnce();
@@ -206,16 +220,40 @@ describe("issue #1493 canvas 模板指引真栈进 system prompt", () => {
     expect(system).toContain("每人一个独立");
     expect(system).not.toContain("## 可视化（mermaid 图）");
     expect(system).toContain("模板: persona");
-    const body = await asApp(ORG, async c => {
-      await c.query("SELECT set_config('app.current_user_id', $1, true)", [ACTOR]);
-      return (await c.query<{ body: string }>(
-        "SELECT body FROM chat_messages WHERE org_id=$1 AND agent_run_id=$2 AND author_kind='agent'", [ORG, runId],
-      )).rows[0]?.body;
-    });
-    expect(body?.match(/```canvas/g)).toHaveLength(3);
+    const body = await savedReply(runId);
+    expect(body.match(/```canvas/g)).toHaveLength(3);
     for (const name of names) {
       expect(body).toContain("```canvas\n模板: persona\n角色: " + name + "\n地区: 杭州\n## 诉求\n- " + name + "的诉求\n```");
     }
+  });
+
+  it("#8587 MAAU 主画布与顺序图写回同一条消息，模型已给出双图时原样保留", async () => {
+    await seedTemplate({
+      key: "maau", version: 1, status: "published", displayName: "MAAU 画布",
+      sections: buildBuiltinSections(getTemplate("maau")!),
+    });
+    const question = "生成赣州房地产的MAAU";
+    const canvas = [
+      "```canvas", "模板: maau", "MAAU 名称: 选房助手", "一句话总结: 按预算匹配房源",
+      "## 意图 Intent", "- 筛选房源", "## 用户 User", "- 购房者",
+      "## 人与 Agent 分工", "- 选房Agent：筛选 #blue", "- 顾问（人）：复核 #pink",
+      "## 工作流 Workflow", "- 自动：选房Agent筛选赣州房源 #blue", "- 人工确认：顾问复核清单 #pink",
+      "## 上下文 Context", "- 房源库", "## 闭环验证 Validation", "- 记录客户反馈", "```",
+    ].join("\n");
+    const runId = "f8587-single";
+    const { system } = await askAndRun(THREAD_PERSONAL, question, runId, true, canvas);
+    const blocks = extractMermaidBlocks(await savedReply(runId));
+    expect(blocks.map(block => block.lang)).toEqual(["canvas", "mermaid"]);
+    expect(blocks[1]!.code).toMatch(/sequenceDiagram[\s\S]*筛选赣州房源[\s\S]*复核清单/);
+    expect(system).toContain("模板: maau");
+    expect(system.slice(system.indexOf("## 工作坊协作画布"))).toContain("sequenceDiagram");
+
+    const pair = canvas + "\n\n```mermaid\nsequenceDiagram\n  A-->>B: 自定义交接\n```";
+    await askAndRun(THREAD_PERSONAL, question, "f8587-pair", true, pair);
+    expect(await savedReply("f8587-pair")).toBe(pair);
+
+    await askAndRun(THREAD_PERSONAL, question + "，不要流程图", "f8587-opt-out", true, canvas);
+    expect(await savedReply("f8587-opt-out")).toBe(canvas);
   });
 
   it("平台新发布一个模板 → 下一次 run 的 prompt 立刻反映，证明不是缓存的（每次 run 现查）", async () => {
