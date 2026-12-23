@@ -98,9 +98,37 @@ fn prototype_notes(ws: &Value, en: bool) -> String {
     notes.join("\n\n")
 }
 
+// Schedule labels describe what was planned; they are not elapsed times.
+fn recorded_process(ws: &Value) -> Option<String> {
+    if ws["steps"][3]["confirmed"] != true || ws["steps"][4]["confirmed"] != true {
+        return None;
+    }
+    let labels = ws
+        .pointer("/steps/3/activityLogs")?
+        .as_array()?
+        .iter()
+        .filter_map(|log| log["title"].as_str())
+        .filter(|label| supplied(label))
+        .map(|label| label.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>();
+    if labels.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "讨论安排为「{}」。\n\n{}",
+        labels.join("」和「"),
+        prototype_notes(ws, false)
+    ))
+}
+
 // In the Chinese outline the team is its own chapter. Membership does not
 // imply responsibilities. A model may also echo the input notes as chapter 7.
-fn normalize_chapters(ws: &Value, markdown: String, pending_roles: bool) -> String {
+fn normalize_chapters(
+    ws: &Value,
+    markdown: String,
+    pending_roles: bool,
+    pending_results: bool,
+) -> String {
     let mut chapters = 0;
     let mut complete_outline = false;
     let mut skipping = false;
@@ -137,6 +165,14 @@ fn normalize_chapters(ws: &Value, markdown: String, pending_roles: bool) -> Stri
                 }
                 chapters += 1;
                 complete_outline = chapters == 6 && is_reflection_title(title);
+                if pending_results && title.contains("项目过程") {
+                    if let Some(process) = recorded_process(ws) {
+                        lines.extend([line.to_owned(), String::new(), process, String::new()]);
+                        skipping = true;
+                        changed = true;
+                        continue;
+                    }
+                }
                 if title.contains("团队介绍") && pending_roles {
                     let mut info = Vec::new();
                     for (key, label) in [("teamName", "小组"), ("members", "成员")] {
@@ -177,9 +213,10 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
         .or_else(|| ws.pointer("/report/facts/2.1"))
         .and_then(Value::as_str)
         .is_some_and(|s| !supplied(s));
-    let markdown = normalize_chapters(ws, markdown, pending_roles);
     let progress = fact("4.6");
     let outcomes = fact("5.2");
+    let pending_results = !supplied(progress) && !supplied(outcomes);
+    let markdown = normalize_chapters(ws, markdown, pending_roles, pending_results);
     if supplied(outcomes) && supplied(progress) {
         return markdown;
     }
@@ -295,6 +332,9 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
     // When the team has not supplied results, the iteration card is a
     // proposal. A generated reflection must not turn it into a completed test.
     let action = field(ws, 5, "本轮改进").or_else(|| field(ws, 5, "优先改进项"));
+    // A confirmed iteration card states what to try next. Without a recorded
+    // outcome, it cannot establish that the group was satisfied.
+    let use_iteration = pending_results && action.is_some() && ws["steps"][5]["confirmed"] == true;
     let pending = match (en, action) {
         (false, Some(change)) => format!("第六步记录的改进建议为「{change}」\n\n复测结果与团队反思待补充。"),
         (true, Some(change)) => format!("Proposed change from step 6: {change}\n\nRetest results and team reflection remain TBD."),
@@ -310,7 +350,7 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
                 .find(|&i| heading(&lines[i]).is_some_and(|(h, _)| h <= level))
                 .unwrap_or(lines.len());
             let body = lines[start..end].join(" ");
-            if body.trim().is_empty() || claims_result(&body) {
+            if use_iteration || body.trim().is_empty() || claims_result(&body) {
                 let pending = if en
                     && lines[start - 1]
                         .to_ascii_lowercase()
@@ -441,6 +481,20 @@ mod tests {
         let fixed = ground_outcomes(&ws, raw.into(), false);
         assert!(fixed.contains("分工待补") && !fixed.contains("虚构分工"));
         assert!(fixed.ends_with("## 成果与影响\n现场记录\n## 附录\n补充材料"));
+    }
+
+    #[test]
+    fn use_confirmed_session_titles_and_iteration_instead_of_invented_durations_and_sentiment() {
+        let ws = json!({"report":{"facts":{"4.6":"待补","5.2":"待补"}},
+            "steps":[{},{},{},{"confirmed":true,"activityLogs":[{"title":"小组讨论 30 分钟"}]},
+                {"confirmed":true,"fields":{"原型用途":"测试字体大小","展示图说明":"两个字号"}},
+                {"confirmed":true,"fields":{"本轮改进":"增加文字对比度"}}]});
+        let input = "## 四、项目过程\n### 讨论（20分钟）\n没有记录的判断\n## 五、成果与影响\n无\n## 六、团队反思\n团队对项目的成功感到满意。";
+        let out = ground_outcomes(&ws, input.to_owned(), false);
+        assert!(out.contains("小组讨论 30 分钟") && out.contains("测试字体大小"));
+        assert!(out.contains("增加文字对比度") && out.contains("反思待补"));
+        assert!(!out.contains("成功感到满意") && !out.contains("20分钟"));
+        assert_eq!(ground_outcomes(&ws, out.clone(), false), out);
     }
 
     #[test]
