@@ -106,6 +106,22 @@ test('pausing before permission resolves releases the late stream and resume can
   expect(status().classList.contains('is-recording')).toBe(true);
 });
 
+test.each([true, false])('a completed recording updates both statuses and reflects aiPowered=%s', async aiPowered => {
+  setLang('zh');
+  openActivityTimerModal({
+    stepIndex: 3, startPaused: true, existingPhotos: [], initialTranscript: '现场讨论',
+    onUploadPhoto: async () => [],
+    onSummarize: async () => ({ summary: '本轮内容', aiPowered }),
+  });
+  button('finish').click();
+  await vi.waitFor(() => expect(button('done').hidden).toBe(false));
+  expect(status().textContent).not.toContain('正在生成');
+  expect(status().textContent).toContain(aiPowered ? '已生成总结' : '已保存录音摘录');
+  expect(button('finish').textContent).toBe(status().textContent?.trim());
+  const summary = document.querySelector('.activity-summary-head')!.textContent!;
+  expect(summary.includes('仅录音摘录')).toBe(!aiPowered);
+});
+
 test('pause disables an active audio track, resume restores it and finish releases it', async () => {
   const mic = openTimer();
   mic.grant();

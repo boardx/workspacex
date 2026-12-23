@@ -1719,11 +1719,11 @@ function launchStepActivityTimer(
         render();
       }
       const logs = workshop?.steps[stepIdx]?.activityLogs || [];
-      return (
-        summaryText ||
-        logs[logs.length - 1]?.summary ||
-        t('已将讨论记录与总结归档至本步对话中。', 'Discussion transcript & summary archived to this step.')
-      );
+      const latest = logs[logs.length - 1];
+      return {
+        summary: summaryText || latest?.summary || t('已将讨论记录归档至本步对话中。', 'Discussion saved to this step.'),
+        aiPowered: latest?.aiPowered,
+      };
     },
     onSpeakReminder: (reminderText) => {
       if (autoSpeakReplies) {
@@ -2219,25 +2219,26 @@ function renderTopbar() {
   }
   document.body.dataset.aidtBusy = busy ? '1' : '0';
   const activeCloud = getActiveAidtCloudPayload();
-  const wsxPolicyPillText = wsxModelPolicy
-    ? wsxModelPolicy.model &&
-      wsxModelPolicy.label &&
-      !wsxModelPolicy.label.includes(wsxModelPolicy.model)
-      ? `${wsxModelPolicy.label} · ${wsxModelPolicy.model}`
-      : wsxModelPolicy.label || wsxModelPolicy.model
-    : '';
+  const policy = isEmbeddedInWorkspaceX ? wsxModelPolicy : null;
+  // Plan A's policy names a default. The workshop may use another installed model.
+  const activeModelName = currentEnginePayload().model;
+  const localPlan = policy?.preset === 'local-only' || policy?.label === 'A';
+  const wsxPolicyPillText = localPlan
+    ? `A · ${activeModelName || t('未连接', 'Offline')}`
+    : policy?.model && policy.label && !policy.label.includes(policy.model)
+      ? `${policy.label} · ${policy.model}`
+      : policy?.label || policy?.model;
   const dotState = busy
     ? 'busy'
-    : activeCloud || (isEmbeddedInWorkspaceX && wsxPolicyPillText) || engineStatus.ok
+    : activeCloud || (!localPlan && wsxPolicyPillText) || engineStatus.ok
       ? 'ok'
       : 'off';
-  const activeModelName = workshop?.engine.model || engineStatus.activeModel;
   const teamOrTitle = workshop ? workshop.teamName?.trim() || workshop.title : '';
   const engineShort = busy
     ? t('推理中…', 'Thinking…')
     : activeCloud
       ? t(`授权云模型 · ${activeCloud.modelId}`, `Authorized Cloud · ${activeCloud.modelId}`)
-      : isEmbeddedInWorkspaceX && wsxPolicyPillText
+      : wsxPolicyPillText
         ? wsxPolicyPillText
         : engineStatus.ok
           ? activeModelName || 'Local AI'
@@ -2902,7 +2903,7 @@ function renderStep4RightWorkbenchHtml(): string {
                 <details class="s4-round-report" ${i === logs.length - 1 ? 'open' : ''}>
                   <summary>
                     <span class="s4-round-badge">${t(`第 ${i + 1} 轮`, `Round ${i + 1}`)}</span>
-                    <span class="s4-round-title">${escapeHtml(log.title || t('小组头脑风暴', 'Team Brainstorm'))}</span>
+                    <span class="s4-round-title">${escapeHtml(log.title || t('小组头脑风暴', 'Team Brainstorm'))}${log.aiPowered === false ? t(' · 仅录音摘录', ' · Transcript excerpts only') : ''}</span>
                     <span class="s4-round-meta">${mins} ${t('分钟', 'min')}${roundPhotos.length ? ` · 📷 ${roundPhotos.length}` : ''}${timeStr ? ` · ${timeStr}` : ''}</span>
                   </summary>
                   ${roundPhotosHtml}

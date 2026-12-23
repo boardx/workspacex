@@ -1,4 +1,4 @@
-import type { BoardPhoto, StepState } from './types';
+import type { ActivityLog, BoardPhoto, StepState } from './types';
 import { ACTIVITY_SPEC_EN, getSpeechLocale, isEn, t } from './i18n';
 import { showConfirmDialog, showToast } from './ui';
 import { resolveApiUrl } from './runtimeConfig';
@@ -231,7 +231,7 @@ export interface ActivityModalOptions {
     title: string,
     onProgress?: (msg: string, pct: number) => void,
     roundPhotoIds?: string[]
-  ) => Promise<string>;
+  ) => Promise<string | Pick<ActivityLog, 'summary' | 'aiPowered'>>;
   onSpeakReminder?: (text: string) => void;
   onStopVoice?: () => void;
   isVoiceSpeaking?: () => boolean;
@@ -1157,7 +1157,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         saveTimerId = null;
       }
       await persistTranscriptNow();
-      const summary = await opts.onSummarize(
+      const result = await opts.onSummarize(
         transcript,
         Math.max(elapsedSeconds, 1),
         title,
@@ -1170,18 +1170,24 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
         },
         photos.map((p) => p.id)
       );
+      const summary = typeof result === 'string' ? result : result.summary;
+      const excerptsOnly = typeof result !== 'string' && result.aiPowered === false;
+      const completed = excerptsOnly
+        ? t('✓ 已保存录音摘录', '✓ Transcript excerpts saved')
+        : t('✓ 已生成总结', '✓ Summary Ready');
+      recLabelEl.textContent = completed;
       summaryBoxEl.hidden = false;
       summaryBoxEl.innerHTML = `
-        <div class="activity-summary-head">${t('本轮讨论记录（已写入本步对话）', 'Discussion record (saved to this step)')}</div>
+        <div class="activity-summary-head">${excerptsOnly ? t('本轮仅录音摘录，未生成 AI 总结', 'Transcript excerpts only. No AI summary was generated.') : t('本轮讨论记录（已写入本步对话）', 'Discussion record (saved to this step)')}</div>
         <div class="activity-summary-text">${escHtml(summary).replace(/\n/g, '<br>')}</div>
       `;
-      finishBtn.textContent = t('✓ 已生成总结', '✓ Summary Ready');
+      finishBtn.textContent = completed;
       doneBtn.hidden = false;
       footHintEl.textContent =
         photos.length > 0
           ? t(
-              `✓ 已上传 ${photos.length} 张白板照片并完成总结，点击右侧「完成并返回工作坊」继续下一步。`,
-              `✓ ${photos.length} whiteboard photo(s) uploaded and summary complete. Click "Done & Return" to continue.`
+              `✓ 已上传 ${photos.length} 张白板照片，点击右侧「完成并返回工作坊」继续下一步。`,
+              `✓ ${photos.length} whiteboard photo(s) uploaded. Click "Done & Return" to continue.`
             )
           : t(
               '📸 别忘了在右侧上传小组的白板 / 便利贴照片，完成后点击「完成并返回工作坊」。',
