@@ -24,6 +24,74 @@ fn is_reflection_title(name: &str) -> bool {
         || name.to_ascii_lowercase().contains("team reflection")
 }
 
+fn claims_result(text: &str) -> bool {
+    let body = text.to_ascii_lowercase();
+    [
+        "已经上线",
+        "已上线",
+        "验证了",
+        "已验证",
+        "进行了改进",
+        "已完成改进",
+        "解决了",
+        "已解决",
+        "已经解决",
+        "验证通过",
+        "得到验证",
+        "已经实现",
+        "已实现",
+        "显著提高",
+        "显著提升",
+        "成功上线",
+        "we solved",
+        "we resolved",
+        "we validated",
+        "we verified",
+        "we implemented",
+        "we launched",
+        "was deployed",
+        "has been deployed",
+        "validated the accuracy",
+    ]
+    .iter()
+    .any(|marker| body.contains(marker))
+}
+
+fn field(ws: &Value, step: usize, key: &str) -> Option<String> {
+    ws["steps"][step]["fields"][key]
+        .as_str()
+        .filter(|v| supplied(v))
+        .map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+// A prototype's stated purpose describes what to test, not a test result.
+fn prototype_notes(ws: &Value, en: bool) -> String {
+    let mut notes = Vec::new();
+    if let Some(purpose) = field(ws, 4, "原型用途") {
+        notes.push(if en {
+            format!("Prototype objective: {purpose}")
+        } else {
+            format!("原型用途为「{purpose}」")
+        });
+    }
+    if let Some(description) = field(ws, 4, "展示图说明") {
+        notes.push(if en {
+            format!("Prototype description: {description}")
+        } else {
+            format!("原型展示说明为「{description}」")
+        });
+    }
+    if notes.is_empty() {
+        return if en {
+            "Prototype details remain TBD."
+        } else {
+            "原型说明待补充。"
+        }
+        .to_owned();
+    }
+    notes.join("\n\n")
+}
+
 pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String {
     let fact = |id: &str| {
         ws.pointer(&format!("/report/facts/{id}"))
@@ -39,7 +107,10 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
     let mut replace_level = None;
     let mut replaced = false;
     let mut reflection = false;
+    let mut has_outcomes = false;
     let mut lines = Vec::new();
+    let mut process_level = None;
+    let mut cited_prototype = false;
     for line in markdown.lines() {
         let title = heading(line);
         let is_reflection = title.is_some_and(|(_, name)| is_reflection_title(name));
@@ -57,6 +128,27 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
                 continue;
             }
             replace_level = None;
+        }
+        // Guard generated process prose too, but leave following chapters,
+        // notes and the supplied outcome evidence intact.
+        if let Some((level, name)) = title {
+            let lower = name.to_ascii_lowercase();
+            if name.contains("项目过程")
+                || lower.contains("prototype & storyboard")
+                || lower.contains("prototype and storyboard")
+            {
+                process_level = Some(level);
+                cited_prototype = false;
+            } else if process_level.is_some_and(|h| level <= h) || is_reflection {
+                process_level = None;
+            }
+        } else if process_level.is_some() && claims_result(line) {
+            if !cited_prototype {
+                lines.push(prototype_notes(ws, en));
+                cited_prototype = true;
+            }
+            replaced = true;
+            continue;
         }
         lines.push(line.to_owned());
         if let Some((level, name)) = title {
@@ -78,6 +170,8 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
                 continue;
             }
             replaced = true;
+            process_level = None;
+            has_outcomes = true;
             replace_level = Some(level);
             let display = |v: &str| {
                 if supplied(v) {
@@ -94,7 +188,7 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
             lines.push(if en {
                 format!("Pilot progress: {progress}. Evidence of outcomes: {outcomes}.")
             } else if progress == "待补" && outcomes == "待补" {
-                "实施进展和成效证据均待补充。现有记录仅反映原型试用情况。".to_owned()
+                "实施进展和成效证据均待补充。".to_owned()
             } else if progress == "待补" {
                 format!("实施进展待补充。已记录的成效证据为「{outcomes}」。")
             } else {
@@ -121,11 +215,7 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
     }
     // When the team has not supplied results, the iteration card is a
     // proposal. A generated reflection must not turn it into a completed test.
-    let action = ws
-        .pointer("/steps/5/fields/本轮改进")
-        .and_then(Value::as_str)
-        .filter(|v| supplied(v))
-        .map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "));
+    let action = field(ws, 5, "本轮改进").or_else(|| field(ws, 5, "优先改进项"));
     let pending = match (en, action) {
         (false, Some(change)) => format!("第六步记录的改进建议为「{change}」\n\n复测结果与团队反思待补充。"),
         (true, Some(change)) => format!("Proposed change from step 6: {change}\n\nRetest results and team reflection remain TBD."),
@@ -140,36 +230,25 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
             let end = (start..lines.len())
                 .find(|&i| heading(&lines[i]).is_some_and(|(h, _)| h <= level))
                 .unwrap_or(lines.len());
-            let body = lines[start..end].join(" ").to_ascii_lowercase();
-            if body.trim().is_empty()
-                || [
-                    "已经上线",
-                    "已上线",
-                    "验证了",
-                    "已验证",
-                    "进行了改进",
-                    "已完成改进",
-                    "有效解决了",
-                    "成功解决了",
-                    "显著提高",
-                    "显著提升",
-                    "成功上线",
-                    "we validated",
-                    "we verified",
-                    "we implemented",
-                    "we launched",
-                    "was deployed",
-                    "has been deployed",
-                    "validated the accuracy",
-                ]
-                .iter()
-                .any(|marker| body.contains(marker))
-            {
+            let body = lines[start..end].join(" ");
+            if body.trim().is_empty() || claims_result(&body) {
+                let pending = if en
+                    && lines[start - 1]
+                        .to_ascii_lowercase()
+                        .contains("testing feedback")
+                {
+                    match field(ws, 5, "现场反馈") {
+                        Some(feedback) => format!("Prototype test notes: {feedback}\n\n{pending}"),
+                        None => pending,
+                    }
+                } else {
+                    pending
+                };
                 lines.splice(start..end, [String::new(), pending, String::new()]);
                 replaced = true;
             }
         }
-    } else if replaced
+    } else if has_outcomes
         && lines
             .iter()
             .filter(|l| matches!(heading(l), Some((2, _))))
@@ -232,6 +311,29 @@ mod tests {
         assert!(!fixed.contains("验证了") && fixed.ends_with("保留记录"));
         let neutral = "## 团队反思\n下轮需要多听取意见。";
         assert_eq!(ground_outcomes(&ws, neutral.into(), false), neutral);
+    }
+
+    #[test]
+    fn distinguish_a_design_goal_from_achieved_results_outside_the_impact_chapter() {
+        let ws = json!({"report":{"facts":{"4.6":"待补","5.2":"待补"}},
+            "steps":[{},{},{},{},{"fields":{"原型用途":"验证阅读速度","展示图说明":"短句提示"}},
+                     {"fields":{"本轮改进":"对比两种字号"}}]});
+        let input = "## 四、项目过程\n此系统验证了准确性和用户接受度。\n### 补充材料\n保留照片\n## 五、成果与影响\n不确定\n## 六、团队反思\n大家解决了关键阻碍。";
+        let output = ground_outcomes(&ws, input.into(), false);
+        assert!(!output.contains("验证了") && !output.contains("解决了"));
+        assert!(output.contains("验证阅读速度") && output.contains("短句提示"));
+        assert!(output.contains("对比两种字号") && output.contains("保留照片"));
+    }
+
+    #[test]
+    fn keep_english_feedback_when_correcting_an_unverified_outcome() {
+        let ws = json!({"steps":[{},{},{},{},{"fields":{"原型用途":"Test readability"}},
+            {"fields":{"本轮改进":"Try a larger font","现场反馈":"The label is small."}}]});
+        let input = "## 4. Ideation & Concept Selection\nTwo sketches.\n## 5. Prototype & Storyboard\nWe verified the improvement.\n## 6. Testing Feedback & Team Reflection\nWe solved the underlying problem.";
+        let output = ground_outcomes(&ws, input.into(), true);
+        assert!(!output.contains("verified") && !output.contains("solved"));
+        assert!(output.contains("Two sketches.") && output.contains("Test readability"));
+        assert!(output.contains("The label is small.") && output.contains("Try a larger font"));
     }
 
     #[test]
