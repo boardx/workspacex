@@ -2,6 +2,8 @@ use crate::ollama;
 use chrono::Utc;
 use serde_json::{json, Map, Value};
 
+mod test_preparation;
+
 pub const STEP_REQUIRED: [&[&str]; 6] = [
     &["目标用户", "具体场景", "遇到的问题"],
     &["访谈对象", "想了解什么"],
@@ -407,6 +409,16 @@ Return strict JSON with two properties:\n\
             all_keys.join("、")
         )
     };
+    let prompt = if all_keys == STEP_REQUIRED[5] {
+        let constraint = if is_en {
+            "For this stage use verbatim excerpts of the latest message only. Leave unspecified fields empty. Never treat your reply as feedback."
+        } else {
+            "本步字段只摘录本次用户发言中的连续原话，未提及的字段填空字符串，不要将引导师答复填入字段。"
+        };
+        format!("{prompt}\n{constraint}")
+    } else {
+        prompt
+    };
     let sys_prompt = if is_en {
         system_prompt_for_lang("en")
     } else {
@@ -427,6 +439,9 @@ Return strict JSON with two properties:\n\
                         "无" | "未知" | "未提及" | "待补" | "待补充" | "暂无" | "空" | "TBD" | "N/A" | "None" | "Unknown"
                     )
                 {
+                    if all_keys == STEP_REQUIRED[5] && !test_preparation::evidence(value, v) {
+                        continue;
+                    }
                     extracted.push((k.to_string(), v.to_string()));
                 }
             }
@@ -1457,21 +1472,12 @@ pub async fn generate_feedback_synthesis(ws: &Value, model: &str, port: u16) -> 
     let s6 = ws.pointer("/steps/5/fields").cloned().unwrap_or_else(|| json!({}));
     let fb = s6.get("现场反馈").and_then(|v| v.as_str()).unwrap_or("");
     let imp = s6.get("本轮改进").and_then(|v| v.as_str()).unwrap_or("");
-    let fallback = if is_en {
-        json!({
-            "positive": format!("Live observation: {}", if fb.is_empty() { "Testers validated the core workflow direction" } else { fb }),
-            "negative": "To verify: Some status cues or action prompts still cause hesitation",
-            "question": "Open question: Are confirmation rules and edge cases clear?",
-            "newIdea": if imp.is_empty() { "Option: Surface key constraints upfront".to_string() } else { format!("Next iteration: {imp}") }
-        })
-    } else {
-        json!({
-            "positive": format!("现场记录：{}", if fb.is_empty() { "用户认可核心流程方向" } else { fb }),
-            "negative": "待核对：部分状态或操作提示仍易混淆",
-            "question": "待追问：确认权限与边界条件是否清晰？",
-            "newIdea": if imp.is_empty() { "备选：前置展示关键约束".to_string() } else { format!("改进方向：{imp}") }
-        })
-    };
+    let fallback = json!({
+        "positive": "",
+        "negative": "",
+        "question": "",
+        "newIdea": imp
+    });
     if model.trim().is_empty() || fb.is_empty() {
         return (fallback, false);
     }
@@ -1489,17 +1495,17 @@ pub async fn generate_feedback_synthesis(ws: &Value, model: &str, port: u16) -> 
     let (sys, prompt) = if is_en {
         (
             system_prompt_for_lang("en"),
-            format!("Organize the live user-testing notes into the 4-Quadrant Feedback Capture Grid in English (strictly faithful to the notes; do not fabricate):\n- Live Feedback: {fb}\n- Key Improvements: {imp}"),
+            format!("Organize the live user-testing notes into the 4-Quadrant Feedback Capture Grid in English (only quote exact excerpts; leave unsupported cells empty):\n- Live Feedback: {fb}\n- Key Improvements: {imp}"),
         )
     } else {
         (
             AIDT_SYSTEM.to_string(),
-            format!("请将现场反馈整理进四格反馈表（严禁编造）：\n- 现场反馈：{fb}\n- 本轮改进：{imp}"),
+            format!("请将现场反馈整理进四格反馈表（仅摘录连续原文，没有依据的格子留空）：\n- 现场反馈：{fb}\n- 本轮改进：{imp}"),
         )
     };
     if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.25, 450).await {
-        if res.get("positive").and_then(|v| v.as_str()).is_some() {
-            return (res, true);
+        if let Some(grid) = test_preparation::grounded_grid(res, fb, imp) {
+            return (grid, true);
         }
     }
     (fallback, false)
@@ -1851,27 +1857,6 @@ pub async fn process_step_message(
                 }
             }
         }
-        if step_index == 5 {
-            let has_goal = !ws.pointer("/steps/5/fields/测试目标").and_then(|v| v.as_str()).unwrap_or("").is_empty();
-            let ready = ws.pointer("/steps/5/ready").and_then(|v| v.as_bool()).unwrap_or(false);
-            if has_goal && !ready {
-                // If user already starts sharing feedback/improvements directly, smoothly auto-ready Step 06 instead of dead-ending!
-                let lv = value.to_lowercase();
-                if value.contains("反馈")
-                    || value.contains("改进")
-                    || value.contains("觉得")
-                    || value.contains("测试者")
-                    || value.contains("用户说")
-                    || lv.contains("feedback")
-                    || lv.contains("improv")
-                    || lv.contains("iteration")
-                    || lv.contains("user")
-                    || lv.contains("tester")
-                {
-                    ws["steps"][5]["ready"] = json!(true);
-                }
-            }
-        }
     }
 
     // Step 02 guide revision or post-interview discovery fields
@@ -2124,7 +2109,11 @@ pub async fn process_step_message(
 
     let mut ai = false;
     let mut llm_reply = String::new();
-    let mut extracted = if !model.trim().is_empty()
+    let preparation = test_preparation::fields(ws, step_index, value);
+    let preparing = preparation.is_some();
+    let extracted = if let Some(fields) = preparation {
+        fields
+    } else if !model.trim().is_empty()
         && !matches!(value, "确认" | "生成" | "确认生成产物" | "confirm" | "Confirm")
     {
         if let Some((mut ext, rep)) =
@@ -2145,13 +2134,26 @@ pub async fn process_step_message(
     } else {
         parse_explicit_fields(value, req_keys)
     };
-    let _ = &mut extracted;
-
     let changed = !extracted.is_empty();
     {
         let st = ws.pointer_mut(&format!("/steps/{step_index}")).unwrap();
         for (k, v) in extracted {
             set_field(st, &k, &v);
+        }
+    }
+
+    if preparing {
+        let st = &mut ws["steps"][5];
+        if !get_field(st, "测试目标").is_empty() && !get_field(st, "现场反馈").is_empty() {
+            st["ready"] = json!(true);
+        } else if !get_field(st, "测试目标").is_empty() {
+            let reply = if is_en {
+                "Review your test goal and generate the test materials. Record what participants actually say and do during the test."
+            } else {
+                "请核对测试目标，点击「确认并生成测试材料」。试用时再记录用户的实际操作和原话。"
+            };
+            push_note(st, value, reply, false);
+            return Ok(json!({ "reply": reply, "aiPowered": false }));
         }
     }
 
@@ -2862,7 +2864,11 @@ pub async fn backfill_fields_from_activity_transcript(
     } else {
         format!("第 0{} 步小组讨论转录抽取", step_index + 1)
     };
-    let extracted = if !model.trim().is_empty() {
+    let preparation = test_preparation::fields(ws, step_index, transcript);
+    let preparing = preparation.is_some();
+    let extracted = if let Some(fields) = preparation {
+        fields
+    } else if !model.trim().is_empty() {
         if let Some((ext, _)) = understand_and_reply_with_llm(
             transcript,
             req_keys,
@@ -2888,7 +2894,8 @@ pub async fn backfill_fields_from_activity_transcript(
     let mut newly_filled = Vec::new();
     if let Some(st) = ws.pointer_mut(&format!("/steps/{step_index}")) {
         for (k, v) in extracted {
-            if get_field(st, &k).is_empty() && !v.trim().is_empty() {
+            let replace_goal = preparing && k == "测试目标";
+            if (replace_goal || get_field(st, &k).is_empty()) && !v.trim().is_empty() {
                 set_field(st, &k, v.trim());
                 newly_filled.push(k);
             }

@@ -4185,6 +4185,7 @@ function renderOverview() {
 
 function createPerImageVoiceOptimizeButton(opts: {
   label?: string;
+  purpose?: 'image' | 'feedback';
   disabled?: boolean;
   onSpoken: (text: string) => void;
 }): HTMLButtonElement {
@@ -4194,7 +4195,11 @@ function createPerImageVoiceOptimizeButton(opts: {
   const idleLabel = opts.label || t('🎤 语音优化', '🎤 Voice Tweak');
   btn.textContent = idleLabel;
   btn.disabled = Boolean(opts.disabled);
-  btn.title = t('点击开始语音说出这张图的修改意见，再点一次自动优化重绘', 'Click to speak tweaks for this image, click again to regenerate');
+  const feedback = opts.purpose === 'feedback';
+  const idleTitle = feedback
+    ? t('点击录制用户反馈，再点一次将转写内容追加到本格', 'Click to record feedback, then click again to append the transcript to this field')
+    : t('点击开始语音说出这张图的修改意见，再点一次自动优化重绘', 'Click to speak tweaks for this image, click again to regenerate');
+  btn.title = idleTitle;
 
   let recHandle: LiveRecorderHandle | null = null;
   let captured = '';
@@ -4213,7 +4218,10 @@ function createPerImageVoiceOptimizeButton(opts: {
     const mm = Math.floor(sec / 60);
     const ss = String(sec % 60).padStart(2, '0');
     const preview = captured.trim();
-    btn.innerHTML = `<span class="rec-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:middle"></span>${t(`⏹ 正在录音 ${mm}:${ss} · 说完点此优化`, `⏹ Recording ${mm}:${ss} · Stop`)}`;
+    const recordingLabel = feedback
+      ? t(`⏹ 正在录音 ${mm}:${ss} · 点击停止并追加`, `⏹ Recording ${mm}:${ss} · Stop & append`)
+      : t(`⏹ 正在录音 ${mm}:${ss} · 说完点此优化`, `⏹ Recording ${mm}:${ss} · Stop`);
+    btn.innerHTML = `<span class="rec-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:middle"></span>${recordingLabel}`;
     if (preview) {
       btn.title = t(`已实时识别：「${preview}」`, `Heard: "${preview}"`);
     }
@@ -4233,10 +4241,13 @@ function createPerImageVoiceOptimizeButton(opts: {
       } catch {}
       btn.disabled = false;
       btn.textContent = idleLabel;
+      btn.title = idleTitle;
       const finalText = captured.trim();
       captured = '';
       if (finalText) {
-        showToast(t(`🎙 已识别语音修改：「${finalText}」—— 正在按此重绘…`, `🎙 Heard tweak: "${finalText}" — regenerating…`), 'ok', 9000);
+        if (!feedback) {
+          showToast(t(`🎙 已识别语音修改：「${finalText}」—— 正在按此重绘…`, `🎙 Heard tweak: "${finalText}" — regenerating…`), 'ok', 9000);
+        }
         opts.onSpoken(finalText);
       } else {
         showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn', 5000);
@@ -4252,7 +4263,9 @@ function createPerImageVoiceOptimizeButton(opts: {
     btn.classList.add('is-recording');
     renderRecLabel();
     recTimerId = window.setInterval(renderRecLabel, 500);
-    showToast(t('🎙 正在录音中（按钮闪烁红点）：请直接说出修改要求，说完再点一次按钮…', '🎙 Recording… speak your tweak, then click Stop'), 'ok', 6000);
+    showToast(feedback
+      ? t('🎙 正在录制用户反馈，再点一次按钮将转写内容追加到本格。', '🎙 Recording feedback… click again to append the transcript to this field.')
+      : t('🎙 正在录音中（按钮闪烁红点）：请直接说出修改要求，说完再点一次按钮…', '🎙 Recording… speak your tweak, then click Stop'), 'ok', 6000);
     recHandle = startSenseVoiceLiveRecorder({
       onText: (chunk) => {
         const clean = chunk.trim();
@@ -4266,6 +4279,7 @@ function createPerImageVoiceOptimizeButton(opts: {
         stopTimer();
         btn.classList.remove('is-recording');
         btn.textContent = idleLabel;
+        btn.title = idleTitle;
         recHandle = null;
         showToast(errMsg || t('麦克风录音启动失败', 'Microphone failed to start'), 'error', 6000);
       },
@@ -9179,6 +9193,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       quadInputs[qd.key] = ta;
       const vBtn = createPerImageVoiceOptimizeButton({
         label: t('🎙 语音记', '🎙 Voice'),
+        purpose: 'feedback',
         disabled: busy,
         onSpoken: (spoken) => {
           ta.value = ta.value.trim() ? `${ta.value.trim()}\n${spoken}` : spoken;
