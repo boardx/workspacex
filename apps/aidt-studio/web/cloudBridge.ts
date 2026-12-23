@@ -117,6 +117,32 @@ export function getActiveAidtCloudPayload(): AidtExplicitCloudPayload | null {
   return activePayload;
 }
 
+/** Use the same explicit selection as request injection, even when Ollama is also available. */
+export function getAidtGenerationStatus(localModelReady: boolean) {
+  if (activePayload) {
+    return {
+      calling: t('正在调用云端模型…', 'Calling the cloud model…'),
+      message: t('消息已发送，云端模型正在提取关键信息…', 'Message sent. The cloud model is extracting key details…'),
+      thinking: t('云端模型正在生成结构化结果…', 'The cloud model is generating structured results…'),
+      report: t('云端模型正在撰写项目报告…', 'The cloud model is writing the project report…'),
+    };
+  }
+  if (localModelReady) {
+    return {
+      calling: t('正在调用本地 Ollama 模型…', 'Calling the local Ollama model…'),
+      message: t('消息已发送，本地模型正在理解并提取关键信息…', 'Message sent. The local model is extracting key details…'),
+      thinking: t('本地模型正在思考与生成结构化结果，请稍候…', 'Local AI is generating structured results…'),
+      report: t('本地模型正在撰写项目报告…', 'The local model is writing the project report…'),
+    };
+  }
+  return {
+    calling: t('正在处理…', 'Processing…'),
+    message: t('消息已发送，正在整理关键信息…', 'Message sent. Organizing key details…'),
+    thinking: t('正在整理本步成果…', 'Organizing the results of this step…'),
+    report: t('正在整理项目报告…', 'Preparing the project report…'),
+  };
+}
+
 export function setActiveAidtCloudPayload(next: AidtExplicitCloudPayload | null): void {
   activePayload = next;
   for (const listener of listeners) listener(activePayload);

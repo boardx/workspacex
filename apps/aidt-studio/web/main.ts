@@ -61,6 +61,7 @@ import { createPersonaGeneration } from './personaGeneration';
 import { createRecordingInputs } from './recordingInput';
 import {
   getActiveAidtCloudPayload,
+  getAidtGenerationStatus,
   injectCloudPolicyIntoSerializedBody,
   managedAidtRequest,
   installAidtCloudPolicyBridge,
@@ -860,6 +861,7 @@ let selectedCard = 0;
 let editingCard = false;
 let dirtyCard = false;
 let reportEditing = false;
+let reportGeneration: 'model' | 'template' | null = null;
 let reportDraftMarkdown: string | null = null;
 let reportDirty = false;
 let lobbySearch = '';
@@ -1232,6 +1234,10 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
     return data as T;
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') {
+      // Only requests carrying the cloud policy are eligible for remote inference.
+      if (nextBody !== langInjectedBody) {
+        throw new Error(t('云端请求超时，请检查网络连接后重试。', 'Cloud request timed out. Check your connection and try again.'));
+      }
       throw new Error(
         t(
           '本地模型响应超时，请稍后重试或在「模型管理」切换更轻量的模型。',
@@ -4411,6 +4417,7 @@ function renderReview() {
 // --- Step 01..06 Stage Workspace ---
 function renderStage() {
   if (!workshop) return;
+  const generation = getAidtGenerationStatus(engineStatus.ok && engineStatus.mode !== 'cloud-web');
   const idx = page;
   const meta = STEP_META[idx];
   const metaEn = STEP_META_EN[idx];
@@ -4912,7 +4919,7 @@ function renderStage() {
           <div id="handoff-slot"></div>
           <div id="notes-slot"></div>
           <div id="guide-slot"></div>
-          ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${t('本地模型正在思考与生成结构化结果，请稍候…', 'Local AI is generating structured results…')}</div>` : ''}
+          ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${generation.thinking}</div>` : ''}
           <div class="actions confirmation" ${!stageCanConfirm(idx, st) ? 'hidden' : ''}>
             <button class="primary" id="btn-confirm-step" ${st.confirmed || busy ? 'disabled' : ''}>
               ${st.confirmed ? t('✓ 本步已确认', '✓ Step Confirmed') : st.needsReview ? t('重新确认本步成果', 'Re-confirm Step Output') : t('确认本步成果', 'Confirm Step Output')}
@@ -4969,7 +4976,7 @@ function renderStage() {
                 </label>`;
               })()}
             </div>
-            <small>${busy ? t('正在调用本地 Ollama 模型…', 'Calling local Ollama model…') : `AIDT · ${escapeHtml(stepTitle)}`}</small>
+            <small>${busy ? generation.calling : `AIDT · ${escapeHtml(stepTitle)}`}</small>
             <div class="composer-send-group">
               <input id="composer-audio-input" type="file" accept="${AUDIO_FILE_ACCEPT}" hidden />
               <button id="btn-composer-audio" class="ghost" type="button" style="font-size:12px;padding:6px 10px" title="${t('上传录音并转写，核对后发送', 'Transcribe a recording and review before sending')}">${composerAudioBusy ? t('正在转写…', 'Transcribing…') : t('🎵 上传录音', '🎵 Upload Audio')}</button>
@@ -5222,7 +5229,7 @@ function renderStage() {
       </div>
       <div class="typing-dots">
         <span></span><span></span><span></span>
-        <em id="ai-typing-progress-msg">${escapeHtml(progMsg || t('消息已发送，本地模型正在理解并提取关键信息…', 'Sent — local AI is understanding your message…'))}</em>
+        <em id="ai-typing-progress-msg">${escapeHtml(progMsg || generation.message)}</em>
       </div>
       ${
         progPct !== undefined
@@ -7021,7 +7028,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const hmwPreview = isEn()
         ? `How might we help [${escapeHtml(st.fields['目标用户'] || '…')}] in [${escapeHtml(st.fields['具体场景'] || '…')}] overcome [${escapeHtml(st.fields['核心阻碍'] || '…')}] to achieve [${escapeHtml(st.fields['期望结果'] || '…')}]?`
         : `我们如何帮助【${escapeHtml(st.fields['目标用户'] || '…')}】在【${escapeHtml(st.fields['具体场景'] || '…')}】克服【${escapeHtml(st.fields['核心阻碍'] || '…')}】，从而【${escapeHtml(st.fields['期望结果'] || '…')}】？`;
-      box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，可从 3 个改写版本中选择，也可保留原稿。', 'Share your "How might we..." draft below. Local AI will propose 3 open-ended rewrites while keeping your draft selectable.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
+      box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，可从 3 个改写版本中选择，也可保留原稿。', 'Share your "How might we..." draft below. Choose one of three open-ended rewrites or keep your draft.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
       if (st.hmwOriginal) {
         const list = [st.hmwOriginal, ...(st.hmwRewrites || [])];
         list.forEach((text, i) => {
@@ -10018,6 +10025,9 @@ const REPORT_SUPPLEMENTS: Array<[string, string, string]> = [
 
 function renderReportPage() {
   if (!workshop) return;
+  const reportProgress = reportGeneration === 'template'
+    ? t('正在整合各步骤成果并生成报告…', 'Assembling the report from the completed steps…')
+    : getAidtGenerationStatus(engineStatus.ok && engineStatus.mode !== 'cloud-web').report;
   const count = workshop.steps.filter((s) => s.confirmed).length;
   const rep = workshop.report;
   const nextFact = REPORT_SUPPLEMENTS.find(([id]) => !(id in (rep.facts || {})));
@@ -10152,12 +10162,12 @@ function renderReportPage() {
             <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成可打印或另存为 PDF 的 A4 图文报告。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
             <div class="actions">
               <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
-                ${busy ? t('模型撰写并生成 PDF 中…', 'Writing & Building PDF…') : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
+                ${reportGeneration === 'model' ? reportProgress : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
               </button>
-              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
+              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
             </div>
           </div>
-          ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${t('本地模型正在思考与生成结构化结果，请稍候…', 'Local AI is generating structured results…')}</div>` : ''}
+          ${reportGeneration ? `<div class="ai-thinking-bar">✦ ${reportProgress}</div>` : ''}
         </div>
       </section>
       <div class="stage-resizer" id="stage-resizer" role="separator" aria-orientation="vertical" title="${t('拖动调整左右面板宽度（双击恢复默认）', 'Drag to resize panels (double-click to reset)')}"></div>
@@ -10289,6 +10299,7 @@ function renderReportPage() {
         t('重新生成将覆盖现有报告正文并取消归档。建议先导出当前版本。', 'Generating a new report replaces this version and clears its confirmation. Export a copy first.'),
         t('重新生成', 'Regenerate'), true
       ))) return;
+    reportGeneration = useLocalModel ? 'model' : 'template';
     busy = true;
     renderTopbar();
     render();
@@ -10312,6 +10323,7 @@ function renderReportPage() {
     } catch (err) {
       showToast(formatReportApiError(err, getLang()), 'error', 4800);
     } finally {
+      reportGeneration = null;
       busy = false;
       renderTopbar();
       render();

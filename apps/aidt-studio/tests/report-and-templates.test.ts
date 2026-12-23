@@ -12,7 +12,7 @@ import {
   sanitizeReportLinkHref,
 } from '../web/reportProvenance';
 import { buildCrazy8sPrintableHtml, buildCardPdfHtml } from '../web/templates';
-import { ACTIVITY_SPEC_EN, setLang } from '../web/i18n';
+import { ACTIVITY_SPEC_EN, getLang, setLang } from '../web/i18n';
 import type { Workshop } from '../web/types';
 
 function makeSyntheticWorkshop(): Workshop {
@@ -350,6 +350,37 @@ test('R6 renderReportPage in web/main.ts enforces iframe sandbox, escaped member
   expect(sandboxIdx).toBeGreaterThan(0);
   expect(reportSrcdocIdx).toBeGreaterThan(sandboxIdx);
   expect(mainSrc).toContain('placeholder="${escapeHtml(nextFact[0] === \'team_roles\' && workshop.members');
+});
+
+test.each(['zh', 'en'] as const)('generation and report progress follow the explicit cloud selection in %s', async lang => {
+  const { getAidtGenerationStatus, setActiveAidtCloudPayload } = await import('../web/cloudBridge');
+  const originalLang = getLang();
+  setLang(lang);
+  const remote = lang === 'zh' ? /云端模型/ : /cloud model/i;
+  const local = lang === 'zh' ? /本地/ : /local/i;
+  try {
+    const modelId = 'workspacex-cloud';
+    setActiveAidtCloudPayload({
+      enabled: true, preset: 'hybrid-cn', slotId: 'chat.reasoning', selectionMode: 'explicit-user',
+      modelId, provider: 'WorkspaceX', explicitUserCloudConsent: true, explicitPrivacyOverride: false,
+      authorizationBinding: { userId: 'synthetic', modelId, provider: 'WorkspaceX' },
+    });
+    for (const ready of [true, false]) {
+      for (const text of Object.values(getAidtGenerationStatus(ready))) {
+        expect(text).toMatch(remote);
+        expect(text).not.toMatch(local);
+      }
+    }
+    setActiveAidtCloudPayload(null);
+    for (const text of Object.values(getAidtGenerationStatus(true))) expect(text).toMatch(local);
+    for (const text of Object.values(getAidtGenerationStatus(false))) {
+      expect(text).not.toMatch(local);
+      expect(text).not.toMatch(remote);
+    }
+  } finally {
+    setActiveAidtCloudPayload(null);
+    setLang(originalLang);
+  }
 });
 
 test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent, strips secrets, and injects cloud payload across Presets A/B/C/D with reset-to-local', async () => {
