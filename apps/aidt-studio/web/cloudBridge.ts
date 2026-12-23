@@ -264,3 +264,18 @@ export function managedAidtRequest(path: string, init: RequestInit): Promise<Res
     window.parent.postMessage({ type: 'wsx:aidt-managed-request', path, body: init.body }, window.location.origin, [port2]);
   });
 }
+
+// The studio alone consumes the terminal job result. The parent keeps the
+// plan dialog available through every generation until polling has settled.
+export async function withManagedJobWatch<T>(
+  jobId: string, readResult: () => Promise<T>, win: Window = window
+): Promise<T> {
+  const managed = activePayload?.modelId === 'workspacex-cloud' && win.parent !== win;
+  try {
+    return await readResult();
+  } finally {
+    if (managed) {
+      win.parent.postMessage({ type: 'wsx:aidt-managed-job-settled', jobId }, win.location.origin);
+    }
+  }
+}

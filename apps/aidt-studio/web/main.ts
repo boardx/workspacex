@@ -64,6 +64,7 @@ import {
   getAidtGenerationStatus,
   injectCloudPolicyIntoSerializedBody,
   managedAidtRequest,
+  withManagedJobWatch,
   installAidtCloudPolicyBridge,
   resolveCloudBlockedToastMessage,
   subscribeAidtCloudPayload,
@@ -9280,59 +9281,53 @@ async function runStepAction(stepIndex: number, body: Record<string, unknown>, m
   }
 }
 
+class GenerationCancelled extends Error {}
+
 async function pollAsyncJobWithProgress<T>(
   jobId: string,
   onProgress?: (msg: string, pct: number) => void,
-  timeoutMs = 1_800_000
+  timeoutMs = 1_800_000,
+  shouldAbort?: () => boolean
 ): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await new Promise((r) => window.setTimeout(r, 1200));
-    const poll = await api<{ status: string; progress?: number; message?: string; result?: T; error?: string }>(
-      `/api/jobs/${encodeURIComponent(jobId)}`
-    );
-    if (poll.status === 'running' && onProgress) {
-      onProgress(poll.message || '', typeof poll.progress === 'number' ? poll.progress : 15);
+  return withManagedJobWatch(jobId, async () => {
+    const deadline = Date.now() + timeoutMs;
+    const checkCancelled = () => {
+      if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
+    };
+    while (Date.now() < deadline) {
+      const interval = shouldAbort ? 200 : 1200;
+      for (let elapsed = 0; elapsed < 1200; elapsed += interval) {
+        checkCancelled();
+        await new Promise((r) => window.setTimeout(r, interval));
+      }
+      checkCancelled();
+      const poll = await api<{ status: string; progress?: number; message?: string; result?: T; error?: string }>(
+        `/api/jobs/${encodeURIComponent(jobId)}`
+      );
+      if (poll.status === 'running') {
+        onProgress?.(poll.message || '', typeof poll.progress === 'number' ? poll.progress : 15);
+      }
+      if (poll.status === 'done' && poll.result !== undefined) {
+        onProgress?.('', 100);
+        return poll.result;
+      }
+      if (poll.status === 'error') {
+        checkCancelled();
+        const blocked = resolveCloudBlockedToastMessage(403, poll);
+        throw new Error(blocked || poll.error || t('后台任务执行失败', 'Background job failed'));
+      }
     }
-    if (poll.status === 'done' && poll.result !== undefined) {
-      onProgress?.('', 100);
-      return poll.result;
-    }
-    if (poll.status === 'error') {
-      throw new Error(poll.error || t('后台任务执行失败', 'Background job failed'));
-    }
-  }
-  throw new Error(t('处理耗时过长，请稍后重试。', 'Processing timed out.'));
+    throw new Error(t('处理耗时过长，请稍后重试。', 'Processing timed out.'));
+  });
 }
-
-class GenerationCancelled extends Error {}
 
 async function apiWithJobPoll<T>(url: string, payload: Record<string, unknown>, shouldAbort?: () => boolean): Promise<T> {
   const startRes = await api<{ jobId?: string; status?: string } & T>(url, {
     method: 'POST',
     body: JSON.stringify({ ...payload, asyncJob: true }),
   });
-  if (!startRes.jobId) {
-    return startRes as T;
-  }
-  const jobId = startRes.jobId;
-  const deadline = Date.now() + 480_000;
-  while (Date.now() < deadline) {
-    for (let w = 0; w < 6; w++) {
-      if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
-      await new Promise((r) => window.setTimeout(r, 200));
-    }
-    if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
-    const poll = await api<{ status: string; result?: T; error?: string }>(`/api/jobs/${encodeURIComponent(jobId)}`);
-    if (poll.status === 'done' && poll.result !== undefined) {
-      return poll.result;
-    }
-    if (poll.status === 'error') {
-      if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
-      throw new Error(poll.error || t('本地生图执行失败', 'Local image generation failed'));
-    }
-  }
-  throw new Error(t('本地生图耗时过长（超过 4 分钟），请检查图片引擎状态后重试。', 'Local image generation timed out (>4 min).'));
+  if (!startRes.jobId) return startRes;
+  return pollAsyncJobWithProgress<T>(startRes.jobId, undefined, 480_000, shouldAbort);
 }
 
 async function triggerStep5SdGenerate(iterationNote = '') {

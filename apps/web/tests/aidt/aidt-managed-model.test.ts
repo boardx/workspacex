@@ -97,6 +97,99 @@ describe("managed cloud plan confirmation", () => {
     return { fetch, read, decide, finish, event };
   }
 
+  function settle(jobId: string, overrides: MessageEventInit = {}) {
+    window.dispatchEvent(new MessageEvent("message", {
+      source, origin: location.origin,
+      data: { type: "wsx:aidt-managed-job-settled", jobId },
+      ...overrides,
+    }));
+  }
+
+  it("continues checking for a second plan after the studio starts an async summary", async () => {
+    const { read, decide, finish, event, fetch } = start();
+    finish(Response.json({ jobId: "summary", async: true }));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(event.ports[0]!.postMessage).toHaveBeenCalledWith({
+      status: 200, body: '{"jobId":"summary","async":true}',
+    });
+    screen.getByRole("button", { name: "仅确认本次" }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    read.mockImplementation(async () => Response.json({ ...plan, id: "backfill", steps: ["自动提取并回填字段"] }));
+    settle("summary", { origin: "https://invalid.example" });
+    settle("summary", { source: window });
+    settle("unknown");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(screen.getByText("自动提取并回填字段")).toBeVisible();
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([path, endpoint, endpoint, endpoint]);
+    settle("summary");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(decide).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps one watcher across overlapping POSTs and jobs until all work settles", async () => {
+    const { read, fetch, finish } = start();
+    fetch.mockResolvedValueOnce(Response.json({ jobId: "top3", status: "running" }, { status: 202 }));
+    window.dispatchEvent(request(path.replace("0/message", "3/action")));
+    fetch.mockResolvedValueOnce(Response.json({ jobId: "slides", status: "running" }, { status: 202 }));
+    window.dispatchEvent(request(path.replace("0/message", "4/action")));
+    await vi.advanceTimersByTimeAsync(1500);
+    settle("top3");
+    settle("top3");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(read).toHaveBeenCalledTimes(2);
+    finish(Response.json({ ok: true }));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(read).toHaveBeenCalledTimes(3);
+    settle("slides");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each(["timeout", "pagehide", "dispose"])("releases an orphaned job on %s", async (reason) => {
+    const { finish, read, fetch } = start();
+    // Hold one read open to check cancellation without issuing 1,200 requests.
+    read.mockImplementation(() => new Promise<Response>(() => {}));
+    finish(Response.json({ jobId: "summary" }));
+    await vi.advanceTimersByTimeAsync(1500);
+    const signal = fetch.mock.calls[1]?.[1].signal;
+    expect(signal?.aborted).toBe(false);
+    if (reason === "timeout") {
+      await vi.advanceTimersByTimeAsync(1_800_000 - 1501);
+      expect(signal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+    } else if (reason === "dispose") stop();
+    else window.dispatchEvent(new Event("pagehide"));
+    expect(signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    { status: 500, result: { jobId: "server-error" } },
+    { status: 200, result: { jobId: "failed", ok: false } },
+    { status: 202, result: { jobId: "../invalid" } },
+  ])("does not keep a plan watcher for an invalid start $result.jobId", async ({ status, result }) => {
+    const { finish, read } = start();
+    finish(Response.json(result, { status }));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(read).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("ignores a late job acknowledgement after the user changes account", async () => {
+    const { finish, event, read } = start();
+    stop();
+    finish(Response.json({ jobId: "late-job" }));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(read).not.toHaveBeenCalled();
+    expect(event.ports[0]!.postMessage).not.toHaveBeenCalled();
+    expect(event.ports[0]!.close).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it.each(["仅确认本次", "拒绝", "Escape"])("sends exactly the reviewed plan decision on %s", async (action) => {
     const { fetch, read, decide, finish, event } = start();
     read.mockResolvedValueOnce(noPlan());

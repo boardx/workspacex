@@ -627,3 +627,27 @@ test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent,
   unsub();
   cleanupBridge();
 });
+
+test('async jobs keep the managed plan open through the final read and close on success or failure', async () => {
+  const { withManagedJobWatch, setActiveAidtCloudPayload } = await import('../web/cloudBridge');
+  const origin = 'https://example.invalid';
+  const sent: unknown[][] = [];
+  const win = { location: { origin }, parent: { postMessage: (...args: unknown[]) => sent.push(args) } } as unknown as Window;
+  const modelId = 'workspacex-cloud';
+  setActiveAidtCloudPayload({
+    enabled: true, preset: 'hybrid-cn', slotId: 'chat.reasoning', selectionMode: 'explicit-user',
+    modelId, provider: 'WorkspaceX', explicitUserCloudConsent: true, explicitPrivacyOverride: false,
+    authorizationBinding: { userId: 'test', modelId, provider: 'WorkspaceX' },
+  });
+  try {
+    expect(await withManagedJobWatch('one', async () => {
+      expect(sent).toEqual([]);
+      return 'ready';
+    }, win)).toBe('ready');
+    await expect(withManagedJobWatch('two', async () => { throw new Error('cancelled'); }, win)).rejects.toThrow('cancelled');
+  } finally {
+    setActiveAidtCloudPayload(null);
+  }
+  await withManagedJobWatch('local', async () => true, win);
+  expect(sent).toEqual(['one', 'two'].map(jobId => [{ type: 'wsx:aidt-managed-job-settled', jobId }, origin]));
+});
