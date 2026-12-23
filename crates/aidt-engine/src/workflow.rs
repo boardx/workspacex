@@ -2333,6 +2333,26 @@ pub async fn process_step_message(
 
 mod report_evidence;
 
+// Long workshop logs go into a small model context. A partial quote without
+// an omission marker can be copied verbatim into the final report.
+fn report_excerpt(summary: &str) -> String {
+    const LIMIT: usize = 160;
+    let summary = summary.trim();
+    let Some((cut, _)) = summary.char_indices().nth(LIMIT) else {
+        return summary.to_owned();
+    };
+    let prefix = &summary[..cut];
+    if let Some((idx, end)) = prefix.char_indices().rev().find(|&(i, c)| {
+        matches!(c, '。' | '！' | '？' | '!' | '?')
+            || (c == '.' && summary[i + 1..].starts_with(char::is_whitespace))
+    }) {
+        return prefix[..idx + end.len_utf8()].to_owned();
+    }
+    let mut excerpt = prefix.to_owned();
+    excerpt.pop();
+    format!("{}…", excerpt.trim_end())
+}
+
 pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16, fast_mode: bool) -> crate::report_provenance::ReportGenerationOutcome {
     use crate::report_provenance::{
         sanitize_fallback_reason, validate_llm_report_markdown, ReportGenerationOutcome,
@@ -2545,7 +2565,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
         if let Some(logs) = ws.pointer(&format!("/steps/{si}/activityLogs")).and_then(|v| v.as_array()) {
             for log in logs {
                 if let Some(s) = log.get("summary").and_then(|v| v.as_str()) {
-                    let short: String = s.chars().take(120).collect();
+                    let short = report_excerpt(s);
                     if is_en {
                         activity_highlights.push(format!("Step 0{}: {}", si + 1, short));
                     } else {
@@ -2937,6 +2957,17 @@ pub async fn backfill_fields_from_activity_transcript(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_excerpt_does_not_cut_a_discussion_mid_sentence() {
+        let complete = format!("{}。{}", "甲".repeat(107), "下一轮请让参与者再试一次。");
+        let log = format!("{complete}{}", "乙".repeat(100));
+        assert_eq!(report_excerpt(&log), complete);
+        assert_eq!(report_excerpt("Short note"), "Short note");
+        assert_eq!(report_excerpt(&format!("Two ideas. {}", "a".repeat(165))), "Two ideas.");
+        let unpunctuated = report_excerpt(&"字".repeat(201));
+        assert!(unpunctuated.ends_with('…') && unpunctuated.chars().count() <= 160);
+    }
 
     #[tokio::test]
     async fn test_process_step_message_oob_returns_err() {
