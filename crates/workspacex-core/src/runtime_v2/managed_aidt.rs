@@ -26,6 +26,29 @@ fn request_body(input: &Value) -> Result<Value, &'static str> {
     }))
 }
 
+// AG-UI normally emits only the terminal error code. Never expose the
+// remote error text, payer identity or a recharge link to the embedded UI.
+fn run_failure(event: &Value) -> &'static str {
+    match event["code"].as_str() {
+        Some("CREDIT_ACCOUNTING_UNAVAILABLE") => "CLOUD_CREDIT_ACCOUNTING_UNAVAILABLE",
+        Some("CREDIT_REQUIRED") => {
+            let scope = &event["creditFailure"];
+            if scope["code"] != "credit_required" {
+                return "CLOUD_CREDIT_REQUIRED";
+            }
+            if scope["reason"] == "member_monthly_limit" {
+                return "CLOUD_MEMBER_CREDIT_REQUIRED";
+            }
+            match scope["ownerType"].as_str() {
+                Some("user") => "CLOUD_PERSONAL_CREDIT_REQUIRED",
+                Some("team") => "CLOUD_ORG_CREDIT_REQUIRED",
+                _ => "CLOUD_CREDIT_REQUIRED",
+            }
+        }
+        _ => "CLOUD_RUN_ERROR",
+    }
+}
+
 fn completed_answer(stream: &str) -> Result<String, &'static str> {
     let mut chunks = Vec::new();
     let mut committed = Vec::new();
@@ -45,7 +68,7 @@ fn completed_answer(stream: &str) -> Result<String, &'static str> {
             {
                 return Err("CLOUD_AGENT_UNAVAILABLE")
             }
-            Some("RUN_ERROR") => return Err("CLOUD_RUN_ERROR"),
+            Some("RUN_ERROR") => return Err(run_failure(&event)),
             // Cancelled and approval-pending runs also emit RUN_FINISHED.
             // Only a committed turn identifies the final assistant message(s).
             Some("CUSTOM") if event["name"] == "chat_message_id" => {
@@ -228,6 +251,38 @@ pub(super) async fn invoke(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn terminal_credit_errors_are_scoped_only_by_structured_failure_data() {
+        for (scope, code) in [
+            (json!(null), "CLOUD_CREDIT_REQUIRED"),
+            (
+                json!({"code":"credit_required","ownerType":"user"}),
+                "CLOUD_PERSONAL_CREDIT_REQUIRED",
+            ),
+            (
+                json!({"code":"credit_required","ownerType":"team"}),
+                "CLOUD_ORG_CREDIT_REQUIRED",
+            ),
+            (
+                json!({"code":"credit_required","ownerType":"team","reason":"member_monthly_limit"}),
+                "CLOUD_MEMBER_CREDIT_REQUIRED",
+            ),
+        ] {
+            let event = json!({"type":"RUN_ERROR","code":"CREDIT_REQUIRED","creditFailure":scope});
+            assert_eq!(completed_answer(&format!("data: {event}\n")), Err(code));
+        }
+        let event = json!({"type":"RUN_ERROR","code":"CREDIT_ACCOUNTING_UNAVAILABLE","message":"CREDIT_REQUIRED"});
+        assert_eq!(
+            completed_answer(&format!("data: {event}\n")),
+            Err("CLOUD_CREDIT_ACCOUNTING_UNAVAILABLE")
+        );
+        let event = json!({"type":"RUN_ERROR","code":"INTERNAL_ERROR","message":"CREDIT_REQUIRED"});
+        assert_eq!(
+            completed_answer(&format!("data: {event}\n")),
+            Err("CLOUD_RUN_ERROR")
+        );
+    }
+
     #[test]
     fn budget_allows_metered_turns_and_rejects_insufficient_balance() {
         let mut budget = crate::policy::MonthlyTokenBudget {

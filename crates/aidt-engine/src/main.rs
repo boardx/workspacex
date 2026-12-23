@@ -7448,6 +7448,11 @@ async fn api_step_action_inner(
                 let bg_lang = active_ws_lang.clone();
                 let bg_is_en = is_en;
                 spawn_with_active_cloud(async move {
+                    let stop_if_blocked = || {
+                        let Some(msg) = cloud_llm::active_block_error() else { return false };
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        true
+                    };
                     let _permit = vision_semaphore().acquire().await;
                     let Some(mut latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": if bg_is_en { "Workshop not found" } else { "未找到工作坊" } }));
@@ -7535,6 +7540,9 @@ async fn api_step_action_inner(
                                     photo_texts.push(ocr);
                                 }
                             }
+                            if stop_if_blocked() {
+                                return;
+                            }
                         }
                     }
 
@@ -7566,6 +7574,9 @@ async fn api_step_action_inner(
                         port,
                     )
                     .await;
+                    if stop_if_blocked() {
+                        return;
+                    }
                     set_async_job(
                         &bg_job_id,
                         json!({
@@ -7582,6 +7593,9 @@ async fn api_step_action_inner(
                         port,
                     )
                     .await;
+                    if stop_if_blocked() {
+                        return;
+                    }
                     if !filled_keys.is_empty() {
                         if bg_is_en {
                             let en_labels: Vec<&str> = filled_keys.iter().map(|k| workflow::field_label_en(k)).collect();
@@ -7624,10 +7638,6 @@ async fn api_step_action_inner(
                             "aiPowered": ai,
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
-                    }
-                    if let Some(msg) = cloud_llm::active_block_error() {
-                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
-                        return;
                     }
                     if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
@@ -7683,6 +7693,9 @@ async fn api_step_action_inner(
                                 photo_texts.push(ocr);
                             }
                         }
+                        if let Some(msg) = cloud_llm::active_block_error() {
+                            return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+                        }
                     }
                 }
             }
@@ -7705,6 +7718,9 @@ async fn api_step_action_inner(
                 port,
             )
             .await;
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
             let filled_keys = workflow::backfill_fields_from_activity_transcript(
                 &mut ws,
                 idx,
@@ -7713,6 +7729,9 @@ async fn api_step_action_inner(
                 port,
             )
             .await;
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
             if !filled_keys.is_empty() {
                 if is_en {
                     let en_labels: Vec<&str> = filled_keys.iter().map(|k| workflow::field_label_en(k)).collect();

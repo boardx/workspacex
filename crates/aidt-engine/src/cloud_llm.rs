@@ -229,6 +229,10 @@ async fn execute_via_core_gateway(
     json_mode: bool,
     images: Option<&[String]>,
 ) -> Result<String, String> {
+    // A block is terminal for this request, including cloned background contexts.
+    if let Some(first_error) = ctx.blocked_error() {
+        return Err(first_error);
+    }
     let mut messages = Vec::with_capacity(2);
     if let Some(sys) = system.map(str::trim).filter(|s| !s.is_empty()) {
         messages.push(json!({ "role": "system", "content": sys }));
@@ -456,18 +460,82 @@ mod tests {
     async fn test_6_runtime_execute_403_privacy_lock_or_budget_exceeded_fails_closed() {
         let (ollama_port, ollama_hits, trap_task) = spawn_ollama_trap().await;
         let ws = sample_workshop();
-        for code in ["PRIVACY_LOCK_ACTIVE", "BUDGET_EXCEEDED"] {
+        for code in ["PRIVACY_LOCK_ACTIVE", "BUDGET_EXCEEDED", "CREDIT_REQUIRED"] {
             let (gw_url, gw_hits, _, gw_task) = spawn_mock_gateway(StatusCode::FORBIDDEN, json!({ "ok": false, "errorCode": code })).await;
             let ctx = parse_cloud_context_with_env(None, &gw_headers(&gw_url), &cloud_req("local-only", "qwen4-max", "dashscope")).unwrap().unwrap();
             let err = ACTIVE_CLOUD_LLM.scope(Some(ctx.clone()), crate::ollama::generate_text("qwen3.5:4b", ollama_port, "s", "p", None, 0.2, 32)).await.unwrap_err();
             assert!(err.starts_with("cloud_execution_blocked:") && err.contains(code));
+            ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
+            assert_eq!(ctx.blocked_error().as_ref(), Some(&err));
+            assert_eq!(execute_vision_via_core_gateway(&ctx, None, "ignored", &[]).await.unwrap_err(), err);
             let out = ACTIVE_CLOUD_LLM.scope(Some(ctx), crate::workflow::generate_report_with_provenance(&ws, "qwen3.5:4b", ollama_port, false)).await;
             assert!(out.source == "blocked-fail-closed" && out.markdown.is_empty());
-            assert_eq!(gw_hits.load(Ordering::SeqCst), 2);
+            assert_eq!(out.fallback_reason.as_ref(), Some(&err));
+            assert_eq!(gw_hits.load(Ordering::SeqCst), 1);
             gw_task.abort();
         }
         assert_eq!(ollama_hits.load(Ordering::SeqCst), 0);
         trap_task.abort();
+    }
+
+    #[tokio::test]
+    async fn blocked_activity_stops_before_backfill_and_preserves_workshop() {
+        let (url, hits, _, gateway) = spawn_mock_gateway(
+            StatusCode::PAYMENT_REQUIRED,
+            json!({ "ok": false, "errorCode": "CREDIT_REQUIRED" }),
+        ).await;
+        let root = std::env::temp_dir().join(format!("aidt-blocked-{}", uuid::Uuid::new_v4()));
+        let state = Arc::new(crate::AppState {
+            store: crate::store::Store::with_dirs(
+                root.clone(), root.join("data"), root.join("output"), root.join("models"),
+            ),
+            models: crate::models::ModelManager::new(),
+            port: 0,
+            started_at: std::time::Instant::now(),
+        });
+        let mut ws = state.store.create_empty_workshop("test", "", "");
+        ws["steps"][3]["liveTranscript"] = json!("saved recording transcript");
+        state.store.save_workshop(&mut ws).unwrap();
+        let id = ws["id"].as_str().unwrap();
+        let mut headers = gw_headers(&url);
+        headers.insert("authorization", HeaderValue::from_static("Bearer test-session"));
+        let cloud = cloud_req("hybrid-cn", "workspacex-cloud", "WorkspaceX");
+        for (async_job, expected_hits) in [(false, 1), (true, 2)] {
+            let ctx = parse_cloud_context_with_env(Some(&url), &headers, &cloud).unwrap().unwrap();
+            let body = json!({
+                "action": "summarize_activity", "asyncJob": async_job,
+                "transcript": "一句话点子：在每个电梯口提供语音导航。"
+            });
+            let response = ACTIVE_CLOUD_LLM.scope(Some(ctx), Box::pin(
+                crate::api_step_action_inner(state.clone(), id.to_owned(), 3, body),
+            )).await;
+            assert_eq!(response.status(), if async_job { StatusCode::OK } else { StatusCode::FORBIDDEN });
+            let bytes = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
+            let reply: Value = serde_json::from_slice(&bytes).unwrap();
+            let failure = if async_job {
+                let job_id = reply["jobId"].as_str().unwrap();
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    loop {
+                        let job = crate::async_jobs_map().lock().unwrap()[job_id].clone();
+                        if job["status"] != "running" {
+                            assert_eq!(job["status"], "error");
+                            crate::async_jobs_map().lock().unwrap().remove(job_id);
+                            break job;
+                        }
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                }).await.unwrap()
+            } else {
+                reply
+            };
+            assert_eq!(failure["error"], "cloud_execution_blocked");
+            assert!(failure["message"].as_str().unwrap().contains("CREDIT_REQUIRED"));
+            assert!(failure.get("result").is_none());
+            assert_eq!(hits.load(Ordering::SeqCst), expected_hits);
+            assert_eq!(state.store.load_workshop(id).unwrap(), ws);
+        }
+        gateway.abort();
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]

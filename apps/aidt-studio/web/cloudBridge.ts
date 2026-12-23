@@ -225,6 +225,23 @@ export function resolveCloudBlockedToastMessage(status: number, data: unknown): 
   if (!err.startsWith('cloud_execution_blocked') && !code.startsWith('cloud_execution_blocked')) return null;
   const msg = typeof data.message === 'string' ? data.message.trim() : '';
   if (/SIGN_IN_REQUIRED|CLOUD_SESSION_REJECTED/.test(msg)) return t('请重新登录 WorkspaceX 并确认云端模型授权。', 'Sign in to WorkspaceX again and confirm cloud access.');
+  if (/\bCLOUD_CREDIT_ACCOUNTING_UNAVAILABLE\b/.test(`${msg} ${err} ${code}`)) {
+    return t('暂时无法核对 Credit 用量。请稍后手动重试。', 'Credit accounting is temporarily unavailable. Please retry manually later.');
+  }
+  // Both direct requests and async jobs can wrap the specific reason in a generic run error.
+  const credit = /\bCLOUD_(?:(PERSONAL|ORG|MEMBER)_)?CREDIT_REQUIRED\b/.exec(`${msg} ${err} ${code}`);
+  if (credit) {
+    switch (credit[1]) {
+      case 'PERSONAL':
+        return t('个人 Credit 不足。请确认个人余额充足后手动重试。', 'You have insufficient personal Credit. Check your balance, then retry manually.');
+      case 'ORG':
+        return t('组织 Credit 不足。请联系组织管理员确认可用额度后手动重试。', 'Your organization has insufficient Credit. Check the balance with your administrator, then retry manually.');
+      case 'MEMBER':
+        return t('本月剩余的成员 Credit 额度不足。请联系组织管理员确认月度限额后手动重试。', 'Your remaining monthly member Credit is insufficient. Check your monthly limit with your administrator, then retry manually.');
+      default:
+        return t('Credit 不足。请确认可用额度后手动重试。', 'Insufficient Credit. Check your available balance, then retry manually.');
+    }
+  }
   if (msg.includes('MANAGED_TOKEN_BUDGET_UNAVAILABLE')) return t('无法保存客户端额度记录，请检查本机存储。', 'Could not save the local usage record. Check device storage.');
   if (msg.includes('MONTHLY_TOKEN_BUDGET_EXCEEDED')) return t('本月剩余额度不足，录音转写已保留。', 'Insufficient monthly budget. Your transcript has been retained.');
   if (msg.includes('CLOUD_STRUCTURED_ANSWER_INVALID')) return t('云端结果缺少完整字段，未采用模板。请重试。', 'The cloud response was incomplete. No template was substituted. Please retry.');

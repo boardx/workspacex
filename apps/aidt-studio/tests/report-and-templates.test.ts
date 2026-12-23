@@ -628,6 +628,32 @@ test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent,
   cleanupBridge();
 });
 
+test.each([
+  ['CLOUD_CREDIT_ACCOUNTING_UNAVAILABLE', '暂时无法核对 Credit 用量', 'Credit accounting is temporarily unavailable'],
+  ['CLOUD_PERSONAL_CREDIT_REQUIRED', '个人 Credit 不足', 'personal Credit'],
+  ['CLOUD_ORG_CREDIT_REQUIRED', '组织 Credit 不足', 'organization has insufficient Credit'],
+  ['CLOUD_MEMBER_CREDIT_REQUIRED', '成员 Credit 额度不足', 'monthly member Credit'],
+  ['CLOUD_CREDIT_REQUIRED', 'Credit 不足。请确认可用额度', 'Insufficient Credit. Check your available balance'],
+])('reports the right Credit scope and manual retry for %s in both languages', async (code, zh, en) => {
+  const { resolveCloudBlockedToastMessage } = await import('../web/cloudBridge');
+  const originalLang = getLang();
+  try {
+    for (const lang of ['zh', 'en'] as const) {
+      setLang(lang);
+      const reason = `cloud_execution_blocked: ${code}`;
+      const notice = resolveCloudBlockedToastMessage(403, { error: 'cloud_execution_blocked', message: reason });
+      expect(notice).toContain(lang === 'zh' ? zh : en);
+      expect(notice).toContain(lang === 'zh' ? '手动重试' : 'retry manually');
+      expect(notice).not.toMatch(/本地|local|CLOUD_|完整结果|incomplete/i);
+      expect(resolveCloudBlockedToastMessage(403, { code: reason })).toBe(notice);
+      expect(resolveCloudBlockedToastMessage(403, { error: reason, message: 'CLOUD_RUN_ERROR' })).toBe(notice);
+      expect(resolveCloudBlockedToastMessage(403, { error: code })).toBeNull();
+    }
+  } finally {
+    setLang(originalLang);
+  }
+});
+
 test('async jobs keep the managed plan open through the final read and close on success or failure', async () => {
   const { withManagedJobWatch, setActiveAidtCloudPayload } = await import('../web/cloudBridge');
   const origin = 'https://example.invalid';
