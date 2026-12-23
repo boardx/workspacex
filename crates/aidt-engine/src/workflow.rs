@@ -2573,9 +2573,9 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
         // The PDF already includes full artifacts. Keep the synthesis within
         // the local model's context and the client deadline.
         prompt.push_str(if is_en {
-            "\nUse exactly six ## headings. Under each heading write one paragraph of at most 65 words. Do not repeat the source data or add subsections. Stop after chapter 6."
+            "\nUse exactly six ## headings. Under each heading write one paragraph of at most 65 words. Do not present a proposed rollout, pilot, or outcome as an observed fact. Leave missing facts as TBD. Do not repeat the source data or add subsections. Stop after chapter 6."
         } else {
-            "\n只输出标题和六个二级标题（以 ## 开头），每章一段、60 至 100 字。不要添加小节、表格或附录。没有资料的部分只写待补。第六章写完即结束。"
+            "\n只输出标题和六个二级标题（以 ## 开头），每章一段、60 至 100 字。不要添加小节、表格或附录。实施进展和成效证据待补时，不得声称已经上线或取得成效。没有资料的部分只写待补。第六章写完即结束。"
         });
     }
     match ollama::generate_report_text(actual_model, port, &sys_prompt, &prompt).await {
