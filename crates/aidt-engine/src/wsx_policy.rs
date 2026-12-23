@@ -408,8 +408,6 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use tokio::net::TcpListener;
 
-    static ENV_TEST_LOCK: Mutex<()> = Mutex::new(());
-
     #[test]
     fn unavailable_route_notices_are_not_workshop_content() {
         let body = concat!(
@@ -494,7 +492,9 @@ mod tests {
 
     #[tokio::test]
     async fn generate_text_switches_between_plan_a_ollama_and_plan_b_wsx_gateway() {
-        let _guard = ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if crate::isolation_guard::run_env_test_in_child().await {
+            return;
+        }
 
         let dir = std::env::temp_dir().join(format!("wsx-route-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -542,14 +542,8 @@ mod tests {
             let _ = axum::serve(ollama_listener, ollama_app).await;
         });
 
-        // Save previous env vars to restore after test.
-        let prev_data_dir = std::env::var("WORKSPACEX_DATA_DIR").ok();
-        let prev_gw = std::env::var("WSX_GATEWAY_URL").ok();
-        let prev_policy = std::env::var("WORKSPACEX_POLICY_PATH").ok();
-
         std::env::set_var("WORKSPACEX_DATA_DIR", &dir);
         std::env::set_var("WSX_GATEWAY_URL", &gw_url);
-        std::env::remove_var("WORKSPACEX_POLICY_PATH");
 
         // 1. Plan B -> routes through WorkspaceX Cloud gateway, NOT Ollama.
         std::fs::write(
@@ -593,19 +587,6 @@ mod tests {
         .expect("Plan A should route through local Ollama");
         assert_eq!(local_reply, "Hello from local Ollama!");
 
-        // Restore env vars and cleanup.
-        match prev_data_dir {
-            Some(v) => std::env::set_var("WORKSPACEX_DATA_DIR", v),
-            None => std::env::remove_var("WORKSPACEX_DATA_DIR"),
-        }
-        match prev_gw {
-            Some(v) => std::env::set_var("WSX_GATEWAY_URL", v),
-            None => std::env::remove_var("WSX_GATEWAY_URL"),
-        }
-        match prev_policy {
-            Some(v) => std::env::set_var("WORKSPACEX_POLICY_PATH", v),
-            None => std::env::remove_var("WORKSPACEX_POLICY_PATH"),
-        }
         gw_task.abort();
         ollama_task.abort();
         let _ = std::fs::remove_dir_all(&dir);
