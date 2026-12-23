@@ -178,6 +178,20 @@ mod tests {
         (port, hits, handle)
     }
 
+    async fn report_with_mock(
+        ws: &Value,
+        port: u16,
+        handle: tokio::task::JoinHandle<()>,
+    ) -> ReportGenerationOutcome {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let outcome = generate_report_with_provenance(ws, "qwen3.5:4b", port, false).await;
+            handle.await.expect("mock Ollama task panicked");
+            outcome
+        })
+        .await
+        .unwrap_or_else(|_| panic!("report or mock Ollama on port {port} timed out"))
+    }
+
     #[tokio::test]
     async fn test_1_local_llm_valid_markdown_provenance_and_persistence() {
         let (store, base) = make_temp_store();
@@ -191,8 +205,7 @@ mod tests {
             ## 六、团队反思\n后续将根据反馈补充到达电梯口的双脉冲确认震动，并扩大不同楼宇复测样本。";
         let (port, hits, handle) = spawn_mock_ollama("200 OK", json!({ "message": { "content": expected_md } }).to_string()).await;
 
-        let outcome = generate_report_with_provenance(&ws, "qwen3.5:4b", port, false).await;
-        let _ = handle.await;
+        let outcome = report_with_mock(&ws, port, handle).await;
         assert_eq!(hits.load(Ordering::SeqCst), 1);
         assert_eq!(outcome.source, REPORT_SOURCE_LOCAL_LLM);
         assert_eq!(outcome.model.as_deref(), Some("qwen3.5:4b"));
@@ -217,8 +230,7 @@ mod tests {
         let (mut ws, id) = seed_ready_workshop(&store);
 
         let (port_500, hits, handle) = spawn_mock_ollama("500 Internal Server Error", r#"{"error":"runner error"}"#.into()).await;
-        let outcome_500 = generate_report_with_provenance(&ws, "qwen3.5:4b", port_500, false).await;
-        let _ = handle.await;
+        let outcome_500 = report_with_mock(&ws, port_500, handle).await;
         assert_eq!(hits.load(Ordering::SeqCst), 1);
         assert_eq!(outcome_500.source, REPORT_SOURCE_TEMPLATE_FALLBACK);
         assert_eq!(outcome_500.model.as_deref(), Some("qwen3.5:4b"));
@@ -252,8 +264,7 @@ mod tests {
         let (ws, _) = seed_ready_workshop(&store);
         let (port, hits, handle) = spawn_mock_ollama("200 OK", json!({ "message": { "content": "ok" } }).to_string()).await;
 
-        let outcome = generate_report_with_provenance(&ws, "qwen3.5:4b", port, false).await;
-        let _ = handle.await;
+        let outcome = report_with_mock(&ws, port, handle).await;
         assert_eq!(hits.load(Ordering::SeqCst), 1);
         assert_eq!(outcome.source, REPORT_SOURCE_TEMPLATE_FALLBACK);
         assert_eq!(outcome.fallback_reason.as_deref(), Some("llm_response_malformed"));

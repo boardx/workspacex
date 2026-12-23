@@ -2,7 +2,9 @@ use crate::ollama;
 use chrono::Utc;
 use serde_json::{json, Map, Value};
 
+mod explicit_fields;
 mod test_preparation;
+use explicit_fields::parse_explicit_fields;
 
 pub const STEP_REQUIRED: [&[&str]; 6] = [
     &["目标用户", "具体场景", "遇到的问题"],
@@ -268,86 +270,6 @@ fn push_note(st: &mut Value, value: &str, reply: &str, ai_powered: bool) {
     }
 }
 
-fn parse_explicit_fields(value: &str, allowed: &[&str]) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for line in value.split(|c| c == '\n' || c == '。' || c == '；' || c == ';' || c == '，') {
-        let stmt = line.trim().trim_start_matches('-').trim_start_matches('•').trim();
-        let mut matched_line = false;
-        for &label in allowed {
-            if let Some(rem) = stmt.strip_prefix(label) {
-                let rem = rem.trim();
-                let (explicit, rest) = if let Some(r) = rem.strip_prefix('：').or_else(|| rem.strip_prefix(':')) {
-                    (true, r)
-                } else if let Some(r) = rem.strip_prefix('为') {
-                    (true, r)
-                } else if rem.starts_with('是') && !rem.starts_with("是什么") {
-                    (true, &rem['是'.len_utf8()..])
-                } else {
-                    (false, rem)
-                };
-                let detail = rest.trim().trim_end_matches(|c| c == '。' || c == '！').trim();
-                if !explicit
-                    && (detail.starts_with('吗')
-                        || detail.starts_with('呢')
-                        || detail.starts_with('？')
-                        || detail.starts_with('?')
-                        || detail.starts_with("怎么")
-                        || detail.starts_with("如何")
-                        || detail.starts_with("是什么")
-                        || detail.ends_with('？')
-                        || detail.ends_with('?'))
-                {
-                    continue;
-                }
-                if !detail.is_empty()
-                    && !matches!(detail, "无" | "不知道" | "待补" | "待补充" | "暂无" | "未提供")
-                {
-                    out.push((label.to_string(), detail.to_string()));
-                }
-                matched_line = true;
-                break;
-            }
-        }
-        if matched_line {
-            continue;
-        }
-        // Also support comma-separated or single-line English explicit prefixes ("Target User: ...", etc.)
-        for seg in stmt.split(',') {
-            let seg_trim = seg.trim().trim_start_matches('-').trim_start_matches('•').trim();
-            let lower_seg = seg_trim.to_ascii_lowercase();
-            for &label in allowed {
-                for &alias in field_english_aliases(label) {
-                    if let Some(after_alias) = lower_seg.strip_prefix(alias) {
-                        let rest_trimmed = after_alias.trim_start();
-                        if rest_trimmed.starts_with(':') || rest_trimmed.starts_with('：') {
-                            let prefix_consumed = seg_trim.len() - rest_trimmed.len();
-                            let raw_after = seg_trim[prefix_consumed..].trim_start();
-                            let detail = raw_after
-                                .strip_prefix(':')
-                                .or_else(|| raw_after.strip_prefix('：'))
-                                .unwrap_or("")
-                                .trim()
-                                .trim_end_matches('.')
-                                .trim();
-                            if !detail.is_empty()
-                                && !matches!(
-                                    detail.to_ascii_lowercase().as_str(),
-                                    "none" | "n/a" | "tbd" | "unknown"
-                                )
-                                && !out.iter().any(|(k, _)| k == label)
-                            {
-                                out.push((label.to_string(), detail.to_string()));
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    out
-}
-
 async fn understand_and_reply_with_llm(
     value: &str,
     all_keys: &[&str],
@@ -575,7 +497,13 @@ pub async fn generate_step2_guide(
         let cjk = sample.chars().filter(|c| ('\u{4e00}'..='\u{9fff}').contains(c)).count();
         ascii_letters >= 12 && ascii_letters > cjk * 2
     };
-    generate_step2_guide_with_lang(topic, interviewee, goal, student_q, model, port, auto_en).await
+    generate_step2_guide_with_lang(topic, interviewee, goal, student_q, model, port, auto_en, None).await
+}
+
+#[derive(Clone, Copy)]
+pub struct GuideRevision<'a> {
+    pub feedback: &'a str,
+    pub context: &'a str,
 }
 
 pub async fn generate_step2_guide_with_lang(
@@ -586,13 +514,14 @@ pub async fn generate_step2_guide_with_lang(
     model: &str,
     port: u16,
     is_en: bool,
+    revision: Option<GuideRevision<'_>>,
 ) -> (Value, bool) {
     let prefix = if student_q.is_empty() {
         String::new()
     } else {
         format!("{student_q}\n")
     };
-    let fallback = if is_en {
+    let mut fallback = if is_en {
         json!({
             "主要问题": format!(
                 "{prefix}Could you walk me through a recent real experience related to \"{}\"?\nRegarding \"{}\", what signals or information guided your decision at that moment?\nWhich part of the process felt most frustrating, uncertain, or time-consuming?",
@@ -610,6 +539,19 @@ pub async fn generate_step2_guide_with_lang(
             "扩展问题": "有哪些特殊情况会让你改变原来的做法？\n当时还有哪些人参与？如果信息不够，你会向谁确认？\n如果回看那次经历，你最希望提前知道什么信息？"
         })
     };
+    // The card numbers each line as a question. Only the current request belongs here.
+    if let Some(revision) = revision {
+        let hint = revision.feedback.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !hint.is_empty() {
+            let followups = fallback["扩展问题"].as_str().unwrap_or_default();
+            let probe = if is_en {
+                format!("Could you describe what happened next? (Interviewer note: {hint})")
+            } else {
+                format!("能具体说说后来发生了什么吗？（访谈员提示：{hint}）")
+            };
+            fallback["扩展问题"] = json!(format!("{followups}\n{probe}"));
+        }
+    }
     if model.trim().is_empty() {
         return (fallback, false);
     }
@@ -622,7 +564,7 @@ pub async fn generate_step2_guide_with_lang(
             "followup_questions": { "type": "array", "items": { "type": "string" } }
         }
     });
-    let (sys, prompt) = if is_en {
+    let (sys, mut prompt) = if is_en {
         (
             system_prompt_for_lang("en"),
             format!(
@@ -639,6 +581,10 @@ pub async fn generate_step2_guide_with_lang(
             ),
         )
     };
+    if let Some(revision) = revision {
+        prompt.push('\n');
+        prompt.push_str(revision.context);
+    }
     if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.35, 600).await {
         let mut main: Vec<String> = res
             .get("main_questions")
@@ -2236,7 +2182,7 @@ pub async fn process_step_message(
             let goal = ws.pointer("/steps/1/fields/想了解什么").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let student_q = ws.pointer("/steps/1/studentQuestion").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let (draft, gen_ai) =
-                generate_step2_guide_with_lang(&topic, &interviewee, &goal, &student_q, model, port, is_en).await;
+                generate_step2_guide_with_lang(&topic, &interviewee, &goal, &student_q, model, port, is_en, None).await;
             ai = ai || gen_ai;
             let st = ws.pointer_mut("/steps/1").unwrap();
             st["guideDraft"] = draft;
@@ -2366,6 +2312,26 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
     let topic = ws.pointer("/steps/0/chosen").and_then(|v| v.as_str()).unwrap_or("");
     let hmw = ws.pointer("/steps/2/hmwChoice").and_then(|v| v.as_str()).unwrap_or("");
 
+    // The desktop form collects members and roles together in 2.1. Older
+    // workshops may have a separate roles answer in 2.2, which takes priority.
+    let combined_roles = ws.pointer("/report/facts/2.2").is_none()
+        && ws.pointer("/report/facts/2.1").and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty() && !matches!(s.trim(), "待补" | "TBD"));
+    let roles = || fact(if combined_roles { "2.1" } else { "2.2" });
+    let roster = || {
+        if !members.trim().is_empty() {
+            if is_en { format!("Team Members: {members}") } else { format!("小组成员：{members}") }
+        } else if !combined_roles {
+            fact("2.1")
+        } else if !team.trim().is_empty() {
+            if is_en { format!("Team: {team}") } else { format!("小组：{team}") }
+        } else if is_en {
+            "See team roles below".to_string()
+        } else {
+            "成员信息见下方分工说明。".to_string()
+        }
+    };
+
     let build_template_md = || {
         if is_en {
             let get_en = |step: usize, key: &str| {
@@ -2379,11 +2345,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
             } else {
                 format!("{team} · {title}")
             };
-            let members_en = if !members.trim().is_empty() {
-                format!("Team Members: {members}")
-            } else {
-                fact("2.1")
-            };
+            let members_en = roster();
             format!(
                 "# Student Design Thinking Project Report\n\n\
                 ## 1. Project Background\n\n\
@@ -2446,7 +2408,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 get_en(5, "测试目标"),
                 get_en(5, "现场反馈"),
                 get_en(5, "本轮改进"),
-                fact("2.2"),
+                roles(),
                 get_en(2, "核心阻碍"),
                 get_en(5, "本轮改进"),
                 get_en(0, "目标用户")
@@ -2516,7 +2478,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 本轮记录的改进项为「{}」。下一轮如何检验这项改进是否有效？",
                 get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"),
                 get(0, "目标用户"), get(2, "期望结果"), get(3, "一句话点子"),
-                if !members.is_empty() { format!("小组成员：{members}") } else { fact("2.1") }, fact("2.2"),
+                roster(), roles(),
                 get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"), get(2, "核心阻碍"),
                 get(1, "访谈对象"), get(1, "一句原话"), get(1, "当时情境"), get(2, "核心需求"),
                 get(5, "测试目标"), get(2, "画像名称"), get(3, "一句话点子"), get(3, "使用过程"),
@@ -2950,7 +2912,7 @@ pub async fn backfill_fields_from_activity_transcript(
                 let goal = ws.pointer("/steps/1/fields/想了解什么").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let student_q = ws.pointer("/steps/1/studentQuestion").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 let (draft, _) =
-                    generate_step2_guide_with_lang(&topic, &interviewee, &goal, &student_q, model, port, is_en).await;
+                    generate_step2_guide_with_lang(&topic, &interviewee, &goal, &student_q, model, port, is_en, None).await;
                 ws["steps"][1]["guideDraft"] = draft;
                 ws["steps"][1]["guideVersion"] = json!(1);
             }
@@ -2971,6 +2933,28 @@ mod tests {
         assert!(res.is_err());
         let res99 = process_step_message(&mut ws, 99, "hello", "", 11434).await;
         assert!(res99.is_err());
+    }
+
+    #[tokio::test]
+    async fn combined_team_answer_appears_in_report_roles() {
+        for lang in ["zh", "en"] {
+            let mut ws = json!({
+                "engine": {"lang": lang},
+                "members": "Alex, Sam",
+                "report": {"facts": {"2.1": "Alex interviews, Sam sketches"}}
+            });
+            let report = generate_report_with_provenance(&ws, "", 11434, true).await;
+            assert!(report.markdown.contains("Alex, Sam"));
+            let section = if lang == "zh" { "### 2.2 " } else { "Role allocation:" };
+            let roles = report.markdown.split_once(section).unwrap().1;
+            assert!(roles.contains("Alex interviews, Sam sketches"));
+
+            ws["report"]["facts"]["2.2"] = json!("Alex moderates");
+            let report = generate_report_with_provenance(&ws, "", 11434, true).await;
+            let roles = report.markdown.split_once(section).unwrap().1;
+            assert!(roles.contains("Alex moderates"));
+            assert!(!roles.contains("Sam sketches"));
+        }
     }
 
     #[tokio::test]

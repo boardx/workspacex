@@ -6377,6 +6377,10 @@ async fn api_step_action_inner(
                 .trim()
                 .to_string();
 
+            let regenerate = || workflow::generate_step2_guide_with_lang(
+                topic, interviewee, goal, student_q, &model, port, is_en,
+                Some(workflow::GuideRevision { feedback, context: &extra }),
+            );
             let (guide, ai) = if !feedback.is_empty() && (!cur_main.is_empty() || !cur_ext.is_empty()) && !model.trim().is_empty() {
                 let rev_schema = json!({
                     "type": "object",
@@ -6422,16 +6426,13 @@ async fn api_step_action_inner(
                         let ext_str = if ext_arr.is_empty() { cur_ext.clone() } else { ext_arr.join("\n") };
                         (json!({ "主要问题": main_str, "扩展问题": ext_str }), true)
                     } else {
-                        let combined_goal = if extra.is_empty() { goal.to_string() } else { format!("{goal}\n{extra}") };
-                        workflow::generate_step2_guide_with_lang(topic, interviewee, &combined_goal, student_q, &model, port, is_en).await
+                        regenerate().await
                     }
                 } else {
-                    let combined_goal = if extra.is_empty() { goal.to_string() } else { format!("{goal}\n{extra}") };
-                    workflow::generate_step2_guide_with_lang(topic, interviewee, &combined_goal, student_q, &model, port, is_en).await
+                    regenerate().await
                 }
             } else {
-                let combined_goal = if extra.is_empty() { goal.to_string() } else { format!("{goal}\n{extra}") };
-                workflow::generate_step2_guide_with_lang(topic, interviewee, &combined_goal, student_q, &model, port, is_en).await
+                regenerate().await
             };
 
             if let Some(m_str) = guide.get("主要问题").and_then(|v| v.as_str()) {
@@ -8591,6 +8592,34 @@ async fn main() {
 #[cfg(test)]
 mod bilingual_main_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn offline_guide_revision_keeps_history_out_of_questions() {
+        let ws = json!({ "steps": [{}, {
+            "notes": [{ "value": "之前的讨论消息" }],
+            "liveTranscript": "之前的录音内容"
+        }] });
+        let goal = "等候时如何决定离开";
+        let feedback = "追加追问：\n后来你向谁确认？";
+        let context = collect_step_iteration_context(&ws, 1, feedback);
+        assert!(context.contains("之前的讨论消息") && context.contains("之前的录音内容"));
+        for is_en in [false, true] {
+            let (initial, _) = workflow::generate_step2_guide_with_lang(
+                "等候体验", "旅客", goal, "", "", 11434, is_en, None,
+            ).await;
+            let (revised, ai) = workflow::generate_step2_guide_with_lang(
+                "等候体验", "旅客", goal, "", "", 11434, is_en,
+                Some(workflow::GuideRevision { feedback, context: &context }),
+            ).await;
+            assert!(!ai);
+            assert_eq!(revised["主要问题"], initial["主要问题"]);
+            assert!(revised["主要问题"].as_str().unwrap().contains(goal));
+            let followups = revised["扩展问题"].as_str().unwrap();
+            assert_eq!(followups.lines().count(), 4);
+            assert!(followups.contains("后来你向谁确认？"));
+            assert!(!followups.contains('【') && !followups.contains("之前的"));
+        }
+    }
 
     #[test]
     fn default_storyboard_and_ppt_respect_engine_lang() {
