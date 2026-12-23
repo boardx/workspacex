@@ -7,7 +7,7 @@ import {
   sanitizeReportLinkHref,
 } from './reportProvenance';
 import { LOGO_HORIZONTAL, LOGO_WORKSPACEX } from './templates';
-import type { BoardPhoto, Workshop } from './types';
+import type { ActivityLog, BoardPhoto, Workshop } from './types';
 
 function esc(s: unknown): string {
   return String(s ?? '')
@@ -49,14 +49,38 @@ function fieldVal(ws: Workshop, stepIdx: number, key: string): string {
   return (ws.steps[stepIdx]?.fields?.[key] || '').trim();
 }
 
-function collectAllBoardPhotos(ws: Workshop): Array<{ stepNum: number; photo: BoardPhoto }> {
-  const out: Array<{ stepNum: number; photo: BoardPhoto }> = [];
-  ws.steps.forEach((st, i) => {
-    (st.boardPhotos || []).forEach((photo) => {
-      if (photo?.dataUrl) out.push({ stepNum: i + 1, photo });
-    });
-  });
-  return out;
+function reportDate(generatedAt?: string | null): string {
+  const generated = new Date(generatedAt || NaN);
+  const date = Number.isFinite(generated.getTime()) ? generated : new Date();
+  const pad = (v: number) => String(v).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function discussionExcerpt(log: ActivityLog): string {
+  const transcript = log.transcript?.trim();
+  const source = transcript || log.summary?.replace(/^[ \t]*#{1,6}[ \t]+/gm, '').replace(/\*\*/g, '').trim();
+  if (!source) return t('未记录', 'Not recorded');
+  const label = transcript ? t('转写摘录', 'Transcript excerpt') : t('摘要摘录', 'Summary excerpt');
+  const chars = Array.from(source);
+  const text = chars.length > 260 ? chars.slice(0, 260).join('') + t('…（已省略）', '… (truncated)') : source;
+  return `${label} · ${text}`;
+}
+
+function featuredPrototype(s5: Workshop['steps'][number] | undefined) {
+  const gallery = s5?.prototypeGallery || [];
+  const forma3dList = s5?.forma3dGallery || [];
+  const selectedForma = forma3dList.find((v) => v.id === s5?.selectedForma3dId) || forma3dList.at(-1);
+  const is3dPrimary = s5?.prototypeScenario === '3d-forma' && Boolean(selectedForma?.previewDataUrl || s5?.customPrototypeImage);
+  const selectedVer = gallery.find((v) => v.id === s5?.selectedPrototypeId) || gallery.at(-1);
+  const heroProtoImg = (is3dPrimary ? selectedForma?.previewDataUrl : selectedVer?.dataUrl) || s5?.customPrototypeImage || '';
+  return { selectedForma, is3dPrimary, selectedVer, heroProtoImg };
+}
+
+function prototypeBoardPhotos(s5: Workshop['steps'][number] | undefined): BoardPhoto[] {
+  const photos = s5?.boardPhotos || [];
+  const manual = s5?.customPrototypeImage;
+  if (!manual || featuredPrototype(s5).heroProtoImg !== manual) return photos;
+  return photos.filter((photo) => photo?.dataUrl !== manual);
 }
 
 function renderPhotosGrid(photos: BoardPhoto[], captionPrefix: string): string {
@@ -84,7 +108,8 @@ export function computeReportStats(ws: Workshop) {
     ? ((ws.steps[4] as any).storyboardFrames as Array<{ dataUrl?: string }>)
     : [];
   const sbFrameImageCount = sbFrames.filter((f) => Boolean(f?.dataUrl)).length;
-  const boardPhotos = collectAllBoardPhotos(ws);
+  const boardPhotos = ws.steps.flatMap((step, i) => i === 4 ? prototypeBoardPhotos(step) : step.boardPhotos || [])
+    .filter((photo) => photo?.dataUrl);
   const imageCount =
     gallery.length +
     sbFrameImageCount +
@@ -545,7 +570,7 @@ export const REPORT_PDF_CSS = `
 export function buildIllustratedReportBodyHtml(ws: Workshop): string {
   const stats = computeReportStats(ws);
   const teamLabel = ws.teamName?.trim() || ws.title;
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = reportDate(ws.report?.generatedAt);
   const s1 = ws.steps[0];
   const s2 = ws.steps[1];
   const s3 = ws.steps[2];
@@ -581,18 +606,9 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
     englishPrompt?: string;
     elapsedMs?: number;
   }> = Array.isArray((s5 as any)?.storyboardFrames) ? (s5 as any).storyboardFrames : [];
-  const forma3dList = s5?.forma3dGallery || [];
-  const selectedForma =
-    forma3dList.find((v) => v.id === s5?.selectedForma3dId) ||
-    (forma3dList.length ? forma3dList[forma3dList.length - 1] : null);
-  const is3dPrimary = s5?.prototypeScenario === '3d-forma' && Boolean(selectedForma?.previewDataUrl || s5?.customPrototypeImage);
+  const { selectedForma, is3dPrimary, selectedVer, heroProtoImg } = featuredPrototype(s5);
   const hasIllustratedStoryboard =
     !is3dPrimary && storyboardFrames.length > 0 && storyboardFrames.some((f) => Boolean(f?.dataUrl));
-  const selectedVer =
-    gallery.find((v) => v.id === s5?.selectedPrototypeId) || (gallery.length ? gallery[gallery.length - 1] : null);
-  const heroProtoImg = is3dPrimary
-    ? selectedForma?.previewDataUrl || s5?.customPrototypeImage || ''
-    : selectedVer?.dataUrl || s5?.customPrototypeImage || '';
   const heroProtoLabel = is3dPrimary
     ? `3D V${selectedForma?.version || 1} · Forma + Sand3D (GLB / STL)${selectedForma?.note ? ` · ${selectedForma.note}` : ''}`
     : selectedVer
@@ -640,8 +656,6 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
   // Narrative HTML (sanitized against raw HTML/script/URI injection)
   const aiMarkdownHtml = ws.report?.markdown ? renderSafeMarkdown(ws.report.markdown) : '';
 
-  // All whiteboard photos appendix
-  const allBoardPhotos = collectAllBoardPhotos(ws);
   const allActivityLogs = ws.steps.flatMap((st, i) =>
     (st.activityLogs || []).map((log) => ({ stepNum: i + 1, log }))
   );
@@ -947,7 +961,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
             </div>
           </div>`;
         })()}
-        ${renderPhotosGrid(s5?.boardPhotos || [], t('第05步白板', 'Step 05 Board'))}
+        ${renderPhotosGrid(prototypeBoardPhotos(s5), t('第05步白板', 'Step 05 Board'))}
       </section>
 
       <!-- CHAPTER 06 -->
@@ -1007,7 +1021,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
                   .map(
                     ({ stepNum, log }) => `<div class="rep-card">
                       <strong>${t(`第 0${stepNum} 步 · `, `Step 0${stepNum} · `)}${esc(log.title)}</strong>
-                      <p>${esc((log.summary || log.transcript || '').slice(0, 260))}</p>
+                      <p>${esc(discussionExcerpt(log))}</p>
                     </div>`
                   )
                   .join('')}

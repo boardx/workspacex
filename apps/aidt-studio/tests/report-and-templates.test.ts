@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import {
   buildIllustratedReportPdfHtml,
   computeReportStats,
@@ -89,6 +89,57 @@ test('report pairs each stored quote, observation and photo with its own partici
   expect(report).toMatch(/小黄[\s\S]*找不到路[\s\S]*走错楼层[\s\S]*AAAA[\s\S]*小林[\s\S]*我在等车[\s\S]*查看时间[\s\S]*BBBB/);
   expect(report).not.toContain('不导出原始转写');
   expect(report).not.toContain('data:image/png;base64,CCCC');
+});
+
+test('cover and footer use the local generation day and fall back to local today for legacy reports', () => {
+  const ws = makeSyntheticWorkshop();
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date(2028, 0, 2, 0, 5));
+    for (const generatedAt of [undefined, 'invalid']) {
+      ws.report.generatedAt = generatedAt;
+      expect(buildIllustratedReportPdfHtml(ws).match(/2028-01-02/g)).toHaveLength(2);
+    }
+    ws.report.generatedAt = new Date(2027, 11, 31, 0, 1).toISOString();
+    expect(buildIllustratedReportPdfHtml(ws).match(/2027-12-31/g)).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('discussion appendix labels transcript excerpts and uses a plain summary only for missing transcripts', () => {
+  setLang('zh');
+  const ws = makeSyntheticWorkshop();
+  const log = ws.steps[5].activityLogs![0];
+  log.transcript = '  ' + '<原始记录> '.padEnd(259, '字') + '📚结尾';
+  log.summary = '### **模型摘要**\n未核实的推断';
+  const html = buildIllustratedReportPdfHtml(ws);
+  expect(html).toContain('转写摘录 · &lt;原始记录&gt;');
+  expect(html).toContain('📚…（已省略）');
+  expect(html).not.toContain('未核实的推断');
+  log.transcript = '  \n';
+  const fallback = buildIllustratedReportPdfHtml(ws);
+  expect(fallback).toContain('摘要摘录 · 模型摘要');
+  expect(fallback).toContain('未核实的推断');
+  expect(fallback).not.toContain('### **模型摘要**');
+});
+
+test('only the duplicate step 05 manual prototype is omitted from board photos and counts', () => {
+  const ws = makeSyntheticWorkshop();
+  const fifth = ws.steps[4];
+  const manual = 'data:image/png;base64,AAAA';
+  const other = 'data:image/png;base64,BBBB';
+  fifth.customPrototypeImage = manual;
+  fifth.boardPhotos = [{ id: 'a', name: 'manual', dataUrl: manual }, { id: 'b', name: 'other', dataUrl: other }];
+  ws.steps[5].boardPhotos = [];
+  expect(computeReportStats(ws)).toMatchObject({ imageCount: 2, photoCount: 1 });
+  const html = buildIllustratedReportPdfHtml(ws);
+  expect(html.split(manual)).toHaveLength(2);
+  expect(html).toContain(other);
+  expect(fifth.boardPhotos).toHaveLength(2);
+  ws.steps[0].boardPhotos = [fifth.boardPhotos[0]];
+  expect(computeReportStats(ws)).toMatchObject({ imageCount: 3, photoCount: 2 });
+  expect(buildIllustratedReportPdfHtml(ws).split(manual)).toHaveLength(3);
 });
 
 test('report appendix includes every discussion in step order, including the ninth session', () => {
