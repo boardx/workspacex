@@ -70,6 +70,49 @@ fn field(ws: &Value, step: usize, key: &str) -> Option<String> {
         .map(|v| v.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
+// Without implementation or impact evidence, a proposed experience cannot
+// establish where the original problem occurred or what the user experienced.
+fn recorded_problem(ws: &Value, title: &str) -> Option<String> {
+    if ws["steps"][0]["confirmed"] != true {
+        return None;
+    }
+    let lower = title.to_ascii_lowercase();
+    let background = title.contains("项目背景") || lower.contains("project background");
+    let users = title.contains("用户与问题")
+        || lower.contains("user empathy & insights")
+        || lower.contains("user empathy and insights");
+    if !background && !users {
+        return None;
+    }
+    let user = field(ws, 0, "目标用户")?;
+    let context = field(ws, 0, "具体场景")?;
+    let problem = field(ws, 0, "遇到的问题")?;
+    if background {
+        return Some(if title.contains("项目背景") {
+            format!("本项目关注「{user}」。问题方向卡记录的场景为「{context}」。")
+        } else {
+            format!("Target users: {user}\n\nRecorded context: {context}")
+        });
+    }
+    let zh = title.contains("用户与问题");
+    let mut notes = if zh {
+        format!("「{user}」遇到的问题是「{problem}」。")
+    } else {
+        format!("Reported difficulty for {user}: {problem}")
+    };
+    if ws["steps"][1]["confirmed"] == true {
+        if let Some(quote) = field(ws, 1, "一句原话") {
+            notes.push_str(if zh {
+                "\n\n访谈原话："
+            } else {
+                "\n\nInterview quote: "
+            });
+            notes.push_str(&quote);
+        }
+    }
+    Some(notes)
+}
+
 // A prototype's stated purpose describes what to test, not a test result.
 fn prototype_notes(ws: &Value, en: bool) -> String {
     let mut notes = Vec::new();
@@ -165,9 +208,14 @@ fn normalize_chapters(
                 }
                 chapters += 1;
                 complete_outline = chapters == 6 && is_reflection_title(title);
-                if pending_results && title.contains("项目过程") {
-                    if let Some(process) = recorded_process(ws) {
-                        lines.extend([line.to_owned(), String::new(), process, String::new()]);
+                if pending_results {
+                    let evidence = if title.contains("项目过程") {
+                        recorded_process(ws)
+                    } else {
+                        recorded_problem(ws, title)
+                    };
+                    if let Some(notes) = evidence {
+                        lines.extend([line.to_owned(), String::new(), notes, String::new()]);
                         skipping = true;
                         changed = true;
                         continue;
@@ -394,6 +442,48 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
 mod tests {
     use super::ground_outcomes;
     use serde_json::json;
+
+    #[test]
+    fn pending_results_keep_the_original_context_and_confirmed_interview() {
+        let mut ws = json!({"report":{"facts":{"4.6":"待补","5.2":"待补"}}, "steps":[
+            {"confirmed":true,"fields":{"目标用户":"借阅者","具体场景":"在家查询馆藏","遇到的问题":"不知道哪家分馆有书"}},
+            {"confirmed":true,"fields":{"一句原话":"我打了三次电话。"}}]});
+        let raw = "## 一、项目背景\n在柜台等候。\n## 二、团队介绍\n读书组\n## 三、用户与问题\n### 用户体验\n新索引让借阅者直接找到书。\n## 四、项目过程\n讨论索引设计。";
+        let fixed = ground_outcomes(&ws, raw.into(), false);
+        for fact in [
+            "借阅者",
+            "在家查询馆藏",
+            "不知道哪家分馆有书",
+            "我打了三次电话。",
+            "读书组",
+            "讨论索引设计。",
+        ] {
+            assert!(fixed.contains(fact));
+        }
+        assert!(!fixed.contains("柜台") && !fixed.contains("直接找到书"));
+        assert_eq!(ground_outcomes(&ws, fixed.clone(), false), fixed);
+        ws["steps"][0]["confirmed"] = json!(false);
+        assert_eq!(ground_outcomes(&ws, raw.into(), false), raw);
+    }
+
+    #[test]
+    fn pending_english_report_keeps_hmw_and_excludes_unconfirmed_quotes() {
+        let mut ws = json!({"report":{"facts":{"4.6":"TBD","5.2":"TBD"}}, "steps":[
+            {"confirmed":true,"fields":{"目标用户":"Readers","具体场景":"Searching from home","遇到的问题":"Branch unknown"}},
+            {"confirmed":false,"fields":{"一句原话":"Draft quote"}}]});
+        let raw = "## 1. Project Background\nAt the desk.\n## 2. User Empathy & Insights\nReaders can now find books.\n## 3. Problem Definition (HMW)\nHow might we help?";
+        let fixed = ground_outcomes(&ws, raw.into(), true);
+        assert!(fixed.contains("Readers") && fixed.contains("Searching from home"));
+        assert!(fixed.contains("Branch unknown") && fixed.ends_with("How might we help?"));
+        assert!(
+            !fixed.contains("desk") && !fixed.contains("can now") && !fixed.contains("Draft quote")
+        );
+        ws["report"]["facts"]["4.6"] = json!("Pilot started");
+        assert_eq!(ground_outcomes(&ws, raw.into(), true), raw);
+        ws["report"]["facts"]["4.6"] = json!("TBD");
+        ws["steps"][0]["fields"]["具体场景"] = json!("TBD");
+        assert_eq!(ground_outcomes(&ws, raw.into(), true), raw);
+    }
 
     #[test]
     fn pending_outcomes_cannot_turn_a_prototype_into_a_successful_launch() {
