@@ -2305,6 +2305,26 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
     let topic = ws.pointer("/steps/0/chosen").and_then(|v| v.as_str()).unwrap_or("");
     let hmw = ws.pointer("/steps/2/hmwChoice").and_then(|v| v.as_str()).unwrap_or("");
 
+    // The desktop form collects members and roles together in 2.1. Older
+    // workshops may have a separate roles answer in 2.2, which takes priority.
+    let combined_roles = ws.pointer("/report/facts/2.2").is_none()
+        && ws.pointer("/report/facts/2.1").and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty() && !matches!(s.trim(), "待补" | "TBD"));
+    let roles = || fact(if combined_roles { "2.1" } else { "2.2" });
+    let roster = || {
+        if !members.trim().is_empty() {
+            if is_en { format!("Team Members: {members}") } else { format!("小组成员：{members}") }
+        } else if !combined_roles {
+            fact("2.1")
+        } else if !team.trim().is_empty() {
+            if is_en { format!("Team: {team}") } else { format!("小组：{team}") }
+        } else if is_en {
+            "See team roles below".to_string()
+        } else {
+            "成员信息见下方分工说明。".to_string()
+        }
+    };
+
     let build_template_md = || {
         if is_en {
             let get_en = |step: usize, key: &str| {
@@ -2318,11 +2338,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
             } else {
                 format!("{team} · {title}")
             };
-            let members_en = if !members.trim().is_empty() {
-                format!("Team Members: {members}")
-            } else {
-                fact("2.1")
-            };
+            let members_en = roster();
             format!(
                 "# Student Design Thinking Project Report\n\n\
                 ## 1. Project Background\n\n\
@@ -2385,7 +2401,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 get_en(5, "测试目标"),
                 get_en(5, "现场反馈"),
                 get_en(5, "本轮改进"),
-                fact("2.2"),
+                roles(),
                 get_en(2, "核心阻碍"),
                 get_en(5, "本轮改进"),
                 get_en(0, "目标用户")
@@ -2449,7 +2465,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 保留独立速写、SCAMPER 追问与四格反馈法，下一轮优先落实：「{}」。",
                 get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"),
                 get(0, "目标用户"), get(2, "期望结果"), get(3, "一句话点子"),
-                if !members.is_empty() { format!("小组成员：{members}") } else { fact("2.1") }, fact("2.2"),
+                roster(), roles(),
                 get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"), get(2, "核心阻碍"),
                 get(1, "访谈对象"), get(1, "一句原话"), get(1, "当时情境"), get(2, "核心需求"),
                 get(5, "测试目标"), get(2, "画像名称"), get(3, "一句话点子"), get(3, "使用过程"),
@@ -2889,6 +2905,28 @@ mod tests {
         assert!(res.is_err());
         let res99 = process_step_message(&mut ws, 99, "hello", "", 11434).await;
         assert!(res99.is_err());
+    }
+
+    #[tokio::test]
+    async fn combined_team_answer_appears_in_report_roles() {
+        for lang in ["zh", "en"] {
+            let mut ws = json!({
+                "engine": {"lang": lang},
+                "members": "Alex, Sam",
+                "report": {"facts": {"2.1": "Alex interviews, Sam sketches"}}
+            });
+            let report = generate_report_with_provenance(&ws, "", 11434, true).await;
+            assert!(report.markdown.contains("Alex, Sam"));
+            let section = if lang == "zh" { "### 2.2 " } else { "Role allocation:" };
+            let roles = report.markdown.split_once(section).unwrap().1;
+            assert!(roles.contains("Alex interviews, Sam sketches"));
+
+            ws["report"]["facts"]["2.2"] = json!("Alex moderates");
+            let report = generate_report_with_provenance(&ws, "", 11434, true).await;
+            let roles = report.markdown.split_once(section).unwrap().1;
+            assert!(roles.contains("Alex moderates"));
+            assert!(!roles.contains("Sam sketches"));
+        }
     }
 
     #[tokio::test]
