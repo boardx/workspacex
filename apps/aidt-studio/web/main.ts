@@ -58,6 +58,7 @@ import {
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createPersonaGeneration } from './personaGeneration';
+import { createRecordingInputs } from './recordingInput';
 import {
   getActiveAidtCloudPayload,
   injectCloudPolicyIntoSerializedBody,
@@ -5934,7 +5935,12 @@ function createOptionIterationPanel(opts: {
     void opts.onSubmit(feedback);
   });
 
-  actions.append(micBtn, submitBtn);
+  const ownerId = workshop?.id;
+  const step = page;
+  const recordingInput = createRecordingInputs(
+    () => !busy && workshop?.id === ownerId && page === step, [submitBtn]
+  );
+  actions.append(micBtn, recordingInput(ta, opts.title || t('补充意见', 'Feedback'), micBtn), submitBtn);
   wrap.append(ta, actions);
   return wrap;
 }
@@ -6670,6 +6676,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       saveCardBtn.type = 'button';
       saveCardBtn.className = 'primary';
       saveCardBtn.disabled = busy || interviewRecording || step2AudioUploadBusy || step2DocUploadBusy;
+      const recordingInput = createRecordingInputs(
+        () => page === 1 && inCurrentInterview() && !busy && !interviewRecording && !step2AudioUploadBusy && !step2DocUploadBusy,
+        [saveCardBtn, magicBtn]
+      );
+      quoteHead.append(recordingInput(quoteTa, t('用户引言', 'User Quote')));
+      obsSec.insertBefore(recordingInput(obsTa, t('学生的观察', 'Your Observation')), obsTa);
       saveCardBtn.textContent = isRecComplete(activeRec)
         ? t('✓ 更新本受访者发现卡（同步右侧）', '✓ Update Discovery Card')
         : t('✓ 完成并保存本受访者发现卡', '✓ Save This Discovery Card');
@@ -9135,11 +9147,18 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       { key: 'newIdea', cls: 'q-new', title: t('💡 突发新点子（延伸灵感）', '💡 New Ideas'), ph: t('记录测试现场碰撞出的新功能或场景灵感…', 'Fresh ideas sparked during testing…'), val: fg.newIdea || '' },
     ];
     const quadInputs: Record<string, HTMLTextAreaElement> = {};
+    const saveGridBtn = document.createElement('button');
+    const loopBackBtn = document.createElement('button');
+    const feedbackOwner = workshop.id;
+    const recordingInput = createRecordingInputs(
+      () => !busy && page === 5 && workshop?.id === feedbackOwner, [saveGridBtn, loopBackBtn]
+    );
     quadDefs.forEach((qd) => {
       const qBox = document.createElement('div');
       qBox.className = `dschool-quad-box ${qd.cls}`;
       const qHead = document.createElement('div');
       qHead.className = 'dschool-quad-head';
+      qHead.style.flexWrap = 'wrap';
       qHead.innerHTML = `<strong>${escapeHtml(qd.title)}</strong>`;
       const ta = document.createElement('textarea');
       ta.placeholder = qd.ph;
@@ -9154,7 +9173,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         },
       });
       vBtn.style.cssText = 'font-size:11.5px;padding:5px 9px;min-height:26px;white-space:nowrap';
-      qHead.append(vBtn);
+      qHead.append(vBtn, recordingInput(ta, qd.title, vBtn));
       qBox.append(qHead, ta);
       quadGrid.append(qBox);
     });
@@ -9167,13 +9186,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     impTa.style.cssText = 'width:100%;min-height:58px;font-size:12.5px;line-height:1.5;padding:7px 9px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box';
     impTa.placeholder = t('例如：1. 增大扶手紧急按钮护圈防误触；2. 增加 5 秒语音取消倒计时…', 'e.g., 1. Add tactile guard around SOS button; 2. Add 5s voice cancel window…');
     impTa.value = st.fields['优先改进项'] || st.fields['本轮改进'] || '';
-    impWrap.append(impTa);
+    impWrap.append(recordingInput(impTa, t('本轮优先改进项', 'Priority Improvements')), impTa);
     studio.append(impWrap);
 
     const loopBar = document.createElement('div');
     loopBar.className = 'dschool-loop-bar';
 
-    const saveGridBtn = document.createElement('button');
     saveGridBtn.type = 'button';
     saveGridBtn.className = 'primary';
     saveGridBtn.disabled = busy;
@@ -9198,7 +9216,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (saved) showToast(t('✓ 四象限测试反馈与改进项已同步至右侧卡片！', '✓ Feedback Grid & improvements synced to cards!'), 'ok');
     };
 
-    const loopBackBtn = document.createElement('button');
     loopBackBtn.type = 'button';
     loopBackBtn.className = 'ghost';
     loopBackBtn.disabled = busy;

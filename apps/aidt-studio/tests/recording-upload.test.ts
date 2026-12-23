@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { openActivityTimerModal, transcribeAudioFile } from '../web/activity';
 import { setLang } from '../web/i18n';
+import { createRecordingInputs } from '../web/recordingInput';
 
 function selectRecording() {
   const input = document.querySelector<HTMLInputElement>('#act-audio-input')!;
@@ -113,6 +114,60 @@ test('normalizes stereo audio to 16 kHz PCM16 mono and sends through the embedde
   expect(data.getUint32(40, true)).toBe(4);
   expect(data.getInt16(44, true)).toBe(32767);
   expect(data.getInt16(46, true)).toBe(10922);
+});
+
+test('recording inputs lock the card during STT and append only to the selected field without submitting', async () => {
+  setLang('zh');
+  let resolve!: (response: Response) => void;
+  const fetch = vi.fn(() => new Promise<Response>(r => { resolve = r; }));
+  vi.stubGlobal('fetch', fetch);
+  const save = document.createElement('button');
+  const onSave = vi.fn();
+  save.onclick = onSave;
+  const mic = document.createElement('button');
+  const quote = document.createElement('textarea');
+  const observation = document.createElement('textarea');
+  const onInput = vi.fn();
+  observation.oninput = onInput;
+  const upload = createRecordingInputs(() => true, [save]);
+  const first = upload(quote, '用户引言');
+  const second = upload(observation, '学生的观察', mic);
+  document.body.append(save, mic, quote, first, observation, second);
+  const file = new File(['audio'], 'notes.wav', { type: 'audio/wav' });
+  const input = second.querySelector('input')!;
+  Object.defineProperty(input, 'files', { value: [file] });
+  input.dispatchEvent(new Event('change'));
+  input.dispatchEvent(new Event('change'));
+  expect(save.disabled && mic.disabled && first.querySelector('button')!.disabled).toBe(true);
+  save.click();
+  observation.value = '现场记录';
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  resolve(Response.json({ text: '她反复查看收购单' }));
+  await vi.waitFor(() => expect(save.disabled).toBe(false));
+  expect(quote.value).toBe('');
+  expect(observation.value).toBe('现场记录\n她反复查看收购单');
+  expect(onInput).toHaveBeenCalledOnce();
+  expect(onSave).not.toHaveBeenCalled();
+});
+
+test.each(['switch', 'replace'])('discard a field recording after a project switch or DOM replacement (%s)', async (change) => {
+  let current = true;
+  const target = document.createElement('textarea');
+  const replacement = document.createElement('textarea');
+  const field = createRecordingInputs(() => current, [])(target, 'Feedback');
+  document.body.append(field, target);
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    if (change === 'switch') current = false;
+    else target.replaceWith(replacement);
+    return Response.json({ text: 'old feedback' });
+  }));
+  const input = field.querySelector('input')!;
+  Object.defineProperty(input, 'files', { value: [new File(['audio'], 'test.wav')] });
+  input.dispatchEvent(new Event('change'));
+  expect(field.querySelector('button')!.disabled).toBe(true);
+  await vi.waitFor(() => expect(field.querySelector('button')!.disabled).toBe(false));
+  expect(target.value).toBe('');
+  expect(replacement.value).toBe('');
 });
 
 test('a failed send restores the recording transcript in the replacement composer and respects newer drafts', async () => {
