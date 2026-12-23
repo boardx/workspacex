@@ -2388,38 +2388,38 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 "# Student Design Thinking Project Report\n\n\
                 ## 1. Project Background\n\n\
                 ### 1.1 Project Origin & Motivation\n\
-                This workshop ({team_header}) focuses on the proposition \"{topic_en}\", investigating the real-world challenge of \"{}\" experienced by {} in {}.\n\n\
+                Project: {team_header}. Design question: {topic_en}.\n\nReported challenge: \"{}\". Target users: {}. Context: {}.\n\n\
                 ### 1.2 Project Goals & Expected Value\n\
-                The project aims to help {} achieve \"{}\" by designing and validating a testable prototype centered on \"{}\".\n\n\
+                The intended outcome for {} is \"{}\". The proposed concept is \"{}\".\n\n\
                 ### 1.3 Scope, Timeline & Collaboration\n\
-                Conducted with the AIDT Design Thinking Workshop Studio (Powered by WorkspaceX), the team completed an end-to-end human-centered loop from field empathy to live prototype testing using individual divergence, whiteboard clustering, and dot-voting.\n\n\
+                This report draws on the material entered in the AIDT workshop. The timeline and collaboration methods need confirmation from the team.\n\n\
                 ## 2. User Empathy & Insights\n\n\
                 ### 2.1 Target Users & Typical Context\n\
                 Target users are {}, operating within the typical context of \"{}\".\n\n\
                 ### 2.2 User Struggles & Existing Obstacles\n\
-                The primary difficulty observed is \"{}\", compounded by the core obstacle \"{}\".\n\n\
+                Reported difficulty: \"{}\". Main obstacle: \"{}\".\n\n\
                 ### 2.3 Interview Evidence & Core Needs\n\
-                Empathy interviews with \"{}\" captured the key verbatim quote: \"{}\" (context: {}), revealing the core user need: {}.\n\n\
+                Interview participant: {}. Recorded quote: \"{}\". Context: {}. Identified need: {}.\n\n\
                 ## 3. Problem Definition (HMW)\n\n\
                 ### 3.1 Synthesized User Persona\n\
-                From field observations and interview evidence, the team synthesized the representative persona \"{}\" to anchor design decisions in concrete human behaviors and motivations.\n\n\
+                User persona in the workshop record: {}.\n\n\
                 ### 3.2 How Might We (HMW) Challenge & Success Criteria\n\
-                Confirmed HMW statement: {hmw_en}. Validation goal: {}.\n\n\
+                HMW statement: {hmw_en}. Validation goal: {}.\n\n\
                 ## 4. Ideation & Concept Selection\n\n\
-                ### 4.1 Divergent Brainstorming & Selection\n\
-                Through Crazy 8s rapid sketching, whiteboard sticky-note brainstorming, and SCAMPER exploration, the team converged on the winning concept: \"{}\".\n\n\
+                ### 4.1 Proposed Concept\n\
+                Concept recorded in the workshop: \"{}\".\n\n\
                 ### 4.2 End-to-End User Flow\n\
                 Step-by-step usage journey: {}.\n\n\
                 ## 5. Prototype & Storyboard\n\n\
                 ### 5.1 Prototype Purpose & Visual Structure\n\
-                Prototype purpose: \"{}\"; visual & structural explanation: \"{}\".\n\n\
-                ### 5.2 Deliverables & Pilot Implementation\n\
-                The team produced 10 structured AIDT artifact cards (1-1 through 6-3) centered on \"{}\". Pilot progress: {}. Outcomes & evidence: {}.\n\n\
+                Prototype purpose: \"{}\". Visual description: \"{}\".\n\n\
+                ### 5.2 Design, Implementation & Evidence\n\
+                Proposed design: \"{}\". Implementation status: {}. Evidence of outcomes: {}.\n\n\
                 ## 6. Testing Feedback & Team Reflection\n\n\
                 ### 6.1 Testing Goal, Live Feedback & Iteration Plan\n\
-                Testing against the goal \"{}\" surfaced live user feedback: \"{}\", leading to this round's priority improvements: \"{}\".\n\n\
+                Testing goal: \"{}\". Recorded feedback: \"{}\". Proposed improvements: \"{}\".\n\n\
                 ### 6.2 Team Roles & Key Takeaways\n\
-                {members_en}. Role allocation: {}. Moving deeper from surface symptoms to \"{}\" sharpened the team's problem framing; next sprint will prioritize delivering \"{}\" and expanding field validation with {}.",
+                {members_en}. Role allocation: {}. Question for the team: Would the proposed change address the main obstacle for the target users?\n\nObstacle: {}. Proposed change: {}. Target users: {}.",
                 get_en(0, "遇到的问题"),
                 get_en(0, "目标用户"),
                 get_en(0, "具体场景"),
@@ -2452,62 +2452,68 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 get_en(0, "目标用户")
             )
         } else {
+            let get = |step: usize, key: &str| {
+                let value = get(step, key);
+                if value.trim().is_empty() { "待补".to_string() } else { value }
+            };
+            let topic = if topic.trim().is_empty() { "待补" } else { topic };
+            let hmw = if hmw.trim().is_empty() { "待补" } else { hmw };
             format!(
                 "# 学生设计思维项目报告\n\n\
                 ## 一、项目背景\n\n\
                 ### 1.1 项目缘起与选题动机\n\
-                本轮工作坊（{team} · {title}）聚焦命题「{topic}」，针对{}在{}中面临的「{}」展开实地研究。\n\n\
+                本轮工作坊（{team} · {title}）关注「{topic}」。项目记录的问题是{}在{}中遇到「{}」。\n\n\
                 ### 1.2 项目目标与预期价值\n\
-                项目致力于帮助{}实现「{}」，围绕「{}」形成可验证的设计原型。\n\n\
+                项目希望帮助{}实现「{}」，拟议方案为「{}」。\n\n\
                 ### 1.3 项目范围、周期与资源条件\n\
-                本轮依托中国传媒大学设计思维学院（Powered by WorkspaceX）AIDT 设计思维工作坊模板完成从共情到测试的完整闭环。\n\n\
+                本报告依据 AIDT 工作坊中已填写的材料整理。项目周期与资源条件待团队补充。\n\n\
                 ## 二、团队介绍\n\n\
                 ### 2.1 团队成员与专业背景\n\
                 {}\n\n\
                 ### 2.2 成员分工与优势互补\n\
                 {}\n\n\
                 ### 2.3 团队协作方式与决策机制\n\
-                小组采用独立发散、白板便利贴聚类与民主投票的方式共同确认每一步产物。\n\n\
+                协作方式与决策依据待团队补充。\n\n\
                 ## 三、用户与问题\n\n\
                 ### 3.1 目标用户与典型使用场景\n\
                 目标用户为{}，典型场景发生在「{}」。\n\n\
                 ### 3.2 用户面临的困难与现有应对方式\n\
                 主要困难是「{}」，核心阻碍为「{}」。\n\n\
                 ### 3.3 调研证据与核心需求\n\
-                针对「{}」的共情访谈记录到关键原话：「{}」（当时情境：{}），提炼核心需求为：{}。\n\n\
+                访谈对象为「{}」。记录中的原话是「{}」，当时情境为「{}」。工作坊记录的核心需求是「{}」。\n\n\
                 ### 3.4 核心设计问题与成功标准\n\
-                本轮确认 HMW：{hmw}。验证目标：{}。\n\n\
+                本轮设计问题为「{hmw}」，验证目标为「{}」。\n\n\
                 ## 四、项目过程\n\n\
-                ### 4.1 共情：通过访谈与观察了解用户经历\n\
-                拟定主要问题与扩展问题两栏访谈提纲，采集真实原话与现场情境形成人物发现卡（2-2）。\n\n\
+                ### 4.1 共情与用户经历\n\
+                访谈对象、原话及对应情境见第 3.3 节。\n\n\
                 ### 4.2 定义：从调研发现中提炼设计挑战\n\
-                构建用户画像「{}」，收敛出开放式 HMW 问题定义卡（3-2）。\n\n\
-                ### 4.3 构思：提出备选方案并说明取舍依据\n\
-                通过 Crazy 8s 速写与 SCAMPER 深化，小组投票选定方案：「{}」，使用过程：{}。\n\n\
+                本轮用户画像为「{}」，对应的设计问题见第 3.4 节。\n\n\
+                ### 4.3 构思与使用过程\n\
+                方案构想为「{}」，使用过程为「{}」。\n\n\
                 ### 4.4 原型：将关键想法转化为可体验的样稿或模型\n\
                 原型用途：「{}」；展示图说明：「{}」。\n\n\
-                ### 4.5 测试：观察用户表现，根据反馈修改并复测\n\
-                围绕测试目标「{}」收集现场反馈：「{}」，确定本轮优先改进项：「{}」。\n\n\
-                ### 4.6 实施：在真实场景中试点与交付\n\
+                ### 4.5 测试目标、反馈与改进项\n\
+                测试目标为「{}」。现场反馈记录为「{}」，本轮改进项为「{}」。\n\n\
+                ### 4.6 实施进展\n\
                 {}\n\n\
                 ## 五、成果与影响\n\n\
-                ### 5.1 最终设计成果与使用方式\n\
-                本轮形成 10 份结构化 AIDT 卡片（1-1 至 6-3），最终方案为「{}」。\n\n\
+                ### 5.1 设计方案与使用方式\n\
+                本轮记录的方案为「{}」，使用方式见第 4.3 节。\n\n\
                 ### 5.2 目标达成情况与成效证据\n\
                 {}\n\n\
                 ### 5.3 对用户及相关参与者的实际影响\n\
-                方案预期可帮助{}在{}中显著改善体验，实际成效待下一轮复测继续取证。\n\n\
+                核对第 5.2 节的证据时，需关注{}在{}中的体验是否发生变化。\n\n\
                 ### 5.4 成果的适用范围与延续条件\n\
-                适用于具备相似用户场景的试点环境，延续运行需明确数据口径与协作机制。\n\n\
+                适用范围与持续运行所需条件待团队确认。\n\n\
                 ## 六、团队反思\n\n\
                 ### 6.1 关键转折与团队认知的变化\n\
-                从表层现象深入到「{}」，团队对真实痛点的理解更加精准。\n\n\
+                团队如何理解「{}」这一阻碍？哪些材料支持这一判断？\n\n\
                 ### 6.2 团队协作中的收获与不足\n\
-                七步逐项确认机制保证了证据链完整，后续可扩大真实访谈与现场复测样本。\n\n\
+                哪些分工有助于推进项目，哪些协作环节仍需调整？\n\n\
                 ### 6.3 成员个人贡献与能力成长\n\
                 待团队成员结合个人负责环节补录成长反思。\n\n\
                 ### 6.4 再做一次时会保留的方法与改进的做法\n\
-                保留独立速写、SCAMPER 追问与四格反馈法，下一轮优先落实：「{}」。",
+                本轮记录的改进项为「{}」。下一轮如何检验这项改进是否有效？",
                 get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"),
                 get(0, "目标用户"), get(2, "期望结果"), get(3, "一句话点子"),
                 if !members.is_empty() { format!("小组成员：{members}") } else { fact("2.1") }, fact("2.2"),
@@ -2600,7 +2606,17 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
             ),
         )
     };
-    match ollama::generate_text(actual_model, port, &sys_prompt, &prompt, None, 0.25, 2600).await {
+    let mut prompt = prompt;
+    if active_cloud.is_none() && !crate::wsx_policy::load_active_policy().use_cloud {
+        // The PDF already includes full artifacts. Keep the synthesis within
+        // the local model's context and the client deadline.
+        prompt.push_str(if is_en {
+            "\nUse exactly six ## headings. Under each heading write one paragraph of at most 65 words. Do not repeat the source data or add subsections. Stop after chapter 6."
+        } else {
+            "\n只输出标题和六个二级标题（以 ## 开头），每章一段、60 至 100 字。不要添加小节、表格或附录。没有资料的部分只写待补。第六章写完即结束。"
+        });
+    }
+    match ollama::generate_report_text(actual_model, port, &sys_prompt, &prompt).await {
         Ok(raw) => match validate_llm_report_markdown(&raw) {
             Ok(markdown) => {
                 let (source, mdl) = match active_cloud {
@@ -2980,6 +2996,9 @@ mod tests {
             }
         });
         let (md, ai) = generate_project_report(&ws, false, "", 11434).await.unwrap();
+        assert!(!md.contains("SCAMPER"));
+        assert!(!md.contains("白板便利贴聚类"));
+        assert!(!md.contains("小组投票选定"));
         assert!(!ai);
         assert!(md.contains("一、项目背景"));
         assert!(md.contains("六、团队反思"));

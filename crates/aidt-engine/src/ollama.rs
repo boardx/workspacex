@@ -434,6 +434,37 @@ pub async fn generate_text(
     temperature: f32,
     num_predict: i32,
 ) -> Result<String, String> {
+    generate_text_for(model, port, system, user_prompt, format, temperature, num_predict, TextTask::General).await
+}
+
+/// Report requests have a 300s UI deadline. Leave time to save the result
+/// and return it. This does not change the managed/cloud request budget.
+pub async fn generate_report_text(
+    model: &str,
+    port: u16,
+    system: &str,
+    prompt: &str,
+) -> Result<String, String> {
+    generate_text_for(model, port, system, prompt, None, 0.25, 2600, TextTask::Report).await
+}
+
+#[derive(Clone, Copy)]
+enum TextTask {
+    General,
+    Report,
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn generate_text_for(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    format: Option<Value>,
+    temperature: f32,
+    num_predict: i32,
+    task: TextTask,
+) -> Result<String, String> {
     if let Some(ctx) = crate::cloud_llm::active_context() {
         let json_mode = format.is_some();
         let sys_owned;
@@ -481,7 +512,10 @@ pub async fn generate_text(
     if model.trim().is_empty() {
         return Err("未指定本地模型".to_string());
     }
-    let client = loopback_client(180);
+    let client = loopback_client(match task {
+        TextTask::General => 180,
+        TextTask::Report => 270,
+    });
     let mut payload = json!({
         "model": model,
         "messages": [
@@ -511,6 +545,11 @@ pub async fn generate_text(
     let body: Value = res.json().await.map_err(|e| e.to_string())?;
     if let Some(err) = body.get("error").and_then(|v| v.as_str()) {
         return Err(format!("Ollama 推理错误：{err}"));
+    }
+    if matches!(task, TextTask::Report)
+        && body.get("done_reason").and_then(Value::as_str) == Some("length")
+    {
+        return Err("Local model output reached its length limit".to_string());
     }
     Ok(body
         .pointer("/message/content")
