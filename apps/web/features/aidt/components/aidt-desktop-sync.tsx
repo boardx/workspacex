@@ -91,7 +91,7 @@ export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
         <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
           {projects.map((ws) => (
             <button key={ws.id} type="button" aria-pressed={selected === ws.id}
-              className="rounded-control border border-border px-3 py-2 text-left text-13 hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
+              className="rounded-control border border-border px-3 py-2 text-left text-13 transition-colors hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
               disabled={busy} onClick={() => void run(ws.id)}>
               <strong className="block truncate">{ws.title}</strong>
               <span className="text-11 text-muted-foreground">{ws.id}</span>
