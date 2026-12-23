@@ -50,7 +50,7 @@ it("uses the bearer only on a same-origin POST without redirects, then revokes t
       headers: expect.objectContaining({ Authorization: "Bearer synthetic" }),
     }));
     expect(fetch.mock.calls[0]?.[1].body).not.toContain("synthetic");
-    await vi.waitFor(() => expect(event.ports[0].postMessage).toHaveBeenCalledWith({
+    await vi.waitFor(() => expect(event.ports[0]?.postMessage).toHaveBeenCalledWith({
       status: 200, body: '{"ok":true}',
     }));
   } finally {
