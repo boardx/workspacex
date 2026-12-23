@@ -4342,6 +4342,102 @@ async fn api_step_action(
         .await
 }
 
+// A successful JSON response can be an exact copy of the original persona.
+// Compare the fields the workshop actually displays, not the response or metadata.
+async fn apply_persona_iteration(
+    ws: &mut Value,
+    index: usize,
+    feedback: &str,
+    revision: Option<&Value>,
+    is_en: bool,
+    port: u16,
+) {
+    let step = &ws["steps"][2];
+    let original = &step["personaCandidates"][index];
+    let mut next = original.clone();
+    let mut visible = false;
+    let mut details_only = false;
+    if let Some(changes) = revision.filter(|_| step["confirmed"] != true) {
+        let field = |key: &str| changes[key].as_str().map(str::trim).filter(|v| !v.is_empty());
+        let (name, tag) = workflow::split_persona_name(original["name"].as_str().unwrap_or(""));
+        let tag = original["tagline"].as_str().filter(|t| !t.is_empty()).unwrap_or(&tag);
+        let (new_name, new_tag) = workflow::split_persona_name(field("name").unwrap_or(&name));
+        let new_tag = field("tagline").unwrap_or(if new_tag.is_empty() { tag } else { &new_tag });
+        if !new_name.is_empty() && (new_name != name || new_tag != tag) {
+            next["personName"] = json!(new_name);
+            next["tagline"] = json!(new_tag);
+            next["name"] = json!(if new_tag.is_empty() { new_name } else { format!("{new_name} · {new_tag}") });
+            visible = true;
+        }
+        let mut detail_changed = false;
+        for key in ["role", "summary", "coreNeed", "scene", "barrier", "age", "gender", "outcome"] {
+            if let Some(value) = field(key) {
+                if original[key].as_str().unwrap_or("").split_whitespace().eq(value.split_whitespace()) {
+                    continue;
+                }
+                next[key] = json!(value);
+                if matches!(key, "age" | "gender" | "outcome") {
+                    detail_changed = true;
+                } else {
+                    visible = true;
+                }
+            }
+        }
+        if visible || detail_changed {
+            // The empty model selects deterministic layout only. Keep unrelated custom details.
+            let (before, _) = workflow::generate_persona_details_for(ws, "", Some(original), "", port).await;
+            let (after, _) = workflow::generate_persona_details_for(ws, "", Some(&next), "", port).await;
+            details_only = !visible && (before != after || original["outcome"] != next["outcome"]);
+            if let (Some(details), Some(updated)) = (next["details"].as_object_mut(), after.as_object()) {
+                for (key, value) in updated {
+                    if before[key] != *value || !details.contains_key(key) {
+                        details.insert(key.clone(), value.clone());
+                    }
+                }
+            } else {
+                next["details"] = after;
+            }
+        }
+    }
+    let changed = visible || details_only;
+    let version = original["version"].as_u64().unwrap_or(1).saturating_add(u64::from(changed));
+    let step = &mut ws["steps"][2];
+    if changed {
+        next["version"] = json!(version);
+        if step["activePersonaId"] == next["id"] {
+            step["personaChosen"] = next["name"].clone();
+            step["personaDetails"] = next["details"].clone();
+            for (field, key) in [
+                ("画像名称", "personName"), ("目标用户", "role"), ("核心需求", "coreNeed"),
+                ("具体场景", "scene"), ("核心阻碍", "barrier"), ("期望结果", "outcome"),
+            ] {
+                if next[key] != step["personaCandidates"][index][key] {
+                    step["fields"][field] = next[key].clone();
+                }
+            }
+        }
+        step["personaCandidates"][index] = next;
+    }
+    let persona = &mut step["personaCandidates"][index];
+    persona["discussionNotes"] = json!(feedback);
+    let name = persona["name"].as_str().unwrap_or("");
+    let label = if is_en { format!("Team feedback for {name}: {feedback}") } else { format!("画像「{name}」讨论意见：{feedback}") };
+    let reply = match (is_en, visible, details_only) {
+        (true, true, _) => format!("Persona card updated to V{version}. Please review the changes."),
+        (false, true, _) => format!("画像卡已更新至 V{version}，请核对修改后的内容。"),
+        (true, _, true) => format!("Only persona details changed in V{version}. The list summary is unchanged."),
+        (false, _, true) => format!("V{version} 仅更新了画像详情，列表摘要未变化。"),
+        (true, _, _) => "Discussion saved. The persona was not changed.".to_string(),
+        (false, _, _) => "已记录讨论意见，画像未更新。".to_string(),
+    };
+    if let Some(notes) = step["notes"].as_array_mut() {
+        notes.push(json!({
+            "value": label, "reply": reply, "aiPowered": changed,
+            "timestamp": chrono::Utc::now().to_rfc3339()
+        }));
+    }
+}
+
 async fn api_step_action_inner(
     state: Arc<AppState>,
     id: String,
@@ -5431,13 +5527,12 @@ async fn api_step_action_inner(
             let found = ws["steps"][2]
                 .get("personaCandidates")
                 .and_then(|v| v.as_array())
-                .and_then(|arr| arr.iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some(pid.as_str())))
-                .cloned();
-            let Some(mut p) = found else {
+                .and_then(|arr| arr.iter().position(|p| p.get("id").and_then(|x| x.as_str()) == Some(pid.as_str())));
+            let Some(index) = found else {
                 return json_err(StatusCode::NOT_FOUND, "未找到该候选用户画像");
             };
-            let prev_ver = p.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
-            let old_name = p.get("name").and_then(|v| v.as_str()).unwrap_or("典型用户").to_string();
+            let step = &ws["steps"][2];
+            let p = &step["personaCandidates"][index];
             let schema = json!({
                 "type": "object",
                 "required": ["name", "tagline", "gender", "age", "role", "summary", "coreNeed", "scene", "barrier", "outcome"],
@@ -5468,89 +5563,27 @@ async fn api_step_action_inner(
             });
             let prompt = if is_en {
                 format!(
-                    "Based on the team's revision feedback for this specific user persona, refine and update the persona in English (incorporate the feedback into the relevant fields):\n\
+                    "Revise only the fields supported by specific corrections. Team suggestions are not interview facts. Leave unsupported fields unchanged. Reply in English.\n\
                     [Current Persona] {persona_brief}\n\
                     [Team Feedback]\n{feedback}\n\
                     Output updated JSON (name without tag, tagline of 2-5 words, plus gender, age, role, summary, coreNeed, scene, barrier, outcome)."
                 )
             } else {
                 format!(
-                    "请根据小组针对单个用户画像的修改意见，定向迭代优化以下用户画像（必须真实采纳修改意见并体现到对应字段中，中文输出）：\n\
+                    "仅依据明确的更正修改对应画像字段。小组建议不能当作受访者事实，缺少依据时保留原值。中文输出。\n\
                     【原画像】{}\n\
                     【小组讨论与迭代意见】\n{}\n\
                     请输出更新后的 JSON（name 只写中国人姓名或称呼，tagline 为 4-8 字类型标签，另含 gender, age, role, summary, coreNeed, scene, barrier, outcome）。",
                     persona_brief, feedback
                 )
             };
-            let mut ai_powered = false;
-            if !model.trim().is_empty() {
+            let revision = if model.trim().is_empty() || step["confirmed"] == true {
+                None
+            } else {
                 let sys_p = workflow::system_prompt_for_lang(&active_ws_lang);
-                if let Ok(res) = ollama::generate_json(&model, port, &sys_p, &prompt, schema, 0.35, 700).await {
-                    for k in ["name", "tagline", "gender", "age", "role", "summary", "coreNeed", "scene", "barrier", "outcome"] {
-                        if let Some(val) = res.get(k).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                            p[k] = json!(val);
-                        }
-                    }
-                    ai_powered = true;
-                }
-            }
-            if !ai_powered {
-                let prev_sum = p.get("summary").and_then(|v| v.as_str()).unwrap_or("");
-                p["summary"] = json!(if is_en {
-                    format!("{prev_sum} (Refined: {})", feedback.chars().take(80).collect::<String>())
-                } else {
-                    format!("{prev_sum}（迭代补充：{}）", feedback.chars().take(60).collect::<String>())
-                });
-            }
-            p["version"] = json!(prev_ver + 1);
-            p["discussionNotes"] = json!(feedback);
-            {
-                let raw = p.get("name").and_then(|v| v.as_str()).unwrap_or(&old_name).to_string();
-                let (pn, tg_from) = workflow::split_persona_name(&raw);
-                let tg = {
-                    let t = p.get("tagline").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                    if t.is_empty() { tg_from } else { t }
-                };
-                p["personName"] = json!(pn.clone());
-                p["tagline"] = json!(tg.clone());
-                p["name"] = json!(if tg.is_empty() { pn } else { format!("{pn} · {tg}") });
-            }
-
-            let new_name = p.get("name").and_then(|v| v.as_str()).unwrap_or(&old_name).to_string();
-            ws["steps"][2]["activePersonaId"] = json!(pid);
-            ws["steps"][2]["personaChosen"] = json!(new_name);
-            ws["steps"][2]["fields"]["画像名称"] = p.get("personName").cloned().unwrap_or_else(|| json!(new_name));
-            ws["steps"][2]["fields"]["目标用户"] = p.get("role").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["核心需求"] = p.get("coreNeed").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["具体场景"] = p.get("scene").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["核心阻碍"] = p.get("barrier").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["期望结果"] = p.get("outcome").cloned().unwrap_or_else(|| json!(""));
-
-            let focus_with_fb = format!("{new_name}（结合讨论：{feedback}）");
-            let (details, _) = workflow::generate_persona_details_for(&ws, &focus_with_fb, Some(&p), "", port).await;
-            p["details"] = details.clone();
-            ws["steps"][2]["personaDetails"] = details;
-
-            if let Some(arr) = ws["steps"][2]["personaCandidates"].as_array_mut() {
-                for item in arr.iter_mut() {
-                    if item.get("id").and_then(|x| x.as_str()) == Some(pid.as_str()) {
-                        *item = p.clone();
-                        break;
-                    }
-                }
-            }
-            if let Some(notes) = ws.pointer_mut("/steps/2/notes").and_then(|v| v.as_array_mut()) {
-                notes.push(json!({
-                    "value": if is_en { format!("🎙 Iterate Persona \"{new_name}\" (V{})", prev_ver + 1) } else { format!("🎙 讨论并迭代画像「{new_name}」（V{}）", prev_ver + 1) },
-                    "reply": if is_en {
-                        format!("Updated persona \"{new_name}\" to V{} based on your discussion and refreshed the A1 User Persona Card (3-1) on the right!", prev_ver + 1)
-                    } else {
-                        format!("已结合小组讨论意见将画像「{new_name}」迭代至 V{}，并同步刷新右侧 A1 用户画像卡（3-1）！", prev_ver + 1)
-                    },
-                    "aiPowered": ai_powered,
-                    "timestamp": chrono::Utc::now().to_rfc3339()
-                }));
-            }
+                ollama::generate_json(&model, port, &sys_p, &prompt, schema, 0.35, 700).await.ok()
+            };
+            apply_persona_iteration(&mut ws, index, &feedback, revision.as_ref(), is_en, port).await;
         }
         ("choose_persona_focus", 2) => {
             let focus = body.get("focus").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -8597,6 +8630,82 @@ async fn main() {
 #[cfg(test)]
 mod bilingual_main_tests {
     use super::*;
+
+    fn persona_iteration_fixture(is_en: bool) -> Value {
+        json!({"engine": {"lang": if is_en { "en" } else { "zh" }}, "steps": [{}, {}, {
+            "activePersonaId": "example", "notes": [], "fields": {"核心需求": "Clear signs"},
+            "personaCandidates": [{
+                "id": "example", "version": 1, "name": "Lee · Visitor", "personName": "Lee",
+                "tagline": "Visitor", "role": "Visitor", "summary": "Visits on weekends",
+                "coreNeed": "Clear signs", "scene": "Station", "barrier": "Crowds",
+                "age": "31", "gender": "Female", "outcome": "Find the platform",
+                "details": {"区域": "Custom", "年龄": "31岁"}
+            }]
+        }]})
+    }
+
+    #[tokio::test]
+    async fn persona_iteration_records_feedback_without_promoting_echo_or_failure_to_fact() {
+        for is_en in [false, true] {
+            let mut ws = persona_iteration_fixture(is_en);
+            let mut echo = ws["steps"][2]["personaCandidates"][0].clone();
+            echo["name"] = json!("Lee");
+            echo["summary"] = json!(" Visits  on weekends ");
+            let normalized_age = json!({"age": "31岁"});
+            for result in [Some(&echo), Some(&normalized_age), None] {
+                let mut expected = ws["steps"][2].clone();
+                let feedback = "Check wheelchair access";
+                apply_persona_iteration(&mut ws, 0, feedback, result, is_en, 0).await;
+                let note = ws["steps"][2]["notes"].as_array_mut().unwrap().pop().unwrap();
+                assert_eq!(note["aiPowered"], false);
+                assert!(note["reply"].as_str().unwrap().contains(if is_en { "not changed" } else { "未更新" }));
+                expected["personaCandidates"][0]["discussionNotes"] = json!(feedback);
+                assert_eq!(ws["steps"][2], expected);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn persona_iteration_distinguishes_visible_and_detail_changes_and_protects_confirmed_cards() {
+        for is_en in [false, true] {
+            let mut ws = persona_iteration_fixture(is_en);
+            // Returning to edit a persona may leave the previous HMW choice in the workshop.
+            ws["steps"][2]["hmwChoice"] = json!("How might we improve navigation?");
+            ws["steps"][2]["personaConfirmed"] = json!(false);
+            let revise = json!({"coreNeed": "Readable signs", "summary": "  "});
+            apply_persona_iteration(&mut ws, 0, "Signage", Some(&revise), is_en, 0).await;
+            let step = &ws["steps"][2];
+            assert_eq!(step["personaCandidates"][0]["version"], 2);
+            assert_eq!(step["fields"]["核心需求"], "Readable signs");
+            assert_eq!(step["notes"][0]["aiPowered"], true);
+            assert!(step["notes"][0]["reply"].as_str().unwrap().contains("V2"));
+            apply_persona_iteration(&mut ws, 0, "Age correction", Some(&json!({"age":"32"})), is_en, 0).await;
+            let step = &ws["steps"][2];
+            assert!(step["notes"][1]["reply"].as_str().unwrap().contains(if is_en { "Only persona details" } else { "仅更新" }));
+            assert_eq!(step["personaDetails"]["年龄"], if is_en { "32" } else { "32岁" });
+            assert_eq!(step["personaDetails"]["区域"], "Custom");
+            assert_eq!(step["personaCandidates"][0]["summary"], "Visits on weekends");
+            ws["steps"][2]["confirmed"] = json!(true);
+            apply_persona_iteration(&mut ws, 0, "New suggestion", Some(&json!({"role":"Manager"})), is_en, 0).await;
+            let persona = &ws["steps"][2]["personaCandidates"][0];
+            assert_eq!(persona["role"], "Visitor");
+            assert_eq!(persona["version"], 3);
+            assert_eq!(persona["discussionNotes"], "New suggestion");
+        }
+    }
+
+    #[tokio::test]
+    async fn persona_iteration_does_not_reselect_an_inactive_candidate() {
+        let mut ws = persona_iteration_fixture(false);
+        let mut other = ws["steps"][2]["personaCandidates"][0].clone();
+        other["id"] = json!("other");
+        ws["steps"][2]["personaCandidates"].as_array_mut().unwrap().push(other);
+        apply_persona_iteration(&mut ws, 1, "Revisit", Some(&json!({"coreNeed":"Shaded seating"})), false, 0).await;
+        let step = &ws["steps"][2];
+        assert_eq!(step["activePersonaId"], "example");
+        assert_eq!(step["fields"]["核心需求"], "Clear signs");
+        assert_eq!(step["personaCandidates"][1]["coreNeed"], "Shaded seating");
+    }
 
     #[tokio::test]
     async fn offline_guide_revision_keeps_history_out_of_questions() {
