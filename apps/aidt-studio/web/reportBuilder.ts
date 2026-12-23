@@ -353,6 +353,10 @@ export const REPORT_PDF_CSS = `
     border-color: rgba(10, 122, 97, 0.35);
     font-weight: 600;
   }
+  @media print {
+    .rep-vote-list { break-inside: avoid; gap: 5px; margin: 8px 0; }
+    .rep-vote-item { padding: 5px 14px; }
+  }
   .rep-vote-pill {
     background: #fdf2f2;
     color: #b83a3a;
@@ -1000,7 +1004,6 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
               </div>
               <div class="rep-grid-2">
                 ${allActivityLogs
-                  .slice(0, 8)
                   .map(
                     ({ stepNum, log }) => `<div class="rep-card">
                       <strong>${t(`第 0${stepNum} 步 · `, `Step 0${stepNum} · `)}${esc(log.title)}</strong>

@@ -91,6 +91,22 @@ test('report pairs each stored quote, observation and photo with its own partici
   expect(report).not.toContain('data:image/png;base64,CCCC');
 });
 
+test('report appendix includes every discussion in step order, including the ninth session', () => {
+  setLang('zh');
+  const ws = makeSyntheticWorkshop();
+  const titles: string[] = [];
+  ws.steps.forEach((step, i) => {
+    step.activityLogs = Array.from({ length: [1, 1, 2, 3, 1, 1][i] }, (_, j) => {
+      const title = `讨论-${i + 1}-${j + 1}`;
+      titles.push(title);
+      return { id: title, title, transcript: '现场记录', summary: '', durationSeconds: 60 };
+    });
+  });
+  const html = buildIllustratedReportPdfHtml(ws);
+  expect(html).toContain('9 条纪要');
+  expect(html.match(/讨论-\d+-\d+/g)).toEqual(titles);
+});
+
 test('ACTIVITY_SPEC_EN covers all 7 steps (indices 0..6)', () => {
   expect(ACTIVITY_SPEC_EN.length).toBe(7);
   for (const spec of ACTIVITY_SPEC_EN) {
