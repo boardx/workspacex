@@ -102,6 +102,7 @@ fn prototype_notes(ws: &Value, en: bool) -> String {
 // imply responsibilities. A model may also echo the input notes as chapter 7.
 fn normalize_chapters(ws: &Value, markdown: String, pending_roles: bool) -> String {
     let mut chapters = 0;
+    let mut complete_outline = false;
     let mut skipping = false;
     let mut changed = false;
     let mut lines = Vec::new();
@@ -111,6 +112,13 @@ fn normalize_chapters(ws: &Value, markdown: String, pending_roles: bool) -> Stri
                 skipping = false;
             }
             if level == 2 {
+                // The model can append arbitrary source keys as extra chapters.
+                // Once the six-part outline ends in reflection, the remaining
+                // peer headings are not part of the requested synthesis.
+                if complete_outline {
+                    changed = true;
+                    break;
+                }
                 if chapters >= 6
                     && matches!(
                         title
@@ -128,6 +136,7 @@ fn normalize_chapters(ws: &Value, markdown: String, pending_roles: bool) -> Stri
                     continue;
                 }
                 chapters += 1;
+                complete_outline = chapters == 6 && is_reflection_title(title);
                 if title.contains("团队介绍") && pending_roles {
                     let mut info = Vec::new();
                     for (key, label) in [("teamName", "小组"), ("members", "成员")] {
@@ -410,8 +419,8 @@ mod tests {
     fn pending_roles_and_copied_input_are_not_report_facts() {
         let mut ws = json!({"report":{"facts":{"2.1":"待补","4.6":"待补","5.2":"待补"}},
             "teamName":"设计组","members":"甲、乙"});
-        let raw = "## 项目背景\n背景\n## 二、团队介绍\n甲负责采访，乙负责设计。\n## 用户与问题\n需求\n## 项目过程\n草图\n## 成果与影响\n待补\n## 团队反思\n实际成果是所有人准时到达。\n## 线下小组讨论录音摘要\n原始素材";
-        let fixed = ground_outcomes(&ws, raw.to_owned(), false);
+        let raw = "## 项目背景\n背景\n## 二、团队介绍\n甲负责采访，乙负责设计。\n## 用户与问题\n需求\n## 项目过程\n草图\n## 成果与影响\n待补\n## 团队反思\n实际成果是所有人准时到达。\n## 线下小组讨论录音摘要\n原始素材\n## 现场反馈\n重复的记录\n## 测试目标\n重复的目标";
+        let fixed = ground_outcomes(&ws, raw.to_string(), false);
         assert!(fixed.contains("设计组") && fixed.contains("甲、乙") && fixed.contains("分工待补"));
         assert!(
             !fixed.contains("负责") && !fixed.contains("所有人准时") && !fixed.contains("原始素材")
