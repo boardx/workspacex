@@ -1,4 +1,4 @@
-import type { BoardPhoto } from './types';
+import type { BoardPhoto, StepState } from './types';
 import { ACTIVITY_SPEC_EN, getSpeechLocale, isEn, t } from './i18n';
 import { showConfirmDialog, showToast } from './ui';
 import { resolveApiUrl } from './runtimeConfig';
@@ -193,8 +193,21 @@ function createTranscriptionQueue() {
   };
 }
 
+/** The engine also mirrors finished activities and individual interviews into liveTranscript. */
+export function recoverActivityTranscript(
+  step: Pick<StepState, 'liveTranscript' | 'activityLogs' | 'interviewTranscript' | 'interviews'>
+): string {
+  const normalize = (value?: string) => value?.trim().replace(/\r\n?/g, '\n') || '';
+  const draft = normalize(step.liveTranscript);
+  if (!draft || draft === normalize(step.interviewTranscript)) return '';
+  if (step.activityLogs?.some(log => normalize(log.transcript) === draft)) return '';
+  if (step.interviews?.some(person => normalize(person.transcript) === draft)) return '';
+  return draft;
+}
+
 export interface ActivityModalOptions {
   stepIndex: number;
+  startPaused?: boolean;
   isCurrent?: () => boolean;
   title?: string;
   guideTip?: string;
@@ -1119,7 +1132,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     photoCardEl.classList.add('is-highlighted');
 
     const transcript = transcriptEl.value.trim();
-    if (autoEnded || opts.endVoicePrompt) {
+    if ((autoEnded || opts.endVoicePrompt) && !(opts.startPaused && paused)) {
       opts.onSpeakReminder?.(
         opts.endVoicePrompt ||
           t(
@@ -1137,7 +1150,13 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     `;
 
     try {
-      await saveQueue;
+      // Flush edits that are still waiting for the autosave debounce before archiving.
+      transcriptEl.readOnly = true;
+      if (saveTimerId !== null) {
+        window.clearTimeout(saveTimerId);
+        saveTimerId = null;
+      }
+      await persistTranscriptNow();
       const summary = await opts.onSummarize(
         transcript,
         Math.max(elapsedSeconds, 1),
@@ -1169,6 +1188,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
               '📸 Don’t forget to upload your whiteboard / sticky-note photos on the right, then click "Done & Return".'
             );
     } catch (err) {
+      transcriptEl.readOnly = false;
       summaryBoxEl.hidden = false;
       summaryBoxEl.innerHTML = `<div class="activity-summary-head">${t('⚠ 总结请求失败', '⚠ Summary Request Failed')}</div><div class="activity-summary-text">${escHtml((err as Error).message || t('请稍后重试', 'Please try again later'))}</div>`;
       finishBtn.disabled = false;
@@ -1190,10 +1210,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       window.clearTimeout(saveTimerId);
       saveTimerId = null;
     }
-    if (interimLine) {
-      appendCommittedText(interimLine);
-    } else {
-      void persistTranscriptNow();
+    if (!transcriptEl.readOnly) {
+      if (interimLine) appendCommittedText(interimLine);
+      else void persistTranscriptNow();
     }
     window.removeEventListener('keydown', onOverlayKeydown, true);
     stopRecording();
@@ -1276,8 +1295,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     const ok = await showConfirmDialog(
       t('确认退出计时器？', 'Close Discussion Timer?'),
       t(
-        '直接关闭将丢失本次未总结的录音转录与讨论进度。如需保留成果，请先点击「结束并总结」，再点击底部黑色按钮「完成并返回工作坊」。',
-        'Closing now will discard unsummarized discussion transcript and progress. To keep your work, click "Finish" and then the black "Done & Return" button.'
+        '已实时保存的文字可在本步重新打开。计时进度和仍在转写的录音不会保留。要归档本轮成果，请先结束并总结。',
+        'Saved notes can be reopened in this step. Timer progress and audio still being transcribed will be lost. Finish and summarize to archive this round.'
       ),
       t('仍要退出', 'Close Anyway'),
       true
@@ -1447,10 +1466,15 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     recLabelEl.textContent = t('🤫 静默速写 ', '🤫 Sketch ') + formatClock(silentPrefixRemaining);
   };
   updateClockUI();
-  if (inSilentPhase) showSketchClock();
-  else startRecording();
-  if (opts.startVoicePrompt) {
-    opts.onSpeakReminder?.(opts.startVoicePrompt);
+  if (opts.startPaused) {
+    opts.onStopVoice?.();
+    pauseBtn.click();
+    recLabelEl.textContent = t('计时已暂停，请上传本轮录音', 'Timer paused. Upload this round’s recording.');
+    audioBtn.focus();
+  } else {
+    if (inSilentPhase) showSketchClock();
+    else startRecording();
+    if (opts.startVoicePrompt) opts.onSpeakReminder?.(opts.startVoicePrompt);
   }
   timerId = window.setInterval(() => {
     if (paused || finished) return;

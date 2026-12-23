@@ -16,6 +16,7 @@ import {
   detectTimerRequestFromText,
   getStepActivitySpec,
   openActivityTimerModal,
+  recoverActivityTranscript,
   openMicDiagnosticsModal,
   startSenseVoiceLiveRecorder,
   type LiveRecorderHandle,
@@ -1539,7 +1540,7 @@ interface ActivityRoundOverrides {
   endVoicePrompt?: string;
   silentPrefixSeconds?: number;
   phaseSwitchVoicePrompt?: string;
-  freshTranscript?: boolean;
+  startPaused?: boolean;
 }
 
 function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seconds: number } & ActivityRoundOverrides {
@@ -1547,7 +1548,6 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
     return {
       seconds: 1080,
       silentPrefixSeconds: 480,
-      freshTranscript: true,
       title: t('第 1 轮 · 18 分钟 Crazy 8s（前 8 分钟静默速写 + 后 10 分钟分享贴白板）', 'Round 1 · 18-Min Crazy 8s (8m Silent Sketch + 10m Share & Post)'),
       guideTip: t(
         '每人拿一张 A4 纸对折三次得到 8 个格子，围绕本轮 HMW 挑战把 8 格填满（每格 1 个 idea、约 1 分钟 1 格，注意把握时间）；8 分钟后每人轮流分享想法并贴到白板上（后 10 分钟自动开启录音）。',
@@ -1574,7 +1574,6 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
   if (round === 'brainstorm') {
     return {
       seconds: 1800,
-      freshTranscript: true,
       title: t('第 2 轮 · 30 分钟团队白板便利贴头脑风暴（IDEO 原则）', 'Round 2 · 30-Min Whiteboard Sticky-Note Brainstorming (IDEO Rules)'),
       guideTip: t(
         'IDEO 头脑风暴核心原则：① 延迟评判（绝不批评否定） ② 鼓励狂野点子 ③ 在他人点子上延伸组合 ④ 紧扣 HMW 主题 ⑤ 一次只说一个 ⑥ 追求数量、用便利贴贴满白板。',
@@ -1596,7 +1595,6 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
   }
   return {
     seconds: 600,
-    freshTranscript: true,
     title: t('第 3 轮 · 10 分钟 SCAMPER 创意深度拓展', 'Round 3 · 10-Min SCAMPER Idea Expansion'),
     guideTip: t(
       '围绕 SCAMPER 七大维度（S 替代 / C 合并 / A 改造 / M 修改 / P 他用 / E 消除 / R 重排）对前两轮高潜力点子进行二次升级与跨界组合。',
@@ -1636,16 +1634,8 @@ function launchStepActivityTimer(
       ? t(`${mins} 分钟小组限时头脑风暴与共创`, `${mins}-Min Team Brainstorm & Co-Creation`)
       : spec.title);
 
-  // Always start each new activity round with a fresh transcript & fresh photo grid
-  // (all previous rounds' transcripts, summaries & photos remain safely archived in activityLogs & boardPhotos!)
+  // Opening a timer must not erase an interrupted discussion or mutate the workshop.
   const priorPhotoIds = new Set((st.boardPhotos || []).map((p) => p.id));
-  st.liveTranscript = '';
-  if (workshop) {
-    void api(`/api/workshops/${workshop.id}/steps/${stepIdx}/action`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'save_activity_transcript', transcript: '' }),
-    }).catch(() => {});
-  }
 
   openActivityTimerModal({
     stepIndex: stepIdx,
@@ -1659,7 +1649,8 @@ function launchStepActivityTimer(
     phaseSwitchVoicePrompt: overrides?.phaseSwitchVoicePrompt,
     durationSeconds,
     autoTriggeredByAI,
-    initialTranscript: '',
+    startPaused: overrides?.startPaused,
+    initialTranscript: recoverActivityTranscript(st),
     serverTranscription: engineStatus.mode === 'cloud-web',
     existingPhotos: [],
     onBeforeStartRecording: () => {
@@ -7522,6 +7513,19 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       box.append(genTop3Row);
     }
 
+    if (step4Stage !== 'converge') {
+      const round = step4Stage;
+      const upload = document.createElement('button');
+      upload.type = 'button';
+      upload.className = 'ghost';
+      upload.disabled = busy;
+      upload.textContent = t('🎵 上传本轮录音', '🎵 Upload Round Audio');
+      upload.onclick = () => {
+        const cfg = getStep4RoundConfig(round);
+        launchStepActivityTimer(3, cfg.seconds, false, { ...cfg, startPaused: true });
+      };
+      box.querySelector(':scope > .actions')?.append(upload);
+    }
     container.append(box);
   }
 
