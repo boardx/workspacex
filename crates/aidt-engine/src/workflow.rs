@@ -2331,6 +2331,8 @@ pub async fn process_step_message(
     Ok(json!({ "reply": reply, "aiPowered": ai }))
 }
 
+mod report_evidence;
+
 pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16, fast_mode: bool) -> crate::report_provenance::ReportGenerationOutcome {
     use crate::report_provenance::{
         sanitize_fallback_reason, validate_llm_report_markdown, ReportGenerationOutcome,
@@ -2595,6 +2597,7 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
     match ollama::generate_text(actual_model, port, &sys_prompt, &prompt, None, 0.25, 2600).await {
         Ok(raw) => match validate_llm_report_markdown(&raw) {
             Ok(markdown) => {
+                let markdown = report_evidence::ground_outcomes(ws, markdown, is_en);
                 let (source, mdl) = match active_cloud {
                     Some(ctx) => (crate::report_provenance::REPORT_SOURCE_CLOUD_LLM.to_string(), ctx.model_id),
                     None => (REPORT_SOURCE_LOCAL_LLM.to_string(), actual_model.to_string()),
