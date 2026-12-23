@@ -51,6 +51,9 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
   const loginBlocked = account.pending || account.failed || Boolean(account.service && session.status !== "anonymous");
   // SSR controls must not accept edits before React can preserve their values.
   const [hydrated, setHydrated] = React.useState(false);
+  const emailField = React.useRef<HTMLInputElement>(null);
+  const passwordField = React.useRef<HTMLInputElement>(null);
+  const [sessionFailure, setSessionFailure] = React.useState<"no-org" | "identity" | null>(null);
   const [desktopDownloadUrl, setDesktopDownloadUrl] = React.useState<string>(FALLBACK_MACOS_DOWNLOAD_URL);
   React.useEffect(() => {
     setHydrated(true);
@@ -180,15 +183,22 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
 
   const handleLoginSubmit = async () => {
     if (!hydrated || submitting || loginBlocked) return;
+    // WKWebView can autofill without dispatching an input event. Snapshot the
+    // visible fields before an async service check re-renders the controls.
+    const address = (emailField.current?.value ?? email).trim();
+    const secret = passwordField.current?.value ?? password;
+    let installingSession = false;
     setSubmitting(true);
+    setSessionFailure(null);
     setLoginError(null);
     setVerificationNeeded(false);
     setResendStatus(null);
     try {
       await account.signIn(async () => {
-        const out = await login(email, password);
-        recordLoginAccountHint({ userId: out.userId, method: "email", email: email.trim() });
+        const out = await login(address, secret);
+        installingSession = true;
         await session.startSession(out);
+        recordLoginAccountHint({ userId: out.userId, method: "email", email: address });
         // Redirect to sanitized `?next=` deep link or default landing route after login.
         // Use a document navigation after the session's atomic localStorage commit.
         // It prevents a stale RSC prefetch from racing the new bearer/current-org pair.
@@ -197,7 +207,10 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
     } catch (e) {
       // Expand safe reasonCodes (unverified / locked); keep credential mismatch generic
       // and fall back to unavailable for transport or dependency failures.
-      if (isLoginRejected(e)) {
+      if (edition === "local" && installingSession) {
+        setSessionFailure(e instanceof Error && e.message === "session_has_no_organization" ? "no-org" : "identity");
+        setLoginError("ui.signInIsUnavailablePleaseTryAgainLater");
+      } else if (isLoginRejected(e)) {
         setLoginError("ui.incorrectEmailOrPassword");
       } else if (isEmailNotVerified(e)) {
         setVerificationNeeded(true);
@@ -207,6 +220,8 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
       } else {
         setLoginError("ui.signInIsUnavailablePleaseTryAgainLater");
       }
+    } finally {
+      // A region change in another window can cancel sign-in before the callback.
       setSubmitting(false);
     }
   };
@@ -263,6 +278,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <Label htmlFor="login-email">{t("ui.accountEmail")}</Label>
         <Input
           id="login-email"
+          ref={emailField}
           type="email"
           autoComplete="email"
           placeholder={LOGIN_BRAND.sampleEmail}
@@ -287,6 +303,7 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         <div className="relative">
           <Input
             id="login-password"
+            ref={passwordField}
             type={showPwd ? "text" : "password"}
             autoComplete="current-password"
             placeholder={t("ui.enterPassword")}
@@ -325,8 +342,12 @@ export function LoginForm({ state, next, children }: { state: UiState; next?: st
         {submitting ? t("ui.signingIn") : t("ui.signIn")}
       </Button>
       {loginError !== null ? (
-        <p data-testid="login-error" className="text-12 text-destructive">
-          {t(loginError, { minutes: AUTH_POLICY.lockDurationMinutes })}
+        <p role="alert" data-testid="login-error" className="text-12 text-destructive">
+          {sessionFailure === "no-org"
+            ? (locale === "en" ? "This account has no available organization. Check your account region." : "当前账号没有可用组织，请核对账号服务所在地区。")
+            : sessionFailure === "identity"
+              ? (locale === "en" ? "Signed in, but organization verification failed. Check the connection and retry." : "账号验证已通过，但未能确认组织身份。请检查网络后重试。")
+              : t(loginError, { minutes: AUTH_POLICY.lockDurationMinutes })}
         </p>
       ) : null}
 

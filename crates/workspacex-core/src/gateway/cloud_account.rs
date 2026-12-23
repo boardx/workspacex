@@ -176,6 +176,10 @@ pub(super) async fn core_set_mode(
 // actually issued by the new service, even for clients with separate localStorage.
 // Existing installs keep their signed-in session until the first service change.
 impl RuntimeModeState {
+    pub(crate) fn is_official_cloud_origin(&self) -> bool {
+        regions().get(self.cloud_region.as_str()).copied() == Some(self.cloud_origin.as_str())
+    }
+
     pub(crate) fn permits_session(&self, headers: &HeaderMap) -> bool {
         let Some(known) = &self.session_digests else {
             return true;

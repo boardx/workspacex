@@ -26,6 +26,8 @@ pub struct AuthorizedCloudLlmContext {
     pub explicit_privacy_override: bool,
     pub user_id: String,
     pub has_local_attachment: bool,
+    // Request-scoped only. This secret never enters JSON, a workshop, or a model prompt.
+    managed_authorization: Option<axum::http::HeaderValue>,
     blocked_error: Arc<Mutex<Option<String>>>,
 }
 
@@ -186,7 +188,22 @@ fn parse_cloud_context_with_env(
         None => binding_provider,
     };
     let core_gateway_url = resolve_core_gateway_url(env_gw, headers).map_err(blocked)?;
+    let managed_authorization = if model_id == "workspacex-cloud" {
+        // A caller-supplied loopback port must never receive a session credential.
+        if env_gw.is_none() || provider != "WorkspaceX" || binding.get("endpoint").is_some() {
+            return Err(blocked("MANAGED_GATEWAY_REQUIRED"));
+        }
+        let mut value = headers.get(axum::http::header::AUTHORIZATION)
+            .filter(|v| v.to_str().ok().and_then(|s| s.strip_prefix("Bearer "))
+                .is_some_and(|s| !s.trim().is_empty() && s != "guest-local-offline" && !s.starts_with("local-")))
+            .cloned().ok_or_else(|| blocked("SIGN_IN_REQUIRED"))?;
+        value.set_sensitive(true);
+        Some(value)
+    } else {
+        None
+    };
     Ok(Some(AuthorizedCloudLlmContext {
+        managed_authorization,
         core_gateway_url, preset: preset.to_string(), slot_id: slot_id.to_string(),
         model_id: model_id.to_string(), provider: provider.to_string(), explicit_user_cloud_consent: true,
         explicit_privacy_override: cloud.get("explicitPrivacyOverride").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -243,9 +260,11 @@ async fn execute_via_core_gateway(
         .timeout(Duration::from_secs(CORE_GATEWAY_EXECUTE_TIMEOUT_SECS))
         .build()
         .map_err(|e| fail(format!("cloud_execution_blocked: client_init_failed: {e}")))?;
-    let resp = client
-        .post(format!("{}/v1/runtime/execute", ctx.core_gateway_url))
-        .json(&payload)
+    let mut request = client.post(format!("{}/v1/runtime/execute", ctx.core_gateway_url));
+    if let Some(auth) = &ctx.managed_authorization {
+        request = request.header(reqwest::header::AUTHORIZATION, auth.clone());
+    }
+    let resp = request.json(&payload)
         .send()
         .await
         .map_err(|e| fail(format!("cloud_execution_blocked: gateway_request_failed: {e}")))?;
@@ -259,6 +278,12 @@ async fn execute_via_core_gateway(
         let fallback_code = if priv_lock { "PRIVACY_LOCK_ACTIVE" } else if bud_down { "BUDGET_EXCEEDED" } else { "RUNTIME_POLICY_BLOCKED" };
         let reason = body.as_object().and_then(|o| pick_str(o, &["errorCode", "reason", "error", "errorMessage", "message"])).unwrap_or(fallback_code);
         return Err(fail(format!("cloud_execution_blocked: status={} reason={reason}", status.as_u16())));
+    }
+    if ctx.managed_authorization.is_some() &&
+        (body.pointer("/provenance/actualTarget").and_then(Value::as_str) != Some("cloud")
+        || body.pointer("/provenance/backend").and_then(Value::as_str) != Some("workspacex-agui")
+        || body.pointer("/provenance/simulated") != Some(&Value::Bool(false))) {
+        return Err(fail("cloud_execution_blocked: CLOUD_RESULT_UNVERIFIED".into()));
     }
     let text = ["/output/text", "/result/text", "/text", "/choices/0/message/content"]
         .iter()
@@ -290,6 +315,24 @@ mod tests {
                 "authorizationBinding": { "userId": "u-101", "modelId": model, "provider": provider }
             }
         })
+    }
+
+    #[test]
+    fn managed_cloud_credentials_are_scoped_to_explicit_selection_and_trusted_gateway() {
+        let url = "http://127.0.0.1:39120";
+        let managed = cloud_req("hybrid-cn", "workspacex-cloud", "WorkspaceX");
+        let mut headers = gw_headers(url);
+        assert!(parse_cloud_context_with_env(Some(url), &headers, &managed).is_err());
+        headers.insert("authorization", HeaderValue::from_static("Bearer guest-local-offline"));
+        assert!(parse_cloud_context_with_env(Some(url), &headers, &managed).is_err());
+        headers.insert("authorization", HeaderValue::from_static("Bearer test-session"));
+        assert!(parse_cloud_context_with_env(None, &headers, &managed).is_err());
+        let ctx = parse_cloud_context_with_env(Some(url), &headers, &managed).unwrap().unwrap();
+        assert!(ctx.managed_authorization.as_ref().unwrap().is_sensitive());
+        assert!(!format!("{ctx:?}").contains("test-session"));
+        let byok = cloud_req("custom", "qwen-max", "Alibaba Cloud");
+        assert!(parse_cloud_context_with_env(Some(url), &headers, &byok)
+            .unwrap().unwrap().managed_authorization.is_none());
     }
 
     fn sample_workshop() -> Value {

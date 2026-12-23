@@ -198,5 +198,37 @@ export function resolveCloudBlockedToastMessage(status: number, data: unknown): 
   const code = typeof data.code === 'string' ? data.code.trim() : '';
   if (!err.startsWith('cloud_execution_blocked') && !code.startsWith('cloud_execution_blocked')) return null;
   const msg = typeof data.message === 'string' ? data.message.trim() : '';
+  if (/SIGN_IN_REQUIRED|CLOUD_SESSION_REJECTED/.test(msg)) return t('请重新登录 WorkspaceX 并确认云端模型授权。', 'Sign in to WorkspaceX again and confirm cloud access.');
+  if (msg.includes('MANAGED_TOKEN_BUDGET_UNAVAILABLE')) return t('组织托管模型未提供用量统计，无法核算客户端额度。请选用支持额度统计的模型。', 'This managed model cannot report token usage for your configured budget.');
+  if (msg.includes('CLOUD_ENDPOINT_UNCONFIGURED')) return t('未配置所选模型的服务地址。在客户端可选择「组织托管云模型」。', 'No endpoint is configured for this model. Select the organization model in the desktop app.');
+  if (msg.includes('MANAGED_TEXT_ONLY')) return t('组织托管模型只接受文本和录音转写内容，图片未发送。', 'The managed model accepts text or transcripts only. No images were sent.');
+  if (/CLOUD_(RUN_ERROR|STREAM_INVALID|OUTPUT_INCOMPLETE|AGENT_UNAVAILABLE)/.test(msg)) return t('云端没有返回完整结果，请稍后重试。', 'Cloud output was incomplete. Please retry.');
   return msg || getDefaultCloudBlockedMessage();
+}
+
+// Only the authenticated shell can issue a managed request. No session token is
+// sent through postMessage, saved in workshop JSON or attached to a model prompt.
+export function managedAidtRequest(path: string, init: RequestInit): Promise<Response> | null {
+  if (activePayload?.modelId !== 'workspacex-cloud' || init.method !== 'POST' ||
+      !CLOUD_ELIGIBLE_WORKSHOP_POST_RE.test(path)) return null;
+  if (window.parent === window || !/^\/_aidt\/api\/workshops\/[\w-]+\/(?:steps\/[0-5]\/(?:message|action|voice-duplex)|report\/generate)$/.test(path)) {
+    throw new Error(t('当前操作不支持托管云模型。', 'Managed cloud is unavailable for this action.'));
+  }
+  return new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel();
+    const close = () => {
+      port1.close();
+      init.signal?.removeEventListener('abort', abort);
+    };
+    const abort = () => {
+      close();
+      reject(new DOMException('Request aborted', 'AbortError'));
+    };
+    init.signal?.addEventListener('abort', abort, { once: true });
+    port1.onmessage = ({ data }) => {
+      close();
+      resolve(new Response(data.body, { status: data.status }));
+    };
+    window.parent.postMessage({ type: 'wsx:aidt-managed-request', path, body: init.body }, window.location.origin, [port2]);
+  });
 }

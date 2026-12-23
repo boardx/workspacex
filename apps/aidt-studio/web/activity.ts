@@ -195,6 +195,7 @@ function createTranscriptionQueue() {
 
 export interface ActivityModalOptions {
   stepIndex: number;
+  isCurrent?: () => boolean;
   title?: string;
   guideTip?: string;
   photoPrompt?: string;
@@ -269,7 +270,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   let committedBase = (opts.initialTranscript || '').trim();
   let interimLine = '';
   let lastSavedText = committedBase;
-  let savingNow = false;
+  let saveQueue = Promise.resolve();
+  let importingAudio = false;
 
   const overlay = document.createElement('div');
   overlay.id = 'activity-timer-overlay';
@@ -368,8 +370,10 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
 
       <div class="activity-body-grid">
         <section class="activity-card">
-          <div class="activity-card-head">
+          <div class="activity-card-head" style="flex-wrap:wrap">
             <strong>${t('🎙 小组讨论实时录音转录', '🎙 Live Discussion Transcript')}</strong>
+            <button type="button" class="ghost" id="act-btn-audio" style="font-size:12px;padding:4px 9px">${t('🎵 上传录音', '🎵 Upload Audio')}</button>
+            <input type="file" id="act-audio-input" accept="${AUDIO_FILE_ACCEPT}" hidden />
             <span id="act-save-status" class="activity-save-status">${committedBase ? t('✓ 已载入上次实时存档', '✓ Restored saved transcript') : t('实时保存就绪', 'Auto-save ready')}</span>
           </div>
           <div id="act-stt-warning" class="activity-interim-live" role="alert" hidden></div>
@@ -539,29 +543,30 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     }
   };
 
-  const persistTranscriptNow = async (force = false) => {
-    if (!opts.onSaveTranscript) return;
-    const text = (document.activeElement === transcriptEl ? transcriptEl.value : getFullTranscript()).trim();
-    if (!force && text === lastSavedText) return;
-    if (savingNow) return;
-    savingNow = true;
-    saveStatusEl.textContent = t('正在实时保存…', 'Saving…');
-    try {
-      await opts.onSaveTranscript(text);
-      lastSavedText = text;
-      saveStatusEl.textContent = t(`✓ 已实时保存 ${formatNowTime()}`, `✓ Saved ${formatNowTime()}`);
-    } catch {
-      saveStatusEl.textContent = t('⚠ 实时保存暂缓', '⚠ Auto-save paused');
-    } finally {
-      savingNow = false;
-    }
+  const persistTranscriptNow = () => {
+    // An upload can complete while the last microphone segment is being saved.
+    // Serialize writes and coalesce pending edits instead of losing the newer text.
+    saveQueue = saveQueue.then(async () => {
+      if (!opts.onSaveTranscript || opts.isCurrent?.() === false) return;
+      const text = (document.activeElement === transcriptEl ? transcriptEl.value : getFullTranscript()).trim();
+      if (text === lastSavedText) return;
+      saveStatusEl.textContent = t('正在实时保存…', 'Saving…');
+      try {
+        await opts.onSaveTranscript(text);
+        lastSavedText = text;
+        saveStatusEl.textContent = t(`✓ 已实时保存 ${formatNowTime()}`, `✓ Saved ${formatNowTime()}`);
+      } catch {
+        saveStatusEl.textContent = t('⚠ 实时保存暂缓', '⚠ Auto-save paused');
+      }
+    });
+    return saveQueue;
   };
 
   const schedulePersistTranscript = (delayMs = 1200) => {
     if (saveTimerId !== null) window.clearTimeout(saveTimerId);
     saveTimerId = window.setTimeout(() => {
       saveTimerId = null;
-      void persistTranscriptNow(false);
+      void persistTranscriptNow();
     }, delayMs);
   };
 
@@ -579,7 +584,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     interimLine = '';
     transcriptEl.value = committedBase;
     transcriptEl.scrollTop = transcriptEl.scrollHeight;
-    void persistTranscriptNow(false);
+    void persistTranscriptNow();
   };
 
   const encodeAgcWav16k = (samples: Float32Array, srcRate: number): string => {
@@ -972,7 +977,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           if (request !== micRequest) return;
           stopRecording();
           if ((error as Error)?.name === 'NotAllowedError') {
-            recLabelEl.textContent = t('未获麦克风权限，可手动输入讨论记录', 'Microphone access denied · Type discussion notes manually');
+            recLabelEl.textContent = t('未获麦克风权限，可上传录音或手动输入讨论记录', 'Microphone access denied · Upload audio or type notes');
             return;
           }
           startFallbackSpeech();
@@ -1067,8 +1072,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
 
   const finishAndSummarize = async (autoEnded: boolean) => {
-    if (summarizing) return;
+    if (summarizing || importingAudio || opts.isCurrent?.() === false) return;
     finished = true;
+    audioBtn.disabled = true;
     summarizing = true;
     if (timerId !== null) {
       window.clearInterval(timerId);
@@ -1131,6 +1137,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     `;
 
     try {
+      await saveQueue;
       const summary = await opts.onSummarize(
         transcript,
         Math.max(elapsedSeconds, 1),
@@ -1186,7 +1193,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     if (interimLine) {
       appendCommittedText(interimLine);
     } else {
-      void persistTranscriptNow(false);
+      void persistTranscriptNow();
     }
     window.removeEventListener('keydown', onOverlayKeydown, true);
     stopRecording();
@@ -1217,6 +1224,37 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     else if (recording) recLabelEl.textContent = t('录音中', 'Recording');
     else startRecording();
   });
+
+  const audioBtn = overlay.querySelector<HTMLButtonElement>('#act-btn-audio')!;
+  const audioInput = overlay.querySelector<HTMLInputElement>('#act-audio-input')!;
+  audioBtn.onclick = () => audioInput.click();
+  audioInput.onchange = async () => {
+    const file = audioInput.files?.[0];
+    audioInput.value = '';
+    const current = () => overlay.isConnected && !finished && opts.isCurrent?.() !== false;
+    if (!file || importingAudio || !current()) return;
+    // Pause the clock and drain any live audio first. Never start a mic for a file.
+    if (!paused) pauseBtn.click();
+    importingAudio = true;
+    audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = true;
+    audioBtn.textContent = t('正在转写…', 'Transcribing…');
+    try {
+      await svFlushNow?.();
+      if (!current()) return;
+      const text = await transcribeAudioFile(file);
+      if (!current()) return;
+      if (interimLine) appendCommittedText(interimLine);
+      appendCommittedText(text);
+      await saveQueue;
+      if (current()) showToast(t('录音已转写，请核对后结束并总结。', 'Audio transcribed. Review before finishing.'));
+    } catch (err) {
+      if (current()) showToast((err as Error).message, 'error');
+    } finally {
+      importingAudio = false;
+      audioBtn.disabled = finishBtn.disabled = pauseBtn.disabled = finished;
+      audioBtn.textContent = t('🎵 上传录音', '🎵 Upload Audio');
+    }
+  };
 
   addMinBtn.addEventListener('click', () => {
     if (finished) return;
@@ -1493,6 +1531,55 @@ function uint8ToBase64(bytes: Uint8Array): string {
     bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(bin);
+}
+
+export const AUDIO_FILE_ACCEPT = 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.webm,.flac,.wma,.amr,.mp4,.mov';
+
+/** Same STT endpoint for interviews, group discussions and facilitator messages. */
+export async function transcribeAudioFile(file: File): Promise<string> {
+  if (file.size > 45 * 1024 * 1024) {
+    throw new Error(t('单个音频文件请控制在 45 MB 以内', 'Audio file must be under 45 MB'));
+  }
+  let audioBase64 = '';
+  const AudioCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (AudioCtor) {
+    try {
+      const ctx = new AudioCtor();
+      try {
+        const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+        const mono = new Float32Array(audio.length);
+        for (let c = 0; c < audio.numberOfChannels; c++) {
+          const samples = audio.getChannelData(c);
+          for (let i = 0; i < mono.length; i++) mono[i] += samples[i] / audio.numberOfChannels;
+        }
+        audioBase64 = 'data:audio/wav;base64,' + uint8ToBase64(encodeMono16kWavBytes(mono, audio.sampleRate));
+      } finally {
+        void ctx.close().catch(() => {});
+      }
+    } catch {
+      // Preserve the native afconvert / ffmpeg fallback for unsupported codecs.
+    }
+  }
+  if (!audioBase64) {
+    audioBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error(t('读取音频文件失败', 'Failed to read audio file')));
+      reader.readAsDataURL(file);
+    });
+  }
+  const res = await fetch(resolveApiUrl('/api/voice/stt'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ audioBase64, lang: isEn() ? 'en' : 'zh' }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data?.ok === false || typeof data?.text !== 'string') {
+    throw new Error(data?.error || (res.ok ? t('转写结果异常', 'Invalid transcript') : `HTTP ${res.status}`));
+  }
+  const text = data.text.trim();
+  if (!text) throw new Error(t('音频已处理，但未识别到清晰人声，请检查音频内容或尝试转为 WAV/MP3 后重试', 'No clear speech detected in audio'));
+  return text;
 }
 
 export function openMicDiagnosticsModal(): void {

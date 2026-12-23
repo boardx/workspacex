@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BROWSER_STAGING_NAMESPACE_PREFIX } from "@/features/aidt/lib/aidt-offline-staging";
 import {
   AidtStudioFrame,
@@ -97,7 +97,20 @@ function listStagedLocalStorageKeys(): string[] {
   return keys;
 }
 
-describe("AidtStudioFrame cloud-authoritative sync bar", () => {
+function expectOfflineMarker() {
+  const keys = listStagedLocalStorageKeys();
+  expect(keys).toHaveLength(1);
+  const staged = window.localStorage.getItem(keys[0]!);
+  expect(JSON.parse(staged!)).toMatchObject({
+    tenantId: SYNTHETIC_ORG,
+    userId: "syn-user-frame",
+    storageAuthority: "offline-recovery-staging",
+    workshopId: "__aidt_offline_recovery_marker__",
+  });
+  expect(staged).not.toContain(SYNTHETIC_TOKEN);
+}
+
+describe("AidtStudioFrame cloud-authoritative sync", () => {
   const originalFetch = globalThis.fetch;
 
   beforeEach(() => {
@@ -105,6 +118,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     sessionState.value = null;
     window.localStorage.clear();
     vi.unstubAllEnvs();
+    vi.stubEnv("NEXT_PUBLIC_EDITION", "cloud");
     vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.synthetic.local");
   });
 
@@ -122,19 +136,22 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
 
     render(<AidtStudioFrame />);
 
-    const statusBadge = screen.getByTestId("aidt-studio-cloud-status");
-    expect(statusBadge).toHaveTextContent("未登录 · 本地模式");
-    expect(statusBadge).toHaveAttribute("data-storage-authority", "offline-recovery-staging");
-    expect(screen.queryByTestId("aidt-studio-sync-button")).toBeNull();
+    const topbar = screen.getByTestId("aidt-studio-topbar");
+    expect(topbar).toHaveAttribute("data-sync-phase", "unauthenticated");
+    expect(topbar).toHaveAttribute("data-aidt-execution-mode", "local");
+    expect(topbar).toHaveAttribute("data-storage-authority", "offline-recovery-staging");
+    expect(screen.queryByTestId("aidt-desktop-sync")).toBeNull();
 
     const iframe = screen.getByTestId("aidt-studio-iframe");
     expect(iframe).toHaveAttribute("src", "/_aidt/index.html");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("syncs with real synthetic bearer token when authenticated and never leaks token into iframe src", async () => {
+  it.each(["cloud", "local"])("syncs one workshop with a scoped bearer only on cloud requests (%s)", async (edition) => {
+    vi.stubEnv("NEXT_PUBLIC_EDITION", edition);
     setAuthenticatedSession();
 
+    const claims: Array<{ entityId: string; payload: { contentSha256: string } }> = [];
     const recordedCalls: Array<{ url: string; method: string; auth?: string; orgId?: string }> = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -162,6 +179,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
       }
       if (url === "https://api.synthetic.local/sync/claim-local-bundle" && method === "POST") {
         const parsed = JSON.parse(String(init?.body ?? "{}"));
+        claims.push(...parsed.entries);
         return jsonResponse({
           ok: true,
           acceptedOpIds: parsed.entries.map((e: { clientOpId: string }) => e.clientOpId),
@@ -179,15 +197,16 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
           orgId: SYNTHETIC_ORG,
           storageAuthority: "cloud-authoritative",
           syncedAt: "2026-12-15T12:30:05.000Z",
-          workshops: [
-            makeCloudWorkshop({
-              workshopId: "syn-ws-frame-1",
+          workshops: claims.map(({ entityId, payload }) => ({
+            ...makeCloudWorkshop({
+              workshopId: entityId,
               title: "Synthetic Frame Workshop",
-              revision: 1,
               updatedAt: "2026-12-15T12:30:00.000Z",
               syncedAt: "2026-12-15T12:30:05.000Z",
             }),
-          ],
+            contentSha256: payload.contentSha256,
+            payload,
+          })),
         });
       }
       throw new Error(`Unexpected fetch: ${method} ${url}`);
@@ -196,15 +215,26 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
 
     render(<AidtStudioFrame />);
 
-    await waitFor(() => {
-      expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveTextContent("已同步 1 项");
-    });
-
-    expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
-      "data-storage-authority",
-      "cloud-authoritative",
-    );
-    expect(screen.getByTestId("aidt-studio-sync-button")).toBeVisible();
+    const topbar = screen.getByTestId("aidt-studio-topbar");
+    expect(topbar).toHaveAttribute("data-storage-authority", "cloud-authoritative");
+    if (edition === "local") {
+      // Desktop requires an explicit project selection before it can make a claim.
+      expect(recordedCalls).toHaveLength(0);
+      const syncButton = screen.getByTestId("aidt-desktop-sync");
+      expect(syncButton).toBeVisible();
+      fireEvent.click(syncButton);
+      fireEvent.click(await screen.findByText("Synthetic Frame Workshop"));
+      const upload = await screen.findByRole("button", { name: "仅上传所选项目" });
+      expect(claims).toHaveLength(0);
+      fireEvent.click(upload);
+      expect(await screen.findByText(/与云端一致/)).toBeVisible();
+    } else {
+      await waitFor(() => expect(topbar).toHaveAttribute("data-sync-phase", "synced"));
+    }
+    expect(claims).toMatchObject([{
+      entityId: "syn-ws-frame-1",
+      payload: { workshopId: "syn-ws-frame-1", title: "Synthetic Frame Workshop" },
+    }]);
 
     const iframe = screen.getByTestId("aidt-studio-iframe");
     const src = iframe.getAttribute("src") ?? "";
@@ -212,22 +242,20 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     expect(src).not.toContain(SYNTHETIC_TOKEN);
 
     const cloudCalls = recordedCalls.filter((c) => c.url.startsWith("https://api.synthetic.local"));
-    expect(cloudCalls).toHaveLength(2);
+    expect(cloudCalls.map((c) => c.method)).toEqual(
+      edition === "local" ? ["GET", "GET", "GET", "POST", "GET"] : ["POST", "GET"],
+    );
     for (const c of cloudCalls) {
       expect(c.auth).toBe(`Bearer ${SYNTHETIC_TOKEN}`);
       expect(c.orgId).toBe(SYNTHETIC_ORG);
       expect(c.url).not.toContain(SYNTHETIC_TOKEN);
     }
     const localCalls = recordedCalls.filter((c) => c.url.startsWith("/_aidt/api/"));
+    expect(localCalls.some((c) => c.url === "/_aidt/api/workshops/syn-ws-frame-1")).toBe(true);
     for (const c of localCalls) {
       expect(c.auth).toBeUndefined();
+      expect(c.url).not.toContain(SYNTHETIC_TOKEN);
     }
-
-    const callsBeforeManual = recordedCalls.length;
-    fireEvent.click(screen.getByTestId("aidt-studio-sync-button"));
-    await waitFor(() => {
-      expect(recordedCalls.length).toBeGreaterThan(callsBeforeManual);
-    });
   });
 
   it("shows offline-staged status when cloud sync fails while authenticated", async () => {
@@ -241,11 +269,9 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     render(<AidtStudioFrame />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveTextContent("离线暂存待同步");
+      expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute("data-sync-phase", "offline-staged");
     });
-    expect(screen.getByTestId("aidt-sync-offline-staged")).toHaveTextContent(
-      "离线暂存，待恢复同步",
-    );
+    expectOfflineMarker();
   });
 
   it("enforces Preset A fail-closed in model policy panel when unauthenticated and never switches to cloud silently", async () => {
@@ -261,7 +287,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     render(<AidtStudioFrame />);
 
     const toggle = screen.getByTestId("aidt-studio-model-policy-toggle");
-    expect(toggle).toHaveTextContent("模型策略 · 本地默认");
+    expect(toggle).toHaveTextContent(/^模型策略$/);
     expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -286,7 +312,8 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
       "CLOUD_AUTH_REQUIRED",
     );
 
-    expect(toggle).toHaveTextContent("模型策略 · 本地默认");
+    expect(toggle).toHaveTextContent(/^模型策略$/);
+    expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
     expect(screen.getByTestId("aidt-studio-iframe")).toHaveAttribute("src", "/_aidt/index.html");
   });
 
@@ -321,7 +348,8 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     render(<AidtStudioFrame />);
 
     const toggle = screen.getByTestId("aidt-studio-model-policy-toggle");
-    expect(toggle).toHaveTextContent("模型策略 · 本地默认");
+    expect(toggle).toHaveTextContent(/^模型策略$/);
+    expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
 
     fireEvent.click(toggle);
     const select = screen.getByLabelText("选择 AIDT 模型");
@@ -337,10 +365,11 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     expect(confirmBtn.disabled).toBe(false);
 
-    expect(toggle).toHaveTextContent("模型策略 · 本地默认");
+    expect(toggle).toHaveTextContent(/^模型策略$/);
+    expect(toggle).toHaveAttribute("data-model-visibility", "local-default");
     fireEvent.click(confirmBtn);
 
-    expect(toggle).toHaveTextContent("云端已授权");
+    expect(toggle).toHaveTextContent("云端 · 已显式授权云端（覆盖策略 A 本地默认）");
     expect(toggle).toHaveAttribute("data-model-visibility", "explicit-cloud-overriding-preset-a");
 
     const iframeSrc = screen.getByTestId("aidt-studio-iframe").getAttribute("src") ?? "";
@@ -450,15 +479,15 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
       expect(screen.getByTestId("aidt-sync-auth-expired")).toBeVisible();
     });
     expect(screen.getByTestId("aidt-sync-auth-expired")).toHaveTextContent(
-      "云端授权已失效，请重新登录验证",
+      "授权已失效",
     );
-    expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
+    expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute(
       "data-sync-phase",
       "auth-expired",
     );
     expect(cloudCalls).toBe(1);
 
-    window.dispatchEvent(new Event("online"));
+    await act(async () => { window.dispatchEvent(new Event("online")); });
     expect(cloudCalls).toBe(1);
   });
 
@@ -466,6 +495,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     setAuthenticatedSession();
 
     let isNetworkOnline = false;
+    const recoveredIds: string[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
@@ -487,6 +517,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
       }
       if (url === "https://api.synthetic.local/sync/claim-local-bundle" && method === "POST") {
         const parsed = JSON.parse(String(init?.body ?? "{}"));
+        recoveredIds.push(...parsed.entries.map((entry: { entityId: string }) => entry.entityId));
         return jsonResponse({
           ok: true,
           acceptedOpIds: parsed.entries.map((e: { clientOpId: string }) => e.clientOpId),
@@ -520,27 +551,23 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     render(<AidtStudioFrame />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
+      expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute(
         "data-sync-phase",
         "offline-staged",
       );
     });
-    expect(screen.getByTestId("aidt-sync-offline-staged")).toHaveTextContent(
-      "离线暂存，待恢复同步",
-    );
-    expect(listStagedLocalStorageKeys().length).toBe(1);
+    expectOfflineMarker();
 
     isNetworkOnline = true;
-    window.dispatchEvent(new Event("online"));
+    await act(async () => { window.dispatchEvent(new Event("online")); });
 
     await waitFor(() => {
-      expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
+      expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute(
         "data-sync-phase",
         "synced",
       );
     });
-    expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveTextContent("已同步 1 项");
-    expect(screen.queryByTestId("aidt-sync-offline-staged")).toBeNull();
+    expect(recoveredIds).toEqual(["syn-ws-reconnect-1"]);
     expect(listStagedLocalStorageKeys().length).toBe(0);
   });
 
@@ -625,7 +652,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     await waitFor(() => {
       expect(screen.getByTestId("aidt-sync-conflict-banner")).toBeVisible();
     });
-    expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
+    expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute(
       "data-sync-phase",
       "conflict",
     );
@@ -636,7 +663,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     fireEvent.click(screen.getByTestId("aidt-conflict-keep-cloud"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
+      expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute(
         "data-sync-phase",
         "synced",
       );
@@ -750,7 +777,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     fireEvent.click(screen.getByTestId("aidt-conflict-apply-local"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
+      expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute(
         "data-sync-phase",
         "synced",
       );
@@ -769,7 +796,7 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     fireEvent.click(screen.getByTestId("aidt-conflict-keep-copy"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("aidt-studio-cloud-status")).toHaveAttribute(
+      expect(screen.getByTestId("aidt-studio-topbar")).toHaveAttribute(
         "data-sync-phase",
         "synced",
       );
@@ -812,8 +839,17 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
     expect(iframe.contentWindow).not.toBeNull();
     const postMessageSpy = vi.spyOn(iframe.contentWindow!, "postMessage");
 
-    // 1. Iframe onLoad posts initial local policy
+    // Load and bridge-ready both deliver the WorkspaceX indicator and the separate AIDT policy.
+    // The jsdom loopback host starts with WorkspaceX preset A.
+    const indicator = {
+      type: "wsx:model-policy-sync",
+      preset: "local-only",
+      label: "A",
+      model: "qwen3.5:4b",
+    };
     fireEvent.load(iframe);
+    expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    expect(postMessageSpy).toHaveBeenNthCalledWith(1, indicator, window.location.origin);
     expect(postMessageSpy).toHaveBeenLastCalledWith(
       {
         type: "wsx:aidt-cloud-policy",
@@ -884,7 +920,8 @@ describe("AidtStudioFrame cloud-authoritative sync bar", () => {
         data: { type: "wsx:aidt-bridge-ready" },
       }),
     );
-    expect(postMessageSpy).toHaveBeenCalledTimes(1);
+    expect(postMessageSpy).toHaveBeenCalledTimes(2);
+    expect(postMessageSpy).toHaveBeenNthCalledWith(1, indicator, window.location.origin);
     expect(postMessageSpy).toHaveBeenLastCalledWith(expectedCloudMessage, window.location.origin);
 
     // 4. Switching back to local posts { mode: "local", cloud: null }

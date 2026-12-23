@@ -124,3 +124,21 @@ test('R5 PDFExporter.swift static invariants & WSX embedded boot guard in crates
   assert.match(rustMain, /if\s+!is_embedded_mode\(\)\s*&&\s*!isolation_guard::is_isolated_mode\(\)\s*\{/, 'crates/aidt-engine/src/main.rs must keep embedded and isolated mode boot guards');
   assert.ok(!rustMain.includes('bootstrap_image_engine_background'), 'deprecated SD 1.5 Python bootstrap_image_engine_background boot call must remain removed');
 });
+
+test('Step 05 keeps managed voice transcripts out of local image and 3D jobs', () => {
+  const main = readStudioText('web/main.ts');
+  assert.match(main, /function prototypeRequiresUpload\(\): boolean \{\s*return engineStatus\.mode === 'cloud-web' \|\| getActiveAidtCloudPayload\(\)\?\.modelId === 'workspacex-cloud';/);
+  assert.equal(main.match(/const uploadOnly = prototypeRequiresUpload\(\);/g)?.length, 2, 'both the task list and the prototype controls must use the same rule');
+  const submit = main.slice(main.indexOf('async function submitStepMessage('), main.indexOf('// Optimistic UI: clear composer'));
+  assert.match(submit, /const localPrototype = stepIndex === 4 && !prototypeRequiresUpload\(\);/);
+  assert.equal(submit.match(/if \(\s*localPrototype &&/g)?.length, 3, 'storyboard, 3D and picture generation are all gated');
+  assert.match(main, /await runStepAction\(4, \{ action: 'upload_prototype_image', dataUrl \}/);
+});
+
+test('Step 07 accepts explicit cloud generation without local Ollama and updates on model changes', () => {
+  const main = readStudioText('web/main.ts');
+  const button = main.split('\n').find(line => line.includes('id="btn-gen-ai"'));
+  assert.ok(button?.includes("busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''"));
+  assert.match(main, /subscribeAidtCloudPayload\(\(\) => \{[^}]*if \(workshop && \(page === 4 \|\| page === 7\)\) render\(\);/);
+  assert.match(main, /'#btn-gen-ai'\)\?\.addEventListener\('click', \(\) => triggerGen\(true\)\)/);
+});

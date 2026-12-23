@@ -859,16 +859,15 @@ async fn stream_from_openai_compat(
     Ok(accumulated)
 }
 
-async fn stream_from_workspacex_cloud_agui(
-    state: &GatewayState,
+/// Both the regular chat UI and explicit studio model requests use the
+/// signed-in account's CopilotRuntime ingress and the same redirect policy.
+pub(crate) async fn post_cloud_agui(
+    client: &reqwest::Client,
     agui_url: &str,
     bearer: Option<&str>,
     raw_payload: &Value,
-    message_id: &str,
-    tx: &mpsc::Sender<Result<Bytes, std::io::Error>>,
-) -> Result<String, String> {
-    let mut req = state
-        .client
+) -> Result<reqwest::Response, String> {
+    let mut req = client
         .post(agui_url)
         .timeout(Duration::from_secs(210))
         .header(header::ACCEPT, "text/event-stream")
@@ -886,8 +885,7 @@ async fn stream_from_workspacex_cloud_agui(
             "{}/copilotkit/agui",
             agui_url.trim_end_matches("/api/copilotkit/agent/default/run")
         );
-        let mut retry_req = state
-            .client
+        let mut retry_req = client
             .post(&fallback_url)
             .timeout(Duration::from_secs(210))
             .header(header::ACCEPT, "text/event-stream")
@@ -907,6 +905,18 @@ async fn stream_from_workspacex_cloud_agui(
         ));
     }
 
+    Ok(resp)
+}
+
+async fn stream_from_workspacex_cloud_agui(
+    state: &GatewayState,
+    agui_url: &str,
+    bearer: Option<&str>,
+    raw_payload: &Value,
+    message_id: &str,
+    tx: &mpsc::Sender<Result<Bytes, std::io::Error>>,
+) -> Result<String, String> {
+    let resp = post_cloud_agui(&state.client, agui_url, bearer, raw_payload).await?;
     let mut accumulated = String::new();
     let mut buf = Vec::<u8>::new();
     let mut byte_stream = resp.bytes_stream();

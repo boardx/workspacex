@@ -10,6 +10,8 @@ import { openStepMethodModal, renderAcademyPage, renderAcademyConceptChipsHtml, 
 import { narratorVoice, narratorSelectHtml, narratorSelectLightHtml, isCloudVoiceId, setCloudVoiceReady, isCloudVoiceReady, FacilitatorVoiceController, startPushToTalkRecording, type PushToTalkSession, type VoiceStatus } from './voice';
 import {
   STEP_ACTIVITIES,
+  AUDIO_FILE_ACCEPT,
+  transcribeAudioFile,
   compressImageFileToDataUrl,
   detectTimerRequestFromText,
   getStepActivitySpec,
@@ -59,6 +61,7 @@ import { createPersonaGeneration } from './personaGeneration';
 import {
   getActiveAidtCloudPayload,
   injectCloudPolicyIntoSerializedBody,
+  managedAidtRequest,
   installAidtCloudPolicyBridge,
   resolveCloudBlockedToastMessage,
   subscribeAidtCloudPayload,
@@ -984,6 +987,7 @@ const step2QuoteHintById = new Map<string, { quote: string; reason: string; aiPo
 const step2DiscoveryUnlockedIds = new Set<string>();
 let step2MagicBusy = false;
 let step2AudioUploadBusy = false;
+let composerAudioBusy = false;
 let step2DocUploadBusy = false;
 let step3PortraitBusy = false;
 let step3PortraitBusyId: string | null = null;
@@ -1200,12 +1204,14 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const langInjectedBody = injectActiveLangIntoWorkshopBody(url, options?.method, options?.body);
   const nextBody = injectCloudPolicyIntoSerializedBody(url, options?.method, langInjectedBody);
   try {
-    const res = await fetch(resolveApiUrl(url), {
+    const path = resolveApiUrl(url);
+    const init = {
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       ...options,
       ...(nextBody !== undefined ? { body: nextBody } : {}),
-    });
+    };
+    const res = await (managedAidtRequest(path, init) ?? fetch(path, init));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const blockedMsg = resolveCloudBlockedToastMessage(res.status, data);
@@ -1279,6 +1285,12 @@ async function downloadPdfFromHtml(
     if (statusEl) statusEl.textContent = t(`导出失败：${msg}`, `Export failed: ${msg}`);
     throw err;
   }
+}
+
+// The managed model accepts text and transcripts. Its prototype visuals
+// must come from uploads, including when the local image engine is installed.
+function prototypeRequiresUpload(): boolean {
+  return engineStatus.mode === 'cloud-web' || getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud';
 }
 
 function currentEnginePayload() {
@@ -1602,6 +1614,8 @@ function launchStepActivityTimer(
   overrides?: ActivityRoundOverrides
 ) {
   if (!workshop || stepIdx < 0 || stepIdx > 5) return;
+  const ownerId = workshop.id;
+  const isCurrent = () => workshop?.id === ownerId && page === stepIdx;
   const spec = getStepActivitySpec(stepIdx);
   const st = workshop.steps[stepIdx];
   const durationSeconds = customSeconds || spec.defaultSeconds;
@@ -1625,6 +1639,7 @@ function launchStepActivityTimer(
 
   openActivityTimerModal({
     stepIndex: stepIdx,
+    isCurrent,
     title,
     guideTip: overrides?.guideTip || spec.guideTip,
     photoPrompt: overrides?.photoPrompt || spec.photoPrompt,
@@ -1644,15 +1659,15 @@ function launchStepActivityTimer(
       }
     },
     onSaveTranscript: async (transcript) => {
-      if (!workshop) return;
-      const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/${stepIdx}/action`, {
+      if (!isCurrent()) return;
+      const res = await api<{ workshop: Workshop }>(`/api/workshops/${ownerId}/steps/${stepIdx}/action`, {
         method: 'POST',
         body: JSON.stringify({
           action: 'save_activity_transcript',
           transcript,
         }),
       });
-      workshop = res.workshop;
+      if (isCurrent()) workshop = res.workshop;
     },
     onUploadPhoto: async (file) => {
       const all = await uploadBoardPhotoForStep(stepIdx, file);
@@ -1669,7 +1684,7 @@ function launchStepActivityTimer(
       return (workshop.steps[stepIdx]?.boardPhotos || []).filter((p) => !priorPhotoIds.has(p.id));
     },
     onSummarize: async (transcript, elapsedSeconds, actTitle, onProgress, roundPhotoIds) => {
-      if (!workshop) return '';
+      if (!workshop || !isCurrent()) return '';
       const startRes = await api<{ workshop?: Workshop; jobId?: string; async?: boolean }>(
         `/api/workshops/${workshop.id}/steps/${stepIdx}/action`,
         {
@@ -1697,6 +1712,7 @@ function launchStepActivityTimer(
         finalWs = done.workshop;
         summaryText = done.summary || '';
       }
+      if (!isCurrent()) return '';
       if (finalWs) {
         workshop = finalWs;
         render();
@@ -4086,7 +4102,7 @@ function renderOverview() {
     if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
     if (nextStepTarget === 2) return t('基于访谈综合用户画像并迭代完善，再定义开放式 HMW 设计挑战。', 'Synthesize & refine user personas, then define your HMW challenge.');
     if (nextStepTarget === 3) return t('依次完成 Crazy 8s、白板风暴与 SCAMPER，拍照投票选出最佳方案。', 'Run Crazy 8s, Brainstorm & SCAMPER, upload board photos and pick top idea.');
-    if (nextStepTarget === 4 && engineStatus.mode === 'cloud-web') return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
+    if (nextStepTarget === 4 && prototypeRequiresUpload()) return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
     if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
     if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
     return t('核验前 6 步全部产物，一键整合生成六章图文项目报告并导出 PDF。', 'Synthesize Steps 01–06 into a complete 6-chapter illustrated PDF report.');
@@ -4660,7 +4676,7 @@ function renderStage() {
       ];
     }
     if (idx === 4) {
-      const uploadOnly = engineStatus.mode === 'cloud-web';
+      const uploadOnly = prototypeRequiresUpload();
       const hasPlan = Boolean(
         (st.storyboardFrames?.length || 0) > 0 ||
           (st.storyboardGallery?.length || 0) > 0 ||
@@ -4837,7 +4853,7 @@ function renderStage() {
             <div class="turn-head">
               <span class="avatar">AI</span>
               <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
-              <span class="ai-badge">${engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
+              <span class="ai-badge">${getActiveAidtCloudPayload() ? t('已选择云模型', 'Cloud selected') : engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
             </div>
             ${
               idx === 1
@@ -4935,7 +4951,7 @@ function renderStage() {
             </div>`;
           })()}
           <textarea id="chat-input" data-step="${idx}" aria-label="${t('发送消息给 AIDT', 'Send message to AIDT')}" placeholder="${t('输入小组讨论内容或粘贴图片…（Enter 发送，Shift+Enter 换行）', 'Type discussion or paste images… (Enter to send)')}" ${busy ? 'disabled' : ''}></textarea>
-          <div class="composerbar">
+          <div class="composerbar" style="flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:6px">
               ${(() => {
                 const maxImgs = getMaxComposerImages();
@@ -4952,7 +4968,9 @@ function renderStage() {
             </div>
             <small>${busy ? t('正在调用本地 Ollama 模型…', 'Calling local Ollama model…') : `AIDT · ${escapeHtml(stepTitle)}`}</small>
             <div class="composer-send-group">
-              <button id="btn-ptt" class="ptt-btn" type="button" aria-label="${t('语音输入发给引导师', 'Voice input to facilitator')}" title="${t('单击开始连续录音（再点发送），也支持长按松开发送', 'Click to start/stop recording, or hold and release to send')}" ${busy ? 'disabled' : ''}>
+              <input id="composer-audio-input" type="file" accept="${AUDIO_FILE_ACCEPT}" hidden />
+              <button id="btn-composer-audio" class="ghost" type="button" style="font-size:12px;padding:6px 10px" title="${t('上传录音并转写，核对后发送', 'Transcribe a recording and review before sending')}">${composerAudioBusy ? t('正在转写…', 'Transcribing…') : t('🎵 上传录音', '🎵 Upload Audio')}</button>
+              <button id="btn-ptt" class="ptt-btn" type="button" aria-label="${t('语音输入发给引导师', 'Voice input to facilitator')}" title="${t('单击开始连续录音（再点发送），也支持长按松开发送', 'Click to start/stop recording, or hold and release to send')}" ${busy || composerAudioBusy ? 'disabled' : ''}>
                 <span class="ptt-btn-dot" aria-hidden="true"></span>
                 <span class="ptt-btn-label">🎙 ${t('语音说话', 'Voice')}</span>
               </button>
@@ -5177,7 +5195,7 @@ function renderStage() {
     aiDiv.innerHTML = `
       <div class="turn-head">
         <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
-        ${n.aiPowered ? `<span class="ai-badge">${t('本地模型生成', 'Local AI')}</span>` : ''}
+        ${n.aiPowered ? `<span class="ai-badge">${t('模型生成', 'AI generated')}</span>` : ''}
       </div>
       <p>${escapeHtml(n.reply)}</p>
     `;
@@ -5696,6 +5714,38 @@ function renderStage() {
     );
   }
 
+  const audioBtn = appEl.querySelector<HTMLButtonElement>('#btn-composer-audio')!;
+  const audioFile = appEl.querySelector<HTMLInputElement>('#composer-audio-input')!;
+  const ownerId = workshop.id;
+  const isCurrent = () => workshop?.id === ownerId && page === idx;
+  if (composerAudioBusy) sendBtn.disabled = true;
+  audioBtn.disabled = input.disabled || composerAudioBusy;
+  audioBtn.onclick = () => {
+    if (pttState === 'idle') audioFile.click();
+    else showToast(t('请先结束当前录音', 'Finish the current recording first'), 'warn');
+  };
+  audioFile.onchange = async () => {
+    const file = audioFile.files?.[0];
+    audioFile.value = '';
+    if (!file || busy || composerAudioBusy || pttState !== 'idle' || !isCurrent() || input.disabled) return;
+    composerAudioBusy = true;
+    render();
+    try {
+      const text = await transcribeAudioFile(file);
+      // Status updates can replace the composer, so use the current draft, never the old DOM.
+      const draft = appEl.querySelector<HTMLTextAreaElement>('#chat-input');
+      if (!isCurrent() || !draft || draft.dataset.step !== String(idx)) return;
+      draft.value = draft.value.trim() ? `${draft.value.trim()}\n${text}` : text;
+      draft.dispatchEvent(new Event('input'));
+      showToast(t('录音已转写，请核对后发送。', 'Audio transcribed. Review before sending.'));
+    } catch (err) {
+      if (isCurrent()) showToast((err as Error).message, 'error');
+    } finally {
+      composerAudioBusy = false;
+      render();
+    }
+  };
+
   const send = () => submitStepMessage(idx, input);
   sendBtn.addEventListener('click', send);
   input.addEventListener('keydown', (e) => {
@@ -6134,7 +6184,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       const audioFileInput = document.createElement('input');
       audioFileInput.type = 'file';
-      audioFileInput.accept = 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.webm,.flac,.wma,.amr,.mp4,.mov';
+      audioFileInput.accept = AUDIO_FILE_ACCEPT;
       audioFileInput.style.display = 'none';
       const uploadAudioBtn = document.createElement('button');
       uploadAudioBtn.type = 'button';
@@ -6257,101 +6307,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       audioFileInput.onchange = async () => {
         const file = audioFileInput.files?.[0];
         audioFileInput.value = '';
-        if (!file) return;
-        if (file.size > 45 * 1024 * 1024) {
-          showToast(t('单个音频文件请控制在 45 MB 以内', 'Audio file must be under 45 MB'), 'warn');
-          return;
-        }
+        if (!file || step2AudioUploadBusy || !inCurrentInterview()) return;
         step2AudioUploadBusy = true;
         render();
         try {
-          // Decode audio client-side into 16kHz mono 16-bit PCM WAV so MP3/M4A/WAV/OGG/WebM/FLAC
-          // work reliably on both Windows and macOS without requiring external ffmpeg!
-          let dataUrl = '';
-          try {
-            const arrBuf = await file.arrayBuffer();
-            const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-            if (AC) {
-              const ctx = new AC();
-              try {
-                const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
-                const targetRate = 16000;
-                const srcRate = decoded.sampleRate || 44100;
-                const nCh = decoded.numberOfChannels || 1;
-                const srcLen = decoded.length;
-                const mono = new Float32Array(srcLen);
-                for (let c = 0; c < nCh; c++) {
-                  const ch = decoded.getChannelData(c);
-                  for (let i = 0; i < srcLen; i++) mono[i] += ch[i] / nCh;
-                }
-                const outLen = Math.max(1, Math.round((srcLen * targetRate) / srcRate));
-                const pcm16 = new Int16Array(outLen);
-                const ratio = srcRate / targetRate;
-                for (let i = 0; i < outLen; i++) {
-                  const pos = i * ratio;
-                  const idx0 = Math.floor(pos);
-                  const idx1 = Math.min(srcLen - 1, idx0 + 1);
-                  const frac = pos - idx0;
-                  const sample = mono[idx0] * (1 - frac) + mono[idx1] * frac;
-                  pcm16[i] = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
-                }
-                const wavBuf = new ArrayBuffer(44 + pcm16.byteLength);
-                const view = new DataView(wavBuf);
-                const writeStr = (off: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
-                writeStr(0, 'RIFF');
-                view.setUint32(4, 36 + pcm16.byteLength, true);
-                writeStr(8, 'WAVE');
-                writeStr(12, 'fmt ');
-                view.setUint32(16, 16, true);
-                view.setUint16(20, 1, true);
-                view.setUint16(22, 1, true);
-                view.setUint32(24, targetRate, true);
-                view.setUint32(28, targetRate * 2, true);
-                view.setUint16(32, 2, true);
-                view.setUint16(34, 16, true);
-                writeStr(36, 'data');
-                view.setUint32(40, pcm16.byteLength, true);
-                new Uint8Array(wavBuf, 44).set(new Uint8Array(pcm16.buffer));
-                const bytes = new Uint8Array(wavBuf);
-                let bin = '';
-                const chunk = 0x8000;
-                for (let i = 0; i < bytes.length; i += chunk) {
-                  bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-                }
-                dataUrl = `data:audio/wav;base64,${btoa(bin)}`;
-              } finally {
-                void ctx.close().catch(() => {});
-              }
-            }
-          } catch {
-            // Fallback to raw file upload (handled by macOS afconvert / ffmpeg on server)
-          }
-          if (!dataUrl) {
-            dataUrl = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result || ''));
-              reader.onerror = () => reject(new Error(t('读取音频文件失败', 'Failed to read audio file')));
-              reader.readAsDataURL(file);
-            });
-          }
-          const res = await fetch(resolveApiUrl('/api/voice/stt'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ audioBase64: dataUrl, lang: isEn() ? 'en' : 'zh' }),
-          });
-          if (!res.ok) {
-            const errJson = await res.json().catch(() => ({} as any));
-            throw new Error(errJson?.error || `HTTP ${res.status}`);
-          }
-          const sttData = (await res.json()) as { text?: string };
-          const text = String(sttData?.text || '').trim();
-          if (!text) {
-            showToast(t('音频已处理，但未识别到清晰人声，请检查音频内容或尝试转为 WAV/MP3 后重试', 'No clear speech detected in audio'), 'warn', 4500);
-          } else {
-            const saved = await persistInterviewDraft(appendTranscript(text), true);
-            if (!saved || !inCurrentInterview()) return;
-            showToast(t(`✓ 已完成「${file.name}」转写（共 ${text.length} 字）并填入文本框`, `✓ Transcribed "${file.name}" (${text.length} chars)`), 'ok', 4000);
-          }
+          const text = await transcribeAudioFile(file);
+          if (!inCurrentInterview()) return;
+          const saved = await persistInterviewDraft(appendTranscript(text), true);
+          if (!saved || !inCurrentInterview()) return;
+          showToast(t(`✓ 已完成「${file.name}」转写（共 ${text.length} 字）并填入文本框`, `✓ Transcribed "${file.name}" (${text.length} chars)`), 'ok', 4000);
         } catch (err) {
           showToast((err as Error).message || t('录音文件转写失败', 'Failed to transcribe audio file'), 'error', 5000);
         } finally {
@@ -7541,7 +7505,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
   // Step 05: Guided 4-Step SD Prototype Studio (Scenario -> Style -> SD Generate -> Chat Iterate & Gallery Pick)
   if (idx === 4) {
-    const uploadOnly = engineStatus.mode === 'cloud-web';
+    const uploadOnly = prototypeRequiresUpload();
     // 4 Prototype Modes (Storyboard / PPT Pitch Deck / 3D Product / UI Interface) — all can be generated multiple times and co-exist on Card 5-1
     const SCENARIOS = [
       { id: 'storyboard', label: t('🎬 Storyboard 故事板', '🎬 Storyboard') },
@@ -9763,7 +9727,7 @@ async function triggerStep5FormaGenerate(
 }
 
 async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, opts?: { fromVoice?: boolean }) {
-  if (!workshop || busy) return;
+  if (!workshop || busy || composerAudioBusy) return;
   if (dirtyCard) {
     showToast(t('请先保存右侧模板修改', 'Please save edits on the artifact card first'), 'warn');
     return;
@@ -9774,9 +9738,8 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     input.focus();
     return;
   }
-  // Web workshops store prototype notes as text. A mention of a UI or frame
-  // must not consume the message by dispatching an unsupported desktop job.
-  const localPrototype = stepIndex === 4 && engineStatus.mode !== 'cloud-web';
+  // A mention of a UI or frame in a transcript must not dispatch an unsupported image job.
+  const localPrototype = stepIndex === 4 && !prototypeRequiresUpload();
   // In Step 05, if Storyboard mode is active and user asks to tweak a specific frame (e.g. "第2格改成暖光"), regenerate that frame!
   if (
     localPrototype &&
@@ -10137,7 +10100,7 @@ function renderReportPage() {
             <div class="turn-head">
               <span class="avatar">AI</span>
               <strong>${t('AIDT · 生成项目报告', 'AIDT · Project Report')}</strong>
-              <span class="ai-badge">${engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模式', 'Offline Mode')}</span>
+              <span class="ai-badge">${getActiveAidtCloudPayload() ? t('已选择云模型', 'Cloud selected') : engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模式', 'Offline Mode')}</span>
             </div>
             <p>${t(`已核验第 01–06 步成果（前 6 步已确认 ${count} / 6），当前为第 07 步。系统会将各步已确认卡片映射到项目报告大纲，并引导补充缺失事实。`, `Verified outputs from Steps 01–06 (${count} / 6 prerequisites confirmed) for Step 07. Confirmed cards will be mapped to the project report outline, with prompts for any missing facts.`)}</p>
           </div>
@@ -10160,8 +10123,8 @@ function renderReportPage() {
             <strong>${t('生成完整图文项目总结报告（默认导出 PDF）', 'Generate Illustrated Project Report (PDF Default)')}</strong>
             <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成可打印或另存为 PDF 的 A4 图文报告。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
             <div class="actions">
-              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || !engineStatus.ok ? 'disabled' : ''}>
-                ${busy ? t('本地模型撰写并生成 PDF 中…', 'Writing & Building PDF…') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
+              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
+                ${busy ? t('模型撰写并生成 PDF 中…', 'Writing & Building PDF…') : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
               </button>
               <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
             </div>
@@ -11483,7 +11446,11 @@ function applyStudioLanguage(next: Lang, opts?: { notifyParent?: boolean }) {
 
 async function init() {
   installAidtCloudPolicyBridge();
-  subscribeAidtCloudPayload(() => renderTopbar());
+  subscribeAidtCloudPayload(() => {
+    // The active page can change its available actions without navigation.
+    if (workshop && (page === 4 || page === 7)) render();
+    else renderTopbar();
+  });
   if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
     try {
       window.parent.postMessage({ type: AIDT_LOCALE_READY_MESSAGE_TYPE }, '*');
