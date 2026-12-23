@@ -9779,6 +9779,8 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     return;
   }
   // Optimistic UI: clear composer immediately and render the sent user bubble + AI loading indicator
+  const ownerId = workshop.id;
+  const sentDraft = input.value;
   input.value = '';
   composerDrafts[stepIndex] = '';
   pendingComposerImages.delete(stepIndex);
@@ -9849,6 +9851,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     } else {
       res = startRes as { workshop: Workshop; reply?: string; generateDiscoveryCard?: boolean };
     }
+    if (workshop?.id !== ownerId) return;
     workshop = res.workshop;
     succeeded = true;
     if (res.generateDiscoveryCard) {
@@ -9861,8 +9864,14 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
       maybeAutoTriggerTimerFromReply(stepIndex, res.reply);
     }
   } catch (err) {
-    // Restore unsent text into composer so user never loses pasted/typed content on error
-    composerDrafts[stepIndex] = msg;
+    if (workshop?.id !== ownerId) return;
+    // Optimistic rendering detached the original textarea. The next render snapshots
+    // the live one, so restore both without replacing a draft entered meanwhile.
+    const live = appEl.querySelector<HTMLTextAreaElement>(`#chat-input[data-step="${stepIndex}"]`);
+    if (!succeeded && !composerDrafts[stepIndex] && !live?.value) {
+      composerDrafts[stepIndex] = sentDraft;
+      if (live) live.value = sentDraft;
+    }
     showToast((err as Error).message, 'error');
   } finally {
     pendingUserMessage = null;

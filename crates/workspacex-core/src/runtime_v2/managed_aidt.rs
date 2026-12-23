@@ -39,6 +39,12 @@ fn completed_answer(stream: &str) -> Result<String, &'static str> {
         }
         let event: Value = serde_json::from_str(data).map_err(|_| "CLOUD_STREAM_INVALID")?;
         match event["type"].as_str() {
+            Some("CUSTOM")
+                if event["name"] == "model_resolved"
+                    && event["value"]["target"] == "cloud-unavailable" =>
+            {
+                return Err("CLOUD_AGENT_UNAVAILABLE")
+            }
             Some("RUN_ERROR") => return Err("CLOUD_RUN_ERROR"),
             // Cancelled and approval-pending runs also emit RUN_FINISHED.
             // Only a committed turn identifies the final assistant message(s).
@@ -85,14 +91,92 @@ fn completed_answer(stream: &str) -> Result<String, &'static str> {
     Ok(answer.trim().to_string())
 }
 
+fn reported_tokens(data: &Value) -> Option<u64> {
+    let current = &data["current"];
+    let calls = current["callCount"].as_u64()?;
+    if calls == 0
+        || current["reportedCalls"].as_u64()? != calls
+        || current["unknownCalls"].as_u64()? != 0
+        || data["unsettledDispatchIntents"].as_u64()? != 0
+    {
+        return None;
+    }
+    current["totalTokens"]
+        .as_str()?
+        .parse::<u64>()
+        .ok()
+        .filter(|n| *n > 0)
+}
+
+// Each turn creates a new thread. Only the server's chat_thread_id identifies
+// that turn in the signed-in user's usage ledger, never the client run id.
+async fn thread_usage(
+    client: &reqwest::Client,
+    origin: &str,
+    auth: &str,
+    stream: &str,
+    start: &str,
+) -> Option<u64> {
+    let id = stream.lines().find_map(|l| {
+        let ev: Value = serde_json::from_str(l.trim().strip_prefix("data:")?).ok()?;
+        if ev["type"] != "CUSTOM" || ev["name"] != "chat_thread_id" {
+            return None;
+        }
+        ev["value"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty() && s.len() <= 200)
+            .map(str::to_owned)
+    })?;
+    let end = crate::local_api::iso8601_after_secs(60);
+    let response = client
+        .get(format!("{origin}/api/billing/usage"))
+        .header(header::AUTHORIZATION, auth)
+        .query(&[
+            ("start", start),
+            ("end", end.as_str()),
+            ("timezone", "UTC"),
+            ("threadId", id.as_str()),
+        ])
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    reported_tokens(&response.json::<Value>().await.ok()?)
+}
+
+fn check_budget(
+    budget: &crate::policy::MonthlyTokenBudget,
+    input_bytes: usize,
+) -> Result<(), &'static str> {
+    let prompt_tokens = super::extract_openai_usage_tokens(&Value::Null, input_bytes);
+    if budget
+        .limit_tokens
+        .is_some_and(|limit| budget.used_tokens.saturating_add(prompt_tokens) >= limit)
+    {
+        return Err("MONTHLY_TOKEN_BUDGET_EXCEEDED");
+    }
+    Ok(())
+}
+
 pub(super) async fn invoke(
     state: &GatewayState,
     headers: &HeaderMap,
     payload: &CapabilityInvokePayload,
-) -> Result<String, &'static str> {
+) -> Result<(String, u64, bool), &'static str> {
     if payload.capability != "text.generate" {
         return Err("MANAGED_TEXT_ONLY");
     }
+    let body = request_body(&payload.input)?;
+    let prompt_bytes = body["messages"][0]["content"]
+        .as_str()
+        .unwrap_or_default()
+        .len();
+    // Do not allow overlapping managed calls to spend the same remaining budget.
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = TURN.lock().await;
+    check_budget(&state.policy.get_policy().await.budget, prompt_bytes)?;
     let account = state.runtime_mode.read().await;
     if state.is_isolated()
         || !account.is_official_cloud_origin()
@@ -101,12 +185,13 @@ pub(super) async fn invoke(
     {
         return Err("SIGN_IN_REQUIRED");
     }
-    let url = format!("{}/api/copilotkit/agent/default/run", account.cloud_origin);
+    let origin = account.cloud_origin.clone();
+    let url = format!("{origin}/api/copilotkit/agent/default/run");
     drop(account);
     let auth = headers[header::AUTHORIZATION]
         .to_str()
         .map_err(|_| "SIGN_IN_REQUIRED")?;
-    let body = request_body(&payload.input)?;
+    let start = crate::local_api::now_iso8601();
     let response = crate::copilot_stream::post_cloud_agui(&state.client, &url, Some(auth), &body)
         .await
         .map_err(|err| {
@@ -117,12 +202,45 @@ pub(super) async fn invoke(
             }
         })?;
     let data = response.text().await.map_err(|_| "CLOUD_STREAM_INVALID")?;
-    completed_answer(&data)
+    let answer = completed_answer(&data);
+    let usage = thread_usage(&state.client, &origin, auth, &data, &start).await;
+    // Follow the existing cloud runtime estimate when the ledger is delayed.
+    // Include both input and output. Never treat missing usage as zero.
+    let estimate = super::extract_openai_usage_tokens(
+        &Value::Null,
+        prompt_bytes.saturating_add(answer.as_ref().map(|s| s.len()).unwrap_or(0)),
+    );
+    let tokens = usage.unwrap_or(estimate);
+    state
+        .policy
+        .record_token_usage(tokens)
+        .await
+        .map_err(|_| "MANAGED_TOKEN_BUDGET_UNAVAILABLE")?;
+    Ok((answer?, tokens, usage.is_none()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn budget_allows_metered_turns_and_rejects_insufficient_balance() {
+        let mut budget = crate::policy::MonthlyTokenBudget {
+            limit_tokens: Some(20),
+            ..Default::default()
+        };
+        assert!(check_budget(&budget, 16).is_ok());
+        budget.used_tokens = 16;
+        assert_eq!(
+            check_budget(&budget, 16),
+            Err("MONTHLY_TOKEN_BUDGET_EXCEEDED")
+        );
+        let mut totals = json!({"unsettledDispatchIntents":0,"current":{"callCount":2,"reportedCalls":2,"unknownCalls":0,"totalTokens":"304"}});
+        assert_eq!(reported_tokens(&totals), Some(304));
+        totals["current"]["reportedCalls"] = json!(1);
+        assert_eq!(reported_tokens(&totals), None);
+        assert_eq!(reported_tokens(&Value::Null), None);
+    }
+
     #[tokio::test]
     async fn managed_aidt_requires_real_session_consent_and_unlocked_policy() {
         let client = reqwest::Client::new();

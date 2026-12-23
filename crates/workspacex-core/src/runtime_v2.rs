@@ -1880,18 +1880,14 @@ pub(crate) async fn invoke_capability_with_session(
         {
             return denied("CLOUD_AUTHORIZATION_REQUIRED");
         }
-        // Managed AG-UI does not supply billable token counts. A client-side
-        // token cap cannot safely be charged from an estimate.
-        if policy_opt.as_ref().is_some_and(|p| p.budget.limit_tokens.is_some()) {
-            return denied("MANAGED_TOKEN_BUDGET_UNAVAILABLE");
-        }
         let Some((state, headers)) = session else { return denied("SIGN_IN_REQUIRED"); };
-        let text = match managed_aidt::invoke(state, headers, &payload).await {
+        let (text, tokens, estimated) = match managed_aidt::invoke(state, headers, &payload).await {
             Ok(t) => t,
             Err(code) => return denied(code),
         };
         let mut result = json!({
             "ok": true, "capability": payload.capability, "output": {"text": text},
+            "usage": {"total_tokens": tokens, "estimated": estimated},
             "provenance": build_provenance("cloud-only", "cloud", false, true,
                 managed_aidt::MODEL, "managed", "workspacex-agui"),
             "latencyMs": started.elapsed().as_millis(),

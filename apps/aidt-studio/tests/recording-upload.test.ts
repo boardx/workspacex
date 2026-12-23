@@ -15,6 +15,7 @@ const transcript = () => document.querySelector<HTMLTextAreaElement>('#act-trans
 
 afterEach(() => {
   button('done')?.click();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
@@ -113,3 +114,63 @@ test('normalizes stereo audio to 16 kHz PCM16 mono and sends through the embedde
   expect(data.getInt16(44, true)).toBe(32767);
   expect(data.getInt16(46, true)).toBe(10922);
 });
+
+test('a failed send restores the recording transcript in the replacement composer and respects newer drafts', async () => {
+  setLang('zh');
+  vi.stubGlobal('scrollTo', vi.fn());
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  document.body.innerHTML = '<header id="topbar"></header><aside id="engine-drawer"></aside><main id="app"></main>';
+  location.hash = 'step-1';
+  const workshop = {
+    id: 'demo', title: '测试', engine: { lang: 'zh', model: 'test', port: 11434 },
+    steps: Array.from({ length: 6 }, () => ({ fields: {}, notes: [], ideas: { phase: 'start' } })),
+    artifacts: { saved: [], drafts: [] }, report: {},
+  };
+  const other = { ...workshop, id: 'other', title: '另一个项目', updatedAt: new Date().toISOString(), confirmedCount: 0 };
+  let fail!: () => void;
+  const messages = vi.fn(() => new Promise<Response>(resolve => {
+    fail = () => resolve(Response.json({ error: 'send failed' }, { status: 503 }));
+  }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/message')) return messages();
+    if (url.endsWith('/voice/stt')) return Response.json({ text: '我们想访谈果农' });
+    const active = url.includes('/workshops/other') ? other : workshop;
+    return Response.json({ ok: true, models: [], workshops: [other], active, workshop: active });
+  }));
+  await import('../web/main');
+  const input = () => document.querySelector<HTMLTextAreaElement>('#chat-input')!;
+  const send = () => document.querySelector<HTMLButtonElement>('#btn-send')!.click();
+  await vi.waitFor(() => expect(input()).toBeTruthy());
+  const audio = document.querySelector<HTMLInputElement>('#composer-audio-input')!;
+  Object.defineProperty(audio, 'files', { value: [new File(['recording'], 'voice.wav')] });
+  audio.dispatchEvent(new Event('change'));
+  await vi.waitFor(() => expect(input().value).toBe('我们想访谈果农'));
+  const original = input();
+  send();
+  expect(input()).not.toBe(original);
+  expect(input().value).toBe('');
+  fail();
+  await vi.waitFor(() => expect(input().value).toBe('我们想访谈果农'));
+  send();
+  expect(messages).toHaveBeenCalledTimes(2);
+  input().value = '稍后补充的内容';
+  input().dispatchEvent(new Event('input'));
+  fail();
+  await vi.waitFor(() => expect(input().disabled).toBe(false));
+  expect(input().value).toBe('稍后补充的内容');
+  send();
+  expect(messages).toHaveBeenCalledTimes(3);
+  window.dispatchEvent(new MessageEvent('message', {
+    origin: location.origin, data: { type: 'workspacex:aidt:navigate', view: 'workshop' },
+  }));
+  await vi.waitFor(() => expect(document.querySelector('[data-enter-ws="other"]')).toBeTruthy());
+  document.querySelector<HTMLButtonElement>('[data-enter-ws="other"]')!.click();
+  await vi.waitFor(() => expect(document.querySelector('#app [data-step="0"]')).toBeTruthy());
+  document.querySelector<HTMLButtonElement>('#app [data-step="0"]')!.click();
+  await vi.waitFor(() => expect(input()?.disabled).toBe(true));
+  fail();
+  await vi.waitFor(() => expect(input().disabled).toBe(false));
+  expect(input().value).toBe('');
+  location.hash = '';
+}, 20_000);

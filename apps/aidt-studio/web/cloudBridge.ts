@@ -199,7 +199,8 @@ export function resolveCloudBlockedToastMessage(status: number, data: unknown): 
   if (!err.startsWith('cloud_execution_blocked') && !code.startsWith('cloud_execution_blocked')) return null;
   const msg = typeof data.message === 'string' ? data.message.trim() : '';
   if (/SIGN_IN_REQUIRED|CLOUD_SESSION_REJECTED/.test(msg)) return t('请重新登录 WorkspaceX 并确认云端模型授权。', 'Sign in to WorkspaceX again and confirm cloud access.');
-  if (msg.includes('MANAGED_TOKEN_BUDGET_UNAVAILABLE')) return t('组织托管模型未提供用量统计，无法核算客户端额度。请选用支持额度统计的模型。', 'This managed model cannot report token usage for your configured budget.');
+  if (msg.includes('MANAGED_TOKEN_BUDGET_UNAVAILABLE')) return t('无法保存客户端额度记录，请检查本机存储。', 'Could not save the local usage record. Check device storage.');
+  if (msg.includes('MONTHLY_TOKEN_BUDGET_EXCEEDED')) return t('本月剩余额度不足，录音转写已保留。', 'Insufficient monthly budget. Your transcript has been retained.');
   if (msg.includes('CLOUD_ENDPOINT_UNCONFIGURED')) return t('未配置所选模型的服务地址。在客户端可选择「组织托管云模型」。', 'No endpoint is configured for this model. Select the organization model in the desktop app.');
   if (msg.includes('MANAGED_TEXT_ONLY')) return t('组织托管模型只接受文本和录音转写内容，图片未发送。', 'The managed model accepts text or transcripts only. No images were sent.');
   if (/CLOUD_(RUN_ERROR|STREAM_INVALID|OUTPUT_INCOMPLETE|AGENT_UNAVAILABLE)/.test(msg)) return t('云端没有返回完整结果，请稍后重试。', 'Cloud output was incomplete. Please retry.');
