@@ -290,7 +290,6 @@ pub fn parse_sse_chat_response(body: &str) -> Result<String, String> {
     }
 
     let mut collected = String::new();
-    let mut run_error: Option<String> = None;
 
     for line in body.lines() {
         let line = line.trim();
@@ -306,6 +305,15 @@ pub fn parse_sse_chat_response(body: &str) -> Result<String, String> {
         };
         let ev_type = ev.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match ev_type {
+            // The chat UI displays setup notices as assistant messages. They are
+            // not model output and must never become a workshop artifact.
+            "CUSTOM"
+                if ev.get("name").and_then(Value::as_str) == Some("model_resolved")
+                    && ev.pointer("/value/target").and_then(Value::as_str)
+                        == Some("cloud-unavailable") =>
+            {
+                return Err("WorkspaceX cloud model is unavailable".to_string());
+            }
             "TEXT_MESSAGE_CONTENT" => {
                 if let Some(delta) = ev.get("delta").and_then(|v| v.as_str()) {
                     collected.push_str(delta);
@@ -317,7 +325,7 @@ pub fn parse_sse_chat_response(body: &str) -> Result<String, String> {
                     .or_else(|| ev.get("error"))
                     .and_then(|v| v.as_str())
                     .unwrap_or("WorkspaceX gateway stream error");
-                run_error = Some(msg.to_string());
+                return Err(msg.to_string());
             }
             _ => {
                 if let Some(delta) = ev
@@ -330,11 +338,6 @@ pub fn parse_sse_chat_response(body: &str) -> Result<String, String> {
         }
     }
 
-    if let Some(err) = run_error {
-        if collected.trim().is_empty() {
-            return Err(err);
-        }
-    }
     let out = collected.trim().to_string();
     if out.is_empty() {
         return Err("WorkspaceX gateway returned no text content".to_string());
@@ -406,6 +409,27 @@ mod tests {
     use tokio::net::TcpListener;
 
     static ENV_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn unavailable_route_notices_are_not_workshop_content() {
+        let body = concat!(
+            "data: {\"type\":\"CUSTOM\",\"name\":\"model_resolved\",\"value\":{\"target\":\"cloud-unavailable\"}}\n\n",
+            "data: {\"type\":\"TEXT_MESSAGE_CONTENT\",\"delta\":\"Sign in to continue\"}\n\n",
+            "data: {\"type\":\"RUN_FINISHED\"}\n\n",
+        );
+        assert!(parse_sse_chat_response(body).is_err());
+        let available = body.replace("cloud-unavailable", "cloud");
+        assert_eq!(parse_sse_chat_response(&available).unwrap(), "Sign in to continue");
+    }
+
+    #[test]
+    fn failed_runs_never_publish_partial_text() {
+        let body = concat!(
+            "data: {\"type\":\"TEXT_MESSAGE_CONTENT\",\"delta\":\"Incomplete\"}\n\n",
+            "data: {\"type\":\"RUN_ERROR\",\"message\":\"Interrupted\"}\n\n",
+        );
+        assert_eq!(parse_sse_chat_response(body).unwrap_err(), "Interrupted");
+    }
 
     #[test]
     fn reads_model_routing_policy_json_for_plan_a_b_c_d() {
