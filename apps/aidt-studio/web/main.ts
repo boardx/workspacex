@@ -1253,6 +1253,18 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   }
 }
 
+function useNativeMacPdfSave(): boolean {
+  const ua = navigator.userAgent;
+  if (!isEmbeddedInWorkspaceX || !/Macintosh/.test(ua) || !/AppleWebKit/.test(ua)) return false;
+  // WKWebView normally omits Safari's product token. A Tauri host may customize its UA.
+  if (!/(?:Safari|Chrome|Chromium|CriOS|Edg)\//.test(ua)) return true;
+  try {
+    return '__TAURI_INTERNALS__' in window.parent || '__TAURI__' in window.parent;
+  } catch {
+    return false;
+  }
+}
+
 async function downloadPdfFromHtml(
   html: string,
   filename: string,
@@ -1268,10 +1280,11 @@ async function downloadPdfFromHtml(
       else showToast(notice, 'ok');
       return;
     }
+    const saveToDownloads = useNativeMacPdfSave();
     const res = await fetch(resolveApiUrl('/api/export/pdf'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ html, filename, format, workshopId: workshop?.id }),
+      body: JSON.stringify({ html, filename, format, workshopId: workshop?.id, saveToDownloads: saveToDownloads || undefined }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -1280,6 +1293,20 @@ async function downloadPdfFromHtml(
     const blob = await res.blob();
     if (await blob.slice(0, 5).text() !== '%PDF-') {
       throw new Error(t('服务器未返回有效的 PDF，请重试。', 'The server did not return a valid PDF.'));
+    }
+    if (saveToDownloads) {
+      // Wry can hang on a synthetic download click. Only the engine can confirm a disk write.
+      let path = '';
+      try {
+        path = decodeURIComponent(res.headers.get('X-AIDT-PDF-Path') || '');
+      } catch { /* A malformed path cannot confirm where the file was saved. */ }
+      if (!/^(?:~)?\/.+\.pdf$/i.test(path)) {
+        throw new Error(t('无法确认 PDF 已保存，请检查下载和项目文件夹。', 'Could not confirm the PDF was saved. Check Downloads and the project folder.'));
+      }
+      const notice = t(`✓ PDF 已保存至 ${path}`, `✓ PDF saved to ${path}`);
+      if (statusEl) statusEl.textContent = notice;
+      showToast(notice, 'ok', 12000);
+      return;
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -7178,7 +7205,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       box.querySelector('#btn-print-crazy8')?.addEventListener('click', () => {
         if (!workshop) return;
-        void downloadPdfFromHtml(buildCrazy8sPrintableHtml(workshop), t('Crazy-8s-八宫格速写纸.pdf', 'Crazy-8s-Worksheet.pdf'), 'a4-landscape');
+        void downloadPdfFromHtml(buildCrazy8sPrintableHtml(workshop), t('Crazy-8s-八宫格速写纸.pdf', 'Crazy-8s-Worksheet.pdf'), 'a4-landscape')
+          .catch((err: Error) => showToast(err.message, 'error'));
       });
     } else if (step4Stage === 'brainstorm') {
       box.innerHTML = `

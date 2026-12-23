@@ -787,6 +787,55 @@ async fn api_models_delete(
     }
 }
 
+// In the embedded Mac client, WKWebView's second, blob-based download can
+// block its main thread. Save the rendered bytes directly, without replacing
+// any file already in Downloads. Only report a path after the write succeeds.
+fn save_download_copy(dir: &Path, filename: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::{Error, ErrorKind, Write};
+    let name = Path::new(filename);
+    if name.file_name().and_then(|s| s.to_str()) != Some(filename)
+        || !filename.to_ascii_lowercase().ends_with(".pdf")
+        || !bytes.starts_with(b"%PDF-")
+    {
+        return Err(Error::from(ErrorKind::InvalidInput));
+    }
+    let stem = &filename[..filename.len() - 4];
+    for n in 0..1000 {
+        let path = if n == 0 {
+            dir.join(filename)
+        } else {
+            dir.join(format!("{stem} ({n}).pdf"))
+        };
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+                    let _ = fs::remove_file(&path);
+                    return Err(e);
+                }
+                return Ok(path);
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::from(ErrorKind::AlreadyExists))
+}
+
+#[test]
+fn report_download_never_replaces_an_existing_file() {
+    let dir = std::env::temp_dir().join(format!("aidt-export-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&dir).unwrap();
+    let first = save_download_copy(&dir, "报告.pdf", b"%PDF-first").unwrap();
+    let second = save_download_copy(&dir, "报告.pdf", b"%PDF-second").unwrap();
+    assert_eq!(fs::read(&first).unwrap(), b"%PDF-first");
+    assert_eq!(second, dir.join("报告 (1).pdf"));
+    assert_eq!(fs::read(second).unwrap(), b"%PDF-second");
+    assert!(save_download_copy(&dir, "../escape.pdf", b"%PDF-").is_err());
+    assert!(save_download_copy(&dir, "invalid.pdf", b"error").is_err());
+    assert!(save_download_copy(&dir.join("missing"), "error.pdf", b"%PDF-").is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
 async fn api_export_pdf(
     State(state): State<Arc<AppState>>,
     Json(body): Json<Value>,
@@ -824,6 +873,7 @@ async fn api_export_pdf(
 
     match res {
         Ok(Ok(bytes)) => {
+            let mut project_pdf = None;
             if let Some(ws_id) = workshop_id {
                 let safe_ws: String = ws_id
                     .chars()
@@ -831,12 +881,31 @@ async fn api_export_pdf(
                     .collect();
                 if !safe_ws.is_empty() {
                     let dir = state.store.output_dir.join(safe_ws);
-                    let _ = fs::create_dir_all(&dir);
-                    let _ = fs::write(dir.join(&safe_name), &bytes);
+                    let path = dir.join(&safe_name);
+                    if fs::create_dir_all(&dir).and_then(|_| fs::write(&path, &bytes)).is_ok() {
+                        project_pdf = Some(path);
+                    }
                 }
             }
             let encoded = utf8_percent_encode(&safe_name, NON_ALPHANUMERIC).to_string();
             let mut headers = HeaderMap::new();
+            if cfg!(target_os = "macos") && is_embedded_mode()
+                && body.get("saveToDownloads").and_then(Value::as_bool) == Some(true)
+            {
+                let home = std::env::var_os("HOME").map(PathBuf::from);
+                let saved = home.as_ref().filter(|_| !isolation_guard::is_isolated_mode())
+                    .and_then(|h| save_download_copy(&h.join("Downloads"), &safe_name, &bytes).ok())
+                    .or(project_pdf);
+                let Some(path) = saved else {
+                    return json_err(StatusCode::INTERNAL_SERVER_ERROR, "PDF 保存失败，请检查下载和项目目录的写入权限");
+                };
+                let display = home.as_ref().and_then(|h| path.strip_prefix(h).ok())
+                    .map(|rel| Path::new("~").join(rel)).unwrap_or(path);
+                let encoded_path = utf8_percent_encode(&display.to_string_lossy(), NON_ALPHANUMERIC).to_string();
+                if let Ok(value) = HeaderValue::from_str(&encoded_path) {
+                    headers.insert("x-aidt-pdf-path", value);
+                }
+            }
             headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             if let Ok(cd) = HeaderValue::from_str(&format!(
