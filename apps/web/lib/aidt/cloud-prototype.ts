@@ -8,7 +8,7 @@ export type StoryboardFrame = {
 export type StoryboardDeck = {
   id: string; version: number; title: string; frames: StoryboardFrame[];
 };
-export type PrototypeVersion = {
+export type AidtPrototypeImage = {
   id: string; version: number; dataUrl: string; note: string; style?: string; scenario?: string;
 };
 
@@ -73,7 +73,7 @@ function chooseDeck(step: CloudStepState, deck: StoryboardDeck | undefined) {
   step.storyboardFrames = deck?.frames || [];
 }
 
-function chooseSketch(step: CloudStepState, version: PrototypeVersion) {
+function chooseSketch(step: CloudStepState, version: AidtPrototypeImage) {
   step.selectedPrototypeId = version.id;
   step.customPrototypeImage = version.dataUrl;
   step.prototypeScenario = "app";

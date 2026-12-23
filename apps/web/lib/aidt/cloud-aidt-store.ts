@@ -11,7 +11,7 @@ import { captureTopic, saveGrid } from "./cloud-workshop-input";
 import { archiveDiscussion } from "./cloud-activity";
 import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
 import { CloudActionError, synthesizePersonas } from "./cloud-personas";
-import { applyPrototypeAction, type PrototypeVersion, type StoryboardDeck, type StoryboardFrame } from "./cloud-prototype";
+import { applyPrototypeAction, type AidtPrototypeImage, type StoryboardDeck, type StoryboardFrame } from "./cloud-prototype";
 
 export interface CloudStepNote {
   value: string;
@@ -90,7 +90,7 @@ export interface CloudStepState {
   activeStoryboardId?: string;
   prototypeScenario?: string;
   prototypeStyle?: string;
-  prototypeGallery?: PrototypeVersion[];
+  prototypeGallery?: AidtPrototypeImage[];
   selectedPrototypeId?: string;
   forma3dGallery?: Array<{ id: string; dataUrl: string; title?: string }>;
   storyApproved: boolean;

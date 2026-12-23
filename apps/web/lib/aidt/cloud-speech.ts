@@ -136,7 +136,7 @@ async function recognize(
       "--sense-voice-model=" + engine.model, "--tokens=" + engine.tokens,
       "--sense-voice-use-itn=true", "--sense-voice-language=" + lang, "--num-threads=2", ...files,
     ], {
-      cwd: engine.dir, env: { DYLD_LIBRARY_PATH: libs, LD_LIBRARY_PATH: libs },
+      cwd: engine.dir, env: { NODE_ENV: process.env.NODE_ENV || "production", DYLD_LIBRARY_PATH: libs, LD_LIBRARY_PATH: libs },
       signal, timeout: 120_000, maxBuffer: 4 * 1024 * 1024, encoding: "utf8",
     });
     const lines = stdout.trim().split(/\r?\n/).filter(line => line.trimStart().startsWith("{"));
