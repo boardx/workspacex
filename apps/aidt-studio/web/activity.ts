@@ -1,6 +1,6 @@
 import type { BoardPhoto } from './types';
 import { ACTIVITY_SPEC_EN, getSpeechLocale, isEn, t } from './i18n';
-import { showConfirmDialog } from './ui';
+import { showConfirmDialog, showToast } from './ui';
 import { resolveApiUrl } from './runtimeConfig';
 
 export function escHtml(s: unknown): string {
@@ -192,6 +192,7 @@ export interface ActivityModalOptions {
   durationSeconds?: number;
   autoTriggeredByAI?: boolean;
   initialTranscript?: string;
+  serverTranscription?: boolean;
   existingPhotos: BoardPhoto[];
   onBeforeStartRecording?: () => void;
   onSaveTranscript?: (transcript: string) => Promise<void>;
@@ -269,7 +270,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           <p class="activity-guide-tip">📌 ${guideTip}</p>
         </div>
         <div class="activity-head-actions">
-          <button type="button" class="ghost" id="act-btn-mic-diag" style="font-size:12px;padding:4px 9px" title="${t('测试麦克风与离线语音识别引擎', 'Test Microphone & Offline STT')}">🩺 ${t('测麦克风', 'Mic Test')}</button>
+          <button type="button" class="ghost" id="act-btn-mic-diag" style="font-size:12px;padding:4px 9px" title="${t('测试麦克风与语音识别引擎', 'Test Microphone & STT')}">🩺 ${t('测麦克风', 'Mic Test')}</button>
           <button type="button" class="ghost" id="act-btn-stop-voice" style="font-size:12px;padding:4px 9px" title="${t('立即取消当前引导语音播报', 'Cancel current voice guidance')}">🔇 ${t('停止语音', 'Stop Voice')}</button>
           ${opts.startVoicePrompt ? `<button type="button" class="ghost" id="act-btn-replay-guide" style="font-size:12px;padding:4px 9px" title="${t('重播本轮语音指导', 'Replay Voice Guide')}">🔊 ${t('重播指引', 'Replay')}</button>` : ''}
           <button type="button" class="ghost activity-fs-btn" id="act-btn-fullscreen" aria-pressed="false" title="${t('放大为全屏计时视图（按 Esc 缩回）', 'Expand to Fullscreen Timer (Esc to restore)')}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg><span>${t('全屏', 'Fullscreen')}</span></button>
@@ -358,7 +359,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
             <strong>${t('🎙 小组讨论实时录音转录', '🎙 Live Discussion Transcript')}</strong>
             <span id="act-save-status" class="activity-save-status">${committedBase ? t('✓ 已载入上次实时存档', '✓ Restored saved transcript') : t('实时保存就绪', 'Auto-save ready')}</span>
           </div>
-          <textarea id="act-transcript" class="activity-transcript" placeholder="${t('小组讨论时，语音将直接在此实时逐字转录并自动保存到本机；你也可以直接补充或修正要点…', 'Speech will transcribe live right here and auto-save locally; you can also type or edit notes…')}"></textarea>
+          <div id="act-stt-warning" class="activity-interim-live" role="alert" hidden></div>
+          <textarea id="act-transcript" class="activity-transcript" aria-describedby="act-stt-warning" placeholder="${t('小组讨论时，语音会在这里转写并保存到工作坊。你可以补充或修正要点…', 'Speech will transcribe live right here and auto-save to the workshop; you can also type or edit notes…')}"></textarea>
           <div id="act-summary-box" class="activity-summary-box" hidden></div>
         </section>
 
@@ -399,6 +401,20 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   const vuFillEl = overlay.querySelector('#act-vu-fill') as HTMLElement | null;
   const saveStatusEl = overlay.querySelector('#act-save-status') as HTMLElement;
   const transcriptEl = overlay.querySelector('#act-transcript') as HTMLTextAreaElement;
+  const sttWarning = overlay.querySelector('#act-stt-warning') as HTMLElement;
+  let missingSegments = 0;
+  let missingSummary = '';
+  let reviewRequested = false;
+  const warnMissingSegment = (at: string, reason: string) => {
+    missingSegments++;
+    // Use a separate live region so a later successful chunk, pause or auto-save cannot clear the warning.
+    sttWarning.hidden = false;
+    missingSummary = t(
+      `⚠ 有 ${missingSegments} 段录音未能转写（最近报错在 ${at} 附近，${reason}）。`,
+      `⚠ ${missingSegments} segment(s) not transcribed (last error around ${at}, ${reason}).`
+    );
+    sttWarning.textContent = missingSummary + t('请在结束前补录或手动补充要点。', ' Repeat the missing points or type them before finishing.');
+  };
   let lastManualEditAt = 0;
   if (committedBase) {
     transcriptEl.value = committedBase;
@@ -786,7 +802,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           const sampleRate = ctx.sampleRate;
           const preRollMax = Math.max(2, Math.ceil((0.3 * sampleRate) / 4096));
           const silenceLimit = Math.max(2, Math.ceil((0.55 * sampleRate) / 4096));
-          const maxSpeechFrames = Math.max(8, Math.ceil((3.2 * sampleRate) / 4096));
+          // Give cloud recognition complete phrases. Natural pauses still flush immediately.
+          const maxSpeechSeconds = opts.serverTranscription ? 12 : 3.2;
+          const maxSpeechFrames = Math.max(8, Math.ceil((maxSpeechSeconds * sampleRate) / 4096));
           const overlapFrames = Math.max(1, Math.ceil((0.25 * sampleRate) / 4096));
 
           let preRoll: Float32Array[] = [];
@@ -821,6 +839,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
             if (chunkRms < Math.max(0.008, noiseFloor * 1.9)) return;
 
             const seq = nextSeq++;
+            const at = formatClock(elapsedSeconds);
             const audioBase64 = encodeAgcWav16k(merged, sampleRate);
             const lang = isEn() ? 'en' : 'zh';
             inFlightCount += 1;
@@ -837,29 +856,28 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ audioBase64, lang }),
                 });
-                if (!res.ok) {
-                  let errMsg = `HTTP ${res.status}`;
-                  try {
-                    const errBody = (await res.json()) as { error?: string };
-                    if (errBody?.error) errMsg = errBody.error;
-                  } catch {}
-                  recLabelEl.textContent = t(`⚠ 识别异常(${errMsg.slice(0, 18)}) · 点右上角测麦克风`, `⚠ STT Error (${errMsg.slice(0, 18)})`);
+                const data = await res.json().catch(() => null);
+                if (!res.ok || data?.ok === false || typeof data?.text !== 'string') {
                   pendingResults.set(seq, '');
+                  if (res.status === 422 && data?.code === 'STT_NO_SPEECH') return;
+                  const reason = typeof data?.error === 'string' && data.error
+                    ? data.error.slice(0, 60) : res.ok ? t('转写结果异常', 'Invalid transcript') : `HTTP ${res.status}`;
+                  warnMissingSegment(at, reason);
                   return;
                 }
-                const data = (await res.json()) as { ok?: boolean; text?: string };
-                const txt = String(data?.text || '').trim();
+                const txt = data.text.trim();
                 // Filter out 1-char stray English punctuation noise
                 const cleaned = /^[a-zA-Z]?[.,!?。，！？\s]*$/.test(txt) ? '' : txt;
                 pendingResults.set(seq, cleaned);
               } catch {
                 pendingResults.set(seq, '');
+                warnMissingSegment(at, t('网络中断', 'Network error'));
               } finally {
                 inFlightCount = Math.max(0, inFlightCount - 1);
                 flushOrderedCommits();
                 if (inFlightCount === 0 && recording && !paused && !finished) {
                   recLabelEl.textContent = t(
-                    '离线录音中',
+                    '录音中',
                     'Recording'
                   );
                 }
@@ -951,7 +969,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           recording = true;
           recStatusEl.classList.add('is-recording');
           recLabelEl.textContent = t(
-            '离线录音中',
+            '录音中',
             'Recording'
           );
         } catch {
@@ -1071,6 +1089,20 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     }
     pauseBtn.disabled = true;
     addMinBtn.disabled = true;
+    // A failure may arrive during the last flush, even after the countdown reaches zero.
+    if (missingSegments && !reviewRequested) {
+      reviewRequested = true;
+      summarizing = false;
+      recLabelEl.textContent = t('已停止录音，转写不完整', 'Recording stopped. Transcript incomplete.');
+      sttWarning.textContent = missingSummary + t(
+        '请核对下方文字，手动补充遗漏后再生成总结。',
+        ' Review the transcript and add missing points before summarizing.'
+      );
+      finishBtn.textContent = t('核对后生成总结', 'Summarize after review');
+      transcriptEl.focus();
+      return;
+    }
+    if (reviewRequested) sttWarning.textContent = missingSummary;
     finishBtn.disabled = true;
     finishBtn.textContent = t('⏳ AI 正在总结讨论…', '⏳ AI is summarizing…');
     recLabelEl.textContent = autoEnded
@@ -1112,7 +1144,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       );
       summaryBoxEl.hidden = false;
       summaryBoxEl.innerHTML = `
-        <div class="activity-summary-head">${t('✨ AI 引导师自动总结（已写入本步对话）', '✨ AI Facilitator Summary (saved to this step)')}</div>
+        <div class="activity-summary-head">${t('本轮讨论记录（已写入本步对话）', 'Discussion record (saved to this step)')}</div>
         <div class="activity-summary-text">${escHtml(summary).replace(/\n/g, '<br>')}</div>
       `;
       finishBtn.textContent = t('✓ 已生成总结', '✓ Summary Ready');
@@ -1466,9 +1498,9 @@ export function openMicDiagnosticsModal(): void {
     <div class="activity-modal" role="dialog" aria-modal="true" style="max-width:620px">
       <div class="activity-modal-head">
         <div>
-          <span class="activity-step-badge">🩺 ${t('麦克风与离线语音识别诊断', 'Mic & Offline STT Diagnostics')}</span>
+          <span class="activity-step-badge">🩺 ${t('麦克风与语音识别诊断', 'Mic & STT Diagnostics')}</span>
           <h2 style="margin:4px 0 2px">${t('一键排查录音不出字的原因', 'Diagnose Microphone & Speech-to-Text')}</h2>
-          <p class="activity-guide-tip" style="margin:0">${t('3 秒实测麦克风权限、拾音音量、原声回放与本地 SenseVoice 识别引擎，快速定位硬件或软件问题。', '3-second live check of mic permission, input level, audio playback, and local SenseVoice STT engine.')}</p>
+          <p class="activity-guide-tip" style="margin:0">${t('3 秒实测麦克风权限、拾音音量、原声回放与SenseVoice 识别引擎，快速定位硬件或软件问题。', '3-second live check of mic permission, input level, audio playback, and SenseVoice STT engine.')}</p>
         </div>
         <button type="button" class="ghost" id="mic-diag-close">✕</button>
       </div>
@@ -1478,7 +1510,7 @@ export function openMicDiagnosticsModal(): void {
           <select id="mic-diag-select" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;background:#fff">
             <option value="">${t('系统默认麦克风', 'System Default Microphone')}</option>
           </select>
-          <div id="mic-diag-engine" style="font-size:12px;color:var(--muted)">⏳ ${t('正在检查本地离线语音引擎状态…', 'Checking local STT engine status…')}</div>
+          <div id="mic-diag-engine" style="font-size:12px;color:var(--muted)">⏳ ${t('正在检查语音识别引擎状态…', 'Checking STT engine status…')}</div>
         </div>
 
         <div style="padding:12px;background:#18181b;color:#fff;border-radius:10px;display:flex;flex-direction:column;gap:10px">
@@ -1558,19 +1590,23 @@ export function openMicDiagnosticsModal(): void {
     else localStorage.removeItem('aidt_preferred_mic_id');
   });
 
-  // Check local STT engine status immediately
+  // Check STT engine status immediately
   void (async () => {
     await refreshDevices();
     try {
       const r = await fetch(resolveApiUrl('/api/voice/status'));
       const st = (await r.json()) as { sttReady?: boolean; ok?: boolean; mode?: string; message?: string };
-      if (st.sttReady || st.mode === 'sensevoice-local') {
+      if (st.mode === 'cloud-web') {
+        engineEl.textContent = st.sttReady
+          ? t('语音识别已就绪。录音将发送到工作坊服务器，由 SenseVoice 转写。', 'Speech recognition is ready. Recordings are sent to the workshop server for SenseVoice transcription.')
+          : t('服务器未配置语音识别，请联系管理员或改用粘贴文字。', 'Speech recognition is unavailable. Contact your administrator or paste a transcript.');
+      } else if (st.sttReady || st.mode === 'sensevoice-local') {
         engineEl.innerHTML = `<span style="color:#0a7a61;font-weight:600">✓ ${t('本地离线识别引擎 SenseVoice-Small INT8 已就绪', 'Local SenseVoice-Small INT8 STT Ready')}</span>`;
       } else {
         engineEl.innerHTML = `<span style="color:#b45309;font-weight:600">⚠ ${t('本地离线识别引擎未就绪：', 'Local STT not ready: ')}${escHtml(st.message || 'stt-runtime missing')}</span>`;
       }
     } catch (e) {
-      engineEl.innerHTML = `<span style="color:#b91c1c;font-weight:600">✕ ${t('无法连接本地服务 /api/voice/status', 'Cannot reach /api/voice/status')}: ${escHtml((e as Error).message)}</span>`;
+      engineEl.innerHTML = `<span style="color:#b91c1c;font-weight:600">✕ ${t('无法连接语音服务 /api/voice/status', 'Cannot reach /api/voice/status')}: ${escHtml((e as Error).message)}</span>`;
     }
   })();
 
@@ -1671,7 +1707,7 @@ export function openMicDiagnosticsModal(): void {
       reportEl.innerHTML = `
         <div><strong>1. ${t('麦克风权限与设备', 'Mic Permission & Device')}：</strong><span style="color:#0a7a61;font-weight:700">✓ ${t('已授权', 'Granted')}</span>（${escHtml(micLabel)} · ${sampleRate}Hz）</div>
         <div><strong>2. ${t('硬件拾音电平', 'Hardware Input Level')}：</strong>${levelStatus}</div>
-        <div><strong>3. ${t('本地离线识别 (SenseVoice)', 'Local SenseVoice STT')}：</strong>⏳ ${t('正在将刚才 3 秒录音发往本地离线识别引擎…', 'Testing local SenseVoice STT engine…')}</div>
+        <div><strong>3. ${t('语音识别 (SenseVoice)', 'SenseVoice STT')}：</strong>⏳ ${t('正在转写刚才的 3 秒录音…', 'Testing SenseVoice STT engine…')}</div>
       `;
 
       const t0 = performance.now();
@@ -1703,7 +1739,7 @@ export function openMicDiagnosticsModal(): void {
       reportEl.innerHTML = `
         <div><strong>1. ${t('麦克风权限与设备', 'Mic Permission & Device')}：</strong><span style="color:#0a7a61;font-weight:700">✓ ${t('已授权', 'Granted')}</span>（${escHtml(micLabel)} · ${sampleRate}Hz）</div>
         <div><strong>2. ${t('硬件拾音电平', 'Hardware Input Level')}：</strong>${levelStatus}</div>
-        <div><strong>3. ${t('本地离线识别 (SenseVoice)', 'Local SenseVoice STT')}：</strong>${sttHtml}</div>
+        <div><strong>3. ${t('语音识别 (SenseVoice)', 'SenseVoice STT')}：</strong>${sttHtml}</div>
       `;
     } catch (err) {
       const e = err as Error;
@@ -1752,6 +1788,25 @@ export function startSenseVoiceLiveRecorder(callbacks: {
     void preCtx.resume().catch(() => {});
   }
 
+  const releaseMic = async () => {
+    try { processor?.disconnect(); } catch {}
+    try { stream?.getTracks().forEach((tr) => tr.stop()); } catch {}
+    try { await (ctx || preCtx)?.close(); } catch {}
+  };
+  let failed = false;
+  const failRecording = (message: string) => {
+    if (failed) return;
+    failed = true;
+    if (stopped) {
+      // The last chunk can finish after switching participants. Do not stop the new recorder.
+      showToast(message, 'error');
+      return;
+    }
+    stopped = true;
+    void releaseMic();
+    callbacks.onError?.(message);
+  };
+
   if (navigator.mediaDevices?.getUserMedia) {
     void (async () => {
       try {
@@ -1766,7 +1821,6 @@ export function startSenseVoiceLiveRecorder(callbacks: {
         const s = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
         if (stopped) {
           s.getTracks().forEach((tr) => tr.stop());
-          if (preCtx) void preCtx.close().catch(() => {});
           return;
         }
         stream = s;
@@ -1822,7 +1876,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
           }
           const audioBase64 = btoa(bin);
           const lang = isEn() ? 'en' : 'zh';
-          callbacks.onStatus?.(t('离线转写中…', 'Transcribing…'));
+          callbacks.onStatus?.(t('转写中…', 'Transcribing…'));
           const p = (async () => {
             try {
               const res = await fetch(resolveApiUrl('/api/voice/stt'), {
@@ -1832,6 +1886,10 @@ export function startSenseVoiceLiveRecorder(callbacks: {
               });
               if (!res.ok) {
                 pendingResults.set(seq, '');
+                const error = await res.json().catch(() => null);
+                if (res.status === 422 && error?.code === 'STT_NO_SPEECH') return;
+                failRecording(typeof error?.error === 'string' && error.error
+                  ? error.error : t('录音转写失败，请重试或上传录音文件', 'Transcription failed. Retry or upload a recording.'));
                 return;
               }
               const data = (await res.json()) as { text?: string };
@@ -1840,9 +1898,10 @@ export function startSenseVoiceLiveRecorder(callbacks: {
               pendingResults.set(seq, cleaned);
             } catch {
               pendingResults.set(seq, '');
+              failRecording(t('录音转写中断，请检查网络后重试', 'Transcription interrupted. Check your connection and retry.'));
             } finally {
               flushOrdered();
-              if (!stopped) callbacks.onStatus?.(t('离线录音中', 'Recording'));
+              if (!stopped) callbacks.onStatus?.(t('录音中', 'Recording'));
             }
           })();
           activePromises.add(p);
@@ -1901,15 +1960,15 @@ export function startSenseVoiceLiveRecorder(callbacks: {
         source.connect(processor);
         processor.connect(mute);
         mute.connect(ctx.destination);
-        callbacks.onStatus?.(t('离线录音中', 'Recording'));
+        callbacks.onStatus?.(t('录音中', 'Recording'));
       } catch (err) {
         if (!stopped) {
-          callbacks.onError?.((err as Error)?.message || t('无法打开麦克风，请点击右上角测麦克风', 'Cannot open microphone'));
+          failRecording((err as Error)?.message || t('无法打开麦克风，请点击右上角测麦克风', 'Cannot open microphone'));
         }
       }
     })();
   } else {
-    callbacks.onError?.(t('当前环境不支持麦克风录音，可直接上传录音文件或输入访谈文本', 'Microphone unavailable; upload audio or type transcript'));
+    failRecording(t('当前环境不支持麦克风录音，可直接上传录音文件或输入访谈文本', 'Microphone unavailable; upload audio or type transcript'));
   }
 
   return {
@@ -1917,9 +1976,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
       if (stopped) return;
       stopped = true;
       flushFn?.();
-      try { processor?.disconnect(); } catch {}
-      try { stream?.getTracks().forEach((tr) => tr.stop()); } catch {}
-      try { await ctx?.close(); } catch {}
+      await releaseMic();
       if (activePromises.size > 0) {
         await Promise.allSettled(Array.from(activePromises));
       }

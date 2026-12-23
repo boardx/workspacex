@@ -1,0 +1,184 @@
+import { randomUUID } from "node:crypto";
+import type { CloudStepState, CloudWorkshop } from "./cloud-aidt-store";
+import { CloudActionError } from "./cloud-personas";
+
+export type StoryboardFrame = {
+  index?: number; title: string; desc: string; imagePrompt?: string; dataUrl?: string | null;
+};
+export type StoryboardDeck = {
+  id: string; version: number; title: string; frames: StoryboardFrame[];
+};
+export type PrototypeVersion = {
+  id: string; version: number; dataUrl: string; note: string; style?: string; scenario?: string;
+};
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+// The editor sends canvas exports. Accept only embedded raster images, never
+// URLs or arbitrary HTML, since the gallery renders these in an img attribute.
+function image(value: unknown) {
+  if (typeof value !== "string" || value.length > 28_000_000 ||
+      !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+={0,2}$/.test(value)) {
+    throw new CloudActionError(400, "INVALID_PROTOTYPE_IMAGE", "请上传 PNG、JPEG 或 WebP 格式的原型图片。");
+  }
+  return value;
+}
+
+function readFrames(input: unknown): StoryboardFrame[] {
+  if (!Array.isArray(input) || !input.length || input.length > 12) {
+    throw new CloudActionError(400, "INVALID_FRAME_COUNT", "请保留 1 至 12 个分镜。");
+  }
+  return input.map((item, index) => {
+    if (!item || typeof item !== "object" || typeof item.title !== "string" || typeof item.desc !== "string") {
+      throw new CloudActionError(400, "INVALID_FRAME", "请检查分镜的标题和描述。");
+    }
+    return {
+      index, title: text(item.title), desc: text(item.desc),
+      imagePrompt: text(item.imagePrompt),
+      ...(item.dataUrl ? { dataUrl: image(item.dataUrl) } : {}),
+    };
+  });
+}
+
+// This is an editable outline using the group's own material. No generated
+// pictures or inferred evidence should count towards the visual requirement.
+function storyboardDraft(ws: CloudWorkshop, count: unknown, feedback: unknown, en: boolean): StoryboardFrame[] {
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 3 || count > 12) {
+    throw new CloudActionError(400, "INVALID_FRAME_COUNT", "请选择 3 至 12 个分镜。");
+  }
+  const idea = ws.steps[3]?.fields;
+  const start = ws.steps[0]?.fields;
+  const scenes = [
+    [en ? "Context" : "使用场景", start?.["具体场景"] || ws.title],
+    [en ? "Current difficulty" : "遇到困难", start?.["遇到的问题"] || ws.steps[2]?.hmwChoice],
+    [en ? "Proposed idea" : "尝试方案", idea?.["一句话点子"] || ws.title],
+    [en ? "First action" : "开始操作", idea?.["使用过程"]],
+    [en ? "What changes?" : "发生什么变化", text(feedback)],
+  ];
+  const last = [en ? "What to test" : "验证目标", ws.steps[4]?.fields["原型用途"] || idea?.["最想验证什么"]];
+  return Array.from({ length: count }, (_, index) => {
+    const scene = index === count - 1 ? last : scenes[index];
+    return {
+      index,
+      title: String(index + 1).padStart(2, "0") + " · " + (scene?.[0] || (en ? "Next action" : "后续操作")),
+      desc: scene?.[1] || "", imagePrompt: "",
+    };
+  });
+}
+
+function chooseDeck(step: CloudStepState, deck: StoryboardDeck | undefined) {
+  step.activeStoryboardId = deck?.id;
+  step.storyboardFrames = deck?.frames || [];
+}
+
+function chooseSketch(step: CloudStepState, version: PrototypeVersion) {
+  step.selectedPrototypeId = version.id;
+  step.customPrototypeImage = version.dataUrl;
+  step.prototypeScenario = "app";
+  step.prototypeStyle = version.style;
+}
+
+export function applyPrototypeAction(ws: CloudWorkshop, index: number, action: string, body: Record<string, unknown>) {
+  const step = ws.steps[index]!;
+  if (index !== 4) {
+    throw new CloudActionError(400, "INVALID_PROTOTYPE_STEP", "请在第 05 步更新原型。");
+  }
+  const en = body.lang === "en" || (body.engine as { lang?: unknown } | undefined)?.lang === "en" || ws.engine.lang === "en";
+  const decks = step.storyboardGallery || [];
+  const sketches = step.prototypeGallery || [];
+  switch (action) {
+    case "set_prototype_config":
+      if (!["app", "storyboard", "3d-forma"].includes(text(body.scenario))) {
+        throw new CloudActionError(400, "INVALID_PROTOTYPE_SCENARIO", "请选择有效的原型场景。");
+      }
+      step.prototypeScenario = text(body.scenario);
+      step.prototypeStyle = text(body.style);
+      return;
+    case "update_field":
+      if (body.key !== "原型用途" && body.key !== "展示图说明") {
+        throw new CloudActionError(400, "INVALID_PROTOTYPE_FIELD", "请检查原型字段。");
+      }
+      step.fields[body.key] = text(body.value);
+      break;
+    case "upload_prototype_image": {
+      const version = {
+        id: randomUUID(), version: sketches.length + 1, dataUrl: image(body.dataUrl),
+        scenario: "app", style: step.prototypeStyle, note: en ? "Uploaded sketch" : "手工上传草图",
+      };
+      step.prototypeGallery = [...sketches, version];
+      chooseSketch(step, version);
+      break;
+    }
+    case "select_prototype_version": {
+      const item = sketches.find((item) => item.id === body.versionId);
+      if (!item) throw new CloudActionError(404, "PROTOTYPE_NOT_FOUND", "未找到所选原型版本。");
+      chooseSketch(step, item);
+      break;
+    }
+    case "save_storyboard":
+    case "regenerate_storyboard_frames":
+    case "update_storyboard_frames": {
+      const editing = action !== "regenerate_storyboard_frames";
+      if (editing && body.versionId && body.versionId !== step.activeStoryboardId) {
+        throw new CloudActionError(409, "STALE_STORYBOARD_VERSION", "故事板版本已切换，请在原版本中修改。");
+      }
+      const frames = editing ? readFrames(body.frames) : storyboardDraft(ws, body.count ?? 6, body.feedback, en);
+      const existing = editing && decks.find((deck) => deck.id === step.activeStoryboardId);
+      const version = existing ? existing.version : (decks.at(-1)?.version ?? 0) + 1;
+      const deck = existing || { id: randomUUID(), version, title: ws.title, frames };
+      if (existing) existing.frames = frames;
+      else step.storyboardGallery = [...decks, deck];
+      chooseDeck(step, deck);
+      step.prototypeScenario = "storyboard";
+      step.storyApproved = action === "save_storyboard" && frames.some((frame) => frame.dataUrl);
+      break;
+    }
+    case "select_storyboard_version":
+    case "delete_storyboard_version": {
+      const deck = decks.find((deck) => deck.id === body.versionId);
+      if (!deck) throw new CloudActionError(404, "STORYBOARD_NOT_FOUND", "未找到所选故事板版本。");
+      if (action === "select_storyboard_version") chooseDeck(step, deck);
+      else {
+        step.storyboardGallery = decks.filter((item) => item !== deck);
+        if (deck.id === step.activeStoryboardId) chooseDeck(step, step.storyboardGallery.at(-1));
+      }
+      break;
+    }
+    case "update_storyboard_panels":
+      step.storyboardPanels = readFrames(body.panels);
+      break;
+    case "approve_storyboard":
+      if (step.storyboardPanels.length !== 9) {
+        throw new CloudActionError(422, "STORYBOARD_PANELS_REQUIRED", "请先完成九格分镜。");
+      }
+      step.storyApproved = true;
+      break;
+    default:
+      throw new CloudActionError(422, "UNSUPPORTED_PROTOTYPE_ACTION", "网页版暂不支持此操作，请上传草图或手动编辑分镜。");
+  }
+
+  if (action !== "update_field" && (step.customPrototypeImage || step.storyboardFrames?.some((f) => f.dataUrl))) {
+    const idea = ws.steps[3]?.fields;
+    step.fields["原型用途"] ||= idea?.["最想验证什么"] || idea?.["怎么测试"] || ws.steps[2]?.hmwChoice || ws.title;
+    step.fields["展示图说明"] ||= idea?.["一句话点子"] || (en ? "Uploaded sketch" : "手工上传草图");
+  }
+  // Inline storyboard field edits are saved without a separate sync_artifacts
+  // call. Drop the stale cached board so confirmation uses the new frames.
+  if (action === "update_storyboard_frames") {
+    ws.artifacts.saved[6] = null;
+    ws.artifacts.drafts[6] = null;
+  }
+  // Changes made through the step 06 iteration link need another review.
+  if (step.confirmed) {
+    step.confirmed = false;
+    step.needsReview = true;
+    const testing = ws.steps[5];
+    if (testing?.confirmed) {
+      testing.confirmed = false;
+      testing.needsReview = true;
+    }
+    ws.report.confirmed = false;
+  }
+}

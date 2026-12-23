@@ -127,6 +127,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 export class FacilitatorVoiceController {
+  useDeviceSpeech = false;
   private active = false;
   private currentAudio: HTMLAudioElement | null = null;
   private playbackCtx: AudioContext | null = null;
@@ -292,6 +293,30 @@ export class FacilitatorVoiceController {
     this.syncNativeMute();
     this.callbacks.onState('speaking');
 
+    // Do not send workshop notes to a remote system voice or a desktop-only TTS endpoint.
+    if (this.useDeviceSpeech) {
+      const synth = window.speechSynthesis;
+      const locale = getSpeechLocale();
+      const local = synth?.getVoices().find(v => v.localService && v.lang.toLowerCase().startsWith(locale.slice(0, 2)));
+      if (!local) {
+        this.stopSpeaking();
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(clean);
+      utterance.lang = locale;
+      utterance.voice = local;
+      utterance.rate = speed;
+      const done = () => {
+        if (synth.speaking || this.currentAudio) return;
+        this.speaking = false;
+        this.syncNativeMute();
+        this.callbacks.onState(this.active ? 'listening' : 'idle');
+      };
+      utterance.onend = done;
+      utterance.onerror = done;
+      synth.speak(utterance);
+      return;
+    }
     try {
       const ctrl = new AbortController();
       this.ttsAbort = ctrl;

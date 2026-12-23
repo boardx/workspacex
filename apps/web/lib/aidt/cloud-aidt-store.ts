@@ -7,7 +7,11 @@
  * `/_aidt/api/*` before Next.js is reached.
  */
 
-import { PersonaActionError, synthesizePersonas } from "./cloud-personas";
+import { captureTopic, saveGrid } from "./cloud-workshop-input";
+import { archiveDiscussion } from "./cloud-activity";
+import { applyIdeaAction, type CloudIdeaCard } from "./cloud-ideas";
+import { CloudActionError, synthesizePersonas } from "./cloud-personas";
+import { applyPrototypeAction, type PrototypeVersion, type StoryboardDeck, type StoryboardFrame } from "./cloud-prototype";
 
 export interface CloudStepNote {
   value: string;
@@ -17,6 +21,8 @@ export interface CloudStepNote {
 }
 
 export interface CloudIdeasFlow {
+  requiresVoteNotes?: boolean;
+  selected?: string;
   phase: "start" | "sketch" | "scamper" | "vote" | "usage" | "test" | "ready";
   sketches: string[];
   seed: string;
@@ -73,12 +79,19 @@ export interface CloudStepState {
   hmwRewrites: string[];
   hmwChoice: string | null;
   ideas: CloudIdeasFlow;
+  top3Cards?: CloudIdeaCard[];
+  top3CombinedPhoto?: { dataUrl: string; name: string };
   selectedTop3Id?: string | null;
   prototypeImage: number | null;
   customPrototypeImage: string | null;
   storyboardPanels: Array<{ title: string; desc: string }>;
-  storyboardFrames?: Array<{ title: string; desc: string; dataUrl?: string | null }>;
-  prototypeGallery?: Array<{ id: string; dataUrl: string; title?: string }>;
+  storyboardFrames?: StoryboardFrame[];
+  storyboardGallery?: StoryboardDeck[];
+  activeStoryboardId?: string;
+  prototypeScenario?: string;
+  prototypeStyle?: string;
+  prototypeGallery?: PrototypeVersion[];
+  selectedPrototypeId?: string;
   forma3dGallery?: Array<{ id: string; dataUrl: string; title?: string }>;
   storyApproved: boolean;
   feedbackGrid: {
@@ -93,6 +106,7 @@ export interface CloudStepState {
     id: string;
     title: string;
     durationSeconds: number;
+    photoIds?: string[];
     transcript: string;
     summary: string;
     aiPowered?: boolean;
@@ -252,8 +266,19 @@ export const CLOUD_ACADEMY_TEXTBOOKS: readonly CloudAcademyTextbook[] = [
   },
 ];
 
+const ARTIFACT_OWNER = [0, 1, 1, 2, 2, 3, 4, 5, 5, 5] as const;
 const STEP_LABELS_ZH = ["理解", "共情", "定义", "创意", "原型", "测试", "项目报告"] as const;
 const STEP_LABELS_EN = ["Understand", "Empathize", "Define", "Ideate", "Prototype", "Test", "Report"] as const;
+
+// The first 2-2 card also reads these legacy fields. Never mix another
+// participant's quote or photograph into an empty first card.
+function syncFirstInterview(step: CloudStepState) {
+  const first = step.interviews[0];
+  step.fields["一句原话"] = first?.selectedQuote || "";
+  step.fields["观察到的行为"] = first?.behavior || first?.context || "";
+  step.fields["当时情境"] = first?.context || first?.behavior || "";
+  step.discoveryPhoto = first?.photoDataUrl || null;
+}
 
 function hasCompletedDiscoveryCard(step: CloudStepState): boolean {
   const fromInterviews = (step.interviews || []).some((rec) =>
@@ -329,7 +354,7 @@ export function recomputeCloudStepGate(stepIndex: number, step: CloudStepState):
   // Step 06 (idx === 5): Phase 1 set test goal -> ready=true; Phase 2 capture feedback -> canConfirm=true
   const hasGoal = Boolean(step.fields["测试目标"]?.trim());
   const hasFeedback = Boolean(
-    step.feedbackGrid ||
+    (step.feedbackGrid && Object.values(step.feedbackGrid).some(v => v.trim())) ||
       step.fields["测试发现"]?.trim() ||
       step.fields["现场反馈"]?.trim(),
   );
@@ -337,13 +362,15 @@ export function recomputeCloudStepGate(stepIndex: number, step: CloudStepState):
   step.canConfirm = Boolean(hasGoal && hasFeedback);
 }
 
-function buildTailoredCandidates(projectTitle: string, message: string): string[] {
-  const cleanMsg = message.replace(/\s+/g, " ").trim();
-  const focus = cleanMsg.slice(0, 36) || projectTitle || "核心用户场景";
+function buildTailoredCandidates(fields: Record<string, string>, feedback = ""): string[] {
+  const user = fields["目标用户"] || "目标用户";
+  const scene = fields["具体场景"] ? `在「${fields["具体场景"]}」这一场景中，` : "";
+  const problem = fields["遇到的问题"] || "尚待核实的困难";
+  const constraint = feedback.trim() ? `（补充条件：${feedback.trim()}）` : "";
   return [
-    `聚焦核心痛点：围绕「${focus}」，如何消除一线用户最耗时的等待与反复操作？`,
-    `聚焦新手与弱势群体：在「${projectTitle || focus}」中，如何让首次接触的用户 3 分钟内无障碍完成关键任务？`,
-    `聚焦信任与协同：针对「${focus}」，如何通过透明反馈与轻量工具减少跨角色沟通摩擦？`,
+    `${scene}如何帮助${user}解决「${problem}」的问题？${constraint}`,
+    `对于首次遇到「${problem}」的${user}，怎样让下一步选择更清楚？${constraint}`,
+    `${scene}${user}需要提前获得什么信息，才能避免「${problem}」？${constraint}`,
   ];
 }
 
@@ -389,6 +416,7 @@ function createEmptyStep(_stepIndex: number): CloudStepState {
     hmwRewrites: [],
     hmwChoice: null,
     ideas: {
+      requiresVoteNotes: _stepIndex === 3,
       phase: "start",
       sketches: [],
       seed: "",
@@ -430,14 +458,14 @@ function createStarterWorkshop(): CloudWorkshop {
     },
     steps: [0, 1, 2, 3, 4, 5].map((idx) => createEmptyStep(idx)),
     artifacts: {
-      drafts: Array.from({ length: 8 }, () => null),
-      saved: Array.from({ length: 8 }, () => null),
+      drafts: Array.from({ length: ARTIFACT_OWNER.length }, () => null),
+      saved: Array.from({ length: ARTIFACT_OWNER.length }, () => null),
     },
     report: {
       markdown: null,
       confirmed: false,
       facts: {},
-      source: "cloud-llm",
+      source: "template-fast",
       fallbackReason: null,
       model: "workspacex-cloud",
       generatedAt: null,
@@ -525,21 +553,44 @@ export function buildWorkshopReportMarkdown(ws: CloudWorkshop): string {
     if (step.hmwChoice) {
       lines.push(isEn ? `- HMW Challenge: ${step.hmwChoice}` : `- HMW 设计挑战：${step.hmwChoice}`);
     }
-    const fieldEntries = Object.entries(step.fields).filter(([, v]) => Boolean(v?.trim()));
+    const participants = idx === 1 ? step.interviews : [];
+    const fieldEntries = Object.entries(step.fields).filter(([key, v]) =>
+      Boolean(v?.trim()) && !(participants.length && ["一句原话", "当时情境", "观察到的行为"].includes(key)));
+    const seen = new Set([step.chosen, step.hmwChoice]);
     for (const [k, v] of fieldEntries) {
+      if (seen.has(v.trim()) || (idx === 5 && k === "现场反馈" && step.feedbackGrid && Object.values(step.feedbackGrid).some(Boolean))) continue;
       lines.push(`- ${k}: ${v.trim()}`);
+      seen.add(v.trim());
     }
-    if (step.notes.length > 0) {
+    if (idx === 5 && step.feedbackGrid) {
+      const grid = step.feedbackGrid;
+      const labels = isEn ? ["Likes", "Problems", "Questions", "Ideas"] : ["有效之处", "遇到的困难", "疑问", "新点子"];
+      [grid.positive, grid.negative, grid.question, grid.newIdea].forEach((value, i) => {
+        if (value && !seen.has(value)) lines.push(`- ${labels[i]}: ${value}`);
+      });
+    }
+    for (const participant of participants) {
+      const observation = participant.behavior || participant.context;
+      if (!participant.selectedQuote && !observation) continue;
+      lines.push(`- ${isEn ? "Interviewee" : "受访者"}: ${participant.interviewee}`);
+      if (participant.selectedQuote) lines.push(`  - ${isEn ? "Quote" : "一句原话"}: ${participant.selectedQuote}`);
+      if (observation) lines.push(`  - ${isEn ? "Observation" : "观察到的行为"}: ${observation}`);
+    }
+    if (!fieldEntries.length && !participants.length && step.notes.length > 0) {
       const latest = step.notes[step.notes.length - 1];
       if (latest?.value) {
         lines.push(isEn ? `- Key Note: ${latest.value}` : `- 核心记录：${latest.value}`);
       }
     }
-    if (!step.chosen && !step.hmwChoice && fieldEntries.length === 0 && step.notes.length === 0) {
+    if (!step.chosen && !step.hmwChoice && !participants.length && fieldEntries.length === 0 && step.notes.length === 0) {
       lines.push(isEn ? "- Ready for team synthesis." : "- 待补充团队共创记录。");
     }
   });
 
+  if (Object.keys(ws.report.facts).length) lines.push("", isEn ? "## Additional evidence" : "## 补充资料");
+  for (const [id, value] of Object.entries(ws.report.facts)) {
+    lines.push(`- ${id}: ${value}`);
+  }
   return lines.join("\n");
 }
 
@@ -597,14 +648,14 @@ class CloudAidtWorkshopStore {
       },
       steps: [0, 1, 2, 3, 4, 5].map((idx) => createEmptyStep(idx)),
       artifacts: {
-        drafts: Array.from({ length: 8 }, () => null),
-        saved: Array.from({ length: 8 }, () => null),
+        drafts: Array.from({ length: ARTIFACT_OWNER.length }, () => null),
+        saved: Array.from({ length: ARTIFACT_OWNER.length }, () => null),
       },
       report: {
         markdown: null,
         confirmed: false,
         facts: {},
-        source: "cloud-llm",
+        source: "template-fast",
         fallbackReason: null,
         model: "workspacex-cloud",
         generatedAt: null,
@@ -682,20 +733,16 @@ class CloudAidtWorkshopStore {
     const effectiveLang = lang || ws.engine.lang || "zh";
     const trimmed = message.trim();
 
-    if (stepIndex === 0 && trimmed) {
-      if (!step.fields["目标用户"]) {
-        step.fields["目标用户"] = trimmed.slice(0, 28);
-      }
-      if (!step.fields["具体场景"]) {
-        step.fields["具体场景"] = ws.title;
-      }
-      step.fields["遇到的问题"] = trimmed;
-      if (!step.chosen) {
-        step.candidates = buildTailoredCandidates(ws.title, trimmed);
-      }
+    let prompt = "";
+    if (stepIndex === 0 && trimmed && !step.confirmed) {
+      const topic = captureTopic(step, trimmed, effectiveLang.startsWith("en"));
+      prompt = topic.prompt;
+      step.candidates = topic.brief ? buildTailoredCandidates(step.fields) : null;
     } else if (stepIndex === 1 && trimmed) {
       if (!step.ready) {
-        step.fields["访谈对象"] = trimmed.slice(0, 32);
+        const [person, goal] = trimmed.split(/[，,；;\n]\s*想了解什么[:：]\s*/);
+        step.fields["访谈对象"] = person!.replace(/^访谈对象[:：]\s*/, "");
+        step.fields["想了解什么"] = goal || ws.steps[0]?.chosen || "";
         step.guideDraft = buildTailoredInterviewGuide(
           ws.title,
           ws.steps[0]?.chosen ?? null,
@@ -731,25 +778,28 @@ class CloudAidtWorkshopStore {
       } else {
         step.fields["测试发现"] = trimmed;
         step.fields["现场反馈"] = trimmed;
-        step.feedbackGrid = {
-          positive: `用户认可「${ws.title}」的核心引导方向`,
-          negative: `实测发现需优化：${trimmed.slice(0, 48)}`,
-          question: "如何进一步减少首次上手的认知负担？",
-          newIdea: "增加一步一引导与即时视觉反馈",
-        };
+        // Free-form observations are unclassified. Never invent endorsements or questions.
+        step.feedbackGrid ??= { positive: "", negative: "", question: "", newIdea: "" };
       }
     }
 
-    const reply = buildStepGuidanceReply(stepIndex, message, effectiveLang);
+    const reply = prompt || (effectiveLang.startsWith("en") ? buildStepGuidanceReply(stepIndex, message, effectiveLang) : [
+      step.chosen ? "已记录自拟命题，请核对右侧问题方向卡。" : `已收到「${trimmed}」。请比较三个方向，选择一个能在现场观察和验证的命题。`,
+      step.ready ? "请在当前受访者的发现卡中核对原话和观察。" : "请核对访谈提纲，确认后上传录音或录入访谈记录。",
+      step.personaConfirmed ? "请选择一个改写版本，或保留自己的问题原稿。" : "请用访谈证据检查画像中的假设。",
+      "已记下点子。小组投票后，请按顺序填写三个候选方案。",
+      "已记录原型说明。请上传原型图，并在确认前核对版本。",
+      step.canConfirm ? "请核对测试发现和优先改进项。" : "请记录观察到的行为、问题和改进建议，再保存四象限。",
+    ][stepIndex] ?? buildStepGuidanceReply(stepIndex, message, effectiveLang));
     step.notes.push({
       value: message,
       reply,
-      aiPowered: true,
+      aiPowered: false,
       timestamp: new Date().toISOString(),
     });
     recomputeCloudStepGate(stepIndex, step);
     ws.updatedAt = new Date().toISOString();
-    return { workshop: ws, reply, aiPowered: true };
+    return { workshop: ws, reply, aiPowered: false };
   }
 
   applyStepAction(
@@ -763,6 +813,13 @@ class CloudAidtWorkshopStore {
     if (!step) return null;
 
     const action = typeof payload.action === "string" ? payload.action : "";
+    const interviewId = payload.interviewId ?? step.activeInterviewId ?? step.interviews[0]?.id;
+    const interview = step.interviews.find(r => r.id === interviewId);
+    if (payload.interviewId !== undefined && !interview &&
+        ["select_interview", "update_interview_meta", "delete_interview", "save_discovery_card",
+          "save_interview_transcript", "upload_discovery_photo", "delete_discovery_photo"].includes(action)) {
+      throw new CloudActionError(404, "INTERVIEW_NOT_FOUND", "原受访者已不存在，请检查访谈对象。");
+    }
     if (action === "confirm_step") {
       recomputeCloudStepGate(stepIndex, step);
       if (step.canConfirm) {
@@ -782,7 +839,7 @@ class CloudAidtWorkshopStore {
             if (item && typeof item === "object" && "index" in item && "html" in item) {
               const idx = Number((item as { index: unknown }).index);
               const html = String((item as { html: unknown }).html ?? "");
-              if (Number.isInteger(idx) && idx >= 0 && idx < ws.artifacts.saved.length) {
+              if (Number.isInteger(idx) && ARTIFACT_OWNER[idx] === stepIndex) {
                 ws.artifacts.saved[idx] = html;
               }
             }
@@ -801,16 +858,13 @@ class CloudAidtWorkshopStore {
       step.confirmed = false;
     } else if (action === "regenerate_candidates") {
       const feedback = typeof payload.feedback === "string" ? payload.feedback : "";
-      step.candidates = buildTailoredCandidates(
-        ws.title,
-        feedback || step.fields["遇到的问题"] || ws.title,
-      );
+      step.candidates = step.fields["遇到的问题"] ? buildTailoredCandidates(step.fields, feedback) : null;
       step.chosen = null;
       step.ready = false;
     } else if (action === "confirm_guide") {
       step.ready = true;
       if (step.interviews.length === 0) {
-        const firstId = `int-${Date.now().toString(36)}-1`;
+        const firstId = `int-${crypto.randomUUID()}`;
         step.interviews.push({
           id: firstId,
           index: 1,
@@ -836,7 +890,7 @@ class CloudAidtWorkshopStore {
       step.ready = false;
     } else if (action === "add_interview") {
       const nextIdx = step.interviews.length + 1;
-      const newId = `int-${Date.now().toString(36)}-${nextIdx}`;
+      const newId = `int-${crypto.randomUUID()}`;
       step.interviews.push({
         id: newId,
         index: nextIdx,
@@ -861,13 +915,11 @@ class CloudAidtWorkshopStore {
       }
     } else if (action === "delete_interview" && typeof payload.interviewId === "string") {
       step.interviews = step.interviews.filter((r) => r.id !== payload.interviewId);
-      step.activeInterviewId = step.interviews[0]?.id ?? null;
+      if (step.activeInterviewId === payload.interviewId) step.activeInterviewId = step.interviews[0]?.id ?? null;
+      syncFirstInterview(step);
+      if (!hasCompletedDiscoveryCard(step)) step.confirmed = false;
     } else if (action === "save_interview_transcript") {
-      const targetId =
-        (typeof payload.interviewId === "string" && payload.interviewId) ||
-        step.activeInterviewId ||
-        step.interviews[0]?.id;
-      const rec = step.interviews.find((r) => r.id === targetId);
+      const rec = interview;
       if (rec) {
         if (typeof payload.transcript === "string") rec.transcript = payload.transcript;
         if (typeof payload.interviewee === "string" && payload.interviewee.trim()) {
@@ -875,10 +927,9 @@ class CloudAidtWorkshopStore {
         }
       }
     } else if (action === "save_discovery_card") {
-      const targetId = step.activeInterviewId || step.interviews[0]?.id;
-      let rec = step.interviews.find((r) => r.id === targetId);
+      let rec = interview;
       if (!rec) {
-        const newId = `int-${Date.now().toString(36)}-1`;
+        const newId = `int-${crypto.randomUUID()}`;
         rec = {
           id: newId,
           index: 1,
@@ -901,32 +952,31 @@ class CloudAidtWorkshopStore {
       }
       if (typeof payload.quote === "string") {
         rec.selectedQuote = payload.quote.trim();
-        step.fields["一句原话"] = rec.selectedQuote;
       }
       if (typeof payload.observation === "string") {
         rec.behavior = payload.observation.trim();
         rec.context = rec.behavior;
-        step.fields["观察到的行为"] = rec.behavior;
-        step.fields["当时情境"] = rec.behavior;
       }
       if (typeof payload.transcript === "string" && payload.transcript.trim()) {
         rec.transcript = payload.transcript.trim();
       }
-    } else if (action === "upload_discovery_photo" && typeof payload.dataUrl === "string") {
-      step.discoveryPhoto = payload.dataUrl;
-      const rec = step.interviews.find((r) => r.id === step.activeInterviewId) || step.interviews[0];
-      if (rec) rec.photoDataUrl = payload.dataUrl;
-    } else if (action === "delete_discovery_photo") {
-      step.discoveryPhoto = null;
-      const rec = step.interviews.find((r) => r.id === step.activeInterviewId) || step.interviews[0];
-      if (rec) rec.photoDataUrl = null;
+      syncFirstInterview(step);
+    } else if (action === "upload_discovery_photo" || action === "delete_discovery_photo") {
+      const photo = action === "delete_discovery_photo" ? null : payload.dataUrl;
+      if (photo !== null && typeof photo !== "string") {
+        throw new CloudActionError(400, "INVALID_DISCOVERY_PHOTO", "请检查访谈照片。");
+      }
+      if (interview) {
+        interview.photoDataUrl = photo;
+        syncFirstInterview(step);
+      } else step.discoveryPhoto = photo;
     } else if (action === "generate_personas" || action === "synthesize_personas") {
-      if (step.confirmed) throw new PersonaActionError(409, "STEP_CONFIRMED", "本步成果已确认，请先返回修改。");
-      if (stepIndex !== 2) throw new PersonaActionError(400, "INVALID_PERSONA_STEP", "请在第 03 步生成画像。");
+      if (step.confirmed) throw new CloudActionError(409, "STEP_CONFIRMED", "本步成果已确认，请先返回修改。");
+      if (stepIndex !== 2) throw new CloudActionError(400, "INVALID_PERSONA_STEP", "请在第 03 步生成画像。");
       synthesizePersonas(ws, payload);
     } else if (action === "confirm_personas" || action === "confirm_personas_stage") {
       if (!step.personaCandidates?.length) {
-        throw new PersonaActionError(422, "PERSONAS_REQUIRED", "请先生成用户画像，再确认。");
+        throw new CloudActionError(422, "PERSONAS_REQUIRED", "请先生成用户画像，再确认。");
       }
       step.personaConfirmed = true;
     } else if (action === "reopen_personas_stage") {
@@ -934,7 +984,7 @@ class CloudAidtWorkshopStore {
       step.personaConfirmed = false;
       step.hmwChoice = null;
     } else if (action.includes("persona")) {
-      throw new PersonaActionError(422, "UNSUPPORTED_PERSONA_ACTION", "网页版暂不支持此画像操作，已有画像未改变。");
+      throw new CloudActionError(422, "UNSUPPORTED_PERSONA_ACTION", "网页版暂不支持此画像操作，已有画像未改变。");
     } else if (action === "choose_hmw") {
       const idx = Number(payload.index ?? 0);
       const input = payload.text ?? payload.hmw;
@@ -943,47 +993,27 @@ class CloudAidtWorkshopStore {
       if (step.hmwChoice) {
         step.fields["HMW问题"] = step.hmwChoice;
       }
+    } else if (action === "summarize_activity") {
+      archiveDiscussion(step, payload, ws.engine.lang === "en");
+    } else if (action === "upload_top3_combined_photo" || action === "upload_top3_photo" ||
+      action === "generate_top3_idea_cards" || action === "select_top3_idea_card") {
+      applyIdeaAction(ws, stepIndex, payload);
     } else if (action === "select_top3_idea") {
-      const ideaId = typeof payload.ideaId === "string" ? payload.ideaId.trim() : "idea-1";
-      step.selectedTop3Id = ideaId || "idea-1";
-      step.ideas.phase = "ready";
-    } else if (action === "save_storyboard") {
-      const frames = Array.isArray(payload.frames)
-        ? (payload.frames as Array<{ title: string; desc: string; dataUrl?: string }>)
-        : [
-            {
-              title: "场景 1 · 触发痛点",
-              desc: `用户在「${ws.title}」遇到关键阻碍`,
-              dataUrl: "data:image/svg+xml;base64,PHN2Zy8+",
-            },
-          ];
-      step.storyboardFrames = frames;
-      step.storyApproved = true;
-      step.fields["原型用途"] = step.fields["原型用途"] || `验证「${ws.title}」核心流程`;
-      step.fields["展示图说明"] = step.fields["展示图说明"] || "已完成分镜原型展示板";
-    } else if (action === "save_feedback_grid" && payload.feedbackGrid && typeof payload.feedbackGrid === "object") {
-      const g = payload.feedbackGrid as {
-        positive?: string;
-        negative?: string;
-        question?: string;
-        newIdea?: string;
-      };
-      step.feedbackGrid = {
-        positive: String(g.positive || ""),
-        negative: String(g.negative || ""),
-        question: String(g.question || ""),
-        newIdea: String(g.newIdea || ""),
-      };
-      step.fields["测试发现"] = step.feedbackGrid.negative || step.feedbackGrid.positive;
+      applyIdeaAction(ws, stepIndex, { ...payload, cardId: payload.ideaId });
+    } else if (action.includes("prototype") || action.includes("storyboard") || (stepIndex === 4 && action === "update_field")) {
+      applyPrototypeAction(ws, stepIndex, action, payload);
+    } else if (action === "save_feedback_grid") {
+      if (stepIndex !== 5) throw new CloudActionError(400, "INVALID_TEST_STEP", "请在测试步骤填写反馈。");
+      saveGrid(step, payload);
     } else if (action === "sync_artifacts" && Array.isArray(payload.artifacts)) {
       for (const item of payload.artifacts) {
         if (item && typeof item === "object" && "index" in item && "html" in item) {
           const idx = Number((item as { index: unknown }).index);
           const html = String((item as { html: unknown }).html ?? "");
-          if (Number.isInteger(idx) && idx >= 0 && idx < ws.artifacts.drafts.length) {
+          if (Number.isInteger(idx) && ARTIFACT_OWNER[idx] === stepIndex) {
             ws.artifacts.drafts[idx] = html;
-            // The persona preview and export both prefer the saved 3-1 card.
-            if (stepIndex === 2 && idx === 3) ws.artifacts.saved[idx] = html;
+            // Studio renders and exports the saved card after each explicit sync.
+            ws.artifacts.saved[idx] = html;
           }
         }
       }
@@ -1014,11 +1044,10 @@ class CloudAidtWorkshopStore {
   saveArtifact(id: string, artifactIdx: number, html: string): { workshop: CloudWorkshop; ownerStep: number } | null {
     const ws = this.workshops.get(id);
     if (!ws) return null;
-    if (artifactIdx >= 0 && artifactIdx < ws.artifacts.saved.length) {
-      ws.artifacts.saved[artifactIdx] = html;
-    }
+    if (ARTIFACT_OWNER[artifactIdx] === undefined) return null;
+    ws.artifacts.saved[artifactIdx] = html;
     ws.updatedAt = new Date().toISOString();
-    return { workshop: ws, ownerStep: Math.max(0, Math.min(5, artifactIdx)) };
+    return { workshop: ws, ownerStep: ARTIFACT_OWNER[artifactIdx] ?? 0 };
   }
 
   updateReport(
@@ -1028,8 +1057,8 @@ class CloudAidtWorkshopStore {
     const ws = this.workshops.get(id);
     if (!ws) return null;
     if (typeof payload.markdown === "string") {
+      if (ws.report.markdown !== payload.markdown) ws.report.userEdited = true;
       ws.report.markdown = payload.markdown;
-      ws.report.userEdited = true;
     }
     if (typeof payload.confirmed === "boolean") {
       ws.report.confirmed = payload.confirmed;
@@ -1045,8 +1074,9 @@ class CloudAidtWorkshopStore {
     const ws = this.workshops.get(id);
     if (!ws) return null;
     ws.report.markdown = buildWorkshopReportMarkdown(ws);
-    ws.report.source = "cloud-llm";
-    ws.report.model = "workspacex-cloud";
+    ws.report.source = "template-fast";
+    ws.report.model = "";
+    ws.report.confirmed = false;
     ws.report.generatedAt = new Date().toISOString();
     ws.report.userEdited = false;
     ws.updatedAt = ws.report.generatedAt;

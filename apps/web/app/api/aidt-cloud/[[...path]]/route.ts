@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PersonaActionError } from "@/lib/aidt/cloud-personas";
+import { cloudVoiceStatus, transcribeCloudSpeech } from "@/lib/aidt/cloud-speech";
+import { quoteHint } from "@/lib/aidt/cloud-workshop-input";
+import { CloudActionError } from "@/lib/aidt/cloud-personas";
 import {
   buildStepGuidanceReply,
   buildWorkshopReportMarkdown,
@@ -25,6 +27,13 @@ function handleCollabError(error: unknown): NextResponse {
   return NextResponse.json(
     { ok: false, code: "COLLAB_INTERNAL_ERROR", error: "协作操作失败，请稍后重试。" },
     { status: 500 },
+  );
+}
+
+function workshopNotFound() {
+  return NextResponse.json(
+    { ok: false, code: "WORKSHOP_NOT_FOUND", error: "未找到原工作坊，请返回项目列表并检查同步状态。" },
+    { status: 404 },
   );
 }
 
@@ -167,14 +176,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
         mode: "cloud-web",
       });
     }
-    return NextResponse.json({
-      ok: true,
-      mode: "cloud-web",
-      port: 8088,
-      model: "workspacex-cloud-voice",
-      duplex: false,
-      message: "Managed by WorkspaceX Cloud",
-    });
+    return cloudVoiceStatus();
   }
 
   if (segments[0] === "image") {
@@ -239,8 +241,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
     const workshopId = segments[1]!;
     const ws = store.get(workshopId);
     if (!ws) {
-      const fallback = store.list();
-      return NextResponse.json({ workshop: fallback.active, workshops: fallback.workshops });
+      return workshopNotFound();
     }
     if (segments[2] === "collab") {
       const actor = resolveAidtActorFromHeaders(request.headers);
@@ -265,12 +266,7 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
   }
 
   if (segments[0] === "jobs" && segments[1]) {
-    return NextResponse.json({
-      ok: true,
-      id: segments[1],
-      status: "completed",
-      result: { workshop: store.list().active },
-    });
+    return NextResponse.json({ ok: false, status: "error", error: "工作坊任务不存在。" }, { status: 404 });
   }
 
   return NextResponse.json({
@@ -283,6 +279,9 @@ export async function GET(request: NextRequest, context: RouteContext): Promise<
 
 export async function POST(request: NextRequest, context: RouteContext): Promise<NextResponse> {
   const segments = await resolveSegments(context);
+  if (segments[0] === "voice" && (segments[1] === "stt" || segments[1] === "transcribe")) {
+    return transcribeCloudSpeech(request);
+  }
   const body = await readJsonBody(request);
   const store = getCloudAidtStore();
 
@@ -349,14 +348,22 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     }
 
     if (segments[2] === "steps" && segments[3]) {
-      const stepIndex = Number.parseInt(segments[3], 10);
+      const stepIndex = Number(segments[3]);
+      if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex > 5 || String(stepIndex) !== segments[3]) {
+        return NextResponse.json({ ok: false, error: "工作坊步骤无效。" }, { status: 400 });
+      }
       const subAction = segments[4] ?? "";
       const actor = resolveAidtActorFromHeaders(request.headers);
       if (subAction === "enter") {
-        const ws = store.enterStep(workshopId, Number.isNaN(stepIndex) ? 0 : stepIndex) ?? store.list().active;
+        const ws = store.enterStep(workshopId, stepIndex);
+        if (!ws) return workshopNotFound();
         return NextResponse.json({ workshop: ws });
       }
-      if (subAction === "message" || subAction === "voice-duplex") {
+      if (subAction === "voice-duplex") {
+        // Cloud Studio has no duplex engine. Never turn an unsupported audio turn into a blank workshop note.
+        return NextResponse.json({ ok: false, code: "STT_UNAVAILABLE", error: "语音对话暂不可用，请刷新页面或改用文字。" }, { status: 503 });
+      }
+      if (subAction === "message") {
         const msg =
           typeof body.message === "string"
             ? body.message
@@ -366,7 +373,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
         const lang = typeof body.lang === "string" ? body.lang : undefined;
         const result = store.addStepMessage(
           workshopId,
-          Number.isNaN(stepIndex) ? 0 : stepIndex,
+          stepIndex,
           msg,
           lang,
         );
@@ -378,23 +385,17 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
           );
           return NextResponse.json({ ok: true, ...result });
         }
-        const fallback = store.list().active;
-        return NextResponse.json({
-          ok: true,
-          workshop: fallback,
-          reply: buildStepGuidanceReply(Number.isNaN(stepIndex) ? 0 : stepIndex, msg, lang || "zh"),
-          aiPowered: true,
-        });
+        return workshopNotFound();
       }
       if (subAction === "action") {
-        if (String(stepIndex) !== segments[3] || stepIndex < 0) {
-          return NextResponse.json({ ok: false, error: "工作坊步骤无效。" }, { status: 400 });
-        }
         let ws;
         try {
+          if (stepIndex === 1 && body.action === "suggest_quote_hint" && store.get(workshopId)) {
+            return NextResponse.json({ ok: true, ...quoteHint(body.transcript) });
+          }
           ws = store.applyStepAction(workshopId, stepIndex, body);
         } catch (error) {
-          if (!(error instanceof PersonaActionError)) throw error;
+          if (!(error instanceof CloudActionError)) throw error;
           return NextResponse.json({ ok: false, code: error.code, error: error.message }, { status: error.status });
         }
         if (!ws) {
@@ -410,29 +411,28 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
         );
         return NextResponse.json({ ok: true, workshop: ws });
       }
-      const ws = store.get(workshopId) ?? store.list().active;
-      return NextResponse.json({
-        ok: true,
-        mode: "cloud-web",
-        workshop: ws,
-        message: "Cloud web prototype guidance ready",
-      });
+      return NextResponse.json({ ok: false, error: "网页版暂不支持此生成操作，请上传原型图。" }, { status: 501 });
     }
 
     if (segments[2] === "report") {
       if (segments[3] === "generate") {
-        const ws = store.generateReport(workshopId) ?? store.list().active;
+        const ws = store.generateReport(workshopId);
+        if (!ws) return workshopNotFound();
         return NextResponse.json({ ok: true, workshop: ws });
       }
       if (segments[3] === "fact") {
-        const key = typeof body.key === "string" ? body.key : "note";
+        const key = typeof body.id === "string" ? body.id : typeof body.key === "string" ? body.key : "note";
         const value = typeof body.value === "string" ? body.value : "";
-        const ws = store.updateReport(workshopId, { facts: { [key]: value } }) ?? store.list().active;
+        const ws = store.updateReport(workshopId, { facts: { [key]: value } });
+        if (!ws) return workshopNotFound();
         return NextResponse.json({ ok: true, workshop: ws });
       }
     }
   }
 
+  if (segments[0] === "export" && segments[1] === "pdf") {
+    return NextResponse.json({ ok: false, code: "BROWSER_PRINT", error: "请使用浏览器打印并另存为 PDF。" }, { status: 501 });
+  }
   if (segments[0] === "chat" || segments[0] === "step") {
     const stepIndex = typeof body.stepIndex === "number" ? body.stepIndex : 0;
     const msg =
@@ -447,7 +447,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
       mode: "cloud-web",
       model: "workspacex-cloud",
       reply: buildStepGuidanceReply(stepIndex, msg, lang),
-      aiPowered: true,
+      aiPowered: false,
     });
   }
 
@@ -485,17 +485,7 @@ export async function POST(request: NextRequest, context: RouteContext): Promise
     if (segments[1] === "cloud") {
       return NextResponse.json({ ok: true, configured: true, provider: "workspacex-cloud" });
     }
-    if (segments[1] === "stt") {
-      return NextResponse.json({ ok: true, text: "", mode: "cloud-web" });
-    }
-    return NextResponse.json({
-      ok: true,
-      mode: "cloud-web",
-      port: 8088,
-      model: "workspacex-cloud-voice",
-      duplex: false,
-      message: "Managed by WorkspaceX Cloud",
-    });
+    return cloudVoiceStatus();
   }
 
   if (segments[0] === "image") {
@@ -582,8 +572,7 @@ export async function PATCH(request: NextRequest, context: RouteContext): Promis
     if (updated) {
       return NextResponse.json(updated);
     }
-    const fallback = store.list();
-    return NextResponse.json({ workshop: fallback.active, workshops: fallback.workshops });
+    return workshopNotFound();
   }
 
   return NextResponse.json({ ok: true, mode: "cloud-web", path: `/${segments.join("/")}` });
@@ -597,13 +586,16 @@ export async function PUT(request: NextRequest, context: RouteContext): Promise<
   if (segments[0] === "workshops" && segments[1]) {
     const workshopId = segments[1];
     if (segments[2] === "artifacts" && segments[3]) {
-      const idx = Number.parseInt(segments[3], 10);
+      const idx = Number(segments[3]);
+      if (!Number.isInteger(idx) || idx < 0 || String(idx) !== segments[3]) {
+        return NextResponse.json({ ok: false, error: "产物编号无效。" }, { status: 400 });
+      }
       const html = typeof body.html === "string" ? body.html : "";
-      const saved = store.saveArtifact(workshopId, Number.isNaN(idx) ? 0 : idx, html);
+      const saved = store.saveArtifact(workshopId, idx, html);
       if (saved) {
         return NextResponse.json(saved);
       }
-      return NextResponse.json({ workshop: store.list().active, ownerStep: 0 });
+      return workshopNotFound();
     }
     if (segments[2] === "report") {
       const ws =
@@ -614,7 +606,8 @@ export async function PUT(request: NextRequest, context: RouteContext): Promise<
             body.facts && typeof body.facts === "object"
               ? (body.facts as Record<string, string>)
               : undefined,
-        }) ?? store.list().active;
+        });
+      if (!ws) return workshopNotFound();
       return NextResponse.json({ ok: true, workshop: ws });
     }
   }

@@ -118,6 +118,12 @@ export const REPORT_PDF_CSS = `
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  @media print {
+    body { padding: 0; }
+    .rep-sec-head { break-after: avoid; }
+    .rep-fg-grid, .rep-narrative li { break-inside: avoid; }
+    .rep-narrative h3 { break-after: avoid; }
+  }
   .rep-doc { max-width: 720px; margin: 0 auto; }
 
   /* Cover */
@@ -374,6 +380,11 @@ export const REPORT_PDF_CSS = `
     background: #ffffff;
     padding: 10px;
   }
+  @media print {
+    .rep-proto-hero img { max-height: 275px; }
+    .rep-proto-hero { margin: 10px 0; }
+    .rep-test-results { break-inside: avoid; }
+  }
   .rep-proto-cap {
     padding: 10px 16px;
     font-size: 8.8pt;
@@ -538,6 +549,16 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
   const s5 = ws.steps[4];
   const s6 = ws.steps[5];
 
+  // A multi-participant workshop stores one discovery card per person. The
+  // old top-level fields are only a fallback for pre-interview workshops.
+  const discoveries = s2?.interviews?.length ? s2.interviews : [{
+    interviewee: fieldVal(ws, 1, '访谈对象'),
+    selectedQuote: fieldVal(ws, 1, '一句原话') || fieldVal(ws, 1, '用户原话'),
+    behavior: fieldVal(ws, 1, '观察到的行为') || fieldVal(ws, 1, '主要行为') || fieldVal(ws, 1, '行为描述'),
+    context: fieldVal(ws, 1, '当时情境'),
+    photoDataUrl: s2?.discoveryPhoto,
+  }];
+  const insight = fieldVal(ws, 1, '发现') || fieldVal(ws, 1, '核心痛点') || fieldVal(ws, 1, '场景描述');
   const chosenTopic = s1?.chosen || fieldVal(ws, 0, '遇到的问题') || ws.title;
   const confirmedHmw = s3?.hmwChoice || fieldVal(ws, 2, 'HMW问题') || s3?.hmwOriginal || '';
 
@@ -578,13 +599,18 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
 
   // Step 06 4-quadrant feedback grid
   const fg = s6?.feedbackGrid;
-  const fgPos = fg?.positive || fieldVal(ws, 5, '现场反馈') || fieldVal(ws, 5, '测试反馈') || t('用户对核心流程表示认可', 'Users validated the core flow');
-  const fgNeg = fg?.negative || fieldVal(ws, 5, '本轮改进') || fieldVal(ws, 5, '改进要点') || t('见下方改进清单', 'See prioritized improvements below');
-  const fgQ = fg?.question || t('真实场景下的长期留存与习惯养成', 'Long-term adoption in real settings');
-  const fgIdea = fg?.newIdea || fieldVal(ws, 5, '本轮改进') || fieldVal(ws, 5, '改进要点') || t('下一轮迭代重点优化体验细节', 'Refine details in the next sprint');
+  const empty = t('未记录', 'Not recorded');
+  const fgPos = fg?.positive || empty;
+  const fgNeg = fg?.negative || empty;
+  const fgQ = fg?.question || empty;
+  const fgIdea = fg?.newIdea || empty;
+  const improvements = fieldVal(ws, 5, '本轮改进') || fieldVal(ws, 5, '改进要点');
+  const observations = fieldVal(ws, 5, '现场反馈') || fieldVal(ws, 5, '测试反馈');
 
   // Supplemental facts
-  const factsEntries = Object.entries(ws.report?.facts || {}).filter(([, v]) => String(v || '').trim());
+  const factsEntries = Object.entries(ws.report?.facts || {}).filter(([, v]) =>
+    String(v || '').trim() && !(ws.report.source === 'template-fast' && ws.report.markdown?.includes(v))
+  );
 
   // Report provenance notice (truthful source label for cover & synthesis chapter)
   const provenance = formatReportSourceNotice(
@@ -648,7 +674,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
 
           <div class="rep-kpi-grid">
             <div class="rep-kpi"><strong>${stats.confirmedSteps + (ws.report?.confirmed || ws.report?.markdown ? 1 : 0)}/7</strong><span style="white-space:nowrap">${t('完成步骤', 'Steps Done')}</span></div>
-            <div class="rep-kpi"><strong>${Math.max(stats.savedCards, stats.confirmedSteps)}</strong><span style="white-space:nowrap">${t('标准产物', 'Artifacts')}</span></div>
+            <div class="rep-kpi"><strong>${stats.savedCards}</strong><span style="white-space:nowrap">${t('标准产物', 'Artifacts')}</span></div>
             <div class="rep-kpi"><strong>${stats.prototypeCount || (heroProtoImg ? 1 : 0)}</strong><span style="white-space:nowrap">${t('原型版本', 'Prototypes')}</span></div>
             <div class="rep-kpi"><strong>${stats.photoCount}</strong><span style="white-space:nowrap">${t('白板档案', 'Board Photos')}</span></div>
           </div>
@@ -676,8 +702,8 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
         </div>
 
         <div class="rep-cover-foot">
-          <span>${t('中国传媒大学 · 设计思维学院 · AIDT 本地工作坊', 'CUC School of Design Thinking · AIDT Local Workshop')}</span>
-          <span>${isEn() ? '100% Local Privacy · Powered by WorkspaceX' : '纯本地隐私架构 · Powered by WorkspaceX'}</span>
+          <span>${t('中国传媒大学 · 设计思维学院 · AIDT 工作坊', 'CUC School of Design Thinking · AIDT Workshop')}</span>
+          <span>Powered by WorkspaceX</span>
         </div>
       </section>
 
@@ -717,20 +743,19 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
               </div>`
             : ''
         }
-        ${
-          fieldVal(ws, 1, '一句原话') || fieldVal(ws, 1, '用户原话')
-            ? `<blockquote class="rep-quote">“${esc((fieldVal(ws, 1, '一句原话') || fieldVal(ws, 1, '用户原话')).replace(/^[“"「『]+|[”"」』]+$/g, ''))}”</blockquote>`
-            : ''
-        }
-        <div class="rep-grid-2">
-          <div class="rep-card"><strong>${t('当时情境与观察', 'Observed Context & Behavior')}</strong><p>${esc(fieldVal(ws, 1, '当时情境') || fieldVal(ws, 1, '主要行为') || fieldVal(ws, 1, '行为描述') || '—')}</p></div>
-          <div class="rep-card"><strong>${t('核心痛点洞察', 'Core Pain Insight')}</strong><p>${esc(fieldVal(ws, 1, '发现') || fieldVal(ws, 1, '核心痛点') || fieldVal(ws, 1, '场景描述') || '—')}</p></div>
-        </div>
-        ${
-          safeImgSrc(s2?.discoveryPhoto)
-            ? `<figure class="rep-proto-hero"><img src="${safeImgSrc(s2?.discoveryPhoto)}" alt="${t('访谈现场人物照片', 'Interview Discovery Photo')}" /><div class="rep-proto-cap"><span>${t('📷 2-2 人物发现卡现场照片', '📷 Card 2-2 Discovery Photo')}</span></div></figure>`
-            : ''
-        }
+        ${discoveries.map((person, index) => {
+          const name = esc(person.interviewee || t(`受访者 ${index + 1}`, `Participant ${index + 1}`));
+          const quote = person.selectedQuote?.replace(/^[“"「『]+|[”"」』]+$/g, '');
+          const observation = [...new Set([person.context, person.behavior].filter(Boolean))].join(' · ');
+          const photo = safeImgSrc(person.photoDataUrl);
+          return `<div class="rep-card">
+            <strong>2-2 · ${name}</strong>
+            ${quote ? `<blockquote class="rep-quote">“${esc(quote)}”</blockquote>` : ''}
+            <p>${t('当时情境与观察', 'Observed Context & Behavior')} · ${esc(observation || empty)}</p>
+            ${photo ? `<figure class="rep-proto-hero"><img src="${photo}" alt="${name}" /></figure>` : ''}
+          </div>`;
+        }).join('')}
+        ${insight ? `<div class="rep-card"><strong>${t('核心痛点洞察', 'Core Pain Insight')}</strong><p>${esc(insight)}</p></div>` : ''}
         ${renderPhotosGrid(s2?.boardPhotos || [], t('第02步白板', 'Step 02 Board'))}
       </section>
 
@@ -742,7 +767,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
         </div>
         <div class="rep-grid-2">
           <div class="rep-card"><strong>${t('典型人物画像', 'User Persona')}</strong><p>${esc(fieldVal(ws, 2, '画像名称') || fieldVal(ws, 2, '人物姓名与背景') || fieldVal(ws, 2, '目标用户') || '—')}</p></div>
-          <div class="rep-card"><strong>${t('画像聚焦方向', 'Persona Focus')}</strong><p>${esc(s3?.personaChosen || fieldVal(ws, 2, '期望结果') || '—')}</p></div>
+          <div class="rep-card"><strong>${t('画像聚焦方向', 'Persona Focus')}</strong><p>${esc(fieldVal(ws, 2, '期望结果') || s3?.personaChosen || '—')}</p></div>
           <div class="rep-card"><strong>${t('核心需求', 'Core Needs')}</strong><p>${esc(fieldVal(ws, 2, '核心需求') || '—')}</p></div>
           <div class="rep-card"><strong>${t('主要阻碍', 'Key Obstacles')}</strong><p>${esc(fieldVal(ws, 2, '核心阻碍') || fieldVal(ws, 2, '主要障碍') || '—')}</p></div>
         </div>
@@ -784,6 +809,10 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
               </div>`
             : ''
         }
+        ${!voteEntries.length && s4?.top3Cards?.length
+          ? `<div class="rep-vote-list">${s4.top3Cards.map(card =>
+              `<div class="rep-vote-item"><span>${card.rank}. ${esc(card.rawInput || card.title)}</span>${
+                card.id === s4.selectedTop3Id ? `<strong>${t('已选', 'Selected')}</strong>` : ''}</div>`).join('')}</div>` : ''}
         ${renderPhotosGrid(s4?.boardPhotos || [], t('第04步白板', 'Step 04 Board'))}
       </section>
 
@@ -918,9 +947,9 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
       </section>
 
       <!-- CHAPTER 06 -->
-      <section class="rep-section">
+      <section class="rep-section rep-test-results">
         <div class="rep-sec-head">
-          <h2><span class="rep-sec-num">06</span>${t('测试与迭代 · 四象限反馈网格与行动计划 (6-1)', 'Test & Iterate · 4-Quadrant Feedback Grid & Roadmap (6-1)')}</h2>
+          <h2><span class="rep-sec-num">06</span>${t('测试与迭代 · 反馈与改进 (6-1 / 6-2 / 6-3)', 'Test & Iterate · 4-Quadrant Feedback Grid & Roadmap (6-1)')}</h2>
           <span class="rep-sec-badge">${s6?.confirmed ? t('✓ 已确认', '✓ Confirmed') : t('草稿', 'Draft')}</span>
         </div>
         ${
@@ -934,13 +963,15 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
           <div class="rep-fg q"><strong>？ ${t('新疑问 (Questions)', 'Questions Raised')}</strong><p>${esc(fgQ).replaceAll('\n', '<br/>')}</p></div>
           <div class="rep-fg idea"><strong>✦ ${t('新点子与改进 (New Ideas)', 'New Ideas & Improvements')}</strong><p>${esc(fgIdea).replaceAll('\n', '<br/>')}</p></div>
         </div>
+        ${observations && !Object.values(fg || {}).some(Boolean) ? `<p>${t('现场反馈', 'Observations')} · ${esc(observations)}</p>` : ''}
+        ${improvements ? `<p><strong>${t('优先改进项', 'Improvements')}</strong> · ${esc(improvements)}</p>` : ''}
         ${renderPhotosGrid(s6?.boardPhotos || [], t('第06步白板', 'Step 06 Board'))}
       </section>
 
       <!-- AI EXECUTIVE SYNTHESIS & SUPPLEMENTAL FACTS -->
       ${
         aiMarkdownHtml || factsEntries.length
-          ? `<section class="rep-section break-before">
+          ? `<section class="rep-section">
               <div class="rep-sec-head">
                 <h2><span class="rep-sec-num">07</span>${t('综合阐述与完整项目总结正文', 'Executive Synthesis & Full Narrative Report')}</h2>
                 <span class="rep-sec-badge tone-${esc(provenance.tone)}" data-report-source="${esc(provenance.source)}">${esc(provenance.badgeText)}</span>

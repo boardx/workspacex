@@ -1,0 +1,54 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { startSenseVoiceLiveRecorder } from '../web/activity';
+
+afterEach(() => vi.unstubAllGlobals());
+
+async function startMic(fetch: () => Promise<Response>) {
+  const track = { stop: vi.fn() };
+  const processor = { connect: vi.fn(), disconnect: vi.fn(), onaudioprocess: null as null | ((ev: unknown) => void) };
+  class AudioContext {
+    sampleRate = 16_000;
+    createMediaStreamSource() { return { connect: vi.fn() }; }
+    createScriptProcessor() { return processor; }
+    createGain() { return { connect: vi.fn(), gain: { value: 0 } }; }
+    async close() {}
+  }
+  vi.stubGlobal('window', { AudioContext });
+  vi.stubGlobal('localStorage', { getItem: () => null });
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) } });
+  vi.stubGlobal('fetch', fetch);
+  const onText = vi.fn();
+  const onError = vi.fn();
+  const recorder = startSenseVoiceLiveRecorder({ onText, onError });
+  await vi.waitFor(() => expect(processor.onaudioprocess).toBeTypeOf('function'));
+  const speak = () => {
+    for (const level of [0.1, 0.1, 0, 0]) {
+      processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4096).fill(level) } });
+    }
+  };
+  return { track, speak, onText, onError, recorder };
+}
+
+test('live STT reports a missing recognizer once, then releases the microphone', async () => {
+  const mic = await startMic(async () => Response.json({ error: '服务器未配置语音识别' }, { status: 503 }));
+  mic.speak();
+  mic.speak();
+  await vi.waitFor(() => expect(mic.onError).toHaveBeenCalledWith('服务器未配置语音识别'));
+  await mic.recorder.stop();
+  expect(mic.onError).toHaveBeenCalledTimes(1);
+  expect(mic.onText).not.toHaveBeenCalled();
+  expect(mic.track.stop).toHaveBeenCalledTimes(1);
+});
+
+test('a silent fragment does not cancel the next spoken fragment', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ code: 'STT_NO_SPEECH' }, { status: 422 }))
+    .mockResolvedValueOnce(Response.json({ text: '我在二号门等车' }));
+  const mic = await startMic(fetch);
+  mic.speak();
+  mic.speak();
+  await mic.recorder.stop();
+  expect(mic.onError).not.toHaveBeenCalled();
+  expect(mic.onText).toHaveBeenCalledWith('我在二号门等车');
+  expect(mic.track.stop).toHaveBeenCalledTimes(1);
+});
