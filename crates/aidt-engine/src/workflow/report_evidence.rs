@@ -40,6 +40,12 @@ fn claims_result(text: &str) -> bool {
         "得到验证",
         "已经实现",
         "已实现",
+        "实际成果",
+        "实际成效",
+        "已经取得",
+        "取得了",
+        "we achieved",
+        "our results show",
         "显著提高",
         "显著提升",
         "成功上线",
@@ -92,6 +98,63 @@ fn prototype_notes(ws: &Value, en: bool) -> String {
     notes.join("\n\n")
 }
 
+// In the Chinese outline the team is its own chapter. Membership does not
+// imply responsibilities. A model may also echo the input notes as chapter 7.
+fn normalize_chapters(ws: &Value, markdown: String, pending_roles: bool) -> String {
+    let mut chapters = 0;
+    let mut skipping = false;
+    let mut changed = false;
+    let mut lines = Vec::new();
+    for line in markdown.lines() {
+        if let Some((level, title)) = heading(line) {
+            if level <= 2 {
+                skipping = false;
+            }
+            if level == 2 {
+                if chapters >= 6
+                    && matches!(
+                        title
+                            .trim_end_matches(['：', ':'])
+                            .to_ascii_lowercase()
+                            .as_str(),
+                        "线下小组讨论录音摘要"
+                            | "小组讨论录音摘要"
+                            | "discussion highlights"
+                            | "discussionhighlights"
+                    )
+                {
+                    skipping = true;
+                    changed = true;
+                    continue;
+                }
+                chapters += 1;
+                if title.contains("团队介绍") && pending_roles {
+                    let mut info = Vec::new();
+                    for (key, label) in [("teamName", "小组"), ("members", "成员")] {
+                        if let Some(value) = ws[key].as_str().filter(|s| supplied(s)) {
+                            let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
+                            info.push(format!("{label}为「{value}」。"));
+                        }
+                    }
+                    info.push("团队分工待补充。".to_owned());
+                    lines.extend([line.to_owned(), String::new(), info.join(""), String::new()]);
+                    skipping = true;
+                    changed = true;
+                    continue;
+                }
+            }
+        }
+        if !skipping {
+            lines.push(line.to_owned());
+        }
+    }
+    if changed {
+        lines.join("\n").trim_end().to_owned()
+    } else {
+        markdown
+    }
+}
+
 pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String {
     let fact = |id: &str| {
         ws.pointer(&format!("/report/facts/{id}"))
@@ -99,6 +162,13 @@ pub(super) fn ground_outcomes(ws: &Value, markdown: String, en: bool) -> String 
             .unwrap_or("")
             .trim()
     };
+    // Old workshops can have separate roles (2.2), or no team question.
+    let pending_roles = ws
+        .pointer("/report/facts/2.2")
+        .or_else(|| ws.pointer("/report/facts/2.1"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| !supplied(s));
+    let markdown = normalize_chapters(ws, markdown, pending_roles);
     let progress = fact("4.6");
     let outcomes = fact("5.2");
     if supplied(outcomes) && supplied(progress) {
@@ -334,6 +404,34 @@ mod tests {
         assert!(!output.contains("verified") && !output.contains("solved"));
         assert!(output.contains("Two sketches.") && output.contains("Test readability"));
         assert!(output.contains("The label is small.") && output.contains("Try a larger font"));
+    }
+
+    #[test]
+    fn pending_roles_and_copied_input_are_not_report_facts() {
+        let mut ws = json!({"report":{"facts":{"2.1":"待补","4.6":"待补","5.2":"待补"}},
+            "teamName":"设计组","members":"甲、乙"});
+        let raw = "## 项目背景\n背景\n## 二、团队介绍\n甲负责采访，乙负责设计。\n## 用户与问题\n需求\n## 项目过程\n草图\n## 成果与影响\n待补\n## 团队反思\n实际成果是所有人准时到达。\n## 线下小组讨论录音摘要\n原始素材";
+        let fixed = ground_outcomes(&ws, raw.to_owned(), false);
+        assert!(fixed.contains("设计组") && fixed.contains("甲、乙") && fixed.contains("分工待补"));
+        assert!(
+            !fixed.contains("负责") && !fixed.contains("所有人准时") && !fixed.contains("原始素材")
+        );
+        assert_eq!(fixed.lines().filter(|s| s.starts_with("## ")).count(), 6);
+        assert_eq!(ground_outcomes(&ws, fixed.clone(), false), fixed);
+        ws["report"]["facts"]["2.1"] = json!("甲负责采访，乙负责设计。");
+        assert!(ground_outcomes(&ws, raw.to_owned(), false).contains("甲负责采访"));
+        ws["report"]["facts"]["2.1"] = json!("待补");
+        ws["report"]["facts"]["2.2"] = json!("甲负责采访");
+        assert!(ground_outcomes(&ws, raw.to_owned(), false).contains("甲负责采访"));
+    }
+
+    #[test]
+    fn missing_roles_are_independent_of_outcome_evidence() {
+        let ws = json!({"report":{"facts":{"2.1":"待补","4.6":"已试用","5.2":"现场记录"}}});
+        let raw = "## 团队介绍\n虚构分工\n## 成果与影响\n现场记录\n## 附录\n补充材料";
+        let fixed = ground_outcomes(&ws, raw.into(), false);
+        assert!(fixed.contains("分工待补") && !fixed.contains("虚构分工"));
+        assert!(fixed.ends_with("## 成果与影响\n现场记录\n## 附录\n补充材料"));
     }
 
     #[test]
