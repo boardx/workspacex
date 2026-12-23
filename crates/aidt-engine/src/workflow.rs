@@ -364,6 +364,17 @@ Return strict JSON with two properties:\n\
     Some((extracted, reply))
 }
 
+fn parse_step1_candidates(response: &Value) -> Option<Vec<String>> {
+    let questions: Vec<_> = response.get("candidates")?.as_array()?.iter()
+        .filter_map(Value::as_str)
+        .map(|s| s.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '?' | '？')).trim_end())
+        .filter(|s| !s.is_empty())
+        .take(3)
+        .map(str::to_owned)
+        .collect();
+    (questions.len() == 3).then_some(questions)
+}
+
 pub async fn generate_step1_candidates(fields: &Value, model: &str, port: u16) -> (Vec<String>, bool) {
     generate_step1_candidates_with_context(fields, "", model, port).await
 }
@@ -428,7 +439,7 @@ pub async fn generate_step1_candidates_with_context(
         (
             system_prompt_for_lang("en"),
             format!(
-                "Based on the team's problem framing notes below, generate 3 concise, field-researchable Design Thinking candidate propositions from distinct research angles in English (each 12-28 words, ending with a question mark):\n- Target User: {who}\n- Specific Context: {scene}\n- Core Problem: {prob}{extra_block}"
+                "Based on the team's problem framing notes below, generate 3 concise, field-researchable Design Thinking candidate propositions from distinct research angles in English (each 12-28 words). Keep the same target user, situation, and problem in all three questions. Explore current behavior, missing information, and decision constraints respectively. Do not invent circumstances or propose a product. Use a single question mark at the end only:\n- Target User: {who}\n- Specific Context: {scene}\n- Core Problem: {prob}{extra_block}"
             ),
         )
     } else {
@@ -443,23 +454,12 @@ pub async fn generate_step1_candidates_with_context(
         (
             AIDT_SYSTEM.to_string(),
             format!(
-                "请根据以下小组讨论材料，从三个不同的设计研究角度，生成 3 个简洁、可实地研究的设计思维候选命题（每个 18-45 字，以问号结尾）：\n- 目标用户：{who}\n- 具体场景：{scene}\n- 遇到的问题：{prob}{extra_block}"
+                "请根据以下小组讨论材料，从三个不同的设计研究角度，生成 3 个简洁、可实地研究的设计思维候选命题（每个 18-45 字）。每条都要紧扣同一目标用户、具体场景和原始困难，分别探究当前做法、信息缺口和决策限制。不得添加未提及的情节或预设产品方案。每条只在句末使用一个问号：\n- 目标用户：{who}\n- 具体场景：{scene}\n- 遇到的问题：{prob}{extra_block}"
             ),
         )
     };
     if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.5, 450).await {
-        let list: Vec<String> = res
-            .get("candidates")
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
-                    .filter(|s| !s.is_empty())
-                    .take(3)
-                    .collect()
-            })
-            .unwrap_or_default();
-        if list.len() == 3 {
+        if let Some(list) = parse_step1_candidates(&res) {
             return (list, true);
         }
     }
@@ -2897,6 +2897,27 @@ pub async fn backfill_fields_from_activity_transcript(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn step_one_candidates_remove_only_leading_question_marks() {
+        let raw = json!({"candidates": [
+            " ？如何找到临时关闭的阅览室？ ",
+            " ? ？\n读者看到「满员？」时会向谁确认？",
+            "  What helps a reader choose another room?  "
+        ]});
+        assert_eq!(parse_step1_candidates(&raw).unwrap(), [
+            "如何找到临时关闭的阅览室？",
+            "读者看到「满员？」时会向谁确认？",
+            "What helps a reader choose another room?"
+        ]);
+    }
+
+    #[test]
+    fn step_one_candidates_do_not_count_a_stray_question_mark_as_an_option() {
+        assert!(parse_step1_candidates(&json!({"candidates": ["A?", " ？ ? ", "B?"]})).is_none());
+        let raw = json!({"candidates": ["?", "A?", "B?", "C?"]});
+        assert_eq!(parse_step1_candidates(&raw).unwrap(), ["A?", "B?", "C?"]);
+    }
 
     #[tokio::test]
     async fn test_process_step_message_oob_returns_err() {
