@@ -6514,6 +6514,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         : t('🪄 魔法棒 · AI 帮我挑一句并解释', '🪄 Magic Wand · AI Pick & Explain');
       quoteHead.append(magicBtn);
       quoteSec.append(quoteHead);
+      if (step2MagicBusy) {
+        const notice = document.createElement('small');
+        notice.setAttribute('role', 'status');
+        notice.textContent = t(
+          '正在分析访谈，分析结束后即可上传引言和观察录音。',
+          'You can upload quote and observation recordings once the interview analysis finishes.'
+        );
+        quoteSec.append(notice);
+      }
 
       const quoteKey = `s2-quote-${activeId}`;
       const quoteTa = document.createElement('textarea');
@@ -6717,8 +6726,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       saveCardBtn.type = 'button';
       saveCardBtn.className = 'primary';
       saveCardBtn.disabled = busy || interviewRecording || step2AudioUploadBusy || step2DocUploadBusy;
+      // Quote analysis rebuilds this card on completion, invalidating any open file picker.
       const recordingInput = createRecordingInputs(
-        () => page === 1 && inCurrentInterview() && !busy && !interviewRecording && !step2AudioUploadBusy && !step2DocUploadBusy,
+        () => page === 1 && inCurrentInterview() && !busy && !step2MagicBusy &&
+          !interviewRecording && !step2AudioUploadBusy && !step2DocUploadBusy,
         [saveCardBtn, magicBtn]
       );
       quoteHead.append(recordingInput(quoteTa, t('用户引言', 'User Quote')));
