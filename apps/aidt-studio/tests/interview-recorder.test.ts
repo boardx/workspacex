@@ -52,3 +52,21 @@ test('a silent fragment does not cancel the next spoken fragment', async () => {
   expect(mic.onText).toHaveBeenCalledWith('我在二号门等车');
   expect(mic.track.stop).toHaveBeenCalledTimes(1);
 });
+
+test('bursts of speech wait for a recognizer slot and stop drains every segment in order', async () => {
+  const pending: ((response: Response) => void)[] = [];
+  const mic = await startMic(() => new Promise<Response>(resolve => pending.push(resolve)));
+  mic.speak();
+  mic.speak();
+  mic.speak();
+  const stopping = mic.recorder.stop();
+  await vi.waitFor(() => expect(pending.length).toBeGreaterThanOrEqual(2));
+  expect(pending).toHaveLength(2);
+  pending[0]!(Response.json({ text: '先看车次' }));
+  await vi.waitFor(() => expect(pending).toHaveLength(3));
+  pending[2]!(Response.json({ text: '最后取号' }));
+  pending[1]!(Response.json({ text: '再出门' }));
+  await stopping;
+  expect(mic.onText.mock.calls).toEqual([['先看车次'], ['再出门'], ['最后取号']]);
+  expect(mic.onError).not.toHaveBeenCalled();
+});

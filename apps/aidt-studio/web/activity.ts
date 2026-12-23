@@ -180,6 +180,19 @@ function formatClock(totalSeconds: number): string {
   return `${mm}:${ss}`;
 }
 
+// A long pause can flush a third phrase before either of the first two requests
+// completes. Chain the work onto two slots so stop() also waits for queued audio.
+function createTranscriptionQueue() {
+  const slots = [Promise.resolve(), Promise.resolve()];
+  return {
+    enqueue(task: () => Promise<void>) {
+      const ready = slots.shift()!;
+      slots.push(ready.then(task, task));
+    },
+    drain: () => Promise.allSettled(slots),
+  };
+}
+
 export interface ActivityModalOptions {
   stepIndex: number;
   title?: string;
@@ -381,7 +394,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       </div>
 
       <div class="activity-modal-foot">
-        <span class="activity-foot-hint" id="act-foot-hint">${t('计时结束将自动停止录音、调用本地模型总结讨论要点，并提醒上传白板照片。', 'When time ends, recording stops automatically, local AI summarizes the discussion, and reminds you to upload whiteboard photos.')}</span>
+        <span class="activity-foot-hint" id="act-foot-hint">${t('计时结束后将自动停止录音并整理讨论记录。请在结束前上传需要保留的白板照片。', 'Recording stops automatically when time runs out. Upload whiteboard photos before finishing to include them in this round.')}</span>
         <button type="button" class="primary" id="act-btn-done" hidden>${t('完成并返回工作坊', 'Done & Return')}</button>
       </div>
     </div>
@@ -819,7 +832,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           let commitSeq = 0;
           const pendingResults = new Map<number, string>();
           let inFlightCount = 0;
-          const activePromises = new Set<Promise<void>>();
+          const transcription = createTranscriptionQueue();
 
           const flushOrderedCommits = () => {
             while (pendingResults.has(commitSeq)) {
@@ -849,7 +862,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
                 `SenseVoice transcribing live (${inFlightCount} in flight)…`
               );
             }
-            const p = (async () => {
+            transcription.enqueue(async () => {
               try {
                 const res = await fetch(resolveApiUrl('/api/voice/stt'), {
                   method: 'POST',
@@ -882,9 +895,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
                   );
                 }
               }
-            })();
-            activePromises.add(p);
-            void p.finally(() => activePromises.delete(p));
+            });
           };
 
           const flushChunks = (keepOverlap: boolean) => {
@@ -909,10 +920,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
             if (chunks.length && heardSpeech) {
               flushChunks(false);
             }
-            if (activePromises.size > 0) {
-              await Promise.allSettled(Array.from(activePromises));
-              flushOrderedCommits();
-            }
+            await transcription.drain();
+            flushOrderedCommits();
           };
 
           processor.onaudioprocess = (ev) => {
@@ -1104,10 +1113,10 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     }
     if (reviewRequested) sttWarning.textContent = missingSummary;
     finishBtn.disabled = true;
-    finishBtn.textContent = t('⏳ AI 正在总结讨论…', '⏳ AI is summarizing…');
+    finishBtn.textContent = t('⏳ 正在整理讨论记录…', '⏳ Preparing discussion notes…');
     recLabelEl.textContent = autoEnded
       ? t('⏰ 计时结束 · 已停止录音并开始自动总结', '⏰ Time’s up · Recording stopped, generating summary')
-      : t('✓ 已结束计时 · 正在生成 AI 讨论总结', '✓ Timer ended · Generating AI summary');
+      : t('✓ 已结束计时 · 正在生成讨论总结', '✓ Timer ended · Generating summary');
     photoCardEl.classList.add('is-highlighted');
 
     const transcript = transcriptEl.value.trim();
@@ -1123,7 +1132,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
 
     summaryBoxEl.hidden = false;
     summaryBoxEl.innerHTML = `
-      <div class="activity-summary-head">${t('⏳ AI 正在处理讨论录音与白板照片…', '⏳ AI is analyzing transcript & whiteboard photos…')}</div>
+      <div class="activity-summary-head">${t('⏳ 正在保存本轮讨论记录…', '⏳ Saving discussion notes…')}</div>
       <div class="activity-summary-progress-msg" id="act-summary-progress-msg">${t('正在准备分析任务，请稍候…', 'Preparing analysis…')}</div>
       <div class="activity-summary-progress-track"><div class="activity-summary-progress-fill" id="act-summary-progress-fill" style="width:6%"></div></div>
     `;
@@ -1163,8 +1172,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       summaryBoxEl.hidden = false;
       summaryBoxEl.innerHTML = `<div class="activity-summary-head">${t('⚠ 总结请求失败', '⚠ Summary Request Failed')}</div><div class="activity-summary-text">${escHtml((err as Error).message || t('请稍后重试', 'Please try again later'))}</div>`;
       finishBtn.disabled = false;
-      finishBtn.textContent = t('重试 AI 总结', 'Retry AI Summary');
-      doneBtn.hidden = false;
+      finishBtn.textContent = t('重试保存', 'Retry saving');
+      doneBtn.hidden = true;
+      recLabelEl.textContent = t('本轮记录尚未保存，请检查内容后重试。', 'This round was not saved. Review your notes and try again.');
     } finally {
       summarizing = false;
     }
@@ -1283,7 +1293,9 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       }
       if (okCount > 0 && !lastErr) {
         setPhotoStatus(
-          t(`✓ 已成功上传 ${okCount} 张照片（AI 正在后台按批次排队识别文字）`, `✓ Uploaded ${okCount} photo(s) (AI OCR queued in background)`),
+          opts.serverTranscription
+            ? t(`✓ 已上传 ${okCount} 张照片，请在讨论区补充要点。`, `✓ Uploaded ${okCount} photo(s). Add key points to your notes.`)
+            : t(`✓ 已成功上传 ${okCount} 张照片（AI 正在后台按批次排队识别文字）`, `✓ Uploaded ${okCount} photo(s) (AI OCR queued in background)`),
           'ok'
         );
       } else if (okCount > 0 && lastErr) {
@@ -1779,7 +1791,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
   let processor: ScriptProcessorNode | null = null;
-  const activePromises = new Set<Promise<void>>();
+  const transcription = createTranscriptionQueue();
   let flushFn: (() => void) | null = null;
 
   const AudioCtxCtor = window.AudioContext || (window as any).webkitAudioContext;
@@ -1877,7 +1889,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
           const audioBase64 = btoa(bin);
           const lang = isEn() ? 'en' : 'zh';
           callbacks.onStatus?.(t('转写中…', 'Transcribing…'));
-          const p = (async () => {
+          transcription.enqueue(async () => {
             try {
               const res = await fetch(resolveApiUrl('/api/voice/stt'), {
                 method: 'POST',
@@ -1903,9 +1915,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
               flushOrdered();
               if (!stopped) callbacks.onStatus?.(t('录音中', 'Recording'));
             }
-          })();
-          activePromises.add(p);
-          void p.finally(() => activePromises.delete(p));
+          });
         };
 
         const flushChunks = (keepOverlap: boolean) => {
@@ -1977,9 +1987,7 @@ export function startSenseVoiceLiveRecorder(callbacks: {
       stopped = true;
       flushFn?.();
       await releaseMic();
-      if (activePromises.size > 0) {
-        await Promise.allSettled(Array.from(activePromises));
-      }
+      await transcription.drain();
     },
   };
 }

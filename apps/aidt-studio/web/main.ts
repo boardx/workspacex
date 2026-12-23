@@ -4086,6 +4086,7 @@ function renderOverview() {
     if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
     if (nextStepTarget === 2) return t('基于访谈综合用户画像并迭代完善，再定义开放式 HMW 设计挑战。', 'Synthesize & refine user personas, then define your HMW challenge.');
     if (nextStepTarget === 3) return t('依次完成 Crazy 8s、白板风暴与 SCAMPER，拍照投票选出最佳方案。', 'Run Crazy 8s, Brainstorm & SCAMPER, upload board photos and pick top idea.');
+    if (nextStepTarget === 4 && engineStatus.mode === 'cloud-web') return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
     if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
     if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
     return t('核验前 6 步全部产物，一键整合生成六章图文项目报告并导出 PDF。', 'Synthesize Steps 01–06 into a complete 6-chapter illustrated PDF report.');
@@ -4659,6 +4660,7 @@ function renderStage() {
       ];
     }
     if (idx === 4) {
+      const uploadOnly = engineStatus.mode === 'cloud-web';
       const hasPlan = Boolean(
         (st.storyboardFrames?.length || 0) > 0 ||
           (st.storyboardGallery?.length || 0) > 0 ||
@@ -4678,16 +4680,16 @@ function renderStage() {
           id: 's5-plan',
           label: t('选择原型形态', 'Choose Format'),
           done: hasPlan,
-          action: t(
+          action: uploadOnly ? t('选择故事板或 UI 界面原型。', 'Choose Storyboard or UI Prototype.') : t(
             '选择 Storyboard 故事板、UI 界面或 3D 实体原型，并先生成首版故事线 / 原型方案。',
             'Choose Storyboard, UI Prototype, or 3D Product Prototype and generate your first draft.'
           ),
         },
         {
           id: 's5-build',
-          label: t('生成原型画面', 'Build Visuals'),
+          label: uploadOnly ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
           done: hasVisual,
-          action: t(
+          action: uploadOnly ? t('在故事板中逐格上传草图，或在 UI 界面原型中上传图片。', 'Upload sketches by frame or upload a UI prototype image.') : t(
             '一键生成简化钢笔画分镜、UI 界面或 3D 实体模型（支持多类型、多版本同步展示在右侧）。',
             'Generate simplified pen-ink storyboard panels, UI screens, or 3D models — multiple prototypes sync on the right.'
           ),
@@ -4698,7 +4700,7 @@ function renderStage() {
           id: 's5-confirm',
           label: t('确认原型展示板', 'Confirm Board'),
           done: Boolean(st.confirmed),
-          action: t(
+          action: uploadOnly ? t('核对右侧原型展示板，确认后进入测试。', 'Review and confirm the board before testing.') : t(
             '核对右侧原型展示板（支持单图语音优化与分页预览打印），确认后进入第 06 步测试。',
             'Review your Prototype Board on the right (voice-refine images or print per page), then confirm.'
           ),
@@ -7539,13 +7541,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
   // Step 05: Guided 4-Step SD Prototype Studio (Scenario -> Style -> SD Generate -> Chat Iterate & Gallery Pick)
   if (idx === 4) {
+    const uploadOnly = engineStatus.mode === 'cloud-web';
     // 4 Prototype Modes (Storyboard / PPT Pitch Deck / 3D Product / UI Interface) — all can be generated multiple times and co-exist on Card 5-1
     const SCENARIOS = [
       { id: 'storyboard', label: t('🎬 Storyboard 故事板', '🎬 Storyboard') },
       { id: '3d-forma', label: t('🧊 3D 实体产品原型', '🧊 3D Product Prototype') },
       { id: 'app', label: t('📱 UI 界面原型', '📱 UI Interface Prototype') },
     ];
-    const rawScenario = st.prototypeScenario === 'ppt' ? 'storyboard' : (st.prototypeScenario || 'storyboard');
+    const rawScenario = st.prototypeScenario === 'ppt' || (uploadOnly && st.prototypeScenario === '3d-forma')
+      ? 'storyboard' : (st.prototypeScenario || 'storyboard');
     const curScenario =
       rawScenario === '3d-forma'
         ? '3d-forma'
@@ -7607,7 +7611,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       : imageStatus.flux2WeightsReady
         ? t('⚠ 缺少 sd-cli 运行时，请更新安装包', '⚠ Missing sd-cli runtime — please update AIDT')
         : t('○ FLUX.2 Klein 4B Q4 未下载', '○ FLUX.2 Klein 4B Q4 not downloaded');
-    box.innerHTML = `
+    box.innerHTML = uploadOnly
+      ? `<strong>${t('原型工作台', 'Prototype Studio')}</strong>
+         <p>${t('可在下方输入原型说明，上传界面截图或草图。每次上传 UI 原型都会创建新版本。', 'Upload sketches or UI screenshots. Add notes in the chat below. Uploads to the UI gallery retain earlier versions.')}</p>`
+      : `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <strong>${curScenario === '3d-forma' ? t('🧊 3D 实体原型共创工作台（AI + Forma + Sand3D）', '🧊 3D Prototype Studio (AI + Forma + Sand3D)') : t('🎨 原型工作台', '🎨 Prototype Studio')}</strong>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -7673,6 +7680,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     const scChips = document.createElement('div');
     scChips.className = 'proto-studio-chips';
     SCENARIOS.forEach((sc) => {
+      if (uploadOnly && sc.id === '3d-forma') return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = curScenario === sc.id ? 'primary' : '';
@@ -8080,7 +8088,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           storyboardCountDraft = workshop.steps[4]?.storyboardFrames?.length || count;
           sbFocusIdx = 0;
           await syncMaterializedArtifacts(4, [6]);
-          showToast(t(`✓ 已生成 ${storyboardCountDraft} 格故事线，接下来生成画面`, `✓ ${storyboardCountDraft}-frame storyline ready`), 'ok');
+          showToast(uploadOnly ? t('已生成文字故事线，请逐格上传草图。', 'Storyline ready. Upload sketches for each frame.') : t(`✓ 已生成 ${storyboardCountDraft} 格故事线，接下来生成画面`, `✓ ${storyboardCountDraft}-frame storyline ready`), 'ok');
         } catch (err) {
           showToast((err as Error).message || t('生成故事线失败，请重试', 'Failed to generate storyline'), 'error');
         } finally {
@@ -8117,6 +8125,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         <span class="sb2-spacer"></span>
         ${hasFrames ? `<button type="button" class="ghost sb2-newver" id="sb2-newver" ${busy ? 'disabled' : ''}>${t('＋ 新版本', '＋ New version')}</button>` : ''}
       `;
+      if (uploadOnly) toolbar.querySelector('[data-sb-style]')?.parentElement?.remove();
       toolbar.querySelectorAll<HTMLButtonElement>('[data-sb-style]').forEach((b) =>
         b.addEventListener('click', () => void runStepAction(4, { action: 'set_prototype_config', scenario: curScenario, style: b.dataset.sbStyle }, []))
       );
@@ -8158,6 +8167,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       } else if (!hasFrames) {
         actionBar.innerHTML = `<button type="button" class="accent sb2-primary" id="sb2-gen-story" ${busy ? 'disabled' : ''}>${busy ? t('⏳ 正在编写故事线…', '⏳ Writing storyline…') : t(`✨ 生成 ${curCount} 格故事线`, `✨ Generate ${curCount}-frame storyline`)}</button>`;
         actionBar.querySelector('#sb2-gen-story')?.addEventListener('click', () => void triggerRegenStoryboardAsync(iterDraftByKey.get(`step4-sb-${wsKey}`) || ''));
+      } else if (uploadOnly) {
+        actionBar.textContent = t(`已上传 ${doneImgCount}/${frames.length} 格。选中分镜，再点「上传草图」。`, `${doneImgCount}/${frames.length} uploaded. Select a frame and click Upload sketch.`);
       } else {
         actionBar.innerHTML = `
           ${missingImgCount > 0 ? `<button type="button" class="accent sb2-primary" id="sb2-gen-missing" ${busy ? 'disabled' : ''}>${t(`🎨 绘制 ${missingImgCount} 格画面`, `🎨 Draw ${missingImgCount} frames`)}</button>` : ''}
@@ -8167,7 +8178,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         actionBar.querySelector('#sb2-gen-all')?.addEventListener('click', () => void triggerStep5StoryboardGenerateAll(collectLiveFrames(), false));
       }
       studio.append(actionBar);
-      if (hasFrames && doneImgCount === 0 && !isGenerating) {
+      if (!uploadOnly && hasFrames && doneImgCount === 0 && !isGenerating) {
         const hintBar = document.createElement('div');
         hintBar.style.cssText = 'margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.5';
         hintBar.textContent = t(
@@ -8183,7 +8194,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         empty.innerHTML = `
           <div class="sb2-empty-strip">${Array.from({ length: curCount }, (_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('')}</div>
           <strong>${t('先写故事，再画画面', 'Story first, then pictures')}</strong>
-          <p>${t('AI 会以主人公视角写出起承转合的分镜故事；生成后你可以逐格修改、重绘或上传手绘草图。', 'AI writes a protagonist-driven storyline; then edit, redraw or upload sketches frame by frame.')}</p>`;
+          <p>${uploadOnly ? t('先生成文字提纲，再逐格编辑并上传手绘草图。', 'Create an outline, then edit each frame and upload sketches.') : t('AI 会以主人公视角写出起承转合的分镜故事；生成后你可以逐格修改、重绘或上传手绘草图。', 'AI writes a protagonist-driven storyline; then edit, redraw or upload sketches frame by frame.')}</p>`;
         studio.append(empty);
       } else {
         // --- Layer 1 · Filmstrip (browse · switch · drag to reorder) ---
@@ -8266,7 +8277,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
                   ? `<div class="sb2-loading"><div class="sb2-shimmer"></div><span class="sb-spinner"></span><strong>${t(`正在绘制第 ${numLabel} 格…`, `Drawing frame ${numLabel}…`)}</strong><small>${escapeHtml(activeImageEngineMeta().shortName)}</small></div>`
                   : frame.dataUrl
                     ? `<img src="${frame.dataUrl}" alt="${escapeHtml(frame.title)}" class="sb2-img" />`
-                    : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
+                    : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${uploadOnly ? t('点击下方「上传草图」', 'Click Upload sketch below') : t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
               }
               <span class="sb2-badge">${numLabel} / ${String(frames.length).padStart(2, '0')}</span>
             </div>
@@ -8275,7 +8286,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           <div class="sb2-fields">
             <input id="sb-ed-title" class="sb2-title" type="text" value="${escapeHtml(live.title)}" placeholder="${t('这一格的标题', 'Frame title')}" />
             <textarea id="sb-ed-desc" class="sb2-desc" rows="3" placeholder="${t('以主人公视角描述这一格发生了什么…', 'What happens in this frame, from the protagonist’s view…')}">${escapeHtml(live.desc)}</textarea>
-            <details class="sb2-more">
+            <details class="sb2-more" ${uploadOnly ? 'hidden' : ''}>
               <summary>${t('画面提示词', 'Image prompt')}</summary>
               <textarea id="sb-ed-prompt" rows="3" placeholder="${t('留空则由 AI 根据描述自动生成', 'Leave blank to auto-generate from the description')}">${escapeHtml(live.imagePrompt || '')}</textarea>
             </details>
@@ -8400,7 +8411,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         uploadBtn.disabled = busy;
         uploadBtn.textContent = t('📷 上传草图', '📷 Upload sketch');
         uploadBtn.onclick = () => uploadInput.click();
-        actions.append(drawBtn, voiceBtn, inferBtn, uploadBtn, uploadInput);
+        if (!uploadOnly) actions.append(drawBtn, voiceBtn, inferBtn);
+        actions.append(uploadBtn, uploadInput);
 
         editor.querySelectorAll<HTMLButtonElement>('.sb2-move').forEach((b) =>
           b.addEventListener('click', () => {
@@ -8446,7 +8458,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       }
       const advRow = document.createElement('div');
       advRow.className = 'sb2-adv-row';
-      if (hasFrames) {
+      if (!uploadOnly && hasFrames) {
         const optBtn = document.createElement('button');
         optBtn.type = 'button';
         optBtn.className = 'ghost';
@@ -8867,7 +8879,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         stChips.append(b);
       });
       secSt.append(stChips);
-      box.append(secSt);
+      if (!uploadOnly) box.append(secSt);
 
       // ③ Generate button + upload fallback
       const secGen = document.createElement('div');
@@ -8880,9 +8892,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         : t('🎨 立即用本地模型生成原型图（V1）', '🎨 Generate Prototype with Local Model (V1)');
       genBtn.disabled = busy;
       genBtn.onclick = () => void triggerStep5SdGenerate('');
-      secGen.append(genBtn);
+      if (!uploadOnly) secGen.append(genBtn);
 
-      if (curScenario === 'app') {
+      if (!uploadOnly && curScenario === 'app') {
         const batchUiBtn = document.createElement('button');
         batchUiBtn.type = 'button';
         batchUiBtn.className = 'ghost';
@@ -8905,7 +8917,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const uploadLabel = document.createElement('label');
       uploadLabel.className = 'table-act-btn';
       uploadLabel.style.cursor = 'pointer';
-      uploadLabel.textContent = t('📷 上传手绘草图', '📷 Upload Sketch');
+      uploadLabel.textContent = uploadOnly ? t('📷 上传界面截图或草图', '📷 Upload UI image or sketch') : t('📷 上传手绘草图', '📷 Upload Sketch');
       const fileInput = document.createElement('input');
       fileInput.type = 'file';
       fileInput.accept = 'image/*,.heic,.heif';
@@ -8936,7 +8948,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (gallery.length > 0) {
         const secGal = document.createElement('div');
         secGal.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px solid var(--border)';
-        secGal.innerHTML = `<div class="proto-step-label">${t(`④ 原型迭代版本画廊（共 ${gallery.length} 版 · 可继续在下方聊天框输入修改意见迭代）`, `④ Prototype Versions (${gallery.length} · iterate further in chat below)`)}</div>`;
+        secGal.innerHTML = `<div class="proto-step-label">${uploadOnly ? t(`原型版本（共 ${gallery.length} 版）`, `Prototype versions (${gallery.length})`) : t(`④ 原型迭代版本画廊（共 ${gallery.length} 版 · 可继续在下方聊天框输入修改意见迭代）`, `④ Prototype Versions (${gallery.length} · iterate further in chat below)`)}</div>`;
         const grid = document.createElement('div');
         grid.className = 'proto-gallery-grid';
         gallery.forEach((ver) => {
@@ -8979,7 +8991,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             },
           });
           voiceUiBtn.style.cssText = 'width:100%;margin-top:6px;font-size:12px;padding:6px 8px';
-          card.append(voiceUiBtn, pickBtn);
+          if (!uploadOnly) card.append(voiceUiBtn);
+          card.append(pickBtn);
           grid.append(card);
         });
         secGal.append(grid);
@@ -9761,9 +9774,12 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     input.focus();
     return;
   }
+  // Web workshops store prototype notes as text. A mention of a UI or frame
+  // must not consume the message by dispatching an unsupported desktop job.
+  const localPrototype = stepIndex === 4 && engineStatus.mode !== 'cloud-web';
   // In Step 05, if Storyboard mode is active and user asks to tweak a specific frame (e.g. "第2格改成暖光"), regenerate that frame!
   if (
-    stepIndex === 4 &&
+    localPrototype &&
     workshop.steps[4]?.prototypeScenario === 'storyboard' &&
     !/^(原型用途|展示图说明)[:：]/.test(msg)
   ) {
@@ -9779,7 +9795,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
   }
   // In Step 05, if 3D Forma mode is active and user asks to iterate 3D visuals via chat, directly invoke Forma 3D!
   if (
-    stepIndex === 4 &&
+    localPrototype &&
     workshop.steps[4]?.prototypeScenario === '3d-forma' &&
     !/^(原型用途|展示图说明)[:：]/.test(msg)
   ) {
@@ -9789,7 +9805,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
   }
   // In Step 05, if user asks to generate or iterate prototype visuals via chat, directly invoke local SD 1.5 + LCM!
   if (
-    stepIndex === 4 &&
+    localPrototype &&
     /(sd|生成|画|原型图|界面|风格|配色|再来一版|重新|改成|换成|加上|修改|优化|分镜|故事板|generate|redraw|style|sketch|mockup)/i.test(msg)
   ) {
     input.value = '';
