@@ -73,6 +73,40 @@ function makeSyntheticWorkshop(): Workshop {
   } as unknown as Workshop;
 }
 
+test('report pairs each stored quote, observation and photo with its own participant', () => {
+  setLang('zh');
+  const ws = makeSyntheticWorkshop();
+  const interview = (name: string, quote: string, behavior: string, img: string) => ({
+    id: name, index: 1, interviewee: name, transcript: '不导出原始转写', quoteOptions: [], selectedQuote: quote,
+    context: behavior, behavior, photoDataUrl: img,
+  });
+  ws.steps[1].interviews = [
+    interview('小黄', '找不到路', '走错楼层', 'data:image/png;base64,AAAA'),
+    interview('小林', '我在等车', '查看时间', 'data:image/png;base64,BBBB'),
+  ];
+  ws.steps[1].discoveryPhoto = 'data:image/png;base64,CCCC';
+  const report = buildIllustratedReportPdfHtml(ws);
+  expect(report).toMatch(/小黄[\s\S]*找不到路[\s\S]*走错楼层[\s\S]*AAAA[\s\S]*小林[\s\S]*我在等车[\s\S]*查看时间[\s\S]*BBBB/);
+  expect(report).not.toContain('不导出原始转写');
+  expect(report).not.toContain('data:image/png;base64,CCCC');
+});
+
+test('report appendix includes every discussion in step order, including the ninth session', () => {
+  setLang('zh');
+  const ws = makeSyntheticWorkshop();
+  const titles: string[] = [];
+  ws.steps.forEach((step, i) => {
+    step.activityLogs = Array.from({ length: [1, 1, 2, 3, 1, 1][i] }, (_, j) => {
+      const title = `讨论-${i + 1}-${j + 1}`;
+      titles.push(title);
+      return { id: title, title, transcript: '现场记录', summary: '', durationSeconds: 60 };
+    });
+  });
+  const html = buildIllustratedReportPdfHtml(ws);
+  expect(html).toContain('9 条纪要');
+  expect(html.match(/讨论-\d+-\d+/g)).toEqual(titles);
+});
+
 test('ACTIVITY_SPEC_EN covers all 7 steps (indices 0..6)', () => {
   expect(ACTIVITY_SPEC_EN.length).toBe(7);
   for (const spec of ACTIVITY_SPEC_EN) {

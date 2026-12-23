@@ -71,10 +71,10 @@ export const STEP_META: Array<{
   },
   {
     title: '创意发散',
-    subtitle: '通过 3 轮头脑风暴充分发散，线下投票选出 Top 3 拍合照生成点子卡，挑 1 个进入原型制作。',
-    prompt: '① Crazy 8s（A4 折 8 格：8 分钟静默速写 + 10 分钟分享贴白板）→ ② 30 分钟白板便利贴风暴（IDEO 原则，全新录音）→ ③ SCAMPER 深化（可选）→ ④ 线下投票 Top 3 拍 1 张合照上传，AI 生成 3 张点子卡片，选定 1 个即完成本步！',
+    subtitle: '小组讨论后投票选出前三名，记录成 3 张点子卡，挑 1 个进入原型制作。',
+    prompt: '① Crazy 8s（A4 折 8 格：8 分钟静默速写 + 10 分钟分享贴白板）→ ② 30 分钟白板便利贴风暴（IDEO 原则，全新录音）→ ③ SCAMPER 深化（可选）→ ④ 按投票排名填写 3 条点子，可附合照。生成卡片后选定 1 个即完成本步！',
     tableAction: '📌 第 1 轮 Crazy 8s：每人拿 A4 纸对折 3 次成 8 格，前 8 分钟静默速写（1 分钟 1 格），后 10 分钟轮流分享并贴上白板。',
-    spokenIntro: '欢迎来到第四步，创意发散！本步共分三轮：第一轮 Crazy 8s，每人拿一张 A4 纸对折三次成八格，前八分钟静默速写，后十分钟轮流分享并贴上白板；第二轮三十分钟白板便利贴集体风暴；第三轮可选 SCAMPER 深化；最后投票选出三个最佳点子拍一张合照上传，挑一个进入原型制作！',
+    spokenIntro: '欢迎来到第四步，创意发散！本步共分三轮：第一轮 Crazy 8s，每人拿一张 A4 纸对折三次成八格，前八分钟静默速写，后十分钟轮流分享并贴上白板；第二轮三十分钟白板便利贴集体风暴；第三轮可选 SCAMPER 深化；最后投票选出三个最佳点子，按排名记录下来，挑一个进入原型制作！',
     spokenIntroEn: 'Welcome to Step 4: Ideate Solutions! Start with Crazy 8s — fold an A4 sheet into eight panels for 8 minutes of solo sketching and 10 minutes of team sharing, followed by whiteboard brainstorming, optional SCAMPER, and dot-voting on your Top 3 ideas!',
     cardIndexes: [5],
     required: ['一句话点子', '使用过程', '最想验证什么'],
@@ -867,9 +867,10 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
             const card = doc.createElement('figure');
             card.className = 'proto-multi-card';
             const cap = `UI V${ver.version}${ver.note ? ` · ${ver.note}` : ''}`;
+            const selected = ver.id === st.selectedPrototypeId ? t(' · 已选用', ' · Selected') : '';
             card.innerHTML = `
               <img src="${escapeHtml(ver.dataUrl)}" alt="${escapeHtml(cap)}" data-zoom-caption="${escapeHtml(cap)}" />
-              <figcaption class="proto-multi-meta"><strong>📱 UI V${ver.version}</strong><span>${escapeHtml(ver.note || ver.style || '')}</span></figcaption>
+              <figcaption class="proto-multi-meta"><strong>📱 UI V${ver.version}${selected}</strong><span>${escapeHtml(ver.note || ver.style || '')}</span></figcaption>
             `;
             grid.append(card);
           });

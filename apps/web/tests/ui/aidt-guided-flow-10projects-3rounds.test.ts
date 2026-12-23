@@ -281,7 +281,16 @@ describe("AIDT Studio 3-Round Guided Progressive Flow Audit across 10 Projects",
       // --- Step 04: Ideate ---
       const s4Sketch = store.addStepMessage(workshop.id, 3, p.sketchIdea)!;
       expect(s4Sketch.workshop.steps[3]!.canConfirm).toBe(false);
-      const s4Pick = store.applyStepAction(workshop.id, 3, { action: "select_top3_idea", ideaId: "top-1" })!;
+      const s4Cards = store.applyStepAction(workshop.id, 3, {
+        action: "generate_top3_idea_cards", asyncJob: true,
+        rawInputs: [p.sketchIdea, "纸面版：" + p.sketchIdea, "语音版：" + p.sketchIdea],
+      })!.steps[3]!;
+      expect(s4Cards.top3Cards).toHaveLength(3);
+      expect(s4Cards.canConfirm).toBe(false);
+      const s4Pick = store.applyStepAction(workshop.id, 3, {
+        action: "select_top3_idea_card", cardId: s4Cards.top3Cards![0]!.id,
+      })!;
+      expect(s4Pick.steps[3]!.fields["一句话点子"]).toBe(p.sketchIdea);
       expect(s4Pick.steps[3]!.canConfirm).toBe(true);
       const s4Confirm = store.applyStepAction(workshop.id, 3, { action: "confirm_step" })!;
       expect(s4Confirm.steps[3]!.confirmed).toBe(true);
@@ -289,7 +298,10 @@ describe("AIDT Studio 3-Round Guided Progressive Flow Audit across 10 Projects",
       // --- Step 05: Prototype ---
       const s5Desc = store.addStepMessage(workshop.id, 4, p.protoDesc)!;
       expect(s5Desc.workshop.steps[4]!.canConfirm).toBe(false);
-      const s5Visual = store.applyStepAction(workshop.id, 4, { action: "save_storyboard" })!;
+      const s5Visual = store.applyStepAction(workshop.id, 4, {
+        action: "upload_prototype_image",
+        dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lGQAAAAASUVORK5CYII=",
+      })!;
       expect(s5Visual.steps[4]!.canConfirm).toBe(true);
       const s5Confirm = store.applyStepAction(workshop.id, 4, { action: "confirm_step" })!;
       expect(s5Confirm.steps[4]!.confirmed).toBe(true);

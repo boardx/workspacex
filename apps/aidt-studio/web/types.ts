@@ -6,6 +6,7 @@ export interface StepNote {
 }
 
 export interface IdeasFlow {
+  requiresVoteNotes?: boolean;
   phase: 'start' | 'sketch' | 'scamper' | 'vote' | 'usage' | 'test' | 'ready';
   sketches: string[];
   seed: string;
@@ -286,6 +287,7 @@ export interface LocalModelInfo {
 }
 
 export interface EngineStatus {
+  mode?: string;
   ok: boolean;
   installed?: boolean;
   port: number;

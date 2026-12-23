@@ -133,8 +133,8 @@ export const STEP_META_EN: Array<{
   },
   {
     title: 'Ideate Solutions',
-    subtitle: 'Run 3 structured ideation rounds, vote for your Top 3 in 1 photo, and pick 1 concept card for prototyping.',
-    prompt: '① Crazy 8s (8m solo sketch + 10m team share) → ② 30-Min Whiteboard Sticky-Note Brainstorm (IDEO rules, fresh recording) → ③ Optional SCAMPER → ④ Vote Top 3, upload 1 combined photo to generate 3 Idea Cards, and pick 1.',
+    subtitle: 'Discuss your ideas, vote for your top three, and pick one concept card for prototyping.',
+    prompt: '① Crazy 8s (8m solo sketch + 10m team share) → ② 30-Min Whiteboard Sticky-Note Brainstorm (IDEO rules, fresh recording) → ③ Optional SCAMPER → ④ Enter your top three ideas in vote order, optionally attach a photo, and pick one idea card.',
     tableAction: '📌 Tabletop Activity: Fold an A4 sheet into 8 panels for 8-minute rapid sketching, post on the whiteboard, and dot-vote for 1 winning idea.',
   },
   {

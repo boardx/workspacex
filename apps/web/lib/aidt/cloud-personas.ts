@@ -1,6 +1,7 @@
 import type { CloudStepState, CloudWorkshop } from "./cloud-aidt-store";
 
-export class PersonaActionError extends Error {
+export { CloudActionError as PersonaActionError };
+export class CloudActionError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
     super(message);
   }
@@ -61,17 +62,17 @@ function discoveryEvidence(step: CloudStepState) {
 
 export function synthesizePersonas(ws: CloudWorkshop, payload: Record<string, unknown>) {
   const [topic, discovery, step] = ws.steps;
-  if (!topic || !discovery || !step) throw new PersonaActionError(404, "STEP_NOT_FOUND", "工作坊步骤不存在。");
+  if (!topic || !discovery || !step) throw new CloudActionError(404, "STEP_NOT_FOUND", "工作坊步骤不存在。");
   const lang = (payload.engine as { lang?: string } | null)?.lang ?? ws.engine.lang;
   const en = lang === "en";
   const append = payload.append === true;
   const count = append ? 1 : payload.count ?? (payload.action === "generate_personas" ? 1 : 3);
   if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 6) {
-    throw new PersonaActionError(400, "INVALID_PERSONA_COUNT", en ? "Choose 1–6 personas." : "请选择 1 至 6 个画像。");
+    throw new CloudActionError(400, "INVALID_PERSONA_COUNT", en ? "Choose 1–6 personas." : "请选择 1 至 6 个画像。");
   }
   const evidence = discoveryEvidence(discovery);
   if (!evidence.length) {
-    throw new PersonaActionError(422, "PERSONA_EVIDENCE_REQUIRED", en
+    throw new CloudActionError(422, "PERSONA_EVIDENCE_REQUIRED", en
       ? "Save an interview quote or observation in Step 02, then retry."
       : "请先在第 02 步保存访谈原话或观察记录，再重试生成。");
   }

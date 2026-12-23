@@ -1,3 +1,4 @@
+import { printWorkshop } from './browserPrint';
 import './style.css';
 import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConfig';
 import { marked } from 'marked';
@@ -866,6 +867,7 @@ const fieldDrafts: Record<string, string> = {};
 const TRACKED_FIELD_IDS = ['discovery-scene', 'discovery-behavior', 'fact-input'] as const;
 
 function clearAllInputDrafts() {
+  step4Stage = 'crazy8';
   reportEditing = false;
   reportDraftMarkdown = null;
   reportDirty = false;
@@ -1001,7 +1003,9 @@ const personaGeneration = createPersonaGeneration({
   sync: (source) => postMaterializedArtifacts(source, 2, [3]),
 });
 let shouldScrollConvToBottom = false;
-let step2TranscriptSaveTimer: number | null = null;
+// A pending response for one participant must never cancel or replace another's notes.
+const transcriptWrites = new Map<string, { timer?: number; writing?: Promise<boolean> }>();
+let step2Stopping: Promise<void> = Promise.resolve();
 const autoPersonaPhotoAttempted = new Set<string>();
 
 function getSavedRightPanePct(): number {
@@ -1066,7 +1070,7 @@ function stopInterviewRecording(updateUi = false) {
   if (step2LiveRecorder) {
     const h = step2LiveRecorder;
     step2LiveRecorder = null;
-    void h.stop();
+    step2Stopping = h.stop();
   }
   if (interviewRecTimerId !== null) {
     clearInterval(interviewRecTimerId);
@@ -1240,6 +1244,13 @@ async function downloadPdfFromHtml(
 ) {
   if (statusEl) statusEl.textContent = t('正在生成 PDF…', 'Generating PDF…');
   try {
+    if (engineStatus.mode === 'cloud-web') {
+      await printWorkshop(html, filename);
+      const notice = t('在打印对话框中选择「另存为 PDF」。', 'Choose Save as PDF in the print dialog.');
+      if (statusEl) statusEl.textContent = notice;
+      else showToast(notice, 'ok');
+      return;
+    }
     const res = await fetch(resolveApiUrl('/api/export/pdf'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1250,6 +1261,9 @@ async function downloadPdfFromHtml(
       throw new Error(data?.error || t(`导出 PDF 失败 (${res.status})`, `PDF export failed (${res.status})`));
     }
     const blob = await res.blob();
+    if (await blob.slice(0, 5).text() !== '%PDF-') {
+      throw new Error(t('服务器未返回有效的 PDF，请重试。', 'The server did not return a valid PDF.'));
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1311,7 +1325,7 @@ function stageCanConfirm(idx: number, st: StepState): boolean {
     const hasVisual = Boolean(
       (st.forma3dGallery && st.forma3dGallery.length > 0) ||
         (st.prototypeGallery && st.prototypeGallery.length > 0) ||
-        (st.storyboardFrames && st.storyboardFrames.length > 0) ||
+        st.storyboardFrames?.some((frame) => frame.dataUrl) ||
         st.customPrototypeImage ||
         (st.boardPhotos && st.boardPhotos.length > 0) ||
         (st.prototypeImage !== null &&
@@ -1425,7 +1439,7 @@ function formatVoiceState(): string {
     return t('正在录音 · 松开发送，移开取消', 'Recording · Release to send, slide away to cancel');
   }
   if (pttState === 'transcribing') {
-    return t('SenseVoice 离线语音识别中…', 'Transcribing with SenseVoice…');
+    return t('SenseVoice 语音识别中…', 'Transcribing with SenseVoice…');
   }
   if (voiceState === 'thinking') {
     return t('引导师正在思考回复…', 'Facilitator is thinking…');
@@ -1440,6 +1454,7 @@ function formatVoiceState(): string {
 }
 
 function prewarmTtsText(text: string) {
+  if (engineStatus.mode === 'cloud-web') return;
   const clean = text.replace(/[#*`>_~✓•📌🎙📷✨⚠⏱]/g, '').trim();
   if (!clean) return;
   // Silently warm server TTS cache in background so Activity Modal plays immediately with 0 wait
@@ -1517,7 +1532,7 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
         'Fold A4 three times into 8 panels. Fill all 8 panels (~1 min/panel) targeting your HMW challenge. After 8 min, share aloud for 10 min and post to the whiteboard.'
       ),
       photoPrompt: t(
-        '请拍下每位同学的「A4 Crazy 8s 八宫格草图纸」上传（支持一次上传多张），AI 将识别全部创意并总结第 1 轮核心点子。',
+        '可拍下每位同学的八宫格草图上传，另请把主要点子记录在本轮讨论区。',
         'Snap and upload each student’s A4 Crazy 8s worksheet (multiple photos supported).'
       ),
       startVoicePrompt: t(
@@ -1574,7 +1589,7 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
       'Welcome to Round 3 SCAMPER! Push your strongest ideas further across all 7 SCAMPER lenses.'
     ),
     endVoicePrompt: t(
-      '第 3 轮 SCAMPER 拓展时间到！请上传拓展便利贴照片，总结完成后，请小组做一轮线下投票，把票数最多的 3 个最佳点子放在一起拍一张照片上传！',
+      '第 3 轮 SCAMPER 拓展时间到！请整理本轮点子，再投票选出前三名，按排名记录下来。',
       'Round 3 SCAMPER is complete! Next, hold an offline vote for your top 3 ideas and upload one photo of them together.'
     ),
   };
@@ -1620,6 +1635,7 @@ function launchStepActivityTimer(
     durationSeconds,
     autoTriggeredByAI,
     initialTranscript: '',
+    serverTranscription: engineStatus.mode === 'cloud-web',
     existingPhotos: [],
     onBeforeStartRecording: () => {
       voiceController.stopSpeaking();
@@ -1870,6 +1886,7 @@ async function refreshEngine() {
     engineStatus = await api<EngineStatus>(
       `/api/engine/status?port=${encodeURIComponent(port)}&model=${encodeURIComponent(pref)}`
     );
+    voiceController.useDeviceSpeech = engineStatus.mode === 'cloud-web';
     if (workshop && engineStatus.activeModel && !engineStatus.models.some((m) => m.name === workshop!.engine.model)) {
       workshop.engine.model = engineStatus.activeModel;
     }
@@ -1900,6 +1917,7 @@ async function startLocalOllama() {
       method: 'POST',
       body: JSON.stringify({ port }),
     });
+    voiceController.useDeviceSpeech = engineStatus.mode === 'cloud-web';
     if (workshop && engineStatus.activeModel) {
       workshop.engine.model = engineStatus.activeModel;
       await api(`/api/workshops/${workshop.id}`, {
@@ -2065,7 +2083,7 @@ async function go(target: number) {
   if (target === 8) {
     void refreshModelsCatalog(true);
   }
-  if (autoIntroVoice && ((target >= 0 && target <= 5) || target === 7)) {
+  if (autoSpeakReplies && autoIntroVoice && ((target >= 0 && target <= 5) || target === 7)) {
     playStepOpeningVoice(target);
   }
 }
@@ -2779,11 +2797,57 @@ function formatStructuredReportHtml(raw: string): string {
   return html;
 }
 
+function speakVotingGuide() {
+  const guide = workshop?.steps[3]?.ideas.requiresVoteNotes
+    ? t('小组投票后，请按得票顺序写下前三名的点子。照片可以留作参考。生成卡片后，选一个点子进入原型制作。', 'Enter your three ideas in vote order. Photos are optional. Create the cards and choose one to prototype.')
+    : t('请小组投票选出前三名的点子，放在一起拍照上传。生成三张卡片后，选一个点子进入原型制作。', 'Vote for your top three ideas and upload one photo of all three. Choose one idea card to prototype.');
+  void voiceController.speakText(guide, facilitatorSpeechSpeed);
+}
+
+// Both panels must commit the same card and confirm its materialized sheet.
+async function selectStep4Idea(cardId: string) {
+  if (!workshop || busy || !cardId) return;
+  const current = workshop.steps[3];
+  const picked = current.top3Cards?.find(card => card.id === cardId);
+  const draft = picked && fieldDrafts[`s4-idea-${workshop.id}-${picked.rank}`];
+  if (current.ideas.requiresVoteNotes && draft !== undefined && draft.trim() !== picked?.rawInput) {
+    showToast(t('点子文字已修改，请重新生成卡片后再选。', 'Notes changed. Recreate the cards before selecting.'), 'warn');
+    return;
+  }
+  if (current.selectedTop3Id === cardId && current.confirmed) return go(4);
+  const source = workshop;
+  const path = `/api/workshops/${source.id}/steps/3/action`;
+  busy = true;
+  render();
+  try {
+    const selected = await api<{ workshop: Workshop }>(path, {
+      method: 'POST', body: JSON.stringify({ action: 'select_top3_idea_card', cardId }),
+    });
+    if (selected.workshop.steps[3]?.selectedTop3Id !== cardId) {
+      throw new Error(t('未保存所选创意，请重试。', 'The selected idea was not saved. Please retry.'));
+    }
+    const synced = await postMaterializedArtifacts(selected.workshop, 3, [5]);
+    const artifacts = [{ index: 5, html: synced.artifacts.drafts[5] || synced.artifacts.saved[5] || '' }];
+    const result = await api<{ workshop: Workshop }>(path, {
+      method: 'POST', body: JSON.stringify({ action: 'confirm_step', artifacts }),
+    });
+    if (workshop?.id !== source.id) return;
+    workshop = result.workshop;
+    if (!workshop.steps[3]?.confirmed) throw new Error(t('创意尚未确认，请重试。', 'Idea not confirmed. Please retry.'));
+    showToast(t('✓ 第 04 步已完成，可以进入第 05 步制作原型。', '✓ Idea confirmed. Continue to Step 05.'), 'ok');
+  } catch (err) {
+    showToast((err as Error).message || t('选定创意原型失败', 'Failed to select prototype'), 'error');
+  } finally {
+    busy = false;
+    render();
+  }
+}
+
 function renderStep4RightWorkbenchHtml(): string {
   if (!workshop) return '';
   const st = workshop.steps[3];
   const logs = st?.activityLogs || [];
-  const cards = (st?.top3Cards || []).filter((c) => Boolean((c.title || c.description || c.rawInput || '').trim()));
+  const cards = (st?.top3Cards || []).filter((c) => Boolean((c.title || c.description || '').trim()));
   const selectedId = st?.selectedTop3Id || '';
 
   const reportsHtml = logs.length
@@ -2850,7 +2914,7 @@ function renderStep4RightWorkbenchHtml(): string {
   const hasStickyPhoto =
     (st.boardPhotos?.length || 0) > 0 ||
     (st.crazy8Sheets || []).some((s) => Boolean(s.dataUrl));
-  const canGenerateTop3 = cards.length > 0 || (hasBrainstormRound && hasStickyPhoto);
+  const canGenerateTop3 = cards.length > 0 || (!st.ideas.requiresVoteNotes && hasBrainstormRound && hasStickyPhoto);
 
   const protoCardsHtml =
     cards.length > 0
@@ -2876,7 +2940,7 @@ function renderStep4RightWorkbenchHtml(): string {
                     <div><span>${t('验证目标', 'Validation Goal')}</span><p>${escapeHtml(c.validationGoal || '—')}</p></div>
                   </div>
                   <div class="s4-proto-actions">
-                    <button type="button" class="${isSel ? 'primary' : 'accent'} s4-btn-pick-proto" data-pick-right-proto="${escapeHtml(c.id)}" ${busy ? 'disabled' : ''}>
+                    <button type="button" class="${isSel ? 'primary' : 'accent'} s4-btn-pick-proto" data-pick-right-proto="${escapeHtml(c.id)}" ${busy || (st.ideas.requiresVoteNotes && st.confirmed && !isSel) ? 'disabled' : ''}>
                       ${isSel ? t('✓ 已选定 · 手动前往第 05 步原型制作 →', '✓ Selected · Go to Step 05 →') : t('✅ 选定此创意作为最终方案', '✅ Select This Idea')}
                     </button>
                   </div>
@@ -2886,6 +2950,8 @@ function renderStep4RightWorkbenchHtml(): string {
             .join('')}
         </div>
       `
+      : st.ideas.requiresVoteNotes
+        ? `<p class="s4-right-hint">${t('投票后，在左侧「④ 投票 Top 3」按排名填写 3 条点子。照片可选，网页版只根据填写的文字整理卡片。', 'In Top 3, enter three ideas in vote order. Photos are optional and saved for reference only.')}</p>`
       : canGenerateTop3
         ? `<p class="s4-right-hint">${t('已收集到头脑风暴记录与白板/便利贴照片！点击上方按钮，AI 将综合所有轮次成果，在此生成 3 个候选创意原型供小组挑选。', 'Brainstorming records & board photos are ready! Click above to synthesize 3 Idea Prototypes for your team to pick from.')}</p>`
         : `<p class="s4-right-hint">${t('请先在左侧完成 Crazy 8s、白板头脑风暴或 SCAMPER 讨论，并上传白板 / 便利贴拍照后，此处将自动解锁「一键生成 3 个候选创意原型」。', 'Complete Crazy 8s, Brainstorm, or SCAMPER on the left and upload a sticky-note/whiteboard photo to unlock 3 Idea Prototype generation here.')}</p>`;
@@ -2896,7 +2962,7 @@ function renderStep4RightWorkbenchHtml(): string {
       <div class="s4-right-head">
         <strong>🎯 ${t('三个候选创意原型（选 1 个进入第 05 步）', 'Top 3 Idea Prototypes (Pick 1 for Step 05)')}</strong>
         ${
-          canGenerateTop3
+          canGenerateTop3 && !(st.ideas.requiresVoteNotes && st.confirmed)
             ? `<button type="button" class="primary s4-btn-gen-protos" id="btn-s4-right-gen-protos" ${busy ? 'disabled' : ''}>
                 ${cards.length > 0 ? t('🔄 重新提炼 3 个原型', '🔄 Regenerate 3 Prototypes') : t('✨ 一键生成 3 个候选创意原型', '✨ Generate 3 Idea Prototypes')}
               </button>`
@@ -4020,6 +4086,7 @@ function renderOverview() {
     if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
     if (nextStepTarget === 2) return t('基于访谈综合用户画像并迭代完善，再定义开放式 HMW 设计挑战。', 'Synthesize & refine user personas, then define your HMW challenge.');
     if (nextStepTarget === 3) return t('依次完成 Crazy 8s、白板风暴与 SCAMPER，拍照投票选出最佳方案。', 'Run Crazy 8s, Brainstorm & SCAMPER, upload board photos and pick top idea.');
+    if (nextStepTarget === 4 && engineStatus.mode === 'cloud-web') return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
     if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
     if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
     return t('核验前 6 步全部产物，一键整合生成六章图文项目报告并导出 PDF。', 'Synthesize Steps 01–06 into a complete 6-chapter illustrated PDF report.');
@@ -4581,7 +4648,9 @@ function renderStage() {
                 '已选定推进原型的最佳点子！核对右侧点子卡片无误后，点击下方「确认本步成果」进入第 05 步。',
                 'Top idea selected! Review on the right and click Confirm below to enter Step 05.'
               )
-            : t(
+            : st.ideas.requiresVoteNotes
+              ? t('按投票排名填写 3 条点子，生成卡片后选择 1 个进入原型制作。', 'Enter your top 3 ideas in vote order and pick one to prototype.')
+              : t(
                 '把票数最多的 3 个最佳点子摆在一起拍 1 张合照上传，生成 3 张点子卡片并选定 1 个。',
                 'Upload 1 photo of your top 3 voted ideas to generate 3 Idea Cards, then pick 1.'
               ),
@@ -4591,6 +4660,7 @@ function renderStage() {
       ];
     }
     if (idx === 4) {
+      const uploadOnly = engineStatus.mode === 'cloud-web';
       const hasPlan = Boolean(
         (st.storyboardFrames?.length || 0) > 0 ||
           (st.storyboardGallery?.length || 0) > 0 ||
@@ -4610,16 +4680,16 @@ function renderStage() {
           id: 's5-plan',
           label: t('选择原型形态', 'Choose Format'),
           done: hasPlan,
-          action: t(
+          action: uploadOnly ? t('选择故事板或 UI 界面原型。', 'Choose Storyboard or UI Prototype.') : t(
             '选择 Storyboard 故事板、UI 界面或 3D 实体原型，并先生成首版故事线 / 原型方案。',
             'Choose Storyboard, UI Prototype, or 3D Product Prototype and generate your first draft.'
           ),
         },
         {
           id: 's5-build',
-          label: t('生成原型画面', 'Build Visuals'),
+          label: uploadOnly ? t('上传原型画面', 'Upload Visuals') : t('生成原型画面', 'Build Visuals'),
           done: hasVisual,
-          action: t(
+          action: uploadOnly ? t('在故事板中逐格上传草图，或在 UI 界面原型中上传图片。', 'Upload sketches by frame or upload a UI prototype image.') : t(
             '一键生成简化钢笔画分镜、UI 界面或 3D 实体模型（支持多类型、多版本同步展示在右侧）。',
             'Generate simplified pen-ink storyboard panels, UI screens, or 3D models — multiple prototypes sync on the right.'
           ),
@@ -4630,7 +4700,7 @@ function renderStage() {
           id: 's5-confirm',
           label: t('确认原型展示板', 'Confirm Board'),
           done: Boolean(st.confirmed),
-          action: t(
+          action: uploadOnly ? t('核对右侧原型展示板，确认后进入测试。', 'Review and confirm the board before testing.') : t(
             '核对右侧原型展示板（支持单图语音优化与分页预览打印），确认后进入第 06 步测试。',
             'Review your Prototype Board on the right (voice-refine images or print per page), then confirm.'
           ),
@@ -4767,7 +4837,7 @@ function renderStage() {
             <div class="turn-head">
               <span class="avatar">AI</span>
               <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
-              <span class="ai-badge">${engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
+              <span class="ai-badge">${engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
             </div>
             ${
               idx === 1
@@ -4937,6 +5007,8 @@ function renderStage() {
   if (idx === 3) {
     appEl.querySelector('#btn-s4-right-gen-protos')?.addEventListener('click', async () => {
       if (!workshop || busy) return;
+      const left = appEl.querySelector<HTMLButtonElement>('#btn-gen-top3-cards');
+      if (left) return left.click();
       const wsId = workshop.id;
       busy = true;
       render();
@@ -4969,40 +5041,7 @@ function renderStage() {
     });
 
     appEl.querySelectorAll<HTMLButtonElement>('[data-pick-right-proto]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!workshop || busy) return;
-        const cardId = btn.dataset.pickRightProto || '';
-        if (!cardId) return;
-        const alreadySelected = workshop.steps[3]?.selectedTop3Id === cardId;
-        if (alreadySelected) {
-          await go(4);
-          return;
-        }
-        busy = true;
-        render();
-        try {
-          const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/3/action`, {
-            method: 'POST',
-            body: JSON.stringify({ action: 'select_top3_idea_card', cardId }),
-          });
-          workshop = res.workshop;
-          await syncMaterializedArtifacts(3, [5]);
-          const confirmRes = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/3/action`, {
-            method: 'POST',
-            body: JSON.stringify({
-              action: 'confirm_step',
-              artifacts: [{ index: 5, html: workshop.artifacts.drafts[5] || workshop.artifacts.saved[5] || '' }],
-            }),
-          });
-          workshop = confirmRes.workshop;
-          showToast(t('✓ 已选定此创意并完成第 04 步！准备好后请手动点击「前往第 05 步原型制作 →」。', '✓ Idea selected & Step 04 complete! Click "Go to Step 05" when ready.'), 'ok');
-        } catch (err) {
-          showToast((err as Error).message || t('选定创意原型失败', 'Failed to select prototype'), 'error');
-        } finally {
-          busy = false;
-          render();
-        }
-      });
+      btn.addEventListener('click', () => selectStep4Idea(btn.dataset.pickRightProto || ''));
     });
   }
 
@@ -5043,13 +5082,7 @@ function renderStage() {
       }
     } else if (idx === 3) {
       if (step4Stage === 'converge') {
-        void voiceController.speakText(
-          t(
-            '请小组成员做一轮线下投票，选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传。上传后我将为你们生成 3 张独立点子卡片，请大家从中挑选 1 个进入第 05 步原型制作。',
-            'Please hold an offline vote for your top 3 ideas, place them together, and upload 1 photo so I can generate 3 Idea Cards for you to pick one.'
-          ),
-          facilitatorSpeechSpeed
-        );
+        speakVotingGuide();
         return;
       }
       const roundKey: 'crazy8' | 'brainstorm' | 'scamper' =
@@ -5357,7 +5390,7 @@ function renderStage() {
       }
       if (pttHudTip) {
         if (mode === 'cancel') pttHudTip.textContent = t('✕ 松开即可取消发送', '✕ Release to cancel');
-        else if (mode === 'transcribing') pttHudTip.textContent = t('SenseVoice 正在离线识别语音…', 'Transcribing voice with SenseVoice…');
+        else if (mode === 'transcribing') pttHudTip.textContent = t('SenseVoice 正在识别语音…', 'Transcribing voice with SenseVoice…');
         else if (mode === 'locked') pttHudTip.textContent = t('正在连续录音 · 再次点击按钮停止并发送', 'Continuous recording · Click button again to send');
         else pttHudTip.textContent = t('单击保持连续录音 · 长按松开发送', 'Click for hands-free · Hold & release to send');
       }
@@ -5738,7 +5771,7 @@ function createOptionIterationPanel(opts: {
   placeholder: string;
   buttonLabel: string;
   disabled?: boolean;
-  onSubmit: (feedback: string) => void | Promise<void>;
+  onSubmit: (feedback: string) => void | Promise<unknown>;
 }): HTMLElement {
   const wrap = document.createElement('div');
   wrap.className = 'iter-panel';
@@ -5971,7 +6004,17 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             ];
       const activeId = st.activeInterviewId || list[0]?.id || 'int-1';
       const activeRec = list.find((r) => r.id === activeId) || list[0];
-      const tKey = `s2-transcript-${activeId}`;
+      const ownerId = workshop.id;
+      const tKey = `s2-transcript-${ownerId}-${activeId}`;
+      const inCurrentInterview = () => workshop?.id === ownerId &&
+        (workshop.steps[1].activeInterviewId || list[0]?.id) === activeId;
+      const switchInterview = async (action: 'select_interview' | 'add_interview', interviewId?: string) => {
+        if (interviewRecording) stopInterviewRecording(false);
+        await step2Stopping;
+        if (!inCurrentInterview() || busy) return;
+        if (transcriptWrites.has(tKey) && !await persistInterviewDraft(fieldDrafts[tKey] ?? '', true)) return;
+        if (inCurrentInterview()) await runStepAction(1, { action, interviewId }, [2]);
+      };
       const isRecComplete = (r: typeof activeRec) =>
         Boolean(r.selectedQuote?.trim() && (r.behavior?.trim() || r.context?.trim()));
       const completedCount = list.filter(isRecComplete).length;
@@ -5996,16 +6039,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       addBtn.style.cssText = 'font-size:12.5px;padding:6px 12px;border-radius:999px;flex-shrink:0';
       addBtn.disabled = busy;
       addBtn.textContent = t('+ 新建访谈对象', '+ Add Participant');
-      addBtn.onclick = async () => {
-        if (interviewRecording) stopInterviewRecording(false);
-        if (step2TranscriptSaveTimer !== null) {
-          clearTimeout(step2TranscriptSaveTimer);
-          step2TranscriptSaveTimer = null;
-        }
-        delete fieldDrafts[`s2-quote-${activeId}`];
-        delete fieldDrafts[`s2-obs-${activeId}`];
-        await runStepAction(1, { action: 'add_interview' }, [2]);
-      };
+      addBtn.onclick = () => switchInterview('add_interview');
       mgrHeader.append(addBtn);
       mgrBox.append(mgrHeader);
 
@@ -6021,13 +6055,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         pill.disabled = busy;
         pill.textContent = `👤 ${rec.interviewee || t(`受访者 ${i + 1}`, `Participant ${i + 1}`)}${done ? ' ✓' : ''}`;
         pill.onclick = () => {
-          if (isAct) return;
-          if (interviewRecording) stopInterviewRecording(false);
-          if (step2TranscriptSaveTimer !== null) {
-            clearTimeout(step2TranscriptSaveTimer);
-            step2TranscriptSaveTimer = null;
-          }
-          void runStepAction(1, { action: 'select_interview', interviewId: rec.id }, [2]);
+          if (!isAct) void switchInterview('select_interview', rec.id);
         };
         pillRow.append(pill);
       });
@@ -6102,7 +6130,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       recBtn.textContent = interviewRecording
         ? t('⏹ 停止录音', '⏹ Stop Recording')
         : t('🎙 现场实时录音', '🎙 Record Live');
-      recBtn.disabled = busy || step2AudioUploadBusy;
+      recBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy;
 
       const audioFileInput = document.createElement('input');
       audioFileInput.type = 'file';
@@ -6113,7 +6141,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       uploadAudioBtn.className = 'ghost';
       uploadAudioBtn.disabled = busy || step2AudioUploadBusy || step2DocUploadBusy || interviewRecording;
       uploadAudioBtn.textContent = step2AudioUploadBusy
-        ? t('⏳ 正在离线分段转写录音…', '⏳ Transcribing audio…')
+        ? t('⏳ 正在分段转写录音…', '⏳ Transcribing audio…')
         : t('🎵 上传录音文件', '🎵 Upload Audio');
       uploadAudioBtn.onclick = () => audioFileInput.click();
 
@@ -6159,38 +6187,69 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       transcriptTa.value = currentTranscript;
       transcriptTa.disabled = busy;
 
-      const persistInterviewDraft = (text: string) => {
-        if (!workshop) return;
+      const persistInterviewDraft = (text: string, now = false) => {
         const clean = text.trim();
-        const ownerId = activeId;
-        if (step2TranscriptSaveTimer !== null) clearTimeout(step2TranscriptSaveTimer);
-        step2TranscriptSaveTimer = window.setTimeout(async () => {
-          step2TranscriptSaveTimer = null;
-          if (!workshop) return;
+        const state = transcriptWrites.get(tKey) ?? {};
+        transcriptWrites.set(tKey, state);
+        if (state.timer !== undefined) window.clearTimeout(state.timer);
+        const send = async () => {
           try {
-            const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/1/action`, {
+            const res = await api<{ workshop: Workshop }>(`/api/workshops/${ownerId}/steps/1/action`, {
               method: 'POST',
-              body: JSON.stringify({
-                action: 'save_interview_transcript',
-                interviewId: ownerId,
-                transcript: clean,
-                interviewee: nameInput.value.trim() || undefined,
-              }),
+              body: JSON.stringify({ action: 'save_interview_transcript', interviewId: activeId, transcript: clean }),
             });
-            workshop = res.workshop;
+            const stored = res.workshop?.steps[1]?.interviews?.find(rec => rec.id === activeId);
+            if (res.workshop?.id !== ownerId || stored?.transcript?.trim() !== clean) throw new Error('interview_save_failed');
+            if (workshop?.id !== ownerId) return true;
+            const record = workshop.steps[1].interviews?.find(item => item.id === activeId);
+            if (record) record.transcript = clean;
+            if (!inCurrentInterview() || fieldDrafts[tKey]?.trim() !== clean) return true;
+            if (page === 1 && clean && !interviewRecording && document.getElementById('btn-s2-unlock-discovery') &&
+              document.activeElement?.id !== 'interview-transcript') render();
             const badge = document.getElementById('interview-save-badge');
-            if (badge) {
-              const d = new Date();
-              const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-              badge.textContent = t(`✓ 已保存 ${ts}`, `✓ Saved ${ts}`);
-            }
-          } catch {}
-        }, 1000);
+            if (badge) badge.textContent = t('✓ 已保存', '✓ Saved');
+            return true;
+          } catch {
+            showToast(t('访谈记录保存失败，请保留原文并重试。', 'Interview save failed. Keep a copy and retry.'), 'error');
+            return false;
+          }
+        };
+        const commit = () => {
+          state.timer = undefined;
+          // Serialize writes so a slow earlier response cannot win over a later edit.
+          const writing = (state.writing ?? Promise.resolve(true)).then(send);
+          state.writing = writing;
+          void writing.then((saved) => {
+            if (saved && state.writing === writing && state.timer === undefined) transcriptWrites.delete(tKey);
+          });
+          return writing;
+        };
+        if (now) return commit();
+        state.timer = window.setTimeout(commit, 1000);
+      };
+
+      const appendTranscript = (text: string) => {
+        const ta = inCurrentInterview() ? document.querySelector<HTMLTextAreaElement>('#interview-transcript') : null;
+        const prev = (fieldDrafts[tKey] ?? ta?.value ?? activeRec.transcript ?? '').trim();
+        const merged = prev ? `${prev}\n${text}` : text;
+        fieldDrafts[tKey] = merged;
+        if (ta?.dataset.owner === activeId) {
+          ta.value = merged;
+          ta.scrollTop = ta.scrollHeight;
+        }
+        return merged;
       };
 
       transcriptTa.addEventListener('input', () => {
         fieldDrafts[tKey] = transcriptTa.value;
         persistInterviewDraft(transcriptTa.value);
+      });
+      transcriptTa.addEventListener('blur', () => {
+        if (transcriptTa.value.trim() && document.getElementById('btn-s2-unlock-discovery')) {
+          window.setTimeout(() => {
+            if (transcriptTa.isConnected && !busy && !interviewRecording && !step2AudioUploadBusy) render();
+          }, 150);
+        }
       });
       dataBox.append(transcriptTa);
 
@@ -6289,16 +6348,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           if (!text) {
             showToast(t('音频已处理，但未识别到清晰人声，请检查音频内容或尝试转为 WAV/MP3 后重试', 'No clear speech detected in audio'), 'warn', 4500);
           } else {
-            const prev = (transcriptTa.value || fieldDrafts[tKey] || activeRec.transcript || '').trim();
-            const merged = prev ? `${prev}\n${text}` : text;
-            fieldDrafts[tKey] = merged;
-            const liveTa = document.getElementById('interview-transcript') as HTMLTextAreaElement | null;
-            if (liveTa && liveTa.dataset.owner === activeId) liveTa.value = merged;
-            await runStepAction(
-              1,
-              { action: 'save_interview_transcript', interviewId: activeId, transcript: merged, interviewee: nameInput.value.trim() || undefined },
-              []
-            );
+            const saved = await persistInterviewDraft(appendTranscript(text), true);
+            if (!saved || !inCurrentInterview()) return;
             showToast(t(`✓ 已完成「${file.name}」转写（共 ${text.length} 字）并填入文本框`, `✓ Transcribed "${file.name}" (${text.length} chars)`), 'ok', 4000);
           }
         } catch (err) {
@@ -6345,16 +6396,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             showToast(t('未能从文档中提取到有效文字，请确认文档非纯图片扫描件', 'No readable text found in document'), 'warn', 4000);
             return;
           }
-          const prev = (transcriptTa.value || fieldDrafts[tKey] || activeRec.transcript || '').trim();
-          const merged = prev ? `${prev}\n${text}` : text;
-          fieldDrafts[tKey] = merged;
-          const liveTa = document.getElementById('interview-transcript') as HTMLTextAreaElement | null;
-          if (liveTa && liveTa.dataset.owner === activeId) liveTa.value = merged;
-          await runStepAction(
-            1,
-            { action: 'save_interview_transcript', interviewId: activeId, transcript: merged, interviewee: nameInput.value.trim() || undefined },
-            []
-          );
+          const saved = await persistInterviewDraft(appendTranscript(text), true);
+          if (!saved || !inCurrentInterview()) return;
           showToast(t(`✓ 已导入文档「${file.name}」（共 ${text.length} 字）`, `✓ Imported "${file.name}" (${text.length} chars)`), 'ok', 4000);
         } catch (err) {
           showToast((err as Error).message || t('文档解析失败，请另存为 Word(.docx) 或 TXT 重试', 'Failed to parse document'), 'error', 5000);
@@ -6379,7 +6422,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         recBtn.textContent = t('⏹ 停止录音', '⏹ Stop Recording');
         recBtn.className = 'accent';
         timerSpan.textContent = '00:00';
-        saveBadge.textContent = t('离线录音中', 'Recording');
+        saveBadge.textContent = t('录音中', 'Recording');
         if (interviewRecTimerId !== null) clearInterval(interviewRecTimerId);
         interviewRecTimerId = window.setInterval(() => {
           interviewRecSeconds += 1;
@@ -6389,16 +6432,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
         step2LiveRecorder = startSenseVoiceLiveRecorder({
           onText: (chunk) => {
-            const taRaw = document.getElementById('interview-transcript') as HTMLTextAreaElement | null;
-            const ta = taRaw && taRaw.dataset.owner === activeId ? taRaw : null;
-            const prev = (ta?.value || fieldDrafts[tKey] || '').trim();
-            const merged = prev ? `${prev}\n${chunk}` : chunk;
-            fieldDrafts[tKey] = merged;
-            if (ta) {
-              ta.value = merged;
-              ta.scrollTop = ta.scrollHeight;
-            }
-            persistInterviewDraft(merged);
+            persistInterviewDraft(appendTranscript(chunk));
           },
           onStatus: (msg) => {
             const badge = document.getElementById('interview-save-badge');
@@ -6487,7 +6521,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const hintCard = document.createElement('div');
         hintCard.style.cssText = 'margin-top:8px;padding:10px 12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;font-size:12.5px;line-height:1.55';
         hintCard.innerHTML = `
-          <div style="font-weight:700;color:#92400e;margin-bottom:4px">🪄 ${t('AI 教练启发提示（建议先思考再自行提炼）：', 'AI Coach Hint (think & refine in your own words):')}</div>
+          <div style="font-weight:700;color:#92400e;margin-bottom:4px">🪄 ${t('原话建议（请核对后再采用）', 'Suggested excerpt')}</div>
           <div style="padding:6px 10px;background:#fff;border-left:3px solid #d97706;border-radius:4px;margin-bottom:6px;color:var(--ink)">「${escapeHtml(existingHint.quote)}」</div>
           <div style="color:#78350f"><strong>${t('为什么是这一句：', 'Why this quote matters: ')}</strong>${escapeHtml(existingHint.reason)}</div>
         `;
@@ -6596,17 +6630,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           fieldDrafts[quoteKey] = savedQuote;
           fieldDrafts[obsKey] = savedObs;
           const dataUrl = await compressImageToDataUrl(file, 1400);
+          if (!inCurrentInterview()) return;
           await runStepAction(
             1,
-            { action: 'upload_discovery_photo', dataUrl, quote: savedQuote, observation: savedObs },
+            { action: 'upload_discovery_photo', interviewId: activeId, dataUrl, quote: savedQuote, observation: savedObs },
             [2]
           );
-          const newActiveId = workshop?.steps[1]?.activeInterviewId;
-          if (newActiveId && newActiveId !== activeId) {
-            fieldDrafts[`s2-quote-${newActiveId}`] = savedQuote;
-            fieldDrafts[`s2-obs-${newActiveId}`] = savedObs;
-            render();
-          }
         } catch (err) {
           showToast((err as Error).message || t('图片处理失败，请重试', 'Failed to process image'), 'error');
         }
@@ -6654,7 +6683,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         delPhotoBtn.textContent = t('🗑 删除照片', '🗑 Delete Photo');
         delPhotoBtn.onclick = (e) => {
           e.stopPropagation();
-          void runStepAction(1, { action: 'delete_discovery_photo' }, [2]);
+          void runStepAction(1, { action: 'delete_discovery_photo', interviewId: activeId }, [2]);
         };
         photoDrop.append(thumb, tipSpan, delPhotoBtn);
       } else {
@@ -6674,7 +6703,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       saveCardBtn.id = 'btn-s2-save-discovery';
       saveCardBtn.type = 'button';
       saveCardBtn.className = 'primary';
-      saveCardBtn.disabled = busy;
+      saveCardBtn.disabled = busy || interviewRecording || step2AudioUploadBusy || step2DocUploadBusy;
       saveCardBtn.textContent = isRecComplete(activeRec)
         ? t('✓ 更新本受访者发现卡（同步右侧）', '✓ Update Discovery Card')
         : t('✓ 完成并保存本受访者发现卡', '✓ Save This Discovery Card');
@@ -6691,20 +6720,25 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           obsTa.focus();
           return;
         }
-        delete fieldDrafts[quoteKey];
-        delete fieldDrafts[obsKey];
+        await step2Stopping;
+        if (!inCurrentInterview()) return;
         selectedCard = 2; // Automatically show the right-hand Discovery Cards panel!
-        await runStepAction(
+        const saved = await runStepAction(
           1,
           {
             action: 'save_discovery_card',
+            interviewId: activeId,
             interviewee: nameInput.value.trim() || activeRec.interviewee,
             quote,
             observation,
-            transcript: transcriptTa.value.trim(),
+            transcript: (fieldDrafts[tKey] ?? transcriptTa.value).trim(),
           },
           [2]
         );
+        if (saved) {
+          delete fieldDrafts[quoteKey];
+          delete fieldDrafts[obsKey];
+        }
       };
       saveRow.append(saveCardBtn);
 
@@ -7009,7 +7043,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const hmwPreview = isEn()
         ? `How might we help [${escapeHtml(st.fields['目标用户'] || '…')}] in [${escapeHtml(st.fields['具体场景'] || '…')}] overcome [${escapeHtml(st.fields['核心阻碍'] || '…')}] to achieve [${escapeHtml(st.fields['期望结果'] || '…')}]?`
         : `我们如何帮助【${escapeHtml(st.fields['目标用户'] || '…')}】在【${escapeHtml(st.fields['具体场景'] || '…')}】克服【${escapeHtml(st.fields['核心阻碍'] || '…')}】，从而【${escapeHtml(st.fields['期望结果'] || '…')}】？`;
-      box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，本地模型会提供 3 个开放式改写版本供小组选定。', 'Share your "How might we..." draft below. Local AI will propose 3 open-ended rewrites while keeping your draft selectable.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
+      box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，可从 3 个改写版本中选择，也可保留原稿。', 'Share your "How might we..." draft below. Local AI will propose 3 open-ended rewrites while keeping your draft selectable.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
       if (st.hmwOriginal) {
         const list = [st.hmwOriginal, ...(st.hmwRewrites || [])];
         list.forEach((text, i) => {
@@ -7090,13 +7124,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const enteringConverge = s.id === 'converge' && step4Stage !== 'converge';
         step4Stage = s.id;
         if (enteringConverge && autoSpeakReplies) {
-          void voiceController.speakText(
-            t(
-              '现在进入线下投票收敛环节！请小组成员投票选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传，我将为你们生成 3 张独立点子卡片供挑选。',
-              'Now hold an offline vote for your top 3 ideas, place them together, and upload one photo to generate 3 Idea Cards.'
-            ),
-            facilitatorSpeechSpeed
-          );
+          speakVotingGuide();
         }
         render();
       };
@@ -7206,13 +7234,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         toTop3Btn.onclick = () => {
           step4Stage = 'converge';
           if (autoSpeakReplies) {
-            void voiceController.speakText(
-              t(
-                '现在进入线下投票收敛环节！请小组成员投票选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传，我将为你们生成 3 张独立点子卡片供挑选。',
-                'Now hold an offline vote for your top 3 ideas, place them together, and upload one photo to generate 3 Idea Cards.'
-              ),
-              facilitatorSpeechSpeed
-            );
+            speakVotingGuide();
           }
           render();
         };
@@ -7231,7 +7253,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           r3Done
             ? `<div style="padding:10px 12px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;margin:0 0 12px;font-size:12.5px;color:#065f46;line-height:1.55">
                 <strong>✓ ${t('第 3 轮 SCAMPER 拓展已完成并汇总核心点子！', 'Round 3 SCAMPER Summarized!')}</strong><br/>
-                ${t('请点击下方按钮进入最后一步：线下投票选出 Top 3 并拍一张合照上传。', 'Click below to proceed to Offline Voting Top 3!')}
+                ${t('请点击下方按钮，投票选出前三名并记录点子。', 'Click below to proceed to Offline Voting Top 3!')}
               </div>`
             : ''
         }
@@ -7255,13 +7277,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         goConv.onclick = () => {
           step4Stage = 'converge';
           if (autoSpeakReplies) {
-            void voiceController.speakText(
-              t(
-                '现在进入线下投票收敛环节！请小组成员投票选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传，我将为你们生成 3 张独立点子卡片供挑选。',
-                'Now hold an offline vote for your top 3 ideas, place them together, and upload one photo to generate 3 Idea Cards.'
-              ),
-              facilitatorSpeechSpeed
-            );
+            speakVotingGuide();
           }
           render();
         };
@@ -7275,13 +7291,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         goConv.onclick = () => {
           step4Stage = 'converge';
           if (autoSpeakReplies) {
-            void voiceController.speakText(
-              t(
-                '现在进入线下投票收敛环节！请小组成员投票选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传，我将为你们生成 3 张独立点子卡片供挑选。',
-                'Now hold an offline vote for your top 3 ideas, place them together, and upload one photo to generate 3 Idea Cards.'
-              ),
-              facilitatorSpeechSpeed
-            );
+            speakVotingGuide();
           }
           render();
         };
@@ -7312,21 +7322,17 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     } else {
       const combinedPhoto = (st as any).top3CombinedPhoto as { dataUrl?: string; name?: string } | undefined;
       const hasGeneratedTop3 = top3.some((c) => Boolean(c.title || c.description));
+      const textVote = st.ideas.requiresVoteNotes;
+      const locked = Boolean(textVote && st.confirmed);
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-          <strong>${t('第 4 环 · 线下投票选出 Top 3 → 拍一张合照上传 → 生成 3 张点子卡片 → 挑 1 个进原型', 'Stage 4 · Vote Top 3 → Upload 1 Combined Photo → 3 Idea Cards → Pick 1')}</strong>
+          <strong>${t('第 4 环 · 线下投票选出 Top 3 → 生成 3 张点子卡片 → 挑 1 个进原型', 'Stage 4 · Vote Top 3 → 3 Idea Cards → Pick 1')}</strong>
           <button type="button" class="ghost" id="btn-replay-vote-voice" style="font-size:11.5px;padding:3px 8px">🔊 ${t('语音提醒小组投票', 'Speak Voting Guide')}</button>
         </div>
-        <p>${t('请小组在线下投票选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传，AI 将自动识别并生成 3 张独立点子卡片呈现在下方与右侧，挑选 1 个即可进入第 05 步原型制作！', 'Vote offline for your top 3 ideas, place all 3 together and upload 1 photo. AI will generate 3 Idea Cards for you to pick 1 and advance to Step 05.')}</p>
+        <p>${textVote ? t('按投票排名填写 3 条不同的点子，再选择 1 个进行原型制作。照片可选，仅作记录。', 'Enter three different ideas in vote order and pick one to prototype. Photos are saved for reference only.') : t('请小组在线下投票选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传，AI 将自动识别并生成 3 张独立点子卡片呈现在下方与右侧，挑选 1 个即可进入第 05 步原型制作！', 'Vote offline for your top 3 ideas, place all 3 together and upload 1 photo. AI will generate 3 Idea Cards for you to pick 1 and advance to Step 05.')}</p>
       `;
       box.querySelector('#btn-replay-vote-voice')?.addEventListener('click', () => {
-        void voiceController.speakText(
-          t(
-            '请小组成员做一轮线下投票，选出票数最多的 3 个最佳点子，把这 3 个点子放在一起拍一张照片上传。上传后我将为你们生成 3 张点子卡片，请大家从中挑选 1 个进入原型制作阶段。',
-            'Please hold an offline vote for your top 3 ideas, place them together, and upload 1 photo so I can generate 3 Idea Cards for you to pick one.'
-          ),
-          facilitatorSpeechSpeed
-        );
+        speakVotingGuide();
       });
 
       const combinedDrop = document.createElement('div');
@@ -7344,20 +7350,26 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
                  </div>
                </div>`
             : `<div class="activity-upload-title" style="color:#991b1b">📷 ${t('点击或拖拽上传「Top 3 最佳点子合照」（1 张照片拍下 3 个最佳点子）', 'Click or Drop 1 Combined Photo of Your Top 3 Voted Ideas')}</div>
-               <div class="activity-upload-sub">${t('把票数最多的 3 个便利贴/草图摆在一起拍一张即可 · AI 自动拆解为 3 张点子卡片', 'Place your top 3 stickies together in 1 photo · AI automatically extracts 3 Idea Cards')}</div>`
+               <div class="activity-upload-sub">${textVote ? t('可选，照片仅作记录', 'Optional, for reference only') : t('把票数最多的 3 个便利贴/草图摆在一起拍一张即可 · AI 自动拆解为 3 张点子卡片', 'Place your top 3 stickies together in 1 photo · AI automatically extracts 3 Idea Cards')}</div>`
         }
       `;
       const combInput = combinedDrop.querySelector('#top3-combined-input') as HTMLInputElement;
       const handleCombinedFile = async (f: File) => {
-        if (!workshop) return;
-        const dataUrl = await compressImageFileToDataUrl(f, 1600);
-        const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/3/action`, {
-          method: 'POST',
-          body: JSON.stringify({ action: 'upload_top3_combined_photo', dataUrl, name: f.name || 'Top3合照.jpg' }),
-        });
-        workshop = res.workshop;
-        showToast(t('✓ 已上传 Top 3 合照，点击下方按钮立即生成 3 张点子卡片！', '✓ Uploaded Top 3 photo — click below to generate 3 Idea Cards!'), 'ok');
-        render();
+        if (!workshop || busy || locked) return;
+        const id = workshop.id;
+        try {
+          const dataUrl = await compressImageFileToDataUrl(f, 1600);
+          const res = await api<{ workshop: Workshop }>(`/api/workshops/${id}/steps/3/action`, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'upload_top3_combined_photo', dataUrl, name: f.name || 'Top3合照.jpg' }),
+          });
+          if (workshop?.id !== id) return;
+          workshop = res.workshop;
+          showToast(textVote ? t('✓ 合照已保存。请填写 3 条点子。', '✓ Photo saved. Enter your three ideas.') : t('✓ 已上传 Top 3 合照，点击下方按钮立即生成 3 张点子卡片！', '✓ Uploaded Top 3 photo — click below to generate 3 Idea Cards!'), 'ok');
+          render();
+        } catch (err) {
+          showToast((err as Error).message || t('上传照片失败', 'Photo upload failed'), 'error');
+        }
       };
       combinedDrop.addEventListener('click', (ev) => { if (ev.target !== combInput) combInput.click(); });
       combInput.addEventListener('change', () => { const f = combInput.files?.[0]; if (f) void handleCombinedFile(f); combInput.value = ''; });
@@ -7369,9 +7381,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const f = ev.dataTransfer?.files?.[0];
         if (f) void handleCombinedFile(f);
       });
-      box.append(combinedDrop);
+      if (locked && combinedPhoto?.dataUrl) {
+        const photo = combinedDrop.querySelector('img');
+        if (photo) box.append(photo);
+      } else if (!locked) box.append(combinedDrop);
 
-      if (combinedPhoto?.dataUrl && !hasGeneratedTop3) {
+      if (!textVote && combinedPhoto?.dataUrl && !hasGeneratedTop3) {
         const quickGenBtn = document.createElement('button');
         quickGenBtn.type = 'button';
         quickGenBtn.className = 'primary';
@@ -7412,10 +7427,17 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const zone = slotEl.querySelector('.top3-photo-zone') as HTMLElement;
         const fInput = slotEl.querySelector('.top3-file-input') as HTMLInputElement;
         const rInput = slotEl.querySelector('.top3-raw-input') as HTMLInputElement;
+        const draftKey = `s4-idea-${workshop?.id}-${rank}`;
+        if (textVote) rInput.placeholder = t(`填写第 ${rank} 名创意要点`, `Enter idea #${rank}`);
+        rInput.value = fieldDrafts[draftKey] ?? rInput.value;
+        rInput.addEventListener('input', () => { fieldDrafts[draftKey] = rInput.value; });
+        rInput.disabled = busy || locked;
+        fInput.disabled = busy || locked;
+        if (locked && !card.photoDataUrl) zone.hidden = true;
         rawNoteInputs.push(rInput);
 
         const uploadSlotPhoto = async (file: File) => {
-          if (!workshop) return;
+          if (!workshop || busy || locked) return;
           try {
             const dataUrl = await compressImageFileToDataUrl(file, 1400);
             await runStepAction(3, { action: 'upload_top3_photo', rank, dataUrl, name: file.name, rawInput: rInput.value.trim() }, []);
@@ -7447,26 +7469,19 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           pickBtn.type = 'button';
           pickBtn.className = st.selectedTop3Id === card.id ? 'primary' : 'accent';
           pickBtn.style.cssText = 'width:100%;margin-top:8px;font-size:12.5px;padding:7px 10px';
-          pickBtn.disabled = busy;
+          pickBtn.disabled = busy || (locked && st.selectedTop3Id !== card.id);
           pickBtn.textContent =
             st.selectedTop3Id === card.id
               ? t('✓ 已选定 · 手动进入第 05 步原型制作 →', '✓ Selected · Go to Step 05 Prototyping →')
               : t(`✓ 选定第 ${rank} 名作为最终创意`, `✓ Select #${rank} as Final Idea`);
-          pickBtn.onclick = async () => {
-            if (st.selectedTop3Id === card.id) {
-              await go(4);
-              return;
-            }
-            await runStepAction(3, { action: 'select_top3_idea_card', cardId: card.id }, [5]);
-            showToast(t('✓ 已选定此创意！第 04 步已完成，准备好后可手动点击进入第 05 步。', '✓ Idea selected! Click again or use Next to enter Step 05.'), 'ok');
-          };
+          pickBtn.onclick = () => selectStep4Idea(card.id);
           detailsDiv.append(pickBtn);
           slotEl.append(detailsDiv);
         }
 
         uploadGrid.append(slotEl);
       });
-      if (hasGeneratedTop3) {
+      if (hasGeneratedTop3 || textVote) {
         box.append(uploadGrid);
       } else {
         const optSlots = document.createElement('details');
@@ -7479,30 +7494,35 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const genTop3Row = document.createElement('div');
       genTop3Row.className = 'actions';
       genTop3Row.style.marginTop = '12px';
-      if (combinedPhoto?.dataUrl && !hasGeneratedTop3) {
+      if (!textVote && combinedPhoto?.dataUrl && !hasGeneratedTop3) {
         genTop3Row.style.display = 'none';
       }
       const genTop3Btn = document.createElement('button');
       genTop3Btn.type = 'button';
       genTop3Btn.id = 'btn-gen-top3-cards';
       genTop3Btn.className = hasGeneratedTop3 ? 'ghost' : 'primary';
-      genTop3Btn.disabled = busy;
+      genTop3Btn.disabled = busy || locked;
+      genTop3Btn.hidden = locked;
       genTop3Btn.textContent = hasGeneratedTop3
         ? t('🔄 重新生成 3 张独立创意描述卡', '🔄 Regenerate 3 Idea Concept Cards')
-        : t('✨ AI 优化生成 3 张独立创意描述卡', '✨ AI Polish & Generate 3 Idea Concept Cards');
+        : textVote ? t('生成 3 张点子卡片', 'Create 3 Idea Cards') : t('✨ AI 优化生成 3 张独立创意描述卡', '✨ AI Polish & Generate 3 Idea Concept Cards');
       genTop3Btn.onclick = async () => {
         if (!workshop || busy) return;
         busy = true;
         renderTopbar();
         render();
-        showToast(t('⏳ 正在结合 Top 3 照片与讨论记录生成 3 张独立创意描述卡…', '⏳ Generating 3 structured Idea Concept Cards…'), 'ok');
+        if (!textVote) showToast(t('⏳ 正在结合 Top 3 照片与讨论记录生成 3 张独立创意描述卡…', '⏳ Generating 3 structured Idea Concept Cards…'), 'ok');
         try {
           const done = await apiWithJobPoll<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/3/action`, {
             action: 'generate_top3_idea_cards',
             rawInputs: rawNoteInputs.map((el) => el.value.trim()),
             engine: currentEnginePayload(),
           });
-          if (done.workshop) workshop = done.workshop;
+          if (!done.workshop?.steps[3]?.top3Cards?.every(card => card.title) || done.workshop.steps[3].top3Cards.length !== 3) {
+            throw new Error(t('未生成 3 张点子卡片，请检查文字说明。', 'Three cards were not generated. Check your notes.'));
+          }
+          workshop = done.workshop;
+          for (const rank of [1, 2, 3]) delete fieldDrafts[`s4-idea-${workshop.id}-${rank}`];
           showToast(t('✓ 已生成 3 张独立创意描述卡，请自主选择 1 个进入第 05 步原型制作！', '✓ Generated 3 Idea Concept Cards! Pick 1 to enter Step 05.'), 'ok');
         } catch (err) {
           showToast((err as Error).message || t('生成创意描述卡失败，请重试', 'Failed to generate Top 3 cards'), 'error');
@@ -7521,13 +7541,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
   // Step 05: Guided 4-Step SD Prototype Studio (Scenario -> Style -> SD Generate -> Chat Iterate & Gallery Pick)
   if (idx === 4) {
+    const uploadOnly = engineStatus.mode === 'cloud-web';
     // 4 Prototype Modes (Storyboard / PPT Pitch Deck / 3D Product / UI Interface) — all can be generated multiple times and co-exist on Card 5-1
     const SCENARIOS = [
       { id: 'storyboard', label: t('🎬 Storyboard 故事板', '🎬 Storyboard') },
       { id: '3d-forma', label: t('🧊 3D 实体产品原型', '🧊 3D Product Prototype') },
       { id: 'app', label: t('📱 UI 界面原型', '📱 UI Interface Prototype') },
     ];
-    const rawScenario = st.prototypeScenario === 'ppt' ? 'storyboard' : (st.prototypeScenario || 'storyboard');
+    const rawScenario = st.prototypeScenario === 'ppt' || (uploadOnly && st.prototypeScenario === '3d-forma')
+      ? 'storyboard' : (st.prototypeScenario || 'storyboard');
     const curScenario =
       rawScenario === '3d-forma'
         ? '3d-forma'
@@ -7589,7 +7611,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       : imageStatus.flux2WeightsReady
         ? t('⚠ 缺少 sd-cli 运行时，请更新安装包', '⚠ Missing sd-cli runtime — please update AIDT')
         : t('○ FLUX.2 Klein 4B Q4 未下载', '○ FLUX.2 Klein 4B Q4 not downloaded');
-    box.innerHTML = `
+    box.innerHTML = uploadOnly
+      ? `<strong>${t('原型工作台', 'Prototype Studio')}</strong>
+         <p>${t('可在下方输入原型说明，上传界面截图或草图。每次上传 UI 原型都会创建新版本。', 'Upload sketches or UI screenshots. Add notes in the chat below. Uploads to the UI gallery retain earlier versions.')}</p>`
+      : `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <strong>${curScenario === '3d-forma' ? t('🧊 3D 实体原型共创工作台（AI + Forma + Sand3D）', '🧊 3D Prototype Studio (AI + Forma + Sand3D)') : t('🎨 原型工作台', '🎨 Prototype Studio')}</strong>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -7655,6 +7680,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     const scChips = document.createElement('div');
     scChips.className = 'proto-studio-chips';
     SCENARIOS.forEach((sc) => {
+      if (uploadOnly && sc.id === '3d-forma') return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = curScenario === sc.id ? 'primary' : '';
@@ -8019,7 +8045,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (sbFocusIdx >= frames.length) sbFocusIdx = Math.max(0, frames.length - 1);
       const isGenerating = storyboardGenProgress.total > 0 || storyboardGeneratingIdx !== null;
 
-      const editKey = (i: number) => `${wsKey}:${i}`;
+      const editPrefix = `${wsKey}:${st.activeStoryboardId || 'draft'}:`;
+      const editKey = (i: number) => `${editPrefix}${i}`;
       const collectLiveFrames = () =>
         frames.map((f, i) => {
           const e = sbEdits.get(editKey(i));
@@ -8038,8 +8065,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           return { ...item, index: idx2, title: `${nn} · ${cleanedTitle || item.title}` };
         });
       const commitFrames = (list: ReturnType<typeof collectLiveFrames>) => {
-        for (const k of [...sbEdits.keys()]) if (k.startsWith(`${wsKey}:`)) sbEdits.delete(k);
-        return runStepAction(4, { action: 'update_storyboard_frames', frames: list }, [6]);
+        for (const k of [...sbEdits.keys()]) if (k.startsWith(editPrefix)) sbEdits.delete(k);
+        return runStepAction(4, { action: 'update_storyboard_frames', versionId: st.activeStoryboardId, frames: list }, [6]);
       };
 
       const triggerRegenStoryboardAsync = async (feedback: string) => {
@@ -8061,7 +8088,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           storyboardCountDraft = workshop.steps[4]?.storyboardFrames?.length || count;
           sbFocusIdx = 0;
           await syncMaterializedArtifacts(4, [6]);
-          showToast(t(`✓ 已生成 ${storyboardCountDraft} 格故事线，接下来生成画面`, `✓ ${storyboardCountDraft}-frame storyline ready`), 'ok');
+          showToast(uploadOnly ? t('已生成文字故事线，请逐格上传草图。', 'Storyline ready. Upload sketches for each frame.') : t(`✓ 已生成 ${storyboardCountDraft} 格故事线，接下来生成画面`, `✓ ${storyboardCountDraft}-frame storyline ready`), 'ok');
         } catch (err) {
           showToast((err as Error).message || t('生成故事线失败，请重试', 'Failed to generate storyline'), 'error');
         } finally {
@@ -8098,6 +8125,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         <span class="sb2-spacer"></span>
         ${hasFrames ? `<button type="button" class="ghost sb2-newver" id="sb2-newver" ${busy ? 'disabled' : ''}>${t('＋ 新版本', '＋ New version')}</button>` : ''}
       `;
+      if (uploadOnly) toolbar.querySelector('[data-sb-style]')?.parentElement?.remove();
       toolbar.querySelectorAll<HTMLButtonElement>('[data-sb-style]').forEach((b) =>
         b.addEventListener('click', () => void runStepAction(4, { action: 'set_prototype_config', scenario: curScenario, style: b.dataset.sbStyle }, []))
       );
@@ -8139,6 +8167,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       } else if (!hasFrames) {
         actionBar.innerHTML = `<button type="button" class="accent sb2-primary" id="sb2-gen-story" ${busy ? 'disabled' : ''}>${busy ? t('⏳ 正在编写故事线…', '⏳ Writing storyline…') : t(`✨ 生成 ${curCount} 格故事线`, `✨ Generate ${curCount}-frame storyline`)}</button>`;
         actionBar.querySelector('#sb2-gen-story')?.addEventListener('click', () => void triggerRegenStoryboardAsync(iterDraftByKey.get(`step4-sb-${wsKey}`) || ''));
+      } else if (uploadOnly) {
+        actionBar.textContent = t(`已上传 ${doneImgCount}/${frames.length} 格。选中分镜，再点「上传草图」。`, `${doneImgCount}/${frames.length} uploaded. Select a frame and click Upload sketch.`);
       } else {
         actionBar.innerHTML = `
           ${missingImgCount > 0 ? `<button type="button" class="accent sb2-primary" id="sb2-gen-missing" ${busy ? 'disabled' : ''}>${t(`🎨 绘制 ${missingImgCount} 格画面`, `🎨 Draw ${missingImgCount} frames`)}</button>` : ''}
@@ -8148,7 +8178,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         actionBar.querySelector('#sb2-gen-all')?.addEventListener('click', () => void triggerStep5StoryboardGenerateAll(collectLiveFrames(), false));
       }
       studio.append(actionBar);
-      if (hasFrames && doneImgCount === 0 && !isGenerating) {
+      if (!uploadOnly && hasFrames && doneImgCount === 0 && !isGenerating) {
         const hintBar = document.createElement('div');
         hintBar.style.cssText = 'margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.5';
         hintBar.textContent = t(
@@ -8164,7 +8194,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         empty.innerHTML = `
           <div class="sb2-empty-strip">${Array.from({ length: curCount }, (_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('')}</div>
           <strong>${t('先写故事，再画画面', 'Story first, then pictures')}</strong>
-          <p>${t('AI 会以主人公视角写出起承转合的分镜故事；生成后你可以逐格修改、重绘或上传手绘草图。', 'AI writes a protagonist-driven storyline; then edit, redraw or upload sketches frame by frame.')}</p>`;
+          <p>${uploadOnly ? t('先生成文字提纲，再逐格编辑并上传手绘草图。', 'Create an outline, then edit each frame and upload sketches.') : t('AI 会以主人公视角写出起承转合的分镜故事；生成后你可以逐格修改、重绘或上传手绘草图。', 'AI writes a protagonist-driven storyline; then edit, redraw or upload sketches frame by frame.')}</p>`;
         studio.append(empty);
       } else {
         // --- Layer 1 · Filmstrip (browse · switch · drag to reorder) ---
@@ -8247,7 +8277,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
                   ? `<div class="sb2-loading"><div class="sb2-shimmer"></div><span class="sb-spinner"></span><strong>${t(`正在绘制第 ${numLabel} 格…`, `Drawing frame ${numLabel}…`)}</strong><small>${escapeHtml(activeImageEngineMeta().shortName)}</small></div>`
                   : frame.dataUrl
                     ? `<img src="${frame.dataUrl}" alt="${escapeHtml(frame.title)}" class="sb2-img" />`
-                    : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
+                    : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${uploadOnly ? t('点击下方「上传草图」', 'Click Upload sketch below') : t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
               }
               <span class="sb2-badge">${numLabel} / ${String(frames.length).padStart(2, '0')}</span>
             </div>
@@ -8256,7 +8286,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           <div class="sb2-fields">
             <input id="sb-ed-title" class="sb2-title" type="text" value="${escapeHtml(live.title)}" placeholder="${t('这一格的标题', 'Frame title')}" />
             <textarea id="sb-ed-desc" class="sb2-desc" rows="3" placeholder="${t('以主人公视角描述这一格发生了什么…', 'What happens in this frame, from the protagonist’s view…')}">${escapeHtml(live.desc)}</textarea>
-            <details class="sb2-more">
+            <details class="sb2-more" ${uploadOnly ? 'hidden' : ''}>
               <summary>${t('画面提示词', 'Image prompt')}</summary>
               <textarea id="sb-ed-prompt" rows="3" placeholder="${t('留空则由 AI 根据描述自动生成', 'Leave blank to auto-generate from the description')}">${escapeHtml(live.imagePrompt || '')}</textarea>
             </details>
@@ -8293,12 +8323,14 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             const list = collectLiveFrames();
             void api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/4/action`, {
               method: 'POST',
-              body: JSON.stringify({ action: 'update_storyboard_frames', frames: list, engine: currentEnginePayload() }),
+              body: JSON.stringify({ action: 'update_storyboard_frames', versionId: st.activeStoryboardId, frames: list, engine: currentEnginePayload() }),
             })
               .then((res) => {
-                if (res?.workshop && !busy && storyboardGeneratingIdx === null) workshop = res.workshop;
+                if (res?.workshop && workshop?.id === wsKey && workshop.steps[4]?.activeStoryboardId === st.activeStoryboardId && !busy && storyboardGeneratingIdx === null) {
+                  workshop = res.workshop;
+                }
               })
-              .catch(() => {});
+              .catch((err: Error) => showToast(err.message, 'error'));
           });
           el.addEventListener('keydown', (e) => e.stopPropagation());
         });
@@ -8379,7 +8411,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         uploadBtn.disabled = busy;
         uploadBtn.textContent = t('📷 上传草图', '📷 Upload sketch');
         uploadBtn.onclick = () => uploadInput.click();
-        actions.append(drawBtn, voiceBtn, inferBtn, uploadBtn, uploadInput);
+        if (!uploadOnly) actions.append(drawBtn, voiceBtn, inferBtn);
+        actions.append(uploadBtn, uploadInput);
 
         editor.querySelectorAll<HTMLButtonElement>('.sb2-move').forEach((b) =>
           b.addEventListener('click', () => {
@@ -8425,7 +8458,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       }
       const advRow = document.createElement('div');
       advRow.className = 'sb2-adv-row';
-      if (hasFrames) {
+      if (!uploadOnly && hasFrames) {
         const optBtn = document.createElement('button');
         optBtn.type = 'button';
         optBtn.className = 'ghost';
@@ -8846,7 +8879,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         stChips.append(b);
       });
       secSt.append(stChips);
-      box.append(secSt);
+      if (!uploadOnly) box.append(secSt);
 
       // ③ Generate button + upload fallback
       const secGen = document.createElement('div');
@@ -8859,9 +8892,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         : t('🎨 立即用本地模型生成原型图（V1）', '🎨 Generate Prototype with Local Model (V1)');
       genBtn.disabled = busy;
       genBtn.onclick = () => void triggerStep5SdGenerate('');
-      secGen.append(genBtn);
+      if (!uploadOnly) secGen.append(genBtn);
 
-      if (curScenario === 'app') {
+      if (!uploadOnly && curScenario === 'app') {
         const batchUiBtn = document.createElement('button');
         batchUiBtn.type = 'button';
         batchUiBtn.className = 'ghost';
@@ -8884,7 +8917,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const uploadLabel = document.createElement('label');
       uploadLabel.className = 'table-act-btn';
       uploadLabel.style.cursor = 'pointer';
-      uploadLabel.textContent = t('📷 上传手绘草图', '📷 Upload Sketch');
+      uploadLabel.textContent = uploadOnly ? t('📷 上传界面截图或草图', '📷 Upload UI image or sketch') : t('📷 上传手绘草图', '📷 Upload Sketch');
       const fileInput = document.createElement('input');
       fileInput.type = 'file';
       fileInput.accept = 'image/*,.heic,.heif';
@@ -8900,7 +8933,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         try {
           const dataUrl = await compressImageToDataUrl(file, 1600);
           await runStepAction(4, { action: 'upload_prototype_image', dataUrl }, [6]);
-          showToast(t('✓ 已上传原型草图并同步右侧展板', '✓ Sketch uploaded and synced'), 'ok');
+          if (workshop?.steps[4]?.customPrototypeImage === dataUrl && workshop.artifacts.saved[6]?.includes(dataUrl)) {
+            showToast(t('✓ 已上传原型草图并同步右侧展板', '✓ Sketch uploaded and synced'), 'ok');
+          }
         } catch (err) {
           showToast((err as Error).message || t('上传原型图片失败', 'Failed to upload prototype image'), 'error');
         }
@@ -8913,7 +8948,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (gallery.length > 0) {
         const secGal = document.createElement('div');
         secGal.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px solid var(--border)';
-        secGal.innerHTML = `<div class="proto-step-label">${t(`④ 原型迭代版本画廊（共 ${gallery.length} 版 · 可继续在下方聊天框输入修改意见迭代）`, `④ Prototype Versions (${gallery.length} · iterate further in chat below)`)}</div>`;
+        secGal.innerHTML = `<div class="proto-step-label">${uploadOnly ? t(`原型版本（共 ${gallery.length} 版）`, `Prototype versions (${gallery.length})`) : t(`④ 原型迭代版本画廊（共 ${gallery.length} 版 · 可继续在下方聊天框输入修改意见迭代）`, `④ Prototype Versions (${gallery.length} · iterate further in chat below)`)}</div>`;
         const grid = document.createElement('div');
         grid.className = 'proto-gallery-grid';
         gallery.forEach((ver) => {
@@ -8956,7 +8991,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
             },
           });
           voiceUiBtn.style.cssText = 'width:100%;margin-top:6px;font-size:12px;padding:6px 8px';
-          card.append(voiceUiBtn, pickBtn);
+          if (!uploadOnly) card.append(voiceUiBtn);
+          card.append(pickBtn);
           grid.append(card);
         });
         secGal.append(grid);
@@ -9077,7 +9113,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (f.dataUrl) protoThumbs.push({ src: f.dataUrl, label: f.title || t(`分镜 ${f.index + 1}`, `Frame ${f.index + 1}`) });
     });
     (protoSt?.prototypeGallery || []).forEach((p) => {
-      if (p.dataUrl) protoThumbs.push({ src: p.dataUrl, label: `UI V${p.version}` });
+      if (!p.dataUrl) return;
+      const thumb = { src: p.dataUrl, label: `UI V${p.version}` };
+      if (p.id === protoSt.selectedPrototypeId) protoThumbs.unshift(thumb);
+      else protoThumbs.push(thumb);
     });
     (protoSt?.forma3dGallery || []).forEach((m) => {
       if (m.previewDataUrl) protoThumbs.push({ src: m.previewDataUrl, label: `3D V${m.version}` });
@@ -9174,7 +9213,11 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     saveGridBtn.disabled = busy;
     saveGridBtn.textContent = t('💾 保存四象限与改进项（同步右侧 6-2 / 6-3）', '💾 Save Grid & Improvements (Sync Cards 6-2 / 6-3)');
     saveGridBtn.onclick = async () => {
-      await runStepAction(
+      if (!Object.values(quadInputs).some(input => input.value.trim())) {
+        showToast(t('请至少填写一项测试反馈。', 'Enter at least one observation.'), 'warn');
+        return;
+      }
+      const saved = await runStepAction(
         5,
         {
           action: 'save_feedback_grid',
@@ -9186,7 +9229,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         },
         [7, 8, 9]
       );
-      showToast(t('✓ 四象限测试反馈与改进项已同步至右侧卡片！', '✓ Feedback Grid & improvements synced to cards!'), 'ok');
+      if (saved) showToast(t('✓ 四象限测试反馈与改进项已同步至右侧卡片！', '✓ Feedback Grid & improvements synced to cards!'), 'ok');
     };
 
     const loopBackBtn = document.createElement('button');
@@ -9237,6 +9280,7 @@ async function runStepAction(stepIndex: number, body: Record<string, unknown>, m
     if (materializeIndexes.length) {
       await syncMaterializedArtifacts(stepIndex, materializeIndexes);
     }
+    return true;
   } catch (err) {
     showToast((err as Error).message, 'error');
   } finally {
@@ -9730,9 +9774,12 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     input.focus();
     return;
   }
+  // Web workshops store prototype notes as text. A mention of a UI or frame
+  // must not consume the message by dispatching an unsupported desktop job.
+  const localPrototype = stepIndex === 4 && engineStatus.mode !== 'cloud-web';
   // In Step 05, if Storyboard mode is active and user asks to tweak a specific frame (e.g. "第2格改成暖光"), regenerate that frame!
   if (
-    stepIndex === 4 &&
+    localPrototype &&
     workshop.steps[4]?.prototypeScenario === 'storyboard' &&
     !/^(原型用途|展示图说明)[:：]/.test(msg)
   ) {
@@ -9748,7 +9795,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
   }
   // In Step 05, if 3D Forma mode is active and user asks to iterate 3D visuals via chat, directly invoke Forma 3D!
   if (
-    stepIndex === 4 &&
+    localPrototype &&
     workshop.steps[4]?.prototypeScenario === '3d-forma' &&
     !/^(原型用途|展示图说明)[:：]/.test(msg)
   ) {
@@ -9758,7 +9805,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
   }
   // In Step 05, if user asks to generate or iterate prototype visuals via chat, directly invoke local SD 1.5 + LCM!
   if (
-    stepIndex === 4 &&
+    localPrototype &&
     /(sd|生成|画|原型图|界面|风格|配色|再来一版|重新|改成|换成|加上|修改|优化|分镜|故事板|generate|redraw|style|sketch|mockup)/i.test(msg)
   ) {
     input.value = '';
@@ -10012,7 +10059,7 @@ function renderReportPage() {
       label: t('生成六章图文报告', 'Generate Report'),
       done: Boolean(rep.markdown),
       action: t(
-        '点击下方「本地模型生成图文报告」或「快速整合全部产物」，一键汇总全流程成果。',
+        '点击下方「快速整合全部产物」，汇总全流程成果。',
         'Click Generate AI Illustrated Report or Fast Assemble below to synthesize all 6 chapters.'
       ),
     },
@@ -10090,7 +10137,7 @@ function renderReportPage() {
             <div class="turn-head">
               <span class="avatar">AI</span>
               <strong>${t('AIDT · 生成项目报告', 'AIDT · Project Report')}</strong>
-              <span class="ai-badge">${engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模式', 'Offline Mode')}</span>
+              <span class="ai-badge">${engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模式', 'Offline Mode')}</span>
             </div>
             <p>${t(`已核验第 01–06 步成果（前 6 步已确认 ${count} / 6），当前为第 07 步。系统会将各步已确认卡片映射到项目报告大纲，并引导补充缺失事实。`, `Verified outputs from Steps 01–06 (${count} / 6 prerequisites confirmed) for Step 07. Confirmed cards will be mapped to the project report outline, with prompts for any missing facts.`)}</p>
           </div>
@@ -10111,12 +10158,12 @@ function renderReportPage() {
           }
           <div class="card-box">
             <strong>${t('生成完整图文项目总结报告（默认导出 PDF）', 'Generate Illustrated Project Report (PDF Default)')}</strong>
-            <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成印刷级 A4 图文报告并默认下载 PDF。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
+            <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成可打印或另存为 PDF 的 A4 图文报告。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
             <div class="actions">
-              <button class="accent" id="btn-gen-ai" ${busy || !engineStatus.ok ? 'disabled' : ''}>
+              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || !engineStatus.ok ? 'disabled' : ''}>
                 ${busy ? t('本地模型撰写并生成 PDF 中…', 'Writing & Building PDF…') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
               </button>
-              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
+              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
             </div>
           </div>
           ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${t('本地模型正在思考与生成结构化结果，请稍候…', 'Local AI is generating structured results…')}</div>` : ''}
@@ -10245,6 +10292,12 @@ function renderReportPage() {
   const triggerGen = async (useLocalModel: boolean) => {
     if (!workshop || busy) return;
     syncLiveReportEditor();
+    if ((reportDirty || workshop.report.userEdited || workshop.report.confirmed) &&
+      !(await showConfirmDialog(
+        t('重新生成报告？', 'Regenerate report?'),
+        t('重新生成将覆盖现有报告正文并取消归档。建议先导出当前版本。', 'Generating a new report replaces this version and clears its confirmation. Export a copy first.'),
+        t('重新生成', 'Regenerate'), true
+      ))) return;
     busy = true;
     renderTopbar();
     render();
@@ -10343,7 +10396,7 @@ function renderReportPage() {
   actions.className = 'actions';
   actions.style.cssText = 'margin-bottom:10px;gap:6px;flex-wrap:wrap';
   actions.innerHTML = `
-    <button id="rep-pdf" class="accent" type="button" style="padding:6px 11px;font-size:12.5px">${t('⬇ 下载图文 PDF', '⬇ Download PDF')}</button>
+    <button id="rep-pdf" class="accent" type="button" style="padding:6px 11px;font-size:12.5px">${engineStatus.mode === 'cloud-web' ? t('打印 / 另存为 PDF', 'Print / Save as PDF') : t('⬇ 下载图文 PDF', '⬇ Download PDF')}</button>
     ${rep.markdown ? `<button id="rep-confirm" class="primary" style="padding:6px 11px;font-size:12.5px" ${rep.confirmed && !reportDirty ? 'disabled' : ''}>${rep.confirmed && !reportDirty ? t('✓ 已归档', '✓ Archived') : t('确认并归档', 'Confirm')}</button>` : ''}
     ${rep.markdown ? `<button id="rep-toggle" style="padding:6px 11px;font-size:12.5px">${reportEditing ? t('切换 PDF 预览', 'PDF Preview') : t('编辑 Markdown', 'Edit MD')}</button>` : ''}
     ${rep.markdown ? `<button id="rep-md" type="button" style="padding:6px 11px;font-size:12.5px">${t('导出 .md', 'Export .md')}</button>` : ''}
@@ -10375,7 +10428,7 @@ function renderReportPage() {
           '✨ Integrated Steps 01–06 artifacts, prototypes, whiteboard photos & narrative. Live WYSIWYG PDF preview below.'
         )
       : t(
-          '💡 下方已自动汇总第 01–06 步全部图文产物，可直接下载 PDF，或点击左侧「本地模型生成图文报告」补充六章综合正文。',
+          '下方已汇总第 01–06 步图文产物。请核对并补充资料，再选择左侧「快速整合全部产物」。',
           '💡 All Step 01–06 visual artifacts are pre-assembled below. Download PDF directly or generate the AI 6-chapter synthesis on the left.'
         );
   body.append(statusLine);
@@ -11500,6 +11553,7 @@ async function init() {
         body: JSON.stringify({ port: workshop?.engine.port || 11434 }),
       });
       engineStatus = st;
+      voiceController.useDeviceSpeech = engineStatus.mode === 'cloud-web';
       if (workshop && engineStatus.activeModel && !engineStatus.models.some((m) => m.name === workshop!.engine.model)) {
         workshop.engine.model = engineStatus.activeModel;
       }
