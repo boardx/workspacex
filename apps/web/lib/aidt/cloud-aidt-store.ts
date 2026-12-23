@@ -378,16 +378,22 @@ function buildTailoredInterviewGuide(
   projectTitle: string,
   chosenTopic: string | null,
   message: string,
+  feedback = "",
 ): { 主要问题: string; 扩展问题: string } {
   const anchor = chosenTopic || message.trim().slice(0, 40) || projectTitle;
+  // This is a template. Keep revision instructions separate from questions read aloud.
   return {
     主要问题: [
       `1. 围绕「${anchor}」，你最近一次亲身遇到困扰是什么时候？当时你在做什么？`,
-      "2. 在那个瞬间，哪一个具体步骤最让你感到卡顿、焦虑或想放弃？",
+      feedback
+        ? `2. 能按顺序讲讲那一次的具体经过吗？（访谈员提示：${feedback}）`
+        : "2. 在那个瞬间，哪一个具体步骤最让你感到卡顿、焦虑或想放弃？",
     ].join("\n"),
     扩展问题: [
       "3. 当时你用了什么临时替代办法来绕过这个问题？",
-      "4. 如果能立刻改进一个小细节，你最希望先改变哪一步？为什么？",
+      feedback
+        ? "4. 你当时是根据什么作出判断的？后来发生了什么？"
+        : "4. 如果能立刻改进一个小细节，你最希望先改变哪一步？为什么？",
     ].join("\n"),
   };
 }
@@ -880,13 +886,21 @@ class CloudAidtWorkshopStore {
         step.activeInterviewId = firstId;
       }
     } else if (action === "regenerate_interview_guide") {
-      const feedback = typeof payload.feedback === "string" ? payload.feedback : "";
-      step.guideVersion = (step.guideVersion || 1) + 1;
-      step.guideDraft = buildTailoredInterviewGuide(
+      const feedback = typeof payload.feedback === "string" ? payload.feedback.trim().replace(/\s+/g, " ") : "";
+      if (!feedback) {
+        throw new CloudActionError(422, "EMPTY_GUIDE_FEEDBACK", "请先填写希望追问的方向或修改意见。");
+      }
+      const revised = buildTailoredInterviewGuide(
         ws.title,
         ws.steps[0]?.chosen ?? null,
-        feedback || step.fields["访谈对象"] || ws.title,
+        step.fields["想了解什么"] || step.fields["访谈对象"] || ws.title,
+        feedback,
       );
+      if (step.guideDraft?.主要问题 === revised.主要问题 && step.guideDraft.扩展问题 === revised.扩展问题) {
+        throw new CloudActionError(422, "UNCHANGED_GUIDE", "当前提纲已包含这条提示，请补充新的追问方向。");
+      }
+      step.guideVersion = (step.guideVersion || 1) + 1;
+      step.guideDraft = revised;
       step.ready = false;
     } else if (action === "add_interview") {
       const nextIdx = step.interviews.length + 1;

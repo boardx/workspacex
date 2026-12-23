@@ -28,6 +28,31 @@ describe("browser workshop payloads", () => {
     expect(steps[0]!.chosen).toBe("怎样知道等候时间？");
     expect(steps[0]!.canConfirm).toBe(true);
   });
+  it("uses the revision alongside the chosen topic in the interview guide", async () => {
+    const { id, steps } = store.create({}).workshop;
+    store.addStepMessage(id, 0, "上班族，早高峰在站台等车，不知道还要等多久");
+    store.applyStepAction(id, 0, { action: "choose_topic", index: 0 });
+    store.addStepMessage(id, 1, "通勤者");
+    const topic = steps[0]!.chosen!;
+    const first = steps[1]!.guideDraft!;
+    const path = ["workshops", id, "steps", "1", "action"];
+    const action = "regenerate_interview_guide";
+    const feedback = "请追问上次几点出发、到站排了多久、怎么判断轮到自己，先不要讨论解决方案。";
+    const result = await post(path, { action, feedback });
+    expect(result.ok).toBe(true);
+    const step = (await result.json()).workshop.steps[1];
+    expect(step.guideVersion).toBe(2);
+    expect(step.guideDraft.主要问题).toContain(topic);
+    expect(step.guideDraft.主要问题).toContain(feedback);
+    expect(step.guideDraft.扩展问题).not.toBe(first.扩展问题);
+    expect(step.fields["访谈对象"]).toBe("通勤者");
+    expect(step.ready).toBe(false);
+    for (const unchanged of ["  ", ` ${feedback}\n`]) {
+      expect((await post(path, { action, feedback: unchanged })).status).toBe(422);
+    }
+    expect(steps[1]!.guideVersion).toBe(2);
+    expect(steps[1]!.guideDraft).toEqual(step.guideDraft);
+  });
   it("keeps labelled inputs separate and suggests a verbatim excerpt only", async () => {
     const {id,steps}=store.create({}).workshop;
     store.addStepMessage(id,0,"目标用户：学生，具体场景：午休，遇到的问题：排队太久");

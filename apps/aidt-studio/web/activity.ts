@@ -261,7 +261,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   let recognition: any = null;
   let usingNativeSpeech = false;
   let prevNativeHandler: any = null;
-  let usingSenseVoice = false;
+  let micRequest = 0;
   let svStream: MediaStream | null = null;
   let svCtx: AudioContext | null = null;
   let svProcessor: ScriptProcessorNode | null = null;
@@ -644,26 +644,19 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
 
   const stopRecording = () => {
+    // getUserMedia can settle after pause, close, or even a subsequent resume.
+    micRequest++;
     recording = false;
     interimLine = '';
     recStatusEl.classList.remove('is-recording');
     if (vuFillEl) vuFillEl.style.width = '0%';
-    if (usingSenseVoice) {
-      usingSenseVoice = false;
-      svFlushNow = null;
-      try {
-        svProcessor?.disconnect();
-      } catch {}
-      svProcessor = null;
-      try {
-        void svCtx?.close();
-      } catch {}
-      svCtx = null;
-      try {
-        svStream?.getTracks().forEach((tr) => tr.stop());
-      } catch {}
-      svStream = null;
-    }
+    svFlushNow = null;
+    svProcessor?.disconnect();
+    svProcessor = null;
+    svStream?.getTracks().forEach(track => track.stop());
+    svStream = null;
+    void svCtx?.close().catch(() => {});
+    svCtx = null;
     if (usingNativeSpeech) {
       usingNativeSpeech = false;
       try {
@@ -681,6 +674,8 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     if (recognition) {
       try {
         recognition.onend = null;
+        recognition.onerror = null;
+        recognition.onresult = null;
         recognition.stop();
       } catch {}
       recognition = null;
@@ -767,19 +762,20 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
 
   const startRecording = () => {
-    if (recording || finished) return;
+    if (recording || paused || finished || inSilentPhase) return;
     opts.onBeforeStartRecording?.();
 
     // Primary engine: Built-in SenseVoice-Small INT8 + Software AGC + Continuous Zero-Drop VAD (macOS & Windows!)
     if (navigator.mediaDevices?.getUserMedia) {
       // Create & resume AudioContext synchronously inside user-gesture stack so Safari/WKWebView never hangs!
       const AudioCtxCtor = window.AudioContext || (window as any).webkitAudioContext;
-      const preCtx = AudioCtxCtor ? new AudioCtxCtor() : null;
-      if (preCtx && preCtx.state === 'suspended') {
-        void preCtx.resume().catch(() => {});
-      }
+      const request = ++micRequest;
+      recLabelEl.textContent = t('正在开启麦克风…', 'Starting microphone…');
       void (async () => {
         try {
+          const ctx: AudioContext = new AudioCtxCtor();
+          svCtx = ctx;
+          if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
           const preferredMic = localStorage.getItem('aidt_preferred_mic_id') || '';
           const audioConstraints: MediaTrackConstraints = {
             channelCount: 1,
@@ -795,17 +791,17 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
             audio: audioConstraints,
             video: false,
           });
-          if (finished) {
+          if (request !== micRequest) {
             stream.getTracks().forEach((tr) => tr.stop());
-            if (preCtx) void preCtx.close().catch(() => {});
             return;
           }
-          const ctx = preCtx || new AudioContext();
+          svStream = stream;
           if (ctx.state === 'suspended') {
             await Promise.race([
               ctx.resume().catch(() => {}),
               new Promise<void>((resolve) => setTimeout(resolve, 250)),
             ]);
+            if (request !== micRequest) return;
           }
           const source = ctx.createMediaStreamSource(stream);
           const processor = ctx.createScriptProcessor(4096, 1, 1);
@@ -889,10 +885,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
                 inFlightCount = Math.max(0, inFlightCount - 1);
                 flushOrderedCommits();
                 if (inFlightCount === 0 && recording && !paused && !finished) {
-                  recLabelEl.textContent = t(
-                    '录音中',
-                    'Recording'
-                  );
+                  recLabelEl.textContent = t('录音中', 'Recording');
                 }
               }
             });
@@ -971,18 +964,17 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
           processor.connect(mute);
           mute.connect(ctx.destination);
 
-          svStream = stream;
-          svCtx = ctx;
           svProcessor = processor;
-          usingSenseVoice = true;
           recording = true;
           recStatusEl.classList.add('is-recording');
-          recLabelEl.textContent = t(
-            '录音中',
-            'Recording'
-          );
-        } catch {
-          // Graceful fallback to native speech bridge / Web SpeechRecognition
+          recLabelEl.textContent = t('录音中', 'Recording');
+        } catch (error) {
+          if (request !== micRequest) return;
+          stopRecording();
+          if ((error as Error)?.name === 'NotAllowedError') {
+            recLabelEl.textContent = t('未获麦克风权限，可手动输入讨论记录', 'Microphone access denied · Type discussion notes manually');
+            return;
+          }
           startFallbackSpeech();
         }
       })();
@@ -1085,14 +1077,15 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     if (interimLine) {
       appendCommittedText(interimLine);
     }
-    // Flush any remaining SenseVoice buffered audio before stopping so the last sentence is never lost
-    if (svFlushNow) {
+    // Release the microphone immediately. The queue owns the buffered audio.
+    const flush = svFlushNow;
+    stopRecording();
+    if (flush) {
       recLabelEl.textContent = t('正在完成最后一段语音转写…', 'Finishing final speech segment…');
       try {
-        await svFlushNow();
+        await flush();
       } catch {}
     }
-    stopRecording();
     if (autoEnded) {
       playGentleChime();
     }
@@ -1181,6 +1174,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
   };
 
   const cleanupAndClose = () => {
+    finished = true;
     if (timerId !== null) {
       window.clearInterval(timerId);
       timerId = null;
@@ -1204,15 +1198,24 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     if (finished) return;
     paused = !paused;
     pauseBtn.textContent = paused ? t('▶ 继续计时', '▶ Resume') : t('⏸ 暂停', '⏸ Pause');
+    if (startShareNowBtn) startShareNowBtn.disabled = paused;
+    if (paused && (!recording || recognition)) {
+      if (interimLine) appendCommittedText(interimLine);
+      stopRecording();
+    }
+    svStream?.getTracks().forEach(track => { track.enabled = !paused; });
     if (usingNativeSpeech) {
       try {
         (window as any).webkit?.messageHandlers?.aidtSpeech?.postMessage({ action: 'setMuted', muted: paused });
       } catch {}
     }
-    recLabelEl.textContent = paused
-      ? t('⏸ 计时与录音已暂停', '⏸ Timer & recording paused')
-      : t('自动录音转录中 · 小组直接口头讨论即可', 'Live recording & transcription active · Speak freely');
-    recStatusEl.classList.toggle('is-recording', !paused);
+    recStatusEl.classList.toggle('is-recording', !paused && recording);
+    if (paused) {
+      if (vuFillEl) vuFillEl.style.width = '0%';
+      recLabelEl.textContent = t('⏸ 计时与录音已暂停', '⏸ Timer & recording paused');
+    } else if (inSilentPhase) showSketchClock();
+    else if (recording) recLabelEl.textContent = t('录音中', 'Recording');
+    else startRecording();
   });
 
   addMinBtn.addEventListener('click', () => {
@@ -1402,16 +1405,12 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
     openMicDiagnosticsModal();
   });
 
-  // Start countdown (+ auto-recording immediately, OR quiet sketching phase first if silentPrefixSeconds > 0!)
+  const showSketchClock = () => {
+    recLabelEl.textContent = t('🤫 静默速写 ', '🤫 Sketch ') + formatClock(silentPrefixRemaining);
+  };
   updateClockUI();
-  if (inSilentPhase) {
-    recLabelEl.textContent = t(
-      `🤫 静默速写 ${formatClock(silentPrefixRemaining)}`,
-      `🤫 Sketch ${formatClock(silentPrefixRemaining)}`
-    );
-  } else {
-    startRecording();
-  }
+  if (inSilentPhase) showSketchClock();
+  else startRecording();
   if (opts.startVoicePrompt) {
     opts.onSpeakReminder?.(opts.startVoicePrompt);
   }
@@ -1424,10 +1423,7 @@ export function openActivityTimerModal(opts: ActivityModalOptions) {
       if (silentPrefixRemaining <= 0) {
         beginSharingPhase(false);
       } else {
-        recLabelEl.textContent = t(
-          `🤫 静默速写 ${formatClock(silentPrefixRemaining)}`,
-          `🤫 Sketch ${formatClock(silentPrefixRemaining)}`
-        );
+        showSketchClock();
       }
     }
     updateClockUI();
