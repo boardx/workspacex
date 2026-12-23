@@ -11,6 +11,7 @@ mod cloud_tts;
 mod pdf;
 mod report_provenance;
 mod store;
+mod top3;
 mod voice;
 mod workflow;
 mod wsx_policy;
@@ -6661,6 +6662,15 @@ async fn api_step_action_inner(
                             { "id": "top-3", "rank": 3, "photoDataUrl": "", "photoName": "", "rawInput": "", "title": "", "source": "", "description": "", "usageScenario": "", "hmwFit": "", "validationGoal": "" }
                         ]);
                     }
+                    let Ok(fixed) = top3::rankings(&mut latest_ws["steps"][3], &raw_inputs) else {
+                        let error = if bg_is_en {
+                            "The vote order is unclear. Enter the three ideas in rank order before generating cards."
+                        } else {
+                            "录音中的票数或名次不明确，请按名次填写三条创意后重新生成。"
+                        };
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": error }));
+                        return;
+                    };
                     let mut slot_ocr: Vec<String> = Vec::with_capacity(4);
                     // Support 1 combined photo containing all 3 voted best ideas!
                     let combined_photo = latest_ws
@@ -6684,11 +6694,6 @@ async fn api_step_action_inner(
                         }
                     }
                     for i in 0..3 {
-                        if let Some(txt) = raw_inputs.get(i) {
-                            if !txt.is_empty() {
-                                latest_ws["steps"][3]["top3Cards"][i]["rawInput"] = json!(txt);
-                            }
-                        }
                         let photo = latest_ws["steps"][3]["top3Cards"][i]
                             .get("photoDataUrl")
                             .and_then(|v| v.as_str())
@@ -6708,13 +6713,11 @@ async fn api_step_action_inner(
                         } else {
                             String::new()
                         };
-                        let raw = latest_ws["steps"][3]["top3Cards"][i]
-                            .get("rawInput")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if !raw.is_empty() || !ocr.is_empty() {
-                            slot_ocr.push(format!("第 {} 名创意：文字说明=「{}」；照片识别=「{}」", i + 1, raw, ocr));
+                        if let Some(choice) = &fixed[i] {
+                            slot_ocr.push(format!("#{} title = {}", i + 1, choice.title));
+                        }
+                        if !ocr.is_empty() {
+                            slot_ocr.push(format!("#{} OCR: {}", i + 1, ocr));
                         }
                     }
 
@@ -6734,7 +6737,8 @@ async fn api_step_action_inner(
                                 .enumerate()
                                 .map(|(ri, log)| {
                                     let t = log.get("title").and_then(|v| v.as_str()).unwrap_or("头脑风暴");
-                                    let s = log.get("summary").and_then(|v| v.as_str()).unwrap_or("");
+                                    let s = log.get("transcript").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                                        .or_else(|| log.get("summary").and_then(|v| v.as_str())).unwrap_or("");
                                     format!("【第 {} 轮 · {}】\n{}", ri + 1, t, s)
                                 })
                                 .collect()
@@ -6743,10 +6747,10 @@ async fn api_step_action_inner(
                     let round_reports_block = if round_reports.is_empty() {
                         String::new()
                     } else {
-                        format!("\n各轮次录音总结报告：\n{}\n", round_reports.join("\n\n"))
+                        format!("\n各轮讨论记录：\n{}\n", round_reports.join("\n\n"))
                     };
 
-                    let schema = json!({
+                    let mut schema = json!({
                         "type": "object",
                         "required": ["cards"],
                         "additionalProperties": false,
@@ -6769,29 +6773,33 @@ async fn api_step_action_inner(
                             }
                         }
                     });
+                    if fixed.iter().all(Option::is_some) {
+                        schema["properties"]["cards"]["items"]["properties"]["title"]["enum"] =
+                            json!(fixed.iter().flatten().map(|c| &c.title).collect::<Vec<_>>());
+                    }
                     let prompt = if bg_is_en {
                         format!(
-                            "Based on the brainstorming discussion summaries, offline voted Top 3 materials, current HMW, and idea pool, synthesize 3 distinct, concrete Candidate Idea Prototype Cards in English (for comparison and selection before Step 05 Prototyping):\n\
+                            "Keep every supplied #1–3 title verbatim at its rank. Do not infer votes or claim photos were provided. Based on the team transcripts, submissions, current HMW, and idea pool, synthesize 3 distinct, concrete Candidate Idea Prototype Cards in English (for comparison and selection before Step 05 Prototyping):\n\
                             - Project Topic: {title}\n\
                             - HMW Question: {hmw}\n\
                             {round_reports_block}\
                             - Top 3 Raw Submissions:\n{}\n\
                             - Full Idea Pool:\n{}\n\
                             - Discussion Context: {ctx}\n\n\
-                            Return strictly 3 cards, each with: title (concise concept name), source (e.g. \"Round 1 Crazy 8s + Team Brainstorm\"), description (core concept & prototype form), usageScenario (concrete step-by-step user flow), hmwFit (how it addresses the HMW), validationGoal (key hypothesis to test).",
+                            Return strictly 3 cards, each with: title (concise concept name), source (actual idea source), description (core concept & prototype form), usageScenario (concrete step-by-step user flow), hmwFit (how it addresses the HMW), validationGoal (key hypothesis to test).",
                             slot_ocr.join("\n"),
                             sketches.join("; ")
                         )
                     } else {
                         format!(
-                            "请根据本步各轮次头脑风暴录音总结报告、小组线下投票 Top 3 材料、本轮 HMW 与全部创意池，提炼并生成 3 个方向清晰、差异明显的「候选创意原型卡」（每张清晰具体、可供用户在右侧对比并挑选 1 个直接进入第 05 步原型制作）：\n\
+                            "必须按提交顺序逐字保留已指定的 #1–3 title 和名次，禁止替换、合并、推测票数或声称上传照片。请根据原始讨论转写、提交材料、本轮 HMW 与创意池，提炼并生成 3 个方向清晰、差异明显的「候选创意原型卡」（每张清晰具体、可供用户在右侧对比并挑选 1 个直接进入第 05 步原型制作）：\n\
                             - 项目主题：{title}\n\
                             - HMW 命题：{hmw}\n\
                             {round_reports_block}\
                             - Top 3 原始提交：\n{}\n\
                             - 全部创意池参考：{}\n\
                             - 讨论上下文：{ctx}\n\n\
-                            严格输出 3 张卡片，每张必须包含：title（创意原型名称，10-24字）、source（创意来源，如「第1轮 Crazy 8s + 第2轮集体风暴」）、description（核心创意概念与原型形态描述，45-90字）、usageScenario（具体使用场景与分步使用过程，50-100字）、hmwFit（如何回应本轮 HMW，25-50字）、validationGoal（最想验证什么，20-45字）。",
+                            严格输出 3 张卡片，每张必须包含：title（保留指定名称）、source（实际创意来源）、description（核心创意概念与原型形态描述，45-90字）、usageScenario（具体使用场景与分步使用过程，50-100字）、hmwFit（如何回应本轮 HMW，25-50字）、validationGoal（最想验证什么，20-45字）。",
                             slot_ocr.join("\n"),
                             sketches.join("；")
                         )
@@ -6806,16 +6814,12 @@ async fn api_step_action_inner(
                         None
                     };
 
+                    let mut ai_powered = false;
                     for i in 0..3 {
-                        let c = parsed_cards.as_ref().and_then(|a| a.get(i));
-                        let raw_fallback = latest_ws["steps"][3]["top3Cards"][i]
-                            .get("rawInput")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .trim()
-                            .to_string();
+                        let c = top3::matching_card(parsed_cards.as_deref().unwrap_or_default(), &fixed, i);
+                        ai_powered |= c.is_some();
+                        let raw_fallback = fixed[i].as_ref().map(|v| v.title.clone()).unwrap_or_default();
                         let t_str = c.and_then(|x| x.get("title")).and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let s_str = c.and_then(|x| x.get("source")).and_then(|v| v.as_str()).unwrap_or("").trim();
                         let d_str = c.and_then(|x| x.get("description")).and_then(|v| v.as_str()).unwrap_or("").trim();
                         let u_str = c.and_then(|x| x.get("usageScenario")).and_then(|v| v.as_str()).unwrap_or("").trim();
                         let h_str = c.and_then(|x| x.get("hmwFit")).and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -6830,12 +6834,13 @@ async fn api_step_action_inner(
                         } else {
                             format!("Top {} 优选创意方案", i + 1)
                         });
-                        latest_ws["steps"][3]["top3Cards"][i]["source"] = json!(if !s_str.is_empty() {
-                            s_str
-                        } else if bg_is_en {
-                            "Team Vote Top 3 (Crazy 8s + Brainstorming)"
-                        } else {
-                            "线下小组投票 Top 3（Crazy 8s + 集体风暴）"
+                        latest_ws["steps"][3]["top3Cards"][i]["source"] = json!(match &fixed[i] {
+                            Some(top3::Choice { votes: Some(n), .. }) if bg_is_en => format!("Recorded vote · {n} votes"),
+                            Some(top3::Choice { votes: Some(n), .. }) => format!("录音投票 · {n} 票"),
+                            Some(_) if bg_is_en => "Team entry".to_string(),
+                            Some(_) => "小组填写".to_string(),
+                            None if bg_is_en => "Workshop materials".to_string(),
+                            None => "工作坊材料".to_string(),
                         });
                         latest_ws["steps"][3]["top3Cards"][i]["description"] = json!(if !d_str.is_empty() {
                             d_str.to_string()
@@ -6871,13 +6876,13 @@ async fn api_step_action_inner(
 
                     if let Some(notes) = latest_ws.pointer_mut("/steps/3/notes").and_then(|v| v.as_array_mut()) {
                         notes.push(json!({
-                            "value": if bg_is_en { "✨ AI synthesized Top 3 Candidate Idea Cards" } else { "✨ AI 优化生成 3 张独立创意描述卡（Top 3）" },
+                            "value": if bg_is_en { "Top 3 Candidate Idea Cards" } else { "3 张创意描述卡（Top 3）" },
                             "reply": if bg_is_en {
-                                "Generated 3 structured Top 3 Idea Cards from your voted photos and discussion notes! Compare them as a team and select 1 concept to carry into Step 05 Prototyping."
+                                "Prepared three idea cards. Compare them as a team and select 1 concept to carry into Step 05 Prototyping."
                             } else {
-                                "已根据小组线下投票的 Top 3 照片与讨论记录，生成 3 张结构化创意描述卡！请小组自主比较并选定其中 1 个创意进入第 05 步原型制作。"
+                                "已整理 3 张创意描述卡。请小组自主比较并选定其中 1 个创意进入第 05 步原型制作。"
                             },
-                            "aiPowered": parsed_cards.is_some(),
+                            "aiPowered": ai_powered,
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }

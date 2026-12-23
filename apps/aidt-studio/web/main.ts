@@ -7489,7 +7489,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         busy = true;
         renderTopbar();
         render();
-        if (!textVote) showToast(t('⏳ 正在结合 Top 3 照片与讨论记录生成 3 张独立创意描述卡…', '⏳ Generating 3 structured Idea Concept Cards…'), 'ok');
+        if (!textVote) showToast(t('⏳ 正在根据投票资料和讨论记录生成 3 张创意描述卡…', '⏳ Generating 3 structured Idea Concept Cards…'), 'ok');
         try {
           const done = await apiWithJobPoll<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/3/action`, {
             action: 'generate_top3_idea_cards',
