@@ -2,6 +2,8 @@ import type { SyncedAidtWorkshopRecord } from "@repo/contracts/local-sync";
 import type { AidtSyncAuthorization } from "./aidt-offline-staging";
 import {
   buildAidtWorkshopSyncPayload,
+  compactDesktopWorkshop,
+  matchesWorkshopDigest,
   createHttpAidtCloudSyncTransport,
   hydrateLocalWorkshopFromCloud,
 } from "./aidt-studio-cloud-sync";
@@ -30,9 +32,16 @@ export function cloudProgress(workshop: SyncedAidtWorkshopRecord) {
   };
 }
 
+export class DesktopSyncHttpError extends Error {
+  constructor(readonly status: number) {
+    super("unavailable");
+  }
+}
+
 function checkResponse(status?: number): never {
   if (status === 401 || status === 403) throw new Error("auth");
   if (status === 413) throw new Error("size");
+  if (status) throw new DesktopSyncHttpError(status);
   throw new Error("unavailable");
 }
 
@@ -71,7 +80,7 @@ export function desktopAidtSync(auth: AidtSyncAuthorization, cloudApiBase: strin
     if (!remote) return { local, remote, matches: false };
     const content = await buildAidtWorkshopSyncPayload(remote.payload);
     // Recompute over the actual steps, artifacts and report rather than trusting the receipt.
-    if (content.contentSha256 !== remote.contentSha256 || remote.title !== content.title) throw new Error("invalid");
+    if (!await matchesWorkshopDigest(remote, content)) throw new Error("invalid");
     return { local, remote, matches: local?.contentSha256 === content.contentSha256 };
   }
 
@@ -89,7 +98,7 @@ export function desktopAidtSync(auth: AidtSyncAuthorization, cloudApiBase: strin
       workshopId: id,
       baseCloudRevision: expectedRevision,
       idempotencyKey: `aidt-${expectedRevision}-${current.local.contentSha256}`,
-      payload: current.local,
+      payload: compactDesktopWorkshop(current.local),
     });
     if (result.status === "conflict") throw new Error("conflict");
     if (result.status !== "accepted" && result.status !== "duplicate") checkResponse(result.httpStatus);
@@ -98,7 +107,13 @@ export function desktopAidtSync(auth: AidtSyncAuthorization, cloudApiBase: strin
   async function restore(id: string, expectedRevision: number) {
     const { local, remote } = await check(id, await list());
     if (local || !remote || remote.revision !== expectedRevision) throw new Error("conflict");
-    await hydrateLocalWorkshopFromCloud(remote, { fetchImpl });
+    await hydrateLocalWorkshopFromCloud(remote, {
+      fetchImpl: async (url, init) => {
+        const res = await fetchImpl(url, init);
+        if (!res.ok) checkResponse(res.status);
+        return res;
+      },
+    });
   }
 
   return { list, check, sync, restore };

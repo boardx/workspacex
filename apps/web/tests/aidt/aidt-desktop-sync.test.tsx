@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AidtStudioFrame } from "@/features/aidt/components/aidt-studio-frame";
-import { buildAidtWorkshopSyncPayload } from "@/features/aidt/lib/aidt-studio-cloud-sync";
+import { buildAidtWorkshopSyncPayload, compactDesktopWorkshop, pullCloudAidtWorkshopsToLocal } from "@/features/aidt/lib/aidt-studio-cloud-sync";
 import { desktopAidtSync } from "@/features/aidt/lib/aidt-desktop-sync";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -45,7 +45,7 @@ function server() {
     if (url.includes("/sync/claim-local-bundle")) {
       const { entries } = JSON.parse(String(init?.body));
       state.uploads.push(...entries);
-      if (state.status !== 200) return new Response(null, { status: state.status });
+      if (state.status !== 200) return new Response("private upstream error", { status: state.status });
       state.revision++;
       return Response.json({
         ok: true, conflicts: [], skippedDuplicateOpIds: [], acceptedOpIds: [entries[0].clientOpId], syncedAt: time,
@@ -123,4 +123,129 @@ it("restores a missing cloud project without overwriting existing local edits", 
   await sync.restore(local.id, 1);
   expect((await sync.check(local.id, await sync.list())).matches).toBe(true);
   expect(state.uploads).toEqual([]);
+});
+
+it("reports an unexpected HTTP status without exposing the upstream response body", async () => {
+  const state = server();
+  state.status = 502;
+  render(<AidtStudioFrame />);
+  fireEvent.click(screen.getByTestId("aidt-desktop-sync"));
+  fireEvent.click(await screen.findByText("Demo"));
+  fireEvent.click(await screen.findByText("仅上传所选项目"));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("HTTP 502");
+  expect(alert).not.toHaveTextContent("private upstream error");
+});
+
+// ~103 KiB UTF-8 but far fewer UTF-16 code units.
+const html = "<p>" + "访谈记录".repeat(4350) + "</p>";
+const large = {
+  ...local,
+  updatedAt: time,
+  artifacts: { saved: [html, "saved", null], drafts: [html, "draft", null], canvasMarkdown: { 0: "# Note" } },
+};
+
+it("uploads only one compact record, then reads and restores the original across both sync paths", async () => {
+  const full = await buildAidtWorkshopSyncPayload(large);
+  expect(new TextEncoder().encode(JSON.stringify(full)).length).toBeGreaterThan(100 * 1024);
+  let present = true;
+  let remote: typeof full | undefined;
+  const uploads: string[] = [];
+  const restored: unknown[] = [];
+  const request: typeof fetch = async (url, init) => {
+    if (String(url).startsWith("/_aidt/")) {
+      if (init?.method === "POST") {
+        restored.push(JSON.parse(String(init.body)));
+        return Response.json({ ok: true });
+      }
+      if (url === "/_aidt/api/workshops") return Response.json({ workshops: present ? [local] : [] });
+      return present ? Response.json({ workshop: large }) : new Response(null, { status: 404 });
+    }
+    if (init?.method === "POST") {
+      uploads.push(String(init.body));
+      const { entries } = JSON.parse(String(init.body));
+      expect(entries).toHaveLength(1);
+      remote = entries[0].payload;
+      return Response.json({ ok: true, acceptedOpIds: [entries[0].clientOpId], skippedDuplicateOpIds: [], conflicts: [], syncedAt: time });
+    }
+    return Response.json({
+      ok: true, orgId: "org", syncedAt: time,
+      workshops: remote ? [{ ...remote, orgId: "org", userId: "user", revision: 1, syncedAt: time, payload: remote }] : [],
+    });
+  };
+  const sync = desktopAidtSync(auth, "/api", request);
+  await sync.sync(local.id, 0);
+  expect(new TextEncoder().encode(uploads[0]).length).toBeLessThan(100 * 1024);
+  expect(remote).toEqual({
+    ...full, baseRevision: 0, artifacts: { ...large.artifacts, drafts: [null, "draft", null] },
+  });
+  expect((await sync.check(local.id, await sync.list())).matches).toBe(true);
+  await sync.sync(local.id, 1);
+  expect(uploads).toHaveLength(1);
+  present = false;
+  await sync.restore(local.id, 1);
+  expect(restored).toMatchObject([{ artifacts: large.artifacts, steps: large.steps, report: large.report }]);
+  const web = await pullCloudAidtWorkshopsToLocal({
+    sessionToken: "synthetic", orgId: "org", cloudApiBase: "/api", hydrateLocal: false, fetchImpl: request,
+  });
+  expect(web.workshops[0]?.payload).toEqual({ ...full, baseRevision: 0 });
+  expect(large.artifacts.drafts[0]).toBe(html);
+});
+
+it("leaves small and ambiguous legacy drafts untouched", async () => {
+  const small = await buildAidtWorkshopSyncPayload({ ...local, artifacts: { drafts: ["x"], saved: ["x"] } });
+  expect(compactDesktopWorkshop(small)).toBe(small);
+  const ambiguous = await buildAidtWorkshopSyncPayload({
+    ...large, artifacts: { saved: [html, "x", "y"], drafts: [html, "", null] },
+  });
+  expect(compactDesktopWorkshop(ambiguous)).toBe(ambiguous);
+});
+
+it("does not expand a valid legacy writeback or accept altered steps, report or metadata", async () => {
+  const full = await buildAidtWorkshopSyncPayload({
+    ...large, artifacts: { saved: [html, "second"], drafts: [html, null] },
+  });
+  const wire = compactDesktopWorkshop(full);
+  expect(wire.artifacts).toEqual({ saved: [html, "second"], drafts: ["", null] });
+  const record = {
+    ...wire, orgId: "org", userId: "user", revision: 1, syncedAt: time, payload: wire,
+  };
+  let current = record;
+  const sync = desktopAidtSync(auth, "/api", async (url) =>
+    url === "/_aidt/api/workshops" ? Response.json({ workshops: [] }) :
+    String(url).startsWith("/_aidt/") ? new Response(null, { status: 404 }) :
+      Response.json({ ok: true, orgId: "org", syncedAt: time, workshops: [current] }));
+  expect((await sync.list()).cloud[0]?.payload).toEqual(full);
+  const legacy = await buildAidtWorkshopSyncPayload(wire);
+  current = { ...record, ...legacy, payload: legacy };
+  expect((await sync.list()).cloud[0]?.payload).toEqual(legacy);
+  for (const changed of [
+    { ...record, payload: { ...wire, steps: [] } },
+    { ...record, payload: { ...wire, report: null } },
+    { ...record, payload: { ...wire, contentSha256: "f".repeat(64) } },
+    { ...record, teamName: "Forged team" },
+    { ...record, payload: { ...wire, artifacts: { saved: ["modified", "second"], drafts: ["", null] } } },
+  ]) {
+    current = changed;
+    await expect(sync.restore(local.id, 1)).rejects.toThrow("invalid");
+  }
+});
+
+it("expands a server-named conflict copy only under its verified original identity", async () => {
+  const full = await buildAidtWorkshopSyncPayload(large);
+  const wire = compactDesktopWorkshop(full);
+  const copy = { ...wire, title: full.title + " (Conflict Copy)", workshopId: full.workshopId + "--conflict-op" };
+  const record = {
+    ...copy, orgId: "org", userId: "user", revision: 1, syncedAt: time, payload: copy,
+    isConflictCopy: true, conflictOfWorkshopId: full.workshopId,
+  };
+  const sync = desktopAidtSync(auth, "/api", async (url) =>
+    url === "/_aidt/api/workshops" ? Response.json({ workshops: [] }) :
+    String(url).startsWith("/_aidt/") ? new Response(null, { status: 404 }) :
+      Response.json({ ok: true, orgId: "org", syncedAt: time, workshops: [record] }));
+  const result = await sync.check(copy.workshopId, await sync.list());
+  expect(result.remote?.payload.artifacts).toEqual(full.artifacts);
+  expect(result.remote?.workshopId).toBe(copy.workshopId);
+  record.conflictOfWorkshopId = "another-source";
+  await expect(sync.restore(copy.workshopId, 1)).rejects.toThrow("invalid");
 });

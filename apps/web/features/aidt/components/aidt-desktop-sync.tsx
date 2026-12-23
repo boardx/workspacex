@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { apiBaseUrl } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
 import type { AidtSyncAuthorization } from "../lib/aidt-offline-staging";
-import { cloudProgress, desktopAidtSync, type DesktopSnapshot } from "../lib/aidt-desktop-sync";
+import { cloudProgress, desktopAidtSync, DesktopSyncHttpError, type DesktopSnapshot } from "../lib/aidt-desktop-sync";
 
 export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
   const en = useI18n().locale === "en";
@@ -56,8 +56,9 @@ export function AidtDesktopSync({ auth }: { auth: AidtSyncAuthorization }) {
         scope: en ? "Unable to verify cloud account and organization." : "未能确认当前账号和组织的云端数据。",
         invalid: en ? "Could not verify project data." : "无法验证项目内容，请刷新重试。",
       };
-      setError(errors[e instanceof Error ? e.message : ""] ??
-        (en ? "Unable to verify sync. Check the network and retry." : "无法确认同步状态，请检查网络后刷新重试。"));
+      const detail = errors[e instanceof Error ? e.message : ""] ??
+        (en ? "Unable to verify sync. Check the network and retry." : "无法确认同步状态，请检查网络后刷新重试。");
+      setError(e instanceof DesktopSyncHttpError ? `${detail} (HTTP ${e.status})` : detail);
     } finally {
       if (!request.signal.aborted) setBusy(false);
     }
