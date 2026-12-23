@@ -19,6 +19,8 @@ use crate::policy::{is_valid_slot, slot_for_capability, PolicyStore, RoutingPoli
 
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../model-manifests/catalog.json");
 mod managed_aidt;
+mod managed_plan;
+pub(crate) mod managed_prompt;
 
 const DEFAULT_CLOUD_MODEL: &str = "gpt-4o-mini";
 const DEFAULT_LOCAL_FALLBACK_MODEL: &str = "qwen3.5:4b";

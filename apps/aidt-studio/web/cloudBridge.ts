@@ -201,6 +201,10 @@ export function resolveCloudBlockedToastMessage(status: number, data: unknown): 
   if (/SIGN_IN_REQUIRED|CLOUD_SESSION_REJECTED/.test(msg)) return t('请重新登录 WorkspaceX 并确认云端模型授权。', 'Sign in to WorkspaceX again and confirm cloud access.');
   if (msg.includes('MANAGED_TOKEN_BUDGET_UNAVAILABLE')) return t('无法保存客户端额度记录，请检查本机存储。', 'Could not save the local usage record. Check device storage.');
   if (msg.includes('MONTHLY_TOKEN_BUDGET_EXCEEDED')) return t('本月剩余额度不足，录音转写已保留。', 'Insufficient monthly budget. Your transcript has been retained.');
+  if (msg.includes('CLOUD_PLAN_DENIED')) return t('已拒绝本次云端计划，未采用模型输出。', 'Plan declined. No model output was applied.');
+  if (msg.includes('CLOUD_PLAN_TIMEOUT')) return t('等待确认超时。可在个人对话查看待确认计划。', 'Confirmation timed out. Review the pending plan in Chat.');
+  if (msg.includes('CLOUD_PLAN_CHANGED')) return t('计划已变更，未提交本次确认。请在个人对话中核对。', 'The plan changed. Review it in Chat before confirming.');
+  if (msg.includes('CLOUD_PLAN_')) return t('未能完成计划确认，请在个人对话中核对状态。', 'Could not confirm the plan. Check its status in Chat.');
   if (msg.includes('CLOUD_ENDPOINT_UNCONFIGURED')) return t('未配置所选模型的服务地址。在客户端可选择「组织托管云模型」。', 'No endpoint is configured for this model. Select the organization model in the desktop app.');
   if (msg.includes('MANAGED_TEXT_ONLY')) return t('组织托管模型只接受文本和录音转写内容，图片未发送。', 'The managed model accepts text or transcripts only. No images were sent.');
   if (/CLOUD_(RUN_ERROR|STREAM_INVALID|OUTPUT_INCOMPLETE|AGENT_UNAVAILABLE)/.test(msg)) return t('云端没有返回完整结果，请稍后重试。', 'Cloud output was incomplete. Please retry.');

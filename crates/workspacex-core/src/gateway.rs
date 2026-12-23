@@ -4038,6 +4038,8 @@ pub async fn start_gateway_with_template_store(
         .route("/v1/runtime/adapters", get(v1_runtime_adapters))
         .route("/v1/mcp/tools", get(v1_mcp_tools))
         .route("/v1/mcp/invoke", axum::routing::post(v1_mcp_invoke))
+        .route("/v1/runtime/aidt/plan", get(crate::runtime_v2::managed_prompt::current)
+            .post(crate::runtime_v2::managed_prompt::respond))
         .route("/v1/runtime/execute", axum::routing::post(v1_capabilities_invoke))
         .route(
             "/v1/runtime/policy",

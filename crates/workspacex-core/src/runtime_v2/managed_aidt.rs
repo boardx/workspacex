@@ -16,7 +16,7 @@ fn request_body(input: &Value) -> Result<Value, &'static str> {
     let instruction = input["system"].as_str().unwrap_or("").trim();
     // The hosted agent reads the last user turn. Include the engine's JSON schema
     // instructions there instead of assuming a chat-completions system role.
-    let content = format!("AIDT 工作坊。只回答本次任务，不调用工具，不创建文件，不要求追问。按要求直接输出内容。\n{instruction}\n\n{prompt}");
+    let content = format!("AIDT 工作坊。这是一次独立的文本问答，只需根据给出的材料直接返回最终文本，无需创建计划、调用工具或保存文件。\n{instruction}\n\n{prompt}");
     let id = Uuid::new_v4().to_string();
     Ok(json!({
         "threadId": Uuid::new_v4().to_string(), "runId": Uuid::new_v4().to_string(),
@@ -202,7 +202,13 @@ pub(super) async fn invoke(
             }
         })?;
     let data = response.text().await.map_err(|_| "CLOUD_STREAM_INVALID")?;
-    let answer = completed_answer(&data);
+    let resumed =
+        super::managed_plan::resume_if_needed(&state.client, &origin, auth, &body, &data).await;
+    let answer = match resumed {
+        Ok(Some(ref stream)) => completed_answer(stream),
+        Ok(None) => completed_answer(&data),
+        Err(code) => Err(code),
+    };
     let usage = thread_usage(&state.client, &origin, auth, &data, &start).await;
     // Follow the existing cloud runtime estimate when the ledger is delayed.
     // Include both input and output. Never treat missing usage as zero.

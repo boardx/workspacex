@@ -1199,7 +1199,9 @@ function injectActiveLangIntoWorkshopBody(
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const isSlow = /\/report\/generate|\/image\/generate|\/generate-image|\/generate-storyboard-frame|\/generate-3d|\/image\/test|\/voice-duplex|\/steps\/2\/action/.test(url);
-  const timeoutMs = isSlow ? 300_000 : 180_000;
+  // A managed turn may pause for a user decision before producing its answer.
+  const timeoutMs = getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud' && options?.method === 'POST'
+    ? 360_000 : isSlow ? 300_000 : 180_000;
   const tid = window.setTimeout(() => controller.abort(), timeoutMs);
   const langInjectedBody = injectActiveLangIntoWorkshopBody(url, options?.method, options?.body);
   const nextBody = injectCloudPolicyIntoSerializedBody(url, options?.method, langInjectedBody);
@@ -1219,7 +1221,7 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
         window.setTimeout(() => {
           const stack = document.getElementById('aidt-toast-stack');
           if (!stack || !Array.from(stack.children).some((el) => el.textContent?.includes(blockedMsg))) {
-            showToast(blockedMsg, 'warn', 4800);
+            showToast(blockedMsg, 'warn', 15000);
           }
         }, 0);
         throw new Error(blockedMsg);

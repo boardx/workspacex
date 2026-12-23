@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
 import { listenForManagedAidtRequests, managedAidtRequest } from "@/features/aidt/lib/aidt-managed-model";
 
 const studio = document.createElement("iframe");
@@ -58,4 +59,119 @@ it("uses the bearer only on a same-origin POST without redirects, then revokes t
   }
   window.dispatchEvent(request());
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+describe("managed cloud plan confirmation", () => {
+  const endpoint = "/v1/runtime/aidt/plan";
+  const plan = { id: "proposal-1", steps: ["逐段核对访谈", "整理 <b>建议</b>"], constraints: ["只使用本次访谈"] };
+  const noPlan = () => new Response(null, { status: 204 });
+  let stop: () => void;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.assign(HTMLDialogElement.prototype, {
+      showModal(this: HTMLDialogElement) { this.open = true; },
+      close(this: HTMLDialogElement) { this.open = false; },
+    });
+  });
+
+  afterEach(() => {
+    stop?.();
+    vi.useRealTimers();
+  });
+
+  function start() {
+    let finish!: (response: Response) => void;
+    const main = new Promise<Response>((resolve) => { finish = resolve; });
+    const read = vi.fn(async () => Response.json(plan));
+    const decide = vi.fn(async () => noPlan());
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      if (url === path) return main;
+      if (url !== endpoint) throw new Error("Unexpected destination");
+      return init.method === "GET" ? read() : decide();
+    });
+    vi.stubGlobal("fetch", fetch);
+    stop = listenForManagedAidtRequests(source, "u1", "synthetic", false);
+    const event = request();
+    window.dispatchEvent(event);
+    return { fetch, read, decide, finish, event };
+  }
+
+  it.each(["仅确认本次", "拒绝", "Escape"])("sends exactly the reviewed plan decision on %s", async (action) => {
+    const { fetch, read, decide, finish, event } = start();
+    read.mockResolvedValueOnce(noPlan());
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await vi.advanceTimersByTimeAsync(3000);
+    const dialog = screen.getByRole("dialog", { name: "确认 AIDT 云端执行计划" });
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([...plan.steps, ...plan.constraints]);
+    expect(dialog.querySelector("b")).toBeNull();
+    expect(dialog.outerHTML).not.toContain("synthetic");
+    expect(decide).not.toHaveBeenCalled();
+    if (action === "Escape") {
+      dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    } else {
+      const button = screen.getByRole("button", { name: action });
+      button.click();
+      button.click();
+    }
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const posts = fetch.mock.calls.filter(([url, init]) => url === endpoint && init.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0]![1].body))).toEqual({
+      id: plan.id, decision: action === "仅确认本次" ? "once" : "deny",
+    });
+    for (const [url, init] of fetch.mock.calls) {
+      expect(init).toMatchObject({
+        mode: "same-origin", credentials: "omit", redirect: "error",
+        headers: { Authorization: "Bearer synthetic" },
+      });
+      expect(url).not.toContain("synthetic");
+      expect(String(init.body)).not.toContain("synthetic");
+    }
+    finish(Response.json({ ok: true }));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(event.ports[0]!.postMessage).toHaveBeenCalledWith({ status: 200, body: '{"ok":true}' });
+    expect(read).toHaveBeenCalledTimes(5);
+  });
+
+  it.each(["dispose", "pagehide", "complete"])("closes the dialog and stops polling on %s", async (reason) => {
+    const { read, decide, finish } = start();
+    await vi.advanceTimersByTimeAsync(1500);
+    const once = screen.getByRole("button", { name: "仅确认本次" });
+    if (reason === "complete") finish(Response.json({ ok: true }));
+    else if (reason === "dispose") stop();
+    else window.dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(3000);
+    once.click();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("does not show an empty plan, act on a superseded dialog or silently retry a failed POST", async () => {
+    const { read, decide } = start();
+    read.mockResolvedValueOnce(Response.json({ ...plan, steps: [] }));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await vi.advanceTimersByTimeAsync(1500);
+    const first = screen.getByRole("button", { name: "仅确认本次" });
+    read.mockImplementation(async () => Response.json({ ...plan, id: "proposal-2", steps: ["新计划"] }));
+    await vi.advanceTimersByTimeAsync(1500);
+    first.click();
+    expect(decide).not.toHaveBeenCalled();
+    expect(screen.getByText("新计划")).toBeVisible();
+    decide.mockRejectedValueOnce(new Error("offline"));
+    screen.getByRole("button", { name: "仅确认本次" }).click();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(screen.getByRole("alert")).toHaveTextContent("未能提交选择");
+    expect(decide).toHaveBeenCalledTimes(1);
+    screen.getByRole("button", { name: "拒绝" }).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(decide).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

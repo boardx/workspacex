@@ -1,3 +1,5 @@
+import { watchManagedAidtPlan } from "./aidt-managed-plan";
+
 // The desktop host keeps its session secret. The embedded studio can request
 // only its own model-bearing mutations, never a URL or header of its choice.
 const actionPath = /^\/_aidt\/api\/workshops\/[\w-]+\/(?:steps\/[0-5]\/(?:message|action|voice-duplex)|report\/generate)$/;
@@ -27,10 +29,14 @@ export function listenForManagedAidtRequests(
   studio: Window, userId: string, sessionToken: string, allowPrivate: boolean,
 ) {
   const abort = new AbortController();
+  let pending = 0;
+  let stopPlan: (() => void) | undefined;
   const onMessage = async (event: MessageEvent) => {
     const request = managedAidtRequest(event, studio, userId, allowPrivate);
     if (!request) return;
     const { path, body, reply } = request;
+    pending++;
+    stopPlan ??= watchManagedAidtPlan(sessionToken);
     try {
       const response = await fetch(path, {
         method: "POST", body, redirect: "error", mode: "same-origin", credentials: "omit",
@@ -41,12 +47,21 @@ export function listenForManagedAidtRequests(
     } catch {
       reply.postMessage({ status: 502, body: JSON.stringify({ error: "AIDT_GATEWAY_UNAVAILABLE" }) });
     } finally {
+      if (--pending === 0) {
+        stopPlan?.();
+        stopPlan = undefined;
+      }
       reply.close();
     }
   };
-  window.addEventListener("message", onMessage);
-  return () => {
-    abort.abort();
+  const dispose = () => {
     window.removeEventListener("message", onMessage);
+    window.removeEventListener("pagehide", dispose);
+    stopPlan?.();
+    stopPlan = undefined;
+    abort.abort();
   };
+  window.addEventListener("message", onMessage);
+  window.addEventListener("pagehide", dispose);
+  return dispose;
 }
