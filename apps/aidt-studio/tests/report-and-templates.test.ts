@@ -605,6 +605,9 @@ test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent,
   expect(observedStates).toEqual([null]);
   expect('cloud' in injectCloudPolicyIntoRequestBody(baseBody)).toBe(false);
 
+  expect(resolveCloudBlockedToastMessage(403, {
+    error: 'cloud_execution_blocked', message: 'CLOUD_STRUCTURED_ANSWER_INVALID',
+  })).toBe('云端结果缺少完整字段，未采用模板。请重试。');
   // HTTP 403 cloud_execution_blocked toast message resolution
   expect(resolveCloudBlockedToastMessage(403, { error: 'cloud_execution_blocked' })).toBe(
     DEFAULT_CLOUD_BLOCKED_MESSAGE

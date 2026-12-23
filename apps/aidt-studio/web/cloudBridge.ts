@@ -227,6 +227,7 @@ export function resolveCloudBlockedToastMessage(status: number, data: unknown): 
   if (/SIGN_IN_REQUIRED|CLOUD_SESSION_REJECTED/.test(msg)) return t('请重新登录 WorkspaceX 并确认云端模型授权。', 'Sign in to WorkspaceX again and confirm cloud access.');
   if (msg.includes('MANAGED_TOKEN_BUDGET_UNAVAILABLE')) return t('无法保存客户端额度记录，请检查本机存储。', 'Could not save the local usage record. Check device storage.');
   if (msg.includes('MONTHLY_TOKEN_BUDGET_EXCEEDED')) return t('本月剩余额度不足，录音转写已保留。', 'Insufficient monthly budget. Your transcript has been retained.');
+  if (msg.includes('CLOUD_STRUCTURED_ANSWER_INVALID')) return t('云端结果缺少完整字段，未采用模板。请重试。', 'The cloud response was incomplete. No template was substituted. Please retry.');
   if (msg.includes('CLOUD_PLAN_DENIED')) return t('已拒绝本次云端计划，未采用模型输出。', 'Plan declined. No model output was applied.');
   if (msg.includes('CLOUD_PLAN_TIMEOUT')) return t('等待确认超时。可在个人对话查看待确认计划。', 'Confirmation timed out. Review the pending plan in Chat.');
   if (msg.includes('CLOUD_PLAN_CHANGED')) return t('计划已变更，未提交本次确认。请在个人对话中核对。', 'The plan changed. Review it in Chat before confirming.');

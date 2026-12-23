@@ -1,5 +1,6 @@
 mod forma;
 mod image;
+mod interview_quote;
 mod isolation_guard;
 mod model_aliases;
 mod models;
@@ -4616,14 +4617,14 @@ async fn api_step_action_inner(
                 format!(
                     "You are a Design Thinking empathy coach. Students are building a Participant Discovery Card for \"{interviewee}\" (Topic: {topic}).\n\
                     Raw interview transcript:\n\"\"\"\n{transcript}\n\"\"\"\n\n\
-                    Pick the ONE verbatim quote that best reveals the user's authentic emotion, friction point, or underlying need, and explain in Socratic, beginner-friendly English WHY this quote matters (2-3 sentences guiding them to uncover the deeper need without writing the whole card for them).\n\
+                    Copy ONE continuous answer by the participant exactly, excluding speaker labels and interviewer questions. Choose the answer that best reveals the user's authentic emotion, friction point, or underlying need, and explain in Socratic, beginner-friendly English WHY this quote matters (2-3 sentences guiding them to uncover the deeper need without writing the whole card for them).\n\
                     Return strict JSON: {{\"quote\":\"exact verbatim quote\",\"reason\":\"coaching explanation\"}}"
                 )
             } else {
                 format!(
                     "你是设计思维共情教练。学生正在给受访者「{interviewee}」制作用户发现卡（主题：{topic}）。\n\
                     以下是访谈原始记录：\n\"\"\"\n{transcript}\n\"\"\"\n\n\
-                    请帮学生挑出【最能反映用户真实情绪、卡点或深层需求的 1 句受访者原话】，并用启发式的语气向零基础学生解释【为什么这句话最重要】（60-100字，引导他思考背后的需求，不要直接替他写完整发现卡）。\n\
+                    请从受访者的回答中逐字连续摘录一句最能反映情绪、卡点或深层需求的原话（排除采访者提问和说话人标签，禁止改写、拼接或编造），并用启发式的语气向零基础学生解释【为什么这句话最重要】（60-100字，引导他思考背后的需求，不要直接替他写完整发现卡）。\n\
                     请严格返回 JSON：{{\"quote\":\"受访者原话\",\"reason\":\"为什么选这一句的启发式解释\"}}"
                 )
             };
@@ -4632,62 +4633,32 @@ async fn api_step_action_inner(
             } else {
                 "You are a Design Thinking empathy coach. Return valid JSON with keys `quote` and `reason` in Chinese."
             };
-            let mut suggested_quote = String::new();
-            let mut reason = String::new();
-            let mut ai_powered = false;
-            if let Ok(raw) = ollama::generate_text(
+            let cloud = cloud_llm::active_context().is_some() || wsx_policy::load_active_policy().use_cloud;
+            let generated = ollama::generate_json(
                 &model,
                 port,
                 sys_hint,
                 &prompt,
-                None,
+                interview_quote::schema(),
                 0.35,
                 320,
             )
-            .await
-            {
-                let parsed_opt: Option<Value> = serde_json::from_str::<Value>(raw.trim()).ok().or_else(|| {
-                    let s = raw.find('{')?;
-                    let e = raw.rfind('}')?;
-                    if e > s { serde_json::from_str::<Value>(&raw[s..=e]).ok() } else { None }
-                });
-                if let Some(parsed) = parsed_opt {
-                    suggested_quote = parsed
-                        .get("quote")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .trim()
-                        .trim_matches(|c| matches!(c, '「' | '」' | '"' | '\'' | '“' | '”'))
-                        .to_string();
-                    reason = parsed
-                        .get("reason")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .trim()
-                        .to_string();
-                    if !suggested_quote.is_empty() {
-                        ai_powered = true;
-                    }
-                }
-            }
-            if suggested_quote.is_empty() {
-                let first_sent = transcript
-                    .split(|c| matches!(c, '。' | '！' | '？' | '\n' | '!' | '?' | '.'))
-                    .map(|s| s.trim())
-                    .find(|s| s.chars().count() >= 6)
-                    .unwrap_or(transcript.trim());
-                suggested_quote = first_sent.chars().take(120).collect();
-            }
-            if reason.is_empty() {
-                reason = if is_en {
-                    "This quote directly reveals a concrete friction point or emotional tension in a real moment — ask yourself: why did they react this way, and what underlying job were they really trying to get done?".to_string()
-                } else {
-                    "这句话直接暴露了用户在真实情境里的具体困扰或情绪波动——你可以顺着这句话追问：他当时为什么会这样说？背后真正想完成什么事？".to_string()
-                };
-            }
+            .await;
             if let Some(msg) = cloud_llm::active_block_error() {
                 return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
             }
+            let Some((suggested_quote, reason, ai_powered)) =
+                interview_quote::hint(&transcript, generated.as_ref().ok(), cloud, is_en)
+            else {
+                return json_err(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    if is_en {
+                        "Could not verify a participant quote and explanation. Check the transcript and speaker labels, then retry."
+                    } else {
+                        "未找到可核对的受访者原话和分析。请检查转写中的问答标记后重试。"
+                    },
+                );
+            };
             return Json(json!({
                 "ok": true,
                 "quote": suggested_quote,

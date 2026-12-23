@@ -540,6 +540,9 @@ pub async fn generate_step1_candidates_with_context(
             return (list, true);
         }
     }
+    if let Some(ctx) = crate::cloud_llm::active_context() {
+        ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
+    }
     (fallback, false)
 }
 
@@ -644,6 +647,9 @@ pub async fn generate_step2_guide_with_lang(
                 true,
             );
         }
+    }
+    if let Some(ctx) = crate::cloud_llm::active_context() {
+        ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
     }
     (fallback, false)
 }
