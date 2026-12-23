@@ -219,40 +219,53 @@ pub fn ensure_model_delete_allowed(models_dir: &Path, target_dir: &Path) -> Resu
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{http::{HeaderMap, StatusCode}, routing::post, Json, Router};
-    use serde_json::{json, Value};
-    use std::sync::{atomic::{AtomicUsize, Ordering}, Arc, Mutex};
-    use uuid::Uuid;
+pub(crate) async fn run_env_test_in_child() -> bool {
+    // A lock between writers cannot protect other tests that read process-wide routing settings.
+    // Only the child runs this test's body. Its environment goes away even if an assertion fails.
+    const CHILD_TEST: &str = "AIDT_ENV_TEST_CHILD";
+    let thread = std::thread::current();
+    let name = thread.name().expect("expected a named libtest thread");
+    if let Ok(child_name) = std::env::var(CHILD_TEST) {
+        assert_eq!(child_name, name, "unexpected test in isolated process");
+        return false;
+    }
 
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
-    const GUARDED_VARS: &[&str] = &[
+    const ROUTING_VARS: &[&str] = &[
         "AIDT_ISOLATED_MODE", "WORKSPACEX_ISOLATED_MODE",
         "AIDT_ISOLATED_ALLOWED_OLLAMA_PORT", "WSX_ISOLATED_ALLOWED_OLLAMA_PORT", "AIDT_ISOLATED_OLLAMA_PORT",
         "AIDT_ISOLATED_ALLOWED_IMAGE_PORT", "WSX_ISOLATED_ALLOWED_IMAGE_PORT", "AIDT_ISOLATED_IMAGE_PORT",
         "WSX_ISOLATED_ALLOWED_GATEWAY_PORT", "AIDT_ISOLATED_ALLOWED_GATEWAY_PORT", "AIDT_CORE_GATEWAY_URL",
+        "WORKSPACEX_POLICY_PATH", "WSX_GATEWAY_URL",
         "AIDT_DATA_DIR", "AIDT_MODELS_DIR", "WORKSPACEX_DATA_DIR", "WORKSPACEX_MODELS_DIR", "AIDT_BUNDLED_RESOURCES_DIR",
     ];
 
-    struct EnvGuard(Vec<(&'static str, Option<String>)>);
-    impl EnvGuard {
-        fn capture() -> Self {
-            let saved = GUARDED_VARS.iter().map(|&k| (k, std::env::var(k).ok())).collect();
-            for &k in GUARDED_VARS { std::env::remove_var(k); }
-            Self(saved)
-        }
+    let mut cmd = tokio::process::Command::new(std::env::current_exe().unwrap());
+    cmd.args(["--exact", name, "--nocapture", "--test-threads=1"])
+        .env(CHILD_TEST, name)
+        .kill_on_drop(true);
+    for key in ROUTING_VARS {
+        cmd.env_remove(key);
     }
-    impl Drop for EnvGuard {
-        fn drop(&mut self) {
-            for (k, val) in &self.0 {
-                match val {
-                    Some(v) => std::env::set_var(k, v),
-                    None => std::env::remove_var(k),
-                }
-            }
-        }
-    }
+    let output = tokio::time::timeout(std::time::Duration::from_secs(30), cmd.output())
+        .await
+        .unwrap_or_else(|_| panic!("isolated test timed out: {name}"))
+        .expect("start isolated test process");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains(name),
+        "isolated test {name} failed or did not run: {stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{http::{HeaderMap, StatusCode}, routing::post, Json, Router};
+    use serde_json::{json, Value};
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Arc};
+    use uuid::Uuid;
 
     fn make_sandbox(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("wsx-r12-iso-{tag}-{}", Uuid::new_v4()));
@@ -260,10 +273,11 @@ mod tests {
         d
     }
 
-    #[test]
-    fn test_1_isolated_port_allowlist_rejects_11434_and_unallowlisted_allows_exact() {
-        let _lk = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _env = EnvGuard::capture();
+    #[tokio::test]
+    async fn test_1_isolated_port_allowlist_rejects_11434_and_unallowlisted_allows_exact() {
+        if run_env_test_in_child().await {
+            return;
+        }
         let l1 = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let l2 = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let (p1, p2) = (l1.local_addr().unwrap().port(), l2.local_addr().unwrap().port());
@@ -288,8 +302,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_2_ppt_slides_llm_and_generate_json_blocked_with_zero_http_hits() {
-        let _lk = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _env = EnvGuard::capture();
+        if run_env_test_in_child().await {
+            return;
+        }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mock_port = listener.local_addr().unwrap().port();
         let hits = Arc::new(AtomicUsize::new(0));
@@ -305,10 +320,11 @@ mod tests {
         srv.abort();
     }
 
-    #[test]
-    fn test_3_symlink_escape_rejected_and_data_dir_parent_not_trusted() {
-        let _lk = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _env = EnvGuard::capture();
+    #[tokio::test]
+    async fn test_3_symlink_escape_rejected_and_data_dir_parent_not_trusted() {
+        if run_env_test_in_child().await {
+            return;
+        }
         let sb = make_sandbox("c03");
         let profile = sb.join("profile");
         let (data_dir, models_dir, sibling, outside) = (
@@ -339,8 +355,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_4_model_delete_rejects_symlink_and_outside_root_allows_valid_catalog_dir() {
-        let _lk = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _env = EnvGuard::capture();
+        if run_env_test_in_child().await {
+            return;
+        }
         let sb = make_sandbox("del");
         let (iso_models, out_models) = (sb.join("iso-models"), sb.join("outside-models"));
         let (out_flux, out_qwen, valid_qwen) = (
@@ -369,8 +386,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_5_host_process_ops_blocked_in_isolated_mode() {
-        let _lk = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _env = EnvGuard::capture();
+        if run_env_test_in_child().await {
+            return;
+        }
         assert!(ensure_isolated_host_process_ops_allowed("lsof_sweep").is_ok());
         std::env::set_var("AIDT_ISOLATED_MODE", "yes");
         for op in ["lsof_sweep", "pip_bootstrap", "host_service_shutdown"] {
@@ -390,8 +408,9 @@ mod tests {
 
     #[tokio::test]
     async fn test_6_cloud_llm_authorized_loopback_gateway_works_in_isolated_mode() {
-        let _lk = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let _env = EnvGuard::capture();
+        if run_env_test_in_child().await {
+            return;
+        }
         let gw_hits = Arc::new(AtomicUsize::new(0));
         let ghc = Arc::clone(&gw_hits);
         let app = Router::new().route("/v1/runtime/execute", post(move |Json(_): Json<Value>| {

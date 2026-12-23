@@ -448,6 +448,10 @@ final class PDFExporterDelegate: NSObject, WKNavigationDelegate {
 
                 // 3. Single strict top-to-bottom pagination pass (honoring .break-before IN ORDER so subsequent pages never drift!)
                 var sel = '.break-before, .rep-sec-head, .rep-spotlight, .rep-quote, .rep-proto-hero, .rep-pdf-grid-row, .rep-fg-grid, .rep-fg, .rep-vote-list, .rep-md-card, .rep-md-body h2, .rep-md-body h3, .rep-md-body p';
+                // reportBuilder renders Markdown inside .rep-narrative. WKWebView.createPDF
+                // captures one tall sheet, so print-only break-inside rules do not apply.
+                var narrativeHeading = '.rep-narrative :is(h1, h2, h3, h4, h5, h6)';
+                sel += ', ' + narrativeHeading + ', .rep-narrative :is(p, li)';
                 var els = Array.from(document.querySelectorAll(sel));
                 for (var i = 0; i < els.length; i++) {
                     var el = els[i];
@@ -469,7 +473,7 @@ final class PDFExporterDelegate: NSObject, WKNavigationDelegate {
                     if (r.height > pageH * 0.88) continue;
 
                     // Keep section header attached to its immediately following content block
-                    if (el.classList.contains('rep-sec-head') && el.nextElementSibling) {
+                    if ((el.classList.contains('rep-sec-head') || el.matches(narrativeHeading)) && el.nextElementSibling) {
                         var nr = el.nextElementSibling.getBoundingClientRect();
                         if (nr && nr.height > 0 && (r.height + nr.height) < pageH * 0.82) {
                             bottom = Math.max(bottom, nr.bottom + window.scrollY);
@@ -484,6 +488,13 @@ final class PDFExporterDelegate: NSObject, WKNavigationDelegate {
                         if (delta > 0 && delta < pageH) {
                             var curMt = parseFloat(getComputedStyle(el).marginTop || '0') || 0;
                             el.style.marginTop = (curMt + delta) + 'px';
+                            // Adjacent Markdown margins can collapse. Correct any remaining overlap.
+                            if (el.closest('.rep-narrative')) {
+                                var shortfall = targetTop - (el.getBoundingClientRect().top + window.scrollY);
+                                if (shortfall > 0) {
+                                    el.style.marginTop = (curMt + delta + Math.ceil(shortfall)) + 'px';
+                                }
+                            }
                         }
                     }
                 }
