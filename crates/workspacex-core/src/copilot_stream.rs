@@ -1050,18 +1050,18 @@ pub(crate) async fn core_copilotkit_stream(
     .unwrap_or_else(|| thread_id.clone());
 
     let messages = normalize_messages(payload.get("messages"));
-    let first_user_text = messages
-        .iter()
-        .find(|m| m.get("role").and_then(|v| v.as_str()) == Some("user"))
-        .and_then(|m| m.get("content").and_then(|v| v.as_str()))
-        .unwrap_or("")
-        .to_string();
+    let question = local_chat_threads::question(
+        &messages, forwarded.get("localOriginalUserText").and_then(Value::as_str),
+    );
+    let user_text = question.unwrap_or_default().to_owned();
     // Bind the thread before loading any of its materials or emitting chat_thread_id.
     // Internal AIDT prompts still bypass the chat history, including the sidebar.
     let chat_owner_id = crate::local_api_modules::resolve_chat_owner_id(&headers);
+    let first_prompt = messages.iter().find(|m| m["role"] == "user")
+        .and_then(|m| m["content"].as_str()).unwrap_or_default().trim_start();
     let save_thread = !chat_thread_id.starts_with("aidt-")
-        && !first_user_text.trim().starts_with("当前环节：")
-        && !first_user_text.trim().starts_with("请根据以下已确认的工作坊六步成果");
+        && !first_prompt.starts_with("当前环节：")
+        && !first_prompt.starts_with("请根据以下已确认的工作坊六步成果");
     let access = state.local_workspace.conn.lock()
         .map_err(|_| AccessError::Unavailable)
         .and_then(|mut conn| {
@@ -1072,15 +1072,13 @@ pub(crate) async fn core_copilotkit_stream(
                 return Ok(None);
             }
             let tx = conn.transaction()?;
-            let title = sanitize_fallback_thread_title(&first_user_text);
+            let title = sanitize_fallback_thread_title(&user_text);
             let now = now_iso8601();
             local_chat_threads::open_for_send(&tx, &chat_thread_id, &chat_owner_id, &title, &now)?;
             // The UI forwards a stable client id on retries. Save only the current
             // human turn, before adding any model-only attachment or KG context.
             let client_id = forwarded.get("clientMessageId").and_then(Value::as_str)
                 .and_then(|id| Uuid::parse_str(id).ok());
-            let question = messages.iter().rev().find(|m| m["role"] == "user")
-                .and_then(|m| m["content"].as_str());
             let reply_to = match (client_id, question) {
                 (Some(id), Some(text)) => Some(local_chat_threads::save_question(
                     &tx, &chat_thread_id, &chat_owner_id, id, text, &now,
@@ -1143,7 +1141,7 @@ pub(crate) async fn core_copilotkit_stream(
             let (kg_ctx_opt, recalled_items) = crate::local_kg_engine::build_chat_turn_kg_grounding(
                 &conn,
                 &chat_thread_id,
-                &first_user_text,
+                &user_text,
             );
             if let Some(kg_ctx) = kg_ctx_opt {
                 if let Some(sys_msg) = llm_messages
@@ -1478,11 +1476,11 @@ pub(crate) async fn core_copilotkit_stream(
         }
 
         // R02-10 / R06-02: Automatically distill real completed user/assistant turns into L0 Session KG & L1 Personal Brain
-        if save_thread && !tx.is_closed() && !first_user_text.trim().is_empty() {
+        if save_thread && !tx.is_closed() && !user_text.trim().is_empty() {
             let kg_state = Arc::clone(&state_clone);
             let kg_tid = chat_thread_id.clone();
             let kg_mid = message_id.clone();
-            let kg_turn_text = first_user_text.clone();
+            let kg_turn_text = user_text;
             tokio::spawn(async move {
                 let _ = crate::local_kg_governor::ingest_text_into_local_kg(
                     &kg_state,
