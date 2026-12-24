@@ -21,11 +21,13 @@ export async function listPublicAiCatalog(
 export async function listPlatformAiCatalog(
   kind: AiCatalogKind,
   cursor?: string,
+  view?: z.infer<typeof C.PlatformList>["view"],
 ): Promise<AiCatalogPage> {
   return C.Page.parse(
     await apiRequest<unknown>(C.operations.listPlatform.path, {
       query: {
         kind,
+        ...(kind === "skill" ? { limit: String(C.PLATFORM_SKILL_PAGE_SIZE), view } : {}),
         ...(cursor ? { cursor } : {}),
       },
     }),
@@ -203,6 +205,14 @@ export function disableTenantEntry(orgId: string, row: AiCatalogEntry) {
 export type ReviewAudit = z.infer<typeof C.ReviewAudit>;
 export type ReviewDecision = z.infer<typeof C.ReviewDecision>;
 export type PublicationReview = z.infer<typeof C.Review>;
+export type SkillReviewPage = z.infer<typeof C.SkillReviewPage>;
+export async function listSkillReviews(
+  query: Omit<z.input<typeof C.SkillReviewQuery>, "kind" | "limit">,
+): Promise<SkillReviewPage> {
+  return C.SkillReviewPage.parse(await apiRequest(C.operations.reviews.path, {
+    query: { kind: "skill", limit: String(C.PLATFORM_SKILL_PAGE_SIZE), ...query },
+  }));
+}
 export async function listPublicationReviews() {
   const op = C.operations.reviews;
   return op.out.parse(await apiRequest(op.path)).entries;

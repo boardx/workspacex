@@ -21,14 +21,17 @@ import { CurrentPrincipal } from "../current-principal.decorator";
 import { PlatformOperatorGuard } from "../guards/platform-operator.guard";
 import { ZodBodyPipe } from "../pipes/zod-body.pipe";
 
-const HttpLimit = z.preprocess(
-  (value) => (typeof value === "string" ? Number(value) : value),
-  C.List.shape.limit,
-);
-export const AI_CATALOG_LIST_QUERY = C.List.extend({ limit: HttpLimit });
-export const AI_CATALOG_PUBLIC_QUERY = C.operations.listPublic.in.extend({
-  limit: HttpLimit,
-});
+// HTTP query parameters arrive as strings. Keep defaults and bounds in the contracts.
+function withHttpLimit<T extends z.ZodTypeAny>(schema: T) {
+  return z.preprocess(value => {
+    if (value && typeof value === "object" && "limit" in value && typeof value.limit === "string")
+      return { ...value, limit: Number(value.limit) };
+    return value;
+  }, schema);
+}
+export const AI_CATALOG_LIST_QUERY = withHttpLimit(C.operations.listPlatform.in);
+export const AI_CATALOG_REVIEWS_QUERY = withHttpLimit(C.operations.reviews.in);
+export const AI_CATALOG_PUBLIC_QUERY = withHttpLimit(C.operations.listPublic.in);
 
 @Controller()
 export class AiCatalogAdminController {
@@ -40,7 +43,7 @@ export class AiCatalogAdminController {
   @Get("/platform/ai-catalog")
   async list(
     @CurrentPrincipal() p: Principal,
-    @Query(new ZodBodyPipe(AI_CATALOG_LIST_QUERY)) raw: z.infer<typeof C.List>,
+    @Query(new ZodBodyPipe(AI_CATALOG_LIST_QUERY)) raw: z.infer<typeof C.PlatformList>,
   ) {
     return this.service.list(p, raw);
   }
@@ -175,8 +178,10 @@ export class AiCatalogAdminController {
   }
   @UseGuards(PlatformOperatorGuard)
   @Get(C.operations.reviews.path)
-  async reviews() {
-    return this.service.reviews();
+  async reviews(
+    @Query(new ZodBodyPipe(AI_CATALOG_REVIEWS_QUERY)) query: z.infer<typeof C.operations.reviews.in>,
+  ) {
+    return this.service.reviews(query);
   }
   @UseGuards(PlatformOperatorGuard)
   @Post(C.operations.review.path)

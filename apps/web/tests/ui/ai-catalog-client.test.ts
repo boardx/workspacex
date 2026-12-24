@@ -6,6 +6,7 @@ import {
   createPlatformAiCatalogEntry,
   getPlatformAiCatalogEntry,
   listPlatformAiCatalog,
+  listSkillReviews,
   setPlatformAiCatalogState,
   updatePlatformAiCatalogEntry,
 } from "@/lib/ai-catalog-admin";
@@ -114,7 +115,20 @@ it("accepts an ordinary Agent detail without optional entity metadata", async ()
 it("paginates the platform catalog without an organization", async () => {
   request.mockResolvedValue({ entries: [entry], nextCursor: null });
   await listPlatformAiCatalog("skill", "page-2");
-  expect(request).toHaveBeenCalledWith("/platform/ai-catalog", { query: { kind: "skill", cursor: "page-2" } });
+  expect(request).toHaveBeenCalledWith("/platform/ai-catalog", { query: { kind: "skill", limit: "20", cursor: "page-2" } });
+});
+
+it("keeps draft scope and review filters when requesting another Skill page", async () => {
+  request.mockResolvedValueOnce({ entries: [], nextCursor: null });
+  await listPlatformAiCatalog("skill", "next", "drafts");
+  expect(request).toHaveBeenCalledWith("/platform/ai-catalog", {
+    query: { kind: "skill", limit: "20", view: "drafts", cursor: "next" },
+  });
+  request.mockResolvedValueOnce({ entries: [], nextCursor: null, counts: { pending: 0, approved: 2, rejected: 0 } });
+  await listSkillReviews({ cursor: "next", status: "approved", search: "docs" });
+  expect(request).toHaveBeenLastCalledWith("/platform/ai-catalog/reviews", {
+    query: { kind: "skill", limit: "20", cursor: "next", status: "approved", search: "docs" },
+  });
 });
 
 it("creates and edits a platform definition", async () => {

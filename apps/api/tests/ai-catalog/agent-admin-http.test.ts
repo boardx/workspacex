@@ -45,6 +45,7 @@ beforeAll(async () => {
 }, 240000);
 afterAll(async () => {
   await app?.close();
+  await asOwner(c => c.query("DELETE FROM ai_catalog_submissions WHERE org_id=$1", [ORG]));
   await resetOrgs(ORG, OTHER, PUBLIC);
   if (previous === undefined) delete process.env.PLATFORM_SUPERUSER_EMAILS;
   else process.env.PLATFORM_SUPERUSER_EMAILS = previous;
@@ -399,10 +400,12 @@ it("editing a published Agent stages a new revision without changing the running
   const reader = new PgPublishedAgentReader(
     app.get<DatabasePort>(DATABASE_PORT),
   );
+  // The publishing tenant can read its release. OTHER has never enabled it.
+  expect(await reader.resolvePublished(toOrgId(OTHER), agent.id)).toBeNull();
   expect(
-    (await reader.resolvePublished(toOrgId(OTHER), agent.id))?.instructions,
+    (await reader.resolvePublished(toOrgId(PUBLIC), agent.id))?.instructions,
   ).toBe(input.instructions);
-  const oldModel = (await reader.resolvePublished(toOrgId(OTHER), agent.id))!;
+  const oldModel = (await reader.resolvePublished(toOrgId(PUBLIC), agent.id))!;
   const previousDefault = process.env.KERNEL_DEFAULT_AGENT_MODEL_ID;
   process.env.KERNEL_DEFAULT_AGENT_MODEL_ID =
     "a-new-default-that-must-not-replace-frozen-model";
@@ -415,16 +418,16 @@ it("editing a published Agent stages a new revision without changing the running
     else process.env.KERNEL_DEFAULT_AGENT_MODEL_ID = previousDefault;
   }
   expect(
-    (await reader.resolvePublished(toOrgId(OTHER), agent.id))?.modelId,
+    (await reader.resolvePublished(toOrgId(PUBLIC), agent.id))?.modelId,
   ).toBe(oldModel.modelId);
   expect(
-    (await reader.resolvePublished(toOrgId(OTHER), agent.id))?.modelProvider,
+    (await reader.resolvePublished(toOrgId(PUBLIC), agent.id))?.modelProvider,
   ).toBe(oldModel.modelProvider);
   expect(publishAgain.status).toBe(201);
   const v2 = await publishAgain.json();
   expect(v2.versionId).not.toBe(v1.versionId);
   expect(
-    (await reader.resolvePublished(toOrgId(OTHER), agent.id))?.instructions,
+    (await reader.resolvePublished(toOrgId(PUBLIC), agent.id))?.instructions,
   ).toBe(revised.instructions);
   const immutable = await asApp(PUBLIC, (s) =>
     s.query<{ id: string; instructions: string }>(
@@ -453,7 +456,7 @@ it("frozen dependencies in an imported base cannot be silently dropped by an emp
   const reader = new PgPublishedAgentReader(
     app.get<DatabasePort>(DATABASE_PORT),
   );
-  const base = (await reader.resolvePublished(toOrgId(OTHER), agent.id))!;
+  const base = (await reader.resolvePublished(toOrgId(PUBLIC), agent.id))!;
   const importedVersion = `agent-version-imported-${agent.id}`;
   await asApp(PUBLIC, async (s) => {
     await insertAgentVersionFromDraft(s, {
@@ -501,8 +504,14 @@ it("frozen dependencies in an imported base cannot be silently dropped by an emp
   expect(await published.json()).toMatchObject({
     reasonCode: "CATALOG_DEPENDENCIES_REQUIRE_INSTALLATION",
   });
-  await asApp(PUBLIC,s=>s.query("INSERT INTO ai_catalog_publications(kind,entity_id,version_id,published_by) VALUES('agent',$1,$2,$3)",[agent.id,importedVersion,OPS]));
-  const after = await reader.resolvePublished(toOrgId(OTHER), agent.id);
+  // A missing Skill pin prevents execution. Check the unchanged frozen version at its source.
+  expect(await reader.resolvePublished(toOrgId(OTHER), agent.id)).toBeNull();
+  const after = await asApp(PUBLIC, async s => (await s.query(
+    `SELECT v.id AS "agentVersionId", v.skill_version_ids AS "skillVersionIds",
+            v.model_id AS "modelId", v.instructions
+       FROM agents a JOIN agent_versions v ON v.agent_id=a.id AND v.id=a.published_version_id
+      WHERE a.org_id IS NULL AND a.id=$1`, [agent.id],
+  )).rows[0]);
   expect(after).toMatchObject({
     agentVersionId: importedVersion,
     skillVersionIds: ["skill-version-imported-frozen-pin"],

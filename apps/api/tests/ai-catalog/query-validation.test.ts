@@ -4,6 +4,7 @@ import { toOrgId } from "../../src/domain/org-id";
 import {
   AiCatalogAdminController,
   AI_CATALOG_LIST_QUERY,
+  AI_CATALOG_REVIEWS_QUERY,
   AI_CATALOG_PUBLIC_QUERY,
 } from "../../src/interface/controllers/ai-catalog-admin.controller";
 import {
@@ -52,4 +53,22 @@ it("forwards the requested Skill type only after organization authorization", as
     query,
     principal.userId,
   );
+});
+
+it("keeps the platform Skill filters strict and the unpaged Agent review call compatible", () => {
+  const list = new ZodBodyPipe(AI_CATALOG_LIST_QUERY);
+  const reviews = new ZodBodyPipe(AI_CATALOG_REVIEWS_QUERY);
+  expect(list.transform({ kind: "skill" })).toMatchObject({ limit: 20 });
+  expect(list.transform({ kind: "agent" })).toMatchObject({ limit: 50 });
+  expect(list.transform({ kind: "skill", view: "drafts", limit: "20" })).toMatchObject({ view: "drafts", limit: 20 });
+  expect(reviews.transform({})).toEqual({});
+  expect(reviews.transform({ kind: "skill" })).toEqual({ kind: "skill", limit: 20 });
+  for (const input of [{ kind: "skill", creator: "someone" }, { kind: "agent", view: "drafts" },
+    { kind: "skill", orgId: "other", view: "drafts" }]) {
+    expect(() => list.transform(input)).toThrow(ContractValidationError);
+  }
+  for (const input of [{ kind: "skill", status: "draft" }, { kind: "skill", limit: "0" },
+    { kind: "skill", orgId: "org-b" }, { countsOnly: "true" }]) {
+    expect(() => reviews.transform(input)).toThrow(ContractValidationError);
+  }
 });

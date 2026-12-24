@@ -7,6 +7,7 @@ import {
   Entry,
   PLATFORM_CATALOG_ORG_ID,
   type Kind,
+  type PlatformList,
   type Write,
 } from "@repo/contracts/ai-catalog-admin";
 import type { TenantSession } from "../../application/ports/database.port";
@@ -30,6 +31,7 @@ export async function catalogEntries(
   offset: number,
   id?: string,
   entityType?: "agent" | "skill" | "skill-contract",
+  view?: z.infer<typeof PlatformList>["view"],
 ) {
   const result =
     kind === "agent"
@@ -39,7 +41,9 @@ export async function catalogEntries(
         )
       : await s.query<Record<string, unknown>>(
           `SELECT * FROM (
-             SELECT sk.id, sk.name, (SELECT ${reviewAuditSql} || jsonb_build_object('status',status) FROM ai_catalog_submissions submission WHERE submission.kind='skill' AND submission.org_id=$1 AND submission.entity_id=sk.id AND submission.version_id=v.id) AS review_status, (sk.creator_id=current_setting('app.current_user_id',true) OR (sk.creator_id IS NULL AND $1='org-platform')) AS authored_by_me, COALESCE(v.manifest->>'description','') AS description,
+             SELECT sk.id, sk.name, (SELECT ${reviewAuditSql} || jsonb_build_object('status',status) FROM ai_catalog_submissions submission WHERE submission.kind='skill' AND submission.org_id=$1 AND submission.entity_id=sk.id AND submission.version_id=v.id) AS review_status,
+                    sk.creator_id=NULLIF(current_setting('app.current_user_id',true),'') AS authored_by_me,
+                    v.published IS FALSE AS version_is_draft, COALESCE(v.manifest->>'description','') AS description,
                     v.id AS version_id, (COALESCE(v.published,false) AND EXISTS (SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id)) AS published, sk.status='enabled' AS enabled,
                     COALESCE(sce.stable_id, CASE WHEN v.published AND (sk.org_id IS NULL AND $1=$6 OR EXISTS (
                       SELECT 1 FROM ai_catalog_enablements ae
@@ -54,11 +58,15 @@ export async function catalogEntries(
                ) v ON true
               WHERE sk.org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND (NULLIF(current_setting('app.current_user_id',true),'') IS NULL OR sk.creator_id=current_setting('app.current_user_id',true) OR (v.published AND EXISTS(SELECT 1 FROM ai_catalog_publications p WHERE p.kind='skill' AND p.entity_id=sk.id AND p.version_id=v.id))) AND ($4::text IS NULL OR sk.id=$4)
              UNION ALL
-             SELECT id, name, NULL AS review_status, false AS authored_by_me, duty AS description, current_version_id AS version_id,
+             SELECT id, name, NULL AS review_status, false AS authored_by_me, false AS version_is_draft,
+                    duty AS description, current_version_id AS version_id,
                     status='已启用' AS published, status='已启用' AS enabled,
                     NULL AS work_skill_id, 'skill-contract'::text AS entity_type
                FROM skill_contracts WHERE org_id IS NOT DISTINCT FROM NULLIF($1::text,'org-platform') AND ($4::text IS NULL OR id=$4)
            ) entries WHERE ($5::text IS NULL OR entity_type=$5)
+             -- Frozen imports without a distribution record are not drafts.
+             AND (NOT $7::boolean OR (authored_by_me AND
+               ((version_is_draft AND review_status IS NULL) OR review_status->>'status'='rejected')))
            ORDER BY id, entity_type LIMIT $2 OFFSET $3`,
           [
             orgId,
@@ -67,6 +75,7 @@ export async function catalogEntries(
             id ?? null,
             entityType ?? null,
             PLATFORM_CATALOG_ORG_ID,
+            view === "drafts",
           ],
         );
   return result.rows.map((r) => {
