@@ -1,4 +1,5 @@
 mod sdcpp_runtime;
+pub(super) mod ui_prompt;
 
 use crate::ollama;
 use base64::Engine as _;
@@ -1683,6 +1684,7 @@ pub async fn generate_prototype_image(
     scenario: &str,
     style: &str,
     iteration_note: &str,
+    local_ui_prompt: Option<String>,
     sd_params: &SdParams,
     ollama_model: &str,
     ollama_port: u16,
@@ -1709,7 +1711,9 @@ pub async fn generate_prototype_image(
     } else {
         format!("an interactive UI interface prototype and user interaction flow for: {}", concept_parts.join("；"))
     };
-    let prompt_str = if style == "photorealistic" {
+    let prompt_str = if let Some(prompt) = local_ui_prompt {
+        prompt
+    } else if style == "photorealistic" {
         format!(
             "{}；电影感真实生活广角摄影，24mm自然光，丰富真实场景细节",
             concept_parts.join("；")

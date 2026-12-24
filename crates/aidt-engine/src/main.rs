@@ -2344,6 +2344,10 @@ async fn api_step4_generate_image_sync(
     let purpose = ws.pointer("/steps/4/fields/原型用途").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let desc = ws.pointer("/steps/4/fields/展示图说明").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let idea = ws.pointer("/steps/3/fields/一句话点子").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let local_ui_prompt = image::ui_prompt::for_request(
+        &ws, &scenario, &style, &iteration_note, &sd_params.prompt_prefix,
+        cloud_llm::active_context().is_some(), &wsx_policy::load_active_policy(),
+    );
 
     match image::generate_prototype_image(
         &state.store.root_dir,
@@ -2356,6 +2360,7 @@ async fn api_step4_generate_image_sync(
         &scenario,
         &style,
         &iteration_note,
+        local_ui_prompt,
         &sd_params,
         &model,
         port,
