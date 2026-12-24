@@ -1,6 +1,6 @@
 import * as React from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { AiCatalogEntry } from "@/lib/ai-catalog-admin";
 import { ManagedAiCatalog } from "@/components/admin/managed-ai-catalog";
 
@@ -83,4 +83,39 @@ it.each(["all", "drafts", "library", "public"] as const)("labels an Agent draft 
   api.list.mockResolvedValue({ entries: [{ ...entry, reviewStatus: "pending" }], nextCursor: null });
   render(<ManagedAiCatalog kind="agent" orgId="org-a" draftsOnly={orgView === "drafts"} orgView={orgView} />);
   expect(await screen.findByTestId("org-author-agent-row-agent:agent-a")).toHaveTextContent("新版本待发布");
+});
+
+it.each(["agent", "skill"] as const)("distinguishes untouched, disabled and upgradable %s offers in usage filters and details", async kind => {
+  const offer: AiCatalogEntry = {
+    kind, orgId: null, scope: "public", id: "fresh", name: "Untried", versionId: "v2",
+    description: "", avatarUrl: null, published: true, enabled: false,
+    tenantEnabled: false, organizationAvailable: false,
+  };
+  api.list.mockResolvedValue({
+    entries: [
+      offer,
+      { ...offer, id: "stopped", name: "Stopped", tenantDisabled: true },
+      { ...offer, id: "older", name: "Older", tenantEnabled: true, organizationAvailable: true },
+    ],
+    nextCursor: null,
+  });
+  render(<ManagedAiCatalog kind={kind} orgId="org-a" draftsOnly={false} orgView="public" />);
+  const prefix = `org-author-${kind}`;
+  const usage = await screen.findByRole("combobox", { name: "使用状态" });
+  for (const [filter, label, name, color, action] of [
+    ["not-enabled", "未启用", "Untried", "text-muted-foreground", "为本组织启用"],
+    ["disabled", "已停用", "Stopped", "text-destructive", "为本组织启用"],
+    ["enabled", "已启用", "Older", "text-success", "升级到此版本"],
+  ] as const) {
+    expect(within(usage).getByRole("option", { name: label })).toHaveValue(filter);
+    fireEvent.change(usage, { target: { value: filter } });
+    const row = within(screen.getByTestId(`${prefix}-list`)).getByRole("button");
+    expect(row).toHaveTextContent(name);
+    expect(within(row).getByText(label)).toHaveClass(color);
+    fireEvent.click(row);
+    const detail = screen.getByTestId(`${prefix}-detail`);
+    expect(within(detail).getByText(label)).toBeVisible();
+    expect(within(detail).getByRole("button", { name: action })).toBeEnabled();
+    fireEvent.keyDown(detail, { key: "Escape" });
+  }
 });

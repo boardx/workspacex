@@ -257,6 +257,47 @@ test("organization and platform catalogs use concise cards and reachable details
 });
 
 for (const kind of ["agent", "skill"] as const) {
+  test(`organization ${kind} offers distinguish first activation, explicit disablement and upgrade`, async ({ page }) => {
+    // None of the latest versions is active. Only one was explicitly disabled,
+    // and the upgrade still has an active older version in this organization.
+    const offer = { ...entry(kind), orgId: null, workSkillId: undefined, tenantEnabled: false, organizationAvailable: false };
+    const entries = [
+      { ...offer, id: "new", name: "项目分析" },
+      { ...offer, id: "stopped", name: "进度跟踪", tenantDisabled: true },
+      { ...offer, id: "upgrade", name: "周报整理", tenantEnabled: true, organizationAvailable: true },
+    ];
+    const { errors } = await setupCatalog(page, url => ({
+      entries: url.pathname === orgListPath && url.searchParams.get("view") === "public" ? entries : [],
+      nextCursor: null,
+    }));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/org-admin/${kind}?screen=public`);
+    const prefix = `org-author-${kind}`;
+    const rows = page.getByTestId(`${prefix}-list`).locator("button[data-entry]");
+    const detail = page.getByTestId(`${prefix}-detail`);
+    const usage = page.getByRole("combobox", { name: "使用状态", exact: true });
+    await expect(rows).toHaveCount(3);
+    await expect(rows.getByText("已停用", { exact: true })).toHaveCount(1);
+    const firstUse = rows.filter({ hasText: "项目分析" }).getByText("未启用", { exact: true });
+    await expect(firstUse).toBeVisible();
+    await expect(firstUse).toHaveClass(/\btext-muted-foreground\b/);
+    for (const [label, name, action] of [
+      ["未启用", "项目分析", "为本组织启用"],
+      ["已停用", "进度跟踪", "为本组织启用"],
+      ["已启用", "周报整理", "升级到此版本"],
+    ] as const) {
+      await usage.selectOption({ label });
+      await expect(rows).toHaveCount(1);
+      await expect(rows.getByText(name, { exact: true })).toBeVisible();
+      await expect(rows.getByText(label, { exact: true })).toBeVisible();
+      await rows.click();
+      await expect(detail.getByRole("heading", { name, exact: true })).toBeVisible();
+      await expect(detail.getByText(label, { exact: true })).toBeVisible();
+      await expect(detail.getByRole("button", { name: action, exact: true })).toBeEnabled();
+    }
+    expect(errors).toEqual([]);
+  });
+
   test(`organization ${kind} views page through subsets of the same catalog`, async ({ page }) => {
     const local = { ...entry(kind), orgId: "org-visual", scope: "organization", workSkillId: undefined, organizationAvailable: false };
     const offer = { ...entry(kind), orgId: null, workSkillId: undefined, tenantEnabled: false, organizationAvailable: false };

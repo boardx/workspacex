@@ -104,6 +104,7 @@ export interface AiCatalogStorage {
       work_skill_id: string | null;
       enabled: boolean;
       tenant_enabled: boolean;
+      tenant_disabled: boolean;
     }[]
   >;
   catalogPublicationExists(

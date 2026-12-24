@@ -60,6 +60,13 @@ export type CatalogStatus =
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready" };
 
+export const availabilityLabels = {
+  enabled: "aiCatalog.stateEnabled",
+  "not-enabled": "aiCatalog.stateNotEnabled",
+  disabled: "aiCatalog.stateDisabled",
+  unavailable: "aiCatalog.unavailable",
+} as const;
+
 export interface EntityCatalogProps<T> {
   /** testid 前缀，如 `admin-agent`。 */
   prefix: string;
@@ -110,7 +117,7 @@ export interface EntityCatalogProps<T> {
   cardFilters?: { source: string; status: string };
   authorOf?: (row: T) => string;
   hideAuthorFilter?: boolean;
-  availabilityOf?: (row: T) => "enabled" | "disabled" | "unavailable";
+  availabilityOf?: (row: T) => keyof typeof availabilityLabels;
   sourceOf?: (row: T) => string;
   statusOf?: (row: T) => string;
   className?: string;
@@ -346,12 +353,12 @@ export function EntityCatalog<T>({
   }
 
   function availability(row: T) {
-    const value = availabilityOf?.(row);
+    const value = availabilityOf?.(row) ?? "unavailable";
     return <span className={cn("shrink-0 items-center justify-center gap-1.5 text-12 xl:flex xl:w-24",
-      value === "disabled" ? "flex max-xl:mt-1" : "hidden",
+      value === "disabled" || value === "not-enabled" ? "flex max-xl:mt-1" : "hidden",
       value === "enabled" ? "text-success" : value === "disabled" ? "text-destructive" : "text-muted-foreground")}>
       <span aria-hidden className="size-1.5 rounded-full bg-current" />
-      {t(value === "enabled" ? "aiCatalog.stateEnabled" : value === "disabled" ? "aiCatalog.stateDisabled" : "aiCatalog.unavailable")}
+      {t(availabilityLabels[value])}
     </span>;
   }
   const statusLabel = t(prefix.startsWith("public") ? "aiCatalog.availabilityStatus" : "aiCatalog.publicationStatus");
@@ -492,9 +499,10 @@ export function EntityCatalog<T>({
             className="h-9 min-w-0 max-w-full rounded-control border bg-background px-3 text-13 max-sm:min-w-20 max-sm:flex-1 max-sm:px-1"
             value={usage} onChange={event => setUsage(event.target.value)}>
             <option value="">{t("aiCatalog.anyAvailability")}</option>
-            <option value="enabled">{t("aiCatalog.stateEnabled")}</option>
-            <option value="disabled">{t("aiCatalog.stateDisabled")}</option>
-            <option value="unavailable">{t("aiCatalog.unavailable")}</option>
+            {Object.entries(availabilityLabels).map(([value, label]) =>
+              value === "not-enabled" && !prefix.startsWith("org-author-") ? null :
+                <option key={value} value={value}>{t(label)}</option>
+            )}
           </select>
         )}
         </div>

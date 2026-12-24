@@ -7,7 +7,7 @@ import type { AiCatalogEntry, AiCatalogKind } from "@/lib/ai-catalog-admin";
 import { useI18n } from "@/lib/i18n/provider";
 import { isAvatarKey } from "@/lib/interview-expert-avatar";
 import { skillCatalogDescription, skillCatalogTitle } from "@/lib/skill-catalog-copy";
-import { EntityCatalog, type EntityCatalogProps } from "./entity-catalog";
+import { availabilityLabels, EntityCatalog, type EntityCatalogProps } from "./entity-catalog";
 
 type ListProps = Pick<EntityCatalogProps<AiCatalogEntry>,
   "prefix" | "tabs" | "description" | "headerActions" | "notices" | "status" | "rows" |
@@ -18,8 +18,22 @@ type ListProps = Pick<EntityCatalogProps<AiCatalogEntry>,
   emptyLabel?: string;
 };
 
+function inactiveOffer(row: AiCatalogEntry) {
+  return row.tenantDisabled ? "disabled" : "not-enabled";
+}
+
+export function publicOfferLabel(row: AiCatalogEntry) {
+  if (row.enabled) return availabilityLabels.enabled;
+  return row.tenantEnabled ? "aiCatalog.upgradeAvailable" : availabilityLabels[inactiveOffer(row)];
+}
+
 export function catalogAvailability(row: AiCatalogEntry) {
   if (row.organizationAvailable ?? (row.enabled && row.published)) return "enabled";
+  // A platform original has its own lifecycle. Only a tenant's offer can await activation.
+  if (row.offer || (row.scope === "public" && row.organizationAvailable !== undefined)) {
+    if (row.tenantEnabled) return "unavailable";
+    return inactiveOffer(row);
+  }
   return row.enabled ? "unavailable" : "disabled";
 }
 

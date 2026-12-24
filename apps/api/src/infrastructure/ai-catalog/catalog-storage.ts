@@ -28,7 +28,15 @@ import {
 // The member directory and the organization admin filters must see the same
 // targeted offers, including upgrades where the tenant still uses an older pin.
 function latestOffersSql(kind: "$1" | "$6") {
-  return `SELECT latest.*,
+  // Local authoring also logs "disable". Require a tenant enablement receipt
+  // and an explicit stop, never infer a stop from a missing version pin.
+  return `SELECT offer.*, NOT offer.tenant_enabled AND EXISTS (
+            SELECT 1 FROM ai_catalog_changes c JOIN ai_catalog_enablement_receipts r
+              ON r.org_id=c.org_id AND r.kind=c.kind AND r.origin_id=c.entity_id
+            WHERE c.org_id=current_setting('app.current_org',true) AND c.kind=${kind}
+              AND c.action='disable' AND c.entity_id=offer.entity_id
+          ) AS tenant_disabled
+          FROM (SELECT latest.*,
            EXISTS (SELECT 1 FROM ai_catalog_enablements e
              WHERE e.org_id=current_setting('app.current_org',true) AND e.kind=${kind}
                AND e.origin_id=latest.entity_id AND e.origin_version_id=latest.version_id) AS enabled,
@@ -36,7 +44,7 @@ function latestOffersSql(kind: "$1" | "$6") {
              WHERE e.org_id=current_setting('app.current_org',true) AND e.kind=${kind}
                AND e.origin_id=latest.entity_id) AS tenant_enabled
           FROM (SELECT DISTINCT ON(entity_id) * FROM ai_catalog_offers(${kind})
-                WHERE available ORDER BY entity_id, published_at DESC, version_id DESC) latest`;
+                WHERE available ORDER BY entity_id, published_at DESC, version_id DESC) latest) offer`;
 }
 
 // Only the owner can read a private head. Public offers and active library
@@ -143,7 +151,7 @@ function catalogEntrySql(kind: "agent" | "skill", organization: boolean, drafts:
   // platform. Preserve all applicable actions but only count and page it once.
   return `WITH local_entries AS (SELECT *, (${draft}) AS mine FROM (${local}) entries),
     offers AS (SELECT entity_id AS id, $6::text AS entity_type, version_id, name,
-      description, work_skill_id, enabled, tenant_enabled FROM (${latestOffersSql("$6")}) latest),
+      description, work_skill_id, enabled, tenant_enabled, tenant_disabled FROM (${latestOffersSql("$6")}) latest),
     library AS (${kind === "agent" ? libraryAgent : librarySkill}),
     catalog AS (
       SELECT id, entity_type, l AS local_entry, o AS offer, b AS snapshot, l.mine,
@@ -212,7 +220,7 @@ export async function catalogEntries(
       scope: entryOrg === null ? "public" : "organization",
       ...(organization && { organizationAvailable: item.available }),
       ...(libraryOnly && { libraryOnly: true, tenantEnabled: item.pinned === true }),
-      ...(item.offer && { tenantEnabled: item.offer.tenant_enabled }),
+      ...(item.offer && { tenantEnabled: item.offer.tenant_enabled, tenantDisabled: item.offer.tenant_disabled }),
       ...(item.local_entry && item.offer && {
         offer: {
           versionId: item.offer.version_id,
@@ -319,6 +327,7 @@ export async function catalogPublications(
       work_skill_id: string | null;
       enabled: boolean;
       tenant_enabled: boolean;
+      tenant_disabled: boolean;
     }>(
       `${latestOffersSql("$1")} ORDER BY published_at DESC,entity_id,version_id LIMIT $2 OFFSET $3`,
       [kind, limit, offset],

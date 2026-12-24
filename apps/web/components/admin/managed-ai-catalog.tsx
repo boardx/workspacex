@@ -25,6 +25,7 @@ import { CatalogReviewAudit } from "./catalog-publication-reviews";
 import { CatalogLoadMore } from "./catalog-load-more";
 import { CatalogEnablementControls, CatalogEnablementNotices, useCatalogEnablement } from "./catalog-enablement-actions";
 import { AiCatalogList, catalogAvailability } from "./ai-catalog-list";
+import { availabilityLabels } from "./entity-catalog";
 import { AdminModal } from "./panel";
 import { PlatformLegacySkillActions } from "./platform-legacy-skill-actions";
 import { AiCatalogDefinitionForm } from "./ai-catalog-definition-form";
@@ -359,11 +360,7 @@ export function ManagedAiCatalog({
                 </>
               )}
               <dt>{t("aiCatalog.availabilityStatus")}</dt>
-              <dd>
-                {t(
-                  catalogAvailability(row) === "disabled" ? "aiCatalog.stateDisabled" : catalogAvailability(row) === "enabled" ? "aiCatalog.stateEnabled" : "aiCatalog.unavailable",
-                )}
-              </dd>
+              <dd>{t(availabilityLabels[catalogAvailability(row)])}</dd>
               <dt>{t("aiCatalog.id")}</dt>
               <dd><EntryIdentifier key={row.id} value={row.id} label={t("aiCatalog.id")} /></dd>
               <dt>{t("aiCatalog.version")}</dt>
