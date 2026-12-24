@@ -23,8 +23,14 @@ use tokio::sync::watch;
 // its authenticated API destination and capture. Never replay it across regions.
 #[derive(Default)]
 pub(super) struct Streams {
-    pending: Mutex<HashMap<String, (Instant, String)>>,
+    pending: Mutex<HashMap<String, Reservation>>,
     changed: watch::Sender<()>,
+}
+
+struct Reservation {
+    issued: Instant,
+    region: String,
+    upstream_alias: Option<String>,
 }
 
 impl Streams {
@@ -113,8 +119,24 @@ async fn cloud_api(state: &GatewayState, mode: &RuntimeModeState, req: Request) 
     cloud_account::proxy_cloud_api_request(state, mode, req, &subpath, &stripped).await
 }
 
+// The local recorder mints rec-<simple UUID> IDs. Keep an open note (including
+// edits and resumed captures) on its original device after a policy change.
+async fn recording_route(state: &GatewayState, id: &str) -> Route {
+    if id
+        .strip_prefix("rec-")
+        .is_some_and(|s| s.len() == 32 && s.bytes().all(|c| c.is_ascii_hexdigit()))
+    {
+        return Route::Local;
+    }
+    route(state).await
+}
+
 pub(super) async fn recordings(state: &Arc<GatewayState>, req: Request, path: &str) -> Response {
-    match route(state).await {
+    let id = path
+        .strip_prefix("/recording/realtime-asr/sessions/")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or_default();
+    match recording_route(state, id).await {
         Route::Local => crate::local_api::handle_local_api_request(state, req, path).await,
         Route::Cloud(mode) => cloud_api(state, &mode, req).await,
         Route::Unavailable => unavailable(),
@@ -131,7 +153,7 @@ pub(super) async fn ticket(
     mut req: Request,
 ) -> Response {
     let changed = state.speech_routes.changed.subscribe();
-    let mode = match route(&state).await {
+    let mode = match recording_route(&state, &session.0).await {
         Route::Local => {
             return realtime_asr::issue_local_realtime_asr_ticket(session)
                 .await
@@ -141,33 +163,68 @@ pub(super) async fn ticket(
         Route::Unavailable => return unavailable(),
     };
     // This response must be readable before it reaches the webview.
-    req.headers_mut()
-        .insert(header::ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+    req.headers_mut().insert(
+        header::ACCEPT_ENCODING,
+        HeaderValue::from_static("identity"),
+    );
     let response = cloud_api(&state, &mode, req).await;
     if !response.status().is_success() {
         return response;
     }
-    let (parts, body) = response.into_parts();
+    let (mut parts, body) = response.into_parts();
     let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024).await else {
         return unavailable();
     };
-    let Ok(payload) = serde_json::from_slice::<Value>(&bytes) else {
+    let Ok(mut payload) = serde_json::from_slice::<Value>(&bytes) else {
         return unavailable();
     };
-    let (Some(path), Some(ticket)) = (
+    let (Some(path), Some(ticket), Some(capture)) = (
         payload["websocketPath"].as_str(),
         payload["ticket"].as_str(),
+        payload["captureId"].as_str(),
     ) else {
         return unavailable();
     };
+    // The deployed API issues a query-based alias shared with project ASR.
+    // Only expose the personal endpoint to the webview so every socket hits
+    // our one-use ticket and policy checks, even with an explicit API proxy.
+    let path = normalize_logical_api_subpath(path);
+    let session = &session.0;
+    let canonical = format!("/recording/realtime-asr/sessions/{session}/captures/{capture}/stream");
+    let upstream_alias = if path == canonical {
+        None
+    } else if path == format!("/recording/sessions/{session}/asr-stream?captureId={capture}")
+        && [session.as_str(), capture].iter().all(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        })
+    {
+        Some(path.to_owned())
+    } else {
+        return unavailable();
+    };
+    let key = key(&canonical, ticket);
+    let bytes = if upstream_alias.is_some() {
+        payload["websocketPath"] = Value::String(canonical);
+        parts.headers.remove(header::CONTENT_LENGTH);
+        bytes::Bytes::from(payload.to_string())
+    } else {
+        bytes
+    };
     let mut pending = state.speech_routes.pending.lock().unwrap();
-    pending.retain(|_, (time, _)| time.elapsed() < Duration::from_secs(600));
+    pending.retain(|_, r| r.issued.elapsed() < Duration::from_secs(600));
     if pending.len() >= 256 || changed.has_changed().unwrap_or(true) {
         return unavailable();
     }
     pending.insert(
-        key(normalize_logical_api_subpath(path), ticket),
-        (Instant::now(), mode.cloud_origin),
+        key,
+        Reservation {
+            issued: Instant::now(),
+            region: mode.cloud_origin,
+            upstream_alias,
+        },
     );
     Response::from_parts(parts, bytes.into())
 }
@@ -222,7 +279,7 @@ pub(super) async fn stream(
 ) -> Response {
     let changed = state.speech_routes.changed.subscribe();
     let ticket = query.get("ticket").map(String::as_str).unwrap_or("");
-    match route(&state).await {
+    match recording_route(&state, &ids.0 .0).await {
         Route::Local if ticket.is_empty() || ticket.starts_with("local-asr-") => {
             realtime_asr::ws_local_realtime_asr(ids, State(state), ws).await
         }
@@ -233,11 +290,24 @@ pub(super) async fn stream(
                 .lock()
                 .unwrap()
                 .remove(&key(normalize_logical_api_subpath(uri.path()), ticket));
-            if !reservation.is_some_and(|(issued, region)| {
-                region == mode.cloud_origin && issued.elapsed() < Duration::from_secs(600)
-            }) {
+            let Some(reservation) = reservation.filter(|r| {
+                r.region == mode.cloud_origin && r.issued.elapsed() < Duration::from_secs(600)
+            }) else {
                 return StatusCode::UNAUTHORIZED.into_response();
-            }
+            };
+            let uri = if let Some(alias) = reservation.upstream_alias {
+                let prefix = if uri.path().starts_with("/api/") {
+                    "/api"
+                } else {
+                    ""
+                };
+                let Ok(target) = format!("{prefix}{alias}&ticket={ticket}").parse() else {
+                    return unavailable();
+                };
+                target
+            } else {
+                uri
+            };
             connect(state, mode, uri, ws, None, changed).await
         }
         _ => unavailable(),

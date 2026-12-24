@@ -12,7 +12,7 @@
 import * as React from "react";
 import { ASR_DRAFT_ERROR_TEXT as ERROR_TEXT } from "./asr-draft-error-text";
 import { openAsrDraftStream, type AsrDraftErrorReason } from "./live-asr-draft";
-import { LiveRecordingError } from "./live-recording";
+import { LiveRecordingError, openAudioInput } from "./live-recording";
 import { RealtimeReconnect } from "./realtime-reconnect";
 import { isCloudWebRuntime } from "./model-routing-policy";
 import { translate } from "./i18n/messages";
@@ -426,7 +426,8 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           void ctx?.close().catch(() => undefined);
         };
         try {
-          timer = window.setTimeout(() => startupAbort.abort(), 30_000);
+          // Cold Qwen startup may need up to 60 seconds before opening the microphone.
+          timer = window.setTimeout(() => startupAbort.abort(), 70_000);
           const ready = await prepareLocalDictation(language, startupAbort.signal);
           window.clearTimeout(timer);
           if (!current()) return;
@@ -438,16 +439,11 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
             setStatus("error");
             return;
           }
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              ...(captureDeviceId ? { deviceId: { exact: captureDeviceId } } : {}),
-              channelCount: 1,
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
-            video: false,
-          });
+          stream = await openAudioInput(
+            (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+            captureDeviceId,
+            { dictation: true, signal: startupAbort.signal },
+          );
           if (!current()) return release();
           const AudioCtx = window.AudioContext ||
             (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -576,7 +572,9 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
           const errName = (err as { name?: string })?.name;
           const denied = errName === "NotAllowedError" || errName === "PermissionDeniedError";
           setStatus(denied ? "denied" : "error");
-          setError(denied ? translate(lang, "rec.error.permission-denied") : captureError);
+          setError(denied ? translate(lang, "rec.error.permission-denied")
+            : errName === "OverconstrainedError" || errName === "NotFoundError"
+              ? translate(lang, "rec.error.no-microphone") : captureError);
         }
       })();
       return;

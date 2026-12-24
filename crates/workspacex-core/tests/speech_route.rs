@@ -38,8 +38,14 @@ async fn upstream(State(calls): State<Calls>, req: Request) -> Response {
         .lock()
         .unwrap()
         .push(format!("{} {path}", req.method()));
-    if path.ends_with("/stream") || path == "/chat/asr-draft" {
-        if path.ends_with("/stream") {
+    let recording = path.ends_with("/stream") || path.ends_with("/asr-stream");
+    if recording || path == "/chat/asr-draft" {
+        if path.ends_with("/asr-stream") {
+            assert_eq!(
+                req.uri().query(),
+                Some("captureId=cloud-capture&ticket=cloud-ticket")
+            );
+        } else if recording {
             assert_eq!(req.uri().query(), Some("ticket=cloud-ticket"));
         } else {
             assert_eq!(
@@ -47,7 +53,6 @@ async fn upstream(State(calls): State<Calls>, req: Request) -> Response {
                 format!("bearer.{TOKEN}")
             );
         }
-        let recording = path.ends_with("/stream");
         let (mut parts, _) = req.into_parts();
         let ws = WebSocketUpgrade::from_request_parts(&mut parts, &())
             .await
@@ -76,10 +81,16 @@ async fn upstream(State(calls): State<Calls>, req: Request) -> Response {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     if path.ends_with("/tickets") {
+        // issueRealtimeAsrTicket in personal-transcription-usecases.ts issues this routed alias.
+        let stream = if path.ends_with("/routed-session/tickets") {
+            "/recording/sessions/routed-session/asr-stream?captureId=cloud-capture".to_string()
+        } else {
+            format!("{SESSIONS}/cloud-session/captures/cloud-capture/stream")
+        };
         return Json(json!({
             "captureId":"cloud-capture", "ticket":"cloud-ticket",
             "expiresAt":"2099-01-01T00:00:00Z",
-            "websocketPath":format!("{SESSIONS}/cloud-session/captures/cloud-capture/stream")
+            "websocketPath":stream
         }))
         .into_response();
     }
@@ -268,6 +279,82 @@ async fn signed_in_custom_cloud_asr_routes_rest_ticket_and_stream_together() {
     for explicit in [true, false] {
         Fixture::new("custom", explicit).await.record(false).await;
     }
+}
+
+#[tokio::test]
+async fn cloud_ticket_with_routed_capture_query_uses_the_reserved_upstream_path() {
+    for explicit in [false, true] {
+        let f = Fixture::new("custom", explicit).await;
+        let path = format!("{SESSIONS}/routed-session/tickets");
+        let ticket = f.post(&format!("/api{path}"), json!({})).await;
+        // BoardxRealtimeAsrClient preserves existing query parameters and adds the ticket.
+        let mut url = reqwest::Url::parse(&format!(
+            "ws://{}/api{}",
+            f.gateway.addr,
+            ticket["websocketPath"].as_str().unwrap()
+        ))
+        .unwrap();
+        url.query_pairs_mut()
+            .append_pair("ticket", ticket["ticket"].as_str().unwrap());
+        let frame = tokio::time::timeout(Duration::from_secs(5), async {
+            let (mut ws, _) = connect_async(url.as_str()).await.unwrap();
+            ws.send(r#"{"type":"start"}"#.into()).await.unwrap();
+            ws.next().await.unwrap().unwrap().into_text().unwrap()
+        })
+        .await
+        .unwrap();
+        assert_eq!(frame, "cloud-stream");
+        assert_eq!(
+            *f.calls.lock().unwrap(),
+            [
+                format!("POST {path}"),
+                "GET /recording/sessions/routed-session/asr-stream".into()
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn local_transcript_stays_local_after_switching_to_cloud_asr() {
+    let f = Fixture::new("local-only", false).await;
+    let sessions = format!("/api{SESSIONS}");
+    let created = f.post(&sessions, json!({"name":"local", "tags":[]})).await;
+    let session = format!("{sessions}/{}", created["sessionId"].as_str().unwrap());
+    f.post(
+        "/v1/runtime/policy",
+        json!({"preset":"custom","slots":{"audio.asr":{"target":"cloud","modelId":"cloud-asr"}}}),
+    )
+    .await;
+    assert_eq!(f.get("/_core/voice/route").await["transport"], "cloud");
+    f.client
+        .patch(format!("{}{session}/content", f.gateway.url))
+        .bearer_auth(TOKEN)
+        .json(&json!({"content":"private draft"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let saved = f.get(&session).await;
+    let ticket = f.post(&format!("{session}/tickets"), json!({})).await;
+    assert!(
+        f.calls.lock().unwrap().is_empty(),
+        "local content reached cloud"
+    );
+    assert_eq!(saved["content"], "private draft");
+    assert!(ticket["ticket"].as_str().unwrap().starts_with("local-asr-"));
+    let url = format!(
+        "ws://{}{}?ticket={}",
+        f.gateway.addr,
+        ticket["websocketPath"].as_str().unwrap(),
+        ticket["ticket"].as_str().unwrap()
+    );
+    let (mut ws, _) = connect_async(url).await.unwrap();
+    ws.send(r#"{"type":"start"}"#.into()).await.unwrap();
+    let event: Value =
+        serde_json::from_str(&ws.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
+    assert_eq!(event["type"], "ready");
+    assert!(f.calls.lock().unwrap().is_empty());
 }
 
 fn chat_request(f: &Fixture) -> axum::http::Request<()> {

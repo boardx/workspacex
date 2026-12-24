@@ -2328,7 +2328,6 @@ fn transcription_response(result: Result<(&'static str, String), voice::VoiceErr
                 Json(json!({
                     "ok": false,
                     "code": err.code,
-                    "engine": voice::STT_ENGINE_ID,
                     "error": err.message,
                 })),
             )
@@ -2354,7 +2353,7 @@ async fn transcribe_audio_local_first_with_aliyun_fallback(
     )
     .await
     {
-        Ok(text) => return Ok((voice::STT_ENGINE_ID, text)),
+        Ok(result) => return Ok(result),
         Err(local_err) => {
             // Never promote a local request. Also respect a switch back to local
             // while the offline recognizer was running.

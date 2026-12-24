@@ -1,4 +1,4 @@
-import { LiveRecordingError, TARGET_SAMPLE_RATE, classifyMediaError } from "./live-recording";
+import { LiveRecordingError, TARGET_SAMPLE_RATE, classifyMediaError, openAudioInput } from "./live-recording";
 
 export const PCM_WORKLET_PROCESSOR_NAME = "boardx-pcm16-processor";
 export const PCM_TARGET_SAMPLE_RATE = TARGET_SAMPLE_RATE;
@@ -208,14 +208,12 @@ export async function startPcmAudioWorklet(
 
   signal?.addEventListener("abort", cancel, { once: true });
   try {
-    const audio: MediaTrackConstraints = {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      ...(options.deviceId ? { deviceId: { exact: options.deviceId } } : {}),
-    };
     // getUserMedia has no AbortSignal. Always retain ownership of a late grant.
-    const permission = navigator.mediaDevices.getUserMedia({ audio }).then((stream) => {
+    const permission = openAudioInput(
+      (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+      options.deviceId,
+      { signal },
+    ).then((stream) => {
       const stopTracks = () => stream.getTracks().forEach((track) => release(() => track.stop()));
       if (disposed) stopTracks();
       else cleanup.push(stopTracks);

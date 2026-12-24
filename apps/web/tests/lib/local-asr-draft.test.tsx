@@ -46,6 +46,29 @@ function setupLocalDraft(rate = 16_000, suspended = false) {
   return { result, track, stopTrack, getUserMedia, close, prepare, fetchMock, onTranscript, speak };
 }
 
+it("does not suppress speech played through an explicitly selected loopback", async () => {
+  const { result, getUserMedia } = setupLocalDraft();
+  Object.assign(navigator.mediaDevices, { enumerateDevices: async () => [
+    { kind: "audioinput", deviceId: "usb-mic", label: "WeMeet Audio Device" },
+  ] });
+  await act(async () => result.current.start());
+  expect(getUserMedia).toHaveBeenCalledWith({
+    video: false,
+    audio: { channelCount: 1, deviceId: { exact: "usb-mic" }, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  await act(async () => result.current.cancel());
+});
+
+it("rejects a substituted device before listening or transcribing", async () => {
+  const { result, track, stopTrack, fetchMock, onTranscript } = setupLocalDraft();
+  Object.assign(track, { getSettings: () => ({ deviceId: "different-mic" }) });
+  await act(async () => result.current.start());
+  expect(result.current.status).toBe("error");
+  expect(stopTrack).toHaveBeenCalledOnce();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(onTranscript).not.toHaveBeenCalled();
+});
+
 it("finalizes local speech and reports a disconnected microphone", async () => {
   const { result, track, speak, fetchMock, onTranscript, close } = setupLocalDraft();
   fetchMock.mockImplementation(async () => Response.json({ ok: true, text: "测试尾句" }));
@@ -129,7 +152,7 @@ it.each(["stop", "live"])("surfaces a missing model on %s, releases the selected
   expect(stopTrack).toHaveBeenCalledTimes(1);
   expect(close).toHaveBeenCalledTimes(1);
   expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({
-    audio: expect.objectContaining({ deviceId: { exact: "usb-mic" } }),
+    audio: { channelCount: 1, deviceId: { exact: "usb-mic" }, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   }));
   fetchMock.mockImplementation(async () => Response.json({ ok: true, text: "新语音" }));
   await act(async () => result.current.start());

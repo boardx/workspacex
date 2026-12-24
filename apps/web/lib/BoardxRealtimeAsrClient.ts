@@ -253,7 +253,7 @@ export async function openBoardxRealtimeAsr(
     stop() {
       if (terminal || stopping) return completion;
       stopping = true;
-      finishTimer = setTimeout(() => terminate(new Error("FINISH_TIMEOUT"), "FINISH_TIMEOUT"), deps.finishTimeoutMs ?? 30_000);
+      finishTimer = setTimeout(() => terminate(new Error("FINISH_TIMEOUT"), "FINISH_TIMEOUT"), deps.finishTimeoutMs ?? (ticket.ticket.startsWith("local-asr-") ? 90_000 : 30_000));
       deps.handlers.onState("stopping");
       void stopCapture().then(() => {
         if (terminal) return;

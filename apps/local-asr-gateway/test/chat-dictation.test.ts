@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-function runWorker(lines: string[], language = "zh") {
+function runWorker(lines: string[], language = "zh", qwen = false) {
   const dir = mkdtempSync(join(tmpdir(), "wsx-dictation-"));
   try {
     const worker = join(dir, "chat-dictation.cjs");
@@ -15,7 +15,11 @@ function runWorker(lines: string[], language = "zh") {
       let loads = 0;
       exports.OfflineRecognizer = class {
         constructor({modelConfig}) {
-          if (++loads !== 1 || modelConfig.senseVoice.language !== "zh") throw Error("invalid setup");
+          if (++loads !== 1) throw Error("reloaded");
+          if (${qwen}) {
+            const q = modelConfig.qwen3Asr;
+            if (!q.convFrontend || !q.encoder || !q.decoder || !q.tokenizer || modelConfig.senseVoice) throw Error("invalid Qwen setup");
+          } else if (modelConfig.senseVoice.language !== "zh") throw Error("invalid setup");
           this.requests = 0;
         }
         createStream() {
@@ -32,7 +36,7 @@ function runWorker(lines: string[], language = "zh") {
         getResult(stream) { return {text:"<|zh|> " + this.requests + ":" + stream.samples.join(",")}; }
       };
     `);
-    const result = spawnSync(process.execPath, [worker, worker, worker, language], {
+    const result = spawnSync(process.execPath, qwen ? [worker, "qwen3-asr", worker, worker, worker, dir] : [worker, worker, worker, language], {
       input: lines.join("\n"), encoding: "utf8", timeout: 10_000,
     });
     expect(result.status).toBe(0);
@@ -70,4 +74,11 @@ it("rejects malformed, unaligned or oversized audio and recovers at the next lin
 
 it("has no startup output and reports initialization errors only on request", () => {
   expect(runWorker([good], "invalid")).toEqual([{ error: "ASR_PROVIDER_UNAVAILABLE" }]);
+});
+
+
+it("warms Qwen3-ASR once and reuses it across PCM windows", () => {
+  expect(runWorker(['{"prepare":true}', good, good], "auto", true)).toEqual([
+    { text: "" }, { text: "1:-1,0.5" }, { text: "2:-1,0.5" },
+  ]);
 });

@@ -69,6 +69,8 @@ vi.mock("@/lib/live-asr-draft", () => ({
   openAsrDraftStream: api.openAsrDraft,
 }));
 
+type TestAsrHandlers = NonNullable<typeof api.handlers>;
+
 const EUROPE = {
   sessionId: "europe-entry",
   name: "欧洲市场进入讨论",
@@ -96,9 +98,9 @@ beforeEach(() => {
   api.draftHandlers = null;
   api.handlers = null;
   api.stopAsr.mockResolvedValue(undefined);
-  api.openAsr.mockImplementation(async (_sessionId: string, options: { handlers: typeof api.handlers }) => {
+  api.openAsr.mockImplementation(async (_sessionId: string, options: { handlers: TestAsrHandlers }) => {
     api.handlers = options.handlers;
-    options.handlers?.onTransport?.("local");
+    options.handlers.onTransport?.("local");
     return { captureId: "capture-live", stop: api.stopAsr };
   });
   api.stopAsrDraft.mockResolvedValue(undefined);

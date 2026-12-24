@@ -186,6 +186,44 @@ export async function enumerateInputDevices(
     .map((device) => ({ deviceId: device.deviceId, label: device.label }));
 }
 
+/** Loopback speech is playback, so voice processing can cancel the entire signal. */
+export async function openAudioInput(
+  getUserMedia: NonNullable<CaptureDeps["getUserMedia"]>,
+  deviceId?: string,
+  options: { dictation?: boolean; signal?: AbortSignal } = {},
+): Promise<MediaStream> {
+  const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true };
+  if (options.dictation) audio.autoGainControl = true;
+  const explicit = deviceId && deviceId !== "default" && deviceId !== "communications";
+  const label = explicit
+    ? (await enumerateInputDevices()).find((input) => input.deviceId === deviceId)?.label.trim()
+    : undefined;
+  const loopback = label && /^(?:WeMeet Audio Device|OrayVirtualAudioDevice|BlackHole \d+ch|Soundflower \(\d+ch\)|Loopback Audio)$/i.test(label);
+  if (deviceId) audio.deviceId = { exact: deviceId };
+  if (loopback) {
+    audio.echoCancellation = false;
+    audio.noiseSuppression = false;
+    audio.autoGainControl = false;
+  }
+  options.signal?.throwIfAborted();
+  const stream = await getUserMedia(options.dictation ? { audio, video: false } : { audio });
+  try {
+    // A permission grant can arrive after the user cancelled the request.
+    options.signal?.throwIfAborted();
+    if (!explicit) return stream;
+    // Some WebViews omit deviceId. Reject a known mismatch before any PCM reaches ASR.
+    const track = stream.getTracks()[0];
+    const actual = track?.getSettings?.().deviceId;
+    if ((actual && actual !== deviceId) || (loopback && track?.label && track.label.trim() !== label)) {
+      throw new DOMException("Selected microphone unavailable", "OverconstrainedError");
+    }
+    return stream;
+  } catch (error) {
+    stream.getTracks().forEach((t) => t.stop());
+    throw error;
+  }
+}
+
 /**
  * 起一路真实采音。失败一律抛 `LiveRecordingError`，**绝不返回一个"看起来在录"的句柄**
  * —— 假装在录是这类功能最坏的失败方式。
@@ -204,16 +242,9 @@ export async function startCapture(deps: CaptureDeps = {}): Promise<CaptureHandl
       return media.getUserMedia(constraints);
     });
 
-  // deviceId 非空 → 精确锁定该设备（§7.1）；空/未传 → 不加此约束，走系统默认，
-  // 与接本增补前逐字相同。
-  const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true };
-  if (deps.deviceId !== undefined && deps.deviceId !== "") {
-    audio.deviceId = { exact: deps.deviceId };
-  }
-
   let stream: MediaStream;
   try {
-    stream = await getUserMedia({ audio });
+    stream = await openAudioInput(getUserMedia, deps.deviceId);
   } catch (error) {
     if (error instanceof LiveRecordingError) throw error;
     throw new LiveRecordingError(classifyMediaError(error));
