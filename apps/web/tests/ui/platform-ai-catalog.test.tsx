@@ -195,7 +195,8 @@ it("requires scoped confirmation before disabling and allows retry after failure
   fireEvent.click(screen.getByRole("button", { name: "停用" }));
   fireEvent.click(confirm().getByRole("button", { name: "确认停用" }));
   expect(await confirm().findByRole("alert")).toBeTruthy();
-  mocks.list.mockResolvedValue({ entries: [{ ...row, enabled: false, published: true }], nextCursor: null });
+  // The platform's own disabled entry also uses public scope, without tenant state.
+  mocks.list.mockResolvedValue({ entries: [{ ...row, scope: "public", orgId: null, enabled: false, published: true }], nextCursor: null });
   fireEvent.click(confirm().getByRole("button", { name: "确认停用" }));
   await waitFor(() => expect(screen.queryByTestId("ai-catalog-disable-confirmation")).toBeNull());
   expect(mocks.state).toHaveBeenCalledTimes(2);

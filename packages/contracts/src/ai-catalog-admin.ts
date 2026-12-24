@@ -31,6 +31,8 @@ export const Entry = z
     reviewAudit: ReviewAudit.optional(),
     authoredByMe: z.boolean().optional(),
     tenantEnabled: z.boolean().optional(),
+    // True only for an explicit organization stop, across versions of the offer.
+    tenantDisabled: z.boolean().optional(),
     // A locally authored entry may also have an approved platform release.
     offer: z.object({ versionId: Id, enabled: z.boolean(), tenantEnabled: z.boolean() }).strict().optional(),
     organizationAvailable: z.boolean().optional(),

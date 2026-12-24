@@ -331,6 +331,7 @@ export class AiCatalogAdminService {
         published: true,
         enabled: row.enabled,
         tenantEnabled: row.tenant_enabled,
+        tenantDisabled: row.tenant_disabled,
         ...(workSkillId.success ? { workSkillId: workSkillId.data } : {}),
       });
     });

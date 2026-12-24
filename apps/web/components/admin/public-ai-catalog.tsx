@@ -9,7 +9,7 @@ import {
   type AiCatalogKind,
   type AiCatalogPage,
 } from "@/lib/ai-catalog-admin";
-import { AiCatalogList } from "./ai-catalog-list";
+import { AiCatalogList, publicOfferLabel } from "./ai-catalog-list";
 import {
   CatalogEnablementControls,
   CatalogEnablementNotices,
@@ -116,10 +116,7 @@ function PublicCatalogScope({
         tabs={tabs}
         kind={kind}
         currentOrgId={orgId}
-        statusOf={row => t(row.enabled
-          ? "aiCatalog.stateEnabled"
-          : row.tenantEnabled ? "aiCatalog.upgradeAvailable" : "aiCatalog.stateDisabled"
-        )}
+        statusOf={row => t(publicOfferLabel(row))}
         prefix={`public-${kind}`}
         description={t("aiCatalog.publicIntro")}
         status={
@@ -144,7 +141,7 @@ function PublicCatalogScope({
                 ...current,
                 entries: current.entries.map((entry) =>
                   keyOf(entry) === keyOf(row)
-                    ? { ...entry, enabled, tenantEnabled: enabled }
+                    ? { ...entry, enabled, tenantEnabled: enabled, tenantDisabled: !enabled }
                     : entry,
                 ),
               }));

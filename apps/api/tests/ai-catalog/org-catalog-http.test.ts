@@ -126,15 +126,37 @@ it.each(["skill", "agent"] as const)("filters the complete authorized %s catalog
     expect(subset).toEqual(ids.filter(id => subset.includes(id)));
     expect(subset.some(id => drafts.has(id))).toBe(false);
   }
-  const enable = await request(admin, `/organizations/${org}/public-ai-catalog/enable`, {
+  const memberCatalog = `/organizations/${org}/public-ai-catalog`;
+  const usage = async (enabled: boolean, tenantDisabled: boolean) => {
+    const memberPage = await request(member, `${memberCatalog}?kind=${kind}`);
+    const expected = { tenantEnabled: enabled, tenantDisabled };
+    const published = Page.parse(await memberPage.json()).entries;
+    expect(published.find(row => row.id === offered.id)).toMatchObject(expected);
+    expect((await entries(kind)).find(row => row.id === offered.id)).toMatchObject(expected);
+    if (!enabled) {
+      expect((await entries(kind, "public")).find(row => row.id === offered.id)).toMatchObject(expected);
+    }
+  };
+  const disable = () => request(admin, `${memberCatalog}/disable`, {
+    kind, id: offered.id, versionId: released.versionId,
+  });
+  const enable = () => request(admin, `${memberCatalog}/enable`, {
     kind, id: offered.id, versionId: released.versionId, idempotencyKey: randomUUID(),
   });
-  expect(enable.status).toBe(201);
+  expect(await (await disable()).json()).toEqual({ disabled: false });
+  await usage(false, false);
+  expect((await enable()).status).toBe(201);
+  await usage(true, false);
+  expect(await (await disable()).json()).toEqual({ disabled: true });
+  await usage(false, true);
+  expect((await enable()).status).toBe(201);
+  await usage(true, false);
   expect(await active()).toContain(offered.id);
   expect(await available()).not.toContain(offered.id);
   await write(ops, path, definition(kind, offered.name, "Revised description"), true);
   await write(ops, `${path}/publish`, { audience: "all" });
   // The pinned version still works while a newer one can be enabled.
+  await usage(true, false);
   expect(await active()).toContain(offered.id);
   expect(await available()).toContain(offered.id);
   expect((await entries(kind)).filter(row => row.id === offered.id)).toHaveLength(1);
