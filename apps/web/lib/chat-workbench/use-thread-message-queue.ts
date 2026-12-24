@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { operations, type QueuedMessage } from "@repo/contracts/thread-message-queue";
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 import { describeQueueFailure } from "@/lib/chat-workbench/queue-failure-copy";
 const EMPTY: QueuedMessage[] = [];
 /** The server alone dispatches accepted queue items. Browser polling only observes them. */
@@ -9,6 +9,8 @@ export function useThreadMessageQueue(threadId: string | null, agentId: string |
   const source = `${threadId ?? ""}:${bearer ?? ""}`;
   const revision = React.useRef(0);
   const current = React.useRef(source); current.current = source;
+  const [localSource, setLocalSource] = React.useState<string | null>(null);
+  const localOnly = localSource === source;
   const [snapshot, setSnapshot] = React.useState<{ source: string; items: QueuedMessage[] }>({ source, items: [] });
   const [failure, setFailure] = React.useState<{ source: string; value: string | null }>({ source, value: null });
   const [cancellation, setCancellation] = React.useState<{ source: string; value: string | null }>({ source, value: null });
@@ -21,7 +23,19 @@ export function useThreadMessageQueue(threadId: string | null, agentId: string |
   const update = React.useCallback((next: QueuedMessage[]) => {
     if (current.current === source) setSnapshot((previous) => previous.source === source && JSON.stringify(previous.items) === JSON.stringify(next) ? previous : { source, items: next });
   }, [source]);
+  // A desktop session can use either the cloud API or SQLite. Only the local
+  // gateway's explicit missing-route response selects the in-browser queue.
+  const handleMissingRoute = React.useCallback((cause: unknown) => {
+    if (current.current !== source || !(cause instanceof ApiError)
+      || cause.status !== 404 || cause.reasonCode !== "LOCAL_API_ROUTE_NOT_FOUND") return false;
+    setLocalSource(source);
+    update(EMPTY);
+    setError(null);
+    return true;
+  }, [source, update, setError]);
   React.useEffect(() => {
+    if (localOnly) return;
+    setLocalSource(null);
     if (!threadId || !bearer) return;
     const controller = new AbortController(); let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
@@ -30,13 +44,17 @@ export function useThreadMessageQueue(threadId: string | null, agentId: string |
         const result = operations.list.out.parse(await apiRequest(path, { sessionToken: bearer, signal: controller.signal }));
         if (controller.signal.aborted) return;
         if (revision.current === readingRevision) { update(result.items); setError(null); } pending = result.items.some((item) => item.status === "pending");
-      } catch (cause) { if (!controller.signal.aborted && current.current === source) setError(describeQueueFailure("read", cause)); }
+      } catch (cause) {
+        if (controller.signal.aborted || current.current !== source || handleMissingRoute(cause)) return;
+        setError(describeQueueFailure("read", cause));
+      }
       if (!controller.signal.aborted) timer = setTimeout(() => void poll(), pending ? 1500 : 5000);
     };
     setError(null); void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [threadId, bearer, path, source, update, setError]);
-  const enqueue = React.useCallback(async (text: string, options?: { clientMessageId?: string }): Promise<boolean> => {
+  }, [threadId, bearer, path, source, update, setError, localOnly, handleMissingRoute]);
+  const enqueue = React.useCallback(async (text: string, options?: { clientMessageId?: string }): Promise<boolean | "local"> => {
+    if (localOnly) return "local";
     if (!bearer) { setError("当前回复生成中，请稍候完成后再发送"); return false; }
     if (!threadId) { setError("正在初始化对话，请稍候片刻再发送"); return false; }
     try {
@@ -48,8 +66,12 @@ export function useThreadMessageQueue(threadId: string | null, agentId: string |
         setError(null);
       }
       return true;
-    } catch (cause) { if (current.current === source) setError(describeQueueFailure("enqueue", cause)); return false; }
-  }, [threadId, bearer, agentId, path, source, setError]);
+    } catch (cause) {
+      if (handleMissingRoute(cause)) return "local";
+      if (current.current === source) setError(describeQueueFailure("enqueue", cause));
+      return false;
+    }
+  }, [threadId, bearer, agentId, path, source, setError, localOnly, handleMissingRoute]);
   const cancel = React.useCallback(async (id: string): Promise<void> => {
     if (!threadId || !bearer) return;
     setCancelling(id);
@@ -69,5 +91,5 @@ export function useThreadMessageQueue(threadId: string | null, agentId: string |
       return true;
     } catch (cause) { if (current.current === source) setError(describeQueueFailure("edit", cause)); return false; }
   }, [threadId, bearer, path, source, setError]);
-  return { items, enqueue, cancel, edit, cancelling, error };
+  return { items, enqueue, cancel, edit, cancelling, error, localOnly };
 }

@@ -70,6 +70,24 @@ it("switches the signed-out desktop to the billing service before accepting new 
   expect(current).toBe("devapp");
 });
 
+it("submits the desktop WebView's autofilled values even without input events", async () => {
+  renderLocal(<LoginForm state="default" />);
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  (screen.getByTestId("login-email") as HTMLInputElement).value = "test@example.com";
+  (screen.getByTestId("login-password") as HTMLInputElement).value = "autofill-test";
+  fireEvent.submit(screen.getByTestId("login-form"));
+  await waitFor(() => expect(login).toHaveBeenCalledWith("test@example.com", "autofill-test"));
+});
+
+it("distinguishes missing organization access from a credential failure", async () => {
+  login.mockResolvedValueOnce({ orgs: [], userId: "test-user" });
+  renderLocal(<LoginForm state="default" />);
+  await waitFor(() => expect(screen.getByTestId("login-submit")).toBeEnabled());
+  fireEvent.submit(screen.getByTestId("login-form"));
+  expect(await screen.findByTestId("login-error")).toHaveTextContent("没有可用组织");
+  expect(screen.getByTestId("login-submit")).toBeEnabled();
+});
+
 it("does not submit a password when the desktop cannot verify its configured service", async () => {
   api.mockResolvedValueOnce(new Response(null, { status: 503 }));
   renderLocal(<LoginForm state="default" />);

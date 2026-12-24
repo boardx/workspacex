@@ -2920,6 +2920,7 @@ fn is_policy_or_security_gate_rejection(res: &Value) -> bool {
 
 async fn v1_capabilities_invoke(
     State(state): State<Arc<GatewayState>>,
+    headers: axum::http::HeaderMap,
     Json(mut payload): Json<crate::runtime_v2::CapabilityInvokePayload>,
 ) -> impl IntoResponse {
     if state.is_isolated() {
@@ -2975,13 +2976,14 @@ async fn v1_capabilities_invoke(
     }
 
     let ollama_base = state.resolve_ollama_base_url().unwrap_or_default();
-    let res = crate::runtime_v2::invoke_capability_with_policy(
+    let res = crate::runtime_v2::invoke_capability_with_session(
         &state.client,
         &ollama_base,
         &state.memory,
         &state.config,
         Some(&state.policy),
         payload,
+        Some((&state, &headers)),
     )
     .await;
     if is_policy_or_security_gate_rejection(&res) {
@@ -3506,6 +3508,12 @@ async fn dispatch_fallback(
                     .into_response();
             }
         };
+        // Session-bearing studio requests are for the bundled loopback engine only.
+        if req.headers().contains_key(axum::http::header::AUTHORIZATION)
+            && (isolated || crate::config::normalize_isolated_http_loopback_origin(&validated_aidt).is_err())
+        {
+            return cloud_account::sign_in_required();
+        }
         let stripped_pq = path_and_query
             .strip_prefix("/_aidt")
             .unwrap_or(&path_and_query)
@@ -4030,6 +4038,8 @@ pub async fn start_gateway_with_template_store(
         .route("/v1/runtime/adapters", get(v1_runtime_adapters))
         .route("/v1/mcp/tools", get(v1_mcp_tools))
         .route("/v1/mcp/invoke", axum::routing::post(v1_mcp_invoke))
+        .route("/v1/runtime/aidt/plan", get(crate::runtime_v2::managed_prompt::current)
+            .post(crate::runtime_v2::managed_prompt::respond))
         .route("/v1/runtime/execute", axum::routing::post(v1_capabilities_invoke))
         .route(
             "/v1/runtime/policy",

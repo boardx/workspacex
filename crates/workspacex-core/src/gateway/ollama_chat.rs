@@ -2,6 +2,31 @@
 use super::GatewayState;
 use std::time::Duration;
 
+/// A live daemon can list a model but fail to load it for inference.
+pub(crate) enum StreamFailure {
+    ModelUnavailable,
+    Runtime(String),
+}
+
+impl StreamFailure {
+    pub(crate) fn into_event(self) -> serde_json::Value {
+        let (code, message) = match self {
+            Self::ModelUnavailable => (
+                "LOCAL_CHAT_MODEL_UNAVAILABLE",
+                "本地引擎无法加载所选模型，请检查模型安装或重启本地服务。".to_owned(),
+            ),
+            Self::Runtime(reason) => ("LOCAL_RUNTIME_UNAVAILABLE", reason),
+        };
+        serde_json::json!({ "type": "RUN_ERROR", "code": code, "message": message })
+    }
+}
+
+impl From<&str> for StreamFailure {
+    fn from(message: &str) -> Self {
+        Self::Runtime(message.to_owned())
+    }
+}
+
 pub(crate) fn is_default_daemon(base: &str) -> bool {
     matches!(
         base.trim_end_matches('/'),

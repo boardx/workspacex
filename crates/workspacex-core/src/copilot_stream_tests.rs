@@ -511,7 +511,8 @@ async fn local_chat_failure_ends_the_run_without_saving_a_fake_reply() {
         let events = parse_sse_events(&raw);
         let last = events.last().unwrap();
         assert_eq!(last["type"], "RUN_ERROR", "{raw}");
-        assert_eq!(last["code"], "LOCAL_RUNTIME_UNAVAILABLE");
+        let expected = if id == "missing-model" { "LOCAL_CHAT_MODEL_UNAVAILABLE" } else { "LOCAL_RUNTIME_UNAVAILABLE" };
+        assert_eq!(last["code"], expected);
         assert!(!raw.contains("127.0.0.1") && !raw.contains("RUN_FINISHED"));
         assert_eq!(raw.contains("TEXT_MESSAGE_CONTENT"), id == "interrupted", "{raw}");
         let history: Value = client.get(format!("{}/api/chat/threads/{id}/messages", gw.url))

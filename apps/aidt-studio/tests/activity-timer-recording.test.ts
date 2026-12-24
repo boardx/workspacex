@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { openActivityTimerModal } from '../web/activity';
+import { openActivityTimerModal, recoverActivityTranscript } from '../web/activity';
 import { setLang } from '../web/i18n';
 
 const button = (name: string) => document.querySelector<HTMLButtonElement>(`#act-btn-${name}`)!;
@@ -41,6 +41,56 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('only recovers an unarchived discussion, excluding every past round and interview mirror', () => {
+  const saved = {
+    activityLogs: ['第一轮\n讨论', '第二轮讨论'].map(transcript => ({
+      id: transcript, title: '讨论', transcript, durationSeconds: 10, summary: '总结',
+    })),
+    interviewTranscript: '当前受访者',
+    interviews: [{
+      id: 'a', index: 1, interviewee: '甲', transcript: '另一位受访者',
+      quoteOptions: [], selectedQuote: '', context: '',
+    }],
+  };
+  for (const liveTranscript of ['  ', '第一轮\r\n讨论 ', '第二轮讨论', '当前受访者', '另一位受访者']) {
+    expect(recoverActivityTranscript({ ...saved, liveTranscript })).toBe('');
+  }
+  expect(recoverActivityTranscript({ ...saved, liveTranscript: ' 新的未归档讨论 ' })).toBe('新的未归档讨论');
+});
+
+test.each([0, 480])('upload entry restores saved notes without a mic, narration or empty save (silent prefix %i)', async silentPrefixSeconds => {
+  setLang('zh');
+  const getUserMedia = vi.fn();
+  const onSpeakReminder = vi.fn();
+  const onSaveTranscript = vi.fn(async () => {});
+  const onSummarize = vi.fn(async (transcript: string) => transcript);
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ text: '补充方案' })));
+  openActivityTimerModal({
+    stepIndex: 3, startPaused: true, silentPrefixSeconds, initialTranscript: '此前讨论',
+    startVoicePrompt: '开始', endVoicePrompt: '结束', onSpeakReminder, existingPhotos: [],
+    onUploadPhoto: async () => [], onSaveTranscript, onSummarize,
+  });
+  const notes = document.querySelector<HTMLTextAreaElement>('#act-transcript')!;
+  expect(notes.value).toBe('此前讨论');
+  expect(status().textContent).toContain('已暂停');
+  expect(button('pause').textContent).toContain('继续计时');
+  expect(onSaveTranscript).not.toHaveBeenCalled();
+  const input = document.querySelector<HTMLInputElement>('#act-audio-input')!;
+  Object.defineProperty(input, 'files', { value: [new File(['audio'], 'round.wav')] });
+  input.dispatchEvent(new Event('change'));
+  await vi.waitFor(() => expect(button('finish').disabled).toBe(false));
+  expect(notes.value).toBe('此前讨论\n补充方案');
+  expect(onSaveTranscript).toHaveBeenCalledWith(notes.value);
+  expect(onSummarize).not.toHaveBeenCalled();
+  button('finish').click();
+  await vi.waitFor(() => expect(onSummarize).toHaveBeenCalledOnce());
+  expect(onSummarize.mock.calls[0][0]).toBe(notes.value);
+  expect(onSaveTranscript).toHaveBeenCalledOnce();
+  expect(onSpeakReminder).not.toHaveBeenCalled();
+  expect(getUserMedia).not.toHaveBeenCalled();
+});
+
 test('pausing before permission resolves releases the late stream and resume can start again', async () => {
   const mic = openTimer();
   button('pause').click();
@@ -54,6 +104,22 @@ test('pausing before permission resolves releases the late stream and resume can
   await Promise.resolve();
   expect(mic.getUserMedia).toHaveBeenCalledTimes(2);
   expect(status().classList.contains('is-recording')).toBe(true);
+});
+
+test.each([true, false])('a completed recording updates both statuses and reflects aiPowered=%s', async aiPowered => {
+  setLang('zh');
+  openActivityTimerModal({
+    stepIndex: 3, startPaused: true, existingPhotos: [], initialTranscript: '现场讨论',
+    onUploadPhoto: async () => [],
+    onSummarize: async () => ({ summary: '本轮内容', aiPowered }),
+  });
+  button('finish').click();
+  await vi.waitFor(() => expect(button('done').hidden).toBe(false));
+  expect(status().textContent).not.toContain('正在生成');
+  expect(status().textContent).toContain(aiPowered ? '已生成总结' : '已保存录音摘录');
+  expect(button('finish').textContent).toBe(status().textContent?.trim());
+  const summary = document.querySelector('.activity-summary-head')!.textContent!;
+  expect(summary.includes('仅录音摘录')).toBe(!aiPowered);
 });
 
 test('pause disables an active audio track, resume restores it and finish releases it', async () => {

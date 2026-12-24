@@ -18,6 +18,10 @@ use crate::native_adapters::{
 use crate::policy::{is_valid_slot, slot_for_capability, PolicyStore, RoutingPolicy};
 
 const EMBEDDED_CATALOG_JSON: &str = include_str!("../../../model-manifests/catalog.json");
+mod managed_aidt;
+mod managed_plan;
+pub(crate) mod managed_prompt;
+
 const DEFAULT_CLOUD_MODEL: &str = "gpt-4o-mini";
 const DEFAULT_LOCAL_FALLBACK_MODEL: &str = "qwen3.5:4b";
 
@@ -262,7 +266,7 @@ pub fn is_cloud_model_id(model_id: &str) -> bool {
     if lower.is_empty() {
         return false;
     }
-    lower.starts_with("qwen4-")
+    lower == managed_aidt::MODEL || lower.starts_with("qwen4-")
         || lower.starts_with("qwen3.8-")
         || matches!(
             lower.as_str(),
@@ -1538,7 +1542,19 @@ pub async fn invoke_capability_with_policy(
     memory: &crate::memory_manager::MemoryManager,
     config: &CoreConfig,
     policy_store: Option<&PolicyStore>,
+    payload: CapabilityInvokePayload,
+) -> Value {
+    invoke_capability_with_session(client, ollama_base, memory, config, policy_store, payload, None).await
+}
+
+pub(crate) async fn invoke_capability_with_session(
+    client: &reqwest::Client,
+    ollama_base: &str,
+    memory: &crate::memory_manager::MemoryManager,
+    config: &CoreConfig,
+    policy_store: Option<&PolicyStore>,
     mut payload: CapabilityInvokePayload,
+    session: Option<(&crate::gateway::GatewayState, &axum::http::HeaderMap)>,
 ) -> Value {
     let started = Instant::now();
     let policy_opt = match policy_store {
@@ -1851,6 +1867,38 @@ pub async fn invoke_capability_with_policy(
                 started,
             );
         }
+    }
+
+    // The organization-managed model uses the signed-in cloud service. Never
+    // pass its bearer to an OpenAI-compatible/BYOK endpoint or a local fallback.
+    if payload.cloud_model.as_deref() == Some(managed_aidt::MODEL) {
+        let denied = |code| build_policy_rejection(
+            &payload.capability, "cloud-only", "blocked", false, "workspacex-agui",
+            code, code, policy_opt.as_ref(), &slot_id, slot_cost_tier, false, started,
+        );
+        if !is_explicit_user_cloud_only || !requested_cloud_authorized || config.isolated_mode
+            || payload.cloud_provider.as_deref() != Some("WorkspaceX")
+            || payload.cloud_endpoint.is_some() || payload.cloud_api_key.is_some()
+        {
+            return denied("CLOUD_AUTHORIZATION_REQUIRED");
+        }
+        let Some((state, headers)) = session else { return denied("SIGN_IN_REQUIRED"); };
+        let (text, tokens, estimated) = match managed_aidt::invoke(state, headers, &payload).await {
+            Ok(t) => t,
+            Err(code) => return denied(code),
+        };
+        let mut result = json!({
+            "ok": true, "capability": payload.capability, "output": {"text": text},
+            "usage": {"total_tokens": tokens, "estimated": estimated},
+            "provenance": build_provenance("cloud-only", "cloud", false, true,
+                managed_aidt::MODEL, "managed", "workspacex-agui"),
+            "latencyMs": started.elapsed().as_millis(),
+        });
+        if let Some(policy) = &policy_opt {
+            annotate_policy_provenance(&mut result, policy, &slot_id, slot_cost_tier, false, false);
+        }
+        annotate_explicit_preset_a_override(&mut result, is_preset_a);
+        return result;
     }
 
     let has_explicit_cloud_model = non_empty_trimmed(payload.cloud_model.as_deref()).is_some()

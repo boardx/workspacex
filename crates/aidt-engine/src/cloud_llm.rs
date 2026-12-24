@@ -26,6 +26,8 @@ pub struct AuthorizedCloudLlmContext {
     pub explicit_privacy_override: bool,
     pub user_id: String,
     pub has_local_attachment: bool,
+    // Request-scoped only. This secret never enters JSON, a workshop, or a model prompt.
+    managed_authorization: Option<axum::http::HeaderValue>,
     blocked_error: Arc<Mutex<Option<String>>>,
 }
 
@@ -186,7 +188,22 @@ fn parse_cloud_context_with_env(
         None => binding_provider,
     };
     let core_gateway_url = resolve_core_gateway_url(env_gw, headers).map_err(blocked)?;
+    let managed_authorization = if model_id == "workspacex-cloud" {
+        // A caller-supplied loopback port must never receive a session credential.
+        if env_gw.is_none() || provider != "WorkspaceX" || binding.get("endpoint").is_some() {
+            return Err(blocked("MANAGED_GATEWAY_REQUIRED"));
+        }
+        let mut value = headers.get(axum::http::header::AUTHORIZATION)
+            .filter(|v| v.to_str().ok().and_then(|s| s.strip_prefix("Bearer "))
+                .is_some_and(|s| !s.trim().is_empty() && s != "guest-local-offline" && !s.starts_with("local-")))
+            .cloned().ok_or_else(|| blocked("SIGN_IN_REQUIRED"))?;
+        value.set_sensitive(true);
+        Some(value)
+    } else {
+        None
+    };
     Ok(Some(AuthorizedCloudLlmContext {
+        managed_authorization,
         core_gateway_url, preset: preset.to_string(), slot_id: slot_id.to_string(),
         model_id: model_id.to_string(), provider: provider.to_string(), explicit_user_cloud_consent: true,
         explicit_privacy_override: cloud.get("explicitPrivacyOverride").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -212,6 +229,10 @@ async fn execute_via_core_gateway(
     json_mode: bool,
     images: Option<&[String]>,
 ) -> Result<String, String> {
+    // A block is terminal for this request, including cloned background contexts.
+    if let Some(first_error) = ctx.blocked_error() {
+        return Err(first_error);
+    }
     let mut messages = Vec::with_capacity(2);
     if let Some(sys) = system.map(str::trim).filter(|s| !s.is_empty()) {
         messages.push(json!({ "role": "system", "content": sys }));
@@ -243,9 +264,11 @@ async fn execute_via_core_gateway(
         .timeout(Duration::from_secs(CORE_GATEWAY_EXECUTE_TIMEOUT_SECS))
         .build()
         .map_err(|e| fail(format!("cloud_execution_blocked: client_init_failed: {e}")))?;
-    let resp = client
-        .post(format!("{}/v1/runtime/execute", ctx.core_gateway_url))
-        .json(&payload)
+    let mut request = client.post(format!("{}/v1/runtime/execute", ctx.core_gateway_url));
+    if let Some(auth) = &ctx.managed_authorization {
+        request = request.header(reqwest::header::AUTHORIZATION, auth.clone());
+    }
+    let resp = request.json(&payload)
         .send()
         .await
         .map_err(|e| fail(format!("cloud_execution_blocked: gateway_request_failed: {e}")))?;
@@ -259,6 +282,12 @@ async fn execute_via_core_gateway(
         let fallback_code = if priv_lock { "PRIVACY_LOCK_ACTIVE" } else if bud_down { "BUDGET_EXCEEDED" } else { "RUNTIME_POLICY_BLOCKED" };
         let reason = body.as_object().and_then(|o| pick_str(o, &["errorCode", "reason", "error", "errorMessage", "message"])).unwrap_or(fallback_code);
         return Err(fail(format!("cloud_execution_blocked: status={} reason={reason}", status.as_u16())));
+    }
+    if ctx.managed_authorization.is_some() &&
+        (body.pointer("/provenance/actualTarget").and_then(Value::as_str) != Some("cloud")
+        || body.pointer("/provenance/backend").and_then(Value::as_str) != Some("workspacex-agui")
+        || body.pointer("/provenance/simulated") != Some(&Value::Bool(false))) {
+        return Err(fail("cloud_execution_blocked: CLOUD_RESULT_UNVERIFIED".into()));
     }
     let text = ["/output/text", "/result/text", "/text", "/choices/0/message/content"]
         .iter()
@@ -290,6 +319,24 @@ mod tests {
                 "authorizationBinding": { "userId": "u-101", "modelId": model, "provider": provider }
             }
         })
+    }
+
+    #[test]
+    fn managed_cloud_credentials_are_scoped_to_explicit_selection_and_trusted_gateway() {
+        let url = "http://127.0.0.1:39120";
+        let managed = cloud_req("hybrid-cn", "workspacex-cloud", "WorkspaceX");
+        let mut headers = gw_headers(url);
+        assert!(parse_cloud_context_with_env(Some(url), &headers, &managed).is_err());
+        headers.insert("authorization", HeaderValue::from_static("Bearer guest-local-offline"));
+        assert!(parse_cloud_context_with_env(Some(url), &headers, &managed).is_err());
+        headers.insert("authorization", HeaderValue::from_static("Bearer test-session"));
+        assert!(parse_cloud_context_with_env(None, &headers, &managed).is_err());
+        let ctx = parse_cloud_context_with_env(Some(url), &headers, &managed).unwrap().unwrap();
+        assert!(ctx.managed_authorization.as_ref().unwrap().is_sensitive());
+        assert!(!format!("{ctx:?}").contains("test-session"));
+        let byok = cloud_req("custom", "qwen-max", "Alibaba Cloud");
+        assert!(parse_cloud_context_with_env(Some(url), &headers, &byok)
+            .unwrap().unwrap().managed_authorization.is_none());
     }
 
     fn sample_workshop() -> Value {
@@ -413,18 +460,148 @@ mod tests {
     async fn test_6_runtime_execute_403_privacy_lock_or_budget_exceeded_fails_closed() {
         let (ollama_port, ollama_hits, trap_task) = spawn_ollama_trap().await;
         let ws = sample_workshop();
-        for code in ["PRIVACY_LOCK_ACTIVE", "BUDGET_EXCEEDED"] {
+        for code in ["PRIVACY_LOCK_ACTIVE", "BUDGET_EXCEEDED", "CREDIT_REQUIRED"] {
             let (gw_url, gw_hits, _, gw_task) = spawn_mock_gateway(StatusCode::FORBIDDEN, json!({ "ok": false, "errorCode": code })).await;
             let ctx = parse_cloud_context_with_env(None, &gw_headers(&gw_url), &cloud_req("local-only", "qwen4-max", "dashscope")).unwrap().unwrap();
             let err = ACTIVE_CLOUD_LLM.scope(Some(ctx.clone()), crate::ollama::generate_text("qwen3.5:4b", ollama_port, "s", "p", None, 0.2, 32)).await.unwrap_err();
             assert!(err.starts_with("cloud_execution_blocked:") && err.contains(code));
+            ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
+            assert_eq!(ctx.blocked_error().as_ref(), Some(&err));
+            assert_eq!(execute_vision_via_core_gateway(&ctx, None, "ignored", &[]).await.unwrap_err(), err);
             let out = ACTIVE_CLOUD_LLM.scope(Some(ctx), crate::workflow::generate_report_with_provenance(&ws, "qwen3.5:4b", ollama_port, false)).await;
             assert!(out.source == "blocked-fail-closed" && out.markdown.is_empty());
-            assert_eq!(gw_hits.load(Ordering::SeqCst), 2);
+            assert_eq!(out.fallback_reason.as_ref(), Some(&err));
+            assert_eq!(gw_hits.load(Ordering::SeqCst), 1);
             gw_task.abort();
         }
         assert_eq!(ollama_hits.load(Ordering::SeqCst), 0);
         trap_task.abort();
+    }
+
+    #[tokio::test]
+    async fn managed_discussion_and_top3_keep_photos_but_only_request_text() {
+        let answer = json!({
+            "fields": { "一句话点子": "语音导航" }, "reply": "已整理",
+            "cards": [{"title": "语音导航", "description": "在电梯口播报"}, {"title": "盲文"}, {"title": "振动"}]
+        });
+        let (url, _, requests, gateway) = spawn_mock_gateway(StatusCode::OK, json!({
+            "ok": true, "output": { "text": answer.to_string() },
+            "provenance": { "actualTarget": "cloud", "backend": "workspacex-agui", "simulated": false }
+        })).await;
+        let root = std::env::temp_dir().join(format!("aidt-photos-{}", uuid::Uuid::new_v4()));
+        let state = Arc::new(crate::AppState {
+            store: crate::store::Store::with_dirs(root.clone(), root.join("data"), root.join("output"), root.join("models")),
+            models: crate::models::ModelManager::new(),
+            port: 0,
+            started_at: std::time::Instant::now(),
+        });
+        let mut ws = state.store.create_empty_workshop("test", "", "");
+        let step = &mut ws["steps"][3];
+        step["boardPhotos"] = json!([
+            {"id":"photo", "dataUrl":"data:image/png;base64,QQ==", "ocrText":""},
+            {"id":"cached", "ocrText":"已识别标注"}
+        ]);
+        step["top3CombinedPhoto"] = json!({"dataUrl":"data:image/png;base64,Qg=="});
+        step["top3Cards"] = json!([{"photoDataUrl":"data:image/png;base64,Qw=="}, {}, {}]);
+        state.store.save_workshop(&mut ws).unwrap();
+        let id = ws["id"].as_str().unwrap();
+        let mut headers = gw_headers(&url);
+        headers.insert("authorization", HeaderValue::from_static("Bearer test-session"));
+        let cloud = cloud_req("hybrid-cn", "workspacex-cloud", "WorkspaceX");
+        for body in [
+            json!({"action":"summarize_activity", "asyncJob":true, "transcript":"在电梯口加语音导航",
+                   "filterPhotos":true, "roundPhotoIds":["photo","cached"]}),
+            json!({"action":"generate_top3_idea_cards", "asyncJob":true, "rawInputs":["语音导航","盲文","振动"]}),
+        ] {
+            let ctx = parse_cloud_context_with_env(Some(&url), &headers, &cloud).unwrap().unwrap();
+            let response = ACTIVE_CLOUD_LLM.scope(Some(ctx), Box::pin(
+                crate::api_step_action_inner(state.clone(), id.to_owned(), 3, body),
+            )).await;
+            let bytes = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
+            let reply: Value = serde_json::from_slice(&bytes).unwrap();
+            let job = wait_for_job(reply["jobId"].as_str().unwrap()).await;
+            assert_eq!(job["status"], "done", "{job}");
+        }
+        let saved = state.store.load_workshop(id).unwrap();
+        let step = &saved["steps"][3];
+        assert_eq!(step["boardPhotos"], ws["steps"][3]["boardPhotos"]);
+        assert_eq!(step["activityLogs"][0]["photoIds"], json!(["photo","cached"]));
+        assert_eq!(step["fields"]["一句话点子"], "语音导航");
+        assert_eq!(step["top3CombinedPhoto"], ws["steps"][3]["top3CombinedPhoto"]);
+        assert_eq!(step["top3Cards"][0]["photoDataUrl"], "data:image/png;base64,Qw==");
+        assert_eq!(step["top3Cards"][0]["description"], "在电梯口播报");
+        let calls = requests.lock().unwrap();
+        assert!(calls.iter().all(|req| req["capability"] == "text.generate" && !req.to_string().contains("data:image")));
+        let prompt = calls[0]["input"]["prompt"].as_str().unwrap();
+        assert!(prompt.contains("已识别标注") && prompt.contains("在电梯口加语音导航"));
+        gateway.abort();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    async fn wait_for_job(job_id: &str) -> Value {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let job = crate::async_jobs_map().lock().unwrap()[job_id].clone();
+                if job["status"] != "running" {
+                    crate::async_jobs_map().lock().unwrap().remove(job_id);
+                    break job;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn blocked_activity_stops_before_backfill_and_preserves_workshop() {
+        let (url, hits, requests, gateway) = spawn_mock_gateway(
+            StatusCode::PAYMENT_REQUIRED,
+            json!({ "ok": false, "errorCode": "CREDIT_REQUIRED" }),
+        ).await;
+        let root = std::env::temp_dir().join(format!("aidt-blocked-{}", uuid::Uuid::new_v4()));
+        let state = Arc::new(crate::AppState {
+            store: crate::store::Store::with_dirs(
+                root.clone(), root.join("data"), root.join("output"), root.join("models"),
+            ),
+            models: crate::models::ModelManager::new(),
+            port: 0,
+            started_at: std::time::Instant::now(),
+        });
+        let mut ws = state.store.create_empty_workshop("test", "", "");
+        ws["steps"][3]["liveTranscript"] = json!("saved recording transcript");
+        ws["steps"][3]["boardPhotos"] = json!([{"id":"photo", "dataUrl":"data:image/png;base64,QQ=="}]);
+        state.store.save_workshop(&mut ws).unwrap();
+        let id = ws["id"].as_str().unwrap();
+        let mut headers = gw_headers(&url);
+        headers.insert("authorization", HeaderValue::from_static("Bearer test-session"));
+        let cloud = cloud_req("hybrid-cn", "workspacex-cloud", "WorkspaceX");
+        for (async_job, expected_hits) in [(false, 1), (true, 2)] {
+            let ctx = parse_cloud_context_with_env(Some(&url), &headers, &cloud).unwrap().unwrap();
+            let body = json!({
+                "action": "summarize_activity", "asyncJob": async_job,
+                "transcript": "一句话点子：在每个电梯口提供语音导航。"
+            });
+            let response = ACTIVE_CLOUD_LLM.scope(Some(ctx), Box::pin(
+                crate::api_step_action_inner(state.clone(), id.to_owned(), 3, body),
+            )).await;
+            assert_eq!(response.status(), if async_job { StatusCode::OK } else { StatusCode::FORBIDDEN });
+            let bytes = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
+            let reply: Value = serde_json::from_slice(&bytes).unwrap();
+            let failure = if async_job {
+                let job = wait_for_job(reply["jobId"].as_str().unwrap()).await;
+                assert_eq!(job["status"], "error");
+                job
+            } else {
+                reply
+            };
+            assert_eq!(failure["error"], "cloud_execution_blocked");
+            assert!(failure["message"].as_str().unwrap().contains("CREDIT_REQUIRED"));
+            assert!(failure.get("result").is_none());
+            assert_eq!(hits.load(Ordering::SeqCst), expected_hits);
+            assert_eq!(requests.lock().unwrap().last().unwrap()["capability"], "text.generate");
+            assert_eq!(state.store.load_workshop(id).unwrap(), ws);
+        }
+        gateway.abort();
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]

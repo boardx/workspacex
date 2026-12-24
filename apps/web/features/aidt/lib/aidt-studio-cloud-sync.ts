@@ -239,6 +239,64 @@ export async function buildAidtWorkshopSyncPayload(
   });
 }
 
+// A legacy studio already renders saved[i] when drafts[i] is null. Keep saved,
+// distinct drafts and all other data readable even without a new decoder.
+export function compactDesktopWorkshop(payload: AidtStudioWorkshopSyncPayload): AidtStudioWorkshopSyncPayload {
+  const { artifacts } = payload;
+  if (Array.isArray(artifacts)) return payload;
+  const { drafts, saved } = artifacts;
+  if (!Array.isArray(drafts) || !Array.isArray(saved)) return payload;
+  if (new TextEncoder().encode(JSON.stringify(payload)).byteLength <= 96 * 1024) return payload;
+  // Keep pre-existing empty drafts distinct. If neither legacy fallback
+  // value is unambiguous, leave the whole workshop untouched.
+  const empty = drafts.some((draft, i) => draft === null && hasHtml(saved[i])) ? "" : null;
+  if (empty === "" && drafts.some((draft, i) => draft === "" && hasHtml(saved[i]))) return payload;
+  const compact = drafts.map((draft, i) => hasHtml(draft) && draft === saved[i] ? empty : draft);
+  return { ...payload, artifacts: { ...artifacts, drafts: compact } };
+}
+
+function hasHtml(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+// The server changes the ID/title of conflict copies while retaining the
+// original content digest. Validate against that exact source identity only.
+export async function matchesWorkshopDigest(
+  record: SyncedAidtWorkshopRecord, content: AidtStudioWorkshopSyncPayload,
+): Promise<boolean> {
+  if (record.contentSha256 !== record.payload.contentSha256 ||
+      record.workshopId !== content.workshopId || record.title !== content.title ||
+      record.teamName !== content.teamName || JSON.stringify(record.members) !== JSON.stringify(content.members)) return false;
+  if (content.contentSha256 === record.contentSha256) return true;
+  const original = record.conflictOfWorkshopId;
+  if (!record.isConflictCopy || !original || !record.title.includes("(Conflict Copy)")) return false;
+  const suffix = /--conflict-[\w-]{1,24}$/.exec(record.workshopId)?.[0];
+  if (!suffix || record.workshopId !== original.slice(0, 128 - suffix.length) + suffix) return false;
+  const source = { ...content, workshopId: original, title: content.title.replace(/ \(Conflict Copy\)$/, "") };
+  if ((await buildAidtWorkshopSyncPayload(source)).contentSha256 === record.contentSha256) return true;
+  return source.title !== content.title &&
+    (await buildAidtWorkshopSyncPayload({ ...source, title: content.title })).contentSha256 === record.contentSha256;
+}
+
+async function expandWorkshop(record: SyncedAidtWorkshopRecord): Promise<SyncedAidtWorkshopRecord> {
+  const { payload } = record;
+  const { artifacts } = payload;
+  if (Array.isArray(artifacts)) return record;
+  const { saved, drafts } = artifacts;
+  if (!Array.isArray(saved) || !Array.isArray(drafts)) return record;
+
+  // Older clients can write legitimate empty drafts (including when they
+  // re-uploaded the compact form with a new digest). Never guess in that case.
+  for (const empty of [null, ""]) {
+    if (!drafts.some((draft, i) => draft === empty && hasHtml(saved[i]))) continue;
+    const restored = drafts.map((draft, i) => draft === empty && hasHtml(saved[i]) ? saved[i] : draft);
+    const candidate = { ...payload, artifacts: { ...artifacts, drafts: restored } };
+    const content = await buildAidtWorkshopSyncPayload(candidate);
+    if (await matchesWorkshopDigest(record, content)) return { ...record, payload: candidate };
+  }
+  return record;
+}
+
 function buildDeterministicClientOpId(workshopId: string, contentSha256: string): string {
   const safeId = workshopId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || "ws";
   return `aidt-ws-${safeId}-${contentSha256.slice(0, 16)}`;
@@ -280,6 +338,7 @@ export async function hydrateLocalWorkshopFromCloud(
 ): Promise<void> {
   const fetchFn = options.fetchImpl ?? globalThis.fetch;
   const localBase = trimTrailingSlash(options.localApiBase ?? DEFAULT_LOCAL_AIDT_API_BASE);
+  workshop = await expandWorkshop(workshop);
   const overwriteExisting = options.overwriteExisting === true;
   const method = overwriteExisting ? "PUT" : "POST";
   const url = overwriteExisting
@@ -488,6 +547,7 @@ export async function pullCloudAidtWorkshopsToLocal(
   }
 
   const parsed = ListSyncedAidtWorkshopsResponseSchema.parse(await cloudResponse.json());
+  parsed.workshops = await Promise.all(parsed.workshops.map(expandWorkshop));
   if (options.hydrateLocal === false || parsed.workshops.length === 0) {
     return {
       skipped: false,
@@ -776,7 +836,7 @@ export function createHttpAidtCloudSyncTransport(
     return {
       status: "ok",
       storageAuthority: parsed.data.storageAuthority,
-      workshops: parsed.data.workshops,
+      workshops: await Promise.all(parsed.data.workshops.map(expandWorkshop)),
       syncedAt: parsed.data.syncedAt,
     };
   }
@@ -793,7 +853,7 @@ export function createHttpAidtCloudSyncTransport(
   > {
     const inline = tryExtractWorkshopRecord(rawBody, request.workshopId);
     if (inline) {
-      return { kind: "record", record: inline };
+      return { kind: "record", record: await expandWorkshop(inline) };
     }
 
     const listed = await listCloudWorkshops(auth);
@@ -1003,7 +1063,7 @@ export function createHttpAidtCloudSyncTransport(
     }
 
     const inlineRecord = tryExtractWorkshopRecord(rawJson, request.workshopId);
-    const synthesizedRecord: SyncedAidtWorkshopRecord = inlineRecord ?? {
+    const synthesizedRecord: SyncedAidtWorkshopRecord = inlineRecord ? await expandWorkshop(inlineRecord) : {
       workshopId: request.workshopId,
       orgId: creds.orgId,
       userId: creds.userId,

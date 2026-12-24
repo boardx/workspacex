@@ -491,6 +491,8 @@ describe("v0.3.28 P1: PDF & Structured Document Extraction + Guest/Cloud End-to-
     expect(describeCopilotkitV2RunError("ATTACHMENT_TOO_LARGE")).toContain("超出模型单次处理上限");
     expect(describeCopilotkitV2RunError("HTTP 413: Payload Too Large")).toContain("超出模型单次处理上限");
     expect(describeCopilotkitV2RunError("LOCAL_RUNTIME_UNAVAILABLE")).toContain("本地 AI 运行时暂未就绪");
+    expect(describeCopilotkitV2RunError("LOCAL_CHAT_MODEL_UNAVAILABLE")).toContain("无法加载所选模型");
+    expect(describeCopilotkitV2RunError("LOCAL_CHAT_MODEL_UNAVAILABLE", null, "en")).toContain("load the selected model");
     expect(describeCopilotkitV2RunError("HTTP 404: /api/copilotkit/agui not found")).toContain("对话服务路由连接异常");
     // Unrecognized arbitrary vendor string preserves safe generic fallback contract
     expect(describeCopilotkitV2RunError("SomeVendorSpecificWeirdError: 0x80")).toBe(

@@ -434,6 +434,37 @@ pub async fn generate_text(
     temperature: f32,
     num_predict: i32,
 ) -> Result<String, String> {
+    generate_text_for(model, port, system, user_prompt, format, temperature, num_predict, TextTask::General).await
+}
+
+/// Report requests have a 300s UI deadline. Leave time to save the result
+/// and return it. This does not change the managed/cloud request budget.
+pub async fn generate_report_text(
+    model: &str,
+    port: u16,
+    system: &str,
+    prompt: &str,
+) -> Result<String, String> {
+    generate_text_for(model, port, system, prompt, None, 0.25, 2600, TextTask::Report).await
+}
+
+#[derive(Clone, Copy)]
+enum TextTask {
+    General,
+    Report,
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn generate_text_for(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    format: Option<Value>,
+    temperature: f32,
+    num_predict: i32,
+    task: TextTask,
+) -> Result<String, String> {
     if let Some(ctx) = crate::cloud_llm::active_context() {
         let json_mode = format.is_some();
         let sys_owned;
@@ -481,7 +512,10 @@ pub async fn generate_text(
     if model.trim().is_empty() {
         return Err("未指定本地模型".to_string());
     }
-    let client = loopback_client(180);
+    let client = loopback_client(match task {
+        TextTask::General => 180,
+        TextTask::Report => 270,
+    });
     let mut payload = json!({
         "model": model,
         "messages": [
@@ -511,6 +545,11 @@ pub async fn generate_text(
     let body: Value = res.json().await.map_err(|e| e.to_string())?;
     if let Some(err) = body.get("error").and_then(|v| v.as_str()) {
         return Err(format!("Ollama 推理错误：{err}"));
+    }
+    if matches!(task, TextTask::Report)
+        && body.get("done_reason").and_then(Value::as_str) == Some("length")
+    {
+        return Err("Local model output reached its length limit".to_string());
     }
     Ok(body
         .pointer("/message/content")
@@ -695,23 +734,77 @@ pub async fn generate_json(
     temperature: f32,
     num_predict: i32,
 ) -> Result<Value, String> {
-    let raw = generate_text(model, port, system, user_prompt, Some(schema), temperature, num_predict).await?;
-    let trimmed = raw
-        .trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim();
-    serde_json::from_str(trimmed).or_else(|e| {
-        if let (Some(s), Some(end)) = (trimmed.find('{'), trimmed.rfind('}')) {
-            if end > s {
-                if let Ok(v) = serde_json::from_str(&trimmed[s..=end]) {
-                    return Ok(v);
+    let raw = generate_text(model, port, system, user_prompt, Some(schema.clone()), temperature, num_predict).await?;
+    parse_structured_answer(&raw, &schema).map_err(|error| {
+        if let Some(ctx) = crate::cloud_llm::active_context() {
+            ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
+        }
+        error
+    })
+}
+
+// A completed agent turn may include a schema, status objects, and a fenced
+// answer. Parse complete top-level values, not the substring between the
+// first and last braces. Ignore nested examples and incomplete fragments.
+fn parse_structured_answer(raw: &str, schema: &Value) -> Result<Value, String> {
+    let matches = |v: &Value| {
+        let fields = schema.get("required").and_then(Value::as_array);
+        if fields.is_none() && schema["type"] != "object" {
+            return true;
+        }
+        v.is_object() && fields.into_iter().flatten().all(|k| {
+            k.as_str().is_some_and(|key| v.get(key).is_some())
+        })
+    };
+    if let Ok(value) = serde_json::from_str::<Value>(raw.trim()) {
+        return matches(&value).then_some(value).ok_or_else(|| "JSON 缺少所需字段".into());
+    }
+    let mut rest = raw;
+    let mut last = None;
+    // Bound parsing work even for malformed or deeply nested input.
+    for _ in 0..64 {
+        let Some(start) = rest.find('{') else { break };
+        rest = &rest[start..];
+        let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
+        match stream.next() {
+            Some(Ok(value)) => {
+                if matches(&value) {
+                    last = Some(value);
                 }
+                rest = &rest[stream.byte_offset()..];
+            }
+            _ => {
+                // Do not treat a nested property of a truncated object as an answer.
+                let Some(line) = rest.find('\n') else { break };
+                rest = &rest[line + 1..];
             }
         }
-        Err(format!("JSON 解析失败：{e}"))
-    })
+    }
+    last.ok_or_else(|| "JSON 解析失败，未找到完整的结构化结果".into())
+}
+
+#[cfg(test)]
+mod structured_answer_tests {
+    use super::*;
+    #[test]
+    fn extracts_final_shape_even_after_a_schema_or_progress() {
+        let schema = json!({"type":"object","required":["answer"]});
+        let raw = r#"说明 {"properties":{"answer":{"type":"string"}}}
+```json
+{"answer":"保留 } 和 { 字符"}
+```
+{"status":"done"}"#;
+        assert_eq!(parse_structured_answer(raw, &schema).unwrap()["answer"], "保留 } 和 { 字符");
+        assert!(parse_structured_answer(r#"{"properties":{"answer":"not a result"}}"#, &schema).is_err());
+        assert!(parse_structured_answer(r#"{"answer":"unfinished"#, &schema).is_err());
+    }
+    #[test]
+    fn accepts_the_last_complete_object_without_merging_turns() {
+        let schema = json!({"required":["quote","reason"]});
+        let raw = r#"{"quote":"draft","reason":"draft"}{"quote":"final","reason":"valid"}"#;
+        assert_eq!(parse_structured_answer(raw, &schema).unwrap()["quote"], "final");
+        assert!(parse_structured_answer(r#"{"quote":"a"}{"reason":"b"}"#, &schema).is_err());
+    }
 }
 
 pub async fn unload_idle_models(port: u16) -> Result<(), String> {

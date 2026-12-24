@@ -16,6 +16,8 @@ import {
 } from "@repo/contracts/runtime-execution";
 import { Button } from "@/components/ui/button";
 import { ModelRoutingPolicyPanel } from "@/components/shell/model-routing-policy-panel";
+import { AidtDesktopSync } from "./aidt-desktop-sync";
+import { listenForManagedAidtRequests } from "../lib/aidt-managed-model";
 import { useOptionalSession } from "@/components/session/session-provider";
 import { apiBaseUrl } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
@@ -222,7 +224,7 @@ export function formatWsxModelPolicySync(
 
 export function AidtStudioFrame({
   initialView,
-  availableCloudModels = DEFAULT_AIDT_CLOUD_MODELS,
+  availableCloudModels: providedModels,
   authorizationBinding,
   hasLocalAttachment = false,
   isSensitiveDoc = false,
@@ -272,6 +274,15 @@ export function AidtStudioFrame({
   const sessionUserId = isAuthStatus && !isGuestSession ? sessionCtx.session?.userId?.trim() || null : null;
   const actorUserId = sessionUserId ?? "local-guest";
   const isAuthenticated = Boolean(sessionToken && orgId);
+  // The desktop engine also lists pre-login and other local-only workshops.
+  // Never auto-claim that directory on sign-in or network recovery.
+  const autoSync = isAuthenticated && process.env.NEXT_PUBLIC_EDITION !== "local";
+
+  const managedDesktop = isAuthenticated && process.env.NEXT_PUBLIC_EDITION === "local" &&
+    typeof window !== "undefined" && ["127.0.0.1", "localhost"].includes(window.location.hostname);
+  const availableCloudModels = React.useMemo<readonly AidtCloudModelOption[]>(() => providedModels ?? (managedDesktop
+    ? [{ id: "workspacex-cloud", label: isEn ? "Organization model" : "组织托管云模型", provider: "WorkspaceX" }, ...DEFAULT_AIDT_CLOUD_MODELS]
+    : DEFAULT_AIDT_CLOUD_MODELS), [providedModels, managedDesktop, isEn]);
 
   const stagingStore = React.useMemo(
     () => new AidtOfflineStagingStore({ adapter: new BrowserLocalStorageAidtStagingAdapter() }),
@@ -490,7 +501,7 @@ export function AidtStudioFrame({
   }, [sessionToken, orgId, stagingStore, syncAuth, applySyncFailure]);
 
   React.useEffect(() => {
-    if (!isAuthenticated) {
+    if (!autoSync) {
       activeRunIdRef.current += 1;
       setSyncState({ phase: "idle", syncedCount: 0, conflictCount: 0 });
       setPendingConflicts([]);
@@ -500,18 +511,18 @@ export function AidtStudioFrame({
     return () => {
       activeRunIdRef.current += 1;
     };
-  }, [isAuthenticated, runCloudSync]);
+  }, [autoSync, runCloudSync]);
 
   // Network reconnect recovery while authenticated (fail-closed if auth-expired).
   React.useEffect(() => {
-    if (!isAuthenticated || typeof window === "undefined") return;
+    if (!autoSync || typeof window === "undefined") return;
     const handleOnline = () => {
       if (syncPhaseRef.current === "auth-expired") return;
       void runCloudSync();
     };
     window.addEventListener("online", handleOnline);
     return () => window.removeEventListener("online", handleOnline);
-  }, [isAuthenticated, runCloudSync]);
+  }, [autoSync, runCloudSync]);
 
   const activeConflict = pendingConflicts[0] ?? null;
 
@@ -624,6 +635,16 @@ export function AidtStudioFrame({
       ...(activeModel.endpoint ? { endpoint: activeModel.endpoint } : {}),
     };
   }, [isAuthenticated, authorizationBinding, availableCloudModels, selectedCloudModelId, actorUserId]);
+
+  React.useEffect(() => {
+    const studio = iframeRef.current?.contentWindow;
+    if (!studio || !managedDesktop || !sessionToken || !sessionUserId ||
+      !activeCloudConfirmation?.explicitUserCloudConsent ||
+      activeCloudConfirmation.modelId !== "workspacex-cloud" ||
+      activeCloudConfirmation.authorizationBinding.userId !== sessionUserId) return;
+    return listenForManagedAidtRequests(studio, sessionUserId, sessionToken,
+      Boolean(activeCloudConfirmation.explicitPrivacyOverride));
+  }, [managedDesktop, sessionToken, sessionUserId, activeCloudConfirmation, orgId]);
 
   // Sanitized host -> embedded AIDT iframe cloud policy postMessage bridge.
   // Security invariant: NEVER include sessionToken, cookies, or raw BYOK apiKey.
@@ -827,6 +848,9 @@ export function AidtStudioFrame({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {!autoSync && syncAuth && (
+            <AidtDesktopSync key={JSON.stringify([syncAuth.tenantId, syncAuth.userId])} auth={syncAuth} />
+          )}
           {isAuthenticated && syncState.phase === "auth-expired" ? (
             <span
               role="alert"
