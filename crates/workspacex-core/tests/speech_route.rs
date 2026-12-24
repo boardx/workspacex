@@ -47,15 +47,25 @@ async fn upstream(State(calls): State<Calls>, req: Request) -> Response {
                 format!("bearer.{TOKEN}")
             );
         }
+        let recording = path.ends_with("/stream");
         let (mut parts, _) = req.into_parts();
         let ws = WebSocketUpgrade::from_request_parts(&mut parts, &())
             .await
             .unwrap();
-        return ws
-            .protocols([format!("bearer.{TOKEN}")])
-            .on_upgrade(|mut socket| async move {
-                let _ = socket.send(Message::Text("cloud-stream".into())).await;
-            });
+        return ws.protocols([format!("bearer.{TOKEN}")]).on_upgrade(
+            move |mut socket| async move {
+                // A server that drops an unread start frame resets TCP on Windows.
+                if recording {
+                    let start = socket.recv().await.unwrap().unwrap().into_text().unwrap();
+                    assert_eq!(start, r#"{"type":"start"}"#);
+                }
+                socket
+                    .send(Message::Text("cloud-stream".into()))
+                    .await
+                    .unwrap();
+                let _ = socket.send(Message::Close(None)).await;
+            },
+        );
     }
     if req
         .headers()
