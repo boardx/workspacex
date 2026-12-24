@@ -8,6 +8,7 @@ mod cloud_hydration;
 mod cloud_llm;
 mod cloud_tts;
 mod pdf;
+mod persona_iteration;
 mod report_provenance;
 mod store;
 mod voice;
@@ -5431,13 +5432,12 @@ async fn api_step_action_inner(
             let found = ws["steps"][2]
                 .get("personaCandidates")
                 .and_then(|v| v.as_array())
-                .and_then(|arr| arr.iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some(pid.as_str())))
-                .cloned();
-            let Some(mut p) = found else {
+                .and_then(|arr| arr.iter().position(|p| p.get("id").and_then(|x| x.as_str()) == Some(pid.as_str())));
+            let Some(index) = found else {
                 return json_err(StatusCode::NOT_FOUND, "未找到该候选用户画像");
             };
-            let prev_ver = p.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
-            let old_name = p.get("name").and_then(|v| v.as_str()).unwrap_or("典型用户").to_string();
+            let step = &ws["steps"][2];
+            let p = &step["personaCandidates"][index];
             let schema = json!({
                 "type": "object",
                 "required": ["name", "tagline", "gender", "age", "role", "summary", "coreNeed", "scene", "barrier", "outcome"],
@@ -5468,89 +5468,27 @@ async fn api_step_action_inner(
             });
             let prompt = if is_en {
                 format!(
-                    "Based on the team's revision feedback for this specific user persona, refine and update the persona in English (incorporate the feedback into the relevant fields):\n\
+                    "Revise only the fields supported by specific corrections. Team suggestions are not interview facts. Leave unsupported fields unchanged. Reply in English.\n\
                     [Current Persona] {persona_brief}\n\
                     [Team Feedback]\n{feedback}\n\
                     Output updated JSON (name without tag, tagline of 2-5 words, plus gender, age, role, summary, coreNeed, scene, barrier, outcome)."
                 )
             } else {
                 format!(
-                    "请根据小组针对单个用户画像的修改意见，定向迭代优化以下用户画像（必须真实采纳修改意见并体现到对应字段中，中文输出）：\n\
+                    "仅依据明确的更正修改对应画像字段。小组建议不能当作受访者事实，缺少依据时保留原值。中文输出。\n\
                     【原画像】{}\n\
                     【小组讨论与迭代意见】\n{}\n\
                     请输出更新后的 JSON（name 只写中国人姓名或称呼，tagline 为 4-8 字类型标签，另含 gender, age, role, summary, coreNeed, scene, barrier, outcome）。",
                     persona_brief, feedback
                 )
             };
-            let mut ai_powered = false;
-            if !model.trim().is_empty() {
+            let revision = if model.trim().is_empty() || step["confirmed"] == true {
+                None
+            } else {
                 let sys_p = workflow::system_prompt_for_lang(&active_ws_lang);
-                if let Ok(res) = ollama::generate_json(&model, port, &sys_p, &prompt, schema, 0.35, 700).await {
-                    for k in ["name", "tagline", "gender", "age", "role", "summary", "coreNeed", "scene", "barrier", "outcome"] {
-                        if let Some(val) = res.get(k).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                            p[k] = json!(val);
-                        }
-                    }
-                    ai_powered = true;
-                }
-            }
-            if !ai_powered {
-                let prev_sum = p.get("summary").and_then(|v| v.as_str()).unwrap_or("");
-                p["summary"] = json!(if is_en {
-                    format!("{prev_sum} (Refined: {})", feedback.chars().take(80).collect::<String>())
-                } else {
-                    format!("{prev_sum}（迭代补充：{}）", feedback.chars().take(60).collect::<String>())
-                });
-            }
-            p["version"] = json!(prev_ver + 1);
-            p["discussionNotes"] = json!(feedback);
-            {
-                let raw = p.get("name").and_then(|v| v.as_str()).unwrap_or(&old_name).to_string();
-                let (pn, tg_from) = workflow::split_persona_name(&raw);
-                let tg = {
-                    let t = p.get("tagline").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
-                    if t.is_empty() { tg_from } else { t }
-                };
-                p["personName"] = json!(pn.clone());
-                p["tagline"] = json!(tg.clone());
-                p["name"] = json!(if tg.is_empty() { pn } else { format!("{pn} · {tg}") });
-            }
-
-            let new_name = p.get("name").and_then(|v| v.as_str()).unwrap_or(&old_name).to_string();
-            ws["steps"][2]["activePersonaId"] = json!(pid);
-            ws["steps"][2]["personaChosen"] = json!(new_name);
-            ws["steps"][2]["fields"]["画像名称"] = p.get("personName").cloned().unwrap_or_else(|| json!(new_name));
-            ws["steps"][2]["fields"]["目标用户"] = p.get("role").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["核心需求"] = p.get("coreNeed").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["具体场景"] = p.get("scene").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["核心阻碍"] = p.get("barrier").cloned().unwrap_or_else(|| json!(""));
-            ws["steps"][2]["fields"]["期望结果"] = p.get("outcome").cloned().unwrap_or_else(|| json!(""));
-
-            let focus_with_fb = format!("{new_name}（结合讨论：{feedback}）");
-            let (details, _) = workflow::generate_persona_details_for(&ws, &focus_with_fb, Some(&p), "", port).await;
-            p["details"] = details.clone();
-            ws["steps"][2]["personaDetails"] = details;
-
-            if let Some(arr) = ws["steps"][2]["personaCandidates"].as_array_mut() {
-                for item in arr.iter_mut() {
-                    if item.get("id").and_then(|x| x.as_str()) == Some(pid.as_str()) {
-                        *item = p.clone();
-                        break;
-                    }
-                }
-            }
-            if let Some(notes) = ws.pointer_mut("/steps/2/notes").and_then(|v| v.as_array_mut()) {
-                notes.push(json!({
-                    "value": if is_en { format!("🎙 Iterate Persona \"{new_name}\" (V{})", prev_ver + 1) } else { format!("🎙 讨论并迭代画像「{new_name}」（V{}）", prev_ver + 1) },
-                    "reply": if is_en {
-                        format!("Updated persona \"{new_name}\" to V{} based on your discussion and refreshed the A1 User Persona Card (3-1) on the right!", prev_ver + 1)
-                    } else {
-                        format!("已结合小组讨论意见将画像「{new_name}」迭代至 V{}，并同步刷新右侧 A1 用户画像卡（3-1）！", prev_ver + 1)
-                    },
-                    "aiPowered": ai_powered,
-                    "timestamp": chrono::Utc::now().to_rfc3339()
-                }));
-            }
+                ollama::generate_json(&model, port, &sys_p, &prompt, schema, 0.35, 700).await.ok()
+            };
+            persona_iteration::apply_persona_iteration(&mut ws, index, &feedback, revision.as_ref(), is_en, port).await;
         }
         ("choose_persona_focus", 2) => {
             let focus = body.get("focus").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
