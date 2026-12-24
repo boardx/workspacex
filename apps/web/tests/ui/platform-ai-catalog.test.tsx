@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   state: vi.fn(),
+  skillReviews: vi.fn().mockResolvedValue({
+    entries: [], nextCursor: null, counts: { pending: 0, approved: 0, rejected: 0 },
+  }),
   reviews: vi.fn(async () => [] as unknown[]),
   decide: vi.fn(),
 }));
@@ -35,6 +38,7 @@ vi.mock("@/lib/live-platform-access", () => ({
 vi.mock("@/lib/live-platform-organizations", () => ({ listPlatformOrganizations: mocks.orgs }));
 vi.mock("@/lib/ai-catalog-admin", () => ({
   listPublicationReviews: mocks.reviews,
+  listSkillReviews: mocks.skillReviews,
   decidePublicationReview: mocks.decide,
   listPlatformAiCatalog: mocks.list,
   getPlatformAiCatalogEntry: mocks.detail,
@@ -344,12 +348,86 @@ it.each(["agent", "skill"] as const)("filters %s drafts using ownership and the 
   render(<PlatformAiCatalog kind={kind} />);
   await screen.findByText("Published entry");
   fireEvent.click(screen.getByRole("button", { name: "我的草稿" }));
-  const list = within(screen.getByTestId(`platform-${kind}-list`));
+  const list = within(await screen.findByTestId(`platform-${kind}-list`));
   expect(list.getByText("Own draft")).toBeVisible();
   expect(list.queryByText("Another author")).toBeNull();
   expect(list.queryByText("Published entry")).toBeNull();
   expect(Boolean(list.queryByText(row.name))).toBe(kind === "agent");
-  expect(mocks.list).toHaveBeenCalledTimes(1);
+  expect(mocks.list).toHaveBeenCalledTimes(kind === "agent" ? 1 : 2);
+  if (kind === "skill") expect(mocks.list).toHaveBeenLastCalledWith("skill", undefined, "drafts");
+});
+
+it("ignores an old Skill page when switching to the operator's drafts", async () => {
+  const own = { ...row, kind: "skill", id: "own", name: "Own skill" };
+  let finish!: (value: unknown) => void;
+  mocks.list.mockResolvedValueOnce({ entries: [own], nextCursor: "all-next" })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ entries: [], nextCursor: null });
+  render(<PlatformAiCatalog kind="skill" />);
+  fireEvent.click(await screen.findByRole("button", { name: "加载更多" }));
+  fireEvent.click(screen.getByRole("button", { name: "我的草稿" }));
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(3));
+  await act(async () => finish({ entries: [own], nextCursor: "obsolete" }));
+  expect(screen.queryByText(own.name)).toBeNull();
+  expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+  expect(mocks.skillReviews).toHaveBeenCalledWith({ countsOnly: "true" });
+});
+
+it("retries a failed automatic Skill page only on demand and keeps previous rows", async () => {
+  const callbacks: (() => void)[] = [];
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+      callbacks.push(() => callback([{ isIntersecting: true }]));
+    }
+    observe() {}
+    disconnect() {}
+  });
+  try {
+    const own = { ...row, kind: "skill", id: "own", name: "First skill" };
+    mocks.list.mockResolvedValueOnce({ entries: [own], nextCursor: "next" })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ entries: [own, { ...own, id: "last", name: "Last skill" }], nextCursor: null });
+    render(<PlatformAiCatalog kind="skill" />);
+    const button = await screen.findByRole("button", { name: "加载更多" });
+    await act(async () => { callbacks[0]!(); callbacks[0]!(); });
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(callbacks).toHaveLength(1);
+    expect(screen.getByText(own.name)).toBeVisible();
+    fireEvent.click(button);
+    expect(await screen.findByText("Last skill")).toBeVisible();
+    expect(screen.getAllByText(own.name)).toHaveLength(1);
+    expect(mocks.list).toHaveBeenCalledTimes(3);
+    expect(button).not.toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("resets Skill review pagination on filter changes and ignores late pages", async () => {
+  const submitted = {
+    id: "review-1", kind: "skill", status: "pending", submittedBy: "author", orgId: "org-1",
+    submittedAt: "2026-12-22T09:00:00Z", versionId: "version-1", entityId: "entry-1",
+    definition: { kind: "skill", input: { name: "Pending skill", content: "Body" } },
+  };
+  const counts = { pending: 2, approved: 1, rejected: 0 };
+  let finish!: (value: unknown) => void;
+  mocks.skillReviews.mockResolvedValueOnce({ entries: [submitted], nextCursor: "older", counts })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ entries: [], nextCursor: null, counts })
+    .mockResolvedValueOnce({ entries: [submitted], nextCursor: null, counts });
+  render(<CatalogPublicationReviews kind="skill" />);
+  const reason = await screen.findByLabelText("审核理由（必填）");
+  fireEvent.change(reason, { target: { value: "Please clarify" } });
+  expect(screen.getByRole("button", { name: "全部状态" })).toHaveTextContent("3");
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  fireEvent.click(screen.getByRole("button", { name: "已通过" }));
+  await waitFor(() => expect(mocks.skillReviews).toHaveBeenLastCalledWith({
+    status: "approved", search: undefined, cursor: undefined,
+  }));
+  await act(async () => finish({ entries: [submitted], nextCursor: null, counts }));
+  expect(screen.queryByText("Pending skill")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "全部状态" }));
+  expect(await screen.findByLabelText("审核理由（必填）")).toHaveValue("Please clarify");
 });
 
 it("restores the preview trigger after closing the asynchronous body dialog", async () => {

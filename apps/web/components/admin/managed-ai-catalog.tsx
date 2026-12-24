@@ -21,6 +21,7 @@ import {
 import { Publish } from "@repo/contracts/ai-catalog-admin";
 import { CatalogOrganizationPicker, type CatalogTarget } from "./catalog-organization-picker";
 import { CatalogReviewAudit } from "./catalog-publication-reviews";
+import { CatalogLoadMore } from "./catalog-load-more";
 import { AiCatalogList } from "./ai-catalog-list";
 import { AdminModal } from "./panel";
 import { PlatformLegacySkillActions } from "./platform-legacy-skill-actions";
@@ -93,7 +94,14 @@ export function ManagedAiCatalog({
     setTargets([]);
     setAudience(orgId ? "internal" : "all");
   }, [orgId]);
-  // Switching tabs keeps the loaded pages but drops the old selection and publication target.
+  const platformSkill = !author && kind === "skill";
+  const myDrafts = platformSkill && draftsOnly;
+  const loadPage = React.useCallback((cursor?: string) => {
+    if (myDrafts) return listPlatformAiCatalog(kind, cursor, "drafts");
+    const list = author?.list ?? listPlatformAiCatalog;
+    return cursor ? list(kind, cursor) : list(kind);
+  }, [author, kind, myDrafts]);
+  // Never carry a selected publication target across tabs.
   React.useEffect(() => {
     selectEntry(null);
   }, [draftsOnly, selectEntry]);
@@ -114,7 +122,7 @@ export function ManagedAiCatalog({
     setDirty(false);
     setDiscarding(false);
     setError(null);
-    void (author?.list ?? listPlatformAiCatalog)(kind).then(
+    void loadPage().then(
       (result) => {
         if (request === generation.current) {
           setPage(result);
@@ -135,7 +143,7 @@ export function ManagedAiCatalog({
     );
     return invalidateRequests;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [author, kind, refresh, invalidateRequests]);
+  }, [loadPage, refresh, invalidateRequests]);
   const moreRequest = React.useRef<number | null>(null);
   async function more() {
     if (!page.nextCursor || busy || moreRequest.current === generation.current)
@@ -146,10 +154,7 @@ export function ManagedAiCatalog({
     const request = generation.current;
     setBusy(true);
     try {
-      const result = await (author?.list ?? listPlatformAiCatalog)(
-        kind,
-        page.nextCursor,
-      );
+      const result = await loadPage(cursor);
       if (request === generation.current)
         setPage((current) => {
           const entries = new Map(
@@ -430,9 +435,12 @@ export function ManagedAiCatalog({
         )}
       />
       {status === "ready" && page.nextCursor ? (
-        <Button variant="outline" disabled={busy} onClick={() => void more()}>
-          {t("aiCatalog.more")}
-        </Button>
+        <CatalogLoadMore
+          cursor={page.nextCursor}
+          automatic={platformSkill && !error}
+          busy={busy}
+          onLoad={more}
+        />
       ) : null}
 
       {preview && (

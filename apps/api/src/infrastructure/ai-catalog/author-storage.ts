@@ -55,6 +55,51 @@ export async function catalogReviews(s: TenantSession) {
     )
   ).rows;
 }
+
+export async function catalogSkillReviews(
+  s: TenantSession,
+  query: z.infer<typeof C.SkillReviewQuery>,
+  offset: number,
+) {
+  type Review = z.infer<typeof C.Review>;
+  type Counts = z.infer<typeof C.SkillReviewPage>["counts"];
+  const terms = (query.search ?? "").trim().normalize("NFKC").toLowerCase()
+    .split(/\s+/u).filter(Boolean);
+  // Match every literal term against the frozen submission, including its original author.
+  // Keep large definitions out of the shared result used by the counters and page selection.
+  const matches = `WITH matches AS (
+    SELECT id, status, submitted_at FROM ai_catalog_submissions
+    WHERE kind='skill' AND NOT EXISTS (
+      SELECT 1 FROM unnest($1::text[]) AS search(term)
+      WHERE strpos(lower(normalize(concat_ws(' ', definition #>> '{input,name}',
+        submitted_by, org_id, version_id, entity_id), NFKC)), term) = 0
+    )
+  ), totals AS (
+    SELECT count(*) FILTER (WHERE status='pending')::int AS pending,
+           count(*) FILTER (WHERE status='approved')::int AS approved,
+           count(*) FILTER (WHERE status='rejected')::int AS rejected
+    FROM matches
+  )`;
+  if (query.countsOnly === "true") {
+    const { rows } = await s.query<Counts>(`${matches} SELECT * FROM totals`, [terms]);
+    return { entries: [], counts: rows[0]! };
+  }
+  // Use the same snapshot for rows and totals, even when no row matches the selected status.
+  const order = "ORDER BY (status='pending') DESC, submitted_at DESC, id";
+  const { rows } = await s.query<(Review | { id: null }) & { counts: Counts }>(
+    `${matches}, page AS (
+      SELECT id FROM matches WHERE ($2::text IS NULL OR status=$2)
+      ${order} LIMIT $3 OFFSET $4
+    )
+    SELECT to_json(totals) AS counts, ${fields}
+    FROM totals LEFT JOIN (page JOIN ai_catalog_submissions USING (id)) ON true
+    ${order}`,
+    [terms, query.status ?? null, query.limit + 1, offset],
+  );
+  const entries = rows.flatMap(({ counts: _counts, ...row }) => row.id === null ? [] : [row]);
+  return { entries, counts: rows[0]!.counts };
+}
+
 export async function catalogDecide(
   s: TenantSession,
   id: string,

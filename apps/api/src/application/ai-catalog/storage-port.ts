@@ -3,6 +3,9 @@ import type {
   Detail,
   Entry,
   Kind,
+  PlatformList,
+  SkillReviewPage,
+  SkillReviewQuery,
   Write,
 } from "@repo/contracts/ai-catalog-admin";
 import type { TenantSession } from "../ports/database.port";
@@ -43,6 +46,11 @@ export interface AiCatalogStorage {
   ): Promise<
     z.infer<typeof import("@repo/contracts/ai-catalog-admin").Review>[]
   >;
+  catalogSkillReviews(
+    s: TenantSession,
+    query: z.infer<typeof SkillReviewQuery>,
+    offset: number,
+  ): Promise<Omit<z.infer<typeof SkillReviewPage>, "nextCursor">>;
   catalogDecide(
     s: TenantSession,
     id: string,
@@ -158,6 +166,7 @@ export interface AiCatalogStorage {
     offset: number,
     id?: string,
     entityType?: "agent" | "skill" | "skill-contract",
+    view?: z.infer<typeof PlatformList>["view"],
   ): Promise<z.infer<typeof Entry>[]>;
   catalogWrite(
     s: TenantSession,

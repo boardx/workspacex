@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/provider";
-import { listPublicationReviews, type AiCatalogKind } from "@/lib/ai-catalog-admin";
+import { listSkillReviews, listPublicationReviews, type AiCatalogKind } from "@/lib/ai-catalog-admin";
 import { CatalogPublicationReviews } from "./catalog-publication-reviews";
 import { ManagedAiCatalog } from "./managed-ai-catalog";
 import { PublicAiCatalog } from "./public-ai-catalog";
@@ -52,10 +52,11 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
   React.useEffect(() => {
     if (scope !== "platform" || reviewing) return;
     let current = true;
-    void listPublicationReviews().then(
-      rows => {
-        if (current) setPending(rows.filter(row => row.kind === kind && row.status === "pending").length);
-      },
+    const count = kind === "skill"
+      ? listSkillReviews({ countsOnly: "true" }).then(page => page.counts.pending)
+      : listPublicationReviews().then(rows => rows.filter(row => row.kind === kind && row.status === "pending").length);
+    void count.then(
+      value => { if (current) setPending(value); },
       () => { if (current) setPending(0); },
     );
     return () => { current = false; };
@@ -121,6 +122,7 @@ export function AiCatalogWorkspace(props: WorkspaceProps) {
         props.children
       ) : (
         <ManagedAiCatalog
+          key={scope === "platform" && kind === "skill" ? active : kind}
           kind={kind}
           orgId={scope === "organization" ? props.orgId : null}
           draftsOnly={active === "drafts"}
