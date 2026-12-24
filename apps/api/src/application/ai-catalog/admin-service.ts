@@ -82,8 +82,19 @@ export class AiCatalogAdminService {
   async list(p: Principal, raw: Record<string, unknown>) {
     assertPrincipal(p);
     const q = C.PlatformList.parse(raw);
+    return this.listPage(p, q.orgId ?? PLATFORM_ORG_ID, q);
+  }
+  async organizationList(
+    p: Principal, orgId: string, query: z.infer<typeof C.OrganizationList>,
+  ) {
+    await this.authorizeAuthoring(p, orgId);
+    return this.listPage(p, orgId, query);
+  }
+  private async listPage(
+    p: Principal, orgId: string,
+    q: z.infer<typeof C.PlatformList> | z.infer<typeof C.OrganizationList>,
+  ) {
     const offset = catalogOffset(q.cursor);
-    const orgId = q.orgId ?? PLATFORM_ORG_ID;
     const rows = await this.transaction(orgId, async (s) => {
       await this.storage.catalogSetActor(s, p.userId);
       return this.storage.catalogEntries(

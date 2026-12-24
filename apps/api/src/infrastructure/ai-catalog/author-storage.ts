@@ -69,8 +69,8 @@ export async function catalogSkillReviews(
   // Keep large definitions out of the shared result used by the counters and page selection.
   const matches = `WITH matches AS (
     SELECT id, status, submitted_at FROM ai_catalog_submissions
-    WHERE kind='skill' AND NOT EXISTS (
-      SELECT 1 FROM unnest($1::text[]) AS search(term)
+    WHERE kind=$1 AND NOT EXISTS (
+      SELECT 1 FROM unnest($2::text[]) AS search(term)
       WHERE strpos(lower(normalize(concat_ws(' ', definition #>> '{input,name}',
         submitted_by, org_id, version_id, entity_id), NFKC)), term) = 0
     )
@@ -81,20 +81,20 @@ export async function catalogSkillReviews(
     FROM matches
   )`;
   if (query.countsOnly === "true") {
-    const { rows } = await s.query<Counts>(`${matches} SELECT * FROM totals`, [terms]);
+    const { rows } = await s.query<Counts>(`${matches} SELECT * FROM totals`, [query.kind, terms]);
     return { entries: [], counts: rows[0]! };
   }
   // Use the same snapshot for rows and totals, even when no row matches the selected status.
   const order = "ORDER BY (status='pending') DESC, submitted_at DESC, id";
   const { rows } = await s.query<(Review | { id: null }) & { counts: Counts }>(
     `${matches}, page AS (
-      SELECT id FROM matches WHERE ($2::text IS NULL OR status=$2)
-      ${order} LIMIT $3 OFFSET $4
+      SELECT id FROM matches WHERE ($3::text IS NULL OR status=$3)
+      ${order} LIMIT $4 OFFSET $5
     )
     SELECT to_json(totals) AS counts, ${fields}
     FROM totals LEFT JOIN (page JOIN ai_catalog_submissions USING (id)) ON true
     ${order}`,
-    [terms, query.status ?? null, query.limit + 1, offset],
+    [query.kind, terms, query.status ?? null, query.limit + 1, offset],
   );
   const entries = rows.flatMap(({ counts: _counts, ...row }) => row.id === null ? [] : [row]);
   return { entries, counts: rows[0]!.counts };

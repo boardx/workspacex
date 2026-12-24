@@ -18,8 +18,9 @@ vi.mock("@/components/shell/app-shell", () => ({
 }));
 vi.mock("@/components/admin/admin-nav", () => ({ AdminNav: () => null }));
 vi.mock("@/components/admin/managed-ai-catalog", () => ({
-  ManagedAiCatalog: ({ kind, orgId, draftsOnly }: { kind: string; orgId: string; draftsOnly: boolean }) =>
-    <div>{kind} {draftsOnly ? "drafts" : "authoring"} {orgId}</div>,
+  ManagedAiCatalog: ({ kind, orgId, orgView, tabs }: {
+    kind: string; orgId: string; orgView: string; tabs: React.ReactNode;
+  }) => <>{tabs}<div>{kind} {orgView} {orgId}</div></>,
 }));
 vi.mock("@/components/agent/agent-directory-workspace", () => ({ AgentDirectoryWorkspace: () => <div>Member agents</div> }));
 vi.mock("@/components/admin/capability-catalog-screen", () => ({ CapabilityCatalogScreen: () => <div>Catalog entries</div> }));
@@ -41,26 +42,35 @@ it("retains query parameters and restores both legacy Skill directories", async 
   expect(screen.getByText("Work skills")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "可启用目录" }));
   expect(router.replace).toHaveBeenCalledWith("/org-admin/skill?org=org-a&screen=public", { scroll: false });
-  expect(screen.getByText("Public entries")).toBeVisible();
+  expect(screen.getByText("skill public org-a")).toBeVisible();
   view.rerender(<OrganizationAiCatalog kind="skill" initialScreen="catalog" />);
   expect(await screen.findByText("Catalog entries")).toBeVisible();
-  expect(screen.queryByText("Public entries")).toBeNull();
+  expect(screen.queryByText("skill public org-a")).toBeNull();
 });
 
-it.each(["agent", "skill"] as const)("opens organization %s management by default and supports its deep links", kind => {
+it.each(["agent", "skill"] as const)("uses one organization %s list for all four filters and deep links", kind => {
   const view = render(<OrganizationAiCatalog kind={kind} />);
-  expect(screen.getByText(kind + " authoring org-a")).toBeVisible();
+  expect(screen.getByText(kind + " all org-a")).toBeVisible();
   expect(screen.queryByRole("button", { name: "发布审核" })).toBeNull();
-  for (const [tab, text] of [
-    ["drafts", kind + " drafts org-a"],
-    ["library", kind === "agent" ? "Member agents" : "Skill library"],
-    ["public", "Public entries"],
-    ["manage", kind + " authoring org-a"],
-    ["reviews", kind + " authoring org-a"],
+  for (const [tab, filter, label] of [
+    ["drafts", "drafts", "我的草稿"],
+    ["library", "library", "本组织可用"],
+    ["public", "public", "可启用目录"],
+    ["manage", "all", "全部条目"],
+    ["reviews", "all", "全部条目"],
   ] as const) {
     view.rerender(<OrganizationAiCatalog kind={kind} initialScreen={tab} />);
-    expect(screen.getByText(text)).toBeVisible();
+    expect(screen.getByText(`${kind} ${filter} org-a`)).toBeVisible();
+    expect(screen.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
   }
+});
+
+it.each(["agent", "skill"] as const)("retains the separate member %s library and public directory", kind => {
+  const view = render(<OrganizationAiCatalog kind={kind} initialScreen="library" standalone />);
+  expect(screen.getByText(kind === "agent" ? "Member agents" : "Skill library")).toBeVisible();
+  view.rerender(<OrganizationAiCatalog kind={kind} initialScreen="public" standalone />);
+  expect(screen.getByText("Public entries")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "我的草稿" })).toBeNull();
 });
 
 it("never mounts a management scope for a missing organization or a member", () => {
@@ -74,5 +84,5 @@ it("never mounts a management scope for a missing organization or a member", () 
   view.rerender(<OrganizationAiCatalog kind="agent" initialScreen="manage" standalone />);
   expect(screen.getByText("Member agents")).toBeVisible();
   expect(screen.queryByRole("button", { name: "我的草稿" })).toBeNull();
-  expect(screen.queryByText(/authoring/)).toBeNull();
+  expect(screen.queryByText(/agent all org-a/)).toBeNull();
 });

@@ -8,23 +8,7 @@ const output = resolve(
   process.cwd(),
   process.env.WSX_AI_CATALOG_SCREENSHOT_DIR ?? "../../evidence/agent-skill-admin-6418/browser",
 );
-const localAgent = {
-  agentId: "agent-visual",
-  versionId: "av1",
-  name: "产品经理",
-  initials: "产",
-  roleLabel: "梳理问题并制定清晰的产品方案",
-  avatar: {
-    kind: "illustration",
-    key: "dh-03-product-manager",
-    alt: "产品经理",
-  },
-  roleCategory: "product",
-  tags: ["产品"],
-  catalogSource: "org",
-  workflows: [],
-  readiness: "ready",
-};
+const orgListPath = "/organizations/org-visual/ai-catalog";
 const entry = (kind: string) => ({
   orgId: PLATFORM_CATALOG_ORG_ID,
   id: `public-${kind}`,
@@ -43,8 +27,9 @@ const entry = (kind: string) => ({
   enabled: false,
 });
 const titleOf = (kind: "agent" | "skill") => kind === "skill" ? "高管简报成文" : entry(kind).name;
+const localTitle = (kind: "agent" | "skill") => kind === "agent" ? "产品经理" : "团队资料整理";
 
-async function setupCatalog(page: Page, platformFixture?: (url: URL) => unknown) {
+async function setupCatalog(page: Page, listFixture?: (url: URL) => unknown) {
   mkdirSync(output, { recursive: true });
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -90,13 +75,24 @@ async function setupCatalog(page: Page, platformFixture?: (url: URL) => unknown)
         platformAdmin: true,
         platformSuperuser: false,
       };
-    else if (platformFixture && route.request().method() === "GET" &&
-      ["/platform/ai-catalog", "/platform/ai-catalog/reviews"].includes(url.pathname))
-      body = platformFixture(url);
+    else if (listFixture && route.request().method() === "GET" &&
+      ["/platform/ai-catalog", "/platform/ai-catalog/reviews", orgListPath].includes(url.pathname))
+      body = listFixture(url);
+    else if (url.pathname === orgListPath) {
+      const kind = url.searchParams.get("kind") === "skill" ? "skill" : "agent";
+      const local = {
+        ...entry(kind), scope: "organization", orgId: "org-visual", id: `local-${kind}`,
+        workSkillId: undefined, name: localTitle(kind), enabled: true, organizationAvailable: true,
+        description: kind === "agent" ? "梳理问题并制定清晰的产品方案" : "整理团队资料并生成简明摘要",
+      };
+      body = {
+        entries: url.searchParams.get("view") === "library"
+          ? [local] : [{ ...entry(kind), orgId: null, tenantEnabled: false, organizationAvailable: false }],
+        nextCursor: null,
+      };
+    }
     else if (url.pathname === "/platform/ai-catalog/reviews")
-      body = url.searchParams.get("kind") === "skill"
-        ? { entries: [], nextCursor: null, counts: { pending: 0, approved: 0, rejected: 0 } }
-        : { entries: [] };
+      body = { entries: [], nextCursor: null, counts: { pending: 0, approved: 0, rejected: 0 } };
     else if (url.pathname === "/platform/organizations")
       body = {
         organizations: [
@@ -118,50 +114,27 @@ async function setupCatalog(page: Page, platformFixture?: (url: URL) => unknown)
         entries: [entry(url.searchParams.get("kind") ?? "agent"), {...entry(url.searchParams.get("kind") ?? "agent"), id:"public-second",name:"团队协作助手",avatarKey:null,description:"帮助团队整理任务，形成清晰、简短的行动方案。"}, {...entry(url.searchParams.get("kind") ?? "agent"),id:"public-third",name:"知识总结",avatarKey:null,description:"提取关键信息并整理为易于阅读的摘要，保留来源和重要结论。"}],
         nextCursor: null,
       };
-    else if (url.pathname === "/agents/directory")
-      body = { items: [localAgent] };
-    else if (url.pathname === "/agents/official-role-pack/offer")
-      body = {
-        packId: "pack-visual",
-        packVersion: "1.0",
-        canEnable: true,
-        pending: [],
-        requiredSkillPacks: [],
-        upgrades: [],
-      };
-    else if (url.pathname === "/skills")
-      body = {
-        items: [
-          {
-            skillId: "skill-visual",
-            name: "团队资料整理",
-            duty: "整理团队资料并生成简明摘要",
-            source: "自建",
-            status: "已启用",
-            visibility: "org-wide",
-            currentVersionId: "sv1",
-            satisfaction: null,
-            tags: [],
-          },
-        ],
-        total: 1,
-      };
     else if (url.pathname.endsWith("/count")) body = { count: 0 };
     else if (url.pathname.endsWith("/unread-count")) body = { unreadCount: 0 };
-    if (route.request().method() === "GET" && url.pathname === "/platform/ai-catalog" && url.searchParams.get("kind") === "agent" && !url.searchParams.get("orgId")) {
+    if (!listFixture && route.request().method() === "GET" && url.pathname === "/platform/ai-catalog" && url.searchParams.get("kind") === "agent" && !url.searchParams.get("orgId")) {
       if (url.searchParams.get("cursor")) {
         paginationRequests++;
         await new Promise<void>((resolve) => { releasePage = resolve; });
         body = { entries: [entry("agent")], nextCursor: "same-page" };
       } else {
-        body = { entries: [{ ...entry("agent"), description: "agent" }], nextCursor: "same-page" };
+        // Keep the sentinel offscreen for the manual double-click and refresh race below.
+        const entries = Array.from({ length: 20 }, (_, i) => ({
+          ...entry("agent"), description: "agent",
+          ...(i ? { id: `agent-${i}`, name: `平台助手 ${i}` } : {}),
+        }));
+        body = { entries, nextCursor: "same-page" };
       }
     }
     await route.fulfill({
       status: 200,
       headers: {
         "content-type": "application/json",
-        "access-control-allow-origin": "http://localhost:3199",
+        "access-control-allow-origin": new URL(page.url()).origin,
         "access-control-allow-credentials": "true",
         "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
         "access-control-allow-headers": "authorization,content-type",
@@ -182,15 +155,10 @@ test("organization and platform catalogs use concise cards and reachable details
     await expect(page.getByTestId(`admin-nav-org-${kind}`)).toHaveAttribute("aria-current", "page");
     await expect(page.getByTestId("rail-agent-directory")).toHaveCount(0);
     await expect(page.getByTestId("rail-work-skill-catalog")).toHaveCount(0);
-    await expect(
-      page
-        .getByText(kind === "agent" ? localAgent.name : "团队资料整理", {
-          exact: true,
-        })
-        .first(),
-    ).toBeVisible();
+    const local = page.getByTestId(`org-author-${kind}-list`);
+    await expect(local.getByText(localTitle(kind), { exact: true })).toBeVisible();
     if (kind === "skill") {
-      await expect(page.getByText("整理团队资料并生成简明摘要", { exact: true })).toBeVisible();
+      await expect(local.getByText("整理团队资料并生成简明摘要", { exact: true })).toBeVisible();
     }
     await page.screenshot({
       path: resolve(output, `organization-${kind}.png`),
@@ -230,7 +198,7 @@ test("organization and platform catalogs use concise cards and reachable details
       // Refresh the catalog while another page is in flight.
       const refresh = page.getByTestId("platform-agent-refresh");
       await refresh.click();
-      await more.click();
+      await more.evaluate((button: HTMLButtonElement) => button.click());
       await expect.poll(paginationRequests).toBe(2);
       await refresh.click();
       await expect(more).toBeEnabled();
@@ -288,7 +256,96 @@ test("organization and platform catalogs use concise cards and reachable details
   expect(errors).toEqual([]);
 });
 
-test("platform Skill tabs fetch independent 20-item pages and append on scroll", async ({ page }) => {
+for (const kind of ["agent", "skill"] as const) {
+  test(`organization ${kind} views page through subsets of the same catalog`, async ({ page }) => {
+    const local = { ...entry(kind), orgId: "org-visual", scope: "organization", workSkillId: undefined, organizationAvailable: false };
+    const offer = { ...entry(kind), orgId: null, workSkillId: undefined, tenantEnabled: false, organizationAvailable: false };
+    const drafts = Array.from({ length: 21 }, (_, i) => ({
+      ...local, id: `draft-${i}`, name: `本人草稿 ${i}`, authoredByMe: true, hasDraft: true,
+      published: false, enabled: true,
+    }));
+    const library = Array.from({ length: 21 }, (_, i) => ({
+      ...(i === 0 ? { ...offer, tenantEnabled: true } : local),
+      id: `available-${i}`, name: `已启用条目 ${i}`, enabled: true, organizationAvailable: true,
+    }));
+    const offers = Array.from({ length: 21 }, (_, i) => ({
+      ...offer, id: `offer-${i}`, name: `可启用条目 ${i}`,
+    }));
+    const all = [
+      { ...local, id: "disabled", name: "已停用的组织条目" },
+      ...drafts.flatMap((draft, i) => [draft, library[i]!, offers[i]!]),
+    ];
+    const views = { all, drafts, library, public: offers };
+    const requests: URL[] = [];
+    const { errors } = await setupCatalog(page, url => {
+      requests.push(url);
+      const params = url.searchParams;
+      const data = views[params.get("view") as keyof typeof views];
+      const offset = Number(params.get("cursor") ?? 0);
+      return {
+        entries: data?.slice(offset, offset + 20) ?? [],
+        nextCursor: data && offset + 20 < data.length ? String(offset + 20) : null,
+      };
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/org-admin/${kind}?screen=manage`);
+    const prefix = `org-author-${kind}`;
+    const rows = page.getByTestId(`${prefix}-list`).locator("button[data-entry]");
+    const detail = page.getByTestId(`${prefix}-detail`);
+    const edit = detail.getByRole("button", { name: "编辑", exact: true });
+    const enable = detail.getByRole("button", { name: "为本组织启用", exact: true });
+    const disable = detail.getByRole("button", { name: "停用", exact: true });
+    for (const [view, label] of [
+      ["all", "全部条目"], ["drafts", "我的草稿"], ["library", "本组织可用"], ["public", "可启用目录"],
+    ] as const) {
+      const tab = page.getByRole("button", { name: label, exact: true });
+      if (view !== "all") await tab.click();
+      await expect(tab).toHaveAttribute("aria-pressed", "true");
+      const data = views[view];
+      await expect(rows).toHaveCount(20);
+      await expect(rows.first()).toContainText(data[0]!.name);
+      await expect(page.getByTestId(`${prefix}-search`)).toBeVisible();
+      if (view === "all" || view === "drafts") {
+        await rows.filter({ hasText: drafts[0]!.name }).click();
+        await expect(edit).toBeVisible();
+        await expect(enable).toHaveCount(0);
+      }
+      if (view === "all" || view === "library") {
+        await rows.filter({ hasText: library[0]!.name }).click();
+        await expect(disable).toBeVisible();
+        await expect(edit).toHaveCount(0);
+      }
+      if (view === "all" || view === "public") {
+        await rows.filter({ hasText: offers[0]!.name }).click();
+        await expect(enable).toBeVisible();
+        await expect(edit).toHaveCount(0);
+      }
+      if (view === "drafts") await expect(page.getByTestId(`${prefix}-source`)).toHaveCount(0);
+      for (let offset = 20; offset < data.length; offset += 20) {
+        await rows.last().scrollIntoViewIfNeeded();
+        await expect(rows).toHaveCount(Math.min(offset + 20, data.length));
+      }
+      await expect(rows).toContainText(data.map(row => row.name));
+      await expect(page.getByRole("button", { name: "加载更多", exact: true })).toHaveCount(0);
+      expect(requests.filter(url => url.searchParams.get("view") === view && url.searchParams.has("cursor"))
+        .map(url => url.searchParams.get("cursor"))).toEqual(view === "all" ? ["20", "40", "60"] : ["20"]);
+    }
+    for (const url of requests) {
+      expect(url.pathname).toBe(orgListPath);
+      expect(url.searchParams.get("kind")).toBe(kind);
+      expect(url.searchParams.get("limit")).toBe("20");
+      expect(url.searchParams.has("orgId")).toBe(false);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test(`platform ${kind === "agent" ? "Agent" : "Skill"} tabs fetch independent 20-item pages and append on scroll`, async ({ page }) => {
+    await verifyPlatformPagination(page, kind);
+  });
+}
+
+async function verifyPlatformPagination(page: Page, kind: "agent" | "skill") {
+  const platformLabel = kind === "skill" ? "平台技能" : "平台助手";
   const requests: URL[] = [];
   const { errors } = await setupCatalog(page, url => {
     requests.push(url);
@@ -300,35 +357,37 @@ test("platform Skill tabs fetch independent 20-item pages and append on scroll",
       const counts = { pending: 1, approved: 19, rejected: 1 };
       if (params.has("countsOnly")) return { entries: [], nextCursor: null, counts };
       const entries = indexes.map(i => ({
-        id: `submission-${i}`, kind: "skill", orgId: `org-${i}`, submittedBy: `author-${i}`,
-        entityId: `skill-${i}`, versionId: `v-${i}`,
+        id: `submission-${i}`, kind, orgId: `org-${i}`, submittedBy: `author-${i}`,
+        entityId: `${kind}-${i}`, versionId: `v-${i}`,
         submittedAt: "2026-12-18T12:00:00Z",
         status: i === 1 ? "pending" : i === 21 ? "rejected" : "approved",
         reviewedAt: i === 1 ? null : "2026-12-19T12:00:00Z",
         reviewedBy: i === 1 ? null : "reviewer",
         rejectionReason: i === 21 ? "请补充说明" : null,
-        definition: { kind: "skill", input: {
-          name: `送审技能 ${i}`, stableName: `submitted-${i}`, description: "审核", content: "说明",
-        } },
+        definition: { kind, input: kind === "skill"
+          ? { name: `送审技能 ${i}`, stableName: `submitted-${i}`, description: "审核", content: "技能正文" }
+          : { name: `送审助手 ${i}`, description: "审核", instructions: "助手指令", modelId: null },
+        },
       }));
       return { entries, nextCursor, counts };
     }
     const drafts = params.get("view") === "drafts";
     const entries = indexes.map(i => ({
-      ...entry("skill"), orgId: null, id: `${drafts ? "draft" : "item"}-${i}`,
-      name: `${drafts ? "本人草稿" : "平台技能"} ${i}`, workSkillId: undefined,
+      ...entry(kind), orgId: null, id: `${drafts ? "draft" : "item"}-${i}`,
+      name: `${drafts ? "本人草稿" : platformLabel} ${i}`, workSkillId: undefined,
       authoredByMe: drafts, published: !drafts, hasDraft: drafts,
     }));
     return { entries, nextCursor };
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/platform-admin/skill?screen=manage");
-  const rows = page.getByTestId("platform-skill-list").locator("button[data-entry]");
+  await page.goto(`/platform-admin/${kind}?screen=manage`);
+  const rows = page.getByTestId(`platform-${kind}-list`).locator("button[data-entry]");
   const reviews = page.getByRole("button", { name: "发布审核", exact: true });
-  for (const prefix of ["平台技能", "本人草稿"]) {
+  for (const prefix of [platformLabel, "本人草稿"]) {
     if (prefix === "本人草稿") await page.getByRole("button", { name: "我的草稿", exact: true }).click();
     await expect(rows).toHaveCount(20);
     await expect(rows.first()).toContainText(`${prefix} 1`);
+    if (prefix === "本人草稿") await expect(page.getByTestId(`platform-${kind}-source`)).toHaveCount(0);
     await expect(reviews).toContainText("1");
     await rows.last().scrollIntoViewIfNeeded();
     await expect(rows).toHaveCount(21);
@@ -337,7 +396,9 @@ test("platform Skill tabs fetch independent 20-item pages and append on scroll",
   await reviews.click();
   const submissions = page.getByRole("article");
   await expect(submissions).toHaveCount(20);
+  await expect(page.getByRole("button", { name: "全部状态", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(submissions.first()).toContainText("author-1");
+  await expect(submissions.first()).toContainText(kind === "skill" ? "技能正文" : "助手指令");
   await expect(submissions.last()).toContainText("org-20");
   await submissions.last().scrollIntoViewIfNeeded();
   await expect(submissions).toHaveCount(21);
@@ -346,7 +407,7 @@ test("platform Skill tabs fetch independent 20-item pages and append on scroll",
   await expect(page.getByRole("button", { name: "加载更多", exact: true })).toHaveCount(0);
   const pages = requests.filter(url => !url.searchParams.has("countsOnly"));
   for (const url of requests) {
-    expect(url.searchParams.get("kind")).toBe("skill");
+    expect(url.searchParams.get("kind")).toBe(kind);
     expect(url.searchParams.has("orgId")).toBe(false);
   }
   for (const { searchParams } of pages) {
@@ -361,4 +422,4 @@ test("platform Skill tabs fetch independent 20-item pages and append on scroll",
     ["/platform/ai-catalog/reviews", null, "page-2"],
   ]);
   expect(errors).toEqual([]);
-});
+}

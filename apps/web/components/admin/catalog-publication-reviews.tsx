@@ -7,8 +7,7 @@ import { CatalogLoadMore } from "./catalog-load-more";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 import {
-  listPublicationReviews,
-  listSkillReviews,
+  listCatalogReviews,
   type SkillReviewPage,
   decidePublicationReview,
   type PublicationReview,
@@ -53,32 +52,27 @@ export function CatalogReviewAudit({ audit }: { audit: ReviewAudit }) {
 export function CatalogPublicationReviews({ kind }: { kind: AiCatalogKind }) {
   const { t } = useI18n();
   const [rows, setRows] = React.useState<PublicationReview[]>([]);
-  const skill = kind === "skill";
   type Filter = PublicationReview["status"] | "all";
-  const [status, setStatus] = React.useState<Filter>(skill ? "all" : "pending");
+  const [status, setStatus] = React.useState<Filter>("all");
   const [counts, setCounts] = React.useState<SkillReviewPage["counts"] | null>(null);
   const [cursor, setCursor] = React.useState<string | null>(null);
   const request = React.useRef(0);
   const invalidate = React.useCallback(() => { request.current++; }, []);
-  const [busy, setBusy] = React.useState(true);
+  const [activity, setActivity] = React.useState<"loading" | "deciding" | null>("loading");
+  const busy = activity !== null;
   const [query, setQuery] = React.useState("");
   const [notice, setNotice] = React.useState<ReviewDecision["decision"] | null>(null);
-  const [error, setError] = React.useState<{ cause: unknown } | null>(null);
+  const [error, setError] = React.useState<{ cause: unknown; after?: string } | null>(null);
   const [reasons, setReasons] = React.useState<Record<string, string>>({});
   const [revision, setRevision] = React.useState(0);
-  const search = skill ? query.trim() : "";
-  const serverStatus = skill && status !== "all" ? status : undefined;
+  const search = query.trim();
+  const serverStatus = status !== "all" ? status : undefined;
   const load = React.useCallback(async (after?: string) => {
     const id = ++request.current;
-    setBusy(true);
+    setActivity("loading");
     setError(null);
     try {
-      if (!skill) {
-        const value = await listPublicationReviews();
-        if (id === request.current) setRows(value);
-        return;
-      }
-      const page = await listSkillReviews({ status: serverStatus, search: search || undefined, cursor: after });
+      const page = await listCatalogReviews(kind, { status: serverStatus, search: search || undefined, cursor: after });
       if (id !== request.current) return;
       setCounts(page.counts);
       setRows(previous => {
@@ -89,14 +83,15 @@ export function CatalogPublicationReviews({ kind }: { kind: AiCatalogKind }) {
       });
       setCursor(page.nextCursor === after ? null : page.nextCursor);
     } catch (cause) {
-      if (id === request.current) setError({ cause });
+      if (id === request.current) setError({ cause, after });
     } finally {
-      if (id === request.current) setBusy(false);
+      if (id === request.current) setActivity(null);
     }
-  }, [skill, serverStatus, search]);
+  }, [kind, serverStatus, search]);
   React.useEffect(() => {
-    setBusy(true);
+    setActivity("loading");
     setRows([]);
+    setCounts(null);
     setCursor(null);
     setError(null);
     const timer = search ? window.setTimeout(() => void load(), 250) : undefined;
@@ -108,11 +103,13 @@ export function CatalogPublicationReviews({ kind }: { kind: AiCatalogKind }) {
   }, [load, search, revision, invalidate]);
   async function decide(id: string, decision: ReviewDecision) {
     if (busy) return;
-    setBusy(true);
+    const ticket = ++request.current;
+    setActivity("deciding");
     setNotice(null);
     setError(null);
     try {
       await decidePublicationReview(id, decision);
+      if (ticket !== request.current) return;
       setReasons((current) => {
         const next = { ...current };
         delete next[id];
@@ -122,23 +119,14 @@ export function CatalogPublicationReviews({ kind }: { kind: AiCatalogKind }) {
       setRows(current => current.filter(row => row.id !== id));
       setRevision(value => value + 1);
     } catch (cause) {
+      if (ticket !== request.current) return;
       setError({ cause });
-      setBusy(false);
+      setActivity(null);
     }
   }
-  const terms = query.trim().toLowerCase().normalize("NFKC").split(/\s+/u);
-  const matches = skill ? rows : rows.filter(row => {
-    if (row.kind !== kind) return false;
-    const text = [row.definition.input.name, row.submittedBy, row.orgId, row.versionId, row.entityId]
-      .join(" ").toLowerCase().normalize("NFKC");
-    return terms.every(term => text.includes(term));
-  });
-  const filtered = skill ? rows : matches.filter(row => row.status === status);
-  const states = ["pending", "approved", "rejected"] as const;
-  const options: readonly Filter[] = skill ? ["all", ...states] : states;
+  const options: readonly Filter[] = ["all", "pending", "approved", "rejected"];
   const count = (value: Filter) => {
-    if (!skill) return matches.filter(row => row.status === value).length;
-    if (!counts) return 0;
+    if (!counts) return "—";
     return value === "all" ? counts.pending + counts.approved + counts.rejected : counts[value];
   };
   const label = (value: Filter) => t(value === "all" ? "aiCatalog.statuses"
@@ -150,11 +138,12 @@ export function CatalogPublicationReviews({ kind }: { kind: AiCatalogKind }) {
         <Button variant="outline" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t("adminCommon.refresh")}</Button>
       </header>
       <Input aria-label={t("aiCatalog.reviewSearch")} placeholder={t("aiCatalog.reviewSearch")}
-        type="search" maxLength={skill ? 500 : undefined} value={query} onChange={event => setQuery(event.target.value)} />
+        type="search" maxLength={500} disabled={activity === "deciding"} value={query} onChange={event => setQuery(event.target.value)} />
       <div className="flex flex-wrap gap-2">
         {options.map((value) => (
           <Button
             key={value}
+            disabled={activity === "deciding"}
             aria-pressed={value === status}
             variant={value === status ? "primary" : "outline"}
             size="sm"
@@ -168,23 +157,23 @@ export function CatalogPublicationReviews({ kind }: { kind: AiCatalogKind }) {
       {error && (
         <p role="alert">
           {aiCatalogFailureText(error.cause, t)}{" "}
-          <Button onClick={() => setRevision((value) => value + 1)}>
+          <Button onClick={() => error.after ? void load(error.after) : setRevision((value) => value + 1)}>
             {t("adminCommon.retry")}
           </Button>
         </p>
       )}
       {busy && !rows.length && <p role="status">{t("aiCatalog.reviewLoading")}</p>}
       {notice && <p role="status">{t(notice === "approve" ? "aiCatalog.reviewApproved" : "aiCatalog.reviewReturned")}</p>}
-      {!error && !busy && !filtered.length && (
+      {!error && !busy && !rows.length && (
         <p className="rounded-card border border-dashed p-6 text-13 text-muted-foreground">
           {t(query.trim() ? "aiCatalog.noMatch" : "aiCatalog.reviewEmpty")}
         </p>
       )}
-      {filtered.map((row) => (
+      {rows.map((row) => (
         <article key={row.id} className="min-w-0 space-y-3 break-words rounded-card border p-4 text-13">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-16 font-semibold">{row.definition.input.name}</h3>
-            {skill && <span className="rounded-control bg-muted px-2 py-1 text-12">{label(row.status)}</span>}
+            <span className="rounded-control bg-muted px-2 py-1 text-12">{label(row.status)}</span>
           </div>
           <p>{row.definition.input.description}</p>
           <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control bg-muted p-3" tabIndex={0}>

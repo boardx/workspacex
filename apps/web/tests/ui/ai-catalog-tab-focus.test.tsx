@@ -13,7 +13,9 @@ vi.mock("@/components/session/session-provider", () => ({
 vi.mock("@/lib/ai-catalog-admin", () => {
   const list = async () => ({ entries: [], nextCursor: null });
   return {
-    listPublicationReviews: async () => [],
+    listCatalogReviews: async () => ({
+      entries: [], nextCursor: null, counts: { pending: 0, approved: 0, rejected: 0 },
+    }),
     listPlatformAiCatalog: list,
     authorCatalog: () => ({ list }),
     listPublicAiCatalog: list,
@@ -43,7 +45,7 @@ it("keeps keyboard focus across the platform list, drafts and reviews", async ()
   await activate("全部条目");
 });
 
-it("keeps focus when the organization Skill tab bar moves in and out of the catalog", async () => {
+it("keeps focus across organization Skill catalog filters", async () => {
   window.history.replaceState({}, "", "/org-admin/skill?org=org-a");
   render(
     <AiCatalogWorkspace scope="organization" orgId="org-a" kind="skill">
