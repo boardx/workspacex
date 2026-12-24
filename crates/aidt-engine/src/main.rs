@@ -1,5 +1,6 @@
 mod forma;
 mod image;
+mod interview_quote;
 mod isolation_guard;
 mod model_aliases;
 mod models;
@@ -11,6 +12,7 @@ mod pdf;
 mod persona_iteration;
 mod report_provenance;
 mod store;
+mod top3;
 mod voice;
 mod workflow;
 mod wsx_policy;
@@ -786,6 +788,55 @@ async fn api_models_delete(
     }
 }
 
+// In the embedded Mac client, WKWebView's second, blob-based download can
+// block its main thread. Save the rendered bytes directly, without replacing
+// any file already in Downloads. Only report a path after the write succeeds.
+fn save_download_copy(dir: &Path, filename: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::{Error, ErrorKind, Write};
+    let name = Path::new(filename);
+    if name.file_name().and_then(|s| s.to_str()) != Some(filename)
+        || !filename.to_ascii_lowercase().ends_with(".pdf")
+        || !bytes.starts_with(b"%PDF-")
+    {
+        return Err(Error::from(ErrorKind::InvalidInput));
+    }
+    let stem = &filename[..filename.len() - 4];
+    for n in 0..1000 {
+        let path = if n == 0 {
+            dir.join(filename)
+        } else {
+            dir.join(format!("{stem} ({n}).pdf"))
+        };
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+                    let _ = fs::remove_file(&path);
+                    return Err(e);
+                }
+                return Ok(path);
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::from(ErrorKind::AlreadyExists))
+}
+
+#[test]
+fn report_download_never_replaces_an_existing_file() {
+    let dir = std::env::temp_dir().join(format!("aidt-export-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&dir).unwrap();
+    let first = save_download_copy(&dir, "报告.pdf", b"%PDF-first").unwrap();
+    let second = save_download_copy(&dir, "报告.pdf", b"%PDF-second").unwrap();
+    assert_eq!(fs::read(&first).unwrap(), b"%PDF-first");
+    assert_eq!(second, dir.join("报告 (1).pdf"));
+    assert_eq!(fs::read(second).unwrap(), b"%PDF-second");
+    assert!(save_download_copy(&dir, "../escape.pdf", b"%PDF-").is_err());
+    assert!(save_download_copy(&dir, "invalid.pdf", b"error").is_err());
+    assert!(save_download_copy(&dir.join("missing"), "error.pdf", b"%PDF-").is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
 async fn api_export_pdf(
     State(state): State<Arc<AppState>>,
     Json(body): Json<Value>,
@@ -823,6 +874,7 @@ async fn api_export_pdf(
 
     match res {
         Ok(Ok(bytes)) => {
+            let mut project_pdf = None;
             if let Some(ws_id) = workshop_id {
                 let safe_ws: String = ws_id
                     .chars()
@@ -830,12 +882,31 @@ async fn api_export_pdf(
                     .collect();
                 if !safe_ws.is_empty() {
                     let dir = state.store.output_dir.join(safe_ws);
-                    let _ = fs::create_dir_all(&dir);
-                    let _ = fs::write(dir.join(&safe_name), &bytes);
+                    let path = dir.join(&safe_name);
+                    if fs::create_dir_all(&dir).and_then(|_| fs::write(&path, &bytes)).is_ok() {
+                        project_pdf = Some(path);
+                    }
                 }
             }
             let encoded = utf8_percent_encode(&safe_name, NON_ALPHANUMERIC).to_string();
             let mut headers = HeaderMap::new();
+            if cfg!(target_os = "macos") && is_embedded_mode()
+                && body.get("saveToDownloads").and_then(Value::as_bool) == Some(true)
+            {
+                let home = std::env::var_os("HOME").map(PathBuf::from);
+                let saved = home.as_ref().filter(|_| !isolation_guard::is_isolated_mode())
+                    .and_then(|h| save_download_copy(&h.join("Downloads"), &safe_name, &bytes).ok())
+                    .or(project_pdf);
+                let Some(path) = saved else {
+                    return json_err(StatusCode::INTERNAL_SERVER_ERROR, "PDF 保存失败，请检查下载和项目目录的写入权限");
+                };
+                let display = home.as_ref().and_then(|h| path.strip_prefix(h).ok())
+                    .map(|rel| Path::new("~").join(rel)).unwrap_or(path);
+                let encoded_path = utf8_percent_encode(&display.to_string_lossy(), NON_ALPHANUMERIC).to_string();
+                if let Ok(value) = HeaderValue::from_str(&encoded_path) {
+                    headers.insert("x-aidt-pdf-path", value);
+                }
+            }
             headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/pdf"));
             headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             if let Ok(cd) = HeaderValue::from_str(&format!(
@@ -4360,6 +4431,9 @@ async fn api_step_action_inner(
     }
     let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("");
     let (model, port) = extract_engine(&body, &ws);
+    // The managed text gateway rejects vision requests and blocks the rest of the job.
+    // Keep the photos and any cached OCR, and send only available text to that model.
+    let try_photo_ocr = !matches!(model.trim(), "" | "workspacex-cloud");
     if let Some(lang) = body
         .pointer("/engine/lang")
         .or_else(|| body.get("lang"))
@@ -4617,14 +4691,14 @@ async fn api_step_action_inner(
                 format!(
                     "You are a Design Thinking empathy coach. Students are building a Participant Discovery Card for \"{interviewee}\" (Topic: {topic}).\n\
                     Raw interview transcript:\n\"\"\"\n{transcript}\n\"\"\"\n\n\
-                    Pick the ONE verbatim quote that best reveals the user's authentic emotion, friction point, or underlying need, and explain in Socratic, beginner-friendly English WHY this quote matters (2-3 sentences guiding them to uncover the deeper need without writing the whole card for them).\n\
+                    Copy ONE continuous answer by the participant exactly, excluding speaker labels and interviewer questions. Choose the answer that best reveals the user's authentic emotion, friction point, or underlying need, and explain in Socratic, beginner-friendly English WHY this quote matters (2-3 sentences guiding them to uncover the deeper need without writing the whole card for them).\n\
                     Return strict JSON: {{\"quote\":\"exact verbatim quote\",\"reason\":\"coaching explanation\"}}"
                 )
             } else {
                 format!(
                     "你是设计思维共情教练。学生正在给受访者「{interviewee}」制作用户发现卡（主题：{topic}）。\n\
                     以下是访谈原始记录：\n\"\"\"\n{transcript}\n\"\"\"\n\n\
-                    请帮学生挑出【最能反映用户真实情绪、卡点或深层需求的 1 句受访者原话】，并用启发式的语气向零基础学生解释【为什么这句话最重要】（60-100字，引导他思考背后的需求，不要直接替他写完整发现卡）。\n\
+                    请从受访者的回答中逐字连续摘录一句最能反映情绪、卡点或深层需求的原话（排除采访者提问和说话人标签，禁止改写、拼接或编造），并用启发式的语气向零基础学生解释【为什么这句话最重要】（60-100字，引导他思考背后的需求，不要直接替他写完整发现卡）。\n\
                     请严格返回 JSON：{{\"quote\":\"受访者原话\",\"reason\":\"为什么选这一句的启发式解释\"}}"
                 )
             };
@@ -4633,62 +4707,32 @@ async fn api_step_action_inner(
             } else {
                 "You are a Design Thinking empathy coach. Return valid JSON with keys `quote` and `reason` in Chinese."
             };
-            let mut suggested_quote = String::new();
-            let mut reason = String::new();
-            let mut ai_powered = false;
-            if let Ok(raw) = ollama::generate_text(
+            let cloud = cloud_llm::active_context().is_some() || wsx_policy::load_active_policy().use_cloud;
+            let generated = ollama::generate_json(
                 &model,
                 port,
                 sys_hint,
                 &prompt,
-                None,
+                interview_quote::schema(),
                 0.35,
                 320,
             )
-            .await
-            {
-                let parsed_opt: Option<Value> = serde_json::from_str::<Value>(raw.trim()).ok().or_else(|| {
-                    let s = raw.find('{')?;
-                    let e = raw.rfind('}')?;
-                    if e > s { serde_json::from_str::<Value>(&raw[s..=e]).ok() } else { None }
-                });
-                if let Some(parsed) = parsed_opt {
-                    suggested_quote = parsed
-                        .get("quote")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .trim()
-                        .trim_matches(|c| matches!(c, '「' | '」' | '"' | '\'' | '“' | '”'))
-                        .to_string();
-                    reason = parsed
-                        .get("reason")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .trim()
-                        .to_string();
-                    if !suggested_quote.is_empty() {
-                        ai_powered = true;
-                    }
-                }
-            }
-            if suggested_quote.is_empty() {
-                let first_sent = transcript
-                    .split(|c| matches!(c, '。' | '！' | '？' | '\n' | '!' | '?' | '.'))
-                    .map(|s| s.trim())
-                    .find(|s| s.chars().count() >= 6)
-                    .unwrap_or(transcript.trim());
-                suggested_quote = first_sent.chars().take(120).collect();
-            }
-            if reason.is_empty() {
-                reason = if is_en {
-                    "This quote directly reveals a concrete friction point or emotional tension in a real moment — ask yourself: why did they react this way, and what underlying job were they really trying to get done?".to_string()
-                } else {
-                    "这句话直接暴露了用户在真实情境里的具体困扰或情绪波动——你可以顺着这句话追问：他当时为什么会这样说？背后真正想完成什么事？".to_string()
-                };
-            }
+            .await;
             if let Some(msg) = cloud_llm::active_block_error() {
                 return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
             }
+            let Some((suggested_quote, reason, ai_powered)) =
+                interview_quote::hint(&transcript, generated.as_ref().ok(), cloud, is_en)
+            else {
+                return json_err(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    if is_en {
+                        "Could not verify a participant quote and explanation. Check the transcript and speaker labels, then retry."
+                    } else {
+                        "未找到可核对的受访者原话和分析。请检查转写中的问答标记后重试。"
+                    },
+                );
+            };
             return Json(json!({
                 "ok": true,
                 "quote": suggested_quote,
@@ -6458,7 +6502,7 @@ async fn api_step_action_inner(
                     } else {
                         "这是一张 Crazy 8s 八宫格速写纸（4列×2行，共8个独立格子）。请按从左到右、从上到下的顺序，仔细识别并提取出全部 8 个独立创意（每格提炼为一句简明中文：创意标题 + 核心做法）。严格每行输出 1 条，共 8 行，不要编造不存在的内容；若某格为空白可标注「空白格」。"
                     };
-                    let raw = if !bg_model.trim().is_empty() {
+                    let raw = if try_photo_ocr {
                         ollama::analyze_image(
                             &bg_model,
                             port,
@@ -6478,7 +6522,8 @@ async fn api_step_action_inner(
                         .filter(|l| !l.is_empty() && !l.contains("空白格") && !l.eq_ignore_ascii_case("blank"))
                         .take(8)
                         .collect();
-                    if extracted.is_empty() {
+                    let recognized = extracted.len();
+                    if recognized == 0 {
                         extracted = (1..=8)
                             .map(|n| {
                                 if bg_is_en {
@@ -6523,12 +6568,14 @@ async fn api_step_action_inner(
                     if let Some(notes) = latest_ws.pointer_mut("/steps/3/notes").and_then(|v| v.as_array_mut()) {
                         notes.push(json!({
                             "value": if bg_is_en { format!("📷 Uploaded Crazy 8s Sketch Sheet: {name}") } else { format!("📷 上传 Crazy 8s 八宫格速写纸：{name}") },
-                            "reply": if bg_is_en {
+                            "reply": if recognized == 0 {
+                                (if bg_is_en { "Sketch archived without text recognition." } else { "已归档速写纸原图，未识别出文字。" }).to_string()
+                            } else if bg_is_en {
                                 format!("Recognized {} ideas from your Crazy 8s sketch sheet and added them to the idea pool:\n{}", extracted.len(), extracted.iter().enumerate().map(|(i, s)| format!("{}. {s}", i + 1)).collect::<Vec<_>>().join("\n"))
                             } else {
                                 format!("已从八宫格速写纸中识别并保留 {} 个独立创意，并同步加入创意池：\n{}", extracted.len(), extracted.iter().enumerate().map(|(i, s)| format!("{}. {s}", i + 1)).collect::<Vec<_>>().join("\n"))
                             },
-                            "aiPowered": !raw.trim().is_empty(),
+                            "aiPowered": recognized > 0,
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
@@ -6540,7 +6587,7 @@ async fn api_step_action_inner(
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
                         return;
                     }
-                    set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws, "count": extracted.len() } }));
+                    set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws, "count": recognized } }));
                 });
                 return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
             }
@@ -6629,6 +6676,15 @@ async fn api_step_action_inner(
                             { "id": "top-3", "rank": 3, "photoDataUrl": "", "photoName": "", "rawInput": "", "title": "", "source": "", "description": "", "usageScenario": "", "hmwFit": "", "validationGoal": "" }
                         ]);
                     }
+                    let Ok(fixed) = top3::rankings(&mut latest_ws["steps"][3], &raw_inputs) else {
+                        let error = if bg_is_en {
+                            "The vote order is unclear. Enter the three ideas in rank order before generating cards."
+                        } else {
+                            "录音中的票数或名次不明确，请按名次填写三条创意后重新生成。"
+                        };
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": error }));
+                        return;
+                    };
                     let mut slot_ocr: Vec<String> = Vec::with_capacity(4);
                     // Support 1 combined photo containing all 3 voted best ideas!
                     let combined_photo = latest_ws
@@ -6636,7 +6692,7 @@ async fn api_step_action_inner(
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_string();
-                    if !combined_photo.is_empty() && !bg_model.trim().is_empty() {
+                    if try_photo_ocr && !combined_photo.is_empty() {
                         let comb_ocr = ollama::analyze_image(
                             &bg_model,
                             port,
@@ -6652,17 +6708,12 @@ async fn api_step_action_inner(
                         }
                     }
                     for i in 0..3 {
-                        if let Some(txt) = raw_inputs.get(i) {
-                            if !txt.is_empty() {
-                                latest_ws["steps"][3]["top3Cards"][i]["rawInput"] = json!(txt);
-                            }
-                        }
                         let photo = latest_ws["steps"][3]["top3Cards"][i]
                             .get("photoDataUrl")
                             .and_then(|v| v.as_str())
                             .unwrap_or("")
                             .to_string();
-                        let ocr = if !photo.is_empty() && photo != combined_photo && !bg_model.trim().is_empty() {
+                        let ocr = if try_photo_ocr && !photo.is_empty() && photo != combined_photo {
                             ollama::analyze_image(
                                 &bg_model,
                                 port,
@@ -6676,13 +6727,11 @@ async fn api_step_action_inner(
                         } else {
                             String::new()
                         };
-                        let raw = latest_ws["steps"][3]["top3Cards"][i]
-                            .get("rawInput")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if !raw.is_empty() || !ocr.is_empty() {
-                            slot_ocr.push(format!("第 {} 名创意：文字说明=「{}」；照片识别=「{}」", i + 1, raw, ocr));
+                        if let Some(choice) = &fixed[i] {
+                            slot_ocr.push(format!("#{} title = {}", i + 1, choice.title));
+                        }
+                        if !ocr.is_empty() {
+                            slot_ocr.push(format!("#{} OCR: {}", i + 1, ocr));
                         }
                     }
 
@@ -6702,7 +6751,8 @@ async fn api_step_action_inner(
                                 .enumerate()
                                 .map(|(ri, log)| {
                                     let t = log.get("title").and_then(|v| v.as_str()).unwrap_or("头脑风暴");
-                                    let s = log.get("summary").and_then(|v| v.as_str()).unwrap_or("");
+                                    let s = log.get("transcript").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                                        .or_else(|| log.get("summary").and_then(|v| v.as_str())).unwrap_or("");
                                     format!("【第 {} 轮 · {}】\n{}", ri + 1, t, s)
                                 })
                                 .collect()
@@ -6711,10 +6761,10 @@ async fn api_step_action_inner(
                     let round_reports_block = if round_reports.is_empty() {
                         String::new()
                     } else {
-                        format!("\n各轮次录音总结报告：\n{}\n", round_reports.join("\n\n"))
+                        format!("\n各轮讨论记录：\n{}\n", round_reports.join("\n\n"))
                     };
 
-                    let schema = json!({
+                    let mut schema = json!({
                         "type": "object",
                         "required": ["cards"],
                         "additionalProperties": false,
@@ -6737,29 +6787,33 @@ async fn api_step_action_inner(
                             }
                         }
                     });
+                    if fixed.iter().all(Option::is_some) {
+                        schema["properties"]["cards"]["items"]["properties"]["title"]["enum"] =
+                            json!(fixed.iter().flatten().map(|c| &c.title).collect::<Vec<_>>());
+                    }
                     let prompt = if bg_is_en {
                         format!(
-                            "Based on the brainstorming discussion summaries, offline voted Top 3 materials, current HMW, and idea pool, synthesize 3 distinct, concrete Candidate Idea Prototype Cards in English (for comparison and selection before Step 05 Prototyping):\n\
+                            "Keep every supplied #1–3 title verbatim at its rank. Do not infer votes or claim photos were provided. Based on the team transcripts, submissions, current HMW, and idea pool, synthesize 3 distinct, concrete Candidate Idea Prototype Cards in English (for comparison and selection before Step 05 Prototyping):\n\
                             - Project Topic: {title}\n\
                             - HMW Question: {hmw}\n\
                             {round_reports_block}\
                             - Top 3 Raw Submissions:\n{}\n\
                             - Full Idea Pool:\n{}\n\
                             - Discussion Context: {ctx}\n\n\
-                            Return strictly 3 cards, each with: title (concise concept name), source (e.g. \"Round 1 Crazy 8s + Team Brainstorm\"), description (core concept & prototype form), usageScenario (concrete step-by-step user flow), hmwFit (how it addresses the HMW), validationGoal (key hypothesis to test).",
+                            Return strictly 3 cards, each with: title (concise concept name), source (actual idea source), description (core concept & prototype form), usageScenario (concrete step-by-step user flow), hmwFit (how it addresses the HMW), validationGoal (key hypothesis to test).",
                             slot_ocr.join("\n"),
                             sketches.join("; ")
                         )
                     } else {
                         format!(
-                            "请根据本步各轮次头脑风暴录音总结报告、小组线下投票 Top 3 材料、本轮 HMW 与全部创意池，提炼并生成 3 个方向清晰、差异明显的「候选创意原型卡」（每张清晰具体、可供用户在右侧对比并挑选 1 个直接进入第 05 步原型制作）：\n\
+                            "必须按提交顺序逐字保留已指定的 #1–3 title 和名次，禁止替换、合并、推测票数或声称上传照片。请根据原始讨论转写、提交材料、本轮 HMW 与创意池，提炼并生成 3 个方向清晰、差异明显的「候选创意原型卡」（每张清晰具体、可供用户在右侧对比并挑选 1 个直接进入第 05 步原型制作）：\n\
                             - 项目主题：{title}\n\
                             - HMW 命题：{hmw}\n\
                             {round_reports_block}\
                             - Top 3 原始提交：\n{}\n\
                             - 全部创意池参考：{}\n\
                             - 讨论上下文：{ctx}\n\n\
-                            严格输出 3 张卡片，每张必须包含：title（创意原型名称，10-24字）、source（创意来源，如「第1轮 Crazy 8s + 第2轮集体风暴」）、description（核心创意概念与原型形态描述，45-90字）、usageScenario（具体使用场景与分步使用过程，50-100字）、hmwFit（如何回应本轮 HMW，25-50字）、validationGoal（最想验证什么，20-45字）。",
+                            严格输出 3 张卡片，每张必须包含：title（保留指定名称）、source（实际创意来源）、description（核心创意概念与原型形态描述，45-90字）、usageScenario（具体使用场景与分步使用过程，50-100字）、hmwFit（如何回应本轮 HMW，25-50字）、validationGoal（最想验证什么，20-45字）。",
                             slot_ocr.join("\n"),
                             sketches.join("；")
                         )
@@ -6774,16 +6828,12 @@ async fn api_step_action_inner(
                         None
                     };
 
+                    let mut ai_powered = false;
                     for i in 0..3 {
-                        let c = parsed_cards.as_ref().and_then(|a| a.get(i));
-                        let raw_fallback = latest_ws["steps"][3]["top3Cards"][i]
-                            .get("rawInput")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .trim()
-                            .to_string();
+                        let c = top3::matching_card(parsed_cards.as_deref().unwrap_or_default(), &fixed, i);
+                        ai_powered |= c.is_some();
+                        let raw_fallback = fixed[i].as_ref().map(|v| v.title.clone()).unwrap_or_default();
                         let t_str = c.and_then(|x| x.get("title")).and_then(|v| v.as_str()).unwrap_or("").trim();
-                        let s_str = c.and_then(|x| x.get("source")).and_then(|v| v.as_str()).unwrap_or("").trim();
                         let d_str = c.and_then(|x| x.get("description")).and_then(|v| v.as_str()).unwrap_or("").trim();
                         let u_str = c.and_then(|x| x.get("usageScenario")).and_then(|v| v.as_str()).unwrap_or("").trim();
                         let h_str = c.and_then(|x| x.get("hmwFit")).and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -6798,12 +6848,13 @@ async fn api_step_action_inner(
                         } else {
                             format!("Top {} 优选创意方案", i + 1)
                         });
-                        latest_ws["steps"][3]["top3Cards"][i]["source"] = json!(if !s_str.is_empty() {
-                            s_str
-                        } else if bg_is_en {
-                            "Team Vote Top 3 (Crazy 8s + Brainstorming)"
-                        } else {
-                            "线下小组投票 Top 3（Crazy 8s + 集体风暴）"
+                        latest_ws["steps"][3]["top3Cards"][i]["source"] = json!(match &fixed[i] {
+                            Some(top3::Choice { votes: Some(n), .. }) if bg_is_en => format!("Recorded vote · {n} votes"),
+                            Some(top3::Choice { votes: Some(n), .. }) => format!("录音投票 · {n} 票"),
+                            Some(_) if bg_is_en => "Team entry".to_string(),
+                            Some(_) => "小组填写".to_string(),
+                            None if bg_is_en => "Workshop materials".to_string(),
+                            None => "工作坊材料".to_string(),
                         });
                         latest_ws["steps"][3]["top3Cards"][i]["description"] = json!(if !d_str.is_empty() {
                             d_str.to_string()
@@ -6839,13 +6890,13 @@ async fn api_step_action_inner(
 
                     if let Some(notes) = latest_ws.pointer_mut("/steps/3/notes").and_then(|v| v.as_array_mut()) {
                         notes.push(json!({
-                            "value": if bg_is_en { "✨ AI synthesized Top 3 Candidate Idea Cards" } else { "✨ AI 优化生成 3 张独立创意描述卡（Top 3）" },
+                            "value": if bg_is_en { "Top 3 Candidate Idea Cards" } else { "3 张创意描述卡（Top 3）" },
                             "reply": if bg_is_en {
-                                "Generated 3 structured Top 3 Idea Cards from your voted photos and discussion notes! Compare them as a team and select 1 concept to carry into Step 05 Prototyping."
+                                "Prepared three idea cards. Compare them as a team and select 1 concept to carry into Step 05 Prototyping."
                             } else {
-                                "已根据小组线下投票的 Top 3 照片与讨论记录，生成 3 张结构化创意描述卡！请小组自主比较并选定其中 1 个创意进入第 05 步原型制作。"
+                                "已整理 3 张创意描述卡。请小组自主比较并选定其中 1 个创意进入第 05 步原型制作。"
                             },
-                            "aiPowered": parsed_cards.is_some(),
+                            "aiPowered": ai_powered,
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
@@ -7252,7 +7303,9 @@ async fn api_step_action_inner(
             if let Some(notes) = ws.pointer_mut(&format!("/steps/{idx}/notes")).and_then(|v| v.as_array_mut()) {
                 notes.push(json!({
                     "value": if is_en { format!("📷 Uploaded whiteboard / sticky-note photo: {name}") } else { format!("📷 已上传线下白板/便利贴照片：{name}") },
-                    "reply": if is_en {
+                    "reply": if !try_photo_ocr {
+                        if is_en { "Photo archived for reference without text recognition." } else { "照片已作为参考资料归档，未进行文字识别。" }
+                    } else if is_en {
                         "Archived your team's whiteboard & sticky-note photo! AI is recognizing text and key points in the background — feel free to upload more or continue."
                     } else {
                         "已归档小组线下白板与便利贴照片！AI 正在后台识别照片中的文字与便利贴要点，你可以继续上传或进入下一步。"
@@ -7264,7 +7317,7 @@ async fn api_step_action_inner(
 
             // Run Vision OCR + field backfill asynchronously in the background so photo upload
             // returns immediately (<200ms) and never hits macOS WKWebView's 60s request timeout.
-            if !model.trim().is_empty() {
+            if try_photo_ocr {
                 let bg_state = state.clone();
                 let bg_ws_id = id.clone();
                 let bg_photo_id = photo_id.clone();
@@ -7416,14 +7469,17 @@ async fn api_step_action_inner(
                 let bg_lang = active_ws_lang.clone();
                 let bg_is_en = is_en;
                 spawn_with_active_cloud(async move {
+                    let stop_if_blocked = || {
+                        let Some(msg) = cloud_llm::active_block_error() else { return false };
+                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
+                        true
+                    };
                     let _permit = vision_semaphore().acquire().await;
                     let Some(mut latest_ws) = bg_state.store.load_workshop(&bg_ws_id) else {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": if bg_is_en { "Workshop not found" } else { "未找到工作坊" } }));
                         return;
                     };
                     latest_ws["engine"]["lang"] = json!(bg_lang);
-                    let (_, max_imgs) = ollama::inspect_model_vision(port, &bg_model).await;
-                    let batch_size = if max_imgs > 0 { max_imgs.min(6) } else { 3 };
 
                     let mut photo_texts: Vec<String> = Vec::new();
                     let mut pending_indices: Vec<usize> = Vec::new();
@@ -7451,13 +7507,13 @@ async fn api_step_action_inner(
                             .to_string();
                         if !existing_ocr.is_empty() {
                             photo_texts.push(existing_ocr);
-                        } else {
+                        } else if try_photo_ocr {
                             let durl = latest_ws
                                 .pointer(&format!("/steps/{idx}/boardPhotos/{pi}/dataUrl"))
                                 .and_then(|v| v.as_str())
                                 .unwrap_or("")
                                 .to_string();
-                            if !durl.is_empty() && !bg_model.trim().is_empty() {
+                            if !durl.is_empty() {
                                 pending_indices.push(pi);
                                 pending_urls.push(durl);
                             }
@@ -7465,6 +7521,8 @@ async fn api_step_action_inner(
                     }
 
                     if !pending_urls.is_empty() {
+                        let (_, max_imgs) = ollama::inspect_model_vision(port, &bg_model).await;
+                        let batch_size = if max_imgs > 0 { max_imgs.min(6) } else { 3 };
                         let total_pending = pending_urls.len();
                         let total_batches = total_pending.div_ceil(batch_size.max(1));
                         for (bi, chunk) in pending_urls.chunks(batch_size.max(1)).enumerate() {
@@ -7503,6 +7561,9 @@ async fn api_step_action_inner(
                                     photo_texts.push(ocr);
                                 }
                             }
+                            if stop_if_blocked() {
+                                return;
+                            }
                         }
                     }
 
@@ -7511,7 +7572,7 @@ async fn api_step_action_inner(
                         json!({
                             "status": "running",
                             "progress": 80,
-                            "message": "正在结合讨论录音与全部白板照片生成 AI 总结…"
+                            "message": if bg_is_en { "Summarizing the discussion notes…" } else { "正在根据讨论记录生成总结…" }
                         }),
                     );
 
@@ -7534,6 +7595,9 @@ async fn api_step_action_inner(
                         port,
                     )
                     .await;
+                    if stop_if_blocked() {
+                        return;
+                    }
                     set_async_job(
                         &bg_job_id,
                         json!({
@@ -7550,6 +7614,9 @@ async fn api_step_action_inner(
                         port,
                     )
                     .await;
+                    if stop_if_blocked() {
+                        return;
+                    }
                     if !filled_keys.is_empty() {
                         if bg_is_en {
                             let en_labels: Vec<&str> = filled_keys.iter().map(|k| workflow::field_label_en(k)).collect();
@@ -7593,10 +7660,6 @@ async fn api_step_action_inner(
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
-                    if let Some(msg) = cloud_llm::active_block_error() {
-                        set_async_job(&bg_job_id, json!({ "status": "error", "error": "cloud_execution_blocked", "message": msg }));
-                        return;
-                    }
                     if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
                         return;
@@ -7629,13 +7692,13 @@ async fn api_step_action_inner(
                     .to_string();
                 if !existing_ocr.is_empty() {
                     photo_texts.push(existing_ocr);
-                } else {
+                } else if try_photo_ocr {
                     let durl = ws
                         .pointer(&format!("/steps/{idx}/boardPhotos/{pi}/dataUrl"))
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_string();
-                    if !durl.is_empty() && !model.trim().is_empty() {
+                    if !durl.is_empty() {
                         if let Ok(ocr) = ollama::analyze_image(
                             &model,
                             port,
@@ -7650,6 +7713,9 @@ async fn api_step_action_inner(
                                 ws["steps"][idx]["boardPhotos"][pi]["ocrText"] = json!(ocr);
                                 photo_texts.push(ocr);
                             }
+                        }
+                        if let Some(msg) = cloud_llm::active_block_error() {
+                            return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
                         }
                     }
                 }
@@ -7673,6 +7739,9 @@ async fn api_step_action_inner(
                 port,
             )
             .await;
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
             let filled_keys = workflow::backfill_fields_from_activity_transcript(
                 &mut ws,
                 idx,
@@ -7681,6 +7750,9 @@ async fn api_step_action_inner(
                 port,
             )
             .await;
+            if let Some(msg) = cloud_llm::active_block_error() {
+                return cloud_blocked_response(StatusCode::FORBIDDEN, msg);
+            }
             if !filled_keys.is_empty() {
                 if is_en {
                     let en_labels: Vec<&str> = filled_keys.iter().map(|k| workflow::field_label_en(k)).collect();

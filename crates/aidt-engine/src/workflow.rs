@@ -3,6 +3,7 @@ use chrono::Utc;
 use serde_json::{json, Map, Value};
 
 mod explicit_fields;
+mod test_preparation;
 use explicit_fields::parse_explicit_fields;
 
 pub const STEP_REQUIRED: [&[&str]; 6] = [
@@ -330,6 +331,16 @@ Return strict JSON with two properties:\n\
             all_keys.join("、")
         )
     };
+    let prompt = if all_keys == STEP_REQUIRED[5] {
+        let constraint = if is_en {
+            "For this stage use verbatim excerpts of the latest message only. Leave unspecified fields empty. Never treat your reply as feedback."
+        } else {
+            "本步字段只摘录本次用户发言中的连续原话，未提及的字段填空字符串，不要将引导师答复填入字段。"
+        };
+        format!("{prompt}\n{constraint}")
+    } else {
+        prompt
+    };
     let sys_prompt = if is_en {
         system_prompt_for_lang("en")
     } else {
@@ -350,6 +361,9 @@ Return strict JSON with two properties:\n\
                         "无" | "未知" | "未提及" | "待补" | "待补充" | "暂无" | "空" | "TBD" | "N/A" | "None" | "Unknown"
                     )
                 {
+                    if all_keys == STEP_REQUIRED[5] && !test_preparation::evidence(value, v) {
+                        continue;
+                    }
                     extracted.push((k.to_string(), v.to_string()));
                 }
             }
@@ -462,6 +476,9 @@ pub async fn generate_step1_candidates_with_context(
         if let Some(list) = parse_step1_candidates(&res) {
             return (list, true);
         }
+    }
+    if let Some(ctx) = crate::cloud_llm::active_context() {
+        ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
     }
     (fallback, false)
 }
@@ -591,6 +608,9 @@ pub async fn generate_step2_guide_with_lang(
                 true,
             );
         }
+    }
+    if let Some(ctx) = crate::cloud_llm::active_context() {
+        ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
     }
     (fallback, false)
 }
@@ -1398,21 +1418,12 @@ pub async fn generate_feedback_synthesis(ws: &Value, model: &str, port: u16) -> 
     let s6 = ws.pointer("/steps/5/fields").cloned().unwrap_or_else(|| json!({}));
     let fb = s6.get("现场反馈").and_then(|v| v.as_str()).unwrap_or("");
     let imp = s6.get("本轮改进").and_then(|v| v.as_str()).unwrap_or("");
-    let fallback = if is_en {
-        json!({
-            "positive": format!("Live observation: {}", if fb.is_empty() { "Testers validated the core workflow direction" } else { fb }),
-            "negative": "To verify: Some status cues or action prompts still cause hesitation",
-            "question": "Open question: Are confirmation rules and edge cases clear?",
-            "newIdea": if imp.is_empty() { "Option: Surface key constraints upfront".to_string() } else { format!("Next iteration: {imp}") }
-        })
-    } else {
-        json!({
-            "positive": format!("现场记录：{}", if fb.is_empty() { "用户认可核心流程方向" } else { fb }),
-            "negative": "待核对：部分状态或操作提示仍易混淆",
-            "question": "待追问：确认权限与边界条件是否清晰？",
-            "newIdea": if imp.is_empty() { "备选：前置展示关键约束".to_string() } else { format!("改进方向：{imp}") }
-        })
-    };
+    let fallback = json!({
+        "positive": "",
+        "negative": "",
+        "question": "",
+        "newIdea": imp
+    });
     if model.trim().is_empty() || fb.is_empty() {
         return (fallback, false);
     }
@@ -1430,17 +1441,17 @@ pub async fn generate_feedback_synthesis(ws: &Value, model: &str, port: u16) -> 
     let (sys, prompt) = if is_en {
         (
             system_prompt_for_lang("en"),
-            format!("Organize the live user-testing notes into the 4-Quadrant Feedback Capture Grid in English (strictly faithful to the notes; do not fabricate):\n- Live Feedback: {fb}\n- Key Improvements: {imp}"),
+            format!("Organize the live user-testing notes into the 4-Quadrant Feedback Capture Grid in English (only quote exact excerpts; leave unsupported cells empty):\n- Live Feedback: {fb}\n- Key Improvements: {imp}"),
         )
     } else {
         (
             AIDT_SYSTEM.to_string(),
-            format!("请将现场反馈整理进四格反馈表（严禁编造）：\n- 现场反馈：{fb}\n- 本轮改进：{imp}"),
+            format!("请将现场反馈整理进四格反馈表（仅摘录连续原文，没有依据的格子留空）：\n- 现场反馈：{fb}\n- 本轮改进：{imp}"),
         )
     };
     if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.25, 450).await {
-        if res.get("positive").and_then(|v| v.as_str()).is_some() {
-            return (res, true);
+        if let Some(grid) = test_preparation::grounded_grid(res, fb, imp) {
+            return (grid, true);
         }
     }
     (fallback, false)
@@ -1792,27 +1803,6 @@ pub async fn process_step_message(
                 }
             }
         }
-        if step_index == 5 {
-            let has_goal = !ws.pointer("/steps/5/fields/测试目标").and_then(|v| v.as_str()).unwrap_or("").is_empty();
-            let ready = ws.pointer("/steps/5/ready").and_then(|v| v.as_bool()).unwrap_or(false);
-            if has_goal && !ready {
-                // If user already starts sharing feedback/improvements directly, smoothly auto-ready Step 06 instead of dead-ending!
-                let lv = value.to_lowercase();
-                if value.contains("反馈")
-                    || value.contains("改进")
-                    || value.contains("觉得")
-                    || value.contains("测试者")
-                    || value.contains("用户说")
-                    || lv.contains("feedback")
-                    || lv.contains("improv")
-                    || lv.contains("iteration")
-                    || lv.contains("user")
-                    || lv.contains("tester")
-                {
-                    ws["steps"][5]["ready"] = json!(true);
-                }
-            }
-        }
     }
 
     // Step 02 guide revision or post-interview discovery fields
@@ -2065,7 +2055,11 @@ pub async fn process_step_message(
 
     let mut ai = false;
     let mut llm_reply = String::new();
-    let mut extracted = if !model.trim().is_empty()
+    let preparation = test_preparation::fields(ws, step_index, value);
+    let preparing = preparation.is_some();
+    let extracted = if let Some(fields) = preparation {
+        fields
+    } else if !model.trim().is_empty()
         && !matches!(value, "确认" | "生成" | "确认生成产物" | "confirm" | "Confirm")
     {
         if let Some((mut ext, rep)) =
@@ -2086,13 +2080,26 @@ pub async fn process_step_message(
     } else {
         parse_explicit_fields(value, req_keys)
     };
-    let _ = &mut extracted;
-
     let changed = !extracted.is_empty();
     {
         let st = ws.pointer_mut(&format!("/steps/{step_index}")).unwrap();
         for (k, v) in extracted {
             set_field(st, &k, &v);
+        }
+    }
+
+    if preparing {
+        let st = &mut ws["steps"][5];
+        if !get_field(st, "测试目标").is_empty() && !get_field(st, "现场反馈").is_empty() {
+            st["ready"] = json!(true);
+        } else if !get_field(st, "测试目标").is_empty() {
+            let reply = if is_en {
+                "Review your test goal and generate the test materials. Record what participants actually say and do during the test."
+            } else {
+                "请核对测试目标，点击「确认并生成测试材料」。试用时再记录用户的实际操作和原话。"
+            };
+            push_note(st, value, reply, false);
+            return Ok(json!({ "reply": reply, "aiPowered": false }));
         }
     }
 
@@ -2365,38 +2372,38 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 "# Student Design Thinking Project Report\n\n\
                 ## 1. Project Background\n\n\
                 ### 1.1 Project Origin & Motivation\n\
-                This workshop ({team_header}) focuses on the proposition \"{topic_en}\", investigating the real-world challenge of \"{}\" experienced by {} in {}.\n\n\
+                Project: {team_header}. Design question: {topic_en}.\n\nReported challenge: \"{}\". Target users: {}. Context: {}.\n\n\
                 ### 1.2 Project Goals & Expected Value\n\
-                The project aims to help {} achieve \"{}\" by designing and validating a testable prototype centered on \"{}\".\n\n\
+                The intended outcome for {} is \"{}\". The proposed concept is \"{}\".\n\n\
                 ### 1.3 Scope, Timeline & Collaboration\n\
-                Conducted with the AIDT Design Thinking Workshop Studio (Powered by WorkspaceX), the team completed an end-to-end human-centered loop from field empathy to live prototype testing using individual divergence, whiteboard clustering, and dot-voting.\n\n\
+                This report draws on the material entered in the AIDT workshop. The timeline and collaboration methods need confirmation from the team.\n\n\
                 ## 2. User Empathy & Insights\n\n\
                 ### 2.1 Target Users & Typical Context\n\
                 Target users are {}, operating within the typical context of \"{}\".\n\n\
                 ### 2.2 User Struggles & Existing Obstacles\n\
-                The primary difficulty observed is \"{}\", compounded by the core obstacle \"{}\".\n\n\
+                Reported difficulty: \"{}\". Main obstacle: \"{}\".\n\n\
                 ### 2.3 Interview Evidence & Core Needs\n\
-                Empathy interviews with \"{}\" captured the key verbatim quote: \"{}\" (context: {}), revealing the core user need: {}.\n\n\
+                Interview participant: {}. Recorded quote: \"{}\". Context: {}. Identified need: {}.\n\n\
                 ## 3. Problem Definition (HMW)\n\n\
                 ### 3.1 Synthesized User Persona\n\
-                From field observations and interview evidence, the team synthesized the representative persona \"{}\" to anchor design decisions in concrete human behaviors and motivations.\n\n\
+                User persona in the workshop record: {}.\n\n\
                 ### 3.2 How Might We (HMW) Challenge & Success Criteria\n\
-                Confirmed HMW statement: {hmw_en}. Validation goal: {}.\n\n\
+                HMW statement: {hmw_en}. Validation goal: {}.\n\n\
                 ## 4. Ideation & Concept Selection\n\n\
-                ### 4.1 Divergent Brainstorming & Selection\n\
-                Through Crazy 8s rapid sketching, whiteboard sticky-note brainstorming, and SCAMPER exploration, the team converged on the winning concept: \"{}\".\n\n\
+                ### 4.1 Proposed Concept\n\
+                Concept recorded in the workshop: \"{}\".\n\n\
                 ### 4.2 End-to-End User Flow\n\
                 Step-by-step usage journey: {}.\n\n\
                 ## 5. Prototype & Storyboard\n\n\
                 ### 5.1 Prototype Purpose & Visual Structure\n\
-                Prototype purpose: \"{}\"; visual & structural explanation: \"{}\".\n\n\
-                ### 5.2 Deliverables & Pilot Implementation\n\
-                The team produced 10 structured AIDT artifact cards (1-1 through 6-3) centered on \"{}\". Pilot progress: {}. Outcomes & evidence: {}.\n\n\
+                Prototype purpose: \"{}\". Visual description: \"{}\".\n\n\
+                ### 5.2 Design, Implementation & Evidence\n\
+                Proposed design: \"{}\". Implementation status: {}. Evidence of outcomes: {}.\n\n\
                 ## 6. Testing Feedback & Team Reflection\n\n\
                 ### 6.1 Testing Goal, Live Feedback & Iteration Plan\n\
-                Testing against the goal \"{}\" surfaced live user feedback: \"{}\", leading to this round's priority improvements: \"{}\".\n\n\
+                Testing goal: \"{}\". Recorded feedback: \"{}\". Proposed improvements: \"{}\".\n\n\
                 ### 6.2 Team Roles & Key Takeaways\n\
-                {members_en}. Role allocation: {}. Moving deeper from surface symptoms to \"{}\" sharpened the team's problem framing; next sprint will prioritize delivering \"{}\" and expanding field validation with {}.",
+                {members_en}. Role allocation: {}. Question for the team: Would the proposed change address the main obstacle for the target users?\n\nObstacle: {}. Proposed change: {}. Target users: {}.",
                 get_en(0, "遇到的问题"),
                 get_en(0, "目标用户"),
                 get_en(0, "具体场景"),
@@ -2429,62 +2436,68 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
                 get_en(0, "目标用户")
             )
         } else {
+            let get = |step: usize, key: &str| {
+                let value = get(step, key);
+                if value.trim().is_empty() { "待补".to_string() } else { value }
+            };
+            let topic = if topic.trim().is_empty() { "待补" } else { topic };
+            let hmw = if hmw.trim().is_empty() { "待补" } else { hmw };
             format!(
                 "# 学生设计思维项目报告\n\n\
                 ## 一、项目背景\n\n\
                 ### 1.1 项目缘起与选题动机\n\
-                本轮工作坊（{team} · {title}）聚焦命题「{topic}」，针对{}在{}中面临的「{}」展开实地研究。\n\n\
+                本轮工作坊（{team} · {title}）关注「{topic}」。项目记录的问题是{}在{}中遇到「{}」。\n\n\
                 ### 1.2 项目目标与预期价值\n\
-                项目致力于帮助{}实现「{}」，围绕「{}」形成可验证的设计原型。\n\n\
+                项目希望帮助{}实现「{}」，拟议方案为「{}」。\n\n\
                 ### 1.3 项目范围、周期与资源条件\n\
-                本轮依托中国传媒大学设计思维学院（Powered by WorkspaceX）AIDT 设计思维工作坊模板完成从共情到测试的完整闭环。\n\n\
+                本报告依据 AIDT 工作坊中已填写的材料整理。项目周期与资源条件待团队补充。\n\n\
                 ## 二、团队介绍\n\n\
                 ### 2.1 团队成员与专业背景\n\
                 {}\n\n\
                 ### 2.2 成员分工与优势互补\n\
                 {}\n\n\
                 ### 2.3 团队协作方式与决策机制\n\
-                小组采用独立发散、白板便利贴聚类与民主投票的方式共同确认每一步产物。\n\n\
+                协作方式与决策依据待团队补充。\n\n\
                 ## 三、用户与问题\n\n\
                 ### 3.1 目标用户与典型使用场景\n\
                 目标用户为{}，典型场景发生在「{}」。\n\n\
                 ### 3.2 用户面临的困难与现有应对方式\n\
                 主要困难是「{}」，核心阻碍为「{}」。\n\n\
                 ### 3.3 调研证据与核心需求\n\
-                针对「{}」的共情访谈记录到关键原话：「{}」（当时情境：{}），提炼核心需求为：{}。\n\n\
+                访谈对象为「{}」。记录中的原话是「{}」，当时情境为「{}」。工作坊记录的核心需求是「{}」。\n\n\
                 ### 3.4 核心设计问题与成功标准\n\
-                本轮确认 HMW：{hmw}。验证目标：{}。\n\n\
+                本轮设计问题为「{hmw}」，验证目标为「{}」。\n\n\
                 ## 四、项目过程\n\n\
-                ### 4.1 共情：通过访谈与观察了解用户经历\n\
-                拟定主要问题与扩展问题两栏访谈提纲，采集真实原话与现场情境形成人物发现卡（2-2）。\n\n\
+                ### 4.1 共情与用户经历\n\
+                访谈对象、原话及对应情境见第 3.3 节。\n\n\
                 ### 4.2 定义：从调研发现中提炼设计挑战\n\
-                构建用户画像「{}」，收敛出开放式 HMW 问题定义卡（3-2）。\n\n\
-                ### 4.3 构思：提出备选方案并说明取舍依据\n\
-                通过 Crazy 8s 速写与 SCAMPER 深化，小组投票选定方案：「{}」，使用过程：{}。\n\n\
+                本轮用户画像为「{}」，对应的设计问题见第 3.4 节。\n\n\
+                ### 4.3 构思与使用过程\n\
+                方案构想为「{}」，使用过程为「{}」。\n\n\
                 ### 4.4 原型：将关键想法转化为可体验的样稿或模型\n\
                 原型用途：「{}」；展示图说明：「{}」。\n\n\
-                ### 4.5 测试：观察用户表现，根据反馈修改并复测\n\
-                围绕测试目标「{}」收集现场反馈：「{}」，确定本轮优先改进项：「{}」。\n\n\
-                ### 4.6 实施：在真实场景中试点与交付\n\
+                ### 4.5 测试目标、反馈与改进项\n\
+                测试目标为「{}」。现场反馈记录为「{}」，本轮改进项为「{}」。\n\n\
+                ### 4.6 实施进展\n\
                 {}\n\n\
                 ## 五、成果与影响\n\n\
-                ### 5.1 最终设计成果与使用方式\n\
-                本轮形成 10 份结构化 AIDT 卡片（1-1 至 6-3），最终方案为「{}」。\n\n\
+                ### 5.1 设计方案与使用方式\n\
+                本轮记录的方案为「{}」，使用方式见第 4.3 节。\n\n\
                 ### 5.2 目标达成情况与成效证据\n\
                 {}\n\n\
                 ### 5.3 对用户及相关参与者的实际影响\n\
-                方案预期可帮助{}在{}中显著改善体验，实际成效待下一轮复测继续取证。\n\n\
+                核对第 5.2 节的证据时，需关注{}在{}中的体验是否发生变化。\n\n\
                 ### 5.4 成果的适用范围与延续条件\n\
-                适用于具备相似用户场景的试点环境，延续运行需明确数据口径与协作机制。\n\n\
+                适用范围与持续运行所需条件待团队确认。\n\n\
                 ## 六、团队反思\n\n\
                 ### 6.1 关键转折与团队认知的变化\n\
-                从表层现象深入到「{}」，团队对真实痛点的理解更加精准。\n\n\
+                团队如何理解「{}」这一阻碍？哪些材料支持这一判断？\n\n\
                 ### 6.2 团队协作中的收获与不足\n\
-                七步逐项确认机制保证了证据链完整，后续可扩大真实访谈与现场复测样本。\n\n\
+                哪些分工有助于推进项目，哪些协作环节仍需调整？\n\n\
                 ### 6.3 成员个人贡献与能力成长\n\
                 待团队成员结合个人负责环节补录成长反思。\n\n\
                 ### 6.4 再做一次时会保留的方法与改进的做法\n\
-                保留独立速写、SCAMPER 追问与四格反馈法，下一轮优先落实：「{}」。",
+                本轮记录的改进项为「{}」。下一轮如何检验这项改进是否有效？",
                 get(0, "目标用户"), get(0, "具体场景"), get(0, "遇到的问题"),
                 get(0, "目标用户"), get(2, "期望结果"), get(3, "一句话点子"),
                 roster(), roles(),
@@ -2577,7 +2590,17 @@ pub async fn generate_report_with_provenance(ws: &Value, model: &str, port: u16,
             ),
         )
     };
-    match ollama::generate_text(actual_model, port, &sys_prompt, &prompt, None, 0.25, 2600).await {
+    let mut prompt = prompt;
+    if active_cloud.is_none() && !crate::wsx_policy::load_active_policy().use_cloud {
+        // The PDF already includes full artifacts. Keep the synthesis within
+        // the local model's context and the client deadline.
+        prompt.push_str(if is_en {
+            "\nUse exactly six ## headings. Under each heading write one paragraph of at most 65 words. Do not present a proposed rollout, pilot, or outcome as an observed fact. Leave missing facts as TBD. Do not repeat the source data or add subsections. Stop after chapter 6."
+        } else {
+            "\n只输出标题和六个二级标题（以 ## 开头），每章一段、60 至 100 字。不要添加小节、表格或附录。实施进展和成效证据待补时，不得声称已经上线或取得成效。没有资料的部分只写待补。第六章写完即结束。"
+        });
+    }
+    match ollama::generate_report_text(actual_model, port, &sys_prompt, &prompt).await {
         Ok(raw) => match validate_llm_report_markdown(&raw) {
             Ok(markdown) => {
                 let markdown = report_evidence::ground_outcomes(ws, markdown, is_en);
@@ -2842,7 +2865,11 @@ pub async fn backfill_fields_from_activity_transcript(
     } else {
         format!("第 0{} 步小组讨论转录抽取", step_index + 1)
     };
-    let extracted = if !model.trim().is_empty() {
+    let preparation = test_preparation::fields(ws, step_index, transcript);
+    let preparing = preparation.is_some();
+    let extracted = if let Some(fields) = preparation {
+        fields
+    } else if !model.trim().is_empty() {
         if let Some((ext, _)) = understand_and_reply_with_llm(
             transcript,
             req_keys,
@@ -2868,7 +2895,8 @@ pub async fn backfill_fields_from_activity_transcript(
     let mut newly_filled = Vec::new();
     if let Some(st) = ws.pointer_mut(&format!("/steps/{step_index}")) {
         for (k, v) in extracted {
-            if get_field(st, &k).is_empty() && !v.trim().is_empty() {
+            let replace_goal = preparing && k == "测试目标";
+            if (replace_goal || get_field(st, &k).is_empty()) && !v.trim().is_empty() {
                 set_field(st, &k, v.trim());
                 newly_filled.push(k);
             }
@@ -3007,6 +3035,9 @@ mod tests {
             }
         });
         let (md, ai) = generate_project_report(&ws, false, "", 11434).await.unwrap();
+        assert!(!md.contains("SCAMPER"));
+        assert!(!md.contains("白板便利贴聚类"));
+        assert!(!md.contains("小组投票选定"));
         assert!(!ai);
         assert!(md.contains("一、项目背景"));
         assert!(md.contains("六、团队反思"));

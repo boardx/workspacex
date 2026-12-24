@@ -10,10 +10,13 @@ import { openStepMethodModal, renderAcademyPage, renderAcademyConceptChipsHtml, 
 import { narratorVoice, narratorSelectHtml, narratorSelectLightHtml, isCloudVoiceId, setCloudVoiceReady, isCloudVoiceReady, FacilitatorVoiceController, startPushToTalkRecording, type PushToTalkSession, type VoiceStatus } from './voice';
 import {
   STEP_ACTIVITIES,
+  AUDIO_FILE_ACCEPT,
+  transcribeAudioFile,
   compressImageFileToDataUrl,
   detectTimerRequestFromText,
   getStepActivitySpec,
   openActivityTimerModal,
+  recoverActivityTranscript,
   openMicDiagnosticsModal,
   startSenseVoiceLiveRecorder,
   type LiveRecorderHandle,
@@ -56,9 +59,13 @@ import {
 } from './templates';
 import { showConfirmDialog, showPromptDialog, showToast } from './ui';
 import { createPersonaGeneration } from './personaGeneration';
+import { createRecordingInputs } from './recordingInput';
 import {
   getActiveAidtCloudPayload,
+  getAidtGenerationStatus,
   injectCloudPolicyIntoSerializedBody,
+  managedAidtRequest,
+  withManagedJobWatch,
   installAidtCloudPolicyBridge,
   resolveCloudBlockedToastMessage,
   subscribeAidtCloudPayload,
@@ -856,6 +863,7 @@ let selectedCard = 0;
 let editingCard = false;
 let dirtyCard = false;
 let reportEditing = false;
+let reportGeneration: 'model' | 'template' | null = null;
 let reportDraftMarkdown: string | null = null;
 let reportDirty = false;
 let lobbySearch = '';
@@ -984,6 +992,7 @@ const step2QuoteHintById = new Map<string, { quote: string; reason: string; aiPo
 const step2DiscoveryUnlockedIds = new Set<string>();
 let step2MagicBusy = false;
 let step2AudioUploadBusy = false;
+let composerAudioBusy = false;
 let step2DocUploadBusy = false;
 let step3PortraitBusy = false;
 let step3PortraitBusyId: string | null = null;
@@ -1195,17 +1204,21 @@ function injectActiveLangIntoWorkshopBody(
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const isSlow = /\/report\/generate|\/image\/generate|\/generate-image|\/generate-storyboard-frame|\/generate-3d|\/image\/test|\/voice-duplex|\/steps\/2\/action/.test(url);
-  const timeoutMs = isSlow ? 300_000 : 180_000;
+  // A managed turn may pause for a user decision before producing its answer.
+  const timeoutMs = getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud' && options?.method === 'POST'
+    ? 360_000 : isSlow ? 300_000 : 180_000;
   const tid = window.setTimeout(() => controller.abort(), timeoutMs);
   const langInjectedBody = injectActiveLangIntoWorkshopBody(url, options?.method, options?.body);
   const nextBody = injectCloudPolicyIntoSerializedBody(url, options?.method, langInjectedBody);
   try {
-    const res = await fetch(resolveApiUrl(url), {
+    const path = resolveApiUrl(url);
+    const init = {
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       ...options,
       ...(nextBody !== undefined ? { body: nextBody } : {}),
-    });
+    };
+    const res = await (managedAidtRequest(path, init) ?? fetch(path, init));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const blockedMsg = resolveCloudBlockedToastMessage(res.status, data);
@@ -1213,7 +1226,7 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
         window.setTimeout(() => {
           const stack = document.getElementById('aidt-toast-stack');
           if (!stack || !Array.from(stack.children).some((el) => el.textContent?.includes(blockedMsg))) {
-            showToast(blockedMsg, 'warn', 4800);
+            showToast(blockedMsg, 'warn', 15000);
           }
         }, 0);
         throw new Error(blockedMsg);
@@ -1223,6 +1236,10 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
     return data as T;
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') {
+      // Only requests carrying the cloud policy are eligible for remote inference.
+      if (nextBody !== langInjectedBody) {
+        throw new Error(t('云端请求超时，请检查网络连接后重试。', 'Cloud request timed out. Check your connection and try again.'));
+      }
       throw new Error(
         t(
           '本地模型响应超时，请稍后重试或在「模型管理」切换更轻量的模型。',
@@ -1233,6 +1250,18 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
     throw err;
   } finally {
     window.clearTimeout(tid);
+  }
+}
+
+function useNativeMacPdfSave(): boolean {
+  const ua = navigator.userAgent;
+  if (!isEmbeddedInWorkspaceX || !/Macintosh/.test(ua) || !/AppleWebKit/.test(ua)) return false;
+  // WKWebView normally omits Safari's product token. A Tauri host may customize its UA.
+  if (!/(?:Safari|Chrome|Chromium|CriOS|Edg)\//.test(ua)) return true;
+  try {
+    return '__TAURI_INTERNALS__' in window.parent || '__TAURI__' in window.parent;
+  } catch {
+    return false;
   }
 }
 
@@ -1251,10 +1280,11 @@ async function downloadPdfFromHtml(
       else showToast(notice, 'ok');
       return;
     }
+    const saveToDownloads = useNativeMacPdfSave();
     const res = await fetch(resolveApiUrl('/api/export/pdf'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ html, filename, format, workshopId: workshop?.id }),
+      body: JSON.stringify({ html, filename, format, workshopId: workshop?.id, saveToDownloads: saveToDownloads || undefined }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -1263,6 +1293,20 @@ async function downloadPdfFromHtml(
     const blob = await res.blob();
     if (await blob.slice(0, 5).text() !== '%PDF-') {
       throw new Error(t('服务器未返回有效的 PDF，请重试。', 'The server did not return a valid PDF.'));
+    }
+    if (saveToDownloads) {
+      // Wry can hang on a synthetic download click. Only the engine can confirm a disk write.
+      let path = '';
+      try {
+        path = decodeURIComponent(res.headers.get('X-AIDT-PDF-Path') || '');
+      } catch { /* A malformed path cannot confirm where the file was saved. */ }
+      if (!/^(?:~)?\/.+\.pdf$/i.test(path)) {
+        throw new Error(t('无法确认 PDF 已保存，请检查下载和项目文件夹。', 'Could not confirm the PDF was saved. Check Downloads and the project folder.'));
+      }
+      const notice = t(`✓ PDF 已保存至 ${path}`, `✓ PDF saved to ${path}`);
+      if (statusEl) statusEl.textContent = notice;
+      showToast(notice, 'ok', 12000);
+      return;
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1279,6 +1323,12 @@ async function downloadPdfFromHtml(
     if (statusEl) statusEl.textContent = t(`导出失败：${msg}`, `Export failed: ${msg}`);
     throw err;
   }
+}
+
+// The managed model accepts text and transcripts. Its prototype visuals
+// must come from uploads, including when the local image engine is installed.
+function prototypeRequiresUpload(): boolean {
+  return engineStatus.mode === 'cloud-web' || getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud';
 }
 
 function currentEnginePayload() {
@@ -1517,7 +1567,7 @@ interface ActivityRoundOverrides {
   endVoicePrompt?: string;
   silentPrefixSeconds?: number;
   phaseSwitchVoicePrompt?: string;
-  freshTranscript?: boolean;
+  startPaused?: boolean;
 }
 
 function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seconds: number } & ActivityRoundOverrides {
@@ -1525,7 +1575,6 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
     return {
       seconds: 1080,
       silentPrefixSeconds: 480,
-      freshTranscript: true,
       title: t('第 1 轮 · 18 分钟 Crazy 8s（前 8 分钟静默速写 + 后 10 分钟分享贴白板）', 'Round 1 · 18-Min Crazy 8s (8m Silent Sketch + 10m Share & Post)'),
       guideTip: t(
         '每人拿一张 A4 纸对折三次得到 8 个格子，围绕本轮 HMW 挑战把 8 格填满（每格 1 个 idea、约 1 分钟 1 格，注意把握时间）；8 分钟后每人轮流分享想法并贴到白板上（后 10 分钟自动开启录音）。',
@@ -1552,7 +1601,6 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
   if (round === 'brainstorm') {
     return {
       seconds: 1800,
-      freshTranscript: true,
       title: t('第 2 轮 · 30 分钟团队白板便利贴头脑风暴（IDEO 原则）', 'Round 2 · 30-Min Whiteboard Sticky-Note Brainstorming (IDEO Rules)'),
       guideTip: t(
         'IDEO 头脑风暴核心原则：① 延迟评判（绝不批评否定） ② 鼓励狂野点子 ③ 在他人点子上延伸组合 ④ 紧扣 HMW 主题 ⑤ 一次只说一个 ⑥ 追求数量、用便利贴贴满白板。',
@@ -1574,7 +1622,6 @@ function getStep4RoundConfig(round: 'crazy8' | 'brainstorm' | 'scamper'): { seco
   }
   return {
     seconds: 600,
-    freshTranscript: true,
     title: t('第 3 轮 · 10 分钟 SCAMPER 创意深度拓展', 'Round 3 · 10-Min SCAMPER Idea Expansion'),
     guideTip: t(
       '围绕 SCAMPER 七大维度（S 替代 / C 合并 / A 改造 / M 修改 / P 他用 / E 消除 / R 重排）对前两轮高潜力点子进行二次升级与跨界组合。',
@@ -1602,6 +1649,8 @@ function launchStepActivityTimer(
   overrides?: ActivityRoundOverrides
 ) {
   if (!workshop || stepIdx < 0 || stepIdx > 5) return;
+  const ownerId = workshop.id;
+  const isCurrent = () => workshop?.id === ownerId && page === stepIdx;
   const spec = getStepActivitySpec(stepIdx);
   const st = workshop.steps[stepIdx];
   const durationSeconds = customSeconds || spec.defaultSeconds;
@@ -1612,19 +1661,12 @@ function launchStepActivityTimer(
       ? t(`${mins} 分钟小组限时头脑风暴与共创`, `${mins}-Min Team Brainstorm & Co-Creation`)
       : spec.title);
 
-  // Always start each new activity round with a fresh transcript & fresh photo grid
-  // (all previous rounds' transcripts, summaries & photos remain safely archived in activityLogs & boardPhotos!)
+  // Opening a timer must not erase an interrupted discussion or mutate the workshop.
   const priorPhotoIds = new Set((st.boardPhotos || []).map((p) => p.id));
-  st.liveTranscript = '';
-  if (workshop) {
-    void api(`/api/workshops/${workshop.id}/steps/${stepIdx}/action`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'save_activity_transcript', transcript: '' }),
-    }).catch(() => {});
-  }
 
   openActivityTimerModal({
     stepIndex: stepIdx,
+    isCurrent,
     title,
     guideTip: overrides?.guideTip || spec.guideTip,
     photoPrompt: overrides?.photoPrompt || spec.photoPrompt,
@@ -1634,7 +1676,8 @@ function launchStepActivityTimer(
     phaseSwitchVoicePrompt: overrides?.phaseSwitchVoicePrompt,
     durationSeconds,
     autoTriggeredByAI,
-    initialTranscript: '',
+    startPaused: overrides?.startPaused,
+    initialTranscript: recoverActivityTranscript(st),
     serverTranscription: engineStatus.mode === 'cloud-web',
     existingPhotos: [],
     onBeforeStartRecording: () => {
@@ -1644,15 +1687,15 @@ function launchStepActivityTimer(
       }
     },
     onSaveTranscript: async (transcript) => {
-      if (!workshop) return;
-      const res = await api<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/${stepIdx}/action`, {
+      if (!isCurrent()) return;
+      const res = await api<{ workshop: Workshop }>(`/api/workshops/${ownerId}/steps/${stepIdx}/action`, {
         method: 'POST',
         body: JSON.stringify({
           action: 'save_activity_transcript',
           transcript,
         }),
       });
-      workshop = res.workshop;
+      if (isCurrent()) workshop = res.workshop;
     },
     onUploadPhoto: async (file) => {
       const all = await uploadBoardPhotoForStep(stepIdx, file);
@@ -1669,7 +1712,7 @@ function launchStepActivityTimer(
       return (workshop.steps[stepIdx]?.boardPhotos || []).filter((p) => !priorPhotoIds.has(p.id));
     },
     onSummarize: async (transcript, elapsedSeconds, actTitle, onProgress, roundPhotoIds) => {
-      if (!workshop) return '';
+      if (!workshop || !isCurrent()) return '';
       const startRes = await api<{ workshop?: Workshop; jobId?: string; async?: boolean }>(
         `/api/workshops/${workshop.id}/steps/${stepIdx}/action`,
         {
@@ -1697,16 +1740,17 @@ function launchStepActivityTimer(
         finalWs = done.workshop;
         summaryText = done.summary || '';
       }
+      if (!isCurrent()) return '';
       if (finalWs) {
         workshop = finalWs;
         render();
       }
       const logs = workshop?.steps[stepIdx]?.activityLogs || [];
-      return (
-        summaryText ||
-        logs[logs.length - 1]?.summary ||
-        t('已将讨论记录与总结归档至本步对话中。', 'Discussion transcript & summary archived to this step.')
-      );
+      const latest = logs[logs.length - 1];
+      return {
+        summary: summaryText || latest?.summary || t('已将讨论记录归档至本步对话中。', 'Discussion saved to this step.'),
+        aiPowered: latest?.aiPowered,
+      };
     },
     onSpeakReminder: (reminderText) => {
       if (autoSpeakReplies) {
@@ -2202,25 +2246,26 @@ function renderTopbar() {
   }
   document.body.dataset.aidtBusy = busy ? '1' : '0';
   const activeCloud = getActiveAidtCloudPayload();
-  const wsxPolicyPillText = wsxModelPolicy
-    ? wsxModelPolicy.model &&
-      wsxModelPolicy.label &&
-      !wsxModelPolicy.label.includes(wsxModelPolicy.model)
-      ? `${wsxModelPolicy.label} · ${wsxModelPolicy.model}`
-      : wsxModelPolicy.label || wsxModelPolicy.model
-    : '';
+  const policy = isEmbeddedInWorkspaceX ? wsxModelPolicy : null;
+  // Plan A's policy names a default. The workshop may use another installed model.
+  const activeModelName = currentEnginePayload().model;
+  const localPlan = policy?.preset === 'local-only' || policy?.label === 'A';
+  const wsxPolicyPillText = localPlan
+    ? `A · ${activeModelName || t('未连接', 'Offline')}`
+    : policy?.model && policy.label && !policy.label.includes(policy.model)
+      ? `${policy.label} · ${policy.model}`
+      : policy?.label || policy?.model;
   const dotState = busy
     ? 'busy'
-    : activeCloud || (isEmbeddedInWorkspaceX && wsxPolicyPillText) || engineStatus.ok
+    : activeCloud || (!localPlan && wsxPolicyPillText) || engineStatus.ok
       ? 'ok'
       : 'off';
-  const activeModelName = workshop?.engine.model || engineStatus.activeModel;
   const teamOrTitle = workshop ? workshop.teamName?.trim() || workshop.title : '';
   const engineShort = busy
     ? t('推理中…', 'Thinking…')
     : activeCloud
       ? t(`授权云模型 · ${activeCloud.modelId}`, `Authorized Cloud · ${activeCloud.modelId}`)
-      : isEmbeddedInWorkspaceX && wsxPolicyPillText
+      : wsxPolicyPillText
         ? wsxPolicyPillText
         : engineStatus.ok
           ? activeModelName || 'Local AI'
@@ -2885,7 +2930,7 @@ function renderStep4RightWorkbenchHtml(): string {
                 <details class="s4-round-report" ${i === logs.length - 1 ? 'open' : ''}>
                   <summary>
                     <span class="s4-round-badge">${t(`第 ${i + 1} 轮`, `Round ${i + 1}`)}</span>
-                    <span class="s4-round-title">${escapeHtml(log.title || t('小组头脑风暴', 'Team Brainstorm'))}</span>
+                    <span class="s4-round-title">${escapeHtml(log.title || t('小组头脑风暴', 'Team Brainstorm'))}${log.aiPowered === false ? t(' · 仅录音摘录', ' · Transcript excerpts only') : ''}</span>
                     <span class="s4-round-meta">${mins} ${t('分钟', 'min')}${roundPhotos.length ? ` · 📷 ${roundPhotos.length}` : ''}${timeStr ? ` · ${timeStr}` : ''}</span>
                   </summary>
                   ${roundPhotosHtml}
@@ -4086,7 +4131,7 @@ function renderOverview() {
     if (nextStepTarget === 1) return t('先确定访谈大纲，再执行用户访谈并完成用户发现卡。', 'Confirm interview guide, conduct user interviews, and complete Discovery Cards.');
     if (nextStepTarget === 2) return t('基于访谈综合用户画像并迭代完善，再定义开放式 HMW 设计挑战。', 'Synthesize & refine user personas, then define your HMW challenge.');
     if (nextStepTarget === 3) return t('依次完成 Crazy 8s、白板风暴与 SCAMPER，拍照投票选出最佳方案。', 'Run Crazy 8s, Brainstorm & SCAMPER, upload board photos and pick top idea.');
-    if (nextStepTarget === 4 && engineStatus.mode === 'cloud-web') return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
+    if (nextStepTarget === 4 && prototypeRequiresUpload()) return t('创建故事板并上传草图，或上传 UI 原型图，再核对展示板。', 'Create a storyboard and upload sketches, or upload a UI prototype and review the board.');
     if (nextStepTarget === 4) return t('选择故事板、UI 界面或 3D 实体形态，生成可验证原型并同步至展示板。', 'Build a Storyboard, UI, or 3D prototype for real user testing.');
     if (nextStepTarget === 5) return t('设定测试目标，邀请真实用户试用原型并记录四象限反馈与改进项。', 'Set test goal, observe real users, and log 4-quadrant feedback & improvements.');
     return t('核验前 6 步全部产物，一键整合生成六章图文项目报告并导出 PDF。', 'Synthesize Steps 01–06 into a complete 6-chapter illustrated PDF report.');
@@ -4167,6 +4212,7 @@ function renderOverview() {
 
 function createPerImageVoiceOptimizeButton(opts: {
   label?: string;
+  purpose?: 'image' | 'feedback';
   disabled?: boolean;
   onSpoken: (text: string) => void;
 }): HTMLButtonElement {
@@ -4176,7 +4222,11 @@ function createPerImageVoiceOptimizeButton(opts: {
   const idleLabel = opts.label || t('🎤 语音优化', '🎤 Voice Tweak');
   btn.textContent = idleLabel;
   btn.disabled = Boolean(opts.disabled);
-  btn.title = t('点击开始语音说出这张图的修改意见，再点一次自动优化重绘', 'Click to speak tweaks for this image, click again to regenerate');
+  const feedback = opts.purpose === 'feedback';
+  const idleTitle = feedback
+    ? t('点击录制用户反馈，再点一次将转写内容追加到本格', 'Click to record feedback, then click again to append the transcript to this field')
+    : t('点击开始语音说出这张图的修改意见，再点一次自动优化重绘', 'Click to speak tweaks for this image, click again to regenerate');
+  btn.title = idleTitle;
 
   let recHandle: LiveRecorderHandle | null = null;
   let captured = '';
@@ -4195,36 +4245,47 @@ function createPerImageVoiceOptimizeButton(opts: {
     const mm = Math.floor(sec / 60);
     const ss = String(sec % 60).padStart(2, '0');
     const preview = captured.trim();
-    btn.innerHTML = `<span class="rec-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:middle"></span>${t(`⏹ 正在录音 ${mm}:${ss} · 说完点此优化`, `⏹ Recording ${mm}:${ss} · Stop`)}`;
+    const recordingLabel = feedback
+      ? t(`⏹ 正在录音 ${mm}:${ss} · 点击停止并追加`, `⏹ Recording ${mm}:${ss} · Stop & append`)
+      : t(`⏹ 正在录音 ${mm}:${ss} · 说完点此优化`, `⏹ Recording ${mm}:${ss} · Stop`);
+    btn.innerHTML = `<span class="rec-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:middle"></span>${recordingLabel}`;
     if (preview) {
       btn.title = t(`已实时识别：「${preview}」`, `Heard: "${preview}"`);
     }
   };
 
-  btn.addEventListener('click', async () => {
-    if (recording) {
-      recording = false;
-      stopTimer();
-      btn.classList.remove('is-recording');
-      btn.disabled = true;
-      btn.textContent = t('⏳ 转写中…', '⏳ Transcribing…');
-      const h = recHandle;
-      recHandle = null;
-      try {
-        await h?.stop();
-      } catch {}
-      btn.disabled = false;
-      btn.textContent = idleLabel;
-      const finalText = captured.trim();
-      captured = '';
-      if (finalText) {
+  const finishRecording = async (error?: string) => {
+    if (!recording) return;
+    recording = false;
+    stopTimer();
+    btn.disabled = true;
+    btn.textContent = t('⏳ 转写中…', '⏳ Transcribing…');
+    try {
+      await recHandle?.stop();
+    } catch {}
+    recHandle = null;
+    const finalText = captured.trim();
+    captured = '';
+    btn.classList.remove('is-recording');
+    btn.disabled = false;
+    btn.textContent = idleLabel;
+    btn.title = idleTitle;
+    if (error) {
+      // Preserve feedback, but never redraw an image from incomplete instructions.
+      if (feedback && finalText) opts.onSpoken(finalText);
+      showToast(error, 'error', 6000);
+    } else if (finalText) {
+      if (!feedback) {
         showToast(t(`🎙 已识别语音修改：「${finalText}」—— 正在按此重绘…`, `🎙 Heard tweak: "${finalText}" — regenerating…`), 'ok', 9000);
-        opts.onSpoken(finalText);
-      } else {
-        showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn', 5000);
       }
-      return;
+      opts.onSpoken(finalText);
+    } else {
+      showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn', 5000);
     }
+  };
+
+  btn.addEventListener('click', async () => {
+    if (recording) return finishRecording();
 
     voiceController.stopSpeaking();
     if (voiceController.isActive()) voiceController.stop();
@@ -4234,22 +4295,19 @@ function createPerImageVoiceOptimizeButton(opts: {
     btn.classList.add('is-recording');
     renderRecLabel();
     recTimerId = window.setInterval(renderRecLabel, 500);
-    showToast(t('🎙 正在录音中（按钮闪烁红点）：请直接说出修改要求，说完再点一次按钮…', '🎙 Recording… speak your tweak, then click Stop'), 'ok', 6000);
+    showToast(feedback
+      ? t('🎙 正在录制用户反馈，再点一次按钮将转写内容追加到本格。', '🎙 Recording feedback… click again to append the transcript to this field.')
+      : t('🎙 正在录音中（按钮闪烁红点）：请直接说出修改要求，说完再点一次按钮…', '🎙 Recording… speak your tweak, then click Stop'), 'ok', 6000);
     recHandle = startSenseVoiceLiveRecorder({
       onText: (chunk) => {
         const clean = chunk.trim();
         if (clean) {
           captured = captured ? `${captured}，${clean}` : clean;
-          renderRecLabel();
+          if (recording) renderRecLabel();
         }
       },
       onError: (errMsg) => {
-        recording = false;
-        stopTimer();
-        btn.classList.remove('is-recording');
-        btn.textContent = idleLabel;
-        recHandle = null;
-        showToast(errMsg || t('麦克风录音启动失败', 'Microphone failed to start'), 'error', 6000);
+        void finishRecording(errMsg || t('麦克风录音启动失败', 'Microphone failed to start'));
       },
     });
   });
@@ -4392,6 +4450,7 @@ function renderReview() {
 // --- Step 01..06 Stage Workspace ---
 function renderStage() {
   if (!workshop) return;
+  const generation = getAidtGenerationStatus(engineStatus.ok && engineStatus.mode !== 'cloud-web');
   const idx = page;
   const meta = STEP_META[idx];
   const metaEn = STEP_META_EN[idx];
@@ -4660,7 +4719,7 @@ function renderStage() {
       ];
     }
     if (idx === 4) {
-      const uploadOnly = engineStatus.mode === 'cloud-web';
+      const uploadOnly = prototypeRequiresUpload();
       const hasPlan = Boolean(
         (st.storyboardFrames?.length || 0) > 0 ||
           (st.storyboardGallery?.length || 0) > 0 ||
@@ -4837,7 +4896,7 @@ function renderStage() {
             <div class="turn-head">
               <span class="avatar">AI</span>
               <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
-              <span class="ai-badge">${engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
+              <span class="ai-badge">${getActiveAidtCloudPayload() ? t('已选择云模型', 'Cloud selected') : engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模板模式', 'Offline Template Mode')}</span>
             </div>
             ${
               idx === 1
@@ -4893,7 +4952,7 @@ function renderStage() {
           <div id="handoff-slot"></div>
           <div id="notes-slot"></div>
           <div id="guide-slot"></div>
-          ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${t('本地模型正在思考与生成结构化结果，请稍候…', 'Local AI is generating structured results…')}</div>` : ''}
+          ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${generation.thinking}</div>` : ''}
           <div class="actions confirmation" ${!stageCanConfirm(idx, st) ? 'hidden' : ''}>
             <button class="primary" id="btn-confirm-step" ${st.confirmed || busy ? 'disabled' : ''}>
               ${st.confirmed ? t('✓ 本步已确认', '✓ Step Confirmed') : st.needsReview ? t('重新确认本步成果', 'Re-confirm Step Output') : t('确认本步成果', 'Confirm Step Output')}
@@ -4935,7 +4994,7 @@ function renderStage() {
             </div>`;
           })()}
           <textarea id="chat-input" data-step="${idx}" aria-label="${t('发送消息给 AIDT', 'Send message to AIDT')}" placeholder="${t('输入小组讨论内容或粘贴图片…（Enter 发送，Shift+Enter 换行）', 'Type discussion or paste images… (Enter to send)')}" ${busy ? 'disabled' : ''}></textarea>
-          <div class="composerbar">
+          <div class="composerbar" style="flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:6px">
               ${(() => {
                 const maxImgs = getMaxComposerImages();
@@ -4950,9 +5009,11 @@ function renderStage() {
                 </label>`;
               })()}
             </div>
-            <small>${busy ? t('正在调用本地 Ollama 模型…', 'Calling local Ollama model…') : `AIDT · ${escapeHtml(stepTitle)}`}</small>
+            <small>${busy ? generation.calling : `AIDT · ${escapeHtml(stepTitle)}`}</small>
             <div class="composer-send-group">
-              <button id="btn-ptt" class="ptt-btn" type="button" aria-label="${t('语音输入发给引导师', 'Voice input to facilitator')}" title="${t('单击开始连续录音（再点发送），也支持长按松开发送', 'Click to start/stop recording, or hold and release to send')}" ${busy ? 'disabled' : ''}>
+              <input id="composer-audio-input" type="file" accept="${AUDIO_FILE_ACCEPT}" hidden />
+              <button id="btn-composer-audio" class="ghost" type="button" style="font-size:12px;padding:6px 10px" title="${t('上传录音并转写，核对后发送', 'Transcribe a recording and review before sending')}">${composerAudioBusy ? t('正在转写…', 'Transcribing…') : t('🎵 上传录音', '🎵 Upload Audio')}</button>
+              <button id="btn-ptt" class="ptt-btn" type="button" aria-label="${t('语音输入发给引导师', 'Voice input to facilitator')}" title="${t('单击开始连续录音（再点发送），也支持长按松开发送', 'Click to start/stop recording, or hold and release to send')}" ${busy || composerAudioBusy ? 'disabled' : ''}>
                 <span class="ptt-btn-dot" aria-hidden="true"></span>
                 <span class="ptt-btn-label">🎙 ${t('语音说话', 'Voice')}</span>
               </button>
@@ -5177,7 +5238,7 @@ function renderStage() {
     aiDiv.innerHTML = `
       <div class="turn-head">
         <strong>AIDT · ${escapeHtml(stepTitle)}</strong>
-        ${n.aiPowered ? `<span class="ai-badge">${t('本地模型生成', 'Local AI')}</span>` : ''}
+        ${n.aiPowered ? `<span class="ai-badge">${t('模型生成', 'AI generated')}</span>` : ''}
       </div>
       <p>${escapeHtml(n.reply)}</p>
     `;
@@ -5201,7 +5262,7 @@ function renderStage() {
       </div>
       <div class="typing-dots">
         <span></span><span></span><span></span>
-        <em id="ai-typing-progress-msg">${escapeHtml(progMsg || t('消息已发送，本地模型正在理解并提取关键信息…', 'Sent — local AI is understanding your message…'))}</em>
+        <em id="ai-typing-progress-msg">${escapeHtml(progMsg || generation.message)}</em>
       </div>
       ${
         progPct !== undefined
@@ -5696,6 +5757,38 @@ function renderStage() {
     );
   }
 
+  const audioBtn = appEl.querySelector<HTMLButtonElement>('#btn-composer-audio')!;
+  const audioFile = appEl.querySelector<HTMLInputElement>('#composer-audio-input')!;
+  const ownerId = workshop.id;
+  const isCurrent = () => workshop?.id === ownerId && page === idx;
+  if (composerAudioBusy) sendBtn.disabled = true;
+  audioBtn.disabled = input.disabled || composerAudioBusy;
+  audioBtn.onclick = () => {
+    if (pttState === 'idle') audioFile.click();
+    else showToast(t('请先结束当前录音', 'Finish the current recording first'), 'warn');
+  };
+  audioFile.onchange = async () => {
+    const file = audioFile.files?.[0];
+    audioFile.value = '';
+    if (!file || busy || composerAudioBusy || pttState !== 'idle' || !isCurrent() || input.disabled) return;
+    composerAudioBusy = true;
+    render();
+    try {
+      const text = await transcribeAudioFile(file);
+      // Status updates can replace the composer, so use the current draft, never the old DOM.
+      const draft = appEl.querySelector<HTMLTextAreaElement>('#chat-input');
+      if (!isCurrent() || !draft || draft.dataset.step !== String(idx)) return;
+      draft.value = draft.value.trim() ? `${draft.value.trim()}\n${text}` : text;
+      draft.dispatchEvent(new Event('input'));
+      showToast(t('录音已转写，请核对后发送。', 'Audio transcribed. Review before sending.'));
+    } catch (err) {
+      if (isCurrent()) showToast((err as Error).message, 'error');
+    } finally {
+      composerAudioBusy = false;
+      render();
+    }
+  };
+
   const send = () => submitStepMessage(idx, input);
   sendBtn.addEventListener('click', send);
   input.addEventListener('keydown', (e) => {
@@ -5882,7 +5975,12 @@ function createOptionIterationPanel(opts: {
     void opts.onSubmit(feedback);
   });
 
-  actions.append(micBtn, submitBtn);
+  const ownerId = workshop?.id;
+  const step = page;
+  const recordingInput = createRecordingInputs(
+    () => !busy && workshop?.id === ownerId && page === step, [submitBtn]
+  );
+  actions.append(micBtn, recordingInput(ta, opts.title || t('补充意见', 'Feedback'), micBtn), submitBtn);
   wrap.append(ta, actions);
   return wrap;
 }
@@ -6134,7 +6232,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       const audioFileInput = document.createElement('input');
       audioFileInput.type = 'file';
-      audioFileInput.accept = 'audio/*,.mp3,.m4a,.wav,.aac,.ogg,.opus,.webm,.flac,.wma,.amr,.mp4,.mov';
+      audioFileInput.accept = AUDIO_FILE_ACCEPT;
       audioFileInput.style.display = 'none';
       const uploadAudioBtn = document.createElement('button');
       uploadAudioBtn.type = 'button';
@@ -6257,101 +6355,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       audioFileInput.onchange = async () => {
         const file = audioFileInput.files?.[0];
         audioFileInput.value = '';
-        if (!file) return;
-        if (file.size > 45 * 1024 * 1024) {
-          showToast(t('单个音频文件请控制在 45 MB 以内', 'Audio file must be under 45 MB'), 'warn');
-          return;
-        }
+        if (!file || step2AudioUploadBusy || !inCurrentInterview()) return;
         step2AudioUploadBusy = true;
         render();
         try {
-          // Decode audio client-side into 16kHz mono 16-bit PCM WAV so MP3/M4A/WAV/OGG/WebM/FLAC
-          // work reliably on both Windows and macOS without requiring external ffmpeg!
-          let dataUrl = '';
-          try {
-            const arrBuf = await file.arrayBuffer();
-            const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-            if (AC) {
-              const ctx = new AC();
-              try {
-                const decoded = await ctx.decodeAudioData(arrBuf.slice(0));
-                const targetRate = 16000;
-                const srcRate = decoded.sampleRate || 44100;
-                const nCh = decoded.numberOfChannels || 1;
-                const srcLen = decoded.length;
-                const mono = new Float32Array(srcLen);
-                for (let c = 0; c < nCh; c++) {
-                  const ch = decoded.getChannelData(c);
-                  for (let i = 0; i < srcLen; i++) mono[i] += ch[i] / nCh;
-                }
-                const outLen = Math.max(1, Math.round((srcLen * targetRate) / srcRate));
-                const pcm16 = new Int16Array(outLen);
-                const ratio = srcRate / targetRate;
-                for (let i = 0; i < outLen; i++) {
-                  const pos = i * ratio;
-                  const idx0 = Math.floor(pos);
-                  const idx1 = Math.min(srcLen - 1, idx0 + 1);
-                  const frac = pos - idx0;
-                  const sample = mono[idx0] * (1 - frac) + mono[idx1] * frac;
-                  pcm16[i] = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
-                }
-                const wavBuf = new ArrayBuffer(44 + pcm16.byteLength);
-                const view = new DataView(wavBuf);
-                const writeStr = (off: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
-                writeStr(0, 'RIFF');
-                view.setUint32(4, 36 + pcm16.byteLength, true);
-                writeStr(8, 'WAVE');
-                writeStr(12, 'fmt ');
-                view.setUint32(16, 16, true);
-                view.setUint16(20, 1, true);
-                view.setUint16(22, 1, true);
-                view.setUint32(24, targetRate, true);
-                view.setUint32(28, targetRate * 2, true);
-                view.setUint16(32, 2, true);
-                view.setUint16(34, 16, true);
-                writeStr(36, 'data');
-                view.setUint32(40, pcm16.byteLength, true);
-                new Uint8Array(wavBuf, 44).set(new Uint8Array(pcm16.buffer));
-                const bytes = new Uint8Array(wavBuf);
-                let bin = '';
-                const chunk = 0x8000;
-                for (let i = 0; i < bytes.length; i += chunk) {
-                  bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-                }
-                dataUrl = `data:audio/wav;base64,${btoa(bin)}`;
-              } finally {
-                void ctx.close().catch(() => {});
-              }
-            }
-          } catch {
-            // Fallback to raw file upload (handled by macOS afconvert / ffmpeg on server)
-          }
-          if (!dataUrl) {
-            dataUrl = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result || ''));
-              reader.onerror = () => reject(new Error(t('读取音频文件失败', 'Failed to read audio file')));
-              reader.readAsDataURL(file);
-            });
-          }
-          const res = await fetch(resolveApiUrl('/api/voice/stt'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ audioBase64: dataUrl, lang: isEn() ? 'en' : 'zh' }),
-          });
-          if (!res.ok) {
-            const errJson = await res.json().catch(() => ({} as any));
-            throw new Error(errJson?.error || `HTTP ${res.status}`);
-          }
-          const sttData = (await res.json()) as { text?: string };
-          const text = String(sttData?.text || '').trim();
-          if (!text) {
-            showToast(t('音频已处理，但未识别到清晰人声，请检查音频内容或尝试转为 WAV/MP3 后重试', 'No clear speech detected in audio'), 'warn', 4500);
-          } else {
-            const saved = await persistInterviewDraft(appendTranscript(text), true);
-            if (!saved || !inCurrentInterview()) return;
-            showToast(t(`✓ 已完成「${file.name}」转写（共 ${text.length} 字）并填入文本框`, `✓ Transcribed "${file.name}" (${text.length} chars)`), 'ok', 4000);
-          }
+          const text = await transcribeAudioFile(file);
+          if (!inCurrentInterview()) return;
+          const saved = await persistInterviewDraft(appendTranscript(text), true);
+          if (!saved || !inCurrentInterview()) return;
+          showToast(t(`✓ 已完成「${file.name}」转写（共 ${text.length} 字）并填入文本框`, `✓ Transcribed "${file.name}" (${text.length} chars)`), 'ok', 4000);
         } catch (err) {
           showToast((err as Error).message || t('录音文件转写失败', 'Failed to transcribe audio file'), 'error', 5000);
         } finally {
@@ -6501,6 +6513,15 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         : t('🪄 魔法棒 · AI 帮我挑一句并解释', '🪄 Magic Wand · AI Pick & Explain');
       quoteHead.append(magicBtn);
       quoteSec.append(quoteHead);
+      if (step2MagicBusy) {
+        const notice = document.createElement('small');
+        notice.setAttribute('role', 'status');
+        notice.textContent = t(
+          '正在分析访谈，分析结束后即可上传引言和观察录音。',
+          'You can upload quote and observation recordings once the interview analysis finishes.'
+        );
+        quoteSec.append(notice);
+      }
 
       const quoteKey = `s2-quote-${activeId}`;
       const quoteTa = document.createElement('textarea');
@@ -6704,6 +6725,14 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       saveCardBtn.type = 'button';
       saveCardBtn.className = 'primary';
       saveCardBtn.disabled = busy || interviewRecording || step2AudioUploadBusy || step2DocUploadBusy;
+      // Quote analysis rebuilds this card on completion, invalidating any open file picker.
+      const recordingInput = createRecordingInputs(
+        () => page === 1 && inCurrentInterview() && !busy && !step2MagicBusy &&
+          !interviewRecording && !step2AudioUploadBusy && !step2DocUploadBusy,
+        [saveCardBtn, magicBtn]
+      );
+      quoteHead.append(recordingInput(quoteTa, t('用户引言', 'User Quote')));
+      obsSec.insertBefore(recordingInput(obsTa, t('学生的观察', 'Your Observation')), obsTa);
       saveCardBtn.textContent = isRecComplete(activeRec)
         ? t('✓ 更新本受访者发现卡（同步右侧）', '✓ Update Discovery Card')
         : t('✓ 完成并保存本受访者发现卡', '✓ Save This Discovery Card');
@@ -7043,7 +7072,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       const hmwPreview = isEn()
         ? `How might we help [${escapeHtml(st.fields['目标用户'] || '…')}] in [${escapeHtml(st.fields['具体场景'] || '…')}] overcome [${escapeHtml(st.fields['核心阻碍'] || '…')}] to achieve [${escapeHtml(st.fields['期望结果'] || '…')}]?`
         : `我们如何帮助【${escapeHtml(st.fields['目标用户'] || '…')}】在【${escapeHtml(st.fields['具体场景'] || '…')}】克服【${escapeHtml(st.fields['核心阻碍'] || '…')}】，从而【${escapeHtml(st.fields['期望结果'] || '…')}】？`;
-      box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，可从 3 个改写版本中选择，也可保留原稿。', 'Share your "How might we..." draft below. Local AI will propose 3 open-ended rewrites while keeping your draft selectable.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
+      box.innerHTML = `<strong>${t('第 2 步 · 定义 HMW（我们如何能够……）问题', 'Step 2 · Define HMW Statement')}</strong><p>${t('请围绕已确认的用户画像，在下方输入框发送一条「我们如何能够……」原稿，可从 3 个改写版本中选择，也可保留原稿。', 'Share your "How might we..." draft below. Choose one of three open-ended rewrites or keep your draft.')}</p><div style="margin:8px 0 10px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.6"><small style="display:block;color:var(--muted);margin-bottom:2px">${t('HMW 实时公式参考', 'HMW Formula Reference')}</small>${hmwPreview}</div>`;
       if (st.hmwOriginal) {
         const list = [st.hmwOriginal, ...(st.hmwRewrites || [])];
         list.forEach((text, i) => {
@@ -7186,7 +7215,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
 
       box.querySelector('#btn-print-crazy8')?.addEventListener('click', () => {
         if (!workshop) return;
-        void downloadPdfFromHtml(buildCrazy8sPrintableHtml(workshop), t('Crazy-8s-八宫格速写纸.pdf', 'Crazy-8s-Worksheet.pdf'), 'a4-landscape');
+        void downloadPdfFromHtml(buildCrazy8sPrintableHtml(workshop), t('Crazy-8s-八宫格速写纸.pdf', 'Crazy-8s-Worksheet.pdf'), 'a4-landscape')
+          .catch((err: Error) => showToast(err.message, 'error'));
       });
     } else if (step4Stage === 'brainstorm') {
       box.innerHTML = `
@@ -7511,7 +7541,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         busy = true;
         renderTopbar();
         render();
-        if (!textVote) showToast(t('⏳ 正在结合 Top 3 照片与讨论记录生成 3 张独立创意描述卡…', '⏳ Generating 3 structured Idea Concept Cards…'), 'ok');
+        if (!textVote) showToast(t('⏳ 正在根据投票资料和讨论记录生成 3 张创意描述卡…', '⏳ Generating 3 structured Idea Concept Cards…'), 'ok');
         try {
           const done = await apiWithJobPoll<{ workshop: Workshop }>(`/api/workshops/${workshop.id}/steps/3/action`, {
             action: 'generate_top3_idea_cards',
@@ -7536,12 +7566,25 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       box.append(genTop3Row);
     }
 
+    if (step4Stage !== 'converge') {
+      const round = step4Stage;
+      const upload = document.createElement('button');
+      upload.type = 'button';
+      upload.className = 'ghost';
+      upload.disabled = busy;
+      upload.textContent = t('🎵 上传本轮录音', '🎵 Upload Round Audio');
+      upload.onclick = () => {
+        const cfg = getStep4RoundConfig(round);
+        launchStepActivityTimer(3, cfg.seconds, false, { ...cfg, startPaused: true });
+      };
+      box.querySelector(':scope > .actions')?.append(upload);
+    }
     container.append(box);
   }
 
   // Step 05: Guided 4-Step SD Prototype Studio (Scenario -> Style -> SD Generate -> Chat Iterate & Gallery Pick)
   if (idx === 4) {
-    const uploadOnly = engineStatus.mode === 'cloud-web';
+    const uploadOnly = prototypeRequiresUpload();
     // 4 Prototype Modes (Storyboard / PPT Pitch Deck / 3D Product / UI Interface) — all can be generated multiple times and co-exist on Card 5-1
     const SCENARIOS = [
       { id: 'storyboard', label: t('🎬 Storyboard 故事板', '🎬 Storyboard') },
@@ -9169,11 +9212,18 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       { key: 'newIdea', cls: 'q-new', title: t('💡 突发新点子（延伸灵感）', '💡 New Ideas'), ph: t('记录测试现场碰撞出的新功能或场景灵感…', 'Fresh ideas sparked during testing…'), val: fg.newIdea || '' },
     ];
     const quadInputs: Record<string, HTMLTextAreaElement> = {};
+    const saveGridBtn = document.createElement('button');
+    const loopBackBtn = document.createElement('button');
+    const feedbackOwner = workshop.id;
+    const recordingInput = createRecordingInputs(
+      () => !busy && page === 5 && workshop?.id === feedbackOwner, [saveGridBtn, loopBackBtn]
+    );
     quadDefs.forEach((qd) => {
       const qBox = document.createElement('div');
       qBox.className = `dschool-quad-box ${qd.cls}`;
       const qHead = document.createElement('div');
       qHead.className = 'dschool-quad-head';
+      qHead.style.flexWrap = 'wrap';
       qHead.innerHTML = `<strong>${escapeHtml(qd.title)}</strong>`;
       const ta = document.createElement('textarea');
       ta.placeholder = qd.ph;
@@ -9181,6 +9231,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       quadInputs[qd.key] = ta;
       const vBtn = createPerImageVoiceOptimizeButton({
         label: t('🎙 语音记', '🎙 Voice'),
+        purpose: 'feedback',
         disabled: busy,
         onSpoken: (spoken) => {
           ta.value = ta.value.trim() ? `${ta.value.trim()}\n${spoken}` : spoken;
@@ -9188,7 +9239,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         },
       });
       vBtn.style.cssText = 'font-size:11.5px;padding:5px 9px;min-height:26px;white-space:nowrap';
-      qHead.append(vBtn);
+      qHead.append(vBtn, recordingInput(ta, qd.title, vBtn));
       qBox.append(qHead, ta);
       quadGrid.append(qBox);
     });
@@ -9201,13 +9252,12 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     impTa.style.cssText = 'width:100%;min-height:58px;font-size:12.5px;line-height:1.5;padding:7px 9px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box';
     impTa.placeholder = t('例如：1. 增大扶手紧急按钮护圈防误触；2. 增加 5 秒语音取消倒计时…', 'e.g., 1. Add tactile guard around SOS button; 2. Add 5s voice cancel window…');
     impTa.value = st.fields['优先改进项'] || st.fields['本轮改进'] || '';
-    impWrap.append(impTa);
+    impWrap.append(recordingInput(impTa, t('本轮优先改进项', 'Priority Improvements')), impTa);
     studio.append(impWrap);
 
     const loopBar = document.createElement('div');
     loopBar.className = 'dschool-loop-bar';
 
-    const saveGridBtn = document.createElement('button');
     saveGridBtn.type = 'button';
     saveGridBtn.className = 'primary';
     saveGridBtn.disabled = busy;
@@ -9232,7 +9282,6 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (saved) showToast(t('✓ 四象限测试反馈与改进项已同步至右侧卡片！', '✓ Feedback Grid & improvements synced to cards!'), 'ok');
     };
 
-    const loopBackBtn = document.createElement('button');
     loopBackBtn.type = 'button';
     loopBackBtn.className = 'ghost';
     loopBackBtn.disabled = busy;
@@ -9290,59 +9339,53 @@ async function runStepAction(stepIndex: number, body: Record<string, unknown>, m
   }
 }
 
+class GenerationCancelled extends Error {}
+
 async function pollAsyncJobWithProgress<T>(
   jobId: string,
   onProgress?: (msg: string, pct: number) => void,
-  timeoutMs = 1_800_000
+  timeoutMs = 1_800_000,
+  shouldAbort?: () => boolean
 ): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await new Promise((r) => window.setTimeout(r, 1200));
-    const poll = await api<{ status: string; progress?: number; message?: string; result?: T; error?: string }>(
-      `/api/jobs/${encodeURIComponent(jobId)}`
-    );
-    if (poll.status === 'running' && onProgress) {
-      onProgress(poll.message || '', typeof poll.progress === 'number' ? poll.progress : 15);
+  return withManagedJobWatch(jobId, async () => {
+    const deadline = Date.now() + timeoutMs;
+    const checkCancelled = () => {
+      if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
+    };
+    while (Date.now() < deadline) {
+      const interval = shouldAbort ? 200 : 1200;
+      for (let elapsed = 0; elapsed < 1200; elapsed += interval) {
+        checkCancelled();
+        await new Promise((r) => window.setTimeout(r, interval));
+      }
+      checkCancelled();
+      const poll = await api<{ status: string; progress?: number; message?: string; result?: T; error?: string }>(
+        `/api/jobs/${encodeURIComponent(jobId)}`
+      );
+      if (poll.status === 'running') {
+        onProgress?.(poll.message || '', typeof poll.progress === 'number' ? poll.progress : 15);
+      }
+      if (poll.status === 'done' && poll.result !== undefined) {
+        onProgress?.('', 100);
+        return poll.result;
+      }
+      if (poll.status === 'error') {
+        checkCancelled();
+        const blocked = resolveCloudBlockedToastMessage(403, poll);
+        throw new Error(blocked || poll.error || t('后台任务执行失败', 'Background job failed'));
+      }
     }
-    if (poll.status === 'done' && poll.result !== undefined) {
-      onProgress?.('', 100);
-      return poll.result;
-    }
-    if (poll.status === 'error') {
-      throw new Error(poll.error || t('后台任务执行失败', 'Background job failed'));
-    }
-  }
-  throw new Error(t('处理耗时过长，请稍后重试。', 'Processing timed out.'));
+    throw new Error(t('处理耗时过长，请稍后重试。', 'Processing timed out.'));
+  });
 }
-
-class GenerationCancelled extends Error {}
 
 async function apiWithJobPoll<T>(url: string, payload: Record<string, unknown>, shouldAbort?: () => boolean): Promise<T> {
   const startRes = await api<{ jobId?: string; status?: string } & T>(url, {
     method: 'POST',
     body: JSON.stringify({ ...payload, asyncJob: true }),
   });
-  if (!startRes.jobId) {
-    return startRes as T;
-  }
-  const jobId = startRes.jobId;
-  const deadline = Date.now() + 480_000;
-  while (Date.now() < deadline) {
-    for (let w = 0; w < 6; w++) {
-      if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
-      await new Promise((r) => window.setTimeout(r, 200));
-    }
-    if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
-    const poll = await api<{ status: string; result?: T; error?: string }>(`/api/jobs/${encodeURIComponent(jobId)}`);
-    if (poll.status === 'done' && poll.result !== undefined) {
-      return poll.result;
-    }
-    if (poll.status === 'error') {
-      if (shouldAbort?.()) throw new GenerationCancelled(t('已停止生成', 'Generation stopped'));
-      throw new Error(poll.error || t('本地生图执行失败', 'Local image generation failed'));
-    }
-  }
-  throw new Error(t('本地生图耗时过长（超过 4 分钟），请检查图片引擎状态后重试。', 'Local image generation timed out (>4 min).'));
+  if (!startRes.jobId) return startRes;
+  return pollAsyncJobWithProgress<T>(startRes.jobId, undefined, 480_000, shouldAbort);
 }
 
 async function triggerStep5SdGenerate(iterationNote = '') {
@@ -9763,7 +9806,7 @@ async function triggerStep5FormaGenerate(
 }
 
 async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, opts?: { fromVoice?: boolean }) {
-  if (!workshop || busy) return;
+  if (!workshop || busy || composerAudioBusy) return;
   if (dirtyCard) {
     showToast(t('请先保存右侧模板修改', 'Please save edits on the artifact card first'), 'warn');
     return;
@@ -9774,9 +9817,8 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     input.focus();
     return;
   }
-  // Web workshops store prototype notes as text. A mention of a UI or frame
-  // must not consume the message by dispatching an unsupported desktop job.
-  const localPrototype = stepIndex === 4 && engineStatus.mode !== 'cloud-web';
+  // A mention of a UI or frame in a transcript must not dispatch an unsupported image job.
+  const localPrototype = stepIndex === 4 && !prototypeRequiresUpload();
   // In Step 05, if Storyboard mode is active and user asks to tweak a specific frame (e.g. "第2格改成暖光"), regenerate that frame!
   if (
     localPrototype &&
@@ -9816,6 +9858,8 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     return;
   }
   // Optimistic UI: clear composer immediately and render the sent user bubble + AI loading indicator
+  const ownerId = workshop.id;
+  const sentDraft = input.value;
   input.value = '';
   composerDrafts[stepIndex] = '';
   pendingComposerImages.delete(stepIndex);
@@ -9886,6 +9930,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     } else {
       res = startRes as { workshop: Workshop; reply?: string; generateDiscoveryCard?: boolean };
     }
+    if (workshop?.id !== ownerId) return;
     workshop = res.workshop;
     succeeded = true;
     if (res.generateDiscoveryCard) {
@@ -9898,8 +9943,14 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
       maybeAutoTriggerTimerFromReply(stepIndex, res.reply);
     }
   } catch (err) {
-    // Restore unsent text into composer so user never loses pasted/typed content on error
-    composerDrafts[stepIndex] = msg;
+    if (workshop?.id !== ownerId) return;
+    // Optimistic rendering detached the original textarea. The next render snapshots
+    // the live one, so restore both without replacing a draft entered meanwhile.
+    const live = appEl.querySelector<HTMLTextAreaElement>(`#chat-input[data-step="${stepIndex}"]`);
+    if (!succeeded && !composerDrafts[stepIndex] && !live?.value) {
+      composerDrafts[stepIndex] = sentDraft;
+      if (live) live.value = sentDraft;
+    }
     showToast((err as Error).message, 'error');
   } finally {
     pendingUserMessage = null;
@@ -10027,6 +10078,9 @@ const REPORT_SUPPLEMENTS: Array<[string, string, string]> = [
 
 function renderReportPage() {
   if (!workshop) return;
+  const reportProgress = reportGeneration === 'template'
+    ? t('正在整合各步骤成果并生成报告…', 'Assembling the report from the completed steps…')
+    : getAidtGenerationStatus(engineStatus.ok && engineStatus.mode !== 'cloud-web').report;
   const count = workshop.steps.filter((s) => s.confirmed).length;
   const rep = workshop.report;
   const nextFact = REPORT_SUPPLEMENTS.find(([id]) => !(id in (rep.facts || {})));
@@ -10137,7 +10191,7 @@ function renderReportPage() {
             <div class="turn-head">
               <span class="avatar">AI</span>
               <strong>${t('AIDT · 生成项目报告', 'AIDT · Project Report')}</strong>
-              <span class="ai-badge">${engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模式', 'Offline Mode')}</span>
+              <span class="ai-badge">${getActiveAidtCloudPayload() ? t('已选择云模型', 'Cloud selected') : engineStatus.mode === 'cloud-web' ? t('工作坊模板引导', 'Guided templates') : engineStatus.ok ? t('本地模型在线', 'Local AI Online') : t('离线模式', 'Offline Mode')}</span>
             </div>
             <p>${t(`已核验第 01–06 步成果（前 6 步已确认 ${count} / 6），当前为第 07 步。系统会将各步已确认卡片映射到项目报告大纲，并引导补充缺失事实。`, `Verified outputs from Steps 01–06 (${count} / 6 prerequisites confirmed) for Step 07. Confirmed cards will be mapped to the project report outline, with prompts for any missing facts.`)}</p>
           </div>
@@ -10160,13 +10214,13 @@ function renderReportPage() {
             <strong>${t('生成完整图文项目总结报告（默认导出 PDF）', 'Generate Illustrated Project Report (PDF Default)')}</strong>
             <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成可打印或另存为 PDF 的 A4 图文报告。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
             <div class="actions">
-              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || !engineStatus.ok ? 'disabled' : ''}>
-                ${busy ? t('本地模型撰写并生成 PDF 中…', 'Writing & Building PDF…') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
+              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
+                ${reportGeneration === 'model' ? reportProgress : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
               </button>
-              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
+              <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>
             </div>
           </div>
-          ${busy && !pendingUserMessage ? `<div class="ai-thinking-bar">✦ ${t('本地模型正在思考与生成结构化结果，请稍候…', 'Local AI is generating structured results…')}</div>` : ''}
+          ${reportGeneration ? `<div class="ai-thinking-bar">✦ ${reportProgress}</div>` : ''}
         </div>
       </section>
       <div class="stage-resizer" id="stage-resizer" role="separator" aria-orientation="vertical" title="${t('拖动调整左右面板宽度（双击恢复默认）', 'Drag to resize panels (double-click to reset)')}"></div>
@@ -10298,6 +10352,7 @@ function renderReportPage() {
         t('重新生成将覆盖现有报告正文并取消归档。建议先导出当前版本。', 'Generating a new report replaces this version and clears its confirmation. Export a copy first.'),
         t('重新生成', 'Regenerate'), true
       ))) return;
+    reportGeneration = useLocalModel ? 'model' : 'template';
     busy = true;
     renderTopbar();
     render();
@@ -10321,6 +10376,7 @@ function renderReportPage() {
     } catch (err) {
       showToast(formatReportApiError(err, getLang()), 'error', 4800);
     } finally {
+      reportGeneration = null;
       busy = false;
       renderTopbar();
       render();
@@ -11483,7 +11539,11 @@ function applyStudioLanguage(next: Lang, opts?: { notifyParent?: boolean }) {
 
 async function init() {
   installAidtCloudPolicyBridge();
-  subscribeAidtCloudPayload(() => renderTopbar());
+  subscribeAidtCloudPayload(() => {
+    // The active page can change its available actions without navigation.
+    if (workshop && (page === 4 || page === 7)) render();
+    else renderTopbar();
+  });
   if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
     try {
       window.parent.postMessage({ type: AIDT_LOCALE_READY_MESSAGE_TYPE }, '*');

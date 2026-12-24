@@ -12,7 +12,7 @@ import {
   sanitizeReportLinkHref,
 } from '../web/reportProvenance';
 import { buildCrazy8sPrintableHtml, buildCardPdfHtml } from '../web/templates';
-import { ACTIVITY_SPEC_EN, setLang } from '../web/i18n';
+import { ACTIVITY_SPEC_EN, getLang, setLang } from '../web/i18n';
 import type { Workshop } from '../web/types';
 
 function makeSyntheticWorkshop(): Workshop {
@@ -403,6 +403,37 @@ test('R6 renderReportPage in web/main.ts enforces iframe sandbox, escaped member
   expect(mainSrc).toContain('placeholder="${escapeHtml(nextFact[0] === \'team_roles\' && workshop.members');
 });
 
+test.each(['zh', 'en'] as const)('generation and report progress follow the explicit cloud selection in %s', async lang => {
+  const { getAidtGenerationStatus, setActiveAidtCloudPayload } = await import('../web/cloudBridge');
+  const originalLang = getLang();
+  setLang(lang);
+  const remote = lang === 'zh' ? /云端模型/ : /cloud model/i;
+  const local = lang === 'zh' ? /本地/ : /local/i;
+  try {
+    const modelId = 'workspacex-cloud';
+    setActiveAidtCloudPayload({
+      enabled: true, preset: 'hybrid-cn', slotId: 'chat.reasoning', selectionMode: 'explicit-user',
+      modelId, provider: 'WorkspaceX', explicitUserCloudConsent: true, explicitPrivacyOverride: false,
+      authorizationBinding: { userId: 'synthetic', modelId, provider: 'WorkspaceX' },
+    });
+    for (const ready of [true, false]) {
+      for (const text of Object.values(getAidtGenerationStatus(ready))) {
+        expect(text).toMatch(remote);
+        expect(text).not.toMatch(local);
+      }
+    }
+    setActiveAidtCloudPayload(null);
+    for (const text of Object.values(getAidtGenerationStatus(true))) expect(text).toMatch(local);
+    for (const text of Object.values(getAidtGenerationStatus(false))) {
+      expect(text).not.toMatch(local);
+      expect(text).not.toMatch(remote);
+    }
+  } finally {
+    setActiveAidtCloudPayload(null);
+    setLang(originalLang);
+  }
+});
+
 test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent, strips secrets, and injects cloud payload across Presets A/B/C/D with reset-to-local', async () => {
   const {
     AIDT_BRIDGE_READY_MESSAGE_TYPE,
@@ -625,6 +656,9 @@ test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent,
   expect(observedStates).toEqual([null]);
   expect('cloud' in injectCloudPolicyIntoRequestBody(baseBody)).toBe(false);
 
+  expect(resolveCloudBlockedToastMessage(403, {
+    error: 'cloud_execution_blocked', message: 'CLOUD_STRUCTURED_ANSWER_INVALID',
+  })).toBe('云端结果缺少完整字段，未采用模板。请重试。');
   // HTTP 403 cloud_execution_blocked toast message resolution
   expect(resolveCloudBlockedToastMessage(403, { error: 'cloud_execution_blocked' })).toBe(
     DEFAULT_CLOUD_BLOCKED_MESSAGE
@@ -643,4 +677,54 @@ test('R11 cloudBridge validates origin, rejects silent-fallback/missing-consent,
 
   unsub();
   cleanupBridge();
+});
+
+test.each([
+  ['CLOUD_CREDIT_ACCOUNTING_UNAVAILABLE', '暂时无法核对 Credit 用量', 'Credit accounting is temporarily unavailable'],
+  ['CLOUD_PERSONAL_CREDIT_REQUIRED', '个人 Credit 不足', 'personal Credit'],
+  ['CLOUD_ORG_CREDIT_REQUIRED', '组织 Credit 不足', 'organization has insufficient Credit'],
+  ['CLOUD_MEMBER_CREDIT_REQUIRED', '成员 Credit 额度不足', 'monthly member Credit'],
+  ['CLOUD_CREDIT_REQUIRED', 'Credit 不足。请确认可用额度', 'Insufficient Credit. Check your available balance'],
+])('reports the right Credit scope and manual retry for %s in both languages', async (code, zh, en) => {
+  const { resolveCloudBlockedToastMessage } = await import('../web/cloudBridge');
+  const originalLang = getLang();
+  try {
+    for (const lang of ['zh', 'en'] as const) {
+      setLang(lang);
+      const reason = `cloud_execution_blocked: ${code}`;
+      const notice = resolveCloudBlockedToastMessage(403, { error: 'cloud_execution_blocked', message: reason });
+      expect(notice).toContain(lang === 'zh' ? zh : en);
+      expect(notice).toContain(lang === 'zh' ? '手动重试' : 'retry manually');
+      expect(notice).not.toMatch(/本地|local|CLOUD_|完整结果|incomplete/i);
+      expect(resolveCloudBlockedToastMessage(403, { code: reason })).toBe(notice);
+      expect(resolveCloudBlockedToastMessage(403, { error: reason, message: 'CLOUD_RUN_ERROR' })).toBe(notice);
+      expect(resolveCloudBlockedToastMessage(403, { error: code })).toBeNull();
+    }
+  } finally {
+    setLang(originalLang);
+  }
+});
+
+test('async jobs keep the managed plan open through the final read and close on success or failure', async () => {
+  const { withManagedJobWatch, setActiveAidtCloudPayload } = await import('../web/cloudBridge');
+  const origin = 'https://example.invalid';
+  const sent: unknown[][] = [];
+  const win = { location: { origin }, parent: { postMessage: (...args: unknown[]) => sent.push(args) } } as unknown as Window;
+  const modelId = 'workspacex-cloud';
+  setActiveAidtCloudPayload({
+    enabled: true, preset: 'hybrid-cn', slotId: 'chat.reasoning', selectionMode: 'explicit-user',
+    modelId, provider: 'WorkspaceX', explicitUserCloudConsent: true, explicitPrivacyOverride: false,
+    authorizationBinding: { userId: 'test', modelId, provider: 'WorkspaceX' },
+  });
+  try {
+    expect(await withManagedJobWatch('one', async () => {
+      expect(sent).toEqual([]);
+      return 'ready';
+    }, win)).toBe('ready');
+    await expect(withManagedJobWatch('two', async () => { throw new Error('cancelled'); }, win)).rejects.toThrow('cancelled');
+  } finally {
+    setActiveAidtCloudPayload(null);
+  }
+  await withManagedJobWatch('local', async () => true, win);
+  expect(sent).toEqual(['one', 'two'].map(jobId => [{ type: 'wsx:aidt-managed-job-settled', jobId }, origin]));
 });
