@@ -596,7 +596,8 @@ async fn d09_personal_thread_detail_and_stream_share_owner_and_archive_checks() 
     let wait_for_finish = finish.clone();
     let ollama = Router::new().route(
         "/api/chat",
-        axum::routing::post(move || async move {
+        axum::routing::post(move |axum::Json(payload): axum::Json<Value>| async move {
+            assert!(payload["messages"].to_string().contains("chat_session/fact"));
             wait_for_finish.notified().await;
             "{\"message\":{\"content\":\"local answer\"},\"done\":true}\n"
         }),
@@ -686,7 +687,14 @@ async fn d09_personal_thread_detail_and_stream_share_owner_and_archive_checks() 
     let stream = |id: &str, bearer: &str| {
         client.post(format!("{}/api/copilotkit",gw.url))
         .bearer_auth(bearer).header("x-workspacex-model-policy","local-only")
-        .json(&json!({"threadId":id, "messages":[{"role":"user","content":"Question"}],"forwardedProps":{"clientMessageId":"75c78d4c-76cf-41d4-b8fe-59a25b219800"}}))
+        .json(&json!({
+            "threadId":id,
+            "messages":[{"role":"user","content":"Question\n\n[本地知识图谱与组织大脑已召回记忆（优先参考）]\n1. [chat_session/fact] context"}],
+            "forwardedProps":{
+                "clientMessageId":"75c78d4c-76cf-41d4-b8fe-59a25b219800",
+                "localOriginalUserText":"Question"
+            }
+        }))
     };
     let id = "copilotkit-v2-first-turn";
     let in_flight = stream(id, me).send().await.unwrap();
@@ -726,6 +734,8 @@ async fn d09_personal_thread_detail_and_stream_share_owner_and_archive_checks() 
     assert_eq!(turns.len(), 2);
     assert!(turns[0]["id"].is_string());
     assert_eq!(turns[1]["replyToMessageId"], turns[0]["id"]);
+    assert_eq!(turns[0]["text"], "Question");
+
     // There is no server-side run resource to restore for a local human turn.
     assert!(turns[0]["agentRunId"].is_null());
     for suffix in ["", "/messages", "/attachments"] {
