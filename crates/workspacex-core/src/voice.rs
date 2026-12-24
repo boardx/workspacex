@@ -77,7 +77,7 @@ pub fn is_isolated_mode() -> bool {
 }
 
 const TTS_CANDIDATE_IDS: &[&str] = &[QWEN3_TTS_CUSTOMVOICE_ID, TTS_ENGINE_ID];
-const STT_CANDIDATE_IDS: &[&str] = &[QWEN3_ASR_ENGINE_ID, STT_ENGINE_ID];
+const STT_CANDIDATE_IDS: &[&str] = &[QWEN3_ASR_ENGINE_ID, STT_ENGINE_ID, "stt-runtime"];
 
 fn infer_tts_engine_id(runtime_dir: &Path) -> &'static str {
     if runtime_dir
@@ -260,17 +260,6 @@ pub fn detect_stt_layout_in_dir(d: &Path) -> Option<(SttModelLayout, &'static st
 
     // 2. Legacy SenseVoice layout:
     //    model.int8.onnx + tokens.txt (either in `sensevoice/` subdir or flat in `d`)
-    let dir_engine_id = if d
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| n == QWEN3_ASR_ENGINE_ID)
-        .unwrap_or(false)
-    {
-        QWEN3_ASR_ENGINE_ID
-    } else {
-        STT_ENGINE_ID
-    };
-
     let sv_model = d.join("sensevoice").join("model.int8.onnx");
     let sv_tokens = d.join("sensevoice").join("tokens.txt");
     if sv_model.is_file() && sv_tokens.is_file() {
@@ -279,7 +268,7 @@ pub fn detect_stt_layout_in_dir(d: &Path) -> Option<(SttModelLayout, &'static st
                 model: sv_model,
                 tokens: sv_tokens,
             },
-            dir_engine_id,
+            STT_ENGINE_ID,
         ));
     }
 
@@ -291,7 +280,7 @@ pub fn detect_stt_layout_in_dir(d: &Path) -> Option<(SttModelLayout, &'static st
                 model: flat_model,
                 tokens: flat_tokens,
             },
-            dir_engine_id,
+            STT_ENGINE_ID,
         ));
     }
 
@@ -325,12 +314,10 @@ pub(crate) fn find_stt_runtime_with_legacy_dirs(
         if !crate::config::is_temp_models_dir(models_dir) {
             if let Ok(exe) = std::env::current_exe() {
                 if let Some(exe_dir) = exe.parent() {
-                    dirs.push(exe_dir.join("stt-runtime"));
                     for id in STT_CANDIDATE_IDS {
                         dirs.push(exe_dir.join(id));
                     }
                     if let Some(parent) = exe_dir.parent() {
-                        dirs.push(parent.join("Resources").join("stt-runtime"));
                         for id in STT_CANDIDATE_IDS {
                             dirs.push(parent.join("Resources").join(id));
                             dirs.push(parent.join("Resources").join("models").join(id));

@@ -10,6 +10,7 @@ use axum::routing::get;
 use axum::Router;
 use tokio::net::TcpListener;
 use workspacex_core::config::{legacy_models_search_dirs, CoreConfig};
+use workspacex_core::voice::{detect_stt_layout_in_dir, find_stt_runtime, STT_ENGINE_ID};
 use workspacex_core::models::{
     build_catalog_status_with_roots, download_single_file_resumable,
     download_single_file_resumable_with_fallback, find_catalog_item, hf_mirror_fallback_url,
@@ -83,6 +84,40 @@ fn write_sherpa_fixture(dir: &std::path::Path) {
 }
 
 #[test]
+fn legacy_stt_runtime_is_usable_without_claiming_qwen_is_installed() {
+    let root = make_temp_dir("legacy-stt-runtime");
+    let models = root.join("custom-models");
+    let pack = models.join("stt-runtime");
+    fs::create_dir_all(pack.join("sensevoice")).unwrap();
+    write_sherpa_fixture(&pack);
+    fs::write(pack.join("sensevoice/model.int8.onnx"), b"fixture").unwrap();
+    assert!(find_stt_runtime(&root, &models).is_none());
+    fs::write(pack.join("sensevoice/tokens.txt"), b"a 0\n").unwrap();
+    let runtime = find_stt_runtime(&root, &models).expect("nested legacy pack");
+    assert_eq!(runtime.engine_id, STT_ENGINE_ID);
+    assert_eq!(runtime.bin_path.parent(), Some(pack.as_path()));
+    let catalog = build_catalog_status_with_roots(
+        &[], &HashMap::new(), &root, &models, &[], &serde_json::json!({}),
+    );
+    let qwen = catalog.iter().find(|v| v["id"] == "qwen3-asr-0.6b-int8").unwrap();
+    assert_eq!(qwen["installed"], false);
+    assert_eq!(qwen["status"], "idle");
+
+    // Removing Qwen must keep the separate, still-usable legacy installation.
+    let qwen_dir = models.join("qwen3-asr-0.6b-int8");
+    fs::create_dir_all(&qwen_dir).unwrap();
+    fs::write(qwen_dir.join("encoder.int8.onnx"), b"partial").unwrap();
+    assert!(workspacex_core::models::delete_model(&models, "qwen3-asr-0.6b-int8").unwrap().deleted);
+    assert!(!qwen_dir.exists());
+    assert!(pack.join("sensevoice/tokens.txt").is_file());
+
+    // The actual weights determine the engine even under a misleading directory name.
+    fs::rename(&pack, models.join("qwen3-asr-0.6b-int8")).unwrap();
+    assert_eq!(find_stt_runtime(&root, &models).unwrap().engine_id, STT_ENGINE_ID);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn reinstall_adopts_legacy_subdir_and_legacy_persistent_root() {
     let root = make_temp_dir("legacy");
     let primary_models_dir = root.join("v2-models");
@@ -110,15 +145,13 @@ fn reinstall_adopts_legacy_subdir_and_legacy_persistent_root() {
     let asr_item = find_catalog_item("qwen3-asr-0.6b-int8").expect("asr catalog item");
     assert_eq!(
         resolve_existing_model_dir_in_roots(asr_item, &primary_models_dir, &extra_roots),
-        Some(legacy_asr.clone())
+        None,
+        "legacy SenseVoice does not install Qwen3-ASR"
     );
 
     let mut pulls: HashMap<String, ModelPullProgress> = HashMap::new();
     merge_disk_resumable_pulls_with_roots(&mut pulls, &primary_models_dir, &extra_roots);
-    assert_eq!(
-        pulls.get("qwen3-asr-0.6b-int8").map(|p| p.status.as_str()),
-        Some("installed")
-    );
+    assert!(!pulls.contains_key("qwen3-asr-0.6b-int8"));
     assert_eq!(
         pulls.get("u2netp").map(|p| p.status.as_str()),
         Some("installed")
@@ -132,16 +165,10 @@ fn reinstall_adopts_legacy_subdir_and_legacy_persistent_root() {
         &extra_roots,
         &serde_json::json!({}),
     );
-    for id in ["qwen3-asr-0.6b-int8", "u2netp"] {
-        let entry = catalog
-            .iter()
-            .find(|v| v.get("id").and_then(|s| s.as_str()) == Some(id))
-            .unwrap();
-        assert_eq!(entry.get("installed").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(
-            entry.get("status").and_then(|v| v.as_str()),
-            Some("installed")
-        );
+    for (id, expected) in [("qwen3-asr-0.6b-int8", false), ("u2netp", true)] {
+        let entry = catalog.iter().find(|v| v["id"] == id).unwrap();
+        assert_eq!(entry["installed"], expected);
+        assert_eq!(entry["status"] == "installed", expected);
     }
 
     let _ = fs::remove_dir_all(&root);
@@ -201,7 +228,8 @@ fn qwen3_asr_new_six_file_layout_and_legacy_sensevoice_layout_both_recognized() 
         b"tok 0\n",
     )
     .unwrap();
-    assert!(is_model_dir_ready(asr_item, &nested_sv_dir));
+    assert!(!is_model_dir_ready(asr_item, &nested_sv_dir));
+    assert_eq!(detect_stt_layout_in_dir(&nested_sv_dir).unwrap().1, STT_ENGINE_ID);
 
     let _ = fs::remove_dir_all(&root);
 }

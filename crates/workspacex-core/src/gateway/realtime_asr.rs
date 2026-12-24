@@ -183,6 +183,31 @@ struct Capture<'a> {
     started: bool,
 }
 
+// Offline recognizers can invent words on silence. Check short windows so
+// pauses don't dilute quiet speech, and ignore constant microphone DC bias.
+fn has_audio_signal(pcm: &[u8]) -> bool {
+    const FRAME_BYTES: usize = 320 * 2; // 20 ms of 16 kHz mono PCM16
+    const MIN_RMS: i64 = 16; // about -66 dBFS
+    let mut active_frames = 0;
+    for frame in pcm.chunks_exact(FRAME_BYTES) {
+        let mut sum = 0i64;
+        let mut squares = 0i64;
+        for pair in frame.chunks_exact(2) {
+            let sample = i64::from(i16::from_le_bytes([pair[0], pair[1]]));
+            sum += sample;
+            squares += sample * sample;
+        }
+        let n = (FRAME_BYTES / 2) as i64;
+        if squares * n - sum * sum > (MIN_RMS * n).pow(2) {
+            active_frames += 1;
+            if active_frames >= 2 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 impl Capture<'_> {
     fn persist(&self, change: Change<'_>) -> Result<(), &'static str> {
         update_recording(
@@ -201,7 +226,7 @@ impl Capture<'_> {
             &self.state.models_dir,
             self.state.is_isolated(),
         )
-        .ok_or(UNAVAILABLE)
+        .ok_or("ASR_NOT_CONFIGURED")
     }
 
     async fn receive(&mut self, socket: &mut WebSocket) -> Result<(), &'static str> {
@@ -241,7 +266,7 @@ impl Capture<'_> {
                 _ => continue,
             };
             let end_ms = self.pcm_bytes / 32;
-            if !pcm.is_empty() {
+            if has_audio_signal(&pcm) {
                 let text = voice::transcribe_local_pcm(self.runtime()?, &pcm, "auto")
                     .await
                     .map_err(|_| UNAVAILABLE)?;

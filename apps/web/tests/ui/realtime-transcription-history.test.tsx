@@ -425,7 +425,7 @@ describe("实时转录历史工作台", () => {
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
     fireEvent.click(await screen.findByTestId("rec-live-toggle"));
     await waitFor(() => expect(api.handlers).not.toBeNull());
-    act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
+    act(() => api.handlers!.onError("ASR_NOT_CONFIGURED"));
     expect(screen.getByTestId("rec-live-error")).toHaveTextContent("本地语音");
     expect(screen.queryByText("正在重连")).toBeNull();
     fireEvent.click(screen.getByTestId("local-model-manager-btn"));
@@ -436,8 +436,26 @@ describe("实时转录历史工作台", () => {
     expect(screen.queryByTestId("rec-live-error")).toBeNull();
   });
 
+  it.each(["stream", "stop"])("distinguishes desktop ASR decode errors from missing models during %s", async (phase) => {
+    renderHistory("local");
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onState("recording"));
+    if (phase === "stop") {
+      api.stopAsr.mockRejectedValueOnce(new Error("ASR_PROVIDER_UNAVAILABLE"));
+      fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    } else {
+      act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
+    }
+    expect(await screen.findByTestId("rec-live-error")).toHaveTextContent("本地语音识别失败");
+    expect(screen.queryByTestId("local-model-manager-btn")).toBeNull();
+    expect(screen.queryByText("正在重连")).toBeNull();
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("这是数据库中保存的真实逐字稿。");
+  });
+
   it("keeps the saved transcript and points to the local model if ASR fails on the last frame", async () => {
-    api.stopAsr.mockRejectedValueOnce(new Error("ASR_PROVIDER_UNAVAILABLE"));
+    api.stopAsr.mockRejectedValueOnce(new Error("ASR_NOT_CONFIGURED"));
     renderHistory("local");
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
     fireEvent.click(await screen.findByTestId("rec-live-toggle"));

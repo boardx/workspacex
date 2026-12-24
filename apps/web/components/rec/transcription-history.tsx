@@ -403,8 +403,11 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     }
   }
 
-  function isLocalAsrFailure(reason: string) {
-    return edition === "local" && (reason === "ASR_PROVIDER_UNAVAILABLE" || reason === "ASR_NOT_CONFIGURED");
+  function localAsrErrorKey(reason: string): MessageKey | null {
+    if (edition !== "local") return null;
+    if (reason === "ASR_NOT_CONFIGURED") return "rec.error.localAsrUnavailable";
+    if (reason === "ASR_PROVIDER_UNAVAILABLE") return "rec.error.localDictationFailed";
+    return null;
   }
 
   async function startRealtimeTranscription(automatic = false) {
@@ -426,11 +429,11 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       setInterimSegment("");
       setStreamState("error");
       streamRef.current = null;
-      const localAsrFailure = isLocalAsrFailure(reason);
+      const localAsrFailure = localAsrErrorKey(reason);
       const retryable = !localAsrFailure && isRetryableTranscriptionError(reason);
       retryableFailure = retryable;
       needsReadback.current = true;
-      setStreamError(localAsrFailure ? "rec.error.localAsrUnavailable" : message);
+      setStreamError(localAsrFailure ?? message);
       setReconnecting(retryable);
       if (retryable && captureStarted) setConnectionNotice("rec.error.interrupted");
       if (!retryable) retryRef.current!.cancel();
@@ -584,10 +587,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         setActiveSession(current => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
       }
       setStreamError(!handle ? "rec.error.legacyStop"
-        : isLocalAsrFailure(transcriptionFailureReason(error)) ? "rec.error.localAsrUnavailable"
-        : error instanceof Error && error.message === "FINISH_TIMEOUT"
-        ? "rec.error.finishTimeout"
-        : "rec.error.stopInterrupted");
+        : localAsrErrorKey(transcriptionFailureReason(error)) ??
+          (error instanceof Error && error.message === "FINISH_TIMEOUT"
+            ? "rec.error.finishTimeout"
+            : "rec.error.stopInterrupted"));
       streamRef.current = null;
       stoppingRef.current = false;
       return;

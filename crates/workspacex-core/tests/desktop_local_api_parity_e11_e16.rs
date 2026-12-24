@@ -498,7 +498,7 @@ async fn local_asr_missing_engine_does_not_open_mic_or_leave_recording_active() 
     let (mut socket, id) = start_local_asr(&client, &session).await;
     assert_eq!(
         asr_event(&mut socket).await,
-        json!({"type":"error","captureId":id,"reason":"ASR_PROVIDER_UNAVAILABLE"})
+        json!({"type":"error","captureId":id,"reason":"ASR_NOT_CONFIGURED"})
     );
     assert_ne!(read_local_asr(&client, &session).await["status"], "recording");
 
@@ -516,11 +516,7 @@ async fn local_asr_missing_engine_does_not_open_mic_or_leave_recording_active() 
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn local_asr_saves_tail_and_continues_after_failure_without_stale_cleanup() {
-    use futures_util::SinkExt;
-    use std::os::unix::fs::PermissionsExt;
-    let workspace = TempWorkspace::new("asr-record");
+fn local_asr_fixture(workspace: &TempWorkspace) -> PathBuf {
     let dir = workspace.root.join("models/qwen3-asr-0.6b-int8");
     fs::create_dir_all(dir.join("tokenizer")).unwrap();
     for name in ["conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx", "tokenizer/vocab.json"] {
@@ -528,19 +524,60 @@ async fn local_asr_saves_tail_and_continues_after_failure_without_stale_cleanup(
     }
     let binary = dir.join("sherpa-onnx-offline");
     fs::write(&binary, "#!/bin/sh\n[ ! -e fail ] || exit 1\necho '{\"text\":\"尾句\"}'\n").unwrap();
+    dir
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_asr_silence_advances_time_without_inventing_segments() {
+    use futures_util::SinkExt;
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = TempWorkspace::new("asr-silence");
+    let dir = local_asr_fixture(&workspace);
+    fs::set_permissions(dir.join("sherpa-onnx-offline"), fs::Permissions::from_mode(0o755)).unwrap();
+    let (gw, client, session) = create_local_asr(&workspace).await;
+    let (mut socket, _) = start_local_asr(&client, &session).await;
+    assert_eq!(asr_event(&mut socket).await["type"], "ready");
+    // The fixture returns text on *every* invocation, even on silent input.
+    socket.send(vec![0u8; 96000].into()).await.unwrap();
+    // Near silence (±2) with a DC offset and one isolated full-scale click.
+    let mut tail = [34u8, 0, 30, 0].repeat(4000);
+    tail[..2].copy_from_slice(&i16::MIN.to_le_bytes());
+    socket.send(tail.into()).await.unwrap();
+    socket.send(r#"{"type":"stop"}"#.into()).await.unwrap();
+    assert_eq!(asr_event(&mut socket).await["type"], "stopping");
+    assert_eq!(asr_event(&mut socket).await["type"], "completed");
+    let saved = read_local_asr(&client, &session).await;
+    assert_eq!(saved["content"], "");
+    assert_eq!(saved["durationMs"], 3500);
+    assert_eq!(saved["status"], "idle");
+    gw.shutdown().await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_asr_saves_tail_and_continues_after_failure_without_stale_cleanup() {
+    use futures_util::SinkExt;
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = TempWorkspace::new("asr-record");
+    let dir = local_asr_fixture(&workspace);
+    let binary = dir.join("sherpa-onnx-offline");
     fs::set_permissions(&binary, fs::Permissions::from_mode(0o644)).unwrap();
     let (gw, client, session) = create_local_asr(&workspace).await;
     let (mut blocked, _) = start_local_asr(&client, &session).await;
-    assert_eq!(asr_event(&mut blocked).await["reason"], "ASR_PROVIDER_UNAVAILABLE");
+    assert_eq!(asr_event(&mut blocked).await["reason"], "ASR_NOT_CONFIGURED");
     fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
     let (mut socket, old_id) = start_local_asr(&client, &session).await;
     assert_eq!(asr_event(&mut socket).await, json!({"type":"ready","captureId":old_id}));
-    socket.send(vec![0u8; 96000].into()).await.unwrap();
+    // A short quiet signal (±64 PCM16) at the end of a mostly silent window.
+    let quiet_tail = [64u8, 0, 192, 255].repeat(4000);
+    socket.send(vec![0u8; 80000].into()).await.unwrap();
+    socket.send(quiet_tail.clone().into()).await.unwrap();
     let first = asr_event(&mut socket).await;
     assert_eq!(first["type"], "final");
     assert_eq!(first["endMs"], 3000);
     fs::write(dir.join("fail"), "").unwrap();
-    socket.send(vec![0u8; 16000].into()).await.unwrap();
+    socket.send(quiet_tail.clone().into()).await.unwrap();
     socket.send(r#"{"type":"stop"}"#.into()).await.unwrap();
     assert_eq!(asr_event(&mut socket).await["type"], "stopping");
     assert_eq!(asr_event(&mut socket).await["reason"], "ASR_PROVIDER_UNAVAILABLE");
@@ -561,7 +598,7 @@ async fn local_asr_saves_tail_and_continues_after_failure_without_stale_cleanup(
         .error_for_status()
         .unwrap();
     assert_eq!(read_local_asr(&client, &session).await["status"], "recording");
-    socket.send(vec![0u8; 16000].into()).await.unwrap();
+    socket.send(quiet_tail.into()).await.unwrap();
     socket.send(r#"{"type":"stop"}"#.into()).await.unwrap();
     assert_eq!(asr_event(&mut socket).await["type"], "stopping");
     let tail = asr_event(&mut socket).await;

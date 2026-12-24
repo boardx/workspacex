@@ -1466,6 +1466,18 @@ pub fn delete_model(
             ensure_no_escaping_symlinks(&canon_target, &canon_root)?;
         }
 
+        // Legacy search locations can contain an independent SenseVoice installation.
+        // Only remove a noncanonical ASR directory if it actually holds Qwen weights.
+        if item.id == crate::voice::QWEN3_ASR_ENGINE_ID
+            && sub != item.local_subdir
+            && !matches!(
+                crate::voice::detect_stt_layout_in_dir(&canon_target),
+                Some((crate::voice::SttModelLayout::Qwen3Asr { .. }, _))
+            )
+        {
+            continue;
+        }
+
         if !validated_targets.iter().any(|(p, _)| p == &canon_target) {
             validated_targets.push((canon_target, target_meta));
         }
