@@ -108,6 +108,42 @@ pub(crate) fn open_for_send(
     Ok(())
 }
 
+/// Reuse the human message on retries. Local requests have no restorable
+/// server run, even when inference ends without a reply.
+pub(crate) fn save_question(
+    conn: &Connection,
+    thread_id: &str,
+    owner: &str,
+    client_id: uuid::Uuid,
+    text: &str,
+    now: &str,
+) -> Result<String, AccessError> {
+    let key = client_id.to_string();
+    let existing: Option<String> = conn
+        .query_row(
+            "SELECT message_id FROM local_chat_messages WHERE thread_id = ?1
+         AND json_extract(record_json, '$.authorKind') = 'human'
+         AND json_extract(record_json, '$.clientMessageId') = ?2",
+            params![thread_id, key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = existing {
+        return Ok(id);
+    }
+    let id = format!("msg-{}", uuid::Uuid::new_v4().simple());
+    let record = json!({
+        "id": id, "authorKind": "human", "authorId": creator(owner),
+        "agentId": null, "text": text, "clientMessageId": key,
+        "agentRunId": null, "replyToMessageId": null, "createdAt": now,
+    });
+    conn.execute(
+        "INSERT INTO local_chat_messages VALUES (?1,?2,?3,?4)",
+        params![id, thread_id, record.to_string(), now],
+    )?;
+    Ok(id)
+}
+
 pub(super) fn messages(conn: &Connection, id: &str) -> Result<Vec<Value>, AccessError> {
     let mut stmt = conn.prepare(
         "SELECT record_json FROM local_chat_messages WHERE thread_id = ?1 ORDER BY created_at, rowid",
