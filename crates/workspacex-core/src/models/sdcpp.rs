@@ -1,5 +1,7 @@
 use super::normalize_sha256_hex;
-use reqwest::Client;
+use bytes::{Bytes, BytesMut};
+use futures_util::{stream, StreamExt, TryStreamExt};
+use reqwest::{header, Client, StatusCode};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -27,6 +29,7 @@ pub(super) struct Release {
     pub url: String,
     api_url: Option<String>,
     sha256: Option<String>,
+    size: Option<usize>,
 }
 
 impl Release {
@@ -35,6 +38,7 @@ impl Release {
             url: url.to_owned(),
             api_url: None,
             sha256: None,
+            size: None,
         }
     }
 
@@ -48,40 +52,61 @@ impl Release {
             url: url.to_owned(),
             api_url: asset["url"].as_str().map(str::to_owned),
             sha256: Some(digest),
+            size: asset["size"].as_u64().and_then(|n| n.try_into().ok()),
         })
     }
 
-    pub async fn download(&self, client: &Client) -> Result<bytes::Bytes, String> {
-        // Both URLs identify the same release asset. Never fall back to an unofficial mirror.
+    pub async fn download(&self, client: &Client) -> Result<Bytes, String> {
+        // A single uninterrupted connection to a release host can stall for minutes.
+        // Resolve the redirect once, then retry only incomplete ranges of that same file.
+        tokio::time::timeout(Duration::from_secs(1200), self.download_verified(client))
+            .await
+            .map_err(|_| "sd-cli download timed out".to_owned())?
+    }
+
+    async fn download_verified(&self, client: &Client) -> Result<Bytes, String> {
         let mut result = self.fetch(client, &self.url).await;
         if result.is_err() {
             if let Some(url) = &self.api_url {
                 result = self.fetch(client, url).await;
             }
         }
-        result
-    }
-
-    async fn fetch(&self, client: &Client, url: &str) -> Result<bytes::Bytes, String> {
-        let response = client
-            .get(url)
-            .header("Accept", "application/octet-stream")
-            .timeout(Duration::from_secs(600))
-            .send()
-            .await
-            .map_err(|e| format!("failed to download sd-cli: {}", e.without_url()))?;
-        if response.status() != reqwest::StatusCode::OK {
-            return Err(format!(
-                "sd-cli download failed with HTTP {}",
-                response.status()
-            ));
-        }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| format!("failed to read sd-cli: {}", e.without_url()))?;
+        let bytes = result?;
         self.verify(&bytes)?;
         Ok(bytes)
+    }
+
+    async fn fetch(&self, client: &Client, url: &str) -> Result<Bytes, String> {
+        const PART: usize = 1024 * 1024;
+        let size = self.size.filter(|size| *size > PART);
+        let (resolved, first) = fetch_part(client, url, 0, PART, size).await?;
+        let Some(total) = size.filter(|total| first.len() < *total) else {
+            return Ok(first);
+        };
+        let mut result = BytesMut::with_capacity(total.min(64 * 1024 * 1024));
+        result.extend_from_slice(&first);
+        let starts = (first.len()..total).step_by(PART);
+        let resolved = &resolved;
+        let mut parts = stream::iter(starts)
+            .map(|start| async move {
+                let end = (start + PART).min(total);
+                let mut attempt = 0;
+                loop {
+                    match fetch_part(client, resolved, start, end, Some(total)).await {
+                        Ok((_, bytes)) => return Ok(bytes),
+                        Err(err) if attempt >= 3 => return Err(err),
+                        Err(_) => {
+                            tokio::time::sleep(Duration::from_millis(250 << attempt)).await;
+                            attempt += 1;
+                        }
+                    }
+                }
+            })
+            .buffered(6);
+        while let Some(part) = parts.try_next().await? {
+            result.extend_from_slice(&part);
+        }
+        Ok(result.freeze())
     }
 
     fn verify(&self, bytes: &[u8]) -> Result<(), String> {
@@ -101,6 +126,54 @@ impl Release {
         }
         Ok(())
     }
+}
+
+async fn fetch_part(
+    client: &Client,
+    url: &str,
+    start: usize,
+    end: usize,
+    total: Option<usize>,
+) -> Result<(String, Bytes), String> {
+    let mut request = client
+        .get(url)
+        .header(header::ACCEPT, "application/octet-stream");
+    if total.is_some() {
+        request = request.header(header::RANGE, format!("bytes={start}-{}", end - 1));
+    }
+    let response = request
+        .timeout(Duration::from_secs(if total.is_some() { 65 } else { 600 }))
+        .send()
+        .await
+        .map_err(|e| format!("failed to download sd-cli: {}", e.without_url()))?;
+    let expected = match response.status() {
+        StatusCode::OK if start == 0 => total,
+        StatusCode::PARTIAL_CONTENT if total.is_some() => {
+            let range = response
+                .headers()
+                .get(header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(super::parse_content_range)
+                .ok_or("invalid sd-cli Content-Range")?;
+            if range.start != start as u64
+                || range.end != (end - 1) as u64
+                || range.total != total.map(|n| n as u64)
+            {
+                return Err("unexpected sd-cli byte range".into());
+            }
+            Some(end - start)
+        }
+        status => return Err(format!("sd-cli download failed with HTTP {status}")),
+    };
+    let resolved = response.url().to_string();
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| format!("failed to read sd-cli: {}", e.without_url()))?;
+    if expected.is_some_and(|size| size != bytes.len()) {
+        return Err("incomplete sd-cli download".into());
+    }
+    Ok((resolved, bytes))
 }
 
 fn find_extracted_sd_cli_recursive(dir: &Path, bin_names: &[&str]) -> Option<PathBuf> {
@@ -232,5 +305,63 @@ mod tests {
         assert!(release.verify(b"<html>error</html>").is_err());
         assert!(Release::official("", &json!({})).is_err());
         assert!(Release::custom("").verify(b"  <html>").is_err());
+    }
+
+    #[tokio::test]
+    async fn sdcpp_retries_an_invalid_range_and_verifies_the_final_release() {
+        use axum::{http::HeaderMap, response::Redirect, routing::get, Router};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let mut archive = vec![7; 2 * 1024 * 1024 + 13];
+        archive[..4].copy_from_slice(b"PK\x03\x04");
+        archive[1024 * 1024..].fill(42);
+        let archive = Bytes::from(archive);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/release", listener.local_addr().unwrap());
+        let asset = json!({
+            "size": archive.len(),
+            "digest": format!("sha256:{:x}", Sha256::digest(&archive)),
+        });
+        let release = Release::official(&url, &asset).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let requests = calls.clone();
+        let data = archive.clone();
+        let app = Router::new()
+            .route("/release", get(|| async { Redirect::temporary("/asset") }))
+            .route(
+                "/asset",
+                get(move |headers: HeaderMap| {
+                    let data = data.clone();
+                    let requests = requests.clone();
+                    async move {
+                        let range = headers[header::RANGE].to_str().unwrap();
+                        let (start, end) = range
+                            .strip_prefix("bytes=")
+                            .unwrap()
+                            .split_once('-')
+                            .unwrap();
+                        let start = start.parse::<usize>().unwrap();
+                        let end = end.parse::<usize>().unwrap();
+                        let wrong =
+                            start == 1024 * 1024 && requests.fetch_add(1, Ordering::Relaxed) == 0;
+                        let content_range = if wrong {
+                            format!("bytes 0-1048575/{}", data.len())
+                        } else {
+                            format!("bytes {start}-{end}/{}", data.len())
+                        };
+                        (
+                            StatusCode::PARTIAL_CONTENT,
+                            [(header::CONTENT_RANGE, content_range)],
+                            data.slice(start..=end),
+                        )
+                    }
+                }),
+            );
+        let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let result = release.download(&Client::new()).await.unwrap();
+        task.abort();
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+        assert!(archive == result);
     }
 }
