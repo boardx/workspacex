@@ -62,6 +62,37 @@ it.each(["context", "source", "module", "worklet", "connection"])("releases part
   if (stage === "connection") expect(node.disconnect).toHaveBeenCalledOnce();
 });
 
+it("keeps the selected virtual recording input unprocessed", async () => {
+  const { getUserMedia, port } = setup();
+  Object.assign(navigator.mediaDevices, { enumerateDevices: async () => [
+    { kind: "audioinput", deviceId: "source", label: "OrayVirtualAudioDevice" },
+  ] });
+  const handle = await startPcmAudioWorklet({ deviceId: "source" });
+  port.postMessage.mockImplementation(() => port.onmessage?.({ data: { type: "flushed" } }));
+  await handle.stop();
+  expect(getUserMedia).toHaveBeenCalledWith({
+    audio: { channelCount: 1, deviceId: { exact: "source" }, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+});
+
+it("rejects a different microphone before starting the worklet", async () => {
+  const { track, addModule } = setup();
+  Object.assign(track, { getSettings: () => ({ deviceId: "wrong" }) });
+  await expect(startPcmAudioWorklet({ deviceId: "requested" })).rejects.toMatchObject({ kind: "no-microphone" });
+  expect(track.stop).toHaveBeenCalledOnce();
+  expect(addModule).not.toHaveBeenCalled();
+});
+
+it("does not request permission after cancellation during device enumeration", async () => {
+  const { getUserMedia } = setup();
+  const controller = new AbortController();
+  Object.assign(navigator.mediaDevices, { enumerateDevices: async () => [] });
+  const opening = startPcmAudioWorklet({ deviceId: "requested", signal: controller.signal });
+  controller.abort();
+  await expect(opening).rejects.toThrow();
+  expect(getUserMedia).not.toHaveBeenCalled();
+});
+
 it("resumes suspended audio and leaves live capture independent of the startup signal", async () => {
   const { context, getUserMedia, track, port } = setup();
   context.state = "suspended";

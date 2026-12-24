@@ -79,6 +79,7 @@ pub(super) async fn update_policy(
                 .into();
                 persist(state, &next)?;
                 *guard = next;
+                state.speech_routes.reset();
             }
             Ok(())
         })
@@ -163,6 +164,7 @@ pub(super) async fn core_set_mode(
             .into_response();
     }
     *guard = next;
+    state.speech_routes.reset();
     Json(json!({
         "ok": true,
         "mode": guard.mode,

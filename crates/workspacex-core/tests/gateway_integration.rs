@@ -698,7 +698,6 @@ async fn dual_upstream_routes_api_and_web_paths_and_handles_realtime_asr_locally
         "/messaging/yjs",
         "/recording/sessions/sess-1/asr-stream",
         "/agent-runs/run-1/events",
-        "/chat/asr-draft",
         "/chat/realtime-digital-human",
         "/whiteboards/550e8400-e29b-41d4-a716-446655440000/sync",
     ];

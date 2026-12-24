@@ -126,6 +126,56 @@ describe("#466 采音失败必须具名且可渲染", () => {
 });
 
 describe("realtime-asr 增补 A（contract.md §7）：输入设备选择", () => {
+  it.each([undefined, "mic", "unknown", "loop"])("bypasses processing only for an explicit, verified loopback (%s)", async (deviceId) => {
+    const { stream, context } = fakeCaptureEnv();
+    const getUserMedia = vi.fn().mockResolvedValue(stream);
+    const enumerateDevices = vi.fn(async () => [
+      { kind: "audioinput", deviceId: "loop", label: "WeMeet Audio Device" },
+      { kind: "audioinput", deviceId: "mic", label: "USB Microphone" },
+      { kind: "audiooutput", deviceId: "mic", label: "WeMeet Audio Device" },
+      { kind: "audioinput", deviceId: "unknown", label: "" },
+    ]);
+    vi.stubGlobal("navigator", { mediaDevices: { enumerateDevices } });
+    try {
+      const handle = await startCapture({ getUserMedia, createAudioContext: () => context, deviceId });
+      await handle.stop();
+      expect(getUserMedia).toHaveBeenCalledWith({ audio: {
+        channelCount: 1,
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+        ...(deviceId === "loop"
+          ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          : { echoCancellation: true, noiseSuppression: true }),
+      } });
+      if (!deviceId) expect(enumerateDevices).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("stops a substituted microphone without starting capture", async () => {
+    const { stream, track } = fakeCaptureEnv();
+    Object.assign(track, { getSettings: () => ({ deviceId: "wrong" }) });
+    const createAudioContext = vi.fn();
+    await expect(startCapture({ deviceId: "requested", getUserMedia: async () => stream, createAudioContext }))
+      .rejects.toMatchObject({ kind: "no-microphone" });
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(createAudioContext).not.toHaveBeenCalled();
+  });
+
+  it("rejects a built-in mic substituted for virtual input even when settings omit the ID", async () => {
+    const { stream, track } = fakeCaptureEnv();
+    Object.assign(track, { label: "MacBook Air Microphone" });
+    const enumerateDevices = async () => [{ kind: "audioinput", deviceId: "loop", label: "WeMeet Audio Device" }];
+    vi.stubGlobal("navigator", { mediaDevices: { enumerateDevices } });
+    try {
+      await expect(startCapture({ deviceId: "loop", getUserMedia: async () => stream }))
+        .rejects.toMatchObject({ kind: "no-microphone" });
+      expect(track.stop).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("传 deviceId → getUserMedia 约束里带 deviceId: { exact }（精确锁定，不软偏好）", async () => {
     const { stream, context } = fakeCaptureEnv();
     const getUserMedia = vi.fn().mockResolvedValue(stream);

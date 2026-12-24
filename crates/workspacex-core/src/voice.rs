@@ -602,7 +602,9 @@ pub async fn transcribe_local_audio_with_lang(
     audio_b64: &str,
     lang: &str,
 ) -> Result<String, VoiceError> {
-    transcribe_local_audio_for_mode(root_dir, models_dir, audio_b64, lang, is_isolated_mode()).await
+    transcribe_local_audio_for_mode(root_dir, models_dir, audio_b64, lang, is_isolated_mode())
+        .await
+        .map(|(_, text)| text)
 }
 
 pub(crate) async fn transcribe_local_audio_for_mode(
@@ -611,7 +613,7 @@ pub(crate) async fn transcribe_local_audio_for_mode(
     audio_b64: &str,
     lang: &str,
     isolated: bool,
-) -> Result<String, VoiceError> {
+) -> Result<(&'static str, String), VoiceError> {
     if audio_b64.len() > 64 * 1024 * 1024 {
         return Err(VoiceError::bad_input(
             "AUDIO_TOO_LARGE",
@@ -633,7 +635,7 @@ pub(crate) async fn transcribe_local_audio_for_mode(
         .decode(payload)
         .map_err(|e| VoiceError::bad_input("INVALID_AUDIO_BASE64", format!("音频 Base64 解码失败：{e}")))?;
     if wav_bytes.len() <= 44 {
-        return Ok(String::new());
+        return Ok((stt_rt.engine_id, String::new()));
     }
 
     let tmp_id = Uuid::new_v4().simple().to_string();
@@ -726,7 +728,10 @@ pub(crate) async fn transcribe_local_audio_for_mode(
         }
     };
 
-    transcribe_local_pcm(stt_rt, &pcm_all, lang).await
+    let engine = stt_rt.engine_id;
+    transcribe_local_pcm(stt_rt, &pcm_all, lang)
+        .await
+        .map(|text| (engine, text))
 }
 
 pub(crate) fn sherpa_command(

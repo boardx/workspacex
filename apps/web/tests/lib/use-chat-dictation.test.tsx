@@ -82,11 +82,66 @@ it.each(["guest-local-offline", "signed-in"])("keeps %s on device when the local
   expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
 });
 
-it("labels the desktop shell as local even before an edition provider is mounted", async () => {
+it("checks the desktop policy before recording even without an edition provider", async () => {
   document.documentElement.dataset.edition = "local";
   const { result } = renderHook(() => useChatDictation(options));
-  expect(result.current.speech.transport).toBe("local");
+  expect(result.current.speech.transport).toBe("desktop");
   await act(async () => result.current.speech.start());
+  expect(fetch).toHaveBeenCalledWith("/_core/voice/route", expect.objectContaining({
+    method: "GET", headers: { Authorization: "Bearer signed-in" }, cache: "no-store",
+  }));
+  expect(result.current.speech.transport).toBe("local");
+  expect(openAsrDraftStream).not.toHaveBeenCalled();
+  expect(browserRecognition).not.toHaveBeenCalled();
+});
+
+it("uses only an explicit Core cloud decision and checks again before a reconnect", async () => {
+  document.documentElement.dataset.edition = "local";
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ transport: "cloud" }))
+    .mockResolvedValueOnce(Response.json({ transport: "local" }));
+  const { result } = renderHook(() => useChatDictation(options));
+  await act(async () => result.current.speech.start());
+  expect(result.current.speech.transport).toBe("realtime");
+  expect(openAsrDraftStream).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ sessionToken: "signed-in" }));
+  act(() => streams[0]!.onError("ASR_PROVIDER_UNAVAILABLE"));
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(result.current.speech.transport).toBe("local");
+  expect(openAsrDraftStream).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledWith("/_core/audio/transcribe", expect.anything());
+  expect(browserRecognition).not.toHaveBeenCalled();
+});
+
+it.each(["guest-local-offline", ""])("never requests a cloud route for a desktop guest (%s)", async (sessionToken) => {
+  document.documentElement.dataset.edition = "local";
+  const { result } = renderHook(() => useChatDictation({ ...options, sessionToken }));
+  await act(async () => result.current.speech.start());
+  expect(fetch).not.toHaveBeenCalledWith("/_core/voice/route", expect.anything());
+  expect(openAsrDraftStream).not.toHaveBeenCalled();
+  expect(browserRecognition).not.toHaveBeenCalled();
+});
+
+it.each(["unavailable", "unknown"])("never opens a cloud stream for a %s desktop route", async (transport) => {
+  document.documentElement.dataset.edition = "local";
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ transport }));
+  const { result } = renderHook(() => useChatDictation(options));
+  await act(async () => result.current.speech.start());
+  expect(result.current.speech.status).toBe("error");
+  expect(openAsrDraftStream).not.toHaveBeenCalled();
+  expect(browserRecognition).not.toHaveBeenCalled();
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  if (transport === "unavailable") expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("ignores a cloud decision arriving after cancelling desktop dictation", async () => {
+  document.documentElement.dataset.edition = "local";
+  let resolve!: (response: Response) => void;
+  vi.mocked(fetch).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  const { result } = renderHook(() => useChatDictation(options));
+  act(() => { result.current.speech.start(); });
+  expect(result.current.speech.status).toBe("connecting");
+  act(() => result.current.speech.cancel());
+  await act(async () => resolve(Response.json({ transport: "cloud" })));
+  expect(result.current.speech.status).toBe("idle");
   expect(openAsrDraftStream).not.toHaveBeenCalled();
   expect(browserRecognition).not.toHaveBeenCalled();
 });

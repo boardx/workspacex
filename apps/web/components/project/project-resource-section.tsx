@@ -2,6 +2,7 @@
 import { cn } from "@/lib/utils";
 import * as React from "react";
 import { useI18n } from "@/lib/i18n/provider";
+import { useEdition } from "@/lib/edition";
 import type { Locale } from "@/lib/i18n/locale";
 import { translate, type MessageKey } from "@/lib/i18n/messages";
 import { projectResourceTypeLabel } from "@/lib/i18n/project-resource-copy";
@@ -25,7 +26,7 @@ import {
 } from "@/lib/live-project-resources";
 import { surveyRequest } from "@/lib/survey/runtime-client";
 import { listGuidedResearchSessions } from "@/lib/guided-research-api";
-import { listPersonalTranscriptions } from "@/lib/live-personal-transcriptions";
+import { isLocalRecordingId, listPersonalTranscriptions } from "@/lib/live-personal-transcriptions";
 import { listMyDigitalInterviews } from "@/lib/live-interviews";
 import { createBoard, listBoards } from "@/lib/live-whiteboard";
 import { createProject as createDesignProject, listMyProjects as listDesignProjects } from "@/lib/live-design-workbench";
@@ -55,7 +56,7 @@ const KIND_META: Record<ProjectResearchSub, {
   create?: (locale?: Locale) => Promise<string>;
   detailHref: (id: string) => string;
   /** 「关联已有」候选来源；`null` = 该类型不能手工挂。 */
-  candidates: (() => Promise<ResourceCandidate[]>) | null;
+  candidates: ((desktopProjectId?: string) => Promise<ResourceCandidate[]>) | null;
 }> = {
   survey: {
     resourceKind: "survey",
@@ -90,12 +91,14 @@ const KIND_META: Record<ProjectResearchSub, {
     meta: "projectResources.meta.transcript",
     newHref: "/rec?create=1",
     detailHref: (id) => `/rec?session=${encodeURIComponent(id)}`,
-    candidates: async () => {
+    candidates: async (desktopProjectId) => {
       const items: ResourceCandidate[] = [];
       let cursor: string | undefined;
       do {
-        const page = await listPersonalTranscriptions(cursor === undefined ? {} : { cursor });
-        items.push(...page.items.map((t) => ({ id: t.sessionId, title: t.name, updatedAt: t.updatedAt })));
+        const page = await listPersonalTranscriptions(cursor === undefined ? {} : { cursor }, undefined, undefined, desktopProjectId);
+        for (const t of page.items) {
+          if (!isLocalRecordingId(t.sessionId)) items.push({ id: t.sessionId, title: t.name, updatedAt: t.updatedAt });
+        }
         cursor = page.nextCursor ?? undefined;
       } while (cursor !== undefined);
       return items;
@@ -181,6 +184,7 @@ export function ProjectResourceSection({ projectId, kind, canWrite, initialLinkO
   transformCreateHref?: (href: string) => string;
 }) {
   const { locale, t } = useI18n();
+  const edition = useEdition();
   const router = useRouter();
   const meta = KIND_META[kind];
   const label = projectResourceTypeLabel(meta.resourceKind, locale);
@@ -246,14 +250,14 @@ export function ProjectResourceSection({ projectId, kind, canWrite, initialLinkO
     if (!canWrite || !meta.candidates) return;
     setLinkOpen(true); setCandidates(null); setCandidatesError(null);
     try {
-      setCandidates(await meta.candidates());
+      setCandidates(await meta.candidates(edition === "local" ? projectId : undefined));
     } catch (e) {
       setCandidatesError({ cause: e });
     }
   }
 
   async function link(resourceId: string) {
-    if (!canWrite) return;
+    if (!canWrite || (kind === "transcript" && isLocalRecordingId(resourceId))) return;
     setBusyId(resourceId); setActionError(null);
     try {
       await linkProjectResource({ projectId, kind: meta.resourceKind as ProjectLinkableResourceKind, resourceId });

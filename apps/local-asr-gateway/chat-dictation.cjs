@@ -9,18 +9,23 @@ const MAX_LINE = Math.ceil(MAX_BYTES / 3) * 4 + 128;
 const INVALID_AUDIO = { error: "INVALID_AUDIO" };
 const UNAVAILABLE = { error: "ASR_PROVIDER_UNAVAILABLE" };
 
-function loadRecognizer(model, tokens, language = "auto") {
+function loadRecognizer(...args) {
   try {
-    if (!["auto", "zh", "en"].includes(language) || !statSync(model).isFile() || !statSync(tokens).isFile()) {
-      return null;
+    const file = path => statSync(path).isFile();
+    let modelConfig;
+    if (args[0] === "qwen3-asr") {
+      const [, convFrontend, encoder, decoder, tokenizer] = args;
+      if (![convFrontend, encoder, decoder].every(file) || !statSync(tokenizer).isDirectory()) return null;
+      modelConfig = { qwen3Asr: { convFrontend, encoder, decoder, tokenizer } };
+    } else {
+      const [model, tokens, language = "auto"] = args;
+      if (!["auto", "zh", "en"].includes(language) || !file(model) || !file(tokens)) return null;
+      modelConfig = { senseVoice: { model, language, useInverseTextNormalization: 1 }, tokens };
     }
     const { OfflineRecognizer } = require("sherpa-onnx-node");
     return new OfflineRecognizer({
       featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
-      modelConfig: {
-        senseVoice: { model, language, useInverseTextNormalization: 1 },
-        tokens, numThreads: 2, provider: "cpu", debug: 0,
-      },
+      modelConfig: { ...modelConfig, numThreads: 2, provider: "cpu", debug: 0 },
       decodingMethod: "greedy_search",
     });
   } catch {

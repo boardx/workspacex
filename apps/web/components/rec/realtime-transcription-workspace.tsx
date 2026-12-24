@@ -47,6 +47,8 @@ function TranscriptionSession({
   reconnecting = false,
   connectionNotice,
   projectLinkFailed = false,
+  cloudNote = false,
+  onRetrySave,
   localOnly = false,
   signInRequired = false,
   onStart,
@@ -73,6 +75,8 @@ function TranscriptionSession({
   reconnecting?: boolean;
   connectionNotice?: string | null;
   projectLinkFailed?: boolean;
+  cloudNote?: boolean;
+  onRetrySave?: () => void;
   localOnly?: boolean;
   signInRequired?: boolean;
   onStart: () => void;
@@ -191,7 +195,7 @@ function TranscriptionSession({
   const captureReturnBlocked = streamState === "recording" || streamState === "stopping";
   const editOriginal = React.useRef(session.content);
   const changedDuringEdit = editing && editOriginal.current !== session.content && draft !== session.content;
-  const dirtyDraft = (editing && draft !== session.content) || (renaming && nameDraft !== session.name);
+  const dirtyDraft = !!onRetrySave || (editing && draft !== session.content) || (renaming && nameDraft !== session.name);
   React.useEffect(() => {
     if (!dirtyDraft && !captureReturnBlocked) return;
     const protect = (event: BeforeUnloadEvent) => {
@@ -359,7 +363,7 @@ function TranscriptionSession({
   const readingHint = localOnly ? t(signInRequired ? "rec.workspace.guestHint" : "rec.workspace.localHint")
     : editing ? t("rec.workspace.editHint")
     : recording || busy ? t("rec.workspace.recordingHint")
-    : errorMessage && visibleContent ? t("rec.workspace.unconfirmed")
+    : (errorMessage || onRetrySave) && visibleContent ? t("rec.workspace.unconfirmed")
     : visibleContent ? t("rec.workspace.savedHint") : t("rec.workspace.emptyHint");
 
   const saveBlocked = saving || changedDuringEdit || recording || busy;
@@ -488,6 +492,10 @@ function TranscriptionSession({
           </div>
         )}
         {projectLinkFailed && <p role="alert" data-testid="rec-project-link-error" className="text-12 text-destructive">{t("rec.history.projectLinkFailed")}</p>}
+        {cloudNote && <div className="flex flex-wrap items-center gap-2 text-12 text-muted-foreground">
+          {t("rec.workspace.cloudNote")}
+          {onRetrySave && !editing && <Button type="button" size="sm" variant="outline" onClick={onRetrySave}>{t("rec.workspace.retrySave")}</Button>}
+        </div>}
         {connectionNotice && <p role="status" className="text-12 text-muted-foreground">{connectionNotice}</p>}
 
         <Card className={`flex min-w-0 flex-1 flex-col p-3 sm:p-4 ${editing ? "min-h-80" : "min-h-64"}`} data-testid="rec-live-transcript">

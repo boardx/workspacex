@@ -9,6 +9,30 @@ export function requiresLocalDictation(sessionToken: string): boolean {
     (typeof document !== "undefined" && document.documentElement.dataset.edition === "local");
 }
 
+/** Only Core can authorize cloud audio for the signed-in desktop account. */
+export async function desktopDictationRoute(sessionToken: string, signal: AbortSignal): Promise<"local" | "cloud" | "unavailable"> {
+  if (!sessionToken.trim() || isGuestLocalSession(sessionToken)) return "local";
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timer = window.setTimeout(cancel, 5_000);
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    const response = await fetch("/_core/voice/route", {
+      method: "GET", headers: { Authorization: `Bearer ${sessionToken}` },
+      cache: "no-store", redirect: "error", signal: controller.signal,
+    });
+    if (!response.ok) return "local";
+    const { transport } = await response.json() as { transport?: unknown };
+    if (controller.signal.aborted) return "local";
+    return transport === "cloud" || transport === "unavailable" ? transport : "local";
+  } catch {
+    return "local";
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    window.clearTimeout(timer);
+  }
+}
+
 // Cold model loading can take longer than the user's entire first sentence.
 // Prepare only after the user requests dictation and before opening the mic.
 export async function prepareLocalDictation(language: Language, signal: AbortSignal) {
