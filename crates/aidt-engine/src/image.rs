@@ -1886,9 +1886,10 @@ fn local_panel_prompt(title: &str, desc: &str, prompt: &str, prefix: &str, note:
     let mut prompt = prompt.trim();
     if let Some(cached) = prompt.strip_prefix(FLUX2_OUTLINE_PREFIX) {
         // Old generated prompts can still describe earlier edits or other frames.
-        // The editor appends spoken revisions to them after a full-width separator.
+        // The first full-width separator starts the editor's appended revisions.
+        // Later separators can be inside a spoken edit or between successive edits.
         prompt = if !desc.trim().is_empty() || !title.trim().is_empty() {
-            cached.rsplit_once('；').map(|(_, edits)| edits).unwrap_or_default()
+            cached.split_once('；').map(|(_, edits)| edits).unwrap_or_default()
         } else {
             cached.trim().trim_start_matches(STYLE)
         };
@@ -1917,7 +1918,11 @@ fn local_panel_prompt(title: &str, desc: &str, prompt: &str, prefix: &str, note:
             }
         }
     }
-    for part in [note, title, &scene, prompt, prefix] {
+    // Reserve the editor's separator in the generated base only. User edits
+    // retain their original punctuation even when redrawn without a new note.
+    let title = title.replace('；', ";");
+    let scene = scene.replace('；', ";");
+    for part in [note, &title, &scene, prompt, prefix] {
         let cue: String = part.trim().chars().take(400).collect();
         if !cue.is_empty() && !parts.iter().any(|s: &String| s.contains(&cue)) {
             parts.push(cue);
@@ -1941,6 +1946,23 @@ mod panel_tests {
         assert!(!edited.contains("library"));
         assert_eq!(edited.matches("公交站").count(), 1);
         assert!(edited.contains("东站"));
+    }
+
+    #[test]
+    fn redraw_preserves_compound_and_successive_voice_edits_once() {
+        let title = "门口";
+        let desc = "行人等车；雨还在下";
+        let base = local_panel_prompt(title, desc, "", "", "");
+        let first = "改为近景；加一辆自行车";
+        let saved = format!("{base}；{first}；保留站牌");
+        for note in ["保留站牌", ""] {
+            let prompt = local_panel_prompt(title, desc, &saved, "", note);
+            for cue in ["行人等车", "雨还在下", "改为近景", "加一辆自行车", "保留站牌"] {
+                assert_eq!(prompt.matches(cue).count(), 1, "{cue}: {prompt}");
+            }
+        }
+        let redraw = local_panel_prompt(title, desc, &format!("{base}；{first}"), "", "");
+        assert!(redraw.contains(first));
     }
 
     #[test]
