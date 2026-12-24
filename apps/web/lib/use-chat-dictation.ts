@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useEdition } from "./edition";
+import { isGuestLocalSession } from "./guest-chat-store";
 import { requiresLocalDictation } from "./local-dictation";
 import { useAsrDraft, type UseAsrDraftOptions } from "./use-asr-draft";
 import { useAudioInputDevices } from "./use-audio-input-devices";
@@ -9,8 +10,9 @@ import { useAudioInputDevices } from "./use-audio-input-devices";
 /** Both Chat composers use the same capture device and the same draft-only ASR policy. */
 export function useChatDictation(options: Pick<UseAsrDraftOptions, "sessionToken" | "getBaseText" | "onTranscript" | "locale">) {
   const edition = useEdition();
-  const transport: UseAsrDraftOptions["transport"] = edition === "local" || requiresLocalDictation(options.sessionToken)
-    ? "local" : "realtime";
+  const desktop = edition === "local" || requiresLocalDictation(options.sessionToken);
+  const transport: UseAsrDraftOptions["transport"] = !desktop ? "realtime"
+    : !options.sessionToken || isGuestLocalSession(options.sessionToken) ? "local" : "desktop";
   const micDevices = useAudioInputDevices();
   const speech = useAsrDraft({
     ...options,
@@ -24,5 +26,5 @@ export function useChatDictation(options: Pick<UseAsrDraftOptions, "sessionToken
     if (speech.listening) refresh();
   }, [speech.listening, refresh]);
 
-  return { speech: { ...speech, transport }, micDevices };
+  return { speech: { ...speech, transport: speech.transport ?? transport }, micDevices };
 }

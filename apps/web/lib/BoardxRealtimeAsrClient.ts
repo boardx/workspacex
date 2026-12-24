@@ -19,6 +19,8 @@ type FlowEvent = RealtimeAsrFlowEvent | {
 };
 
 export interface BoardxRealtimeAsrHandlers {
+  /** Report only the actual route selected by the gateway, never the ticket. */
+  onTransport?(transport: "local" | "cloud"): void;
   onInterim(text: string): void;
   onFinal(event: RealtimeAsrFinalEvent): void;
   onLevel?(level: number): void;
@@ -98,6 +100,7 @@ export async function openBoardxRealtimeAsr(
       throw new Error("PROTOCOL_ERROR");
     }
     url.searchParams.set(C.streamOperation.ticketQueryParameter, ticket.ticket);
+    deps.handlers.onTransport?.(ticket.ticket.startsWith("local-asr-") ? "local" : "cloud");
     connecting = (deps.createSocket ?? ((target) => new WebSocket(target)))(url.toString());
     connecting.binaryType = "arraybuffer";
     await abortable(waitForSocketOpen(connecting, () => new Error("personal_realtime_asr_handshake_failed"), deps.handshakeTimeoutMs), deps.signal);
@@ -250,7 +253,7 @@ export async function openBoardxRealtimeAsr(
     stop() {
       if (terminal || stopping) return completion;
       stopping = true;
-      finishTimer = setTimeout(() => terminate(new Error("FINISH_TIMEOUT"), "FINISH_TIMEOUT"), deps.finishTimeoutMs ?? 30_000);
+      finishTimer = setTimeout(() => terminate(new Error("FINISH_TIMEOUT"), "FINISH_TIMEOUT"), deps.finishTimeoutMs ?? (ticket.ticket.startsWith("local-asr-") ? 90_000 : 30_000));
       deps.handlers.onState("stopping");
       void stopCapture().then(() => {
         if (terminal) return;

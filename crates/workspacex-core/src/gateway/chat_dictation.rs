@@ -1,4 +1,4 @@
-//! Chat dictation only. Never consult an ASR URL, cloud credentials or an audio converter.
+//! Local dictation and recording. Never consult an ASR URL, cloud credentials or an audio converter.
 use super::GatewayState;
 use crate::voice::{self, SttModelLayout, SttRuntime, VoiceError};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -158,7 +158,7 @@ async fn recognize(
     if state.is_isolated() {
         return Err(isolated());
     }
-    // Qwen3-ASR and unbundled CLI runtimes only need discovery. No decoding.
+    // Unbundled CLI runtimes only need discovery. No decoding.
     let Some(wav) = wav else {
         return Ok((runtime.engine_id, String::new()));
     };
@@ -171,9 +171,8 @@ async fn recognize(
 #[derive(PartialEq)]
 struct WorkerKey {
     bundle: PathBuf,
-    model: PathBuf,
-    tokens: PathBuf,
-    modified: [SystemTime; 2],
+    layout: SttModelLayout,
+    modified: Vec<SystemTime>,
     lang: &'static str,
 }
 
@@ -204,30 +203,52 @@ fn bundle_dir(exe_dir: &Path) -> Option<PathBuf> {
 
 impl WorkerKey {
     fn new(layout: &SttModelLayout, lang: &'static str) -> Option<Self> {
-        let SttModelLayout::SenseVoice { model, tokens } = layout else {
-            return None;
-        };
         let exe = std::env::current_exe().ok()?;
+        let bundle = bundle_dir(exe.parent()?)?;
+        let (files, lang) = match layout {
+            SttModelLayout::SenseVoice { model, tokens } => (vec![model, tokens], lang),
+            // Qwen auto-detects language. A change from chat to recording
+            // must not reload the same 1 GB model.
+            SttModelLayout::Qwen3Asr {
+                conv_frontend,
+                encoder,
+                decoder,
+                tokenizer_dir,
+            } => (vec![conv_frontend, encoder, decoder, tokenizer_dir], "auto"),
+        };
         Some(Self {
-            bundle: bundle_dir(exe.parent()?)?,
-            model: model.clone(),
-            tokens: tokens.clone(),
-            modified: [
-                model.metadata().ok()?.modified().ok()?,
-                tokens.metadata().ok()?.modified().ok()?,
-            ],
+            bundle,
+            layout: layout.clone(),
+            modified: files
+                .into_iter()
+                .map(|file| file.metadata()?.modified())
+                .collect::<std::io::Result<_>>()
+                .ok()?,
             lang,
         })
     }
 
     fn spawn(self) -> Option<Resident> {
         let mut cmd = Command::new(self.bundle.join(NODE));
-        cmd.current_dir(&self.bundle)
-            .arg(self.bundle.join(SCRIPT))
-            .arg(&self.model)
-            .arg(&self.tokens)
-            .arg(self.lang)
-            .env_remove("NODE_OPTIONS")
+        cmd.current_dir(&self.bundle).arg(self.bundle.join(SCRIPT));
+        match &self.layout {
+            SttModelLayout::SenseVoice { model, tokens } => {
+                cmd.arg(model).arg(tokens).arg(self.lang);
+            }
+            SttModelLayout::Qwen3Asr {
+                conv_frontend,
+                encoder,
+                decoder,
+                tokenizer_dir,
+            } => {
+                cmd.arg("qwen3-asr")
+                    .arg(conv_frontend)
+                    .arg(encoder)
+                    .arg(decoder)
+                    .arg(tokenizer_dir);
+            }
+        }
+        cmd.env_remove("NODE_OPTIONS")
             .env_remove("NODE_PATH")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -284,11 +305,12 @@ async fn run_worker(
     key: WorkerKey,
     pcm: Option<&[u8]>,
 ) -> Option<(Resident, String)> {
+    let qwen = matches!(key.layout, SttModelLayout::Qwen3Asr { .. });
     let (mut worker, seconds) = match cached {
-        Some(worker) if worker.key == key => (worker, 8),
+        Some(worker) if worker.key == key => (worker, if qwen { 24 } else { 8 }),
         other => {
             drop(other);
-            (key.spawn()?, 25)
+            (key.spawn()?, if qwen { 60 } else { 25 })
         }
     };
     let text = timeout(Duration::from_secs(seconds), worker.exchange(pcm))
@@ -399,9 +421,11 @@ done
         fs::set_permissions(&node, fs::Permissions::from_mode(0o700)).unwrap();
         let key = |model: &str, lang| WorkerKey {
             bundle: bundle_dir(&root).unwrap(),
-            model: model.into(),
-            tokens: "tokens".into(),
-            modified: [SystemTime::UNIX_EPOCH; 2],
+            layout: SttModelLayout::SenseVoice {
+                model: model.into(),
+                tokens: "tokens".into(),
+            },
+            modified: vec![SystemTime::UNIX_EPOCH; 2],
             lang,
         };
         let (warm, receipt) = run_worker(None, key("first", "zh"), None).await.unwrap();

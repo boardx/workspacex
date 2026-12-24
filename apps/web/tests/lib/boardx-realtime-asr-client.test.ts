@@ -142,17 +142,19 @@ describe("BoardxRealtimeAsrClient", () => {
     expect(issueTicket).not.toHaveBeenCalled();
   });
 
-  it("does not start microphone capture until the ASR provider is ready", async () => {
+  it.each([["ticket", "cloud"], ["local-asr-test", "local"]])("reports the %s route before starting the microphone", async (ticket, expected) => {
     let transport!: FakeSocket;
+    const onTransport = vi.fn();
     const captureFactory = vi.fn(async () => capture);
     const opening = openBoardxRealtimeAsr("session-1", {
-      issueTicket: async () => ({ captureId: "capture-1", ticket: "ticket", expiresAt: "2026-08-12T08:00:00Z", websocketPath: "/stream" }),
+      issueTicket: async () => ({ captureId: "capture-1", ticket, expiresAt: "2026-08-12T08:00:00Z", websocketPath: "/stream" }),
       createSocket: (url) => { transport = new FakeSocket(url); queueMicrotask(() => transport.open()); return transport as unknown as WebSocket; },
       capture: captureFactory,
-      handlers: { onInterim: vi.fn(), onFinal: vi.fn(), onState: vi.fn(), onError: vi.fn() },
+      handlers: { onTransport, onInterim: vi.fn(), onFinal: vi.fn(), onState: vi.fn(), onError: vi.fn() },
     });
 
     await vi.waitFor(() => expect(transport.sent).toContain(JSON.stringify({ type: "start" })));
+    expect(onTransport).toHaveBeenCalledWith(expected);
     expect(captureFactory).not.toHaveBeenCalled();
 
     transport.message({ type: "ready", captureId: "capture-1" });
@@ -164,6 +166,7 @@ describe("BoardxRealtimeAsrClient", () => {
 
   it.each([
     { terminal: { type: "error", captureId: "capture-1", reason: "ASR_PROVIDER_UNAVAILABLE" }, expected: "ASR_PROVIDER_UNAVAILABLE" },
+    { terminal: { type: "error", captureId: "capture-1", reason: "ASR_NOT_CONFIGURED" }, expected: "ASR_NOT_CONFIGURED" },
     { terminal: { type: "completed", captureId: "capture-1" }, expected: "completed before capture" },
     { terminal: null, expected: "CONNECTION_FAILED" },
   ])("stops a delayed microphone when the connection terminates during startup", async ({ terminal, expected }) => {

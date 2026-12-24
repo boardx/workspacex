@@ -57,7 +57,7 @@ mod chat_dictation;
 pub(crate) mod macos_ollama;
 pub(crate) mod ollama_chat;
 pub(crate) mod realtime_asr;
-use realtime_asr::{issue_local_realtime_asr_ticket, ws_local_realtime_asr};
+mod speech_route;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct RuntimeModeState {
@@ -99,6 +99,7 @@ pub(crate) struct GatewayState {
     pub(crate) memory: Arc<MemoryManager>,
     pub(crate) policy: Arc<PolicyStore>,
     pub(crate) local_workspace: Arc<crate::local_api::LocalWorkspaceStore>,
+    speech_routes: speech_route::Streams,
     active_recordings: StdMutex<HashMap<String, realtime_asr::ActiveRecording>>,
     chat_dictation: chat_dictation::Dictation,
     models_dir: PathBuf,
@@ -2206,6 +2207,7 @@ async fn core_audio_transcribe(
     }
 
     let isolated = state.is_isolated();
+    let local_asr = speech_route::use_local_asr(&state).await;
     let asr_base = state
         .config
         .asr_base_url
@@ -2220,7 +2222,11 @@ async fn core_audio_transcribe(
         .filter(|s| !s.trim().is_empty())
         .map(|s| s.trim_end_matches('/').to_string());
 
-    if let Some(base) = asr_base {
+    // Local slots may use a loopback sidecar, never an ambient remote URL.
+    // Isolated builds retain the stricter origin allowlist and its errors below.
+    if let Some(base) = asr_base.filter(|url| {
+        isolated || !local_asr || crate::config::normalize_isolated_http_loopback_origin(url).is_ok()
+    }) {
         let base = match state.config.validated_isolated_upstream_for_mode(isolated, &base, "asr") {
             Ok(valid) => valid.to_string(),
             Err(reason) => {
@@ -2295,7 +2301,9 @@ async fn core_audio_transcribe(
     }
 
     let lang = body.language.as_deref().unwrap_or("auto");
-    transcription_response(transcribe_audio_local_first_with_aliyun_fallback(&state, raw_b64, lang).await)
+    transcription_response(
+        transcribe_audio_local_first_with_aliyun_fallback(&state, raw_b64, lang, local_asr).await,
+    )
 }
 
 fn transcription_response(result: Result<(&'static str, String), voice::VoiceError>) -> Response {
@@ -2322,7 +2330,6 @@ fn transcription_response(result: Result<(&'static str, String), voice::VoiceErr
                 Json(json!({
                     "ok": false,
                     "code": err.code,
-                    "engine": voice::STT_ENGINE_ID,
                     "error": err.message,
                 })),
             )
@@ -2332,12 +2339,12 @@ fn transcription_response(result: Result<(&'static str, String), voice::VoiceErr
 }
 
 /// Local-first STT (`qwen3-asr-0.6b-int8` / `sensevoice-small-int8` via `sherpa-onnx-offline`)
-/// with automatic fallback to Aliyun DashScope (`qwen-audio-turbo`) when local ASR is unavailable
-/// and a DashScope API key is configured (never falls back to cloud in isolated mode).
+/// with DashScope fallback only when cloud ASR was selected and remains enabled.
 async fn transcribe_audio_local_first_with_aliyun_fallback(
     state: &Arc<GatewayState>,
     raw_b64: &str,
     lang: &str,
+    local_asr: bool,
 ) -> Result<(&'static str, String), voice::VoiceError> {
     match voice::transcribe_local_audio_for_mode(
         &state.data_root_dir,
@@ -2348,9 +2355,11 @@ async fn transcribe_audio_local_first_with_aliyun_fallback(
     )
     .await
     {
-        Ok(text) => return Ok((voice::STT_ENGINE_ID, text)),
+        Ok(result) => return Ok(result),
         Err(local_err) => {
-            if state.is_isolated() {
+            // Never promote a local request. Also respect a switch back to local
+            // while the offline recognizer was running.
+            if local_asr || speech_route::use_local_asr(state).await {
                 return Err(local_err);
             }
             let api_key = std::env::var("DASHSCOPE_API_KEY")
@@ -3481,6 +3490,11 @@ async fn dispatch_fallback(
         .map(|pq| pq.as_str().to_string())
         .unwrap_or_else(|| "/".to_string());
 
+    let subpath = normalize_logical_api_subpath(&path);
+    if subpath.starts_with("/recording/realtime-asr/") {
+        return speech_route::recordings(&state, req, subpath).await;
+    }
+
     if is_aidt_api_path(&path) {
         let Some(aidt_upstream) = state.config.aidt_upstream.clone() else {
             return (
@@ -3925,6 +3939,7 @@ pub async fn start_gateway_with_template_store(
         policy,
         local_workspace,
         active_recordings: StdMutex::default(),
+        speech_routes: speech_route::Streams::default(),
         chat_dictation: chat_dictation::Dictation::new(),
         models_dir,
         data_root_dir,
@@ -4012,21 +4027,24 @@ pub async fn start_gateway_with_template_store(
         )
         .route(
             "/recording/realtime-asr/sessions/{session_id}/tickets",
-            axum::routing::post(issue_local_realtime_asr_ticket),
+            axum::routing::post(speech_route::ticket),
         )
         .route(
             "/api/recording/realtime-asr/sessions/{session_id}/tickets",
-            axum::routing::post(issue_local_realtime_asr_ticket),
+            axum::routing::post(speech_route::ticket),
         )
         .route(
             "/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
-            get(ws_local_realtime_asr),
+            get(speech_route::stream),
         )
         .route(
             "/api/recording/realtime-asr/sessions/{session_id}/captures/{capture_id}/stream",
-            get(ws_local_realtime_asr),
+            get(speech_route::stream),
         )
         .route("/_core/audio/tts", axum::routing::post(core_audio_tts))
+        .route("/_core/voice/route", get(speech_route::status))
+        .route("/chat/asr-draft", get(speech_route::draft))
+        .route("/api/chat/asr-draft", get(speech_route::draft))
         .route("/_core/voice/status", get(core_voice_status))
         .route("/v1/capabilities/catalog", get(v1_capabilities_catalog))
         .route("/v1/capabilities/invoke", axum::routing::post(v1_capabilities_invoke))

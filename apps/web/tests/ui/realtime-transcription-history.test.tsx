@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({
 const api = vi.hoisted(() => ({
   orgId: "org-yuanyang",
   create: vi.fn(),
+  link: vi.fn(),
   list: vi.fn(),
   read: vi.fn(),
   update: vi.fn(),
@@ -38,6 +39,7 @@ const api = vi.hoisted(() => ({
     onFinished: () => void;
   },
   handlers: null as null | {
+    onTransport?: (transport: "local" | "cloud") => void;
     onState: (state: "idle" | "connecting" | "recording" | "stopping" | "error") => void;
     onInterim: (text: string) => void;
     onFinal: (event: { captureId: string; segmentId: string; ordinal: number; text: string; startMs: number; endMs: number }) => void;
@@ -63,10 +65,13 @@ vi.mock("@/lib/live-personal-transcriptions", () => ({
 vi.mock("@/lib/BoardxRealtimeAsrClient", () => ({
   openBoardxRealtimeAsr: api.openAsr,
 }));
+vi.mock("@/lib/live-project-resources", () => ({ linkProjectResource: api.link }));
 
 vi.mock("@/lib/live-asr-draft", () => ({
   openAsrDraftStream: api.openAsrDraft,
 }));
+
+type TestAsrHandlers = NonNullable<typeof api.handlers>;
 
 const EUROPE = {
   sessionId: "europe-entry",
@@ -81,6 +86,7 @@ const EUROPE = {
 beforeEach(() => {
   api.orgId = "org-yuanyang";
   api.create.mockReset();
+  api.link.mockReset();
   api.list.mockReset();
   api.read.mockReset();
   api.update.mockReset();
@@ -95,8 +101,9 @@ beforeEach(() => {
   api.draftHandlers = null;
   api.handlers = null;
   api.stopAsr.mockResolvedValue(undefined);
-  api.openAsr.mockImplementation(async (_sessionId: string, options: { handlers: typeof api.handlers }) => {
+  api.openAsr.mockImplementation(async (_sessionId: string, options: { handlers: TestAsrHandlers }) => {
     api.handlers = options.handlers;
+    options.handlers.onTransport?.("local");
     return { captureId: "capture-live", stop: api.stopAsr };
   });
   api.stopAsrDraft.mockResolvedValue(undefined);
@@ -124,7 +131,7 @@ beforeEach(() => {
   }));
 });
 
-function renderHistory(edition: "cloud" | "local" = "cloud") {
+function renderHistory(edition: "cloud" | "local" = "cloud", qs: Record<string, string> = {}) {
   return render(
     <EditionProvider edition={edition}>
       <RecApp
@@ -133,7 +140,7 @@ function renderHistory(edition: "cloud" | "local" = "cloud") {
         screen="live"
         carrier="interview"
         view="facilitator"
-        qs={{}}
+        qs={qs}
       />
     </EditionProvider>,
   );
@@ -146,6 +153,83 @@ function enterTerm(from = "星河", to = "星禾") {
 }
 
 describe("实时转录历史工作台", () => {
+  const cloudId = "personal-transcription-35602091-405e-4973-8dc4-fc6ad9cbbb99";
+  const localId = "rec-0123456789abcdef0123456789abcdef";
+  it.each([cloudId, localId])("desktop project links only a cloud-owned recording %s", async sessionId => {
+    api.create.mockResolvedValue({ ...EUROPE, sessionId });
+    renderHistory("local", { projectId: "project", create: "1" });
+    fireEvent.click(await screen.findByTestId("rec-create-submit"));
+    await screen.findByTestId("rec-live-workspace");
+    expect(api.create).toHaveBeenCalledWith(expect.anything(), "session-token", "project");
+    expect(api.list).toHaveBeenCalledWith({}, "session-token", expect.any(AbortSignal), "project");
+    if (sessionId === cloudId) {
+      expect(api.link).toHaveBeenCalledWith({ projectId: "project", kind: "personal_transcription", resourceId: cloudId });
+    } else {
+      expect(api.link).not.toHaveBeenCalled();
+      expect(screen.getByTestId("rec-project-link-error")).toBeVisible();
+    }
+  });
+
+  async function recordFinal(sessionId: string, transport: "cloud" | "local") {
+    const detail = { ...EUROPE, sessionId, content: "原文。" };
+    api.read.mockResolvedValue(detail);
+    api.update.mockImplementation(async (_, content: string) => ({ ...detail, content }));
+    renderHistory("local", { session: sessionId, projectId: "project" });
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => {
+      api.handlers!.onTransport?.(transport);
+      api.handlers!.onState("recording");
+      const event = { captureId: "c", segmentId: "s", ordinal: 1, text: "确认内容。", startMs: 0, endMs: 500 };
+      api.handlers!.onFinal(event);
+      api.handlers!.onFinal(event);
+      api.handlers!.onInterim("未确认");
+    });
+  }
+
+  it("desktop project saves only confirmed local text to its cloud owner and allows retry after failure", async () => {
+    await recordFinal(cloudId, "local");
+    api.update.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    const retry = await screen.findByRole("button", { name: "重试保存" });
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("原文。 确认内容。");
+    expect(api.update).toHaveBeenCalledWith(cloudId, "原文。 确认内容。", "session-token", expect.any(AbortSignal));
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByTestId("rec-live-error")).toBeNull());
+    expect(api.update).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("原文。 确认内容。");
+    expect(api.openAsr).toHaveBeenCalledOnce();
+  });
+
+  it("desktop project does not overwrite concurrent cloud edits", async () => {
+    await recordFinal(cloudId, "local");
+    api.read.mockResolvedValue({ ...EUROPE, sessionId: cloudId, content: "其他设备的正文" });
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    expect(await screen.findByTestId("rec-live-error")).toHaveTextContent("云端");
+    expect(api.update).not.toHaveBeenCalled();
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("原文。 确认内容。");
+  });
+
+  it("desktop project reconciles a lost save response without submitting the same text twice", async () => {
+    await recordFinal(cloudId, "local");
+    api.update.mockRejectedValueOnce(new Error("response-lost"));
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    const retry = await screen.findByRole("button", { name: "重试保存" });
+    api.read.mockResolvedValue({ ...EUROPE, sessionId: cloudId, content: "原文。 确认内容。" });
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "重试保存" })).toBeNull());
+    expect(api.update).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("原文。 确认内容。");
+  });
+
+  it.each([[cloudId, "cloud"], [localId, "local"]] as const)("desktop project does not duplicate normal persistence for %s", async (id, transport) => {
+    await recordFinal(id, transport);
+    api.read.mockResolvedValue({ ...EUROPE, sessionId: id, content: "已保存的正文" });
+    fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    await waitFor(() => expect(screen.getByTestId("rec-live-content")).toHaveTextContent("已保存的正文"));
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
   it("启用仅本页的录音纠正，首次连接和重连带同一条规则，临时文字不改", async () => {
     api.read.mockResolvedValue({ ...EUROPE, content: "" });
     renderHistory();
@@ -425,7 +509,7 @@ describe("实时转录历史工作台", () => {
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
     fireEvent.click(await screen.findByTestId("rec-live-toggle"));
     await waitFor(() => expect(api.handlers).not.toBeNull());
-    act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
+    act(() => api.handlers!.onError("ASR_NOT_CONFIGURED"));
     expect(screen.getByTestId("rec-live-error")).toHaveTextContent("本地语音");
     expect(screen.queryByText("正在重连")).toBeNull();
     fireEvent.click(screen.getByTestId("local-model-manager-btn"));
@@ -436,8 +520,26 @@ describe("实时转录历史工作台", () => {
     expect(screen.queryByTestId("rec-live-error")).toBeNull();
   });
 
+  it.each(["stream", "stop"])("distinguishes desktop ASR decode errors from missing models during %s", async (phase) => {
+    renderHistory("local");
+    fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
+    fireEvent.click(await screen.findByTestId("rec-live-toggle"));
+    await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onState("recording"));
+    if (phase === "stop") {
+      api.stopAsr.mockRejectedValueOnce(new Error("ASR_PROVIDER_UNAVAILABLE"));
+      fireEvent.click(screen.getByTestId("rec-live-toggle"));
+    } else {
+      act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
+    }
+    expect(await screen.findByTestId("rec-live-error")).toHaveTextContent("本地语音识别失败");
+    expect(screen.queryByTestId("local-model-manager-btn")).toBeNull();
+    expect(screen.queryByText("正在重连")).toBeNull();
+    expect(screen.getByTestId("rec-live-content")).toHaveTextContent("这是数据库中保存的真实逐字稿。");
+  });
+
   it("keeps the saved transcript and points to the local model if ASR fails on the last frame", async () => {
-    api.stopAsr.mockRejectedValueOnce(new Error("ASR_PROVIDER_UNAVAILABLE"));
+    api.stopAsr.mockRejectedValueOnce(new Error("ASR_NOT_CONFIGURED"));
     renderHistory("local");
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
     fireEvent.click(await screen.findByTestId("rec-live-toggle"));
@@ -449,11 +551,12 @@ describe("实时转录历史工作台", () => {
     expect(screen.getByTestId("local-model-manager-btn")).toBeVisible();
   });
 
-  it("keeps cloud provider failures retryable without offering a desktop installation", async () => {
-    renderHistory();
+  it.each(["local", "cloud"] as const)("keeps cloud provider failures retryable on %s without offering a desktop installation", async (edition) => {
+    renderHistory(edition);
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
     fireEvent.click(await screen.findByTestId("rec-live-toggle"));
     await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onTransport?.("cloud"));
     act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
     expect(screen.getByTestId("rec-live-error")).toHaveTextContent("阿里云");
     expect(screen.getByText("正在重连")).toBeVisible();

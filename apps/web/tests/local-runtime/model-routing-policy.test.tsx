@@ -218,7 +218,27 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
     expect(screen.getByTestId("model-policy-panel")).toBeTruthy();
   });
 
-  it("merges catalog installed flags (flux2-klein-4b / sensevoice-small-int8) and snake_case ModelPullProgress fields", async () => {
+  it("shows the active SenseVoice engine separately and keeps Qwen3-ASR installable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: RequestInfo | URL) =>
+      String(url).endsWith("/_core/models/status")
+        ? jsonResponse({
+            ok: true, ollama_running: true,
+            voice: { sttReady: true, sttEngine: "sensevoice-small-int8" },
+            catalog: [{ id: "qwen3-asr-0.6b-int8", installed: false, status: "idle" }],
+          })
+        : jsonResponse({ ok: true, policy: createDefaultPolicyForPreset("local-only"), pulls: {} }),
+    ));
+    render(<ModelRoutingPolicyPanel initialTab="models" />);
+    expect(await screen.findByText(/本地语音识别已就绪.*SenseVoice/)).toBeVisible();
+    fireEvent.click(screen.getByTestId("catalog-filter-stt"));
+    expect(screen.getByText(/本地语音识别已就绪.*SenseVoice/)).toBeVisible();
+    expect(screen.getByTestId("catalog-pull-qwen3-asr-0-6b-int8")).toBeEnabled();
+    expect(screen.getByTestId("catalog-model-qwen3-asr-0-6b-int8")).not.toHaveTextContent("已就绪");
+    fireEvent.click(screen.getByTestId("catalog-filter-llm"));
+    expect(screen.queryByText(/本地语音识别已就绪.*SenseVoice/)).toBeNull();
+  });
+
+  it("merges catalog installed flags (flux2-klein-4b / qwen3-asr-0.6b-int8) and snake_case ModelPullProgress fields", async () => {
     const fetchMock = vi.fn<typeof fetch>(async (url) => {
       const urlStr = String(url);
       if (urlStr.endsWith("/v1/runtime/policy")) {

@@ -1,4 +1,4 @@
-//! Desktop realtime ASR stays on the local recognizer even for cloud session IDs.
+//! Local branch of desktop realtime ASR.
 use std::sync::Arc;
 
 use axum::extract::ws::{Message, WebSocket};
@@ -176,11 +176,36 @@ async fn send(socket: &mut WebSocket, event: Value) -> Result<(), &'static str> 
 }
 
 struct Capture<'a> {
-    state: &'a GatewayState,
+    state: &'a Arc<GatewayState>,
     session_id: &'a str,
     id: &'a str,
     pcm_bytes: u64,
     started: bool,
+}
+
+// Offline recognizers can invent words on silence. Check short windows so
+// pauses don't dilute quiet speech, and ignore constant microphone DC bias.
+fn has_audio_signal(pcm: &[u8]) -> bool {
+    const FRAME_BYTES: usize = 320 * 2; // 20 ms of 16 kHz mono PCM16
+    const MIN_RMS: i64 = 16; // about -66 dBFS
+    let mut active_frames = 0;
+    for frame in pcm.chunks_exact(FRAME_BYTES) {
+        let mut sum = 0i64;
+        let mut squares = 0i64;
+        for pair in frame.chunks_exact(2) {
+            let sample = i64::from(i16::from_le_bytes([pair[0], pair[1]]));
+            sum += sample;
+            squares += sample * sample;
+        }
+        let n = (FRAME_BYTES / 2) as i64;
+        if squares * n - sum * sum > (MIN_RMS * n).pow(2) {
+            active_frames += 1;
+            if active_frames >= 2 {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 impl Capture<'_> {
@@ -201,7 +226,7 @@ impl Capture<'_> {
             &self.state.models_dir,
             self.state.is_isolated(),
         )
-        .ok_or(UNAVAILABLE)
+        .ok_or("ASR_NOT_CONFIGURED")
     }
 
     async fn receive(&mut self, socket: &mut WebSocket) -> Result<(), &'static str> {
@@ -241,10 +266,20 @@ impl Capture<'_> {
                 _ => continue,
             };
             let end_ms = self.pcm_bytes / 32;
-            if !pcm.is_empty() {
-                let text = voice::transcribe_local_pcm(self.runtime()?, &pcm, "auto")
-                    .await
-                    .map_err(|_| UNAVAILABLE)?;
+            if pcm.len() >= 3200 && has_audio_signal(&pcm) {
+                // Isolated profiles can only run their own local CLI. Installed
+                // clients reuse the bounded offline worker across audio windows.
+                let text = if self.state.is_isolated() {
+                    voice::transcribe_local_pcm(self.runtime()?, &pcm, "auto").await
+                } else {
+                    let wav = voice::wrap_pcm16_16k_mono(&pcm);
+                    self.state
+                        .chat_dictation
+                        .submit(self.state, Some(wav.into()), "auto")
+                        .await
+                        .map(|(_, text)| text)
+                }
+                .map_err(|_| UNAVAILABLE)?;
                 let text = text.trim();
                 if !text.is_empty() {
                     self.persist(Change::Segment(text))?;

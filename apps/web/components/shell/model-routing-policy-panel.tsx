@@ -656,9 +656,6 @@ export function ModelRoutingPolicyPanel({
         .filter((p) => p.status === "installed" || p.status === "completed")
         .map((p) => p.model),
     ].filter((id) => !deletedOverrides[id]);
-    if (modelsStatus?.voice?.sttReady && !deletedOverrides["sensevoice-small-int8"]) {
-      list.push("sensevoice-small-int8");
-    }
     if (modelsStatus?.voice?.ttsReady && !deletedOverrides["qwen3-tts-q5-k"]) {
       list.push("qwen3-tts-q5-k");
     }
@@ -1473,6 +1470,13 @@ export function ModelRoutingPolicyPanel({
           </div>
 
           <div className="space-y-2">
+            {(catalogCategory === "all" || catalogCategory === "stt") &&
+              modelsStatus?.voice?.sttReady && modelsStatus.voice.sttEngine === "sensevoice-small-int8" && (
+                <p role="status" className="flex items-center gap-1.5 text-12 text-foreground">
+                  <CheckCircle2 aria-hidden className="h-3.5 w-3.5 text-primary" />
+                  {t("shell.modelPolicy.senseVoiceReady")}
+                </p>
+              )}
             {visibleCatalog.map((item) => {
               const progress = pullProgress[item.id];
               const requiresDrawingRuntime = item.runtimeId === "stable-diffusion-cpp";
