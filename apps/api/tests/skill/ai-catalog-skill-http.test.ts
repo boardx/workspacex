@@ -15,6 +15,7 @@ import {
   resetOrgs,
   asApp,
 } from "../support/db";
+import { catalogMarkPublished } from "../../src/infrastructure/ai-catalog/catalog-publication-ledger";
 import { seedGateRecord } from "../work-eval/support/gate-record";
 const ORG = "org-catalog-skill-http",
   PLATFORM = "org-platform",
@@ -57,7 +58,7 @@ function request(user: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
-it("paginates only the current operator's editable Skill drafts before applying the limit", async () => {
+it("paginates only the current operator's unpublished catalog Skills before applying the limit", async () => {
   const ids = await asApp(PLATFORM, async (s) => {
     // Read-only contracts sort before the drafts in the unfiltered catalog.
     await s.query(
@@ -73,11 +74,14 @@ it("paginates only the current operator's editable Skill drafts before applying 
         content: "# Draft",
       });
     await create("other", OPS);
-    // A frozen import lacking a distribution record is not an editable draft.
+    // Freezing an imported version does not publish the entry in the catalog.
     const frozen = await create("frozen");
     await publishCatalogSkill(s, PLATFORM, frozen.id, frozen.versionId);
-    const own: string[] = [];
-    for (let i = 0; i < 21; i++) own.push((await create(String(i))).id);
+    const released = await create("released");
+    await publishCatalogSkill(s, PLATFORM, released.id, released.versionId);
+    await catalogMarkPublished(s, "skill", released.id, released.versionId, DRAFT_OPS);
+    const own = [frozen.id];
+    for (let i = 0; i < 20; i++) own.push((await create(String(i))).id);
     return own.sort();
   });
   const path = "/platform/ai-catalog?kind=skill&view=drafts&limit=20";

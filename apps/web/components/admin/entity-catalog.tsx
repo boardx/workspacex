@@ -109,6 +109,7 @@ export interface EntityCatalogProps<T> {
   tabs?: React.ReactNode;
   cardFilters?: { source: string; status: string };
   authorOf?: (row: T) => string;
+  hideAuthorFilter?: boolean;
   availabilityOf?: (row: T) => "enabled" | "disabled" | "unavailable";
   sourceOf?: (row: T) => string;
   statusOf?: (row: T) => string;
@@ -145,7 +146,7 @@ export function EntityCatalog<T>({
   detailWidth = "md",
   detailTestId,
   children,
-  rowList = false, sourceOf, statusOf, tabs, cardFilters, authorOf, availabilityOf,
+  rowList = false, sourceOf, statusOf, tabs, cardFilters, authorOf, hideAuthorFilter, availabilityOf,
   className,
 }: EntityCatalogProps<T>) {
   const { t, locale } = useI18n();
@@ -182,7 +183,7 @@ export function EntityCatalog<T>({
 
   const [usage, setUsage] = React.useState("");
   const [order, setOrder] = React.useState<"default" | "ascending" | "descending">("default");
-  const sourceFilter = authorOf ?? sourceOf;
+  const sourceFilter = hideAuthorFilter ? undefined : authorOf ?? sourceOf;
   const [source, setSource] = React.useState("");
   const [state, setState] = React.useState("");
   const sources = React.useMemo(() => new Set(sourceFilter && rows.map(sourceFilter)), [rows, sourceFilter]);
