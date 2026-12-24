@@ -38,6 +38,7 @@ const api = vi.hoisted(() => ({
     onFinished: () => void;
   },
   handlers: null as null | {
+    onTransport?: (transport: "local" | "cloud") => void;
     onState: (state: "idle" | "connecting" | "recording" | "stopping" | "error") => void;
     onInterim: (text: string) => void;
     onFinal: (event: { captureId: string; segmentId: string; ordinal: number; text: string; startMs: number; endMs: number }) => void;
@@ -97,6 +98,7 @@ beforeEach(() => {
   api.stopAsr.mockResolvedValue(undefined);
   api.openAsr.mockImplementation(async (_sessionId: string, options: { handlers: typeof api.handlers }) => {
     api.handlers = options.handlers;
+    options.handlers?.onTransport?.("local");
     return { captureId: "capture-live", stop: api.stopAsr };
   });
   api.stopAsrDraft.mockResolvedValue(undefined);
@@ -467,11 +469,12 @@ describe("实时转录历史工作台", () => {
     expect(screen.getByTestId("local-model-manager-btn")).toBeVisible();
   });
 
-  it("keeps cloud provider failures retryable without offering a desktop installation", async () => {
-    renderHistory();
+  it.each(["local", "cloud"] as const)("keeps cloud provider failures retryable on %s without offering a desktop installation", async (edition) => {
+    renderHistory(edition);
     fireEvent.click(await screen.findByTestId("rec-history-open-europe-entry"));
     fireEvent.click(await screen.findByTestId("rec-live-toggle"));
     await waitFor(() => expect(api.handlers).not.toBeNull());
+    act(() => api.handlers!.onTransport?.("cloud"));
     act(() => api.handlers!.onError("ASR_PROVIDER_UNAVAILABLE"));
     expect(screen.getByTestId("rec-live-error")).toHaveTextContent("阿里云");
     expect(screen.getByText("正在重连")).toBeVisible();

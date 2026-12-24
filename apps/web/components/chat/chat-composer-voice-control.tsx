@@ -165,7 +165,8 @@ export function ComposerVoiceControl({
   const inputs = devices.filter((device) => device.deviceId !== "default" && device.deviceId !== "");
   const deviceText = describeVoiceDevice(inputs, selectedDeviceId, locale);
   const defaultLabel = devices.find((device) => device.deviceId === "default")?.label;
-  const routeHint = transport && t(transport === "local" ? "chatComposer.transcribeLocal" : "chatComposer.transcribeCloud");
+  const routeHint = transport && t(transport === "desktop" ? "chatComposer.transcribePolicy"
+    : transport === "local" ? "chatComposer.transcribeLocal" : "chatComposer.transcribeCloud");
   const deviceLocked = disabled || canStop || busy;
   const ariaLabel = canStop ? t("chatComposer.voiceStop") : paused ? t("chatComposer.voiceResume") : t(LABEL_BY_STATUS[status]);
   const elapsed = formatElapsed(elapsedSeconds);

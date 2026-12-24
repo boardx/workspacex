@@ -16,7 +16,7 @@ import { LiveRecordingError } from "./live-recording";
 import { RealtimeReconnect } from "./realtime-reconnect";
 import { isCloudWebRuntime } from "./model-routing-policy";
 import { translate } from "./i18n/messages";
-import { localDictation, prepareLocalDictation, requiresLocalDictation } from "./local-dictation";
+import { desktopDictationRoute, localDictation, prepareLocalDictation, requiresLocalDictation } from "./local-dictation";
 import { SILENCE_LEVEL_THRESHOLD } from "./use-composer-voice-session";
 
 interface BrowserSpeechRecognitionResultItem {
@@ -98,12 +98,13 @@ export interface UseAsrDraftOptions {
    */
   readonly deviceId?: string;
   /** Chat pins the recognizer. Browser SpeechRecognition cannot honor a selected input. */
-  readonly transport?: "local" | "realtime";
+  readonly transport?: "local" | "realtime" | "desktop";
   /** Resume live dictation after transient failures, retaining confirmed text. */
   readonly autoReconnect?: boolean;
 }
 
 export interface UseAsrDraftResult {
+  readonly transport?: UseAsrDraftOptions["transport"];
   readonly status: AsrDraftStatus;
   readonly listening: boolean;
   /** 已点开始，采音/WS 握手还没完成——真实上游下这段不是 0 秒，界面必须说话。 */
@@ -228,6 +229,7 @@ function stripTrailingTurnBoundaryPunctuation(text: string): string {
 
 export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, deviceId, transport, autoReconnect = false }: UseAsrDraftOptions): UseAsrDraftResult {
   const [status, setStatus] = React.useState<AsrDraftStatus>("idle");
+  const [resolvedTransport, setResolvedTransport] = React.useState<"local" | "realtime">();
   const [error, setError] = React.useState<string | null>(null);
   const [errorReason, setErrorReason] = React.useState<AsrDraftErrorReason | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
@@ -303,10 +305,35 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
   const stop = React.useCallback(() => endSession(false), [endSession]);
   const cancel = React.useCallback(() => endSession(true), [endSession]);
 
-  const start = React.useCallback(() => {
+  const startAttempt = React.useCallback(async () => {
     if (handleRef.current !== null || startingRef.current || stoppingRef.current) return;
 
-    const localOnly = transport === "local" || requiresLocalDictation(sessionToken);
+    const generation = ++generationRef.current;
+    const startupAbort = new AbortController();
+    startupAbortRef.current = startupAbort;
+    const current = () => generationRef.current === generation;
+    let localOnly = transport === "local" || requiresLocalDictation(sessionToken);
+    if (transport === "desktop") {
+      startingRef.current = true;
+      setResolvedTransport(undefined);
+      setStatus("connecting");
+      setError(null);
+      setErrorReason(null);
+      if (!continuingRef.current) baseTextRef.current = getBaseText();
+      const route = await desktopDictationRoute(sessionToken, startupAbort.signal);
+      if (!current()) return;
+      startingRef.current = false;
+      if (route === "unavailable") {
+        policyRef.current?.cancel();
+        continuingRef.current = recoveryRef.current = false;
+        setReconnecting(false);
+        setStatus("error");
+        setError(translate(locale === "en" ? "en" : "zh-CN", "chatComposer.voiceRouteUnavailable"));
+        return;
+      }
+      localOnly = route === "local";
+      setResolvedTransport(localOnly ? "local" : "realtime");
+    }
     if (!localOnly && transport === "realtime" && !sessionToken) {
       setStatus("error");
       setErrorReason(null);
@@ -330,10 +357,6 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       return;
     }
 
-    const generation = ++generationRef.current;
-    const startupAbort = new AbortController();
-    startupAbortRef.current = startupAbort;
-    const current = () => generationRef.current === generation;
     const continuing = continuingRef.current;
     continuingRef.current = false;
     if (!continuing) {
@@ -343,7 +366,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       setConnectionInterrupted(false);
       // A reconnect belongs to the same recording, even if devices changed meanwhile.
       activeDeviceRef.current = deviceIdRef.current;
-      baseTextRef.current = getBaseText();
+      if (transport !== "desktop") baseTextRef.current = getBaseText();
       committedRef.current = "";
       setElapsedSeconds(0);
     }
@@ -870,6 +893,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
       setError("无法启动语音识别，请重试。");
     });
   }, [getBaseText, sessionToken, locale, transport, autoReconnect, endSession]);
+  const start = React.useCallback(() => { void startAttempt(); }, [startAttempt]);
   attemptRef.current = start;
   const retry = React.useCallback(() => {
     if (handleRef.current || startingRef.current || stoppingRef.current) return;
@@ -906,6 +930,7 @@ export function useAsrDraft({ onTranscript, getBaseText, sessionToken, locale, d
 
   return {
     status,
+    transport: transport === "desktop" && status !== "idle" ? resolvedTransport ?? transport : transport,
     listening: status === "listening",
     connecting: status === "connecting",
     stopping: status === "stopping",

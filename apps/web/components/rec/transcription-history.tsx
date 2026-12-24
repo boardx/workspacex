@@ -192,6 +192,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   const [inputLevel, setInputLevel] = React.useState(0);
   const micDevices = useAudioInputDevices();
   const streamRef = React.useRef<BoardxRealtimeAsrHandle | null>(null);
+  const localAsrRef = React.useRef(false);
   const stoppingRef = React.useRef(false);
   const receivedFinalIdsRef = React.useRef(new Set<string>());
   const generationRef = React.useRef(0);
@@ -404,7 +405,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   }
 
   function localAsrErrorKey(reason: string): MessageKey | null {
-    if (edition !== "local") return null;
+    if (!localAsrRef.current) return null;
     if (reason === "ASR_NOT_CONFIGURED") return "rec.error.localAsrUnavailable";
     if (reason === "ASR_PROVIDER_UNAVAILABLE") return "rec.error.localDictationFailed";
     return null;
@@ -418,6 +419,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     const current = () => generation === generationRef.current;
     const abort = new AbortController();
     abortRef.current = abort;
+    localAsrRef.current = false;
     openingRef.current = true;
     let failed = false;
     let captureStarted = false;
@@ -459,6 +461,9 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         signal: abort.signal,
         deviceId: micDevices.selectedDeviceId ?? undefined,
         handlers: {
+          onTransport: (transport) => {
+            if (current()) localAsrRef.current = edition === "local" && transport === "local";
+          },
           onState: (state) => {
             if (!current() || failed || stoppingRef.current) return;
             if (state === "idle") {

@@ -1,0 +1,276 @@
+//! Resolve speech separately from chat reasoning. A signed-in hybrid desktop
+//! still owns its local recordings, even if the account API is online.
+use super::{
+    cloud_account, has_real_cloud_bearer_token, normalize_logical_api_subpath,
+    proxy_request_with_path, realtime_asr, strip_api_prefix_pq, GatewayState, RuntimeModeState,
+};
+use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
+use axum::{
+    extract::{Path, Query, Request, State, WebSocketUpgrade},
+    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde_json::{json, Value};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::sync::watch;
+
+// A recording socket has no bearer token. Bind each successful reservation to
+// its authenticated API destination and capture. Never replay it across regions.
+#[derive(Default)]
+pub(super) struct Streams {
+    pending: Mutex<HashMap<String, (Instant, String)>>,
+    changed: watch::Sender<()>,
+}
+
+impl Streams {
+    pub(super) fn reset(&self) {
+        self.pending.lock().unwrap().clear();
+        self.changed.send_replace(());
+    }
+}
+
+enum Route {
+    Local,
+    Cloud(RuntimeModeState),
+    Unavailable,
+}
+
+async fn route(state: &GatewayState) -> Route {
+    let mode = state.runtime_mode.read().await;
+    if state.is_isolated() || mode.mode == "local-only" {
+        return Route::Local;
+    }
+    let policy = state.policy.get_policy().await;
+    if policy.preset == "local-only" {
+        return Route::Local;
+    }
+    match policy.slots.get("audio.asr").map(|s| s.target.as_str()) {
+        Some("local") | None => Route::Local,
+        Some("cloud") => Route::Cloud(mode.clone()),
+        _ => Route::Unavailable,
+    }
+}
+
+pub(super) async fn use_local_asr(state: &GatewayState) -> bool {
+    !matches!(route(state).await, Route::Cloud(_))
+}
+
+fn authorized(mode: &RuntimeModeState, headers: &HeaderMap) -> bool {
+    has_real_cloud_bearer_token(headers) && mode.permits_session(headers)
+}
+
+pub(super) async fn status(
+    State(state): State<Arc<GatewayState>>,
+    headers: HeaderMap,
+) -> Json<Value> {
+    let transport = match route(&state).await {
+        Route::Local => "local",
+        Route::Cloud(mode) if authorized(&mode, &headers) => "cloud",
+        _ => "unavailable",
+    };
+    Json(json!({ "transport": transport }))
+}
+
+fn unavailable() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({"reasonCode":"ASR_NOT_CONFIGURED"})),
+    )
+        .into_response()
+}
+
+async fn upstream(state: &GatewayState) -> Option<&str> {
+    let api = state.config.api_upstream.trim().trim_end_matches('/');
+    if api.is_empty()
+        || (api == "http://127.0.0.1:3200" && !state.is_default_local_api_3200_listening().await)
+    {
+        None
+    } else {
+        Some(api)
+    }
+}
+
+async fn cloud_api(state: &GatewayState, mode: &RuntimeModeState, req: Request) -> Response {
+    if !authorized(mode, req.headers()) {
+        return cloud_account::sign_in_required();
+    }
+    let path = req.uri().path_and_query().unwrap().as_str().to_owned();
+    let subpath = normalize_logical_api_subpath(req.uri().path()).to_owned();
+    let stripped = strip_api_prefix_pq(&path);
+    if let Some(api) = upstream(state).await {
+        let forward = if state.config.strip_api_prefix {
+            &stripped
+        } else {
+            &path
+        };
+        return proxy_request_with_path(&state.client, api, req, forward).await;
+    }
+    cloud_account::proxy_cloud_api_request(state, mode, req, &subpath, &stripped).await
+}
+
+pub(super) async fn recordings(state: &Arc<GatewayState>, req: Request, path: &str) -> Response {
+    match route(state).await {
+        Route::Local => crate::local_api::handle_local_api_request(state, req, path).await,
+        Route::Cloud(mode) => cloud_api(state, &mode, req).await,
+        Route::Unavailable => unavailable(),
+    }
+}
+
+fn key(path: &str, ticket: &str) -> String {
+    crate::updater::sha256_hex(format!("{path}\n{ticket}").as_bytes())
+}
+
+pub(super) async fn ticket(
+    State(state): State<Arc<GatewayState>>,
+    session: Path<String>,
+    mut req: Request,
+) -> Response {
+    let changed = state.speech_routes.changed.subscribe();
+    let mode = match route(&state).await {
+        Route::Local => {
+            return realtime_asr::issue_local_realtime_asr_ticket(session)
+                .await
+                .into_response()
+        }
+        Route::Cloud(mode) => mode,
+        Route::Unavailable => return unavailable(),
+    };
+    // This response must be readable before it reaches the webview.
+    req.headers_mut()
+        .insert(header::ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+    let response = cloud_api(&state, &mode, req).await;
+    if !response.status().is_success() {
+        return response;
+    }
+    let (parts, body) = response.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 64 * 1024).await else {
+        return unavailable();
+    };
+    let Ok(payload) = serde_json::from_slice::<Value>(&bytes) else {
+        return unavailable();
+    };
+    let (Some(path), Some(ticket)) = (
+        payload["websocketPath"].as_str(),
+        payload["ticket"].as_str(),
+    ) else {
+        return unavailable();
+    };
+    let mut pending = state.speech_routes.pending.lock().unwrap();
+    pending.retain(|_, (time, _)| time.elapsed() < Duration::from_secs(600));
+    if pending.len() >= 256 || changed.has_changed().unwrap_or(true) {
+        return unavailable();
+    }
+    pending.insert(
+        key(normalize_logical_api_subpath(path), ticket),
+        (Instant::now(), mode.cloud_origin),
+    );
+    Response::from_parts(parts, bytes.into())
+}
+
+async fn connect(
+    state: Arc<GatewayState>,
+    mode: RuntimeModeState,
+    uri: Uri,
+    ws: WebSocketUpgrade,
+    protocol: Option<String>,
+    mut changed: watch::Receiver<()>,
+) -> Response {
+    let path = uri.path_and_query().unwrap().as_str();
+    let stripped = strip_api_prefix_pq(path);
+    let (base, target) = if let Some(api) = upstream(&state).await {
+        (
+            api.to_owned(),
+            if state.config.strip_api_prefix {
+                stripped
+            } else {
+                path.to_owned()
+            },
+        )
+    } else {
+        (mode.cloud_origin, format!("/api{stripped}"))
+    };
+    let ws = if let Some(p) = protocol.clone() {
+        ws.protocols([p])
+    } else {
+        ws
+    };
+    ws.on_upgrade(move |socket| async move {
+        // Never forward local cookies. Stop streaming when the active policy or origin changes.
+        let headers = WsForwardHeaders {
+            protocol,
+            ..Default::default()
+        };
+        tokio::select! {
+            biased;
+            _ = changed.changed() => {},
+            _ = bridge_websocket(socket, &base, &target, headers) => {},
+        }
+    })
+}
+
+pub(super) async fn stream(
+    State(state): State<Arc<GatewayState>>,
+    ids: Path<(String, String)>,
+    uri: Uri,
+    Query(query): Query<HashMap<String, String>>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let changed = state.speech_routes.changed.subscribe();
+    let ticket = query.get("ticket").map(String::as_str).unwrap_or("");
+    match route(&state).await {
+        Route::Local if ticket.is_empty() || ticket.starts_with("local-asr-") => {
+            realtime_asr::ws_local_realtime_asr(ids, State(state), ws).await
+        }
+        Route::Cloud(mode) => {
+            let reservation = state
+                .speech_routes
+                .pending
+                .lock()
+                .unwrap()
+                .remove(&key(normalize_logical_api_subpath(uri.path()), ticket));
+            if !reservation.is_some_and(|(issued, region)| {
+                region == mode.cloud_origin && issued.elapsed() < Duration::from_secs(600)
+            }) {
+                return StatusCode::UNAUTHORIZED.into_response();
+            }
+            connect(state, mode, uri, ws, None, changed).await
+        }
+        _ => unavailable(),
+    }
+}
+
+pub(super) async fn draft(
+    State(state): State<Arc<GatewayState>>,
+    uri: Uri,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let changed = state.speech_routes.changed.subscribe();
+    let Route::Cloud(mode) = route(&state).await else {
+        return unavailable();
+    };
+    let protocol = headers
+        .get(header::SEC_WEBSOCKET_PROTOCOL)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let Some(token) = protocol
+        .strip_prefix("bearer.")
+        .filter(|s| !s.contains(','))
+    else {
+        return cloud_account::sign_in_required();
+    };
+    let Ok(auth) = HeaderValue::from_str(&format!("Bearer {token}")) else {
+        return cloud_account::sign_in_required();
+    };
+    let mut bearer = HeaderMap::new();
+    bearer.insert(header::AUTHORIZATION, auth);
+    if !authorized(&mode, &bearer) {
+        return cloud_account::sign_in_required();
+    }
+    connect(state, mode, uri, ws, Some(protocol.to_owned()), changed).await
+}
