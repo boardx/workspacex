@@ -463,6 +463,8 @@ export interface CoreModelsStatusCatalogEntry {
   readonly id: string;
   readonly installed?: boolean;
   readonly ready?: boolean;
+  readonly runtimeReady?: boolean;
+  readonly runtime_ready?: boolean;
   readonly status?: string;
   readonly category?: MultimodalCategory;
   readonly runtimeId?: string;
@@ -479,6 +481,9 @@ export interface CoreModelsStatusCatalogEntry {
 
 export interface CoreModelsStatusPayload {
   readonly ok?: boolean;
+  readonly isolated_mode?: boolean;
+  readonly sdCliReady?: boolean;
+  readonly sd_cli_ready?: boolean;
   readonly ollama_running?: boolean;
   readonly models?: readonly string[];
   readonly installed?: readonly string[];
@@ -1008,6 +1013,30 @@ export async function fetchCoreModelsStatus(
     return normalizeCoreModelsStatus(raw);
   } catch {
     return null;
+  }
+}
+
+export function getDrawingRuntimeReady(status: CoreModelsStatusPayload | null): boolean | undefined {
+  const flux = status?.catalog?.find((entry) => entry.id === "flux2-klein-4b");
+  return flux?.runtimeReady ?? flux?.runtime_ready ?? status?.sdCliReady ?? status?.sd_cli_ready;
+}
+
+export async function installDrawingRuntime(
+  options: PolicyTransportOptions = {},
+): Promise<{ ok: true } | { ok: false; error?: string }> {
+  if (isCloudWebRuntime()) return { ok: false };
+  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  try {
+    const resp = await fetchFn(`${resolveBaseUrl(options.baseUrl)}/_core/models/runtime/sd-cli/install`, {
+      method: "POST",
+    });
+    const body = await readJsonObjectBody(resp);
+    if (resp.ok && body?.ok === true && (body.runtimeReady ?? body.runtime_ready) === true) {
+      return { ok: true };
+    }
+    return { ok: false, error: typeof body?.error === "string" ? body.error : undefined };
+  } catch {
+    return { ok: false };
   }
 }
 

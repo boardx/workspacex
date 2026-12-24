@@ -841,3 +841,40 @@ async fn x02_pull_status_and_pull_precheck_serialize_structured_disk_space_error
 
     gw.shutdown().await;
 }
+
+#[tokio::test]
+async fn sdcpp_install_follows_release_redirect_only_outside_isolated_preview() {
+    use axum::{response::Redirect, routing::get, Router};
+    let _env_write = ENV_RW_LOCK.write().await;
+    let sandbox = TempTestSandbox::new("sdcpp-redirect");
+    let root = sandbox.root.to_str().unwrap();
+    let _data = EnvVarGuard::set("WORKSPACEX_DATA_DIR", root);
+    let _home = EnvVarGuard::set("HOME", root);
+    let _runtime = EnvVarGuard::set("AIDT_SDCPP_RUNTIME", root);
+    let _path = EnvVarGuard::set("PATH", root);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/release", listener.local_addr().unwrap());
+    let _url = EnvVarGuard::set("WORKSPACEX_SDCPP_DOWNLOAD_URL", &url);
+    let app = Router::new()
+        .route("/release", get(|| async { Redirect::temporary("/asset") }))
+        .route("/asset", get(|| async { "test-executable" }));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let gw = boot_test_gateway(&sandbox, true).await;
+    let endpoint = format!("{}/_core/models/runtime/sd-cli/install", gw.url);
+    let client = reqwest::Client::new();
+    let res = client.post(&endpoint).send().await.unwrap();
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    gw.set_isolated_mode(false);
+    let res = client.post(&endpoint).send().await.unwrap();
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body["runtimeReady"], true, "{body}");
+    assert_eq!(body["alreadyInstalled"], false, "{body}");
+    let binary = PathBuf::from(body["binaryPath"].as_str().unwrap());
+    assert!(binary.starts_with(&sandbox.root));
+    assert_eq!(fs::read(binary).unwrap(), b"test-executable");
+    server.abort();
+    let res = client.post(endpoint).send().await.unwrap();
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body["alreadyInstalled"], true);
+    gw.shutdown().await;
+}

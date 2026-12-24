@@ -426,6 +426,12 @@ export function tEngineMsg(zh: string): string {
   const mReady = zh.match(/^本地引擎就绪\s*·\s*(.+)$/);
   if (mReady) return `Local engine ready · ${mReady[1]}`;
   if (zh.includes('内置中英离线实时语音已就绪')) return 'Built-in offline bilingual voice ready · SenseVoice-Small INT8';
+  if (zh.includes('sd-cli') && zh.includes('未检测到')) {
+    const weights = zh.includes('无需重复下载') ? 'FLUX.2 weights are ready. ' : zh.includes('模型权重') ? 'Download the FLUX.2 weights in Models. ' : '';
+    return weights + (zh.includes('安装绘图运行时')
+      ? 'Missing sd-cli. Select “Install drawing runtime” in Models.'
+      : 'Missing sd-cli. Check the sdcpp-runtime directory and its dependencies.');
+  }
   if (zh.includes('FLUX.2 Klein 4B Q4') && zh.includes('已就绪')) return 'FLUX.2 Klein 4B Q4 (stable-diffusion.cpp Metal) ready · 4-step fast generation';
   if (zh.includes('Z-Image-Turbo Q4') && zh.includes('已就绪')) return 'Z-Image-Turbo Q4 (stable-diffusion.cpp) ready · 8-step HD generation';
   if (zh.includes('SD 1.5') && zh.includes('已就绪')) return 'SD 1.5 + LCM ready · fast local rendering';
