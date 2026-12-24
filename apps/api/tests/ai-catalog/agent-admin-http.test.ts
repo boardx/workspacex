@@ -322,6 +322,11 @@ it("platform pagination includes unpublished drafts which member catalogs cannot
   );
   expect(privateResponse.status).toBe(201);
   const privateEntry = await privateResponse.json();
+  const mine = await call(OPS, "/platform/ai-catalog?kind=agent&view=drafts");
+  expect(mine.status).toBe(200);
+  const drafts = (await mine.json()).entries;
+  expect(drafts).toContainEqual(expect.objectContaining({ id: privateEntry.id, authoredByMe: true }));
+  expect(drafts).not.toContainEqual(expect.objectContaining({ published: true, hasDraft: false }));
   const seen = new Set<string>();
   let cursor: string | null = null;
   let pages = 0;

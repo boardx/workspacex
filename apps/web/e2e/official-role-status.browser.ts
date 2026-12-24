@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 // Deterministic HTTP fixtures validate UI states/layout only, not backend import authority.
-const output = resolve(process.cwd(), "../../evidence/official-role-6436/browser");
+const output = resolve(process.cwd(), process.env.WSX_OFFICIAL_ROLE_SCREENSHOT_DIR ?? "../../evidence/official-role-6436/browser");
 const roles = [
   ["D001", "高管与战略伙伴", "executive", "dh-01-executive-strategy-partner"],
   ["D002", "研究与知识分析师", "research", "dh-02-research-knowledge-analyst"],
@@ -21,8 +21,8 @@ test("official cards keep inline metadata and truthful activation feedback on de
   let imported=false, attempts=0;
   let release!: () => void;
   const firstAttempt = new Promise<void>(resolve => {release=resolve;});
-  await page.route("http://localhost:3200/**",async route => {
-    const path=new URL(route.request().url()).pathname; let body:unknown=[]; let status=200;
+  await page.route(url => url.pathname.startsWith("/api/") || url.origin === "http://localhost:3200",async route => {
+    const path=new URL(route.request().url()).pathname.replace(/^\/api\//, "/"); let body:unknown=[]; let status=200;
     if(path==="/identity/me") body={displayName:"Visual admin",avatarUrl:null,org:{id:"org-visual",name:"示例组织",kind:"organization",status:"active",modelPolicy:"any"},orgRole:"admin",teamId:null,projectRole:null,groupId:null};
     else if(path==="/platform/access") body={platformOperator:false,platformAdmin:false,platformSuperuser:false};
     else if(path==="/agents/official-role-pack/offer") body={packId:"official-digitalhuman-roles",packVersion:"1.7.0",canEnable:true,pending:imported?[]:roles,requiredSkillPacks:[],upgrades:[]};
@@ -35,9 +35,9 @@ test("official cards keep inline metadata and truthful activation feedback on de
     } else if(path==="/admin/entity-display-updates") body={metadataVersion:"2.0.0",updatedEntities:7,skippedEntities:0,replayed:false,appliedAt:"2026-11-08T16:00:00.000Z"};
     else if(path.endsWith("/unread-count"))body={unreadCount:0};
     else if(path.endsWith("/count"))body={count:0};
-    await route.fulfill({status,headers:{"content-type":"application/json","access-control-allow-origin":"http://localhost:3199","access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type,authorization"},body:JSON.stringify(body)});
+    await route.fulfill({status,headers:{"content-type":"application/json","access-control-allow-origin":new URL(page.url()).origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type,authorization"},body:JSON.stringify(body)});
   });
-  await page.setViewportSize({width:1440,height:1000}); await page.goto("/org-admin/agent?screen=library");
+  await page.setViewportSize({width:1440,height:1000}); await page.goto("/agent?screen=library");
   await page.getByRole("button",{name:"官方角色",exact:true}).click();
   await expect(page.getByTestId("official-role-status-D003")).toHaveText("待启用");
   const card=page.getByTestId("official-role-card-D003");

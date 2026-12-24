@@ -18,6 +18,11 @@ type ListProps = Pick<EntityCatalogProps<AiCatalogEntry>,
   emptyLabel?: string;
 };
 
+export function catalogAvailability(row: AiCatalogEntry) {
+  if (row.organizationAvailable ?? (row.enabled && row.published)) return "enabled";
+  return row.enabled ? "unavailable" : "disabled";
+}
+
 /** Keep row, search and detail copy identical for authored and installable entries. */
 export function AiCatalogList({
   kind, currentOrgId, emptyLabel, renderDetail, ...list
@@ -41,7 +46,7 @@ export function AiCatalogList({
       title={t(kind === "agent" ? "aiCatalog.agentTitle" : "aiCatalog.skillTitle")}
       sourceOf={source}
       authorOf={list.prefix.startsWith("public") ? undefined : row => t(row.authoredByMe ? "aiCatalog.mine" : "aiCatalog.others")}
-      availabilityOf={list.prefix.startsWith("public") ? undefined : row => !row.enabled ? "disabled" : row.published ? "enabled" : "unavailable"}
+      availabilityOf={list.prefix.startsWith("public") ? undefined : catalogAvailability}
       searchPlaceholder={t("aiCatalog.searchEntries")}
       searchTextOf={row => [row.id, row.versionId, row.name, row.workSkillId, title(row), description(row)].join(" ")}
       tagsOf={() => []}

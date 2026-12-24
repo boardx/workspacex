@@ -3,7 +3,7 @@ import type {
   Detail,
   Entry,
   Kind,
-  PlatformList,
+  OrganizationList,
   SkillReviewPage,
   SkillReviewQuery,
   Write,
@@ -166,7 +166,7 @@ export interface AiCatalogStorage {
     offset: number,
     id?: string,
     entityType?: "agent" | "skill" | "skill-contract",
-    view?: z.infer<typeof PlatformList>["view"],
+    view?: z.infer<typeof OrganizationList>["view"],
   ): Promise<z.infer<typeof Entry>[]>;
   catalogWrite(
     s: TenantSession,

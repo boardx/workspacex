@@ -31,6 +31,10 @@ export const Entry = z
     reviewAudit: ReviewAudit.optional(),
     authoredByMe: z.boolean().optional(),
     tenantEnabled: z.boolean().optional(),
+    // A locally authored entry may also have an approved platform release.
+    offer: z.object({ versionId: Id, enabled: z.boolean(), tenantEnabled: z.boolean() }).strict().optional(),
+    organizationAvailable: z.boolean().optional(),
+    libraryOnly: z.boolean().optional(),
     hasDraft: z.boolean().optional(),
     enabled: z.boolean(),
   })
@@ -48,17 +52,16 @@ export const List = z
     limit: CatalogLimit.default(DEFAULT_CATALOG_PAGE_SIZE),
   })
   .strict();
-export const PLATFORM_SKILL_PAGE_SIZE = 20;
+export const ADMIN_CATALOG_PAGE_SIZE = 20;
+export const PLATFORM_SKILL_PAGE_SIZE = ADMIN_CATALOG_PAGE_SIZE;
+export const OrganizationList = List.omit({ orgId: true }).extend({
+  view: z.enum(["all", "drafts", "library", "public"]).default("all"),
+  limit: CatalogLimit.default(ADMIN_CATALOG_PAGE_SIZE),
+});
 export const PlatformList = List.extend({
   view: z.literal("drafts").optional(),
-  limit: CatalogLimit.optional(),
-}).refine(q => !q.view || (q.kind === "skill" && !q.orgId))
-  .transform(q => ({
-    ...q,
-    limit: q.limit ?? (q.kind === "skill" && !q.orgId
-      ? PLATFORM_SKILL_PAGE_SIZE
-      : DEFAULT_CATALOG_PAGE_SIZE),
-  }));
+  limit: CatalogLimit.default(ADMIN_CATALOG_PAGE_SIZE),
+}).refine(q => !q.view || !q.orgId);
 export const Enable = z
   .object({
     kind: Kind,
@@ -147,11 +150,11 @@ export const Review = ReviewAudit.extend({
   definition: Write,
 });
 export const SkillReviewQuery = z.object({
-  kind: z.literal("skill"),
+  kind: Kind,
   status: CatalogPublicationReviewStatus.optional(),
   search: z.string().trim().max(500).optional(),
   cursor: z.string().optional(),
-  limit: CatalogLimit.default(PLATFORM_SKILL_PAGE_SIZE),
+  limit: CatalogLimit.default(ADMIN_CATALOG_PAGE_SIZE),
   countsOnly: z.literal("true").optional(),
 }).strict();
 export const SkillReviewPage = z.object({
@@ -228,7 +231,7 @@ export const operations = {
   },
   orgList: {
     ...scopedOperations.listPlatform,
-    in: List,
+    in: OrganizationList,
     path: "/organizations/:orgId/ai-catalog",
   },
   orgCreate: {

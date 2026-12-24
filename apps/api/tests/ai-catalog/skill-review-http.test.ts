@@ -70,6 +70,9 @@ beforeAll(async () => {
     expect((await request(ops, `${path}/${row!.id}`, decision)).status).toBe(201);
   }
   await submit(22, "agent");
+  const returned = await submit(23, "agent");
+  const [row] = (await page({ kind: "agent", search: returned })).entries;
+  expect((await request(ops, `${path}/${row!.id}`, { decision: "return", reason: "Clarify" })).status).toBe(201);
 }, 240_000);
 
 afterAll(async () => {
@@ -93,6 +96,22 @@ it("pages all Skill submissions across organizations, pending first, excluding A
   expect(new Set([...first.entries, ...last.entries].map(row => row.id)).size).toBe(22);
 });
 
+it("pages Agent reviews across organizations with independent counters and no Skill rows", async () => {
+  const query = { kind: "agent", limit: "1" };
+  const agentCounts = { pending: 1, approved: 0, rejected: 1 };
+  expect(await page({ ...query, countsOnly: "true" })).toEqual({
+    entries: [], nextCursor: null, counts: agentCounts,
+  });
+  const first = await page(query);
+  expect(first.entries).toMatchObject([{ kind: "agent", status: "pending", orgId: orgA }]);
+  expect(first.counts).toEqual(agentCounts);
+  expect(first.nextCursor).toBeTruthy();
+  const last = await page({ ...query, cursor: first.nextCursor! });
+  expect(last.entries).toMatchObject([{ kind: "agent", status: "rejected", orgId: orgB }]);
+  expect(last.nextCursor).toBeNull();
+  expect(await page({ ...query, status: "rejected" })).toEqual(last);
+});
+
 it("filters before pagination, preserves cross-status counts and searches literal normalized terms", async () => {
   const returned = await page({ status: "rejected" });
   expect(returned.counts).toEqual(counts);
@@ -109,7 +128,9 @@ it("filters before pagination, preserves cross-status counts and searches litera
 
 it("restricts both submissions and counters to platform operators", async () => {
   expect(await page({ countsOnly: "true" })).toEqual({ counts, entries: [], nextCursor: null });
-  for (const suffix of ["", "&countsOnly=true"]) {
-    expect((await request(authorA, `${path}?kind=skill${suffix}`)).status).toBe(403);
+  for (const kind of ["skill", "agent"]) {
+    for (const suffix of ["", "&countsOnly=true"]) {
+      expect((await request(authorA, `${path}?kind=${kind}${suffix}`)).status).toBe(403);
+    }
   }
 });

@@ -30,6 +30,7 @@ function withHttpLimit<T extends z.ZodTypeAny>(schema: T) {
   }, schema);
 }
 export const AI_CATALOG_LIST_QUERY = withHttpLimit(C.operations.listPlatform.in);
+export const AI_CATALOG_ORG_QUERY = withHttpLimit(C.operations.orgList.in);
 export const AI_CATALOG_REVIEWS_QUERY = withHttpLimit(C.operations.reviews.in);
 export const AI_CATALOG_PUBLIC_QUERY = withHttpLimit(C.operations.listPublic.in);
 
@@ -127,11 +128,10 @@ export class AiCatalogAdminController {
   async orgList(
     @CurrentPrincipal() p: Principal,
     @Param("orgId") org: string,
-    @Query(new ZodBodyPipe(AI_CATALOG_PUBLIC_QUERY))
-    query: z.infer<typeof C.operations.listPublic.in>,
+    @Query(new ZodBodyPipe(AI_CATALOG_ORG_QUERY))
+    query: z.infer<typeof C.operations.orgList.in>,
   ) {
-    await this.service.authorizeAuthoring(p, org);
-    return this.service.list(p, { ...query, orgId: org });
+    return this.service.organizationList(p, org, query);
   }
   @Get(C.operations.orgDetail.path)
   async orgDetail(
