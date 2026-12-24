@@ -720,6 +720,14 @@ async fn d09_personal_thread_detail_and_stream_share_owner_and_archive_checks() 
     );
     assert_eq!(answer["card"], "local answer");
     assert_eq!(answer["authorKind"], "agent");
+    let history: Value = client.get(format!("{threads}/{id}/messages")).bearer_auth(me)
+        .send().await.unwrap().json().await.unwrap();
+    let turns = history["messages"].as_array().unwrap();
+    assert_eq!(turns.len(), 2);
+    assert!(turns[0]["id"].is_string());
+    assert_eq!(turns[1]["replyToMessageId"], turns[0]["id"]);
+    // There is no server-side run resource to restore for a local human turn.
+    assert!(turns[0]["agentRunId"].is_null());
     for suffix in ["", "/messages", "/attachments"] {
         let url = format!("{threads}/{id}{suffix}");
         for stranger in [other, "guest-local-offline"] {

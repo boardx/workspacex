@@ -578,6 +578,7 @@ fn persist_assistant_reply_sqlite(
     run_id: &str,
     message_id: &str,
     assistant_text: &str,
+    reply_to: Option<&str>,
 ) -> Result<(), AccessError> {
     let trimmed = assistant_text.trim();
     if trimmed.is_empty() {
@@ -592,7 +593,7 @@ fn persist_assistant_reply_sqlite(
         "text": trimmed,
         "clientMessageId": null,
         "agentRunId": run_id,
-        "replyToMessageId": null,
+        "replyToMessageId": reply_to,
         "createdAt": now,
     });
     // A thread may have been archived, deleted, or replaced during inference.
@@ -1058,7 +1059,7 @@ pub(crate) async fn core_copilotkit_stream(
                 if let Some(thread) = local_chat_threads::lookup(&conn, &chat_thread_id, &chat_owner_id)? {
                     thread.writable()?;
                 }
-                return Ok(());
+                return Ok(None);
             }
             let tx = conn.transaction()?;
             let title = sanitize_fallback_thread_title(&first_user_text);
@@ -1070,26 +1071,19 @@ pub(crate) async fn core_copilotkit_stream(
                 .and_then(|id| Uuid::parse_str(id).ok());
             let question = messages.iter().rev().find(|m| m["role"] == "user")
                 .and_then(|m| m["content"].as_str());
-            if let (Some(id), Some(text)) = (client_id, question) {
-                let message_id = format!("msg-{}", Uuid::new_v4().simple());
-                let human = json!({
-                    "id": message_id, "authorKind": "human", "authorId": local_chat_threads::creator(&chat_owner_id),
-                    "agentId": null, "text": text, "clientMessageId": id.to_string(),
-                    "agentRunId": run_id, "replyToMessageId": null, "createdAt": now,
-                });
-                tx.execute(
-                    "INSERT INTO local_chat_messages SELECT ?1,?2,?3,?4 WHERE NOT EXISTS (
-                        SELECT 1 FROM local_chat_messages WHERE thread_id = ?2
-                          AND json_extract(record_json, '$.clientMessageId') = ?5)",
-                    params![message_id, chat_thread_id, human.to_string(), now, id.to_string()],
-                )?;
-            }
+            let reply_to = match (client_id, question) {
+                (Some(id), Some(text)) => Some(local_chat_threads::save_question(
+                    &tx, &chat_thread_id, &chat_owner_id, id, text, &now,
+                )?),
+                _ => None,
+            };
             tx.commit()?;
-            Ok(())
+            Ok(reply_to)
         });
-    if let Err(err) = access {
-        return err.into_response();
-    }
+    let reply_to = match access {
+        Ok(id) => id,
+        Err(err) => return err.into_response(),
+    };
     let (mut llm_messages, mut has_extracted_attachments) =
         attachment_extract::augment_messages_with_attachments(
             &messages,
@@ -1464,6 +1458,7 @@ pub(crate) async fn core_copilotkit_stream(
             &run_id,
             &message_id,
             &accumulated,
+            reply_to.as_deref(),
         ).is_err() {
             let _ = send_sse(&tx, &json!({
                 "type": "RUN_ERROR", "code": "LOCAL_CHAT_SAVE_FAILED",
