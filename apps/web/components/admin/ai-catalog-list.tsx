@@ -11,7 +11,7 @@ import { EntityCatalog, type EntityCatalogProps } from "./entity-catalog";
 
 type ListProps = Pick<EntityCatalogProps<AiCatalogEntry>,
   "prefix" | "tabs" | "description" | "headerActions" | "notices" | "status" | "rows" |
-  "keyOf" | "onRefresh" | "selectedKey" | "onSelect" | "renderDetail" | "statusOf"
+  "hideAuthorFilter" | "keyOf" | "onRefresh" | "selectedKey" | "onSelect" | "renderDetail" | "statusOf"
 > & {
   kind: AiCatalogKind;
   currentOrgId?: string | null;

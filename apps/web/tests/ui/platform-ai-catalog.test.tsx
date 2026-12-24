@@ -347,6 +347,7 @@ it.each(["agent", "skill"] as const)("filters %s drafts using ownership and the 
   });
   render(<PlatformAiCatalog kind={kind} />);
   await screen.findByText("Published entry");
+  expect(screen.getByTestId(`platform-${kind}-source`)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "我的草稿" }));
   const list = within(await screen.findByTestId(`platform-${kind}-list`));
   expect(list.getByText("Own draft")).toBeVisible();
@@ -354,7 +355,12 @@ it.each(["agent", "skill"] as const)("filters %s drafts using ownership and the 
   expect(list.queryByText("Published entry")).toBeNull();
   expect(Boolean(list.queryByText(row.name))).toBe(kind === "agent");
   expect(mocks.list).toHaveBeenCalledTimes(kind === "agent" ? 1 : 2);
-  if (kind === "skill") expect(mocks.list).toHaveBeenLastCalledWith("skill", undefined, "drafts");
+  if (kind === "skill") {
+    expect(mocks.list).toHaveBeenLastCalledWith("skill", undefined, "drafts");
+    expect(screen.queryByTestId("platform-skill-source")).toBeNull();
+    fireEvent.click(list.getByText("Own draft"));
+    expect(await screen.findByTestId("platform-skill-detail")).toHaveTextContent(/创建者.*我创建的/);
+  }
 });
 
 it("ignores an old Skill page when switching to the operator's drafts", async () => {

@@ -288,6 +288,7 @@ export function ManagedAiCatalog({
     <>
       <AiCatalogList
         tabs={tabs}
+        hideAuthorFilter={myDrafts}
         key={draftsOnly ? "drafts" : "manage"}
         kind={kind}
         currentOrgId={orgId}
