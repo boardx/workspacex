@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::gateway::{has_real_cloud_bearer_token, GatewayState};
 use crate::local_api::now_iso8601;
+use crate::local_api_modules::local_chat_threads::{self, AccessError};
 use crate::models::RECOMMENDED_LOCAL_MODEL;
 use crate::policy::{ByokConfig, RoutingPolicy};
 
@@ -577,56 +578,40 @@ fn persist_assistant_reply_sqlite(
     run_id: &str,
     message_id: &str,
     assistant_text: &str,
-    first_user_text: &str,
-) {
+    reply_to: Option<&str>,
+) -> Result<(), AccessError> {
     let trimmed = assistant_text.trim();
-    if thread_id.trim().is_empty() || trimmed.is_empty() {
-        return;
-    }
-    // Never pollute Chat sidebar with internal AIDT workshop step prompts.
-    let first_trimmed = first_user_text.trim();
-    if thread_id.starts_with("aidt-")
-        || first_trimmed.starts_with("当前环节：")
-        || first_trimmed.starts_with("请根据以下已确认的工作坊六步成果")
-    {
-        return;
+    if trimmed.is_empty() {
+        return Ok(());
     }
     let now = now_iso8601();
-    let title: String = if first_trimmed.is_empty() {
-        sanitize_fallback_thread_title(trimmed)
-    } else {
-        let cleaned = sanitize_fallback_thread_title(first_trimmed);
-        if cleaned.is_empty() {
-            sanitize_fallback_thread_title(trimmed)
-        } else {
-            cleaned
-        }
-    };
     let record = json!({
         "id": message_id,
         "authorKind": "agent",
         "authorId": "workspacex-assistant",
         "agentId": "default",
         "text": trimmed,
-        "clientMessageId": message_id,
+        "clientMessageId": null,
         "agentRunId": run_id,
-        "replyToMessageId": null,
+        "replyToMessageId": reply_to,
         "createdAt": now,
     });
-    if let Ok(conn) = state.local_workspace.conn.lock() {
-        let _ = conn.execute(
-            "INSERT OR IGNORE INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id) VALUES (?1,NULL,?2,0,1,'private',0,?3,?3,?4)",
-            params![thread_id, title, now, owner_id],
-        );
-        let _ = conn.execute(
-            "INSERT OR REPLACE INTO local_chat_messages VALUES (?1,?2,?3,?4)",
-            params![message_id, thread_id, record.to_string(), now],
-        );
-        let _ = conn.execute(
-            "UPDATE local_chat_threads SET updated_at = ?1 WHERE thread_id = ?2",
-            params![now, thread_id],
-        );
-    }
+    // A thread may have been archived, deleted, or replaced during inference.
+    let mut conn = state.local_workspace.conn.lock().map_err(|_| AccessError::Unavailable)?;
+    let tx = conn.transaction()?;
+    local_chat_threads::lookup(&tx, thread_id, owner_id)?
+        .ok_or(AccessError::Hidden)?
+        .writable()?;
+    tx.execute(
+        "INSERT INTO local_chat_messages VALUES (?1,?2,?3,?4)",
+        params![message_id, thread_id, record.to_string(), now],
+    )?;
+    tx.execute(
+        "UPDATE local_chat_threads SET updated_at = ?1 WHERE thread_id = ?2",
+        params![now, thread_id],
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 // Once the HTTP headers have been sent, Ollama reports generation failures
@@ -650,10 +635,11 @@ async fn stream_from_ollama(
     messages: &[Value],
     message_id: &str,
     tx: &mpsc::Sender<Result<Bytes, std::io::Error>>,
-) -> Result<String, String> {
+) -> Result<String, crate::gateway::ollama_chat::StreamFailure> {
+    use crate::gateway::ollama_chat::StreamFailure;
     let ollama_base = state
         .resolve_ollama_base_url()
-        .map_err(|reason| format!("Ollama endpoint unavailable: {reason}"))?;
+        .map_err(|reason| StreamFailure::Runtime(format!("Ollama endpoint unavailable: {reason}")))?;
     let payload = json!({
         "model": model,
         "messages": messages,
@@ -666,10 +652,10 @@ async fn stream_from_ollama(
     ).await?;
 
     if resp.status() == StatusCode::NOT_FOUND {
-        return Err(format!("请在模型管理中下载本地模型 {model} 后重试。"));
+        return Err(StreamFailure::ModelUnavailable);
     }
     if !resp.status().is_success() {
-        return Err(format!("本地模型返回 HTTP {}", resp.status().as_u16()));
+        return Err(StreamFailure::Runtime(format!("本地模型返回 HTTP {}", resp.status().as_u16())));
     }
 
     let mut accumulated = String::new();
@@ -745,7 +731,7 @@ async fn stream_from_ollama(
     }
 
     if accumulated.trim().is_empty() {
-        return Err("本地模型未返回内容，请检查模型状态。".to_string());
+        return Err("本地模型未返回内容，请检查模型状态。".into());
     }
     Ok(accumulated)
 }
@@ -1070,6 +1056,44 @@ pub(crate) async fn core_copilotkit_stream(
         .and_then(|m| m.get("content").and_then(|v| v.as_str()))
         .unwrap_or("")
         .to_string();
+    // Bind the thread before loading any of its materials or emitting chat_thread_id.
+    // Internal AIDT prompts still bypass the chat history, including the sidebar.
+    let chat_owner_id = crate::local_api_modules::resolve_chat_owner_id(&headers);
+    let save_thread = !chat_thread_id.starts_with("aidt-")
+        && !first_user_text.trim().starts_with("当前环节：")
+        && !first_user_text.trim().starts_with("请根据以下已确认的工作坊六步成果");
+    let access = state.local_workspace.conn.lock()
+        .map_err(|_| AccessError::Unavailable)
+        .and_then(|mut conn| {
+            if !save_thread {
+                if let Some(thread) = local_chat_threads::lookup(&conn, &chat_thread_id, &chat_owner_id)? {
+                    thread.writable()?;
+                }
+                return Ok(None);
+            }
+            let tx = conn.transaction()?;
+            let title = sanitize_fallback_thread_title(&first_user_text);
+            let now = now_iso8601();
+            local_chat_threads::open_for_send(&tx, &chat_thread_id, &chat_owner_id, &title, &now)?;
+            // The UI forwards a stable client id on retries. Save only the current
+            // human turn, before adding any model-only attachment or KG context.
+            let client_id = forwarded.get("clientMessageId").and_then(Value::as_str)
+                .and_then(|id| Uuid::parse_str(id).ok());
+            let question = messages.iter().rev().find(|m| m["role"] == "user")
+                .and_then(|m| m["content"].as_str());
+            let reply_to = match (client_id, question) {
+                (Some(id), Some(text)) => Some(local_chat_threads::save_question(
+                    &tx, &chat_thread_id, &chat_owner_id, id, text, &now,
+                )?),
+                _ => None,
+            };
+            tx.commit()?;
+            Ok(reply_to)
+        });
+    let reply_to = match access {
+        Ok(id) => id,
+        Err(err) => return err.into_response(),
+    };
     let (mut llm_messages, mut has_extracted_attachments) =
         attachment_extract::augment_messages_with_attachments(
             &messages,
@@ -1206,7 +1230,6 @@ pub(crate) async fn core_copilotkit_stream(
     let (tx, rx) = mpsc::channel::<Result<Bytes, std::io::Error>>(64);
     let state_clone = Arc::clone(&state);
     let payload_clone = payload.clone();
-    let chat_owner_id = crate::local_api_modules::resolve_chat_owner_id(&headers);
 
     tokio::spawn(async move {
         let message_id = format!("msg-{}", Uuid::new_v4().simple());
@@ -1339,11 +1362,7 @@ pub(crate) async fn core_copilotkit_stream(
                             "type": "TEXT_MESSAGE_END",
                             "messageId": message_id,
                         })).await;
-                        let _ = send_sse(&tx, &json!({
-                            "type": "RUN_ERROR",
-                            "code": "LOCAL_RUNTIME_UNAVAILABLE",
-                            "message": err,
-                        })).await;
+                        let _ = send_sse(&tx, &err.into_event()).await;
                         return;
                     }
                 }
@@ -1442,18 +1461,24 @@ pub(crate) async fn core_copilotkit_stream(
         )
         .await;
 
-        persist_assistant_reply_sqlite(
+        if save_thread && persist_assistant_reply_sqlite(
             &state_clone,
             &chat_owner_id,
             &chat_thread_id,
             &run_id,
             &message_id,
             &accumulated,
-            &first_user_text,
-        );
+            reply_to.as_deref(),
+        ).is_err() {
+            let _ = send_sse(&tx, &json!({
+                "type": "RUN_ERROR", "code": "LOCAL_CHAT_SAVE_FAILED",
+                "message": "无法保存对话，请刷新后重试。",
+            })).await;
+            return;
+        }
 
         // R02-10 / R06-02: Automatically distill real completed user/assistant turns into L0 Session KG & L1 Personal Brain
-        if !tx.is_closed() && !chat_thread_id.starts_with("aidt-") && !first_user_text.trim().is_empty() {
+        if save_thread && !tx.is_closed() && !first_user_text.trim().is_empty() {
             let kg_state = Arc::clone(&state_clone);
             let kg_tid = chat_thread_id.clone();
             let kg_mid = message_id.clone();
@@ -1540,6 +1565,7 @@ fn clean_generated_title(raw: &str) -> Option<String> {
 /// before finally falling back to a deterministic local heuristic.
 pub(crate) async fn core_generate_thread_title(
     State(state): State<Arc<GatewayState>>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> impl IntoResponse {
     let seed_text = non_empty_trimmed(body.get("text").and_then(|v| v.as_str()))
@@ -1759,8 +1785,8 @@ pub(crate) async fn core_generate_thread_title(
     if let Some(thread_id) = non_empty_trimmed(body.get("threadId").and_then(|v| v.as_str())) {
         if let Ok(conn) = state.local_workspace.conn.lock() {
             let _ = conn.execute(
-                "UPDATE local_chat_threads SET title = ?1, updated_at = ?2 WHERE thread_id = ?3",
-                params![final_title, now_iso8601(), thread_id],
+                "UPDATE local_chat_threads SET title = ?1, updated_at = ?2 WHERE thread_id = ?3 AND owner_id = ?4 AND archived = 0",
+                params![final_title, now_iso8601(), thread_id, crate::local_api_modules::resolve_chat_owner_id(&headers)],
             );
         }
     }

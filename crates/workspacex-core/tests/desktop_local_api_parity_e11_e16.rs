@@ -586,3 +586,213 @@ async fn local_asr_saves_tail_and_continues_after_failure_without_stale_cleanup(
     .expect("lost socket must release the capture");
     gw.shutdown().await;
 }
+
+#[tokio::test]
+async fn d09_personal_thread_detail_and_stream_share_owner_and_archive_checks() {
+    let ws = TempWorkspace::new("d09-detail");
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let finish = std::sync::Arc::new(tokio::sync::Notify::new());
+    let wait_for_finish = finish.clone();
+    let ollama = Router::new().route(
+        "/api/chat",
+        axum::routing::post(move || async move {
+            wait_for_finish.notified().await;
+            "{\"message\":{\"content\":\"local answer\"},\"done\":true}\n"
+        }),
+    );
+    let server = tokio::spawn(async move { axum::serve(listener, ollama).await.unwrap() });
+    let gw = start_gateway(ws.base_config(Some(base))).await.unwrap();
+    let client = reqwest::Client::new();
+    client
+        .post(format!("{}/v1/runtime/policy", gw.url))
+        .json(&json!({"preset":"local-only"}))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let threads = format!("{}/api/chat/threads", gw.url);
+    let me = "synthetic-account-a";
+    let other = "synthetic-account-b";
+    let create = |id: &str, project: Option<&str>| {
+        client
+            .post(format!("{threads}/mutate"))
+            .bearer_auth(me)
+            .json(&json!({"op":"create","threadId":id,"projectId":project,"title":"Draft"}))
+    };
+    create("empty", None)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    create("project", Some("p"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let read = |suffix: &str| client.get(format!("{threads}/{suffix}")).bearer_auth(me);
+    let detail = read("empty").send().await.unwrap();
+    assert_eq!(detail.status(), StatusCode::OK);
+    let detail: Value = detail.json().await.unwrap();
+    assert_exact_keys(
+        &detail,
+        &["thread", "messages", "capabilities", "rightTabs"],
+        "getThread",
+    );
+    assert_exact_keys(
+        &detail["thread"],
+        &[
+            "id",
+            "projectId",
+            "groupId",
+            "phase",
+            "visibilityScope",
+            "createdBy",
+            "archived",
+            "version",
+            "lastActivityAt",
+        ],
+        "thread",
+    );
+    assert_eq!(detail["thread"]["id"], "empty");
+    assert!(detail["thread"]["projectId"].is_null());
+    assert_eq!(detail["thread"]["phase"], "research");
+    assert!(detail["capabilities"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("composer.send")));
+    assert_eq!(detail["messages"], json!([]));
+    assert_eq!(detail["rightTabs"].as_array().unwrap().len(), 5);
+    for path in ["empty?projectId=p", "project", "missing"] {
+        assert_eq!(
+            read(path).send().await.unwrap().status(),
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+    let list: Value = client
+        .get(&threads)
+        .bearer_auth(me)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(!list.to_string().contains("\"project\""));
+    let stream = |id: &str, bearer: &str| {
+        client.post(format!("{}/api/copilotkit",gw.url))
+        .bearer_auth(bearer).header("x-workspacex-model-policy","local-only")
+        .json(&json!({"threadId":id, "messages":[{"role":"user","content":"Question"}],"forwardedProps":{"clientMessageId":"75c78d4c-76cf-41d4-b8fe-59a25b219800"}}))
+    };
+    let id = "copilotkit-v2-first-turn";
+    let in_flight = stream(id, me).send().await.unwrap();
+    let pending: Value = read(id).send().await.unwrap().json().await.unwrap();
+    assert!(pending["capabilities"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("composer.send")));
+    assert_eq!(pending["messages"].as_array().unwrap().len(), 1);
+    finish.notify_one();
+    let sse = in_flight.text().await.unwrap();
+    assert!(sse.contains("RUN_FINISHED"), "{sse}");
+    let body: Value = read(id).send().await.unwrap().json().await.unwrap();
+    assert_eq!(body["thread"]["id"], id);
+    assert_eq!(body["messages"][0]["card"], "Question");
+    let answer = body["messages"].as_array().unwrap().last().unwrap();
+    assert_exact_keys(
+        answer,
+        &[
+            "id",
+            "authorKind",
+            "agentId",
+            "skill",
+            "thinkingSummary",
+            "badges",
+            "citations",
+            "toolCallSummary",
+            "card",
+        ],
+        "message",
+    );
+    assert_eq!(answer["card"], "local answer");
+    assert_eq!(answer["authorKind"], "agent");
+    let history: Value = client.get(format!("{threads}/{id}/messages")).bearer_auth(me)
+        .send().await.unwrap().json().await.unwrap();
+    let turns = history["messages"].as_array().unwrap();
+    assert_eq!(turns.len(), 2);
+    assert!(turns[0]["id"].is_string());
+    assert_eq!(turns[1]["replyToMessageId"], turns[0]["id"]);
+    // There is no server-side run resource to restore for a local human turn.
+    assert!(turns[0]["agentRunId"].is_null());
+    for suffix in ["", "/messages", "/attachments"] {
+        let url = format!("{threads}/{id}{suffix}");
+        for stranger in [other, "guest-local-offline"] {
+            let denied = client.get(&url).bearer_auth(stranger).send().await.unwrap();
+            assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+            assert!(!denied.text().await.unwrap().contains("local answer"));
+        }
+    }
+    let send = |bearer: &str| {
+        client
+            .post(format!("{threads}/{id}/messages"))
+            .bearer_auth(bearer)
+            .json(&json!({"text":"follow up"}))
+    };
+    assert_eq!(
+        send(other).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        stream(id, other).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    let delete = client
+        .post(format!("{threads}/mutate"))
+        .bearer_auth(other)
+        .json(&json!({"op":"delete","threadId":id}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(delete.status(), StatusCode::NOT_FOUND);
+    assert_eq!(send(me).send().await.unwrap().status(), StatusCode::CREATED);
+    let db = rusqlite::Connection::open(ws.root.join("local_workspace.sqlite")).unwrap();
+    // A repeated client message must not duplicate the original turn. Archive
+    // while the model is still running, after its first permission check.
+    let retry = stream(id, me).send().await.unwrap();
+    db.execute(
+        "UPDATE local_chat_threads SET archived=1 WHERE thread_id=?1",
+        [id],
+    )
+    .unwrap();
+    finish.notify_one();
+    let failed = retry.text().await.unwrap();
+    assert!(
+        failed.contains("RUN_ERROR") && !failed.contains("RUN_FINISHED"),
+        "{failed}"
+    );
+    let archived: Value = read(id).send().await.unwrap().json().await.unwrap();
+    assert_eq!(archived["thread"]["archived"], true);
+    assert_eq!(archived["messages"].as_array().unwrap().len(), 3);
+    assert!(!archived["capabilities"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("composer.send")));
+    assert_eq!(
+        archived["messages"].as_array().unwrap().last().unwrap()["card"],
+        "follow up"
+    );
+    assert_eq!(
+        send(me).send().await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        stream(id, me).send().await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    gw.shutdown().await;
+    server.abort();
+}

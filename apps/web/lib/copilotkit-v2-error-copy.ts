@@ -107,6 +107,8 @@ export const EXTENDED_RUNTIME_ERROR_TEXT = {
     "当前模型暂不支持直接读取该原始附件格式，请转换为 PDF、Markdown、CSV 或纯文本后再试",
   FILE_TYPE_REJECTED:
     "暂不支持该附件类型，请换用 PDF、TXT、Markdown、CSV、JSON 或 Office 文档",
+  LOCAL_CHAT_MODEL_UNAVAILABLE:
+    "本地引擎无法加载所选模型。请在「模型管理」确认对话模型已安装。若已显示就绪，请重启本地 Ollama 服务后重试。",
   LOCAL_RUNTIME_UNAVAILABLE:
     "本地 AI 运行时暂未就绪，请在右上角「模型管理」检查本地模型状态，或切换至云端套餐",
   LOCAL_RUNTIME_ERROR:
@@ -135,6 +137,8 @@ export const EXTENDED_RUNTIME_ERROR_TEXT_EN: Record<
     "The current model cannot read this raw file format directly. Convert it to PDF, Markdown, CSV, or plain text and retry",
   FILE_TYPE_REJECTED:
     "This file format is not supported. Please upload a PDF, TXT, Markdown, CSV, JSON, or Office document",
+  LOCAL_CHAT_MODEL_UNAVAILABLE:
+    "The local engine could not load the selected model. Check the chat model in Model management. If it is already listed as ready, restart the local Ollama service and try again.",
   LOCAL_RUNTIME_UNAVAILABLE:
     "Local AI runtime is not ready. Check Model Settings in the top bar or switch to a cloud plan",
   LOCAL_RUNTIME_ERROR:

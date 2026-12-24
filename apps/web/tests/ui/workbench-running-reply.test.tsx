@@ -7,6 +7,53 @@ vi.mock("@/lib/agent-kernel-interject", async importOriginal => ({...await impor
 const agent = { addMessage: vi.fn() } as unknown as AbstractAgent;
 describe("queued draft acceptance", () => {
   beforeEach(() => sessionStorage.clear());
+  it("delivers local replies after the current run, in order, with the same identity on retry", async () => {
+    interject.mockReset().mockResolvedValue({ interjectionId: "unexpected" });
+    const enqueue = vi.fn().mockResolvedValue(true), clearDraft = vi.fn();
+    const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const { result, rerender } = renderHook(({ text, ready }) => useRunningReply({
+      agent, threadId: "local-thread", draftScope: "local-org", sessionToken: "token",
+      run: { runId: "local-run", status: "running" }, inputDraft: text, inputDraftRevision: 5,
+      localQueue: { ready, send }, enqueue, clearDraft, setError: vi.fn(),
+    }), { initialProps: { text: "first", ready: false } });
+    await act(() => result.current.sendWhileRunning());
+    rerender({ text: "second", ready: false });
+    await act(() => result.current.sendWhileRunning({ forceQueue: true }));
+    expect(result.current.queuedReply).toBe("first\nsecond");
+    expect(clearDraft).toHaveBeenCalledWith(5);
+    expect(send).not.toHaveBeenCalled();
+    rerender({ text: "new draft", ready: true });
+    await waitFor(() => expect(result.current.queuedFailed).toBe(true));
+    expect(result.current.queuedReply).toBe("first\nsecond");
+    act(() => result.current.retryQueuedReply());
+    await waitFor(() => expect(result.current.queuedReply).toBeNull());
+    expect(send.mock.calls.map(([text]) => text)).toEqual(["first", "first", "second"]);
+    expect(send.mock.calls[0]![1]).toEqual(send.mock.calls[1]![1]);
+    expect(send.mock.calls[0]![1]).toEqual(expect.any(String));
+    expect(clearDraft).toHaveBeenCalledTimes(2);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(interject).not.toHaveBeenCalled();
+  });
+  it("can queue the next reply during local delivery and cancel only the unsent text", async () => {
+    let finish!: (ok: boolean) => void;
+    const send = vi.fn(() => new Promise<boolean>(resolve => { finish = resolve; }));
+    const { result, rerender } = renderHook(({ text, ready }) => useRunningReply({
+      agent, threadId: "in-flight", sessionToken: null, run: { runId: null, status: null },
+      inputDraft: text, localQueue: { ready, send }, enqueue: vi.fn().mockResolvedValue(true),
+      clearDraft: vi.fn(), setError: vi.fn(),
+    }), { initialProps: { text: "sending", ready: true } });
+    await act(() => result.current.sendWhileRunning());
+    expect(send).toHaveBeenCalledOnce();
+    rerender({ text: "later", ready: false });
+    expect(result.current.interjectPending).toBe(false);
+    await act(() => result.current.sendWhileRunning());
+    expect(result.current.queuedReply).toBe("later");
+    act(() => result.current.setQueuedReply(null));
+    await act(async () => finish(false));
+    expect(result.current.queuedReply).toBe("sending");
+    expect(result.current.queuedFailed).toBe(true);
+    expect(send).toHaveBeenCalledOnce();
+  });
   it("persists replies in FIFO order even while the business run is paused", async () => {
     const enqueue = vi.fn().mockResolvedValue(true);
     const { result, rerender } = renderHook(({ text }) => useRunningReply({ agent, threadId: "a", run: { runId: "run", status: "paused" }, inputDraft: text, sessionToken: null, enqueue, clearDraft: vi.fn(), setError: vi.fn() }), { initialProps: { text: "first" } });
@@ -16,6 +63,18 @@ describe("queued draft acceptance", () => {
     await act(() => result.current.sendWhileRunning());
     await waitFor(() => expect(enqueue).toHaveBeenCalledTimes(2));
     expect(enqueue.mock.calls.map((call) => call[0])).toEqual(["first", "second"]);
+  });
+  it("does not mark new local replies as failed after reopening an empty queue", async () => {
+    sessionStorage.setItem("workbench-queued-replies:local", JSON.stringify({ completed: [] }));
+    const send = vi.fn().mockResolvedValue(true);
+    const { result } = renderHook(() => useRunningReply({
+      agent, threadId: "completed", draftScope: "local", sessionToken: null,
+      run: { runId: null, status: null }, inputDraft: "new message",
+      localQueue: { ready: true, send }, enqueue: vi.fn(), clearDraft: vi.fn(), setError: vi.fn(),
+    }));
+    await act(() => result.current.sendWhileRunning());
+    expect(send).toHaveBeenCalledOnce();
+    expect(result.current.queuedFailed).toBe(false);
   });
   it("retains failed text and request identity for retry and isolates another thread", async () => {
     const enqueue = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
@@ -32,12 +91,12 @@ describe("queued draft acceptance", () => {
   });
   it("restores unacknowledged drafts after refresh without silently submitting again", async () => {
     const enqueue = vi.fn().mockResolvedValue(false);
-    const setup = () => useRunningReply({ agent, threadId: "restore", run: { runId: "run", status: "awaiting_tool_permission" }, inputDraft: "local draft", sessionToken: null, enqueue, clearDraft: vi.fn(), setError: vi.fn() });
-    const first = renderHook(setup);
+    const useReply = () => useRunningReply({ agent, threadId: "restore", run: { runId: "run", status: "awaiting_tool_permission" }, inputDraft: "local draft", sessionToken: null, enqueue, clearDraft: vi.fn(), setError: vi.fn() });
+    const first = renderHook(useReply);
     await act(() => first.result.current.sendWhileRunning());
     await waitFor(() => expect(first.result.current.queuedFailed).toBe(true));
     first.unmount();
-    const second = renderHook(setup);
+    const second = renderHook(useReply);
     expect(second.result.current.queuedReply).toBe("local draft");
     expect(enqueue).toHaveBeenCalledTimes(1);
     enqueue.mockResolvedValue(true);

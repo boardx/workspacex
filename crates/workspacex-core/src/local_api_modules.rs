@@ -23,6 +23,8 @@ use crate::local_api::{
     DEFAULT_LOCAL_ORG_ID, OFFICIAL_EXPERTS,
 };
 
+#[path = "local_chat_threads.rs"]
+pub(crate) mod local_chat_threads;
 #[path = "local_api_kg.rs"]
 mod local_api_kg;
 #[path = "local_api_attachments.rs"]
@@ -1144,9 +1146,9 @@ async fn handle_chat_and_plan_routes(
         let mut recent_cards = Vec::new();
         if let Ok(conn) = state.local_workspace.conn.lock() {
             if let Ok(mut stmt) = conn.prepare(
-                "SELECT thread_id, title, pinned, visibility_scope, archived, updated_at FROM local_chat_threads WHERE owner_id = ?1 ORDER BY pinned DESC, updated_at DESC",
+                "SELECT thread_id, title, pinned, visibility_scope, archived, updated_at FROM local_chat_threads WHERE owner_id = ?1 AND project_id IS ?2 ORDER BY pinned DESC, updated_at DESC",
             ) {
-                if let Ok(rows) = stmt.query_map(params![owner_id], |r| {
+                if let Ok(rows) = stmt.query_map(params![owner_id, query.get("projectId")], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
@@ -1203,9 +1205,19 @@ async fn handle_chat_and_plan_routes(
         return Some(
             Json(json!({
                 "groups": groups,
-                "capabilities": ["thread.mutate", "composer.send"],
+                "capabilities": local_chat_threads::CAPABILITIES,
                 "nextCursor": null
             })).into_response());
+    }
+
+    // Same getThread projection as the web API. Never derive permissions
+    // from an id prefix, a project query parameter or the preview role.
+    if *method == Method::GET && segs.len() == 3 && segs[..2] == ["chat", "threads"] {
+        let project = query.get("projectId").map(String::as_str).filter(|v| !v.is_empty());
+        let response = state.local_workspace.conn.lock()
+            .map_err(|_| local_chat_threads::AccessError::Unavailable)
+            .and_then(|conn| local_chat_threads::detail(&conn, segs[2], &owner_id, project));
+        return Some(response.unwrap_or_else(IntoResponse::into_response));
     }
 
     // POST /chat/threads/mutate
@@ -1230,8 +1242,15 @@ async fn handle_chat_and_plan_routes(
                     .filter(|s| !s.is_empty())
                     .unwrap_or(if locale == "en" { "New Local Chat" } else { "新建本地对话" });
                 let vis = body.get("visibilityScope").and_then(|v| v.as_str()).unwrap_or("private");
-                if let Ok(conn) = state.local_workspace.conn.lock() {
-                    let _ = conn.execute("INSERT INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id) VALUES (?1,?2,?3,0,1,?4,0,?5,?5,?6)", params![tid, project_id, title, vis, now, owner_id]);
+                let Ok(conn) = state.local_workspace.conn.lock() else {
+                    return Some(local_chat_threads::AccessError::Unavailable.into_response());
+                };
+                if conn.execute(
+                    "INSERT INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id)
+                     VALUES (?1,?2,?3,0,1,?4,0,?5,?5,?6) ON CONFLICT(thread_id) DO NOTHING",
+                    params![tid, project_id, title, vis, now, owner_id],
+                ).ok() != Some(1) {
+                    return Some(local_chat_threads::AccessError::Hidden.into_response());
                 }
                 return Some(
                     Json(json!({ "threadId": tid, "version": 1, "auditEventId": audit_id, "impactScope": null }))
@@ -1242,17 +1261,21 @@ async fn handle_chat_and_plan_routes(
                 let Some(tid) = body.get("threadId").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty()) else {
                     return Some(json_err(StatusCode::BAD_REQUEST, "NOT_VISIBLE", "threadId is required"));
                 };
-                let mut next_ver = 1i64;
-                if let Ok(conn) = state.local_workspace.conn.lock() {
-                    let cur: Option<i64> = conn
-                        .query_row("SELECT version FROM local_chat_threads WHERE thread_id = ?1", params![tid], |r| r.get(0))
-                        .optional()
-                        .ok()
-                        .flatten();
-                    let Some(ver) = cur else {
-                        return Some(json_err(StatusCode::NOT_FOUND, "NOT_VISIBLE", "thread not found"));
+                let next_ver;
+                {
+                    let Ok(conn) = state.local_workspace.conn.lock() else {
+                        return Some(local_chat_threads::AccessError::Unavailable.into_response());
                     };
-                    next_ver = ver + 1;
+                    let project = body.get("projectId").and_then(Value::as_str);
+                    let thread = match local_chat_threads::lookup(&conn, tid, &owner_id) {
+                        Ok(Some(thread)) if thread.project.as_deref() == project => thread,
+                        Ok(_) => return Some(local_chat_threads::AccessError::Hidden.into_response()),
+                        Err(err) => return Some(err.into_response()),
+                    };
+                    if let Err(err) = thread.writable() {
+                        return Some(err.into_response());
+                    }
+                    next_ver = thread.version + 1;
                     match op {
                         "rename" => {
                             let Some(title) = body.get("title").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) else {
@@ -1289,6 +1312,16 @@ async fn handle_chat_and_plan_routes(
 
     // Attachments & OCR-to-KG routes (/chat/threads/:id/attachments*)
     if segs.len() >= 4 && segs[0] == "chat" && segs[1] == "threads" && segs[3] == "attachments" {
+        let guard = state.local_workspace.conn.lock()
+            .map_err(|_| local_chat_threads::AccessError::Unavailable)
+            .and_then(|conn| local_chat_threads::lookup(&conn, segs[2], &owner_id))
+            .and_then(|thread| match thread {
+                Some(row) if *method != Method::GET => row.writable(),
+                _ => Ok(()), // Includes the pre-send upload draft.
+            });
+        if let Err(err) = guard {
+            return Some(err.into_response());
+        }
         return local_api_attachments::handle_attachment_routes(state, method, segs, req).await;
     }
 
@@ -1301,21 +1334,18 @@ async fn handle_chat_and_plan_routes(
     if segs.len() == 4 && segs[0] == "chat" && segs[1] == "threads" && segs[3] == "messages" {
         let thread_id = segs[2];
         if *method == Method::GET {
-            let mut messages = Vec::new();
-            if let Ok(conn) = state.local_workspace.conn.lock() {
-                if let Ok(mut stmt) = conn.prepare(
-                    "SELECT record_json FROM local_chat_messages WHERE thread_id = ?1 ORDER BY created_at ASC",
-                ) {
-                    if let Ok(rows) = stmt.query_map(params![thread_id], |r| r.get::<_, String>(0)) {
-                        for raw in rows.flatten() {
-                            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
-                                messages.push(v);
-                            }
-                        }
-                    }
-                }
-            }
-            return Some(Json(json!({ "messages": messages, "nextCursor": null })).into_response());
+            let result = state.local_workspace.conn.lock()
+                .map_err(|_| local_chat_threads::AccessError::Unavailable)
+                .and_then(|conn| {
+                    local_chat_threads::lookup(&conn, thread_id, &owner_id)?
+                        .ok_or(local_chat_threads::AccessError::Hidden)?;
+                    local_chat_threads::messages(&conn, thread_id)
+                });
+            return Some(match result {
+                Ok(messages) => ([(header::CACHE_CONTROL, "private, no-store")],
+                    Json(json!({ "messages": messages, "nextCursor": null }))).into_response(),
+                Err(err) => err.into_response(),
+            });
         }
         if *method == Method::POST {
             let body = match read_json_body(req).await { Ok(b) => b, Err(r) => return Some(r) };
@@ -1334,7 +1364,7 @@ async fn handle_chat_and_plan_routes(
             let message = json!({
                 "id": msg_id,
                 "authorKind": "human",
-                "authorId": "local-guest-user",
+                "authorId": local_chat_threads::creator(&owner_id),
                 "agentId": agent_id,
                 "text": text,
                 "clientMessageId": client_msg_id,
@@ -1342,10 +1372,21 @@ async fn handle_chat_and_plan_routes(
                 "replyToMessageId": null,
                 "createdAt": now
             });
-            if let Ok(conn) = state.local_workspace.conn.lock() {
-                let _ = conn.execute("INSERT OR IGNORE INTO local_chat_threads (thread_id, project_id, title, pinned, version, visibility_scope, archived, created_at, updated_at, owner_id) VALUES (?1,NULL,?2,0,1,'private',0,?3,?3,?4)", params![thread_id, text.chars().take(40).collect::<String>(), now, owner_id]);
-                let _ = conn.execute("INSERT INTO local_chat_messages VALUES (?1,?2,?3,?4)", params![msg_id, thread_id, message.to_string(), now]);
-                let _ = conn.execute("UPDATE local_chat_threads SET updated_at = ?1 WHERE thread_id = ?2", params![now, thread_id]);
+            let saved = state.local_workspace.conn.lock()
+                .map_err(|_| local_chat_threads::AccessError::Unavailable)
+                .and_then(|mut conn| {
+                    let tx = conn.transaction()?;
+                    let title = crate::copilot_stream::sanitize_fallback_thread_title(text);
+                    local_chat_threads::open_for_send(&tx, thread_id, &owner_id, &title, &now)?;
+                    tx.execute("INSERT INTO local_chat_messages VALUES (?1,?2,?3,?4)",
+                        params![msg_id, thread_id, message.to_string(), now])?;
+                    tx.execute("UPDATE local_chat_threads SET updated_at = ?1 WHERE thread_id = ?2",
+                        params![now, thread_id])?;
+                    tx.commit()?;
+                    Ok(())
+                });
+            if let Err(err) = saved {
+                return Some(err.into_response());
             }
             return Some(
                 (StatusCode::CREATED, Json(json!({ "message": message, "agentRunId": run_id, "runStatus": "queued" })))
