@@ -81,14 +81,22 @@ function parseDetail(raw: unknown): PersonalTranscriptionDetail {
   });
 }
 
+/** Local Core IDs cannot be attached to a cloud project. */
+export function isLocalRecordingId(sessionId: string): boolean {
+  return /^rec-[0-9a-f]{32}$/i.test(sessionId);
+}
+
+// Only desktop callers supply projectId. It is a routing hint for Core,
+// outside the cloud API's validated body and pagination filters.
 export async function listPersonalTranscriptions(
   input: ListPersonalTranscriptionsInput = {},
   sessionToken?: string | null,
   signal?: AbortSignal,
+  projectId?: string | null,
 ) {
   const raw = await apiRequest<unknown>(operations.listPersonalTranscriptions.path, {
     method: operations.listPersonalTranscriptions.method,
-    query: input,
+    query: projectId ? { ...input, projectId } : input,
     sessionToken, signal,
   });
   const page = z.object({ items: z.array(z.unknown()), nextCursor: z.string().nullable() }).strict().parse(raw);
@@ -98,10 +106,12 @@ export async function listPersonalTranscriptions(
 export async function createPersonalTranscription(
   input: CreatePersonalTranscriptionInput,
   sessionToken?: string | null,
+  projectId?: string | null,
 ): Promise<PersonalTranscriptionSummary> {
   const body = operations.createPersonalTranscription.in.parse(input);
   const raw = await apiRequest<unknown>(operations.createPersonalTranscription.path, {
     method: operations.createPersonalTranscription.method,
+    ...(projectId ? { query: { projectId } } : {}),
     body,
     sessionToken,
   });
@@ -127,20 +137,26 @@ export async function updatePersonalTranscriptionContent(
   sessionId: string,
   content: string,
   sessionToken?: string | null,
+  signal?: AbortSignal,
 ): Promise<PersonalTranscriptionDetail> {
   const input = operations.updatePersonalTranscriptionContent.in.parse({ sessionId, content });
   const path = operations.updatePersonalTranscriptionContent.path.replace(":sessionId", encodeURIComponent(input.sessionId));
   const raw = await apiRequest<unknown>(path, {
     method: operations.updatePersonalTranscriptionContent.method,
     body: { content: input.content },
+    signal,
     sessionToken,
   });
   return parseDetail(raw);
 }
 
-export async function listPersonalTranscriptionTags(sessionToken?: string | null): Promise<{ tags: string[] }> {
+export async function listPersonalTranscriptionTags(
+  sessionToken?: string | null,
+  projectId?: string | null,
+): Promise<{ tags: string[] }> {
   const raw = await apiRequest<unknown>(operations.listPersonalTranscriptionTags.path, {
     method: operations.listPersonalTranscriptionTags.method, sessionToken,
+    ...(projectId ? { query: { projectId } } : {}),
   });
   return operations.listPersonalTranscriptionTags.out.parse(raw);
 }

@@ -119,10 +119,11 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     };
   }, []);
   const isGuest = sessionToken ? sessionToken === GUEST_LOCAL_OFFLINE_TOKEN : isGuestWorkspaceSession(sessionToken);
+  const desktopProject = edition === "local" && !isGuest ? projectId : null;
   const [guestFallback, setGuestFallback] = React.useState<"signIn" | "offline">();
   // The list may briefly lag a successful permanent delete, even on a new request.
   const deletedIds = React.useRef(new Set<string>());
-  const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string } | null>(null);
+  const loadedFilter = React.useRef<{ token: string | null; query: string; tag?: string; desktopProject: string | null } | null>(null);
   const [items, setItems] = React.useState<readonly TranscriptionHistoryItem[]>([]);
   const [listWarning, setListWarning] = React.useState<"rec.history.partial" | "rec.history.loadFailed" | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -193,6 +194,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
   const micDevices = useAudioInputDevices();
   const streamRef = React.useRef<BoardxRealtimeAsrHandle | null>(null);
   const localAsrRef = React.useRef(false);
+  // A cloud note with a local socket has no server-side ASR writer. Keep
+  // confirmed text synchronously, including finals delivered during stop().
+  const pendingText = React.useRef<{ id: string; original: string; content: string } | null>(null);
+  const cloudNote = edition === "local" && !isGuest && !!activeSession?.sessionId.startsWith("personal-transcription-");
   const stoppingRef = React.useRef(false);
   const receivedFinalIdsRef = React.useRef(new Set<string>());
   const generationRef = React.useRef(0);
@@ -210,7 +215,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     let active = true;
     const controller = new AbortController();
     const previous = loadedFilter.current;
-    const sameFilter = previous && previous.token === sessionToken && previous.query === searchQuery && previous.tag === activeTag;
+    const sameFilter = previous && previous.token === sessionToken && previous.query === searchQuery && previous.tag === activeTag && previous.desktopProject === desktopProject;
     setLoading(!sameFilter);
     if (!sameFilter) setListWarning(null);
     setLoadError(null);
@@ -218,10 +223,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       ...(searchQuery ? { query: searchQuery } : {}),
       ...(activeTag === undefined ? {} : { tag: activeTag }),
     };
-    const load = () => loadAllPersonalTranscriptions(input, sessionToken, controller.signal)
+    const load = () => loadAllPersonalTranscriptions(input, sessionToken, controller.signal, desktopProject)
       .then((result) => {
         if (!active) return;
-        loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
+        loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag, desktopProject };
         setGuestFallback(undefined);
         setItems(result.items.filter(entry => !deletedIds.current.has(entry.sessionId))
           .map((entry) => toHistoryItem(entry, localeRef.current)));
@@ -230,7 +235,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       .catch((error: unknown) => {
         if (!active) return;
         if (isGuest) {
-          loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag };
+          loadedFilter.current = { token: sessionToken, query: searchQuery, tag: activeTag, desktopProject };
           setGuestFallback(error instanceof ApiError && error.status === 401 ? "signIn" : "offline");
           setLoadError(null);
           setListWarning(null);
@@ -257,13 +262,13 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeTag, isGuest, listRevision, searchQuery, sessionToken]);
+  }, [activeTag, desktopProject, isGuest, listRevision, searchQuery, sessionToken]);
 
   const tagRequest = React.useRef(0);
   const refreshTags = React.useCallback(async () => {
     const request = ++tagRequest.current;
     try {
-      const result = await listPersonalTranscriptionTags(sessionToken);
+      const result = await listPersonalTranscriptionTags(sessionToken, ...(desktopProject ? [desktopProject] : []));
       if (request !== tagRequest.current) return;
       setTags(result.tags);
       setActiveTag(current => current === undefined || result.tags.includes(current) ? current : undefined);
@@ -279,7 +284,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       }
       setTagsFailed(true);
     }
-  }, [isGuest, sessionToken]);
+  }, [desktopProject, isGuest, sessionToken]);
 
   React.useEffect(() => {
     const generation = tagRequest;
@@ -301,11 +306,13 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     const summary = await createPersonalTranscription({
       name: draft.name,
       tags: [...draft.tags],
-    }, sessionToken);
+    }, sessionToken, ...(desktopProject ? [desktopProject] : []));
     // The original owner may have signed out or left while this POST was in flight.
     if (!historyRef.current) return;
     setListRevision(current => current + 1);
-    if (projectId) {
+    if (projectId && edition === "local" && !summary.sessionId.startsWith("personal-transcription-")) {
+      setOperationError("PROJECT_LINK_FAILED");
+    } else if (projectId) {
       try {
         await linkProjectResource({ projectId, kind: "personal_transcription", resourceId: summary.sessionId });
       } catch {
@@ -411,9 +418,25 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     return null;
   }
 
+  async function recoverTranscript(id: string, signal: AbortSignal, phase: "reconnect" | "completed") {
+    const saved = await readTranscriptForRecovery(id, sessionToken, signal, phase);
+    signal.throwIfAborted();
+    const draft = pendingText.current;
+    if (!draft || draft.id !== id) return saved;
+    // A lost PATCH response may already have committed the exact text. Never
+    // blindly replace edits made elsewhere while this device was recording.
+    if (saved.content !== draft.content && saved.content !== draft.original) throw new Error("TRANSCRIPT_CONFLICT");
+    const result = saved.content === draft.content ? saved
+      : await updatePersonalTranscriptionContent(id, draft.content, sessionToken, AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+    signal.throwIfAborted();
+    if (result.sessionId !== id || result.content !== draft.content) throw new Error("TRANSCRIPT_NOT_SAVED");
+    if (pendingText.current === draft) pendingText.current = null;
+    return result;
+  }
+
   async function startRealtimeTranscription(automatic = false) {
     if (!activeSession || activeSession.localOnly || streamRef.current || stoppingRef.current || openingRef.current) return;
-    const recovering = automatic || reconnectableError || needsReadback.current;
+    const recovering = automatic || reconnectableError || needsReadback.current || !!pendingText.current;
     if (!automatic) { retryRef.current!.begin(); if (!recovering) setConnectionNotice(null); }
     const generation = ++generationRef.current;
     const current = () => generation === generationRef.current;
@@ -432,7 +455,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       setStreamState("error");
       streamRef.current = null;
       const localAsrFailure = localAsrErrorKey(reason);
-      const retryable = !localAsrFailure && isRetryableTranscriptionError(reason);
+      const retryable = !localAsrFailure && (captureStarted || !pendingText.current) && isRetryableTranscriptionError(reason);
       retryableFailure = retryable;
       needsReadback.current = true;
       setStreamError(localAsrFailure ?? message);
@@ -449,9 +472,11 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     receivedFinalIdsRef.current.clear();
     setStreamState("connecting");
     try {
+      let original = activeSession.content;
       if (recovering) {
-        const saved = await readTranscriptForRecovery(activeSession.sessionId, sessionToken, abort.signal, "reconnect");
+        const saved = await recoverTranscript(activeSession.sessionId, abort.signal, "reconnect");
         if (!current()) return;
+        original = saved.content;
         needsReadback.current = false;
         setActiveSession(saved);
       }
@@ -484,6 +509,10 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
             if (!current() || failed) return;
             if (receivedFinalIdsRef.current.has(event.segmentId)) return;
             receivedFinalIdsRef.current.add(event.segmentId);
+            if (cloudNote && localAsrRef.current && event.text) {
+              const content = [pendingText.current?.content ?? original, event.text].filter(Boolean).join(" ");
+              pendingText.current = { id: activeSession.sessionId, original, content };
+            }
             setInterimSegment("");
             setActiveSession((current) => appendFinalEvent(current, event));
           },
@@ -496,7 +525,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       streamRef.current = handle;
     } catch (error) {
       const reason = transcriptionFailureReason(error);
-      reportFailure(reason, streamErrorKey(error instanceof LiveRecordingError ? error.kind : reason));
+      reportFailure(reason, pendingText.current ? "rec.error.cloudText" : streamErrorKey(error instanceof LiveRecordingError ? error.kind : reason));
     } finally {
       if (current()) {
         openingRef.current = false;
@@ -534,7 +563,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     setInputLevel(0);
     setActiveSession(current => current?.sessionId === sessionId ? { ...current, status: "idle" } : current);
     try {
-      const detail = await readTranscriptForRecovery(sessionId, sessionToken, request.signal, "completed");
+      const detail = await recoverTranscript(sessionId, request.signal, "completed");
       if (generation !== generationRef.current) return;
       setActiveSession(current => current?.sessionId === sessionId ? detail : current);
       needsReadback.current = false;
@@ -543,7 +572,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
     } catch {
       if (generation !== generationRef.current) return;
       needsReadback.current = true;
-      setStreamError("rec.error.refresh");
+      setStreamError(pendingText.current ? "rec.error.cloudText" : "rec.error.refresh");
     } finally {
       if (generation === generationRef.current) {
         setStreamState("idle");
@@ -615,6 +644,7 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
         return;
       }
       setActiveSession(await updatePersonalTranscriptionContent(activeSession.sessionId, content, sessionToken));
+      pendingText.current = null;
       setListRevision((current) => current + 1);
     } catch {
       throw new Error("TRANSCRIPTION_CONTENT_SAVE_FAILED");
@@ -670,6 +700,9 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
 
   if (activeSession) {
     return <RealtimeTranscriptionWorkspace sessionToken={sessionToken} localOnly={activeSession.localOnly} signInRequired={guestFallback === "signIn"} projectLinkFailed={operationError === "PROJECT_LINK_FAILED"} session={activeSession} streamState={streamState}
+      cloudNote={cloudNote}
+      onRetrySave={pendingText.current && !reconnecting && (streamState === "idle" || streamState === "error")
+        ? () => void refreshCompleted(activeSession.sessionId) : undefined}
       interimSegment={interimSegment} flowState={flowState} errorMessage={streamError ? t(streamError) : null} errorIdentity={streamError} reconnectableError={reconnectableError}
       reconnecting={reconnecting} connectionNotice={connectionNotice ? t(connectionNotice) : null}
       inputLevel={inputLevel} devices={micDevices.devices} selectedDeviceId={micDevices.selectedDeviceId}
@@ -694,6 +727,8 @@ function PersonalHistory({ uiState, projectId = null, initialCreateOpen = false,
       }}
       onBack={() => {
         if (streamRef.current || stoppingRef.current) return;
+        if (pendingText.current && !window.confirm(t("rec.workspace.discardCloudText"))) return;
+        pendingText.current = null;
         retryRef.current!.cancel();
         cancelStartup();
         needsReadback.current = false;
@@ -963,6 +998,7 @@ async function loadAllPersonalTranscriptions(
   input: { readonly query?: string; readonly tag?: string },
   sessionToken: string | null,
   signal: AbortSignal,
+  desktopProject: string | null,
 ): Promise<{ items: PersonalTranscriptionSummary[]; partial: boolean }> {
   const items = new Map<string, PersonalTranscriptionSummary>();
   const seen = new Set<string>();
@@ -970,7 +1006,7 @@ async function loadAllPersonalTranscriptions(
   do {
     let page: Awaited<ReturnType<typeof listPersonalTranscriptions>>;
     try {
-      page = await listPersonalTranscriptions(cursor === undefined ? input : { ...input, cursor }, sessionToken, signal);
+      page = await listPersonalTranscriptions(cursor === undefined ? input : { ...input, cursor }, sessionToken, signal, ...(desktopProject ? [desktopProject] : []));
     } catch (cause) {
       signal.throwIfAborted();
       if (items.size && isTemporaryListError(cause)) return { items: [...items.values()], partial: true };

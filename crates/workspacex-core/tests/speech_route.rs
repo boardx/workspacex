@@ -25,6 +25,8 @@ use workspacex_core::{start_gateway, CoreConfig, GatewayHandle};
 
 const TOKEN: &str = "signed-in-test-session";
 const SESSIONS: &str = "/recording/realtime-asr/sessions";
+const TAGS: &str = "/recording/realtime-asr/tags";
+const CLOUD_ID: &str = "personal-transcription-550e8400-e29b-41d4-a716-446655440000";
 type Calls = Arc<Mutex<Vec<String>>>;
 
 async fn upstream(State(calls): State<Calls>, req: Request) -> Response {
@@ -80,12 +82,12 @@ async fn upstream(State(calls): State<Calls>, req: Request) -> Response {
     {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    if path.ends_with("/tickets") {
+    if let Some(session) = path.strip_suffix("/tickets") {
         // issueRealtimeAsrTicket in personal-transcription-usecases.ts issues this routed alias.
         let stream = if path.ends_with("/routed-session/tickets") {
             "/recording/sessions/routed-session/asr-stream?captureId=cloud-capture".to_string()
         } else {
-            format!("{SESSIONS}/cloud-session/captures/cloud-capture/stream")
+            format!("{session}/captures/cloud-capture/stream")
         };
         return Json(json!({
             "captureId":"cloud-capture", "ticket":"cloud-ticket",
@@ -94,7 +96,15 @@ async fn upstream(State(calls): State<Calls>, req: Request) -> Response {
         }))
         .into_response();
     }
-    Json(json!({"sessionId":"cloud-session", "name":"test"})).into_response()
+    if path == SESSIONS && req.method() == "GET" {
+        return Json(json!({"query":req.uri().query(), "items":[{"sessionId":CLOUD_ID}]}))
+            .into_response();
+    }
+    assert_eq!(req.uri().query(), None, "projectId is desktop-only");
+    if path == TAGS {
+        return Json(json!({"tags":["cloud"]})).into_response();
+    }
+    Json(json!({"sessionId":CLOUD_ID, "name":"test"})).into_response()
 }
 
 struct Fixture {
@@ -230,7 +240,7 @@ impl Fixture {
             );
             assert!(ticket["ticket"].as_str().unwrap().starts_with("local-asr-"));
         } else {
-            assert_eq!(id, "cloud-session");
+            assert_eq!(id, CLOUD_ID);
             assert_eq!(ticket["ticket"], "cloud-ticket");
         }
         let path = ticket["websocketPath"].as_str().unwrap();
@@ -279,6 +289,117 @@ async fn signed_in_custom_cloud_asr_routes_rest_ticket_and_stream_together() {
     for explicit in [true, false] {
         Fixture::new("custom", explicit).await.record(false).await;
     }
+}
+
+#[tokio::test]
+async fn hybrid_project_uses_cloud_transcripts_but_local_tickets_and_socket() {
+    for (preset, explicit) in [("hybrid-cn", true), ("hybrid-flagship", false)] {
+        let f = Fixture::new(preset, explicit).await;
+        let list = f
+            .get(&format!("/api{SESSIONS}?tag=one&projectId=p1&cursor=a%2Fb"))
+            .await;
+        assert_eq!(list["query"], "tag=one&cursor=a%2Fb");
+        let tags = f.get(&format!("/api{TAGS}?projectId=p1")).await;
+        assert_eq!(tags["tags"], json!(["cloud"]));
+        let created = f
+            .post(
+                &format!("/api{SESSIONS}?projectId=p1"),
+                json!({"name":"project"}),
+            )
+            .await;
+        assert_eq!(created["sessionId"], CLOUD_ID);
+        let session = format!("/api{SESSIONS}/{CLOUD_ID}");
+        assert_eq!(f.get(&session).await["sessionId"], CLOUD_ID);
+        f.client
+            .patch(format!("{}{session}/content", f.gateway.url))
+            .bearer_auth(TOKEN)
+            .json(&json!({"content":"test"}))
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap();
+        let ticket = f.post(&format!("{session}/tickets"), json!({})).await;
+        assert!(ticket["ticket"].as_str().unwrap().starts_with("local-asr-"));
+        start_local(&f, &ticket).await;
+        let release = f
+            .client
+            .post(format!("{}{session}/stop", f.gateway.url))
+            .bearer_auth(TOKEN)
+            .json(&json!({"captureId":ticket["captureId"]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(release.status(), StatusCode::NO_CONTENT);
+        assert_eq!(
+            *f.calls.lock().unwrap(),
+            [
+                format!("GET {SESSIONS}"),
+                format!("GET {TAGS}"),
+                format!("POST {SESSIONS}"),
+                format!("GET {SESSIONS}/{CLOUD_ID}"),
+                format!("PATCH {SESSIONS}/{CLOUD_ID}/content"),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn local_or_isolated_blocks_cloud_transcript_capture_and_project_routing() {
+    for preset in ["local-only", "hybrid-cn"] {
+        let f = Fixture::new(preset, true).await;
+        f.gateway.set_isolated_mode(preset != "local-only");
+        let created = f
+            .post(
+                &format!("/api{SESSIONS}?projectId=p1"),
+                json!({"name":"local"}),
+            )
+            .await;
+        assert!(created["sessionId"].as_str().unwrap().starts_with("rec-"));
+        let response = f
+            .client
+            .post(format!(
+                "{}/api{SESSIONS}/{CLOUD_ID}/tickets",
+                f.gateway.url
+            ))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap();
+        assert!(!response.status().is_success());
+        assert!(f.calls.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn project_marker_does_not_enable_cloud_for_a_guest_or_change_custom_cloud_asr() {
+    let f = Fixture::new("hybrid-cn", false).await;
+    let empty = f
+        .post(
+            &format!("/api{SESSIONS}?projectId=%20"),
+            json!({"name":"personal"}),
+        )
+        .await;
+    assert!(empty["sessionId"].as_str().unwrap().starts_with("rec-"));
+    f.client
+        .get(format!("{}/api{SESSIONS}?projectId=p1", f.gateway.url))
+        .bearer_auth("guest-local-offline")
+        .send()
+        .await
+        .unwrap();
+    assert!(f.calls.lock().unwrap().is_empty());
+    let f = Fixture::new("custom", false).await;
+    let created = f
+        .post(
+            &format!("/api{SESSIONS}?projectId=p1"),
+            json!({"name":"project"}),
+        )
+        .await;
+    assert_eq!(created["sessionId"], CLOUD_ID);
+    let ticket = f
+        .post(&format!("/api{SESSIONS}/{CLOUD_ID}/tickets"), json!({}))
+        .await;
+    assert_eq!(ticket["ticket"], "cloud-ticket");
 }
 
 #[tokio::test]
@@ -343,6 +464,11 @@ async fn local_transcript_stays_local_after_switching_to_cloud_asr() {
     );
     assert_eq!(saved["content"], "private draft");
     assert!(ticket["ticket"].as_str().unwrap().starts_with("local-asr-"));
+    start_local(&f, &ticket).await;
+    assert!(f.calls.lock().unwrap().is_empty());
+}
+
+async fn start_local(f: &Fixture, ticket: &Value) {
     let url = format!(
         "ws://{}{}?ticket={}",
         f.gateway.addr,
@@ -354,7 +480,6 @@ async fn local_transcript_stays_local_after_switching_to_cloud_asr() {
     let event: Value =
         serde_json::from_str(&ws.next().await.unwrap().unwrap().into_text().unwrap()).unwrap();
     assert_eq!(event["type"], "ready");
-    assert!(f.calls.lock().unwrap().is_empty());
 }
 
 fn chat_request(f: &Fixture) -> axum::http::Request<()> {

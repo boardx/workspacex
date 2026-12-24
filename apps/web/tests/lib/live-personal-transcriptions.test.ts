@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readPersonalTranscription } from "@/lib/live-personal-transcriptions";
+import {
+  createPersonalTranscription, listPersonalTranscriptions, listPersonalTranscriptionTags, readPersonalTranscription,
+} from "@/lib/live-personal-transcriptions";
 
 const request = vi.hoisted(() => vi.fn());
 
@@ -7,6 +9,34 @@ vi.mock("@/lib/api-client", () => ({ apiRequest: request }));
 
 describe("live personal transcription compatibility", () => {
   beforeEach(() => request.mockReset());
+
+  it.each(["project-alpha", undefined])("scopes collection queries without changing the create body (%s)", async (projectId) => {
+    const input = { name: "访谈", tags: ["项目"] };
+    const local = {
+      ...input, sessionId: "rec-0123456789abcdef0123456789abcdef", status: "idle", durationMs: 0,
+      createdAt: "2026-09-27T01:00:00.000Z", updatedAt: "2026-09-27T01:00:00.000Z",
+    };
+    request.mockResolvedValueOnce(local)
+      .mockResolvedValueOnce({ items: [local], nextCursor: null })
+      .mockResolvedValueOnce({ tags: input.tags });
+    const signal = new AbortController().signal;
+    const filter = { tag: "项目", cursor: "page-two" };
+    const scope = projectId ? { projectId } : {};
+    const sessions = "/recording/realtime-asr/sessions";
+    await expect(createPersonalTranscription(input, "token", projectId)).resolves.toEqual(local);
+    expect(request).toHaveBeenNthCalledWith(1, sessions, {
+      method: "POST", body: input, sessionToken: "token", ...(projectId && { query: scope }),
+    });
+    await expect(listPersonalTranscriptions(filter, "token", signal, projectId))
+      .resolves.toEqual({ items: [local], nextCursor: null });
+    expect(request).toHaveBeenNthCalledWith(2, sessions, {
+      method: "GET", query: { ...filter, ...scope }, sessionToken: "token", signal,
+    });
+    await listPersonalTranscriptionTags("token", projectId);
+    expect(request).toHaveBeenNthCalledWith(3, expect.stringContaining("tags"), {
+      method: "GET", sessionToken: "token", ...(projectId && { query: scope }),
+    });
+  });
 
   it("reopens a legacy completed response by folding capture segments into a resumable body", async () => {
     request.mockResolvedValue({

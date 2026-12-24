@@ -9,6 +9,7 @@ import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SESSION_TOKEN_STORAGE_KEY } from "@/lib/api-client";
+import { EditionProvider } from "@/lib/edition";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/projects/p1",
@@ -112,6 +113,37 @@ describe("B2-S2 研究洞察 › 项目资源子页", () => {
     expect(post).toBeDefined();
     expect(new URL(String(post![0])).pathname).toBe("/projects/p1/resources");
     expect(JSON.parse(String(post![1]!.body))).toEqual({ projectId: "p1", kind: "survey", resourceId: "s2" });
+  });
+
+  it.each(["local", "cloud"] as const)("routes recording pages for %s and keeps local IDs out of project links", async (edition) => {
+    const localId = "rec-0123456789abcdef0123456789abcdef";
+    const summary = (sessionId: string) => ({
+      sessionId, name: sessionId, tags: [], status: "idle", durationMs: 0,
+      createdAt: "2026-09-27T01:00:00.000Z", updatedAt: "2026-09-27T01:00:00.000Z",
+    });
+    const scopes: Array<string | null> = [];
+    const fetchMock = stubFetch((url, init) => {
+      if (url.pathname === "/recording/realtime-asr/sessions") {
+        scopes.push(url.searchParams.get("projectId"));
+        return json(url.searchParams.get("cursor") === "next"
+          ? { items: [summary("rec-cloud")], nextCursor: null }
+          : { items: [summary(localId), summary("t1")], nextCursor: "next" });
+      }
+      if (init?.method === "POST") return json({ projectId: "p1", kind: "personal_transcription", resourceId: "rec-cloud", alreadyLinked: false });
+      return json(RESOURCES);
+    });
+    render(<EditionProvider edition={edition}>
+      <ProjectResourceSection projectId="p1" kind="transcript" canWrite initialLinkOpen />
+    </EditionProvider>);
+    const link = await screen.findByTestId("project-resources-link-rec-cloud");
+    expect(scopes).toEqual(edition === "local" ? ["p1", "p1"] : [null, null]);
+    expect(screen.queryByTestId("project-resources-link-t1")).toBeNull();
+    expect(screen.queryByTestId(`project-resources-link-${localId}`)).toBeNull();
+    fireEvent.click(link);
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+        { projectId: "p1", kind: "personal_transcription", resourceId: "rec-cloud" },
+      ]));
   });
 
   it("revokes an open association picker immediately when write permission is lost", async () => {

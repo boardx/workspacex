@@ -7,7 +7,7 @@ use super::{
 use crate::ws_proxy::{bridge_websocket, WsForwardHeaders};
 use axum::{
     extract::{Path, Query, Request, State, WebSocketUpgrade},
-    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
     response::{IntoResponse, Response},
     Json,
 };
@@ -42,6 +42,8 @@ impl Streams {
 
 enum Route {
     Local,
+    // B/C: project records belong to the signed-in service but audio stays local.
+    Hybrid(RuntimeModeState),
     Cloud(RuntimeModeState),
     Unavailable,
 }
@@ -56,6 +58,12 @@ async fn route(state: &GatewayState) -> Route {
         return Route::Local;
     }
     match policy.slots.get("audio.asr").map(|s| s.target.as_str()) {
+        Some("local")
+            if mode.mode == "cloud-online"
+                && matches!(policy.preset.as_str(), "hybrid-cn" | "hybrid-flagship") =>
+        {
+            Route::Hybrid(mode.clone())
+        }
         Some("local") | None => Route::Local,
         Some("cloud") => Route::Cloud(mode.clone()),
         _ => Route::Unavailable,
@@ -75,7 +83,7 @@ pub(super) async fn status(
     headers: HeaderMap,
 ) -> Json<Value> {
     let transport = match route(&state).await {
-        Route::Local => "local",
+        Route::Local | Route::Hybrid(_) => "local",
         Route::Cloud(mode) if authorized(&mode, &headers) => "cloud",
         _ => "unavailable",
     };
@@ -119,25 +127,100 @@ async fn cloud_api(state: &GatewayState, mode: &RuntimeModeState, req: Request) 
     cloud_account::proxy_cloud_api_request(state, mode, req, &subpath, &stripped).await
 }
 
-// The local recorder mints rec-<simple UUID> IDs. Keep an open note (including
-// edits and resumed captures) on its original device after a policy change.
-async fn recording_route(state: &GatewayState, id: &str) -> Route {
-    if id
-        .strip_prefix("rec-")
+fn local_id(id: &str, prefix: &str) -> bool {
+    id.strip_prefix(prefix)
         .is_some_and(|s| s.len() == 32 && s.bytes().all(|c| c.is_ascii_hexdigit()))
-    {
-        return Route::Local;
-    }
-    route(state).await
 }
 
-pub(super) async fn recordings(state: &Arc<GatewayState>, req: Request, path: &str) -> Response {
+fn cloud_transcript(id: &str) -> bool {
+    id.strip_prefix("personal-transcription-")
+        .is_some_and(|s| !s.is_empty())
+}
+
+// Keep edits and resumed captures on the original device after a policy change.
+async fn recording_route(state: &GatewayState, id: &str) -> Route {
+    if local_id(id, "rec-") {
+        return Route::Local;
+    }
+    match route(state).await {
+        // A local-only recorder could not save back to a cloud-owned transcript.
+        Route::Local if cloud_transcript(id) => Route::Unavailable,
+        other => other,
+    }
+}
+
+// projectId describes the entry point, not an API filter. Strip it without
+// changing the encoding of any existing search, tag or pagination parameters.
+fn take_project_hint(req: &mut Request) -> Result<bool, StatusCode> {
+    let Some(query) = req.uri().query() else {
+        return Ok(false);
+    };
+    let Query(fields) = Query::<Vec<(String, String)>>::try_from_uri(req.uri())
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let mut project = false;
+    let mut forwarded = req.uri().path().to_owned();
+    let mut separator = '?';
+    for ((name, value), raw) in fields
+        .into_iter()
+        .zip(query.split('&').filter(|p| !p.is_empty()))
+    {
+        if name == "projectId" {
+            project |= !value.trim().is_empty();
+        } else {
+            forwarded.push(separator);
+            forwarded.push_str(raw);
+            separator = '&';
+        }
+    }
+    *req.uri_mut() = forwarded.parse().map_err(|_| StatusCode::BAD_REQUEST)?;
+    Ok(project)
+}
+
+pub(super) async fn recordings(
+    state: &Arc<GatewayState>,
+    mut req: Request,
+    path: &str,
+) -> Response {
     let id = path
         .strip_prefix("/recording/realtime-asr/sessions/")
         .and_then(|rest| rest.split('/').next())
         .unwrap_or_default();
+    let project = match take_project_hint(&mut req) {
+        Ok(true) => matches!(
+            (req.method(), path),
+            (
+                &Method::GET | &Method::POST,
+                "/recording/realtime-asr/sessions"
+            ) | (&Method::GET, "/recording/realtime-asr/tags")
+        ),
+        Ok(false) => false,
+        Err(status) => return status.into_response(),
+    };
+    // Cancelling local mic startup never reserved a remote capture. Do not
+    // stop a cloud recording on the same note, even after switching to D.
+    if cloud_transcript(id) && req.method() == Method::POST && path.ends_with("/stop") {
+        let (parts, body) = req.into_parts();
+        let Ok(bytes) = axum::body::to_bytes(body, 16 * 1024).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        if serde_json::from_slice::<Value>(&bytes)
+            .ok()
+            .and_then(|v| v["captureId"].as_str().map(|c| local_id(c, "cap-")))
+            == Some(true)
+        {
+            return StatusCode::NO_CONTENT.into_response();
+        }
+        req = Request::from_parts(parts, bytes.into());
+    }
     match recording_route(state, id).await {
-        Route::Local => crate::local_api::handle_local_api_request(state, req, path).await,
+        Route::Hybrid(mode)
+            if cloud_transcript(id) || (project && has_real_cloud_bearer_token(req.headers())) =>
+        {
+            cloud_api(state, &mode, req).await
+        }
+        Route::Local | Route::Hybrid(_) => {
+            crate::local_api::handle_local_api_request(state, req, path).await
+        }
         Route::Cloud(mode) => cloud_api(state, &mode, req).await,
         Route::Unavailable => unavailable(),
     }
@@ -154,7 +237,12 @@ pub(super) async fn ticket(
 ) -> Response {
     let changed = state.speech_routes.changed.subscribe();
     let mode = match recording_route(&state, &session.0).await {
-        Route::Local => {
+        Route::Hybrid(mode)
+            if cloud_transcript(&session.0) && !authorized(&mode, req.headers()) =>
+        {
+            return cloud_account::sign_in_required()
+        }
+        Route::Local | Route::Hybrid(_) => {
             return realtime_asr::issue_local_realtime_asr_ticket(session)
                 .await
                 .into_response()
@@ -279,8 +367,11 @@ pub(super) async fn stream(
 ) -> Response {
     let changed = state.speech_routes.changed.subscribe();
     let ticket = query.get("ticket").map(String::as_str).unwrap_or("");
-    match recording_route(&state, &ids.0 .0).await {
-        Route::Local if ticket.is_empty() || ticket.starts_with("local-asr-") => {
+    let (session, _) = &ids.0;
+    match recording_route(&state, session).await {
+        Route::Local | Route::Hybrid(_)
+            if ticket.is_empty() || ticket.starts_with("local-asr-") =>
+        {
             realtime_asr::ws_local_realtime_asr(ids, State(state), ws).await
         }
         Route::Cloud(mode) => {
