@@ -2898,6 +2898,15 @@ pub async fn backfill_fields_from_activity_transcript(
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn test_process_step_message_oob_returns_err() {
+        let mut ws = json!({ "steps": [] });
+        let res = process_step_message(&mut ws, 6, "hello", "", 11434).await;
+        assert!(res.is_err());
+        let res99 = process_step_message(&mut ws, 99, "hello", "", 11434).await;
+        assert!(res99.is_err());
+    }
+
     #[test]
     fn step_one_candidates_remove_only_leading_question_marks() {
         let raw = json!({"candidates": [
@@ -2917,15 +2926,6 @@ mod tests {
         assert!(parse_step1_candidates(&json!({"candidates": ["A?", " ？ ? ", "B?"]})).is_none());
         let raw = json!({"candidates": ["?", "A?", "B?", "C?"]});
         assert_eq!(parse_step1_candidates(&raw).unwrap(), ["A?", "B?", "C?"]);
-    }
-
-    #[tokio::test]
-    async fn test_process_step_message_oob_returns_err() {
-        let mut ws = json!({ "steps": [] });
-        let res = process_step_message(&mut ws, 6, "hello", "", 11434).await;
-        assert!(res.is_err());
-        let res99 = process_step_message(&mut ws, 99, "hello", "", 11434).await;
-        assert!(res99.is_err());
     }
 
     #[tokio::test]
