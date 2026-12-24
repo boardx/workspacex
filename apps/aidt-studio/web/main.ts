@@ -1,4 +1,4 @@
-import { installDrawingRuntime, isLocalStudioFrame } from './prototypeRuntime';
+import { createDrawingSetup } from './prototypeRuntime';
 import { printWorkshop } from './browserPrint';
 import './style.css';
 import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConfig';
@@ -1872,73 +1872,19 @@ function ensureImageBootstrapPoll() {
   }, 3000);
 }
 
-let installingDrawingRuntime = false;
-
-function localDrawingMode(): boolean {
-  return wsxModelPolicy?.preset === 'local-only' && engineStatus.mode !== 'cloud-web'
-    && !getActiveAidtCloudPayload() && isLocalStudioFrame();
-}
-
-function drawingBlocked(): boolean {
-  return localDrawingMode() && !imageStatus.flux2Ready
-    && (imageStatus.sdcppReady === false || imageStatus.flux2WeightsReady === false);
-}
-
-function drawingStatusLabel(): string {
-  if (imageStatus.flux2Ready) return t('✓ 已就绪', '✓ Ready');
-  if (imageStatus.flux2WeightsReady === false) return t('未下载 FLUX.2 权重', 'FLUX.2 weights missing');
-  if (imageStatus.flux2WeightsReady && imageStatus.sdcppReady === false) {
-    return t('权重已就绪，缺少绘图运行时 sd-cli', 'Weights ready, sd-cli runtime missing');
-  }
-  return t('绘图引擎状态待检查', 'Check drawing engine status');
-}
-
-function drawingSetupActions(): string {
-  if (imageStatus.flux2Ready) return '';
-  const disabled = busy || installingDrawingRuntime ? 'disabled' : '';
-  const check = `<button type="button" class="ghost" data-check-image ${disabled}>${t('重新检查', 'Recheck')}</button>`;
-  if (imageStatus.flux2WeightsReady === false) {
-    return `<button type="button" class="primary" data-download-flux ${disabled}>⬇ ${t('下载 FLUX.2', 'Get FLUX.2')}</button>` + check;
-  }
-  if (!drawingBlocked()) return check;
-  return `<button type="button" class="primary" data-install-sd-cli ${disabled}>${installingDrawingRuntime
-    ? t('正在安装…', 'Installing…') : t('安装绘图运行时', 'Install drawing runtime')}</button>` + check;
-}
-
-function bindDrawingSetup(root: HTMLElement) {
-  root.querySelector('[data-check-image]')?.addEventListener('click', () => void refreshImageEngine());
-  root.querySelector('[data-download-flux]')?.addEventListener('click', () => {
+const { drawingBlocked, drawingStatusLabel, drawingSetupActions, bindDrawingSetup } = createDrawingSetup({
+  get status() { return imageStatus; },
+  get busy() { return busy; },
+  isLocal: () => wsxModelPolicy?.preset === 'local-only' && engineStatus.mode !== 'cloud-web' && !getActiveAidtCloudPayload(),
+  refresh: refreshImageEngine,
+  render: renderDrawingStatus,
+  openModels() {
     drawerOpen = false;
     renderDrawer();
     if (isEmbeddedInWorkspaceX) requestWorkspaceXModelManager();
     else void go(8);
-  });
-  root.querySelector('[data-install-sd-cli]')?.addEventListener('click', async () => {
-    if (busy || installingDrawingRuntime || !drawingBlocked()) return;
-    installingDrawingRuntime = true;
-    renderDrawingStatus();
-    let failure = '';
-    try {
-      await installDrawingRuntime(drawingBlocked);
-    } catch (err) {
-      failure = (err as Error).message;
-    } finally {
-      // The installer and the AIDT image engine can see different directories.
-      // Only the latter can confirm that drawing is now possible.
-      await refreshImageEngine();
-      installingDrawingRuntime = false;
-      renderDrawingStatus();
-    }
-    if (!localDrawingMode()) return;
-    if (imageStatus.flux2Ready) {
-      showToast(t('绘图引擎已就绪，可以开始绘制。', 'The drawing engine is ready.'), 'ok');
-    } else if (failure) {
-      showToast(t(`绘图运行时安装失败，${failure}`, `Drawing runtime installation failed. ${failure}`), 'error', 6000);
-    } else {
-      showToast(t('安装结束，绘图引擎仍未就绪，请重新检查。', 'Install finished. Recheck the drawing engine before drawing.'), 'warn');
-    }
-  });
-}
+  },
+});
 
 function renderDrawingStatus() {
   if (drawerOpen) renderDrawer();
