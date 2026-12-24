@@ -1252,7 +1252,7 @@ pub fn build_catalog_status_with_roots(
                             json!(bin_path.to_string_lossy()),
                         );
                     } else {
-                        let reason = "Missing stable-diffusion.cpp (sd-cli) runtime binary. Click Install sd-cli Runtime to download (~10 MB).";
+                        let reason = "Missing stable-diffusion.cpp (sd-cli) runtime binary. Install the image runtime in Model Management.";
                         obj.insert("runtime_missing_reason".to_string(), json!(reason));
                         obj.insert("runtimeMissingReason".to_string(), json!(reason));
                     }
@@ -3215,6 +3215,8 @@ fn is_isolated_mode_env_flag() -> bool {
         })
 }
 
+mod sdcpp;
+
 /// Locate the `stable-diffusion.cpp` (`sd-cli`) runtime binary matching `aidt-engine/src/image.rs`.
 pub fn find_sdcpp_cli_binary(data_dir: &Path) -> Option<PathBuf> {
     let isolated = is_isolated_mode_env_flag();
@@ -3299,7 +3301,7 @@ pub(crate) fn find_sdcpp_cli_binary_with_options(
     for dir in dirs {
         for name in bin_names {
             for cand in [dir.join(name), dir.join("bin").join(name)] {
-                if cand.is_file() {
+                if sdcpp::is_executable(&cand) {
                     return Some(cand);
                 }
             }
@@ -3311,7 +3313,7 @@ pub(crate) fn find_sdcpp_cli_binary_with_options(
             for dir in std::env::split_paths(&path_os) {
                 for name in bin_names {
                     let cand = dir.join(name);
-                    if cand.is_file() {
+                    if sdcpp::is_executable(&cand) {
                         return Some(cand);
                     }
                 }
@@ -3322,30 +3324,11 @@ pub(crate) fn find_sdcpp_cli_binary_with_options(
     None
 }
 
-fn find_extracted_sd_cli_recursive(dir: &Path, bin_names: &[&str]) -> Option<PathBuf> {
-    let entries = fs::read_dir(dir).ok()?;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if let Some(found) = find_extracted_sd_cli_recursive(&path, bin_names) {
-                return Some(found);
-            }
-        } else if path.is_file() {
-            if let Some(fname) = path.file_name().and_then(|n| n.to_str()) {
-                if bin_names.iter().any(|b| b.eq_ignore_ascii_case(fname)) {
-                    return Some(path);
-                }
-            }
-        }
-    }
-    None
-}
-
-async fn resolve_sdcpp_release_download_url(client: &reqwest::Client) -> Result<String, String> {
+async fn resolve_sdcpp_release(client: &reqwest::Client) -> Result<sdcpp::Release, String> {
     if let Ok(override_url) = std::env::var("WORKSPACEX_SDCPP_DOWNLOAD_URL") {
         let trimmed = override_url.trim();
         if !trimmed.is_empty() {
-            return Ok(trimmed.to_string());
+            return Ok(sdcpp::Release::custom(trimmed));
         }
     }
 
@@ -3399,7 +3382,7 @@ async fn resolve_sdcpp_release_download_url(client: &reqwest::Client) -> Result<
                             if let Some(url) =
                                 asset.get("browser_download_url").and_then(|v| v.as_str())
                             {
-                                return Ok(url.to_string());
+                                return sdcpp::Release::official(url, asset);
                             }
                         }
                     }
@@ -3421,177 +3404,30 @@ pub async fn install_sdcpp_cli_runtime(
     data_dir: &Path,
     client: &reqwest::Client,
 ) -> Result<Value, String> {
+    // Model Management and the embedded studio can request the same install concurrently.
+    static INSTALL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _install = INSTALL.lock().await;
     let runtime_dir = data_dir.join("runtime");
     fs::create_dir_all(&runtime_dir)
         .map_err(|e| format!("failed to create runtime directory: {e}"))?;
 
     let target_name = if cfg!(windows) { "sd-cli.exe" } else { "sd-cli" };
     let target_bin = runtime_dir.join(target_name);
-    if target_bin.is_file() && fs::metadata(&target_bin).map(|m| m.len() > 0).unwrap_or(false) {
+    if let Some(existing_bin) = find_sdcpp_cli_binary(data_dir) {
+        // Keep the binary with its sibling shared libraries, including @rpath on macOS.
         return Ok(json!({
             "ok": true,
             "runtime_ready": true,
             "runtimeReady": true,
             "alreadyInstalled": true,
-            "binaryPath": target_bin.to_string_lossy(),
+            "reusedLocal": existing_bin != target_bin,
+            "binaryPath": existing_bin.to_string_lossy(),
         }));
     }
 
-    if let Some(existing_bin) = find_sdcpp_cli_binary(data_dir) {
-        if existing_bin != target_bin && existing_bin.is_file() {
-            let _ = fs::copy(&existing_bin, &target_bin);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if let Ok(meta) = fs::metadata(&target_bin) {
-                    let mut perms = meta.permissions();
-                    perms.set_mode(0o755);
-                    let _ = fs::set_permissions(&target_bin, perms);
-                }
-            }
-            let resolved = if target_bin.is_file() {
-                target_bin
-            } else {
-                existing_bin
-            };
-            return Ok(json!({
-                "ok": true,
-                "runtime_ready": true,
-                "runtimeReady": true,
-                "reusedLocal": true,
-                "binaryPath": resolved.to_string_lossy(),
-            }));
-        }
-    }
-
-    let download_url = resolve_sdcpp_release_download_url(client).await?;
-    let resp = client
-        .get(&download_url)
-        .header("User-Agent", "WorkspaceX-Core/0.3")
-        .timeout(std::time::Duration::from_secs(120))
-        .send()
-        .await
-        .map_err(|e| format!("failed to download sd-cli runtime from {download_url}: {e}"))?;
-
-    if !resp.status().is_success() {
-        return Err(format!(
-            "sd-cli runtime download failed with HTTP {}",
-            resp.status().as_u16()
-        ));
-    }
-
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("failed to read sd-cli runtime response body: {e}"))?;
-    if bytes.is_empty() {
-        return Err("downloaded sd-cli runtime payload is empty".to_string());
-    }
-
-    let is_zip = bytes.len() >= 4 && &bytes[..4] == b"PK\x03\x04";
-    if is_zip {
-        let tmp_zip = runtime_dir.join(format!(".sd-cli-{}.zip", uuid::Uuid::new_v4()));
-        let extract_dir = runtime_dir.join(format!(".sd-cli-extract-{}", uuid::Uuid::new_v4()));
-        fs::write(&tmp_zip, &bytes)
-            .map_err(|e| format!("failed to write temporary sd-cli zip: {e}"))?;
-
-        if let Err(e) = validate_zip_archive_entries(&tmp_zip) {
-            let _ = fs::remove_file(&tmp_zip);
-            return Err(format!("sd-cli zip archive validation failed: {e}"));
-        }
-
-        fs::create_dir_all(&extract_dir)
-            .map_err(|e| format!("failed to create extraction directory: {e}"))?;
-
-        #[cfg(not(target_os = "windows"))]
-        {
-            let status = std::process::Command::new("unzip")
-                .args(["-oq"])
-                .arg(&tmp_zip)
-                .arg("-d")
-                .arg(&extract_dir)
-                .status()
-                .map_err(|e| format!("failed to invoke unzip for sd-cli archive: {e}"))?;
-            if !status.success() {
-                let _ = fs::remove_file(&tmp_zip);
-                let _ = fs::remove_dir_all(&extract_dir);
-                return Err("unzip failed while extracting sd-cli archive".to_string());
-            }
-        }
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x08000000;
-            let status = std::process::Command::new("tar.exe")
-                .args(["-xf"])
-                .arg(&tmp_zip)
-                .arg("-C")
-                .arg(&extract_dir)
-                .creation_flags(CREATE_NO_WINDOW)
-                .status()
-                .map_err(|e| format!("failed to invoke tar.exe for sd-cli archive: {e}"))?;
-            if !status.success() {
-                let _ = fs::remove_file(&tmp_zip);
-                let _ = fs::remove_dir_all(&extract_dir);
-                return Err("tar.exe failed while extracting sd-cli archive".to_string());
-            }
-        }
-
-        let bin_names: &[&str] = if cfg!(windows) {
-            &["sd-cli.exe", "sd.exe"]
-        } else {
-            &["sd-cli", "sd"]
-        };
-        let extracted_bin = find_extracted_sd_cli_recursive(&extract_dir, bin_names);
-        let Some(src_bin) = extracted_bin else {
-            let _ = fs::remove_file(&tmp_zip);
-            let _ = fs::remove_dir_all(&extract_dir);
-            return Err("extracted archive did not contain sd-cli binary".to_string());
-        };
-
-        // Copy sibling shared libraries (.dylib / .dll / .so) if bundled alongside sd-cli.
-        if let Some(src_parent) = src_bin.parent() {
-            if let Ok(entries) = fs::read_dir(src_parent) {
-                for entry in entries.flatten() {
-                    let p = entry.path();
-                    if !p.is_file() || p == src_bin {
-                        continue;
-                    }
-                    if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
-                        let lower = fname.to_ascii_lowercase();
-                        if lower.ends_with(".dylib")
-                            || lower.ends_with(".dll")
-                            || lower.ends_with(".so")
-                            || lower.contains(".so.")
-                        {
-                            let _ = fs::copy(&p, runtime_dir.join(fname));
-                        }
-                    }
-                }
-            }
-        }
-
-        fs::copy(&src_bin, &target_bin)
-            .map_err(|e| format!("failed to install sd-cli binary: {e}"))?;
-        let _ = fs::remove_file(&tmp_zip);
-        let _ = fs::remove_dir_all(&extract_dir);
-    } else {
-        let tmp_bin = runtime_dir.join(format!(".sd-cli-{}.tmp", uuid::Uuid::new_v4()));
-        fs::write(&tmp_bin, &bytes)
-            .map_err(|e| format!("failed to write sd-cli binary: {e}"))?;
-        fs::rename(&tmp_bin, &target_bin)
-            .map_err(|e| format!("failed to finalize sd-cli binary: {e}"))?;
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = fs::metadata(&target_bin) {
-            let mut perms = meta.permissions();
-            perms.set_mode(0o755);
-            let _ = fs::set_permissions(&target_bin, perms);
-        }
-    }
+    let release = resolve_sdcpp_release(client).await?;
+    let bytes = release.download(client).await?;
+    sdcpp::install(&runtime_dir, &target_bin, &bytes)?;
 
     Ok(json!({
         "ok": true,
@@ -3599,7 +3435,7 @@ pub async fn install_sdcpp_cli_runtime(
         "runtimeReady": true,
         "alreadyInstalled": false,
         "binaryPath": target_bin.to_string_lossy(),
-        "sourceUrl": download_url,
+        "sourceUrl": release.url,
     }))
 }
 
@@ -3905,6 +3741,15 @@ mod tests {
         let _ = fs::remove_dir_all(&base);
     }
 
+    fn write_sdcpp_stub(path: &Path) {
+        fs::write(path, b"stub").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
     #[test]
     fn find_sdcpp_cli_binary_and_flux_catalog_runtime_ready() {
         let base = std::env::temp_dir().join(format!("wsx-sdcli-test-{}", uuid::Uuid::new_v4()));
@@ -3922,7 +3767,14 @@ mod tests {
         // 2. Found in ~/.workspacex/runtime/sd-cli
         let home_bin = home_dir.join(".workspacex").join("runtime").join(bin_name);
         fs::create_dir_all(home_bin.parent().unwrap()).unwrap();
-        fs::write(&home_bin, b"stub").unwrap();
+        fs::write(&home_bin, b"").unwrap();
+        assert!(find_sdcpp_cli_binary_with_options(&data_dir, Some(&home_dir), false, false).is_none());
+        #[cfg(unix)]
+        {
+            fs::write(&home_bin, b"not executable").unwrap();
+            assert!(find_sdcpp_cli_binary_with_options(&data_dir, Some(&home_dir), false, false).is_none());
+        }
+        write_sdcpp_stub(&home_bin);
         assert_eq!(
             find_sdcpp_cli_binary_with_options(&data_dir, Some(&home_dir), false, false),
             Some(home_bin.clone())
@@ -3936,7 +3788,7 @@ mod tests {
             .join("sdcpp-runtime")
             .join(bin_name);
         fs::create_dir_all(flux_rt_bin.parent().unwrap()).unwrap();
-        fs::write(&flux_rt_bin, b"stub").unwrap();
+        write_sdcpp_stub(&flux_rt_bin);
         assert_eq!(
             find_sdcpp_cli_binary_with_options(&data_dir, Some(&home_dir), false, false),
             Some(flux_rt_bin)
@@ -3945,7 +3797,7 @@ mod tests {
         // 4. {data_dir}/runtime/sd-cli takes precedence and marks flux2-klein-4b runtime_ready=true
         let rt_bin = data_dir.join("runtime").join(bin_name);
         fs::create_dir_all(rt_bin.parent().unwrap()).unwrap();
-        fs::write(&rt_bin, b"stub").unwrap();
+        write_sdcpp_stub(&rt_bin);
         assert_eq!(
             find_sdcpp_cli_binary_with_options(&data_dir, Some(&home_dir), false, false),
             Some(rt_bin)

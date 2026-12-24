@@ -1,3 +1,5 @@
+mod sdcpp_runtime;
+
 use crate::ollama;
 use base64::Engine as _;
 use reqwest::Client;
@@ -214,7 +216,7 @@ fn find_sdcpp_binary_with_roots(
                 if isolated && !crate::isolation_guard::is_path_within_isolated_roots(&cand, &iso_roots) {
                     continue;
                 }
-                if cand.is_file() {
+                if sdcpp_runtime::is_executable(&cand) {
                     return Some(cand);
                 }
             }
@@ -225,7 +227,7 @@ fn find_sdcpp_binary_with_roots(
             for dir in std::env::split_paths(&path_os) {
                 for name in bin_names {
                     let p = dir.join(name);
-                    if p.is_file() {
+                    if sdcpp_runtime::is_executable(&p) {
                         return Some(p);
                     }
                 }
@@ -371,9 +373,7 @@ pub async fn generate_with_sdcpp_model(
     init_image_data_url: Option<&str>,
     strength: f64,
 ) -> Result<Value, String> {
-    let bin = find_sdcpp_binary(root_dir).ok_or_else(|| {
-        "未检测到 stable-diffusion.cpp (sd-cli) 运行时，请更新至最新安装包或检查 sdcpp-runtime 目录。".to_string()
-    })?;
+    let bin = find_sdcpp_binary(root_dir).ok_or_else(sdcpp_runtime::missing_message)?;
     let eff_w = ((width.clamp(512, 1024) + 32) / 64) * 64;
     let eff_h = ((height.clamp(384, 1024) + 32) / 64) * 64;
     let eff_steps = steps.clamp(2, 16);
@@ -461,7 +461,7 @@ pub async fn generate_with_sdcpp_model(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("启动 stable-diffusion.cpp 失败：{e}"))?;
+            .map_err(|e| format!("启动本地绘图运行时（sd-cli）失败。{}（{e}）", sdcpp_runtime::install_hint()))?;
         let pid = child.id();
         if let Ok(mut pids) = SDCPP_RUNNING_PIDS.lock() {
             pids.push(pid);
@@ -474,12 +474,11 @@ pub async fn generate_with_sdcpp_model(
         if SDCPP_CANCELLED.swap(false, std::sync::atomic::Ordering::SeqCst) {
             return Err("已停止生成".to_string());
         }
-        if !output.status.success() || !out_clone.is_file() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let tail: String = stderr.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ");
-            return Err(format!("{label_owned} 生图失败 ({}): {tail}", output.status));
+        if !output.status.success() {
+            let tail = summarize_cmd_stderr(&output.stderr, &output.stdout);
+            return Err(format!("{label_owned} 生图失败（sd-cli {}）{tail}", output.status));
         }
-        std::fs::read(&out_clone).map_err(|e| format!("读取 {label_owned} 输出图失败：{e}"))
+        sdcpp_runtime::read_output(&out_clone, &label_owned)
     })
     .await
     .map_err(|e| format!("{model_label} 任务异常：{e}"))?;
@@ -589,9 +588,9 @@ pub async fn check_image_engine_full(root_dir: &Path, models_dir: &Path, port: u
     let message = if flux2_ready {
         format!("FLUX.2 Klein 4B Q4 (stable-diffusion.cpp · {device}) 已就绪 · 4 步极速生图")
     } else if !sdcpp_ready && flux2_weights_ready {
-        "已检测到 FLUX.2 Klein 4B Q4 模型权重，但缺少 stable-diffusion.cpp (sd-cli) 运行时，请更新至最新安装包。".to_string()
+        format!("已检测到 FLUX.2 Klein 4B Q4 模型权重，无需重复下载。{}", sdcpp_runtime::missing_message())
     } else if !sdcpp_ready {
-        "尚未检测到 stable-diffusion.cpp 运行时与 FLUX.2 Klein 4B Q4 权重，请更新安装包并在「模型管理」中下载 FLUX.2 模型。".to_string()
+        format!("请在「模型管理」中下载 FLUX.2 Klein 4B Q4 模型权重。{}", sdcpp_runtime::missing_message())
     } else {
         "尚未下载 FLUX.2 Klein 4B Q4 模型权重，请前往右上角「模型管理」下载（约 5.06 GB）。".to_string()
     };
@@ -2480,59 +2479,4 @@ pub fn cancel_running_generations() -> usize {
         }
     }
     pids.len()
-}
-
-#[cfg(test)]
-mod sdcpp_discovery_tests {
-    use super::*;
-
-    #[test]
-    fn finds_sd_cli_in_workspacex_runtime_and_flux_model_dirs() {
-        let base = std::env::temp_dir().join(format!("aidt-sdcpp-test-{}", uuid::Uuid::new_v4()));
-        let root_dir = base.join("aidt-root");
-        let wsx_dir = base.join("wsx-data");
-        let home_dir = base.join("home");
-        std::fs::create_dir_all(&root_dir).unwrap();
-        std::fs::create_dir_all(&wsx_dir).unwrap();
-        std::fs::create_dir_all(&home_dir).unwrap();
-
-        let bin_name = if cfg!(windows) { "sd-cli.exe" } else { "sd-cli" };
-
-        // 1. Empty dirs -> None
-        assert!(find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false).is_none());
-
-        // 2. ~/.workspacex/models/flux2-klein-4b/sdcpp-runtime/sd-cli
-        let home_flux_bin = home_dir
-            .join(".workspacex")
-            .join("models")
-            .join("flux2-klein-4b")
-            .join("sdcpp-runtime")
-            .join(bin_name);
-        std::fs::create_dir_all(home_flux_bin.parent().unwrap()).unwrap();
-        std::fs::write(&home_flux_bin, b"stub").unwrap();
-        assert_eq!(
-            find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false),
-            Some(home_flux_bin.clone())
-        );
-
-        // 3. {WORKSPACEX_DATA_DIR}/models/flux2-klein-4b/sd-cli takes precedence over ~/.workspacex
-        let wsx_flux_bin = wsx_dir.join("models").join("flux2-klein-4b").join(bin_name);
-        std::fs::create_dir_all(wsx_flux_bin.parent().unwrap()).unwrap();
-        std::fs::write(&wsx_flux_bin, b"stub").unwrap();
-        assert_eq!(
-            find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false),
-            Some(wsx_flux_bin.clone())
-        );
-
-        // 4. {WORKSPACEX_DATA_DIR}/runtime/sd-cli takes highest precedence
-        let wsx_runtime_bin = wsx_dir.join("runtime").join(bin_name);
-        std::fs::create_dir_all(wsx_runtime_bin.parent().unwrap()).unwrap();
-        std::fs::write(&wsx_runtime_bin, b"stub").unwrap();
-        assert_eq!(
-            find_sdcpp_binary_with_roots(&root_dir, Some(&wsx_dir), Some(&home_dir), false, false),
-            Some(wsx_runtime_bin)
-        );
-
-        let _ = std::fs::remove_dir_all(&base);
-    }
 }

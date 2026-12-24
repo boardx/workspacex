@@ -1,3 +1,4 @@
+import { installDrawingRuntime, isLocalStudioFrame } from './prototypeRuntime';
 import { printWorkshop } from './browserPrint';
 import './style.css';
 import { resolveApiUrl, resolveMediaUrl, isEmbeddedRuntime } from './runtimeConfig';
@@ -1871,26 +1872,94 @@ function ensureImageBootstrapPoll() {
   }, 3000);
 }
 
+let installingDrawingRuntime = false;
+
+function localDrawingMode(): boolean {
+  return wsxModelPolicy?.preset === 'local-only' && engineStatus.mode !== 'cloud-web'
+    && !getActiveAidtCloudPayload() && isLocalStudioFrame();
+}
+
+function drawingBlocked(): boolean {
+  return localDrawingMode() && !imageStatus.flux2Ready
+    && (imageStatus.sdcppReady === false || imageStatus.flux2WeightsReady === false);
+}
+
+function drawingStatusLabel(): string {
+  if (imageStatus.flux2Ready) return t('✓ 已就绪', '✓ Ready');
+  if (imageStatus.flux2WeightsReady === false) return t('未下载 FLUX.2 权重', 'FLUX.2 weights missing');
+  if (imageStatus.flux2WeightsReady && imageStatus.sdcppReady === false) {
+    return t('权重已就绪，缺少绘图运行时 sd-cli', 'Weights ready, sd-cli runtime missing');
+  }
+  return t('绘图引擎状态待检查', 'Check drawing engine status');
+}
+
+function drawingSetupActions(): string {
+  if (imageStatus.flux2Ready) return '';
+  const disabled = busy || installingDrawingRuntime ? 'disabled' : '';
+  const check = `<button type="button" class="ghost" data-check-image ${disabled}>${t('重新检查', 'Recheck')}</button>`;
+  if (imageStatus.flux2WeightsReady === false) {
+    return `<button type="button" class="primary" data-download-flux ${disabled}>⬇ ${t('下载 FLUX.2', 'Get FLUX.2')}</button>` + check;
+  }
+  if (!drawingBlocked()) return check;
+  return `<button type="button" class="primary" data-install-sd-cli ${disabled}>${installingDrawingRuntime
+    ? t('正在安装…', 'Installing…') : t('安装绘图运行时', 'Install drawing runtime')}</button>` + check;
+}
+
+function bindDrawingSetup(root: HTMLElement) {
+  root.querySelector('[data-check-image]')?.addEventListener('click', () => void refreshImageEngine());
+  root.querySelector('[data-download-flux]')?.addEventListener('click', () => {
+    drawerOpen = false;
+    renderDrawer();
+    if (isEmbeddedInWorkspaceX) requestWorkspaceXModelManager();
+    else void go(8);
+  });
+  root.querySelector('[data-install-sd-cli]')?.addEventListener('click', async () => {
+    if (busy || installingDrawingRuntime || !drawingBlocked()) return;
+    installingDrawingRuntime = true;
+    renderDrawingStatus();
+    let failure = '';
+    try {
+      await installDrawingRuntime(drawingBlocked);
+    } catch (err) {
+      failure = (err as Error).message;
+    } finally {
+      // The installer and the AIDT image engine can see different directories.
+      // Only the latter can confirm that drawing is now possible.
+      await refreshImageEngine();
+      installingDrawingRuntime = false;
+      renderDrawingStatus();
+    }
+    if (!localDrawingMode()) return;
+    if (imageStatus.flux2Ready) {
+      showToast(t('绘图引擎已就绪，可以开始绘制。', 'The drawing engine is ready.'), 'ok');
+    } else if (failure) {
+      showToast(t(`绘图运行时安装失败，${failure}`, `Drawing runtime installation failed. ${failure}`), 'error', 6000);
+    } else {
+      showToast(t('安装结束，绘图引擎仍未就绪，请重新检查。', 'Install finished. Recheck the drawing engine before drawing.'), 'warn');
+    }
+  });
+}
+
+function renderDrawingStatus() {
+  if (drawerOpen) renderDrawer();
+  if (page === 4 && !editingCard && !dirtyCard) render();
+}
+
 async function refreshImageEngine() {
   try {
-    imageStatus = await api<ImageEngineStatus>(`/api/image/status?port=${encodeURIComponent(imagePort)}`);
+    imageStatus = await api<ImageEngineStatus>(`/api/image/status?port=${encodeURIComponent(imagePort)}`, { cache: 'no-store' });
   } catch {
     imageStatus = {
       ok: false,
-      installing: false,
       port: imagePort,
-      model: 'SD 1.5 + LCM-LoRA',
+      model: 'FLUX.2 Klein 4B Q4',
       device: '',
-      message: t(
-        `未检测到 127.0.0.1:${imagePort} 的 SD 1.5 + LCM 本地图片服务`,
-        `Local SD 1.5 + LCM image service not detected on 127.0.0.1:${imagePort}`
-      ),
+      message: t('无法检查本地绘图引擎，请重试。', 'Unable to check the local drawing engine. Please try again.'),
     };
   }
   ensureImageBootstrapPoll();
   renderTopbar();
-  if (drawerOpen) renderDrawer();
-  if (page === 4 && !editingCard && !dirtyCard) render();
+  renderDrawingStatus();
 }
 
 async function startLocalImageEngine() {
@@ -2489,18 +2558,14 @@ function renderDrawer() {
         <div class="form-row">
           <div style="display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:#f8fafc;font-size:13px;font-weight:600;color:var(--ink)">
             <span>⚡ FLUX.2 Klein 4B Q4</span>
-            <span style="font-size:12px;font-weight:600;color:${imageStatus.flux2Ready ? 'var(--ok)' : 'var(--warn)'}">${imageStatus.flux2Ready ? t('✓ 已就绪', '✓ Ready') : imageStatus.flux2WeightsReady ? t('⚠ 缺少 sd-cli 运行时', '⚠ Missing sd-cli runtime') : t('未下载', 'Not downloaded')}</span>
+            <span style="font-size:12px;font-weight:600;color:${imageStatus.flux2Ready ? 'var(--ok)' : 'var(--warn)'}">${drawingStatusLabel()}</span>
           </div>
-          ${
-            imageStatus.flux2Ready
-              ? ''
-              : `<button id="drawer-dl-flux2" class="primary" type="button">⬇ ${t('前往下载 FLUX.2', 'Download FLUX.2')}</button>`
-          }
-          <button id="image-check" ${busy ? 'disabled' : ''}>${t('检查图片引擎', 'Check Image')}</button>
+          ${drawingSetupActions()}
+          ${imageStatus.flux2Ready ? `<button data-check-image ${busy ? 'disabled' : ''}>${t('检查图片引擎', 'Check Image')}</button>` : ''}
         </div>
         <div class="form-row" style="margin-top:8px">
           <input id="image-test-prompt" type="text" value="${escapeHtml(imageTestPromptDraft)}" placeholder="${t('输入测试提示词（支持中英文，留空用默认图），例：极简铅笔线条速写，老人扶着浴室扶手', 'Enter a test prompt (leave blank for default)…')}" style="flex:1;min-width:220px" />
-          <button id="image-test" class="primary" ${busy || imageTestState.testing || imageStatus.installing ? 'disabled' : ''}>${imageTestState.testing ? t('⏳ 测试生图中…', '⏳ Generating…') : t('🧪 测试生图', '🧪 Test Image')}</button>
+          <button id="image-test" class="primary" ${busy || imageTestState.testing || imageStatus.installing || drawingBlocked() ? 'disabled' : ''}>${imageTestState.testing ? t('⏳ 测试生图中…', '⏳ Generating…') : t('🧪 测试生图', '🧪 Test Image')}</button>
         </div>
         ${
           imageTestState.text
@@ -2519,7 +2584,7 @@ function renderDrawer() {
               </div>`
             : ''
         }
-        <p class="drawer-note">${escapeHtml(tEngineMsg(imageStatus.message))}. ${t('支持 4–6 步快速本地生成原型主图与九宫格故事板，配置说明见', 'Supports fast 4–6 step local prototype & storyboard generation. Setup guide:')} <code>image-engine/README.md</code>.</p>
+        <p class="drawer-note">${escapeHtml(drawingBlocked() ? drawingStatusLabel() : tEngineMsg(imageStatus.message))}. ${t('支持 4–6 步快速本地生成原型主图与九宫格故事板，配置说明见', 'Supports fast 4–6 step local prototype & storyboard generation. Setup guide:')} <code>image-engine/README.md</code>.</p>
         <details style="margin-top:10px">
           <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)">${t(`⚙️ 配置 ${activeImageEngineMeta().shortName} 生成参数（步数 / CFG / 尺寸 / 种子 / 提示词）`, `⚙️ Configure ${activeImageEngineMeta().shortName} Parameters (Steps / CFG / Size / Seed / Prompts)`)}</summary>
           ${renderSdParamsCardHtml('drawer-sd')}
@@ -2601,10 +2666,7 @@ function renderDrawer() {
     imagePort = Number((drawerEl.querySelector('#image-port') as HTMLInputElement).value || 8090);
     await startLocalImageEngine();
   });
-  drawerEl.querySelector('#image-check')?.addEventListener('click', async () => {
-    imagePort = Number((drawerEl.querySelector('#image-port') as HTMLInputElement).value || 8090);
-    await refreshImageEngine();
-  });
+  bindDrawingSetup(drawerEl);
   drawerEl.querySelector('#eng-check')?.addEventListener('click', async () => {
     const portVal = Number((drawerEl.querySelector('#eng-port') as HTMLInputElement).value || 11434);
     const modelVal = (drawerEl.querySelector('#eng-model') as HTMLSelectElement).value;
@@ -2653,12 +2715,6 @@ function renderDrawer() {
       };
     }
     renderDrawer();
-  });
-
-  drawerEl.querySelector('#drawer-dl-flux2')?.addEventListener('click', () => {
-    drawerOpen = false;
-    renderDrawer();
-    void go(8);
   });
 
   drawerEl.querySelector('#image-test-prompt')?.addEventListener('input', (ev) => {
@@ -7649,11 +7705,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
     const sizeSummary = sdParams.sizePreset === 'auto' ? t('自动尺寸', 'Auto Size') : sdParams.sizePreset;
     const formaVerLabel = (formaStatus.version || '0.4.4').replace(/^forma\s+/i, '');
     const flux2Ready = Boolean(imageStatus.flux2Ready);
-    const activeEngLabel = flux2Ready
-      ? t('● FLUX.2 Klein 4B Q4 已就绪', '● FLUX.2 Klein 4B Q4 Ready')
-      : imageStatus.flux2WeightsReady
-        ? t('⚠ 缺少 sd-cli 运行时，请更新安装包', '⚠ Missing sd-cli runtime — please update AIDT')
-        : t('○ FLUX.2 Klein 4B Q4 未下载', '○ FLUX.2 Klein 4B Q4 not downloaded');
+    const blocked = drawingBlocked();
     box.innerHTML = uploadOnly
       ? `<strong>${t('原型工作台', 'Prototype Studio')}</strong>
          <p>${t('可在下方输入原型说明，上传界面截图或草图。每次上传 UI 原型都会创建新版本。', 'Upload sketches or UI screenshots. Add notes in the chat below. Uploads to the UI gallery retain earlier versions.')}</p>`
@@ -7666,10 +7718,8 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
               ? `<span class="sd-param-pill tabular-nums">Forma ${escapeHtml(formaVerLabel)} · ${t('Sand3D 11万+ 模型', 'Sand3D 113k+ Models')}</span>`
               : `<span class="sd-param-pill">⚡ FLUX.2 Klein 4B Q4</span>
           <button type="button" class="ghost" id="btn-step5-tune-sd" style="font-size:12px;padding:3px 8px">${t('⚙️ 调参', '⚙️ Tune')}</button>
-          ${!flux2Ready ? `<button type="button" class="ghost" id="btn-step5-dl-zimg" style="font-size:11.5px;padding:3px 8px;color:#0284c7;border-color:#bae6fd" title="${t('前往模型管理下载 FLUX.2 Klein 4B Q4', 'Download FLUX.2 Klein 4B Q4 in Model Manager')}">⬇ ${t('下载 FLUX.2', 'Get FLUX.2')}</button>` : ''}
-          <span style="font-size:12px;font-weight:600;color:${flux2Ready ? 'var(--ok)' : 'var(--warn)'}">
-            ${activeEngLabel}
-          </span>`
+          <span style="font-size:12px;font-weight:600;color:${flux2Ready ? 'var(--ok)' : 'var(--warn)'}">${drawingStatusLabel()}</span>
+          ${drawingSetupActions()}`
           }
         </div>
       </div>
@@ -7686,7 +7736,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       drawerOpen = true;
       renderDrawer();
     });
-    box.querySelector('#btn-step5-dl-zimg')?.addEventListener('click', () => void go(8));
+    bindDrawingSetup(box);
 
     // 0. Stanford d.school Prototype Hypothesis Banner ("Build to Think & Test a Specific Assumption")
     const valGoal =
@@ -8214,9 +8264,9 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         actionBar.textContent = t(`已上传 ${doneImgCount}/${frames.length} 格。选中分镜，再点「上传草图」。`, `${doneImgCount}/${frames.length} uploaded. Select a frame and click Upload sketch.`);
       } else {
         actionBar.innerHTML = `
-          ${missingImgCount > 0 ? `<button type="button" class="accent sb2-primary" id="sb2-gen-missing" ${busy ? 'disabled' : ''}>${t(`🎨 绘制 ${missingImgCount} 格画面`, `🎨 Draw ${missingImgCount} frames`)}</button>` : ''}
-          <button type="button" class="${missingImgCount > 0 ? 'ghost' : 'primary'} sb2-secondary" id="sb2-gen-all" ${busy ? 'disabled' : ''}>${missingImgCount > 0 ? t('全部重绘', 'Redraw all') : t(`🔄 重绘全部 ${frames.length} 格`, `🔄 Redraw all ${frames.length}`)}</button>
-          <span class="sb2-count tabular-nums">${t(`已出图 ${doneImgCount}/${frames.length}`, `${doneImgCount}/${frames.length} drawn`)}</span>`;
+          ${missingImgCount > 0 ? `<button type="button" class="accent sb2-primary" id="sb2-gen-missing" ${busy || blocked ? 'disabled' : ''}>${t(`🎨 绘制 ${missingImgCount} 格画面`, `🎨 Draw ${missingImgCount} frames`)}</button>` : ''}
+          <button type="button" class="${missingImgCount > 0 ? 'ghost' : 'primary'} sb2-secondary" id="sb2-gen-all" ${busy || blocked ? 'disabled' : ''}>${missingImgCount > 0 ? t('全部重绘', 'Redraw all') : t(`🔄 重绘全部 ${frames.length} 格`, `🔄 Redraw all ${frames.length}`)}</button>
+          <span class="sb2-count tabular-nums">${t(`当前故事板已出图 ${doneImgCount}/${frames.length}`, `Current storyboard · ${doneImgCount}/${frames.length} drawn`)}</span>`;
         actionBar.querySelector('#sb2-gen-missing')?.addEventListener('click', () => void triggerStep5StoryboardGenerateAll(collectLiveFrames(), true));
         actionBar.querySelector('#sb2-gen-all')?.addEventListener('click', () => void triggerStep5StoryboardGenerateAll(collectLiveFrames(), false));
       }
@@ -8224,7 +8274,10 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       if (!uploadOnly && hasFrames && doneImgCount === 0 && !isGenerating) {
         const hintBar = document.createElement('div');
         hintBar.style.cssText = 'margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:12.5px;line-height:1.5';
-        hintBar.textContent = t(
+        hintBar.textContent = blocked ? t(
+          `当前故事板只有 ${frames.length} 格文字，尚未出图。请先${imageStatus.flux2WeightsReady ? '安装绘图运行时' : '下载 FLUX.2 权重'}，或逐格上传草图。`,
+          `This storyboard has ${frames.length} text frames and no images. ${imageStatus.flux2WeightsReady ? 'Install the drawing runtime' : 'Download FLUX.2 weights'} or upload sketches.`
+        ) : t(
           `💡 已生成 ${frames.length} 格文字故事线，尚未出图：请点击上方「🎨 绘制 ${frames.length} 格画面」批量出图，或在下方选中任意一格点击「🎨 绘制本格」。`,
           `💡 ${frames.length}-frame storyline ready (no images yet): click "🎨 Draw ${frames.length} frames" above to render all, or draw any single frame below.`
         );
@@ -8320,7 +8373,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
                   ? `<div class="sb2-loading"><div class="sb2-shimmer"></div><span class="sb-spinner"></span><strong>${t(`正在绘制第 ${numLabel} 格…`, `Drawing frame ${numLabel}…`)}</strong><small>${escapeHtml(activeImageEngineMeta().shortName)}</small></div>`
                   : frame.dataUrl
                     ? `<img src="${frame.dataUrl}" alt="${escapeHtml(frame.title)}" class="sb2-img" />`
-                    : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${uploadOnly ? t('点击下方「上传草图」', 'Click Upload sketch below') : t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
+                    : `<div class="sb2-placeholder"><span>🎨</span><strong>${t('这一格还没有画面', 'No picture yet')}</strong><small>${uploadOnly || blocked ? t('点击下方「上传草图」', 'Click Upload sketch below') : t('点下方「绘制本格」，或上传你的手绘草图', 'Draw this frame or upload a sketch')}</small></div>`
               }
               <span class="sb2-badge">${numLabel} / ${String(frames.length).padStart(2, '0')}</span>
             </div>
@@ -8382,7 +8435,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         const drawBtn = document.createElement('button');
         drawBtn.type = 'button';
         drawBtn.className = frame.dataUrl ? 'primary' : 'accent';
-        drawBtn.disabled = busy;
+        drawBtn.disabled = busy || blocked;
         drawBtn.textContent = frame.dataUrl ? t('🔄 重绘本格', '🔄 Redraw') : t('🎨 绘制本格', '🎨 Draw frame');
         drawBtn.onclick = () => {
           stash();
@@ -8391,7 +8444,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         };
         const voiceBtn = createPerImageVoiceOptimizeButton({
           label: t('🎤 说出修改', '🎤 Speak a tweak'),
-          disabled: busy,
+          disabled: busy || blocked,
           onSpoken: (spoken) => {
             stash();
             const lf = collectLiveFrames()[fIdx];
@@ -8933,7 +8986,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
       genBtn.textContent = gallery.length
         ? t(`🎨 再生成一版原型图（V${gallery.length + 1}）`, `🎨 Generate Next Version (V${gallery.length + 1})`)
         : t('🎨 立即用本地模型生成原型图（V1）', '🎨 Generate Prototype with Local Model (V1)');
-      genBtn.disabled = busy;
+      genBtn.disabled = busy || blocked;
       genBtn.onclick = () => void triggerStep5SdGenerate('');
       if (!uploadOnly) secGen.append(genBtn);
 
@@ -8942,7 +8995,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
         batchUiBtn.type = 'button';
         batchUiBtn.className = 'ghost';
         batchUiBtn.style.cssText = 'border:1px solid var(--border);background:#fff;color:var(--ink)';
-        batchUiBtn.disabled = busy;
+        batchUiBtn.disabled = busy || blocked;
         batchUiBtn.textContent = t('📱 批量生成 3 页 UI（首页 / 核心页 / 结果页）', '📱 Generate 3 UI Screens');
         batchUiBtn.onclick = async () => {
           const screens = [
@@ -9028,7 +9081,7 @@ function renderStepGuideCards(container: HTMLElement, idx: number, st: StepState
           pickBtn.onclick = () => runStepAction(4, { action: 'select_prototype_version', versionId: ver.id }, [6]);
           const voiceUiBtn = createPerImageVoiceOptimizeButton({
             label: t('🎤 语音优化此图（生成新版）', '🎤 Voice Optimize UI'),
-            disabled: busy,
+            disabled: busy || blocked,
             onSpoken: (spoken) => {
               void triggerStep5SdGenerate(spoken);
             },
@@ -9389,7 +9442,7 @@ async function apiWithJobPoll<T>(url: string, payload: Record<string, unknown>, 
 }
 
 async function triggerStep5SdGenerate(iterationNote = '') {
-  if (!workshop || busy) return;
+  if (!workshop || busy || drawingBlocked() || prototypeRequiresUpload()) return;
   const st = workshop.steps[4];
   const scenario = st.prototypeScenario || 'app';
   const style = st.prototypeStyle || 'modern-ui';
@@ -9425,14 +9478,7 @@ async function triggerStep5SdGenerate(iterationNote = '') {
     await syncMaterializedArtifacts(4, [6]);
     showToast(t(`已由本地 FLUX.2 Klein 4B 生成原型 V${res.version || 1}！`, `Generated Prototype V${res.version || 1} with local FLUX.2 Klein 4B!`), 'ok');
   } catch (err) {
-    showToast(
-      t(
-        `${(err as Error).message}。请确认已在「模型管理」下载 FLUX.2 Klein 4B 模型。`,
-        `${(err as Error).message}. Please ensure FLUX.2 Klein 4B is downloaded in Models.`
-      ),
-      'error',
-      5000
-    );
+    showToast((err as Error).message, 'error', 5000);
   } finally {
     pendingUserMessage = null;
     busy = false;
@@ -9464,7 +9510,7 @@ async function triggerStep5StoryboardFrame(
   iterationNote = '',
   imagePrompt = ''
 ) {
-  if (!workshop || busy) return;
+  if (!workshop || busy || drawingBlocked() || prototypeRequiresUpload()) return;
   const st = workshop.steps[4];
   const style = st.prototypeStyle || 'storyboard';
   busy = true;
@@ -9515,7 +9561,7 @@ async function triggerStep5StoryboardGenerateAll(
   frames: Array<{ index: number; title: string; desc: string; imagePrompt?: string; dataUrl?: string }>,
   onlyMissing = false
 ) {
-  if (!workshop || busy) return;
+  if (!workshop || busy || drawingBlocked() || prototypeRequiresUpload()) return;
   const wsId = workshop.id;
   const st = workshop.steps[4];
   const style = st.prototypeStyle || 'storyboard';
@@ -9604,8 +9650,8 @@ async function triggerStep5StoryboardGenerateAll(
       try { await syncMaterializedArtifacts(4, [6]); } catch {}
     } else showToast(
       t(
-        `已完成 ${successCount}/${frames.length} 格，后续出错：${(err as Error).message}`,
-        `Completed ${successCount}/${frames.length} frames; error: ${(err as Error).message}`
+        `本次绘制失败（${successCount}/${targetIndices.length} 格已出图）。${(err as Error).message}`,
+        `Drawing failed (${successCount}/${targetIndices.length} frames drawn this run). ${(err as Error).message}`
       ),
       'error',
       5000
@@ -9830,6 +9876,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
       const fIdx = Math.max(0, Number(match[1]) - 1);
       const frames = workshop.steps[4].storyboardFrames || [];
       const target = frames[fIdx] || { index: fIdx, title: `0${fIdx + 1}`, desc: msg };
+      if (drawingBlocked()) return showToast(drawingStatusLabel(), 'warn');
       input.value = '';
       await triggerStep5StoryboardFrame(fIdx, Math.max(4, frames.length), target.title, target.desc, msg);
       return;
@@ -9850,6 +9897,7 @@ async function submitStepMessage(stepIndex: number, input: HTMLTextAreaElement, 
     localPrototype &&
     /(sd|生成|画|原型图|界面|风格|配色|再来一版|重新|改成|换成|加上|修改|优化|分镜|故事板|generate|redraw|style|sketch|mockup)/i.test(msg)
   ) {
+    if (drawingBlocked()) return showToast(drawingStatusLabel(), 'warn');
     input.value = '';
     composerDrafts[stepIndex] = '';
     await triggerStep5SdGenerate(msg);
@@ -11541,6 +11589,7 @@ async function init() {
   installAidtCloudPolicyBridge();
   subscribeAidtCloudPayload(() => {
     // The active page can change its available actions without navigation.
+    if (drawerOpen) renderDrawer();
     if (workshop && (page === 4 || page === 7)) render();
     else renderTopbar();
   });
@@ -11711,8 +11760,10 @@ window.addEventListener('message', (event: MessageEvent) => {
     const label = typeof payload.label === 'string' ? payload.label.trim() : '';
     const model = typeof payload.model === 'string' ? payload.model.trim() : '';
     if (preset || label || model) {
+      const changedPreset = wsxModelPolicy?.preset !== preset;
       wsxModelPolicy = { preset, label, model };
       renderTopbar();
+      if (changedPreset) renderDrawingStatus();
     }
     return;
   }

@@ -231,7 +231,7 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
           models: ["qwen3.5:4b"],
           catalog: [
             { id: "qwen3-asr-0.6b-int8", installed: true },
-            { id: "flux2-klein-4b", installed: true },
+            { id: "flux2-klein-4b", installed: true, runtimeReady: true },
             { id: "qwen3-tts-0.6b-customvoice", installed: false },
           ],
           hardware: { chip: "Apple M3 Pro", ram_gb: 36, tier: "pro-32gb", recommended_models: [] },
@@ -284,9 +284,11 @@ describe("ModelRoutingPolicy persistence & UI (M5)", () => {
         "fetch",
         vi.fn(async () => jsonResponse(createDefaultPolicyForPreset("local-only"))),
       );
-      render(<ModelRoutingPolicyPanel initialTab="policy" />);
+      render(<ModelRoutingPolicyPanel initialTab="models" />);
 
       await waitFor(() => {
+        expect(screen.queryByTestId("multimodal-catalog-section")).toBeNull();
+        expect(screen.queryByTestId("policy-tab-models")).toBeNull();
         expect(screen.queryByTestId("policy-preset-local-only")).toBeNull();
         expect(screen.getByTestId("policy-preset-hybrid-cn")).toBeTruthy();
         expect(screen.getByTestId("policy-preset-hybrid-flagship")).toBeTruthy();

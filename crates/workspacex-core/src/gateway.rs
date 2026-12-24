@@ -630,7 +630,9 @@ async fn core_models_install_sd_cli(State(state): State<Arc<GatewayState>>) -> i
         )
             .into_response();
     }
-    match crate::models::install_sdcpp_cli_runtime(&state.data_root_dir, &state.client).await {
+    // GitHub release assets redirect to the file host. The API proxy client deliberately
+    // refuses redirects, so use the same client as the other local model downloads.
+    match crate::models::install_sdcpp_cli_runtime(&state.data_root_dir, &state.updater_client).await {
         Ok(payload) => Json(payload).into_response(),
         Err(err) => (
             StatusCode::BAD_GATEWAY,
@@ -2401,7 +2403,7 @@ async fn run_local_flux2_image_generate(
     out_path: &std::path::Path,
 ) -> Result<(), String> {
     let sd_cli = crate::models::find_sdcpp_cli_binary(data_root_dir).ok_or_else(|| {
-        "本机未安装 stable-diffusion.cpp (sd-cli) 生图运行时，请在「模型管理」点击安装 sd-cli（~10 MB）。"
+        "本机未安装 stable-diffusion.cpp (sd-cli) 生图运行时，请在「模型管理」点击「安装绘图运行时」。"
             .to_string()
     })?;
     let primary_models_dir = data_root_dir.join("models");

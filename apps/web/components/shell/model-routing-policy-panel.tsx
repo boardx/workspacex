@@ -41,6 +41,8 @@ import {
   fetchCorePullStatus,
   formatCatalogModelReason,
   formatCatalogModelTierLabel,
+  getDrawingRuntimeReady,
+  installDrawingRuntime,
   loadModelRoutingPolicy,
   normalizeCorePullProgress,
   normalizePolicyForEdition,
@@ -229,6 +231,8 @@ export function ModelRoutingPolicyPanel({
   const [actionDiskWarning, setActionDiskWarning] = React.useState<DiskSpaceWarning | null>(null);
   const [loadingModels, setLoadingModels] = React.useState(false);
   const [startingOllama, setStartingOllama] = React.useState(false);
+  const [installingDrawingRuntime, setInstallingDrawingRuntime] = React.useState(false);
+  const [drawingRuntimeError, setDrawingRuntimeError] = React.useState<LocalizedNotice | null>(null);
   const [modelNotice, setModelNotice] = React.useState<LocalizedNotice | null>(null);
 
   const refreshPolicy = React.useCallback(async () => {
@@ -261,6 +265,7 @@ export function ModelRoutingPolicyPanel({
           )
         : {};
       setPullProgress({ ...statusPulls, ...pullMap });
+      return statusPayload;
     } finally {
       setLoadingModels(false);
     }
@@ -412,6 +417,28 @@ export function ModelRoutingPolicyPanel({
     setSaveNotice({
       key: isCloudWeb ? "shell.modelPolicy.notice.savedRemote" : "shell.modelPolicy.notice.resetLocal",
     });
+  };
+
+  const drawingRuntimeReady = getDrawingRuntimeReady(modelsStatus);
+  const canInstallDrawingRuntime =
+    !isCloudWeb && !modelsStatus?.isolated_mode && drawingRuntimeReady === false;
+
+  const handleInstallDrawingRuntime = async () => {
+    if (!canInstallDrawingRuntime || installingDrawingRuntime) return;
+    setInstallingDrawingRuntime(true);
+    setDrawingRuntimeError(null);
+    try {
+      const result = await installDrawingRuntime({ baseUrl });
+      if (!result.ok) {
+        setDrawingRuntimeError(result.error
+          ? { key: "shell.modelPolicy.card.drawingRuntimeError", params: { error: result.error } }
+          : { key: "shell.modelPolicy.card.drawingRuntimeFailed" });
+      } else if (getDrawingRuntimeReady(await refreshModels()) !== true) {
+        setDrawingRuntimeError({ key: "shell.modelPolicy.card.drawingRuntimeUnknown" });
+      }
+    } finally {
+      setInstallingDrawingRuntime(false);
+    }
   };
 
   const handlePullModel = async (modelId: string) => {
@@ -1448,10 +1475,16 @@ export function ModelRoutingPolicyPanel({
           <div className="space-y-2">
             {visibleCatalog.map((item) => {
               const progress = pullProgress[item.id];
-              const isInstalled =
+              const requiresDrawingRuntime = item.runtimeId === "stable-diffusion-cpp";
+              // An old completed pull can outlive the model files on disk.
+              const weightsOnDisk = requiresDrawingRuntime
+                ? modelsStatus?.catalog?.find((entry) => entry.id === item.id)?.installed
+                : undefined;
+              const isInstalled = weightsOnDisk !== undefined ? weightsOnDisk && !deletedOverrides[item.id] :
                 installedSet.some((m) => m === item.id || m.startsWith(item.id)) ||
                 progress?.status === "installed" ||
                 progress?.status === "completed";
+              const runtimeMissing = requiresDrawingRuntime && drawingRuntimeReady !== true;
               const isRec = recommendedSet.has(item.id);
               const isDownloading = !isInstalled && progress?.status === "downloading";
               const isPaused = !isInstalled && progress?.status === "paused";
@@ -1492,6 +1525,38 @@ export function ModelRoutingPolicyPanel({
                     <p className="mt-0.5 text-11 text-muted-foreground">
                       {formatCatalogModelReason(item, locale)}
                     </p>
+                    {requiresDrawingRuntime && modelsStatus && (!isInstalled || runtimeMissing) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-11 text-muted-foreground">
+                        <span role="status">
+                          {drawingRuntimeReady === true
+                            ? t("shell.modelPolicy.card.drawingRuntimeReady")
+                            : modelsStatus.isolated_mode
+                              ? t("shell.modelPolicy.card.drawingRuntimeIsolated")
+                              : drawingRuntimeReady === false
+                                ? t("shell.modelPolicy.card.drawingRuntimeMissing")
+                                : t("shell.modelPolicy.card.drawingRuntimeUnknown")}
+                        </span>
+                        {canInstallDrawingRuntime && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={installingDrawingRuntime}
+                            onClick={() => void handleInstallDrawingRuntime()}
+                          >
+                            <Download aria-hidden className="mr-1 h-3 w-3" />
+                            {installingDrawingRuntime
+                              ? t("shell.modelPolicy.card.installingDrawingRuntime")
+                              : t("shell.modelPolicy.card.installDrawingRuntime")}
+                          </Button>
+                        )}
+                        {canInstallDrawingRuntime && drawingRuntimeError && (
+                          <span role="alert" className="break-all text-destructive">
+                            {renderLocalizedNotice(drawingRuntimeError, t)}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {(isDownloading || isPaused || isCancelled || isError) &&
                       typeof progressPercent === "number" && (
                         <div className="mt-1.5 flex items-center gap-2">
@@ -1517,11 +1582,11 @@ export function ModelRoutingPolicyPanel({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {isInstalled ? (
                       <>
-                        <span className="inline-flex items-center gap-1 text-11 font-semibold text-primary">
+                        {!runtimeMissing && <span className="inline-flex items-center gap-1 text-11 font-semibold text-primary">
                           <CheckCircle2 aria-hidden className="h-3.5 w-3.5" />
                           {t("shell.modelPolicy.card.ready")}
-                        </span>
-                        <Button
+                        </span>}
+                        {!runtimeMissing && <Button
                           type="button"
                           size="xs"
                           variant={isAssigned ? "primary" : "outline"}
@@ -1536,7 +1601,7 @@ export function ModelRoutingPolicyPanel({
                           {isAssigned
                             ? t("shell.modelPolicy.card.assignedSlot")
                             : t("shell.modelPolicy.card.setAsDefault")}
-                        </Button>
+                        </Button>}
                         <Button
                           type="button"
                           size="xs"
