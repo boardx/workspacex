@@ -413,6 +413,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn hmw_cloud_request_excludes_additional_local_scene() {
+        let answer = json!({"rewrites": ["How might we plan?", "How might we adapt?", "How might we learn?"]});
+        let (url, _, captured, task) = spawn_mock_gateway(
+            StatusCode::OK, json!({"ok": true, "output": {"text": answer.to_string()}}),
+        ).await;
+        let ctx = parse_cloud_context_with_env(
+            None, &gw_headers(&url), &cloud_req("hybrid-cn", "qwen4-max", "dashscope"),
+        ).unwrap().unwrap();
+        let ws = json!({"steps": [{"confirmed":true, "fields":{"具体场景":"local-only-scene"}}, {}, {"fields":{}}]});
+        let (options, ai) = ACTIVE_CLOUD_LLM.scope(Some(ctx), crate::workflow::definition::hmw_rewrites(
+            &ws, "How might we help?", "", true, "qwen4-max", 0,
+        )).await;
+        task.abort();
+        assert!(ai);
+        assert_eq!(json!(options), answer["rewrites"]);
+        let request = captured.lock().unwrap()[0].to_string();
+        assert!(request.contains("How might we help?"));
+        assert!(!request.contains("local-only-scene"));
+    }
+
+    #[tokio::test]
     async fn test_3_silent_fallback_missing_consent_or_binding_mismatch_rejected_403() {
         let (gw_url, gw_hits, _, gw_task) = spawn_mock_gateway(StatusCode::OK, json!({"ok": true})).await;
         let hdrs = gw_headers(&gw_url);

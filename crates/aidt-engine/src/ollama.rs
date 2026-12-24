@@ -434,7 +434,7 @@ pub async fn generate_text(
     temperature: f32,
     num_predict: i32,
 ) -> Result<String, String> {
-    generate_text_for(model, port, system, user_prompt, format, temperature, num_predict, TextTask::General).await
+    generate_text_for(model, port, system, user_prompt, format, temperature, num_predict, TextTask::General(None)).await
 }
 
 /// Report requests have a 300s UI deadline. Leave time to save the result
@@ -449,8 +449,8 @@ pub async fn generate_report_text(
 }
 
 #[derive(Clone, Copy)]
-enum TextTask {
-    General,
+enum TextTask<'a> {
+    General(Option<&'a str>),
     Report,
 }
 
@@ -463,7 +463,7 @@ async fn generate_text_for(
     format: Option<Value>,
     temperature: f32,
     num_predict: i32,
-    task: TextTask,
+    task: TextTask<'_>,
 ) -> Result<String, String> {
     if let Some(ctx) = crate::cloud_llm::active_context() {
         let json_mode = format.is_some();
@@ -513,9 +513,14 @@ async fn generate_text_for(
         return Err("未指定本地模型".to_string());
     }
     let client = loopback_client(match task {
-        TextTask::General => 180,
+        TextTask::General(_) => 180,
         TextTask::Report => 270,
     });
+    // Additional workshop data belongs only in the loopback payload, never either gateway.
+    let user_prompt = match task {
+        TextTask::General(Some(local_prompt)) => local_prompt,
+        _ => user_prompt,
+    };
     let mut payload = json!({
         "model": model,
         "messages": [
@@ -734,7 +739,24 @@ pub async fn generate_json(
     temperature: f32,
     num_predict: i32,
 ) -> Result<Value, String> {
-    let raw = generate_text(model, port, system, user_prompt, Some(schema.clone()), temperature, num_predict).await?;
+    generate_json_with_local_prompt(model, port, system, user_prompt, None, schema, temperature, num_predict).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn generate_json_with_local_prompt(
+    model: &str,
+    port: u16,
+    system: &str,
+    user_prompt: &str,
+    local_prompt: Option<&str>,
+    schema: Value,
+    temperature: f32,
+    num_predict: i32,
+) -> Result<Value, String> {
+    let raw = generate_text_for(
+        model, port, system, user_prompt, Some(schema.clone()), temperature, num_predict,
+        TextTask::General(local_prompt),
+    ).await?;
     parse_structured_answer(&raw, &schema).map_err(|error| {
         if let Some(ctx) = crate::cloud_llm::active_context() {
             ctx.record_block("cloud_execution_blocked: CLOUD_STRUCTURED_ANSWER_INVALID");
