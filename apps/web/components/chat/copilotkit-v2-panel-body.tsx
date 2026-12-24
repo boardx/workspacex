@@ -1692,6 +1692,11 @@ function useCopilotKitV2PanelController({
   }, [send, setInputDraft]);
   const { queuedReply, setQueuedReply, queuedFailed, retryQueuedReply, runningReplyAck, interjectPending, sendWhileRunning: ordinarySendWhileRunning } = useRunningReply({
     agent, canWrite: canWrite && !archived && !hostRunPresent, threadId: resolvedChatThreadId ?? initialChatThreadId ?? threadId, run: interjectionRun, inputDraft, inputDraftRevision: composerDraft.revision, sessionToken, enqueue: serverQueue.enqueue,
+    localQueue: isGuestLocal || serverQueue.localOnly ? {
+      ready: !sendIsBlocked && !historyLoading && isRegisteredAgentReady && sendDisabledReason !== RECORDING_SEND_REASON,
+      // This text left the composer when queued. Preserve any newer draft and attachments.
+      send: async (text, clientMessageId) => Boolean(await send(text, { clientMessageId, attachments: [], retry: true })),
+    } : undefined,
     draftScope: JSON.stringify([draftSession?.currentOrgId ?? orgId, draftSession?.userId ?? null, projectId]),
     clearDraft: clearRunningDraft, setError,
   });

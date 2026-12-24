@@ -7,10 +7,14 @@ import { resolveRunningReplyRoute, runningReplyAckCopy } from "@/lib/chat-compos
 
 type QueuedReply = { id: string; text: string };
 const EMPTY_QUEUE: QueuedReply[] = [];
+function restoredFailures(queues: Record<string, QueuedReply[]>): Record<string, boolean> {
+  return Object.fromEntries(Object.entries(queues).filter(([, replies]) => replies.length > 0).map(([id]) => [id, true]));
+}
 /** Each queued delivery retains its idempotency key until an explicit successful ACK. */
-export function useRunningReply({ agent, threadId, draftScope, run, inputDraft, inputDraftRevision, sessionToken, enqueue, clearDraft, setError, canWrite = true }: {
+export function useRunningReply({ agent, threadId, draftScope, run, inputDraft, inputDraftRevision, sessionToken, enqueue, localQueue, clearDraft, setError, canWrite = true }: {
   agent: AbstractAgent; threadId: string; run: ChatHostInterjectionRun; inputDraft: string; sessionToken: string | null;
-  enqueue: (text: string, opts?: { clientMessageId?: string }) => Promise<boolean>;
+  enqueue: (text: string, opts?: { clientMessageId?: string }) => Promise<boolean | "local">;
+  localQueue?: { ready: boolean; send: (text: string, clientMessageId: string) => Promise<boolean> };
   canWrite?: boolean;
   draftScope?: string;
   inputDraftRevision?: number;
@@ -22,20 +26,21 @@ export function useRunningReply({ agent, threadId, draftScope, run, inputDraft, 
   });
   const [loadedStorageKey, setLoadedStorageKey] = React.useState(storageKey);
   const queue = loadedStorageKey === storageKey ? queues[threadId] ?? EMPTY_QUEUE : EMPTY_QUEUE;
-  const [failedThreads, setFailedThreads] = React.useState<Record<string, boolean>>(() => Object.fromEntries(Object.keys(queues).map((id) => [id, true])));
+  const [failedThreads, setFailedThreads] = React.useState(() => restoredFailures(queues));
   const queuedFailed = loadedStorageKey === storageKey ? failedThreads[threadId] ?? false : false;
   React.useEffect(() => {
     if (loadedStorageKey !== storageKey) {
       let restored: Record<string, QueuedReply[]> = {};
       try { restored = JSON.parse(sessionStorage.getItem(storageKey) ?? "{}"); } catch { /* Empty local draft. */ }
-      setQueues(restored); setFailedThreads(Object.fromEntries(Object.keys(restored).map((id) => [id, true])));
+      setQueues(restored); setFailedThreads(restoredFailures(restored));
       setLoadedStorageKey(storageKey); return;
     }
     try { sessionStorage.setItem(storageKey, JSON.stringify(queues)); } catch { /* Retain in memory if storage is disabled. */ }
   }, [queues, storageKey, loadedStorageKey]);
   const [runningReplyAck, setRunningReplyAck] = React.useState<string | null>(null);
   const [interjectPending, setInterjectPending] = React.useState(false);
-  const [delivering, setDelivering] = React.useState(false);
+  const [delivering, setDelivering] = React.useState<string | null>(null);
+  const localDelivery = localQueue ? delivering : null;
   const scope = JSON.stringify([threadId, draftScope ?? "anonymous", sessionToken]);
   const currentScope = React.useRef(scope);
   currentScope.current = scope;
@@ -44,9 +49,9 @@ export function useRunningReply({ agent, threadId, draftScope, run, inputDraft, 
   React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const sendWhileRunning = React.useCallback(async (options?: { forceQueue?: boolean }) => {
     const text = inputDraft.trim();
-    if (!canWrite || !text || sending.current) return;
+    if (!canWrite || !text || (sending.current && !localDelivery)) return;
     setError(null);
-    if (options?.forceQueue || resolveRunningReplyRoute({ runId: run.runId, status: run.status }) === "queue") {
+    if (localQueue || options?.forceQueue || resolveRunningReplyRoute({ runId: run.runId, status: run.status }) === "queue") {
       const entry = { id: crypto.randomUUID(), text };
       setQueues((previous) => ({ ...previous, [threadId]: [...(previous[threadId] ?? []), entry] }));
       clearDraft(inputDraftRevision);
@@ -65,35 +70,44 @@ export function useRunningReply({ agent, threadId, draftScope, run, inputDraft, 
       const code = classifyInterjectFailure(error);
       setError(code ? INTERJECT_FAILURE_COPY[code] : INTERJECT_UNKNOWN_FAILURE_COPY);
     } finally { if (mounted.current && currentScope.current === scope) { sending.current = false; setInterjectPending(false); } }
-  }, [inputDraft, inputDraftRevision, run.runId, run.status, sessionToken, agent, clearDraft, setError, threadId, canWrite, scope]);
+  }, [inputDraft, inputDraftRevision, run.runId, run.status, sessionToken, agent, clearDraft, setError, threadId, canWrite, scope, localQueue, localDelivery]);
   React.useEffect(() => {
     if (!canWrite || loadedStorageKey !== storageKey || !queue.length || delivering || interjectPending || sending.current || queuedFailed) return;
+    if (localQueue && !localQueue.ready) return;
     const entry = queue[0]!;
     sending.current = true;
-    setDelivering(true);
-    void enqueue(entry.text, { clientMessageId: entry.id }).then((ok) => {
-      if (!mounted.current || currentScope.current !== scope) return;
+    setDelivering(entry.id);
+    const delivery = localQueue ? localQueue.send(entry.text, entry.id) : enqueue(entry.text, { clientMessageId: entry.id });
+    void delivery.then((ok) => {
+      // A POST can discover SQLite before the initial GET. Keep this entry for
+      // local delivery once the active turn finishes, with its original id.
+      if (!mounted.current || currentScope.current !== scope || ok === "local") return;
       if (ok) setQueues((previous) => ({ ...previous, [threadId]: (previous[threadId] ?? []).filter((item) => item.id !== entry.id) }));
       else setFailedThreads((previous) => ({ ...previous, [threadId]: true }));
     }).catch(() => { if (mounted.current && currentScope.current === scope) setFailedThreads((previous) => ({ ...previous, [threadId]: true })); })
-      .finally(() => { if (mounted.current && currentScope.current === scope) { sending.current = false; setDelivering(false); } });
-  }, [queue, enqueue, delivering, interjectPending, queuedFailed, threadId, canWrite, scope, loadedStorageKey, storageKey]);
+      .finally(() => { if (mounted.current && currentScope.current === scope) { sending.current = false; setDelivering(null); } });
+  }, [queue, enqueue, delivering, interjectPending, queuedFailed, threadId, canWrite, scope, loadedStorageKey, storageKey, localQueue]);
   React.useEffect(() => {
-    sending.current = false; setDelivering(false); setInterjectPending(false); setRunningReplyAck(null);
+    sending.current = false; setDelivering(null); setInterjectPending(false); setRunningReplyAck(null);
   }, [scope]);
   React.useEffect(() => {
     if (runningReplyAck === null) return;
     const timer = window.setTimeout(() => setRunningReplyAck(null), 4_000);
     return () => window.clearTimeout(timer);
   }, [runningReplyAck]);
+  // A local send lasts for the entire turn. Only unsent replies can be cancelled.
+  const pending = localDelivery ? queue.filter((entry) => entry.id !== localDelivery) : queue;
   return {
-    queuedReply: queue.length ? queue.map((entry) => entry.text).join("\n") : null,
+    queuedReply: pending.length ? pending.map((entry) => entry.text).join("\n") : null,
     queuedFailed,
     retryQueuedReply: () => setFailedThreads((previous) => ({ ...previous, [threadId]: false })),
     setQueuedReply: (text: string | null) => {
-      setQueues((previous) => ({ ...previous, [threadId]: text === null ? [] : [{ id: crypto.randomUUID(), text }] }));
+      const replacement = text === null ? [] : [{ id: crypto.randomUUID(), text }];
+      setQueues((previous) => ({ ...previous, [threadId]: [
+        ...(previous[threadId] ?? []).filter((entry) => entry.id === localDelivery), ...replacement,
+      ] }));
       setFailedThreads((previous) => ({ ...previous, [threadId]: false }));
     },
-    runningReplyAck, interjectPending: interjectPending || delivering, sendWhileRunning,
+    runningReplyAck, interjectPending: interjectPending || (!!delivering && !localDelivery), sendWhileRunning,
   };
 }
