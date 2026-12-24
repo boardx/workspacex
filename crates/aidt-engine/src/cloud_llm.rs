@@ -479,8 +479,81 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn managed_discussion_and_top3_keep_photos_but_only_request_text() {
+        let answer = json!({
+            "fields": { "一句话点子": "语音导航" }, "reply": "已整理",
+            "cards": [{"title": "语音导航", "description": "在电梯口播报"}, {"title": "盲文"}, {"title": "振动"}]
+        });
+        let (url, _, requests, gateway) = spawn_mock_gateway(StatusCode::OK, json!({
+            "ok": true, "output": { "text": answer.to_string() },
+            "provenance": { "actualTarget": "cloud", "backend": "workspacex-agui", "simulated": false }
+        })).await;
+        let root = std::env::temp_dir().join(format!("aidt-photos-{}", uuid::Uuid::new_v4()));
+        let state = Arc::new(crate::AppState {
+            store: crate::store::Store::with_dirs(root.clone(), root.join("data"), root.join("output"), root.join("models")),
+            models: crate::models::ModelManager::new(),
+            port: 0,
+            started_at: std::time::Instant::now(),
+        });
+        let mut ws = state.store.create_empty_workshop("test", "", "");
+        let step = &mut ws["steps"][3];
+        step["boardPhotos"] = json!([
+            {"id":"photo", "dataUrl":"data:image/png;base64,QQ==", "ocrText":""},
+            {"id":"cached", "ocrText":"已识别标注"}
+        ]);
+        step["top3CombinedPhoto"] = json!({"dataUrl":"data:image/png;base64,Qg=="});
+        step["top3Cards"] = json!([{"photoDataUrl":"data:image/png;base64,Qw=="}, {}, {}]);
+        state.store.save_workshop(&mut ws).unwrap();
+        let id = ws["id"].as_str().unwrap();
+        let mut headers = gw_headers(&url);
+        headers.insert("authorization", HeaderValue::from_static("Bearer test-session"));
+        let cloud = cloud_req("hybrid-cn", "workspacex-cloud", "WorkspaceX");
+        for body in [
+            json!({"action":"summarize_activity", "asyncJob":true, "transcript":"在电梯口加语音导航",
+                   "filterPhotos":true, "roundPhotoIds":["photo","cached"]}),
+            json!({"action":"generate_top3_idea_cards", "asyncJob":true, "rawInputs":["语音导航","盲文","振动"]}),
+        ] {
+            let ctx = parse_cloud_context_with_env(Some(&url), &headers, &cloud).unwrap().unwrap();
+            let response = ACTIVE_CLOUD_LLM.scope(Some(ctx), Box::pin(
+                crate::api_step_action_inner(state.clone(), id.to_owned(), 3, body),
+            )).await;
+            let bytes = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
+            let reply: Value = serde_json::from_slice(&bytes).unwrap();
+            let job = wait_for_job(reply["jobId"].as_str().unwrap()).await;
+            assert_eq!(job["status"], "done", "{job}");
+        }
+        let saved = state.store.load_workshop(id).unwrap();
+        let step = &saved["steps"][3];
+        assert_eq!(step["boardPhotos"], ws["steps"][3]["boardPhotos"]);
+        assert_eq!(step["activityLogs"][0]["photoIds"], json!(["photo","cached"]));
+        assert_eq!(step["fields"]["一句话点子"], "语音导航");
+        assert_eq!(step["top3CombinedPhoto"], ws["steps"][3]["top3CombinedPhoto"]);
+        assert_eq!(step["top3Cards"][0]["photoDataUrl"], "data:image/png;base64,Qw==");
+        assert_eq!(step["top3Cards"][0]["description"], "在电梯口播报");
+        let calls = requests.lock().unwrap();
+        assert!(calls.iter().all(|req| req["capability"] == "text.generate" && !req.to_string().contains("data:image")));
+        let prompt = calls[0]["input"]["prompt"].as_str().unwrap();
+        assert!(prompt.contains("已识别标注") && prompt.contains("在电梯口加语音导航"));
+        gateway.abort();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    async fn wait_for_job(job_id: &str) -> Value {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let job = crate::async_jobs_map().lock().unwrap()[job_id].clone();
+                if job["status"] != "running" {
+                    crate::async_jobs_map().lock().unwrap().remove(job_id);
+                    break job;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }).await.unwrap()
+    }
+
+    #[tokio::test]
     async fn blocked_activity_stops_before_backfill_and_preserves_workshop() {
-        let (url, hits, _, gateway) = spawn_mock_gateway(
+        let (url, hits, requests, gateway) = spawn_mock_gateway(
             StatusCode::PAYMENT_REQUIRED,
             json!({ "ok": false, "errorCode": "CREDIT_REQUIRED" }),
         ).await;
@@ -495,6 +568,7 @@ mod tests {
         });
         let mut ws = state.store.create_empty_workshop("test", "", "");
         ws["steps"][3]["liveTranscript"] = json!("saved recording transcript");
+        ws["steps"][3]["boardPhotos"] = json!([{"id":"photo", "dataUrl":"data:image/png;base64,QQ=="}]);
         state.store.save_workshop(&mut ws).unwrap();
         let id = ws["id"].as_str().unwrap();
         let mut headers = gw_headers(&url);
@@ -513,18 +587,9 @@ mod tests {
             let bytes = axum::body::to_bytes(response.into_body(), 65536).await.unwrap();
             let reply: Value = serde_json::from_slice(&bytes).unwrap();
             let failure = if async_job {
-                let job_id = reply["jobId"].as_str().unwrap();
-                tokio::time::timeout(Duration::from_secs(5), async {
-                    loop {
-                        let job = crate::async_jobs_map().lock().unwrap()[job_id].clone();
-                        if job["status"] != "running" {
-                            assert_eq!(job["status"], "error");
-                            crate::async_jobs_map().lock().unwrap().remove(job_id);
-                            break job;
-                        }
-                        tokio::time::sleep(Duration::from_millis(5)).await;
-                    }
-                }).await.unwrap()
+                let job = wait_for_job(reply["jobId"].as_str().unwrap()).await;
+                assert_eq!(job["status"], "error");
+                job
             } else {
                 reply
             };
@@ -532,6 +597,7 @@ mod tests {
             assert!(failure["message"].as_str().unwrap().contains("CREDIT_REQUIRED"));
             assert!(failure.get("result").is_none());
             assert_eq!(hits.load(Ordering::SeqCst), expected_hits);
+            assert_eq!(requests.lock().unwrap().last().unwrap()["capability"], "text.generate");
             assert_eq!(state.store.load_workshop(id).unwrap(), ws);
         }
         gateway.abort();

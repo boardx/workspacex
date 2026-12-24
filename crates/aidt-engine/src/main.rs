@@ -4430,6 +4430,9 @@ async fn api_step_action_inner(
     }
     let action = body.get("action").and_then(|v| v.as_str()).unwrap_or("");
     let (model, port) = extract_engine(&body, &ws);
+    // The managed text gateway rejects vision requests and blocks the rest of the job.
+    // Keep the photos and any cached OCR, and send only available text to that model.
+    let try_photo_ocr = !matches!(model.trim(), "" | "workspacex-cloud");
     if let Some(lang) = body
         .pointer("/engine/lang")
         .or_else(|| body.get("lang"))
@@ -6561,7 +6564,7 @@ async fn api_step_action_inner(
                     } else {
                         "这是一张 Crazy 8s 八宫格速写纸（4列×2行，共8个独立格子）。请按从左到右、从上到下的顺序，仔细识别并提取出全部 8 个独立创意（每格提炼为一句简明中文：创意标题 + 核心做法）。严格每行输出 1 条，共 8 行，不要编造不存在的内容；若某格为空白可标注「空白格」。"
                     };
-                    let raw = if !bg_model.trim().is_empty() {
+                    let raw = if try_photo_ocr {
                         ollama::analyze_image(
                             &bg_model,
                             port,
@@ -6581,7 +6584,8 @@ async fn api_step_action_inner(
                         .filter(|l| !l.is_empty() && !l.contains("空白格") && !l.eq_ignore_ascii_case("blank"))
                         .take(8)
                         .collect();
-                    if extracted.is_empty() {
+                    let recognized = extracted.len();
+                    if recognized == 0 {
                         extracted = (1..=8)
                             .map(|n| {
                                 if bg_is_en {
@@ -6626,12 +6630,14 @@ async fn api_step_action_inner(
                     if let Some(notes) = latest_ws.pointer_mut("/steps/3/notes").and_then(|v| v.as_array_mut()) {
                         notes.push(json!({
                             "value": if bg_is_en { format!("📷 Uploaded Crazy 8s Sketch Sheet: {name}") } else { format!("📷 上传 Crazy 8s 八宫格速写纸：{name}") },
-                            "reply": if bg_is_en {
+                            "reply": if recognized == 0 {
+                                (if bg_is_en { "Sketch archived without text recognition." } else { "已归档速写纸原图，未识别出文字。" }).to_string()
+                            } else if bg_is_en {
                                 format!("Recognized {} ideas from your Crazy 8s sketch sheet and added them to the idea pool:\n{}", extracted.len(), extracted.iter().enumerate().map(|(i, s)| format!("{}. {s}", i + 1)).collect::<Vec<_>>().join("\n"))
                             } else {
                                 format!("已从八宫格速写纸中识别并保留 {} 个独立创意，并同步加入创意池：\n{}", extracted.len(), extracted.iter().enumerate().map(|(i, s)| format!("{}. {s}", i + 1)).collect::<Vec<_>>().join("\n"))
                             },
-                            "aiPowered": !raw.trim().is_empty(),
+                            "aiPowered": recognized > 0,
                             "timestamp": chrono::Utc::now().to_rfc3339()
                         }));
                     }
@@ -6643,7 +6649,7 @@ async fn api_step_action_inner(
                         set_async_job(&bg_job_id, json!({ "status": "error", "error": format!("保存工作坊数据失败: {e}") }));
                         return;
                     }
-                    set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws, "count": extracted.len() } }));
+                    set_async_job(&bg_job_id, json!({ "status": "done", "result": { "workshop": latest_ws, "count": recognized } }));
                 });
                 return (StatusCode::ACCEPTED, Json(json!({ "jobId": job_id, "status": "running" }))).into_response();
             }
@@ -6748,7 +6754,7 @@ async fn api_step_action_inner(
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_string();
-                    if !combined_photo.is_empty() && !bg_model.trim().is_empty() {
+                    if try_photo_ocr && !combined_photo.is_empty() {
                         let comb_ocr = ollama::analyze_image(
                             &bg_model,
                             port,
@@ -6769,7 +6775,7 @@ async fn api_step_action_inner(
                             .and_then(|v| v.as_str())
                             .unwrap_or("")
                             .to_string();
-                        let ocr = if !photo.is_empty() && photo != combined_photo && !bg_model.trim().is_empty() {
+                        let ocr = if try_photo_ocr && !photo.is_empty() && photo != combined_photo {
                             ollama::analyze_image(
                                 &bg_model,
                                 port,
@@ -7359,7 +7365,9 @@ async fn api_step_action_inner(
             if let Some(notes) = ws.pointer_mut(&format!("/steps/{idx}/notes")).and_then(|v| v.as_array_mut()) {
                 notes.push(json!({
                     "value": if is_en { format!("📷 Uploaded whiteboard / sticky-note photo: {name}") } else { format!("📷 已上传线下白板/便利贴照片：{name}") },
-                    "reply": if is_en {
+                    "reply": if !try_photo_ocr {
+                        if is_en { "Photo archived for reference without text recognition." } else { "照片已作为参考资料归档，未进行文字识别。" }
+                    } else if is_en {
                         "Archived your team's whiteboard & sticky-note photo! AI is recognizing text and key points in the background — feel free to upload more or continue."
                     } else {
                         "已归档小组线下白板与便利贴照片！AI 正在后台识别照片中的文字与便利贴要点，你可以继续上传或进入下一步。"
@@ -7371,7 +7379,7 @@ async fn api_step_action_inner(
 
             // Run Vision OCR + field backfill asynchronously in the background so photo upload
             // returns immediately (<200ms) and never hits macOS WKWebView's 60s request timeout.
-            if !model.trim().is_empty() {
+            if try_photo_ocr {
                 let bg_state = state.clone();
                 let bg_ws_id = id.clone();
                 let bg_photo_id = photo_id.clone();
@@ -7534,8 +7542,6 @@ async fn api_step_action_inner(
                         return;
                     };
                     latest_ws["engine"]["lang"] = json!(bg_lang);
-                    let (_, max_imgs) = ollama::inspect_model_vision(port, &bg_model).await;
-                    let batch_size = if max_imgs > 0 { max_imgs.min(6) } else { 3 };
 
                     let mut photo_texts: Vec<String> = Vec::new();
                     let mut pending_indices: Vec<usize> = Vec::new();
@@ -7563,13 +7569,13 @@ async fn api_step_action_inner(
                             .to_string();
                         if !existing_ocr.is_empty() {
                             photo_texts.push(existing_ocr);
-                        } else {
+                        } else if try_photo_ocr {
                             let durl = latest_ws
                                 .pointer(&format!("/steps/{idx}/boardPhotos/{pi}/dataUrl"))
                                 .and_then(|v| v.as_str())
                                 .unwrap_or("")
                                 .to_string();
-                            if !durl.is_empty() && !bg_model.trim().is_empty() {
+                            if !durl.is_empty() {
                                 pending_indices.push(pi);
                                 pending_urls.push(durl);
                             }
@@ -7577,6 +7583,8 @@ async fn api_step_action_inner(
                     }
 
                     if !pending_urls.is_empty() {
+                        let (_, max_imgs) = ollama::inspect_model_vision(port, &bg_model).await;
+                        let batch_size = if max_imgs > 0 { max_imgs.min(6) } else { 3 };
                         let total_pending = pending_urls.len();
                         let total_batches = total_pending.div_ceil(batch_size.max(1));
                         for (bi, chunk) in pending_urls.chunks(batch_size.max(1)).enumerate() {
@@ -7626,7 +7634,7 @@ async fn api_step_action_inner(
                         json!({
                             "status": "running",
                             "progress": 80,
-                            "message": "正在结合讨论录音与全部白板照片生成 AI 总结…"
+                            "message": if bg_is_en { "Summarizing the discussion notes…" } else { "正在根据讨论记录生成总结…" }
                         }),
                     );
 
@@ -7746,13 +7754,13 @@ async fn api_step_action_inner(
                     .to_string();
                 if !existing_ocr.is_empty() {
                     photo_texts.push(existing_ocr);
-                } else {
+                } else if try_photo_ocr {
                     let durl = ws
                         .pointer(&format!("/steps/{idx}/boardPhotos/{pi}/dataUrl"))
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_string();
-                    if !durl.is_empty() && !model.trim().is_empty() {
+                    if !durl.is_empty() {
                         if let Ok(ocr) = ollama::analyze_image(
                             &model,
                             port,

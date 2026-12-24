@@ -4254,33 +4254,38 @@ function createPerImageVoiceOptimizeButton(opts: {
     }
   };
 
-  btn.addEventListener('click', async () => {
-    if (recording) {
-      recording = false;
-      stopTimer();
-      btn.classList.remove('is-recording');
-      btn.disabled = true;
-      btn.textContent = t('⏳ 转写中…', '⏳ Transcribing…');
-      const h = recHandle;
-      recHandle = null;
-      try {
-        await h?.stop();
-      } catch {}
-      btn.disabled = false;
-      btn.textContent = idleLabel;
-      btn.title = idleTitle;
-      const finalText = captured.trim();
-      captured = '';
-      if (finalText) {
-        if (!feedback) {
-          showToast(t(`🎙 已识别语音修改：「${finalText}」—— 正在按此重绘…`, `🎙 Heard tweak: "${finalText}" — regenerating…`), 'ok', 9000);
-        }
-        opts.onSpoken(finalText);
-      } else {
-        showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn', 5000);
+  const finishRecording = async (error?: string) => {
+    if (!recording) return;
+    recording = false;
+    stopTimer();
+    btn.disabled = true;
+    btn.textContent = t('⏳ 转写中…', '⏳ Transcribing…');
+    try {
+      await recHandle?.stop();
+    } catch {}
+    recHandle = null;
+    const finalText = captured.trim();
+    captured = '';
+    btn.classList.remove('is-recording');
+    btn.disabled = false;
+    btn.textContent = idleLabel;
+    btn.title = idleTitle;
+    if (error) {
+      // Preserve feedback, but never redraw an image from incomplete instructions.
+      if (feedback && finalText) opts.onSpoken(finalText);
+      showToast(error, 'error', 6000);
+    } else if (finalText) {
+      if (!feedback) {
+        showToast(t(`🎙 已识别语音修改：「${finalText}」—— 正在按此重绘…`, `🎙 Heard tweak: "${finalText}" — regenerating…`), 'ok', 9000);
       }
-      return;
+      opts.onSpoken(finalText);
+    } else {
+      showToast(t('未识别到语音内容，请靠近麦克风重试', 'No speech detected — please try again'), 'warn', 5000);
     }
+  };
+
+  btn.addEventListener('click', async () => {
+    if (recording) return finishRecording();
 
     voiceController.stopSpeaking();
     if (voiceController.isActive()) voiceController.stop();
@@ -4298,17 +4303,11 @@ function createPerImageVoiceOptimizeButton(opts: {
         const clean = chunk.trim();
         if (clean) {
           captured = captured ? `${captured}，${clean}` : clean;
-          renderRecLabel();
+          if (recording) renderRecLabel();
         }
       },
       onError: (errMsg) => {
-        recording = false;
-        stopTimer();
-        btn.classList.remove('is-recording');
-        btn.textContent = idleLabel;
-        btn.title = idleTitle;
-        recHandle = null;
-        showToast(errMsg || t('麦克风录音启动失败', 'Microphone failed to start'), 'error', 6000);
+        void finishRecording(errMsg || t('麦克风录音启动失败', 'Microphone failed to start'));
       },
     });
   });

@@ -2096,10 +2096,12 @@ export function startSenseVoiceLiveRecorder(callbacks: {
 
   return {
     stop: async () => {
-      if (stopped) return;
-      stopped = true;
-      flushFn?.();
-      await releaseMic();
+      if (!stopped) {
+        stopped = true;
+        flushFn?.();
+        await releaseMic();
+      }
+      // A failed segment stops the mic immediately, but other segments may still succeed.
       await transcription.drain();
     },
   };
