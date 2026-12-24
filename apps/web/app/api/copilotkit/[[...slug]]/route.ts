@@ -528,33 +528,27 @@ function createGuestLocalAguiFetch(
       candidateAgentId && candidateAgentId !== "default" ? candidateAgentId : null;
 
     const rawMessages = Array.isArray(body.messages) ? body.messages : [];
-    const llmMessages = rawMessages
+    const normalizedMessages = rawMessages
       .filter((m): m is { role: string; content: unknown } => typeof m === "object" && m !== null)
       .map((m) => ({
         role: m.role === "assistant" || m.role === "system" ? m.role : "user",
         content: typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""),
-      }))
-      .filter((m) => m.content.trim().length > 0);
+      }));
 
-    const rawLastUserMessage = [...llmMessages].reverse().find((m) => m.role === "user")?.content ?? "";
     const resolvedAttachments = resolveForwardedAttachments(forwardedProps, body.attachments);
     const attachmentGrounding = formatAttachmentGroundingBlock(resolvedAttachments);
-    if (attachmentGrounding.length > 0) {
-      let attachedToUser = false;
-      for (let idx = llmMessages.length - 1; idx >= 0; idx -= 1) {
-        if (llmMessages[idx]?.role === "user") {
-          llmMessages[idx] = {
-            role: "user",
-            content: `${llmMessages[idx]!.content}\n\n${attachmentGrounding}`,
-          };
-          attachedToUser = true;
-          break;
-        }
-      }
-      if (!attachedToUser) {
-        llmMessages.push({ role: "user", content: attachmentGrounding });
+    // Locate an empty attachment-only turn before filtering. Otherwise its document
+    // would be appended to the preceding user question on follow-ups.
+    const lastUser = [...normalizedMessages].reverse().find((m) => m.role === "user");
+    const rawLastUserMessage = lastUser?.content.trim() ? lastUser.content : "";
+    if (attachmentGrounding) {
+      if (lastUser) {
+        lastUser.content = rawLastUserMessage ? `${rawLastUserMessage}\n\n${attachmentGrounding}` : attachmentGrounding;
+      } else {
+        normalizedMessages.push({ role: "user", content: attachmentGrounding });
       }
     }
+    const llmMessages = normalizedMessages.filter((m) => m.content.trim().length > 0);
     const lastUserMessage = [...llmMessages].reverse().find((m) => m.role === "user")?.content ?? "";
 
     const events: Record<string, unknown>[] = [
@@ -1113,6 +1107,9 @@ function createGuestLocalAguiFetch(
             forwardedProps: {
               ...forwardedProps,
               chatThreadId,
+              // The final user-role message may include a document or be MCP evidence.
+              // Keep the human text (including an attachment-only empty turn) for history.
+              localOriginalUserText: attachmentGrounding || mcpTurn ? rawLastUserMessage : undefined,
               ...(effectiveStreamPolicy ? { policyPreset: effectiveStreamPolicy } : {}),
               hasLocalAttachment:
                 Boolean(forwardedProps.hasLocalAttachment) || resolvedAttachments.length > 0,
@@ -1505,7 +1502,7 @@ async function augmentDesktopBodyWithEdgeKg(
       const c = (m as { content?: unknown }).content;
       if (typeof c === "string" && c.trim().length > 0) {
         userIdx = i;
-        userText = c.trim();
+        userText = c;
         break;
       }
     }
@@ -1526,7 +1523,7 @@ async function augmentDesktopBodyWithEdgeKg(
       scopeId: threadId,
       sourceKind: "chat_message",
       sourceRef: `msg-${Date.now()}`,
-      text: userText,
+      text: userText.trim(),
       useLlm: false,
     }),
   }).catch(() => {});
@@ -1538,7 +1535,7 @@ async function augmentDesktopBodyWithEdgeKg(
     const res = await fetch(`${coreUrl}/api/knowledge-graph/edge/recall`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: userText, threadId, topK: 5 }),
+      body: JSON.stringify({ query: userText.trim(), threadId, topK: 5 }),
       signal: ctrl.signal,
     });
     clearTimeout(timer);
@@ -1551,7 +1548,12 @@ async function augmentDesktopBodyWithEdgeKg(
       ...(messages[userIdx] as Record<string, unknown>),
       content: `${userText}\n\n[本地知识图谱与组织大脑已召回记忆（优先参考）]\n${lines}`,
     };
-    return JSON.stringify({ ...parsedBody, messages });
+    // Preserve the exact user turn for local history. Only the model sees recall.
+    return JSON.stringify({
+      ...parsedBody,
+      messages,
+      forwardedProps: { ...forwardedProps, localOriginalUserText: userText },
+    });
   } catch {
     return null;
   }

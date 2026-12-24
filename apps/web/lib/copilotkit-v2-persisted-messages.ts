@@ -121,6 +121,8 @@ export function lastRespondingAgentId(
 ): string | null {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i]!;
+    // copilot_stream.rs 用这个系统作者保存本地回复。它没有数字人档案，不能用来加载角色技能。
+    if (m.authorId === "workspacex-assistant") continue;
     if (m.role === "assistant" && m.authorId && !excludeAuthorIds.includes(m.authorId)) return m.authorId;
   }
   return null;
