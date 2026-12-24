@@ -164,6 +164,7 @@ describe("BoardxRealtimeAsrClient", () => {
 
   it.each([
     { terminal: { type: "error", captureId: "capture-1", reason: "ASR_PROVIDER_UNAVAILABLE" }, expected: "ASR_PROVIDER_UNAVAILABLE" },
+    { terminal: { type: "error", captureId: "capture-1", reason: "ASR_NOT_CONFIGURED" }, expected: "ASR_NOT_CONFIGURED" },
     { terminal: { type: "completed", captureId: "capture-1" }, expected: "completed before capture" },
     { terminal: null, expected: "CONNECTION_FAILED" },
   ])("stops a delayed microphone when the connection terminates during startup", async ({ terminal, expected }) => {

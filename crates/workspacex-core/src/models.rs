@@ -1012,23 +1012,6 @@ fn dir_has_non_empty_onnx_file(dir: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn has_qwen3_asr_weights(dir: &Path) -> bool {
-    [dir.to_path_buf(), dir.join("qwen3-asr")]
-        .iter()
-        .any(|base| {
-            base.join("conv_frontend.onnx").is_file()
-                && base.join("encoder.int8.onnx").is_file()
-                && base.join("decoder.int8.onnx").is_file()
-                && base.join("tokenizer").join("vocab.json").is_file()
-        })
-}
-
-fn has_legacy_sensevoice_weights(dir: &Path) -> bool {
-    (dir.join("model.int8.onnx").is_file() && dir.join("tokens.txt").is_file())
-        || (dir.join("sensevoice").join("model.int8.onnx").is_file()
-            && dir.join("sensevoice").join("tokens.txt").is_file())
-}
-
 pub fn is_model_dir_ready(item: &CatalogItem, dir: &Path) -> bool {
     if !dir.is_dir() {
         return false;
@@ -1040,7 +1023,7 @@ pub fn is_model_dir_ready(item: &CatalogItem, dir: &Path) -> bool {
     match item.id {
         "qwen3-asr-0.6b-int8" | "sensevoice-small-int8" => {
             voice::find_sensevoice_binary_in_dir(dir).is_some()
-                && (has_qwen3_asr_weights(dir) || has_legacy_sensevoice_weights(dir))
+                && voice::detect_stt_layout_in_dir(dir).is_some_and(|(_, id)| id == item.id)
         }
         "qwen3-tts-0.6b-customvoice" | "qwen3-tts-q5-k" => {
             let bin_name = if cfg!(windows) { "speech.exe" } else { "speech" };
@@ -1101,7 +1084,9 @@ pub fn build_catalog_status_with_roots(
     hw: &Value,
 ) -> Vec<Value> {
     let is_apple_silicon = cfg!(target_os = "macos") && std::env::consts::ARCH == "aarch64";
-    let sensevoice_ready = voice::find_sensevoice_runtime(root_dir, models_dir).is_some();
+    let stt_engine = voice::find_stt_runtime_with_legacy_dirs(
+        root_dir, models_dir, voice::is_isolated_mode(), extra_roots,
+    ).map(|runtime| runtime.engine_id);
     let qwen_tts_ready = voice::find_qwen_runtime(root_dir, models_dir).is_some();
     let sdcpp_cli_path = find_sdcpp_cli_binary(root_dir);
 
@@ -1161,7 +1146,7 @@ pub fn build_catalog_status_with_roots(
 
                 let is_item_installed = discovered_dir.is_some()
                     || match item.id {
-                        "qwen3-asr-0.6b-int8" | "sensevoice-small-int8" => sensevoice_ready,
+                        voice::QWEN3_ASR_ENGINE_ID | voice::STT_ENGINE_ID => stt_engine == Some(item.id),
                         "qwen3-tts-0.6b-customvoice" | "qwen3-tts-q5-k" => qwen_tts_ready,
                         _ => false,
                     };
@@ -3713,10 +3698,13 @@ mod tests {
 
         let mut pulls3 = HashMap::new();
         merge_disk_resumable_pulls(&mut pulls3, &legacy_dir);
-        assert_eq!(
+        assert_ne!(
             pulls3.get("qwen3-asr-0.6b-int8").map(|p| p.status.as_str()),
             Some("installed")
         );
+        let status = voice::voice_status(&legacy_dir, &legacy_dir);
+        assert_eq!(status["sttReady"], true);
+        assert_eq!(status["sttEngine"], voice::STT_ENGINE_ID);
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&legacy_dir);
