@@ -9,7 +9,7 @@
  * read-only endpoint folds recent probes into red/green bar buckets + exact availability percentage
  * for the frontend.
  *
- * ## Why restricted to platform operators (`PlatformOperatorGuard`), not org admins
+ * ## Why raw uptime is restricted to platform operators (`PlatformOperatorGuard`), not org admins
  *
  * Same reason as `system-error-logs.ts`: this is infrastructure self-observability with no `org_id`
  * and belongs to no tenant. Exposing it by org role would leak deployment-wide outage status to an
@@ -50,7 +50,62 @@ export type UptimeBucket = z.infer<typeof UptimeBucket>;
 export const SystemUptimeError = z.enum(["NOT_PLATFORM_SUPERUSER"]);
 export type SystemUptimeError = z.infer<typeof SystemUptimeError>;
 
+/** Authenticated, deployment-wide summary. Never return probe URLs, errors or alert configuration. */
+export const ServiceComponent = z.enum(["web", "api", "agent"]);
+export const ServiceStatus = z.object({
+  generatedAt: z.string().datetime(),
+  services: z.array(z.object({
+    id: ServiceComponent,
+    status: z.enum(["up", "degraded", "down", "unknown"]),
+    checkedAt: z.string().datetime().nullable(),
+    latencyMs: z.number().nonnegative().nullable(),
+    availability: z.number().min(0).max(100).nullable(),
+    // UTC calendar days in ascending order, including today. No checks means no data.
+    days: z.array(z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      checks: z.number().int().nonnegative(),
+      downChecks: z.number().int().nonnegative(),
+    }).strict()).length(30),
+  }).strict()),
+  incidents: z.array(z.object({
+    service: ServiceComponent,
+    startedAt: z.string().datetime(),
+    resolvedAt: z.string().datetime().nullable(),
+  }).strict()),
+}).strict();
+export type ServiceStatus = z.infer<typeof ServiceStatus>;
+
+const AlertRecipients = z.array(z.string().trim().max(254).email().toLowerCase()).max(10);
+const ServiceAlertSettings = z.object({
+  recipients: AlertRecipients,
+  mailConfigured: z.boolean(),
+  monitoringConfigured: z.boolean(),
+  pendingRetries: z.number().int().nonnegative(),
+  lastObservedAt: z.string().datetime().nullable(),
+}).strict();
+
 export const operations = {
+  getServiceAlertSettings: {
+    method: "GET",
+    path: "/system/service-alerts",
+    in: z.object({}).strict(),
+    out: ServiceAlertSettings,
+    err: ["NOT_PLATFORM_SUPERUSER"] as const,
+  },
+  setServiceAlertSettings: {
+    method: "PUT",
+    path: "/system/service-alerts",
+    in: z.object({ recipients: AlertRecipients }).strict(),
+    out: ServiceAlertSettings,
+    err: ["NOT_PLATFORM_SUPERUSER"] as const,
+  },
+  getServiceStatus: {
+    method: "GET",
+    path: "/system/service-status",
+    in: z.object({}).strict(),
+    out: ServiceStatus,
+    err: [] as const,
+  },
   /**
    * Platform-operator-only: folds probes from the last `windowHours` (currently fixed at 24) into
    * `buckets` (evenly sized `bucketMinutes` cells for the red/green/gray bar) + exact availability

@@ -1,34 +1,32 @@
-/**
- * issue #2645 —— `ServiceUptimeProbe` 的 HTTP 实现:GET 目标 URL,2xx/3xx 记可用,
- * 其它一律记不可用（超时、网络错误、4xx/5xx）。
- *
- * ⚠ 目标 URL 来自部署环境变量（`DEV_APP_UPTIME_URL`）,是运维配置,不是用户输入——
- *   与 `infrastructure/mcp/guarded-fetch.ts` 要挡的"调用方可控目标"场景不同,这里
- *   不需要那一层 DNS-rebinding 防护,直接用平台 `fetch` 即可,同
- *   `CloudflareTransactionalEmailTransport` 的既有先例（那个 token/目标也来自环境变量）。
- */
-import type { ServiceUptimeProbe, ServiceUptimeProbeResult } from "../../application/system/uptime-ports";
+/** Deployment-owned endpoints only. Machine health endpoints must return their
+ * positive health marker. A login redirect or HTML fallback is not a health check. */
+import type { ServiceStatusTarget, ServiceUptimeProbe, ServiceUptimeProbeResult } from "../../application/system/uptime-ports";
 
 export class HttpServiceUptimeProbe implements ServiceUptimeProbe {
   constructor(private readonly request: typeof fetch = fetch) {}
 
-  async check(url: string, timeoutMs: number): Promise<ServiceUptimeProbeResult> {
+  async check(url: string, timeoutMs: number, id: ServiceStatusTarget["id"] = "web"): Promise<ServiceUptimeProbeResult> {
     const startedAt = Date.now();
+    const result = (error: string | null) => ({ isUp: error === null, latencyMs: Date.now() - startedAt, error });
     try {
       const response = await this.request(url, {
         method: "GET",
-        redirect: "follow",
+        redirect: id === "web" ? "follow" : "manual",
+        cache: "no-store",
         signal: AbortSignal.timeout(timeoutMs),
       });
-      const latencyMs = Date.now() - startedAt;
-      if (!response.ok) {
-        return { isUp: false, latencyMs, error: `http_${response.status}` };
+      if (!response.ok || id === "web") {
+        // Release the socket without buffering a whole page for a status-only probe.
+        await response.body?.cancel().catch(() => {});
+        return result(response.ok ? null : `http_${response.status}`);
       }
-      return { isUp: true, latencyMs, error: null };
+      const body: unknown = await response.json();
+      const key = id === "api" ? "trustworthy" : "ok";
+      return result(body && typeof body === "object" && (body as Record<string, unknown>)[key] === true
+        ? null : "unhealthy");
     } catch (err) {
-      const latencyMs = Date.now() - startedAt;
-      const message = err instanceof Error ? (err.name === "TimeoutError" || err.name === "AbortError" ? "timeout" : err.message) : String(err);
-      return { isUp: false, latencyMs, error: message.slice(0, 500) };
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) return result("timeout");
+      return result(err instanceof SyntaxError ? "invalid_json" : "network");
     }
   }
 }

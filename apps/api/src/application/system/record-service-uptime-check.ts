@@ -8,7 +8,7 @@
  *   contract already guarantees it never throws.
  */
 import type { LoggerPort } from "../ports/logger.port";
-import type { ServiceUptimeProbe, ServiceUptimeRepository } from "./uptime-ports";
+import type { ServiceStatusTarget, ServiceUptimeProbe, ServiceUptimeRepository } from "./uptime-ports";
 
 /** Sweep expired rows every N successful records -- same `HOUSEKEEPING_EVERY` pattern as `pg-error-log-writer.ts` to avoid sweeping every call. */
 export const UPTIME_HOUSEKEEPING_EVERY = 200;
@@ -22,6 +22,7 @@ export interface RecordServiceUptimeCheckDeps {
 }
 
 export interface RecordServiceUptimeCheckInput {
+  readonly id?: ServiceStatusTarget["id"];
   readonly service: string;
   readonly url: string;
   readonly timeoutMs: number;
@@ -33,7 +34,7 @@ export async function recordServiceUptimeCheck(
   deps: RecordServiceUptimeCheckDeps,
   input: RecordServiceUptimeCheckInput,
 ): Promise<ServiceUptimeProbeResultForRecord> {
-  const result = await deps.probe.check(input.url, input.timeoutMs);
+  const result = await deps.probe.check(input.url, input.timeoutMs, input.id);
   const checkedAt = deps.now();
   await deps.repo.record({
     service: input.service,
@@ -46,11 +47,16 @@ export async function recordServiceUptimeCheck(
     deps.logger.error("service uptime check: target reported down", {
       traceId: "service-uptime-poll-worker",
       err: result.error,
-      detail: { service: input.service, url: input.url },
+      detail: { service: input.service },
     });
   }
   if (input.callCount % UPTIME_HOUSEKEEPING_EVERY === 0) {
-    await deps.repo.sweepExpired(UPTIME_RETENTION_DAYS);
+    // Retention failures must not suppress the notification for an already stored check.
+    try {
+      await deps.repo.sweepExpired(UPTIME_RETENTION_DAYS);
+    } catch (err) {
+      deps.logger.error("service uptime retention failed", { traceId: "service-uptime-poll-worker", err });
+    }
   }
   return { checkedAt, isUp: result.isUp };
 }

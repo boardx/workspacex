@@ -37,6 +37,8 @@ describe("OPS-1 运营状态屏——测试邮件", () => {
     });
 
     render(<OpsStatusScreen state="default" />);
+    expect(screen.getByRole("link", { name: "服务状态" })).toHaveAttribute("href", "/status");
+    expect(screen.getByRole("link", { name: "上报设置" })).toHaveAttribute("href", "/platform-admin/telemetry");
     fireEvent.click(screen.getByTestId("admin-ops-status-test-mail-send"));
     const sent = await screen.findByTestId("admin-ops-status-test-mail-sent");
     expect(sent.textContent).toContain("admin@example.com");

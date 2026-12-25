@@ -105,10 +105,13 @@ import { INBOX_ORDER_REPOSITORY } from "../application/inbox/inbox-order.port";
 import { PgInboxOrderRepository } from "../infrastructure/inbox/pg-inbox-order-repository";
 import { INBOX_TAG_REPOSITORY } from "../application/inbox/inbox-tags.port";
 import { PgInboxTagRepository } from "../infrastructure/inbox/pg-inbox-tag-repository";
-import { SERVICE_UPTIME_PROBE, SERVICE_UPTIME_REPOSITORY, SERVICE_UPTIME_TARGET } from "../application/system/uptime-ports";
+import { SERVICE_ALERT_SETTINGS } from "../application/system/service-alert-settings";
+import { ConfiguredServiceAlerts } from "../infrastructure/system/configured-service-alerts";
+import { PgServiceAlerts } from "../infrastructure/system/pg-service-alerts";
+import { SERVICE_STATUS_OBSERVER, SERVICE_STATUS_TARGETS, SERVICE_UPTIME_PROBE, SERVICE_UPTIME_REPOSITORY, SERVICE_UPTIME_TARGET } from "../application/system/uptime-ports";
 import { HttpServiceUptimeProbe } from "../infrastructure/system/http-service-uptime-probe";
 import { PgServiceUptimeRepository } from "../infrastructure/system/pg-service-uptime-repository";
-import { ConfiguredServiceUptimeTarget, SERVICE_UPTIME_CONFIG, serviceUptimeConfig, type ServiceUptimeConfig } from "../infrastructure/system/service-uptime-config";
+import { ConfiguredServiceUptimeTarget, SERVICE_UPTIME_CONFIG, serviceStatusTargets, serviceUptimeConfig, type ServiceUptimeConfig } from "../infrastructure/system/service-uptime-config";
 import { ServiceUptimePollWorker } from "../infrastructure/system/service-uptime-poll-worker";
 import { CRM_CONTACT_REPOSITORY } from "../application/crm/crm-contact-ports";
 import { PgCrmContactRepository } from "../infrastructure/crm/pg-crm-contact-repository";
@@ -123,7 +126,7 @@ import { PgFirstValueFacts } from "../infrastructure/first-value/pg-first-value-
 import { FEEDBACK_SUBMITTER_DIRECTORY, GITHUB_ISSUE_CREATOR, GITHUB_ISSUE_IMAGE_UPLOADER } from "../application/feedback/notification-ports";
 import { PgFeedbackSubmitterDirectory } from "../infrastructure/feedback/pg-feedback-submitter-directory";
 import { FetchGithubIssueCreator, GITHUB_ISSUE_CONFIG, lazyGithubIssueConfig, type GithubIssueConfig } from "../infrastructure/feedback/github-issue-creator";
-import { TRANSACTIONAL_MAIL_TRANSPORT } from "../application/notifications/transactional-mail-ports";
+import { TRANSACTIONAL_MAIL_TRANSPORT, type TransactionalMailTransport } from "../application/notifications/transactional-mail-ports";
 import { CloudflareTransactionalEmailTransport, TRANSACTIONAL_MAIL_CONFIG, lazyTransactionalMailConfig, type TransactionalMailConfig } from "../infrastructure/notifications/cloudflare-transactional-email-transport";
 import { FEEDBACK_GITHUB_ISSUE_SCANNER } from "../application/feedback/github-issue-poll-ports";
 import { PgFeedbackGithubIssueScanner } from "../infrastructure/feedback/pg-feedback-github-issue-scanner";
@@ -597,7 +600,15 @@ export const kernelIdentityProviders: Provider[] = [
       useFactory: (config: ServiceUptimeConfig) => new ConfiguredServiceUptimeTarget(config),
       inject: [SERVICE_UPTIME_CONFIG],
     },
-  ServiceUptimePollWorker,
+    { provide: SERVICE_STATUS_TARGETS, useFactory: () => serviceStatusTargets() },
+    {
+      provide: SERVICE_ALERT_SETTINGS,
+      useFactory: (db: DatabasePort, transport: TransactionalMailTransport, logger: LoggerPort, config: TransactionalMailConfig) =>
+        new ConfiguredServiceAlerts(db, new PgServiceAlerts(db, transport, logger), config),
+      inject: [DATABASE_PORT, TRANSACTIONAL_MAIL_TRANSPORT, LOGGER_PORT, TRANSACTIONAL_MAIL_CONFIG],
+    },
+    { provide: SERVICE_STATUS_OBSERVER, useExisting: SERVICE_ALERT_SETTINGS },
+    ServiceUptimePollWorker,
   // D9：客户实例侧运行信号上报（出站、可关、可查看最近一次原样报告）。
     { provide: TELEMETRY_CONFIG, useFactory: () => readTelemetryConfig() },
   { provide: TELEMETRY_STATE_REPOSITORY, useFactory: (db: DatabasePort) => new PgTelemetryStateRepository(db), inject: [DATABASE_PORT] },
