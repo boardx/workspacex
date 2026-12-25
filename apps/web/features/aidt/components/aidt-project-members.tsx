@@ -2,6 +2,9 @@
 
 import * as React from "react";
 import { Link2, RefreshCw, UsersRound } from "lucide-react";
+import { operations } from "@repo/contracts/aidt-groups";
+import { apiRequest, ApiError } from "@/lib/api-client";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ProjectInviteLinkSection } from "@/components/project/project-invite-link-section";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -9,15 +12,17 @@ import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/provider";
 import { listOrgMembers } from "@/lib/live-org-admin";
 import {
-  addNonWorkshopMember, listNonWorkshopMembers, removeNonWorkshopMember,
+  addNonWorkshopMember, listNonWorkshopMembers, removeNonWorkshopMember, type NonWorkshopMemberEntry,
 } from "@/lib/live-project-collaborators";
 import { describeInvitationFailure, listInvitations } from "@/lib/live-project-invitations";
 import styles from "./aidt-project-members.module.css";
+import formStyles from "./aidt-projects.module.css";
 
 type Props = {
   projectId: string;
   orgId: string;
   canManage: boolean;
+  sessionToken: string;
   onChanged: () => void;
 };
 
@@ -113,7 +118,8 @@ export function AidtProjectMembers(props: Props) {
   return <ProjectRoster key={JSON.stringify([props.orgId, props.projectId, props.canManage])} {...props} />;
 }
 
-function ProjectRoster({ projectId, orgId, canManage, onChanged }: Props) {
+function ProjectRoster({ projectId, orgId, canManage, sessionToken, onChanged }: Props) {
+  const [assigning, setAssigning] = React.useState(false);
   const { locale } = useI18n();
   const en = locale === "en";
   const roster = useList(listNonWorkshopMembers, projectId);
@@ -152,10 +158,17 @@ function ProjectRoster({ projectId, orgId, canManage, onChanged }: Props) {
     <section className={styles.card}>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3>{en ? "Project members" : "项目成员"}{roster.value && ` (${members.length})`}</h3>
-        <Button size="sm" variant="ghost" disabled={busy || roster.loading} onClick={() => { setRemoving(null); roster.reload(); }}>
-          <RefreshCw size={14} aria-hidden />{en ? "Refresh" : "刷新"}
-        </Button>
+        <div className="flex items-center gap-2">
+          {canManage && <Button size="sm" variant="outline" disabled={disabled} onClick={() => { setRemoving(null); setAssigning(true); }}>
+            {en ? "Assign groups" : "分配组员"}
+          </Button>}
+          <Button size="sm" variant="ghost" disabled={busy || roster.loading} onClick={() => { setRemoving(null); roster.reload(); }}>
+            <RefreshCw size={14} aria-hidden />{en ? "Refresh" : "刷新"}
+          </Button>
+        </div>
       </header>
+      {canManage && assigning && <GroupAssignment projectId={projectId} sessionToken={sessionToken} members={members}
+        close={() => setAssigning(false)} refresh={roster.reload} />}
       {(busy || roster.loading) && <p role="status" className="text-13 text-muted-foreground">{en ? "Updating members…" : "正在更新成员…"}</p>}
       {roster.error != null && <LoadFailure error={roster.error} retry={roster.reload} />}
       {error != null && <p role="alert" className="text-13 text-destructive">
@@ -186,4 +199,86 @@ function ProjectRoster({ projectId, orgId, canManage, onChanged }: Props) {
       <Invitation projectId={projectId} />
     </div>}
   </div>;
+}
+
+// Opened only by a project owner. Reuse the project roster and read fresh group revisions on demand.
+function GroupAssignment({ projectId, sessionToken, members, close, refresh }: Pick<Props, "projectId" | "sessionToken"> & {
+  members: readonly NonWorkshopMemberEntry[];
+  close: () => void;
+  refresh: () => void;
+}) {
+  const { locale } = useI18n();
+  const en = locale === "en";
+  const load = React.useCallback(async (id: string) => {
+    const path = operations.list.path.replace(":projectId", encodeURIComponent(id));
+    return operations.list.out.parse(await apiRequest<unknown>(path, { sessionToken })).groups;
+  }, [sessionToken]);
+  const groups = useList(load, projectId);
+  const [selected, setSelected] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const group = groups.value?.find(g => g.id === selected) ?? groups.value?.[0];
+  const assigned = new Map(groups.value?.flatMap(g => g.memberIds.map(id => [id, g] as const)));
+  const rosterIds = new Set(members.map(m => m.userId));
+  // A concurrent project invitation can put someone in the group before the local roster refreshes.
+  const stale = group?.memberIds.some(id => !rosterIds.has(id));
+  const changed = en ? "The group or its roster changed. Refresh the list." : "小组或成员分配已变更，请刷新列表后重试。";
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!group || saving || stale) return;
+    const memberIds = new FormData(event.currentTarget).getAll("member");
+    const op = operations.members;
+    const path = op.path.replace(":projectId", encodeURIComponent(projectId)).replace(":groupId", encodeURIComponent(group.id));
+    setSaving(true);
+    setError("");
+    try {
+      op.out.parse(await apiRequest<unknown>(path, {
+        method: op.method, sessionToken, body: { memberIds, previousMemberIds: group.memberIds, revision: group.revision },
+      }));
+      close();
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 409 ? changed
+        : en ? "Unable to save. Check your access and retry." : "保存失败，请检查权限后重试。");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <Dialog open onOpenChange={open => { if (!open && !saving) close(); }}>
+    <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl">
+      <DialogTitle>{en ? "Assign groups" : "分配组员"}</DialogTitle>
+      <DialogDescription>{en ? "Each project member can belong to one group." : "每位项目成员可加入一个小组。"}</DialogDescription>
+      {groups.loading ? <p role="status">{en ? "Loading groups…" : "正在加载小组…"}</p>
+        : groups.error ? <LoadFailure error={groups.error} retry={groups.reload} />
+        : !group ? <p>{en ? "Create a group in Groups first." : "请先在「项目小组」中新建小组。"}</p>
+        : <form className={formStyles.form} onSubmit={submit}>
+          <label>{en ? "Select group" : "选择小组"}
+            <select className="rounded-md border border-border bg-card p-2" disabled={saving} value={group.id}
+              onChange={event => { setSelected(event.target.value); setError(""); }}>
+              {groups.value?.map(g => <option value={g.id} key={g.id}>{g.name}</option>)}
+            </select>
+          </label>
+          <fieldset key={group.id} disabled={saving || stale}>
+            <legend>{en ? "Project members" : "项目成员"}</legend>
+            {members.map(member => {
+              const other = assigned.get(member.userId);
+              const unavailable = other && other !== group;
+              return <label key={member.userId}>
+                <input type="checkbox" name="member" value={member.userId} disabled={!!unavailable} defaultChecked={other === group} />
+                {member.displayName || member.userId}
+                {unavailable && <small>{other.name}</small>}
+              </label>;
+            })}
+          </fieldset>
+          {(stale || error) && <div role="alert" className={formStyles.notice}>{stale ? changed : error}
+            <button type="button" className={formStyles.secondary} onClick={() => { close(); refresh(); }}>{en ? "Refresh list" : "刷新列表"}</button>
+          </div>}
+          <div className={formStyles.actions}>
+            <button className={formStyles.secondary} disabled={saving} type="button" onClick={close}>{en ? "Cancel" : "取消"}</button>
+            <button className={formStyles.primary} disabled={saving || stale} type="submit">{en ? "Save" : "保存"}</button>
+          </div>
+        </form>}
+    </DialogContent>
+  </Dialog>;
 }

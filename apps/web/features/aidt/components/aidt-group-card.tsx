@@ -3,16 +3,14 @@ import type { AidtGroupSummary } from "@repo/contracts/aidt-groups";
 import styles from "./aidt-group-card.module.css";
 
 type Props = {
-  group: AidtGroupSummary;
+  group: Pick<AidtGroupSummary, "id" | "name" | "canOpen" | "updatedAt" | "completedSteps" | "reported">;
   projectName: string;
   courseTags: readonly string[];
-  names: ReadonlyMap<string, string>;
   mine: boolean;
   en: boolean;
   href: string;
   saving: boolean;
   onJoin?: () => void;
-  onAssign?: () => void;
 };
 
 // Same six design-thinking colors and name hash as the Studio lobby.
@@ -49,22 +47,6 @@ function Cover({ group, mine, en }: Pick<Props, "group" | "mine" | "en">) {
   </div>;
 }
 
-function Members({ group, names, en }: Pick<Props, "group" | "names" | "en">) {
-  const members = group.memberIds.map(id => ({ id, name: names.get(id)?.trim() || (en ? "Member" : "组员") }));
-  const more = members.slice(4);
-  return <div className={styles.members}>
-    {!members.length && (en ? "No members yet" : "尚未分配组员")}
-    {members.slice(0, 4).map(({ id, name }) => <span key={id} className={styles.member} title={name}>
-      <span aria-hidden="true" style={{ backgroundColor: palette(name)[0] }}>{Array.from(name)[0]}</span>
-      <span>{name}</span>
-    </span>)}
-    {more.length > 0 && <details className={styles.more}>
-      <summary aria-label={en ? `${more.length} more members` : `另有 ${more.length} 位组员`}>+{more.length}</summary>
-      <p>{more.map(m => m.name).join(en ? ", " : "、")}</p>
-    </details>}
-  </div>;
-}
-
 function Progress({ done, en }: { done: number; en: boolean }) {
   return <div className={styles.progress} role="progressbar" aria-label={en ? "Design steps completed" : "累计完成设计步骤"}
     aria-valuemin={0} aria-valuemax={6} aria-valuenow={done}>
@@ -79,7 +61,7 @@ function Progress({ done, en }: { done: number; en: boolean }) {
   </div>;
 }
 
-export function AidtGroupCard({ group, projectName, courseTags, names, mine, en, href, saving, onJoin, onAssign }: Props) {
+export function AidtGroupCard({ group, projectName, courseTags, mine, en, href, saving, onJoin }: Props) {
   const status = group.reported ? (en ? "Report done" : "已成稿")
     : group.completedSteps === 6 ? (en ? "Report pending" : "待确认报告") : (en ? "In progress" : "进行中");
   const heading = <>
@@ -91,7 +73,6 @@ export function AidtGroupCard({ group, projectName, courseTags, names, mine, en,
     {group.canOpen ? <Link href={href} prefetch={false}>{heading}</Link> : heading}
     <div className={styles.body}>
       <div className={styles.project} title={projectName}>{projectName}</div>
-      <Members group={group} names={names} en={en} />
       <div className={styles.tags}>
         {(courseTags.length ? courseTags.slice(0, 3) : ["Design Thinking"]).map(tag =>
           <span key={tag} title={tag}>#{tag}</span>)}
@@ -107,7 +88,6 @@ export function AidtGroupCard({ group, projectName, courseTags, names, mine, en,
         </Link> : onJoin ? <button className={styles.open} disabled={saving} onClick={onJoin}>
           {en ? "Join group" : "加入小组"}
         </button> : <span>{en ? "Group members only" : "仅本组成员可进入"}</span>}
-        {onAssign && <button className={styles.assign} disabled={saving} onClick={onAssign}>{en ? "Assign" : "分配组员"}</button>}
       </div>
     </div>
   </li>;

@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AidtProjectMembers } from "@/features/aidt/components/aidt-project-members";
 import { I18nProvider } from "@/lib/i18n/provider";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, ApiError } from "@/lib/api-client";
 
 vi.mock("@/lib/api-client", async original => ({
   ...await original<typeof import("@/lib/api-client")>(), apiRequest: vi.fn(),
 }));
 
-const props = { projectId: "p1", orgId: "org-1", canManage: true, onChanged: vi.fn() };
+const props = { projectId: "p1", orgId: "org-1", canManage: true, sessionToken: "test-session", onChanged: vi.fn() };
 const api = vi.mocked(apiRequest);
 const owner = { userId: "u1", displayName: "黄老师", role: "owner" };
 const member = { userId: "u2", displayName: "小王", role: "collaborator" };
@@ -18,6 +18,11 @@ const deadline = "2099-01-20T12:00:00Z";
 const link = { invitationId: "inv1", status: "pending", kind: "link", expiresAt: deadline };
 const url = "https://app.example.test/projects/join?invite=secret";
 const writeText = vi.fn();
+const firstGroup = {
+  id: "ws-a", name: "一组", memberIds: ["u2"], revision: 7, canOpen: true,
+  updatedAt: "2026-12-25T00:00:00Z", completedSteps: 2, reported: false,
+};
+const secondGroup = { ...firstGroup, id: "ws-b", name: "二组", memberIds: [], revision: 3 };
 
 function mockApis({ existing = false, rejectOne = false } = {}) {
   const roster = [owner, member];
@@ -48,6 +53,19 @@ function mockApis({ existing = false, rejectOne = false } = {}) {
   });
 }
 
+async function openAssignment(groups = [firstGroup, secondGroup]) {
+  mockApis();
+  render(<AidtProjectMembers {...props} />);
+  await screen.findByRole("searchbox");
+  expect(api.mock.calls.some(([path]) => path.includes("/aidt-groups"))).toBe(false);
+  api.mockResolvedValueOnce({ groups });
+  fireEvent.click(screen.getByRole("button", { name: "分配组员" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "分配组员" }));
+  await dialog.findByRole("combobox", { name: "选择小组" });
+  expect(api).toHaveBeenCalledWith("/projects/p1/aidt-groups", { sessionToken: props.sessionToken });
+  return dialog;
+}
+
 describe("AIDT 项目成员", () => {
   beforeEach(() => {
     api.mockReset();
@@ -64,7 +82,53 @@ describe("AIDT 项目成员", () => {
     expect(api).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Assign groups" })).toBeNull();
     expect(screen.queryByTestId("aidt-invite-by-link")).toBeNull();
+  });
+
+  it("负责人按需加载小组，只能从项目成员中分配，切换小组后按所选小组保存", async () => {
+    const dialog = await openAssignment();
+    const select = dialog.getByRole("combobox", { name: "选择小组" });
+    expect(select).toHaveValue("ws-a");
+    expect(dialog.getByRole("checkbox", { name: "小王" })).toBeChecked();
+    expect(dialog.queryByRole("checkbox", { name: /小陈/ })).toBeNull();
+    fireEvent.change(select, { target: { value: "ws-b" } });
+    expect(dialog.getByRole("checkbox", { name: /小王.*一组/ })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "黄老师" }));
+    api.mockResolvedValueOnce({ group: { ...secondGroup, memberIds: ["u1"], revision: 4 } });
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-b/members", {
+      method: "POST", sessionToken: props.sessionToken,
+      body: { memberIds: ["u1"], previousMemberIds: [], revision: 3 },
+    });
+  });
+
+  it("分配冲突时提交原名单与版本，保留勾选并提示刷新", async () => {
+    const dialog = await openAssignment();
+    const current = dialog.getByRole("checkbox", { name: "小王" });
+    const next = dialog.getByRole("checkbox", { name: "黄老师" });
+    fireEvent.click(current);
+    fireEvent.click(next);
+    api.mockRejectedValueOnce(new ApiError(409, "AIDT_GROUP_REVISION_CONFLICT", {}));
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent("小组或成员分配已变更，请刷新列表后重试。");
+    expect(api).toHaveBeenLastCalledWith("/projects/p1/aidt-groups/ws-a/members", {
+      method: "POST", sessionToken: props.sessionToken,
+      body: { memberIds: ["u1"], previousMemberIds: ["u2"], revision: 7 },
+    });
+    expect(current).not.toBeChecked();
+    expect(next).toBeChecked();
+    expect(dialog.getByRole("button", { name: "保存" })).toBeEnabled();
+  });
+
+  it("项目名单缺少组内成员时禁止覆盖，刷新后重新读取项目名单", async () => {
+    const dialog = await openAssignment([{ ...firstGroup, memberIds: ["u2", "u3"] }]);
+    expect(dialog.getByRole("button", { name: "保存" })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "刷新列表" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.mock.calls.filter(([path]) => path === "/projects/p1/collaborators")).toHaveLength(2);
+    expect(api.mock.calls.some(([, opts]) => opts?.method === "POST")).toBe(false);
   });
 
   it("按姓名和邮箱筛选，跨搜索多选，排除已加入和已停用，批量添加后回读", async () => {
