@@ -443,6 +443,7 @@ export const REPORT_PDF_CSS = `
   /* Sequential Illustrated Storyboard Frames */
   .rep-sb-section { margin: 16px 0 20px; }
   .rep-sb-head {
+    break-after: avoid;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -612,7 +613,7 @@ export function buildIllustratedReportBodyHtml(ws: Workshop): string {
   const heroProtoLabel = is3dPrimary
     ? `3D V${selectedForma?.version || 1} · Forma + Sand3D (GLB / STL)${selectedForma?.note ? ` · ${selectedForma.note}` : ''}`
     : selectedVer
-      ? `V${selectedVer.version} · ${selectedVer.scenario || s5?.prototypeScenario || 'prototype'} · ${selectedVer.style || s5?.prototypeStyle || ''}`
+      ? [`V${selectedVer.version}`, selectedVer.scenario || selectedVer.note, selectedVer.style].filter(Boolean).join(' · ')
       : s5?.customPrototypeImage
         ? t('小组上传手绘原型图', 'Team Uploaded Sketch Prototype')
         : '';
