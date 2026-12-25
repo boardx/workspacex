@@ -63,10 +63,54 @@ describe("AIDT 项目小组", () => {
       method: "POST", body: {}, sessionToken: project.sessionToken,
     });
     expect(within(first).getByText("我的小组")).toBeInTheDocument();
-    expect(within(first).getByText("陈同学、周同学")).toBeInTheDocument();
+    expect(within(first).getByText("陈同学")).toBeVisible();
+    expect(within(first).getByText("周同学")).toBeVisible();
     expect(screen.getByText("仅本组成员可进入")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "加入小组" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "新建小组" })).not.toBeInTheDocument();
+  });
+
+  it("卡片展示小组编号、课程、真实成员与更新时间，人数超过四位可展开", async () => {
+    mocks.request.mockResolvedValueOnce({ groups: [{
+      ...group, name: "第十二组", canOpen: true, memberIds: ["owner", "alice", "bob", "student", "guest"],
+    }] });
+    mocks.members.mockResolvedValueOnce({ members: [
+      { userId: "owner", displayName: "林老师" }, { userId: "alice", displayName: "陈同学" },
+      { userId: "bob", displayName: "王同学" }, { userId: "student", displayName: "周同学" },
+      { userId: "guest", displayName: "Taylor Cooper" },
+    ] });
+    render(<AidtProjectGroups {...project} courseTags={["社会创新"]} userId="alice" owner={false} />);
+    const card = await screen.findByRole("listitem");
+    const ui = within(card);
+    expect(ui.getByText("十二")).toBeInTheDocument();
+    expect(ui.getByRole("heading", { name: "第十二组" }).closest("a")).toHaveAttribute("href", "/aidt/p1?group=ws-a");
+    expect(ui.getByText(project.projectName)).toBeVisible();
+    expect(ui.getByText("#社会创新")).toBeVisible();
+    expect(ui.getByText("#进行中")).toBeVisible();
+    expect(card.querySelector("time")).toHaveAttribute("datetime", group.updatedAt);
+    expect(ui.getByText("Taylor Cooper")).not.toBeVisible();
+    fireEvent.click(ui.getByText("+1"));
+    expect(ui.getByText("Taylor Cooper")).toBeVisible();
+    expect(ui.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+    expect(ui.getByText("2/6")).toBeVisible();
+  });
+
+  it("六步与报告分别展示，未授权和只读小组没有封面跳转或写操作", async () => {
+    mocks.request.mockResolvedValueOnce({ groups: [
+      { ...group, completedSteps: 6, reported: false, memberIds: [] },
+      { ...other, completedSteps: 6, reported: true },
+    ] });
+    render(<AidtProjectGroups {...project} readOnly userId="student" owner={false} />);
+    const cards = await screen.findAllByRole("listitem");
+    expect(within(cards[0]!).getByText("尚未分配组员")).toBeVisible();
+    expect(within(cards[0]!).getByText("#待确认报告")).toBeVisible();
+    expect(within(cards[1]!).getByText("#已成稿")).toBeVisible();
+    for (const card of cards) {
+      const ui = within(card);
+      expect(ui.getByText("6/6")).toBeVisible();
+      expect(ui.queryByRole("link")).toBeNull();
+      expect(ui.queryByRole("button")).toBeNull();
+    }
   });
 
   it("负责人分配组员时同时提交原名单与版本，冲突时保留选择并提示刷新", async () => {

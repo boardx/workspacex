@@ -12,6 +12,7 @@ import { apiRequest, ApiError } from "@/lib/api-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { listNonWorkshopMembers, type NonWorkshopMemberEntry } from "@/lib/live-project-collaborators";
 import { aidtHref } from "../lib/project-aidt";
+import { AidtGroupCard } from "./aidt-group-card";
 import { AidtProjectMembers } from "./aidt-project-members";
 import { AidtStudioFrame } from "./aidt-studio-frame";
 import { AidtSheetBrand } from "./aidt-sheet-brand";
@@ -20,6 +21,7 @@ import styles from "./aidt-projects.module.css";
 type Props = {
   projectId: string;
   projectName: string;
+  courseTags?: readonly string[];
   orgId: string;
   userId: string;
   sessionToken: string;
@@ -33,7 +35,7 @@ type Directory = {
   members: NonWorkshopMemberEntry[];
 };
 
-export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessionToken, owner, readOnly, hasGroupEngine }: Props) {
+export function AidtProjectGroups({ projectId, projectName, courseTags = [], orgId, userId, sessionToken, owner, readOnly, hasGroupEngine }: Props) {
   const { locale } = useI18n();
   const en = locale === "en";
   const search = useSearchParams();
@@ -127,7 +129,7 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
             <div>
               <h2>{en ? `${groups.length} groups` : `共 ${groups.length} 个小组`}</h2>
               <p>{readOnly ? (en ? "Read only" : "当前项目只读") :
-                en ? "Each group has its own seven steps, materials and report." : "每个小组独立完成七步工作坊，分别保存资料、进度和报告。"}</p>
+                en ? "Each group completes six design steps and confirms its report in step seven. Materials and progress are saved separately." : "各组独立完成六个设计步骤，在第七步确认报告。资料和进度按组保存。"}</p>
             </div>
             {!readOnly && (owner || !myGroup) && <button className={styles.primary} disabled={saving} onClick={() => { setError(""); edit("new"); }}>
               <Plus size={17} />{en ? "New group" : "新建小组"}
@@ -141,25 +143,13 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
           </div>}
           {error && !dialog && <div role="alert" className={styles.notice}>{error}<button onClick={reload}>{en ? "Refresh" : "刷新"}</button></div>}
           <ul className={styles.grid}>
-            {groups.map(group => <li className={styles.card} key={group.id}>
-              <div className={styles.title}>
-                <h3>{group.name}</h3>
-                {group === myGroup && <span>{en ? "My group" : "我的小组"}</span>}
-              </div>
-              <p><UsersRound aria-hidden size={15} /> {group.memberIds.map(id => names.get(id)).filter(Boolean).join(en ? ", " : "、") || (en ? "No members yet" : "尚未分配组员")}</p>
-              <div className={styles.progress}>
-                <progress value={group.completedSteps + Number(group.reported)} max="7" aria-label={en ? "Progress" : "工作坊进度"} />
-                <span>{group.completedSteps + Number(group.reported)} / 7</span>
-              </div>
-              <div className={styles.actions}>
-                {group.canOpen ? <Link className={styles.open} href={url + "?group=" + encodeURIComponent(group.id) + (target ? "&start=" + target : "")}>
-                  {en ? "Open workshop" : "进入工作坊"}<ArrowRight size={16} />
-                </Link> : !myGroup && !readOnly ? <button className={styles.open} disabled={saving} onClick={() => void save("join", group.id, {})}>
-                  {en ? "Join group" : "加入小组"}
-                </button> : <span>{en ? "Group members only" : "仅本组成员可进入"}</span>}
-                {canManage && <button className={styles.secondary} disabled={saving} onClick={() => { setError(""); edit(group); }}>{en ? "Assign" : "分配组员"}</button>}
-              </div>
-            </li>)}
+            {groups.map(group => <AidtGroupCard key={group.id}
+              group={group} projectName={projectName} courseTags={courseTags} en={en} names={names}
+              mine={group === myGroup} saving={saving}
+              href={url + "?group=" + encodeURIComponent(group.id) + (target ? "&start=" + target : "")}
+              onJoin={!myGroup && !readOnly ? () => void save("join", group.id, {}) : undefined}
+              onAssign={canManage ? () => { setError(""); edit(group); } : undefined}
+            />)}
           </ul>
           <Link className={styles.archive} href={url + "?view=overview"}>
             {en ? "Previous project workspace" : "旧版项目资料"} <ArrowRight size={15} />
