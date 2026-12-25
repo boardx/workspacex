@@ -5,7 +5,7 @@ import { listenForGroupWorkshop } from "@/features/aidt/lib/aidt-group-bridge";
 let stop: () => void;
 afterEach(() => { stop?.(); vi.unstubAllGlobals(); });
 
-function setup() {
+function setup(hasGroupEngine = false, getCloud?: Parameters<typeof listenForGroupWorkshop>[5]) {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const source = document.createElement("iframe");
@@ -13,12 +13,12 @@ function setup() {
   const frame = source.contentWindow!;
   const fail = vi.fn();
   const exit = vi.fn();
-  stop = listenForGroupWorkshop(() => frame, { projectId: "p1", groupId: "ws-a" }, "test-session", fail, exit);
-  function post(path: string, method = "GET", origin = location.origin, sender = frame) {
+  stop = listenForGroupWorkshop(() => frame, { projectId: "p1", groupId: "ws-a", hasGroupEngine }, "test-session", fail, exit, getCloud);
+  function post(path: string, method = "GET", origin = location.origin, sender = frame, body?: string) {
     const port = { postMessage: vi.fn(), close: vi.fn() };
     window.dispatchEvent(new MessageEvent("message", {
       source: sender, origin, ports: [port as unknown as MessagePort],
-      data: { type: "wsx:aidt-group", path, method },
+      data: { type: "wsx:aidt-group", path, method, body },
     }));
     return port;
   }
@@ -65,4 +65,45 @@ it("keeps the old revision on conflict so a retry cannot overwrite another membe
   await vi.waitFor(() => expect(retry.close).toHaveBeenCalledOnce());
   expect(fail).toHaveBeenCalledWith(409);
   expect(fetch.mock.calls[2]?.[1].headers["x-aidt-revision"]).toBe("1");
+});
+
+const authorized = {
+  modelId: "workspacex-cloud", provider: "WorkspaceX", preset: "hybrid-cn",
+  authorizationBinding: { userId: "user-1" }, explicitUserCloudConsent: true,
+};
+
+it("pins local execution and rejects unapproved cloud requests", async () => {
+  const { fetch, post } = setup(true);
+  fetch.mockImplementation(async () => new Response("{}"));
+  post("/api/workshops/ws-a/steps/4/generate-storyboard-frame", "POST", undefined, undefined,
+    JSON.stringify({ engine: { model: "installed" }, asyncJob: true }));
+  const bad = post("/api/workshops/ws-a/steps/0/message", "POST", undefined, undefined, JSON.stringify({ cloud: authorized }));
+  await vi.waitFor(() => expect(bad.close).toHaveBeenCalled());
+  expect(bad.postMessage).toHaveBeenCalledWith(expect.objectContaining({ status: 403 }));
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch.mock.calls[0]?.[1].headers["x-aidt-execution"]).toBe("local");
+  expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toEqual({ engine: { model: "installed" } });
+});
+
+it("uses the approved binding for a cloud turn and omits it from a fast report", async () => {
+  const { fetch, post } = setup(false, () => authorized);
+  fetch.mockImplementation(async () => new Response("{}"));
+  post("/api/workshops/ws-a/steps/0/message", "POST", undefined, undefined,
+    JSON.stringify({ cloud: { ...authorized, explicitPrivacyOverride: true }, message: "design" }));
+  const report = post("/api/workshops/ws-a/report/generate", "POST", undefined, undefined,
+    JSON.stringify({ cloud: authorized, useLocalModel: false }));
+  await vi.waitFor(() => expect(report.close).toHaveBeenCalled());
+  expect(fetch.mock.calls[0]?.[1].headers["x-aidt-execution"]).toBe("cloud");
+  expect(JSON.parse(fetch.mock.calls[0]?.[1].body).cloud).toEqual(authorized);
+  expect(fetch.mock.calls[1]?.[1].headers["x-aidt-execution"]).toBe("template");
+  expect(JSON.parse(fetch.mock.calls[1]?.[1].body)).toEqual({ useLocalModel: false });
+});
+
+it("rejects a queued turn after consent has changed", async () => {
+  let current: typeof authorized | null = authorized;
+  const { fetch, post } = setup(false, () => current);
+  const sent = post("/api/workshops/ws-a/steps/1/action", "POST", undefined, undefined, JSON.stringify({ cloud: authorized }));
+  current = null;
+  await vi.waitFor(() => expect(sent.close).toHaveBeenCalled());
+  expect(fetch).not.toHaveBeenCalled();
 });

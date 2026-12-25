@@ -7,7 +7,8 @@ import { CurrentPrincipal } from "../current-principal.decorator";
 const status: Record<AidtGroupError, number> = {
   AIDT_GROUP_INVALID: 400, AIDT_GROUP_FORBIDDEN: 403, AIDT_GROUP_NOT_FOUND: 404,
   AIDT_GROUP_REVISION_CONFLICT: 409, AIDT_GROUP_MEMBER_CONFLICT: 409,
-  AIDT_GROUP_TOO_LARGE: 413, AIDT_GROUP_UNAVAILABLE: 503,
+  AIDT_GROUP_TOO_LARGE: 413, AIDT_GROUP_UNAVAILABLE: 503, AIDT_GROUP_MODEL_UNAVAILABLE: 503,
+  CREDIT_REQUIRED: 402, CREDIT_ACCOUNTING_UNAVAILABLE: 503,
 };
 async function respond<T>(schema: { parse(value: unknown): T }, result: Promise<unknown>) {
   try {
@@ -45,6 +46,13 @@ export class AidtGroupsController {
        @Param("groupId") id: string, @Body() body: unknown) {
     assertPrincipal(actor);
     return respond(C.save.out, this.service.save({ ...actor, projectId }, id, body));
+  }
+
+  @Post(C.generate.path)
+  generate(@CurrentPrincipal() actor: Principal, @Param("projectId") projectId: string,
+           @Param("groupId") id: string, @Body() body: unknown) {
+    assertPrincipal(actor);
+    return respond(C.generate.out, this.service.generate({ ...actor, projectId }, id, body));
   }
 
   @Post(C.members.path)

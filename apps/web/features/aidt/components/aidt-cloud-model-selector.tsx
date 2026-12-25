@@ -33,6 +33,7 @@ export interface AidtCloudSelectionConfirmation {
 }
 
 export interface AidtCloudModelSelectorProps {
+  readonly templateDefault?: boolean;
   readonly policy: ModelRoutingPolicy;
   readonly slotId: ModelCapabilitySlotId;
   readonly availableCloudModels: readonly AidtCloudModelOption[];
@@ -187,6 +188,7 @@ export function AidtCloudModelSelector({
   monthlyBudgetLimitUsd,
   monthlyBudgetRemainingUsd,
   estimatedRequestCostUsd,
+  templateDefault = false,
   onSelectedModelChange,
   onConfirmCloudSelection,
   onSelectLocalDefault,
@@ -205,7 +207,12 @@ export function AidtCloudModelSelector({
   const [explicitPrivacyOverride, setExplicitPrivacyOverride] =
     React.useState(false);
 
-  const presetLabel = isEn
+  const templateLabel = isEn ? "Guided templates · No model" : "模板引导 · 不调用模型";
+  const presetLabel = templateDefault ? {
+    title: isEn ? "Group workshop" : "小组工作坊",
+    subtitle: isEn ? "Use templates or authorize the organization model for this session. Usage may consume credits."
+      : "默认使用模板引导。授权后，本次工作坊将使用组织托管模型，可能消耗额度。",
+  } : isEn
     ? (PRESET_LABELS_EN[policy.preset] ?? AIDT_PRESET_POLICY_LABELS[policy.preset])
     : AIDT_PRESET_POLICY_LABELS[policy.preset];
   const slot = policy.slots[slotId];
@@ -276,7 +283,7 @@ export function AidtCloudModelSelector({
   const activeVisibilityBadge: AidtCloudVisibilityBadge = decision
     ? decision.visibilityBadge
     : "local-default";
-  const activeVisibilityLabel = isEn
+  const activeVisibilityLabel = templateDefault && !decision ? templateLabel : isEn
     ? VISIBILITY_LABELS_EN[activeVisibilityBadge]
     : decision
       ? decision.visibilityLabel
@@ -359,7 +366,7 @@ export function AidtCloudModelSelector({
           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
         >
           <option value="">
-            {isEn
+            {templateDefault ? templateLabel : isEn
               ? `Local Default (${localModelId}, zero silent cloud)`
               : `本地默认（${localModelId}，禁自动外发）`}
           </option>
@@ -386,7 +393,7 @@ export function AidtCloudModelSelector({
             className="mt-0.5"
           />
           <span>
-            {isEn
+            {templateDefault ? (isEn ? "Allow this session to send group workshop text to the organization model" : "同意本次使用组织托管模型处理小组工作坊文字内容") : isEn
               ? "I understand this overrides the local default and explicitly authorize this AIDT session to invoke the selected cloud model"
               : "我已知晓将覆盖本地默认并显式授权本次 AIDT 调用云端模型"}
           </span>
@@ -439,7 +446,7 @@ export function AidtCloudModelSelector({
             onClick={handleResetToLocal}
             className="rounded-md border border-input px-3 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
           >
-            {isEn ? "Switch Back to Local Default" : "切回本地默认"}
+            {templateDefault ? templateLabel : isEn ? "Switch Back to Local Default" : "切回本地默认"}
           </button>
         )}
         <button

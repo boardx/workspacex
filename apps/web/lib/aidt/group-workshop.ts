@@ -6,6 +6,7 @@ import {
   CloudAidtWorkshopStore, createStarterWorkshop, getCloudAidtStore, type CloudWorkshop,
 } from "./cloud-aidt-store";
 import { cleanGroupArtifact } from "./group-artifact";
+import { executeGroupOperation } from "./group-execution";
 
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 type GroupBody = Record<string, unknown>;
@@ -83,7 +84,7 @@ export async function withWorkshopStore(
   const projectId = request.headers.get("x-aidt-project-id");
   const groupId = request.headers.get("x-aidt-group-id");
   const revision = request.headers.get("x-aidt-revision");
-  if (projectId === null && groupId === null && revision === null &&
+  if (projectId === null && groupId === null && revision === null && !request.headers.has("x-aidt-execution") &&
       !request.nextUrl.pathname.startsWith("/aidt-cloud-bridge/") &&
       !request.nextUrl.searchParams.has("projectWorkshop")) {
     return handle(request, segments, getCloudAidtStore());
@@ -125,7 +126,12 @@ export async function withWorkshopStore(
     const workshop = restore(data);
     const store = new CloudAidtWorkshopStore(workshop, cleanGroupArtifact);
     const previousEngine = workshop.engine;
-    const result = await handle(request, segments, store, body);
+    const result = method === "POST" ? await executeGroupOperation({
+      execution: request.headers.get("x-aidt-execution"), segments, body, workshop, authorization,
+      revision: group.revision, url, signal: request.signal, failure,
+      edit: () => handle(request, segments, store, body),
+      restore: snapshot => restore({ ...data, workshop: snapshot }),
+    }) : await handle(request, segments, store, body);
     if (!result.ok) return result;
     let current = group.revision;
     const unchangedEngine = method === "PATCH" && JSON.stringify(previousEngine) === JSON.stringify(workshop.engine);

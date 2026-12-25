@@ -299,8 +299,13 @@ export const kernelProjectChatProviders: Provider[] = [
     },
   {
       provide: AIDT_GROUPS_SERVICE,
-      useFactory: (db: DatabasePort) => new AidtGroupsService(new PgAidtGroupRepository(db), isAidtModuleEnabled),
-      inject: [DATABASE_PORT],
+      useFactory: (db: DatabasePort, model: ModelCallPort, orgModels: OrgAgentModelReader) =>
+        new AidtGroupsService(new PgAidtGroupRepository(db), isAidtModuleEnabled, {
+          port: model, provider: readModelProviderConfig().provider, orgModels,
+          configuredId: process.env.KERNEL_MODEL_ID?.trim() || process.env.KERNEL_DEFAULT_AGENT_MODEL_ID?.trim() || "",
+          productQuotaEnabled: process.env.KERNEL_AI_PRODUCT_QUOTA_ENABLED === "1",
+        }),
+      inject: [DATABASE_PORT, MODEL_CALL_PORT, ORG_AGENT_MODEL_READER],
     },
   {
       provide: AIDT_COURSES_SERVICE,

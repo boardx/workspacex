@@ -1,4 +1,5 @@
 mod forma;
+mod group_workshop;
 mod image;
 mod interview_quote;
 mod isolation_guard;
@@ -7334,7 +7335,7 @@ async fn api_step_action_inner(
                     4 => "请仔细识别这张手绘原型/故事板草图照片中的界面元素、步骤文字与交互说明。",
                     _ => "请仔细识别这张测试反馈网格/白板照片中的所有正面反馈、负面问题、疑问与新点子。",
                 };
-                spawn_with_active_cloud(async move {
+                let recognize = async move {
                     let _permit = vision_semaphore().acquire().await;
                     let ocr_text = ollama::analyze_image(
                         &bg_model,
@@ -7397,7 +7398,20 @@ async fn api_step_action_inner(
                     if let Err(e) = bg_state.store.save_workshop(&mut latest_ws) {
                         eprintln!("[store] background OCR save failed: {e}");
                     }
-                });
+                };
+                if state.store.is_snapshot() {
+                    // A group execution must include the uploaded photo before OCR
+                    // reads it, and finish OCR before the caller commits the snapshot.
+                    if let Err(resp) = persist_workshop(&state.store, &mut ws) {
+                        return resp;
+                    }
+                    recognize.await;
+                    if let Some(updated) = state.store.load_workshop(&id) {
+                        ws = updated;
+                    }
+                } else {
+                    spawn_with_active_cloud(recognize);
+                }
             }
         }
         ("delete_board_photo", _) => {
@@ -8525,6 +8539,7 @@ pub(crate) fn build_app_router(state: Arc<AppState>) -> Router {
         .route("/api/models/pause", post(api_models_pause))
         .route("/api/models/delete", post(api_models_delete))
         .route("/api/export/pdf", post(api_export_pdf))
+        .route("/api/group-workshop/execute", post(group_workshop::execute))
         .route("/api/workshops", get(api_list_workshops).post(api_create_workshop))
         .route("/api/workshops/:id/cover", get(api_get_workshop_cover))
         .route(

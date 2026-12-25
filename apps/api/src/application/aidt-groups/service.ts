@@ -3,6 +3,10 @@ import {
   AIDT_GROUP_MEMBER_LIMIT, AidtGroupParams, operations,
   type AidtGroupError, type AidtGroupSummary,
 } from "@repo/contracts/aidt-groups";
+import { ModelCallError, type ModelCallPort } from "../agent-run/ports";
+import { withCreditSubject } from "../billing/credit-execution-context";
+import { CreditConsumptionError } from "../billing/credit-consumption";
+import type { OrgAgentModelReader } from "../skill/trial-run-skill";
 import { authorize } from "../identity/authorize";
 import { discloseDecided, isDisclosed, type Guarded } from "../security/permission-filter";
 import type { AidtGroupRepository, GroupActor, GroupTransaction } from "./ports";
@@ -32,8 +36,20 @@ async function checkMembers(tx: GroupTransaction, id: string, members: string[])
   if (verdict === "conflict") fail("AIDT_GROUP_MEMBER_CONFLICT");
 }
 
+interface ManagedModel {
+  port: ModelCallPort;
+  provider: string;
+  configuredId: string;
+  orgModels: OrgAgentModelReader;
+  productQuotaEnabled: boolean;
+}
+
 export class AidtGroupsService {
-  constructor(private readonly repo: AidtGroupRepository, private readonly enabled: () => boolean) {}
+  constructor(
+    private readonly repo: AidtGroupRepository,
+    private readonly enabled: () => boolean,
+    private readonly managed?: ManagedModel,
+  ) {}
 
   private async access<T>(actor: GroupActor, write: boolean, fn: (access: Access) => Promise<T>) {
     if (!this.enabled()) fail("AIDT_GROUP_NOT_FOUND");
@@ -108,6 +124,52 @@ export class AidtGroupsService {
       if (!await tx.save(id, input.data.revision, input.data.workshop)) fail("AIDT_GROUP_REVISION_CONFLICT");
       return { group: await group(id) };
     });
+  }
+
+  async generate(actor: GroupActor, id: string, raw: unknown) {
+    const input = operations.generate.in.safeParse(raw);
+    if (!input.success) fail("AIDT_GROUP_INVALID");
+    const { revision, cloud, instruction, prompt } = input.data;
+    if (cloud.authorizationBinding.userId !== actor.userId) fail("AIDT_GROUP_FORBIDDEN");
+    // Hold no project lock during inference. Check every physical dispatch (including
+    // adapter retries) and again before disclosure. Persisting results still requires CAS.
+    const checkAccess = () => this.access(actor, true, async ({ group }) => {
+      const current = await group(id);
+      if (!current.canOpen) fail("AIDT_GROUP_FORBIDDEN");
+      if (current.revision !== revision) fail("AIDT_GROUP_REVISION_CONFLICT");
+    });
+    await checkAccess();
+    const managed = this.managed;
+    if (!managed?.provider) fail("AIDT_GROUP_MODEL_UNAVAILABLE");
+    // This auxiliary call has no agent-run quota owner. Do not dispatch on a
+    // deployment requiring product quota attribution until it can be reserved.
+    if (managed.productQuotaEnabled || !managed.port.supportsRequestAccounting?.(managed.provider)) {
+      fail("CREDIT_ACCOUNTING_UNAVAILABLE");
+    }
+    try {
+      const modelId = managed.configuredId || (await managed.orgModels.findAnyPublished(actor.orgId))?.modelId;
+      if (!modelId) fail("AIDT_GROUP_MODEL_UNAVAILABLE");
+      const response = await withCreditSubject(actor, () => managed.port.complete({
+        orgId: actor.orgId, modelProvider: managed.provider, modelId,
+        executionMode: "text-only", thinkingMode: "off", signal: AbortSignal.timeout(60_000),
+        outputTokenLimit: 4096, beforeProviderDispatch: checkAccess,
+        system: instruction, user: prompt,
+      }));
+      await checkAccess();
+      if (response.truncated || response.cancelled || response.paused || response.interrupted) {
+        fail("AIDT_GROUP_MODEL_UNAVAILABLE");
+      }
+      return operations.generate.out.parse({ text: response.text, model: modelId });
+    } catch (err) {
+      if (err instanceof AidtGroupServiceError) throw err;
+      if (err instanceof CreditConsumptionError) {
+        fail(err.code === "credit_required" ? "CREDIT_REQUIRED" : "CREDIT_ACCOUNTING_UNAVAILABLE");
+      }
+      if (err instanceof ModelCallError && (err.code === "CREDIT_REQUIRED" || err.code === "CREDIT_ACCOUNTING_UNAVAILABLE")) {
+        fail(err.code);
+      }
+      fail("AIDT_GROUP_MODEL_UNAVAILABLE");
+    }
   }
 
   async members(actor: GroupActor, id: string, raw: unknown) {

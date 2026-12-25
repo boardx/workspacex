@@ -12,7 +12,14 @@ const scope = {
   "x-aidt-project-id": "project-1",
   "x-aidt-group-id": id,
 };
-const version = { ...scope, "x-aidt-revision": "0" };
+const version = { ...scope, "x-aidt-revision": "0", "x-aidt-execution": "template" };
+const local = { ...version, "x-aidt-execution": "local" };
+const cloudHeaders = { ...version, "x-aidt-execution": "cloud" };
+const binding = { modelId: "workspacex-cloud", provider: "WorkspaceX" };
+const cloud = {
+  ...binding, enabled: true, selectionMode: "explicit-user", preset: "hybrid-cn", slotId: "chat.reasoning",
+  explicitUserCloudConsent: true, explicitPrivacyOverride: false, authorizationBinding: { ...binding, userId: "u1" },
+};
 const group = {
   id, memberIds: ["u1", "u2"], name: "一组", revision: 0, canOpen: true,
   updatedAt: "2026-12-25T00:00:00.000Z", completedSteps: 0, reported: false,
@@ -31,6 +38,7 @@ const request = (method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", route: str
 describe("project group AIDT workshop bridge", () => {
   beforeEach(() => {
     vi.stubEnv("API_INTERNAL_URL", "http://api:3200/");
+    vi.stubEnv("AIDT_ENGINE_URL", "");
     vi.stubGlobal("fetch", fetchApi.mockReset());
   });
 
@@ -192,7 +200,7 @@ describe("project group AIDT workshop bridge", () => {
       }
       return Response.json({ ...initial, workshop, group: { ...group, revision } });
     });
-    const headers = () => ({ ...scope, "x-aidt-revision": String(revision) });
+    const headers = () => ({ ...version, "x-aidt-revision": String(revision) });
     async function step(index: number, body: string | Record<string, unknown>): Promise<CloudWorkshop> {
       const message = typeof body === "string";
       const res = await request("POST", path + "/steps/" + index + (message ? "/message" : "/action"),
@@ -241,5 +249,154 @@ describe("project group AIDT workshop bridge", () => {
     const failed = await request("POST", path + "/report/generate", version);
     expect(failed.status).toBe(502);
     expect(await failed.text()).not.toContain("member-token");
+  });
+
+  it("runs local messages on the authorized snapshot only and saves the synchronous result by revision", async () => {
+    vi.stubEnv("AIDT_ENGINE_URL", "http://engine:8160/");
+    fetchApi.mockResolvedValueOnce(Response.json(initial))
+      .mockResolvedValueOnce(Response.json({ ok: true, activeModel: "qwen2.5:1.5b", port: 11434 }))
+      .mockImplementationOnce(async (url, init) => {
+        expect(String(url)).toBe("http://engine:8160/api/group-workshop/execute");
+        expect(new Headers(init?.headers).get("authorization")).toBeNull();
+        expect(init?.redirect).toBe("error");
+        const input = JSON.parse(String(init?.body));
+        expect(input.path).toBe("/api/" + path + "/steps/0/message");
+        expect(input.body).toMatchObject({ message: "预约", asyncJob: false, engine: { model: "qwen2.5:1.5b" } });
+        expect(input.body.cloud).toBeUndefined();
+        expect(input.workshop.id).toBe(id);
+        input.workshop.steps[0].notes.push({ value: "预约", reply: "本地回答", aiPowered: true });
+        input.workshop.members = "untrusted";
+        return Response.json({ workshop: input.workshop, result: { aiPowered: true, reply: "本地回答" } });
+      })
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/0/message", local, { message: "预约", asyncJob: true });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-aidt-revision")).toBe("1");
+    expect(await res.json()).toMatchObject({ aiPowered: true, reply: "本地回答", workshop: { members: "甲、乙" } });
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[3]![1]?.body)));
+    expect(saved.workshop.steps[0]?.notes[0]?.reply).toBe("本地回答");
+    expect(saved.revision).toBe(0);
+    expect(getCloudAidtStore().get(id)).toBeNull();
+  });
+
+  it("sends a token only to the trusted engine for an explicit managed selection and never saves failed generation", async () => {
+    vi.stubEnv("AIDT_ENGINE_URL", "http://engine:8160");
+    fetchApi.mockResolvedValueOnce(Response.json(initial))
+      .mockResolvedValueOnce(Response.json({ error: "private detail CLOUD_ORG_CREDIT_REQUIRED" }, { status: 403 }));
+    const res = await request("POST", path + "/steps/4/generate-image", cloudHeaders, { cloud });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "cloud_execution_blocked", message: "CLOUD_ORG_CREDIT_REQUIRED" });
+    expect(fetchApi).toHaveBeenCalledTimes(2);
+    expect(new Headers(fetchApi.mock.calls[1]![1]?.headers).get("authorization")).toBe(scope.authorization);
+    expect(JSON.parse(String(fetchApi.mock.calls[1]![1]?.body)).body.cloud).toEqual(cloud);
+  });
+
+  it("doesn't require model discovery for local card edits and rejects a snapshot for any sibling", async () => {
+    vi.stubEnv("AIDT_ENGINE_URL", "http://engine:8160");
+    fetchApi.mockResolvedValueOnce(Response.json(initial)).mockResolvedValueOnce(Response.json({
+      workshop: { ...createStarterWorkshop(), id: "ws-another" }, result: { ok: true },
+    }));
+    const res = await request("POST", path + "/steps/0/action", local, { action: "sync_artifacts", artifacts: [] });
+    expect(res.status).toBe(502);
+    expect(fetchApi).toHaveBeenCalledTimes(2);
+    expect(String(fetchApi.mock.calls[1]![0])).toBe("http://engine:8160/api/group-workshop/execute");
+  });
+
+  it("neither invokes nor bills the model on stale or unauthorized writes", async () => {
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, group: { ...group, revision: 2 } }))
+      .mockResolvedValueOnce(Response.json({ ...initial, group: { ...group, canOpen: false } }));
+    const write = () => request("POST", path + "/steps/0/message", cloudHeaders, { message: "预约", cloud });
+    expect((await write()).status).toBe(409);
+    expect((await write()).status).toBe(403);
+    expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
+  });
+
+  it("keeps ordinary edits free of inference even when the host has selected a managed model", async () => {
+    fetchApi.mockResolvedValueOnce(Response.json(initial))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/0/action", cloudHeaders,
+      { action: "save_fields", fields: { 目标用户: "学生" }, cloud });
+    expect(res.status).toBe(200);
+    expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "PUT"]);
+    expect(fetchApi.mock.calls[1]![1]?.body).not.toContain("authorizationBinding");
+  });
+
+  it("keeps generated action data scoped and does not allow a stale save to overwrite another editor", async () => {
+    const questions = ["我们如何让到馆前的等待可预测？", "我们如何帮助学生挑选时段？", "我们如何降低白跑的概率？"];
+    fetchApi.mockResolvedValueOnce(Response.json(initial))
+      .mockResolvedValueOnce(Response.json({ text: JSON.stringify(questions), model: "org-model" }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }));
+    const res = await request("POST", path + "/steps/2/action", cloudHeaders,
+      { action: "regenerate_hmw", feedback: "关注空座信息", cloud });
+    expect(res.status).toBe(409);
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    expect(saved.workshop.steps[2]?.hmwRewrites).toEqual(questions);
+    expect(saved.workshop.id).toBe(id);
+    expect(fetchApi.mock.calls[1]![1]?.body).toContain("关注空座信息");
+    expect(fetchApi).toHaveBeenCalledTimes(3);
+  });
+
+  it("never switches a local or unauthorized request to cloud or a template", async () => {
+    fetchApi.mockImplementation(async () => Response.json(initial));
+    const route = path + "/steps/0/message";
+    expect((await request("POST", route, local, { message: "你好" })).status).toBe(422);
+    expect((await request("POST", route, local, { cloud })).status).toBe(403);
+    expect((await request("POST", route, version, { cloud })).status).toBe(403);
+    expect((await request("POST", route, { ...scope, "x-aidt-revision": "0" }, {})).status).toBe(400);
+    for (const change of [{ preset: "local-only" }, { explicitUserCloudConsent: false }, { endpoint: "https://invalid" }]) {
+      expect((await request("POST", route, cloudHeaders, { cloud: { ...cloud, ...change } })).status).toBe(403);
+    }
+    expect((await request("POST", path + "/steps/4/action", cloudHeaders, { cloud, action: "unknown" })).status).toBe(422);
+    expect((await request("POST", path + "/steps/4/generate-image", cloudHeaders, { cloud })).status).toBe(403);
+    expect(fetchApi.mock.calls.every(([, init]) => init?.method === "GET")).toBe(true);
+  });
+
+  it("uses the metered project model for web messages and persists only the validated answer", async () => {
+    const snapshot = { ...createStarterWorkshop(), id };
+    snapshot.artifacts.saved[0] = "<div>unrelated content</div>";
+    const candidates = ["从家里查询座位", "到馆前收到提醒", "先预约再到馆"];
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }))
+      .mockResolvedValueOnce(Response.json({ text: JSON.stringify({ reply: "试试提前预约", candidates }), model: "org-model" }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/steps/0/message", cloudHeaders, { cloud,
+      message: "目标用户：学生，具体场景：到馆，遇到的问题：没有空座" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ aiPowered: true, reply: "试试提前预约", model: "org-model" });
+    const [url, init] = fetchApi.mock.calls[1]!;
+    expect(url).toBe("http://api:3200/projects/project-1/aidt-groups/" + id + "/generate");
+    expect(new Headers(init?.headers).get("authorization")).toBe(scope.authorization);
+    const generation = operations.generate.in.parse(JSON.parse(String(init?.body)));
+    expect(generation).toMatchObject({ revision: 0, cloud });
+    expect(generation.prompt).toContain("空座");
+    expect(generation.prompt).not.toMatch(/unrelated content|member-token|甲、乙/);
+    const saved = operations.save.in.parse(JSON.parse(String(fetchApi.mock.calls[2]![1]?.body)));
+    expect(saved.workshop.steps[0]).toMatchObject({ candidates, notes: [{ reply: "试试提前预约", aiPowered: true }] });
+    expect(JSON.stringify(saved)).not.toMatch(/authorizationBinding|member-token/);
+  });
+
+  it("persists an actual model report, retaining accurate provenance", async () => {
+    const snapshot = { ...createStarterWorkshop(), id };
+    snapshot.steps.forEach(s => { s.confirmed = true; });
+    const markdown = "# 访谈结果\n\n" + "图书馆尚未提供剩余座位信息，需核对最后更新时间。".repeat(6);
+    fetchApi.mockResolvedValueOnce(Response.json({ ...initial, workshop: snapshot }))
+      .mockResolvedValueOnce(Response.json({ text: markdown, model: "org-model" }))
+      .mockResolvedValueOnce(Response.json({ group: { ...group, revision: 1 } }));
+    const res = await request("POST", path + "/report/generate", cloudHeaders, { cloud, useLocalModel: true });
+    expect((await res.json()).workshop.report).toMatchObject({
+      model: "org-model", source: "cloud-llm", markdown, fallbackReason: null,
+    });
+    expect(fetchApi.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "POST", "PUT"]);
+  });
+
+  it.each([
+    [402, { reasonCode: "CREDIT_REQUIRED" }, "CLOUD_CREDIT_REQUIRED"],
+    [503, { reasonCode: "CREDIT_ACCOUNTING_UNAVAILABLE" }, "CLOUD_CREDIT_ACCOUNTING_UNAVAILABLE"],
+    [200, { text: "not a valid answer", model: "org-model" }, "CLOUD_STRUCTURED_ANSWER_INVALID"],
+  ] as const)("doesn't persist a template on invalid or denied model output (%s)", async (status, result, message) => {
+    fetchApi.mockResolvedValueOnce(Response.json(initial)).mockResolvedValueOnce(Response.json(result, { status }));
+    const res = await request("POST", path + "/steps/1/message", cloudHeaders, { cloud, message: "用户" });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "cloud_execution_blocked", message });
+    expect(fetchApi).toHaveBeenCalledTimes(2);
   });
 });

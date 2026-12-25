@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AidtGroupsService } from "../../src/application/aidt-groups/service";
+import type { ModelCallCompletion, ModelCallPort, TokenUsageMeterPort } from "../../src/application/agent-run/ports";
+import { CreditConsumptionError } from "../../src/application/billing/credit-consumption";
+import { creditModelGateway } from "../../src/infrastructure/billing/credit-model-gateway";
 import { createProject } from "../../src/application/project/create-project";
 import { toOrgId } from "../../src/domain/org-id";
 import { PgAidtGroupRepository } from "../../src/infrastructure/aidt-groups/pg-aidt-group-repository";
@@ -158,5 +161,139 @@ describe("project-bound AIDT groups", () => {
     await expect(api.save(alice, projectId, a.id, snapshot(a.id, 1))).rejects.toMatchObject({ status: 403 });
     await expect(api.create(owner, projectId, {name:"三组"})).rejects.toMatchObject({ status: 403 });
     expect(await api.read(owner, projectId, a.id)).toEqual(current);
+  });
+});
+
+function generation(userId = alice.userId) {
+  const binding = { modelId: "workspacex-cloud", provider: "WorkspaceX" };
+  return {
+    revision: 0, instruction: "请帮助小组核对命题", prompt: "学生如何寻找自习室？",
+    cloud: {
+      ...binding, enabled: true, preset: "hybrid-cn", slotId: "chat.reasoning",
+      selectionMode: "explicit-user", explicitUserCloudConsent: true, explicitPrivacyOverride: false,
+      authorizationBinding: { ...binding, userId },
+    },
+  };
+}
+
+function managedController(options: {
+  productQuota?: boolean;
+  completion?: ModelCallCompletion;
+  beforeDispatch?: () => Promise<void>;
+  afterDispatch?: () => Promise<void>;
+  startRequest?: TokenUsageMeterPort["startRequest"];
+} = {}) {
+  const startRequest = vi.fn(options.startRequest ?? (async () => {}));
+  const record = vi.fn(async () => {});
+  const dispatched = vi.fn();
+  const adapter: ModelCallPort = {
+    supportsRequestAccounting: () => true,
+    async complete(input) {
+      const requestId = randomUUID(), startedAt = new Date().toISOString();
+      await options.beforeDispatch?.();
+      await input.beforeProviderDispatch!({
+        requestId, modelId: input.modelId, modelProvider: input.modelProvider,
+        serializedBody: input.user, outputTokenLimit: input.outputTokenLimit,
+      });
+      await input.onProviderRequest!({ phase: "started", requestId, startedAt });
+      dispatched(input);
+      await input.onProviderRequest!({
+        phase: "terminal", requestId, startedAt, endedAt: new Date().toISOString(),
+        outcome: "succeeded", usage: { total: 42 },
+      });
+      await options.afterDispatch?.();
+      return options.completion ?? { text: "请说明时间段和想找自习室的地点。" };
+    },
+  };
+  const managed = new AidtGroupsController(new AidtGroupsService(new PgAidtGroupRepository(db), () => true, {
+    port: creditModelGateway(adapter, db, { startRequest, record }),
+    provider: "configured", configuredId: "", productQuotaEnabled: Boolean(options.productQuota),
+    orgModels: { findAnyPublished: async () => ({ provider: "configured", modelId: "published" }) },
+  }));
+  return { managed, startRequest, record, dispatched };
+}
+
+describe("managed AIDT group generation", () => {
+  it("meters each authorized member or owner call with the principal and server model, leaving persistence to CAS", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    const { managed, startRequest, record, dispatched } = managedController();
+    for (const actor of [alice, owner]) {
+      const input = generation(actor.userId);
+      await expect(managed.generate(actor, projectId, group.id, input)).resolves.toEqual({
+        text: "请说明时间段和想找自习室的地点。", model: "published",
+      });
+      expect(startRequest).toHaveBeenLastCalledWith(orgId, expect.objectContaining({
+        userId: actor.userId, callPurpose: "auxiliary", modelProvider: "configured", modelId: "published",
+        maximumTokens: Buffer.byteLength(input.prompt) + 4096,
+      }));
+      expect(dispatched).toHaveBeenLastCalledWith(expect.objectContaining({
+        system: input.instruction, user: input.prompt, executionMode: "text-only",
+      }));
+      expect(record).toHaveBeenLastCalledWith(orgId, expect.objectContaining({ userId: actor.userId, tokensTotal: 42 }));
+    }
+    expect(startRequest).toHaveBeenCalledTimes(2);
+    expect((await api.read(alice, projectId, group.id)).group.revision).toBe(0);
+  });
+
+  it("rejects mismatched, automatic, local-only, cross-group, stale and archived requests before charging", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    const { managed, startRequest, dispatched } = managedController();
+    const input = generation();
+    for (const patch of [
+      { explicitUserCloudConsent: false }, { selectionMode: "silent-fallback" },
+      { preset: "local-only" }, { modelId: "client-model" },
+      { authorizationBinding: { ...input.cloud.authorizationBinding, endpoint: "https://example.test" } },
+    ]) {
+      await expect(managed.generate(alice, projectId, group.id, { ...input, cloud: { ...input.cloud, ...patch } }))
+        .rejects.toMatchObject({ status: 400 });
+    }
+    await expect(managed.generate(alice, projectId, group.id, generation(bob.userId))).rejects.toMatchObject({ status: 403 });
+    await expect(managed.generate(bob, projectId, group.id, generation(bob.userId))).rejects.toMatchObject({ status: 403 });
+    await expect(managed.generate(outsider, projectId, group.id, generation(outsider.userId))).rejects.toMatchObject({ status: 404 });
+    await expect(managed.generate(alice, projectId, group.id, { ...input, revision: 1 })).rejects.toMatchObject({ status: 409 });
+    await asApp(orgId, c => c.query("UPDATE projects SET status='archived' WHERE id=$1", [projectId]));
+    await expect(managed.generate(alice, projectId, group.id, input)).rejects.toMatchObject({ status: 403 });
+    expect(startRequest).not.toHaveBeenCalled();
+    expect(dispatched).not.toHaveBeenCalled();
+  });
+
+  it("blocks when credit or accounting is unavailable and never returns a template", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    for (const code of ["credit_required", "credit_accounting_unavailable"] as const) {
+      const { managed, dispatched } = managedController({
+        startRequest: async () => { throw new CreditConsumptionError(code, "user", alice.userId); },
+      });
+      await expect(managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({
+        status: code === "credit_required" ? 402 : 503, response: { reasonCode: code.toUpperCase() },
+      });
+      expect(dispatched).not.toHaveBeenCalled();
+    }
+    const { managed, startRequest } = managedController({ productQuota: true });
+    await expect(managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({ status: 503 });
+    expect(startRequest).not.toHaveBeenCalled();
+  });
+
+  it("does not present a partial or empty completion as a model result", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    for (const completion of [{ text: "一半", truncated: true }, { text: " " }]) {
+      const { managed, record } = managedController({ completion });
+      await expect(managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({
+        status: 503, response: { reasonCode: "AIDT_GROUP_MODEL_UNAVAILABLE" },
+      });
+      expect(record).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("rechecks the revision before dispatch and group membership before disclosing output", async () => {
+    const { group } = await api.create(alice, projectId, { name: "研究组" });
+    const race = managedController({ beforeDispatch: async () => { await api.save(alice, projectId, group.id, snapshot(group.id)); } });
+    await expect(race.managed.generate(alice, projectId, group.id, generation())).rejects.toMatchObject({ status: 409 });
+    expect(race.startRequest).not.toHaveBeenCalled();
+    const removal = managedController({ afterDispatch: async () => {
+      await api.members(owner, projectId, group.id, { revision: 1, previousMemberIds: [alice.userId], memberIds: [] });
+    } });
+    await expect(removal.managed.generate(alice, projectId, group.id, { ...generation(), revision: 1 }))
+      .rejects.toMatchObject({ status: 403 });
+    expect(removal.record).toHaveBeenCalledTimes(1);
   });
 });

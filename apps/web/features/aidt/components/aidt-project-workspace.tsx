@@ -21,7 +21,7 @@ import { ProjectAidt } from "@/features/aidt/components/project-aidt";
 import { GuideSnapshotContext, type GuideSnapshots } from "../lib/aidt-guide-cache";
 import styles from "./aidt-workshop.module.css";
 
-export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
+export function AidtProjectWorkspace({ projectId, hasGroupEngine }: { projectId: string; hasGroupEngine?: boolean }) {
   const { t } = useI18n();
   const search = useSearchParams();
   const session = useOptionalSession()?.session;
@@ -76,7 +76,7 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
   }
   if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
       current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
-    return <AidtProjectGroups key={JSON.stringify([key, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
+    return <AidtProjectGroups hasGroupEngine={hasGroupEngine} key={JSON.stringify([key, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
       orgId={orgId} userId={userId} sessionToken={bearer} owner={!!current.owner}
       readOnly={current.overview.status !== "active" || current.project.readOnlyReason !== null} />;
   }

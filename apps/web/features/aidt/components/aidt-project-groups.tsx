@@ -25,6 +25,7 @@ type Props = {
   sessionToken: string;
   owner: boolean;
   readOnly: boolean;
+  hasGroupEngine?: boolean;
 };
 
 type Directory = {
@@ -32,7 +33,7 @@ type Directory = {
   members: NonWorkshopMemberEntry[];
 };
 
-export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessionToken, owner, readOnly }: Props) {
+export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessionToken, owner, readOnly, hasGroupEngine }: Props) {
   const { locale } = useI18n();
   const en = locale === "en";
   const search = useSearchParams();
@@ -94,7 +95,7 @@ export function AidtProjectGroups({ projectId, projectName, orgId, userId, sessi
   }
 
   if (!membersTab && selected?.canOpen) {
-    return <AidtStudioFrame key={selected.id} groupScope={{ projectId, groupId: selected.id }} start={target} />;
+    return <AidtStudioFrame key={selected.id} groupScope={{ projectId, groupId: selected.id, hasGroupEngine }} start={target} />;
   }
 
   return <section className={styles.page} data-testid="aidt-project-groups">

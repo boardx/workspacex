@@ -1207,7 +1207,7 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const controller = new AbortController();
   const isSlow = /\/report\/generate|\/image\/generate|\/generate-image|\/generate-storyboard-frame|\/generate-3d|\/image\/test|\/voice-duplex|\/steps\/2\/action/.test(url);
   // A managed turn may pause for a user decision before producing its answer.
-  const timeoutMs = getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud' && options?.method === 'POST'
+  const timeoutMs = projectGroup && isSlow && options?.method === 'POST' ? 1_800_000 : getActiveAidtCloudPayload()?.modelId === 'workspacex-cloud' && options?.method === 'POST'
     ? 360_000 : isSlow ? 300_000 : 180_000;
   const tid = window.setTimeout(() => controller.abort(), timeoutMs);
   const langInjectedBody = injectActiveLangIntoWorkshopBody(url, options?.method, options?.body);
@@ -2270,14 +2270,18 @@ function renderTopbar() {
   // Plan A's policy names a default. The workshop may use another installed model.
   const activeModelName = currentEnginePayload().model;
   const localPlan = policy?.preset === 'local-only' || policy?.label === 'A';
-  const wsxPolicyPillText = localPlan
+  const wsxPolicyPillText = projectGroup && engineStatus.mode === 'cloud-web'
+    ? t('模板引导', 'Guided templates')
+    : projectGroup && !localPlan
+    ? `${t('本地', 'Local')} · ${activeModelName || t('未连接', 'Offline')}`
+    : localPlan
     ? `A · ${activeModelName || t('未连接', 'Offline')}`
     : policy?.model && policy.label && !policy.label.includes(policy.model)
       ? `${policy.label} · ${policy.model}`
       : policy?.label || policy?.model;
   const dotState = busy
     ? 'busy'
-    : activeCloud || (!localPlan && wsxPolicyPillText) || engineStatus.ok
+    : activeCloud || (!projectGroup && !localPlan && wsxPolicyPillText) || engineStatus.ok
       ? 'ok'
       : 'off';
   const teamOrTitle = workshop ? workshop.teamName?.trim() || workshop.title : '';
@@ -10215,7 +10219,7 @@ function renderReportPage() {
             <strong>${t('生成完整图文项目总结报告（默认导出 PDF）', 'Generate Illustrated Project Report (PDF Default)')}</strong>
             <p>${t('自动整合第 01–06 步全部产物卡片、用户原话、投票结果、SD 原型与 Storyboard 迭代图、四象限反馈网格、白板照片及六章正文，生成可打印或另存为 PDF 的 A4 图文报告。', 'Automatically integrates all Step 01–06 artifacts, user quotes, dot-voting results, SD prototypes & storyboards, 4-quadrant feedback grid, whiteboard photos, and 6-chapter synthesis into a print-ready A4 PDF.')}</p>
             <div class="actions">
-              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
+              <button class="accent" id="btn-gen-ai" ${engineStatus.mode === 'cloud-web' && !(projectGroup && getActiveAidtCloudPayload()) ? 'hidden' : ''} ${busy || (!engineStatus.ok && !getActiveAidtCloudPayload()) ? 'disabled' : ''}>
                 ${reportGeneration === 'model' ? reportProgress : getActiveAidtCloudPayload() ? t('✨ 云端模型生成图文报告 + 下载 PDF', '✨ Cloud Report + PDF') : t('✨ 本地模型生成图文报告 + 下载 PDF', '✨ Generate AI Illustrated Report + PDF')}
               </button>
               <button id="btn-gen-fast" ${busy ? 'disabled' : ''}>${reportGeneration === 'template' ? reportProgress : engineStatus.mode === 'cloud-web' ? t('快速整合全部产物并打印 / 另存为 PDF', 'Assemble and print / save as PDF') : t('⚡ 快速整合全部产物 + 下载 PDF', '⚡ Fast Assemble All Artifacts + PDF')}</button>

@@ -21,7 +21,8 @@ export type AidtGroupSummary = z.infer<typeof AidtGroupSummary>;
 export const AidtGroupError = z.enum([
   "AIDT_GROUP_NOT_FOUND", "AIDT_GROUP_FORBIDDEN", "AIDT_GROUP_MEMBER_CONFLICT",
   "AIDT_GROUP_REVISION_CONFLICT", "AIDT_GROUP_INVALID", "AIDT_GROUP_TOO_LARGE",
-  "AIDT_GROUP_UNAVAILABLE",
+  "AIDT_GROUP_UNAVAILABLE", "AIDT_GROUP_MODEL_UNAVAILABLE",
+  "CREDIT_REQUIRED", "CREDIT_ACCOUNTING_UNAVAILABLE",
 ]);
 export type AidtGroupError = z.infer<typeof AidtGroupError>;
 
@@ -62,6 +63,24 @@ const workshop = z.object({
   report: z.object({ confirmed: z.boolean(), facts: strings, markdown: z.string().nullable() }).passthrough(),
 }).passthrough();
 export type AidtGroupWorkshop = z.infer<typeof workshop>;
+// Only the managed text binding can be invoked through this endpoint. The
+// physical provider and model are resolved by the kernel, never by the frame.
+const managedBinding = z.object({
+  modelId: z.literal("workspacex-cloud"), provider: z.literal("WorkspaceX"),
+}).strict();
+const managedRequest = z.object({
+  revision,
+  cloud: managedBinding.extend({
+    enabled: z.literal(true), preset: z.enum(["hybrid-cn", "hybrid-flagship", "custom"]),
+    slotId: z.literal("chat.reasoning"), selectionMode: z.literal("explicit-user"),
+    explicitUserCloudConsent: z.literal(true), explicitPrivacyOverride: z.boolean(),
+    authorizationBinding: managedBinding.extend({ userId: id }),
+    modeBadge: z.string().max(100).optional(),
+  }),
+  instruction: z.string().trim().min(1).max(4096),
+  prompt: z.string().trim().min(1).max(16000),
+}).strict();
+
 export const operations = {
   list: { method: "GET", path: collection, in: empty,
     out: z.object({ groups: z.array(AidtGroupSummary) }).strict(), err: AidtGroupError },
@@ -72,6 +91,8 @@ export const operations = {
     err: AidtGroupError },
   save: { method: "PUT", path: resource,
     in: z.object({ revision, workshop }).strict(), out: result, err: AidtGroupError },
+  generate: { method: "POST", path: `${resource}/generate`, in: managedRequest,
+    out: z.object({ text: z.string().trim().min(1).max(64000), model: id }).strict(), err: AidtGroupError },
   members: { method: "POST", path: `${resource}/members`,
     in: z.object({ memberIds, previousMemberIds: memberIds, revision }).strict(), out: result, err: AidtGroupError },
   join: { method: "POST", path: `${resource}/join`, in: empty, out: result, err: AidtGroupError },
