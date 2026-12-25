@@ -545,7 +545,12 @@ describe("activateProjectInvitation", () => {
     const repo = new FakeInvitations();
     repo.activateResult = { ok: true, userId: "u-new", orgId: ORG, projectId: PROJECT, emailVerified: false };
     const { deps, issued } = activateDeps(repo);
-    const out = await activateProjectInvitation(deps, { token: "t", name: "链接人", password: STRONG, email: " Link@X.test " });
+    const proofs: string[] = [];
+    const out = await activateProjectInvitation(
+      { ...deps, onVerificationPending: proof => proofs.push(proof) },
+      { token: "t", name: "链接人", password: STRONG, email: " Link@X.test " },
+    );
+    expect(proofs).toEqual(["ch-1"]);
     expect(out).toMatchObject({ verificationRequired: true, sessionId: null, session: null });
     expect(issued).toHaveLength(0);
     expect(repo.activateCmds[0]!.linkEmail).toBe("link@x.test");

@@ -7,8 +7,13 @@ import { WorkspaceXButterflyLoader } from "@/components/shell/workspacex-butterf
 import { useI18n } from "@/lib/i18n/provider";
 import { sanitizeReturnTo } from "@/lib/return-to";
 
+// The form commits the session, then navigates the document. A concurrent
+// router.replace can remount a deep link and consume its one-shot login state.
+export const LoginDocumentNavigation = React.createContext<{ current: boolean } | null>(null);
+
 export function LoginSessionGate({ children, next }: { children: React.ReactNode; next?: string }) {
   const router = useRouter();
+  const formNavigating = React.useRef(false);
   const { status } = useSession();
   const { t } = useI18n();
   // ⚠ 已带有效会话直接访问 `/login?next=…`（例如深链跳转过来又恰好还登录着）
@@ -16,7 +21,7 @@ export function LoginSessionGate({ children, next }: { children: React.ReactNode
   const target = sanitizeReturnTo(next);
 
   React.useEffect(() => {
-    if (status === "authenticated") router.replace(target);
+    if (status === "authenticated" && !formNavigating.current) router.replace(target);
   }, [router, status, target]);
 
   if (status === "authenticated") {
@@ -34,5 +39,5 @@ export function LoginSessionGate({ children, next }: { children: React.ReactNode
     );
   }
 
-  return children;
+  return <LoginDocumentNavigation.Provider value={formNavigating}>{children}</LoginDocumentNavigation.Provider>;
 }

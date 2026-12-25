@@ -1,6 +1,7 @@
 import { ReleaseErrorCode } from "@repo/contracts/consulting-release";
 import { PilotErrorCode } from "@repo/contracts/consulting-pilot";
 import { AidtContextErrorCode } from "@repo/contracts/aidt-run-context";
+import { AidtGroupError } from "@repo/contracts/aidt-groups";
 import { CourseError as AidtCourseErrorCode } from "@repo/contracts/aidt-courses";
 import { MemberCreditQuotaError } from "@repo/contracts/member-credit-quota";
 import { StageError as AidtStageErrorCode, SharedStage as AidtSharedStage } from "@repo/contracts/aidt-stages";
@@ -159,6 +160,8 @@ function permissionReasonOf(exception: HttpException): { reasonCode?: string; mi
   if (pilot.success) return { reasonCode: pilot.data };
   const aidtContext = AidtContextErrorCode.safeParse(raw);
   if (aidtContext.success) return { reasonCode: aidtContext.data };
+  const aidtGroup = AidtGroupError.safeParse(raw);
+  if (aidtGroup.success) return { reasonCode: aidtGroup.data };
   const aidtCourse = AidtCourseErrorCode.safeParse(raw);
   if (aidtCourse.success) return { reasonCode: aidtCourse.data };
   const aidtStage = AidtStageErrorCode.safeParse(raw);

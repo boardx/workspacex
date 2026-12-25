@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { takeAidtVerification } from "@/lib/aidt-invitation-return";
 import { useI18n } from "@/lib/i18n/provider";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { WorkspaceXButterflyLoader } from "@/components/shell/workspacex-butterfly-loader";
@@ -39,7 +40,7 @@ export function EmailVerification() {
         if (result.session && !getStoredSessionToken()) {
           try {
             await session.startSession(result.session);
-            window.location.assign("/projects");
+            window.location.assign(takeAidtVerification(result.session) ?? "/projects");
           } catch {
             setState("session-failed");
           }

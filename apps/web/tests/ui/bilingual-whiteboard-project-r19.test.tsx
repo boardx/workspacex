@@ -893,7 +893,7 @@ describe("R19 Bilingual Whiteboard, Project Workbench & AIDT Host Verification",
       );
 
       expect(await screen.findByTestId("aidt-project-aidt-p1")).toBeVisible();
-      expect(screen.getByText("小组与项目工作台")).toBeVisible();
+      expect(screen.getByText("我的项目")).toBeVisible();
       (screen.getByTestId("aidt-steps-disclosure") as HTMLDetailsElement).open = true;
       expect(screen.getByText("理解与提出问题")).toBeVisible();
 
@@ -904,15 +904,15 @@ describe("R19 Bilingual Whiteboard, Project Workbench & AIDT Host Verification",
       await waitFor(() => {
         expect(screen.getByTestId("aidt-home-language-toggle")).toHaveTextContent("中文");
       });
-      expect(screen.getByText("Groups & Project Workbench")).toBeVisible();
+      expect(screen.getByText("My projects")).toBeVisible();
       expect(screen.getByText("7-Step Design Thinking Workshop")).toBeVisible();
       expect(screen.getByText("Understand & Frame Problem")).toBeVisible();
       expect(screen.getByText("Generate Project Report")).toBeVisible();
 
-      // Open group selection dialog in English
+      // Open project selection dialog in English
       fireEvent.click(screen.getByTestId("aidt-step-1"));
-      const dialog = within(await screen.findByRole("dialog", { name: "Select a group" }));
-      expect(dialog.getByPlaceholderText("Search groups, courses, or members")).toBeVisible();
+      const dialog = within(await screen.findByRole("dialog", { name: "Choose a project" }));
+      expect(dialog.getByPlaceholderText("Search projects, courses or members")).toBeVisible();
       assertZeroEnglishCjkLeak(document.body);
     });
 
@@ -949,7 +949,7 @@ describe("R19 Bilingual Whiteboard, Project Workbench & AIDT Host Verification",
       expect(screen.getByText("Back to AIDT step")).toBeVisible();
       expect(screen.getByText("Group settings")).toBeVisible();
       expect(screen.getByText(/Confirmed 2 \/ 7 steps/)).toBeVisible();
-      expect(await screen.findByText(/Unable to verify which organization this group belongs to right now/)).toBeVisible();
+      expect(await screen.findByText(/Unable to verify which organization this project belongs to right now/)).toBeVisible();
       assertZeroEnglishCjkLeak(document.body);
     });
   });

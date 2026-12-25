@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { useContext } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LoginSessionGate } from "@/components/entry/login-session-gate";
+import { LoginDocumentNavigation, LoginSessionGate } from "@/components/entry/login-session-gate";
 
 const replace = vi.fn();
 let status: "loading" | "anonymous" | "authenticated" | "dependency-failed" = "loading";
@@ -52,6 +53,21 @@ describe("LoginSessionGate", () => {
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith("/canvas/template-admin"),
     );
+  });
+
+  it("leaves the one-shot AIDT invitation redirect to the form that is installing a session", () => {
+    function SignIn() {
+      const redirect = useContext(LoginDocumentNavigation);
+      return <button onClick={() => { redirect!.current = true; }}>Sign in</button>;
+    }
+    status = "anonymous";
+    const screenWithForm = <LoginSessionGate next="/projects/join?invite=test&entry=aidt"><SignIn /></LoginSessionGate>;
+    const view = render(screenWithForm);
+    fireEvent.click(screen.getByRole("button"));
+    status = "authenticated";
+    view.rerender(<LoginSessionGate next="/projects/join?invite=test&entry=aidt"><SignIn /></LoginSessionGate>);
+    expect(screen.getByTestId("login-session-loading")).toBeVisible();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("falls back to /home when `next` is unsafe (protocol-relative injection)", async () => {

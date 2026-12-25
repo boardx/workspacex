@@ -598,7 +598,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
       const portraitBox = art.querySelector('[data-persona-portrait]');
       if (portraitBox) {
         if (portraitSrc) {
-          portraitBox.innerHTML = `<img src="${portraitSrc}" alt="${escapeHtml(pName)}" /><div class="persona-portrait-cap">${escapeHtml(pName)}</div>`;
+          portraitBox.innerHTML = `<img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(pName)}" /><div class="persona-portrait-cap">${escapeHtml(pName)}</div>`;
         } else {
           portraitBox.innerHTML = `<div class="persona-portrait-empty">👤 ${escapeHtml(pName)}<br/>${t('（待生成或上传照片）', '(Portrait pending)')}</div>`;
         }
@@ -781,7 +781,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
           sec.dataset.protoType = 'storyboard';
           const head = doc.createElement('div');
           head.className = 'proto-section-head';
-          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-storyboard">🎬 Storyboard V${deck.version}</span><h3>${escapeHtml(deck.title || `Storyboard V${deck.version}`)}</h3></div><span class="proto-section-sub">${t(`共 ${deck.frames.length} 格分镜`, `${deck.frames.length} frames`)}</span>`;
+          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-storyboard">🎬 Storyboard V${Number(deck.version) || 1}</span><h3>${escapeHtml(deck.title || `Storyboard V${Number(deck.version) || 1}`)}</h3></div><span class="proto-section-sub">${t(`共 ${deck.frames.length} 格分镜`, `${deck.frames.length} frames`)}</span>`;
           sec.append(head);
 
           const grid = doc.createElement('div');
@@ -823,7 +823,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
           sec.dataset.protoType = 'ppt';
           const head = doc.createElement('div');
           head.className = 'proto-section-head';
-          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-ppt">📊 ${t(`PPT 演示文稿 V${deck.version}`, `Slide Deck V${deck.version}`)}</span><h3>${escapeHtml(deck.title || `PPT V${deck.version}`)}</h3></div><span class="proto-section-sub">${escapeHtml(deck.subtitle || '')}${deck.subtitle ? ' · ' : ''}${t(`共 ${deck.slides.length} 页`, `${deck.slides.length} slides`)}</span>`;
+          head.innerHTML = `<div class="proto-section-title"><span class="proto-type-pill is-ppt">📊 ${t(`PPT 演示文稿 V${Number(deck.version) || 1}`, `Slide Deck V${Number(deck.version) || 1}`)}</span><h3>${escapeHtml(deck.title || `PPT V${Number(deck.version) || 1}`)}</h3></div><span class="proto-section-sub">${escapeHtml(deck.subtitle || '')}${deck.subtitle ? ' · ' : ''}${t(`共 ${deck.slides.length} 页`, `${deck.slides.length} slides`)}</span>`;
           sec.append(head);
 
           const grid = doc.createElement('div');
@@ -870,7 +870,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
             const selected = ver.id === st.selectedPrototypeId ? t(' · 已选用', ' · Selected') : '';
             card.innerHTML = `
               <img src="${escapeHtml(ver.dataUrl)}" alt="${escapeHtml(cap)}" data-zoom-caption="${escapeHtml(cap)}" />
-              <figcaption class="proto-multi-meta"><strong>📱 UI V${ver.version}${selected}</strong><span>${escapeHtml(ver.note || ver.style || '')}</span></figcaption>
+              <figcaption class="proto-multi-meta"><strong>📱 UI V${Number(ver.version) || 1}${selected}</strong><span>${escapeHtml(ver.note || ver.style || '')}</span></figcaption>
             `;
             grid.append(card);
           });
@@ -896,7 +896,7 @@ export function materializeCard(ws: Workshop, stepIndex: number, cardIndex: numb
             const cap = `3D V${ver.version}${ver.note ? ` · ${ver.note}` : ''}`;
             card.innerHTML = `
               <img src="${escapeHtml(ver.previewDataUrl)}" alt="${escapeHtml(cap)}" data-zoom-caption="${escapeHtml(cap)}" />
-              <figcaption class="proto-multi-meta"><strong>🧊 3D V${ver.version}</strong><span>${escapeHtml(ver.note || ver.templateId || 'Forma + Sand3D')}</span></figcaption>
+              <figcaption class="proto-multi-meta"><strong>🧊 3D V${Number(ver.version) || 1}</strong><span>${escapeHtml(ver.note || ver.templateId || 'Forma + Sand3D')}</span></figcaption>
             `;
             grid.append(card);
           });

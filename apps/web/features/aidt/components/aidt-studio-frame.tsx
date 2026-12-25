@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, X } from "lucide-react";
 import type {
   AidtCloudAuthorizationBinding,
   AidtCloudVisibilityBadge,
@@ -45,10 +45,8 @@ import {
   syncLocalAidtWorkshopsToCloud,
 } from "@/features/aidt/lib/aidt-studio-cloud-sync";
 import { AidtCloudSyncReconciler } from "@/features/aidt/lib/aidt-sync-conflict-resolver";
-import {
-  AidtTeamCollabDrawer,
-  type AidtCollabActor,
-} from "@/features/aidt/components/aidt-team-collab-drawer";
+import { listenForGroupWorkshop, type AidtGroupScope } from "../lib/aidt-group-bridge";
+import { aidtHref } from "../lib/project-aidt";
 
 const STUDIO_VIEWS = [
   { id: "workshop", labelZh: "工作坊", labelEn: "Workshop" },
@@ -80,6 +78,8 @@ type PendingAidtConflict = ClaimLocalBundleResponseValue["conflicts"][number] & 
 };
 
 export interface AidtStudioFrameProps {
+  readonly groupScope?: AidtGroupScope;
+  readonly start?: string;
   readonly initialView?: string | null;
   readonly availableCloudModels?: readonly AidtCloudModelOption[];
   readonly authorizationBinding?: AidtCloudAuthorizationBinding;
@@ -223,6 +223,8 @@ export function formatWsxModelPolicySync(
 }
 
 export function AidtStudioFrame({
+  groupScope,
+  start,
   initialView,
   availableCloudModels: providedModels,
   authorizationBinding,
@@ -236,36 +238,10 @@ export function AidtStudioFrame({
 
   const searchParams = useSearchParams();
   const routeView = searchParams?.get("view") ?? initialView ?? null;
-  const routeInviteToken = searchParams?.get("invite") ?? null;
-  const routeShareCode = searchParams?.get("share") ?? null;
   const [selectedView, setSelectedView] = React.useState<string | null>(routeView);
-  const [collabOpen, setCollabOpen] = React.useState<boolean>(
-    Boolean(routeInviteToken || routeShareCode),
-  );
-  const [collabSummary, setCollabSummary] = React.useState<{
-    memberCount: number;
-    pendingInviteCount: number;
-  }>({ memberCount: 1, pendingInviteCount: 0 });
-
   const sessionCtx = useOptionalSession();
-  const collabActor = React.useMemo<AidtCollabActor>(() => {
-    const s = sessionCtx?.status === "authenticated" ? sessionCtx.session : null;
-    if (s) {
-      const extra = s as unknown as { displayName?: string; email?: string; name?: string };
-      const email = extra.email?.trim() || `${s.userId}@workspacex.local`;
-      const name =
-        extra.displayName?.trim() ||
-        extra.name?.trim() ||
-        (extra.email ? extra.email.split("@")[0] : "") ||
-        (isEn ? "Team Member" : "小组成员");
-      return { userId: s.userId, name, email };
-    }
-    return {
-      userId: "aidt-host-owner",
-      name: isEn ? "Group Admin" : "小组管理员",
-      email: "owner@workspacex.local",
-    };
-  }, [sessionCtx, isEn]);
+  const [groupFailure, setGroupFailure] = React.useState<number | null>(null);
+  const { projectId, groupId } = groupScope ?? {};
   const isAuthStatus = sessionCtx?.status === "authenticated";
   const rawSessionToken = isAuthStatus ? sessionCtx.session?.sessionToken?.trim() || null : null;
   const isGuestSession = rawSessionToken === "guest-local-offline";
@@ -276,13 +252,17 @@ export function AidtStudioFrame({
   const isAuthenticated = Boolean(sessionToken && orgId);
   // The desktop engine also lists pre-login and other local-only workshops.
   // Never auto-claim that directory on sign-in or network recovery.
-  const autoSync = isAuthenticated && process.env.NEXT_PUBLIC_EDITION !== "local";
+  const autoSync = !groupId && isAuthenticated && process.env.NEXT_PUBLIC_EDITION !== "local";
 
   const managedDesktop = isAuthenticated && process.env.NEXT_PUBLIC_EDITION === "local" &&
     typeof window !== "undefined" && ["127.0.0.1", "localhost"].includes(window.location.hostname);
-  const availableCloudModels = React.useMemo<readonly AidtCloudModelOption[]>(() => providedModels ?? (managedDesktop
-    ? [{ id: "workspacex-cloud", label: isEn ? "Organization model" : "组织托管云模型", provider: "WorkspaceX" }, ...DEFAULT_AIDT_CLOUD_MODELS]
-    : DEFAULT_AIDT_CLOUD_MODELS), [providedModels, managedDesktop, isEn]);
+  const hasGroupEngine = Boolean(groupScope?.hasGroupEngine || managedDesktop);
+  const webGroup = Boolean(groupId && !hasGroupEngine);
+  const availableCloudModels = React.useMemo<readonly AidtCloudModelOption[]>(() => {
+    const managed = { id: "workspacex-cloud", label: isEn ? "Organization model" : "组织托管云模型", provider: "WorkspaceX" };
+    if (webGroup) return [managed];
+    return providedModels ?? (managedDesktop ? [managed, ...DEFAULT_AIDT_CLOUD_MODELS] : DEFAULT_AIDT_CLOUD_MODELS);
+  }, [providedModels, managedDesktop, webGroup, isEn]);
 
   const stagingStore = React.useMemo(
     () => new AidtOfflineStagingStore({ adapter: new BrowserLocalStorageAidtStagingAdapter() }),
@@ -290,9 +270,9 @@ export function AidtStudioFrame({
   );
 
   const syncAuth: AidtSyncAuthorization | null = React.useMemo(() => {
-    if (!sessionToken || !orgId || !sessionUserId) return null;
+    if (groupId || !sessionToken || !orgId || !sessionUserId) return null;
     return { tenantId: orgId, userId: sessionUserId, syncAuthorized: true, sessionToken };
-  }, [sessionToken, orgId, sessionUserId]);
+  }, [sessionToken, orgId, sessionUserId, groupId]);
 
   const [syncState, setSyncState] = React.useState<CloudSyncState>({
     phase: "idle",
@@ -325,8 +305,16 @@ export function AidtStudioFrame({
   const [selectedCloudModelId, setSelectedCloudModelId] = React.useState<string>(
     () => availableCloudModels[0]?.id ?? "qwen-max",
   );
-  const [activeCloudConfirmation, setActiveCloudConfirmation] =
+  const [confirmedSelection, setActiveCloudConfirmation] =
     React.useState<AidtCloudSelectionConfirmation | null>(null);
+
+  // The project never inherits another group member's model permission.
+  const selectionPolicy = groupId ? wsxModelPolicy : routingPolicy;
+  const groupLocalOnly = !!groupId && selectionPolicy.preset === "local-only";
+  const activeCloudConfirmation = groupLocalOnly ? null : confirmedSelection;
+  React.useEffect(() => {
+    if (groupId) setActiveCloudConfirmation(null);
+  }, [groupId, selectionPolicy.preset]);
 
   React.useEffect(() => {
     setWsxModelPolicy(readCachedModelRoutingPolicy());
@@ -347,7 +335,7 @@ export function AidtStudioFrame({
   // Lazily load runtime policy from GET /v1/runtime/policy when model panel opens;
   // gracefully defaults to "local-only" if offline or unavailable.
   React.useEffect(() => {
-    if (!modelPanelOpen || policyLoaded) return;
+    if (webGroup || !modelPanelOpen || policyLoaded) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -363,6 +351,7 @@ export function AidtStudioFrame({
             : raw;
         const parsed = ModelRoutingPolicySchema.safeParse(candidate);
         if (!cancelled && parsed.success) {
+          if (groupId) setWsxModelPolicy(parsed.data);
           setRoutingPolicy(parsed.data);
         }
       } catch {
@@ -374,7 +363,7 @@ export function AidtStudioFrame({
     return () => {
       cancelled = true;
     };
-  }, [modelPanelOpen, policyLoaded]);
+  }, [modelPanelOpen, policyLoaded, webGroup, groupId]);
 
   const applySyncFailure = React.useCallback(
     (error: unknown) => {
@@ -638,19 +627,17 @@ export function AidtStudioFrame({
 
   React.useEffect(() => {
     const studio = iframeRef.current?.contentWindow;
-    if (!studio || !managedDesktop || !sessionToken || !sessionUserId ||
+    if (groupId || !studio || !managedDesktop || !sessionToken || !sessionUserId ||
       !activeCloudConfirmation?.explicitUserCloudConsent ||
       activeCloudConfirmation.modelId !== "workspacex-cloud" ||
       activeCloudConfirmation.authorizationBinding.userId !== sessionUserId) return;
     return listenForManagedAidtRequests(studio, sessionUserId, sessionToken,
       Boolean(activeCloudConfirmation.explicitPrivacyOverride));
-  }, [managedDesktop, sessionToken, sessionUserId, activeCloudConfirmation, orgId]);
+  }, [managedDesktop, sessionToken, sessionUserId, activeCloudConfirmation, orgId, groupId]);
 
   // Sanitized host -> embedded AIDT iframe cloud policy postMessage bridge.
   // Security invariant: NEVER include sessionToken, cookies, or raw BYOK apiKey.
-  const postCloudPolicyToIframe = React.useCallback(() => {
-    const targetWindow = iframeRef.current?.contentWindow;
-    if (!targetWindow) return;
+  const policyMessage = React.useMemo(() => {
     const isExplicitCloud =
       activeCloudConfirmation !== null &&
       activeCloudConfirmation.explicitUserCloudConsent === true;
@@ -675,7 +662,7 @@ export function AidtStudioFrame({
         isExplicitCloud && cleanBinding
           ? {
               enabled: true as const,
-              preset: routingPolicy.preset,
+              preset: selectionPolicy.preset,
               slotId: "chat.reasoning" as const,
               selectionMode: "explicit-user" as const,
               modelId: activeCloudConfirmation.modelId,
@@ -687,8 +674,14 @@ export function AidtStudioFrame({
             }
           : null,
     };
-    targetWindow.postMessage(message, resolveIframeTargetOrigin());
-  }, [activeCloudConfirmation, routingPolicy.preset]);
+    return message;
+  }, [activeCloudConfirmation, selectionPolicy.preset]);
+
+  const authorizedCloud = React.useRef(policyMessage.cloud);
+  React.useLayoutEffect(() => { authorizedCloud.current = policyMessage.cloud; }, [policyMessage]);
+  const postCloudPolicyToIframe = React.useCallback(() => {
+    iframeRef.current?.contentWindow?.postMessage(policyMessage, resolveIframeTargetOrigin());
+  }, [policyMessage]);
 
   React.useEffect(() => {
     postCloudPolicyToIframe();
@@ -779,16 +772,24 @@ export function AidtStudioFrame({
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const iframeSrc = resolveAidtStudioUrl(
     selectedView,
-    process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
+    groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}` : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
     initialLangRef.current,
-  );
+  ) + (groupId && start && selectedView !== "academy" ? start === "review" ? "#review" : "#step-" + start : "");
   const activeTabId = selectedView === "academy" ? "academy" : "workshop";
-  const backHref = isAuthenticated ? "/home" : "/chat?guest=1";
+  const backHref = projectId ? aidtHref(projectId) : isAuthenticated ? "/aidt" : "/chat?guest=1";
+  React.useLayoutEffect(() => {
+    if (!projectId || !groupId || !sessionToken) return;
+    setGroupFailure(null);
+    return listenForGroupWorkshop(
+      () => iframeRef.current?.contentWindow ?? null, { projectId, groupId, hasGroupEngine }, sessionToken,
+      setGroupFailure, () => window.location.assign(backHref), () => authorizedCloud.current,
+    );
+  }, [projectId, groupId, sessionToken, backHref, iframeSrc, hasGroupEngine]);
   const modelToggleLabel = activeCloudConfirmation
     ? isEn
       ? `Cloud · ${formatVisibilityBadgeEn(activeCloudConfirmation.decision.visibilityBadge, activeCloudConfirmation.decision.visibilityLabel)}`
       : `云端 · ${activeCloudConfirmation.decision.visibilityLabel}`
-    : isEn
+    : webGroup ? (isEn ? "Template · Choose model" : "模板引导 · 选择模型") : isEn
       ? "Model Policy"
       : "模型策略";
   const workbenchTitle = isEn ? "AIDT Studio" : "AIDT Studio";
@@ -803,7 +804,7 @@ export function AidtStudioFrame({
     >
       <header
         data-testid="aidt-studio-topbar"
-        data-aidt-execution-mode={activeCloudConfirmation ? "explicit-cloud" : "local"}
+        data-aidt-execution-mode={activeCloudConfirmation ? "explicit-cloud" : webGroup ? "template" : "local"}
         data-aidt-cloud-model={activeCloudConfirmation?.modelId ?? ""}
         data-storage-authority={
           isAuthenticated ? "cloud-authoritative" : "offline-recovery-staging"
@@ -861,29 +862,6 @@ export function AidtStudioFrame({
               {isEn ? "Session expired" : "授权已失效"}
             </span>
           ) : null}
-
-          <button
-            type="button"
-            aria-expanded={collabOpen}
-            data-testid="aidt-studio-team-collab-toggle"
-            onClick={() => setCollabOpen(true)}
-            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Users aria-hidden className="h-3 w-3 text-primary" />
-            <span>
-              {isEn
-                ? `Team & Share (${collabSummary.memberCount})`
-                : `小组与分享 (${collabSummary.memberCount})`}
-            </span>
-            {collabSummary.pendingInviteCount > 0 ? (
-              <span
-                data-testid="aidt-pending-invite-badge"
-                className="ml-0.5 rounded-full bg-primary px-1.5 text-10 font-semibold text-primary-foreground"
-              >
-                {collabSummary.pendingInviteCount}
-              </span>
-            ) : null}
-          </button>
 
           <button
             type="button"
@@ -979,24 +957,39 @@ export function AidtStudioFrame({
           data-testid="aidt-studio-model-policy-panel"
           className="shrink-0 border-b border-border bg-muted/30 px-4 py-3"
         >
-          <AidtCloudModelSelector
-            policy={routingPolicy}
-            slotId="chat.fast"
+          {groupId && activeCloudConfirmation ? <div className="flex items-center justify-between gap-3 text-13">
+            <span>{isEn ? "Authorized model" : "已授权模型"} · {activeCloudConfirmation.modelId}</span>
+            <Button variant="outline" size="sm" onClick={() => setActiveCloudConfirmation(null)}>
+              {webGroup ? (isEn ? "Return to templates" : "切回模板引导") : (isEn ? "Use local model" : "切回本地模型")}
+            </Button>
+          </div> : groupLocalOnly ? <p className="text-13">{isEn
+            ? "Mode A only uses the local engine. Switch the WorkspaceX model policy to enable cloud selection."
+            : "A 模式仅使用本机引擎。如需使用云端模型，请先更改 WorkspaceX 模型策略。"}</p> : <AidtCloudModelSelector
+            templateDefault={webGroup}
+            policy={selectionPolicy}
+            slotId={groupId ? "chat.reasoning" : "chat.fast"}
             availableCloudModels={availableCloudModels}
             actorUserId={actorUserId}
             authorizationBinding={effectiveAuthorizationBinding}
             cloudAuthorized={isAuthenticated}
             hasLocalAttachment={hasLocalAttachment}
             isSensitiveDoc={isSensitiveDoc}
-            onSelectedModelChange={(nextModelId) =>
-              setSelectedCloudModelId(nextModelId || availableCloudModels[0]?.id || "qwen-max")
-            }
+            onSelectedModelChange={(nextModelId) => {
+              if (groupId) setActiveCloudConfirmation(null);
+              setSelectedCloudModelId(nextModelId || availableCloudModels[0]?.id || "qwen-max");
+            }}
             onConfirmCloudSelection={(selection) => setActiveCloudConfirmation(selection)}
             onSelectLocalDefault={() => setActiveCloudConfirmation(null)}
-          />
+          />}
         </div>
       ) : null}
 
+      {groupFailure && <div role="alert" className="flex items-center justify-between gap-3 bg-warning-tint px-4 py-3 text-13 text-warning-tint-foreground">
+        {groupFailure === 409
+          ? (isEn ? "Another member saved changes. Copy your edits before reloading." : "其他成员已保存更改。请先复制未保存的内容，再重新加载。")
+          : (isEn ? "Cannot sync this group. Check project access and connection." : "无法同步本组工作坊，请检查项目权限及网络连接。")}
+        <Button size="sm" variant="outline" onClick={() => window.location.reload()}>{isEn ? "Reload" : "重新加载"}</Button>
+      </div>}
       <iframe
         ref={iframeRef}
         onLoad={() => {
@@ -1060,25 +1053,6 @@ export function AidtStudioFrame({
           </div>
         </div>
       ) : null}
-      <AidtTeamCollabDrawer
-        open={collabOpen}
-        onClose={() => setCollabOpen(false)}
-        actor={collabActor}
-        isEn={isEn}
-        initialInviteToken={routeInviteToken}
-        initialShareCode={routeShareCode}
-        onSummaryUpdate={setCollabSummary}
-        onWorkshopDataChanged={() => {
-          const frame = iframeRef.current;
-          if (frame) {
-            try {
-              frame.contentWindow?.location.reload();
-            } catch {
-              // Cross-origin fallback ignored
-            }
-          }
-        }}
-      />
     </section>
   );
 }

@@ -217,7 +217,10 @@ const nextConfig = {
   async rewrites() {
     // Keep personal bookmarks canonical; project query links are handled by
     // the same workbench route without losing their project/thread scope.
-    const chatV2BranchRewrites = [{
+    const beforeFiles = [{
+      source: "/aidt-cloud-bridge/:path*",
+      destination: "/api/aidt-cloud/:path*?projectWorkshop=1",
+    }, {
       source: "/chat",
       has: [{ type: "query", key: "thread", value: "(?<threadId>.+)" }],
       missing: [{ type: "query", key: "projectId" }],
@@ -242,8 +245,8 @@ const nextConfig = {
     const apiOrigin = fullstackApiOrigin ?? process.env.CHAT_READ_E2E_API_ORIGIN;
     if (!apiOrigin) {
       return aidtEngineRewrites.length > 0
-        ? { beforeFiles: chatV2BranchRewrites, afterFiles: aidtEngineRewrites }
-        : { beforeFiles: chatV2BranchRewrites };
+        ? { beforeFiles, afterFiles: aidtEngineRewrites }
+        : { beforeFiles };
     }
     const brokenFilesRoute = process.env.FULLSTACK_E2E_BREAK_CONTROLLER === "artifacts";
     const prefix = fullstackApiOrigin ? "/__fullstack_api" : "";
@@ -733,7 +736,7 @@ const nextConfig = {
       has: [{ type: "header", key: "accept", value: "application/json" }],
       destination: `${apiOrigin}/projects`,
     }] : [];
-    return { beforeFiles: [...chatV2BranchRewrites, ...projectsApiRewrites], afterFiles };
+    return { beforeFiles: [...beforeFiles, ...projectsApiRewrites], afterFiles };
   },
 };
 
