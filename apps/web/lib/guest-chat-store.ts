@@ -42,6 +42,12 @@ export function stripThinkTags(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
+// Workshop correlation ids are reserved by Core. Never classify a user's
+// conversation by its title, even when it quotes a workshop instruction.
+function isWorkshopRequest(id: string): boolean {
+  return id.startsWith("aidt-");
+}
+
 function readRecords(storage?: Storage): GuestChatThreadRecord[] {
   const store =
     storage ??
@@ -90,6 +96,7 @@ export function listGuestThreads(
 ): ListPersonalThreadsOut {
   const query = q?.trim().toLowerCase() ?? "";
   const all = readRecords(storage)
+    .filter(rec => !isWorkshopRequest(rec.id))
     .filter((rec) =>
       query === ""
         ? true
@@ -110,6 +117,7 @@ export function getGuestThreadRecord(
   threadId: string,
   storage?: Storage,
 ): GuestChatThreadRecord | null {
+  if (isWorkshopRequest(threadId)) return null;
   return readRecords(storage).find((r) => r.id === threadId) ?? null;
 }
 
@@ -228,6 +236,7 @@ export function syncGuestThreadMessages(
   messages: ReadonlyArray<{ readonly id: string; readonly role: string; readonly content?: unknown }>,
   storage?: Storage,
 ): string {
+  if (isWorkshopRequest(threadId)) return threadId;
   const records = readRecords(storage);
   const now = new Date().toISOString();
   const normalized: GuestChatMessage[] = messages
@@ -333,10 +342,8 @@ export async function hydrateGuestThreadsFromCore(options?: {
       // Remove polluted non-guest / AIDT-internal / test threads that no longer belong to guest-local.
       for (const [id, rec] of Array.from(byId.entries())) {
         const isPolluted =
-          rec.title.startsWith("当前环节：") ||
-          rec.title.startsWith("请根据以下已确认的工作坊六步成果") ||
           id.startsWith("live-stream-proof-") ||
-          id.startsWith("aidt-") ||
+          isWorkshopRequest(id) ||
           (rec.messages.length === 0 && !coreIds.has(id));
         if (isPolluted) {
           byId.delete(id);
@@ -345,7 +352,7 @@ export async function hydrateGuestThreadsFromCore(options?: {
       }
 
       for (const card of cards) {
-        if (!card.id) continue;
+        if (!card.id || isWorkshopRequest(card.id)) continue;
         const cardStatus: "done" | "not-started" = card.status === "done" ? "done" : "not-started";
         const existingRec = byId.get(card.id);
         if (existingRec) {
@@ -403,7 +410,7 @@ export async function hydrateGuestThreadDetailFromCore(
   },
 ): Promise<GetThreadOut | null> {
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
-  if (typeof fetchFn !== "function" || !threadId) return null;
+  if (typeof fetchFn !== "function" || !threadId || isWorkshopRequest(threadId)) return null;
   try {
     const base = (options?.baseUrl ?? "").replace(/\/+$/, "");
     const resp = await fetchFn(`${base}/api/chat/threads/${encodeURIComponent(threadId)}`, {
@@ -477,7 +484,7 @@ export async function summarizeAndApplyGuestThreadTitle(
     readonly storage?: Storage;
   },
 ): Promise<string | null> {
-  if (!threadId || summarizedGuestThreadIds.has(threadId) || summarizingGuestThreadIds.has(threadId)) {
+  if (!threadId || isWorkshopRequest(threadId) || summarizedGuestThreadIds.has(threadId) || summarizingGuestThreadIds.has(threadId)) {
     return null;
   }
   const userMsg = messages.find(

@@ -6,6 +6,9 @@ import {
   fetchLocalMcpTools,
   getGuestThread,
   getGuestThreadRecord,
+  GUEST_CHAT_THREADS_STORAGE_KEY,
+  hydrateGuestThreadDetailFromCore,
+  hydrateGuestThreadsFromCore,
   invokeLocalMcpTool,
   isGuestLocalSession,
   listGuestThreads,
@@ -13,6 +16,7 @@ import {
   setGuestThreadPinned,
   speakWithDigitalHuman,
   stripThinkTags,
+  summarizeAndApplyGuestThreadTitle,
   syncGuestThreadMessages,
   transcribeLocalAudioWav,
 } from "../../lib/guest-chat-store";
@@ -43,6 +47,39 @@ describe("Guest Chat Store, Local Skills, Voice STT/TTS & AG-UI Route (M5)", () 
     if (originalEnv === undefined) delete process.env.WORKSPACEX_CORE_URL;
     else process.env.WORKSPACEX_CORE_URL = originalEnv;
     vi.restoreAllMocks();
+  });
+
+  it("keeps user-authored workshop text but never imports internal AIDT turns from Core", async () => {
+    const storage = createStorage();
+    const title = "当前环节：整理访谈";
+    const { threadId } = createGuestThread(title, storage);
+    syncGuestThreadMessages(threadId, [{ id: "m1", role: "user", content: title }], storage);
+    const cards = [
+      { id: "aidt-internal", title: "Draft interview questions", status: "done" },
+      { id: threadId, title, status: "done" },
+    ];
+    await hydrateGuestThreadsFromCore({
+      storage, force: true, fetchImpl: async () => Response.json({ groups: [{ cards }] }),
+    });
+    expect(getGuestThreadRecord(threadId, storage)?.messages).toHaveLength(1);
+    expect(getGuestThreadRecord("aidt-internal", storage)).toBeNull();
+    expect(listGuestThreads("访谈", storage).groups[0]?.cards.map(c => c.id)).toEqual([threadId]);
+  });
+
+  it("excludes reserved workshop ids even before Core is available", async () => {
+    const storage = createStorage();
+    const id = "aidt-internal";
+    const fetchImpl = vi.fn();
+    syncGuestThreadMessages(id, [{ id: "m", role: "user", content: "Draft a guide" }], storage);
+    expect(storage.length).toBe(0);
+    storage.setItem(GUEST_CHAT_THREADS_STORAGE_KEY, JSON.stringify([{ id, title: "Draft a guide", messages: [] }]));
+    expect(listGuestThreads(null, storage).groups).toEqual([]);
+    expect(getGuestThreadRecord(id, storage)).toBeNull();
+    expect(await hydrateGuestThreadDetailFromCore(id, { storage, fetchImpl })).toBeNull();
+    expect(await summarizeAndApplyGuestThreadTitle(id, [
+      { role: "user", content: "Draft a guide" }, { role: "assistant", content: "Guide" },
+    ], { storage, fetchImpl })).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("manages local guest threads in Storage without NestJS calls", () => {
