@@ -32,7 +32,9 @@ import {
   Inject,
   Param,
   Post,
+  Query,
   Req,
+  Res,
 } from "@nestjs/common";
 import { projectInvitation as C } from "@repo/contracts";
 import type { z } from "zod";
@@ -86,6 +88,7 @@ import { assertPrincipal } from "../../domain/principal";
 import { CurrentPrincipal } from "../current-principal.decorator";
 import { ContractValidationError, ZodBodyPipe } from "../pipes/zod-body.pipe";
 import { Public } from "../public.decorator";
+import { pendingVerificationSetCookie } from "../pending-verification-cookie";
 
 /** 导出，供 `contract-single-source.test.ts` 断言与契约是**同一个对象**而非长得像。 */
 export const CREATE_PROJECT_INVITATIONS_SCHEMA = C.operations.createProjectInvitations.in;
@@ -346,6 +349,8 @@ export class ProjectInvitationController {
   @Post(C.operations.activateProjectInvitation.path)
   async activate(
     @Body(new ZodBodyPipe(ACTIVATE_PROJECT_INVITATION_SCHEMA)) body: ActivateBody,
+    @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void },
+    @Query("entry") entry?: string,
   ): Promise<z.infer<typeof C.operations.activateProjectInvitation.out>> {
     try {
       const out = await activateProjectInvitation(
@@ -355,6 +360,10 @@ export class ProjectInvitationController {
           sessions: this.sessions,
           tokens: this.tokens,
           verificationTokens: this.verificationTokens,
+          // Same HttpOnly proof as self-service registration. No session until email verification.
+          onVerificationPending: entry === "aidt" ? proof => {
+            response.setHeader("Set-Cookie", pendingVerificationSetCookie(proof, process.env.NODE_ENV === "production"));
+          } : undefined,
           provenance: this.provenance,
           log: this.log,
         },

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Cpu, ExternalLink, Globe, X } from "lucide-react";
 import type {
   AidtCloudAuthorizationBinding,
   AidtCloudVisibilityBadge,
@@ -45,10 +45,8 @@ import {
   syncLocalAidtWorkshopsToCloud,
 } from "@/features/aidt/lib/aidt-studio-cloud-sync";
 import { AidtCloudSyncReconciler } from "@/features/aidt/lib/aidt-sync-conflict-resolver";
-import {
-  AidtTeamCollabDrawer,
-  type AidtCollabActor,
-} from "@/features/aidt/components/aidt-team-collab-drawer";
+import { listenForGroupWorkshop, type AidtGroupScope } from "../lib/aidt-group-bridge";
+import { aidtHref } from "../lib/project-aidt";
 
 const STUDIO_VIEWS = [
   { id: "workshop", labelZh: "工作坊", labelEn: "Workshop" },
@@ -80,6 +78,8 @@ type PendingAidtConflict = ClaimLocalBundleResponseValue["conflicts"][number] & 
 };
 
 export interface AidtStudioFrameProps {
+  readonly groupScope?: AidtGroupScope;
+  readonly start?: string;
   readonly initialView?: string | null;
   readonly availableCloudModels?: readonly AidtCloudModelOption[];
   readonly authorizationBinding?: AidtCloudAuthorizationBinding;
@@ -223,6 +223,8 @@ export function formatWsxModelPolicySync(
 }
 
 export function AidtStudioFrame({
+  groupScope,
+  start,
   initialView,
   availableCloudModels: providedModels,
   authorizationBinding,
@@ -236,36 +238,10 @@ export function AidtStudioFrame({
 
   const searchParams = useSearchParams();
   const routeView = searchParams?.get("view") ?? initialView ?? null;
-  const routeInviteToken = searchParams?.get("invite") ?? null;
-  const routeShareCode = searchParams?.get("share") ?? null;
   const [selectedView, setSelectedView] = React.useState<string | null>(routeView);
-  const [collabOpen, setCollabOpen] = React.useState<boolean>(
-    Boolean(routeInviteToken || routeShareCode),
-  );
-  const [collabSummary, setCollabSummary] = React.useState<{
-    memberCount: number;
-    pendingInviteCount: number;
-  }>({ memberCount: 1, pendingInviteCount: 0 });
-
   const sessionCtx = useOptionalSession();
-  const collabActor = React.useMemo<AidtCollabActor>(() => {
-    const s = sessionCtx?.status === "authenticated" ? sessionCtx.session : null;
-    if (s) {
-      const extra = s as unknown as { displayName?: string; email?: string; name?: string };
-      const email = extra.email?.trim() || `${s.userId}@workspacex.local`;
-      const name =
-        extra.displayName?.trim() ||
-        extra.name?.trim() ||
-        (extra.email ? extra.email.split("@")[0] : "") ||
-        (isEn ? "Team Member" : "小组成员");
-      return { userId: s.userId, name, email };
-    }
-    return {
-      userId: "aidt-host-owner",
-      name: isEn ? "Group Admin" : "小组管理员",
-      email: "owner@workspacex.local",
-    };
-  }, [sessionCtx, isEn]);
+  const [groupFailure, setGroupFailure] = React.useState<number | null>(null);
+  const { projectId, groupId } = groupScope ?? {};
   const isAuthStatus = sessionCtx?.status === "authenticated";
   const rawSessionToken = isAuthStatus ? sessionCtx.session?.sessionToken?.trim() || null : null;
   const isGuestSession = rawSessionToken === "guest-local-offline";
@@ -276,7 +252,7 @@ export function AidtStudioFrame({
   const isAuthenticated = Boolean(sessionToken && orgId);
   // The desktop engine also lists pre-login and other local-only workshops.
   // Never auto-claim that directory on sign-in or network recovery.
-  const autoSync = isAuthenticated && process.env.NEXT_PUBLIC_EDITION !== "local";
+  const autoSync = !groupId && isAuthenticated && process.env.NEXT_PUBLIC_EDITION !== "local";
 
   const managedDesktop = isAuthenticated && process.env.NEXT_PUBLIC_EDITION === "local" &&
     typeof window !== "undefined" && ["127.0.0.1", "localhost"].includes(window.location.hostname);
@@ -290,9 +266,9 @@ export function AidtStudioFrame({
   );
 
   const syncAuth: AidtSyncAuthorization | null = React.useMemo(() => {
-    if (!sessionToken || !orgId || !sessionUserId) return null;
+    if (groupId || !sessionToken || !orgId || !sessionUserId) return null;
     return { tenantId: orgId, userId: sessionUserId, syncAuthorized: true, sessionToken };
-  }, [sessionToken, orgId, sessionUserId]);
+  }, [sessionToken, orgId, sessionUserId, groupId]);
 
   const [syncState, setSyncState] = React.useState<CloudSyncState>({
     phase: "idle",
@@ -779,11 +755,19 @@ export function AidtStudioFrame({
   // Never include sessionToken or auth credentials in the iframe URL or DOM attributes.
   const iframeSrc = resolveAidtStudioUrl(
     selectedView,
-    process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
+    groupId ? `/_aidt/index.html?groupId=${encodeURIComponent(groupId)}` : process.env.NEXT_PUBLIC_AIDT_STUDIO_URL,
     initialLangRef.current,
-  );
+  ) + (groupId && start && selectedView !== "academy" ? start === "review" ? "#review" : "#step-" + start : "");
   const activeTabId = selectedView === "academy" ? "academy" : "workshop";
-  const backHref = isAuthenticated ? "/home" : "/chat?guest=1";
+  const backHref = projectId ? aidtHref(projectId) : isAuthenticated ? "/aidt" : "/chat?guest=1";
+  React.useLayoutEffect(() => {
+    if (!projectId || !groupId || !sessionToken) return;
+    setGroupFailure(null);
+    return listenForGroupWorkshop(
+      () => iframeRef.current?.contentWindow ?? null, { projectId, groupId }, sessionToken,
+      setGroupFailure, () => window.location.assign(backHref),
+    );
+  }, [projectId, groupId, sessionToken, backHref, iframeSrc]);
   const modelToggleLabel = activeCloudConfirmation
     ? isEn
       ? `Cloud · ${formatVisibilityBadgeEn(activeCloudConfirmation.decision.visibilityBadge, activeCloudConfirmation.decision.visibilityLabel)}`
@@ -861,29 +845,6 @@ export function AidtStudioFrame({
               {isEn ? "Session expired" : "授权已失效"}
             </span>
           ) : null}
-
-          <button
-            type="button"
-            aria-expanded={collabOpen}
-            data-testid="aidt-studio-team-collab-toggle"
-            onClick={() => setCollabOpen(true)}
-            className="inline-flex items-center gap-1 rounded-control border border-border bg-card px-2 py-0.5 text-11 font-medium text-card-foreground transition-colors duration-fast ease-fast hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Users aria-hidden className="h-3 w-3 text-primary" />
-            <span>
-              {isEn
-                ? `Team & Share (${collabSummary.memberCount})`
-                : `小组与分享 (${collabSummary.memberCount})`}
-            </span>
-            {collabSummary.pendingInviteCount > 0 ? (
-              <span
-                data-testid="aidt-pending-invite-badge"
-                className="ml-0.5 rounded-full bg-primary px-1.5 text-10 font-semibold text-primary-foreground"
-              >
-                {collabSummary.pendingInviteCount}
-              </span>
-            ) : null}
-          </button>
 
           <button
             type="button"
@@ -997,6 +958,12 @@ export function AidtStudioFrame({
         </div>
       ) : null}
 
+      {groupFailure && <div role="alert" className="flex items-center justify-between gap-3 bg-warning-tint px-4 py-3 text-13 text-warning-tint-foreground">
+        {groupFailure === 409
+          ? (isEn ? "Another member saved changes. Copy your edits before reloading." : "其他成员已保存更改。请先复制未保存的内容，再重新加载。")
+          : (isEn ? "Cannot sync this group. Check project access and connection." : "无法同步本组工作坊，请检查项目权限及网络连接。")}
+        <Button size="sm" variant="outline" onClick={() => window.location.reload()}>{isEn ? "Reload" : "重新加载"}</Button>
+      </div>}
       <iframe
         ref={iframeRef}
         onLoad={() => {
@@ -1060,25 +1027,6 @@ export function AidtStudioFrame({
           </div>
         </div>
       ) : null}
-      <AidtTeamCollabDrawer
-        open={collabOpen}
-        onClose={() => setCollabOpen(false)}
-        actor={collabActor}
-        isEn={isEn}
-        initialInviteToken={routeInviteToken}
-        initialShareCode={routeShareCode}
-        onSummaryUpdate={setCollabSummary}
-        onWorkshopDataChanged={() => {
-          const frame = iframeRef.current;
-          if (frame) {
-            try {
-              frame.contentWindow?.location.reload();
-            } catch {
-              // Cross-origin fallback ignored
-            }
-          }
-        }}
-      />
     </section>
   );
 }

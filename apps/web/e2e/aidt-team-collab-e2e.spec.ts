@@ -1,104 +1,72 @@
-import { test, expect } from "@playwright/test";
-import * as fs from "node:fs";
-import * as path from "node:path";
+import { randomUUID } from "node:crypto";
+import { test, expect, type Page } from "@playwright/test";
+import { FULLSTACK_E2E } from "./fullstack-smoke-fixture";
 
-/**
- * Live Multi-User AIDT Cloud Collaboration E2E (Invite -> Accept -> Admin Edit -> Data Sharing)
- */
-const SCREENSHOT_DIR =
-  process.env.E2E_SCREENSHOT_DIR ||
-  path.resolve(process.cwd(), "test-results/aidt-team-collab");
+async function login(page: Page, owner: boolean) {
+  await page.goto("/login");
+  await page.getByTestId("login-email").fill(owner ? FULLSTACK_E2E.collaborationAdminEmail : FULLSTACK_E2E.collaborationMemberEmail);
+  await page.getByTestId("login-password").fill(owner ? FULLSTACK_E2E.collaborationAdminPassword : FULLSTACK_E2E.collaborationMemberPassword);
+  await page.getByTestId("login-submit").click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/aidt");
+  await expect(page.getByTestId("aidt-home")).toBeVisible();
+}
 
-test.describe("AIDT Multi-User Cloud Collaboration E2E (Invite, Accept, Admin Edit & Share)", () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  });
+// Run with the isolated fullstack fixture and the built embedded Studio.
+test("project membership and independent AIDT workshops across two signed-in browsers", async ({ page, browser, baseURL }) => {
+  test.setTimeout(180_000);
+  const name = "AIDT QA " + randomUUID().slice(0, 8);
+  await login(page, true);
+  await page.getByTestId("aidt-new").click();
+  await page.getByTestId("project-new-name").fill(name);
+  await page.getByTestId("project-new-create").click();
+  await expect(page.getByTestId("aidt-project-groups")).toBeVisible();
+  await page.getByRole("link", { name: "项目成员", exact: true }).click();
+  const org = page.getByTestId("aidt-invite-from-org");
+  await org.getByRole("searchbox").fill(FULLSTACK_E2E.collaborationMemberEmail);
+  const memberOption = org.getByRole("checkbox", { name: FULLSTACK_E2E.collaborationMemberEmail });
+  await memberOption.check();
+  await org.getByRole("button", { name: /加入项目/ }).click();
+  await expect(memberOption).toHaveCount(0);
+  await expect(page.getByTestId("aidt-invite-by-link")).toBeVisible();
+  await page.getByRole("link", { name: "项目小组" }).click();
+  const card = (p: Page, group: string) => p.getByRole("listitem").filter({ has: p.getByRole("heading", { name: group, exact: true }) });
+  for (const group of ["访谈组", "观察组"]) {
+    await page.getByRole("button", { name: "新建小组" }).click();
+    await page.getByRole("dialog").getByLabel("小组名称").fill(group);
+    await page.getByRole("dialog").getByRole("button", { name: "保存" }).click();
+    await expect(card(page, group)).toBeVisible();
+  }
 
-  test("Admin invites teammate, teammate accepts & receives live data, admin edits member, and enables share link", async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
+  const open = async (p: Page, group: string) => {
+    await card(p, group).getByRole("link", { name: "进入工作坊" }).click();
+    const frame = p.frameLocator('[data-testid="aidt-studio-iframe"]');
+    await frame.locator('.dt-hex-btn[data-step="0"]').click();
+    await expect(p.getByTestId("aidt-studio-team-collab-toggle")).toHaveCount(0);
+    await expect(frame.locator("#chat-input")).toBeVisible();
+    return frame;
+  };
+  const member = await browser.newPage({ baseURL });
+  try {
+    await login(member, false);
+    await member.getByRole("link").filter({ hasText: name }).click();
+    await card(member, "访谈组").getByRole("button", { name: "加入小组" }).click();
+    const frame = await open(member, "访谈组");
+    const input = "设计任务 " + name + "。居民在社区食堂排队时看不清菜单，经常需要反复询问。";
+    await frame.locator("#chat-input").fill(input);
+    const saved = member.waitForResponse(r => r.url().includes("/steps/0/message"));
+    await frame.locator("#chat-input").press("Enter");
+    expect((await saved).ok()).toBeTruthy();
 
-    const baseUrl = process.env.PLAYWRIGHT_BASE_URL || "";
-    await page.goto(`${baseUrl}/aidt?guest=1`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("aidt-studio-team-collab-toggle")).toBeVisible({
-      timeout: 25_000,
-    });
-
-    // 1. Open Team & Share Drawer
-    await page.getByTestId("aidt-studio-team-collab-toggle").click();
-    await expect(page.getByTestId("aidt-team-collab-drawer")).toBeVisible();
-    await expect(page.getByTestId("aidt-collab-members-panel")).toBeVisible();
-    await page.waitForTimeout(400);
-    await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "aidt-collab-01-members-admin.png"),
-      fullPage: false,
-    });
-
-    // 2. Switch to Invites tab -> Admin sends invite to Bob
-    await page.getByTestId("aidt-collab-tab-invites").click();
-    await page.getByTestId("aidt-invite-email-input").fill("bob@aidt-team.edu");
-    await page.getByTestId("aidt-invite-name-input").fill("Bob 队员");
-    await page.getByTestId("aidt-send-invite-btn").click();
-    await expect(page.getByTestId("aidt-collab-notice")).toContainText("加入码");
-    await page.waitForTimeout(400);
-    await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "aidt-collab-02-invite-sent.png"),
-      fullPage: false,
-    });
-
-    // Extract the 6-char invite code from the notice text & accept via API as Bob
-    const noticeText = await page.getByTestId("aidt-collab-notice").innerText();
-    const codeMatch = /[A-Z0-9]{6}/.exec(noticeText);
-    expect(codeMatch).not.toBeNull();
-    const inviteCode = codeMatch![0]!;
-
-    const acceptRes = await page.request.post(
-      `${baseUrl}/api/aidt-cloud/invitations/${encodeURIComponent(inviteCode)}/accept`,
-      {
-        headers: {
-          "x-aidt-actor-id": "e2e-bob",
-          "x-aidt-actor-name": "Bob 队员",
-          "x-aidt-actor-email": "bob@aidt-team.edu",
-        },
-        data: {},
-      },
-    );
-    expect(acceptRes.ok()).toBe(true);
-    const acceptBody = (await acceptRes.json()) as {
-      ok: boolean;
-      workshop?: { id: string; title: string };
-    };
-    expect(acceptBody.ok).toBe(true);
-    expect(acceptBody.workshop?.id).toBeTruthy();
-
-    // 3. Refresh Members tab -> Bob now appears -> Admin edits Bob's name & promotes role
-    await page.getByTestId("aidt-collab-tab-members").click();
-    await page.getByTestId("aidt-collab-refresh-btn").click();
-    await expect(page.getByTestId("aidt-collab-members-panel")).toContainText("Bob 队员");
-
-    const editBtns = page.locator('[data-testid^="aidt-edit-member-btn-"]');
-    await editBtns.last().click();
-    await page.getByTestId("aidt-edit-member-name-input").fill("Bob（副组长）");
-    await page.getByTestId("aidt-edit-member-role-select").selectOption("admin");
-    await page.getByTestId("aidt-save-member-edit-btn").click();
-    await expect(page.getByTestId("aidt-collab-members-panel")).toContainText("Bob（副组长）");
-    await page.waitForTimeout(400);
-    await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "aidt-collab-03-member-edited.png"),
-      fullPage: false,
-    });
-
-    // 4. Switch to Data Share tab -> enable link_edit sharing & verify live activity feed
-    await page.getByTestId("aidt-collab-tab-share").click();
-    await page.getByTestId("aidt-share-mode-link_edit").click();
-    await expect(page.getByTestId("aidt-share-url-input")).toBeVisible();
-    await expect(page.getByTestId("aidt-collab-activity-feed")).toContainText("Bob");
-    await page.waitForTimeout(400);
-    await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "aidt-collab-04-data-share-live.png"),
-      fullPage: false,
-    });
-  });
+    const first = await open(page, "访谈组");
+    await expect(first.locator("body")).toContainText(input);
+    await page.getByTestId("aidt-studio-back").click();
+    const second = await open(page, "观察组");
+    await expect(second.locator("body")).not.toContainText(input);
+    await member.goto(page.url());
+    await expect(member.getByTestId("aidt-project-groups").getByRole("alert")).toBeVisible();
+    await expect(member.getByTestId("aidt-studio-iframe")).toHaveCount(0);
+  } finally {
+    await member.close();
+  }
 });

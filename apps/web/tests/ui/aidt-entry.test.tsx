@@ -36,10 +36,10 @@ it("has its own AIDT list and entry, showing only the special profile", async ()
   expect(screen.getByTestId("aidt-new")).toBeVisible();
 });
 it.each([
-  ["review", "/aidt/p2?view=review"],
-  ["aidt-step-2", "/aidt/p2?step=2"],
-  ["aidt-step-7", "/aidt/p2?step=6&tool=report&summary=1"],
-])("selects a real group before opening %s from the workshop home", async (entry, href) => {
+  ["review", "/aidt/p2?start=review"],
+  ["aidt-step-2", "/aidt/p2?start=2"],
+  ["aidt-step-7", "/aidt/p2?start=7"],
+])("selects a project before choosing a group for %s from the workshop home", async (entry, href) => {
   api.groups.mockResolvedValue([special, { ...special, id: "p2", name: "交通设计" }].map(project => ({ project, members: [] })));
   render(<AidtHome />);
   await screen.findByTestId("aidt-project-p2");
@@ -48,7 +48,7 @@ it.each([
   expect(screen.getAllByTestId(/^aidt-step-[1-7]$/)).toHaveLength(7);
   expect(screen.queryByText(/^已完成|^待确认$/)).toBeNull();
   fireEvent.click(entry === "review" ? screen.getAllByRole("button", { name: "成果回顾" })[0]! : screen.getByTestId(entry));
-  const picker = within(screen.getByRole("dialog", { name: "选择小组" }));
+  const picker = within(screen.getByRole("dialog", { name: "选择项目" }));
   expect(picker.getByRole("link", { name: "交通设计" })).toHaveAttribute("href", href);
   expect(picker.getByRole("link", { name: "食堂设计" })).toBeVisible();
 });
@@ -59,9 +59,10 @@ it("finds a group by member in the destination picker and restores the complete 
   ]);
   render(<AidtHome />);
   await screen.findByTestId("aidt-project-p2");
+  (screen.getByTestId("aidt-steps-disclosure") as HTMLDetailsElement).open = true;
   fireEvent.click(screen.getByRole("button", { name: "项目总览" }));
   const picker = within(screen.getByRole("dialog"));
-  const search = picker.getByRole("searchbox", { name: "查找目标小组" });
+  const search = picker.getByRole("searchbox", { name: "查找目标项目" });
   fireEvent.change(search, { target: { value: "学生乙" } });
   expect(picker.getByRole("link")).toHaveAttribute("href", "/aidt/p2");
   fireEvent.click(picker.getByRole("button", { name: "清除搜索" }));
@@ -81,7 +82,7 @@ it("uses atomic AIDT creation and retries its readback without creating or taggi
   await screen.findByRole("alert");
   expect(api.push).not.toHaveBeenCalled();
   expect(screen.getByTestId("project-new-name")).toBeDisabled();
-  expect(screen.getByRole("button", { name: "重试打开小组" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "重试打开项目" })).toBeEnabled();
   fireEvent.click(screen.getByTestId("project-new-create"));
   await waitFor(() => expect(api.push).toHaveBeenCalledWith("/aidt/p1"));
   expect(api.create).toHaveBeenCalledTimes(1);
@@ -103,11 +104,10 @@ it("refuses ordinary projects and requires the existing membership guard even wh
 it("opens archived AIDT projects as readonly while retaining the native project ID", async () => {
   api.overview.mockResolvedValue({ projectId: "p1", name: "食堂设计", status: "archived", kind: "general" });
   render(<AidtProjectWorkspace projectId="p1" />);
-  await screen.findByTestId("six-step-workspace");
-  expect(api.workspace).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: "p1", sub: "aidt", canWrite: false }));
+  await screen.findByTestId("aidt-project-groups");
+  expect(api.workspace).not.toHaveBeenCalled();
   expect(screen.queryByTestId("native-group-roster")).toBeNull();
-  fireEvent.click(screen.getByTestId("aidt-project-settings"));
-  expect(await screen.findByTestId("native-group-roster")).toHaveAttribute("data-readonly", "true");
+  expect(screen.getByRole("link", {name: "项目成员"})).toHaveAttribute("href", "/aidt/p1?members=1");
 });
 
 it("allows a consultant to create without exposing course management", async () => {
@@ -125,11 +125,11 @@ it("allows a consultant to create without exposing course management", async () 
   expect(api.tag).not.toHaveBeenCalled();
 });
 
-it("describes the real project boundary as one learning group rather than a fake internal groupId", async () => {
+it("describes the real project before creating its groups", async () => {
   api.groups.mockResolvedValue([]);
   render(<AidtHome />);
-  expect(await screen.findByTestId("aidt-home-empty")).toHaveTextContent("请为每个学习小组分别创建空间，再添加组员。");
-  expect(screen.getByRole("button", { name: "新建小组空间" })).toBeVisible();
+  expect(await screen.findByTestId("aidt-home-empty")).toHaveTextContent("新建项目后，可以邀请成员并创建多个小组。");
+  expect(screen.getByRole("button", { name: "新建项目" })).toBeVisible();
 });
 
 it("allows the active administrator role to create groups, matching current server rules", async () => {
@@ -157,7 +157,7 @@ it("blocks management-only overview fallback before teaching content loads", asy
 it("workspace roster dependency failures can retry without masquerading as denied membership", async () => {
   api.membership.mockRejectedValueOnce(new ApiError(403,"NO_PROJECT_ROLE","NO_PROJECT_ROLE"));
   render(<AidtProjectWorkspace projectId="p1" />);await screen.findByTestId("aidt-project-error");expect(screen.queryByTestId("aidt-access-denied")).toBeNull();expect(api.workspace).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button",{name:"重试"}));expect(await screen.findByTestId("six-step-workspace")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"重试"}));expect(await screen.findByTestId("aidt-project-groups")).toBeVisible();
 });
 it("does not read the home or workspace when the optional module is disabled", () => {
   aidtConfig.enabled = false;render(<><AidtHome /><AidtProjectWorkspace projectId="p1" /></>);
@@ -176,12 +176,12 @@ it("creates a group with one name field and postpones the research topic", async
   const courses = screen.getByTestId("aidt-course-disclosure") as HTMLDetailsElement;
   expect(courses.open).toBe(false);
   fireEvent.click(screen.getByTestId("aidt-new"));
-  expect(screen.getByRole("dialog")).toHaveTextContent("研究主题稍后一起讨论");
+  expect(screen.getByRole("dialog")).toHaveTextContent("每个小组独立开展 AIDT 工作坊");
   expect(screen.getAllByRole("textbox")).toHaveLength(1);
-  expect(screen.getByRole("textbox", { name: "小组名称" })).toHaveAttribute("placeholder", "例如：第三组");
-  expect(screen.getByRole("button", { name: "创建小组" })).toBeDisabled();
-  fireEvent.change(screen.getByRole("textbox", { name: "小组名称" }), { target: { value: "第三组" } });
-  fireEvent.click(screen.getByRole("button", { name: "创建小组" }));
+  expect(screen.getByRole("textbox", { name: "项目名称" })).toHaveAttribute("placeholder", "例如，校园服务设计");
+  expect(screen.getByRole("button", { name: "创建项目" })).toBeDisabled();
+  fireEvent.change(screen.getByRole("textbox", { name: "项目名称" }), { target: { value: "第三组" } });
+  fireEvent.click(screen.getByRole("button", { name: "创建项目" }));
   await waitFor(() => expect(api.push).toHaveBeenCalledWith("/aidt/p1"));
   expect(api.create).toHaveBeenCalledWith({orgId:"o1",name:"第三组",kind:"general",blueprintVersionId:null,profile:"aidt"});
 });

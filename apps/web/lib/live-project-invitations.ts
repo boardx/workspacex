@@ -162,8 +162,8 @@ export function parseEmailList(text: string): string[] {
 }
 
 /** 匿名调用：显式不带 bearer（避免旧会话头污染）。 */
-export function activateInvitation(input: ActivateInvitationIn): Promise<ActivateInvitationOut> {
+export function activateInvitation(input: ActivateInvitationIn, entry?: "aidt"): Promise<ActivateInvitationOut> {
   return apiRequest<ActivateInvitationOut>(ops.activateProjectInvitation.path, {
-    method: "POST", body: input, sessionToken: null,
+    method: "POST", body: input, sessionToken: null, ...(entry ? { query: { entry } } : {}),
   });
 }

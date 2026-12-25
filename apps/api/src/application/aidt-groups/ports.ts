@@ -1,0 +1,24 @@
+import type { AidtGroupSummary, AidtGroupWorkshop } from "@repo/contracts/aidt-groups";
+import type { Principal } from "../../domain/principal";
+import type { IdentityRepository } from "../identity/ports";
+import type { Guarded } from "../security/permission-filter";
+
+export type GroupActor = Principal & { projectId: string };
+export type GroupRow = Omit<AidtGroupSummary, "canOpen">;
+export type GroupDetail = { workshop: AidtGroupWorkshop | null; projectName: string; memberNames: string[] };
+
+export interface GroupTransaction {
+  identity: IdentityRepository;
+  project: { writable: boolean } | null;
+  summaries(groupId?: string): Promise<Guarded<GroupRow[]>>;
+  detail(groupId: string): Promise<Guarded<GroupDetail>>;
+  assignment(userId: string): Promise<string | null>;
+  validateMembers(groupId: string, ids: string[]): Promise<"ok" | "invalid" | "conflict">;
+  create(groupId: string, name: string): Promise<void>;
+  setMembers(groupId: string, ids: string[], initial: boolean): Promise<void>;
+  save(groupId: string, revision: number, workshop: AidtGroupWorkshop): Promise<boolean>;
+}
+
+export interface AidtGroupRepository {
+  inProject<T>(actor: GroupActor, write: boolean, run: (tx: GroupTransaction) => Promise<T>): Promise<T>;
+}

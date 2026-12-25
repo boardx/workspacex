@@ -447,7 +447,7 @@ function createEmptyStep(_stepIndex: number): CloudStepState {
   };
 }
 
-function createStarterWorkshop(): CloudWorkshop {
+export function createStarterWorkshop(): CloudWorkshop {
   const now = new Date().toISOString();
   return {
     id: "ws-cloud-starter",
@@ -600,12 +600,14 @@ export function buildWorkshopReportMarkdown(ws: CloudWorkshop): string {
   return lines.join("\n");
 }
 
-class CloudAidtWorkshopStore {
+export class CloudAidtWorkshopStore {
   private workshops = new Map<string, CloudWorkshop>();
   private activeId: string;
 
-  constructor() {
-    const starter = createStarterWorkshop();
+  constructor(
+    starter = createStarterWorkshop(),
+    private readonly cleanArtifact: (html: string) => string = (html) => html,
+  ) {
     this.workshops.set(starter.id, starter);
     this.activeId = starter.id;
   }
@@ -846,7 +848,7 @@ class CloudAidtWorkshopStore {
               const idx = Number((item as { index: unknown }).index);
               const html = String((item as { html: unknown }).html ?? "");
               if (Number.isInteger(idx) && ARTIFACT_OWNER[idx] === stepIndex) {
-                ws.artifacts.saved[idx] = html;
+                ws.artifacts.saved[idx] = this.cleanArtifact(html);
               }
             }
           }
@@ -1025,9 +1027,10 @@ class CloudAidtWorkshopStore {
           const idx = Number((item as { index: unknown }).index);
           const html = String((item as { html: unknown }).html ?? "");
           if (Number.isInteger(idx) && ARTIFACT_OWNER[idx] === stepIndex) {
-            ws.artifacts.drafts[idx] = html;
+            const cleaned = this.cleanArtifact(html);
+            ws.artifacts.drafts[idx] = cleaned;
             // Studio renders and exports the saved card after each explicit sync.
-            ws.artifacts.saved[idx] = html;
+            ws.artifacts.saved[idx] = cleaned;
           }
         }
       }
@@ -1059,7 +1062,7 @@ class CloudAidtWorkshopStore {
     const ws = this.workshops.get(id);
     if (!ws) return null;
     if (ARTIFACT_OWNER[artifactIdx] === undefined) return null;
-    ws.artifacts.saved[artifactIdx] = html;
+    ws.artifacts.saved[artifactIdx] = this.cleanArtifact(html);
     ws.updatedAt = new Date().toISOString();
     return { workshop: ws, ownerStep: ARTIFACT_OWNER[artifactIdx] ?? 0 };
   }

@@ -1,0 +1,149 @@
+import { randomUUID } from "node:crypto";
+import {
+  AIDT_GROUP_MEMBER_LIMIT, AidtGroupParams, operations,
+  type AidtGroupError, type AidtGroupSummary,
+} from "@repo/contracts/aidt-groups";
+import { authorize } from "../identity/authorize";
+import { discloseDecided, isDisclosed, type Guarded } from "../security/permission-filter";
+import type { AidtGroupRepository, GroupActor, GroupTransaction } from "./ports";
+
+export class AidtGroupServiceError extends Error {
+  constructor(readonly reasonCode: AidtGroupError) { super(reasonCode); }
+}
+function fail(code: AidtGroupError): never { throw new AidtGroupServiceError(code); }
+
+type Access = {
+  tx: GroupTransaction;
+  owner: boolean;
+  unwrap<T>(value: Guarded<T>): T;
+  summaries(id?: string): Promise<AidtGroupSummary[]>;
+  group(id: string): Promise<AidtGroupSummary>;
+};
+
+function sameMembers(current: string[], received: string[]) {
+  const previous = new Set(received);
+  return current.length === received.length && current.every(id => previous.has(id));
+}
+
+async function checkMembers(tx: GroupTransaction, id: string, members: string[]) {
+  if (members.length > AIDT_GROUP_MEMBER_LIMIT) fail("AIDT_GROUP_MEMBER_CONFLICT");
+  const verdict = await tx.validateMembers(id, members);
+  if (verdict === "invalid") fail("AIDT_GROUP_INVALID");
+  if (verdict === "conflict") fail("AIDT_GROUP_MEMBER_CONFLICT");
+}
+
+export class AidtGroupsService {
+  constructor(private readonly repo: AidtGroupRepository, private readonly enabled: () => boolean) {}
+
+  private async access<T>(actor: GroupActor, write: boolean, fn: (access: Access) => Promise<T>) {
+    if (!this.enabled()) fail("AIDT_GROUP_NOT_FOUND");
+    if (!AidtGroupParams.shape.projectId.safeParse(actor.projectId).success) fail("AIDT_GROUP_INVALID");
+    try {
+      return await this.repo.inProject(actor, write, async tx => {
+        if (!tx.project) fail("AIDT_GROUP_NOT_FOUND");
+        const standing = await tx.identity.findNonWorkshopStanding(actor.userId, actor.projectId, actor.orgId);
+        if (!standing?.memberRole) fail("AIDT_GROUP_NOT_FOUND");
+        const owner = standing.memberRole === "owner";
+        const auth = { repo: tx.identity, ids: { next: () => randomUUID() } };
+        const scope = { ...actor, object: { kind: "project" as const, id: actor.projectId } };
+        const read = await authorize(auth, { ...scope, action: "read.published" });
+        if (!read.allowed) fail("AIDT_GROUP_NOT_FOUND");
+        // Match the native AIDT stage editor's general-project write action.
+        if (write && (!tx.project.writable || !(await authorize(auth, { ...scope, action: "content.renameFile" })).allowed)) {
+          fail("AIDT_GROUP_FORBIDDEN");
+        }
+        function unwrap<V>(value: Guarded<V>): V {
+          const result = discloseDecided(value, read);
+          if (!isDisclosed(result)) fail("AIDT_GROUP_NOT_FOUND");
+          return result.payload;
+        }
+        const summaries = async (id?: string) => unwrap(await tx.summaries(id)).map(row => ({
+          ...row, canOpen: owner || row.memberIds.includes(actor.userId),
+        }));
+        const group = async (id: string) => {
+          if (!AidtGroupParams.shape.groupId.safeParse(id).success) fail("AIDT_GROUP_INVALID");
+          return (await summaries(id))[0] ?? fail("AIDT_GROUP_NOT_FOUND");
+        };
+        return fn({ tx, owner, unwrap, summaries, group });
+      });
+    } catch (error) {
+      if (error instanceof AidtGroupServiceError) throw error;
+      fail("AIDT_GROUP_UNAVAILABLE");
+    }
+  }
+
+  list(actor: GroupActor) {
+    return this.access(actor, false, async ({ summaries }) => ({ groups: await summaries() }));
+  }
+
+  async create(actor: GroupActor, raw: unknown) {
+    const input = operations.create.in.safeParse(raw);
+    if (!input.success) fail("AIDT_GROUP_INVALID");
+    return this.access(actor, true, async ({ tx, owner, group }) => {
+      const { memberIds, name } = input.data;
+      if (!owner && memberIds?.some(id => id !== actor.userId)) fail("AIDT_GROUP_FORBIDDEN");
+      const ids = owner ? memberIds ?? (await tx.assignment(actor.userId) ? [] : [actor.userId]) : [actor.userId];
+      const id = `ws-${randomUUID()}`;
+      await checkMembers(tx, id, ids);
+      await tx.create(id, name);
+      await tx.setMembers(id, ids, true);
+      return { group: await group(id) };
+    });
+  }
+
+  read(actor: GroupActor, id: string) {
+    return this.access(actor, false, async ({ group, tx, unwrap }) => {
+      const found = await group(id);
+      if (!found.canOpen) fail("AIDT_GROUP_FORBIDDEN");
+      return { group: found, ...unwrap(await tx.detail(id)) };
+    });
+  }
+
+  async save(actor: GroupActor, id: string, raw: unknown) {
+    const input = operations.save.in.safeParse(raw);
+    if (!input.success || input.data.workshop.id !== id) fail("AIDT_GROUP_INVALID");
+    return this.access(actor, true, async ({ group, tx }) => {
+      const current = await group(id);
+      if (!current.canOpen) fail("AIDT_GROUP_FORBIDDEN");
+      if (!await tx.save(id, input.data.revision, input.data.workshop)) fail("AIDT_GROUP_REVISION_CONFLICT");
+      return { group: await group(id) };
+    });
+  }
+
+  async members(actor: GroupActor, id: string, raw: unknown) {
+    const input = operations.members.in.safeParse(raw);
+    if (!input.success) fail("AIDT_GROUP_INVALID");
+    return this.access(actor, true, async ({ group, tx, owner }) => {
+      if (!owner) fail("AIDT_GROUP_FORBIDDEN");
+      const current = await group(id);
+      // inProject holds the same project write lock for creation, joining and roster
+      // edits. Compare after taking that lock, including idempotent replacements.
+      // Removing a project or org member cascades the assignment without changing
+      // the workshop revision. Also compare the roster the editor actually opened.
+      if (current.revision !== input.data.revision || !sameMembers(current.memberIds, input.data.previousMemberIds)) {
+        fail("AIDT_GROUP_REVISION_CONFLICT");
+      }
+      const ids = input.data.memberIds;
+      await checkMembers(tx, id, ids);
+      if (sameMembers(current.memberIds, ids)) {
+        return { group: current };
+      }
+      await tx.setMembers(id, ids, false);
+      return { group: await group(id) };
+    });
+  }
+
+  async join(actor: GroupActor, id: string, raw: unknown) {
+    if (!operations.join.in.safeParse(raw === undefined ? {} : raw).success) fail("AIDT_GROUP_INVALID");
+    return this.access(actor, true, async ({ group, tx }) => {
+      const current = await group(id);
+      if (current.memberIds.includes(actor.userId)) return { group: current };
+      const ids = [...current.memberIds, actor.userId];
+      await checkMembers(tx, id, ids);
+      await tx.setMembers(id, ids, false);
+      return { group: await group(id) };
+    });
+  }
+}
+
+export const AIDT_GROUPS_SERVICE = Symbol("AidtGroupsService");

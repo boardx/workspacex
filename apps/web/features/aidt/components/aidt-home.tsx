@@ -12,7 +12,7 @@ import { useOptionalSession } from "@/components/session/session-provider";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { useI18n } from "@/lib/i18n/provider";
 import { aidtHref } from "../lib/project-aidt";
-import { aidtReportChatHref } from "../lib/aidt-report-task";
+import layout from "./aidt-projects.module.css";
 import { localizeAidtStepTitle, WORKSHOP_TILES, WorkshopOverview, WorkshopStepTile } from "./aidt-workshop-overview";
 import styles from "./aidt-workshop.module.css";
 import { loadAidtCourseGroups, type AidtCourseGroup } from "../lib/aidt-course-context";
@@ -20,12 +20,10 @@ import { AidtCourseEntry } from "./aidt-course-entry";
 import { AidtCoursesPanel } from "./aidt-courses-panel";
 import { AidtCreateProjectForm } from "@/features/aidt/components/aidt-create-project-form";
 import { AidtStudioFrame } from "./aidt-studio-frame";
-import { isGuestWorkspaceSession } from "@/lib/guest-workspace-store";
+import { GUEST_LOCAL_OFFLINE_TOKEN } from "@/lib/guest-workspace-store";
 type Destination = number | "review" | "overview";
 function destinationHref(projectId: string, destination: Destination) {
-  if (destination === "review") return aidtHref(projectId) + "?view=review";
-  if (destination === 7) return aidtReportChatHref(projectId, { tool: "report" });
-  return aidtHref(projectId, destination === "overview" ? undefined : destination);
+  return aidtHref(projectId) + (destination === "overview" ? "" : "?start=" + destination);
 }
 
 export function AidtHome() {
@@ -35,7 +33,8 @@ export function AidtHome() {
   const bearer = context?.session?.sessionToken;
   const userId = context?.session?.userId;
   const enabled = isAidtModuleEnabled();
-  const isGuestLocal = isGuestWorkspaceSession(bearer) || !Boolean(orgId && userId && bearer);
+  // Guest-capable routes also set a browser flag for authenticated users. Only the active identity decides.
+  const isGuestLocal = bearer === GUEST_LOCAL_OFFLINE_TOKEN || !Boolean(orgId && userId && bearer);
   const hasIdentity = Boolean(orgId && userId && bearer) && !isGuestLocal;
   const orgRole = context?.identity?.orgRole ?? null;
   const identity = JSON.stringify([orgId, userId, bearer, orgRole]);
@@ -86,59 +85,40 @@ export function AidtHome() {
   // In guest/local mode, open the full 7-step AIDT Studio directly without an empty group lobby wrapper.
   if (isGuestLocal) return <AidtStudioFrame />;
   return <section className="min-h-0 flex-1 overflow-y-auto bg-card" data-testid="aidt-home">
-    <header className={styles["stage-header"]}>
-      <Link href="/home" className="inline-flex items-center gap-2 rounded-control text-13 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <ArrowLeft aria-hidden className="h-4 w-4" />{t("aidtHost.home.backToWsx")}
-      </Link>
-      <span className="border-l border-border-subtle pl-3 text-14 font-semibold sm:pl-5">AIDT</span>
+    <header className={layout.bar}>
+      <Link href="/home"><ArrowLeft aria-hidden size={16} />{t("aidtHost.home.backToWsx")}</Link>
       <AidtSheetBrand />
-      <nav aria-label={t("aidtHost.home.navAria")} className={styles.navigation}>
-        <a href="#aidt-groups" aria-current="page">{t("aidtHost.home.navLobby")}</a>
-        <button type="button" onClick={event => choose("overview", event.currentTarget)}>{t("aidtHost.home.navProjectOverview")}</button>
-        <button type="button" onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.home.navOutcomeReview")}</button>
-        <Link href="/aidt/studio?view=academy">{t("aidtHost.home.navAcademy")}</Link>
-      </nav>
       <QuickLanguageToggle testId="aidt-home-language-toggle" className="min-h-9 min-w-9 rounded-control px-2 text-12" />
     </header>
-    <div className={`${styles.groups} space-y-6`} id="aidt-groups">
-      <header className={styles["lobby-hero"]}>
-        <p className={styles.eyebrow}>{t("aidtHost.home.eyebrow")}</p>
-        <h1>{t("aidtHost.home.heroTitle")}</h1>
-        {current?.projects && <span className={styles["group-count"]}><strong>{current.projects.length}</strong>{current.partial ? t("aidtHost.home.groupsPartial") : t("aidtHost.home.groupsAvailable")}</span>}
-        <p>{t("aidtHost.home.heroDesc")}</p>
-        <div className="pt-2">
-          <Button asChild variant="primary" data-testid="aidt-open-studio">
-            <Link href="/aidt/studio">
-              {t("aidtHost.home.openStudio")}
-              <ArrowRight aria-hidden className="ml-1.5 h-4 w-4" />
-            </Link>
-          </Button>
+    <div className={`${layout.content} space-y-6`} id="aidt-groups">
+      <header className={layout.hero}>
+        <div>
+          <p className={layout.kicker}>{t("aidtHost.home.eyebrow")}</p>
+          <h1>{t("aidtHost.home.heroTitle")}</h1>
+          <p>{t("aidtHost.home.heroDesc")}</p>
         </div>
+        <nav className={layout.actions} aria-label={t("aidtHost.home.navAria")}>
+          <Link className={layout.secondary} href="/aidt/studio?view=academy">{t("aidtHost.home.navAcademy")}</Link>
+          {canCreate && <button className={layout.primary} onClick={() => setCreationScope(key)} data-testid="aidt-new">
+            <span aria-hidden>＋</span>{t("aidtHost.home.newGroupSpace")}
+          </button>}
+        </nav>
       </header>
-      <Link className={styles["academy-banner"]} href="/aidt/studio?view=academy"><strong>{t("aidtHost.home.academyBannerTitle")}</strong><span>{t("aidtHost.home.academyBannerCta")}</span></Link>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-24 font-semibold tracking-tight">{t("aidtHost.home.existingHeading")}</h2>
-          {hasIdentity && (
-            <span
-              data-testid="aidt-role-permission-badge"
-              className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-11 font-medium text-muted-foreground"
-            >
-              {canCreate
-                ? (locale === "en" ? "Teacher / Admin · Can create & invite members" : "教师 / 管理员 · 可新建小组与邀请成员")
-                : (locale === "en" ? "Group Member · Read-only roster" : "普通组员 · 仅协作参与（不可修改或邀请成员）")}
-            </span>
-          )}
-        </div>
-        {canCreate && <Button variant="primary" onClick={() => setCreationScope(key)} data-testid="aidt-new">{t("aidtHost.home.newGroupSpace")}</Button>}
-      </div>
+      {current?.partial && <p role="status">{current.projects?.length} {t("aidtHost.home.groupsPartial")}</p>}
     {!hasIdentity ? <p role="status">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-home-loading">{t("aidtHost.home.loadingProjects")}</p> : current.error ? <div role="alert" data-testid="aidt-home-error"><p>{t("aidtHost.home.loadFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : current.projects?.length === 0 ? <p className="rounded-lg border border-dashed border-border p-6 text-13 text-muted-foreground" data-testid="aidt-home-empty">{t("aidtHost.home.emptyBase")}{locale === "en" ? " " : ""}{canCreate ? t("aidtHost.home.emptyCanCreate") : t("aidtHost.home.emptyMember")}</p> : <AidtCourseEntry key={key} courseTags={courseTags} groups={current.projects ?? []} />}
+    <Link className="inline-flex items-center gap-2 text-13 text-muted-foreground hover:underline" href="/aidt/studio?personal=1" data-testid="aidt-open-studio">
+      {t("aidtHost.home.openStudio")}<ArrowRight aria-hidden size={15} />
+    </Link>
     {hasIdentity && orgId && userId && bearer && <details className="border-t border-border pt-5 text-13" data-testid="aidt-course-disclosure"><summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{canManageCourses ? t("aidtHost.home.findAndManageByCourse") : t("aidtHost.home.findByCourse")}</summary><div className="mt-4"><AidtCoursesPanel key={key} actor={{ orgId, userId, sessionToken: bearer }} canManage={canManageCourses} permissionKey={orgRole} availableGroups={current?.projects ?? []} /></div></details>}
     <details className="border-t border-border pt-5 text-13" data-testid="aidt-steps-disclosure">
       <summary className="cursor-pointer rounded-md py-2 font-medium text-muted-foreground transition-colors hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {t("aidtHost.home.browseSevenSteps")}
       </summary>
       <div className="mt-4">
+        <div className={layout.actions}>
+          <button className={layout.secondary} onClick={event => choose("overview", event.currentTarget)}>{t("aidtHost.home.navProjectOverview")}</button>
+          <button className={layout.secondary} onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.home.navOutcomeReview")}</button>
+        </div>
         <WorkshopOverview testId="aidt-home-overview" action={<button type="button" className={styles.primary} onClick={event => choose("review", event.currentTarget)}>{t("aidtHost.overview.reviewCompleted")}<ArrowRight aria-hidden size={16} /></button>}>
           {WORKSHOP_TILES.map(step => <WorkshopStepTile key={step.id} step={step} onSelect={trigger => choose(step.id, trigger)}
             status={step.id === 1 ? t("aidtHost.home.tileStartAfterSelect") : step.id === 7 ? t("aidtHost.home.tileConfirmSixFirst") : t("aidtHost.home.tileConfirmPrevFirst", { prev: String(step.id - 1).padStart(2, "0") })} />)}

@@ -168,6 +168,8 @@ export interface ActivateProjectInvitationDeps {
   readonly tokens: TokenFactory;
   /** Token encoder from the existing email-verification flow (used for verification emails on link invitations). */
   readonly verificationTokens: EmailVerificationTokenCodec;
+  /** For link signups: the browser can finish sign-in only after opening the verification email. */
+  readonly onVerificationPending?: (proof: string) => void;
   readonly provenance?: ProvenanceWriter;
   readonly log?: (message: string, detail: Record<string, unknown>) => void;
   readonly now?: () => Date;
@@ -227,6 +229,7 @@ export async function activateProjectInvitation(
 
   if (!result.emailVerified) {
     // Link invitation: account is unverified and login is blocked until the verification email is clicked. Do not issue a session.
+    deps.onVerificationPending?.(deps.verificationTokens.pendingProofForChallenge(challengeId));
     return {
       userId: result.userId,
       orgId: result.orgId,

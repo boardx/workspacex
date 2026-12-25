@@ -76,6 +76,8 @@ import { PgProjectTagsRepository } from "../infrastructure/project/pg-project-ta
 import { PgProjectNameLookup } from "../infrastructure/project/pg-project-name-lookup";
 import { PgProjectMembershipRepository } from "../infrastructure/project/pg-project-membership-repository";
 import { PgInviteTokenMemberResolver } from "../infrastructure/project/pg-invite-token-member-resolver";
+import { AIDT_GROUPS_SERVICE, AidtGroupsService } from "../application/aidt-groups/service";
+import { PgAidtGroupRepository } from "../infrastructure/aidt-groups/pg-aidt-group-repository";
 import { AIDT_COURSES_SERVICE, AidtCoursesService } from "../application/aidt-courses/service";
 import { PgAidtCourseRepository } from "../infrastructure/aidt-courses/pg-aidt-course-repository";
 import { guideDialogueInterpreter } from "../application/aidt-stages/guide-dialogue";
@@ -293,6 +295,11 @@ export const kernelProjectChatProviders: Provider[] = [
     {
       provide: PROJECT_OVERVIEW_REPOSITORY,
       useFactory: (db: DatabasePort) => new PgProjectOverviewRepository(db),
+      inject: [DATABASE_PORT],
+    },
+  {
+      provide: AIDT_GROUPS_SERVICE,
+      useFactory: (db: DatabasePort) => new AidtGroupsService(new PgAidtGroupRepository(db), isAidtModuleEnabled),
       inject: [DATABASE_PORT],
     },
   {

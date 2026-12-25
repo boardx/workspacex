@@ -14,7 +14,7 @@ import { aidtStep, isAidtProject } from "@/features/aidt/lib/project-aidt";
 import { AidtEntityHistory } from "./aidt-entity-history";
 import { AidtEntityId } from "@repo/contracts/aidt-stages";
 import { AidtProjectOrgAccess } from "./aidt-project-org-access";
-import { AidtProjectSettings } from "./aidt-project-settings";
+import { AidtProjectGroups } from "./aidt-project-groups";
 import { isAidtModuleEnabled } from "@/features/aidt/lib/aidt-module-config";
 import { readAidtProjectMembership } from "@/features/aidt/lib/aidt-project-membership";
 import { ProjectAidt } from "@/features/aidt/components/project-aidt";
@@ -32,7 +32,7 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
   const hasIdentity = Boolean(orgId && userId && bearer);
   const key = JSON.stringify([orgId, userId, bearer, projectId]);
   const guideSnapshots = React.useMemo<GuideSnapshots>(() => new Map(), [key]);
-  const [load, setLoad] = React.useState<{ key: string; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
+  const [load, setLoad] = React.useState<{ key: string; owner?: boolean; project: ProjectListItem | null; overview: ProjectOverview | null; error: "denied" | "failed" | null } | null>(null);
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => {
     if (!enabled || !hasIdentity || !orgId || !userId || !bearer) return;
@@ -45,12 +45,14 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
       if ((project && project.id !== projectId) || overview.projectId !== projectId) throw new Error("AIDT_PROJECT_SCOPE_MISMATCH");
       // Overview permits some organization management observers. The real group roster
       // must also include this actor before any teaching content is mounted.
+      let owner = false;
       if (isAidtProject(project)) {
         const role = await readAidtProjectMembership(projectId, userId, bearer, cancellation.signal).catch(() => { throw new Error("AIDT_MEMBERSHIP_LOOKUP_FAILED"); });
         if (!active) return;
+        owner = role === "owner";
         if (!role) { setLoad({ key, project: null, overview: null, error: "denied" }); return; }
       }
-      if (active) setLoad({ key, project, overview, error: null });
+      if (active) setLoad({ key, project, overview, owner, error: null });
     }).catch((e: unknown) => {
       if (active) setLoad({ key, project: null, overview: null, error: e instanceof ApiError && e.status === 403 ? "denied" : "failed" });
     });
@@ -72,6 +74,12 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
     return <AidtEntityHistory key={JSON.stringify([key, selectedStep.id, entity.data, revision])}
       projectId={projectId} step={selectedStep} entityId={entity.data} revision={revision} token={bearer} timestamp={search.get("timestamp")} sourceId={search.get("sourceId")} />;
   }
+  if (!step && !["overview", "review"].includes(search.get("view") ?? "") &&
+      current?.project && isAidtProject(current.project) && current.overview && orgId && userId && bearer) {
+    return <AidtProjectGroups key={JSON.stringify([key, search.get("group"), search.get("members")])} projectId={projectId} projectName={current.project.name}
+      orgId={orgId} userId={userId} sessionToken={bearer} owner={!!current.owner}
+      readOnly={current.overview.status !== "active" || current.project.readOnlyReason !== null} />;
+  }
   return <div className="flex h-full min-h-0 flex-col bg-card" data-testid="aidt-project-workspace">
     {(!step || !current?.project || !isAidtProject(current.project)) && <header className={`${styles["stage-header"]} justify-between`}>
       <div className="flex min-w-0 items-center gap-3">
@@ -80,17 +88,9 @@ export function AidtProjectWorkspace({ projectId }: { projectId: string }) {
         <Link href="/aidt" aria-label={t("aidtHost.workspace.backToGroupSpace")} className="shrink-0 rounded-control p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-background-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft aria-hidden className="h-4 w-4" /></Link>
         {current?.error === null && <span className="truncate text-14 font-medium">{current.overview?.name}</span>}
       </div>
-      <nav aria-label={t("aidtHost.home.navAria")} className={styles.navigation}><Link href="/aidt">{t("aidtHost.home.navLobby")}</Link><Link aria-current={!step && search.get("view") !== "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}`}>{t("aidtHost.home.navProjectOverview")}</Link><Link aria-current={!step && search.get("view") === "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}?view=review`}>{t("aidtHost.home.navOutcomeReview")}</Link></nav>
+      <nav aria-label={t("aidtHost.home.navAria")} className={styles.navigation}><Link href="/aidt">{t("aidtHost.home.navLobby")}</Link><Link aria-current={!step && search.get("view") !== "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}?view=overview`}>{t("aidtHost.home.navProjectOverview")}</Link><Link aria-current={!step && search.get("view") === "review" ? "page" : undefined} href={`/aidt/${encodeURIComponent(projectId)}?view=review`}>{t("aidtHost.home.navOutcomeReview")}</Link></nav>
       <div className="flex shrink-0 items-center gap-2">
         <QuickLanguageToggle testId="aidt-project-language-toggle" className="min-h-9 min-w-9 rounded-control px-2 text-12" />
-        {current?.error === null && isAidtProject(current.project) && (
-          <AidtProjectSettings
-            key={key}
-            projectId={projectId}
-            readOnly={current.overview?.status !== "active" || current.project?.readOnlyReason !== null}
-            defaultOpen={search.get("members") === "1"}
-          />
-        )}
       </div>
     </header>}
     {!session || !hasIdentity ? <p role="status" className="p-4">{t("aidtHost.home.loginRequired")}</p> : !current ? <p role="status" data-testid="aidt-project-loading" className="p-4">{t("aidtHost.workspace.loadingProject")}</p> : current.error === "denied" ? <AidtProjectOrgAccess key={JSON.stringify([key, session.orgIds])} projectId={projectId} session={session} /> : current.error === "failed" ? <div role="alert" className="p-4" data-testid="aidt-project-error"><p>{t("aidtHost.workspace.readProjectFailed")}</p><Button variant="outline" onClick={() => setRevision((n) => n + 1)}>{t("aidtHost.home.retry")}</Button></div> : !isAidtProject(current.project) ? <p role="alert" data-testid="aidt-profile-required" className="p-4">{t("aidtHost.workspace.notAidtSpace")}</p> : <GuideSnapshotContext.Provider value={guideSnapshots}><ProjectAidt key={entity.success ? `${step}:${entity.data}` : "stage"} activeEntityId={entity.success ? entity.data : undefined} projectId={projectId} projectName={current.overview?.name} sub={step ? `aidt-${step}` : "aidt"} canWrite={current.overview?.status === "active" && current.project?.readOnlyReason === null} /></GuideSnapshotContext.Provider>}

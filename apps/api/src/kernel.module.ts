@@ -245,6 +245,7 @@ import { FilesRetentionController } from "./interface/controllers/files-retentio
 import { DeviceSessionController } from "./interface/controllers/device-session.controller";
 import { ProjectInvitationController } from "./interface/controllers/project-invitation.controller";
 import { ProjectController } from "./interface/controllers/project.controller";
+import { AidtGroupsController } from "./interface/controllers/aidt-groups.controller";
 import { AidtCoursesController } from "./interface/controllers/aidt-courses.controller";
 import { AidtStagesController } from "./interface/controllers/aidt-stages.controller";
 import { ProjectMemberChatController } from "./interface/controllers/project-member-chat.controller";
@@ -359,7 +360,7 @@ import { WORKFLOW_RUNTIME_SERVICE, type WorkflowRuntimeService } from "./applica
     DeviceSessionController,
     ProjectController,
     AidtStagesController, AidtRawFilesController,
-    AidtCoursesController, AidtRunContextController,
+    AidtGroupsController, AidtCoursesController, AidtRunContextController,
     ProjectMemberChatController,
     ProjectAiSettingsController,
     ProjectBrainController,
