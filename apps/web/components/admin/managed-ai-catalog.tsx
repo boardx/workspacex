@@ -284,6 +284,48 @@ export function ManagedAiCatalog({
     setError(null);
     setNotice(null);
   }
+  const platformAgent = orgId === null && kind === "agent";
+  function publishButton(row: AiCatalogEntry) {
+    return (
+      <Button
+        variant="primary"
+        disabled={busy || !row.enabled || (!platformAgent && !publication.success)}
+        onClick={() => { setError(null); setPublishEntry(row); }}
+      >
+        {t(author && audience === "all" ? "aiCatalog.submitGlobal" : "aiCatalog.publish")}
+      </Button>
+    );
+  }
+  function publicationFields(action?: React.ReactNode) {
+    const label = t(platformAgent ? "aiCatalog.publicationAudience" : "aiCatalog.target");
+    return (
+      <>
+        <p className="text-12 font-medium">{label}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            className="h-9 min-w-0 max-w-full flex-1 rounded-control border bg-background px-3 text-13"
+            aria-label={label}
+            disabled={busy}
+            value={audience}
+            onChange={event => setAudience(event.target.value as CatalogAudience["audience"])}
+          >
+            {author && <option value="internal">{t("aiCatalog.organization")}</option>}
+            <option value="all">{t(author ? "aiCatalog.submitGlobal" : "aiCatalog.allOrganizations")}</option>
+            {!author && <option value="organizations">{t("aiCatalog.selectedOrgs")}</option>}
+          </select>
+          {action}
+        </div>
+        {!author && audience === "organizations" && (
+          <>
+            <CatalogOrganizationPicker value={targets} onChange={setTargets} />
+            {!publication.success && <p role="status" className="text-12 text-muted-foreground">
+              {t(targets.length ? "aiCatalog.checkTargets" : "aiCatalog.chooseTarget")}
+            </p>}
+          </>
+        )}
+      </>
+    );
+  }
   const rows = draftsOnly
     ? page.entries.filter(row => {
         if (!row.authoredByMe) return false;
@@ -395,6 +437,7 @@ export function ManagedAiCatalog({
                       {t("aiCatalog.edit")}
                     </Button>
                   )}
+                  {platformAgent && row.authoredByMe && publishButton(row)}
                   {!author && row.authoredByMe && row.enabled && (
                     <Button
                       className="ml-auto text-destructive"
@@ -409,40 +452,10 @@ export function ManagedAiCatalog({
                     </Button>
                   )}
                 </div>
-                {row.authoredByMe && (
+                {row.authoredByMe && (!platformAgent || !row.enabled) && (
                   <div className="space-y-2 border-t pt-4">
                     {!row.enabled && <p className="text-13 text-muted-foreground">{t("aiCatalog.disabledHint")}</p>}
-                    <p className="text-12 font-medium">{t("aiCatalog.target")}</p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        className="h-9 min-w-0 max-w-full flex-1 rounded-control border bg-background px-3 text-13"
-                        aria-label={t("aiCatalog.target")}
-                        disabled={busy}
-                        value={audience}
-                        onChange={event => setAudience(event.target.value as CatalogAudience["audience"])}
-                      >
-                        {author && <option value="internal">{t("aiCatalog.organization")}</option>}
-                        <option value="all">
-                          {t(author ? "aiCatalog.submitGlobal" : "aiCatalog.allOrganizations")}
-                        </option>
-                        {!author && <option value="organizations">{t("aiCatalog.selectedOrgs")}</option>}
-                      </select>
-                      <Button
-                        variant="primary"
-                        disabled={busy || !row.enabled || !publication.success}
-                        onClick={() => { setError(null); setPublishEntry(row); }}
-                      >
-                        {t(author && audience === "all" ? "aiCatalog.submitGlobal" : "aiCatalog.publish")}
-                      </Button>
-                    </div>
-                    {!author && audience === "organizations" && (
-                      <>
-                        <CatalogOrganizationPicker value={targets} onChange={setTargets} />
-                        {!publication.success && <p role="status" className="text-12 text-muted-foreground">
-                          {t(targets.length ? "aiCatalog.checkTargets" : "aiCatalog.chooseTarget")}
-                        </p>}
-                      </>
-                    )}
+                    {!platformAgent && publicationFields(publishButton(row))}
                   </div>
                 )}
               </>
@@ -478,7 +491,7 @@ export function ManagedAiCatalog({
               <Button variant="outline" disabled={busy} onClick={() => { setPublishEntry(null); setError(null); }}>
                 {t("aiCatalog.cancel")}
               </Button>
-              <Button variant="primary" disabled={busy} onClick={() => void changeState(publishEntry, "publish")}>
+              <Button variant="primary" disabled={busy || !publication.success} onClick={() => void changeState(publishEntry, "publish")}>
                 {t("aiCatalog.confirmSubmit")}
               </Button>
             </>
@@ -487,6 +500,11 @@ export function ManagedAiCatalog({
           <p className="break-words font-medium">
             {kind === "skill" ? skillCatalogTitle(publishEntry.name, publishEntry.workSkillId, locale) : publishEntry.name}
           </p>
+          {platformAgent && (
+            <fieldset className="mt-3 min-w-0 space-y-2" disabled={busy}>
+              {publicationFields()}
+            </fieldset>
+          )}
           <p className="mt-2 text-14 text-muted-foreground">
             {audience === "organizations"
               ? t("aiCatalog.selectedImpact", { count: targets.length })
@@ -508,7 +526,7 @@ export function ManagedAiCatalog({
       {disableEntry ? (
         <AdminModal
           title={t("aiCatalog.confirmDisableTitle")}
-          subtitle={t("aiCatalog.confirmDisableDescription")}
+          subtitle={platformAgent ? undefined : t("aiCatalog.confirmDisableDescription")}
           testid="ai-catalog-disable-confirmation"
           onClose={() => {
             if (!busy) {

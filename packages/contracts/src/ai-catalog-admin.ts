@@ -63,7 +63,7 @@ export const OrganizationList = List.omit({ orgId: true }).extend({
 export const PlatformList = List.extend({
   view: z.literal("drafts").optional(),
   limit: CatalogLimit.default(ADMIN_CATALOG_PAGE_SIZE),
-}).refine(q => !q.view || !q.orgId);
+}).refine(q => !q.orgId || (!q.view && (q.kind === "skill" || q.orgId === PLATFORM_CATALOG_ORG_ID)));
 export const Enable = z
   .object({
     kind: Kind,

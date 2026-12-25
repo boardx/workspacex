@@ -99,8 +99,19 @@ test("platform and organization Agent and Skill management share the same catalo
       await expect(tabs.getByRole("button", { name: labels["aiCatalog.reviews"], exact: true })).toHaveCount(platform ? 1 : 0);
       await expect(detail.getByRole("button", { name: labels["aiCatalog.disable"], exact: true })).toHaveCount(platform ? 1 : 0);
       const target = detail.getByRole("combobox", { name: labels["aiCatalog.target"] });
-      await expect(target).toHaveValue(platform ? "all" : "internal");
-      await expect(target.locator('option[value="organizations"]')).toHaveCount(platform ? 1 : 0);
+      if (platform && kind === "agent") {
+        await expect(detail.getByRole("combobox")).toHaveCount(0);
+        await detail.getByRole("button", { name: labels["aiCatalog.publish"], exact: true }).click();
+        const dialog = page.getByTestId("ai-catalog-publish-confirmation");
+        const audience = dialog.getByRole("combobox", { name: labels["aiCatalog.publicationAudience"] });
+        await expect(audience).toHaveValue("all");
+        await expect(audience.locator('option[value="organizations"]')).toHaveCount(1);
+        await dialog.getByRole("button", { name: labels["aiCatalog.cancel"] }).click();
+        await expect(dialog).toBeHidden();
+      } else {
+        await expect(target).toHaveValue(platform ? "all" : "internal");
+        await expect(target.locator('option[value="organizations"]')).toHaveCount(platform ? 1 : 0);
+      }
 
       const rows = (await list.boundingBox())!;
       expect(rows.x + rows.width).toBeLessThanOrEqual((await detail.boundingBox())!.x);
