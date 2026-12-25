@@ -133,6 +133,91 @@ async fn copilotkit_streams_multiple_deltas_from_ollama_and_persists_sqlite_hist
 }
 
 #[tokio::test]
+async fn aidt_inference_leaves_personal_history_and_draft_attachments_alone() {
+    let app = Router::new().route(
+        "/api/chat",
+        post(|axum::Json(body): axum::Json<Value>| async move {
+            // Let the test observe what actually reached the model.
+            let reply = if body["messages"].to_string().contains("personal-draft-only") {
+                "with draft"
+            } else {
+                "without draft"
+            };
+            format!("{}\n", json!({"message":{"content":reply},"done":true}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let policy = std::env::temp_dir().join(format!("wsx-aidt-stream-{}.json", Uuid::new_v4()));
+    let gw = start_gateway(CoreConfig {
+        api_upstream: String::new(),
+        ollama_base_url: Some(base),
+        knowledge_db_path: Some(":memory:".into()),
+        policy_path: Some(policy.clone()),
+        ..CoreConfig::default()
+    }).await.unwrap();
+    let client = reqwest::Client::new();
+    let threads = format!("{}/api/chat/threads", gw.url);
+    let draft = format!("{threads}/draft-current-chat/attachments");
+    let file: Value = client.post(&draft)
+        .header(header::CONTENT_TYPE, "multipart/form-data; boundary=wsx")
+        .body(concat!(
+            "--wsx\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.txt\"\r\n",
+            "Content-Type: text/plain\r\n\r\npersonal-draft-only\r\n--wsx--\r\n",
+        ))
+        .send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+    assert_eq!(file["extractionStatus"], "extracted");
+
+    let stream = |body: Value| client.post(format!("{}/_core/models/chat/stream", gw.url))
+        .header("x-workspacex-model-policy", "local-only")
+        .header("x-workspacex-selected-model", "qwen3.5:4b")
+        .json(&body);
+    // The previous engine sent the same policy envelope without a correlation id.
+    let legacy = json!({
+        "model":"qwen3.5:4b",
+        "messages":[{"role":"user","content":"请为设计思维共情访谈拟定两栏访谈提纲："}],
+        "forwardedProps":{"policyPreset":"local-only","modelRoutingPolicy":"local-only"}
+    });
+    let marked = json!({
+        "threadId": format!("aidt-{}", Uuid::new_v4()),
+        "messages":[{"role":"user","content":"Generate an interview outline."}]
+    });
+    for body in [marked, legacy] {
+        let raw = stream(body).send().await.unwrap().text().await.unwrap();
+        let events = parse_sse_events(&raw);
+        assert_eq!(events.last().unwrap()["type"], "RUN_FINISHED", "{raw}");
+        assert!(events.iter().any(|e| e["delta"] == "without draft"), "{raw}");
+        assert!(!events.iter().any(|e| e["name"] == "chat_thread_id"));
+        let id = events[0]["threadId"].as_str().unwrap();
+        assert!(id.starts_with("aidt-"));
+        let history = client.get(format!("{threads}/{id}/messages")).send().await.unwrap();
+        assert_eq!(history.status(), StatusCode::NOT_FOUND);
+    }
+    let list: Value = client.get(&threads).send().await.unwrap().json().await.unwrap();
+    assert_eq!(list["groups"], json!([]));
+    let remaining: Value = client.get(&draft).send().await.unwrap().json().await.unwrap();
+    assert_eq!(remaining["items"][0]["id"], file["id"]);
+
+    // Human input may begin with the old workshop prefix. It still owns the draft.
+    let prompt = "当前环节：请帮我检查附件";
+    let raw = stream(json!({
+        "threadId":"personal", "runId":"personal-run",
+        "messages":[{"role":"user", "content":prompt}],
+        "forwardedProps":{"chatThreadId":"personal","clientMessageId":Uuid::new_v4().to_string()}
+    })).send().await.unwrap().text().await.unwrap();
+    assert!(raw.contains("RUN_FINISHED"), "{raw}");
+    assert!(parse_sse_events(&raw).iter().any(|e| e["name"] == "chat_thread_id" && e["value"] == "personal"));
+    let history: Value = client.get(format!("{threads}/personal/messages"))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(history["messages"][0]["text"], prompt);
+    assert_eq!(history["messages"][1]["text"], "with draft");
+    gw.shutdown().await;
+    server.abort();
+    let _ = std::fs::remove_file(policy);
+}
+
+#[tokio::test]
 async fn plan_b_routes_to_workspacex_cloud_server_without_byok_and_streams_sse() {
     let ollama_hits = Arc::new(AtomicUsize::new(0));
     let ollama_hits_clone = Arc::clone(&ollama_hits);

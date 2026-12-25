@@ -1054,14 +1054,10 @@ pub(crate) async fn core_copilotkit_stream(
         &messages, forwarded.get("localOriginalUserText").and_then(Value::as_str),
     );
     let user_text = question.unwrap_or_default().to_owned();
-    // Bind the thread before loading any of its materials or emitting chat_thread_id.
-    // Internal AIDT prompts still bypass the chat history, including the sidebar.
+    // A workshop correlation id is not a personal chat. User-authored text,
+    // including a pasted workshop prompt, must never decide persistence.
     let chat_owner_id = crate::local_api_modules::resolve_chat_owner_id(&headers);
-    let first_prompt = messages.iter().find(|m| m["role"] == "user")
-        .and_then(|m| m["content"].as_str()).unwrap_or_default().trim_start();
-    let save_thread = !chat_thread_id.starts_with("aidt-")
-        && !first_prompt.starts_with("当前环节：")
-        && !first_prompt.starts_with("请根据以下已确认的工作坊六步成果");
+    let save_thread = !thread_id.starts_with("aidt-") && !chat_thread_id.starts_with("aidt-");
     let access = state.local_workspace.conn.lock()
         .map_err(|_| AccessError::Unavailable)
         .and_then(|mut conn| {
@@ -1100,7 +1096,8 @@ pub(crate) async fn core_copilotkit_stream(
         );
 
     // R02-03: Also ground from SQLite `local_chat_attachments` (`forwardedProps.attachmentIds` or direct right-panel materials)
-    if !has_extracted_attachments {
+    // Loading a thread's grounding also claims the current personal draft.
+    if save_thread && !has_extracted_attachments {
         let server_att_ids: Vec<String> = forwarded
             .get("attachmentIds")
             .and_then(|v| v.as_array())
@@ -1231,19 +1228,16 @@ pub(crate) async fn core_copilotkit_stream(
 
     tokio::spawn(async move {
         let message_id = format!("msg-{}", Uuid::new_v4().simple());
-        if let Some(pending_recall) = state_clone
-            .local_workspace
-            .get_kv(&format!("kg.turn_recall_pending.{chat_thread_id}"))
-        {
-            if pending_recall.as_array().is_some_and(|a| !a.is_empty()) {
+        if save_thread {
+            let key = format!("kg.turn_recall_pending.{chat_thread_id}");
+            if let Some(pending_recall) = state_clone.local_workspace.get_kv(&key)
+                .filter(|items| items.as_array().is_some_and(|a| !a.is_empty()))
+            {
                 let _ = state_clone.local_workspace.set_kv(
                     &format!("kg.turn_recall.{message_id}"),
                     &pending_recall,
                 );
-                let _ = state_clone.local_workspace.set_kv(
-                    &format!("kg.turn_recall_pending.{chat_thread_id}"),
-                    &json!([]),
-                );
+                let _ = state_clone.local_workspace.set_kv(&key, &json!([]));
             }
         }
 
@@ -1260,15 +1254,17 @@ pub(crate) async fn core_copilotkit_stream(
             return;
         }
 
-        let _ = send_sse(
-            &tx,
-            &json!({
-                "type": "CUSTOM",
-                "name": "chat_thread_id",
-                "value": chat_thread_id,
-            }),
-        )
-        .await;
+        if save_thread {
+            let _ = send_sse(
+                &tx,
+                &json!({
+                    "type": "CUSTOM",
+                    "name": "chat_thread_id",
+                    "value": chat_thread_id,
+                }),
+            )
+            .await;
+        }
 
         let (provider_name, model_name, preset_key, target_label) = match &route {
             StreamRouteTarget::LocalOllama { model, preset } => {
@@ -1525,8 +1521,18 @@ pub(crate) async fn core_copilotkit_stream(
 pub(crate) async fn core_models_chat_stream(
     State(state): State<Arc<GatewayState>>,
     headers: HeaderMap,
-    Json(raw_body): Json<Value>,
+    Json(mut raw_body): Json<Value>,
 ) -> Response {
+    // The 0.3.47 engine sent both routing presets but no chat or run ids.
+    // Support that model-only envelope during a mixed-version desktop update.
+    let props = &raw_body["forwardedProps"];
+    if raw_body.get("threadId").is_none() && raw_body.get("runId").is_none()
+        && props.get("chatThreadId").is_none() && props.get("clientMessageId").is_none()
+        && raw_body["model"].is_string()
+        && props["modelRoutingPolicy"].is_string() && props["policyPreset"].is_string()
+    {
+        raw_body["threadId"] = json!(format!("aidt-{}", Uuid::new_v4()));
+    }
     core_copilotkit_stream(State(state), headers, Json(raw_body)).await
 }
 
