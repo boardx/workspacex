@@ -2345,6 +2345,10 @@ async fn api_step4_generate_image_sync(
     let purpose = ws.pointer("/steps/4/fields/原型用途").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let desc = ws.pointer("/steps/4/fields/展示图说明").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let idea = ws.pointer("/steps/3/fields/一句话点子").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let local_ui_prompt = image::ui_prompt::for_request(
+        &ws, &scenario, &style, &iteration_note, &sd_params.prompt_prefix,
+        cloud_llm::active_context().is_some(), &wsx_policy::load_active_policy(),
+    );
 
     match image::generate_prototype_image(
         &state.store.root_dir,
@@ -2357,6 +2361,7 @@ async fn api_step4_generate_image_sync(
         &scenario,
         &style,
         &iteration_note,
+        local_ui_prompt,
         &sd_params,
         &model,
         port,
@@ -5037,22 +5042,16 @@ async fn api_step_action_inner(
             let who_base = ws.pointer("/steps/0/fields/目标用户").and_then(|v| v.as_str()).unwrap_or("核心用户").to_string();
             let prob_base = ws.pointer("/steps/0/fields/遇到的问题").and_then(|v| v.as_str()).unwrap_or("日常痛点").to_string();
 
-            let mut interview_evidence: Vec<String> = Vec::new();
+            let scene = workflow::definition::confirmed_scene(&ws);
+            let mut interview_evidence = Vec::new();
             if let Some(arr) = ws.pointer("/steps/1/interviews").and_then(|v| v.as_array()) {
-                for (i, rec) in arr.iter().enumerate() {
-                    let who_i = rec.get("interviewee").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let q = rec.get("selectedQuote").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let ctx = rec.get("context").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    let beh = rec.get("behavior").and_then(|v| v.as_str()).unwrap_or("").trim();
-                    if !q.is_empty() || !ctx.is_empty() || !who_i.is_empty() {
-                        interview_evidence.push(format!(
-                            "受访者{}（{}）：原话「{}」；情境：{}；行为：{}",
-                            i + 1,
-                            if who_i.is_empty() { "匿名" } else { who_i },
-                            q,
-                            ctx,
-                            beh
-                        ));
+                for rec in arr {
+                    let value = |key: &str| rec[key].as_str().unwrap_or("").trim();
+                    if ["interviewee", "selectedQuote", "context"].iter().any(|key| !value(key).is_empty()) {
+                        interview_evidence.push(json!({
+                            "interviewee": value("interviewee"), "quote": value("selectedQuote"),
+                            "context": value("context"), "behavior": value("behavior")
+                        }));
                     }
                 }
             }
@@ -5060,15 +5059,9 @@ async fn api_step_action_inner(
                 let q = ws.pointer("/steps/1/fields/一句原话").and_then(|v| v.as_str()).unwrap_or("");
                 let ctx = ws.pointer("/steps/1/fields/当时情境").and_then(|v| v.as_str()).unwrap_or("");
                 if !q.is_empty() || !ctx.is_empty() {
-                    interview_evidence.push(format!("受访者1：原话「{q}」；情境：{ctx}"));
+                    interview_evidence.push(json!({"quote": q, "context": ctx}));
                 }
             }
-            let evidence_block = if interview_evidence.is_empty() {
-                format!("项目主题：{topic}；目标用户：{who_base}；问题：{prob_base}")
-            } else {
-                interview_evidence.join("\n")
-            };
-
             let existing_names: Vec<String> = ws["steps"][2]
                 .get("personaCandidates")
                 .and_then(|v| v.as_array())
@@ -5101,44 +5094,17 @@ async fn api_step_action_inner(
                     }
                 }
             });
-            let avoid_str = if append && !existing_names.is_empty() {
-                if is_en {
-                    format!("\nNote: Generate 1 distinct sub-segment user persona from a completely different angle than existing personas ({}).", existing_names.join(", "))
-                } else {
-                    format!("\n注意：请生成 1 个与已有画像（{}）完全不同角度的细分典型用户画像。", existing_names.join("、"))
-                }
-            } else {
-                String::new()
-            };
-            let prompt = if is_en {
-                format!(
-                    "Based on the Design Thinking project definition and interview evidence below, synthesize {req_count} authentic, distinct candidate user personas in English strictly within the core target user group:\n\
-                    [Project Topic] {topic}\n\
-                    [Core Target Users (Hard Constraint: ALL {req_count} personas must belong to this group)] {who_base}\n\
-                    [Core Problem] {prob_base}\n\
-                    [Interview Evidence]\n{evidence_block}{avoid_str}\n\
-                    Rules:\n\
-                    1. Every persona's role, age, and scene must genuinely belong to \"{who_base}\" while highlighting different habits, frequencies, or friction angles.\n\
-                    2. Return JSON {{\"personas\": [...]}} with exactly {req_count} items, each containing: name (first name or realistic name without tag), tagline (2-5 word archetype tag), gender (Female or Male), age (realistic age matching \"{who_base}\", e.g. \"22\" or \"35\"), role (specific role within \"{who_base}\"), summary (concise 1-sentence positioning), coreNeed, scene, barrier, outcome."
-                )
-            } else {
-                format!(
-                    "请基于以下设计思维项目定义与访谈证据，综合提炼 {req_count} 个真实可信、且**全部严格属于【核心目标用户】群体内部**的细分候选用户画像（中文，每个画像侧重不同细分场景或痛点）：\n\
-                    【项目主题】{topic}\n\
-                    【核心目标用户（硬性约束：全部 {req_count} 个画像都必须属于此人群，禁止偏离到无关人群）】{who_base}\n\
-                    【核心待解决问题】{prob_base}\n\
-                    【访谈证据】\n{evidence_block}{avoid_str}\n\
-                    重要规则：\n\
-                    1. 全部 {req_count} 个候选画像的身份（role）、年龄（age）和场景（scene）必须严格符合「{who_base}」这一目标群体，只是在该群体内部体现不同的行为习惯、使用频次或痛点侧重。\n\
-                    2. 请返回 JSON 对象 {{\"personas\": [...]}}，严格包含 {req_count} 项，每项包含：name（只写中国人的姓名或称呼，不要带标签）、tagline（4-8 字细分特征标签）、gender（男或女）、age（与目标用户「{who_base}」相符的真实年龄，如「22岁」「35岁」）、role（具体身份与职业，必须属于「{who_base}」）、summary（40字以内一句话定位）、coreNeed、scene、barrier、outcome。每个画像必须是不同的中国人。"
-                )
-            };
-
             let mut generated: Vec<Value> = Vec::new();
             let mut ai_powered = false;
             if !model.trim().is_empty() {
-                let sys_p = workflow::system_prompt_for_lang(&active_ws_lang);
-                if let Ok(res) = ollama::generate_json(&model, port, &sys_p, &prompt, schema, 0.4, 1800).await {
+                let sys_p = workflow::definition::persona_system(is_en, req_count);
+                let (prompt, local) = workflow::definition::prompts(json!({
+                    "topic": topic, "targetUser": who_base, "problem": prob_base,
+                    "interviews": interview_evidence, "existingNames": append.then_some(&existing_names)
+                }), scene);
+                if let Ok(res) = ollama::generate_json_with_local_prompt(
+                    &model, port, &sys_p, &prompt, local.as_deref(), schema, 0.4, 1800,
+                ).await {
                     if let Some(arr) = res.get("personas").and_then(|v| v.as_array()) {
                         for item in arr.iter().take(req_count) {
                             let raw_name = item.get("name").and_then(|v| v.as_str()).unwrap_or("").trim();
@@ -5220,39 +5186,7 @@ async fn api_step_action_inner(
                 }));
             }
 
-            // Populate structured card details for every newly generated persona so ALL personas display cleanly on the right!
-            for cand in generated.iter_mut() {
-                let cname = cand.get("name").and_then(|v| v.as_str()).unwrap_or("典型用户").to_string();
-                let (det, _) = workflow::generate_persona_details_for(&ws, &cname, Some(cand), "", port).await;
-                cand["details"] = det;
-            }
-
-            if append {
-                if ws["steps"][2].get("personaCandidates").and_then(|v| v.as_array()).is_none() {
-                    ws["steps"][2]["personaCandidates"] = json!([]);
-                }
-                if let Some(arr) = ws["steps"][2]["personaCandidates"].as_array_mut() {
-                    arr.extend(generated);
-                }
-            } else {
-                ws["steps"][2]["personaCandidates"] = json!(generated);
-                ws["steps"][2]["personaConfirmed"] = json!(false);
-            }
-            if let Some(first) = ws["steps"][2].pointer("/personaCandidates/0").cloned() {
-                let fname = first.get("name").and_then(|v| v.as_str()).unwrap_or("典型用户");
-                let fpname = first.get("personName").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or(fname);
-                ws["steps"][2]["activePersonaId"] = first.get("id").cloned().unwrap_or(Value::Null);
-                ws["steps"][2]["personaChosen"] = json!(fname);
-                ws["steps"][2]["fields"]["画像名称"] = json!(fpname);
-                ws["steps"][2]["fields"]["目标用户"] = first.get("role").cloned().unwrap_or_else(|| json!(""));
-                ws["steps"][2]["fields"]["核心需求"] = first.get("coreNeed").cloned().unwrap_or_else(|| json!(""));
-                ws["steps"][2]["fields"]["具体场景"] = first.get("scene").cloned().unwrap_or_else(|| json!(""));
-                ws["steps"][2]["fields"]["核心阻碍"] = first.get("barrier").cloned().unwrap_or_else(|| json!(""));
-                ws["steps"][2]["fields"]["期望结果"] = first.get("outcome").cloned().unwrap_or_else(|| json!(""));
-                if let Some(det) = first.get("details") {
-                    ws["steps"][2]["personaDetails"] = det.clone();
-                }
-            }
+            workflow::definition::save_personas(&mut ws, generated, append, port).await;
             let total_now = ws["steps"][2].get("personaCandidates").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
             if let Some(notes) = ws.pointer_mut("/steps/2/notes").and_then(|v| v.as_array_mut()) {
                 notes.push(json!({
@@ -5276,21 +5210,7 @@ async fn api_step_action_inner(
         ("confirm_personas_stage", 2) => {
             ws["steps"][2]["personaConfirmed"] = json!(true);
             if ws["steps"][2].get("personaChosen").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
-                if let Some(first) = ws["steps"][2].pointer("/personaCandidates/0").cloned() {
-                    let fname = first.get("name").and_then(|v| v.as_str()).unwrap_or("典型用户");
-                    let fpname = first.get("personName").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or(fname);
-                    ws["steps"][2]["activePersonaId"] = first.get("id").cloned().unwrap_or(Value::Null);
-                    ws["steps"][2]["personaChosen"] = json!(fname);
-                    ws["steps"][2]["fields"]["画像名称"] = json!(fpname);
-                    ws["steps"][2]["fields"]["目标用户"] = first.get("role").cloned().unwrap_or_else(|| json!(""));
-                    ws["steps"][2]["fields"]["核心需求"] = first.get("coreNeed").cloned().unwrap_or_else(|| json!(""));
-                    ws["steps"][2]["fields"]["具体场景"] = first.get("scene").cloned().unwrap_or_else(|| json!(""));
-                    ws["steps"][2]["fields"]["核心阻碍"] = first.get("barrier").cloned().unwrap_or_else(|| json!(""));
-                    ws["steps"][2]["fields"]["期望结果"] = first.get("outcome").cloned().unwrap_or_else(|| json!(""));
-                    if let Some(det) = first.get("details") {
-                        ws["steps"][2]["personaDetails"] = det.clone();
-                    }
-                }
+                workflow::definition::select_first(&mut ws["steps"][2]);
             }
             if let Some(notes) = ws.pointer_mut("/steps/2/notes").and_then(|v| v.as_array_mut()) {
                 notes.push(json!({
@@ -6312,8 +6232,7 @@ async fn api_step_action_inner(
             }
         }
         ("regenerate_hmw", 2) => {
-            let mut fields = ws["steps"][2]["fields"].clone();
-            fields["__lang"] = json!(active_ws_lang.clone());
+            let fields = &ws["steps"][2]["fields"];
             let feedback = body.get("feedback").and_then(|v| v.as_str()).unwrap_or("").trim();
             let extra = collect_step_iteration_context(&ws, 2, feedback);
             let orig = ws["steps"][2]
@@ -6341,7 +6260,7 @@ async fn api_step_action_inner(
                     fields.get("期望结果").and_then(|v| v.as_str()).unwrap_or("期望结果")
                 )
             };
-            let (rewrites, ai) = workflow::generate_hmw_rewrites_with_context(&fields, &seed_hmw, &extra, &model, port).await;
+            let (rewrites, ai) = workflow::definition::hmw_rewrites(&ws, &seed_hmw, &extra, is_en, &model, port).await;
             ws["steps"][2]["hmwOriginal"] = json!(seed_hmw);
             ws["steps"][2]["hmwRewrites"] = json!(rewrites);
             if let Some(notes) = ws.pointer_mut("/steps/2/notes").and_then(|v| v.as_array_mut()) {
@@ -6358,7 +6277,11 @@ async fn api_step_action_inner(
                 };
                 notes.push(json!({
                     "value": user_label,
-                    "reply": if is_en {
+                    "reply": if !ai && is_en {
+                        "Prepared 3 template-based HMW questions. You can keep your original draft."
+                    } else if !ai {
+                        "已用模板生成 3 个 HMW 改写候选，你也可以保留原稿。"
+                    } else if is_en {
                         "Regenerated 3 open-ended HMW rewrites from distinct angles — pick the strongest framing above (or keep your original draft)."
                     } else {
                         "已结合最新上下文为你重新生成 3 个不同切入角度的开放式 HMW 改写版本，请在上方挑选最贴合的一条（或保留学生原稿）。"

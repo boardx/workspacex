@@ -416,6 +416,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn local_prompt_failure_is_recorded_before_structured_parsing() {
+        MODEL_FAILED
+            .scope(Cell::new(false), async {
+                let result = crate::ollama::generate_json_with_local_prompt(
+                    "workspacex-cloud",
+                    11434,
+                    "system",
+                    "prompt",
+                    Some("组内场景"),
+                    json!({"type":"object"}),
+                    0.0,
+                    32,
+                )
+                .await;
+                assert!(result.is_err());
+                assert!(MODEL_FAILED.with(Cell::get));
+            })
+            .await;
+    }
+
+    #[tokio::test]
     async fn local_message_cannot_use_the_cloud_placeholder_as_a_model() {
         let app = Fixture::start().await;
         let mut ws = app.workshop();

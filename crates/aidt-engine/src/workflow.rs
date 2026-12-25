@@ -2,6 +2,7 @@ use crate::ollama;
 use chrono::Utc;
 use serde_json::{json, Map, Value};
 
+pub(crate) mod definition;
 mod explicit_fields;
 mod test_preparation;
 use explicit_fields::parse_explicit_fields;
@@ -1184,102 +1185,6 @@ pub async fn generate_persona_details_for(
     (fallback, false)
 }
 
-pub async fn generate_hmw_rewrites(fields: &Value, original: &str, model: &str, port: u16) -> (Vec<String>, bool) {
-    generate_hmw_rewrites_with_context(fields, original, "", model, port).await
-}
-
-pub async fn generate_hmw_rewrites_with_context(
-    fields: &Value,
-    original: &str,
-    extra_context: &str,
-    model: &str,
-    port: u16,
-) -> (Vec<String>, bool) {
-    let is_en = fields
-        .get("__lang")
-        .and_then(|v| v.as_str())
-        .map(is_english_lang)
-        .unwrap_or_else(|| {
-            let ascii = original.chars().filter(|c| c.is_ascii_alphabetic()).count();
-            let cjk = original.chars().filter(|c| ('\u{4e00}'..='\u{9fff}').contains(c)).count();
-            ascii >= 8 && ascii > cjk * 2
-        });
-    let who = fields
-        .get("目标用户")
-        .and_then(|v| v.as_str())
-        .unwrap_or(if is_en { "target users" } else { "目标用户" });
-    let scene = fields
-        .get("具体场景")
-        .and_then(|v| v.as_str())
-        .unwrap_or(if is_en { "key moments" } else { "关键场景" });
-    let barrier = fields
-        .get("核心阻碍")
-        .and_then(|v| v.as_str())
-        .unwrap_or(if is_en { "core obstacles" } else { "核心阻碍" });
-    let result = fields
-        .get("期望结果")
-        .and_then(|v| v.as_str())
-        .unwrap_or(if is_en { "desired outcomes" } else { "期望结果" });
-    let fallback = if is_en {
-        vec![
-            format!("How might we help {who} overcome {barrier} in {scene} so they can {result}?"),
-            format!("How might we make it effortless for {who} to {result} during {scene}?"),
-            format!("How might we remove {barrier} for {who} without adding friction?"),
-        ]
-    } else {
-        vec![
-            format!("我们如何帮助{who}在{scene}中克服{barrier}，从而{result}？"),
-            format!("在{scene}中，我们如何让{who}更容易{result}？"),
-            format!("面对{barrier}，我们如何支持{who}在{scene}中{result}？"),
-        ]
-    };
-    if model.trim().is_empty() {
-        return (fallback, false);
-    }
-    let schema = json!({
-        "type": "object",
-        "required": ["rewrites"],
-        "additionalProperties": false,
-        "properties": { "rewrites": { "type": "array", "items": { "type": "string" } } }
-    });
-    let extra_en = if extra_context.trim().is_empty() {
-        String::new()
-    } else {
-        format!("\nAdditional user ideas & context to incorporate:\n{}", extra_context.trim())
-    };
-    let extra_zh = if extra_context.trim().is_empty() {
-        String::new()
-    } else {
-        format!("\n用户补充的最新想法与对话上下文（请务必结合这些新信息迭代 3 个更有针对性的改写）：\n{}", extra_context.trim())
-    };
-    let (sys, prompt) = if is_en {
-        (
-            system_prompt_for_lang("en"),
-            format!(
-                "The student submitted this HMW draft: \"{original}\"\nContext: User={who}; Scene={scene}; Barrier={barrier}; Desired outcome={result}.{extra_en}\nProvide 3 open-ended English \"How might we...\" rewrites ending with a question mark."
-            ),
-        )
-    } else {
-        (
-            AIDT_SYSTEM.to_string(),
-            format!(
-                "学生提交了 HMW 原稿：「{original}」\n要素：用户={who}；场景={scene}；阻碍={barrier}；期望={result}。{extra_zh}\n请提供 3 个开放式 HMW 改写版本（以问号结尾）。"
-            ),
-        )
-    };
-    if let Ok(res) = ollama::generate_json(model, port, &sys, &prompt, schema, 0.5, 450).await {
-        let list: Vec<String> = res
-            .get("rewrites")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).take(3).collect())
-            .unwrap_or_default();
-        if list.len() == 3 {
-            return (list, true);
-        }
-    }
-    (fallback, false)
-}
-
 pub async fn generate_scamper_question(seed: &str, method: &str, hmw: &str, model: &str, port: u16) -> (String, bool) {
     let auto_en = {
         let sample = format!("{seed} {hmw}");
@@ -1773,13 +1678,7 @@ pub async fn process_step_message(
                     || lower_v.contains("how do we"));
                 let hmw_candidate = explicit_hmw.or(if looks_like_natural_hmw { Some(value) } else { None });
                 if let Some(orig) = hmw_candidate.filter(|s| !s.is_empty()) {
-                    let mut fields = ws.pointer("/steps/2/fields").cloned().unwrap_or_else(|| json!({}));
-                    if is_en {
-                        if let Some(obj) = fields.as_object_mut() {
-                            obj.insert("__lang".to_string(), json!("en"));
-                        }
-                    }
-                    let (rewrites, ai) = generate_hmw_rewrites(&fields, orig, model, port).await;
+                    let (rewrites, ai) = definition::hmw_rewrites(ws, orig, "", is_en, model, port).await;
                     let st = ws.pointer_mut("/steps/2").unwrap();
                     st["hmwOriginal"] = json!(orig);
                     st["hmwChoice"] = Value::Null;
@@ -1788,12 +1687,12 @@ pub async fn process_step_message(
                         if ai {
                             "Generated 3 open-ended HMW rewrites from different angles based on your draft. Compare them with your original and select one to finalize this round's HMW."
                         } else {
-                            "Prepared 3 open-ended HMW rewrite candidates from your draft. Compare the options and select your confirmed HMW."
+                            "Prepared 3 template-based HMW questions from your draft. Compare the options and select your confirmed HMW."
                         }
                     } else if ai {
-                        "本地模型已基于你的 HMW 原稿生成 3 个不同侧重的改写候选。请对比原稿与改写版本，点选定稿本轮 HMW。"
+                        "模型已基于你的 HMW 原稿生成 3 个不同侧重的改写候选。请对比原稿与改写版本，点选定稿本轮 HMW。"
                     } else {
-                        "已基于你的 HMW 原稿生成 3 个改写候选。请对比原稿与改写版本，选定本轮 HMW。"
+                        "已用模板基于你的 HMW 原稿生成 3 个改写候选。请对比原稿与改写版本，选定本轮 HMW。"
                     };
                     if let Some(err) = crate::cloud_llm::active_block_error() {
                         return Err(err);
